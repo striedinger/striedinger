@@ -7,6 +7,7 @@ import type { SitePath } from "../lib/locale-path";
 import { createLanguageAlternates, localizePath } from "../lib/locale-path";
 import { getPopularPodcasts } from "../lib/podcasts/apple-podcasts";
 import { siteUrl } from "../lib/seo";
+import { routedTools } from "../lib/tools/tool-catalog";
 import { getShowHref } from "./[locale]/podcasts/podcast-route";
 
 const publicPaths = [
@@ -26,6 +27,7 @@ const publicPaths = [
   "/stocks",
   "/podcasts",
   "/notes",
+  "/tools",
 ] as const satisfies readonly SitePath[];
 
 function createSitemapEntry(
@@ -58,6 +60,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const pages = [
     ...publicPaths.map(function createPage(path) {
       return { path, image: undefined };
+    }),
+    ...routedTools.map(function createToolPage(entry) {
+      return { path: `/tools/${entry.slug}` as const, image: undefined };
     }),
     ...popularPodcasts.map(function createShowPage(podcast) {
       return { path: getShowHref(podcast), image: podcast.artworkUrl };

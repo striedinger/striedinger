@@ -1,0 +1,76 @@
+import type { ToolCatalogEntry } from "../tool-catalog-types";
+
+export const utilitiesTools = [
+  {
+    slug: "date-calculator",
+    category: "utilities",
+    name: "Date Calculator",
+    description: "Differences, business days, adding days, ages, and week numbers",
+    keywords: [
+      "date difference",
+      "working days",
+      "add days",
+      "age calculator",
+      "week number",
+      "day of year",
+    ],
+  },
+  {
+    slug: "time-calculator",
+    category: "utilities",
+    name: "Time Calculator",
+    description: "Add and subtract times and durations, and convert to ISO 8601",
+    keywords: ["duration", "hours", "minutes", "time math"],
+    alsoIn: ["calculators"],
+  },
+  {
+    slug: "world-clock",
+    category: "utilities",
+    name: "World Clock",
+    description: "Current time across cities and compare a moment between zones",
+    keywords: ["time zone converter", "timezone", "cities"],
+  },
+  {
+    slug: "timers",
+    category: "utilities",
+    name: "Timers",
+    description: "Stopwatch, timer, Pomodoro, and countdowns to a date",
+    keywords: ["stopwatch", "timer", "pomodoro", "countdown", "laps"],
+  },
+  {
+    slug: "qr-generator",
+    category: "utilities",
+    name: "QR Code Generator",
+    description: "QR codes for links, Wi-Fi, contacts, events, and more as PNG or SVG",
+    keywords: ["qr code", "wifi qr", "vcard qr"],
+  },
+  {
+    slug: "qr-scanner",
+    category: "utilities",
+    name: "QR Code Scanner",
+    description: "Read QR codes from images, screenshots, or your camera",
+    keywords: ["scan qr", "qr reader", "decode"],
+  },
+  {
+    slug: "barcode-generator",
+    category: "utilities",
+    name: "Barcode Generator",
+    description: "Code 128, Code 39, EAN, UPC-A, and ITF-14 barcodes, one at a time or in batches",
+    keywords: ["barcode", "ean", "upc", "code128", "code39", "itf-14", "gtin"],
+  },
+  {
+    slug: "randomizer",
+    category: "utilities",
+    name: "Randomizer",
+    description: "Random numbers, dice, coin flips, and fair picks from a list",
+    keywords: ["random number", "dice roller", "coin flip", "random picker", "shuffle", "raffle"],
+  },
+  {
+    slug: "chat",
+    category: "utilities",
+    href: "/chat",
+    name: "Nearby Chat",
+    description: "Chat with people on the same network",
+    keywords: ["chat", "nearby", "peer to peer"],
+  },
+] as const satisfies readonly ToolCatalogEntry[];

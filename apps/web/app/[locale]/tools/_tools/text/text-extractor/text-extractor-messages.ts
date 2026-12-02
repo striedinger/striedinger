@@ -1,0 +1,28 @@
+export const textExtractorMessageKeys = [
+  "Input",
+  "Output",
+  "Results",
+  "Options",
+  "Copy",
+  "Copied",
+  "Download",
+  "Everything runs on this device. Nothing is uploaded.",
+  "Paste text to extract from",
+  "Extract",
+  "URLs",
+  "Email addresses",
+  "Hashtags",
+  "Mentions",
+  "Numbers",
+  "Phone numbers",
+  "IP addresses",
+  "Dates",
+  "Include bare domains",
+  "Remove duplicates",
+  "Sort",
+  "Show counts",
+  "Nothing found",
+  "{count} found",
+] as const;
+
+export type TextExtractorMessageKey = (typeof textExtractorMessageKeys)[number];

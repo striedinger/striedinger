@@ -1,0 +1,26 @@
+export const gifFramesMessageKeys = [
+  "Choose GIF",
+  "Extract GIF frames",
+  "Split an animated GIF into its frames, with transparency and disposal handled, then save them as PNGs or a sprite sheet.",
+  "Drop files to add them",
+  "Your files stay on this device.",
+  "Choose Another",
+  "Processing…",
+  "This file could not be read.",
+  "This GIF is too large to split in the browser.",
+  "{count} frames · {width} × {height} px · {duration}",
+  "Frames",
+  "Frame {number}",
+  "{value} ms",
+  "Select All",
+  "Select None",
+  "{count} selected",
+  "Export",
+  "Sprite Sheet Columns",
+  "Exports use the selected frames, or every frame when none are selected.",
+  "Download PNGs",
+  "Download Sprite Sheet",
+  "Showing the first {count} frames.",
+] as const;
+
+export type GifFramesMessageKey = (typeof gifFramesMessageKeys)[number];

@@ -4,32 +4,34 @@ import type { ReactNode } from "react";
 
 import { Drawer } from "@base-ui/react/drawer";
 import { AirdropIcon } from "@workspace/icons/airdrop-icon";
-import { BracesIcon } from "@workspace/icons/braces-icon";
-import { BubbleIcon } from "@workspace/icons/bubble-icon";
 import { ChartLineIcon } from "@workspace/icons/chart-line-icon";
+import { ChevronLeftIcon } from "@workspace/icons/chevron-left-icon";
 import { ChevronRightIcon } from "@workspace/icons/chevron-right-icon";
 import { CloseIcon } from "@workspace/icons/close-icon";
-import { CodeIcon } from "@workspace/icons/code-icon";
-import { DocIcon } from "@workspace/icons/doc-icon";
-import { FilmIcon } from "@workspace/icons/film-icon";
-import { GlobeIcon } from "@workspace/icons/globe-icon";
 import { HouseFillIcon } from "@workspace/icons/house-fill-icon";
-import { LinkIcon } from "@workspace/icons/link-icon";
 import { MusicNoteIcon } from "@workspace/icons/music-note-icon";
 import { NoteTextIcon } from "@workspace/icons/note-text-icon";
 import { NumberGridIcon } from "@workspace/icons/number-grid-icon";
-import { PencilIcon } from "@workspace/icons/pencil-icon";
-import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { PodcastIcon } from "@workspace/icons/podcast-icon";
+import { SquareGridIcon } from "@workspace/icons/square-grid-icon";
 import { TramIcon } from "@workspace/icons/tram-icon";
+import { Suspense, useRef, useState } from "react";
 
+import type { ToolCategoryId } from "../../lib/tools/tool-catalog-types";
 import type { IosAppSwitcherLabels } from "./ios-app-switcher-context";
 
+import { getCategoryTools } from "../../lib/tools/tool-catalog";
+import { toolCategoryIds } from "../../lib/tools/tool-catalog-types";
+import { toolCategoryAppearances } from "../../lib/tools/tool-categories";
+import { getToolDirectoryPromise } from "../../lib/tools/tool-directory-client";
 import { useOpenAfterMount } from "../use-open-after-mount";
 import { IosAppIcon } from "./ios-app-icon";
+import { IosAppSwitcherToolList } from "./ios-app-switcher-tool-list";
 import { IosBarButton } from "./ios-bar-button";
 import { IosIntentPrefetchLink } from "./ios-intent-prefetch-link";
 import { useIosPortalContainer } from "./ios-portal-container";
+import { IosSearchField } from "./ios-search-field";
+import { IosSkeleton } from "./ios-skeleton";
 
 interface IosAppSwitcherSheetProps {
   currentHref: string;
@@ -42,7 +44,16 @@ interface SwitcherDestination {
   background: string;
   href: string;
   icon: ReactNode;
-  label: keyof IosAppSwitcherLabels | null;
+  label:
+    | "allTools"
+    | "home"
+    | "listening"
+    | "notes"
+    | "podcasts"
+    | "stocks"
+    | "sudoku"
+    | "trains"
+    | null;
   /** The name to show when it is a brand that stays the same in every language. */
   name?: string;
 }
@@ -93,17 +104,12 @@ const apps: readonly SwitcherDestination[] = [
   },
 ];
 
-const tools: readonly SwitcherDestination[] = [
-  { background: "bg-[#34c759]", href: "/chat", icon: <BubbleIcon />, label: "chat" },
-  { background: "bg-[#5856d6]", href: "/og", icon: <LinkIcon />, label: "og" },
-  { background: "bg-[#30b0c7]", href: "/ip", icon: <GlobeIcon />, label: "ip" },
-  { background: "bg-[#ff9500]", href: "/javascript", icon: <CodeIcon />, label: "javascript" },
-  { background: "bg-[#8e8e93]", href: "/json", icon: <BracesIcon />, label: "json" },
-  { background: "bg-[#af52de]", href: "/svg", icon: <PencilIcon />, label: "svg" },
-  { background: "bg-[#ff2d55]", href: "/image", icon: <PhotoIcon />, label: "image" },
-  { background: "bg-[#ff3b30]", href: "/pdf", icon: <DocIcon />, label: "pdf" },
-  { background: "bg-[#ff9f0a]", href: "/video", icon: <FilmIcon />, label: "video" },
-];
+const allTools: SwitcherDestination = {
+  background: "bg-[#8e8e93]",
+  href: "/tools",
+  icon: <SquareGridIcon />,
+  label: "allTools",
+};
 
 const home: SwitcherDestination = {
   background: "bg-[#007aff]",
@@ -123,7 +129,8 @@ const sectionHeaderClassName =
 
 /**
  * A floating iOS 26 sheet that links to every app and tool: the native apps as home screen
- * icons, and the browser tools as a Settings-style list.
+ * icons, and the tools as Settings-style categories that push a submenu of their tools, with
+ * a search field that finds any tool by name or by the names of the tools it merges.
  */
 export function IosAppSwitcherSheet({
   currentHref,
@@ -133,6 +140,16 @@ export function IosAppSwitcherSheet({
 }: IosAppSwitcherSheetProps) {
   const portalContainer = useIosPortalContainer();
   const isOpen = useOpenAfterMount(open);
+  const [category, setCategory] = useState<ToolCategoryId | null>(null);
+  const [query, setQuery] = useState("");
+  const contentRef = useRef<HTMLDivElement>(null);
+  const directoryPromise = getToolDirectoryPromise(labels.locale);
+  const isSearching = query.trim().length > 0;
+
+  function showCategory(nextCategory: ToolCategoryId | null) {
+    setCategory(nextCategory);
+    if (contentRef.current) contentRef.current.scrollTop = 0;
+  }
 
   function getName(destination: SwitcherDestination) {
     return destination.label ? labels[destination.label] : (destination.name ?? "");
@@ -140,6 +157,53 @@ export function IosAppSwitcherSheet({
 
   function close() {
     onOpenChange(false);
+  }
+
+  function renderToolList() {
+    return (
+      <Suspense fallback={<IosSkeleton className="h-96 w-full rounded-ios-2xl" />}>
+        <IosAppSwitcherToolList
+          category={category}
+          currentHref={currentHref}
+          directoryPromise={directoryPromise}
+          labels={labels}
+          query={query}
+          onNavigate={close}
+        />
+      </Suspense>
+    );
+  }
+
+  function renderCategoryRow(categoryId: ToolCategoryId) {
+    const appearance = toolCategoryAppearances[categoryId];
+    const isCurrent = getCategoryTools(categoryId).some(function isCurrentTool(entry) {
+      return (entry.href ?? `/tools/${entry.slug}`) === currentHref;
+    });
+    return (
+      <li key={categoryId} className={rowClassName}>
+        <button
+          type="button"
+          className={`${rowLinkClassName} w-full text-left`}
+          aria-current={isCurrent || undefined}
+          onClick={function openCategory() {
+            showCategory(categoryId);
+          }}
+        >
+          <IosAppIcon size="settings" backgroundClassName={appearance.background}>
+            {appearance.icon}
+          </IosAppIcon>
+          <span className="min-w-0 flex-1 truncate">{labels.categories[categoryId]}</span>
+          <span className="shrink-0 text-ios-secondary-label tabular-nums">
+            {getCategoryTools(categoryId).length}
+          </span>
+          <ChevronRightIcon
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-ios-tertiary-label"
+            strokeWidth={3}
+          />
+        </button>
+      </li>
+    );
   }
 
   function renderRow(destination: SwitcherDestination) {
@@ -186,48 +250,92 @@ export function IosAppSwitcherSheet({
                 <CloseIcon strokeWidth={2.4} />
               </Drawer.Close>
             </div>
-            <Drawer.Content className="flex flex-col gap-6 overflow-y-auto overscroll-contain px-4 pt-3 pb-5">
+            <Drawer.Content
+              ref={contentRef}
+              className="flex flex-col gap-6 overflow-y-auto overscroll-contain px-4 pt-3 pb-5"
+            >
+              <IosSearchField
+                aria-label={labels.searchTools}
+                placeholder={labels.searchTools}
+                cancelLabel={labels.cancelSearch}
+                clearLabel={labels.clearSearch}
+                value={query}
+                onValueChange={setQuery}
+              />
               <nav aria-label={labels.navigation} className="flex flex-col gap-6">
-                <section aria-labelledby="ios-app-switcher-apps">
-                  <h2 id="ios-app-switcher-apps" className={sectionHeaderClassName}>
-                    {labels.apps}
-                  </h2>
-                  <ul className="m-0 grid list-none grid-cols-4 gap-x-2 gap-y-4 rounded-ios-2xl bg-ios-tertiary-background px-2 py-4 sm:grid-cols-6">
-                    {apps.map(function renderApp(app) {
-                      const isCurrent = app.href === currentHref;
-                      return (
-                        <li key={app.href} className="flex justify-center">
-                          <IosIntentPrefetchLink
-                            href={app.href}
-                            aria-current={isCurrent ? "page" : undefined}
-                            className="group flex w-full flex-col items-center gap-1.5 rounded-ios-lg outline-none select-none focus-visible:ring-2 focus-visible:ring-ios-tint/60"
-                            onClick={close}
-                          >
-                            <span className="transition-transform duration-150 group-active:scale-[0.9] motion-reduce:transition-none">
-                              <IosAppIcon size="home" backgroundClassName={app.background}>
-                                {app.icon}
-                              </IosAppIcon>
-                            </span>
-                            <span className="max-w-full truncate text-ios-caption1 tracking-[0] text-ios-label group-aria-current:font-semibold">
-                              {getName(app)}
-                            </span>
-                          </IosIntentPrefetchLink>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-                <section aria-labelledby="ios-app-switcher-tools">
-                  <h2 id="ios-app-switcher-tools" className={sectionHeaderClassName}>
-                    {labels.tools}
-                  </h2>
-                  <ul className="m-0 list-none overflow-hidden rounded-ios-2xl bg-ios-tertiary-background p-0">
-                    {tools.map(renderRow)}
-                  </ul>
-                </section>
-                <ul className="m-0 list-none overflow-hidden rounded-ios-2xl bg-ios-tertiary-background p-0">
-                  {renderRow(home)}
-                </ul>
+                {isSearching ? (
+                  <section aria-label={labels.searchTools}>{renderToolList()}</section>
+                ) : category ? (
+                  <section
+                    key={category}
+                    aria-labelledby="ios-app-switcher-category"
+                    className="flex animate-in flex-col gap-2 duration-300 ease-ios fade-in slide-in-from-right-8 motion-reduce:animate-none"
+                  >
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        className="-ml-1.5 flex h-9 items-center gap-0.5 rounded-full pr-2 pl-1 text-ios-body text-ios-tint outline-none select-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:opacity-50 [&_svg]:size-5"
+                        onClick={function showAllCategories() {
+                          showCategory(null);
+                        }}
+                      >
+                        <ChevronLeftIcon aria-hidden="true" strokeWidth={2.6} />
+                        {labels.tools}
+                      </button>
+                    </div>
+                    <h2 id="ios-app-switcher-category" className={sectionHeaderClassName}>
+                      {labels.categories[category]}
+                    </h2>
+                    {renderToolList()}
+                  </section>
+                ) : (
+                  <>
+                    <section aria-labelledby="ios-app-switcher-apps">
+                      <h2 id="ios-app-switcher-apps" className={sectionHeaderClassName}>
+                        {labels.apps}
+                      </h2>
+                      <ul className="m-0 grid list-none grid-cols-4 gap-x-2 gap-y-4 rounded-ios-2xl bg-ios-tertiary-background px-2 py-4 sm:grid-cols-6">
+                        {apps.map(function renderApp(app) {
+                          const isCurrent = app.href === currentHref;
+                          return (
+                            <li key={app.href} className="flex justify-center">
+                              <IosIntentPrefetchLink
+                                href={app.href}
+                                aria-current={isCurrent ? "page" : undefined}
+                                className="group flex w-full flex-col items-center gap-1.5 rounded-ios-lg outline-none select-none focus-visible:ring-2 focus-visible:ring-ios-tint/60"
+                                onClick={close}
+                              >
+                                <span className="transition-transform duration-150 group-active:scale-[0.9] motion-reduce:transition-none">
+                                  <IosAppIcon size="home" backgroundClassName={app.background}>
+                                    {app.icon}
+                                  </IosAppIcon>
+                                </span>
+                                <span className="max-w-full truncate text-ios-caption1 tracking-[0] text-ios-label group-aria-current:font-semibold">
+                                  {getName(app)}
+                                </span>
+                              </IosIntentPrefetchLink>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </section>
+                    <section
+                      aria-labelledby="ios-app-switcher-tools"
+                      className="animate-in duration-300 ease-ios fade-in motion-reduce:animate-none"
+                    >
+                      <h2 id="ios-app-switcher-tools" className={sectionHeaderClassName}>
+                        {labels.tools}
+                      </h2>
+                      <ul className="m-0 list-none overflow-hidden rounded-ios-2xl bg-ios-tertiary-background p-0">
+                        {renderRow(allTools)}
+                        {toolCategoryIds.map(renderCategoryRow)}
+                      </ul>
+                    </section>
+                    <ul className="m-0 list-none overflow-hidden rounded-ios-2xl bg-ios-tertiary-background p-0">
+                      {renderRow(home)}
+                    </ul>
+                  </>
+                )}
               </nav>
             </Drawer.Content>
           </Drawer.Popup>

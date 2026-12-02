@@ -1,6 +1,7 @@
 import { supportedLocales } from "@workspace/i18n";
 import { assert, describe, expect, it, vi } from "vitest";
 
+import { routedTools } from "../lib/tools/tool-catalog";
 import robots from "./robots";
 import sitemap from "./sitemap";
 
@@ -42,6 +43,10 @@ describe("SEO discovery routes", function () {
       "https://striedinger.co/stocks",
       "https://striedinger.co/podcasts",
       "https://striedinger.co/notes",
+      "https://striedinger.co/tools",
+      ...routedTools.map(function createToolUrl(entry) {
+        return `https://striedinger.co/tools/${entry.slug}`;
+      }),
       "https://striedinger.co/podcasts/crime-junkie-1322200189",
     ];
 
@@ -59,6 +64,7 @@ describe("SEO discovery routes", function () {
       expect.arrayContaining([
         expect.objectContaining({ url: "https://striedinger.co/es/image" }),
         expect.objectContaining({ url: "https://striedinger.co/ja/podcasts" }),
+        expect.objectContaining({ url: "https://striedinger.co/de/tools/case-converter" }),
       ]),
     );
     for (const entry of sitemapEntries) {

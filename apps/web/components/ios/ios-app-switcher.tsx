@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { lazy, Suspense, useState } from "react";
 
+import { getToolDirectoryPromise } from "../../lib/tools/tool-directory-client";
 import { useHasOpened } from "../use-has-opened";
 import { importAppSwitcherSheet } from "./import-app-switcher-sheet";
 import { IosAppSwitcherContext, type IosAppSwitcherLabels } from "./ios-app-switcher-context";
@@ -21,13 +22,10 @@ const IosAppSwitcherSheet = lazy(function loadAppSwitcherSheet() {
   });
 });
 
-function preloadAppSwitcherSheet() {
-  void importAppSwitcherSheet();
-}
-
 /**
  * Lets any screen of a native app open the sheet that links to the other apps and tools. The
- * sheet's code loads the first time a switcher button is touched, hovered, or focused.
+ * sheet's code and the translated tool directory load the first time a switcher button is
+ * touched, hovered, or focused.
  */
 export function IosAppSwitcher({ children, currentHref, labels }: IosAppSwitcherProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -40,7 +38,10 @@ export function IosAppSwitcher({ children, currentHref, labels }: IosAppSwitcher
         openAppSwitcher: function openAppSwitcher() {
           setIsOpen(true);
         },
-        prepareAppSwitcher: preloadAppSwitcherSheet,
+        prepareAppSwitcher: function prepareAppSwitcher() {
+          void importAppSwitcherSheet();
+          void getToolDirectoryPromise(labels.locale);
+        },
       }}
     >
       {children}

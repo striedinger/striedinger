@@ -1,0 +1,33 @@
+/// <reference lib="webworker" />
+
+import type { WorkerTaskMessage } from "../generators-shared/run-worker-task";
+
+import { getVisionMatrix, simulatePixels, type VisionType } from "./simulate-color-vision";
+
+export interface ColorVisionRequest {
+  pixels: Uint8ClampedArray;
+  severity: number;
+  types: readonly VisionType[];
+}
+
+self.addEventListener("message", function simulateTypes(event: MessageEvent<ColorVisionRequest>) {
+  const { pixels, severity, types } = event.data;
+  try {
+    const results = types.map(function simulateType(type) {
+      return simulatePixels(pixels.slice(), getVisionMatrix(type, severity));
+    });
+    const reply: WorkerTaskMessage<Uint8ClampedArray[]> = { kind: "result", result: results };
+    self.postMessage(
+      reply,
+      results.map(function selectBuffer(result) {
+        return result.buffer;
+      }),
+    );
+  } catch (error) {
+    const reply: WorkerTaskMessage<Uint8ClampedArray[]> = {
+      kind: "error",
+      message: error instanceof Error ? error.message : String(error),
+    };
+    self.postMessage(reply);
+  }
+});

@@ -1,0 +1,57 @@
+import type { EffectParamId, ImageEffectId } from "./image-effect-catalog";
+
+export const effectLabelKeys = {
+  noir: "Noir",
+  warm: "Warm",
+  cool: "Cool",
+  matte: "Matte",
+  fade: "Fade",
+  vivid: "Vivid",
+  grayscale: "Grayscale",
+  sepia: "Sepia",
+  invert: "Invert",
+  duotone: "Duotone",
+  colorize: "Colorize",
+  "hue-shift": "Hue Shift",
+  posterize: "Posterize",
+  threshold: "Threshold",
+  solarize: "Solarize",
+  gamma: "Gamma",
+  blur: "Blur",
+  sharpen: "Sharpen",
+  vignette: "Vignette",
+  grain: "Film Grain",
+  emboss: "Emboss",
+  edges: "Edges",
+  sketch: "Sketch",
+  halftone: "Halftone",
+  pixelate: "Pixelate",
+  "pixel-art": "Pixel Art",
+} as const satisfies Record<ImageEffectId, string>;
+
+export const effectParamLabelKeys = {
+  intensity: "Intensity",
+  amount: "Amount",
+  radius: "Radius",
+  levels: "Levels",
+  cutoff: "Cutoff",
+  threshold: "Threshold",
+  gamma: "Gamma",
+  degrees: "Hue",
+  strength: "Strength",
+  dotSize: "Dot Size",
+  angle: "Angle",
+  pixelSize: "Pixel Size",
+  colors: "Colors",
+  invert: "Dark Lines on White",
+  darkColor: "Shadow Color",
+  lightColor: "Highlight Color",
+  color: "Color",
+  inkColor: "Ink",
+  paperColor: "Paper",
+} as const satisfies Record<EffectParamId, string>;
+
+export const effectMessageKeys = [
+  ...Object.values(effectLabelKeys),
+  ...Object.values(effectParamLabelKeys),
+] as const;

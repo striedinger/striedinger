@@ -1,0 +1,122 @@
+"use client";
+
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+
+import type { WorkerReplyMessage, WorkerRequestMessage } from "./worker-protocol";
+
+interface WorkerComputationOptions<Request, Response> {
+  /** Creates the tool's worker on first use. */
+  createWorker: () => Worker;
+  /** Loads the same computation for browsers and tests without workers. */
+  loadFallback: () => Promise<(request: Request) => Response>;
+  /** `null` while there is nothing to compute. */
+  request: Request | null;
+}
+
+type WorkerComputationState<Response> =
+  | { key: string; status: "done"; response: Response }
+  | { key: string; status: "failed" };
+
+export interface WorkerComputation<Response> {
+  /** True when the request failed, such as when the worker ran out of memory. */
+  failed: boolean;
+  /** True while the latest request has not been answered yet. */
+  isPending: boolean;
+  /** The answer to the latest request, or the previous answer while a new one is pending. */
+  response: Response | undefined;
+}
+
+let nextRequestId = 0;
+
+/**
+ * Runs a computation in a worker whenever the request changes, cancelling a computation that
+ * is still running when a newer request arrives, so the main thread stays responsive.
+ */
+export function useWorkerComputation<Request, Response>({
+  createWorker,
+  loadFallback,
+  request,
+}: WorkerComputationOptions<Request, Response>): WorkerComputation<Response> {
+  const requestKey = request === null ? null : JSON.stringify(request);
+  const [state, setState] = useState<WorkerComputationState<Response> | null>(null);
+  const workerRef = useRef<Worker | null>(null);
+
+  const startWorker = useEffectEvent(function startWorker() {
+    return createWorker();
+  });
+  const startFallback = useEffectEvent(function startFallback() {
+    return loadFallback();
+  });
+
+  useEffect(function terminateWorkerOnUnmount() {
+    return function terminateWorker() {
+      workerRef.current?.terminate();
+      workerRef.current = null;
+    };
+  }, []);
+
+  useEffect(
+    function computeRequest() {
+      if (requestKey === null) return;
+      const key = requestKey;
+      let isAnswered = false;
+
+      if (typeof Worker === "undefined") {
+        void startFallback()
+          .then(function computeWithoutWorker(compute) {
+            const response = compute(JSON.parse(key) as Request);
+            if (!isAnswered) setState({ key, status: "done", response });
+            return undefined;
+          })
+          .catch(function reportFailure() {
+            if (!isAnswered) setState({ key, status: "failed" });
+          });
+        return function ignoreFallback() {
+          isAnswered = true;
+        };
+      }
+
+      const id = ++nextRequestId;
+      const worker = workerRef.current ?? startWorker();
+      workerRef.current = worker;
+
+      function handleReply(event: MessageEvent<WorkerReplyMessage<Response>>) {
+        if (event.data.id !== id) return;
+        isAnswered = true;
+        setState(
+          event.data.ok
+            ? { key, status: "done", response: event.data.response }
+            : { key, status: "failed" },
+        );
+      }
+
+      function handleError() {
+        isAnswered = true;
+        worker.terminate();
+        if (workerRef.current === worker) workerRef.current = null;
+        setState({ key, status: "failed" });
+      }
+
+      worker.addEventListener("message", handleReply);
+      worker.addEventListener("error", handleError);
+      worker.postMessage({ id, request: key } satisfies WorkerRequestMessage);
+
+      return function cancelRequest() {
+        worker.removeEventListener("message", handleReply);
+        worker.removeEventListener("error", handleError);
+        if (!isAnswered) {
+          worker.terminate();
+          if (workerRef.current === worker) workerRef.current = null;
+        }
+      };
+    },
+    [requestKey],
+  );
+
+  const current = state?.key === requestKey ? state : null;
+  return {
+    failed: current?.status === "failed",
+    isPending: requestKey !== null && current === null,
+    response: requestKey !== null && state?.status === "done" ? state.response : undefined,
+  };
+}

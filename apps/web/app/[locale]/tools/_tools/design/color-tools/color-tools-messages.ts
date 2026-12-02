@@ -1,0 +1,25 @@
+export const colorToolsMessageKeys = [
+  "Copy",
+  "Copied",
+  "Color",
+  "Hue",
+  "Opacity",
+  "Saturation and brightness",
+  "Saturation {saturation}%, brightness {brightness}%",
+  "Pick from Screen",
+  "Random Color",
+  "Lock hue",
+  "Lock saturation",
+  "Random",
+  "Formats",
+  "Nearest named color",
+  "Exact match",
+  "Tints",
+  "Shades",
+  "Recent colors",
+  "Use",
+  "Type any CSS color: HEX, RGB, HSL, HWB, LAB, LCH, OKLCH, CMYK, or a name.",
+  "Everything runs on this device. Nothing is uploaded.",
+] as const;
+
+export type ColorToolsMessageKey = (typeof colorToolsMessageKeys)[number];

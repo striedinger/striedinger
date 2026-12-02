@@ -1,0 +1,11 @@
+import type { ToolPageProps } from "../../tool-page-types";
+
+import { pickMessages } from "../../../../../../components/tools/tool-messages";
+import { getDeveloperToolsTranslator } from "../../../../../../messages/tools/developer/get-translator";
+import { LazyUrlToolkit } from "./lazy-url-toolkit";
+import { urlToolkitMessageKeys } from "./url-toolkit-messages";
+
+export default async function UrlToolkitPage({ locale }: ToolPageProps) {
+  const translate = await getDeveloperToolsTranslator(locale);
+  return <LazyUrlToolkit messages={pickMessages(translate, urlToolkitMessageKeys)} />;
+}

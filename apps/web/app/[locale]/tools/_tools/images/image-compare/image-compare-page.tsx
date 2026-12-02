@@ -1,0 +1,13 @@
+import type { ToolPageProps } from "../../tool-page-types";
+
+import { pickMessages } from "../../../../../../components/tools/tool-messages";
+import { getImagesToolsTranslator } from "../../../../../../messages/tools/images/get-translator";
+import { imageCompareMessageKeys } from "./image-compare-messages";
+import { LazyImageCompare } from "./lazy-image-compare";
+
+export default async function ImageComparePage({ locale }: ToolPageProps) {
+  const translate = await getImagesToolsTranslator(locale);
+  return (
+    <LazyImageCompare locale={locale} messages={pickMessages(translate, imageCompareMessageKeys)} />
+  );
+}
