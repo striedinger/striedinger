@@ -350,6 +350,7 @@ export function NotesApp({ aiLabels, locale, messages, welcomeNoteHtml }: NotesA
               aiLabels={aiLabels}
               className={cn(route.noteId ? "flex" : "hidden", "min-w-0 flex-1 md:flex")}
               focusOnOpen={selectedNote?.id === autoFocusNoteId}
+              hasSaveFailure={store.hasSaveFailure}
               backButtonClassName="md:hidden"
               backLabel={listTitle}
               locale={locale}
@@ -369,6 +370,7 @@ export function NotesApp({ aiLabels, locale, messages, welcomeNoteHtml }: NotesA
               onRecoverNote={function recover(note) {
                 store.recoverNote(note.id);
               }}
+              onRetrySave={store.retrySave}
               onTogglePinned={function togglePinned(note) {
                 store.togglePinned(note.id);
               }}

@@ -6,7 +6,8 @@ export interface HttpResponseResult {
   contentType: string;
   durationMilliseconds: number;
   headers: [string, string][];
-  imageUrl: string | undefined;
+  /** The body when it is a complete image, for a preview. */
+  image: Blob | undefined;
   redirectedTo: string | undefined;
   size: number;
   status: number;
@@ -100,8 +101,7 @@ export async function sendRequest(request: ResolvedRequest, signal: AbortSignal)
     contentType,
     durationMilliseconds,
     headers: [...response.headers.entries()],
-    imageUrl:
-      contentType.startsWith("image/") && !truncated ? URL.createObjectURL(blob) : undefined,
+    image: contentType.startsWith("image/") && !truncated ? blob : undefined,
     redirectedTo: response.redirected ? response.url : undefined,
     size: blob.size,
     status: response.status,

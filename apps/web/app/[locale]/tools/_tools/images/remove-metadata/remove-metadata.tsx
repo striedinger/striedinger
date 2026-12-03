@@ -18,7 +18,12 @@ import { ToolFilePicker } from "../../../../../../components/tools/tool-file-pic
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { createZip } from "../../../../../../lib/tools/create-zip";
 import { forEachWithConcurrency } from "../batch-shared/for-each-with-concurrency";
-import { cleanImageFile, UnsupportedFormatError, type CleanImageOptions } from "./clean-image-file";
+import {
+  cleanImageFile,
+  ImageTooLargeToRotateError,
+  UnsupportedFormatError,
+  type CleanImageOptions,
+} from "./clean-image-file";
 import { RemoveMetadataRow, type CleanItem } from "./remove-metadata-row";
 
 interface RemoveMetadataProps {
@@ -36,6 +41,7 @@ export function RemoveMetadata({ messages }: RemoveMetadataProps) {
     rotatePixels: false,
   });
   const [isZipping, setIsZipping] = useState(false);
+  const [hasDownloadFailed, setHasDownloadFailed] = useState(false);
   const runRef = useRef(0);
   const finishedItems = items.filter(function isDone(item) {
     return item.status === "done";
@@ -51,13 +57,22 @@ export function RemoveMetadata({ messages }: RemoveMetadataProps) {
       } catch (error) {
         updateItem(run, target.id, {
           status: "error",
-          error:
-            error instanceof UnsupportedFormatError
-              ? messages["This format is not supported. Use JPEG, PNG, or WebP."]
-              : messages["This file could not be read."],
+          error: describeCleanError(error),
         });
       }
     });
+  }
+
+  function describeCleanError(error: unknown) {
+    if (error instanceof UnsupportedFormatError) {
+      return messages["This format is not supported. Use JPEG, PNG, or WebP."];
+    }
+    if (error instanceof ImageTooLargeToRotateError) {
+      return messages[
+        "This photo is too large for this browser to rotate. Turn off pixel rotation to clean it without re-encoding."
+      ];
+    }
+    return messages["This file could not be read."];
   }
 
   function updateItem(run: number, id: string, update: Partial<CleanItem>) {
@@ -97,6 +112,7 @@ export function RemoveMetadata({ messages }: RemoveMetadataProps) {
       return;
     }
     setIsZipping(true);
+    setHasDownloadFailed(false);
     try {
       const zip = await createZip(
         finishedItems.flatMap(function createEntry(item) {
@@ -104,6 +120,8 @@ export function RemoveMetadata({ messages }: RemoveMetadataProps) {
         }),
       );
       downloadBlob(zip, "without-metadata.zip");
+    } catch {
+      setHasDownloadFailed(true);
     } finally {
       setIsZipping(false);
     }
@@ -207,6 +225,11 @@ export function RemoveMetadata({ messages }: RemoveMetadataProps) {
           })}
         </ul>
       </section>
+      {hasDownloadFailed ? (
+        <Text role="alert" className="px-5 text-ios-footnote text-ios-red">
+          {messages["Something went wrong. Try again."]}
+        </Text>
+      ) : null}
       <IosFileDropZone label={messages["Drop files to add them"]} onFiles={addFiles} />
       <IosFloatingActionBar>
         <button

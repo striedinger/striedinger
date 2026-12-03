@@ -36,7 +36,6 @@ interface DropSessionState {
   action: MessageAction | null;
   /** Peers that joined after files were shared and have not been asked about them yet. */
   latePeers: Set<string>;
-  objectUrls: Set<string>;
   peers: Set<string>;
   progressFrames: Map<string, ScheduledProgressFrame>;
   queue: Promise<void>;
@@ -67,7 +66,6 @@ export function DropTool({ labels }: DropToolProps) {
     abortController: null,
     action: null,
     latePeers: new Set(),
-    objectUrls: new Set(),
     peers: new Set(),
     progressFrames: new Map(),
     queue: Promise.resolve(),
@@ -220,9 +218,7 @@ export function DropTool({ labels }: DropToolProps) {
               );
               return;
             }
-            const url = URL.createObjectURL(blob);
-            activeSession.objectUrls.add(url);
-            upsertIncomingTransfer(setTransfers, transferKey, metadata, 1, url);
+            upsertIncomingTransfer(setTransfers, transferKey, metadata, 1, blob);
           });
           joinedRoom.onPeerJoin(function addPeer({ peerId }) {
             activeSession.peers.add(peerId);
@@ -263,19 +259,23 @@ export function DropTool({ labels }: DropToolProps) {
         activeSession.latePeers.clear();
         activeSession.withheldFileIds.clear();
         void activeRoom?.leave();
+        setPeerCount(0);
+        setLatePeerFileCount(0);
+        setTransfers(interruptTransfers);
       };
     },
     [roomCode],
   );
 
-  useEffect(function releaseObjectUrlsOnUnmount() {
+  useEffect(function releaseResourcesWhenHidden() {
     const activeSession = session.current;
     const timeoutIds = copyResetTimeoutIds.current;
 
     return function releaseResources() {
-      resetRoomSession(activeSession);
+      cancelProgressUpdates(activeSession);
       for (const timeoutId of timeoutIds) window.clearTimeout(timeoutId);
       timeoutIds.clear();
+      setCopied(false);
     };
   }, []);
 
@@ -579,13 +579,23 @@ function resetRoomSession(session: DropSessionState) {
   session.receivedFileCount = 0;
   session.sessionLimitedPeers.clear();
 
+  cancelProgressUpdates(session);
+}
+
+function cancelProgressUpdates(session: DropSessionState) {
   for (const progressFrame of session.progressFrames.values()) {
     window.cancelAnimationFrame(progressFrame.frameId);
   }
   session.progressFrames.clear();
+}
 
-  for (const objectUrl of session.objectUrls) URL.revokeObjectURL(objectUrl);
-  session.objectUrls.clear();
+/** Marks transfers that leaving the room cut off: sends can be retried, partial files are gone. */
+function interruptTransfers(transfers: TransferItem[]) {
+  return transfers.flatMap<TransferItem>(function interruptTransfer(transfer) {
+    if (transfer.status !== "sending") return [transfer];
+    if (transfer.direction === "incoming") return [];
+    return [{ ...transfer, errorReason: "send-failed", progress: 0, status: "error" }];
+  });
 }
 
 function upsertIncomingTransfer(
@@ -593,7 +603,7 @@ function upsertIncomingTransfer(
   transferKey: string,
   metadata: TransferMetadata,
   progress: number,
-  url?: string,
+  blob?: Blob,
   errorReason?: TransferItem["errorReason"],
 ) {
   setTransfers(function updateIncomingTransfers(currentTransfers) {
@@ -601,6 +611,7 @@ function upsertIncomingTransfer(
       return transfer.direction === "incoming" && transfer.id === transferKey;
     });
     const nextTransfer: TransferItem = {
+      blob,
       direction: "incoming",
       errorReason,
       id: transferKey,
@@ -608,7 +619,6 @@ function upsertIncomingTransfer(
       progress,
       size: metadata.size,
       status: errorReason ? "error" : progress >= 1 ? "complete" : "sending",
-      url,
     };
 
     if (existingIndex === -1) return [nextTransfer, ...currentTransfers];

@@ -237,4 +237,8 @@ export const messages: TranslationCatalog<typeof englishMessages> = {
   "Bottom Right": "右下",
   "Sizes are relative to each image's width.": "尺寸相对于每张图片的宽度。",
   "Download ZIP watermarks every image the same way.": "下载 ZIP 会以相同方式为所有图片加水印。",
+  "Use the arrow keys to move the box. Hold Alt to resize it.":
+    "使用方向键移动方框，按住 Alt 键再按方向键可调整大小。",
+  "Use the arrow keys to move the box. Hold Option to resize it.":
+    "使用方向键移动方框，按住 Option 键再按方向键可调整大小。",
 };

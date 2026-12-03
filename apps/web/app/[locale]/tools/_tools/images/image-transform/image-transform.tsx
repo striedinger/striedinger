@@ -1,6 +1,7 @@
 "use client";
 
 import { PhotoIcon } from "@workspace/icons/photo-icon";
+import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
 
@@ -14,6 +15,7 @@ import { ToolFilePicker } from "../../../../../../components/tools/tool-file-pic
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { getBaseName } from "../../../../../../lib/tools/file-names";
+import { getCanvasLimits } from "../batch-shared/canvas-limits";
 import { CollectionNoticeText } from "../batch-shared/collection-notice-text";
 import { downloadOutputs } from "../batch-shared/download-outputs";
 import { ImageCollectionHeader } from "../batch-shared/image-collection-header";
@@ -52,6 +54,8 @@ interface ImageTransformProps {
 export function ImageTransform({ messages }: ImageTransformProps) {
   const collection = useImageCollection({ bitmapMaxSide: thumbnailSide, maxFiles });
   const [settings, setSettings] = useState<TransformSettings>(defaultTransformSettings);
+  const [isZipping, setIsZipping] = useState(false);
+  const [hasDownloadFailed, setHasDownloadFailed] = useState(false);
   const batch = useBatchRun<CollectedImage, TransformResult>();
   const runTransform = useWorkerRunner(createTransformRunner);
   const { images } = collection;
@@ -77,6 +81,8 @@ export function ImageTransform({ messages }: ImageTransformProps) {
   }
 
   function startTransforming() {
+    const limits = getCanvasLimits();
+    setHasDownloadFailed(false);
     void batch.run(
       images,
       function transformOne(image) {
@@ -84,24 +90,35 @@ export function ImageTransform({ messages }: ImageTransformProps) {
           file: image.file,
           fill: getFill(settings),
           format: settings.format,
+          limits,
           options: settings,
           quality: settings.quality,
         });
       },
-      function describeError() {
-        return messages["This file could not be read."];
+      function describeError(error) {
+        return error instanceof Error && error.message === "too-large"
+          ? messages["This image is too large for this browser."]
+          : messages["This file could not be read."];
       },
     );
   }
 
-  function downloadAll() {
+  async function downloadAll() {
     const files = images.flatMap(function collectOutput(image) {
       const outcome = batch.outcomes[image.id];
       return outcome?.status === "done"
         ? [{ data: outcome.result.blob, name: createOutputName(image, outcome.result) }]
         : [];
     });
-    void downloadOutputs(files, "edited-images.zip");
+    setIsZipping(true);
+    setHasDownloadFailed(false);
+    try {
+      await downloadOutputs(files, "edited-images.zip");
+    } catch {
+      setHasDownloadFailed(true);
+    } finally {
+      setIsZipping(false);
+    }
   }
 
   if (images.length === 0 && !collection.isLoading) {
@@ -183,13 +200,24 @@ export function ImageTransform({ messages }: ImageTransformProps) {
         })}
       </ul>
       <TransformSettingsSection messages={messages} settings={settings} onChange={updateSettings} />
+      {hasDownloadFailed ? (
+        <Text role="alert" className="px-5 text-ios-footnote text-ios-red">
+          {messages["Something went wrong. Try again."]}
+        </Text>
+      ) : null}
       <IosFloatingActionBar>
         <button
           type="button"
-          disabled={batch.isRunning || collection.isLoading}
+          disabled={batch.isRunning || collection.isLoading || isZipping}
           aria-live="polite"
           className={cn(iosFilledButtonClassName, "pointer-events-auto w-full max-w-sm")}
-          onClick={isFinished ? downloadAll : startTransforming}
+          onClick={
+            isFinished
+              ? function startDownload() {
+                  void downloadAll();
+                }
+              : startTransforming
+          }
         >
           {primaryLabel}
         </button>

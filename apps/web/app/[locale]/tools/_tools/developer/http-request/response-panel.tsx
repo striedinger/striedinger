@@ -7,6 +7,7 @@ import type { ToolMessages } from "../../../../../../components/tools/tool-messa
 import type { HttpRequestMessageKey } from "./http-request-messages";
 import type { HttpResponseResult } from "./send-request";
 
+import { BlobImage } from "../../../../../../components/blob-image";
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { IosSegmentedControl } from "../../../../../../components/ios/ios-segmented-control";
 import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
@@ -45,7 +46,7 @@ export function ResponsePanel({ locale, messages, response }: ResponsePanelProps
     unit: "millisecond",
   });
   const shownBody = bodyView === "pretty" ? prettifyBody(response.body) : response.body;
-  const isBinary = !response.body && response.size > 0 && !response.imageUrl;
+  const isBinary = !response.body && response.size > 0 && !response.image;
 
   return (
     <>
@@ -69,12 +70,11 @@ export function ResponsePanel({ locale, messages, response }: ResponsePanelProps
           {formatMessage(messages["Redirected to {url}"], { url: response.redirectedTo })}
         </Text>
       ) : null}
-      {response.imageUrl ? (
+      {response.image ? (
         <ToolPreviewSurface className="min-h-40">
-          {/* oxlint-disable-next-line nextjs/no-img-element -- The preview shows a blob URL that the image optimizer cannot load. */}
-          <img
-            src={response.imageUrl}
+          <BlobImage
             alt={messages.Preview}
+            blob={response.image}
             className="max-h-96 max-w-full object-contain"
           />
         </ToolPreviewSurface>

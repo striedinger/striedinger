@@ -3,6 +3,8 @@ import type { TranslationCatalog } from "@workspace/i18n";
 import { messages as englishMessages } from "./en";
 
 export const messages: TranslationCatalog<typeof englishMessages> = {
+  "The search took too long and was stopped. Try a simpler pattern.":
+    "La recherche prenait trop de temps et a été arrêtée. Essayez un motif plus simple.",
   "The input is too large. The limit is {size}.":
     "L’entrée est trop volumineuse. La limite est de {size}.",
   "Paste CSV or TSV": "Collez du CSV ou du TSV",

@@ -5,6 +5,7 @@ import type { messages as englishMessages } from "./en";
 export const messages: TranslationCatalog<typeof englishMessages> = {
   "Too large for this browser. Try a smaller size.":
     "Trop grand pour ce navigateur. Essayez une taille plus petite.",
+  "This image is too large for this browser.": "Cette image est trop grande pour ce navigateur.",
   "Select Images": "Sélectionner des images",
   "Resize one image or a whole batch by pixels, percentage, or to fit a box.":
     "Redimensionnez une image ou tout un lot en pixels, en pourcentage ou pour tenir dans un cadre.",

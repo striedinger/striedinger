@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 
 import type { AudioClip } from "./audio-clip";
 
+import { createClipPositionStore } from "./clip-position-store";
+
 interface ActivePlayback {
   context: AudioContext;
   onEnded: () => void;
@@ -21,11 +23,13 @@ function releasePlayback(playback: ActivePlayback | null, frame: number) {
 }
 
 /**
- * Plays part of a decoded clip through Web Audio and reports the playhead in clip seconds,
- * updated every animation frame while playing.
+ * Plays part of a decoded clip through Web Audio. `position` holds the playhead in clip seconds,
+ * updated every animation frame while playing, in a store so that only its subscribers
+ * re-render; `isPlaying` changes only when playback starts or stops.
  */
 export function useClipPlayer(clip: AudioClip | null) {
-  const [position, setPosition] = useState<number | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [position] = useState(createClipPositionStore);
   const playbackRef = useRef<ActivePlayback | null>(null);
   const frameRef = useRef(0);
   const bufferRef = useRef<{ buffer: AudioBuffer; clip: AudioClip } | null>(null);
@@ -33,16 +37,21 @@ export function useClipPlayer(clip: AudioClip | null) {
   function stop() {
     releasePlayback(playbackRef.current, frameRef.current);
     playbackRef.current = null;
-    setPosition(null);
+    position.set(null);
+    setIsPlaying(false);
   }
 
-  useEffect(function stopWhenHidden() {
-    return function stopPlayback() {
-      releasePlayback(playbackRef.current, frameRef.current);
-      playbackRef.current = null;
-      setPosition(null);
-    };
-  }, []);
+  useEffect(
+    function stopWhenHidden() {
+      return function stopPlayback() {
+        releasePlayback(playbackRef.current, frameRef.current);
+        playbackRef.current = null;
+        position.set(null);
+        setIsPlaying(false);
+      };
+    },
+    [position],
+  );
 
   function play(start: number, end: number) {
     stop();
@@ -69,13 +78,14 @@ export function useClipPlayer(clip: AudioClip | null) {
     source.start(startedAt, start, length);
     source.addEventListener("ended", stop, { once: true });
     playbackRef.current = { context, onEnded: stop, source };
-    setPosition(start);
+    position.set(start);
+    setIsPlaying(true);
     function tick() {
-      setPosition(start + Math.min(length, context.currentTime - startedAt));
+      position.set(start + Math.min(length, context.currentTime - startedAt));
       frameRef.current = requestAnimationFrame(tick);
     }
     frameRef.current = requestAnimationFrame(tick);
   }
 
-  return { isPlaying: position !== null, play, position, stop };
+  return { isPlaying, play, position, stop };
 }

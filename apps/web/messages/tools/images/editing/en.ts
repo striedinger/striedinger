@@ -238,4 +238,8 @@ export const messages = defineMessages({
   "Sizes are relative to each image's width.": "Sizes are relative to each image's width.",
   "Download ZIP watermarks every image the same way.":
     "Download ZIP watermarks every image the same way.",
+  "Use the arrow keys to move the box. Hold Alt to resize it.":
+    "Use the arrow keys to move the box. Hold Alt to resize it.",
+  "Use the arrow keys to move the box. Hold Option to resize it.":
+    "Use the arrow keys to move the box. Hold Option to resize it.",
 });

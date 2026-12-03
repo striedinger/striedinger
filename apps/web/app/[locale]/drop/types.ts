@@ -58,8 +58,9 @@ export interface TransferItem {
   name: string;
   progress: number;
   size: number;
+  /** A received file's contents, once it has fully arrived. */
+  blob?: Blob | undefined;
   status: TransferStatus;
-  url?: string | undefined;
 }
 
 export interface TransferMetadata {

@@ -45,10 +45,13 @@ export function IosContextMenu({ children, className, sections, style }: IosCont
   const [anchor, setAnchor] = useState<IosMenuVirtualAnchor | null>(null);
   const [isOpen, setIsOpen] = useState(false);
 
-  useEffect(function cancelPressOnUnmount() {
+  useEffect(function closeWhenHidden() {
+    const pressState = pressRef;
     return function clearPendingPress() {
-      const press = pressRef.current;
+      const press = pressState.current;
       if (press) window.clearTimeout(press.timeout);
+      pressState.current = null;
+      setIsOpen(false);
     };
   }, []);
 

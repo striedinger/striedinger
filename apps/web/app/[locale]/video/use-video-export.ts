@@ -12,17 +12,21 @@ export type VideoExportState =
 
 /**
  * Runs exports in a worker, so decoding, encoding, and writing never block the page. The
- * result remembers the settings it was made with, so changes invalidate it.
+ * result remembers the settings it was made with, so changes invalidate it. Leaving the page,
+ * including when Next.js keeps it hidden, cancels a running export and keeps a finished one.
  */
 export function useVideoExport() {
   const [state, setState] = useState<VideoExportState>({ kind: "idle" });
   const workerRef = useRef<Worker | null>(null);
   const settingsKeyRef = useRef("");
 
-  useEffect(function stopWorkerOnUnmount() {
+  useEffect(function stopExportWhenHidden() {
     return function terminateWorker() {
       workerRef.current?.terminate();
       workerRef.current = null;
+      setState(function cancelRunningExport(current) {
+        return current.kind === "exporting" ? { kind: "idle" } : current;
+      });
     };
   }, []);
 

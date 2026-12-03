@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { Base64MessageKey } from "./base64-messages";
 
+import { BlobImage } from "../../../../../../components/blob-image";
 import { iosChipButtonClassName } from "../../../../../../components/ios/ios-button-styles";
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
@@ -25,7 +26,6 @@ interface Base64FileEncoderProps {
 
 interface ChosenFile {
   file: File;
-  previewUrl: string | null;
 }
 
 type EncodingState =
@@ -37,17 +37,11 @@ type EncodingState =
 export function Base64FileEncoder({ messages }: Base64FileEncoderProps) {
   const [chosen, setChosen] = useState<ChosenFile | null>(null);
   const [state, setState] = useState<EncodingState>({ status: "encoding", progress: 0 });
-  const previewUrlRef = useRef<string | null>(null);
-
-  useEffect(function revokePreviewOnUnmount() {
-    return function revokePreview() {
-      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
-    };
-  }, []);
+  const encodedRef = useRef<ChosenFile | null>(null);
 
   useEffect(
     function encodeChosenFile() {
-      if (!chosen) return;
+      if (!chosen || encodedRef.current === chosen) return;
       const controller = new AbortController();
       encodeFileBase64(
         chosen.file,
@@ -58,6 +52,7 @@ export function Base64FileEncoder({ messages }: Base64FileEncoderProps) {
         controller.signal,
       )
         .then(function showResult(base64) {
+          encodedRef.current = chosen;
           setState({ status: "done", base64 });
           return undefined;
         })
@@ -74,11 +69,8 @@ export function Base64FileEncoder({ messages }: Base64FileEncoderProps) {
   function chooseFile(files: File[]) {
     const [file] = files;
     if (!file) return;
-    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
-    const previewUrl = file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
-    previewUrlRef.current = previewUrl;
     setState({ status: "encoding", progress: 0 });
-    setChosen({ file, previewUrl });
+    setChosen({ file });
   }
 
   if (!chosen) {
@@ -105,12 +97,11 @@ export function Base64FileEncoder({ messages }: Base64FileEncoderProps) {
 
   return (
     <>
-      {chosen.previewUrl ? (
+      {chosen.file.type.startsWith("image/") ? (
         <ToolPreviewSurface className="h-56">
-          {/* oxlint-disable-next-line nextjs/no-img-element -- Previews a local object URL, which next/image cannot optimize. */}
-          <img
-            src={chosen.previewUrl}
+          <BlobImage
             alt={chosen.file.name}
+            blob={chosen.file}
             className="max-h-full max-w-full object-contain"
           />
         </ToolPreviewSurface>

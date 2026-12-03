@@ -1,6 +1,7 @@
 import type { PeerInfo } from "trystero";
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DropLabels } from "./types";
@@ -386,6 +387,41 @@ describe("DropTool", function () {
     const link = screen.getByRole("link", { name: `${labels.download} reportfdp.exe` });
     expect(link).toHaveAttribute("download", "reportfdp.exe");
     expect(screen.getByText("reportfdp.exe")).toBeInTheDocument();
+  });
+
+  it("keeps received files downloadable when the page is hidden and shown again", async function () {
+    const { rerender } = render(
+      <Activity mode="visible">
+        <DropTool labels={labels} />
+      </Activity>,
+    );
+    await waitForForRoom();
+    act(function receiveFile() {
+      receiveMessage(new Uint8Array(3), {
+        metadata: { ...createMetadata("kept", 3), name: "kept.txt" },
+        peerId: "peer-1",
+      });
+    });
+
+    await actAndSettle(function hidePage() {
+      rerender(
+        <Activity mode="hidden">
+          <DropTool labels={labels} />
+        </Activity>,
+      );
+    });
+    await actAndSettle(function showPage() {
+      rerender(
+        <Activity mode="visible">
+          <DropTool labels={labels} />
+        </Activity>,
+      );
+    });
+
+    expect(screen.getByRole("link", { name: `${labels.download} kept.txt` })).toHaveAttribute(
+      "href",
+      "blob:drop/2",
+    );
   });
 
   it("keeps transfers from different peers apart when they reuse an id", async function () {

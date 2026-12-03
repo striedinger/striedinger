@@ -42,11 +42,12 @@ export function MorsePlayer({ messages, morse }: MorsePlayerProps) {
     setIsPlaying(false);
   }
 
-  useEffect(function stopOnUnmount() {
+  useEffect(function stopWhenHidden() {
     return function closeAudio() {
       window.clearTimeout(endTimeoutRef.current);
       void contextRef.current?.close();
       contextRef.current = null;
+      setIsPlaying(false);
     };
   }, []);
 

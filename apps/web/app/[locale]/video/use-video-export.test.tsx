@@ -1,4 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
+import { Activity, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ExportRequest } from "./export-messages";
@@ -15,6 +16,12 @@ class CrashingWorker extends EventTarget {
     super();
     createdWorkers.push(this);
   }
+}
+
+let activityMode: "hidden" | "visible" = "visible";
+
+function PageActivity({ children }: { children: ReactNode }) {
+  return <Activity mode={activityMode}>{children}</Activity>;
 }
 
 afterEach(function restoreGlobals() {
@@ -44,5 +51,27 @@ describe("useVideoExport", function () {
     });
     expect(createdWorkers).toHaveLength(2);
     expect(createdWorkers[1]?.postMessage).toHaveBeenCalledOnce();
+  });
+
+  it("is not stuck exporting when the page is hidden mid-export and shown again", function () {
+    vi.stubGlobal("Worker", CrashingWorker);
+    activityMode = "visible";
+    const { rerender, result } = renderHook(useVideoExport, { wrapper: PageActivity });
+
+    act(function startExport() {
+      result.current.startExport({} as Omit<ExportRequest, "kind">, "settings");
+    });
+    activityMode = "hidden";
+    rerender();
+    activityMode = "visible";
+    rerender();
+
+    expect(result.current.state).toEqual({ kind: "idle" });
+    expect(createdWorkers[0]?.terminate).toHaveBeenCalledOnce();
+
+    act(function exportAgain() {
+      result.current.startExport({} as Omit<ExportRequest, "kind">, "settings");
+    });
+    expect(createdWorkers).toHaveLength(2);
   });
 });

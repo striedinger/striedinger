@@ -345,6 +345,22 @@ export function applyTableOperation(
   }
 }
 
+/** An operation and the table it applies to, for a worker. */
+export interface TableOperationRequest {
+  operation: TableOperation;
+  table: StudioTable;
+}
+
+/** Applies a {@link TableOperationRequest}, for a worker. */
+export function applyTableOperationRequest({ operation, table }: TableOperationRequest) {
+  return applyTableOperation(table, operation);
+}
+
+/** True when an operation runs a regular expression from the person over the table. */
+export function runsPattern(operation: TableOperation) {
+  return operation.type === "findReplace" && operation.useRegex && operation.find !== "";
+}
+
 type SortDirection = "ascending" | "descending";
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
@@ -365,29 +381,88 @@ function compareCells(left: string, right: string) {
 
 export type FilterMode = "contains" | "equals" | "regex";
 
+/** Rows to test against a regular expression, narrowed to the cells the filter reads. */
+export interface PatternFilterRequest {
+  pattern: string;
+  rows: StudioRow[];
+}
+
+/**
+ * The request for a regular expression filter over one or all columns, or `undefined` when the
+ * pattern is not a valid regular expression.
+ */
+export function createPatternFilterRequest(
+  table: StudioTable,
+  columnId: ColumnTarget,
+  pattern: string,
+): PatternFilterRequest | undefined {
+  if (!createFindPattern(pattern, false, true)) return undefined;
+  if (columnId === "all") return { pattern, rows: table.rows };
+  const [index] = getColumnIndexes(table, columnId);
+  if (index === undefined) return { pattern, rows: [] };
+  return {
+    pattern,
+    rows: table.rows.map(function narrowRow(row) {
+      return { id: row.id, cells: [row.cells[index] ?? ""] };
+    }),
+  };
+}
+
+/** The ids of rows with a cell that matches the pattern, ignoring case. */
+export function findRowsMatchingPattern({ pattern, rows }: PatternFilterRequest): number[] {
+  const expression = createFindPattern(pattern, false, true);
+  if (!expression) return [];
+  return rows
+    .filter(function matchesPattern(row) {
+      return row.cells.some(function cellMatches(cell) {
+        expression.lastIndex = 0;
+        return expression.test(cell);
+      });
+    })
+    .map(function readId(row) {
+      return row.id;
+    });
+}
+
+/** Keeps rows by a literal value in one or all columns, or by ids a pattern filter matched. */
+export type ColumnFilter =
+  | { columnId: ColumnTarget; mode: "contains" | "equals"; value: string }
+  | { mode: "matchingRows"; rowIds: ReadonlySet<number> };
+
 export interface TableView {
-  columnFilter: { columnId: ColumnTarget; mode: FilterMode; value: string } | undefined;
+  columnFilter: ColumnFilter | undefined;
   search: string;
   sort: { columnId: number; direction: SortDirection } | undefined;
+}
+
+function createRowFilter(table: StudioTable, filter: ColumnFilter | undefined) {
+  if (!filter) return undefined;
+  if (filter.mode === "matchingRows") {
+    const { rowIds } = filter;
+    return function isMatchingRow(row: StudioRow) {
+      return rowIds.has(row.id);
+    };
+  }
+  if (!filter.value) return undefined;
+  const indexes = getColumnIndexes(table, filter.columnId);
+  const value = filter.value.toLowerCase();
+  const trimmedValue = value.trim();
+  function matchesCell(cell: string) {
+    return filter?.mode === "equals"
+      ? cell.trim().toLowerCase() === trimmedValue
+      : cell.toLowerCase().includes(value);
+  }
+  return function hasMatchingCell(row: StudioRow) {
+    return indexes.some(function cellMatches(index) {
+      return matchesCell(row.cells[index] ?? "");
+    });
+  };
 }
 
 /** The rows a view shows: filtered by the global search and column filter, then sorted. */
 export function getVisibleRows(table: StudioTable, view: TableView): StudioRow[] {
   const search = view.search.trim().toLowerCase();
-  const filter = view.columnFilter?.value ? view.columnFilter : undefined;
-  const filterIndexes = filter ? getColumnIndexes(table, filter.columnId) : [];
-  const filterPattern =
-    filter?.mode === "regex" ? createFindPattern(filter.value, false, true) : undefined;
-  const filterValue = filter?.value.toLowerCase() ?? "";
-
-  function matchesFilter(cell: string) {
-    if (!filter) return true;
-    if (filter.mode === "equals") return cell.trim().toLowerCase() === filterValue.trim();
-    if (filter.mode === "contains") return cell.toLowerCase().includes(filterValue);
-    if (!filterPattern) return false;
-    filterPattern.lastIndex = 0;
-    return filterPattern.test(cell);
-  }
+  const rowFilter = createRowFilter(table, view.columnFilter);
 
   const rows = table.rows.filter(function isVisible(row) {
     if (
@@ -398,10 +473,7 @@ export function getVisibleRows(table: StudioTable, view: TableView): StudioRow[]
     ) {
       return false;
     }
-    if (!filter) return true;
-    return filterIndexes.some(function cellMatches(index) {
-      return matchesFilter(row.cells[index] ?? "");
-    });
+    return rowFilter ? rowFilter(row) : true;
   });
 
   const sort = view.sort;

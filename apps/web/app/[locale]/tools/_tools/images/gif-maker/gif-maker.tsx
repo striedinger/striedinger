@@ -9,6 +9,7 @@ import type { ToolMessages } from "../../../../../../components/tools/tool-messa
 import type { GifMakerMessageKey } from "./gif-maker-messages";
 import type { GifEncodeRequest } from "./gif-maker-worker";
 
+import { BlobImage } from "../../../../../../components/blob-image";
 import {
   iosChipButtonClassName,
   iosFilledButtonClassName,
@@ -22,7 +23,6 @@ import { ToolPreviewSurface } from "../../../../../../components/tools/tool-prev
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { formatBytes } from "../../../../../../lib/format-bytes";
 import { loadImageBitmap } from "../../../../../../lib/tools/images";
-import { BlobImage } from "../generators-shared/blob-image";
 import { fitWithin } from "../generators-shared/fit-size";
 import { runWorkerTask } from "../generators-shared/run-worker-task";
 import { GifFrameRow, type GifFrame } from "./gif-frame-row";

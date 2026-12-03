@@ -203,16 +203,20 @@ export function VideoFrames({ messages }: VideoFramesProps) {
       type: imageType,
     });
     if (reply?.kind !== "frames") return;
-    const zip = await createZip(
-      reply.frames.map(function toEntry(frame, index) {
-        const number = String(index + 1).padStart(3, "0");
-        return {
-          data: frame.blob,
-          name: `${stem}-${number}-${formatFrameTime(frame.time, "-", true)}.${extension}`,
-        };
-      }),
-    );
-    downloadBlob(zip, `${stem}-frames.zip`);
+    try {
+      const zip = await createZip(
+        reply.frames.map(function toEntry(frame, index) {
+          const number = String(index + 1).padStart(3, "0");
+          return {
+            data: frame.blob,
+            name: `${stem}-${number}-${formatFrameTime(frame.time, "-", true)}.${extension}`,
+          };
+        }),
+      );
+      downloadBlob(zip, `${stem}-frames.zip`);
+    } catch {
+      setError(messages["Something went wrong. Try again."]);
+    }
   }
 
   async function saveGrid() {

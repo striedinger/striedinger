@@ -11,6 +11,7 @@ import type {
   WatermarkSize,
 } from "./types";
 
+import { BlobImage } from "../../../components/blob-image";
 import { iosChipButtonClassName } from "../../../components/ios/ios-button-styles";
 import { IosListSection } from "../../../components/ios/ios-list-section";
 import { getNumberFormat } from "../../../lib/intl-cache";
@@ -65,10 +66,9 @@ export function VideoWatermarkSection({
         </li>
         <li className="flex min-h-13 items-center gap-3 px-4 py-2">
           {watermark.logo ? (
-            // oxlint-disable-next-line nextjs/no-img-element
-            <img
-              src={watermark.logo.url}
+            <BlobImage
               alt=""
+              blob={watermark.logo.blob}
               className="size-9 shrink-0 rounded-ios-xs bg-ios-tertiary-fill object-contain p-1"
             />
           ) : null}

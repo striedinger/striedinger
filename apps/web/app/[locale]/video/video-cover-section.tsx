@@ -2,12 +2,13 @@ import { Text } from "@workspace/ui/components/text";
 
 import type { VideoEditorLabels } from "./types";
 
+import { BlobImage } from "../../../components/blob-image";
 import { iosChipButtonClassName } from "../../../components/ios/ios-button-styles";
 import { IosListSection } from "../../../components/ios/ios-list-section";
 import { formatClock } from "./captions";
 
 interface VideoCoverSectionProps {
-  cover: { time: number; url: string } | null;
+  cover: { blob: Blob; time: number } | null;
   isCapturing: boolean;
   labels: VideoEditorLabels;
   onSaveCover: () => void;
@@ -26,9 +27,8 @@ export function VideoCoverSection({
     <IosListSection className="px-0" header={labels.cover} footer={labels.coverFooter}>
       <li className="flex items-center gap-3 px-4 py-3">
         {cover ? (
-          // oxlint-disable-next-line nextjs/no-img-element
-          <img
-            src={cover.url}
+          <BlobImage
+            blob={cover.blob}
             alt={`${labels.cover} ${formatClock(cover.time)}`}
             className="h-16 w-auto max-w-28 shrink-0 rounded-ios-xs bg-black object-contain"
           />

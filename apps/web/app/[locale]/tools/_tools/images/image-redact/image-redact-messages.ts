@@ -1,4 +1,7 @@
+import { resizableRectMessageKeys } from "../editing-kit/resizable-rect-messages";
+
 export const imageRedactMessageKeys = [
+  ...resizableRectMessageKeys,
   "Choose Image",
   "Choose Another",
   "Open an Image to Redact",

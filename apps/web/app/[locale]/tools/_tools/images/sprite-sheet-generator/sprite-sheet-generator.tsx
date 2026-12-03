@@ -9,6 +9,7 @@ import { useState } from "react";
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { SpriteSheetMessageKey } from "./sprite-sheet-generator-messages";
 
+import { BlobImage } from "../../../../../../components/blob-image";
 import {
   iosChipButtonClassName,
   iosFilledButtonClassName,
@@ -29,7 +30,6 @@ import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane"
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { createZip } from "../../../../../../lib/tools/create-zip";
 import { canvasToBlob, loadImageBitmap } from "../../../../../../lib/tools/images";
-import { BlobImage } from "../generators-shared/blob-image";
 import { createDrawingCanvas } from "../generators-shared/drawing-canvas";
 import { formatPixels } from "../generators-shared/format-units";
 import { packSprites, spriteLayouts, type SpriteLayout } from "./pack-sprites";

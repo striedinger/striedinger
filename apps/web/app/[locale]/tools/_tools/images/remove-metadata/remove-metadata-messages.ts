@@ -33,6 +33,8 @@ export const removeMetadataMessageKeys = [
   "Rotated pixels",
   "This format is not supported. Use JPEG, PNG, or WebP.",
   "This file could not be read.",
+  "This photo is too large for this browser to rotate. Turn off pixel rotation to clean it without re-encoding.",
+  "Something went wrong. Try again.",
   "{before} → {after}",
   "Results",
   "Remove",

@@ -1,6 +1,8 @@
 import { defineMessages } from "@workspace/i18n";
 
 export const messages = defineMessages({
+  "The search took too long and was stopped. Try a simpler pattern.":
+    "The search took too long and was stopped. Try a simpler pattern.",
   "The input is too large. The limit is {size}.": "The input is too large. The limit is {size}.",
   "Paste CSV or TSV": "Paste CSV or TSV",
   "First row is a header": "First row is a header",

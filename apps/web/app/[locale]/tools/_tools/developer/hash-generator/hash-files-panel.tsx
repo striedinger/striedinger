@@ -41,6 +41,8 @@ export interface FileHashState {
 
 interface HashJob {
   controller: AbortController;
+  /** Whether the job settled, so its outcome is kept when the page is hidden. */
+  isSettled: boolean;
   promise: Promise<HashDigests>;
 }
 
@@ -63,11 +65,14 @@ export function HashFilesPanel({ messages, settings }: HashFilesPanelProps) {
   const settingsKey = JSON.stringify([algorithms, debouncedKey]);
   const listEntries = parseChecksumList(checksumList);
 
-  useEffect(function stopJobsOnUnmount() {
+  useEffect(function stopJobsWhenHidden() {
     const jobs = jobsRef.current;
-    return function abortJobs() {
-      for (const job of jobs.values()) job.controller.abort();
-      jobs.clear();
+    return function abortUnsettledJobs() {
+      for (const [key, job] of jobs) {
+        if (job.isSettled) continue;
+        job.controller.abort();
+        jobs.delete(key);
+      }
     };
   }, []);
 
@@ -103,7 +108,7 @@ export function HashFilesPanel({ messages, settings }: HashFilesPanelProps) {
           },
           controller.signal,
         );
-        const job = { controller, promise };
+        const job: HashJob = { controller, isSettled: false, promise };
         jobs.set(key, job);
         return job;
       }
@@ -116,9 +121,11 @@ export function HashFilesPanel({ messages, settings }: HashFilesPanelProps) {
           try {
             // oxlint-disable-next-line no-await-in-loop -- Files are hashed one at a time to share the device's memory and cores fairly.
             const digests = await job.promise;
+            job.isSettled = true;
             updateState(key, { bytesHashed: file.size, digests, failed: false });
           } catch {
             if (!job.controller.signal.aborted) {
+              job.isSettled = true;
               updateState(key, { bytesHashed: 0, digests: null, failed: true });
             }
           }

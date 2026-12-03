@@ -12,6 +12,7 @@ import type { PdfToImagesMessageKey } from "./pdf-to-images-messages";
 import type { PdfToImagesWorkerReply, PdfToImagesWorkerRequest } from "./pdf-to-images-worker";
 import type { PageImageRequest, RenderedPageImage } from "./render-page-images";
 
+import { BlobImage } from "../../../../../../components/blob-image";
 import {
   iosChipButtonClassName,
   iosFilledButtonClassName,
@@ -44,8 +45,8 @@ interface PdfToImagesToolProps {
 }
 
 interface ExportedImage extends RenderedPageImage {
+  hasPreview: boolean;
   name: string;
-  url: string;
 }
 
 const defaultSettings: ImageExportSettings = {
@@ -113,15 +114,6 @@ export function PdfToImagesTool({ messages }: PdfToImagesToolProps) {
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const abortRef = useRef<AbortController>(undefined);
-
-  useEffect(
-    function releaseResults() {
-      return function revokeResultUrls() {
-        for (const image of results?.images ?? []) URL.revokeObjectURL(image.url);
-      };
-    },
-    [results],
-  );
 
   useEffect(function cancelExportOnUnmount() {
     return function cancelExport() {
@@ -195,7 +187,7 @@ export function PdfToImagesTool({ messages }: PdfToImagesToolProps) {
       images.push({
         ...image,
         name: `${baseName}-${String(image.pageNumber).padStart(digits, "0")}.${getImageExtension(settings.type)}`,
-        url: images.length < maximumPreviews ? URL.createObjectURL(image.blob) : "",
+        hasPreview: images.length < maximumPreviews,
       });
       reportProgress();
     }
@@ -208,7 +200,6 @@ export function PdfToImagesTool({ messages }: PdfToImagesToolProps) {
       }
       setResults({ document, images });
     } catch {
-      for (const image of images) if (image.url) URL.revokeObjectURL(image.url);
       if (!controller.signal.aborted) setError(messages["Something went wrong. Try again."]);
     } finally {
       setProgress("");
@@ -294,11 +285,10 @@ export function PdfToImagesTool({ messages }: PdfToImagesToolProps) {
                     className="relative flex min-h-16 items-center gap-3 px-4 py-2 not-last:after:absolute not-last:after:right-0 not-last:after:bottom-0 not-last:after:left-4 not-last:after:h-px not-last:after:scale-y-50 not-last:after:bg-ios-separator"
                   >
                     <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-ios-xs bg-ios-fill">
-                      {image.url ? (
-                        // oxlint-disable-next-line nextjs/no-img-element -- Rendered pages are local object URLs, which next/image cannot optimize.
-                        <img
-                          src={image.url}
+                      {image.hasPreview ? (
+                        <BlobImage
                           alt=""
+                          blob={image.blob}
                           className="max-h-full max-w-full object-contain"
                         />
                       ) : null}

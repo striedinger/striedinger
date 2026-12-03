@@ -18,6 +18,8 @@ import { createFindPattern } from "./table-operations";
 interface CsvOperationsProps {
   canUndo: boolean;
   columns: readonly StudioColumn[];
+  /** True while an operation runs in the background; applying another waits for it. */
+  isApplying: boolean;
   messages: ToolMessages<CsvStudioMessageKey>;
   onApply: (operation: TableOperation) => void;
   onUndo: () => void;
@@ -90,6 +92,7 @@ function toggleId(ids: readonly number[], id: number, isOn: boolean) {
 export function CsvOperations({
   canUndo,
   columns,
+  isApplying,
   messages,
   onApply,
   onUndo,
@@ -333,7 +336,7 @@ export function CsvOperations({
       <div className="flex flex-wrap items-center gap-2 px-5">
         <button
           type="button"
-          disabled={!operation}
+          disabled={!operation || isApplying}
           className={iosChipButtonClassName}
           onClick={function applyOperation() {
             if (operation) onApply(operation);

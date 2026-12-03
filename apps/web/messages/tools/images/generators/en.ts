@@ -265,6 +265,8 @@ export const messages = defineMessages({
   "Rotated pixels": "Rotated pixels",
   "This format is not supported. Use JPEG, PNG, or WebP.":
     "This format is not supported. Use JPEG, PNG, or WebP.",
+  "This photo is too large for this browser to rotate. Turn off pixel rotation to clean it without re-encoding.":
+    "This photo is too large for this browser to rotate. Turn off pixel rotation to clean it without re-encoding.",
   "{before} → {after}": "{before} → {after}",
   "Make a sprite sheet": "Make a sprite sheet",
   "Pack icons or animation frames into one PNG with CSS classes and a JSON atlas.":

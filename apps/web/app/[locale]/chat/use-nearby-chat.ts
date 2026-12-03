@@ -62,14 +62,19 @@ export function useNearbyChat(labels: ChatLabels) {
     };
   }, []);
 
-  useEffect(function releaseConnectionsOnUnmount() {
+  useEffect(function releaseConnectionsWhenHidden() {
     const activePeers = peers.current;
+    const attempts = pairingAttempt;
 
     return function releaseConnections() {
+      attempts.current += 1;
       pendingPairing.current?.connection.close();
       pendingPairing.current = null;
       for (const peer of activePeers.values()) peer.connection.close();
       activePeers.clear();
+      setPeerCount(0);
+      setPairingCode("");
+      setPairingState("idle");
     };
   }, []);
 

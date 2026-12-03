@@ -11,6 +11,7 @@ import type { DropLabels, TransferItem } from "./types";
 
 import { IosListSection } from "../../../components/ios/ios-list-section";
 import { formatFileSize } from "./format-file-size";
+import { ReceivedFileLink } from "./received-file-link";
 
 interface TransferListProps {
   canRetry: boolean;
@@ -137,15 +138,15 @@ export function TransferList({ canRetry, items, labels, onRetry }: TransferListP
                 {formatFileSize(item.size)} · {statusLabel}
               </Text>
             </span>
-            {item.direction === "incoming" && item.url ? (
-              <a
-                href={item.url}
-                download={item.name}
-                aria-label={`${labels.download} ${item.name}`}
+            {item.direction === "incoming" && item.blob ? (
+              <ReceivedFileLink
+                blob={item.blob}
+                name={item.name}
+                label={`${labels.download} ${item.name}`}
                 className={accessoryClassName}
               >
                 <DownloadIcon />
-              </a>
+              </ReceivedFileLink>
             ) : item.direction === "outgoing" && item.errorReason === "send-failed" ? (
               <button
                 type="button"

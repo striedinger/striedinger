@@ -5,7 +5,7 @@
 import { DocIcon } from "@workspace/icons/doc-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { ExtractedImage } from "./extract-pdf-images";
@@ -104,10 +104,11 @@ export function PdfImagesTool({ messages }: PdfImagesToolProps) {
   const [hideSmallImages, setHideSmallImages] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
+  const extractedBytesRef = useRef<Uint8Array>(undefined);
 
   useEffect(
     function extractImages() {
-      if (!bytes) return;
+      if (!bytes || extractedBytesRef.current === bytes) return;
       const controller = new AbortController();
       async function extract(source: Uint8Array) {
         const images: ExtractedImage[] = [];
@@ -147,9 +148,11 @@ export function PdfImagesTool({ messages }: PdfImagesToolProps) {
             },
             controller.signal,
           );
+          extractedBytesRef.current = source;
           setExtraction({ bytes: source, done: true, images: completed, progress: "" });
         } catch {
           if (controller.signal.aborted) return;
+          extractedBytesRef.current = source;
           setExtraction({ bytes: source, done: true, images, progress: "" });
           setError(messages["Something went wrong. Try again."]);
         }

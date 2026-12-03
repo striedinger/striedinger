@@ -255,6 +255,7 @@ export function CameraRecorder({ messages }: CameraRecorderProps) {
           photos={photos}
           labels={{
             clear: messages.Clear,
+            downloadFailed: messages["Something went wrong. Try again."],
             downloadZip: messages["Download ZIP"],
             photo: messages["Photo {number}"],
             photos: messages.Photos,

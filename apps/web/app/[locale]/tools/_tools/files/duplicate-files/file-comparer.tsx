@@ -2,7 +2,7 @@
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { DuplicateFilesMessageKey } from "./duplicate-files-messages";
@@ -34,10 +34,13 @@ export function FileComparer({ locale, messages }: FileComparerProps) {
   const [second, setSecond] = useState<File | null>(null);
   const [comparison, setComparison] = useState<Comparison | null>(null);
   const [failed, setFailed] = useState(false);
+  const comparedRef = useRef<readonly [File, File] | null>(null);
 
   useEffect(
     function compareFiles() {
       if (!first || !second) return;
+      const compared = comparedRef.current;
+      if (compared?.[0] === first && compared[1] === second) return;
       let isCurrent = true;
       async function run(left: File, right: File): Promise<Comparison> {
         const difference = await compareBlobs(left, right);
@@ -66,11 +69,15 @@ export function FileComparer({ locale, messages }: FileComparerProps) {
       });
       run(first, second)
         .then(function showComparison(result) {
-          if (isCurrent) setComparison(result);
+          if (!isCurrent) return undefined;
+          comparedRef.current = [first, second];
+          setComparison(result);
           return undefined;
         })
         .catch(function showFailure() {
-          if (isCurrent) setFailed(true);
+          if (!isCurrent) return;
+          comparedRef.current = [first, second];
+          setFailed(true);
         });
       return function cancelComparison() {
         isCurrent = false;

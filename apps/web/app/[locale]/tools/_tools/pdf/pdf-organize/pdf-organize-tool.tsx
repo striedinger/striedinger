@@ -29,10 +29,14 @@ import { PdfFileHeader } from "../shared/pdf-file-header";
 import { getPdfOpenLabels, getPdfPickerLabels } from "../shared/pdf-open-messages";
 import { PdfOpenStatus } from "../shared/pdf-open-status";
 import { PdfPasswordSection } from "../shared/pdf-password-section";
-import { releasePdfThumbnails } from "../shared/pdf-thumbnails";
 import { openPdfjsDocument, renderPdfPage } from "../shared/pdfjs-document";
 import { isPdfFile, PdfPasswordError, readPdfBytes } from "../shared/read-pdf-bytes";
-import { usePdfjsDocument } from "../shared/use-pdfjs-document";
+import {
+  destroyPdfDocument,
+  destroyPdfDocumentWithOwner,
+  forgetPdfDocumentOwner,
+  usePdfjsDocument,
+} from "../shared/use-pdfjs-document";
 import { useUnlockedPdf } from "../shared/use-unlocked-pdf";
 import {
   blankInkRatio,
@@ -58,6 +62,12 @@ interface PdfOrganizeToolProps {
 interface OrganizerSource {
   bytes: Uint8Array;
   document: PDFDocumentProxy;
+}
+
+/** The PDFs added to a main document, destroyed when the main document is replaced. */
+interface AddedDocuments {
+  documents: PDFDocumentProxy[];
+  mainDocument: PDFDocumentProxy | undefined;
 }
 
 interface OrganizerState {
@@ -110,8 +120,7 @@ export function PdfOrganizeTool({ messages }: PdfOrganizeToolProps) {
   const [notice, setNotice] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
-  const extraDocumentsRef = useRef<PDFDocumentProxy[]>([]);
-  const mainDocumentRef = useRef<PDFDocumentProxy>(undefined);
+  const addedDocumentsRef = useRef<AddedDocuments>({ documents: [], mainDocument: undefined });
 
   if (mainDocument && bytes && state?.mainDocument !== mainDocument) {
     setState({
@@ -125,17 +134,12 @@ export function PdfOrganizeTool({ messages }: PdfOrganizeToolProps) {
   }
 
   useEffect(
-    function closeAddedDocuments() {
-      mainDocumentRef.current = mainDocument;
-      if (!mainDocument) return;
-      const extraDocuments = extraDocumentsRef.current;
-      return function destroyAddedDocuments() {
-        mainDocumentRef.current = undefined;
-        for (const document of extraDocuments.splice(0)) {
-          releasePdfThumbnails(document);
-          void document.loadingTask.destroy();
-        }
-      };
+    function destroyDocumentsAddedToReplacedPdf() {
+      const added = addedDocumentsRef.current;
+      if (added.mainDocument === mainDocument) return;
+      forgetPdfDocumentOwner(added);
+      for (const document of added.documents) destroyPdfDocument(document);
+      addedDocumentsRef.current = { documents: [], mainDocument };
     },
     [mainDocument],
   );
@@ -253,11 +257,13 @@ export function PdfOrganizeTool({ messages }: PdfOrganizeToolProps) {
     try {
       const addedBytes = await readPdfBytes(addedFile, password);
       const document = await openPdfjsDocument(addedBytes);
-      if (mainDocumentRef.current !== targetDocument) {
-        void document.loadingTask.destroy();
+      const added = addedDocumentsRef.current;
+      if (added.mainDocument !== targetDocument) {
+        destroyPdfDocument(document);
         return;
       }
-      extraDocumentsRef.current.push(document);
+      added.documents.push(document);
+      destroyPdfDocumentWithOwner(added, document);
       const documentId = createId();
       setPendingFile(undefined);
       setState(function addSource(current) {
