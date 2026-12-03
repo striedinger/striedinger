@@ -12,6 +12,7 @@ import { ToolNumberRow } from "../../../../../../components/tools/tool-number-ro
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
 import { getDateTimeFormat } from "../../../../../../lib/intl-cache";
+import { useTodayIso } from "../../utilities/shared/use-today";
 import {
   formatCompactCurrency,
   formatCurrency,
@@ -23,7 +24,6 @@ import { CurrencySelectRow } from "../shared/currency-select-row";
 import { finiteOrZero } from "../shared/finite-or-zero";
 import { LineChart } from "../shared/line-chart";
 import { ResultHero } from "../shared/result-hero";
-import { useToday } from "../shared/use-today";
 import { AmortizationSection } from "./amortization-section";
 import {
   amortize,
@@ -43,7 +43,7 @@ type LoanKind = "loan" | "mortgage";
 const pmiLoanToValueLimit = 0.8;
 
 export function LoanCalculator({ locale, messages }: LoanCalculatorProps) {
-  const today = useToday();
+  const today = useTodayIso();
   const [kind, setKind] = useState<LoanKind>("loan");
   const [currency, setCurrency] = useState(getDefaultCurrency(locale));
   const [loanAmount, setLoanAmount] = useState(25_000);
@@ -227,7 +227,7 @@ export function LoanCalculator({ locale, messages }: LoanCalculatorProps) {
         <ToolTextInputRow
           label={messages["First payment"]}
           type="date"
-          value={firstPaymentKey === "" ? (today ?? "") : firstPaymentKey}
+          value={firstPaymentKey || today}
           onChange={setFirstPaymentKey}
         />
         <ToolNumberRow

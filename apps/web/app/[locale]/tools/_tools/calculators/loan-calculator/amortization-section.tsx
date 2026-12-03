@@ -8,11 +8,11 @@ import type { LoanCalculatorMessageKey } from "./loan-calculator-messages";
 
 import { IosSegmentedControl } from "../../../../../../components/ios/ios-segmented-control";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
+import { toDateKey } from "../../utilities/shared/use-today";
 import { formatCurrency } from "../shared/calculator-format";
 import { CalculatorTable } from "../shared/calculator-table";
 import { roundForCsv } from "../shared/csv";
 import { CsvDownloadButton } from "../shared/csv-download-button";
-import { toDateKey } from "../shared/use-today";
 
 function dateKeyOf(date: Date | null) {
   return date ? toDateKey(date) : "";

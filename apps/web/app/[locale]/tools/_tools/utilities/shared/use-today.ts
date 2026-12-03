@@ -4,16 +4,21 @@ import { useSyncExternalStore } from "react";
 
 import { useNow } from "./use-now";
 
-function pad(value: number) {
-  return String(value).padStart(2, "0");
+/** Formats a date as the `YYYY-MM-DD` value of a date input, in local time. */
+export function toDateKey(date: Date) {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
 }
 
-/** Today's date in the visitor's time zone as `YYYY-MM-DD`, or an empty string before hydration. */
+/**
+ * Today's date in the visitor's time zone as `YYYY-MM-DD`, updated when the date changes, or an
+ * empty string before hydration so static pages never bake in the build date.
+ */
 export function useTodayIso() {
   const now = useNow(60_000);
   if (now === 0) return "";
-  const today = new Date(now);
-  return `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+  return toDateKey(new Date(now));
 }
 
 function subscribeToNothing() {

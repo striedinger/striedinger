@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Note } from "./types";
 
@@ -33,6 +33,25 @@ const aiLabels = {
   working: "Working",
 };
 
+const welcomeNoteHtml = "<h1>Welcome to Notes</h1><p>Start writing</p>";
+
+function renderNotes() {
+  return render(
+    <NotesApp
+      aiLabels={aiLabels}
+      locale="en"
+      messages={messages}
+      welcomeNoteHtml={welcomeNoteHtml}
+    />,
+  );
+}
+
+function failStorageWrites(failingKey: string) {
+  return vi.spyOn(Storage.prototype, "setItem").mockImplementation(function failWritingKey(key) {
+    if (key === failingKey) throw new DOMException("Storage is full", "QuotaExceededError");
+  });
+}
+
 describe("NotesApp when saving fails", function () {
   beforeEach(function resetDatabase() {
     window.localStorage.clear();
@@ -42,6 +61,10 @@ describe("NotesApp when saving fails", function () {
     database.deleteFolders.mockResolvedValue(true);
     database.deleteNotes.mockResolvedValue(true);
     database.saveNotes.mockReset();
+  });
+
+  afterEach(function restoreStorage() {
+    vi.restoreAllMocks();
   });
 
   it("warns that changes were not saved and retries with the note kept in memory", async function () {
@@ -67,5 +90,39 @@ describe("NotesApp when saving fails", function () {
     expect(database.saveNotes).toHaveBeenLastCalledWith([
       expect.objectContaining({ html: "<h1>Welcome to Notes</h1><p>Start writing</p>" }),
     ]);
+  });
+
+  it("does not add the welcome note when the device cannot remember adding it", async function () {
+    database.saveNotes.mockResolvedValue(true);
+    failStorageWrites("ios-notes:seeded:v1");
+    renderNotes();
+
+    expect(await screen.findByRole("button", { name: /^Notes\s*0$/ })).toBeInTheDocument();
+    expect(database.saveNotes).not.toHaveBeenCalled();
+  });
+
+  it("keeps a view preference that could not be stored and offers to store it again", async function () {
+    database.saveNotes.mockResolvedValue(true);
+    window.history.replaceState(null, "", "/notes/notes");
+    const failingWrite = failStorageWrites("ios-notes:preferences:v1");
+    renderNotes();
+
+    const list = await screen.findByRole("region", { name: "Notes" });
+    fireEvent.click(within(list).getByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "View as Gallery" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn’t save changes on this device.",
+    );
+
+    failingWrite.mockRestore();
+    fireEvent.click(screen.getByRole("button", { name: "Try Again" }));
+
+    await waitFor(function expectAlertCleared() {
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+    expect(window.localStorage.getItem("ios-notes:preferences:v1")).toContain(
+      '"viewMode":"gallery"',
+    );
   });
 });

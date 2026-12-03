@@ -35,7 +35,9 @@ let nextRequestId = 0;
 
 /**
  * Runs a computation in a worker whenever the request changes, cancelling a computation that
- * is still running when a newer request arrives, so the main thread stays responsive.
+ * is still running when a newer request arrives, so the main thread stays responsive. A request
+ * that already has an answer is not computed again, such as when a hidden page is shown again;
+ * the worker is recreated on the next new request.
  */
 export function useWorkerComputation<Request, Response>({
   createWorker,
@@ -53,6 +55,9 @@ export function useWorkerComputation<Request, Response>({
   const startFallback = useEffectEvent(function startFallback() {
     return loadFallback();
   });
+  const isAlreadyAnswered = useEffectEvent(function isAlreadyAnswered(key: string) {
+    return state?.key === key;
+  });
 
   useEffect(function terminateWorkerOnUnmount() {
     return function terminateWorker() {
@@ -63,7 +68,7 @@ export function useWorkerComputation<Request, Response>({
 
   useEffect(
     function computeRequest() {
-      if (requestKey === null) return;
+      if (requestKey === null || isAlreadyAnswered(requestKey)) return;
       const key = requestKey;
       let isAnswered = false;
 

@@ -14,11 +14,13 @@ interface PdfPreviewPageProps {
 
 /**
  * One page, drawn only while it is near the viewport. Pages that scroll far away give their
- * canvas memory back, which iOS Safari caps, and draw again when they return.
+ * canvas memory back, which iOS Safari caps, and draw again when they return. A drawn page
+ * keeps its canvas while Next.js hides the route, so it shows at once when the route returns.
  */
 export function PdfPreviewPage({ document, estimatedSize, pageNumber }: PdfPreviewPageProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const drawnRef = useRef<{ document: PDFDocumentProxy; pageNumber: number }>(undefined);
   const [isNearViewport, setIsNearViewport] = useState(false);
   const [size, setSize] = useState(estimatedSize);
   const [status, setStatus] = useState<"idle" | "loading" | "ready">("idle");
@@ -43,12 +45,16 @@ export function PdfPreviewPage({ document, estimatedSize, pageNumber }: PdfPrevi
     function renderPage() {
       const canvas = canvasRef.current;
       if (!isNearViewport) {
+        drawnRef.current = undefined;
         if (canvas) {
           canvas.width = 0;
           canvas.height = 0;
         }
         return;
       }
+      const drawn = drawnRef.current;
+      if (drawn?.document === document && drawn.pageNumber === pageNumber) return;
+      drawnRef.current = undefined;
       let cancelled = false;
       let cancelRender: (() => void) | undefined;
 
@@ -82,7 +88,9 @@ export function PdfPreviewPage({ document, estimatedSize, pageNumber }: PdfPrevi
             renderTask.cancel();
           };
           await renderTask.promise;
-          if (!isCancelled()) setStatus("ready");
+          if (isCancelled()) return;
+          drawnRef.current = { document, pageNumber };
+          setStatus("ready");
         } catch {
           if (!isCancelled()) setStatus("idle");
         } finally {

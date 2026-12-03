@@ -52,10 +52,16 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
   const persistedFoldersRef = useRef(new Map<string, NoteFolder>());
   const unsavedNoteIdsRef = useRef(new Set<string>());
   const unsavedFolderIdsRef = useRef(new Set<string>());
-  const [hasSaveFailure, setHasSaveFailure] = useState(false);
+  const [hasRecordSaveFailure, setHasRecordSaveFailure] = useState(false);
+  const [hasPreferencesSaveFailure, setHasPreferencesSaveFailure] = useState(false);
+
+  const hasLoadedNotes = useEffectEvent(function hasLoadedNotes() {
+    return isReady;
+  });
 
   useEffect(
     function loadNotes() {
+      if (hasLoadedNotes()) return;
       let cancelled = false;
       async function restoreStoredNotes() {
         const stored = await readStoredNotes();
@@ -78,8 +84,7 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
           stored.notes.length === 0 &&
           stored.folders.length === 0 &&
           !readStoredValue(seededStorageKey);
-        if (shouldSeed) {
-          writeStoredValue(seededStorageKey, "1");
+        if (shouldSeed && writeStoredValue(seededStorageKey, "1")) {
           retainedNotes.push(createNoteRecord(defaultFolderId, welcomeNoteHtml, now));
         }
         setNotes(retainedNotes);
@@ -96,7 +101,9 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
   );
 
   function reportSaveOutcome() {
-    setHasSaveFailure(unsavedNoteIdsRef.current.size > 0 || unsavedFolderIdsRef.current.size > 0);
+    setHasRecordSaveFailure(
+      unsavedNoteIdsRef.current.size > 0 || unsavedFolderIdsRef.current.size > 0,
+    );
   }
 
   const reportSaveOutcomeFromEffect = useEffectEvent(reportSaveOutcome);
@@ -148,6 +155,12 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
       saveRecords: saveFolders,
       unsavedIds: unsavedFolderIdsRef.current,
     });
+    if (hasPreferencesSaveFailure) writePreferences(preferences);
+  }
+
+  function writePreferences(nextPreferences: NotesPreferences) {
+    const saved = writeStoredValue(preferencesStorageKey, JSON.stringify(nextPreferences));
+    setHasPreferencesSaveFailure(!saved);
   }
 
   function updateNote(noteId: string, update: (note: Note) => Note) {
@@ -259,7 +272,7 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
   function updatePreferences(update: Partial<NotesPreferences>) {
     const nextPreferences = { ...preferences, ...update };
     setPreferences(nextPreferences);
-    writeStoredValue(preferencesStorageKey, JSON.stringify(nextPreferences));
+    writePreferences(nextPreferences);
   }
 
   return {
@@ -269,7 +282,7 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
     deleteNote,
     discardNoteIfEmpty,
     folders,
-    hasSaveFailure,
+    hasSaveFailure: hasRecordSaveFailure || hasPreferencesSaveFailure,
     isReady,
     moveNote,
     notes,
