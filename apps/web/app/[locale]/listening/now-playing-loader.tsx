@@ -10,6 +10,7 @@ import { getRelativeTimeFormat } from "../../../lib/intl-cache";
 import { getListeningState } from "../../../lib/spotify/listening-state";
 import { getListeningTranslator } from "../../../messages/listening/get-translator";
 import { ListeningRefresher } from "./listening-refresher";
+import { loadArtworkBackdrop } from "./load-artwork-backdrop";
 import { NowPlayingCard } from "./now-playing-card";
 
 type Translate = Awaited<ReturnType<typeof getListeningTranslator>>;
@@ -25,6 +26,8 @@ export async function NowPlayingLoader({ locale }: NowPlayingLoaderProps) {
     getListeningState(),
     getListeningTranslator(locale),
   ]);
+  const artworkUrl = state.status === "unavailable" ? undefined : state.track?.artworkUrl;
+  const backdropUrl = artworkUrl ? await loadArtworkBackdrop(artworkUrl) : null;
   // oxlint-disable-next-line react-hooks-js/purity -- Server component; runs once per request.
   const now = Date.now();
   const elapsedMs = getElapsedMs(state, now);
@@ -42,6 +45,7 @@ export async function NowPlayingLoader({ locale }: NowPlayingLoaderProps) {
   return (
     <IosRevealTransition className="size-full">
       <NowPlayingCard
+        backdropUrl={backdropUrl}
         elapsedMs={elapsedMs}
         labels={labels}
         state={state}
