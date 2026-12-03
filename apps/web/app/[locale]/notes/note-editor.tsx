@@ -17,7 +17,7 @@ import {
 } from "./note-commands";
 import { noteContentClassName } from "./note-content-styles";
 import { isSafeNoteImageSource, sanitizeNoteHtml } from "./note-html";
-import { prepareNoteImage } from "./note-image";
+import { prepareNoteImageOrSkip } from "./note-image";
 
 interface NoteEditorProps {
   editorRef: RefObject<HTMLDivElement | null>;
@@ -65,7 +65,7 @@ export function NoteEditor({
 
   function saveNow() {
     const editor = editorRef.current;
-    if (editor) saveFrom(editor);
+    if (editor?.dataset["noteId"] === noteId) saveFrom(editor);
   }
 
   function scheduleSave() {
@@ -107,7 +107,8 @@ export function NoteEditor({
   );
 
   async function insertImageFiles(files: readonly File[]) {
-    const images = await Promise.all(files.map(prepareNoteImage));
+    const images = await Promise.all(files.map(prepareNoteImageOrSkip));
+    if (editorRef.current?.dataset["noteId"] !== noteId) return;
     for (const image of images) {
       if (image && isSafeNoteImageSource(image.source)) insertImage(image);
     }

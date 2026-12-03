@@ -72,4 +72,12 @@ describe("extractZipEntry", function () {
         .toSorted(),
     ).toEqual(["docs/raw.bin", "docs/readme.txt"]);
   });
+
+  it("stops an entry that inflates past its listed size", async function () {
+    const archive = createArchive();
+    const readme = findEntry(await readZipDirectory(archive), "docs/readme.txt");
+    await expect(extractZipEntry(archive, { ...readme, size: 100 })).rejects.toThrow(
+      "larger than the archive says",
+    );
+  });
 });

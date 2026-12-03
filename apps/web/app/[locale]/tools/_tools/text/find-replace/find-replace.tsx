@@ -67,6 +67,7 @@ export function FindReplace({ locale, messages }: FindReplaceProps) {
   const [regexSearch, setRegexSearch] = useState<RegexSearchState>({ status: "idle" });
   const workerRef = useRef<Worker | null>(null);
   const requestIdRef = useRef(0);
+  const lastReplyIdRef = useRef(0);
   const pendingRequestRef = useRef<FindReplaceRequest | null>(null);
   const searchText = useDebouncedValue(text, 150);
   const searchQuery = useDebouncedValue(query, 150);
@@ -101,6 +102,7 @@ export function FindReplace({ locale, messages }: FindReplaceProps) {
   }, []);
 
   const applyReply = useEffectEvent(function applyReply(nextReply: FindReplaceReply) {
+    lastReplyIdRef.current = nextReply.id;
     const request = pendingRequestRef.current;
     if (request && nextReply.id === request.id)
       setRegexSearch({ reply: nextReply, request, status: "done" });
@@ -147,8 +149,12 @@ export function FindReplace({ locale, messages }: FindReplaceProps) {
       const timeoutId = window.setTimeout(function stopSearch() {
         stopTimedOutSearch(requestId);
       }, regexTimeoutMilliseconds);
-      return function cancelTimeout() {
+      return function cancelSearch() {
         window.clearTimeout(timeoutId);
+        if (lastReplyIdRef.current !== requestId) {
+          workerRef.current?.terminate();
+          workerRef.current = null;
+        }
       };
     },
     [options, preserveCase, searchQuery, searchReplacement, searchText],

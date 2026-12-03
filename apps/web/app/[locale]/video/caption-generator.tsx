@@ -81,6 +81,7 @@ export function CaptionGenerator({
         return;
       }
       worker.removeEventListener("message", handleReply);
+      worker.removeEventListener("error", handleCrash);
       if (reply.kind === "done") {
         setStatus({ kind: "done" });
         if (reply.captions.length === 0) {
@@ -107,10 +108,20 @@ export function CaptionGenerator({
             : null,
       );
     }
+    function handleCrash() {
+      worker.removeEventListener("message", handleReply);
+      worker.removeEventListener("error", handleCrash);
+      worker.terminate();
+      if (transcriptionWorker === worker) transcriptionWorker = null;
+      setStatus({ kind: "error" });
+      setMessage(null);
+    }
     worker.addEventListener("message", handleReply);
+    worker.addEventListener("error", handleCrash);
     send({ end: trim.end, file, id, kind: "transcribe", start: trim.start });
     return function stopTranscription() {
       worker.removeEventListener("message", handleReply);
+      worker.removeEventListener("error", handleCrash);
       send({ id, kind: "cancel" });
     };
   });

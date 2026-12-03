@@ -101,7 +101,7 @@ export function IosContextMenu({ children, className, sections, style }: IosCont
   }
 
   return (
-    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Wraps interactive content to add long-press, right-click, and context-menu-key gestures; it is not a control itself.
     <div
       data-open={isOpen || undefined}
       style={style}

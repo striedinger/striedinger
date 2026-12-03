@@ -56,6 +56,15 @@ export function PdfPageView({
     };
   }, []);
 
+  useEffect(function releaseCanvasOnUnmount() {
+    const canvas = canvasRef.current;
+    return function releaseCanvas() {
+      if (!canvas) return;
+      canvas.width = 0;
+      canvas.height = 0;
+    };
+  }, []);
+
   useEffect(
     function renderPage() {
       const canvas = canvasRef.current;

@@ -42,6 +42,13 @@ export function ToolsDirectory({ description, labels, sections }: ToolsDirectory
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
   const terms = normalize(deferredQuery).split(/\s+/).filter(Boolean);
+  const searchTextBySlug = new Map(
+    sections.flatMap(function indexSection(section) {
+      return section.tools.map(function indexTool(tool) {
+        return [tool.slug, normalize(`${tool.name} ${tool.description} ${tool.keywords}`)] as const;
+      });
+    }),
+  );
   const visibleSections = sections
     .map(function filterSection(section) {
       return {
@@ -50,7 +57,7 @@ export function ToolsDirectory({ description, labels, sections }: ToolsDirectory
           terms.length === 0
             ? section.tools
             : section.tools.filter(function matchesQuery(tool) {
-                const haystack = normalize(`${tool.name} ${tool.description} ${tool.keywords}`);
+                const haystack = searchTextBySlug.get(tool.slug) ?? "";
                 return terms.every(function containsTerm(term) {
                   return haystack.includes(term);
                 });

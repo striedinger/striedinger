@@ -45,6 +45,22 @@ interface GifResult {
 
 const maxFrames = 150;
 const maxTotalPixels = 90_000_000;
+const maxOutputSide = 1600;
+
+async function loadFrameBitmap(file: File) {
+  const bitmap = await loadImageBitmap(file);
+  const scale = maxOutputSide / Math.min(bitmap.width, bitmap.height);
+  if (scale >= 1) return bitmap;
+  try {
+    return await createImageBitmap(bitmap, {
+      resizeHeight: Math.max(1, Math.round(bitmap.height * scale)),
+      resizeQuality: "high",
+      resizeWidth: Math.max(1, Math.round(bitmap.width * scale)),
+    });
+  } finally {
+    bitmap.close();
+  }
+}
 
 function createGifWorker() {
   return new Worker(new URL("./gif-maker-worker.ts", import.meta.url), { type: "module" });
@@ -71,7 +87,7 @@ export function GifMaker({ messages }: GifMakerProps) {
     for (const file of accepted) {
       try {
         // oxlint-disable-next-line no-await-in-loop -- Decoding one image at a time keeps memory use bounded.
-        loaded.push({ bitmap: await loadImageBitmap(file), file, id: crypto.randomUUID() });
+        loaded.push({ bitmap: await loadFrameBitmap(file), file, id: crypto.randomUUID() });
       } catch {
         setError(messages["This file could not be read."]);
       }
@@ -82,7 +98,9 @@ export function GifMaker({ messages }: GifMakerProps) {
       setSettings({ ...settings, width: size.width, height: size.height });
     }
     setFrames(function appendFrames(current) {
-      return current.concat(loaded);
+      const room = Math.max(0, maxFrames - current.length);
+      for (const frame of loaded.slice(room)) frame.bitmap.close();
+      return current.concat(loaded.slice(0, room));
     });
   }
 

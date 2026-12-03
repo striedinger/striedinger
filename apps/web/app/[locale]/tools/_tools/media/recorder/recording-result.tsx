@@ -36,18 +36,29 @@ export function RecordingResult({
   onDelete,
   recording,
 }: RecordingResultProps) {
+  function showRecording(media: HTMLMediaElement | null) {
+    if (!media) return undefined;
+    const url = URL.createObjectURL(recording.blob);
+    media.src = url;
+    return function releaseRecordingUrl() {
+      media.removeAttribute("src");
+      media.load();
+      URL.revokeObjectURL(url);
+    };
+  }
+
   return (
     <div className="flex flex-col gap-4">
       {isAudio ? (
         // oxlint-disable-next-line jsx-a11y/media-has-caption -- a person's own voice recording has no captions to offer
-        <audio aria-label={labels.preview} controls src={recording.url} className="mx-4 w-auto" />
+        <audio aria-label={labels.preview} controls ref={showRecording} className="mx-4 w-auto" />
       ) : (
         // oxlint-disable-next-line jsx-a11y/media-has-caption -- a person's own screen or camera recording has no captions to offer
         <video
           aria-label={labels.preview}
           controls
           playsInline
-          src={recording.url}
+          ref={showRecording}
           className="mx-4 max-h-[70vh] rounded-ios-xl bg-black shadow-ios-raised"
         />
       )}

@@ -140,7 +140,11 @@ export async function compareBlobs(left: Blob, right: Blob): Promise<number | nu
   return left.size === right.size ? null : length;
 }
 
-/** Streams a blob through an incremental hasher, such as xxHash64 or SHA-256 from hash-wasm. */
+/**
+ * Streams a blob through an incremental hasher, such as xxHash64 or SHA-256 from hash-wasm.
+ * When `isCancelled` turns true, reading stops at the next chunk and the promise rejects with
+ * an `AbortError`, so cancelling never waits for the rest of a large file.
+ */
 export async function hashBlob(
   blob: Blob,
   hasher: {
@@ -148,10 +152,15 @@ export async function hashBlob(
     update: (data: Uint8Array) => unknown;
     digest: (format: "hex") => string;
   },
+  isCancelled: () => boolean = returnFalse,
 ) {
   hasher.init();
   const reader = blob.stream().getReader();
   for (;;) {
+    if (isCancelled()) {
+      void reader.cancel();
+      throw new DOMException("Hashing was cancelled.", "AbortError");
+    }
     // oxlint-disable-next-line no-await-in-loop -- Chunks are hashed in order as the file streams.
     const { done, value } = await reader.read();
     if (done) break;

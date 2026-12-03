@@ -6,6 +6,10 @@ const minuteMilliseconds = 60_000;
 let currentTime: number | null = null;
 
 function subscribeToMinutes(onChange: () => void) {
+  if (currentTime !== null && Date.now() - currentTime >= minuteMilliseconds) {
+    currentTime = Date.now();
+    onChange();
+  }
   const interval = window.setInterval(function advanceTime() {
     currentTime = Date.now();
     onChange();

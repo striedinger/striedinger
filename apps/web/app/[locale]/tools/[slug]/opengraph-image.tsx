@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation";
+
 import {
   createToolOpenGraphImage,
   openGraphImageContentType,
@@ -17,10 +19,12 @@ export const contentType = openGraphImageContentType;
 
 export default async function OpenGraphImage({ params }: OpenGraphImageProps) {
   const [locale, { slug }] = await Promise.all([getRouteLocale(params), params]);
-  const directory = await getToolDirectory(locale);
   const entry = findRoutedTool(slug);
-  const name = entry ? (directory[entry.name] ?? entry.name) : "Tools";
-  const description = entry ? (directory[entry.description] ?? entry.description) : "";
+  if (!entry) notFound();
+  const directory = await getToolDirectory(locale);
 
-  return createToolOpenGraphImage({ title: name, description });
+  return createToolOpenGraphImage({
+    title: directory[entry.name] ?? entry.name,
+    description: directory[entry.description] ?? entry.description,
+  });
 }

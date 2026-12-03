@@ -96,6 +96,9 @@ export function HttpRequest({ locale, messages }: HttpRequestProps) {
       const response = await sendRequest(request, controller.signal);
       if (controller.signal.aborted) {
         if (response.imageUrl) URL.revokeObjectURL(response.imageUrl);
+        if (abortControllerRef.current === controller) {
+          setSendState({ status: "failed", reason: "aborted" });
+        }
         return;
       }
       setSendState({ status: "done", response });

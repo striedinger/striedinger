@@ -17,6 +17,7 @@ import { ToolFileButton } from "../../../../../../components/tools/tool-file-but
 import { ToolFilePicker } from "../../../../../../components/tools/tool-file-picker";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { createZip } from "../../../../../../lib/tools/create-zip";
+import { forEachWithConcurrency } from "../batch-shared/for-each-with-concurrency";
 import { cleanImageFile, UnsupportedFormatError, type CleanImageOptions } from "./clean-image-file";
 import { RemoveMetadataRow, type CleanItem } from "./remove-metadata-row";
 
@@ -42,22 +43,21 @@ export function RemoveMetadata({ messages }: RemoveMetadataProps) {
 
   function processItems(targets: readonly CleanItem[], nextOptions: CleanImageOptions) {
     const run = runRef.current;
-    for (const target of targets) {
-      void cleanImageFile(target.file, nextOptions)
-        .then(function storeResult(result) {
-          updateItem(run, target.id, { status: "done", result });
-          return undefined;
-        })
-        .catch(function storeError(error: unknown) {
-          updateItem(run, target.id, {
-            status: "error",
-            error:
-              error instanceof UnsupportedFormatError
-                ? messages["This format is not supported. Use JPEG, PNG, or WebP."]
-                : messages["This file could not be read."],
-          });
+    void forEachWithConcurrency(targets, 3, async function cleanTarget(target) {
+      if (run !== runRef.current) return;
+      try {
+        const result = await cleanImageFile(target.file, nextOptions);
+        updateItem(run, target.id, { status: "done", result });
+      } catch (error) {
+        updateItem(run, target.id, {
+          status: "error",
+          error:
+            error instanceof UnsupportedFormatError
+              ? messages["This format is not supported. Use JPEG, PNG, or WebP."]
+              : messages["This file could not be read."],
         });
-    }
+      }
+    });
   }
 
   function updateItem(run: number, id: string, update: Partial<CleanItem>) {

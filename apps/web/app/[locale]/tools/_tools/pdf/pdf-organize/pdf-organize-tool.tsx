@@ -111,6 +111,7 @@ export function PdfOrganizeTool({ messages }: PdfOrganizeToolProps) {
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
   const extraDocumentsRef = useRef<PDFDocumentProxy[]>([]);
+  const mainDocumentRef = useRef<PDFDocumentProxy>(undefined);
 
   if (mainDocument && bytes && state?.mainDocument !== mainDocument) {
     setState({
@@ -125,9 +126,11 @@ export function PdfOrganizeTool({ messages }: PdfOrganizeToolProps) {
 
   useEffect(
     function closeAddedDocuments() {
+      mainDocumentRef.current = mainDocument;
       if (!mainDocument) return;
       const extraDocuments = extraDocumentsRef.current;
       return function destroyAddedDocuments() {
+        mainDocumentRef.current = undefined;
         for (const document of extraDocuments.splice(0)) {
           releasePdfThumbnails(document);
           void document.loadingTask.destroy();
@@ -246,14 +249,19 @@ export function PdfOrganizeTool({ messages }: PdfOrganizeToolProps) {
 
   async function addPdf(addedFile: File, password = "") {
     if (!state) return;
+    const targetDocument = state.mainDocument;
     try {
       const addedBytes = await readPdfBytes(addedFile, password);
       const document = await openPdfjsDocument(addedBytes);
+      if (mainDocumentRef.current !== targetDocument) {
+        void document.loadingTask.destroy();
+        return;
+      }
       extraDocumentsRef.current.push(document);
       const documentId = createId();
       setPendingFile(undefined);
       setState(function addSource(current) {
-        if (!current) return current;
+        if (current?.mainDocument !== targetDocument) return current;
         const sources = new Map([
           ...current.sources,
           [documentId, { bytes: addedBytes, document }],

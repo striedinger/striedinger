@@ -11,6 +11,11 @@ interface WorkerComputationOptions<Request, Response> {
   loadFallback: () => Promise<(request: Request) => Response>;
   /** `null` while there is nothing to compute. */
   request: Request | null;
+  /**
+   * Stops the worker and reports a failure when an answer takes longer than this, for
+   * computations that run patterns from the person, which can backtrack for hours.
+   */
+  timeoutMilliseconds?: number;
 }
 
 type WorkerComputationState<Response> =
@@ -36,6 +41,7 @@ export function useWorkerComputation<Request, Response>({
   createWorker,
   loadFallback,
   request,
+  timeoutMilliseconds,
 }: WorkerComputationOptions<Request, Response>): WorkerComputation<Response> {
   const requestKey = request === null ? null : JSON.stringify(request);
   const [state, setState] = useState<WorkerComputationState<Response> | null>(null);
@@ -79,10 +85,12 @@ export function useWorkerComputation<Request, Response>({
       const id = ++nextRequestId;
       const worker = workerRef.current ?? startWorker();
       workerRef.current = worker;
+      let timeout: number | undefined;
 
       function handleReply(event: MessageEvent<WorkerReplyMessage<Response>>) {
         if (event.data.id !== id) return;
         isAnswered = true;
+        window.clearTimeout(timeout);
         setState(
           event.data.ok
             ? { key, status: "done", response: event.data.response }
@@ -92,6 +100,7 @@ export function useWorkerComputation<Request, Response>({
 
       function handleError() {
         isAnswered = true;
+        window.clearTimeout(timeout);
         worker.terminate();
         if (workerRef.current === worker) workerRef.current = null;
         setState({ key, status: "failed" });
@@ -100,8 +109,12 @@ export function useWorkerComputation<Request, Response>({
       worker.addEventListener("message", handleReply);
       worker.addEventListener("error", handleError);
       worker.postMessage({ id, request: key } satisfies WorkerRequestMessage);
+      if (timeoutMilliseconds !== undefined) {
+        timeout = window.setTimeout(handleError, timeoutMilliseconds);
+      }
 
       return function cancelRequest() {
+        window.clearTimeout(timeout);
         worker.removeEventListener("message", handleReply);
         worker.removeEventListener("error", handleError);
         if (!isAnswered) {
@@ -110,7 +123,7 @@ export function useWorkerComputation<Request, Response>({
         }
       };
     },
-    [requestKey],
+    [requestKey, timeoutMilliseconds],
   );
 
   const current = state?.key === requestKey ? state : null;

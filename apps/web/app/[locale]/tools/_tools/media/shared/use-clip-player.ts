@@ -36,10 +36,11 @@ export function useClipPlayer(clip: AudioClip | null) {
     setPosition(null);
   }
 
-  useEffect(function stopOnUnmount() {
+  useEffect(function stopWhenHidden() {
     return function stopPlayback() {
       releasePlayback(playbackRef.current, frameRef.current);
       playbackRef.current = null;
+      setPosition(null);
     };
   }, []);
 

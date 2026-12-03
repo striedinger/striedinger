@@ -5,6 +5,7 @@ import { quoteBash } from "../web-shared/quote-bash";
 import { generateCode, quoteWindows, toPythonLiteral } from "./code-generators";
 import { parseCurlCommand, splitShellWords } from "./parse-curl";
 import { appendQuery, createEmptyDraft, resolveRequest, type RequestDraft } from "./request-model";
+import { readLimitedBody } from "./send-request";
 
 function pairs(rows: RequestDraft["headers"]) {
   return rows
@@ -191,5 +192,19 @@ describe("code generators", function () {
     expect(generateCode(multipart, "go")).toContain('writer.WriteField("title", "Hello")');
     expect(generateCode(multipart, "node")).toContain('import { request } from "node:http";');
     expect(generateCode(multipart, "python")).toContain('("title", (None, "Hello"))');
+  });
+});
+
+describe("readLimitedBody", function () {
+  it("stops reading a response past the size limit", async function () {
+    const response = new Response(new Uint8Array(10_000), {
+      headers: { "content-type": "text/plain" },
+    });
+    const limited = await readLimitedBody(response, 4_096);
+    expect(limited.truncated).toBe(true);
+    expect(limited.blob.size).toBe(4_096);
+    const small = await readLimitedBody(new Response("hello"), 4_096);
+    expect(small.truncated).toBe(false);
+    expect(await small.blob.text()).toBe("hello");
   });
 });

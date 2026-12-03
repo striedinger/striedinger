@@ -69,11 +69,13 @@ export function VideoFrames({ messages }: VideoFramesProps) {
   const workerRef = useRef<Worker | null>(null);
   const urlRef = useRef<string | null>(null);
   const requestIdRef = useRef(0);
+  const openRequestRef = useRef(0);
 
-  useEffect(function releaseOnUnmount() {
+  useEffect(function releaseWhenHidden() {
     return function release() {
       workerRef.current?.terminate();
       workerRef.current = null;
+      setProgress(null);
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       urlRef.current = null;
     };
@@ -83,8 +85,15 @@ export function VideoFrames({ messages }: VideoFramesProps) {
     const [file] = files;
     if (!file) return;
     setError(null);
+    workerRef.current?.terminate();
+    workerRef.current = null;
+    requestIdRef.current += 1;
+    openRequestRef.current += 1;
+    const request = openRequestRef.current;
+    setProgress(null);
     try {
       const info = await readVideoInfo(file);
+      if (request !== openRequestRef.current) return;
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       const url = URL.createObjectURL(file);
       urlRef.current = url;

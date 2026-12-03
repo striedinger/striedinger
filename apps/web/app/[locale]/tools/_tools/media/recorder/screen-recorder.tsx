@@ -57,8 +57,9 @@ export function ScreenRecorder({ messages }: ScreenRecorderProps) {
     [preview],
   );
 
-  useEffect(function releaseOnUnmount() {
+  useEffect(function releaseWhenHidden() {
     return function releaseSession() {
+      setPreview(null);
       const session = sessionRef.current;
       sessionRef.current = null;
       if (!session) return;

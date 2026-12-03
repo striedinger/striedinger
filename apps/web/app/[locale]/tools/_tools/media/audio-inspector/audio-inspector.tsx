@@ -77,10 +77,12 @@ export function AudioInspector({ messages }: AudioInspectorProps) {
   const workerRef = useRef<Worker | null>(null);
   const requestIdRef = useRef(0);
 
-  useEffect(function stopWorkerOnUnmount() {
+  useEffect(function stopWorkerWhenHidden() {
     return function terminateWorker() {
       workerRef.current?.terminate();
       workerRef.current = null;
+      requestIdRef.current += 1;
+      setStatus("idle");
     };
   }, []);
 

@@ -138,6 +138,22 @@ INSERT INTO "people" ("name", "age", "active") VALUES
     });
   });
 
+  it("keeps XML names and entities that match built-in object properties as data", function () {
+    expect(
+      JSON.parse(
+        convert(
+          "<root><constructor>a</constructor><__proto__>b</__proto__><x>&constructor; &#99999999;</x></root>",
+        ),
+      ),
+    ).toEqual({ root: { constructor: "a", ["__proto__"]: "b", x: "&constructor; &#99999999;" } });
+  });
+
+  it("leaves cells empty when a record lacks a column named like a built-in property", function () {
+    expect(
+      convert('[{"constructor":1},{"name":"A"}]', { outputFormat: "csv", flattenNested: false }),
+    ).toBe("constructor,name\n1,\n,A");
+  });
+
   it("reports where JSON, YAML, and XML input is invalid", function () {
     expect(convertData({ ...defaults, input: '[{"a":1},]', inputFormat: "json" })).toMatchObject({
       status: "invalid",

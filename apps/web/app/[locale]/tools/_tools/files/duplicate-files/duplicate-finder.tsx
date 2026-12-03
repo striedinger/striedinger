@@ -55,18 +55,21 @@ export function DuplicateFinder({ locale, messages }: DuplicateFinderProps) {
       function isCancelled() {
         return scanIdRef.current !== scanId;
       }
+      let reportedPercent = 0;
       async function run() {
         const { createXXHash64 } = await import("hash-wasm");
         const hasher = await createXXHash64();
         const groups = await findDuplicateGroups(files, {
           hash: function hashWithXxHash(blob) {
-            return hashBlob(blob, hasher);
+            return hashBlob(blob, hasher, isCancelled);
           },
           includeEmpty,
           isCancelled,
           onProgress: function reportProgress(done, total) {
-            if (!isCancelled())
-              setScan({ status: "scanning", progress: total === 0 ? 1 : done / total });
+            const percent = total === 0 ? 100 : Math.floor((done / total) * 100);
+            if (isCancelled() || percent === reportedPercent) return;
+            reportedPercent = percent;
+            setScan({ status: "scanning", progress: percent / 100 });
           },
           toBlob: selectFile,
         });

@@ -6,7 +6,7 @@ import type { JwtMessageKey } from "./jwt-messages";
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { IosValueRow, type IosValueStatus } from "../../../../../../components/ios/ios-value-row";
 import { getDateTimeFormat, getRelativeTimeFormat } from "../../../../../../lib/intl-cache";
-import { useNow } from "../encoding-shared/use-now";
+import { useNow } from "../../utilities/shared/use-now";
 import { getRelativeTime } from "../timestamp-converter/timestamp-formats";
 
 interface JwtClaimsProps {

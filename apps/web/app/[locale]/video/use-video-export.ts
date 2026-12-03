@@ -38,6 +38,11 @@ export function useVideoExport() {
         } else if (reply.kind === "canceled") setState({ kind: "idle" });
         else setState({ kind: "error" });
       });
+      worker.addEventListener("error", function failCrashedExport() {
+        worker.terminate();
+        if (workerRef.current === worker) workerRef.current = null;
+        setState({ kind: "error" });
+      });
       workerRef.current = worker;
     }
     setState({ kind: "exporting", progress: 0 });

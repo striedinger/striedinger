@@ -92,6 +92,9 @@ async function decodeRemainingImages(
   });
 }
 
+/** Milliseconds between list updates while images are read, so thousands of images re-render it rarely. */
+const progressInterval = 150;
+
 export function PdfImagesTool({ messages }: PdfImagesToolProps) {
   const [file, setFile] = useState<File>();
   const { pdf, unlock } = useUnlockedPdf(file);
@@ -108,11 +111,15 @@ export function PdfImagesTool({ messages }: PdfImagesToolProps) {
       const controller = new AbortController();
       async function extract(source: Uint8Array) {
         const images: ExtractedImage[] = [];
+        let lastReportTime = Number.NEGATIVE_INFINITY;
         try {
           await extractPdfImages(
             source,
             function addImage(image, index, total) {
               images.push(image);
+              const now = performance.now();
+              if (now - lastReportTime < progressInterval && index + 1 < total) return;
+              lastReportTime = now;
               setExtraction({
                 bytes: source,
                 done: false,

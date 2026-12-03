@@ -79,7 +79,6 @@ export function PhotoPreview({
     function renderPhoto() {
       const canvas = photoCanvasRef.current;
       if (!canvas) return;
-      let isCurrent = true;
       const base = renderGeometry(
         source.preview,
         source.bitmap,
@@ -92,17 +91,18 @@ export function PhotoPreview({
         paintImageData(canvas, pixels);
         return;
       }
+      const controller = new AbortController();
       void pixelStepsClient
-        .process(pixels, { steps, scale: source.previewScale })
+        .process(pixels, { steps, scale: source.previewScale }, controller.signal)
         .then(function paintPhoto(image) {
-          if (isCurrent) paintImageData(canvas, image);
+          if (!controller.signal.aborted) paintImageData(canvas, image);
           return undefined;
         })
         .catch(function keepPreviousPreview() {
           return undefined;
         });
       return function cancelRender() {
-        isCurrent = false;
+        controller.abort();
       };
     },
     [isCropping, settledGeometry, settledLook, source],

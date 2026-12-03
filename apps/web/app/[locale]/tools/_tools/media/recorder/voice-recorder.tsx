@@ -31,13 +31,17 @@ export function VoiceRecorder({ messages }: VoiceRecorderProps) {
   const [error, setError] = useState<string | null>(null);
   const [isConverting, setIsConverting] = useState(false);
   const streamRef = useRef<MediaStream | null>(null);
+  const isShownRef = useRef(false);
   const microphones = useMediaDevices("audioinput");
   const recorder = useMediaRecorder("audio");
 
-  useEffect(function releaseOnUnmount() {
+  useEffect(function releaseWhenHidden() {
+    isShownRef.current = true;
     return function stopMicrophone() {
+      isShownRef.current = false;
       stopStreams([streamRef.current]);
       streamRef.current = null;
+      setStream(null);
     };
   }, []);
 
@@ -57,6 +61,10 @@ export function VoiceRecorder({ messages }: VoiceRecorderProps) {
       const opened = await navigator.mediaDevices.getUserMedia({
         audio: microphoneId ? { deviceId: { exact: microphoneId } } : true,
       });
+      if (!isShownRef.current) {
+        stopStreams([opened]);
+        return;
+      }
       streamRef.current = opened;
       setStream(opened);
       recorder.start(opened);

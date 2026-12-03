@@ -72,11 +72,13 @@ export function VideoToGif({ messages }: VideoToGifProps) {
   const workerRef = useRef<Worker | null>(null);
   const urlsRef = useRef<string[]>([]);
   const requestIdRef = useRef(0);
+  const openRequestRef = useRef(0);
 
-  useEffect(function releaseOnUnmount() {
+  useEffect(function releaseWhenHidden() {
     return function release() {
       workerRef.current?.terminate();
       workerRef.current = null;
+      setProgress(null);
       for (const url of urlsRef.current) URL.revokeObjectURL(url);
       urlsRef.current = [];
     };
@@ -100,8 +102,15 @@ export function VideoToGif({ messages }: VideoToGifProps) {
     const [file] = files;
     if (!file) return;
     setError(null);
+    workerRef.current?.terminate();
+    workerRef.current = null;
+    requestIdRef.current += 1;
+    openRequestRef.current += 1;
+    const request = openRequestRef.current;
+    setProgress(null);
     try {
       const info = await readVideoInfo(file);
+      if (request !== openRequestRef.current) return;
       releaseUrl(opened?.url);
       releaseUrl(created?.url);
       setCreated(null);

@@ -2,6 +2,7 @@ import type { JsonValue } from "../../../../json/types";
 
 import { countCodePoints } from "../shared/count-code-points";
 import { matchesStringFormat } from "../shared/json-shape";
+import { getOwnProperty } from "../shared/own-property";
 
 /** Why a value failed a schema keyword; `limit` and `expected` describe the keyword's value. */
 export type SchemaViolation =
@@ -51,7 +52,7 @@ export function validateJsonSchema(document: JsonValue, schema: JsonValue): Sche
     for (const rawSegment of reference.slice(1).split("/").slice(1)) {
       const segment = decodeURIComponent(rawSegment).replaceAll("~1", "/").replaceAll("~0", "~");
       if (target === null || typeof target !== "object") return undefined;
-      target = Array.isArray(target) ? target[Number(segment)] : target[segment];
+      target = Array.isArray(target) ? target[Number(segment)] : getOwnProperty(target, segment);
     }
     return isSchema(target) ? target : undefined;
   }

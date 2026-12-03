@@ -17,8 +17,8 @@ export async function POST(request: NextRequest) {
   const declaredLength = Number(request.headers.get("content-length") ?? "0");
   if (declaredLength > maximumBodyBytes) return new Response(null, { status: 413 });
 
-  const text = await request.text();
-  if (text.length > maximumBodyBytes) return new Response(null, { status: 413 });
+  const text = await readBodyWithinLimit(request);
+  if (text === undefined) return new Response(null, { status: 413 });
 
   let body: unknown;
   try {
@@ -45,4 +45,21 @@ export async function POST(request: NextRequest) {
   }
 
   return new Response(null, { status: 204 });
+}
+
+/**
+ * The body as text, or undefined once it passes the size limit. Reading stops there, so a
+ * client that streams an endless body without a declared length cannot exhaust memory.
+ */
+async function readBodyWithinLimit(request: NextRequest): Promise<string | undefined> {
+  if (!request.body) return "";
+  const decoder = new TextDecoder();
+  let receivedBytes = 0;
+  let text = "";
+  for await (const chunk of request.body) {
+    receivedBytes += chunk.byteLength;
+    if (receivedBytes > maximumBodyBytes) return undefined;
+    text += decoder.decode(chunk, { stream: true });
+  }
+  return text + decoder.decode();
 }

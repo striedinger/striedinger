@@ -68,6 +68,7 @@ describe("otpauth links", function () {
     });
     expect(parseOtpAuthUri("otpauth://hotp/x?secret=JBSWY3DPEHPK3PXP")).toBeUndefined();
     expect(parseOtpAuthUri("otpauth://totp/x?secret=not*base32")).toBeUndefined();
+    expect(parseOtpAuthUri("otpauth://totp/bad%E0label?secret=JBSWY3DPEHPK3PXP")).toBeUndefined();
   });
 
   it("round-trips a link it builds", function () {

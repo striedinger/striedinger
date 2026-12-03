@@ -115,7 +115,7 @@ export function PdfPreviewPage({ document, estimatedSize, pageNumber }: PdfPrevi
       )}
       <Text
         as="span"
-        className="absolute right-2 bottom-2 rounded-full bg-black/55 px-2.5 py-0.5 text-ios-caption1 font-medium text-white tabular-nums backdrop-blur-md"
+        className="absolute right-2 bottom-2 rounded-full bg-black/55 px-2.5 py-0.5 text-ios-caption1 font-medium text-white tabular-nums"
       >
         {pageNumber}
       </Text>

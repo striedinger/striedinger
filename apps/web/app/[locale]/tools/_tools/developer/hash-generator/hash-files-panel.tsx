@@ -74,8 +74,13 @@ export function HashFilesPanel({ messages, settings }: HashFilesPanelProps) {
   useEffect(
     function hashFilesInOrder() {
       const jobs = jobsRef.current;
+      const currentKeys = new Set(
+        files.map(function toJobKey({ id }) {
+          return `${id}|${settingsKey}`;
+        }),
+      );
       for (const [key, job] of jobs) {
-        if (!key.endsWith(settingsKey)) {
+        if (!currentKeys.has(key)) {
           job.controller.abort();
           jobs.delete(key);
         }

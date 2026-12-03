@@ -45,7 +45,7 @@ export function EffectComparePreview({
     function renderEffect() {
       const canvas = afterCanvasRef.current;
       if (!canvas) return;
-      let isCurrent = true;
+      const controller = new AbortController();
       const pixels = getContext2d(source.preview).getImageData(
         0,
         0,
@@ -53,19 +53,23 @@ export function EffectComparePreview({
         source.preview.height,
       );
       void pixelStepsClient
-        .process(pixels, {
-          steps: [{ kind: "effect", effect, values: settledValues }],
-          scale: source.previewScale,
-        })
+        .process(
+          pixels,
+          {
+            steps: [{ kind: "effect", effect, values: settledValues }],
+            scale: source.previewScale,
+          },
+          controller.signal,
+        )
         .then(function paintEffect(image) {
-          if (isCurrent) paintImageData(canvas, image);
+          if (!controller.signal.aborted) paintImageData(canvas, image);
           return undefined;
         })
         .catch(function keepPreviousPreview() {
           return undefined;
         });
       return function cancelEffect() {
-        isCurrent = false;
+        controller.abort();
       };
     },
     [effect, settledValues, source],

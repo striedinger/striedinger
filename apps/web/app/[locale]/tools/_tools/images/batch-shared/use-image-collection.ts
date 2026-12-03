@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { loadImageBitmap } from "../../../../../../lib/tools/images";
 import { isImageFile } from "./is-image-file";
@@ -53,26 +53,14 @@ function releaseImage(image: CollectedImage) {
 
 /**
  * Keeps the images a tool works on: decodes added files to learn their size, rejects files that
- * are not images or fail to decode, and releases object URLs and bitmaps when images leave.
+ * are not images or fail to decode, and releases object URLs and bitmaps when images are removed,
+ * replaced, or cleared. They are kept while Next.js holds the page hidden for back navigation, so
+ * thumbnails and bitmaps still work when the user returns.
  */
 export function useImageCollection({ bitmapMaxSide, maxFiles }: ImageCollectionOptions) {
   const [images, setImages] = useState<CollectedImage[]>([]);
   const [notice, setNotice] = useState<ImageCollectionNotice | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
-  const imagesRef = useRef<CollectedImage[]>([]);
-
-  useEffect(
-    function trackImages() {
-      imagesRef.current = images;
-    },
-    [images],
-  );
-
-  useEffect(function releaseOnUnmount() {
-    return function releaseAll() {
-      for (const image of imagesRef.current) releaseImage(image);
-    };
-  }, []);
 
   async function add(files: readonly File[], replace = false) {
     const candidates = files.filter(isImageFile);

@@ -7,6 +7,7 @@ import {
   getCommonStringFormat,
   isRequiredProperty,
 } from "../shared/json-shape";
+import { setOwnProperty } from "../shared/own-property";
 
 export interface SchemaInferenceOptions {
   /** Forbids properties that no sample had. */
@@ -60,7 +61,7 @@ function describeShape(
     const properties: Record<string, JsonValue> = {};
     const required: string[] = [];
     for (const [key, propertyShape] of shape.properties) {
-      properties[key] = describeShape(propertyShape, options);
+      setOwnProperty(properties, key, describeShape(propertyShape, options));
       if (isRequiredProperty(shape, propertyShape)) required.push(key);
     }
     schema["properties"] = properties;
