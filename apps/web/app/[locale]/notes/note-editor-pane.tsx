@@ -39,7 +39,6 @@ import { NoteFormatControls } from "./note-format-controls";
 import { isSafeNoteImageSource, noteHtmlToPlainText } from "./note-html";
 import { type PreparedNoteImage, prepareNoteImageOrSkip } from "./note-image";
 import { createNoteMenuSections } from "./note-menu-sections";
-import { NoteSaveStatus } from "./note-save-status";
 import {
   getProofreaderOptions,
   getRewriterOptions,
@@ -79,7 +78,6 @@ interface NoteEditorPaneProps {
   aiLabels: OnDeviceAiLabels;
   focusOnOpen: boolean;
   backLabel: string;
-  hasSaveFailure: boolean;
   className?: string;
   locale: string;
   messages: NotesMessages;
@@ -90,7 +88,6 @@ interface NoteEditorPaneProps {
   onHtmlChange: (noteId: string, html: string) => void;
   onMoveNote: (note: Note) => void;
   onRecoverNote: (note: Note) => void;
-  onRetrySave: () => void;
   onTogglePinned: (note: Note) => void;
   backButtonClassName?: string;
 }
@@ -100,7 +97,6 @@ export function NoteEditorPane({
   focusOnOpen,
   backLabel,
   className,
-  hasSaveFailure,
   locale,
   messages,
   note,
@@ -110,7 +106,6 @@ export function NoteEditorPane({
   onHtmlChange,
   onMoveNote,
   onRecoverNote,
-  onRetrySave,
   onTogglePinned,
   backButtonClassName,
 }: NoteEditorPaneProps) {
@@ -410,7 +405,6 @@ export function NoteEditorPane({
             )
           }
         />
-        {hasSaveFailure ? <NoteSaveStatus messages={messages} onRetry={onRetrySave} /> : null}
         {note ? (
           <>
             <Text className="shrink-0 pt-1 pb-3 text-center text-ios-footnote text-ios-secondary-label">

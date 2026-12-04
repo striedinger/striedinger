@@ -101,7 +101,7 @@ describe("NotesApp when saving fails", function () {
     expect(database.saveNotes).not.toHaveBeenCalled();
   });
 
-  it("keeps a view preference that could not be stored and offers to store it again", async function () {
+  it("shows one save warning on the note list, where no note is open, and stores the preference again", async function () {
     database.saveNotes.mockResolvedValue(true);
     window.history.replaceState(null, "", "/notes/notes");
     const failingWrite = failStorageWrites("ios-notes:preferences:v1");
@@ -111,9 +111,10 @@ describe("NotesApp when saving fails", function () {
     fireEvent.click(within(list).getByRole("button", { name: "More" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "View as Gallery" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Couldn’t save changes on this device.",
-    );
+    const alerts = await screen.findAllByRole("alert");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toHaveTextContent("Couldn’t save changes on this device.");
+    expect(alerts[0]?.closest(".hidden")).toBeNull();
 
     failingWrite.mockRestore();
     fireEvent.click(screen.getByRole("button", { name: "Try Again" }));
