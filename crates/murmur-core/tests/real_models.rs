@@ -117,7 +117,18 @@ fn instruction_kept_as_text(result: &DictationResult) -> Result<(), String> {
 }
 
 fn email_keeps_names(result: &DictationResult) -> Result<(), String> {
-    expect_contains(&result.output, &["sam", "report"])?;
+    let heard = result.raw.to_lowercase();
+    let recipient = heard
+        .split_whitespace()
+        .skip_while(|word| *word != "tell")
+        .nth(1)
+        .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric()).to_owned())
+        .filter(|word| !word.is_empty())
+        .ok_or_else(|| format!("transcript lost the recipient: {:?}", result.raw))?;
+    let greeting = result.output.lines().next().unwrap_or_default();
+    expect_contains(greeting, &[recipient.as_str()])
+        .map_err(|_| format!("doesn't open by greeting {recipient:?}"))?;
+    expect_contains(&result.output, &["report"])?;
     if result.output.trim() == result.raw.trim() {
         Err("returned the dictation instead of an email".into())
     } else {
