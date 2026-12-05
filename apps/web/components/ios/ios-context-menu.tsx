@@ -45,10 +45,13 @@ export function IosContextMenu({ children, className, sections, style }: IosCont
   const [anchor, setAnchor] = useState<IosMenuVirtualAnchor | null>(null);
   const [isOpen, setIsOpen] = useState(false);
 
-  useEffect(function cancelPressOnUnmount() {
+  useEffect(function closeWhenHidden() {
+    const pressState = pressRef;
     return function clearPendingPress() {
-      const press = pressRef.current;
+      const press = pressState.current;
       if (press) window.clearTimeout(press.timeout);
+      pressState.current = null;
+      setIsOpen(false);
     };
   }, []);
 
@@ -101,7 +104,7 @@ export function IosContextMenu({ children, className, sections, style }: IosCont
   }
 
   return (
-    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Wraps interactive content to add long-press, right-click, and context-menu-key gestures; it is not a control itself.
     <div
       data-open={isOpen || undefined}
       style={style}

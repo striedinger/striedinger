@@ -1,29 +1,34 @@
 "use client";
 
+import type { Locale } from "@workspace/i18n";
+
 import { createContext, use } from "react";
 
+import type { ToolCategoryId } from "../../lib/tools/tool-catalog-types";
+
 export interface IosAppSwitcherLabels {
+  allTools: string;
   apps: string;
-  chat: string;
+  back: string;
+  cancelSearch: string;
+  categories: Readonly<Record<ToolCategoryId, string>>;
+  clearSearch: string;
   close: string;
   home: string;
-  image: string;
-  ip: string;
-  javascript: string;
-  json: string;
   listening: string;
+  /** The page's language, which picks the tool directory's translation. */
+  locale: Locale;
   navigation: string;
+  noResults: string;
+  noResultsDescription: string;
   notes: string;
-  og: string;
   open: string;
-  pdf: string;
   podcasts: string;
+  searchTools: string;
   stocks: string;
   sudoku: string;
-  svg: string;
   tools: string;
   trains: string;
-  video: string;
 }
 
 interface IosAppSwitcherContextValue {

@@ -1,0 +1,93 @@
+"use client";
+
+import { CheckIcon } from "@workspace/icons/check-icon";
+import { Text } from "@workspace/ui/components/text";
+import { cn } from "@workspace/ui/lib/utils";
+
+import type { CompositedFrame } from "./composite-gif-frames";
+
+import { fitWithin } from "../generators-shared/fit-size";
+
+interface GifFrameTileProps {
+  delayLabel: string;
+  frame: CompositedFrame;
+  height: number;
+  label: string;
+  onToggle: () => void;
+  selected: boolean;
+  width: number;
+}
+
+const thumbnailSize = 240;
+
+/** A frame thumbnail that toggles whether the frame is part of the export. */
+export function GifFrameTile({
+  delayLabel,
+  frame,
+  height,
+  label,
+  onToggle,
+  selected,
+  width,
+}: GifFrameTileProps) {
+  const size = fitWithin(width, height, thumbnailSize, thumbnailSize);
+
+  return (
+    <li className="min-w-0">
+      <button
+        type="button"
+        aria-pressed={selected}
+        aria-label={`${label}, ${delayLabel}`}
+        className={cn(
+          "group flex w-full flex-col overflow-hidden rounded-ios-lg bg-ios-grouped-cell text-left outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/60",
+          selected && "ring-2 ring-ios-tint",
+        )}
+        onClick={onToggle}
+      >
+        <span className="relative flex aspect-square items-center justify-center bg-ios-tertiary-fill bg-[conic-gradient(var(--ios-tertiary-fill)_25%,transparent_0_50%,var(--ios-tertiary-fill)_0_75%,transparent_0)] bg-size-[12px_12px]">
+          <canvas
+            aria-hidden="true"
+            width={size.width}
+            height={size.height}
+            className="max-h-full max-w-full [image-rendering:pixelated]"
+            ref={function drawThumbnail(canvas) {
+              if (!canvas) return;
+              const image = new ImageData(new Uint8ClampedArray(frame.pixels), width, height);
+              void createImageBitmap(image, {
+                resizeWidth: size.width,
+                resizeHeight: size.height,
+                resizeQuality: "medium",
+              }).then(function drawBitmap(bitmap) {
+                const context = canvas.getContext("2d");
+                context?.clearRect(0, 0, size.width, size.height);
+                context?.drawImage(bitmap, 0, 0);
+                bitmap.close();
+                return undefined;
+              });
+            }}
+          />
+          <span
+            aria-hidden="true"
+            className={cn(
+              "absolute top-1.5 right-1.5 flex size-5.5 items-center justify-center rounded-full border-2 border-white shadow-ios-raised [&_svg]:size-3",
+              selected ? "bg-ios-tint text-white" : "bg-ios-fill text-transparent",
+            )}
+          >
+            <CheckIcon strokeWidth={3.5} />
+          </span>
+        </span>
+        <span className="flex items-baseline justify-between gap-2 px-2.5 py-1.5">
+          <Text as="span" className="truncate text-ios-footnote font-semibold text-ios-label">
+            {label}
+          </Text>
+          <Text
+            as="span"
+            className="shrink-0 text-ios-caption1 text-ios-secondary-label tabular-nums"
+          >
+            {delayLabel}
+          </Text>
+        </span>
+      </button>
+    </li>
+  );
+}

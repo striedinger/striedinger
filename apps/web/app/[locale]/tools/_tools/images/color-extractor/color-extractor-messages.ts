@@ -1,0 +1,28 @@
+export const colorExtractorMessageKeys = [
+  "Choose Image",
+  "Extract a color palette",
+  "Find the dominant colors of a photo, pick any pixel, and export the palette as CSS, Tailwind, JSON, or PNG.",
+  "Drop files to add them",
+  "Your files stay on this device.",
+  "Choose Another",
+  "This file could not be read.",
+  "Something went wrong. Try again.",
+  "Colors",
+  "Method",
+  "K-means",
+  "Median cut",
+  "Palette",
+  "Color Format",
+  "{percent} of the image",
+  "Tap the image to pick a color.",
+  "Pick a color from the image",
+  "Picked Color",
+  "Export",
+  "Export Format",
+  "Download PNG",
+  "Copy",
+  "Copied",
+  "Processing…",
+] as const;
+
+export type ColorExtractorMessageKey = (typeof colorExtractorMessageKeys)[number];

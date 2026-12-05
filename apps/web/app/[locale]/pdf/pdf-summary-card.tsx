@@ -64,10 +64,11 @@ export function PdfSummaryCard({
   }
 
   const startSummary = useEffectEvent(function summarizeDocument() {
+    if (task.status.kind === "done" || task.status.kind === "error") return;
     summarize();
   });
 
-  useEffect(function summarizeOnOpen() {
+  useEffect(function summarizeUnlessFinished() {
     startSummary();
   }, []);
 

@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
+
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type { Note, NoteFolder, NotesPreferences } from "./types";
 
@@ -48,9 +50,18 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
   const [preferences, setPreferences] = useState<NotesPreferences>(defaultPreferences);
   const persistedNotesRef = useRef(new Map<string, Note>());
   const persistedFoldersRef = useRef(new Map<string, NoteFolder>());
+  const unsavedNoteIdsRef = useRef(new Set<string>());
+  const unsavedFolderIdsRef = useRef(new Set<string>());
+  const [hasRecordSaveFailure, setHasRecordSaveFailure] = useState(false);
+  const [hasPreferencesSaveFailure, setHasPreferencesSaveFailure] = useState(false);
+
+  const hasLoadedNotes = useEffectEvent(function hasLoadedNotes() {
+    return isReady;
+  });
 
   useEffect(
     function loadNotes() {
+      if (hasLoadedNotes()) return;
       let cancelled = false;
       async function restoreStoredNotes() {
         const stored = await readStoredNotes();
@@ -73,8 +84,7 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
           stored.notes.length === 0 &&
           stored.folders.length === 0 &&
           !readStoredValue(seededStorageKey);
-        if (shouldSeed) {
-          writeStoredValue(seededStorageKey, "1");
+        if (shouldSeed && writeStoredValue(seededStorageKey, "1")) {
           retainedNotes.push(createNoteRecord(defaultFolderId, welcomeNoteHtml, now));
         }
         setNotes(retainedNotes);
@@ -90,28 +100,25 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
     [welcomeNoteHtml],
   );
 
+  function reportSaveOutcome() {
+    setHasRecordSaveFailure(
+      unsavedNoteIdsRef.current.size > 0 || unsavedFolderIdsRef.current.size > 0,
+    );
+  }
+
+  const reportSaveOutcomeFromEffect = useEffectEvent(reportSaveOutcome);
+
   useEffect(
     function persistChangedNotes() {
       if (!isReady) return;
-      const persisted = persistedNotesRef.current;
-      const changedNotes = notes.filter(function hasChanged(note) {
-        return persisted.get(note.id) !== note;
+      persistChanges({
+        deleteRecords: deleteNotes,
+        onSettled: reportSaveOutcomeFromEffect,
+        persistedRef: persistedNotesRef,
+        records: notes,
+        saveRecords: saveNotes,
+        unsavedIds: unsavedNoteIdsRef.current,
       });
-      const currentIds = new Set(
-        notes.map(function selectId(note) {
-          return note.id;
-        }),
-      );
-      const removedIds = Array.from(persisted.keys()).filter(function wasRemoved(id) {
-        return !currentIds.has(id);
-      });
-      if (changedNotes.length > 0) void saveNotes(changedNotes);
-      if (removedIds.length > 0) void deleteNotes(removedIds);
-      persistedNotesRef.current = new Map(
-        notes.map(function indexNote(note) {
-          return [note.id, note];
-        }),
-      );
     },
     [isReady, notes],
   );
@@ -119,28 +126,42 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
   useEffect(
     function persistChangedFolders() {
       if (!isReady) return;
-      const persisted = persistedFoldersRef.current;
-      const changedFolders = folders.filter(function hasChanged(folder) {
-        return persisted.get(folder.id) !== folder;
+      persistChanges({
+        deleteRecords: deleteFolders,
+        onSettled: reportSaveOutcomeFromEffect,
+        persistedRef: persistedFoldersRef,
+        records: folders,
+        saveRecords: saveFolders,
+        unsavedIds: unsavedFolderIdsRef.current,
       });
-      const currentIds = new Set(
-        folders.map(function selectId(folder) {
-          return folder.id;
-        }),
-      );
-      const removedIds = Array.from(persisted.keys()).filter(function wasRemoved(id) {
-        return !currentIds.has(id);
-      });
-      if (changedFolders.length > 0) void saveFolders(changedFolders);
-      if (removedIds.length > 0) void deleteFolders(removedIds);
-      persistedFoldersRef.current = new Map(
-        folders.map(function indexFolder(folder) {
-          return [folder.id, folder];
-        }),
-      );
     },
     [isReady, folders],
   );
+
+  function retrySave() {
+    persistChanges({
+      deleteRecords: deleteNotes,
+      onSettled: reportSaveOutcome,
+      persistedRef: persistedNotesRef,
+      records: notes,
+      saveRecords: saveNotes,
+      unsavedIds: unsavedNoteIdsRef.current,
+    });
+    persistChanges({
+      deleteRecords: deleteFolders,
+      onSettled: reportSaveOutcome,
+      persistedRef: persistedFoldersRef,
+      records: folders,
+      saveRecords: saveFolders,
+      unsavedIds: unsavedFolderIdsRef.current,
+    });
+    if (hasPreferencesSaveFailure) writePreferences(preferences);
+  }
+
+  function writePreferences(nextPreferences: NotesPreferences) {
+    const saved = writeStoredValue(preferencesStorageKey, JSON.stringify(nextPreferences));
+    setHasPreferencesSaveFailure(!saved);
+  }
 
   function updateNote(noteId: string, update: (note: Note) => Note) {
     setNotes(function applyNoteUpdate(currentNotes) {
@@ -251,7 +272,7 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
   function updatePreferences(update: Partial<NotesPreferences>) {
     const nextPreferences = { ...preferences, ...update };
     setPreferences(nextPreferences);
-    writeStoredValue(preferencesStorageKey, JSON.stringify(nextPreferences));
+    writePreferences(nextPreferences);
   }
 
   return {
@@ -261,12 +282,14 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
     deleteNote,
     discardNoteIfEmpty,
     folders,
+    hasSaveFailure: hasRecordSaveFailure || hasPreferencesSaveFailure,
     isReady,
     moveNote,
     notes,
     preferences,
     recoverNote,
     renameFolder,
+    retrySave,
     togglePinned,
     updateNoteHtml,
     updatePreferences,
@@ -284,6 +307,66 @@ function createNoteRecord(folderId: string, html: string, now: number): Note {
     updatedAt: now,
     deletedAt: null,
   };
+}
+
+interface PersistChangesOptions<StoredRecord extends { id: string }> {
+  deleteRecords: (ids: readonly string[]) => Promise<boolean>;
+  onSettled: () => void;
+  persistedRef: RefObject<Map<string, StoredRecord>>;
+  records: readonly StoredRecord[];
+  saveRecords: (records: readonly StoredRecord[]) => Promise<boolean>;
+  unsavedIds: Set<string>;
+}
+
+/**
+ * Writes records that changed since the last persisted snapshot, plus any whose earlier write
+ * failed, and keeps failed ids in `unsavedIds` so the next attempt retries them with the latest
+ * in-memory content.
+ */
+function persistChanges<StoredRecord extends { id: string }>({
+  deleteRecords,
+  onSettled,
+  persistedRef,
+  records,
+  saveRecords,
+  unsavedIds,
+}: PersistChangesOptions<StoredRecord>) {
+  const persisted = persistedRef.current;
+  const changedRecords = records.filter(function hasChanged(record) {
+    return persisted.get(record.id) !== record || unsavedIds.has(record.id);
+  });
+  const currentIds = new Set(
+    records.map(function selectId(record) {
+      return record.id;
+    }),
+  );
+  const removedIds = Array.from(new Set([...persisted.keys(), ...unsavedIds])).filter(
+    function wasRemoved(id) {
+      return !currentIds.has(id);
+    },
+  );
+  async function trackWrite(write: Promise<boolean>, ids: readonly string[]) {
+    const saved = await write;
+    for (const id of ids) {
+      if (saved) unsavedIds.delete(id);
+      else unsavedIds.add(id);
+    }
+    onSettled();
+  }
+  if (changedRecords.length > 0) {
+    void trackWrite(
+      saveRecords(changedRecords),
+      changedRecords.map(function selectId(record) {
+        return record.id;
+      }),
+    );
+  }
+  if (removedIds.length > 0) void trackWrite(deleteRecords(removedIds), removedIds);
+  persistedRef.current = new Map(
+    records.map(function indexRecord(record) {
+      return [record.id, record];
+    }),
+  );
 }
 
 function readPreferences(): NotesPreferences {

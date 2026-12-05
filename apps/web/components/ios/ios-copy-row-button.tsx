@@ -2,7 +2,7 @@
 
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { CopyIcon } from "@workspace/icons/copy-icon";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { copyText } from "../../lib/copy-text";
 
@@ -15,14 +15,24 @@ interface IosCopyRowButtonProps {
 
 /** A tinted list-row button that copies a value and briefly confirms it. */
 export function IosCopyRowButton({ copiedLabel, label, value }: IosCopyRowButtonProps) {
-  const [copied, setCopied] = useState(false);
+  const [copiedAt, setCopiedAt] = useState(0);
+  const copied = copiedAt !== 0;
+
+  useEffect(
+    function clearConfirmation() {
+      if (!copiedAt) return;
+      const timeoutId = window.setTimeout(function resetCopied() {
+        setCopiedAt(0);
+      }, 2_000);
+      return function cancelReset() {
+        window.clearTimeout(timeoutId);
+      };
+    },
+    [copiedAt],
+  );
 
   async function copyValue() {
-    if (!value || !(await copyText(value))) return;
-    setCopied(true);
-    window.setTimeout(function resetCopied() {
-      setCopied(false);
-    }, 2_000);
+    if (value && (await copyText(value))) setCopiedAt(Date.now());
   }
 
   return (

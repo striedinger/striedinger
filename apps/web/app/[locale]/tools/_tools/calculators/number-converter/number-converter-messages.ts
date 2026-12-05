@@ -1,0 +1,26 @@
+export const numberConverterMessageKeys = [
+  "Converter",
+  "Words",
+  "Cheque",
+  "Roman numerals",
+  "Number",
+  "Language",
+  "Ordinal",
+  "Amount",
+  "Currency",
+  "In words",
+  "Enter a number such as 1234.56, with a point for decimals.",
+  "Numbers up to 999 trillion are supported.",
+  "Ordinals need a positive whole number, up to 999,999 in some languages.",
+  "Cheques write cents as a fraction of 100. Chinese yuan use financial numerals and Japanese yen the formal style.",
+  "Number to Roman numerals",
+  "Roman numerals to number",
+  "Roman numeral",
+  "Enter a whole number from 1 to 3,999,999.",
+  "Enter a valid Roman numeral from I to MMMCMXCIX.",
+  "Numbers from 4,000 use a vinculum: a bar over a numeral multiplies it by 1,000.",
+  "Copy",
+  "Copied",
+] as const;
+
+export type NumberConverterMessageKey = (typeof numberConverterMessageKeys)[number];

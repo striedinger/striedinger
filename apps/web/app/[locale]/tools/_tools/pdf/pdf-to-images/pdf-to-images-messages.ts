@@ -1,0 +1,40 @@
+import { pageRangeMessageKeys } from "../shared/page-range-messages";
+import { pdfOpenMessageKeys } from "../shared/pdf-open-messages";
+
+export const pdfToImagesMessageKeys = [
+  ...pdfOpenMessageKeys,
+  ...pageRangeMessageKeys,
+  "Mode",
+  "Pages",
+  "Region",
+  "Pages to export",
+  "All pages",
+  "Resolution",
+  "{dpi} DPI",
+  "Format",
+  "Quality",
+  "Background",
+  "White",
+  "Transparent",
+  "Options",
+  "Export Images",
+  "Rendering page {current} of {total}…",
+  "Results",
+  "Page {number}",
+  "Save",
+  "Download",
+  "Download ZIP",
+  "Previous Page",
+  "Next Page",
+  "Page {number} of {count}",
+  "Drag across the page to choose the area to capture.",
+  "Area to capture",
+  "{width} × {height} px",
+  "Copy Image",
+  "Copied",
+  "This browser cannot copy images. Download the image instead.",
+  "Processing…",
+  "Something went wrong. Try again.",
+] as const;
+
+export type PdfToImagesMessageKey = (typeof pdfToImagesMessageKeys)[number];

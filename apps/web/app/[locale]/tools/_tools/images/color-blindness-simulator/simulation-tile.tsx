@@ -1,0 +1,72 @@
+"use client";
+
+import { DownloadIcon } from "@workspace/icons/download-icon";
+import { Text } from "@workspace/ui/components/text";
+
+import { IosSkeleton } from "../../../../../../components/ios/ios-skeleton";
+
+interface SimulationTileProps {
+  description: string;
+  downloadLabel?: string;
+  height: number;
+  name: string;
+  onDownload?: () => void;
+  /** RGBA pixels at the given size; a placeholder shows until they arrive. */
+  pixels: Uint8ClampedArray | undefined;
+  width: number;
+}
+
+/** One simulated version of the image with its name and an optional download button. */
+export function SimulationTile({
+  description,
+  downloadLabel,
+  height,
+  name,
+  onDownload,
+  pixels,
+  width,
+}: SimulationTileProps) {
+  return (
+    <li className="flex min-w-0 flex-col overflow-hidden rounded-ios-xl bg-ios-grouped-cell">
+      {pixels ? (
+        <canvas
+          role="img"
+          aria-label={name}
+          width={width}
+          height={height}
+          className="block aspect-auto h-auto w-full"
+          ref={function drawPixels(canvas) {
+            canvas
+              ?.getContext("2d")
+              ?.putImageData(new ImageData(new Uint8ClampedArray(pixels), width, height), 0, 0);
+          }}
+        />
+      ) : (
+        <span className="block w-full" style={{ aspectRatio: `${width} / ${height}` }}>
+          <IosSkeleton className="size-full rounded-none" />
+        </span>
+      )}
+      <div className="flex items-center gap-2 px-3 py-2">
+        <span className="flex min-w-0 flex-1 flex-col">
+          <Text as="span" className="truncate text-ios-subheadline font-semibold text-ios-label">
+            {name}
+          </Text>
+          <Text as="span" className="truncate text-ios-footnote text-ios-secondary-label">
+            {description}
+          </Text>
+        </span>
+        {onDownload ? (
+          <button
+            type="button"
+            aria-label={downloadLabel}
+            disabled={!pixels}
+            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-ios-fill text-ios-tint outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:opacity-60 disabled:text-ios-tertiary-label [&_svg]:size-4"
+            onClick={onDownload}
+          >
+            <DownloadIcon aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
+    </li>
+  );
+}

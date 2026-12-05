@@ -1,0 +1,27 @@
+export const metronomeMessageKeys = [
+  "Tempo",
+  "Slower",
+  "Faster",
+  "Tap",
+  "Tap Tempo",
+  "Beats",
+  "Time Signature",
+  "Subdivision",
+  "None",
+  "Eighths",
+  "Triplets",
+  "Sixteenths",
+  "Accent First Beat",
+  "Sound",
+  "Click",
+  "Wood",
+  "Beep",
+  "Hi-Hat",
+  "Volume",
+  "Start",
+  "Stop",
+  "Beat {beat} of {total}",
+  "Tap in time, at least twice, to set the tempo.",
+] as const;
+
+export type MetronomeMessageKey = (typeof metronomeMessageKeys)[number];

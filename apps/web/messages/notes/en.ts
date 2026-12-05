@@ -102,4 +102,6 @@ export const messages = defineMessages({
   Copy: "Copy",
   "No corrections needed.": "No corrections needed.",
   "{count} corrections": "{count} corrections",
+  "Couldn’t save changes on this device.": "Couldn’t save changes on this device.",
+  "Try Again": "Try Again",
 });

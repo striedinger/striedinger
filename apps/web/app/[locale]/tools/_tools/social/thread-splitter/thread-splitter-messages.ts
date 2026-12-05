@@ -1,0 +1,25 @@
+export const threadSplitterMessageKeys = [
+  "Text",
+  "Clear",
+  "Paste or write your long post. A line with --- starts a new post.",
+  "Everything runs on this device. Nothing is uploaded.",
+  "Platform",
+  "Numbering",
+  "None",
+  "Position",
+  "At the End",
+  "At the Start",
+  "Posts",
+  "{count} posts",
+  "Post {index}",
+  "Copy",
+  "Copied",
+  "Copy All",
+  "{length} / {limit}",
+  "Too long by {count}",
+  "Re-split",
+  "Your edits are kept until you split again.",
+  "Write something to split it into posts.",
+] as const;
+
+export type ThreadSplitterMessageKey = (typeof threadSplitterMessageKeys)[number];

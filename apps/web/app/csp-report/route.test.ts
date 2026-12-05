@@ -112,6 +112,30 @@ describe("CSP report collector", function () {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it("rejects an oversized streamed body that declares no length", async function () {
+    const chunk = new TextEncoder().encode("x".repeat(16 * 1024));
+    let sentChunks = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        sentChunks += 1;
+        controller.enqueue(chunk);
+      },
+    });
+
+    const response = await postReport(
+      new NextRequest("https://striedinger.co/csp-report", {
+        body,
+        duplex: "half",
+        headers: { "content-type": "application/csp-report" },
+        method: "POST",
+      }),
+    );
+
+    expect(response.status).toBe(413);
+    expect(sentChunks).toBeLessThan(10);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it("stops logging a client that sends too many reports", async function () {
     isRateLimited.mockResolvedValue(true);
 

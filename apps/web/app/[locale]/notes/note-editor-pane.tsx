@@ -37,7 +37,7 @@ import { formatNoteHeaderDate } from "./note-dates";
 import { NoteEditor } from "./note-editor";
 import { NoteFormatControls } from "./note-format-controls";
 import { isSafeNoteImageSource, noteHtmlToPlainText } from "./note-html";
-import { type PreparedNoteImage, prepareNoteImage } from "./note-image";
+import { type PreparedNoteImage, prepareNoteImageOrSkip } from "./note-image";
 import { createNoteMenuSections } from "./note-menu-sections";
 import {
   getProofreaderOptions,
@@ -232,11 +232,13 @@ export function NoteEditorPane({
 
   async function insertPhotos(files: FileList | null) {
     if (!files || files.length === 0) return;
-    const preparedImages = await Promise.all(Array.from(files, prepareNoteImage));
+    const targetNoteId = editorRef.current?.dataset["noteId"];
+    const preparedImages = await Promise.all(Array.from(files, prepareNoteImageOrSkip));
     const images = preparedImages.filter(function isSafeImage(image): image is PreparedNoteImage {
       return image !== null && isSafeNoteImageSource(image.source);
     });
-    if (images.length === 0 || !focusEditorAtSelection()) return;
+    if (images.length === 0 || editorRef.current?.dataset["noteId"] !== targetNoteId) return;
+    if (!focusEditorAtSelection()) return;
     for (const image of images) insertImage(image);
   }
 

@@ -1,0 +1,37 @@
+import { pageRangeMessageKeys } from "../shared/page-range-messages";
+
+export const pdfMergeMessageKeys = [
+  ...pageRangeMessageKeys,
+  "Choose Files",
+  "Combine PDFs and images",
+  "Drop PDFs or images here, or choose them. Drag rows or use the arrows to set the order.",
+  "Drop files to add them",
+  "Your files stay on this device.",
+  "Add More",
+  "Files",
+  "Move Up",
+  "Move Down",
+  "Remove",
+  "Pages: {count}",
+  "Image",
+  "All pages",
+  "Pages to include",
+  "Opening PDF…",
+  "This PDF is encrypted. Enter its password to open it.",
+  "PDF password",
+  "Unlock PDF",
+  "That password is incorrect.",
+  "This file could not be read.",
+  "Options",
+  "Mode",
+  "Merge",
+  "Interleave",
+  "Reverse the second file",
+  "Interleave takes one page from each file in turn: A1, B1, A2, B2. For a duplex scan, add the fronts, then the backs, and reverse the backs if they were scanned last page first.",
+  "File name",
+  "Merge PDFs",
+  "Processing…",
+  "Something went wrong. Try again.",
+] as const;
+
+export type PdfMergeMessageKey = (typeof pdfMergeMessageKeys)[number];

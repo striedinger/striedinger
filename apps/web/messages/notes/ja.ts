@@ -104,4 +104,6 @@ export const messages = {
   Copy: "コピー",
   "No corrections needed.": "修正の必要はありません。",
   "{count} corrections": "{count} 件の修正",
+  "Couldn’t save changes on this device.": "このデバイスに変更を保存できませんでした。",
+  "Try Again": "再試行",
 } satisfies TranslationCatalog<typeof englishMessages>;

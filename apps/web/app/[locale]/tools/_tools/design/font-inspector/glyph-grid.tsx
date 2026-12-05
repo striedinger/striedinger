@@ -1,0 +1,107 @@
+"use client";
+
+import type { OpentypeFont } from "opentype.js";
+
+import { cn } from "@workspace/ui/lib/utils";
+import { useEffect, useRef, useState } from "react";
+
+import { getGlyphBox, getGlyphPathData } from "./glyph-path";
+import { formatCodePoint } from "./inspect-font";
+
+interface GlyphGridProps {
+  font: OpentypeFont;
+  label: string;
+  onSelect: (index: number) => void;
+  selectedIndex: number;
+}
+
+const cellSize = 64;
+const viewportHeight = 384;
+const overscanRows = 2;
+
+/** Every glyph of the font in a scrolling grid that renders only the rows in view. */
+export function GlyphGrid({ font, label, onSelect, selectedIndex }: GlyphGridProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [columns, setColumns] = useState(6);
+  const [scrollTop, setScrollTop] = useState(0);
+  const glyphCount = font.glyphs.length;
+  const rowCount = Math.ceil(glyphCount / columns);
+  const firstRow = Math.max(0, Math.floor(scrollTop / cellSize) - overscanRows);
+  const lastRow = Math.min(
+    rowCount - 1,
+    Math.ceil((scrollTop + viewportHeight) / cellSize) + overscanRows,
+  );
+  const visibleIndexes: number[] = [];
+  for (let row = firstRow; row <= lastRow; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const index = row * columns + column;
+      if (index < glyphCount) visibleIndexes.push(index);
+    }
+  }
+
+  useEffect(function observeWidth() {
+    const element = scrollRef.current;
+    if (!element) return;
+    const observer = new ResizeObserver(function updateColumns(entries) {
+      const width = entries[0]?.contentRect.width ?? cellSize;
+      setColumns(Math.max(1, Math.floor(width / cellSize)));
+    });
+    observer.observe(element);
+    return function stopObserving() {
+      observer.disconnect();
+    };
+  }, []);
+
+  return (
+    <div
+      ref={scrollRef}
+      role="listbox"
+      aria-label={label}
+      tabIndex={-1}
+      className="relative h-96 overflow-y-auto overscroll-contain rounded-ios-xl bg-ios-grouped-cell"
+      onScroll={function trackScroll(event) {
+        setScrollTop(event.currentTarget.scrollTop);
+      }}
+    >
+      <div className="relative" style={{ height: rowCount * cellSize }}>
+        {visibleIndexes.map(function renderGlyph(index) {
+          const glyph = font.glyphs.get(index);
+          const box = getGlyphBox(font, glyph);
+          const isSelected = index === selectedIndex;
+          const codePoint = glyph.unicode;
+          return (
+            <button
+              key={index}
+              type="button"
+              role="option"
+              aria-selected={isSelected}
+              title={codePoint === undefined ? `#${String(index)}` : formatCodePoint(codePoint)}
+              aria-label={`${glyph.name ?? `#${String(index)}`}${codePoint === undefined ? "" : ` ${formatCodePoint(codePoint)}`}`}
+              className={cn(
+                "absolute flex flex-col items-center justify-center p-1.5 text-ios-label outline-none focus-visible:ring-2 focus-visible:ring-ios-tint focus-visible:ring-inset",
+                isSelected ? "bg-ios-tint/15" : "active:bg-ios-fill",
+              )}
+              style={{
+                width: cellSize,
+                height: cellSize,
+                left: (index % columns) * cellSize,
+                top: Math.floor(index / columns) * cellSize,
+              }}
+              onClick={function selectGlyph() {
+                onSelect(index);
+              }}
+            >
+              <svg
+                viewBox={`0 0 ${String(box.width)} ${String(box.height)}`}
+                className="size-full"
+                aria-hidden="true"
+              >
+                <path d={getGlyphPathData(font, glyph)} fill="currentColor" />
+              </svg>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

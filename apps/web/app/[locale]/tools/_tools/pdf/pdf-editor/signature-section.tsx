@@ -1,0 +1,159 @@
+"use client";
+
+import { Text } from "@workspace/ui/components/text";
+import { useState } from "react";
+
+import type { PdfImageAsset } from "../documents-shared/read-image-for-pdf";
+import type { PagePoint } from "./editor-objects";
+
+import { iosChipButtonClassName } from "../../../../../../components/ios/ios-button-styles";
+import { IosListSection } from "../../../../../../components/ios/ios-list-section";
+import { IosSegmentedControl } from "../../../../../../components/ios/ios-segmented-control";
+import { ToolColorRow } from "../../../../../../components/tools/tool-color-row";
+import { ToolFileButton } from "../../../../../../components/tools/tool-file-button";
+import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
+import { readImageForPdf } from "../documents-shared/read-image-for-pdf";
+import { signatureFontFamily, strokesToImage, typedSignatureToImage } from "./signature-image";
+import { SignaturePad } from "./signature-pad";
+
+type SignatureMode = "draw" | "type" | "upload";
+
+interface SignatureLabels {
+  add: string;
+  clear: string;
+  color: string;
+  draw: string;
+  failed: string;
+  heading: string;
+  name: string;
+  note: string;
+  pad: string;
+  type: string;
+  upload: string;
+  uploadButton: string;
+  uploadHint: string;
+}
+
+interface SignatureSectionProps {
+  labels: SignatureLabels;
+  onAdd: (asset: PdfImageAsset) => void;
+}
+
+/** Makes a signature by drawing, typing, or uploading it. Signatures live only in memory. */
+export function SignatureSection({ labels, onAdd }: SignatureSectionProps) {
+  const [mode, setMode] = useState<SignatureMode>("draw");
+  const [strokes, setStrokes] = useState<PagePoint[][]>([]);
+  const [name, setName] = useState("");
+  const [color, setColor] = useState("#1c2a5a");
+  const [error, setError] = useState("");
+
+  async function add() {
+    setError("");
+    try {
+      if (mode === "draw" && strokes.length > 0) {
+        onAdd(await strokesToImage(strokes, 3, color));
+        setStrokes([]);
+      } else if (mode === "type" && name.trim()) {
+        onAdd(await typedSignatureToImage(name.trim(), color));
+      }
+    } catch {
+      setError(labels.failed);
+    }
+  }
+
+  async function upload(files: readonly File[]) {
+    const [file] = files;
+    if (!file) return;
+    setError("");
+    try {
+      onAdd(await readImageForPdf(file));
+    } catch {
+      setError(labels.failed);
+    }
+  }
+
+  return (
+    <section className="flex flex-col gap-3" aria-label={labels.heading}>
+      <IosSegmentedControl
+        className="mx-4"
+        label={labels.heading}
+        value={mode}
+        options={[
+          { label: labels.draw, value: "draw" },
+          { label: labels.type, value: "type" },
+          { label: labels.upload, value: "upload" },
+        ]}
+        onChange={setMode}
+      />
+      {mode === "upload" ? (
+        <div className="flex flex-col items-start gap-2 px-4">
+          <Text className="text-ios-footnote text-ios-secondary-label">{labels.uploadHint}</Text>
+          <ToolFileButton
+            accept="image/png,image/jpeg,image/webp"
+            label={labels.uploadButton}
+            onFiles={function uploadSignature(files) {
+              void upload(files);
+            }}
+          />
+        </div>
+      ) : (
+        <>
+          <IosListSection className="px-0">
+            {mode === "type" ? (
+              <ToolTextInputRow label={labels.name} value={name} onChange={setName} />
+            ) : null}
+            <ToolColorRow label={labels.color} value={color} onChange={setColor} />
+          </IosListSection>
+          {mode === "draw" ? (
+            <SignaturePad
+              color={color}
+              label={labels.pad}
+              lineWidth={3}
+              strokes={strokes}
+              onChange={setStrokes}
+            />
+          ) : (
+            <Text
+              aria-hidden="true"
+              numberOfLines={1}
+              className="mx-4 min-h-20 rounded-ios-lg bg-white px-5 py-3 text-5xl shadow-ios-raised"
+              style={{ color, fontFamily: signatureFontFamily }}
+            >
+              {name}
+            </Text>
+          )}
+          <div className="flex flex-wrap gap-2 px-4">
+            <button
+              type="button"
+              className={iosChipButtonClassName}
+              disabled={mode === "draw" ? strokes.length === 0 : !name.trim()}
+              onClick={function addSignature() {
+                void add();
+              }}
+            >
+              {labels.add}
+            </button>
+            {mode === "draw" ? (
+              <button
+                type="button"
+                className={iosChipButtonClassName}
+                disabled={strokes.length === 0}
+                onClick={function clearPad() {
+                  setStrokes([]);
+                }}
+              >
+                {labels.clear}
+              </button>
+            ) : null}
+          </div>
+        </>
+      )}
+      {error ? (
+        <Text role="alert" className="px-5 text-ios-footnote text-ios-red">
+          {error}
+        </Text>
+      ) : null}
+      <Text className="px-5 text-ios-footnote text-ios-secondary-label">{labels.note}</Text>
+    </section>
+  );
+}

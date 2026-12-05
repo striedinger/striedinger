@@ -1,0 +1,28 @@
+export const noiseGeneratorMessageKeys = [
+  "Noise Color",
+  "White",
+  "Pink",
+  "Brown",
+  "Blue",
+  "Violet",
+  "Equal energy at every frequency, like radio static.",
+  "Softer highs, like steady rain. Often used for sleep and focus.",
+  "Deep and rumbling, like a waterfall or distant thunder.",
+  "Bright and hissy, like a spray of water.",
+  "The brightest, like a high hiss. Useful for testing tweeters.",
+  "Volume",
+  "Warmth",
+  "Softens the highs with a low-pass filter.",
+  "Sleep Timer",
+  "Off",
+  "{minutes} min",
+  "Fades out gently over the last 10 seconds.",
+  "{time} left",
+  "Play",
+  "Stop",
+  "Export",
+  "Export Length",
+  "Download WAV",
+] as const;
+
+export type NoiseGeneratorMessageKey = (typeof noiseGeneratorMessageKeys)[number];

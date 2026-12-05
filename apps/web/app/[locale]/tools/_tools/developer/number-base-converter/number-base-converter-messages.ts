@@ -1,0 +1,26 @@
+export const numberBaseConverterMessageKeys = [
+  "Copy",
+  "Copied",
+  "Options",
+  "Everything runs on this device. Nothing is uploaded.",
+  "Binary",
+  "Octal",
+  "Decimal",
+  "Hexadecimal",
+  "Base {base}",
+  "Custom base",
+  "Group digits",
+  "Uppercase letters",
+  "Not a valid number in base {base}.",
+  "Two's complement",
+  "Bit width",
+  "{bits} bits",
+  "Signed",
+  "Unsigned",
+  "Does not fit in {bits} bits.",
+  "Text as bytes",
+  "Bit length",
+  "Type a number in any field; the others update as you type. Numbers of any size are supported.",
+] as const;
+
+export type NumberBaseConverterMessageKey = (typeof numberBaseConverterMessageKeys)[number];

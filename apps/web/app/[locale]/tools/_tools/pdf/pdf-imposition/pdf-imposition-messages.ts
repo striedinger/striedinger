@@ -1,0 +1,36 @@
+import { pdfSourceMessageKeys } from "../documents-shared/pdf-source-messages";
+
+export const pdfImpositionMessageKeys = [
+  ...pdfSourceMessageKeys,
+  "Mode",
+  "Options",
+  "Preview",
+  "Result",
+  "Download",
+  "Processing…",
+  "Something went wrong. Try again.",
+  "N-up",
+  "Booklet",
+  "Pages per Sheet",
+  "Order",
+  "Across, Then Down",
+  "Down, Then Across",
+  "Sheet Size",
+  "Same as Pages",
+  "Orientation",
+  "Portrait",
+  "Landscape",
+  "Letter",
+  "Margins",
+  "Gutter",
+  "Borders",
+  "Creep",
+  "Creep moves pages on inner sheets toward the fold, so the trimmed edges of a thick booklet line up.",
+  "Print double-sided and flip on the short edge. Keep the sheets in order, fold the stack in half, and staple along the fold.",
+  "Pages stay vector, so text remains sharp and selectable.",
+  "Impose PDF",
+  "Sheets",
+  "Page {number}",
+] as const;
+
+export type PdfImpositionMessageKey = (typeof pdfImpositionMessageKeys)[number];

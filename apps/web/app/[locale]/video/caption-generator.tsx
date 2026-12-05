@@ -1,7 +1,7 @@
 "use client";
 
 import { Text } from "@workspace/ui/components/text";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type {
   IosIntelligenceStatus,
@@ -57,6 +57,7 @@ export function CaptionGenerator({
 }: CaptionGeneratorProps) {
   const [status, setStatus] = useState<IosIntelligenceStatus>({ kind: "working" });
   const [message, setMessage] = useState<string | null>(null);
+  const hasFinishedRef = useRef(false);
 
   const startTranscription = useEffectEvent(function transcribe() {
     const worker = getTranscriptionWorker();
@@ -81,6 +82,8 @@ export function CaptionGenerator({
         return;
       }
       worker.removeEventListener("message", handleReply);
+      worker.removeEventListener("error", handleCrash);
+      hasFinishedRef.current = true;
       if (reply.kind === "done") {
         setStatus({ kind: "done" });
         if (reply.captions.length === 0) {
@@ -107,15 +110,27 @@ export function CaptionGenerator({
             : null,
       );
     }
+    function handleCrash() {
+      worker.removeEventListener("message", handleReply);
+      worker.removeEventListener("error", handleCrash);
+      hasFinishedRef.current = true;
+      worker.terminate();
+      if (transcriptionWorker === worker) transcriptionWorker = null;
+      setStatus({ kind: "error" });
+      setMessage(null);
+    }
     worker.addEventListener("message", handleReply);
+    worker.addEventListener("error", handleCrash);
     send({ end: trim.end, file, id, kind: "transcribe", start: trim.start });
     return function stopTranscription() {
       worker.removeEventListener("message", handleReply);
+      worker.removeEventListener("error", handleCrash);
       send({ id, kind: "cancel" });
     };
   });
 
-  useEffect(function transcribeOnOpen() {
+  useEffect(function transcribeUntilFinished() {
+    if (hasFinishedRef.current) return;
     return startTranscription();
   }, []);
 

@@ -92,8 +92,8 @@ export type WatermarkSize = "small" | "medium" | "large";
 export interface WatermarkLogo {
   blob: Blob;
   height: number;
-  /** An object URL of `blob` for the preview, released when the logo is replaced. */
-  url: string;
+  /** Tells logos apart, so a replaced logo invalidates a finished export. */
+  id: string;
   width: number;
 }
 

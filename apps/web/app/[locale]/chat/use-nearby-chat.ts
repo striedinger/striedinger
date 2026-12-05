@@ -48,6 +48,7 @@ export function useNearbyChat(labels: ChatLabels) {
   const [pairingState, setPairingState] = useState<PairingState>("idle");
   const [peerCount, setPeerCount] = useState(0);
   const pendingPairing = useRef<PendingPairing | null>(null);
+  const pairingAttempt = useRef(0);
   const peers = useRef(new Map<string, PeerSession>());
   const seenMessageIds = useRef(new RecentMessageIds(maximumRememberedMessageIds));
 
@@ -61,49 +62,55 @@ export function useNearbyChat(labels: ChatLabels) {
     };
   }, []);
 
-  useEffect(function releaseConnectionsOnUnmount() {
+  useEffect(function releaseConnectionsWhenHidden() {
     const activePeers = peers.current;
+    const attempts = pairingAttempt;
 
     return function releaseConnections() {
+      attempts.current += 1;
       pendingPairing.current?.connection.close();
       pendingPairing.current = null;
       for (const peer of activePeers.values()) peer.connection.close();
       activePeers.clear();
+      setPeerCount(0);
+      setPairingCode("");
+      setPairingState("idle");
     };
   }, []);
 
   async function createInvite() {
-    resetPendingPairing();
+    const attempt = startPairingAttempt();
     setConnectionError("");
     setPairingCode("");
     setPairingState("creating");
 
     try {
       assertSupported();
-      const connection = createPeerConnection();
       const { exported, key } = await createMessageKey();
+      if (pairingAttempt.current !== attempt) return;
+      const connection = createPeerConnection();
       const pairing: PendingPairing = { connection, key, remoteAlias: undefined };
       pendingPairing.current = pairing;
       registerChannel(pairing, connection.createDataChannel("nearby-chat", { ordered: true }));
       await connection.setLocalDescription(await connection.createOffer());
       await waitForIceGathering(connection);
       if (!connection.localDescription) throw new Error("No local connection description");
-      setPairingCode(
-        await encodePairingBundle({
-          alias,
-          description: connection.localDescription.toJSON(),
-          key: exported,
-          version: 1,
-        }),
-      );
+      const code = await encodePairingBundle({
+        alias,
+        description: connection.localDescription.toJSON(),
+        key: exported,
+        version: 1,
+      });
+      if (pairingAttempt.current !== attempt) return;
+      setPairingCode(code);
       setPairingState("answer");
     } catch {
-      failPairing(labels.inviteFailed);
+      if (pairingAttempt.current === attempt) failPairing(labels.inviteFailed);
     }
   }
 
   async function acceptInvite(inviteCode: string) {
-    resetPendingPairing();
+    const attempt = startPairingAttempt();
     setConnectionError("");
     setPairingCode("");
     setPairingState("creating");
@@ -114,8 +121,9 @@ export function useNearbyChat(labels: ChatLabels) {
       if (invite.description.type !== "offer" || invite.key === undefined) {
         throw new Error("Expected an offer");
       }
-      const connection = createPeerConnection();
       const key = await importMessageKey(invite.key);
+      if (pairingAttempt.current !== attempt) return;
+      const connection = createPeerConnection();
       const pairing: PendingPairing = { connection, key, remoteAlias: invite.alias };
       pendingPairing.current = pairing;
       connection.addEventListener("datachannel", function receiveDataChannel(event) {
@@ -125,16 +133,16 @@ export function useNearbyChat(labels: ChatLabels) {
       await connection.setLocalDescription(await connection.createAnswer());
       await waitForIceGathering(connection);
       if (!connection.localDescription) throw new Error("No local connection description");
-      setPairingCode(
-        await encodePairingBundle({
-          alias,
-          description: connection.localDescription.toJSON(),
-          version: 1,
-        }),
-      );
+      const code = await encodePairingBundle({
+        alias,
+        description: connection.localDescription.toJSON(),
+        version: 1,
+      });
+      if (pairingAttempt.current !== attempt) return;
+      setPairingCode(code);
       setPairingState("share");
     } catch {
-      failPairing(labels.invalidInvite);
+      if (pairingAttempt.current === attempt) failPairing(labels.invalidInvite);
     }
   }
 
@@ -259,8 +267,14 @@ export function useNearbyChat(labels: ChatLabels) {
   }
 
   function resetPendingPairing() {
+    pairingAttempt.current += 1;
     pendingPairing.current?.connection.close();
     pendingPairing.current = null;
+  }
+
+  function startPairingAttempt() {
+    resetPendingPairing();
+    return pairingAttempt.current;
   }
 
   return {

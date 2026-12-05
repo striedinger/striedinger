@@ -1,0 +1,173 @@
+import type { TranslationCatalog } from "@workspace/i18n";
+
+import type { messages as englishMessages } from "./en";
+
+export const messages: TranslationCatalog<typeof englishMessages> = {
+  Encrypt: "Verschlüsseln",
+  Decrypt: "Entschlüsseln",
+  Password: "Passwort",
+  "Confirm password": "Passwort bestätigen",
+  "The passwords don’t match.": "Die Passwörter stimmen nicht überein.",
+  "Use a long passphrase. Anyone who guesses it can read the data.":
+    "Verwende eine lange Passphrase. Wer sie errät, kann die Daten lesen.",
+  Message: "Nachricht",
+  "Encrypted text": "Verschlüsselter Text",
+  "Decrypted text": "Entschlüsselter Text",
+  "Encrypt Text": "Text verschlüsseln",
+  "Decrypt Text": "Text entschlüsseln",
+  "Encrypt File": "Datei verschlüsseln",
+  "Decrypt File": "Datei entschlüsseln",
+  "Choose File": "Datei auswählen",
+  "Drop a file to encrypt or decrypt it": "Datei hier ablegen, um sie zu ver- oder entschlüsseln",
+  "Encrypting…": "Wird verschlüsselt …",
+  "Decrypting…": "Wird entschlüsselt …",
+  "The password is wrong.": "Das Passwort ist falsch.",
+  "This isn’t text or a file encrypted with this tool.":
+    "Das ist kein Text und keine Datei, die mit diesem Tool verschlüsselt wurde.",
+  "This was encrypted with a newer version of the tool.":
+    "Dies wurde mit einer neueren Version des Tools verschlüsselt.",
+  "The data was changed or is incomplete, so it can’t be decrypted.":
+    "Die Daten wurden verändert oder sind unvollständig und lassen sich nicht entschlüsseln.",
+  "Files up to 2 GB can be processed.": "Dateien bis 2 GB können verarbeitet werden.",
+  "This text is already encrypted. Switch to Decrypt to open it.":
+    "Dieser Text ist bereits verschlüsselt. Wechsle zu „Entschlüsseln“, um ihn zu öffnen.",
+  "If you forget the password, the data can’t be recovered.":
+    "Wenn du das Passwort vergisst, lassen sich die Daten nicht wiederherstellen.",
+  "AES-256-GCM with a key derived by PBKDF2-SHA256 over 600,000 iterations. Everything runs on this device.":
+    "AES-256-GCM mit einem per PBKDF2-SHA256 über 600.000 Iterationen abgeleiteten Schlüssel. Alles läuft auf diesem Gerät.",
+  Algorithm: "Algorithmus",
+  Comment: "Kommentar",
+  "Key format": "Schlüsselformat",
+  "Generate Key Pair": "Schlüsselpaar erzeugen",
+  "Generating…": "Wird erzeugt …",
+  Fingerprint: "Fingerabdruck",
+  "Public key": "Öffentlicher Schlüssel",
+  "Private key": "Privater Schlüssel",
+  "Recommended for SSH and signing. Fast and small.":
+    "Empfohlen für SSH und Signaturen. Schnell und kompakt.",
+  "Widely supported elliptic-curve key.":
+    "Weit verbreiteter Schlüssel auf Basis elliptischer Kurven.",
+  "Compatible with older systems. Larger keys take a few seconds to create.":
+    "Kompatibel mit älteren Systemen. Größere Schlüssel brauchen einige Sekunden.",
+  "This browser can’t create Ed25519 keys. Choose ECDSA or RSA.":
+    "Dieser Browser kann keine Ed25519-Schlüssel erzeugen. Wähle ECDSA oder RSA.",
+  "Keep the private key secret. Anyone who has it can sign in or sign as you.":
+    "Halte den privaten Schlüssel geheim. Wer ihn hat, kann sich in deinem Namen anmelden oder signieren.",
+  "The private key has no passphrase. Add one with ssh-keygen -p -f before you store it.":
+    "Der private Schlüssel hat keine Passphrase. Füge mit ssh-keygen -p -f eine hinzu, bevor du ihn speicherst.",
+  "Keys are created on this device with Web Crypto and never sent anywhere.":
+    "Schlüssel werden mit Web Crypto auf diesem Gerät erzeugt und nirgendwohin gesendet.",
+  Passphrase: "Passphrase",
+  PIN: "PIN",
+  Check: "Prüfen",
+  Length: "Länge",
+  "Uppercase letters (A–Z)": "Großbuchstaben (A–Z)",
+  "Lowercase letters (a–z)": "Kleinbuchstaben (a–z)",
+  "Digits (0–9)": "Ziffern (0–9)",
+  "Symbols (!@#…)": "Symbole (!@#…)",
+  "Avoid look-alike characters": "Verwechselbare Zeichen vermeiden",
+  "Use every chosen type": "Jede gewählte Art verwenden",
+  "Exclude characters": "Zeichen ausschließen",
+  "Choose at least one type of character.": "Wähle mindestens eine Zeichenart.",
+  Words: "Wörter",
+  Separator: "Trennzeichen",
+  Hyphen: "Bindestrich",
+  Space: "Leerzeichen",
+  Period: "Punkt",
+  Underscore: "Unterstrich",
+  "No separator": "Kein Trennzeichen",
+  "Capitalize words": "Wörter großschreiben",
+  "Add a number": "Zahl hinzufügen",
+  "Add a symbol": "Symbol hinzufügen",
+  "Avoid easy PINs": "Einfache PINs vermeiden",
+  "Easy PINs such as 1234, 0000, and years are skipped.":
+    "Einfache PINs wie 1234, 0000 und Jahreszahlen werden übersprungen.",
+  "Password to check": "Zu prüfendes Passwort",
+  "Type a password to check its strength.": "Gib ein Passwort ein, um seine Stärke zu prüfen.",
+  "Very weak": "Sehr schwach",
+  Weak: "Schwach",
+  Fair: "Mittel",
+  Strong: "Stark",
+  "Very strong": "Sehr stark",
+  Strength: "Stärke",
+  "{bits} bits of entropy": "{bits} Bit Entropie",
+  "Time to crack": "Zeit zum Knacken",
+  Instantly: "Sofort",
+  Centuries: "Jahrhunderte",
+  "Estimated for a fast offline attack at 10 billion guesses per second.":
+    "Geschätzt für einen schnellen Offline-Angriff mit 10 Milliarden Versuchen pro Sekunde.",
+  "This is one of the most common passwords.": "Das ist eines der häufigsten Passwörter.",
+  "It contains a common word.": "Es enthält ein häufiges Wort.",
+  "It contains a keyboard pattern.": "Es enthält ein Tastaturmuster.",
+  "It repeats characters.": "Es wiederholt Zeichen.",
+  "It contains a sequence such as abc or 123.": "Es enthält eine Folge wie abc oder 123.",
+  "It contains a year.": "Es enthält eine Jahreszahl.",
+  "It’s shorter than 12 characters.": "Es ist kürzer als 12 Zeichen.",
+  "It uses only one type of character.": "Es verwendet nur eine Zeichenart.",
+  "Your password is checked on this device and never sent anywhere.":
+    "Dein Passwort wird auf diesem Gerät geprüft und nirgendwohin gesendet.",
+  "Tap Generate to create one.": "Tippe auf „Erzeugen“, um eines zu erstellen.",
+  "{count} words in the list": "{count} Wörter in der Liste",
+  Hexadecimal: "Hexadezimal",
+  Base64: "Base64",
+  "Base64 URL-safe": "Base64 (URL-sicher)",
+  Base32: "Base32",
+  "UUID v4": "UUID v4",
+  "Custom alphabet": "Eigenes Alphabet",
+  Bytes: "Bytes",
+  Characters: "Zeichen",
+  "Letters and digits": "Buchstaben und Ziffern",
+  "URL-safe characters": "URL-sichere Zeichen",
+  "Easy to read": "Gut lesbar",
+  "Lowercase and digits": "Kleinbuchstaben und Ziffern",
+  "Digits only": "Nur Ziffern",
+  Custom: "Eigene",
+  Alphabet: "Alphabet",
+  "How many": "Anzahl",
+  "As .env lines": "Als .env-Zeilen",
+  "Variable name": "Variablenname",
+  Secrets: "Geheimnisse",
+  "{bits} bits of randomness each": "Je {bits} Bit Zufall",
+  "The alphabet needs at least two different characters.":
+    "Das Alphabet braucht mindestens zwei verschiedene Zeichen.",
+  "Secrets come from your device’s secure random generator and are never sent anywhere.":
+    "Geheimnisse stammen aus dem sicheren Zufallsgenerator deines Geräts und werden nirgendwohin gesendet.",
+  Account: "Konto",
+  "Secret key": "Geheimer Schlüssel",
+  Issuer: "Aussteller",
+  "Account name": "Kontoname",
+  Digits: "Ziffern",
+  "Refresh interval": "Aktualisierungsintervall",
+  "New Secret": "Neues Geheimnis",
+  Import: "Importieren",
+  "Setup link": "Einrichtungslink",
+  "Paste an otpauth:// link": "otpauth://-Link einfügen",
+  "Scan Setup QR Code": "Einrichtungs-QR-Code scannen",
+  "This isn’t an authenticator setup link.":
+    "Das ist kein Einrichtungslink für eine Authenticator-App.",
+  "No setup QR code was found in this image.":
+    "In diesem Bild wurde kein Einrichtungs-QR-Code gefunden.",
+  "Use the Base32 secret, with letters A–Z and digits 2–7.":
+    "Verwende das Base32-Geheimnis mit Buchstaben A–Z und Ziffern 2–7.",
+  "Enter a secret key or create a new one.":
+    "Gib einen geheimen Schlüssel ein oder erstelle einen neuen.",
+  "Current code": "Aktueller Code",
+  "Next code": "Nächster Code",
+  "{seconds} s left": "Noch {seconds} s",
+  Verify: "Überprüfen",
+  "Code to verify": "Zu prüfender Code",
+  "Check Code": "Code prüfen",
+  "The code is valid now.": "Der Code ist jetzt gültig.",
+  "The code matches the previous time step, which is allowed for clock drift.":
+    "Der Code passt zum vorherigen Zeitschritt, was wegen Uhrabweichungen erlaubt ist.",
+  "The code matches the next time step, which is allowed for clock drift.":
+    "Der Code passt zum nächsten Zeitschritt, was wegen Uhrabweichungen erlaubt ist.",
+  "The code doesn’t match.": "Der Code stimmt nicht.",
+  "Setup QR code": "Einrichtungs-QR-Code",
+  "Scan this with an authenticator app to add the account.":
+    "Scanne ihn mit einer Authenticator-App, um das Konto hinzuzufügen.",
+  "The secret stays in this page’s memory and is forgotten when you close it.":
+    "Das Geheimnis bleibt nur im Speicher dieser Seite und wird beim Schließen vergessen.",
+  "Copy Setup Link": "Einrichtungslink kopieren",
+  "Link Copied": "Link kopiert",
+};

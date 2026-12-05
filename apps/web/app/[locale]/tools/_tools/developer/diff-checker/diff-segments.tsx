@@ -1,0 +1,25 @@
+import type { DiffSegment } from "./diff-run";
+
+interface DiffSegmentsProps {
+  segments: readonly DiffSegment[];
+  tone: "added" | "removed";
+}
+
+export function DiffSegments({ segments, tone }: DiffSegmentsProps) {
+  const starts: number[] = [];
+  let position = 0;
+  for (const segment of segments) {
+    starts.push(position);
+    position += segment.text.length;
+  }
+  const changedClassName =
+    tone === "added" ? "rounded-ios-xs bg-ios-green/35" : "rounded-ios-xs bg-ios-red/35";
+
+  return segments.map(function renderSegment(segment, index) {
+    return (
+      <span key={starts[index]} className={segment.changed ? changedClassName : undefined}>
+        {segment.text}
+      </span>
+    );
+  });
+}

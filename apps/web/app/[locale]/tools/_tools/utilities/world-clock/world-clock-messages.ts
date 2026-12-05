@@ -1,0 +1,26 @@
+export const worldClockMessageKeys = [
+  "Mode",
+  "Clocks",
+  "Converter",
+  "Search cities",
+  "Cancel",
+  "Clear",
+  "Add {city}",
+  "Move {city} up",
+  "Move {city} down",
+  "Remove {city}",
+  "Day",
+  "Night",
+  "Local time",
+  "No cities match.",
+  "From time zone",
+  "Date and time",
+  "Time of day",
+  "Working hours",
+  "Early or late",
+  "Everyone is within working hours at this time.",
+  "Someone is outside working hours at this time.",
+  "Add cities to compare their times.",
+] as const;
+
+export type WorldClockMessageKey = (typeof worldClockMessageKeys)[number];

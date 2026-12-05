@@ -2,6 +2,8 @@
 @source "../../app";
 @source ".";
 @source "../*.tsx";
+@source "../tools";
+@source "../../lib/tools";
 @source "../../../../packages/ui/src";
 
 @theme inline {

@@ -54,7 +54,7 @@ export function ToolError({ error, retry }: ToolErrorProps) {
           >
             {messages.retry}
           </button>
-          {/* oxlint-disable-next-line nextjs/no-html-link-for-pages */}
+          {/* oxlint-disable-next-line nextjs/no-html-link-for-pages -- A full page load recovers even when client navigation is what failed. */}
           <a
             href="/"
             className="inline-flex h-9 items-center rounded-md border border-input bg-card px-4 text-sm font-medium text-foreground transition-colors duration-150 outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/35 motion-reduce:transition-none"

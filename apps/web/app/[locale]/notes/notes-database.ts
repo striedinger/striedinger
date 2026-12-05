@@ -18,6 +18,16 @@ function openDatabase(): Promise<IDBDatabase | null> {
       resolve(null);
       return;
     }
+    let settled = false;
+    function settle(database: IDBDatabase | null) {
+      if (settled) {
+        database?.close();
+        return;
+      }
+      settled = true;
+      if (!database) databasePromise = null;
+      resolve(database);
+    }
     try {
       const request = indexedDB.open(databaseName, databaseVersion);
       request.addEventListener("upgradeneeded", function createStores() {
@@ -30,16 +40,16 @@ function openDatabase(): Promise<IDBDatabase | null> {
         }
       });
       request.addEventListener("success", function useDatabase() {
-        resolve(request.result);
+        settle(request.result);
       });
       request.addEventListener("error", function useMemoryOnly() {
-        resolve(null);
+        settle(null);
       });
       request.addEventListener("blocked", function useMemoryOnly() {
-        resolve(null);
+        settle(null);
       });
     } catch {
-      resolve(null);
+      settle(null);
     }
   });
   return databasePromise;
@@ -71,30 +81,38 @@ export async function readStoredNotes(): Promise<StoredNotes> {
   }
 }
 
+/**
+ * Writes records in one transaction and resolves whether they reached the device. Browsers
+ * without IndexedDB keep notes in memory only, which counts as saved because nothing can be
+ * retried.
+ */
 async function writeRecords(
   storeName: string,
   records: readonly object[],
   deletedIds: readonly string[],
-) {
+): Promise<boolean> {
+  if (typeof indexedDB === "undefined") return true;
   const database = await openDatabase();
-  if (!database) return;
+  if (!database) return false;
   try {
     const transaction = database.transaction(storeName, "readwrite");
     const store = transaction.objectStore(storeName);
     for (const record of records) store.put(record);
     for (const id of deletedIds) store.delete(id);
-    await new Promise<void>(function waitForTransaction(resolve) {
+    return await new Promise<boolean>(function waitForTransaction(resolve) {
       transaction.addEventListener("complete", function completeTransaction() {
-        resolve();
+        resolve(true);
       });
-      transaction.addEventListener("error", function ignoreFailedWrite() {
-        resolve();
+      transaction.addEventListener("error", function reportFailedWrite() {
+        resolve(false);
       });
-      transaction.addEventListener("abort", function ignoreAbortedWrite() {
-        resolve();
+      transaction.addEventListener("abort", function reportAbortedWrite() {
+        resolve(false);
       });
     });
-  } catch {}
+  } catch {
+    return false;
+  }
 }
 
 export function saveNotes(notes: readonly Note[]) {
