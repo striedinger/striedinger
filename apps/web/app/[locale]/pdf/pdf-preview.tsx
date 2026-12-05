@@ -3,10 +3,15 @@
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
 
 import { Text } from "@workspace/ui/components/text";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { PdfToolLabels } from "./types";
 
+import {
+  destroyPdfDocument,
+  destroyPdfDocumentWithOwner,
+  forgetPdfDocumentOwner,
+} from "../tools/_tools/pdf/shared/use-pdfjs-document";
 import { openPdfDocument } from "./open-pdf-document";
 import { PdfPreviewPage } from "./pdf-preview-page";
 
@@ -23,18 +28,40 @@ interface OpenedPreview {
   pageSize: { height: number; width: number };
 }
 
+interface SettledPreview {
+  file: File;
+  password: string;
+  preview?: OpenedPreview;
+}
+
+type PreviewError = "enterPassword" | "incorrectPassword" | "unsupported";
+
 /** Pages mount in batches as the reader nears the end, so long documents stay light. */
 const pageBatchSize = 24;
 
+/**
+ * Shows every page of `file`. The open document survives while Next.js keeps the page hidden,
+ * so coming back shows the same pages at the same place; it is destroyed when a new password
+ * replaces it, or once the preview is garbage collected after Next.js discards the page.
+ */
 export function PdfPreview({ file, labels, onPasswordResult, password }: PdfPreviewProps) {
   const [preview, setPreview] = useState<OpenedPreview>();
   const [mountedPageCount, setMountedPageCount] = useState(pageBatchSize);
   const [status, setStatus] = useState<"error" | "loading" | "ready">("loading");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<PreviewError>("unsupported");
+  const settledRef = useRef<SettledPreview>(undefined);
 
   useEffect(
     function loadPreview() {
+      const settled = settledRef.current;
+      if (settled?.file === file && settled.password === password) return;
+      settledRef.current = undefined;
+      if (settled?.preview) {
+        forgetPdfDocumentOwner(settled.preview);
+        destroyPdfDocument(settled.preview.document);
+      }
       let cancelled = false;
+      let opened = false;
       let loadingTask: PDFDocumentLoadingTask | undefined;
 
       function isCancelled() {
@@ -43,7 +70,6 @@ export function PdfPreview({ file, labels, onPasswordResult, password }: PdfPrev
 
       async function load() {
         setStatus("loading");
-        setError("");
         setPreview(undefined);
         setMountedPageCount(pageBatchSize);
         try {
@@ -69,41 +95,39 @@ export function PdfPreview({ file, labels, onPasswordResult, password }: PdfPrev
           firstPage.cleanup();
           if (isCancelled()) return;
 
-          onPasswordResult(Boolean(password), true);
-          setPreview({
+          const loaded: OpenedPreview = {
             document: loadedDocument,
             pageSize: { height: viewport.height, width: viewport.width },
-          });
+          };
+          opened = true;
+          destroyPdfDocumentWithOwner(loaded, loadedDocument);
+          settledRef.current = { file, password, preview: loaded };
+          onPasswordResult(Boolean(password), true);
+          setPreview(loaded);
           setStatus("ready");
         } catch (cause) {
           await loadingTask?.destroy();
           if (isCancelled()) return;
+          settledRef.current = { file, password };
           const name = cause instanceof Error ? cause.name : "";
           const passwordError = name === "PasswordException";
           if (passwordError) {
             onPasswordResult(true, false);
-            setError(password ? labels.incorrectPassword : labels.enterPassword);
+            setError(password ? "incorrectPassword" : "enterPassword");
           } else {
-            setError(labels.unsupported);
+            setError("unsupported");
           }
           setStatus("error");
         }
       }
 
       void load();
-      return function cleanUpPreview() {
+      return function stopLoading() {
         cancelled = true;
-        void loadingTask?.destroy();
+        if (!opened) void loadingTask?.destroy();
       };
     },
-    [
-      file,
-      labels.enterPassword,
-      labels.incorrectPassword,
-      labels.unsupported,
-      onPasswordResult,
-      password,
-    ],
+    [file, onPasswordResult, password],
   );
 
   const pageCount = preview?.document.numPages ?? 0;
@@ -176,7 +200,7 @@ export function PdfPreview({ file, labels, onPasswordResult, password }: PdfPrev
             role="alert"
             className="m-auto max-w-xs text-center text-ios-subheadline text-ios-red"
           >
-            {error}
+            {labels[error]}
           </Text>
         ) : null}
       </div>

@@ -122,6 +122,32 @@ export function compilePattern(pattern: string): RegExp | string {
   }
 }
 
+/** A detection request that can be posted to a worker. */
+export interface DetectionRequest {
+  customPattern: string;
+  customWords: string;
+  enabledTypes: SensitiveDataType[];
+  names: string;
+  text: string;
+}
+
+export interface DetectionResult {
+  matches: SensitiveMatch[];
+  /** The text the matches were found in. */
+  text: string;
+}
+
+/** Runs `detectSensitiveData` for a request posted to the detection worker. */
+export function runDetection(request: DetectionRequest): DetectionResult {
+  return {
+    text: request.text,
+    matches: detectSensitiveData(request.text, {
+      ...request,
+      enabledTypes: new Set(request.enabledTypes),
+    }),
+  };
+}
+
 /** Finds sensitive data, keeping the earliest and then longest match where matches overlap. */
 export function detectSensitiveData(text: string, settings: DetectionSettings) {
   const candidates: SensitiveMatch[] = [];

@@ -1,4 +1,5 @@
 export const imageResizeMessageKeys = [
+  "Something went wrong. Try again.",
   "Too large for this browser. Try a smaller size.",
   "This file could not be read.",
   "Select Images",

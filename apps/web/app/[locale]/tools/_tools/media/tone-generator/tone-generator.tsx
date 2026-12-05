@@ -96,11 +96,12 @@ export function ToneGenerator({ messages }: ToneGeneratorProps) {
   const [dtmfGapSeconds, setDtmfGapSeconds] = useState(0.1);
   const [exportSeconds, setExportSeconds] = useState(5);
 
-  useEffect(function closeEngineOnUnmount() {
+  useEffect(function closeEngineWhenHidden() {
     return function closeEngine() {
       window.clearTimeout(finishTimerRef.current);
       engineRef.current?.close();
       engineRef.current = null;
+      setIsPlaying(false);
     };
   }, []);
 

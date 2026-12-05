@@ -62,10 +62,14 @@ export function AudioEditor({ messages }: AudioEditorProps) {
   const player = useClipPlayer(clip);
   const isBusy = status !== "idle";
 
-  useEffect(function stopWorkerOnUnmount() {
+  useEffect(function stopWorkerWhenHidden() {
     return function terminateWorker() {
       workerRef.current?.terminate();
       workerRef.current = null;
+      requestIdRef.current += 1;
+      setStatus(function settleApplying(current) {
+        return current === "applying" ? "idle" : current;
+      });
     };
   }, []);
 
@@ -73,16 +77,20 @@ export function AudioEditor({ messages }: AudioEditorProps) {
     const [nextFile] = files;
     if (!nextFile) return;
     player.stop();
+    requestIdRef.current += 1;
+    const request = requestIdRef.current;
     setFile(nextFile);
     setHistory([]);
     setError(null);
     setStatus("decoding");
     try {
       const decoded = await decodeAudioFile(nextFile);
+      if (request !== requestIdRef.current) return;
       requestIdRef.current += 1;
       setHistory([{ clip: decoded, id: requestIdRef.current, label: messages["Original file"] }]);
       setRange({ end: getClipDuration(decoded), start: 0 });
     } catch (caught) {
+      if (request !== requestIdRef.current) return;
       setError(
         caught instanceof AudioTooLongError
           ? messages["This audio is too long. Choose a file under 20 minutes."]
@@ -91,7 +99,7 @@ export function AudioEditor({ messages }: AudioEditorProps) {
             : messages["This file could not be read."],
       );
     } finally {
-      setStatus("idle");
+      if (request === requestIdRef.current) setStatus("idle");
     }
   }
 
@@ -122,6 +130,7 @@ export function AudioEditor({ messages }: AudioEditorProps) {
     function handleReply(event: MessageEvent<AudioEditReply>) {
       if (event.data.id !== id) return;
       worker.removeEventListener("message", handleReply);
+      if (id !== requestIdRef.current) return;
       setStatus("idle");
       if ("error" in event.data) {
         setError(messages["Something went wrong. Try again."]);

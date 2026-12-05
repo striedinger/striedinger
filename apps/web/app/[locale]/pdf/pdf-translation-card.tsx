@@ -79,10 +79,11 @@ export function PdfTranslationCard({
   }
 
   const startTranslation = useEffectEvent(function translateOnOpen() {
+    if (task.status.kind === "done" || task.status.kind === "error") return;
     translate();
   });
 
-  useEffect(function translateWhenOpened() {
+  useEffect(function translateUnlessFinished() {
     startTranslation();
   }, []);
 

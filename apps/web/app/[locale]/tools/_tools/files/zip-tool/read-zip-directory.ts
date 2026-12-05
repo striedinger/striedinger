@@ -164,7 +164,24 @@ export function canExtract(entry: ZipEntry) {
 }
 
 /**
- * Extracts one entry as a blob. Deflated data streams through the browser's decompressor, so
+ * Stops a decompressed stream that grows past the size the directory declared, so a crafted
+ * entry cannot inflate into gigabytes behind a small listed size.
+ */
+function limitByteCount(maximumBytes: number) {
+  let byteCount = 0;
+  return new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      byteCount += chunk.byteLength;
+      if (byteCount > maximumBytes) {
+        throw new ZipFormatError("The entry is larger than the archive says.");
+      }
+      controller.enqueue(chunk);
+    },
+  });
+}
+
+/**
+ * Extracts one entry as a blob, never larger than its listed size. Deflated data streams through the browser's decompressor, so
  * large entries are never held in memory twice.
  */
 export async function extractZipEntry(archive: Blob, entry: ZipEntry): Promise<Blob> {
@@ -178,7 +195,10 @@ export async function extractZipEntry(archive: Blob, entry: ZipEntry): Promise<B
   if (entry.method === 0) return compressed;
   if (entry.method !== 8) throw new ZipFormatError("This compression method is not supported.");
   if (typeof DecompressionStream === "function") {
-    const stream = compressed.stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    const stream = compressed
+      .stream()
+      .pipeThrough(new DecompressionStream("deflate-raw"))
+      .pipeThrough(limitByteCount(entry.size));
     return new Response(stream).blob();
   }
   const { inflateSync } = await import("fflate");

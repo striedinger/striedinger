@@ -7,6 +7,7 @@ import type { ToolMessages } from "../../../../../../components/tools/tool-messa
 import type { ZipEntry } from "./read-zip-directory";
 import type { ZipToolMessageKey } from "./zip-tool-messages";
 
+import { BlobImage } from "../../../../../../components/blob-image";
 import { iosChipButtonClassName } from "../../../../../../components/ios/ios-button-styles";
 import { IosGroupedPane } from "../../../../../../components/ios/ios-grouped-pane";
 import { ToolPreviewSurface } from "../../../../../../components/tools/tool-preview-surface";
@@ -24,36 +25,47 @@ interface ZipPreviewProps {
 
 type PreviewContent =
   | { kind: "loading" }
-  | { kind: "image"; url: string }
+  | { kind: "image"; image: Blob }
   | { kind: "text"; text: string }
   | { kind: "unsupported" }
   | { kind: "too-large" }
   | { kind: "error" };
+
+interface LoadedPreview {
+  archive: Blob;
+  content: PreviewContent;
+  entry: ZipEntry;
+}
 
 const previewLimit = 20_000_000;
 const textPreviewLength = 200_000;
 const imageExtensions = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "svg"]);
 const imageTypes: Readonly<Record<string, string>> = { svg: "image/svg+xml" };
 
-/** Shows an archived image or the start of an archived text file without extracting the rest. */
+/**
+ * Shows an archived image or the start of an archived text file without extracting the rest.
+ * A finished preview is kept while Next.js hides the page, so it shows at once when it returns.
+ */
 export function ZipPreview({ archive, entry, messages, onClose }: ZipPreviewProps) {
-  const [content, setContent] = useState<PreviewContent>({ kind: "loading" });
+  const [loaded, setLoaded] = useState<LoadedPreview>();
+  const isLoaded = loaded?.archive === archive && loaded.entry === entry;
+  const content: PreviewContent = isLoaded ? loaded.content : { kind: "loading" };
   const name = getPathName(entry.path);
   const headingId = `zip-preview-${entry.localHeaderOffset}`;
 
   useEffect(
     function loadPreview() {
+      if (isLoaded) return;
       let isCurrent = true;
-      let objectUrl: string | null = null;
       async function load(): Promise<PreviewContent> {
         if (entry.size > previewLimit) return { kind: "too-large" };
         const extension = getExtension(entry.path);
         const blob = await extractZipEntry(archive, entry);
         if (imageExtensions.has(extension)) {
-          objectUrl = URL.createObjectURL(
-            new Blob([blob], { type: imageTypes[extension] ?? `image/${extension}` }),
-          );
-          return { kind: "image", url: objectUrl };
+          return {
+            image: new Blob([blob], { type: imageTypes[extension] ?? `image/${extension}` }),
+            kind: "image",
+          };
         }
         const head = new Uint8Array(await blob.slice(0, textPreviewLength).arrayBuffer());
         if (head.includes(0)) return { kind: "unsupported" };
@@ -61,18 +73,17 @@ export function ZipPreview({ archive, entry, messages, onClose }: ZipPreviewProp
       }
       load()
         .then(function showPreview(preview) {
-          if (isCurrent) setContent(preview);
+          if (isCurrent) setLoaded({ archive, content: preview, entry });
           return undefined;
         })
         .catch(function showError() {
-          if (isCurrent) setContent({ kind: "error" });
+          if (isCurrent) setLoaded({ archive, content: { kind: "error" }, entry });
         });
-      return function releasePreview() {
+      return function ignorePreview() {
         isCurrent = false;
-        if (objectUrl) URL.revokeObjectURL(objectUrl);
       };
     },
-    [archive, entry],
+    [archive, entry, isLoaded],
   );
 
   async function download() {
@@ -102,8 +113,11 @@ export function ZipPreview({ archive, entry, messages, onClose }: ZipPreviewProp
     >
       {content.kind === "image" ? (
         <ToolPreviewSurface className="max-h-120">
-          {/* oxlint-disable-next-line nextjs/no-img-element -- The preview is a local object URL that next/image cannot optimize. */}
-          <img src={content.url} alt={name} className="max-h-114 max-w-full object-contain" />
+          <BlobImage
+            alt={name}
+            blob={content.image}
+            className="max-h-114 max-w-full object-contain"
+          />
         </ToolPreviewSurface>
       ) : content.kind === "text" ? (
         <pre className="max-h-120 overflow-auto rounded-ios-xl bg-ios-grouped-cell px-4 py-3 font-mono text-ios-caption1 whitespace-pre-wrap text-ios-label">

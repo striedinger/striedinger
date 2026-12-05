@@ -106,6 +106,8 @@ export function CameraScanner({ messages, onCodes, onError }: CameraScannerProps
         session.isCancelled = true;
         window.clearTimeout(timeoutId);
         for (const mediaTrack of stream?.getTracks() ?? []) mediaTrack.stop();
+        setTrack(null);
+        setIsTorchOn(false);
       };
     },
     [messages],

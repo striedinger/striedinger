@@ -17,7 +17,7 @@ import { formatBytes } from "../../../../../../lib/format-bytes";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
 import { describeJsonSyntaxError } from "../shared/json-error-messages";
-import { maximumTextCharacters } from "../shared/limits";
+import { maximumTextCharacters, patternTimeoutMilliseconds } from "../shared/limits";
 import { SampleButton } from "../shared/sample-button";
 import { TextInputPane } from "../shared/text-input-pane";
 import { useWorkerComputation } from "../shared/use-worker-computation";
@@ -51,6 +51,7 @@ export function JsonPathTester({ locale, messages }: JsonPathTesterProps) {
     createWorker: createJsonPathWorker,
     loadFallback: loadQueryJson,
     request,
+    timeoutMilliseconds: patternTimeoutMilliseconds,
   });
   const result = request ? response : undefined;
   const numberFormat = getNumberFormat(locale, {});

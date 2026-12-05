@@ -5,7 +5,7 @@
 import { DocIcon } from "@workspace/icons/doc-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { ExtractedImage } from "./extract-pdf-images";
@@ -92,6 +92,9 @@ async function decodeRemainingImages(
   });
 }
 
+/** Milliseconds between list updates while images are read, so thousands of images re-render it rarely. */
+const progressInterval = 150;
+
 export function PdfImagesTool({ messages }: PdfImagesToolProps) {
   const [file, setFile] = useState<File>();
   const { pdf, unlock } = useUnlockedPdf(file);
@@ -101,18 +104,23 @@ export function PdfImagesTool({ messages }: PdfImagesToolProps) {
   const [hideSmallImages, setHideSmallImages] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
+  const extractedBytesRef = useRef<Uint8Array>(undefined);
 
   useEffect(
     function extractImages() {
-      if (!bytes) return;
+      if (!bytes || extractedBytesRef.current === bytes) return;
       const controller = new AbortController();
       async function extract(source: Uint8Array) {
         const images: ExtractedImage[] = [];
+        let lastReportTime = Number.NEGATIVE_INFINITY;
         try {
           await extractPdfImages(
             source,
             function addImage(image, index, total) {
               images.push(image);
+              const now = performance.now();
+              if (now - lastReportTime < progressInterval && index + 1 < total) return;
+              lastReportTime = now;
               setExtraction({
                 bytes: source,
                 done: false,
@@ -140,9 +148,11 @@ export function PdfImagesTool({ messages }: PdfImagesToolProps) {
             },
             controller.signal,
           );
+          extractedBytesRef.current = source;
           setExtraction({ bytes: source, done: true, images: completed, progress: "" });
         } catch {
           if (controller.signal.aborted) return;
+          extractedBytesRef.current = source;
           setExtraction({ bytes: source, done: true, images, progress: "" });
           setError(messages["Something went wrong. Try again."]);
         }

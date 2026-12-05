@@ -59,7 +59,6 @@ interface VideoWorkspaceProps {
 interface VideoCover {
   blob: Blob;
   time: number;
-  url: string;
 }
 
 const thumbnailCount = 10;
@@ -76,8 +75,7 @@ export function VideoWorkspace({
   onChooseAnother,
 }: VideoWorkspaceProps) {
   const playbackRef = useRef<VideoPlayback | null>(null);
-  const coverUrlRef = useRef<string | null>(null);
-  const logoUrlRef = useRef<string | null>(null);
+  const filmstripVideoRef = useRef<OpenedVideo | null>(null);
   const [opened, setOpened] = useState<OpenedVideo | null>(null);
   const [hasOpenError, setHasOpenError] = useState(false);
   const [selectedTrim, setTrim] = useState<VideoTrim>({ end: 0, start: 0 });
@@ -109,11 +107,10 @@ export function VideoWorkspace({
 
   useEffect(
     function openSelectedVideo() {
+      if (opened) return;
       let isCurrent = true;
-      let openedVideo: OpenedVideo | null = null;
       openVideo(file)
         .then(function showVideo(video) {
-          openedVideo = video;
           if (!isCurrent) {
             video.dispose();
             return undefined;
@@ -130,12 +127,11 @@ export function VideoWorkspace({
         .catch(function reportOpenError() {
           if (isCurrent) setHasOpenError(true);
         });
-      return function closeVideo() {
+      return function ignoreOpening() {
         isCurrent = false;
-        openedVideo?.dispose();
       };
     },
-    [file],
+    [file, opened],
   );
 
   useEffect(
@@ -160,7 +156,7 @@ export function VideoWorkspace({
 
   useEffect(
     function renderFilmstrip() {
-      if (!opened) return;
+      if (!opened || filmstripVideoRef.current === opened) return;
       let isCurrent = true;
       const duration = opened.info.duration;
       const times = Array.from({ length: thumbnailCount }, function spreadTime(_, index) {
@@ -168,16 +164,20 @@ export function VideoWorkspace({
       });
       async function collectThumbnails() {
         if (!opened) return;
+        const collected: { time: number; url: string }[] = [];
         for await (const thumbnail of opened.renderThumbnails(times, thumbnailHeight)) {
           if (!isCurrent) return;
-          setThumbnails(function addThumbnail(current) {
-            return [...current, thumbnail];
-          });
+          collected.push(thumbnail);
+          setThumbnails([...collected]);
         }
       }
       let waveformWorker: Worker | null = null;
       function measureWaveform() {
-        if (!isCurrent || !opened?.info.hasAudio) return;
+        if (!isCurrent || !opened) return;
+        if (!opened.info.hasAudio) {
+          filmstripVideoRef.current = opened;
+          return;
+        }
         const worker = new Worker(new URL("./waveform-worker.ts", import.meta.url), {
           type: "module",
         });
@@ -185,8 +185,10 @@ export function VideoWorkspace({
         worker.addEventListener(
           "message",
           function showWaveform(event: MessageEvent<WaveformReply>) {
-            if (isCurrent) setWaveform(event.data.peaks);
             worker.terminate();
+            if (!isCurrent) return;
+            filmstripVideoRef.current = opened;
+            setWaveform(event.data.peaks);
           },
         );
         const request: WaveformRequest = { bucketCount: waveformBuckets, duration, file };
@@ -229,13 +231,6 @@ export function VideoWorkspace({
     },
     [isPlaying, playhead, selectedTrim.end],
   );
-
-  useEffect(function releaseImagesOnClose() {
-    return function revokeImageUrls() {
-      if (coverUrlRef.current) URL.revokeObjectURL(coverUrlRef.current);
-      if (logoUrlRef.current) URL.revokeObjectURL(logoUrlRef.current);
-    };
-  }, []);
 
   if (hasOpenError) {
     return (
@@ -296,7 +291,7 @@ export function VideoWorkspace({
     exactCuts,
     resize,
     trim,
-    watermark: hasWatermark ? { ...watermark, logo: watermark.logo?.url ?? null } : null,
+    watermark: hasWatermark ? { ...watermark, logo: watermark.logo?.id ?? null } : null,
   });
   const exportState = videoExport.state;
   const hasCurrentExport = exportState.kind === "done" && exportState.settingsKey === settingsKey;
@@ -333,18 +328,13 @@ export function VideoWorkspace({
     startCapturing(async function captureCover() {
       const blob = await opened.renderFrame(time);
       if (!blob) return;
-      if (coverUrlRef.current) URL.revokeObjectURL(coverUrlRef.current);
-      const url = URL.createObjectURL(blob);
-      coverUrlRef.current = url;
       startCapturing(function showCover() {
-        setCover({ blob, time, url });
+        setCover({ blob, time });
       });
     });
   }
 
   function changeWatermarkLogo(logo: WatermarkLogo | null) {
-    if (logoUrlRef.current) URL.revokeObjectURL(logoUrlRef.current);
-    logoUrlRef.current = logo?.url ?? null;
     setWatermark(function applyLogo(current) {
       return { ...current, logo };
     });

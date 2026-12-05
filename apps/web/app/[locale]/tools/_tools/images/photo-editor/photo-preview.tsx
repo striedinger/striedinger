@@ -16,6 +16,7 @@ import { clamp, toLocalPoint } from "../editing-kit/geometry";
 import { pixelStepsClient } from "../editing-kit/pixel-steps-client";
 import { startPointerDrag } from "../editing-kit/pointer-drag";
 import { ResizableRect } from "../editing-kit/resizable-rect";
+import { ResizableRectKeyboardHint } from "../editing-kit/resizable-rect-keyboard-hint";
 import { TextLayerOverlay } from "../editing-kit/text-layer-overlay";
 import { buildLookSteps, getCropRect, getFrameSize } from "./photo-edit-state";
 import { drawAnnotations, drawStroke, renderGeometry } from "./render-photo";
@@ -79,7 +80,6 @@ export function PhotoPreview({
     function renderPhoto() {
       const canvas = photoCanvasRef.current;
       if (!canvas) return;
-      let isCurrent = true;
       const base = renderGeometry(
         source.preview,
         source.bitmap,
@@ -92,17 +92,18 @@ export function PhotoPreview({
         paintImageData(canvas, pixels);
         return;
       }
+      const controller = new AbortController();
       void pixelStepsClient
-        .process(pixels, { steps, scale: source.previewScale })
+        .process(pixels, { steps, scale: source.previewScale }, controller.signal)
         .then(function paintPhoto(image) {
-          if (isCurrent) paintImageData(canvas, image);
+          if (!controller.signal.aborted) paintImageData(canvas, image);
           return undefined;
         })
         .catch(function keepPreviousPreview() {
           return undefined;
         });
       return function cancelRender() {
-        isCurrent = false;
+        controller.abort();
       };
     },
     [isCropping, settledGeometry, settledLook, source],
@@ -125,73 +126,76 @@ export function PhotoPreview({
   const isDrawing = tab === "markup" && markupTool === "draw";
 
   return (
-    <ToolPreviewSurface className="min-h-64">
-      <div className="relative max-w-full">
-        <canvas
-          ref={photoCanvasRef}
-          role="img"
-          aria-label={messages["Edited photo preview"]}
-          width={outputSize.width}
-          height={outputSize.height}
-          className="block h-auto max-h-[70vh] w-auto max-w-full"
-        />
-        <canvas
-          ref={markupCanvasRef}
-          aria-hidden="true"
-          className={cn(
-            "absolute inset-0 size-full",
-            isCropping && "hidden",
-            isDrawing ? "cursor-crosshair touch-none" : "pointer-events-none",
-          )}
-          onPointerDown={
-            isDrawing
-              ? function startStroke(event) {
-                  const bounds = event.currentTarget.getBoundingClientRect();
-                  function toPoint(client: Point) {
-                    const local = toLocalPoint(client, bounds, { width: 1, height: 1 });
-                    return { x: clamp(local.x, 0, 1), y: clamp(local.y, 0, 1) };
-                  }
-                  const points = [toPoint({ x: event.clientX, y: event.clientY })];
-                  const stroke: Stroke = { ...brush, id: crypto.randomUUID(), points };
-                  setDraftStroke(stroke);
-                  startPointerDrag(event, {
-                    onMove(_delta, client) {
-                      points.push(toPoint(client));
-                      setDraftStroke({ ...stroke, points: [...points] });
-                    },
-                    onEnd() {
-                      setDraftStroke(null);
-                      onAddStroke({ ...stroke, points: [...points] });
-                    },
-                  });
-                }
-              : undefined
-          }
-        />
-        {tab === "markup" && markupTool === "text" ? (
-          <TextLayerOverlay
-            canvasSize={outputSize}
-            layerLabel={messages["Text Layer"]}
-            layers={annotations.texts}
-            selectedId={selectedTextId}
-            onMove={onMoveText}
-            onSelect={onSelectText}
+    <>
+      <ToolPreviewSurface className="peer min-h-64">
+        <div className="relative max-w-full">
+          <canvas
+            ref={photoCanvasRef}
+            role="img"
+            aria-label={messages["Edited photo preview"]}
+            width={outputSize.width}
+            height={outputSize.height}
+            className="block h-auto max-h-[70vh] w-auto max-w-full"
           />
-        ) : null}
-        {isCropping ? (
-          <div className="absolute inset-0 overflow-hidden">
-            <ResizableRect
-              variant="crop"
-              isSelected
-              label={messages["Crop Area"]}
-              aspect={cropAspect}
-              bounds={frame}
-              rect={geometry.crop ?? { x: 0, y: 0, width: frame.width, height: frame.height }}
-              onChange={onCropChange}
+          <canvas
+            ref={markupCanvasRef}
+            aria-hidden="true"
+            className={cn(
+              "absolute inset-0 size-full",
+              isCropping && "hidden",
+              isDrawing ? "cursor-crosshair touch-none" : "pointer-events-none",
+            )}
+            onPointerDown={
+              isDrawing
+                ? function startStroke(event) {
+                    const bounds = event.currentTarget.getBoundingClientRect();
+                    function toPoint(client: Point) {
+                      const local = toLocalPoint(client, bounds, { width: 1, height: 1 });
+                      return { x: clamp(local.x, 0, 1), y: clamp(local.y, 0, 1) };
+                    }
+                    const points = [toPoint({ x: event.clientX, y: event.clientY })];
+                    const stroke: Stroke = { ...brush, id: crypto.randomUUID(), points };
+                    setDraftStroke(stroke);
+                    startPointerDrag(event, {
+                      onMove(_delta, client) {
+                        points.push(toPoint(client));
+                        setDraftStroke({ ...stroke, points: [...points] });
+                      },
+                      onEnd() {
+                        setDraftStroke(null);
+                        onAddStroke({ ...stroke, points: [...points] });
+                      },
+                    });
+                  }
+                : undefined
+            }
+          />
+          {tab === "markup" && markupTool === "text" ? (
+            <TextLayerOverlay
+              canvasSize={outputSize}
+              layerLabel={messages["Text Layer"]}
+              layers={annotations.texts}
+              selectedId={selectedTextId}
+              onMove={onMoveText}
+              onSelect={onSelectText}
             />
-          </div>
-        ) : null}
-      </div>
-    </ToolPreviewSurface>
+          ) : null}
+          {isCropping ? (
+            <div className="absolute inset-0 overflow-hidden">
+              <ResizableRect
+                variant="crop"
+                isSelected
+                label={messages["Crop Area"]}
+                aspect={cropAspect}
+                bounds={frame}
+                rect={geometry.crop ?? { x: 0, y: 0, width: frame.width, height: frame.height }}
+                onChange={onCropChange}
+              />
+            </div>
+          ) : null}
+        </div>
+      </ToolPreviewSurface>
+      {isCropping ? <ResizableRectKeyboardHint messages={messages} /> : null}
+    </>
   );
 }

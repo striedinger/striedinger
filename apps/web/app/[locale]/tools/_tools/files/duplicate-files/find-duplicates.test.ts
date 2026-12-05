@@ -4,6 +4,7 @@ import {
   compareBlobs,
   findDuplicateGroups,
   findFirstDifference,
+  hashBlob,
   wastedBytes,
 } from "./find-duplicates";
 
@@ -79,5 +80,36 @@ describe("comparing files", function () {
     expect(await compareBlobs(new Blob(["abcdef"]), new Blob(["abcdef"]))).toBeNull();
     expect(await compareBlobs(new Blob(["abcdef"]), new Blob(["abcXef"]))).toBe(3);
     expect(await compareBlobs(new Blob(["abc"]), new Blob(["abcdef"]))).toBe(3);
+  });
+});
+
+function createLengthHasher() {
+  let length = 0;
+  return {
+    init() {
+      length = 0;
+    },
+    update(data: Uint8Array) {
+      length += data.length;
+    },
+    digest() {
+      return String(length);
+    },
+  };
+}
+
+describe("hashBlob", function () {
+  it("hashes every chunk of a blob", async function () {
+    await expect(hashBlob(new Blob([new Uint8Array(200_000)]), createLengthHasher())).resolves.toBe(
+      "200000",
+    );
+  });
+
+  it("stops reading once the scan is cancelled", async function () {
+    await expect(
+      hashBlob(new Blob([new Uint8Array(200_000)]), createLengthHasher(), function isCancelled() {
+        return true;
+      }),
+    ).rejects.toThrow("cancelled");
   });
 });

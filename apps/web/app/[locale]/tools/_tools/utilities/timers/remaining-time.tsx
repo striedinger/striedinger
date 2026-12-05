@@ -38,19 +38,28 @@ export function RemainingTime({ label, showInTitle, state }: RemainingTimeProps)
   const text = formatCountdown(remaining);
   const progress = state.duration > 0 ? 1 - remaining / state.duration : 0;
   const originalTitleRef = useRef<string | null>(null);
-  const titlePrefix =
-    showInTitle && (state.status === "running" || state.status === "paused") ? text : null;
+  const titleState =
+    showInTitle && (state.status === "running" || state.status === "paused") ? state : null;
 
   useEffect(
     function showRemainingInTitle() {
-      if (titlePrefix === null) {
+      if (titleState === null) {
         if (originalTitleRef.current !== null) document.title = originalTitleRef.current;
         return;
       }
-      originalTitleRef.current ??= document.title;
-      document.title = `${titlePrefix} · ${originalTitleRef.current}`;
+      const originalTitle = (originalTitleRef.current ??= document.title);
+      function writeTitle() {
+        if (titleState === null) return;
+        document.title = `${formatCountdown(getRemaining(titleState, Date.now()))} · ${originalTitle}`;
+      }
+      writeTitle();
+      if (titleState.status !== "running") return;
+      const intervalId = window.setInterval(writeTitle, 1_000);
+      return function stopTitleUpdates() {
+        window.clearInterval(intervalId);
+      };
     },
-    [titlePrefix],
+    [titleState],
   );
 
   useEffect(function restoreTitleOnUnmount() {

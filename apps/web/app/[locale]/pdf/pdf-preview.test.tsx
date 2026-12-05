@@ -1,5 +1,6 @@
-import { render, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import { Activity } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PdfToolLabels } from "./types";
 
@@ -15,9 +16,72 @@ vi.mock("pdfjs-dist/legacy/build/pdf.mjs", function mockPdfjs() {
   return { GlobalWorkerOptions: {}, getDocument: mocks.getDocument, version: "test" };
 });
 
+function getLetterViewport() {
+  return { height: 792, width: 612 };
+}
+
 describe("PDF preview resources", function () {
   beforeEach(function resetMocks() {
     vi.clearAllMocks();
+  });
+
+  afterEach(function restoreGlobals() {
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the open document when the page is hidden and shown again", async function () {
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const page = {
+      cleanup: vi.fn<() => void>(),
+      getViewport: getLetterViewport,
+    };
+    const document = {
+      getPage: vi.fn<() => Promise<typeof page>>().mockResolvedValue(page),
+      loadingTask: { destroy: mocks.destroy },
+      numPages: 3,
+    };
+    mocks.getDocument.mockReturnValue({
+      promise: Promise.resolve(document),
+      destroy: mocks.destroy,
+    });
+    const file = new File(["pdf"], "test.pdf");
+    Object.defineProperty(file, "arrayBuffer", {
+      value: function readFile() {
+        return Promise.resolve(new ArrayBuffer(file.size));
+      },
+    });
+    const onPasswordResult = vi.fn<(requiresPassword: boolean, isValid: boolean) => void>();
+    const labels = { loadingPreview: "Loading", pages: "pages", preview: "Preview" };
+    function renderPreview(mode: "hidden" | "visible") {
+      return (
+        <Activity mode={mode}>
+          <PdfPreview
+            file={file}
+            labels={labels as PdfToolLabels}
+            password=""
+            onPasswordResult={onPasswordResult}
+          />
+        </Activity>
+      );
+    }
+    const view = render(renderPreview("visible"));
+    expect(await screen.findByText("3 pages")).toBeDefined();
+
+    view.rerender(renderPreview("hidden"));
+    view.rerender(renderPreview("visible"));
+
+    expect(screen.getByText("3 pages")).toBeDefined();
+    expect(screen.queryByText("Loading")).toBeNull();
+    await Promise.resolve();
+    expect(mocks.getDocument).toHaveBeenCalledOnce();
+    expect(mocks.destroy).not.toHaveBeenCalled();
+    expect(onPasswordResult).toHaveBeenCalledOnce();
   });
 
   it("destroys a loading worker when the preview unmounts before opening finishes", async function () {

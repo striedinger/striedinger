@@ -1,7 +1,7 @@
 "use client";
 
 import { PhotoIcon } from "@workspace/icons/photo-icon";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { SocialImageResizerMessageKey } from "./social-image-resizer-messages";
@@ -11,6 +11,7 @@ import { ToolFileButton } from "../../../../../../components/tools/tool-file-but
 import { ToolFilePicker } from "../../../../../../components/tools/tool-file-picker";
 import { getBaseName } from "../../../../../../lib/tools/file-names";
 import { loadImageBitmap } from "../../../../../../lib/tools/images";
+import { useCloseReplacedBitmap } from "../shared/use-close-replaced-bitmap";
 import { PlatformResizer } from "./platform-resizer";
 import { ProfilePictureMaker } from "./profile-picture-maker";
 
@@ -30,14 +31,7 @@ export function SocialImageResizer({ messages }: SocialImageResizerProps) {
   const [mode, setMode] = useState<ResizerMode>("platform");
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(
-    function closeReplacedPhoto() {
-      return function closePhoto() {
-        photo?.bitmap.close();
-      };
-    },
-    [photo],
-  );
+  useCloseReplacedBitmap(photo?.bitmap ?? null);
 
   async function choosePhoto(files: File[]) {
     const [file] = files;

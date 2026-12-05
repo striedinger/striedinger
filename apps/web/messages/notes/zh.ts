@@ -103,4 +103,6 @@ export const messages = {
   Copy: "拷贝",
   "No corrections needed.": "无需更正。",
   "{count} corrections": "{count} 处更正",
+  "Couldn’t save changes on this device.": "无法在此设备上保存更改。",
+  "Try Again": "重试",
 } satisfies TranslationCatalog<typeof englishMessages>;

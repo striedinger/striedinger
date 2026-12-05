@@ -59,7 +59,6 @@ interface OpenedVideo {
 interface Converted {
   audioDropped: boolean;
   blob: Blob;
-  url: string;
 }
 
 type Container = "mp4" | "webm";
@@ -117,45 +116,35 @@ export function VideoConverter({ messages }: VideoConverterProps) {
   const [converted, setConverted] = useState<Converted | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const workerRef = useRef<Worker | null>(null);
-  const urlsRef = useRef<string[]>([]);
+  const openRequestRef = useRef(0);
 
-  useEffect(function releaseOnUnmount() {
-    return function release() {
+  useEffect(function stopConversionWhenHidden() {
+    return function endConversionOnHide() {
       workerRef.current?.terminate();
       workerRef.current = null;
-      for (const url of urlsRef.current) URL.revokeObjectURL(url);
-      urlsRef.current = [];
+      setProgress(null);
     };
   }, []);
 
-  function trackUrl(blob: Blob) {
-    const url = URL.createObjectURL(blob);
-    urlsRef.current.push(url);
-    return url;
-  }
-
-  function releaseUrl(url: string | undefined) {
-    if (!url) return;
-    URL.revokeObjectURL(url);
-    urlsRef.current = urlsRef.current.filter(function keepOther(other) {
-      return other !== url;
-    });
-  }
-
-  function resetConversion() {
-    releaseUrl(converted?.url);
-    setConverted(null);
+  function stopConversion() {
+    workerRef.current?.terminate();
+    workerRef.current = null;
+    setProgress(null);
   }
 
   async function openFile(files: File[]) {
     const [file] = files;
     if (!file) return;
+    openRequestRef.current += 1;
+    const request = openRequestRef.current;
     setError(null);
-    resetConversion();
+    stopConversion();
+    setConverted(null);
     try {
       const info = await readVideoInfo(file);
-      releaseUrl(opened?.url);
-      setOpened({ file, info, url: trackUrl(file) });
+      if (request !== openRequestRef.current) return;
+      if (opened) URL.revokeObjectURL(opened.url);
+      setOpened({ file, info, url: URL.createObjectURL(file) });
       setTrim({ end: info.duration, start: 0 });
       setPlayhead(null);
       setIsPlaying(false);
@@ -166,6 +155,7 @@ export function VideoConverter({ messages }: VideoConverterProps) {
       }).catch(function noCodecs() {
         return [];
       })) as VideoCodecChoice[];
+      if (request !== openRequestRef.current) return;
       setEncodableCodecs(encodable);
       const nextContainer =
         encodable.includes("avc") || encodable.includes("hevc") ? "mp4" : "webm";
@@ -176,7 +166,7 @@ export function VideoConverter({ messages }: VideoConverterProps) {
         }) ?? "avc",
       );
     } catch {
-      setError(messages["This video could not be opened."]);
+      if (request === openRequestRef.current) setError(messages["This video could not be opened."]);
     }
   }
 
@@ -250,7 +240,7 @@ export function VideoConverter({ messages }: VideoConverterProps) {
 
   function startConversion() {
     if (!canConvert) return;
-    resetConversion();
+    setConverted(null);
     setError(null);
     setProgress(0);
     workerRef.current ??= new Worker(new URL("./video-converter-worker.ts", import.meta.url), {
@@ -266,11 +256,7 @@ export function VideoConverter({ messages }: VideoConverterProps) {
       worker.removeEventListener("message", handleReply);
       setProgress(null);
       if (message.kind === "done") {
-        setConverted({
-          audioDropped: message.audioDropped,
-          blob: message.blob,
-          url: trackUrl(message.blob),
-        });
+        setConverted({ audioDropped: message.audioDropped, blob: message.blob });
       } else if (message.kind === "error") {
         setError(messages["Something went wrong. Try again."]);
       }
@@ -586,7 +572,6 @@ export function VideoConverter({ messages }: VideoConverterProps) {
           blob={converted.blob}
           fileName={`${getBaseName(file.name)}-converted.${container}`}
           originalSize={file.size}
-          url={converted.url}
           labels={{
             after: messages.After,
             before: messages.Before,

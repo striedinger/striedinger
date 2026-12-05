@@ -7,11 +7,12 @@ export interface FileHashes {
 
 /**
  * Hashes a file with CRC32, MD5, SHA-1, and SHA-256 in one streamed pass, so files larger
- * than memory can be hashed. Progress runs from 0 to 1.
+ * than memory can be hashed. Progress runs from 0 to 1; aborting the signal stops reading.
  */
 export async function hashFile(
   file: Blob,
   onProgress: (progress: number) => void,
+  signal?: AbortSignal,
 ): Promise<FileHashes> {
   const { createCRC32, createMD5, createSHA1, createSHA256 } = await import("hash-wasm");
   const hashers = await Promise.all([createCRC32(), createMD5(), createSHA1(), createSHA256()]);
@@ -20,6 +21,10 @@ export async function hashFile(
   let processed = 0;
   let lastReport = 0;
   for (;;) {
+    if (signal?.aborted) {
+      void reader.cancel();
+      signal.throwIfAborted();
+    }
     // oxlint-disable-next-line no-await-in-loop -- Chunks are hashed in order as the file streams.
     const { done, value } = await reader.read();
     if (done) break;

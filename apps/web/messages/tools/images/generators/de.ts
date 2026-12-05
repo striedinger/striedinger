@@ -270,6 +270,8 @@ export const messages: TranslationCatalog<typeof englishMessages> = {
   "Rotated pixels": "Pixel gedreht",
   "This format is not supported. Use JPEG, PNG, or WebP.":
     "Dieses Format wird nicht unterstützt. Verwende JPEG, PNG oder WebP.",
+  "This photo is too large for this browser to rotate. Turn off pixel rotation to clean it without re-encoding.":
+    "Dieses Foto ist zu groß, um es in diesem Browser zu drehen. Deaktiviere das Drehen der Pixel, um es ohne Neucodierung zu bereinigen.",
   "{before} → {after}": "{before} → {after}",
   "Make a sprite sheet": "Spritesheet erstellen",
   "Pack icons or animation frames into one PNG with CSS classes and a JSON atlas.":

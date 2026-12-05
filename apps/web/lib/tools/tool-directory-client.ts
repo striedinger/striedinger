@@ -8,7 +8,7 @@ const directoryPromises = new Map<Locale, Promise<ToolDirectory>>();
 
 /**
  * The translated tool directory for the browser, downloaded once per language the first time
- * the app switcher is about to open.
+ * the app switcher is about to open. A failed download is forgotten so the next call retries.
  */
 export function getToolDirectoryPromise(locale: Locale) {
   let promise = directoryPromises.get(locale);
@@ -19,6 +19,9 @@ export function getToolDirectoryPromise(locale: Locale) {
       },
     );
     directoryPromises.set(locale, promise);
+    promise.catch(function forgetFailedDownload() {
+      directoryPromises.delete(locale);
+    });
   }
   return promise;
 }

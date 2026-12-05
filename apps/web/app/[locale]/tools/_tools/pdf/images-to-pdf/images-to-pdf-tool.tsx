@@ -5,12 +5,13 @@
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
-import { useEffect, useRef, useState, type SyntheticEvent } from "react";
+import { useState, type SyntheticEvent } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { ImagesToPdfMessageKey } from "./images-to-pdf-messages";
 import type { PreparedImage } from "./prepare-image";
 
+import { BlobImage } from "../../../../../../components/blob-image";
 import { iosFilledButtonClassName } from "../../../../../../components/ios/ios-button-styles";
 import { IosFileDropZone } from "../../../../../../components/ios/ios-file-drop-zone";
 import { IosFloatingActionBar } from "../../../../../../components/ios/ios-floating-action-bar";
@@ -38,7 +39,6 @@ interface ImagesToPdfToolProps {
 interface ImageItem {
   file: File;
   id: string;
-  previewUrl: string;
 }
 
 const defaultSettings: ImagesToPdfSettings = {
@@ -62,15 +62,6 @@ export function ImagesToPdfTool({ messages }: ImagesToPdfToolProps) {
   const [dropIndex, setDropIndex] = useState<number>();
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
-  const previewUrlsRef = useRef(new Set<string>());
-
-  useEffect(function revokePreviewsOnUnmount() {
-    const previewUrls = previewUrlsRef.current;
-    return function revokePreviews() {
-      for (const url of previewUrls) URL.revokeObjectURL(url);
-      previewUrls.clear();
-    };
-  }, []);
 
   function addFiles(files: File[]) {
     const images = files.filter(isSupportedImage);
@@ -80,17 +71,13 @@ export function ImagesToPdfTool({ messages }: ImagesToPdfToolProps) {
       return [
         ...current,
         ...images.map(function createItem(file) {
-          const previewUrl = URL.createObjectURL(file);
-          previewUrlsRef.current.add(previewUrl);
-          return { file, id: crypto.randomUUID(), previewUrl };
+          return { file, id: crypto.randomUUID() };
         }),
       ];
     });
   }
 
   function removeItem(item: ImageItem) {
-    URL.revokeObjectURL(item.previewUrl);
-    previewUrlsRef.current.delete(item.previewUrl);
     setItems(function remove(current) {
       return current.filter(function keep(candidate) {
         return candidate.id !== item.id;
@@ -178,10 +165,9 @@ export function ImagesToPdfTool({ messages }: ImagesToPdfToolProps) {
               }}
               leading={
                 <span className="size-11 overflow-hidden rounded-ios-sm bg-ios-fill">
-                  {/* oxlint-disable-next-line nextjs/no-img-element -- Previews are local object URLs, which next/image cannot optimize. */}
-                  <img
-                    src={item.previewUrl}
+                  <BlobImage
                     alt=""
+                    blob={item.file}
                     className="size-full object-cover"
                     onError={hideBrokenPreview}
                   />

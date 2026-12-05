@@ -5,7 +5,7 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { DocIcon } from "@workspace/icons/doc-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { PdfToTextMessageKey } from "./pdf-to-text-messages";
@@ -56,10 +56,11 @@ export function PdfToTextTool({ locale, messages }: PdfToTextToolProps) {
   const [pageSeparators, setPageSeparators] = useState(true);
   const [reflow, setReflow] = useState(false);
   const [error, setError] = useState("");
+  const extractedDocumentRef = useRef<PDFDocumentProxy>(undefined);
 
   useEffect(
     function extractText() {
-      if (!document) return;
+      if (!document || extractedDocumentRef.current === document) return;
       const controller = new AbortController();
       async function extract(openedDocument: PDFDocumentProxy) {
         try {
@@ -70,6 +71,7 @@ export function PdfToTextTool({ locale, messages }: PdfToTextToolProps) {
             },
             controller.signal,
           );
+          extractedDocumentRef.current = openedDocument;
           setExtraction({ document: openedDocument, pages, progress: openedDocument.numPages });
         } catch {
           if (!controller.signal.aborted) setError(messages["Something went wrong. Try again."]);

@@ -48,16 +48,17 @@ export function BackgroundPreview({
         getContext2d(canvas).drawImage(source.preview, 0, 0);
         return;
       }
-      let isCurrent = true;
+      const controller = new AbortController();
       void renderBackgroundRemoval(
         source.preview,
         source.bitmap,
         settledSettings,
         source.previewScale,
         trim,
+        controller.signal,
       )
         .then(function paintPreview(result) {
-          if (!isCurrent) return undefined;
+          if (controller.signal.aborted) return undefined;
           canvas.width = result.width;
           canvas.height = result.height;
           getContext2d(canvas).drawImage(result, 0, 0);
@@ -67,7 +68,7 @@ export function BackgroundPreview({
           return undefined;
         });
       return function cancelPreview() {
-        isCurrent = false;
+        controller.abort();
       };
     },
     [isPicking, settledSettings, source, trim],

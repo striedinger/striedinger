@@ -74,6 +74,7 @@ export function PdfViewerTool({ messages }: PdfViewerToolProps) {
   const [presentingFrom, setPresentingFrom] = useState<number>();
   const scrollRef = useRef<HTMLDivElement>(null);
   const zoomAnchorRef = useRef<{ fraction: number; pageIndex: number }>(undefined);
+  const indexedDocumentRef = useRef<PDFDocumentProxy>(undefined);
 
   const boxes = pageBoxes && pageBoxes.document === document ? pageBoxes.boxes : undefined;
   const isReady = Boolean(document && boxes);
@@ -131,7 +132,7 @@ export function PdfViewerTool({ messages }: PdfViewerToolProps) {
 
   useEffect(
     function indexText() {
-      if (!document || !isSearchOpen) return;
+      if (!document || !isSearchOpen || indexedDocumentRef.current === document) return;
       const controller = new AbortController();
       async function index(openedDocument: PDFDocumentProxy) {
         const pages = await readPageTexts(
@@ -141,6 +142,7 @@ export function PdfViewerTool({ messages }: PdfViewerToolProps) {
           },
           controller.signal,
         );
+        indexedDocumentRef.current = openedDocument;
         setTextIndex({ document: openedDocument, pages, progress: openedDocument.numPages });
       }
       index(document).catch(function ignoreCanceledIndex() {

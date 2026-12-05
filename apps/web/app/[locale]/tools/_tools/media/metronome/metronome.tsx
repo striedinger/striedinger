@@ -121,7 +121,7 @@ export function Metronome({ messages }: MetronomeProps) {
     [volume],
   );
 
-  useEffect(function stopOnUnmount() {
+  useEffect(function stopWhenHidden() {
     return function stopMetronome() {
       cancelAnimationFrame(frameRef.current);
       const running = runningRef.current;
@@ -130,6 +130,8 @@ export function Metronome({ messages }: MetronomeProps) {
         window.clearInterval(running.timer);
         void running.context.close();
       }
+      setIsRunning(false);
+      setCurrentBeat(null);
     };
   }, []);
 

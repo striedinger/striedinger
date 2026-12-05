@@ -64,17 +64,6 @@ export function HttpRequest({ locale, messages }: HttpRequestProps) {
   ].map(function toOption(method) {
     return { value: method, label: method };
   });
-  const imageUrl = sendState.status === "done" ? sendState.response.imageUrl : undefined;
-
-  useEffect(
-    function revokeImageUrl() {
-      return function revoke() {
-        if (imageUrl) URL.revokeObjectURL(imageUrl);
-      };
-    },
-    [imageUrl],
-  );
-
   useEffect(function abortOnUnmount() {
     return function abortPending() {
       abortControllerRef.current?.abort();
@@ -95,7 +84,9 @@ export function HttpRequest({ locale, messages }: HttpRequestProps) {
     try {
       const response = await sendRequest(request, controller.signal);
       if (controller.signal.aborted) {
-        if (response.imageUrl) URL.revokeObjectURL(response.imageUrl);
+        if (abortControllerRef.current === controller) {
+          setSendState({ status: "failed", reason: "aborted" });
+        }
         return;
       }
       setSendState({ status: "done", response });

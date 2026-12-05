@@ -44,7 +44,22 @@ const handlePositions: Readonly<Record<ResizeHandle, readonly [number, number]>>
 
 const thirdCells = ["nw", "n", "ne", "w", "c", "e", "sw", "s", "se"] as const;
 
-/** A rectangle over an image that moves by dragging and resizes from its eight handles. */
+const keyboardShortcuts = [
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Alt+ArrowLeft",
+  "Alt+ArrowRight",
+  "Alt+ArrowUp",
+  "Alt+ArrowDown",
+].join(" ");
+
+/**
+ * A rectangle over an image that moves by dragging and resizes from its eight handles. With the
+ * keyboard, arrow keys move it and Alt (Option) with arrow keys resizes it from its lower-right
+ * corner; Shift takes bigger steps.
+ */
 export function ResizableRect({
   aspect,
   bounds,
@@ -105,6 +120,7 @@ export function ResizableRect({
       type="button"
       aria-label={label}
       aria-pressed={variant === "region" ? isSelected : undefined}
+      aria-keyshortcuts={keyboardShortcuts}
       className={cn(
         "absolute cursor-move touch-none outline-none focus-visible:ring-2 focus-visible:ring-ios-tint",
         variant === "crop"
@@ -130,7 +146,11 @@ export function ResizableRect({
         const delta = getArrowKeyDelta(event, Math.max(1, bounds.width / 200));
         if (!delta) return;
         event.preventDefault();
-        onChange(moveRectWithin(rect, delta, bounds));
+        onChange(
+          event.altKey
+            ? resizeRect(rect, "se", delta, bounds, aspect, minSize)
+            : moveRectWithin(rect, delta, bounds),
+        );
       }}
     >
       {variant === "crop" ? (

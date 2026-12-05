@@ -14,18 +14,24 @@ export interface SourceImage {
   previewScale: number;
 }
 
-/** Decodes the image a tool edits, keeping a downscaled preview and releasing the old bitmap. */
+/**
+ * Decodes the image a tool edits, keeping a downscaled preview. A replaced bitmap is closed once
+ * the new one is on screen; the current one is left to garbage collection, because Next.js keeps
+ * a page the user leaves mounted but hidden and shows the same state again on return.
+ */
 export function useSourceImage() {
   const [source, setSource] = useState<SourceImage | null>(null);
   const [hasError, setHasError] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const requestRef = useRef(0);
+  const shownSourceRef = useRef<SourceImage | null>(null);
 
   useEffect(
-    function releaseBitmap() {
-      return function closeBitmap() {
-        source?.bitmap.close();
-      };
+    function releaseReplacedBitmap() {
+      if (shownSourceRef.current && shownSourceRef.current !== source) {
+        shownSourceRef.current.bitmap.close();
+      }
+      shownSourceRef.current = source;
     },
     [source],
   );

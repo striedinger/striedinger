@@ -5,6 +5,7 @@ import {
   loadImageBitmap,
   type CanvasImageType,
 } from "../../../../../../lib/tools/images";
+import { getCanvasLimits, getCanvasLimitScale } from "../batch-shared/canvas-limits";
 import { createDrawingCanvas, getDrawingContext } from "../generators-shared/drawing-canvas";
 import { detectStrippableFormat, stripMetadata, type StrippableFormat } from "./strip-metadata";
 
@@ -28,6 +29,29 @@ const mimeTypes: Readonly<Record<StrippableFormat, CanvasImageType>> = {
 
 export class UnsupportedFormatError extends Error {}
 
+/** The browser could not allocate or encode a canvas big enough to rotate the photo at full size. */
+export class ImageTooLargeToRotateError extends Error {}
+
+async function encodeUpright(file: File, type: CanvasImageType) {
+  const bitmap = await loadImageBitmap(file);
+  if (getCanvasLimitScale(bitmap.width, bitmap.height, getCanvasLimits()) < 1) {
+    bitmap.close();
+    throw new ImageTooLargeToRotateError(file.name);
+  }
+  let blob: Blob | null;
+  try {
+    const canvas = createDrawingCanvas(bitmap.width, bitmap.height);
+    getDrawingContext(canvas).drawImage(bitmap, 0, 0);
+    blob = await canvasToBlob(canvas, type, 0.92);
+  } catch {
+    blob = null;
+  } finally {
+    bitmap.close();
+  }
+  if (!blob || blob.size === 0) throw new ImageTooLargeToRotateError(file.name);
+  return blob;
+}
+
 /** Strips a file's metadata, re-encoding it only when its pixels should be rotated upright. */
 export async function cleanImageFile(
   file: File,
@@ -42,11 +66,7 @@ export async function cleanImageFile(
     keepOrientation: options.keepOrientation && !options.rotatePixels,
   });
   if (options.rotatePixels && result.orientation !== 1) {
-    const bitmap = await loadImageBitmap(file);
-    const canvas = createDrawingCanvas(bitmap.width, bitmap.height);
-    getDrawingContext(canvas).drawImage(bitmap, 0, 0);
-    bitmap.close();
-    const blob = await canvasToBlob(canvas, type, 0.92);
+    const blob = await encodeUpright(file, type);
     const removed = result.removed.concat(
       result.kept.filter(function isProfile(block) {
         return block.kind === "colorProfile";

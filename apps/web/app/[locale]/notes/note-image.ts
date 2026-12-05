@@ -27,7 +27,7 @@ export interface PreparedNoteImage {
  * IndexedDB or slow down editing, and makes a small thumbnail for the notes list. Animated
  * GIFs are kept as-is to preserve their frames.
  */
-export async function prepareNoteImage(file: File): Promise<PreparedNoteImage | null> {
+async function prepareNoteImage(file: File): Promise<PreparedNoteImage | null> {
   if (!file.type.startsWith("image/") || file.size > maximumImageBytes) return null;
   if (file.type === "image/gif" || typeof createImageBitmap === "undefined") {
     return { source: await readFileAsDataUrl(file), thumbnail: null };
@@ -67,5 +67,12 @@ function encodeScaled(
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   return new Promise<Blob | null>(function encodeImage(resolve) {
     canvas.toBlob(resolve, type, quality);
+  });
+}
+
+/** Prepares a photo for a note, treating one that cannot be read as skipped. */
+export function prepareNoteImageOrSkip(file: File): Promise<PreparedNoteImage | null> {
+  return prepareNoteImage(file).catch(function skipUnreadableImage() {
+    return null;
   });
 }

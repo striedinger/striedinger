@@ -3,6 +3,7 @@ import type { FlattenPathStyle } from "../shared/flatten-json";
 import type { JsonSyntaxError } from "../shared/parse-json-document";
 
 import { flattenJson } from "../shared/flatten-json";
+import { getOwnProperty, setOwnProperty } from "../shared/own-property";
 import { parseJsonDocument } from "../shared/parse-json-document";
 
 export const jsonOperations = [
@@ -133,7 +134,7 @@ export function sortJsonKeys(value: JsonValue, natural: boolean): JsonValue {
     const sorted: Record<string, JsonValue> = {};
     for (const key of Object.keys(current).toSorted(compareKeys)) {
       const child = current[key];
-      if (child !== undefined) sorted[key] = sortValue(child);
+      if (child !== undefined) setOwnProperty(sorted, key, sortValue(child));
     }
     return sorted;
   }
@@ -217,12 +218,12 @@ function isArrayIndex(key: string) {
 
 function readChild(container: MutableContainer, key: string): JsonValue | undefined {
   if (Array.isArray(container)) return container[Number(key)];
-  return Object.hasOwn(container, key) ? container[key] : undefined;
+  return getOwnProperty(container, key);
 }
 
 function writeChild(container: MutableContainer, key: string, value: JsonValue) {
   if (Array.isArray(container)) container[Number(key)] = value;
-  else container[key] = value;
+  else setOwnProperty(container, key, value);
 }
 
 function fillArrayHoles(value: JsonValue): JsonValue {
@@ -232,6 +233,7 @@ function fillArrayHoles(value: JsonValue): JsonValue {
     });
   }
   if (value === null || typeof value !== "object") return value;
-  for (const [key, child] of Object.entries(value)) value[key] = fillArrayHoles(child);
+  for (const [key, child] of Object.entries(value))
+    setOwnProperty(value, key, fillArrayHoles(child));
   return value;
 }

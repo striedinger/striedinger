@@ -11,6 +11,7 @@ import type {
 import { parseDelimitedText, writeDelimitedText } from "../shared/delimited-text";
 import { flattenJson } from "../shared/flatten-json";
 import { inferCellValue } from "../shared/infer-cell-value";
+import { getOwnProperty } from "../shared/own-property";
 import { parseJsonDocument } from "../shared/parse-json-document";
 import { writeSql } from "../shared/write-sql";
 import { jsonToXml, XmlSyntaxError, xmlToJson } from "./xml";
@@ -180,7 +181,7 @@ function treeToTable(value: JsonValue, flatten: boolean): Table {
   const keys = [...columnIndexes.keys()];
   const rows = records.map(function toRow(record) {
     return keys.map(function readCell(key) {
-      const cell = record[key];
+      const cell = getOwnProperty(record, key);
       if (cell === undefined) return null;
       return cell !== null && typeof cell === "object" ? JSON.stringify(cell) : cell;
     });

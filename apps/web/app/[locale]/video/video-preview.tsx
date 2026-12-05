@@ -63,6 +63,7 @@ export function VideoPreview({
           return function releasePlayback() {
             playbackRef.current = null;
             playback.dispose();
+            onPlayingChange(false);
           };
         }}
         aria-hidden="true"

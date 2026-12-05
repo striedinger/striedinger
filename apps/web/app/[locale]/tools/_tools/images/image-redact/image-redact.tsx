@@ -127,6 +127,7 @@ export function ImageRedact({ messages }: ImageRedactProps) {
         <RedactPreview
           brushSize={(brushPercent / 100) * shortSide}
           label={messages["Redacted image preview"]}
+          messages={messages}
           regions={regions}
           selectedId={selectedId}
           source={source}

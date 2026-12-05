@@ -49,10 +49,11 @@ export function LiveSpectrogram({ messages, settings }: LiveSpectrogramProps) {
   const [error, setError] = useState<string | null>(null);
   const [sampleRate, setSampleRate] = useState(48_000);
 
-  useEffect(function releaseOnUnmount() {
+  useEffect(function releaseWhenHidden() {
     return function releaseMicrophone() {
       releaseInput(inputRef.current);
       inputRef.current = null;
+      setIsListening(false);
     };
   }, []);
 

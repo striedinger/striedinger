@@ -26,6 +26,7 @@ import { canvasToBlob, loadImageBitmap } from "../../../../../../lib/tools/image
 import { formatPercent } from "../shared/format-percent";
 import { SafeZoneOverlay } from "../shared/safe-zone-overlay";
 import { findSocialSize, socialSizes } from "../shared/social-sizes";
+import { useCloseReplacedBitmap } from "../shared/use-close-replaced-bitmap";
 import { drawSocialImage } from "./draw-social-image";
 import { MakerBackgroundSection } from "./maker-background-section";
 import { MakerLogoSection } from "./maker-logo-section";
@@ -49,14 +50,7 @@ type ExportType = Extract<CanvasImageType, "image/png" | "image/jpeg">;
 
 function useClosingBitmap() {
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
-  useEffect(
-    function closeReplacedBitmap() {
-      return function closeBitmap() {
-        bitmap?.close();
-      };
-    },
-    [bitmap],
-  );
+  useCloseReplacedBitmap(bitmap);
   return [bitmap, setBitmap] as const;
 }
 

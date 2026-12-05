@@ -8,10 +8,13 @@ import type { DelimiterChoice } from "../shared/delimited-text";
 import type { ParsedTable } from "../shared/parse-table-request";
 import type { CsvStudioMessageKey } from "./csv-studio-messages";
 import type {
+  ColumnFilter,
   ColumnTarget,
   FilterMode,
+  OperationResult,
   StudioTable,
   TableOperation,
+  TableOperationRequest,
   TableView,
 } from "./table-operations";
 
@@ -33,7 +36,15 @@ import { useParsedTable } from "../shared/use-parsed-table";
 import { CsvExport } from "./csv-export";
 import { CsvOperations } from "./csv-operations";
 import { CsvTable } from "./csv-table";
-import { applyTableOperation, createStudioTable, getVisibleRows } from "./table-operations";
+import {
+  applyTableOperation,
+  createPatternFilterRequest,
+  createStudioTable,
+  getVisibleRows,
+  runsPattern,
+} from "./table-operations";
+import { usePatternRowFilter } from "./use-pattern-row-filter";
+import { useTableOperationWorker } from "./use-table-operation-worker";
 
 interface CsvStudioProps {
   locale: string;
@@ -46,6 +57,14 @@ interface TableEdits {
   source: ParsedTable;
   status: string | undefined;
 }
+
+interface PendingOperation {
+  basis: ParsedTable | StudioTable;
+  hasHeader: boolean;
+  request: TableOperationRequest;
+}
+
+const noMatchingRows: ColumnFilter = { mode: "matchingRows", rowIds: new Set() };
 
 const sample = `order_id,customer,city,amount,ordered_on,status
 1001,  Ada Lovelace ,London,129.90,2024-03-02,shipped
@@ -70,6 +89,7 @@ export function CsvStudio({ locale, messages }: CsvStudioProps) {
   const [filterMode, setFilterMode] = useState<FilterMode>("contains");
   const [filterValue, setFilterValue] = useState("");
   const [sort, setSort] = useState<TableView["sort"]>(undefined);
+  const [pendingOperation, setPendingOperation] = useState<PendingOperation | null>(null);
   const debouncedText = useDebouncedValue(text, 300);
   const debouncedSearch = useDebouncedValue(search, 200);
   const debouncedFilterValue = useDebouncedValue(filterValue, 200);
@@ -87,6 +107,14 @@ export function CsvStudio({ locale, messages }: CsvStudioProps) {
   const currentEdits =
     edits && response && edits.source === response && edits.hasHeader === hasHeader ? edits : null;
   const table = currentEdits?.history.at(-1) ?? baseTable;
+  const editBasis = currentEdits?.history.at(-1) ?? response;
+  const isPendingOperationCurrent =
+    pendingOperation !== null &&
+    pendingOperation.basis === editBasis &&
+    pendingOperation.hasHeader === hasHeader;
+  const operationWork = useTableOperationWorker(
+    isPendingOperationCurrent ? pendingOperation.request : null,
+  );
   const filterTarget: ColumnTarget =
     filterColumn !== "all" &&
     table?.columns.some(function matches(column) {
@@ -94,33 +122,73 @@ export function CsvStudio({ locale, messages }: CsvStudioProps) {
     })
       ? Number(filterColumn)
       : "all";
+  const isPatternFilter = filterMode === "regex" && debouncedFilterValue !== "";
+  const patternFilterRequest =
+    table && isPatternFilter
+      ? createPatternFilterRequest(table, filterTarget, debouncedFilterValue)
+      : undefined;
+  const patternFilter = usePatternRowFilter(patternFilterRequest ?? null);
+  const patternFilterRowIds = patternFilter.response ? new Set(patternFilter.response) : undefined;
+  const columnFilter: ColumnFilter | undefined =
+    filterMode !== "regex"
+      ? { columnId: filterTarget, mode: filterMode, value: debouncedFilterValue }
+      : !isPatternFilter
+        ? undefined
+        : !patternFilterRequest || patternFilter.failed
+          ? noMatchingRows
+          : patternFilterRowIds && { mode: "matchingRows", rowIds: patternFilterRowIds };
   const visibleRows = table
-    ? getVisibleRows(table, {
-        search: debouncedSearch,
-        columnFilter: { columnId: filterTarget, mode: filterMode, value: debouncedFilterValue },
-        sort,
-      })
+    ? getVisibleRows(table, { search: debouncedSearch, columnFilter, sort })
     : [];
+  const filterProblem =
+    table && isPatternFilter && !patternFilterRequest
+      ? messages["This regular expression is not valid."]
+      : patternFilter.failed
+        ? messages["The search took too long and was stopped. Try a simpler pattern."]
+        : undefined;
 
-  function applyOperation(operation: TableOperation) {
-    if (!table || !response) return;
-    const result = applyTableOperation(table, operation);
-    const status =
-      result.changedCount === 0
+  function recordOperation(
+    result: OperationResult | undefined,
+    failureMessage = messages["Something went wrong. Try again."],
+  ) {
+    if (!response) return;
+    const changedCount = result?.changedCount ?? 0;
+    const status = !result
+      ? failureMessage
+      : changedCount === 0
         ? messages["Nothing changed."]
-        : result.changedCount === 1
+        : changedCount === 1
           ? messages["1 change applied."]
           : formatMessage(messages["{count} changes applied."], {
-              count: numberFormat.format(result.changedCount),
+              count: numberFormat.format(changedCount),
             });
     const history = currentEdits?.history ?? [];
     setEdits({
       source: response,
       hasHeader,
       history:
-        result.changedCount === 0 ? history : [...history, result.table].slice(-maximumUndoSteps),
+        result && changedCount > 0 ? [...history, result.table].slice(-maximumUndoSteps) : history,
       status,
     });
+  }
+
+  if (pendingOperation && !operationWork.isPending) {
+    setPendingOperation(null);
+    if (isPendingOperationCurrent) {
+      recordOperation(
+        operationWork.failed ? undefined : operationWork.response,
+        messages["The search took too long and was stopped. Try a simpler pattern."],
+      );
+    }
+  }
+
+  function applyOperation(operation: TableOperation) {
+    if (!table || !editBasis) return;
+    if (runsPattern(operation)) {
+      setPendingOperation({ basis: editBasis, hasHeader, request: { operation, table } });
+      return;
+    }
+    recordOperation(applyTableOperation(table, operation));
   }
 
   function undo() {
@@ -175,7 +243,13 @@ export function CsvStudio({ locale, messages }: CsvStudioProps) {
       {table && response ? (
         <>
           <div className="grid items-start gap-6 lg:grid-cols-2 lg:gap-5">
-            <IosListSection className="px-0" header={messages.Filter}>
+            <IosListSection
+              className="px-0"
+              header={messages.Filter}
+              footer={
+                filterProblem ? <span className="text-ios-red">{filterProblem}</span> : undefined
+              }
+            >
               <ToolTextInputRow
                 label={messages.Search}
                 type="search"
@@ -214,14 +288,15 @@ export function CsvStudio({ locale, messages }: CsvStudioProps) {
             <CsvOperations
               columns={table.columns}
               messages={messages}
-              canUndo={(currentEdits?.history.length ?? 0) > 0}
+              canUndo={(currentEdits?.history.length ?? 0) > 0 && !isPendingOperationCurrent}
+              isApplying={isPendingOperationCurrent}
               status={currentEdits?.status}
               onApply={applyOperation}
               onUndo={undo}
             />
           </div>
           <section
-            aria-busy={isPending}
+            aria-busy={isPending || patternFilter.isPending}
             className="flex flex-col transition-opacity duration-200 aria-busy:opacity-60 motion-reduce:transition-none"
           >
             <Text

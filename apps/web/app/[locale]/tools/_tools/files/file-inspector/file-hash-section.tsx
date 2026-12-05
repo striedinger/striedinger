@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { FileInspectorMessageKey } from "./file-inspector-messages";
@@ -20,14 +20,23 @@ export function FileHashSection({ file, messages }: FileHashSectionProps) {
   const [hashes, setHashes] = useState<FileHashes | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
+  const hashingRef = useRef<AbortController | null>(null);
+
+  useEffect(function stopHashingOnUnmount() {
+    return function stopHashing() {
+      hashingRef.current?.abort();
+    };
+  }, []);
 
   async function calculate() {
+    const controller = new AbortController();
+    hashingRef.current = controller;
     setFailed(false);
     setProgress(0);
     try {
-      setHashes(await hashFile(file, setProgress));
+      setHashes(await hashFile(file, setProgress, controller.signal));
     } catch {
-      setFailed(true);
+      if (!controller.signal.aborted) setFailed(true);
     } finally {
       setProgress(null);
     }

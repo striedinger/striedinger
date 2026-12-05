@@ -5,6 +5,7 @@ import type { CSSProperties } from "react";
 import type { PlayheadStore } from "./playhead-store";
 import type { VideoWatermark } from "./types";
 
+import { BlobImage } from "../../../components/blob-image";
 import { usePlayheadTime } from "./playhead-store";
 import {
   placeWatermark,
@@ -56,8 +57,7 @@ export function VideoWatermarkOverlay({
       style={style}
     >
       {watermark.logo ? (
-        // oxlint-disable-next-line nextjs/no-img-element
-        <img src={watermark.logo.url} alt="" className="h-full w-auto" draggable={false} />
+        <BlobImage alt="" blob={watermark.logo.blob} className="h-full w-auto" />
       ) : null}
       {text ? <span>{text}</span> : null}
     </div>

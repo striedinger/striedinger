@@ -67,6 +67,7 @@ export function FindReplace({ locale, messages }: FindReplaceProps) {
   const [regexSearch, setRegexSearch] = useState<RegexSearchState>({ status: "idle" });
   const workerRef = useRef<Worker | null>(null);
   const requestIdRef = useRef(0);
+  const lastReplyIdRef = useRef(0);
   const pendingRequestRef = useRef<FindReplaceRequest | null>(null);
   const searchText = useDebouncedValue(text, 150);
   const searchQuery = useDebouncedValue(query, 150);
@@ -101,6 +102,7 @@ export function FindReplace({ locale, messages }: FindReplaceProps) {
   }, []);
 
   const applyReply = useEffectEvent(function applyReply(nextReply: FindReplaceReply) {
+    lastReplyIdRef.current = nextReply.id;
     const request = pendingRequestRef.current;
     if (request && nextReply.id === request.id)
       setRegexSearch({ reply: nextReply, request, status: "done" });
@@ -114,18 +116,25 @@ export function FindReplace({ locale, messages }: FindReplaceProps) {
     setRegexSearch({ request, status: "timeout" });
   });
 
+  const isSearchSettled = useEffectEvent(function isSearchSettled(
+    nextSearch: Omit<FindReplaceRequest, "id">,
+  ) {
+    return regexSearch.status !== "idle" && isSameSearch(regexSearch.request, nextSearch);
+  });
+
   useEffect(
     function searchWithRegexInWorker() {
       if (!options.useRegex || !searchQuery) return;
-      const requestId = ++requestIdRef.current;
-      const request: FindReplaceRequest = {
-        id: requestId,
+      const nextSearch = {
         options,
         preserveCase,
         query: searchQuery,
         replacement: searchReplacement,
         text: searchText,
       };
+      if (isSearchSettled(nextSearch)) return;
+      const requestId = ++requestIdRef.current;
+      const request: FindReplaceRequest = { ...nextSearch, id: requestId };
       pendingRequestRef.current = request;
       if (typeof Worker === "undefined") {
         applyReply(runFindReplace(request));
@@ -147,8 +156,12 @@ export function FindReplace({ locale, messages }: FindReplaceProps) {
       const timeoutId = window.setTimeout(function stopSearch() {
         stopTimedOutSearch(requestId);
       }, regexTimeoutMilliseconds);
-      return function cancelTimeout() {
+      return function cancelSearch() {
         window.clearTimeout(timeoutId);
+        if (lastReplyIdRef.current !== requestId) {
+          workerRef.current?.terminate();
+          workerRef.current = null;
+        }
       };
     },
     [options, preserveCase, searchQuery, searchReplacement, searchText],

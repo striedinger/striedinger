@@ -20,14 +20,15 @@ import { Suspense, useRef, useState } from "react";
 import type { ToolCategoryId } from "../../lib/tools/tool-catalog-types";
 import type { IosAppSwitcherLabels } from "./ios-app-switcher-context";
 
-import { getCategoryTools } from "../../lib/tools/tool-catalog";
-import { toolCategoryIds } from "../../lib/tools/tool-catalog-types";
+import { getCategoryTools, toolCatalog } from "../../lib/tools/tool-catalog";
+import { getToolHref, toolCategoryIds } from "../../lib/tools/tool-catalog-types";
 import { toolCategoryAppearances } from "../../lib/tools/tool-categories";
 import { getToolDirectoryPromise } from "../../lib/tools/tool-directory-client";
 import { useOpenAfterMount } from "../use-open-after-mount";
 import { IosAppIcon } from "./ios-app-icon";
 import { IosAppSwitcherToolList } from "./ios-app-switcher-tool-list";
 import { IosBarButton } from "./ios-bar-button";
+import { IosErrorBoundary } from "./ios-error-boundary";
 import { IosIntentPrefetchLink } from "./ios-intent-prefetch-link";
 import { useIosPortalContainer } from "./ios-portal-container";
 import { IosSearchField } from "./ios-search-field";
@@ -130,7 +131,8 @@ const sectionHeaderClassName =
 /**
  * A floating iOS 26 sheet that links to every app and tool: the native apps as home screen
  * icons, and the tools as Settings-style categories that push a submenu of their tools, with
- * a search field that finds any tool by name or by the names of the tools it merges.
+ * a search field that finds any tool by name or by the names of the tools it merges. It stays
+ * mounted while closed, so it can render ahead of the first tap and reopen without rebuilding.
  */
 export function IosAppSwitcherSheet({
   currentHref,
@@ -145,6 +147,9 @@ export function IosAppSwitcherSheet({
   const contentRef = useRef<HTMLDivElement>(null);
   const directoryPromise = getToolDirectoryPromise(labels.locale);
   const isSearching = query.trim().length > 0;
+  const currentTool = toolCatalog.find(function isCurrentTool(entry) {
+    return getToolHref(entry) === currentHref;
+  });
 
   function showCategory(nextCategory: ToolCategoryId | null) {
     setCategory(nextCategory);
@@ -161,24 +166,26 @@ export function IosAppSwitcherSheet({
 
   function renderToolList() {
     return (
-      <Suspense fallback={<IosSkeleton className="h-96 w-full rounded-ios-2xl" />}>
-        <IosAppSwitcherToolList
-          category={category}
-          currentHref={currentHref}
-          directoryPromise={directoryPromise}
-          labels={labels}
-          query={query}
-          onNavigate={close}
-        />
-      </Suspense>
+      <IosErrorBoundary resetKey={`${category ?? ""}:${query}`}>
+        <Suspense fallback={<IosSkeleton className="h-96 w-full rounded-ios-2xl" />}>
+          <IosAppSwitcherToolList
+            category={category}
+            currentHref={currentHref}
+            directoryPromise={directoryPromise}
+            labels={labels}
+            query={query}
+            onNavigate={close}
+          />
+        </Suspense>
+      </IosErrorBoundary>
     );
   }
 
   function renderCategoryRow(categoryId: ToolCategoryId) {
     const appearance = toolCategoryAppearances[categoryId];
-    const isCurrent = getCategoryTools(categoryId).some(function isCurrentTool(entry) {
-      return (entry.href ?? `/tools/${entry.slug}`) === currentHref;
-    });
+    const isCurrent =
+      currentTool !== undefined &&
+      (currentTool.category === categoryId || (currentTool.alsoIn?.includes(categoryId) ?? false));
     return (
       <li key={categoryId} className={rowClassName}>
         <button
@@ -230,8 +237,14 @@ export function IosAppSwitcherSheet({
   }
 
   return (
-    <Drawer.Root open={isOpen} onOpenChange={onOpenChange}>
-      <Drawer.Portal container={portalContainer}>
+    <Drawer.Root
+      open={isOpen}
+      onOpenChange={onOpenChange}
+      onOpenChangeComplete={function scrollToTopOnceClosed(nextOpen) {
+        if (!nextOpen && contentRef.current) contentRef.current.scrollTop = 0;
+      }}
+    >
+      <Drawer.Portal container={portalContainer} keepMounted>
         <Drawer.Backdrop className="fixed inset-0 z-50 bg-black opacity-[calc(0.25*(1-var(--drawer-swipe-progress)))] transition-opacity duration-450 ease-ios data-ending-style:opacity-0 data-starting-style:opacity-0 data-swiping:duration-0 motion-reduce:transition-none" />
         <Drawer.Viewport className="fixed inset-0 z-50 flex items-end justify-center px-2 pb-safe-min-2">
           <Drawer.Popup className="flex max-h-[calc(100dvh-env(safe-area-inset-top)-24px)] w-full max-w-xl [transform:translateY(var(--drawer-swipe-movement-y))] flex-col overflow-hidden rounded-ios-sheet bg-ios-secondary-background text-ios-label shadow-[0_10px_50px_rgb(0_0_0/0.22),inset_0_0.5px_0_0.5px_var(--ios-glass-edge)] transition-transform duration-450 ease-ios outline-none data-ending-style:[transform:translateY(calc(100%+env(safe-area-inset-bottom)+8px))] data-starting-style:[transform:translateY(calc(100%+env(safe-area-inset-bottom)+8px))] data-swiping:select-none motion-reduce:transition-none">

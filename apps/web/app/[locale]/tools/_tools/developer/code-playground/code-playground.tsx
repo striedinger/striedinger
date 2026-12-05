@@ -94,6 +94,18 @@ export function CodePlayground({ messages }: CodePlaygroundProps) {
 
   useEffect(
     function listenToConsole() {
+      let pendingEntries: PlaygroundConsoleEntry[] = [];
+      let frameId: number | undefined;
+
+      function flushEntries() {
+        frameId = undefined;
+        const flushed = pendingEntries;
+        pendingEntries = [];
+        setEntries(function addEntries(current) {
+          return [...current, ...flushed].slice(-maximumConsoleEntries);
+        });
+      }
+
       function receiveMessage(event: MessageEvent) {
         const frameWindow = iframeRef.current?.contentWindow;
         if (!frameWindow || event.source !== frameWindow) return;
@@ -101,13 +113,16 @@ export function CodePlayground({ messages }: CodePlaygroundProps) {
         const { args, level } = event.data;
         const id = nextEntryIdRef.current;
         nextEntryIdRef.current += 1;
-        setEntries(function addEntry(current) {
-          return [...current, { args, id, level }].slice(-maximumConsoleEntries);
-        });
+        pendingEntries.push({ args, id, level });
+        if (pendingEntries.length > 2 * maximumConsoleEntries) {
+          pendingEntries = pendingEntries.slice(-maximumConsoleEntries);
+        }
+        frameId ??= requestAnimationFrame(flushEntries);
       }
       window.addEventListener("message", receiveMessage);
       return function stopListening() {
         window.removeEventListener("message", receiveMessage);
+        if (frameId !== undefined) cancelAnimationFrame(frameId);
       };
     },
     [channel],

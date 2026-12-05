@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import type { StudioTable, TableView } from "./table-operations";
 
-import { applyTableOperation, createStudioTable, getVisibleRows } from "./table-operations";
+import {
+  applyTableOperation,
+  createPatternFilterRequest,
+  createStudioTable,
+  findRowsMatchingPattern,
+  getVisibleRows,
+  runsPattern,
+} from "./table-operations";
 
 const table = createStudioTable(
   [
@@ -158,8 +165,43 @@ describe("getVisibleRows", function () {
     expect(
       getVisibleRows(table, {
         ...noView,
-        columnFilter: { columnId: 2, mode: "regex", value: "^\\d{2,}$" },
+        columnFilter: { mode: "matchingRows", rowIds: new Set([0, 4]) },
       }),
     ).toHaveLength(2);
+  });
+});
+
+describe("regular expression filters", function () {
+  it("finds the rows whose chosen column matches, ignoring case", function () {
+    const amountsRequest = {
+      pattern: "^\\d{2,}$",
+      rows: [
+        { id: 0, cells: ["10"] },
+        { id: 1, cells: ["9"] },
+        { id: 2, cells: [""] },
+        { id: 3, cells: ["100"] },
+        { id: 4, cells: ["9"] },
+      ],
+    };
+    expect(createPatternFilterRequest(table, 2, "^\\d{2,}$")).toEqual(amountsRequest);
+    expect(findRowsMatchingPattern(amountsRequest)).toEqual([0, 3]);
+    expect(findRowsMatchingPattern({ pattern: "^PARIS$", rows: table.rows })).toEqual([1, 3, 4]);
+  });
+
+  it("rejects invalid patterns before they reach a worker", function () {
+    expect(createPatternFilterRequest(table, "all", "(")).toBeUndefined();
+  });
+
+  it("sends only regular expression replacements to a worker", function () {
+    const replacement = {
+      type: "findReplace",
+      target: "all",
+      find: "a+",
+      replace: "",
+      matchCase: false,
+    } as const;
+    expect(runsPattern({ ...replacement, useRegex: true })).toBe(true);
+    expect(runsPattern({ ...replacement, useRegex: false })).toBe(false);
+    expect(runsPattern({ type: "trim", target: "all" })).toBe(false);
   });
 });

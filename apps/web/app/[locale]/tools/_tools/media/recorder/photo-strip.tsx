@@ -1,6 +1,7 @@
 "use client";
 
 import { Image } from "@workspace/ui/components/image";
+import { useState } from "react";
 
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
@@ -15,7 +16,14 @@ export interface Photo {
 }
 
 interface PhotoStripProps {
-  labels: { clear: string; downloadZip: string; photo: string; photos: string; save: string };
+  labels: {
+    clear: string;
+    downloadFailed: string;
+    downloadZip: string;
+    photo: string;
+    photos: string;
+    save: string;
+  };
   onClear: () => void;
   photos: readonly Photo[];
 }
@@ -35,8 +43,19 @@ async function downloadZip(photos: readonly Photo[]) {
 
 /** The photos taken so far, each saved with a tap, plus a ZIP of all of them. */
 export function PhotoStrip({ labels, onClear, photos }: PhotoStripProps) {
+  const [hasDownloadFailed, setHasDownloadFailed] = useState(false);
   return (
-    <IosListSection className="px-0" header={labels.photos}>
+    <IosListSection
+      className="px-0"
+      header={labels.photos}
+      footer={
+        hasDownloadFailed ? (
+          <span role="alert" className="text-ios-red">
+            {labels.downloadFailed}
+          </span>
+        ) : null
+      }
+    >
       <li className="grid grid-cols-3 gap-2 p-3 sm:grid-cols-4">
         {photos.map(function renderPhoto(photo, index) {
           const name = formatMessage(labels.photo, { number: index + 1 });
@@ -64,7 +83,10 @@ export function PhotoStrip({ labels, onClear, photos }: PhotoStripProps) {
         <ListActionRow
           label={labels.downloadZip}
           onClick={function downloadAll() {
-            void downloadZip(photos);
+            setHasDownloadFailed(false);
+            downloadZip(photos).catch(function reportFailure() {
+              setHasDownloadFailed(true);
+            });
           }}
         />
       ) : null}

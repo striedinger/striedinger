@@ -22,7 +22,6 @@ import { createDrawingCanvas, getDrawingContext } from "../batch-shared/drawing-
 import { useImageCollection, type CollectedImage } from "../batch-shared/use-image-collection";
 import { useWorkerRunner } from "../batch-shared/use-worker-runner";
 import { createWorkerRunner } from "../batch-shared/worker-runner";
-import { runComparison } from "./compare-engine";
 import { compareModes, type CompareMode, type PreparedPair } from "./compare-mode";
 import { getComparisonSize } from "./compare-pixels";
 import { CompareSlot } from "./compare-slot";
@@ -39,9 +38,15 @@ const modeLabelKeys = {
 } as const satisfies Record<CompareMode, ImageCompareMessageKey>;
 
 function createCompareRunner() {
-  return createWorkerRunner<CompareRequest, CompareResponse>(function startCompareWorker() {
-    return new Worker(new URL("./compare-worker.ts", import.meta.url), { type: "module" });
-  }, runComparison);
+  return createWorkerRunner<CompareRequest, CompareResponse>(
+    function startCompareWorker() {
+      return new Worker(new URL("./compare-worker.ts", import.meta.url), { type: "module" });
+    },
+    async function compareOnMainThread(request) {
+      const { runComparison } = await import("./compare-engine");
+      return runComparison(request);
+    },
+  );
 }
 
 function readPixels(bitmap: ImageBitmap, width: number, height: number) {

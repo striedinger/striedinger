@@ -1,4 +1,5 @@
 import { canvasToBlob, loadImageBitmap } from "../../../../../../lib/tools/images";
+import { getCanvasLimitScale, type CanvasLimits } from "../batch-shared/canvas-limits";
 import {
   createDrawingCanvas,
   getDrawingContext,
@@ -54,6 +55,8 @@ export interface TransformRequest {
   /** The frame and padding color; `null` keeps them transparent where the format allows. */
   fill: string | null;
   format: BatchOutputFormat;
+  /** The largest canvas the page's browser can draw, which a worker cannot detect itself. */
+  limits: CanvasLimits;
   options: TransformOptions;
   quality: number;
 }
@@ -68,6 +71,11 @@ export interface TransformResult {
 export async function transformImage(request: TransformRequest): Promise<TransformResult> {
   const bitmap = await loadImageBitmap(request.file);
   try {
+    const plan = planTransform(bitmap.width, bitmap.height, request.options);
+    const fitsCanvas =
+      getCanvasLimitScale(plan.oriented.width, plan.oriented.height, request.limits) >= 1 &&
+      getCanvasLimitScale(plan.width, plan.height, request.limits) >= 1;
+    if (!fitsCanvas) throw new Error("too-large");
     const type = resolveOutputType(request.format, request.file.type);
     const fill = request.fill ?? (supportsTransparency(type) ? null : "#ffffff");
     const canvas = renderTransform(bitmap, request.options, fill);

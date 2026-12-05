@@ -78,6 +78,8 @@ export function CameraRecorder({ messages }: CameraRecorderProps) {
   const [error, setError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const isShownRef = useRef(false);
+  const cameraRequestRef = useRef(0);
   const photoUrlsRef = useRef<string[]>([]);
   const captureAbortRef = useRef<AbortController | null>(null);
   const cameras = useMediaDevices("videoinput");
@@ -91,13 +93,14 @@ export function CameraRecorder({ messages }: CameraRecorderProps) {
     [stream],
   );
 
-  useEffect(function releaseOnUnmount() {
+  useEffect(function releaseWhenHidden() {
+    isShownRef.current = true;
     return function releaseCamera() {
+      isShownRef.current = false;
       captureAbortRef.current?.abort();
       stopStreams([streamRef.current]);
       streamRef.current = null;
-      for (const url of photoUrlsRef.current) URL.revokeObjectURL(url);
-      photoUrlsRef.current = [];
+      setStream(null);
     };
   }, []);
 
@@ -109,12 +112,19 @@ export function CameraRecorder({ messages }: CameraRecorderProps) {
     }
     stopStreams([streamRef.current]);
     streamRef.current = null;
+    cameraRequestRef.current += 1;
+    const request = cameraRequestRef.current;
     try {
       const opened = await openCamera(nextCameraId, nextMicrophoneId);
+      if (!isShownRef.current || request !== cameraRequestRef.current) {
+        stopStreams([opened]);
+        return;
+      }
       streamRef.current = opened;
       setStream(opened);
       await Promise.all([cameras.refresh(), microphones.refresh()]);
     } catch (caught) {
+      if (request !== cameraRequestRef.current) return;
       setStream(null);
       const key = getMediaErrorMessageKey(caught);
       if (key) setError(messages[key]);
@@ -245,6 +255,7 @@ export function CameraRecorder({ messages }: CameraRecorderProps) {
           photos={photos}
           labels={{
             clear: messages.Clear,
+            downloadFailed: messages["Something went wrong. Try again."],
             downloadZip: messages["Download ZIP"],
             photo: messages["Photo {number}"],
             photos: messages.Photos,
