@@ -62,27 +62,27 @@ export function buildDecision({ cwd = process.cwd(), environment = process.env }
     return { build: true, reason: "FORCE_WEB_BUILD requests a deployment." };
   }
   const previous = environment["VERCEL_GIT_PREVIOUS_SHA"];
-  let base = null;
-  if (previous) {
-    if (!validSha(previous)) return { build: true, reason: "Invalid previous deployment SHA." };
-    if (git(["cat-file", "-e", `${previous}^{commit}`], cwd) === null) {
-      git(["fetch", "--no-tags", "--depth=1", "origin", previous], cwd);
-    }
-    base = git(["rev-parse", "--verify", `${previous}^{commit}`], cwd)?.trim();
-  } else if (environment["VERCEL_ENV"] === "preview") {
-    base = git(["merge-base", "HEAD", "refs/remotes/origin/main"], cwd)?.trim();
-    if (!base) {
-      git(["fetch", "--no-tags", "--depth=50", "origin", "main:refs/remotes/origin/main"], cwd);
-      base = git(["merge-base", "HEAD", "refs/remotes/origin/main"], cwd)?.trim();
-    }
-    if (base === git(["rev-parse", "HEAD"], cwd)?.trim()) {
-      return { build: true, reason: "First deployment has no distinct comparison base." };
-    }
+  if (!previous) {
+    const status = previous === undefined ? "unset" : "empty";
+    return {
+      build: true,
+      reason: `Previous deployment SHA is ${status}. Building conservatively.`,
+    };
   }
-  if (!base || !validSha(base)) {
-    return { build: true, reason: "No reliable deployment baseline; building conservatively." };
+  if (!validSha(previous)) return { build: true, reason: "Invalid previous deployment SHA." };
+  if (
+    git(["cat-file", "-e", `${previous}^{commit}`], cwd) === null &&
+    git(["fetch", "--no-tags", "--depth=1", "origin", previous], cwd) === null
+  ) {
+    return {
+      build: true,
+      reason: "Previous deployment commit unavailable. Targeted fetch failed.",
+    };
   }
-  const diff = git(["diff", "--no-renames", "--name-only", "-z", base, "HEAD"], cwd);
+  const diff = git(
+    ["diff", "--no-relative", "--no-renames", "--name-only", "-z", previous, "HEAD", "--"],
+    cwd,
+  );
   if (diff === null) return { build: true, reason: "Cannot inspect Git changes." };
   const paths = diff.split("\0").filter(Boolean);
   const build = affectsWeb(paths);
