@@ -10,6 +10,7 @@ import { IosFileDropZone } from "../../../../../../components/ios/ios-file-drop-
 import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-button";
 import { ToolFileButton } from "../../../../../../components/tools/tool-file-button";
 import { ToolFilePicker } from "../../../../../../components/tools/tool-file-picker";
+import { forEachWithConcurrency } from "../batch-shared/for-each-with-concurrency";
 import { ImageMetadataCard, type MetadataItem } from "./image-metadata-card";
 import { createMetadataJson } from "./metadata-json";
 import { readImageMetadata } from "./read-image-metadata";
@@ -44,16 +45,15 @@ export function ImageMetadataViewer({ locale, messages }: ImageMetadataViewerPro
         return { file, id: crypto.randomUUID() };
       });
     setItems(items.concat(added));
-    for (const item of added) {
-      void readImageMetadata(item.file)
-        .then(function storeMetadata(metadata) {
-          if (generation === generationRef.current) updateItem(item.id, { metadata });
-          return undefined;
-        })
-        .catch(function storeError() {
-          if (generation === generationRef.current) updateItem(item.id, { failed: true });
-        });
-    }
+    void forEachWithConcurrency(added, 3, async function readItem(item) {
+      if (generation !== generationRef.current) return;
+      try {
+        const metadata = await readImageMetadata(item.file);
+        if (generation === generationRef.current) updateItem(item.id, { metadata });
+      } catch {
+        if (generation === generationRef.current) updateItem(item.id, { failed: true });
+      }
+    });
   }
 
   function updateItem(id: string, update: Partial<MetadataItem>) {

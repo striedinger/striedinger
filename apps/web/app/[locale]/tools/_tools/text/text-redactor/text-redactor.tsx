@@ -15,12 +15,14 @@ import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-i
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
+import { useTimedWorkerComputation } from "../../developer/encoding-shared/use-timed-worker-computation";
 import { DownloadTextButton } from "../shared/download-text-button";
 import {
-  detectSensitiveData,
   compilePattern,
   redactText,
   sensitiveDataTypes,
+  type DetectionRequest,
+  type DetectionResult,
   type RedactionStyle,
   type SensitiveDataType,
 } from "./redact-text";
@@ -45,6 +47,16 @@ const typeLabelKeys = {
 
 const maximumInputCharacters = 500_000;
 const maximumReviewedMatches = 300;
+const detectionTimeoutMilliseconds = 2_000;
+
+function createDetectionWorker() {
+  return new Worker(new URL("./redact-worker.ts", import.meta.url), { type: "module" });
+}
+
+async function loadDetectionFallback() {
+  const { runDetection } = await import("./redact-text");
+  return runDetection;
+}
 
 export function TextRedactor({ locale, messages }: TextRedactorProps) {
   const [input, setInput] = useState("");
@@ -66,13 +78,24 @@ export function TextRedactor({ locale, messages }: TextRedactorProps) {
   const debouncedPattern = useDebouncedValue(customPattern, 300);
   const compiledPattern = customPattern ? compilePattern(customPattern) : undefined;
   const patternError = typeof compiledPattern === "string" ? compiledPattern : undefined;
-  const matches = detectSensitiveData(text, {
-    customPattern: debouncedPattern,
-    customWords: debouncedWords,
-    enabledTypes,
-    names: debouncedNames,
+  const detection = useTimedWorkerComputation<DetectionRequest, DetectionResult>({
+    createWorker: createDetectionWorker,
+    loadFallback: loadDetectionFallback,
+    request: {
+      customPattern: debouncedPattern,
+      customWords: debouncedWords,
+      enabledTypes: sensitiveDataTypes.filter(function isEnabled(type) {
+        return enabledTypes.has(type);
+      }),
+      names: debouncedNames,
+      text,
+    },
+    timeoutMilliseconds: detectionTimeoutMilliseconds,
   });
-  const output = redactText(text, matches, excludedIds, style);
+  const detectionStopped = detection.timedOut || detection.failed;
+  const result = detectionStopped ? undefined : detection.response;
+  const matches = result?.matches ?? [];
+  const output = result ? redactText(result.text, matches, excludedIds, style) : "";
   const integer = getNumberFormat(locale, {});
 
   function toggleType(type: SensitiveDataType, enabled: boolean) {
@@ -147,6 +170,10 @@ export function TextRedactor({ locale, messages }: TextRedactorProps) {
                   {formatMessage(messages["Invalid regular expression: {error}"], {
                     error: patternError,
                   })}
+                </span>
+              ) : detection.timedOut ? (
+                <span role="alert" className="text-ios-red">
+                  {messages["The search took too long and was stopped. Try a simpler pattern."]}
                 </span>
               ) : undefined
             }

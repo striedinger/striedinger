@@ -15,16 +15,18 @@ const concurrency = 2;
 
 /**
  * Processes a batch of images a few at a time and keeps each one's outcome by id. Starting a new
- * run or resetting discards the outcomes of a run still in flight.
+ * run or resetting discards the outcomes of a run still in flight. Leaving the page, including
+ * when Next.js keeps it hidden for back navigation, cancels the run and keeps finished outcomes.
  */
 export function useBatchRun<Item extends { id: string }, Result>() {
   const [outcomes, setOutcomes] = useState<Readonly<Record<string, BatchOutcome<Result>>>>({});
   const [progress, setProgress] = useState<BatchProgress | null>(null);
   const runIdRef = useRef(0);
 
-  useEffect(function cancelOnUnmount() {
+  useEffect(function cancelWhenHidden() {
     return function cancelRun() {
       runIdRef.current += 1;
+      setProgress(null);
     };
   }, []);
 

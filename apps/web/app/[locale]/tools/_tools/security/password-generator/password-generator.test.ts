@@ -102,6 +102,17 @@ describe("analyzePassword", function () {
     );
   });
 
+  it("warns about passwords shorter than 12 characters", function () {
+    expect(analyzePassword("v8#Lq2!zR9@").warnings).toContain("short");
+    expect(analyzePassword("v8#Lq2!zR9@w").warnings).not.toContain("short");
+  });
+
+  it("checks a long pasted text quickly", function () {
+    const started = performance.now();
+    analyzePassword("v8#Lq2!zR9@wT4$mK7pX".repeat(2_000));
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
   it("rates long random passwords as very strong", function () {
     expect(analyzePassword("v8#Lq2!zR9@wT4$mK7pX").level).toBe(4);
   });

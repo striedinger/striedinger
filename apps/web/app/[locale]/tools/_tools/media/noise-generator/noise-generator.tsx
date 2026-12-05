@@ -107,12 +107,14 @@ export function NoiseGenerator({ messages }: NoiseGeneratorProps) {
     setRemaining(null);
   }
 
-  useEffect(function stopOnUnmount() {
+  useEffect(function stopWhenHidden() {
     return function stopNoise() {
       window.clearInterval(timerRef.current);
       const playback = playbackRef.current;
       playbackRef.current = null;
       if (playback) void playback.context.close();
+      setIsPlaying(false);
+      setRemaining(null);
     };
   }, []);
 

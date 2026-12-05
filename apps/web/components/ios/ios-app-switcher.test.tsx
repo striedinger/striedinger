@@ -116,6 +116,24 @@ describe("IosAppSwitcher", function () {
     );
   });
 
+  it("opens instantly after the sheet was prepared ahead by hovering the button", async function () {
+    render(
+      <IosAppFrame appSwitcher={{ currentHref: "/notes", labels }}>
+        <IosAppSwitcherButton />
+      </IosAppFrame>,
+    );
+    const button = screen.getByRole("button", { name: "Open apps menu" });
+    fireEvent.pointerEnter(button);
+    await waitFor(function expectClosedSheetRendered() {
+      expect(document.querySelector("nav[aria-label='Navigation']")).not.toBeNull();
+    });
+    expect(screen.queryByRole("navigation", { name: "Navigation" })).not.toBeInTheDocument();
+
+    fireEvent.click(button);
+
+    expect(await screen.findByRole("navigation", { name: "Navigation" })).toBeVisible();
+  });
+
   it("renders no button outside an app that offers the switcher", function () {
     render(<IosAppSwitcherButton />);
     expect(screen.queryByRole("button", { name: "Open apps menu" })).not.toBeInTheDocument();

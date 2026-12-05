@@ -1,10 +1,25 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { crc32 } from "../generators-shared/crc32";
+import { cleanImageFile, ImageTooLargeToRotateError } from "./clean-image-file";
 import { joinBytes } from "./metadata-report";
 import { detectStrippableFormat, stripMetadata } from "./strip-metadata";
 import { createPngChunk } from "./strip-png-metadata";
 import { readTiffSummary } from "./tiff-summary";
+
+const decodedSize = vi.hoisted(function createDecodedSize() {
+  return { height: 1, width: 1 };
+});
+
+vi.mock(import("../../../../../../lib/tools/images"), async function mockDecoding(importOriginal) {
+  const original = await importOriginal();
+  return {
+    ...original,
+    loadImageBitmap() {
+      return Promise.resolve({ ...decodedSize, close() {} } as ImageBitmap);
+    },
+  };
+});
 
 const keepAll = { keepColorProfile: true, keepOrientation: true };
 const keepNothing = { keepColorProfile: false, keepOrientation: false };
@@ -215,5 +230,28 @@ describe("stripping WebP metadata", function () {
     const result = stripMetadata(createWebp(3), "webp", keepAll);
     expect(listWebpChunks(result.bytes)).toEqual(["VP8X", "ICCP", "VP8L", "EXIF"]);
     expect(result.bytes[20]).toBe(0x28);
+  });
+});
+
+describe("cleanImageFile", function () {
+  it("reports a photo too large for the browser to rotate instead of a generic failure", async function () {
+    decodedSize.width = 20_000;
+    decodedSize.height = 20_000;
+    const file = new File([createJpeg(6) as Uint8Array<ArrayBuffer>], "huge.jpg");
+    await expect(
+      cleanImageFile(file, { keepColorProfile: true, keepOrientation: true, rotatePixels: true }),
+    ).rejects.toBeInstanceOf(ImageTooLargeToRotateError);
+  });
+
+  it("strips without decoding when the pixels need no rotation", async function () {
+    decodedSize.width = 20_000;
+    decodedSize.height = 20_000;
+    const file = new File([createJpeg(1) as Uint8Array<ArrayBuffer>], "upright.jpg");
+    const result = await cleanImageFile(file, {
+      keepColorProfile: true,
+      keepOrientation: true,
+      rotatePixels: true,
+    });
+    expect(result.rotated).toBe(false);
   });
 });

@@ -93,10 +93,20 @@ interface ParseContext {
 
 const decoder = new TextDecoder();
 
+function readFile(files: PptxFiles, path: string) {
+  return Object.hasOwn(files, path) ? files[path] : undefined;
+}
+
+/**
+ * Parses one XML part. Office parts never declare a DTD, so parts that do are skipped rather
+ * than handing the parser entity definitions that could expand without bound.
+ */
 function readXml(files: PptxFiles, path: string) {
-  const bytes = files[path];
+  const bytes = readFile(files, path);
   if (!bytes) return undefined;
-  const document = new DOMParser().parseFromString(decoder.decode(bytes), "application/xml");
+  const text = decoder.decode(bytes);
+  if (/<!DOCTYPE/i.test(text)) return undefined;
+  const document = new DOMParser().parseFromString(text, "application/xml");
   return document.getElementsByTagName("parsererror").length > 0 ? undefined : document;
 }
 
@@ -470,9 +480,9 @@ function readPicture(
   const blip = descendant(child(picture, "p:blipFill"), "a:blip");
   const id = blip?.getAttributeNS(relationshipNamespace, "embed") ?? blip?.getAttribute("r:embed");
   const target = id ? context.slide.relationships.get(id)?.target : undefined;
-  const bytes = target ? context.files[target] : undefined;
+  const bytes = target ? readFile(context.files, target) : undefined;
   const extension = target?.split(".").pop()?.toLowerCase() ?? "";
-  const type = imageTypes[extension];
+  const type = Object.hasOwn(imageTypes, extension) ? imageTypes[extension] : undefined;
   if (!transform || !bytes || !type) return undefined;
   return { ...toBox(transform, mapping), kind: "picture", source: toDataUrl(bytes, type) };
 }

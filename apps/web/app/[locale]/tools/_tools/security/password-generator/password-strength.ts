@@ -263,6 +263,15 @@ const commonWords = new Set(
   }),
 );
 
+const longestCommonWordLength = Math.max(
+  ...Array.from(commonWords, function wordLength(word) {
+    return word.length;
+  }),
+);
+
+/** Patterns are searched for in this many leading characters, so pasting a long text stays fast. */
+const patternSearchLength = 256;
+
 const keyboardRows = [
   "qwertyuiop",
   "asdfghjkl",
@@ -361,7 +370,11 @@ function findKeyboardRuns(lower: string, matches: PatternMatch[]) {
 
 function findWords(normalized: string, matches: PatternMatch[], password: string) {
   for (let start = 0; start < normalized.length; start += 1) {
-    for (let end = normalized.length; end - start >= 3; end -= 1) {
+    for (
+      let end = Math.min(normalized.length, start + longestCommonWordLength);
+      end - start >= 3;
+      end -= 1
+    ) {
       const candidate = normalized.slice(start, end);
       if (!commonWords.has(candidate)) continue;
       const hasCapitals = /[A-Z]/.test(password.slice(start, end));
@@ -419,11 +432,13 @@ export function analyzePassword(password: string): PasswordAnalysis {
   const baseCost = Math.log2(getCharacterPoolSize(password));
   const matches: PatternMatch[] = [];
   if (characters.length === password.length) {
-    findRepeats(password, matches, baseCost);
-    findSequences(lower, matches);
-    findKeyboardRuns(lower, matches);
-    findWords(normalized, matches, password);
-    findYears(password, matches);
+    const searched = password.slice(0, patternSearchLength);
+    const searchedLower = lower.slice(0, patternSearchLength);
+    findRepeats(searched, matches, baseCost);
+    findSequences(searchedLower, matches);
+    findKeyboardRuns(searchedLower, matches);
+    findWords(normalized.slice(0, patternSearchLength), matches, searched);
+    findYears(searched, matches);
   }
 
   const covered = Array.from({ length: password.length }, function startUncovered() {
@@ -450,7 +465,7 @@ export function analyzePassword(password: string): PasswordAnalysis {
       return !isCovered;
     }).length * baseCost;
 
-  if (characters.length < 8) warnings.add("short");
+  if (characters.length < 12) warnings.add("short");
   const classCount = [/[a-z]/, /[A-Z]/, /\d/, /[^a-zA-Z\d]/].filter(function hasClass(pattern) {
     return pattern.test(password);
   }).length;

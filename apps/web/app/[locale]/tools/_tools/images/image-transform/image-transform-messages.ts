@@ -1,7 +1,9 @@
 export const imageTransformMessageKeys = [
+  "Something went wrong. Try again.",
   "Files that could not be read: {count}",
   "Files over the limit of {max} that were skipped: {count}",
   "This file could not be read.",
+  "This image is too large for this browser.",
   "Select Images",
   "Rotate, flip, and crop many images to the same ratio in one go.",
   "Drop files to add them",

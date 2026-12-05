@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import type { JsonValue } from "../../../../json/types";
 import type { JsonTransformRequest } from "./transform-json";
 
 import { flattenJson } from "../shared/flatten-json";
-import { transformJson, unflattenJson } from "./transform-json";
+import { sortJsonKeys, transformJson, unflattenJson } from "./transform-json";
 
 function request(
   input: string,
@@ -102,6 +103,16 @@ describe("flattening", function () {
     expect(unflattenJson(flattenJson([{ a: 1 }, [2]], "bracket", "."), "bracket", ".")).toEqual({
       value: [{ a: 1 }, [2]],
     });
+  });
+
+  it("keeps __proto__ keys as data when flattening, unflattening, and sorting", function () {
+    const text = '{"__proto__":{"polluted":true},"a":{"__proto__":[1]}}';
+    const parsed = JSON.parse(text) as JsonValue;
+    const flat = flattenJson(parsed, "dot", ".");
+    expect(Object.keys(flat)).toEqual(["__proto__.polluted", "a.__proto__.0"]);
+    expect(JSON.stringify(unflattenJson(flat, "dot", "."))).toBe(`{"value":${text}}`);
+    expect(JSON.stringify(sortJsonKeys(parsed, false))).toBe(text);
+    expect(({} as Record<string, unknown>)["polluted"]).toBeUndefined();
   });
 
   it("reports keys that conflict with each other", function () {

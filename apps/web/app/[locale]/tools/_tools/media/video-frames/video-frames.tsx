@@ -34,7 +34,6 @@ interface VideoFramesProps {
 interface OpenedVideo {
   file: File;
   info: VideoInfo;
-  url: string;
 }
 
 type ExportMode = "interval" | "count";
@@ -67,15 +66,22 @@ export function VideoFrames({ messages }: VideoFramesProps) {
   const [showDetails, setShowDetails] = useState(true);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const workerRef = useRef<Worker | null>(null);
-  const urlRef = useRef<string | null>(null);
+  const pendingRequestRef = useRef<((reply: FramesReply | null) => void) | null>(null);
   const requestIdRef = useRef(0);
+  const openRequestRef = useRef(0);
 
-  useEffect(function releaseOnUnmount() {
+  function stopWorker() {
+    workerRef.current?.terminate();
+    workerRef.current = null;
+    pendingRequestRef.current?.(null);
+  }
+
+  useEffect(function releaseWhenHidden() {
     return function release() {
       workerRef.current?.terminate();
       workerRef.current = null;
-      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-      urlRef.current = null;
+      pendingRequestRef.current?.(null);
+      setProgress(null);
     };
   }, []);
 
@@ -83,12 +89,15 @@ export function VideoFrames({ messages }: VideoFramesProps) {
     const [file] = files;
     if (!file) return;
     setError(null);
+    stopWorker();
+    requestIdRef.current += 1;
+    openRequestRef.current += 1;
+    const request = openRequestRef.current;
+    setProgress(null);
     try {
       const info = await readVideoInfo(file);
-      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-      const url = URL.createObjectURL(file);
-      urlRef.current = url;
-      setOpened({ file, info, url });
+      if (request !== openRequestRef.current) return;
+      setOpened({ file, info });
       setCurrentTime(0);
     } catch {
       setError(messages["This video could not be opened."]);
@@ -100,9 +109,16 @@ export function VideoFrames({ messages }: VideoFramesProps) {
       type: "module",
     });
     const worker = workerRef.current;
+    pendingRequestRef.current?.(null);
     setError(null);
     setProgress({ done: 0, total: request.timestamps.length });
     return new Promise<FramesReply | null>(function waitForReply(resolve) {
+      function settle(reply: FramesReply | null) {
+        worker.removeEventListener("message", handleReply);
+        worker.removeEventListener("error", handleFailure);
+        if (pendingRequestRef.current === settle) pendingRequestRef.current = null;
+        resolve(reply);
+      }
       function handleReply(event: MessageEvent<FramesReply>) {
         const message = event.data;
         if (message.id !== request.id) return;
@@ -110,19 +126,28 @@ export function VideoFrames({ messages }: VideoFramesProps) {
           setProgress({ done: message.done, total: message.total });
           return;
         }
-        worker.removeEventListener("message", handleReply);
         setProgress(null);
         if (message.kind === "error") setError(messages["Something went wrong. Try again."]);
-        resolve(message);
+        settle(message);
       }
+      function handleFailure() {
+        if (workerRef.current === worker) {
+          worker.terminate();
+          workerRef.current = null;
+        }
+        setProgress(null);
+        setError(messages["Something went wrong. Try again."]);
+        settle(null);
+      }
+      pendingRequestRef.current = settle;
       worker.addEventListener("message", handleReply);
+      worker.addEventListener("error", handleFailure);
       worker.postMessage(request);
     });
   }
 
   function cancel() {
-    workerRef.current?.terminate();
-    workerRef.current = null;
+    stopWorker();
     requestIdRef.current += 1;
     setProgress(null);
   }
@@ -194,16 +219,20 @@ export function VideoFrames({ messages }: VideoFramesProps) {
       type: imageType,
     });
     if (reply?.kind !== "frames") return;
-    const zip = await createZip(
-      reply.frames.map(function toEntry(frame, index) {
-        const number = String(index + 1).padStart(3, "0");
-        return {
-          data: frame.blob,
-          name: `${stem}-${number}-${formatFrameTime(frame.time, "-", true)}.${extension}`,
-        };
-      }),
-    );
-    downloadBlob(zip, `${stem}-frames.zip`);
+    try {
+      const zip = await createZip(
+        reply.frames.map(function toEntry(frame, index) {
+          const number = String(index + 1).padStart(3, "0");
+          return {
+            data: frame.blob,
+            name: `${stem}-${number}-${formatFrameTime(frame.time, "-", true)}.${extension}`,
+          };
+        }),
+      );
+      downloadBlob(zip, `${stem}-frames.zip`);
+    } catch {
+      setError(messages["Something went wrong. Try again."]);
+    }
   }
 
   async function saveGrid() {
@@ -253,10 +282,22 @@ export function VideoFrames({ messages }: VideoFramesProps) {
         controls
         playsInline
         preload="auto"
-        src={opened.url}
+        ref={function showVideo(video) {
+          if (!video) return undefined;
+          const url = URL.createObjectURL(file);
+          video.src = url;
+          return function releaseVideoUrl() {
+            video.removeAttribute("src");
+            video.load();
+            URL.revokeObjectURL(url);
+          };
+        }}
         className="mx-4 max-h-[60vh] rounded-ios-xl bg-black shadow-ios-raised"
         onTimeUpdate={function followTime(event) {
           setCurrentTime(event.currentTarget.currentTime);
+        }}
+        onLoadedMetadata={function restorePosition(event) {
+          event.currentTarget.currentTime = currentTime;
         }}
         onSeeked={function followSeek(event) {
           setCurrentTime(event.currentTarget.currentTime);

@@ -21,6 +21,7 @@ import { getCollator } from "../../../lib/intl-cache";
 import { FoldersPane } from "./folders-pane";
 import { groupNotes, sortNotes } from "./note-dates";
 import { NoteEditorPane } from "./note-editor-pane";
+import { NoteSaveStatus } from "./note-save-status";
 import { NotesListPane } from "./notes-list-pane";
 import { NotesSkeleton } from "./notes-skeleton";
 import { useCurrentTime } from "./use-current-time";
@@ -238,7 +239,7 @@ export function NotesApp({ aiLabels, locale, messages, welcomeNoteHtml }: NotesA
   });
 
   return (
-    <div className="flex size-full min-w-0">
+    <div className="relative flex size-full min-w-0">
       <h1 className="sr-only">{messages.Notes}</h1>
       <input
         ref={keyboardWarmupRef}
@@ -378,6 +379,9 @@ export function NotesApp({ aiLabels, locale, messages, welcomeNoteHtml }: NotesA
       ) : (
         <NotesSkeleton title={messages.Folders} />
       )}
+      {store.hasSaveFailure ? (
+        <NoteSaveStatus messages={messages} onRetry={store.retrySave} />
+      ) : null}
       <IosAlert
         open={folderNameDialog !== null}
         onOpenChange={function closeFolderDialog(open) {

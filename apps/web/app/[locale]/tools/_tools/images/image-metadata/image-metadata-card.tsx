@@ -7,13 +7,13 @@ import type { ToolMessages } from "../../../../../../components/tools/tool-messa
 import type { ImageMetadataMessageKey } from "./image-metadata-messages";
 import type { ImageMetadata } from "./read-image-metadata";
 
+import { BlobImage } from "../../../../../../components/blob-image";
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
 import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-button";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { formatBytes } from "../../../../../../lib/format-bytes";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
-import { BlobImage } from "../generators-shared/blob-image";
 import { formatAspectRatio } from "./describe-metadata";
 import { MetadataCameraSection } from "./metadata-camera-section";
 import { createMetadataJson } from "./metadata-json";

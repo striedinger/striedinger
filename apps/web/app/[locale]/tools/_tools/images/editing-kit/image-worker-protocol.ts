@@ -31,13 +31,25 @@ export function serveImageRequests<Request>(processImage: ProcessImage<Request>)
 }
 
 interface ImageWorkerClient<Request> {
-  /** Processes a copy of the image, so the caller's pixels stay usable. */
-  process: (image: ImageData, request: Request) => Promise<ImageData>;
+  /**
+   * Processes a copy of the image, so the caller's pixels stay usable. A request whose `signal`
+   * aborts before the worker reaches it is skipped and rejects with an `AbortError`, so a preview
+   * that changes quickly never waits behind work nobody will see.
+   */
+  process: (image: ImageData, request: Request, signal?: AbortSignal) => Promise<ImageData>;
+}
+
+interface QueuedImageRequest<Request> {
+  image: ImageData;
+  reject: (error: unknown) => void;
+  request: Request;
+  resolve: (image: ImageData) => void;
+  signal: AbortSignal | undefined;
 }
 
 /**
  * Sends pixel work to a worker created on first use, and runs it inline where workers are
- * unavailable. Requests run in order.
+ * unavailable. Requests run one at a time, in order.
  */
 export function createImageWorkerClient<Request>(
   createWorker: () => Worker,
@@ -45,47 +57,66 @@ export function createImageWorkerClient<Request>(
 ): ImageWorkerClient<Request> {
   let worker: Worker | undefined;
   let nextId = 1;
-  const pending = new Map<
-    number,
-    { reject: (error: Error) => void; resolve: (image: ImageData) => void }
-  >();
+  let active: (QueuedImageRequest<Request> & { id: number }) | undefined;
+  const queue: QueuedImageRequest<Request>[] = [];
+
+  function failAll(error: Error) {
+    const failed = active ? [active, ...queue] : [...queue];
+    active = undefined;
+    queue.length = 0;
+    for (const request of failed) request.reject(error);
+  }
 
   function getWorker() {
     if (worker) return worker;
-    worker = createWorker();
-    worker.addEventListener(
+    const started = createWorker();
+    started.addEventListener(
       "message",
       function receiveReply(event: MessageEvent<ImageWorkerReply>) {
-        const request = pending.get(event.data.id);
-        if (!request) return;
-        pending.delete(event.data.id);
-        if ("error" in event.data) request.reject(new Error(event.data.error));
-        else request.resolve(event.data.image);
+        if (!active || active.id !== event.data.id) return;
+        const finished = active;
+        active = undefined;
+        if ("error" in event.data) finished.reject(new Error(event.data.error));
+        else finished.resolve(event.data.image);
+        sendNext();
       },
     );
-    worker.addEventListener("error", function failPending() {
-      for (const request of pending.values()) {
-        request.reject(new Error("The image worker stopped."));
-      }
-      pending.clear();
-      worker?.terminate();
-      worker = undefined;
+    started.addEventListener("error", function failPending() {
+      started.terminate();
+      if (worker === started) worker = undefined;
+      failAll(new Error("The image worker stopped."));
     });
-    return worker;
+    worker = started;
+    return started;
+  }
+
+  function sendNext() {
+    if (active) return;
+    let next = queue.shift();
+    while (next?.signal?.aborted) {
+      next.reject(new DOMException("The image request was cancelled.", "AbortError"));
+      next = queue.shift();
+    }
+    if (!next) return;
+    active = { ...next, id: nextId };
+    nextId += 1;
+    const message: ImageWorkerRequest<Request> = {
+      id: active.id,
+      image: next.image,
+      request: next.request,
+    };
+    getWorker().postMessage(message);
   }
 
   return {
-    process(image, request) {
+    process(image, request, signal) {
       if (typeof Worker === "undefined") {
         const copy = new ImageData(Uint8ClampedArray.from(image.data), image.width, image.height);
         return Promise.resolve(processInline(copy, request));
       }
-      const id = nextId;
-      nextId += 1;
-      return new Promise(function sendRequest(resolve, reject) {
-        pending.set(id, { reject, resolve });
-        const message: ImageWorkerRequest<Request> = { id, image, request };
-        getWorker().postMessage(message);
+      return new Promise(function queueRequest(resolve, reject) {
+        queue.push({ image, reject, request, resolve, signal });
+        sendNext();
       });
     },
   };

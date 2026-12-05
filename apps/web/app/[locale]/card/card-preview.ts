@@ -63,7 +63,7 @@ export const resolveCardPreview = cache(async function resolveCardPreview(
     title: target.card.title,
     description: target.card.description,
     image: target.card.image,
-    previewImage: await sanitizeRenderImage(target.card.image),
+    previewImage: target.card.previewImage,
   };
 });
 
@@ -98,6 +98,7 @@ export function createCardMetadata(preview: CardPreview): Metadata {
 interface TargetCard {
   description: string;
   image: string;
+  previewImage: string;
   title: string;
 }
 
@@ -118,10 +119,12 @@ async function fetchTargetCard(targetUrl: string): Promise<TargetCardResult> {
       card: {
         description: metadata.twitterDescription,
         image: metadata.twitterImage,
+        previewImage: await sanitizeRenderImage(metadata.twitterImage),
         title: metadata.twitterTitle,
       },
     };
   } catch (error) {
+    cacheLife({ stale: 10, revalidate: 30, expire: 60 });
     return {
       status: "error",
       error: error instanceof PreviewError ? error.code : "unreachable",

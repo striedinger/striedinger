@@ -41,8 +41,7 @@ export function findRoutedTool(slug: string) {
   });
 }
 
-/** The tools a category lists: its own, then those it borrows from other categories. */
-export function getCategoryTools(category: ToolCategoryId) {
+function listCategoryTools(category: ToolCategoryId) {
   const ownTools = toolCatalog.filter(function belongsToCategory(entry) {
     return entry.category === category;
   });
@@ -52,6 +51,20 @@ export function getCategoryTools(category: ToolCategoryId) {
   return [...ownTools, ...borrowedTools];
 }
 
-export const toolCategoriesWithTools = toolCategoryIds.map(function listCategory(category) {
-  return { category, tools: getCategoryTools(category) };
+export const toolCategoriesWithTools: readonly {
+  category: ToolCategoryId;
+  tools: readonly ToolCatalogEntry[];
+}[] = toolCategoryIds.map(function listCategory(category) {
+  return { category, tools: listCategoryTools(category) };
 });
+
+const toolsByCategory = new Map(
+  toolCategoriesWithTools.map(function pairCategory({ category, tools }) {
+    return [category, tools];
+  }),
+);
+
+/** The tools a category lists: its own, then those it borrows from other categories. */
+export function getCategoryTools(category: ToolCategoryId): readonly ToolCatalogEntry[] {
+  return toolsByCategory.get(category) ?? [];
+}

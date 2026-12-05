@@ -9,6 +9,7 @@ export const csvStudioMessageKeys = [
   "Input",
   "Options",
   "Something went wrong. Try again.",
+  "The search took too long and was stopped. Try a simpler pattern.",
   "The input is too large. The limit is {size}.",
   "Paste CSV or TSV",
   "First row is a header",

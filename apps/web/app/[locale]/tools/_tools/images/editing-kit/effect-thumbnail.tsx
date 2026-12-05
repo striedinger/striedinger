@@ -35,21 +35,22 @@ export function EffectThumbnail({
 
   useEffect(
     function renderThumbnail() {
-      let isCurrent = true;
+      const controller = new AbortController();
       const steps = effect
         ? [{ kind: "effect" as const, effect, values: getDefaultEffectValues(effect) }]
         : [];
       void pixelStepsClient
-        .process(base, { steps, scale })
+        .process(base, { steps, scale }, controller.signal)
         .then(function paintThumbnail(image) {
-          if (isCurrent && canvasRef.current) paintImageData(canvasRef.current, image);
+          if (!controller.signal.aborted && canvasRef.current)
+            paintImageData(canvasRef.current, image);
           return undefined;
         })
         .catch(function ignoreThumbnailError() {
           return undefined;
         });
       return function cancelThumbnail() {
-        isCurrent = false;
+        controller.abort();
       };
     },
     [base, effect, scale],

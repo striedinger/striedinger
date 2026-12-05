@@ -6,7 +6,7 @@ export interface PlaygroundSource {
 
 /** Blocks every network request and lets only the inline code and data URLs run. */
 export const playgroundContentSecurityPolicy =
-  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:";
+  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'";
 
 const consoleLevels = ["log", "info", "warn", "error", "debug"] as const;
 

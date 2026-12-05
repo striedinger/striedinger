@@ -31,7 +31,7 @@ export async function loadWatermarkLogo(file: File): Promise<WatermarkLogo | nul
       canvas.toBlob(resolve, "image/png");
     });
     if (!blob) return null;
-    return { blob, height: canvas.height, url: URL.createObjectURL(blob), width: canvas.width };
+    return { blob, height: canvas.height, id: crypto.randomUUID(), width: canvas.width };
   } catch {
     return null;
   } finally {

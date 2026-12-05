@@ -29,7 +29,13 @@ interface TotpGeneratorProps {
 
 type ImportError = "invalidLink" | "noCode";
 
-const periodOptions = ["30", "60"] as const;
+const standardPeriods = ["30", "60"];
+
+/** The standard refresh intervals, plus an imported link's own interval when it is another. */
+function getPeriodOptions(period: number) {
+  const current = String(period);
+  return standardPeriods.includes(current) ? standardPeriods : [...standardPeriods, current];
+}
 
 export function TotpGenerator({ locale, messages }: TotpGeneratorProps) {
   const [account, setAccount] = useState<OtpAccount>({
@@ -138,8 +144,8 @@ export function TotpGenerator({ locale, messages }: TotpGeneratorProps) {
           />
           <ToolSelectRow
             label={messages["Refresh interval"]}
-            value={account.period === 60 ? "60" : "30"}
-            options={periodOptions.map(function createOption(period) {
+            value={String(account.period)}
+            options={getPeriodOptions(account.period).map(function createOption(period) {
               return { value: period, label: `${period} s` };
             })}
             onChange={function updatePeriod(period) {

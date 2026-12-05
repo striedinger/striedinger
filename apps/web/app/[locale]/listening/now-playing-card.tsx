@@ -31,6 +31,8 @@ export interface NowPlayingLabels {
 }
 
 interface NowPlayingCardProps {
+  /** The cover's colors, pre-blurred on the server, or null to show the plain gradient. */
+  backdropUrl: string | null;
   /** How far into the song playback is, or null when nothing is loaded in the player. */
   elapsedMs: number | null;
   labels: NowPlayingLabels;
@@ -46,21 +48,20 @@ const artworkQuality = 75;
  * The iOS Now Playing player, scaled to whatever frame holds it: the X player card on a phone
  * (343 × 193) or desktop (506 × 285), or a full browser window.
  */
-export function NowPlayingCard({ elapsedMs, labels, state, statusLabel }: NowPlayingCardProps) {
+export function NowPlayingCard({
+  backdropUrl,
+  elapsedMs,
+  labels,
+  state,
+  statusLabel,
+}: NowPlayingCardProps) {
   const track = state.status === "unavailable" ? null : state.track;
   const isPlaying = state.status === "playing";
 
   return (
     <article aria-label={labels.title} className={nowPlayingFrameClassName}>
-      {track?.artworkUrl ? (
-        <Image
-          src={track.artworkUrl}
-          alt=""
-          fill
-          sizes={artworkSizes}
-          quality={artworkQuality}
-          className="-z-20 scale-150 object-cover blur-3xl saturate-200"
-        />
+      {backdropUrl ? (
+        <Image src={backdropUrl} alt="" fill unoptimized className="-z-20 scale-150 object-cover" />
       ) : (
         <div className="absolute inset-0 -z-20 bg-linear-to-br from-ios-purple/45 via-ios-blue/30 to-ios-tint/35" />
       )}

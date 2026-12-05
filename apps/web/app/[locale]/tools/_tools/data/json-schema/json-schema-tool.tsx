@@ -20,7 +20,7 @@ import { getNumberFormat } from "../../../../../../lib/intl-cache";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
 import { DataOutputPane } from "../shared/data-output-pane";
 import { describeJsonSyntaxError } from "../shared/json-error-messages";
-import { maximumTextCharacters } from "../shared/limits";
+import { maximumTextCharacters, patternTimeoutMilliseconds } from "../shared/limits";
 import { SampleButton } from "../shared/sample-button";
 import { TextInputPane } from "../shared/text-input-pane";
 import { useWorkerComputation } from "../shared/use-worker-computation";
@@ -89,6 +89,7 @@ export function JsonSchemaTool({ locale, messages }: JsonSchemaToolProps) {
     createWorker: createSchemaWorker,
     loadFallback: loadProcessSchema,
     request: validateRequest,
+    timeoutMilliseconds: patternTimeoutMilliseconds,
   });
   const inferResult = inferRequest ? inference.response : undefined;
   const validateResult = validateRequest ? validation.response : undefined;

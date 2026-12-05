@@ -32,7 +32,8 @@ let nextRequestId = 0;
 
 /**
  * Runs a computation in a worker whenever the request (compared as JSON) changes and stops the worker when it
- * runs too long, such as a regular expression that backtracks catastrophically.
+ * runs too long, such as a regular expression that backtracks catastrophically. A request that
+ * already settled is not run again, such as when a hidden page is shown again.
  */
 export function useTimedWorkerComputation<Request, Response>({
   createWorker,
@@ -50,6 +51,9 @@ export function useTimedWorkerComputation<Request, Response>({
   const startFallback = useEffectEvent(function startFallback() {
     return loadFallback();
   });
+  const isAlreadySettled = useEffectEvent(function isAlreadySettled(key: string) {
+    return state?.key === key;
+  });
 
   useEffect(function terminateWorkerOnUnmount() {
     return function terminateWorker() {
@@ -60,7 +64,7 @@ export function useTimedWorkerComputation<Request, Response>({
 
   useEffect(
     function computeRequest() {
-      if (requestKey === null) return;
+      if (requestKey === null || isAlreadySettled(requestKey)) return;
       const key = requestKey;
       const parsedRequest = JSON.parse(key) as Request;
       let isSettled = false;

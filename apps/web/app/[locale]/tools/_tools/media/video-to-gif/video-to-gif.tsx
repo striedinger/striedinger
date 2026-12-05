@@ -54,6 +54,10 @@ function formatFrameRate(value: number) {
   return `${value} fps`;
 }
 
+function releaseUrl(url: string | undefined) {
+  if (url) URL.revokeObjectURL(url);
+}
+
 export function VideoToGif({ messages }: VideoToGifProps) {
   const [opened, setOpened] = useState<OpenedVideo | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,42 +74,34 @@ export function VideoToGif({ messages }: VideoToGifProps) {
   const [created, setCreated] = useState<CreatedGif | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const workerRef = useRef<Worker | null>(null);
-  const urlsRef = useRef<string[]>([]);
   const requestIdRef = useRef(0);
+  const openRequestRef = useRef(0);
 
-  useEffect(function releaseOnUnmount() {
+  useEffect(function releaseWhenHidden() {
     return function release() {
       workerRef.current?.terminate();
       workerRef.current = null;
-      for (const url of urlsRef.current) URL.revokeObjectURL(url);
-      urlsRef.current = [];
+      setProgress(null);
     };
   }, []);
-
-  function trackUrl(blob: Blob) {
-    const url = URL.createObjectURL(blob);
-    urlsRef.current.push(url);
-    return url;
-  }
-
-  function releaseUrl(url: string | undefined) {
-    if (!url) return;
-    URL.revokeObjectURL(url);
-    urlsRef.current = urlsRef.current.filter(function keepOther(other) {
-      return other !== url;
-    });
-  }
 
   async function openFile(files: File[]) {
     const [file] = files;
     if (!file) return;
     setError(null);
+    workerRef.current?.terminate();
+    workerRef.current = null;
+    requestIdRef.current += 1;
+    openRequestRef.current += 1;
+    const request = openRequestRef.current;
+    setProgress(null);
     try {
       const info = await readVideoInfo(file);
+      if (request !== openRequestRef.current) return;
       releaseUrl(opened?.url);
       releaseUrl(created?.url);
       setCreated(null);
-      setOpened({ file, info, url: trackUrl(file) });
+      setOpened({ file, info, url: URL.createObjectURL(file) });
       setTrim({ end: Math.min(info.duration, defaultClipLength), start: 0 });
       setPlayhead(null);
     } catch {
@@ -182,7 +178,8 @@ export function VideoToGif({ messages }: VideoToGifProps) {
       }
       worker.removeEventListener("message", handleReply);
       setProgress(null);
-      if (message.kind === "done") setCreated({ blob: message.blob, url: trackUrl(message.blob) });
+      if (message.kind === "done")
+        setCreated({ blob: message.blob, url: URL.createObjectURL(message.blob) });
       else if (message.kind === "too-large") {
         setError(
           messages[

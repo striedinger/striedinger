@@ -1,6 +1,11 @@
 "use client";
 
-import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
+import type {
+  FocusEvent as ReactFocusEvent,
+  KeyboardEvent as ReactKeyboardEvent,
+  ReactNode,
+  PointerEvent as ReactPointerEvent,
+} from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -28,12 +33,17 @@ const noActions: readonly IosSwipeAction[] = [];
 const actionWidth = 74;
 const axisLockDistance = 8;
 const fullSwipeRatio = 0.62;
+const focusableSelector = "button, [href], [tabindex]:not([tabindex='-1'])";
 const settleTransition = "transform 380ms cubic-bezier(0.32, 0.72, 0, 1)";
 
 /**
  * Reveals row actions with a horizontal swipe, matching UITableView swipe actions. The first
  * action on each side is the outermost one and runs on a full swipe. Offsets are written to the
  * DOM directly during a drag so moving a finger never re-renders the list.
+ *
+ * Keyboard users reveal the same actions from inside the row: Left Arrow reveals the trailing
+ * actions and Right Arrow the leading ones, moving focus to the action nearest the row. Revealed
+ * actions are in the tab order, and Escape or moving focus out of the row closes them.
  */
 export function IosSwipeActions({
   children,
@@ -49,6 +59,8 @@ export function IosSwipeActions({
   const offsetRef = useRef(0);
   const suppressClickRef = useRef(false);
   const wheelTimeoutRef = useRef<number | null>(null);
+  const focusRevealedActionRef = useRef(false);
+  const keyboardOriginRef = useRef<HTMLElement | null>(null);
   const [openSide, setOpenSide] = useState<OpenSide>(null);
   const leadingWidth = leadingActions.length * actionWidth;
   const trailingWidth = trailingActions.length * actionWidth;
@@ -125,6 +137,86 @@ export function IosSwipeActions({
     };
   }, []);
 
+  useEffect(
+    function focusActionRevealedFromKeyboard() {
+      if (!focusRevealedActionRef.current || !openSide) return;
+      focusRevealedActionRef.current = false;
+      focusNearestAction(
+        openSide === "leading" ? leadingPanelRef.current : trailingPanelRef.current,
+      );
+    },
+    [openSide],
+  );
+
+  function revealFromKeyboard(side: "leading" | "trailing", origin: HTMLElement) {
+    keyboardOriginRef.current = origin;
+    if (openSide === side) {
+      focusNearestAction(side === "leading" ? leadingPanelRef.current : trailingPanelRef.current);
+      return;
+    }
+    focusRevealedActionRef.current = true;
+    settle(side);
+  }
+
+  function closeAndRefocusRow() {
+    const origin = keyboardOriginRef.current;
+    keyboardOriginRef.current = null;
+    const actionHadFocus =
+      document.activeElement instanceof Node &&
+      (leadingPanelRef.current?.contains(document.activeElement) === true ||
+        trailingPanelRef.current?.contains(document.activeElement) === true);
+    settle(null);
+    if (!actionHadFocus) return;
+    if (origin?.isConnected) origin.focus();
+    else contentRef.current?.querySelector<HTMLElement>(focusableSelector)?.focus();
+  }
+
+  function selectAction(action: IosSwipeAction) {
+    closeAndRefocusRow();
+    action.onSelect();
+  }
+
+  function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const target = event.target as HTMLElement;
+    if (
+      event.defaultPrevented ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      !event.currentTarget.contains(target)
+    ) {
+      return;
+    }
+    if (event.key === "Escape") {
+      if (!openSide) return;
+      event.preventDefault();
+      closeAndRefocusRow();
+      return;
+    }
+    if (target.isContentEditable || target.matches("input, textarea, select")) return;
+    if (!contentRef.current?.contains(target)) return;
+    if (event.key === "ArrowLeft") {
+      if (openSide === "leading") settle(null);
+      else if (trailingActions.length > 0) revealFromKeyboard("trailing", target);
+      else return;
+      event.preventDefault();
+    } else if (event.key === "ArrowRight") {
+      if (openSide === "trailing") settle(null);
+      else if (leadingActions.length > 0) revealFromKeyboard("leading", target);
+      else return;
+      event.preventDefault();
+    }
+  }
+
+  function closeWhenFocusLeaves(event: ReactFocusEvent<HTMLDivElement>) {
+    if (!openSide) return;
+    const nextFocus = event.relatedTarget;
+    if (!(nextFocus instanceof Node) || event.currentTarget.contains(nextFocus)) return;
+    keyboardOriginRef.current = null;
+    settle(null);
+  }
+
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
     suppressClickRef.current = false;
@@ -160,9 +252,12 @@ export function IosSwipeActions({
   }
 
   return (
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Wraps interactive row content to add swipe gestures and their arrow-key and Escape equivalents; it is not a control itself.
     <div
       ref={containerRef}
       className={cn("relative overflow-hidden", className)}
+      onBlur={closeWhenFocusLeaves}
+      onKeyDown={handleKeyDown}
       onWheel={function swipeWithTrackpad(event) {
         if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
         applyOffset(clampOffset(offsetRef.current - event.deltaX), false);
@@ -182,8 +277,7 @@ export function IosSwipeActions({
                 action={action}
                 hidden={openSide !== "leading"}
                 onSelect={function selectLeadingAction() {
-                  settle(null);
-                  action.onSelect();
+                  selectAction(action);
                 }}
               />
             );
@@ -202,8 +296,7 @@ export function IosSwipeActions({
                 action={action}
                 hidden={openSide !== "trailing"}
                 onSelect={function selectTrailingAction() {
-                  settle(null);
-                  action.onSelect();
+                  selectAction(action);
                 }}
               />
             );
@@ -230,4 +323,9 @@ export function IosSwipeActions({
       </div>
     </div>
   );
+}
+
+function focusNearestAction(panel: HTMLElement | null) {
+  const nearestAction = panel?.lastElementChild;
+  if (nearestAction instanceof HTMLElement) nearestAction.focus();
 }

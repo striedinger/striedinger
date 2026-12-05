@@ -243,4 +243,8 @@ export const messages: TranslationCatalog<typeof englishMessages> = {
     "Größen beziehen sich auf die Breite des jeweiligen Bildes.",
   "Download ZIP watermarks every image the same way.":
     "„ZIP laden“ versieht alle Bilder mit demselben Wasserzeichen.",
+  "Use the arrow keys to move the box. Hold Alt to resize it.":
+    "Mit den Pfeiltasten verschiebst du den Kasten. Halte Alt gedrückt, um seine Größe zu ändern.",
+  "Use the arrow keys to move the box. Hold Option to resize it.":
+    "Mit den Pfeiltasten verschiebst du den Kasten. Halte die Wahltaste gedrückt, um seine Größe zu ändern.",
 };

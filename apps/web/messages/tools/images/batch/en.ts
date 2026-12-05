@@ -3,6 +3,7 @@ import { defineMessages } from "@workspace/i18n";
 export const messages = defineMessages({
   "Too large for this browser. Try a smaller size.":
     "Too large for this browser. Try a smaller size.",
+  "This image is too large for this browser.": "This image is too large for this browser.",
   "Select Images": "Select Images",
   "Resize one image or a whole batch by pixels, percentage, or to fit a box.":
     "Resize one image or a whole batch by pixels, percentage, or to fit a box.",

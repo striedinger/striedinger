@@ -1,6 +1,7 @@
 import type { JsonValue } from "../../../../json/types";
 
 import { inferCellValue } from "../shared/infer-cell-value";
+import { getOwnProperty, setOwnProperty } from "../shared/own-property";
 
 interface XmlElement {
   attributes: Array<[string, string]>;
@@ -27,15 +28,20 @@ const namedEntities: Readonly<Record<string, string>> = {
   quot: '"',
 };
 
+const maximumCodePoint = 0x10_ff_ff;
+
 function decodeEntities(text: string) {
   return text.replaceAll(
     /&(#x[\da-f]+|#\d+|[a-z]+);/gi,
     function decodeEntity(match, entity: string) {
-      if (entity.startsWith("#x") || entity.startsWith("#X")) {
-        return String.fromCodePoint(Number.parseInt(entity.slice(2), 16));
+      if (entity.startsWith("#")) {
+        const codePoint =
+          entity[1] === "x" || entity[1] === "X"
+            ? Number.parseInt(entity.slice(2), 16)
+            : Number(entity.slice(1));
+        return codePoint <= maximumCodePoint ? String.fromCodePoint(codePoint) : match;
       }
-      if (entity.startsWith("#")) return String.fromCodePoint(Number(entity.slice(1)));
-      return namedEntities[entity] ?? match;
+      return getOwnProperty(namedEntities, entity) ?? match;
     },
   );
 }
@@ -153,18 +159,22 @@ export function xmlToJson(text: string, inferTypes: boolean): JsonValue {
       return textContent === "" ? null : convertText(textContent);
     }
     const result: Record<string, JsonValue> = {};
-    for (const [name, value] of element.attributes) result[`@${name}`] = convertText(value);
+    for (const [name, value] of element.attributes) {
+      setOwnProperty(result, `@${name}`, convertText(value));
+    }
     for (const child of childElements) {
       const converted = convert(child);
-      const existing = result[child.name];
-      if (existing === undefined) result[child.name] = converted;
+      const existing = getOwnProperty(result, child.name);
+      if (existing === undefined) setOwnProperty(result, child.name, converted);
       else if (Array.isArray(existing)) existing.push(converted);
-      else result[child.name] = [existing, converted];
+      else setOwnProperty(result, child.name, [existing, converted]);
     }
-    if (textContent) result["#text"] = convertText(textContent);
+    if (textContent) setOwnProperty(result, "#text", convertText(textContent));
     return result;
   }
-  return { [root.name]: convert(root) };
+  const jsonDocument: Record<string, JsonValue> = {};
+  setOwnProperty(jsonDocument, root.name, convert(root));
+  return jsonDocument;
 }
 
 function toXmlName(name: string) {

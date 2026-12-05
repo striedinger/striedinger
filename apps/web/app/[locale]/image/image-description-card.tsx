@@ -50,10 +50,11 @@ export function ImageDescriptionCard({
   }
 
   const startDescription = useEffectEvent(function describeWithModel() {
+    if (description || task.status.kind === "error") return;
     describe();
   });
 
-  useEffect(function describeOnOpen() {
+  useEffect(function describeUnlessFinished() {
     startDescription();
   }, []);
 

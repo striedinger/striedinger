@@ -1,5 +1,7 @@
 import type { JsonValue } from "../../../../json/types";
 
+import { setOwnProperty } from "./own-property";
+
 export type FlattenPathStyle = "bracket" | "dot";
 
 /** Flattens nested objects and arrays into one object keyed by paths such as `a.b[0]`. */
@@ -22,7 +24,7 @@ export function flattenJson(
         ? Object.entries(current)
         : undefined;
     if (entries === undefined || entries.length === 0) {
-      flattened[prefix] = current;
+      setOwnProperty(flattened, prefix, current);
       return;
     }
     for (const [key, child] of entries) visit(child, joinKey(prefix, key, Array.isArray(current)));

@@ -8,8 +8,8 @@ import { Text } from "@workspace/ui/components/text";
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { GifMakerMessageKey } from "./gif-maker-messages";
 
+import { BlobImage } from "../../../../../../components/blob-image";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
-import { BlobImage } from "../generators-shared/blob-image";
 
 export interface GifFrame {
   bitmap: ImageBitmap;

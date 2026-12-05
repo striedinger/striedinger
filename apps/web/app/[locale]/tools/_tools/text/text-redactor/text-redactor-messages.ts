@@ -24,6 +24,7 @@ export const textRedactorMessageKeys = [
   "Comma-separated",
   "Regular expression",
   "Invalid regular expression: {error}",
+  "The search took too long and was stopped. Try a simpler pattern.",
   "Card numbers are checked with the Luhn algorithm and IBANs with their checksum, so random digits are left alone.",
   "Black bars",
   "Type labels",

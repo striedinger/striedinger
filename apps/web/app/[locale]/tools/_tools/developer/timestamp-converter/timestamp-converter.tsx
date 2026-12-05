@@ -13,8 +13,8 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
+import { useNow } from "../../utilities/shared/use-now";
 import { listTimeZones, useLocalTimeZone } from "../encoding-shared/use-local-time-zone";
-import { useNow } from "../encoding-shared/use-now";
 import {
   parseTimestamp,
   timestampUnits,

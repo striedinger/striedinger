@@ -58,6 +58,7 @@ export function IosFileDropZone({ label, onFiles }: IosFileDropZoneProps) {
       window.removeEventListener("dragover", handleDragOver);
       window.removeEventListener("dragleave", handleDragLeave);
       window.removeEventListener("drop", handleDrop);
+      setIsDragging(false);
     };
   }, []);
 

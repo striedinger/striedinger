@@ -5,7 +5,11 @@ import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import { cn } from "@workspace/ui/lib/utils";
 import { useRef } from "react";
 
+import type { ClipPositionStore } from "./clip-position-store";
+
 import { formatTime } from "./format-time";
+import { LiveScrubberPlayhead } from "./live-scrubber-playhead";
+import { ScrubberPlayhead } from "./scrubber-playhead";
 
 export interface TimeRange {
   end: number;
@@ -23,8 +27,11 @@ interface TimeRangeScrubberProps {
   onChange: (range: TimeRange) => void;
   /** Called when the track is tapped outside the handles, with the time under the pointer. */
   onSeek?: (time: number) => void;
-  /** The current position, drawn as a line, or `null` to hide it. */
-  playhead?: number | null;
+  /**
+   * The current position, drawn as a line, or `null` to hide it. Pass a store when it moves every
+   * animation frame, so only the line re-renders.
+   */
+  playhead?: number | null | ClipPositionStore;
   range: TimeRange;
   startLabel: string;
 }
@@ -165,12 +172,10 @@ export function TimeRangeScrubber({
           className="absolute inset-y-0 border-y-4 border-ios-yellow"
           style={{ left: `${startPercent}%`, right: `${100 - endPercent}%` }}
         />
-        {playhead === null ? null : (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -inset-y-1 z-10 w-0.5 -translate-x-1/2 rounded-full bg-white shadow-ios-raised"
-            style={{ left: `${(Math.min(playhead, duration) / safeDuration) * 100}%` }}
-          />
+        {playhead === null ? null : typeof playhead === "number" ? (
+          <ScrubberPlayhead duration={duration} time={playhead} />
+        ) : (
+          <LiveScrubberPlayhead duration={duration} store={playhead} />
         )}
         {renderHandle("start")}
         {renderHandle("end")}

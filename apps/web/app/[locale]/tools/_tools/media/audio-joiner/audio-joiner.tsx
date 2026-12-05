@@ -86,10 +86,11 @@ export function AudioJoiner({ messages }: AudioJoinerProps) {
   const currentResult = result?.key === settingsKey ? result.clip : null;
   const player = useClipPlayer(currentResult);
 
-  useEffect(function stopWorkerOnUnmount() {
+  useEffect(function stopWorkerWhenHidden() {
     return function terminateWorker() {
       workerRef.current?.terminate();
       workerRef.current = null;
+      setIsJoining(false);
     };
   }, []);
 

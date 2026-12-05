@@ -1,7 +1,9 @@
+import { resizableRectMessageKeys } from "../editing-kit/resizable-rect-messages";
 import { textLayerMessageKeys } from "../editing-kit/text-layer-messages";
 
 export const photoEditorMessageKeys = [
   ...textLayerMessageKeys,
+  ...resizableRectMessageKeys,
   "Choose Image",
   "Choose Another",
   "Open a Photo",

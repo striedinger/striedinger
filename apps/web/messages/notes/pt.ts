@@ -106,4 +106,7 @@ export const messages = {
   Copy: "Copiar",
   "No corrections needed.": "Nenhuma correção necessária.",
   "{count} corrections": "{count} correções",
+  "Couldn’t save changes on this device.":
+    "Não foi possível salvar as alterações neste dispositivo.",
+  "Try Again": "Tentar Novamente",
 } satisfies TranslationCatalog<typeof englishMessages>;

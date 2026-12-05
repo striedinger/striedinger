@@ -6,6 +6,7 @@ import { PlusIcon } from "@workspace/icons/plus-icon";
 import { Text } from "@workspace/ui/components/text";
 import { useRef } from "react";
 
+import { filterAcceptedFiles } from "../../lib/tools/accepted-files";
 import { IosContentUnavailable } from "../ios/ios-content-unavailable";
 import { IosFileDropZone } from "../ios/ios-file-drop-zone";
 
@@ -31,7 +32,8 @@ interface ToolFilePickerProps {
 
 /**
  * The empty state of a local file tool: a dashed drop target that opens the file chooser when
- * tapped, while files can be dropped anywhere on the screen.
+ * tapped, while files can be dropped anywhere on the screen. Dropped files pass the same
+ * `accept` and `multiple` limits as the chooser.
  */
 export function ToolFilePicker({
   accept,
@@ -63,7 +65,13 @@ export function ToolFilePicker({
         </button>
       </div>
       <Text className="px-5 pt-2 text-ios-footnote text-ios-secondary-label">{labels.note}</Text>
-      <IosFileDropZone label={labels.drop} onFiles={onFiles} />
+      <IosFileDropZone
+        label={labels.drop}
+        onFiles={function receiveDroppedFiles(droppedFiles) {
+          const files = filterAcceptedFiles(droppedFiles, accept);
+          if (files.length > 0) onFiles(multiple ? files : files.slice(0, 1));
+        }}
+      />
       <input
         ref={inputRef}
         className="sr-only"

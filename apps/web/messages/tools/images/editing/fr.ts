@@ -243,4 +243,8 @@ export const messages: TranslationCatalog<typeof englishMessages> = {
     "Les tailles sont relatives à la largeur de chaque image.",
   "Download ZIP watermarks every image the same way.":
     "Télécharger le ZIP filigrane toutes les images de la même façon.",
+  "Use the arrow keys to move the box. Hold Alt to resize it.":
+    "Utilisez les touches fléchées pour déplacer le cadre. Maintenez la touche Alt enfoncée pour le redimensionner.",
+  "Use the arrow keys to move the box. Hold Option to resize it.":
+    "Utilisez les touches fléchées pour déplacer le cadre. Maintenez la touche Option enfoncée pour le redimensionner.",
 };

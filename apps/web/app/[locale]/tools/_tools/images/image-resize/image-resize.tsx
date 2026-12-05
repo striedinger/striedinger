@@ -1,6 +1,7 @@
 "use client";
 
 import { PhotoIcon } from "@workspace/icons/photo-icon";
+import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
 
@@ -53,6 +54,8 @@ interface ImageResizeProps {
 export function ImageResize({ messages }: ImageResizeProps) {
   const collection = useImageCollection({ maxFiles });
   const [settings, setSettings] = useState<ResizeSettings>(defaultResizeSettings);
+  const [isZipping, setIsZipping] = useState(false);
+  const [hasDownloadFailed, setHasDownloadFailed] = useState(false);
   const batch = useBatchRun<CollectedImage, ResizeResult>();
   const runResize = useWorkerRunner(createResizeRunner);
   const { images } = collection;
@@ -83,6 +86,7 @@ export function ImageResize({ messages }: ImageResizeProps) {
 
   function startResizing() {
     const limits = getCanvasLimits();
+    setHasDownloadFailed(false);
     void batch.run(
       images,
       function resizeOne(image) {
@@ -102,14 +106,22 @@ export function ImageResize({ messages }: ImageResizeProps) {
     );
   }
 
-  function downloadAll() {
+  async function downloadAll() {
     const files = images.flatMap(function collectOutput(image) {
       const outcome = batch.outcomes[image.id];
       return outcome?.status === "done"
         ? [{ data: outcome.result.blob, name: createOutputName(image, outcome.result) }]
         : [];
     });
-    void downloadOutputs(files, "resized-images.zip");
+    setIsZipping(true);
+    setHasDownloadFailed(false);
+    try {
+      await downloadOutputs(files, "resized-images.zip");
+    } catch {
+      setHasDownloadFailed(true);
+    } finally {
+      setIsZipping(false);
+    }
   }
 
   if (images.length === 0 && !collection.isLoading) {
@@ -205,13 +217,24 @@ export function ImageResize({ messages }: ImageResizeProps) {
         referenceRatio={referenceRatio}
         onChange={updateSettings}
       />
+      {hasDownloadFailed ? (
+        <Text role="alert" className="px-5 text-ios-footnote text-ios-red">
+          {messages["Something went wrong. Try again."]}
+        </Text>
+      ) : null}
       <IosFloatingActionBar>
         <button
           type="button"
-          disabled={batch.isRunning || collection.isLoading}
+          disabled={batch.isRunning || collection.isLoading || isZipping}
           aria-live="polite"
           className={cn(iosFilledButtonClassName, "pointer-events-auto w-full max-w-sm")}
-          onClick={isFinished ? downloadAll : startResizing}
+          onClick={
+            isFinished
+              ? function startDownload() {
+                  void downloadAll();
+                }
+              : startResizing
+          }
         >
           {primaryLabel}
         </button>

@@ -98,6 +98,15 @@ describe("parsePptx", function () {
     });
   });
 
+  it("skips parts that declare a DTD, whose entities could expand without bound", function () {
+    const files = createPresentation(textBox);
+    const slide = new TextDecoder().decode(files["ppt/slides/slide1.xml"]);
+    files["ppt/slides/slide1.xml"] = new TextEncoder().encode(
+      `<!DOCTYPE p:sld [<!ENTITY a "aaaaaaaaaa">]>${slide}`,
+    );
+    expect(parsePptx(files).slides).toEqual([]);
+  });
+
   it("rejects files that are not presentations", function () {
     expect(function parseEmpty() {
       return parsePptx({});

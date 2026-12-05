@@ -117,7 +117,12 @@ export function parseOtpAuthUri(uri: string): OtpAccount | undefined {
   const period = Number(url.searchParams.get("period") ?? 30);
   if (!base32ToBytes(secret) || !algorithm || (digits !== 6 && digits !== 8)) return undefined;
   if (!Number.isInteger(period) || period < 1 || period > 3_600) return undefined;
-  const label = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
+  let label: string;
+  try {
+    label = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
+  } catch {
+    return undefined;
+  }
   const separatorIndex = label.indexOf(":");
   const labelIssuer = separatorIndex === -1 ? "" : label.slice(0, separatorIndex).trim();
   const account = separatorIndex === -1 ? label : label.slice(separatorIndex + 1).trim();

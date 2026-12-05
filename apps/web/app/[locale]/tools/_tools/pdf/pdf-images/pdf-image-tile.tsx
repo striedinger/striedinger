@@ -54,7 +54,13 @@ export function PdfImageTile({
       >
         {blob ? (
           // oxlint-disable-next-line nextjs/no-img-element -- Extracted images are local object URLs, which next/image cannot optimize.
-          <img ref={imageRef} alt="" className="max-h-full max-w-full object-contain" />
+          <img
+            ref={imageRef}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            className="max-h-full max-w-full object-contain"
+          />
         ) : null}
         {blob ? (
           <span

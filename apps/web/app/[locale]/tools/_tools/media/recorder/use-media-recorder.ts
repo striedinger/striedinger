@@ -10,7 +10,6 @@ export interface Recording {
   blob: Blob;
   duration: number;
   extension: string;
-  url: string;
 }
 
 type RecorderState = "idle" | "recording" | "paused";
@@ -24,15 +23,14 @@ interface ActiveRecording {
 
 /**
  * Records a media stream with MediaRecorder in the best format the browser supports, with
- * pause, resume, and an elapsed-time clock. It owns the finished recording's object URL and
- * releases it when the recording is replaced, discarded, or the component unmounts.
+ * pause, resume, and an elapsed-time clock. Leaving the page, including when Next.js keeps it
+ * hidden for back navigation, finishes a recording in progress so it is kept rather than lost.
  */
 export function useMediaRecorder(kind: RecordingKind) {
   const [state, setState] = useState<RecorderState>("idle");
   const [elapsed, setElapsed] = useState(0);
   const [recording, setRecording] = useState<Recording | null>(null);
   const activeRef = useRef<ActiveRecording | null>(null);
-  const recordingUrlRef = useRef<string | null>(null);
 
   useEffect(
     function tickWhileRecording() {
@@ -52,19 +50,14 @@ export function useMediaRecorder(kind: RecordingKind) {
     [state],
   );
 
-  useEffect(function releaseOnUnmount() {
-    return function stopAndRevoke() {
+  useEffect(function finishWhenHidden() {
+    return function finishRecording() {
       const active = activeRef.current;
-      activeRef.current = null;
       if (active && active.recorder.state !== "inactive") active.recorder.stop();
-      if (recordingUrlRef.current) URL.revokeObjectURL(recordingUrlRef.current);
-      recordingUrlRef.current = null;
     };
   }, []);
 
   function discard() {
-    if (recordingUrlRef.current) URL.revokeObjectURL(recordingUrlRef.current);
-    recordingUrlRef.current = null;
     setRecording(null);
   }
 
@@ -88,12 +81,10 @@ export function useMediaRecorder(kind: RecordingKind) {
       activeRef.current = null;
       const mimeType = recorder.mimeType === "" ? (format?.mimeType ?? "") : recorder.mimeType;
       const blob = new Blob(active.chunks, { type: mimeType.split(";")[0] ?? "" });
-      const url = URL.createObjectURL(blob);
-      recordingUrlRef.current = url;
       const duration =
         active.elapsedBeforeSegment +
         (active.segmentStart > 0 ? (performance.now() - active.segmentStart) / 1000 : 0);
-      setRecording({ blob, duration, extension: getRecordingExtension(mimeType, kind), url });
+      setRecording({ blob, duration, extension: getRecordingExtension(mimeType, kind) });
       setElapsed(duration);
       setState("idle");
     });

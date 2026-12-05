@@ -241,4 +241,8 @@ export const messages: TranslationCatalog<typeof englishMessages> = {
   "Sizes are relative to each image's width.": "サイズは各画像の幅に対する割合です。",
   "Download ZIP watermarks every image the same way.":
     "ZIP をダウンロードすると、すべての画像に同じ透かしが入ります。",
+  "Use the arrow keys to move the box. Hold Alt to resize it.":
+    "矢印キーで枠を移動できます。Alt キーを押しながら矢印キーを押すとサイズを変更できます。",
+  "Use the arrow keys to move the box. Hold Option to resize it.":
+    "矢印キーで枠を移動できます。Option キーを押しながら矢印キーを押すとサイズを変更できます。",
 };
