@@ -86,7 +86,7 @@ export function NowPlayingCard({
               fill
               sizes={artworkSizes}
               quality={artworkQuality}
-              priority
+              preload
               className="object-cover"
             />
           ) : (
