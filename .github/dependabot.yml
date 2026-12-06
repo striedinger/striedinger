@@ -24,6 +24,9 @@ updates:
       interval: weekly
     cooldown:
       default-days: 1
+    ignore:
+      - dependency-name: ssim.js
+        versions: ["4.0.0", "4.0.1"]
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
