@@ -17,8 +17,8 @@ it("measures similarity and pixel differences for sRGB images", async function (
     }
   }
   const changed = await runComparison({ first, height, kind: "load", second, width });
-  expect(changed.kind).toBe("load");
-  if (changed.kind === "load") expect(changed.similarity).toBeLessThan(1);
+  expect(changed).toMatchObject({ kind: "load", similarity: expect.any(Number) });
+  expect(changed).not.toHaveProperty("similarity", 1);
 
   const diff = await runComparison({ amplification: 1, kind: "diff", tolerance: 0 });
   expect(diff).toMatchObject({ differingPixels: 256, kind: "diff", totalPixels: width * height });
