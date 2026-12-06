@@ -3,6 +3,9 @@ packages:
   - "packages/*"
 
 allowBuilds:
+  better-sqlite3: false
+  esbuild: false
+  sqlite3: false
   onnxruntime-node: false
   protobufjs: false
   sharp: true

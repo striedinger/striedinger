@@ -138,8 +138,27 @@ jobs:
             rust-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rustc.outputs.hash }}-
       - if: steps.affected.outputs.run == 'true'
         run: cargo clippy ${{ steps.affected.outputs.packages }} --all-targets --locked -- -D warnings
+      - if: steps.affected.outputs.showdown == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: steps.affected.outputs.showdown == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Record reference battles from Pokémon Showdown
+        if: steps.affected.outputs.showdown == 'true'
+        run: |
+          pnpm install --frozen-lockfile --filter @workspace/pkmn-oracle
+          pnpm --filter @workspace/pkmn-oracle generate
+          pnpm --filter @workspace/pkmn-oracle generate -- --doubles
+          pnpm --filter @workspace/pkmn-oracle generate -- --triples
+          pnpm --filter @workspace/pkmn-oracle generate -- --free-for-all
       - if: steps.affected.outputs.run == 'true'
-        run: cargo test ${{ steps.affected.outputs.packages }} --locked
+        env:
+          SHOWDOWN_RECORDED: ${{ steps.affected.outputs.showdown }}
+        run: |
+          if [ "$SHOWDOWN_RECORDED" = true ]; then export PKMN_REQUIRE_SHOWDOWN=1; fi
+          cargo test ${{ steps.affected.outputs.packages }} --locked
       - name: Save Rust dependencies and build artifacts
         if: steps.affected.outputs.run == 'true' && env.SAVE_CACHE == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

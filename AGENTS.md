@@ -17,6 +17,7 @@ These guidelines apply to the entire monorepo. Update this file as the projectâ€
 - Use Oxlint for repository-wide linting and Oxfmt for formatting, import ordering, Tailwind class ordering, and package manifest ordering. Do not introduce parallel ESLint or Prettier configurations.
 - Keep shared compiler strictness in `tsconfig.base.json`, which every package extends, and keep Oxlint on its correctness, suspicious, perf, and pedantic categories. Turn off only rules that enforce style rather than behavior. Fix violations instead of suppressing them; when a suppression is unavoidable, use `oxlint-disable-next-line <rule> -- <reason>` with a specific reason.
 - Keep React Compiler enabled for the web app and treat compiler diagnostics as correctness failures. Prefer compiler-friendly React patterns over manual memoization added without profiling evidence. The compiler memoizes context values and derived data, so `react/jsx-no-constructed-context-values` is off; pass plain objects instead of wrapping them in `useMemo`.
+- CI runs only what a change affects: `.github/scripts/rust-affected.py` picks the Rust crates a change touches, with their dependents, and `affectsWebChecks` decides whether the web steps run. When `pkmn` is selected, CI records reference battles with `apps/pkmn-oracle` and runs its differential test with `PKMN_REQUIRE_SHOWDOWN=1`. List a crate's non-Rust inputs, as the oracle is for `pkmn`, in `NON_RUST_INPUTS`.
 - Do not create commits or push branches unless the user explicitly requests that action.
 
 ## Rust crates
