@@ -44,8 +44,8 @@ function answerComparison(request: CompareRequest): CompareResponse {
   if (request.kind === "load") {
     loadedPair = request;
     const { mssim } = ssim(
-      { data: request.first, height: request.height, width: request.width },
-      { data: request.second, height: request.height, width: request.width },
+      { colorSpace: "srgb", data: request.first, height: request.height, width: request.width },
+      { colorSpace: "srgb", data: request.second, height: request.height, width: request.width },
       { maxSize: 512 },
     );
     return { kind: "load", similarity: mssim };
