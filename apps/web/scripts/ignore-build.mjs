@@ -16,6 +16,7 @@ export function affectsWeb(paths) {
     return !(
       path.startsWith("crates/") ||
       path.startsWith("apps/murmur/") ||
+      path.startsWith("apps/pkmn-oracle/") ||
       path.startsWith(".github/") ||
       nativeFiles.has(path) ||
       path === "README.md" ||
@@ -35,7 +36,7 @@ export function affectsWebChecks(paths) {
   return (
     affectsWeb(paths) ||
     paths.some(function isWebCheckFile(path) {
-      return webCheckFiles.has(path);
+      return webCheckFiles.has(path) || path.startsWith("apps/pkmn-oracle/");
     })
   );
 }

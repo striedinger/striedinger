@@ -154,6 +154,11 @@ describe("CI web check gate", function () {
     ).toBe(false);
   });
 
+  it("checks the Showdown oracle's TypeScript without deploying the site for it", function () {
+    expect(affectsWeb(["apps/pkmn-oracle/src/generate.ts"])).toBe(false);
+    expect(affectsWebChecks(["apps/pkmn-oracle/src/generate.ts"])).toBe(true);
+  });
+
   it("runs for web changes and for changes to the gate itself", function () {
     for (const path of [
       "apps/web/app/page.tsx",
