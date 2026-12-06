@@ -48,7 +48,7 @@
     "server-only": "^0.0.1",
     "sharp": "0.35.6",
     "sql-formatter": "^15.10.0",
-    "ssim.js": "^4.0.1",
+    "ssim.js": "^3.5.0",
     "svgo": "^4.1.0",
     "trystero": "^0.27.0",
     "turndown": "^7.2.5",

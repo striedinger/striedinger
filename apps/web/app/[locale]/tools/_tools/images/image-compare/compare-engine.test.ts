@@ -10,11 +10,16 @@ it("measures similarity and pixel differences for sRGB images", async function (
   const identical = await runComparison({ first, height, kind: "load", second, width });
   expect(identical).toEqual({ kind: "load", similarity: 1 });
 
-  second[0] = 0;
+  for (let y = 8; y < 24; y++) {
+    for (let x = 8; x < 24; x++) {
+      const offset = (y * width + x) * 4;
+      second.fill(0, offset, offset + 3);
+    }
+  }
   const changed = await runComparison({ first, height, kind: "load", second, width });
   expect(changed.kind).toBe("load");
   if (changed.kind === "load") expect(changed.similarity).toBeLessThan(1);
 
   const diff = await runComparison({ amplification: 1, kind: "diff", tolerance: 0 });
-  expect(diff).toMatchObject({ differingPixels: 1, kind: "diff", totalPixels: width * height });
+  expect(diff).toMatchObject({ differingPixels: 256, kind: "diff", totalPixels: width * height });
 });
