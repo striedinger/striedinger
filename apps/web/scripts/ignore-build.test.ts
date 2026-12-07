@@ -40,6 +40,19 @@ function repository() {
   return { cwd, git, commit, base };
 }
 
+function gateExit(
+  cwd: string,
+  previous?: string,
+  target = "production",
+  path = process.env["PATH"],
+) {
+  const script = fileURLToPath(new URL("./ignore-build.mjs", import.meta.url));
+  return spawnSync(process.execPath, [script], {
+    cwd: join(cwd, "apps/web"),
+    env: { NODE_ENV: "test", PATH: path, VERCEL_ENV: target, VERCEL_GIT_PREVIOUS_SHA: previous },
+  }).status;
+}
+
 describe("Vercel web build gate", function () {
   it("skips native-only changes since the last successful deployment", function () {
     const repo = repository();
@@ -50,12 +63,23 @@ describe("Vercel web build gate", function () {
     ).toBe(false);
   });
 
-  it("skips a first Rust-only preview by comparing the whole branch with main", function () {
+  it("builds a preview that reverted a previously deployed web change", function () {
     const repo = repository();
-    repo.commit("apps/murmur/sources/app.swift");
-    expect(buildDecision({ cwd: repo.cwd, environment: { VERCEL_ENV: "preview" } }).build).toBe(
-      false,
-    );
+    const previous = repo.commit("apps/web/page.tsx", "Previously deployed content");
+    repo.commit("apps/web/page.tsx", "apps/web/page.tsx");
+    repo.commit("crates/pkmn/src/lib.rs");
+    for (const baseline of [undefined, "", previous, "a".repeat(40)]) {
+      expect(gateExit(repo.cwd, baseline, "preview")).toBe(1);
+    }
+  });
+
+  it("compares directly with a deployment from before a preview branch rewrite", function () {
+    const repo = repository();
+    const previous = repo.commit("apps/web/page.tsx", "Deployed preview");
+    repo.git("switch", "-c", "rewritten-preview", repo.base);
+    repo.commit("Cargo.lock");
+    expect(gateExit(repo.cwd, previous, "preview")).toBe(1);
+    expect(gateExit(repo.cwd, undefined, "preview")).toBe(1);
   });
 
   it("builds when earlier commits changed web code even if the final commit is native-only", function () {
@@ -122,22 +146,28 @@ describe("Vercel web build gate", function () {
     ).toBe(true);
   });
 
-  it("uses Vercel's exit codes: zero skips and one builds", function () {
+  it("uses the complete production deployment range from the web directory", function () {
     const repo = repository();
-    const script = fileURLToPath(new URL("./ignore-build.mjs", import.meta.url));
-    const environment = {
-      ...process.env,
-      VERCEL_GIT_PREVIOUS_SHA: repo.base,
-      FORCE_WEB_BUILD: "0",
-    };
-    repo.commit("crates/pkmn/src/lib.rs");
-    expect(spawnSync(process.execPath, [script], { cwd: repo.cwd, env: environment }).status).toBe(
-      0,
-    );
-    repo.commit("apps/web/page.tsx", "Changed page");
-    expect(spawnSync(process.execPath, [script], { cwd: repo.cwd, env: environment }).status).toBe(
-      1,
-    );
+    repo.commit("crates/murmur-core/tests/real_models.rs");
+    expect(gateExit(repo.cwd, repo.base)).toBe(0);
+    for (const path of ["apps/web/page.tsx", "packages/ui/src/button.tsx", "pnpm-lock.yaml"]) {
+      const previous = repo.git("rev-parse", "HEAD");
+      repo.commit(path, "Changed input");
+      repo.commit("Cargo.lock", path);
+      expect(gateExit(repo.cwd, previous)).toBe(1);
+      expect(gateExit(repo.cwd, undefined)).toBe(1);
+    }
+  });
+
+  it("fetches the exact deployed tree in a shallow checkout and builds on Git failure", function () {
+    const repo = repository();
+    repo.commit("crates/murmur-core/tests/real_models.rs");
+    const shallow = mkdtempSync(join(tmpdir(), "web-build-shallow-"));
+    directories.push(shallow);
+    repo.git("clone", "--depth=1", `file://${repo.cwd}`, shallow);
+    expect(gateExit(shallow, "a".repeat(40))).toBe(1);
+    expect(gateExit(shallow, repo.base)).toBe(0);
+    expect(gateExit(shallow, repo.base, "production", "")).toBe(1);
   });
 });
 
