@@ -52,6 +52,11 @@ class AffectedTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.select(path), sorted(self.crates))
 
+    def test_showdown_oracle_and_its_lockfile_select_pkmn(self):
+        for path in ("apps/pkmn-oracle/src/generate.ts", "pnpm-lock.yaml", "pnpm-workspace.yaml"):
+            with self.subTest(path=path):
+                self.assertEqual(self.select(path), ["pkmn"])
+
     def test_unrelated_and_documentation_skip(self):
         self.assertEqual(
             self.select(

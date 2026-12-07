@@ -96,7 +96,7 @@ instruction = "Fix punctuation, capitalization and obvious recognition errors. R
 id = "email"
 name = "Email"
 use_llm = true
-instruction = "Rewrite as a clear, friendly, concise email body. Use short paragraphs. Do not add a subject line or a signature."
+instruction = "Rewrite as a clear, friendly, concise email body. When the dictation says who it is for, such as 'tell Sam ...', start with a greeting to that person by name. Use short paragraphs. Do not add a subject line or a signature."
 
 [[modes]]
 id = "bullets"

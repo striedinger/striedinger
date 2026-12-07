@@ -16,7 +16,7 @@ export interface ProfileRequest {
   text: string;
 }
 
-export interface NumericProfile {
+interface NumericProfile {
   max: number;
   mean: number;
   median: number;

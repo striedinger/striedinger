@@ -23,12 +23,20 @@ SHARED_FILES = {
 }
 
 
+NON_RUST_INPUTS = {
+    "pkmn": ("apps/pkmn-oracle/", "pnpm-lock.yaml", "pnpm-workspace.yaml"),
+}
+
+
 def affected_packages(paths, crates, dependencies):
     """Return the crates in `crates` (name -> directory) that `paths` touch, plus dependents."""
     affected = set()
     for path in paths:
         if path in SHARED_FILES or path.startswith(".cargo/"):
             return sorted(crates)
+        for name, inputs in NON_RUST_INPUTS.items():
+            if name in crates and any(path == item or (item.endswith("/") and path.startswith(item)) for item in inputs):
+                affected.add(name)
         for name, directory in crates.items():
             if path.startswith(directory + "/"):
                 relative = path[len(directory) + 1 :]
@@ -81,6 +89,7 @@ def main():
     flags = " ".join("-p " + package for package in packages)
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         output.write(f"run={'true' if packages else 'false'}\npackages={flags}\n")
+        output.write(f"showdown={'true' if 'pkmn' in packages else 'false'}\n")
     print("Affected Rust crates: " + (", ".join(packages) or "none; checks skipped"))
 
 

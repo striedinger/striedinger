@@ -9,7 +9,7 @@ export interface JsonPathRequest {
   query: string;
 }
 
-export interface JsonPathResultRow {
+interface JsonPathResultRow {
   /** Identifies the row even when a union selects the same path twice. */
   id: number;
   path: string;

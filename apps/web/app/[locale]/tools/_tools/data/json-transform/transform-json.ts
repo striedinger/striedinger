@@ -20,7 +20,7 @@ export type JsonOperation = (typeof jsonOperations)[number];
 
 export type JsonIndent = "2" | "4" | "tab";
 
-export interface JsonTransformOptions {
+interface JsonTransformOptions {
   delimiter: string;
   indent: JsonIndent;
   naturalSort: boolean;
@@ -107,7 +107,7 @@ function complete(input: string, output: string): JsonTransformResult {
 }
 
 /** Decodes a JSON string literal, with or without its surrounding quotes. */
-export function unescapeJsonString(input: string): string | undefined {
+function unescapeJsonString(input: string): string | undefined {
   const trimmed = input.trim();
   const literal =
     trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')
