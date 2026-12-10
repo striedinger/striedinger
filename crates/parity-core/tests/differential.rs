@@ -1,0 +1,102 @@
+//! Random bit-pattern and adversarial primitive differential semantics against Node.
+use parity_core::{Value, evaluate, lower};
+use std::fmt::Write as FmtWrite;
+use std::{
+    io::Write,
+    process::{Command, Stdio},
+};
+
+fn literal(value: Value) -> String {
+    match value {
+        Value::Number(bits) => format!("number('{bits:016x}')"),
+        Value::Boolean(b) => b.to_string(),
+        Value::Null => "null".into(),
+        Value::Undefined => "undefined".into(),
+    }
+}
+#[test]
+fn generated_programs_match_javascript_engine() {
+    let mut values = vec![
+        Value::Number(0),
+        Value::Number((-0.0_f64).to_bits()),
+        Value::Number(f64::NAN.to_bits()),
+        Value::Number(f64::INFINITY.to_bits()),
+        Value::Number(f64::NEG_INFINITY.to_bits()),
+        Value::Boolean(false),
+        Value::Boolean(true),
+        Value::Null,
+        Value::Undefined,
+    ];
+    let mut state = 0xa6e8_9d27_3f04_b152_u64;
+    for _ in 0..96 {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        values.push(Value::Number(state));
+    }
+    let mut program = String::from(
+        "function number(h){const d=new DataView(new ArrayBuffer(8));d.setBigUint64(0,BigInt('0x'+h));return d.getFloat64(0);} let failures=0;\n",
+    );
+    let bodies = [
+        "x+y",
+        "x-y",
+        "x*y",
+        "x/y",
+        "x&y",
+        "x|y",
+        "x^y",
+        "~x",
+        "-x",
+        "+x",
+        "!x",
+        "x&&y",
+        "x||y",
+        "x??y",
+        "x>y",
+        "x<=y",
+        "x===y",
+        "x!==y",
+        "Math.max(x,y)",
+        "x?y:x",
+    ];
+    for body in bodies {
+        let function = lower(&format!("const f=(x,y)=>{body};"), true).unwrap();
+        for (i, left) in values.iter().enumerate() {
+            for right in [
+                values[(i * 17 + 3) % values.len()],
+                Value::Number(1.0_f64.to_bits()),
+                Value::Number((-0.0_f64).to_bits()),
+            ] {
+                let result = evaluate(&function.result, &[*left, right]);
+                let expected = literal(result);
+                let _ = writeln!(
+                    program,
+                    "{{const x={},y={};if(!Object.is(({body}),{expected})) failures++;}}",
+                    literal(*left),
+                    literal(right)
+                );
+            }
+        }
+    }
+    program.push_str("process.stdout.write(String(failures));");
+    let mut child = Command::new("timeout")
+        .args(["10", "node", "--max-old-space-size=128", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(program.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.stdout, b"0");
+}

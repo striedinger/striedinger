@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:parity:result:v1",
+  "title": "Parity result v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "semantic_model",
+    "status",
+    "input_domain",
+    "assumptions",
+    "observable_equivalence",
+    "scope",
+    "trusted_computing_base",
+    "counterexamples",
+    "proof_artifacts",
+    "duration_ms",
+    "resource_budget"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "parity.result.v1"
+    },
+    "semantic_model": {
+      "const": "primitive-js-v1"
+    },
+    "status": {
+      "enum": [
+        "PROVEN_EQUIVALENT",
+        "SOLVER_VERIFIED",
+        "NOT_EQUIVALENT",
+        "BOUNDED_EQUIVALENT",
+        "TESTED_ONLY",
+        "UNSUPPORTED",
+        "INCONCLUSIVE",
+        "TIMEOUT"
+      ]
+    },
+    "input_domain": {
+      "type": "array",
+      "items": {
+        "enum": ["number", "number-undefined", "boolean"]
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "scope": {
+      "type": "string"
+    },
+    "observable_equivalence": {
+      "type": "string"
+    },
+    "duration_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "counterexamples": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["inputs", "original", "candidate", "origin", "replay"],
+        "properties": {
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "original": {
+            "$ref": "#/$defs/value"
+          },
+          "candidate": {
+            "$ref": "#/$defs/value"
+          }
+        }
+      }
+    },
+    "proof_artifacts": {
+      "type": "array"
+    },
+    "trusted_computing_base": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "resource_budget": {
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "value": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "payload"],
+          "properties": {
+            "kind": {
+              "const": "number"
+            },
+            "payload": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{16}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind", "payload"],
+          "properties": {
+            "kind": {
+              "const": "boolean"
+            },
+            "payload": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "enum": ["null", "undefined"]
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

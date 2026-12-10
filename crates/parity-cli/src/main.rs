@@ -1,0 +1,318 @@
+//! Native command-line interface. Only validated primitive IR is executed during replay.
+use parity_core::{Domain, Expr, Function, Value, counterexamples, evaluate, lower, obligation};
+use serde_json::{Value as Json, json};
+use std::{
+    env, fs,
+    io::{Read, Write},
+    process::{Command, Stdio},
+    time::Instant,
+};
+
+const PROOF: &str = include_str!("../../parity-core/proofs/Bitwise.lean");
+
+fn main() {
+    let start = Instant::now();
+    let args: Vec<_> = env::args().skip(1).collect();
+    let mut result = json!({
+        "schema_version":"parity.result.v1", "semantic_model":"primitive-js-v1",
+        "status":"INCONCLUSIVE", "input_domain":[], "assumptions":[],
+        "observable_equivalence":"Object.is return values; NaN payloads unobservable",
+        "scope":"isolated pure terminating function; exact arity; conditional on explicit runtime domain",
+        "unsupported_behavior":[], "proof_artifacts":[], "counterexamples":[],
+        "trusted_computing_base":["Oxc 0.161.0 parser", "Parity lowering, interpreter and SMT encoder", "Rust binary64 operations", "Z3 for SOLVER_VERIFIED", "Node.js for replay"],
+        "limitations":["ToInt32 is overapproximated in SMT; SAT requires concrete validation", "Lean bitvector theorem does not certify source lowering"],
+        "tool_versions":{"parity":env!("CARGO_PKG_VERSION"),"z3":version("z3", &["--version"]),"node":version("node", &["--version"])},
+        "resource_budget":{"source_bytes":65536,"parameters":4,"expanded_ir_nodes":4096,"solver_ms":5000,"solver_memory_mb":512,"solver_rlimit":10_000_000},
+        "obligations":[]
+    });
+    if let Err(e) = run(&args, &mut result) {
+        result["diagnostic"] = json!(e);
+    }
+    result["duration_ms"] = json!(start.elapsed().as_secs_f64() * 1000.0);
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&result).expect("JSON result")
+    );
+    let success = matches!(
+        result["status"].as_str(),
+        Some("PROVEN_EQUIVALENT" | "SOLVER_VERIFIED")
+    );
+    std::process::exit(if success {
+        0
+    } else if result["status"] == "NOT_EQUIVALENT" {
+        1
+    } else {
+        2
+    });
+}
+fn version(tool: &str, args: &[&str]) -> String {
+    Command::new(tool).args(args).output().map_or_else(
+        |_| "unavailable".into(),
+        |o| String::from_utf8_lossy(&o.stdout).trim().to_string(),
+    )
+}
+fn run(args: &[String], r: &mut Json) -> Result<(), String> {
+    if args.first().is_some_and(|s| s == "verify-proof") {
+        return verify_proof(args, r);
+    }
+    if args.len() < 3 || args[0] != "compare" {
+        return Err("usage: parity compare original.ts candidate.ts --domain number,number [--assume-math-max] [--emit-smt path]; parity verify-proof <Bitwise.lean>".into());
+    }
+    let mut domains = None;
+    let mut math = false;
+    let mut emit = None;
+    let mut i = 3;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--domain" => {
+                i += 1;
+                domains = Some(
+                    args.get(i)
+                        .ok_or("missing domain")?
+                        .split(',')
+                        .filter(|s| !s.is_empty())
+                        .map(|d| match d {
+                            "number" => Ok(Domain::Number),
+                            "number-undefined" => Ok(Domain::NumberUndefined),
+                            "boolean" => Ok(Domain::Boolean),
+                            _ => Err(format!("unknown domain {d}")),
+                        })
+                        .collect::<Result<Vec<_>, _>>()?,
+                );
+            }
+            "--assume-math-max" => math = true,
+            "--emit-smt" => {
+                i += 1;
+                emit = Some(args.get(i).ok_or("missing SMT path")?);
+            }
+            "--format" => {
+                i += 1;
+                if args.get(i).map(String::as_str) != Some("json") {
+                    return Err("only stable JSON output supported".into());
+                }
+            }
+            other => return Err(format!("unknown option {other}")),
+        }
+        i += 1;
+    }
+    let Some(domains) = domains else {
+        r["status"] = json!("UNSUPPORTED");
+        return Err(
+            "explicit --domain required; annotations do not constrain runtime values".into(),
+        );
+    };
+    r["input_domain"] = json!(domains);
+    if math {
+        r["assumptions"] =
+            json!(["Math and Math.max are pristine and unmodified; no getters or proxies"]);
+    }
+    let parse_start = Instant::now();
+    let mut functions = Vec::new();
+    for path in &args[1..3] {
+        let metadata = fs::metadata(path).map_err(|e| e.to_string())?;
+        if metadata.len() > 65536 {
+            r["status"] = json!("UNSUPPORTED");
+            return Err("source exceeds 64 KiB budget".into());
+        }
+        let mut source = String::new();
+        fs::File::open(path)
+            .map_err(|e| e.to_string())?
+            .take(65_537)
+            .read_to_string(&mut source)
+            .map_err(|e| e.to_string())?;
+        match lower(&source, math) {
+            Ok(f) => functions.push(f),
+            Err(e) => {
+                r["status"] = json!("UNSUPPORTED");
+                r["unsupported_behavior"] = json!([{"source":path,"diagnostic":e}]);
+                return Ok(());
+            }
+        }
+    }
+    let a = &functions[0];
+    let b = &functions[1];
+    r["parsing_lowering_ms"] = json!(parse_start.elapsed().as_secs_f64() * 1000.0);
+    r["sources"] = json!(&args[1..3]);
+    r["structural_identity"] = json!(a == b);
+    let query =
+        obligation(a, b, &domains, 5000).inspect_err(|_| r["status"] = json!("UNSUPPORTED"))?;
+    if let Some(path) = emit {
+        fs::write(path, &query).map_err(|e| e.to_string())?;
+        r["obligations"] = json!([{"smt_lib":path}]);
+    }
+    let witnesses = counterexamples(a, b, &domains);
+    if !witnesses.is_empty() {
+        return report_witnesses(r, a, b, &witnesses, "edge-corpus");
+    }
+    solve(r, a, b, &domains, &query)
+}
+
+fn solve(
+    r: &mut Json,
+    a: &Function,
+    b: &Function,
+    domains: &[Domain],
+    query: &str,
+) -> Result<(), String> {
+    let solver_start = Instant::now();
+    let child = Command::new("timeout")
+        .args(["7", "z3", "-in", "-smt2"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("cannot start Z3: {e}"))?;
+    let out = feed(child, query)?;
+    r["solver_ms"] = json!(solver_start.elapsed().as_secs_f64() * 1000.0);
+    let text = String::from_utf8_lossy(&out.stdout);
+    match text.lines().next() {
+        Some("unsat")
+            if (out.status.success() || out.status.code() == Some(1))
+                && !text
+                    .lines()
+                    .skip(1)
+                    .any(|l| l.contains("error") && !l.contains("model is not available")) =>
+        {
+            r["status"] = json!("SOLVER_VERIFIED");
+            r["evidence"] =
+                json!("Z3 UNSAT; shared ToInt32 overapproximation; no Lean source proof");
+        }
+        Some("sat") => {
+            let values: Vec<_> = text
+                .split(|c: char| c.is_whitespace() || c == '(' || c == ')')
+                .filter_map(|s| {
+                    s.strip_prefix("#x")
+                        .and_then(|n| u64::from_str_radix(n, 16).ok())
+                        .or_else(|| {
+                            s.strip_prefix("#b")
+                                .and_then(|n| u64::from_str_radix(n, 2).ok())
+                        })
+                })
+                .collect();
+            if values.len() == domains.len() * 2 {
+                let inputs: Vec<_> = domains
+                    .iter()
+                    .enumerate()
+                    .map(|(i, d)| match d {
+                        Domain::NumberUndefined if values[i * 2 + 1] == 1 => Value::Undefined,
+                        Domain::Number | Domain::NumberUndefined => Value::Number(values[i * 2]),
+                        Domain::Boolean => Value::Boolean(values[i * 2 + 1] == 1),
+                    })
+                    .collect();
+                if !same(evaluate(&a.result, &inputs), evaluate(&b.result, &inputs)) {
+                    return report_witnesses(r, a, b, &[inputs], "solver-model");
+                }
+            }
+            r["diagnostic"] = json!(
+                "SAT model was spurious or could not be decoded; abstraction requires refinement"
+            );
+        }
+        _ if out.status.code() == Some(124) || text.contains("timeout") => {
+            r["status"] = json!("TIMEOUT");
+        }
+        _ => {
+            r["diagnostic"] = json!(format!(
+                "solver did not decide: {text} {}",
+                String::from_utf8_lossy(&out.stderr)
+            ));
+        }
+    }
+    Ok(())
+}
+fn feed(mut child: std::process::Child, input: &str) -> Result<std::process::Output, String> {
+    child
+        .stdin
+        .take()
+        .ok_or("missing subprocess stdin")?
+        .write_all(input.as_bytes())
+        .map_err(|e| e.to_string())?;
+    child.wait_with_output().map_err(|e| e.to_string())
+}
+fn same(a: Value, b: Value) -> bool {
+    a == b
+        || matches!((a,b),(Value::Number(x),Value::Number(y)) if f64::from_bits(x).is_nan() && f64::from_bits(y).is_nan())
+}
+fn js(e: &Expr) -> String {
+    match e {
+        Expr::Literal(Value::Number(b)) => format!("number('{b:016x}')"),
+        Expr::Literal(Value::Boolean(b)) => b.to_string(),
+        Expr::Literal(Value::Undefined) => "undefined".into(),
+        Expr::Literal(Value::Null) => "null".into(),
+        Expr::Input(i) => format!("p[{i}]"),
+        Expr::Unary(op, a) => format!("({op}({}))", js(a)),
+        Expr::Binary(op, a, b) if op == "max" => format!("Math.max({}, {})", js(a), js(b)),
+        Expr::Binary(op, a, b) => format!("({} {op} {})", js(a), js(b)),
+        Expr::Select(t, a, b) => format!("({} ? {} : {})", js(t), js(a), js(b)),
+    }
+}
+fn report_witnesses(
+    r: &mut Json,
+    a: &Function,
+    b: &Function,
+    inputs: &[Vec<Value>],
+    origin: &str,
+) -> Result<(), String> {
+    let cases = inputs
+        .iter()
+        .map(|p| {
+            format!(
+                "[{}]",
+                p.iter()
+                    .map(|v| js(&Expr::Literal(*v)))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let script = format!(
+        "function number(h) {{const d=new DataView(new ArrayBuffer(8));d.setBigUint64(0,BigInt('0x'+h));return d.getFloat64(0);}} const inputs=[{cases}];process.stdout.write(String(inputs.every(p=>!Object.is({},{}))));",
+        js(&a.result),
+        js(&b.result)
+    );
+    let child = Command::new("timeout")
+        .args(["2", "node", "--max-old-space-size=64", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Node replay unavailable: {e}"))?;
+    let out = feed(child, &script)?;
+    if !out.status.success() || out.stdout != b"true" {
+        return Err("JavaScript replay did not confirm every counterexample".into());
+    }
+    let reports: Vec<_>=inputs.iter().map(|p|json!({"inputs":p,"original":evaluate(&a.result,p),"candidate":evaluate(&b.result,p),"origin":origin,"replay":"confirmed on Node using re-emitted validated pure IR; original source never executed"})).collect();
+    r["counterexamples"] = json!(reports);
+    r["status"] = json!("NOT_EQUIVALENT");
+    Ok(())
+}
+
+fn verify_proof(args: &[String], r: &mut Json) -> Result<(), String> {
+    if args.len() != 2 {
+        return Err("usage: parity verify-proof <Bitwise.lean>".into());
+    }
+    let bytes = fs::read_to_string(&args[1]).map_err(|e| e.to_string())?;
+    if bytes != PROOF {
+        return Err("only the embedded audited bitvector theorem is accepted".into());
+    }
+    let output = Command::new("timeout")
+        .args(["15", "lean", "--stdin"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let output = feed(output, PROOF)?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    if output.status.success() && text.contains("[propext, Quot.sound]") {
+        r["status"] = json!("PROVEN_EQUIVALENT");
+        r["scope"] = json!("32-bit bitvector theorem only; not a source-code theorem");
+        r["proof_artifacts"] = json!([{"path":args[1],"theorem":"Parity.bitwise_equivalence","axioms":["propext","Quot.sound"],"lean":version("lean",&["--version"])}]);
+    } else {
+        return Err(format!(
+            "Lean checking failed: {text} {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    Ok(())
+}

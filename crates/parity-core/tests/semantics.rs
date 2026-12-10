@@ -1,0 +1,162 @@
+//! Adversarial semantic and end-to-end regression checks.
+use parity_core::{Domain, Value, counterexamples, evaluate, lower, obligation};
+use std::fmt::Write;
+
+fn function(body: &str) -> parity_core::Function {
+    lower(
+        &format!("const f = (x: number, y: number) => {body};"),
+        true,
+    )
+    .unwrap()
+}
+fn number(n: f64) -> Value {
+    Value::Number(n.to_bits())
+}
+
+#[test]
+fn mandatory_negative_examples() {
+    for (left, right) in [
+        ("x || 100", "x ?? 100"),
+        ("x > y ? x : y", "Math.max(x,y)"),
+        ("(x+1)-1", "x"),
+    ] {
+        let witnesses = counterexamples(
+            &function(left),
+            &function(right),
+            &[Domain::NumberUndefined, Domain::Number],
+        );
+        assert!(!witnesses.is_empty(), "{left} versus {right}");
+    }
+    let witnesses = counterexamples(
+        &function("x || 100"),
+        &function("x ?? 100"),
+        &[Domain::NumberUndefined, Domain::Number],
+    );
+    assert!(witnesses.iter().any(|p| p[0] == number(0.0)));
+    assert!(
+        witnesses
+            .iter()
+            .any(|p| matches!(p[0],Value::Number(bits) if f64::from_bits(bits).is_nan()))
+    );
+}
+
+#[test]
+fn signed_zero_nan_and_coercion() {
+    let max = function("Math.max(x,y)");
+    assert_eq!(
+        evaluate(&max.result, &[number(-0.0), number(0.0)]),
+        number(0.0)
+    );
+    assert_eq!(
+        evaluate(&max.result, &[number(-0.0), number(-0.0)]),
+        number(-0.0)
+    );
+    let bit = function("x | 0");
+    for (input, expected) in [
+        (f64::NAN, 0.0),
+        (f64::INFINITY, 0.0),
+        (-0.0, 0.0),
+        (4_294_967_295.0, -1.0),
+        (4_294_967_296.0, 0.0),
+        (-1.5, -1.0),
+        (2_147_483_648.0, -2_147_483_648.0),
+    ] {
+        assert_eq!(
+            evaluate(&bit.result, &[number(input), number(0.0)]),
+            number(expected)
+        );
+    }
+    assert_eq!(
+        evaluate(
+            &function("x === y").result,
+            &[number(f64::NAN), number(f64::NAN)]
+        ),
+        Value::Boolean(false)
+    );
+    assert_eq!(
+        evaluate(&function("x === y").result, &[number(0.0), number(-0.0)]),
+        Value::Boolean(true)
+    );
+}
+
+#[test]
+fn reject_effects_ambient_bindings_and_runtime_type_inference() {
+    for source in [
+        "const f = (a:boolean, f:()=>boolean)=>a && f();",
+        "function f(x) { while(x) {} return x; }",
+        "const f=(x)=>x.value;",
+        "const f=(x)=>{let y=x;return y;};",
+        "const f=({x})=>x;",
+        "const f=(x=1)=>x;",
+        "const f=(x)=>unknown(x);",
+        "const f=(x)=>{const Math=x;return Math;};",
+        "const NaN=(x)=>NaN;",
+        "function undefined(x) {return undefined;}",
+        "const f=(x)=>this;",
+        "const f=async(x)=>x;",
+        "const f=(x)=>x as number;",
+        "const f=(x)=>x == 0;",
+        "const f=(x)=>{return x; x();}",
+        "not valid TypeScript",
+    ] {
+        assert!(lower(source, true).is_err(), "accepted {source}");
+    }
+    assert!(lower("const f=(x)=>Math.max(x,1);", false).is_err());
+    assert!(obligation(&function("x"), &function("x"), &[], 5000).is_err());
+}
+
+#[test]
+fn alpha_equivalence_and_local_substitution() {
+    let first = lower(
+        "function first(a:number,b:number) {const c=a&b; return c | (a ^ b);}",
+        false,
+    )
+    .unwrap();
+    let second = lower("const second=(x,y)=>(x&y)|(x^y);", false).unwrap();
+    assert_eq!(first, second);
+    assert_eq!(
+        obligation(&first, &second, &[Domain::Number, Domain::Number], 100).unwrap(),
+        obligation(&first, &second, &[Domain::Number, Domain::Number], 100).unwrap()
+    );
+}
+
+#[test]
+fn expansion_budget_fails_closed() {
+    let mut source = "function f(x) {".to_owned();
+    for i in 0..20 {
+        let previous = if i == 0 {
+            "x".to_owned()
+        } else {
+            format!("v{}", i - 1)
+        };
+        let _ = write!(source, "const v{i}={previous}+{previous};");
+    }
+    source.push_str("return v19;}");
+    assert!(lower(&source, false).is_err());
+}
+
+proptest::proptest! {
+    #[test]
+    fn bitwise_law_holds_on_arbitrary_number_bits(left in proptest::prelude::any::<u64>(),right in proptest::prelude::any::<u64>()) {
+        let original=function("(x&y)|(x^y)");
+        let candidate=function("x|y");
+        let inputs=[Value::Number(left),Value::Number(right)];
+        proptest::prop_assert_eq!(evaluate(&original.result,&inputs),evaluate(&candidate.result,&inputs));
+    }
+}
+
+#[test]
+fn json_preserves_special_numbers_without_json_numeric_rounding() {
+    for bits in [
+        0_u64,
+        0x8000_0000_0000_0000,
+        0x7ff8_0000_0000_0001,
+        0x7ff0_0000_0000_0000,
+        0xffff_ffff_ffff_ffff,
+    ] {
+        let value = Value::Number(bits);
+        let json = serde_json::to_string(&value).unwrap();
+        assert!(json.contains(&format!("\"{bits:016x}\"")));
+        assert_eq!(serde_json::from_str::<Value>(&json).unwrap(), value);
+    }
+}

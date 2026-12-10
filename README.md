@@ -93,3 +93,10 @@ cargo test -p pkmn-tcg-dex -p pkmn-tcg-dex-core -p pkmn-tcg-dex-sqlite -p pkmn-t
 cargo clippy -p pkmn-tcg-dex -p pkmn-tcg-dex-core -p pkmn-tcg-dex-sqlite -p pkmn-tcg-dex-tcgdex --all-targets --locked -- -D warnings
 cargo fmt -p pkmn-tcg-dex -p pkmn-tcg-dex-core -p pkmn-tcg-dex-sqlite -p pkmn-tcg-dex-tcgdex -- --check
 ```
+
+## Behavioral verification
+
+[Parity](crates/parity-core/README.md) is an isolated Rust-native verifier for a pure primitive
+JavaScript/TypeScript subset. Its native CLI performs SMT comparison and counterexample replay;
+a separate Lean command checks the audited bitvector theorem. See its documentation for explicit
+input domains, guarantees, trusted components, unsupported semantics, and measured benchmarks.

@@ -1,0 +1,78 @@
+# Parity
+
+Parity compares isolated pure JavaScript/TypeScript functions using a Rust/Oxc frontend, a primitive semantic IR, deterministic counterexample search, and real Z3 refutation queries. A separately checked Lean theorem covers the bitvector optimization example. This is a working first vertical slice, not yet a whole-codebase verification engine.
+
+## Run
+
+Requires the repository-pinned Rust 1.100.1, Linux `timeout`, Node.js, Z3 5.5.0, and Lean 4.36.0 on PATH. CI installs the solver and checksum-pinned Lean distribution. The monorepo itself pins Node 26.13.1 and PNPM 12.23.0.
+
+```sh
+cargo build --release -p parity-cli --locked
+./target/release/parity compare crates/parity-core/corpus/bitwise-original.ts.fixture crates/parity-core/corpus/bitwise-candidate.ts.fixture --domain number,number --emit-smt /tmp/bitwise.smt2
+./target/release/parity compare crates/parity-core/corpus/nullish-original.ts.fixture crates/parity-core/corpus/nullish-candidate.ts.fixture --domain number-undefined
+./target/release/parity verify-proof crates/parity-core/proofs/Bitwise.lean
+```
+
+The first comparison returns `SOLVER_VERIFIED`. The second returns `NOT_EQUIVALENT` with zero and NaN witnesses confirmed by Node. Proof verification returns `PROVEN_EQUIVALENT` **with scope restricted to the named bitvector theorem**. No command claims Lean-checked JavaScript source equivalence. Exit codes: 0 verified, 1 concrete difference, 2 unsupported, inconclusive, timeout, or operational failure. JSON is the default and only output format; `--format json` is accepted.
+
+## Supported subset
+
+Each file contains exactly one synchronous function declaration or one `const` arrow function. There are at most four identifier parameters, an expression body or immutable `const` locals followed by a final return. Parameter names are positional; alpha-renaming and local substitution preserve structural identity. Function names are not observable. TypeScript annotations are erased and never establish input domains.
+
+Explicit `--domain` values, in positional order:
+
+- `number`: every primitive IEEE binary64 number, including NaN, infinities, both zeros, subnormals and unsafe integers.
+- `number-undefined`: those numbers plus undefined.
+- `boolean`: primitive true and false.
+
+These are user-declared assumptions, **not validated application boundaries**. Claims apply only when the exact argument count and declared runtime domains hold. Objects, boxed numbers, strings, symbols and BigInts are outside all input domains. No unrestricted runtime-input claim is made.
+
+Supported expressions are numeric/boolean/null literals; parameters and immutable locals; unshadowed `undefined`, `NaN`, `Infinity`; parentheses; unary `!`, `+`, `-`, `~`; binary `+`, `-`, `*`, `/`, `&`, `|`, `^`, `>`, `<`, `>=`, `<=`, `===`, `!==`; lazy `&&`, `||`, `??`; and lazy ternary expressions. `Math.max(a,b)` requires `--assume-math-max`, explicitly assuming pristine Math and Math.max with no getters or proxies. Primitive-only inputs ensure coercions cannot execute code. Null can arise as a literal but is not an input domain yet.
+
+Unsupported syntax returns `UNSUPPORTED` even for identical files: calls other than the opted-in intrinsic, effects, mutation, assignment, statement `if`, loops, recursion, closures, exceptions, async, imports, exports, multiple functions, defaults, destructuring, rest parameters, shadowing locals, assertions such as `as`, loose equality, shifts, remainder, exponentiation, records, arrays, strings, heap and stateful API observations. Function metadata, stack traces, allocation exhaustion, execution timing, source reflection, extra arguments and effects at call sites are outside the observation model. A supported function always terminates in the mathematical model.
+
+## Verification contract
+
+The observation is ECMAScript `Object.is` return equality: NaN payloads are unobservable; positive and negative zero differ. Pure validated functions cannot produce exceptions or external effects within the domain. This restricted return observation does not establish general module or API parity.
+
+1. Oxc parses TypeScript and rejects parser diagnostics. Lowering accepts an explicit syntax whitelist and rejects ambient dependencies. Parameters become positional identities and immutable locals are substituted.
+2. Structural identity is recorded. The solver's trivial equality simplification handles identity; there is no separate unchecked rewriting pass.
+3. Up to 4,096 deterministic edge input combinations search for differences. At most eight witnesses are returned. Successful testing never establishes equivalence.
+4. Z3 checks the negation of return equality. Number arithmetic uses the SMT floating-point theory, binary64 and round-nearest-ties-to-even, never real-number algebra. Conditionals merge paths with `ite`. Typed primitive values use a sum datatype; explicit coercion and truthiness functions preserve operand-valued short circuit results.
+5. `ToInt32` is a shared uninterpreted function, an **overapproximation**, not an exact encoding. Any actual ToInt32 interpretation is included, so UNSAT implies equivalence under the modeled source semantics. SAT can be spurious and is never sufficient for `NOT_EQUIVALENT`. For bitwise-root comparisons, results are compared as 32-bit vectors, using exact signed-number conversion injectivity and ToInt32 idempotence on signed 32-bit numbers. Intermediate bitwise chains preserve those vector values. General nested bitwise expressions may remain inconclusive.
+6. Decodable solver models are evaluated concretely. A real difference must also be confirmed on Node. Otherwise the result stays `INCONCLUSIVE`.
+
+Replay re-emits **only validated primitive IR** with positional inputs and fixed operation names. It never evaluates supplied source, imports, user property accesses or arbitrary calls. Number constants use DataView bit reconstruction; no source text enters the script. Node gets a two-second process deadline and a 64 MiB V8 heap limit. This prevents execution of arbitrary candidate code by construction; it is not a general-purpose sandbox for future language extensions. V8 heap limits do not cap total process RSS. Such extensions require OS filesystem, network, secret, CPU and total memory isolation before execution is enabled.
+
+The Linux subprocess backend has a five-second solver timeout, seven-second process deadline, 512 MiB solver budget and ten-million solver resource units. Source size is 64 KiB, expression AST depth 128, and expanded IR size 4,096 nodes. Budget rejection is explicit. Resource exhaustion never becomes equivalence. `TIMEOUT` denotes a reported timeout; other resource exhaustion is `INCONCLUSIVE`.
+
+## Evidence and trust
+
+See [architecture and IR](docs/architecture.md), [research decisions](docs/research.md), [correctness review](docs/review.md), and [measured benchmarks](../parity-cli/benchmarks/README.md).
+
+The trusted computing base includes Oxc parsing; Rust lowering, evaluation, bitwise extraction and SMT emission; Rust/compiler/hardware binary64 behavior; the Z3 implementation for `SOLVER_VERIFIED`; Node for replay; toolchain and subprocess resolution; and operating-system execution. No translation validation of the frontend is implemented. Differential tests reduce risk but do not prove conformance.
+
+Lean checks the bitvector theorem with ordinary kernel reduction and case analysis. `#print axioms` reports only `propext` and `Quot.sound`; there is no sorry, admit, native evaluation axiom or external solver assumption. The CLI accepts only byte-identical copies of its embedded audited theorem, feeds those bytes to Lean on stdin, checks successful exit, and audits the dependency output. It is intentionally not a verifier for arbitrary supplied Lean scripts, whose elaborators can execute code.
+
+For JavaScript numbers a and b, take A=ToInt32(a), B=ToInt32(b). Bitwise intermediate results are exactly representable signed 32-bit numbers, and recoercion preserves the corresponding vector. The Lean theorem equates `(A & B) | (A ^ B)` and `A | B`; equal vectors convert to identical JavaScript numbers. This bridge is currently a reviewed argument implemented in trusted Rust, **not a Lean formalization of ECMAScript ToInt32, Oxc lowering or source equivalence**. The SMT result and independent bitvector theorem are complementary evidence.
+
+## Validation
+
+```sh
+cargo fmt --all --check
+cargo clippy -p parity-core -p parity-cli --all-targets --locked -- -D warnings
+cargo test -p parity-core -p parity-cli --locked
+cargo run --release -p parity-core --example benchmark --locked
+python3 crates/parity-cli/benchmarks/run.py
+```
+
+Tests require real Z3, Lean and Node and fail if unavailable. Tests include all six acceptance scenarios; concrete signed-zero, NaN, infinity, coercion and strict equality checks; unsupported and malformed source; expansion budgets; lossless JSON; arbitrary-u64 Proptest inputs; 6,300 generated Node differential evaluations; direct adversarial solver checks; solver-discovered witnesses outside the edge corpus; and forged-proof rejection. The corpus is ECMAScript-edge inspired; it does not run Test262 or claim Test262 conformance. There is not yet a cargo-fuzz target, mutation-testing campaign or independent frontend proof.
+
+## Next milestones
+
+1. Formalize the primitive value/ToInt32 bridge in Lean, serialize typed proof obligations, and mechanically tie the accepted bitwise IR to its theorem. Add source-to-IR translation-validation certificates.
+2. Expand randomized frontend/encoder differential tests, solver protocol failure injection and fuzzing. Audit floating-point and budget semantics independently before widening support.
+3. Add exact ToInt32 SMT refinements and exhaustive small-domain boolean validation; then SSA blocks and statement branching without exponential substitution.
+4. Expose a TypeScript SDK and schema-backed capability queries. Add named-function dependency slicing, exports and git-baseline comparison only with dependency/ambient-binding validation.
+5. Profile a batch API before persistent solver workers, bounded parallelism and content-addressed caching. Cache keys must include source, dependencies, domain, assumptions, semantic model, lowering version, solver and proof toolchains, proof rules and budgets. There is currently no persisted proof reuse, so stale-cache acceptance is impossible.
+6. Add immutable data and state relations only after effect and identity observations are defined. Keep AI rewriting, CEGIS and equality saturation behind a verification policy; no agent can currently submit transformations or weaken a stored baseline because neither mechanism exists yet.

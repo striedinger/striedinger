@@ -117,6 +117,17 @@ jobs:
         run: rustup toolchain install
       - if: steps.affected.outputs.run == 'true'
         run: cargo fmt ${{ steps.affected.outputs.packages }} -- --check
+      - name: Install Parity verification tools
+        if: contains(steps.affected.outputs.packages, 'parity-')
+        run: |
+          python3 -m venv /tmp/parity-solver
+          /tmp/parity-solver/bin/pip install z3-solver==5.5.0.0
+          echo /tmp/parity-solver/bin >> "$GITHUB_PATH"
+          curl -fL https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst -o /tmp/parity-lean.tar.zst
+          echo '2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb  /tmp/parity-lean.tar.zst' | sha256sum --check
+          mkdir /tmp/parity-lean
+          tar --zstd -xf /tmp/parity-lean.tar.zst -C /tmp/parity-lean --strip-components=1
+          echo /tmp/parity-lean/bin >> "$GITHUB_PATH"
       - name: Identify Rust compiler
         if: steps.affected.outputs.run == 'true'
         id: rustc
