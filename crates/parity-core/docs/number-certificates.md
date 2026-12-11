@@ -17,11 +17,11 @@ Artifact paths must be fresh. Certificate and SMT outputs use atomic exclusive c
 
 Semantic finite values use `(negative, significand, exponent)` denoting the signed integer significand times a power of two. This permits noncanonical representations of the same mathematical value. General equality of arbitrary dyadic representations is not used as JavaScript equality: both compared programs return bitwise results through the same `ofInt32` embedding, so their proved structural output equality implies the required return-value equality. `representable` states the binary64 dyadic bounds: significand below 2^53 and exponent between -1074 and 971. The checked `decode_representable` theorem establishes those bounds for every 64-bit input.
 
-`truncate` divides or multiplies the magnitude by a power of two, then applies its sign. Division of a nonnegative magnitude followed by sign application truncates toward zero, including negative fractions. NaN and either infinity truncate to zero for this conversion. `toInt32` uses `BitVec.ofInt 32`, implementing reduction modulo 2^32. The signed result interpretation is `BitVec.toInt`.
+`toIntegerOrInfinity` divides or multiplies the magnitude by a power of two, then applies its sign, preserving infinity and mapping NaN/zeros to integer zero. `toFixedSizeInteger` handles infinity as zero and applies modulo and signed/unsigned interpretation at a provably positive width. `toInt32` composes those operations at signed width 32. See the [normative audit](specification-audit.md).
 
 `ofInt32` embeds a signed word as an exact dyadic with exponent zero and magnitude at most 2^31. The checked theorems establish:
 
-- `truncate_ofInt32`: truncation recovers that signed integer exactly.
+- `toIntegerOrInfinity_ofInt32`: integer conversion recovers that signed integer exactly.
 - `toInt32_ofInt32`: recoercion recovers the original bitvector.
 - `ofInt32_representable`: every result satisfies the dyadic bounds.
 - `word_union`: `(a & b) | (a ^ b) = a | b` for all 32-bit words.
@@ -32,13 +32,13 @@ The Lean expression interpreter supports positional number inputs and &, |, ^, ~
 
 ## Certificate validation
 
-`parity.certificate.v1` binds:
+`parity.certificate.v2` binds:
 
 - Exact original/candidate source text and SHA-256 identities.
 - Exact owned semantic IR, arity and positional number domains.
 - Approved rule identifier and formal semantic model version.
 - SHA-256 of the embedded Lean definitions and theorem library.
-- Required Lean release 4.36.0.
+- Required Lean release 4.36.0 and the exact ECMA-262 draft revision.
 
 SHA-256 reuses the workspace's existing dependency version. Every field is regenerated from the embedded sources and current verifier before checking. Unknown fields are rejected, including unknown nested function fields. No user tactics, Lean script, source identifier or source text is interpolated into the proof. Rendering emits only fixed constructor names and validated in-range numeric input indices. Proof IR depth is capped at 48, allowing certificates to round-trip within serde_json's default nesting budget. Artifact reads are limited to 2 MiB; source snapshots remain limited to 64 KiB each.
 

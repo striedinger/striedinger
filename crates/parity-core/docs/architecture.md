@@ -12,6 +12,8 @@ Representation tradeoff: owned trees and capped local substitution are easy to a
 
 The JSON protocol is `parity.result.v1`; semantics are `primitive-js-v1`. The status vocabulary reserves PROVEN_EQUIVALENT, SOLVER_VERIFIED, NOT_EQUIVALENT, BOUNDED_EQUIVALENT, TESTED_ONLY, UNSUPPORTED, INCONCLUSIVE and TIMEOUT. This version only emits the statuses corresponding to implemented strategies. PROVEN_EQUIVALENT covers the legacy bitvector artifact or the optional exact-IR number-semantic certificate, with distinct explicit scopes. Bounded/test-only successes are never substituted for a solver success. Operational errors retain INCONCLUSIVE and exit 2.
 
-The source-bound certificate protocol is documented in [number-certificates.md](number-certificates.md). Its formal model identifier is `binary64-bitwise-number-v1`; it revalidates source/IR/model bindings and rechecks Lean on every verification.
+The source-bound certificate protocol is documented in [number-certificates.md](number-certificates.md). Its formal model identifier is `binary64-bitwise-number-v2`; it revalidates source/IR/model bindings and rechecks Lean on every verification.
 
 Schema is in `parity-cli/result.schema.json`. Results record explicit domains, assumptions, observation and scope, model/tool versions, source paths, diagnostics with byte spans when available, obligations when requested, counterexamples and replay kind, duration, phase timings when applicable, budgets and trust boundaries. Actual allocation counts, peak RSS and per-obligation IDs are not instrumented yet. Applications must examine scope and assumptions as well as status.
+
+The normative source hierarchy, clause-to-implementation matrix and independent Node/Bun tests are documented in [specification-audit.md](specification-audit.md). Certificate v2 binds the ECMA-262 revision; observational SameValue is shared by the interpreter consumers instead of duplicated.

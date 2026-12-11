@@ -22,7 +22,7 @@
       "const": "parity.result.v1"
     },
     "semantic_model": {
-      "enum": ["primitive-js-v1", "binary64-bitwise-number-v1"]
+      "enum": ["primitive-js-v1", "binary64-bitwise-number-v1", "binary64-bitwise-number-v2"]
     },
     "status": {
       "enum": [
@@ -93,6 +93,22 @@
     },
     "source_mode": {
       "const": "strict module"
+    },
+    "specification": {
+      "type": "object",
+      "required": ["name", "revision", "url"],
+      "properties": {
+        "name": {
+          "const": "ECMA-262"
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "url": {
+          "type": "string"
+        }
+      }
     }
   },
   "$defs": {

@@ -1,0 +1,21 @@
+{
+  "date": "2026-12-11",
+  "specification_revision": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "runtimes": {
+    "node": "v26.13.1",
+    "v8": "14.6.202.34-node.40",
+    "bun": "1.4.5",
+    "bun_revision": "a7733435cf40429e3b35c36072769df2052b80f1",
+    "bun_engine_family": "JavaScriptCore"
+  },
+  "golden_cases": 72,
+  "test262_adapted_assertions": 11,
+  "to_int32_cases_per_engine": 28672,
+  "smt_equal_cases": 52,
+  "smt_unequal_cases": 52,
+  "rust_tests_passed": 46,
+  "rust_failures": false,
+  "mismatches_found": 0,
+  "scope": "selected primitive cases and raw-bit conversion patterns; not full Test262 or a proof of runtime conformance"
+}

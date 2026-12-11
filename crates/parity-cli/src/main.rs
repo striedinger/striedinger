@@ -1,5 +1,7 @@
 //! Native command-line interface. Only validated primitive IR is executed during replay.
-use parity_core::{Domain, Expr, Function, Value, counterexamples, evaluate, lower, obligation};
+use parity_core::{
+    Domain, ECMA262_REVISION, Expr, Function, Value, counterexamples, evaluate, lower, obligation,
+};
 use serde_json::{Value as Json, json};
 use std::{
     env, fs,
@@ -15,6 +17,7 @@ fn main() {
     let args: Vec<_> = env::args().skip(1).collect();
     let mut result = json!({
         "schema_version":"parity.result.v1", "semantic_model":"primitive-js-v1",
+        "specification":{"name":"ECMA-262","revision":ECMA262_REVISION,"url":"https://tc39.es/ecma262/"},
         "status":"INCONCLUSIVE", "source_mode":"strict module", "input_domain":[], "assumptions":[],
         "observable_equivalence":"Object.is return values; NaN payloads unobservable",
         "scope":"isolated pure terminating function; exact arity; conditional on explicit runtime domain",
@@ -184,7 +187,7 @@ fn solve(
                         Domain::Boolean => Value::Boolean(values[i * 2 + 1] == 1),
                     })
                     .collect();
-                if !same(evaluate(&a.result, &inputs), evaluate(&b.result, &inputs)) {
+                if !evaluate(&a.result, &inputs).same_value(evaluate(&b.result, &inputs)) {
                     return report_witnesses(r, a, b, &[inputs], "solver-model");
                 }
             }
@@ -223,10 +226,6 @@ fn feed(mut child: std::process::Child, input: &str) -> Result<std::process::Out
     Ok(output)
 }
 
-fn same(a: Value, b: Value) -> bool {
-    a == b
-        || matches!((a,b),(Value::Number(x),Value::Number(y)) if f64::from_bits(x).is_nan() && f64::from_bits(y).is_nan())
-}
 fn js(e: &Expr) -> String {
     match e {
         Expr::Literal(Value::Number(b)) => format!("number('{b:016x}')"),

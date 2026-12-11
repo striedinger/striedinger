@@ -1,0 +1,38 @@
+{
+  "ecma262": {
+    "repository": "tc39/ecma262",
+    "revision": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1",
+    "ref": "main"
+  },
+  "test262": {
+    "repository": "tc39/test262",
+    "revision": "a0d14da652463c0e3f2c8503d0f164a39ba6787d",
+    "ref": "main"
+  },
+  "webkit": {
+    "repository": "WebKit/WebKit",
+    "revision": "f94f75fed2499d25af4d9c25232204527e492307",
+    "ref": "main"
+  },
+  "bun": {
+    "repository": "oven-sh/bun",
+    "revision": "11f320e47c091841c4b66bcfd1aeee67cc03861c",
+    "ref": "main"
+  },
+  "typescript-website": {
+    "repository": "microsoft/TypeScript-Website",
+    "revision": "0821ab78cc011279042ca1028767db6f50d80be9",
+    "ref": "v2"
+  },
+  "node": {
+    "repository": "nodejs/node",
+    "revision": "e9c277643b0249c50f6e6de5413be8a88ea11b6a",
+    "ref": "v26.13.1"
+  },
+  "bun-runtime": {
+    "version": "1.4.5",
+    "revision": "a7733435cf40429e3b35c36072769df2052b80f1",
+    "asset": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64.zip",
+    "sha256": "94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb"
+  }
+}

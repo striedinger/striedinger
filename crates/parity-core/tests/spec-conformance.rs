@@ -1,0 +1,308 @@
+//! Pinned ECMA-262/Test262-derived cases and independent V8/JavaScriptCore checks.
+use parity_core::{ECMA262_REVISION, Expr, Value, evaluate, lower, number_model, obligation};
+use serde::Deserialize;
+use std::{
+    fmt::Write as FmtWrite,
+    io::Write,
+    process::{Command, Stdio},
+};
+
+#[derive(Deserialize)]
+struct Corpus {
+    format: String,
+    specification_revision: String,
+    test262_revision: String,
+    test262_license: String,
+    cases: Vec<Case>,
+}
+#[derive(Deserialize)]
+struct Case {
+    id: String,
+    expression: String,
+    expected: Value,
+    clauses: Vec<String>,
+    test262_path: Option<String>,
+}
+fn corpus() -> Corpus {
+    serde_json::from_str(include_str!("../conformance/primitive-cases.json")).unwrap()
+}
+
+fn literal(value: Value) -> String {
+    match value {
+        Value::Number(bits) => format!("number('{bits:016x}')"),
+        Value::Boolean(value) => value.to_string(),
+        Value::Undefined => "undefined".into(),
+        Value::Null => "null".into(),
+    }
+}
+fn engine(tool: &str, script: &str) -> String {
+    let mut command = Command::new("timeout");
+    command.args(["15", tool]);
+    if tool == "node" {
+        command.args(["--max-old-space-size=128", "-"]);
+    } else {
+        command.args(["run", "-"]);
+    }
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let delivery = child.stdin.take().unwrap().write_all(script.as_bytes());
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{tool}: {} {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    delivery.unwrap();
+    String::from_utf8(output.stdout).unwrap()
+}
+const NUMBER: &str = "function number(h){const d=new DataView(new ArrayBuffer(8));d.setBigUint64(0,BigInt('0x'+h));return d.getFloat64(0);}";
+
+#[test]
+fn spec_derived_golden_cases_match_rust_node_and_bun() {
+    let corpus = corpus();
+    assert_eq!(corpus.format, "parity.spec-corpus.v1");
+    assert_eq!(corpus.specification_revision, ECMA262_REVISION);
+    assert!(number_model().contains(ECMA262_REVISION));
+    assert_eq!(corpus.test262_revision.len(), 40);
+    assert_eq!(corpus.test262_license, "LICENSE-test262.txt");
+    let index: serde_json::Value =
+        serde_json::from_str(include_str!("../conformance/specification-index.json")).unwrap();
+    assert_eq!(index["revision"], ECMA262_REVISION);
+    let mut script = NUMBER.to_owned();
+    for case in &corpus.cases {
+        assert_ne!(case.clauses.as_slice(), &[] as &[String]);
+        for clause in &case.clauses {
+            assert!(
+                index["clauses"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|entry| entry["id"] == *clause && entry["line"].is_u64()),
+                "untraced clause {clause}"
+            );
+        }
+        if let Some(path) = &case.test262_path {
+            assert!(path.starts_with("test/"));
+        }
+        let function = lower(&format!("const f=()=>{};", case.expression), true).unwrap();
+        let actual = evaluate(&function.result, &[]);
+        assert!(
+            actual.same_value(case.expected),
+            "{}: {:?} != {:?}",
+            case.id,
+            actual,
+            case.expected
+        );
+        let _ = writeln!(
+            script,
+            "if(!Object.is(({}),{}))throw Error({});",
+            case.expression,
+            literal(case.expected),
+            serde_json::to_string(&case.id).unwrap()
+        );
+    }
+    script.push_str("process.stdout.write('ok');");
+    for tool in ["node", "bun"] {
+        assert_eq!(engine(tool, &script), "ok");
+    }
+}
+
+#[test]
+fn all_exponents_signs_and_mantissa_edges_match_exact_spec_and_two_engines() {
+    let mut patterns = Vec::new();
+    for sign in [0_u64, 1_u64 << 63] {
+        for exponent in 0_u64..2048 {
+            for fraction in [
+                0,
+                1,
+                0x0007_ffff_ffff_ffff,
+                0x0008_0000_0000_0000,
+                0x000f_ffff_ffff_fffe,
+                0x000f_ffff_ffff_ffff,
+            ] {
+                patterns.push(sign | (exponent << 52) | fraction);
+            }
+        }
+    }
+    let mut random = 0xe327_ab81_d04c_69f2_u64;
+    for _ in 0..4096 {
+        random ^= random << 13;
+        random ^= random >> 7;
+        random ^= random << 17;
+        patterns.push(random);
+    }
+    let hex: Vec<_> = patterns.iter().map(|bits| format!("{bits:016x}")).collect();
+    let encoded = serde_json::to_string(&hex).unwrap();
+    let script = format!(
+        r"{NUMBER}
+function specification(h) {{
+    const bits=BigInt('0x'+h), negative=(bits>>63n)!==0n;
+    const field=Number((bits>>52n)&2047n), fraction=bits&4503599627370495n;
+    if(field===2047)return 0;
+    const coefficient=field===0?fraction:4503599627370496n+fraction;
+    const exponent=field===0?-1074:field-1075;
+    const truncated=exponent<0?coefficient/(1n<<BigInt(-exponent)):coefficient*(1n<<BigInt(exponent));
+    const integer=negative?-truncated:truncated;
+    const modulo=((integer%4294967296n)+4294967296n)%4294967296n;
+    return Number(modulo>=2147483648n?modulo-4294967296n:modulo);
+}}
+const results={encoded}.map(h=>{{const expected=specification(h),actual=number(h)|0;if(!Object.is(expected,actual))throw Error(h);return actual;}});
+process.stdout.write(JSON.stringify(results));"
+    );
+    let function = lower("const f=(x:number)=>x|0;", false).unwrap();
+    for tool in ["node", "bun"] {
+        let results: Vec<i32> = serde_json::from_str(&engine(tool, &script)).unwrap();
+        assert_eq!(results.len(), patterns.len());
+        for (bits, expected) in patterns.iter().zip(results) {
+            assert_eq!(
+                evaluate(&function.result, &[Value::Number(*bits)]),
+                Value::Number(f64::from(expected).to_bits()),
+                "{tool} raw bits {bits:016x}"
+            );
+        }
+    }
+}
+
+#[test]
+fn effects_required_by_spec_are_not_erased_or_claimed_supported() {
+    for source in [
+        "const f=()=>{const n={valueOf(){return 1;}};return Math.max(NaN,n);};",
+        "const f=(x)=>Math.max(NaN,new Number(x));",
+        "const f=(a:boolean,f:()=>boolean)=>a&&f();",
+        "const f=(x:unknown)=>x as number;",
+        "const f=(x)=>x satisfies number;",
+        "const f=(x:number)=>{enum E{Value};return x;};",
+    ] {
+        assert!(lower(source, true).is_err(), "accepted {source}");
+    }
+    let script = "let count=0;const n={valueOf(){count++;return 1;}};Math.max(NaN,n);if(count!==1)throw Error('coercion order');let calls=0;function f(){calls++;return true;}false&&f();if(calls!==0)throw Error('short circuit');f()&&false;if(calls!==1)throw Error('call order');process.stdout.write('ok');";
+    for tool in ["node", "bun"] {
+        assert_eq!(engine(tool, script), "ok");
+    }
+}
+
+fn has_abstract_coercion(expression: &Expr) -> bool {
+    match expression {
+        Expr::Unary(operator, operand) => operator == "~" || has_abstract_coercion(operand),
+        Expr::Binary(operator, left, right) => {
+            ["&", "|", "^"].contains(&operator.as_str())
+                || has_abstract_coercion(left)
+                || has_abstract_coercion(right)
+        }
+        Expr::Select(test, left, right) => {
+            has_abstract_coercion(test)
+                || has_abstract_coercion(left)
+                || has_abstract_coercion(right)
+        }
+        Expr::Input(_) | Expr::Literal(_) => false,
+    }
+}
+fn constant(value: Value) -> String {
+    match value {
+        Value::Number(bits) => {
+            let number = f64::from_bits(bits);
+            if number.is_nan() {
+                "NaN".into()
+            } else if number == f64::INFINITY {
+                "Infinity".into()
+            } else if number == f64::NEG_INFINITY {
+                "-Infinity".into()
+            } else if bits == (-0.0_f64).to_bits() {
+                "-0".into()
+            } else {
+                number.to_string()
+            }
+        }
+        Value::Boolean(value) => value.to_string(),
+        Value::Undefined => "undefined".into(),
+        Value::Null => "null".into(),
+    }
+}
+fn solver(query: &str) -> String {
+    let mut child = Command::new("timeout")
+        .args(["3", "z3", "-in", "-smt2"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(query.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap()
+}
+#[test]
+fn nonabstract_golden_cases_independently_validate_smt_equality_and_disequality() {
+    let mut checked = 0;
+    for case in corpus().cases {
+        let original = lower(&format!("const f=()=>{};", case.expression), true).unwrap();
+        if has_abstract_coercion(&original.result) {
+            continue;
+        }
+        let expected = lower(&format!("const f=()=>{};", constant(case.expected)), false).unwrap();
+        let query = obligation(&original, &expected, &[], 1000).unwrap();
+        assert!(
+            solver(&query).starts_with("unsat"),
+            "{}: expected equality",
+            case.id
+        );
+        let wrong = match case.expected {
+            Value::Boolean(value) => Value::Boolean(!value),
+            Value::Number(0) => Value::Number((-0.0_f64).to_bits()),
+            _ => Value::Number(0),
+        };
+        let candidate = lower(&format!("const f=()=>{};", constant(wrong)), false).unwrap();
+        let query = obligation(&original, &candidate, &[], 1000).unwrap();
+        assert!(
+            solver(&query).starts_with("sat"),
+            "{}: expected difference",
+            case.id
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 52);
+}
+#[test]
+fn annotations_are_erased_and_never_establish_runtime_input_types() {
+    let typed_number = lower("const f=(x:number):number=>x;", false).unwrap();
+    let typed_boolean = lower("const f=(x:boolean):boolean=>x;", false).unwrap();
+    assert_eq!(typed_number, typed_boolean);
+    assert_eq!(
+        evaluate(&typed_number.result, &[Value::Boolean(false)]),
+        Value::Boolean(false)
+    );
+}
+
+#[test]
+fn same_value_is_distinct_from_strict_equality_at_number_edges() {
+    let positive = Value::Number(0);
+    let negative = Value::Number((-0.0_f64).to_bits());
+    let nan = Value::Number(0x7ff8_0000_0000_0001);
+    let other_nan = Value::Number(0xfff0_0000_0000_0001);
+    assert!(!positive.same_value(negative));
+    assert!(nan.same_value(other_nan));
+    assert!(!Value::Null.same_value(Value::Undefined));
+    assert!(!Value::Boolean(true).same_value(Value::Number(1.0_f64.to_bits())));
+    assert_eq!(
+        evaluate(&lower("const f=()=>0===-0;", false).unwrap().result, &[]),
+        Value::Boolean(true)
+    );
+    assert_eq!(
+        evaluate(&lower("const f=()=>NaN===NaN;", false).unwrap().result, &[]),
+        Value::Boolean(false)
+    );
+}

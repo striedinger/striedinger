@@ -44,6 +44,9 @@ fn every_identity_and_policy_field_is_revalidated() {
     artifact.model_sha256 = "0".repeat(64);
     tampered.push(artifact);
     let mut artifact = valid.clone();
+    artifact.specification_revision = "0".repeat(40);
+    tampered.push(artifact);
+    let mut artifact = valid.clone();
     artifact.rule = "unchecked-rule".into();
     tampered.push(artifact);
     let mut artifact = valid.clone();

@@ -141,7 +141,7 @@ fn check(certificate: &Certificate, result: &mut Json) -> Result<(), String> {
         "signed integer results use exact dyadic embeddings; canonical output-bit encoder correspondence is not proved",
         "certificate identity is not baseline approval or authorship"
     ]);
-    result["proof_artifacts"] = json!([{"format":certificate.format,"certificate_sha256":certificate.identity()?,"model_sha256":certificate.model_sha256,"obligation_sha256":sha256(script.as_bytes()),"original_sha256":certificate.original.sha256,"candidate_sha256":certificate.candidate.sha256,"theorem":"Parity.Certificate.checked","rule":certificate.rule,"axioms":["propext","Classical.choice","Quot.sound"],"lean_version":certificate.lean_version}]);
+    result["proof_artifacts"] = json!([{"format":certificate.format,"certificate_sha256":certificate.identity()?,"model_sha256":certificate.model_sha256,"specification_revision":certificate.specification_revision,"obligation_sha256":sha256(script.as_bytes()),"original_sha256":certificate.original.sha256,"candidate_sha256":certificate.candidate.sha256,"theorem":"Parity.Certificate.checked","rule":certificate.rule,"axioms":["propext","Classical.choice","Quot.sound"],"lean_version":certificate.lean_version}]);
     result["resource_budget"]["proof_process_seconds"] = json!(20);
     result["resource_budget"]["lean_memory_mb"] = json!(2048);
     result["resource_budget"]["proof_ir_depth"] = json!(48);

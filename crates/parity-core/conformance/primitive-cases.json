@@ -1,0 +1,726 @@
+{
+  "format": "parity.spec-corpus.v1",
+  "specification_revision": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1",
+  "test262_revision": "a0d14da652463c0e3f2c8503d0f164a39ba6787d",
+  "test262_license": "LICENSE-test262.txt",
+  "cases": [
+    {
+      "id": "max-zero-positive-positive",
+      "expression": "Math.max(0,0)",
+      "expected": {
+        "kind": "number",
+        "payload": "0000000000000000"
+      },
+      "clauses": ["sec-math.max"],
+      "test262_path": "test/built-ins/Math/max/zeros.js"
+    },
+    {
+      "id": "max-zero-negative-negative",
+      "expression": "Math.max(-0,-0)",
+      "expected": {
+        "kind": "number",
+        "payload": "8000000000000000"
+      },
+      "clauses": ["sec-math.max"],
+      "test262_path": "test/built-ins/Math/max/zeros.js"
+    },
+    {
+      "id": "max-zero-positive-negative",
+      "expression": "Math.max(0,-0)",
+      "expected": {
+        "kind": "number",
+        "payload": "0000000000000000"
+      },
+      "clauses": ["sec-math.max"],
+      "test262_path": "test/built-ins/Math/max/zeros.js"
+    },
+    {
+      "id": "max-zero-negative-positive",
+      "expression": "Math.max(-0,0)",
+      "expected": {
+        "kind": "number",
+        "payload": "0000000000000000"
+      },
+      "clauses": ["sec-math.max"],
+      "test262_path": "test/built-ins/Math/max/zeros.js"
+    },
+    {
+      "id": "max-nan-4",
+      "expression": "Math.max(NaN,1)",
+      "expected": {
+        "kind": "number",
+        "payload": "7ff8000000000000"
+      },
+      "clauses": ["sec-math.max"],
+      "test262_path": "test/built-ins/Math/max/S15.8.2.11_A2.js"
+    },
+    {
+      "id": "max-nan-5",
+      "expression": "Math.max(1,NaN)",
+      "expected": {
+        "kind": "number",
+        "payload": "7ff8000000000000"
+      },
+      "clauses": ["sec-math.max"],
+      "test262_path": "test/built-ins/Math/max/S15.8.2.11_A2.js"
+    },
+    {
+      "id": "max-nan-6",
+      "expression": "Math.max(NaN,NaN)",
+      "expected": {
+        "kind": "number",
+        "payload": "7ff8000000000000"
+      },
+      "clauses": ["sec-math.max"],
+      "test262_path": "test/built-ins/Math/max/S15.8.2.11_A2.js"
+    },
+    {
+      "id": "bool-left",
+      "expression": "true & 1",
+      "expected": {
+        "kind": "number",
+        "payload": "3ff0000000000000"
+      },
+      "clauses": ["sec-numberbitwiseop"],
+      "test262_path": "test/language/expressions/bitwise-and/S11.10.1_A3_T2.1.js"
+    },
+    {
+      "id": "bool-right",
+      "expression": "1 & true",
+      "expected": {
+        "kind": "number",
+        "payload": "3ff0000000000000"
+      },
+      "clauses": ["sec-numberbitwiseop"],
+      "test262_path": "test/language/expressions/bitwise-and/S11.10.1_A3_T2.1.js"
+    },
+    {
+      "id": "undefined-left",
+      "expression": "undefined & 1",
+      "expected": {
+        "kind": "number",
+        "payload": "0000000000000000"
+      },
+      "clauses": ["sec-numberbitwiseop"],
+      "test262_path": "test/language/expressions/bitwise-and/S11.10.1_A3_T2.4.js"
+    },
+    {
+      "id": "undefined-right",
+      "expression": "1 & undefined",
+      "expected": {
+        "kind": "number",
+        "payload": "0000000000000000"
+      },
+      "clauses": ["sec-numberbitwiseop"],
+      "test262_path": "test/language/expressions/bitwise-and/S11.10.1_A3_T2.4.js"
+    },
+    {
+      "id": "toint32-nan",
+      "expression": "NaN|0",
+      "expected": {
+        "kind": "number",
+        "payload": "0000000000000000"
+      },
+      "clauses": ["sec-toint32"],
+      "test262_path": null
+    },
+    {
+      "id": "toint32-infinity",
+      "expression": "Infinity|0",
+      "expected": {
+        "kind": "number",
+        "payload": "0000000000000000"
+      },
+      "clauses": ["sec-toint32"],
+      "test262_path": null
+    },
+    {
+      "id": "toint32-minus-infinity",
+      "expression": "(-Infinity)|0",
+      "expected": {
+        "kind": "number",
+        "payload": "0000000000000000"
+      },
+      "clauses": ["sec-toint32"],
+      "test262_path": null
+    },
+    {
+      "id": "toint32-minus-zero",
+      "expression": "(-0)|0",
+      "expected": {
+        "kind": "number",
+        "payload": "0000000000000000"
+      },
+      "clauses": ["sec-toint32"],
+      "test262_path": null
+    },
+    {
+      "id": "toint32-fraction",
+      "expression": "1.9|0",
+      "expected": {
+        "kind": "number",
+        "payload": "3ff0000000000000"
+      },
+      "clauses": ["sec-toint32"],
+      "test262_path": null
+    },
+    {
+      "id": "toint32-negative-fraction",
+      "expression": "(-1.9)|0",
+      "expected": {
+        "kind": "number",
+        "payload": "bff0000000000000"
+      },
+      "clauses": ["sec-toint32"],
+      "test262_path": null
+    },
+    {
+      "id": "toint32-signed-boundary",
+      "expression": "2147483648|0",
+      "expected": {
+        "kind": "number",
+        "payload": "c1e0000000000000"
+      },
+      "clauses": ["sec-toint32"],
+      "test262_path": null
+    },
+    {
+      "id": "toint32-unsigned-max",
+      "expression": "4294967295|0",
+      "expected": {
+        "kind": "number",
+        "payload": "bff0000000000000"
+      },
+      "clauses": ["sec-toint32"],
+      "test262_path": null
+    },
+    {
+      "id": "toint32-wrap",
+      "expression": "4294967296|0",
+      "expected": {
+        "kind": "number",
+        "payload": "0000000000000000"
+      },
+      "clauses": ["sec-toint32"],
+      "test262_path": null
+    },
+    {
+      "id": "toint32-wrap-plus-one",
+      "expression": "4294967297|0",
+      "expected": {
+        "kind": "number",
+        "payload": "3ff0000000000000"
+      },
+      "clauses": ["sec-toint32"],
+      "test262_path": null
+    },
+    {
+      "id": "toint32-safe-max",
+      "expression": "9007199254740991|0",
+      "expected": {
+        "kind": "number",
+        "payload": "bff0000000000000"
+      },
+      "clauses": ["sec-toint32"],
+      "test262_path": null
+    },
+    {
+      "id": "toint32-safe-overflow",
+      "expression": "9007199254740992|0",
+      "expected": {
+        "kind": "number",
+        "payload": "0000000000000000"
+      },
+      "clauses": ["sec-toint32"],
+      "test262_path": null
+    },
+    {
+      "id": "toint32-safe-next",
+      "expression": "9007199254740994|0",
+      "expected": {
+        "kind": "number",
+        "payload": "4000000000000000"
+      },
+      "clauses": ["sec-toint32"],
+      "test262_path": null
+    },
+    {
+      "id": "toint32-negative-wrap",
+      "expression": "(-4294967297)|0",
+      "expected": {
+        "kind": "number",
+        "payload": "bff0000000000000"
+      },
+      "clauses": ["sec-toint32"],
+      "test262_path": null
+    },
+    {
+      "id": "toint32-subnormal",
+      "expression": "5e-324|0",
+      "expected": {
+        "kind": "number",
+        "payload": "0000000000000000"
+      },
+      "clauses": ["sec-toint32"],
+      "test262_path": null
+    },
+    {
+      "id": "toint32-null",
+      "expression": "null|0",
+      "expected": {
+        "kind": "number",
+        "payload": "0000000000000000"
+      },
+      "clauses": ["sec-toint32"],
+      "test262_path": null
+    },
+    {
+      "id": "strict-nan",
+      "expression": "NaN===NaN",
+      "expected": {
+        "kind": "boolean",
+        "payload": false
+      },
+      "clauses": ["sec-isstrictlyequal"],
+      "test262_path": null
+    },
+    {
+      "id": "strict-zeros",
+      "expression": "0===-0",
+      "expected": {
+        "kind": "boolean",
+        "payload": true
+      },
+      "clauses": ["sec-isstrictlyequal"],
+      "test262_path": null
+    },
+    {
+      "id": "strict-different-types",
+      "expression": "1===true",
+      "expected": {
+        "kind": "boolean",
+        "payload": false
+      },
+      "clauses": ["sec-isstrictlyequal"],
+      "test262_path": null
+    },
+    {
+      "id": "strict-null-undefined",
+      "expression": "null===undefined",
+      "expected": {
+        "kind": "boolean",
+        "payload": false
+      },
+      "clauses": ["sec-isstrictlyequal"],
+      "test262_path": null
+    },
+    {
+      "id": "strict-undefined",
+      "expression": "undefined===undefined",
+      "expected": {
+        "kind": "boolean",
+        "payload": true
+      },
+      "clauses": ["sec-isstrictlyequal"],
+      "test262_path": null
+    },
+    {
+      "id": "logical-nan",
+      "expression": "NaN||100",
+      "expected": {
+        "kind": "number",
+        "payload": "4059000000000000"
+      },
+      "clauses": ["sec-binary-logical-operators-runtime-semantics-evaluation"],
+      "test262_path": null
+    },
+    {
+      "id": "logical-zero",
+      "expression": "0||100",
+      "expected": {
+        "kind": "number",
+        "payload": "4059000000000000"
+      },
+      "clauses": ["sec-binary-logical-operators-runtime-semantics-evaluation"],
+      "test262_path": null
+    },
+    {
+      "id": "logical-minus-zero-and",
+      "expression": "(-0)&&100",
+      "expected": {
+        "kind": "number",
+        "payload": "8000000000000000"
+      },
+      "clauses": ["sec-binary-logical-operators-runtime-semantics-evaluation"],
+      "test262_path": null
+    },
+    {
+      "id": "logical-nan-and",
+      "expression": "NaN&&100",
+      "expected": {
+        "kind": "number",
+        "payload": "7ff8000000000000"
+      },
+      "clauses": ["sec-binary-logical-operators-runtime-semantics-evaluation"],
+      "test262_path": null
+    },
+    {
+      "id": "logical-nullish-minus-zero",
+      "expression": "(-0)??100",
+      "expected": {
+        "kind": "number",
+        "payload": "8000000000000000"
+      },
+      "clauses": ["sec-binary-logical-operators-runtime-semantics-evaluation"],
+      "test262_path": null
+    },
+    {
+      "id": "logical-nullish-nan",
+      "expression": "NaN??100",
+      "expected": {
+        "kind": "number",
+        "payload": "7ff8000000000000"
+      },
+      "clauses": ["sec-binary-logical-operators-runtime-semantics-evaluation"],
+      "test262_path": null
+    },
+    {
+      "id": "logical-nullish-null",
+      "expression": "null??100",
+      "expected": {
+        "kind": "number",
+        "payload": "4059000000000000"
+      },
+      "clauses": ["sec-binary-logical-operators-runtime-semantics-evaluation"],
+      "test262_path": null
+    },
+    {
+      "id": "logical-nullish-undefined",
+      "expression": "undefined??100",
+      "expected": {
+        "kind": "number",
+        "payload": "4059000000000000"
+      },
+      "clauses": ["sec-binary-logical-operators-runtime-semantics-evaluation"],
+      "test262_path": null
+    },
+    {
+      "id": "logical-undefined-and",
+      "expression": "undefined&&100",
+      "expected": {
+        "kind": "undefined"
+      },
+      "clauses": ["sec-binary-logical-operators-runtime-semantics-evaluation"],
+      "test262_path": null
+    },
+    {
+      "id": "logical-null-and",
+      "expression": "null&&100",
+      "expected": {
+        "kind": "null"
+      },
+      "clauses": ["sec-binary-logical-operators-runtime-semantics-evaluation"],
+      "test262_path": null
+    },
+    {
+      "id": "coercion-undefined",
+      "expression": "+undefined",
+      "expected": {
+        "kind": "number",
+        "payload": "7ff8000000000000"
+      },
+      "clauses": ["sec-tonumber"],
+      "test262_path": null
+    },
+    {
+      "id": "coercion-null",
+      "expression": "+null",
+      "expected": {
+        "kind": "number",
+        "payload": "0000000000000000"
+      },
+      "clauses": ["sec-tonumber"],
+      "test262_path": null
+    },
+    {
+      "id": "coercion-false",
+      "expression": "+false",
+      "expected": {
+        "kind": "number",
+        "payload": "0000000000000000"
+      },
+      "clauses": ["sec-tonumber"],
+      "test262_path": null
+    },
+    {
+      "id": "coercion-true",
+      "expression": "+true",
+      "expected": {
+        "kind": "number",
+        "payload": "3ff0000000000000"
+      },
+      "clauses": ["sec-tonumber"],
+      "test262_path": null
+    },
+    {
+      "id": "coercion-negative-null",
+      "expression": "-null",
+      "expected": {
+        "kind": "number",
+        "payload": "8000000000000000"
+      },
+      "clauses": ["sec-tonumber"],
+      "test262_path": null
+    },
+    {
+      "id": "number-negative-zero",
+      "expression": "-0+-0",
+      "expected": {
+        "kind": "number",
+        "payload": "8000000000000000"
+      },
+      "clauses": ["sec-numeric-types-number-add"],
+      "test262_path": null
+    },
+    {
+      "id": "number-opposite-zeros",
+      "expression": "0+-0",
+      "expected": {
+        "kind": "number",
+        "payload": "0000000000000000"
+      },
+      "clauses": ["sec-numeric-types-number-add"],
+      "test262_path": null
+    },
+    {
+      "id": "number-precision",
+      "expression": "(9007199254740992+1)-1",
+      "expected": {
+        "kind": "number",
+        "payload": "433fffffffffffff"
+      },
+      "clauses": ["sec-numeric-types-number-add"],
+      "test262_path": null
+    },
+    {
+      "id": "number-opposite-infinities",
+      "expression": "Infinity+-Infinity",
+      "expected": {
+        "kind": "number",
+        "payload": "7ff8000000000000"
+      },
+      "clauses": ["sec-numeric-types-number-add"],
+      "test262_path": null
+    },
+    {
+      "id": "number-zero-div-zero",
+      "expression": "0/0",
+      "expected": {
+        "kind": "number",
+        "payload": "7ff8000000000000"
+      },
+      "clauses": ["sec-numeric-types-number-divide"],
+      "test262_path": null
+    },
+    {
+      "id": "number-negative-infinity",
+      "expression": "1/(-0)",
+      "expected": {
+        "kind": "number",
+        "payload": "fff0000000000000"
+      },
+      "clauses": ["sec-numeric-types-number-divide"],
+      "test262_path": null
+    },
+    {
+      "id": "number-negative-zero-product",
+      "expression": "0*(-1)",
+      "expected": {
+        "kind": "number",
+        "payload": "8000000000000000"
+      },
+      "clauses": ["sec-numeric-types-number-multiply"],
+      "test262_path": null
+    },
+    {
+      "id": "relational-nan-lt",
+      "expression": "NaN<0",
+      "expected": {
+        "kind": "boolean",
+        "payload": false
+      },
+      "clauses": ["sec-islessthan"],
+      "test262_path": null
+    },
+    {
+      "id": "relational-nan-ge",
+      "expression": "NaN>=0",
+      "expected": {
+        "kind": "boolean",
+        "payload": false
+      },
+      "clauses": ["sec-islessthan"],
+      "test262_path": null
+    },
+    {
+      "id": "relational-nan-right",
+      "expression": "0>NaN",
+      "expected": {
+        "kind": "boolean",
+        "payload": false
+      },
+      "clauses": ["sec-islessthan"],
+      "test262_path": null
+    },
+    {
+      "id": "relational-coercion",
+      "expression": "null<=false",
+      "expected": {
+        "kind": "boolean",
+        "payload": true
+      },
+      "clauses": ["sec-islessthan"],
+      "test262_path": null
+    },
+    {
+      "id": "relational-true",
+      "expression": "true>0",
+      "expected": {
+        "kind": "boolean",
+        "payload": true
+      },
+      "clauses": ["sec-islessthan"],
+      "test262_path": null
+    },
+    {
+      "id": "relational-zero-lt",
+      "expression": "-0<0",
+      "expected": {
+        "kind": "boolean",
+        "payload": false
+      },
+      "clauses": ["sec-islessthan"],
+      "test262_path": null
+    },
+    {
+      "id": "relational-zero-le",
+      "expression": "-0<=0",
+      "expected": {
+        "kind": "boolean",
+        "payload": true
+      },
+      "clauses": ["sec-islessthan"],
+      "test262_path": null
+    },
+    {
+      "id": "conditional-nan",
+      "expression": "NaN?1:2",
+      "expected": {
+        "kind": "number",
+        "payload": "4000000000000000"
+      },
+      "clauses": ["sec-conditional-operator-runtime-semantics-evaluation"],
+      "test262_path": null
+    },
+    {
+      "id": "conditional-zero",
+      "expression": "(-0)?1:2",
+      "expected": {
+        "kind": "number",
+        "payload": "4000000000000000"
+      },
+      "clauses": ["sec-conditional-operator-runtime-semantics-evaluation"],
+      "test262_path": null
+    },
+    {
+      "id": "conditional-null",
+      "expression": "null?1:2",
+      "expected": {
+        "kind": "number",
+        "payload": "4000000000000000"
+      },
+      "clauses": ["sec-conditional-operator-runtime-semantics-evaluation"],
+      "test262_path": null
+    },
+    {
+      "id": "conditional-undefined",
+      "expression": "undefined?1:2",
+      "expected": {
+        "kind": "number",
+        "payload": "4000000000000000"
+      },
+      "clauses": ["sec-conditional-operator-runtime-semantics-evaluation"],
+      "test262_path": null
+    },
+    {
+      "id": "truthiness-nan",
+      "expression": "!NaN",
+      "expected": {
+        "kind": "boolean",
+        "payload": true
+      },
+      "clauses": ["sec-toboolean"],
+      "test262_path": null
+    },
+    {
+      "id": "truthiness-positive-zero",
+      "expression": "!0",
+      "expected": {
+        "kind": "boolean",
+        "payload": true
+      },
+      "clauses": ["sec-toboolean"],
+      "test262_path": null
+    },
+    {
+      "id": "truthiness-negative-zero",
+      "expression": "!-0",
+      "expected": {
+        "kind": "boolean",
+        "payload": true
+      },
+      "clauses": ["sec-toboolean"],
+      "test262_path": null
+    },
+    {
+      "id": "truthiness-infinity",
+      "expression": "!Infinity",
+      "expected": {
+        "kind": "boolean",
+        "payload": false
+      },
+      "clauses": ["sec-toboolean"],
+      "test262_path": null
+    },
+    {
+      "id": "truthiness-null",
+      "expression": "!null",
+      "expected": {
+        "kind": "boolean",
+        "payload": true
+      },
+      "clauses": ["sec-toboolean"],
+      "test262_path": null
+    },
+    {
+      "id": "truthiness-undefined",
+      "expression": "!undefined",
+      "expected": {
+        "kind": "boolean",
+        "payload": true
+      },
+      "clauses": ["sec-toboolean"],
+      "test262_path": null
+    },
+    {
+      "id": "truthiness-true",
+      "expression": "!true",
+      "expected": {
+        "kind": "boolean",
+        "payload": false
+      },
+      "clauses": ["sec-toboolean"],
+      "test262_path": null
+    }
+  ]
+}

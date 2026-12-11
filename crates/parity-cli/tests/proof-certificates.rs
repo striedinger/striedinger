@@ -77,7 +77,7 @@ fn generate_and_independently_recheck_source_bound_proof() {
     let fixture = Fixture::new();
     let result = fixture.create(false);
     assert_eq!(result["status"], "PROVEN_EQUIVALENT", "{result}");
-    assert_eq!(result["semantic_model"], "binary64-bitwise-number-v1");
+    assert_eq!(result["semantic_model"], "binary64-bitwise-number-v2");
     assert_eq!(
         result["proof_artifacts"][0]["axioms"],
         json!(["propext", "Classical.choice", "Quot.sound"])

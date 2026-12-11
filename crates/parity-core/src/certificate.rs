@@ -1,11 +1,11 @@
-use crate::{Domain, Expr, Function, lower};
+use crate::{Domain, ECMA262_REVISION, Expr, Function, lower};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fmt::Write;
 
 const MODEL: &str = include_str!("../proofs/NumberBridge.lean");
-const FORMAT: &str = "parity.certificate.v1";
-const MODEL_VERSION: &str = "binary64-bitwise-number-v1";
+const FORMAT: &str = "parity.certificate.v2";
+const MODEL_VERSION: &str = "binary64-bitwise-number-v2";
 
 /// The exact audited Lean number model embedded in this build.
 #[must_use]
@@ -39,6 +39,8 @@ pub struct Certificate {
     pub model: String,
     /// Identity of the embedded Lean semantics, including its theorem library.
     pub model_sha256: String,
+    /// Exact ECMA-262 draft revision grounding the formal model.
+    pub specification_revision: String,
     /// Approved proof rule; currently only the bitwise union identity.
     pub rule: String,
     /// Required Lean release.
@@ -84,6 +86,7 @@ impl Certificate {
             format: FORMAT.into(),
             model: MODEL_VERSION.into(),
             model_sha256: sha256(MODEL.as_bytes()),
+            specification_revision: ECMA262_REVISION.into(),
             rule: "bitwise-union-v1".into(),
             lean_version: "4.36.0".into(),
             domains: domains.to_vec(),

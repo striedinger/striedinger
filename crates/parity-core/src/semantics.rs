@@ -47,7 +47,10 @@ impl Value {
             Self::Undefined | Self::Null => false,
         }
     }
-    pub(crate) fn same(self, other: Self) -> bool {
+    /// ECMA-262 `SameValue` for the supported primitive value universe.
+    /// NaN payloads compare equal; positive and negative zero remain distinct.
+    #[must_use]
+    pub fn same_value(self, other: Self) -> bool {
         self == other
             || matches!((self,other),(Self::Number(left),Self::Number(right)) if f64::from_bits(left).is_nan() && f64::from_bits(right).is_nan())
     }
@@ -216,7 +219,7 @@ pub fn counterexamples(left: &Function, right: &Function, domains: &[Domain]) ->
                 v
             })
             .collect();
-        if !evaluate(&left.result, &inputs).same(evaluate(&right.result, &inputs)) {
+        if !evaluate(&left.result, &inputs).same_value(evaluate(&right.result, &inputs)) {
             result.push(inputs);
             if result.len() == 8 {
                 break;

@@ -4,7 +4,7 @@ Parity compares isolated pure JavaScript/TypeScript functions using a Rust/Oxc f
 
 ## Run
 
-Requires the repository-pinned Rust 1.100.1, Linux `timeout`, Node.js, Z3 5.5.0, and Lean 4.36.0 on PATH. CI installs the solver and checksum-pinned Lean distribution. The monorepo itself pins Node 26.13.1 and PNPM 12.23.0.
+Requires the repository-pinned Rust 1.100.1, Linux `timeout`, Node.js, Z3 5.5.0, and Lean 4.36.0 on PATH. The conformance tests also require Bun 1.4.5; CI installs its checksum-verified release. CI installs the solver and checksum-pinned Lean distribution. The monorepo itself pins Node 26.13.1 and PNPM 12.23.0.
 
 ```sh
 cargo build --release -p parity-cli --locked
@@ -49,7 +49,7 @@ The Linux subprocess backend has a five-second solver timeout, seven-second proc
 
 ## Evidence and trust
 
-See [architecture and IR](docs/architecture.md), [research decisions](docs/research.md), [correctness review](docs/review.md), and [measured benchmarks](../parity-cli/benchmarks/README.md).
+See the [specification audit](docs/specification-audit.md), [architecture and IR](docs/architecture.md), [research decisions](docs/research.md), [correctness review](docs/review.md), and [measured benchmarks](../parity-cli/benchmarks/README.md).
 
 The trusted computing base includes Oxc parsing; Rust lowering, evaluation, bitwise extraction and SMT emission; Rust/compiler/hardware binary64 behavior; the Z3 implementation for `SOLVER_VERIFIED`; Node for replay; toolchain and subprocess resolution; and operating-system execution. No translation validation of the frontend is implemented. Differential tests reduce risk but do not prove conformance.
 
@@ -67,7 +67,7 @@ cargo run --release -p parity-core --example benchmark --locked
 python3 crates/parity-cli/benchmarks/run.py
 ```
 
-Tests require real Z3, Lean and Node and fail if unavailable. Tests include all six acceptance scenarios; concrete signed-zero, NaN, infinity, coercion and strict equality checks; unsupported and malformed source; expansion budgets; lossless JSON; arbitrary-u64 Proptest inputs; 6,300 generated Node differential evaluations; direct adversarial solver checks; solver-discovered witnesses outside the edge corpus; and forged-proof rejection. The corpus is ECMAScript-edge inspired; it does not run Test262 or claim Test262 conformance. The optional proof path additionally checks exact IR obligations, 142 kernel-reduced Node conformance examples, stale-source/model rejection, artifact tampering, and exclusive artifact creation. There is not yet a cargo-fuzz target, mutation-testing campaign or independent frontend proof.
+Tests require real Z3, Lean, Node and Bun and fail if unavailable. Tests include all six acceptance scenarios; concrete signed-zero, NaN, infinity, coercion and strict equality checks; unsupported and malformed source; expansion budgets; lossless JSON; arbitrary-u64 Proptest inputs; 6,300 generated Node differential evaluations; direct adversarial solver checks; solver-discovered witnesses outside the edge corpus; and forged-proof rejection. The specification corpus includes 72 cases with pinned clause references, eleven BSD-attributed Test262-derived assertions, 28,672 coercion checks against Node/V8 and Bun/JavaScriptCore, and 104 direct SMT checks. It does not run or claim conformance to the full Test262 suite. The optional proof path additionally checks exact IR obligations, 142 kernel-reduced Node conformance examples, stale-source/model rejection, artifact tampering, and exclusive artifact creation. There is not yet a cargo-fuzz target, mutation-testing campaign or independent frontend proof.
 
 ## Next milestones
 
