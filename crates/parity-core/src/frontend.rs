@@ -5,23 +5,36 @@ use oxc_ast::ast::{
     VariableDeclarationKind,
 };
 use oxc_parser::Parser;
+use oxc_semantic::SemanticBuilder;
 use oxc_span::{GetSpan, SourceType};
 use std::collections::BTreeMap;
 
-type Env = BTreeMap<String, Expr>;
+struct Binding {
+    expression: Expr,
+    nodes: usize,
+    depth: usize,
+}
+type Env = BTreeMap<String, Binding>;
 
-/// Parse left single isolated function. Reject every construct outside the semantic model.
+/// Parse a single isolated function. Reject every construct outside the semantic model.
 ///
 /// # Errors
-/// Reports unsupported syntax with left byte span, or parsing diagnostics.
+/// Reports unsupported syntax with a byte span, or parsing diagnostics.
 pub fn lower(source: &str, assume_math_max: bool) -> Result<Function, String> {
     if source.len() > 65536 {
         return Err("source exceeds 64 KiB budget".into());
     }
     let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, source, SourceType::ts()).parse();
+    let parsed = Parser::new(&allocator, source, SourceType::ts().with_module(true)).parse();
     if !parsed.diagnostics.is_empty() {
         return Err(format!("parse errors: {:?}", parsed.diagnostics));
+    }
+    let semantic = SemanticBuilder::new_compiler().build(&parsed.program);
+    if !semantic.diagnostics.is_empty() {
+        return Err(format!(
+            "semantic syntax errors: {:?}",
+            semantic.diagnostics
+        ));
     }
     if !parsed.program.directives.is_empty() || parsed.program.body.len() != 1 {
         return Err("expected exactly one isolated function declaration".into());
@@ -57,7 +70,7 @@ pub fn lower(source: &str, assume_math_max: bool) -> Result<Function, String> {
     };
     let mut env = parameters(params)?;
     let result = if let Some(expression) = expression {
-        expr(expression, &env, assume_math_max, 0)?
+        expr(expression, &env, assume_math_max, 0, &mut 0)?
     } else {
         statements(
             body.ok_or("missing function body")?,
@@ -82,7 +95,16 @@ fn parameters(params: &FormalParameters<'_>) -> Result<Env, String> {
         if p.initializer.is_some()
             || !p.decorators.is_empty()
             || matches!(id.name.as_str(), "Math" | "undefined" | "NaN" | "Infinity")
-            || env.insert(id.name.to_string(), Expr::Input(i)).is_some()
+            || env
+                .insert(
+                    id.name.to_string(),
+                    Binding {
+                        expression: Expr::Input(i),
+                        nodes: 1,
+                        depth: 1,
+                    },
+                )
+                .is_some()
         {
             return Err("default, reserved, decorated or duplicate parameter".into());
         }
@@ -93,6 +115,7 @@ fn statements(body: &FunctionBody<'_>, env: &mut Env, math: bool) -> Result<Expr
     if !body.directives.is_empty() {
         return Err("directives unsupported".into());
     }
+    let mut retained_nodes: usize = env.values().map(|binding| binding.nodes).sum();
     for (i, s) in body.statements.iter().enumerate() {
         match s {
             Statement::VariableDeclaration(v)
@@ -102,9 +125,29 @@ fn statements(body: &FunctionBody<'_>, env: &mut Env, math: bool) -> Result<Expr
                     let BindingPattern::BindingIdentifier(id) = &d.id else {
                         return Err("binding pattern unsupported".into());
                     };
-                    let value = expr(d.init.as_ref().ok_or("missing initializer")?, env, math, 0)?;
+                    let value = expr(
+                        d.init.as_ref().ok_or("missing initializer")?,
+                        env,
+                        math,
+                        0,
+                        &mut 0,
+                    )?;
+                    let (nodes, depth) = metrics(&value);
+                    if retained_nodes + nodes > 16_384 {
+                        return Err("retained local IR exceeds 16384 nodes".into());
+                    }
+                    retained_nodes += nodes;
                     if matches!(id.name.as_str(), "Math" | "undefined" | "NaN" | "Infinity")
-                        || env.insert(id.name.to_string(), value).is_some()
+                        || env
+                            .insert(
+                                id.name.to_string(),
+                                Binding {
+                                    expression: value,
+                                    nodes,
+                                    depth,
+                                },
+                            )
+                            .is_some()
                     {
                         return Err("shadowing or duplicate local unsupported".into());
                     }
@@ -115,7 +158,7 @@ fn statements(body: &FunctionBody<'_>, env: &mut Env, math: bool) -> Result<Expr
                     .argument
                     .as_ref()
                     .map_or(Ok(Expr::Literal(Value::Undefined)), |expression| {
-                        expr(expression, env, math, 0)
+                        expr(expression, env, math, 0, &mut 0)
                     });
             }
             _ => return Err(format!("unsupported statement at {:?}", s.span())),
@@ -123,17 +166,39 @@ fn statements(body: &FunctionBody<'_>, env: &mut Env, math: bool) -> Result<Expr
     }
     Err("explicit final return required".into())
 }
-fn expr(expression: &Expression<'_>, env: &Env, math: bool, depth: usize) -> Result<Expr, String> {
-    if depth > 128 {
+fn expr(
+    expression: &Expression<'_>,
+    env: &Env,
+    math: bool,
+    depth: usize,
+    nodes: &mut usize,
+) -> Result<Expr, String> {
+    if depth >= 128 {
         return Err("expression depth exceeds 128".into());
     }
-    let child = |expression| expr(expression, env, math, depth + 1).map(Box::new);
+    if let Expression::ParenthesizedExpression(group) = expression {
+        return expr(&group.expression, env, math, depth + 1, nodes);
+    }
+    let binding = if let Expression::Identifier(identifier) = expression {
+        env.get(identifier.name.as_str())
+    } else {
+        None
+    };
+    let added_nodes = binding.map_or(1, |binding| binding.nodes);
+    if *nodes + added_nodes > 4096 {
+        return Err("expanded IR exceeds 4096 nodes".into());
+    }
+    if binding.is_some_and(|binding| depth + binding.depth > 128) {
+        return Err("expanded IR depth exceeds 128".into());
+    }
+    *nodes += added_nodes;
+    let mut child = |expression| expr(expression, env, math, depth + 1, nodes).map(Box::new);
     let result = match expression {
         Expression::NumericLiteral(n) => Expr::Literal(Value::Number(n.value.to_bits())),
         Expression::BooleanLiteral(right) => Expr::Literal(Value::Boolean(right.value)),
         Expression::NullLiteral(_) => Expr::Literal(Value::Null),
         Expression::Identifier(id) => match env.get(id.name.as_str()) {
-            Some(v) => v.clone(),
+            Some(binding) => binding.expression.clone(),
             None => match id.name.as_str() {
                 "undefined" => Expr::Literal(Value::Undefined),
                 "NaN" => Expr::Literal(Value::Number(f64::NAN.to_bits())),
@@ -141,7 +206,6 @@ fn expr(expression: &Expression<'_>, env: &Env, math: bool, depth: usize) -> Res
                 _ => return Err(format!("unbound identifier at {:?}", id.span)),
             },
         },
-        Expression::ParenthesizedExpression(p) => return expr(&p.expression, env, math, depth + 1),
         Expression::UnaryExpression(u) if ["!", "-", "+", "~"].contains(&u.operator.as_str()) => {
             Expr::Unary(u.operator.as_str().into(), child(&u.argument)?)
         }
@@ -187,16 +251,31 @@ fn expr(expression: &Expression<'_>, env: &Env, math: bool, depth: usize) -> Res
         }
         _ => return Err(format!("unsupported expression at {:?}", expression.span())),
     };
-    if size(&result) > 4096 {
-        return Err("expanded IR exceeds 4096 nodes".into());
-    }
     Ok(result)
 }
-fn size(expression: &Expr) -> usize {
+fn metrics(expression: &Expr) -> (usize, usize) {
     match expression {
-        Expr::Literal(_) | Expr::Input(_) => 1,
-        Expr::Unary(_, left) => 1 + size(left),
-        Expr::Binary(_, left, right) => 1 + size(left) + size(right),
-        Expr::Select(t, left, right) => 1 + size(t) + size(left) + size(right),
+        Expr::Literal(_) | Expr::Input(_) => (1, 1),
+        Expr::Unary(_, operand) => {
+            let (nodes, depth) = metrics(operand);
+            (1 + nodes, 1 + depth)
+        }
+        Expr::Binary(_, left, right) => {
+            let (left_nodes, left_depth) = metrics(left);
+            let (right_nodes, right_depth) = metrics(right);
+            (
+                1 + left_nodes + right_nodes,
+                1 + left_depth.max(right_depth),
+            )
+        }
+        Expr::Select(test, left, right) => {
+            let (test_nodes, test_depth) = metrics(test);
+            let (left_nodes, left_depth) = metrics(left);
+            let (right_nodes, right_depth) = metrics(right);
+            (
+                1 + test_nodes + left_nodes + right_nodes,
+                1 + test_depth.max(left_depth).max(right_depth),
+            )
+        }
     }
 }

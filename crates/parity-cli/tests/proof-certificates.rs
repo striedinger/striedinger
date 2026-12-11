@@ -183,3 +183,30 @@ fn artifact_paths_cannot_overwrite_sources_or_existing_certificates() {
     assert_eq!(result["status"], "INCONCLUSIVE");
     assert_eq!(fs::read(&fixture.original).unwrap(), source);
 }
+
+#[cfg(unix)]
+#[test]
+fn proof_creation_preserves_timeout_instead_of_downgrading_to_inconclusive() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = Fixture::new();
+    let tool = fixture.dir.join("lean");
+    fs::write(&tool,"#!/bin/sh\nif [ \"$1\" = --version ]; then printf 'Lean (version 4.36.0, test)\\n'; exit 0; fi\ncat >/dev/null\nexit 124\n").unwrap();
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
+    let search = std::env::join_paths(
+        std::iter::once(fixture.dir.clone())
+            .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_parity"))
+        .arg("compare")
+        .arg(&fixture.original)
+        .arg(&fixture.candidate)
+        .args(["--domain", "number,number", "--proof"])
+        .arg(&fixture.artifact)
+        .env("PATH", search)
+        .output()
+        .unwrap();
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["status"], "TIMEOUT", "{result}");
+    assert!(!fixture.artifact.exists());
+}

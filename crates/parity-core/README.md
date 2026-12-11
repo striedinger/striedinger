@@ -17,7 +17,7 @@ The first comparison returns `SOLVER_VERIFIED`. The second returns `NOT_EQUIVALE
 
 ## Supported subset
 
-Each file contains exactly one synchronous function declaration or one `const` arrow function. There are at most four identifier parameters, an expression body or immutable `const` locals followed by a final return. Parameter names are positional; alpha-renaming and local substitution preserve structural identity. Function names are not observable. TypeScript annotations are erased and never establish input domains.
+Source is explicitly interpreted as a strict module, and Oxc semantic early errors are rejected before lowering. Each file contains exactly one synchronous function declaration or one `const` arrow function. There are at most four identifier parameters, an expression body or immutable `const` locals followed by a final return. Parameter names are positional; alpha-renaming and local substitution preserve structural identity. Function names are not observable. TypeScript annotations are erased and never establish input domains.
 
 Explicit `--domain` values, in positional order:
 
@@ -35,8 +35,8 @@ Unsupported syntax returns `UNSUPPORTED` even for identical files: calls other t
 
 The observation is ECMAScript `Object.is` return equality: NaN payloads are unobservable; positive and negative zero differ. Pure validated functions cannot produce exceptions or external effects within the domain. This restricted return observation does not establish general module or API parity.
 
-1. Oxc parses TypeScript and rejects parser diagnostics. Lowering accepts an explicit syntax whitelist and rejects ambient dependencies. Parameters become positional identities and immutable locals are substituted.
-2. Structural identity is recorded. The solver's trivial equality simplification handles identity; there is no separate unchecked rewriting pass.
+1. Oxc parses TypeScript in explicit module mode and rejects parser and semantic syntax diagnostics. Lowering accepts an explicit syntax whitelist and rejects ambient dependencies. Parameters become positional identities and immutable locals are substituted.
+2. Structural identity is recorded and skips redundant edge-corpus evaluation. The solver's trivial equality simplification still checks identity; there is no separate unchecked rewriting pass.
 3. Up to 4,096 deterministic edge input combinations search for differences. At most eight witnesses are returned. Successful testing never establishes equivalence.
 4. Z3 checks the negation of return equality. Number arithmetic uses the SMT floating-point theory, binary64 and round-nearest-ties-to-even, never real-number algebra. Conditionals merge paths with `ite`. Typed primitive values use a sum datatype; explicit coercion and truthiness functions preserve operand-valued short circuit results.
 5. `ToInt32` is a shared uninterpreted function, an **overapproximation**, not an exact encoding. Any actual ToInt32 interpretation is included, so UNSAT implies equivalence under the modeled source semantics. SAT can be spurious and is never sufficient for `NOT_EQUIVALENT`. For bitwise-root comparisons, results are compared as 32-bit vectors, using exact signed-number conversion injectivity and ToInt32 idempotence on signed 32-bit numbers. Intermediate bitwise chains preserve those vector values. General nested bitwise expressions may remain inconclusive.
@@ -45,7 +45,7 @@ The observation is ECMAScript `Object.is` return equality: NaN payloads are unob
 
 Replay re-emits **only validated primitive IR** with positional inputs and fixed operation names. It never evaluates supplied source, imports, user property accesses or arbitrary calls. Number constants use DataView bit reconstruction; no source text enters the script. Node gets a two-second process deadline and a 64 MiB V8 heap limit. This prevents execution of arbitrary candidate code by construction; it is not a general-purpose sandbox for future language extensions. V8 heap limits do not cap total process RSS. Such extensions require OS filesystem, network, secret, CPU and total memory isolation before execution is enabled.
 
-The Linux subprocess backend has a five-second solver timeout, seven-second process deadline, 512 MiB solver budget and ten-million solver resource units. Source size is 64 KiB, expression AST depth 128, and expanded IR size 4,096 nodes. Budget rejection is explicit. Resource exhaustion never becomes equivalence. `TIMEOUT` denotes a reported timeout; other resource exhaustion is `INCONCLUSIVE`.
+The Linux subprocess backend has a five-second solver timeout, seven-second process deadline, 512 MiB solver budget and ten-million solver resource units. Source size is 64 KiB, source/expanded IR depth is at most 128, expanded result IR is at most 4,096 nodes, and all retained local bindings together are capped at 16,384 nodes. Metrics cached with bindings enforce these limits before substitution clones. Tool-version subprocesses have a two-second deadline and are queried only when used; unused tools are reported as `not_used`. Budget rejection is explicit. Resource exhaustion never becomes equivalence. `TIMEOUT` denotes a reported timeout; other resource exhaustion is `INCONCLUSIVE`.
 
 ## Evidence and trust
 

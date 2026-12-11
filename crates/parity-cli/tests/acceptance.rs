@@ -130,3 +130,27 @@ fn forged_lean_artifact_is_rejected_before_execution() {
     let result: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(result["status"], "INCONCLUSIVE");
 }
+
+#[test]
+fn invalid_strict_module_source_never_receives_equivalence() {
+    let result = compare(
+        "const f=(eval)=>eval;",
+        "const f=(x)=>x;",
+        Some("number"),
+        false,
+    );
+    assert_eq!(result["status"], "UNSUPPORTED", "{result}");
+    assert_eq!(result["source_mode"], "strict module");
+}
+#[test]
+fn positive_solver_result_does_not_start_unused_javascript_runtime() {
+    let result = compare("const f=(x)=>x;", "const f=(y)=>y;", Some("number"), false);
+    assert_eq!(result["status"], "SOLVER_VERIFIED", "{result}");
+    assert_eq!(result["tool_versions"]["node"], "not_used");
+    assert!(
+        result["tool_versions"]["z3"]
+            .as_str()
+            .unwrap()
+            .starts_with("Z3 version")
+    );
+}

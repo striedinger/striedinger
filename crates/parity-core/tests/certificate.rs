@@ -126,3 +126,15 @@ fn proof_depth_budget_preserves_json_replayability() {
     let restored: Certificate = serde_json::from_slice(&bytes).unwrap();
     restored.validate().unwrap();
 }
+
+#[test]
+fn strict_invalid_source_cannot_acquire_a_lean_certificate() {
+    assert!(
+        Certificate::build(
+            "const f=(eval,b)=>(eval&b)|(eval^b);",
+            "const f=(a,b)=>a|b;",
+            &[Domain::Number, Domain::Number]
+        )
+        .is_err()
+    );
+}

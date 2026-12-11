@@ -50,3 +50,21 @@ The optional source-bound number-semantics proof path was measured separately wi
 | Independently revalidate certificate against both current sources and recheck Lean |    729.60 |
 
 Maximum individual child/descendant RSS over these samples was 841,768 KiB using Linux RUSAGE_CHILDREN. This is not aggregate simultaneous memory or an allocation count. Lean's configured memory budget is 2,048 MiB. Both paths returned PROVEN_EQUIVALENT with the explicitly restricted number-semantics IR scope. These are solver-independent proof checks; no solver certificate or unchecked native evaluation is used. The implementation currently elaborates the fixed model on every invocation; compiled model reuse is a future performance experiment that must preserve toolchain/model/axiom binding. [Raw samples and evidence identities](number-proof-results.json) accompany the script.
+
+## Additional review measurements — 2026-12-11
+
+[review.py](review.py) compares two release binaries with twelve alternating fresh-process samples per version, checking the expected verification outcome each time. [review-results.json](review-results.json) records samples and binary SHA-256 identities. The baseline is fac7008, before explicit strict-module semantic validation, bounded binding metrics, lazy tool-version queries and the structural corpus skip.
+
+```sh
+python3 crates/parity-cli/benchmarks/review.py --before /path/to/fac7008/parity --after target/release/parity
+```
+
+| Workload                                      | Before median ms | After median ms |
+| --------------------------------------------- | ---------------: | --------------: |
+| Identical four-parameter arithmetic functions |            17.99 |           13.97 |
+| Bitwise optimization                          |            25.98 |           21.87 |
+| Precision counterexample and replay           |            32.32 |           29.90 |
+
+The after version adds semantic syntax validation while removing redundant work; it preserves the expected results. These are warm-filesystem process measurements on the same shared host, with no application/proof cache. The roughly 21% identity and 15% bitwise reductions are observations on these workloads, not universal throughput claims. Small changes, including the counterexample difference, are sensitive to scheduling noise.
+
+[review-frontend-results.jsonl](review-frontend-results.jsonl) holds three further trials of the existing 100/1,000/10,000-function phase benchmark. At 10,000 functions, medians were 22.00 ms for parsing/lowering including semantic validation and 13.44 ms for SMT generation. Historical frontend measurements lacked the semantic pass, so they should not be used as a controlled before/after optimization comparison.

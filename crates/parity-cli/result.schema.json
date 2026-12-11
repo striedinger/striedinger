@@ -90,6 +90,9 @@
     },
     "resource_budget": {
       "type": "object"
+    },
+    "source_mode": {
+      "const": "strict module"
     }
   },
   "$defs": {

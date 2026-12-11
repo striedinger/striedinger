@@ -15,14 +15,14 @@ fn main() {
     let args: Vec<_> = env::args().skip(1).collect();
     let mut result = json!({
         "schema_version":"parity.result.v1", "semantic_model":"primitive-js-v1",
-        "status":"INCONCLUSIVE", "input_domain":[], "assumptions":[],
+        "status":"INCONCLUSIVE", "source_mode":"strict module", "input_domain":[], "assumptions":[],
         "observable_equivalence":"Object.is return values; NaN payloads unobservable",
         "scope":"isolated pure terminating function; exact arity; conditional on explicit runtime domain",
         "unsupported_behavior":[], "proof_artifacts":[], "counterexamples":[],
-        "trusted_computing_base":["Oxc 0.161.0 parser", "Parity lowering, interpreter and SMT encoder", "Rust binary64 operations", "Z3 for SOLVER_VERIFIED", "Node.js for replay"],
+        "trusted_computing_base":["Oxc 0.161.0 parser and semantic syntax checker", "Parity lowering, interpreter and SMT encoder", "Rust binary64 operations", "Z3 for SOLVER_VERIFIED", "Node.js for replay"],
         "limitations":["ToInt32 is overapproximated in SMT; SAT requires concrete validation", "Lean bitvector theorem does not certify source lowering"],
-        "tool_versions":{"parity":env!("CARGO_PKG_VERSION"),"z3":version("z3", &["--version"]),"node":version("node", &["--version"])},
-        "resource_budget":{"source_bytes":65536,"parameters":4,"expanded_ir_nodes":4096,"solver_ms":5000,"solver_memory_mb":512,"solver_rlimit":10_000_000},
+        "tool_versions":{"parity":env!("CARGO_PKG_VERSION"),"z3":"not_used","node":"not_used"},
+        "resource_budget":{"source_bytes":65536,"tool_version_process_seconds":2,"parameters":4,"expanded_ir_nodes":4096,"expanded_ir_depth":128,"retained_local_ir_nodes":16_384,"solver_ms":5000,"solver_memory_mb":512,"solver_rlimit":10_000_000},
         "obligations":[]
     });
     if let Err(e) = run(&args, &mut result) {
@@ -46,11 +46,22 @@ fn main() {
     });
 }
 fn version(tool: &str, args: &[&str]) -> String {
-    Command::new(tool).args(args).output().map_or_else(
-        |_| "unavailable".into(),
-        |o| String::from_utf8_lossy(&o.stdout).trim().to_string(),
-    )
+    Command::new("timeout")
+        .args(["2", tool])
+        .args(args)
+        .output()
+        .map_or_else(
+            |_| "unavailable".into(),
+            |output| {
+                if output.status.success() {
+                    String::from_utf8_lossy(&output.stdout).trim().to_string()
+                } else {
+                    "unavailable".into()
+                }
+            },
+        )
 }
+
 fn run(args: &[String], r: &mut Json) -> Result<(), String> {
     if args.first().is_some_and(|s| s == "verify-proof") {
         return proof::verify(args, r);
@@ -109,9 +120,11 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
         }
         return proof::create(&sources[0], &sources[1], &domains, path, r);
     }
-    let witnesses = counterexamples(a, b, &domains);
-    if !witnesses.is_empty() {
-        return report_witnesses(r, a, b, &witnesses, "edge-corpus");
+    if a != b {
+        let witnesses = counterexamples(a, b, &domains);
+        if !witnesses.is_empty() {
+            return report_witnesses(r, a, b, &witnesses, "edge-corpus");
+        }
     }
     solve(r, a, b, &domains, &query)
 }
@@ -123,6 +136,7 @@ fn solve(
     domains: &[Domain],
     query: &str,
 ) -> Result<(), String> {
+    r["tool_versions"]["z3"] = json!(version("z3", &["--version"]));
     let solver_start = Instant::now();
     let child = Command::new("timeout")
         .args(["7", "z3", "-in", "-smt2"])
@@ -133,14 +147,16 @@ fn solve(
         .map_err(|e| format!("cannot start Z3: {e}"))?;
     let out = feed(child, query)?;
     r["solver_ms"] = json!(solver_start.elapsed().as_secs_f64() * 1000.0);
+    if out.status.code() == Some(124) {
+        r["status"] = json!("TIMEOUT");
+        return Ok(());
+    }
     let text = String::from_utf8_lossy(&out.stdout);
     match text.lines().next() {
         Some("unsat")
             if (out.status.success() || out.status.code() == Some(1))
-                && !text
-                    .lines()
-                    .skip(1)
-                    .any(|l| l.contains("error") && !l.contains("model is not available")) =>
+                && out.stderr.is_empty()
+                && valid_unsat_response(&text, !domains.is_empty()) =>
         {
             r["status"] = json!("SOLVER_VERIFIED");
             r["evidence"] =
@@ -189,14 +205,24 @@ fn solve(
     Ok(())
 }
 fn feed(mut child: std::process::Child, input: &str) -> Result<std::process::Output, String> {
-    child
-        .stdin
-        .take()
-        .ok_or("missing subprocess stdin")?
-        .write_all(input.as_bytes())
-        .map_err(|e| e.to_string())?;
-    child.wait_with_output().map_err(|e| e.to_string())
+    let Some(mut stdin) = child.stdin.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err("missing subprocess stdin".into());
+    };
+    let delivery = stdin.write_all(input.as_bytes());
+    drop(stdin);
+    let output = child
+        .wait_with_output()
+        .map_err(|error| error.to_string())?;
+    if let Err(error) = delivery
+        && output.status.code() != Some(124)
+    {
+        return Err(format!("subprocess input delivery failed: {error}"));
+    }
+    Ok(output)
 }
+
 fn same(a: Value, b: Value) -> bool {
     a == b
         || matches!((a,b),(Value::Number(x),Value::Number(y)) if f64::from_bits(x).is_nan() && f64::from_bits(y).is_nan())
@@ -221,6 +247,7 @@ fn report_witnesses(
     inputs: &[Vec<Value>],
     origin: &str,
 ) -> Result<(), String> {
+    r["tool_versions"]["node"] = json!(version("node", &["--version"]));
     let cases = inputs
         .iter()
         .map(|p| {
@@ -332,4 +359,73 @@ fn write_new(path: &str, bytes: &[u8]) -> Result<(), String> {
         .map_err(|error| format!("cannot create fresh artifact {path}: {error}"))?
         .write_all(bytes)
         .map_err(|error| error.to_string())
+}
+
+fn valid_unsat_response(text: &str, requested_model: bool) -> bool {
+    let normalized = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let Some(remainder) = normalized.strip_prefix("unsat (:reason-unknown \"\")") else {
+        return false;
+    };
+    let remainder = remainder.trim();
+    if !requested_model {
+        return remainder.is_empty();
+    }
+    let Some(message) = remainder
+        .strip_prefix("(error \"")
+        .and_then(|rest| rest.strip_suffix("\")"))
+    else {
+        return false;
+    };
+    let Some(location) = message.strip_suffix("model is not available") else {
+        return false;
+    };
+    let parts: Vec<_> = location.split_whitespace().collect();
+    parts.is_empty()
+        || matches!(parts.as_slice(),["line",line,"column",column] if line.parse::<u32>().is_ok() && column.strip_suffix(':').is_some_and(|value|value.parse::<u32>().is_ok()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_unsat_response;
+    #[test]
+    fn unsat_requires_the_exact_complete_solver_protocol() {
+        assert!(valid_unsat_response(
+            "unsat\n(:reason-unknown \"\")\n(error \"line 4 column 17: model is not available\")",
+            true
+        ));
+        assert!(valid_unsat_response("unsat\n(:reason-unknown \"\")", false));
+        for text in [
+            "unsat",
+            "unsat\nsat",
+            "unsat\n(:reason-unknown \"timeout\")",
+            "unsat\n(:reason-unknown \"\")\nsat",
+            "unsat\n(:reason-unknown \"\")\n(error \"model is not available but encoding failed\")",
+            "unsat\n(:reason-unknown \"\")\n(error \"model is not available\")\n(error \"unexpected\")",
+        ] {
+            assert!(!valid_unsat_response(text, true), "accepted {text}");
+        }
+    }
+    #[cfg(unix)]
+    #[test]
+    fn subprocess_timeout_survives_an_incomplete_input_write() {
+        let child = std::process::Command::new("sh")
+            .args(["-c", "exit 124"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let output = super::feed(child, &"x".repeat(256 * 1024)).unwrap();
+        assert_eq!(output.status.code(), Some(124));
+    }
+    #[cfg(unix)]
+    #[test]
+    fn incomplete_input_delivery_cannot_be_a_success() {
+        let child = std::process::Command::new("sh")
+            .args(["-c", "exit 0"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        assert!(super::feed(child, &"x".repeat(256 * 1024)).is_err());
+    }
 }

@@ -21,7 +21,15 @@ pub(crate) fn create(
     let certificate = Certificate::build(original, candidate, domains)
         .inspect_err(|_| result["status"] = json!("UNSUPPORTED"))?;
     let mut evidence = result.clone();
-    check(&certificate, &mut evidence)?;
+    if let Err(error) = check(&certificate, &mut evidence) {
+        if evidence["status"] == "TIMEOUT" {
+            result["status"] = json!("TIMEOUT");
+        }
+        if let Some(duration) = evidence.get("proof_checking_ms") {
+            result["proof_checking_ms"] = duration.clone();
+        }
+        return Err(error);
+    }
     let bytes = serde_json::to_vec_pretty(&certificate).map_err(|error| error.to_string())?;
     if bytes.len() > 2 * 1024 * 1024 {
         return Err("certificate exceeds its 2 MiB replay budget".into());
@@ -42,6 +50,10 @@ pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
             return Err("source binding flags require a source-bound certificate".into());
         }
         let output = run_lean(LEGACY)?;
+        if output.status.code() == Some(124) {
+            result["status"] = json!("TIMEOUT");
+            return Err("Lean process exceeded its 20-second deadline".into());
+        }
         audit(
             &output,
             "Parity.bitwise_equivalence",
@@ -118,7 +130,7 @@ fn check(certificate: &Certificate, result: &mut Json) -> Result<(), String> {
         "isolated pure function semantics"
     ]);
     result["trusted_computing_base"] = json!([
-        "Oxc parser and Rust source-to-IR lowering",
+        "Oxc parser, semantic syntax checker and Rust source-to-IR lowering",
         "restricted certificate validation and IR-to-Lean rendering",
         "Lean 4.36.0 kernel and approved standard axioms",
         "audited binary64 decoder and dyadic semantics correspondence to ECMAScript",

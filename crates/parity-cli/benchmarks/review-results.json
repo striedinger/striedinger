@@ -1,0 +1,334 @@
+{
+  "method": "12 alternating fresh-process samples per version per workload; warm filesystem; no proof cache; shared cloud host",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "binary_sha256": {
+    "before": "710766a3500c42c4c859719ee8eb1f2e251e445dfe9c43fad788ca8febff7646",
+    "after": "5c7aa2ffb5b864cda46919551e5ba0acea1449e77963eece6099c79b96d6e985"
+  },
+  "cases": {
+    "identity-four-parameters": {
+      "samples": {
+        "before": [
+          {
+            "ms": 23.797658002877142,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 20.27665100104059,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 22.37356900150189,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 21.79165499910596,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 18.02819599834038,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 18.916205001005437,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 18.423368001094786,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 18.065090000163764,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 17.914995001774514,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 18.22202099720016,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 18.44622900171089,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 17.23051800217945,
+            "status": "SOLVER_VERIFIED"
+          }
+        ],
+        "after": [
+          {
+            "ms": 18.03661699887016,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 16.39911900201696,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 29.458495999278966,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 19.85842200156185,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 16.244696998910513,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 14.30713899753755,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 14.32818100147415,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 14.326387998153223,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 14.76360399828991,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 14.418285998544889,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 14.193724000506336,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 14.013558000442572,
+            "status": "SOLVER_VERIFIED"
+          }
+        ]
+      },
+      "median_ms": {
+        "before": 18.434798501402838,
+        "after": 14.590944998417399
+      }
+    },
+    "bitwise": {
+      "samples": {
+        "before": [
+          {
+            "ms": 23.941231997014256,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 26.772552999318577,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 27.059673997428035,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 25.20255100171198,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 25.65473499998916,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 37.52258199892822,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 27.323640999384224,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 28.386385998601327,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 25.324499001726508,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 26.185317001363728,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 28.5985240006994,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 26.31845100040664,
+            "status": "SOLVER_VERIFIED"
+          }
+        ],
+        "after": [
+          {
+            "ms": 21.03450399954454,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 22.283389000222087,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 22.545957999682287,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 23.12839200021699,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 27.27078799944138,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 21.467258997290628,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 23.99499300008756,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 22.263253998971777,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 23.612728997250088,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 23.48483199966722,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 22.631826999713667,
+            "status": "SOLVER_VERIFIED"
+          },
+          {
+            "ms": 22.176647999003762,
+            "status": "SOLVER_VERIFIED"
+          }
+        ]
+      },
+      "median_ms": {
+        "before": 26.54550199986261,
+        "after": 22.588892499697977
+      }
+    },
+    "counterexample": {
+      "samples": {
+        "before": [
+          {
+            "ms": 33.14702300122008,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 32.83144899978652,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 30.87273900018772,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 58.686797001428204,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 44.57768399879569,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 40.49822399974801,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 35.10105600071256,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 33.66593300233944,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 32.5717790001363,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 31.61621499748435,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 33.54607300207135,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 32.217567997577135,
+            "status": "NOT_EQUIVALENT"
+          }
+        ],
+        "after": [
+          {
+            "ms": 40.32966600061627,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 32.50081300211605,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 32.255725000140956,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 227.9266949990415,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 31.709615999716334,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 34.150120001868345,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 32.92876100022113,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 34.85769200051436,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 33.147785001347074,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 29.691695999645162,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 32.25300099802553,
+            "status": "NOT_EQUIVALENT"
+          },
+          {
+            "ms": 30.638086998806102,
+            "status": "NOT_EQUIVALENT"
+          }
+        ]
+      },
+      "median_ms": {
+        "before": 33.346548001645715,
+        "after": 32.71478700116859
+      }
+    }
+  }
+}

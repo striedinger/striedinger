@@ -160,3 +160,46 @@ fn json_preserves_special_numbers_without_json_numeric_rounding() {
         assert_eq!(serde_json::from_str::<Value>(&json).unwrap(), value);
     }
 }
+
+#[test]
+fn strict_module_early_errors_are_unsupported_before_lowering() {
+    for source in [
+        "const f=(eval)=>eval;",
+        "const f=(arguments)=>arguments;",
+        "function f(x){const eval=x;return eval;}",
+        "const f=(x)=>{const arguments=x;return arguments;};",
+    ] {
+        let error = lower(source, false).unwrap_err();
+        assert!(
+            error.contains("semantic syntax errors"),
+            "{source}: {error}"
+        );
+    }
+}
+
+#[test]
+fn expanded_depth_and_retained_local_memory_are_bounded() {
+    let mut deep = String::from("function f(x){const v0=x;");
+    for index in 1..140 {
+        let _ = write!(deep, "const v{index}=-v{};", index - 1);
+    }
+    deep.push_str("return v139;}");
+    assert!(
+        lower(&deep, false)
+            .unwrap_err()
+            .contains("expanded IR depth")
+    );
+    let mut retained = String::from("function f(x){const v0=x;");
+    for index in 1..8 {
+        let _ = write!(retained, "const v{index}=v{0}+v{0};", index - 1);
+    }
+    for index in 8..100 {
+        let _ = write!(retained, "const v{index}=v7;");
+    }
+    retained.push_str("return x;}");
+    assert!(
+        lower(&retained, false)
+            .unwrap_err()
+            .contains("retained local IR")
+    );
+}
