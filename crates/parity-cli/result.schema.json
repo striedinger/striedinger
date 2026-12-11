@@ -22,7 +22,7 @@
       "const": "parity.result.v1"
     },
     "semantic_model": {
-      "const": "primitive-js-v1"
+      "enum": ["primitive-js-v1", "binary64-bitwise-number-v1"]
     },
     "status": {
       "enum": [

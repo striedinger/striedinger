@@ -1,0 +1,179 @@
+use crate::{Domain, Expr, Function, lower};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::fmt::Write;
+
+const MODEL: &str = include_str!("../proofs/NumberBridge.lean");
+const FORMAT: &str = "parity.certificate.v1";
+const MODEL_VERSION: &str = "binary64-bitwise-number-v1";
+
+/// The exact audited Lean number model embedded in this build.
+#[must_use]
+pub fn number_model() -> &'static str {
+    MODEL
+}
+
+/// Lowercase SHA-256 identity for source, semantic model and generated obligations.
+#[must_use]
+pub fn sha256(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+/// Embedded source and its byte-level identity; no filesystem path is trusted from an artifact.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceBinding {
+    /// Exact UTF-8 source bytes, including annotations and whitespace.
+    pub text: String,
+    /// SHA-256 of those exact bytes.
+    pub sha256: String,
+}
+
+/// Closed, replayable proof certificate. Every field is revalidated before Lean is invoked.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Certificate {
+    /// Artifact protocol version.
+    pub format: String,
+    /// Formal semantic model version.
+    pub model: String,
+    /// Identity of the embedded Lean semantics, including its theorem library.
+    pub model_sha256: String,
+    /// Approved proof rule; currently only the bitwise union identity.
+    pub rule: String,
+    /// Required Lean release.
+    pub lean_version: String,
+    /// Explicit runtime domain assumptions, in parameter order.
+    pub domains: Vec<Domain>,
+    /// The behavioral baseline embedded in the certificate.
+    pub original: SourceBinding,
+    /// The replacement embedded in the certificate.
+    pub candidate: SourceBinding,
+    /// Exact lowered baseline IR.
+    pub original_ir: Function,
+    /// Exact lowered replacement IR.
+    pub candidate_ir: Function,
+}
+
+impl Certificate {
+    /// Construct a certificate for the approved identity over primitive number inputs.
+    ///
+    /// # Errors
+    /// Rejects unsupported syntax, mismatched domains, unsupported IR or unmatched proof rules.
+    pub fn build(original: &str, candidate: &str, domains: &[Domain]) -> Result<Self, String> {
+        let original_ir = lower(original, false)?;
+        let candidate_ir = lower(candidate, false)?;
+        if original_ir.arity != candidate_ir.arity
+            || domains.len() != original_ir.arity
+            || domains.iter().any(|d| *d != Domain::Number)
+        {
+            return Err(
+                "Lean certificates require matching arities and explicit primitive number domains"
+                    .into(),
+            );
+        }
+        let (left, right) = union_operands(&original_ir.result)
+            .ok_or("no approved Lean proof rule matches the original IR")?;
+        let expected = Expr::Binary("|".into(), Box::new(left.clone()), Box::new(right.clone()));
+        if candidate_ir.result != expected {
+            return Err("candidate IR does not match the approved bitwise union identity".into());
+        }
+        render(&original_ir.result, original_ir.arity, 0)?;
+        render(&candidate_ir.result, candidate_ir.arity, 0)?;
+        Ok(Self {
+            format: FORMAT.into(),
+            model: MODEL_VERSION.into(),
+            model_sha256: sha256(MODEL.as_bytes()),
+            rule: "bitwise-union-v1".into(),
+            lean_version: "4.36.0".into(),
+            domains: domains.to_vec(),
+            original: SourceBinding {
+                text: original.into(),
+                sha256: sha256(original.as_bytes()),
+            },
+            candidate: SourceBinding {
+                text: candidate.into(),
+                sha256: sha256(candidate.as_bytes()),
+            },
+            original_ir,
+            candidate_ir,
+        })
+    }
+    /// Reparse embedded sources and compare every field against the current approved model.
+    ///
+    /// # Errors
+    /// Rejects tampering, stale models, stale rules and sources not matching the stored IR.
+    pub fn validate(&self) -> Result<(), String> {
+        let expected = Self::build(&self.original.text, &self.candidate.text, &self.domains)?;
+        if *self != expected {
+            return Err("certificate binding mismatch: source, IR, assumptions, model, rule or toolchain changed".into());
+        }
+        Ok(())
+    }
+    /// Canonical artifact identity; provides integrity binding, not baseline approval or authorship.
+    ///
+    /// # Errors
+    /// Returns serialization errors.
+    pub fn identity(&self) -> Result<String, String> {
+        serde_json::to_vec(self)
+            .map(|bytes| sha256(&bytes))
+            .map_err(|error| error.to_string())
+    }
+    /// Emit a closed Lean obligation from validated IR, using no source text or supplied tactics.
+    ///
+    /// # Errors
+    /// Rejects invalid certificates or IR outside the approved proof language.
+    pub fn lean_obligation(&self) -> Result<String, String> {
+        self.validate()?;
+        let arity = self.original_ir.arity;
+        let original = render(&self.original_ir.result, arity, 0)?;
+        let candidate = render(&self.candidate_ir.result, arity, 0)?;
+        let (left, right) =
+            union_operands(&self.original_ir.result).ok_or("unsupported proof rule")?;
+        let left = render(left, arity, 0)?;
+        let right = render(right, arity, 0)?;
+        let mut proof = MODEL.to_string();
+        let _ = write!(
+            proof,
+            "\nnamespace Parity.Certificate\nopen Parity.NumberModel\ndef original : Expr := {original}\ndef candidate : Expr := {candidate}\ntheorem checked (inputs : Nat → BitVec 64) :\n  evaluate (fun index => decode (inputs index)) original =\n  evaluate (fun index => decode (inputs index)) candidate := by\n  exact bitwise_union_binary64 {left} {right} inputs\n#print axioms checked\nend Parity.Certificate\n"
+        );
+        Ok(proof)
+    }
+}
+fn union_operands(expression: &Expr) -> Option<(&Expr, &Expr)> {
+    let Expr::Binary(root, and, xor) = expression else {
+        return None;
+    };
+    let Expr::Binary(and_op, left, right) = and.as_ref() else {
+        return None;
+    };
+    let Expr::Binary(xor_op, xor_left, xor_right) = xor.as_ref() else {
+        return None;
+    };
+    (root == "|" && and_op == "&" && xor_op == "^" && left == xor_left && right == xor_right)
+        .then_some((left, right))
+}
+fn render(expression: &Expr, arity: usize, depth: usize) -> Result<String, String> {
+    if depth > 48 {
+        return Err("Lean proof IR exceeds depth budget".into());
+    }
+    match expression {
+        Expr::Input(index) if *index < arity => Ok(format!("(.input {index})")),
+        Expr::Unary(operator, operand) if operator == "~" => {
+            Ok(format!("(.not {})", render(operand, arity, depth + 1)?))
+        }
+        Expr::Binary(operator, left, right) if ["&", "|", "^"].contains(&operator.as_str()) => {
+            let operator = match operator.as_str() {
+                "&" => "and",
+                "|" => "or",
+                _ => "xor",
+            };
+            Ok(format!(
+                "(.{operator} {} {})",
+                render(left, arity, depth + 1)?,
+                render(right, arity, depth + 1)?
+            ))
+        }
+        _ => Err("Lean proof IR supports only in-range number inputs and &, |, ^, ~".into()),
+    }
+}

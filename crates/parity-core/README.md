@@ -1,6 +1,6 @@
 # Parity
 
-Parity compares isolated pure JavaScript/TypeScript functions using a Rust/Oxc frontend, a primitive semantic IR, deterministic counterexample search, and real Z3 refutation queries. A separately checked Lean theorem covers the bitvector optimization example. This is a working first vertical slice, not yet a whole-codebase verification engine.
+Parity compares isolated pure JavaScript/TypeScript functions using a Rust/Oxc frontend, a primitive semantic IR, deterministic counterexample search, and real Z3 refutation queries. An optional source-bound certificate path checks the bitwise optimization under formal number semantics in Lean. This is a working first vertical slice, not yet a whole-codebase verification engine.
 
 ## Run
 
@@ -13,7 +13,7 @@ cargo build --release -p parity-cli --locked
 ./target/release/parity verify-proof crates/parity-core/proofs/Bitwise.lean
 ```
 
-The first comparison returns `SOLVER_VERIFIED`. The second returns `NOT_EQUIVALENT` with zero and NaN witnesses confirmed by Node. Proof verification returns `PROVEN_EQUIVALENT` **with scope restricted to the named bitvector theorem**. No command claims Lean-checked JavaScript source equivalence. Exit codes: 0 verified, 1 concrete difference, 2 unsupported, inconclusive, timeout, or operational failure. JSON is the default and only output format; `--format json` is accepted.
+The first comparison returns `SOLVER_VERIFIED`. The second returns `NOT_EQUIVALENT` with zero and NaN witnesses confirmed by Node. Proof verification returns `PROVEN_EQUIVALENT` **with scope restricted to the named bitvector theorem**. The optional `--proof certificate.json` path generates a source-bound Lean proof for the exact lowered bitwise IR; see [number certificates](docs/number-certificates.md). Parsing and lowering remain trusted, so no command claims a fully certified source translation. Certificate and SMT output paths must be fresh. Exit codes: 0 verified, 1 concrete difference, 2 unsupported, inconclusive, timeout, or operational failure. JSON is the default and only output format; `--format json` is accepted.
 
 ## Supported subset
 
@@ -41,6 +41,7 @@ The observation is ECMAScript `Object.is` return equality: NaN payloads are unob
 4. Z3 checks the negation of return equality. Number arithmetic uses the SMT floating-point theory, binary64 and round-nearest-ties-to-even, never real-number algebra. Conditionals merge paths with `ite`. Typed primitive values use a sum datatype; explicit coercion and truthiness functions preserve operand-valued short circuit results.
 5. `ToInt32` is a shared uninterpreted function, an **overapproximation**, not an exact encoding. Any actual ToInt32 interpretation is included, so UNSAT implies equivalence under the modeled source semantics. SAT can be spurious and is never sufficient for `NOT_EQUIVALENT`. For bitwise-root comparisons, results are compared as 32-bit vectors, using exact signed-number conversion injectivity and ToInt32 idempotence on signed 32-bit numbers. Intermediate bitwise chains preserve those vector values. General nested bitwise expressions may remain inconclusive.
 6. Decodable solver models are evaluated concretely. A real difference must also be confirmed on Node. Otherwise the result stays `INCONCLUSIVE`.
+7. An explicit `--proof` request uses the approved Lean number-semantic rule, binds the source snapshots and exact IR, and checks a generated closed obligation. It never falls back to a weaker verification strategy.
 
 Replay re-emits **only validated primitive IR** with positional inputs and fixed operation names. It never evaluates supplied source, imports, user property accesses or arbitrary calls. Number constants use DataView bit reconstruction; no source text enters the script. Node gets a two-second process deadline and a 64 MiB V8 heap limit. This prevents execution of arbitrary candidate code by construction; it is not a general-purpose sandbox for future language extensions. V8 heap limits do not cap total process RSS. Such extensions require OS filesystem, network, secret, CPU and total memory isolation before execution is enabled.
 
@@ -52,9 +53,9 @@ See [architecture and IR](docs/architecture.md), [research decisions](docs/resea
 
 The trusted computing base includes Oxc parsing; Rust lowering, evaluation, bitwise extraction and SMT emission; Rust/compiler/hardware binary64 behavior; the Z3 implementation for `SOLVER_VERIFIED`; Node for replay; toolchain and subprocess resolution; and operating-system execution. No translation validation of the frontend is implemented. Differential tests reduce risk but do not prove conformance.
 
-Lean checks the bitvector theorem with ordinary kernel reduction and case analysis. `#print axioms` reports only `propext` and `Quot.sound`; there is no sorry, admit, native evaluation axiom or external solver assumption. The CLI accepts only byte-identical copies of its embedded audited theorem, feeds those bytes to Lean on stdin, checks successful exit, and audits the dependency output. It is intentionally not a verifier for arbitrary supplied Lean scripts, whose elaborators can execute code.
+Lean checks the bitvector theorem with ordinary kernel reduction and case analysis. `#print axioms` reports only `propext` and `Quot.sound`; there is no sorry, admit, native evaluation axiom or external solver assumption. The legacy raw-Lean artifact mode accepts only byte-identical copies of its embedded audited theorem, feeds those bytes to Lean on stdin, checks successful exit, and audits the dependency output. The source-bound JSON certificate mode instead regenerates a closed obligation from validated IR. It is intentionally not a verifier for arbitrary supplied Lean scripts, whose elaborators can execute code.
 
-For JavaScript numbers a and b, take A=ToInt32(a), B=ToInt32(b). Bitwise intermediate results are exactly representable signed 32-bit numbers, and recoercion preserves the corresponding vector. The Lean theorem equates `(A & B) | (A ^ B)` and `A | B`; equal vectors convert to identical JavaScript numbers. This bridge is currently a reviewed argument implemented in trusted Rust, **not a Lean formalization of ECMAScript ToInt32, Oxc lowering or source equivalence**. The SMT result and independent bitvector theorem are complementary evidence.
+The optional number certificate now checks the ToInt32 round-trip bridge, signed-result dyadic bounds and bitwise IR identity in Lean for all raw binary64 input environments. It explicitly reports standard Classical.choice alongside propext and Quot.sound. Source parsing/lowering and the correspondence of the dyadic semantic model to ECMAScript remain trusted; a canonical output-bit encoder proof is not yet implemented. See [the exact definitions, certificate contract and limits](docs/number-certificates.md).
 
 ## Validation
 
@@ -66,11 +67,11 @@ cargo run --release -p parity-core --example benchmark --locked
 python3 crates/parity-cli/benchmarks/run.py
 ```
 
-Tests require real Z3, Lean and Node and fail if unavailable. Tests include all six acceptance scenarios; concrete signed-zero, NaN, infinity, coercion and strict equality checks; unsupported and malformed source; expansion budgets; lossless JSON; arbitrary-u64 Proptest inputs; 6,300 generated Node differential evaluations; direct adversarial solver checks; solver-discovered witnesses outside the edge corpus; and forged-proof rejection. The corpus is ECMAScript-edge inspired; it does not run Test262 or claim Test262 conformance. There is not yet a cargo-fuzz target, mutation-testing campaign or independent frontend proof.
+Tests require real Z3, Lean and Node and fail if unavailable. Tests include all six acceptance scenarios; concrete signed-zero, NaN, infinity, coercion and strict equality checks; unsupported and malformed source; expansion budgets; lossless JSON; arbitrary-u64 Proptest inputs; 6,300 generated Node differential evaluations; direct adversarial solver checks; solver-discovered witnesses outside the edge corpus; and forged-proof rejection. The corpus is ECMAScript-edge inspired; it does not run Test262 or claim Test262 conformance. The optional proof path additionally checks exact IR obligations, 142 kernel-reduced Node conformance examples, stale-source/model rejection, artifact tampering, and exclusive artifact creation. There is not yet a cargo-fuzz target, mutation-testing campaign or independent frontend proof.
 
 ## Next milestones
 
-1. Formalize the primitive value/ToInt32 bridge in Lean, serialize typed proof obligations, and mechanically tie the accepted bitwise IR to its theorem. Add source-to-IR translation-validation certificates.
+1. Extend the checked number-semantic bridge with an output-bit codec and source-to-IR translation-validation certificates. The narrow bitwise certificate is implemented; general proof search remains deferred.
 2. Expand randomized frontend/encoder differential tests, solver protocol failure injection and fuzzing. Audit floating-point and budget semantics independently before widening support.
 3. Add exact ToInt32 SMT refinements and exhaustive small-domain boolean validation; then SSA blocks and statement branching without exponential substitution.
 4. Expose a TypeScript SDK and schema-backed capability queries. Add named-function dependency slicing, exports and git-baseline comparison only with dependency/ambient-binding validation.

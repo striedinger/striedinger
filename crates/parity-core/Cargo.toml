@@ -11,10 +11,11 @@ oxc_ast = "=0.161.0"
 oxc_parser = "=0.161.0"
 oxc_span = "=0.161.0"
 serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10.9"
 
 [lints]
 workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
 proptest = "1"

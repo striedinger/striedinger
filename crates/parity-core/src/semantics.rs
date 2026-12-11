@@ -70,6 +70,7 @@ pub enum Expr {
 
 /// Pure terminating function after substitution of immutable local bindings.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct Function {
     /// Declared parameter count.
     pub arity: usize,

@@ -8,7 +8,7 @@ use std::{
     time::Instant,
 };
 
-const PROOF: &str = include_str!("../../parity-core/proofs/Bitwise.lean");
+mod proof;
 
 fn main() {
     let start = Instant::now();
@@ -53,61 +53,20 @@ fn version(tool: &str, args: &[&str]) -> String {
 }
 fn run(args: &[String], r: &mut Json) -> Result<(), String> {
     if args.first().is_some_and(|s| s == "verify-proof") {
-        return verify_proof(args, r);
+        return proof::verify(args, r);
     }
     if args.len() < 3 || args[0] != "compare" {
-        return Err("usage: parity compare original.ts candidate.ts --domain number,number [--assume-math-max] [--emit-smt path]; parity verify-proof <Bitwise.lean>".into());
+        return Err("usage: parity compare original.ts candidate.ts --domain number,number [--assume-math-max] [--emit-smt path] [--proof certificate.json]; parity verify-proof <Bitwise.lean>".into());
     }
-    let mut domains = None;
-    let mut math = false;
-    let mut emit = None;
-    let mut i = 3;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--domain" => {
-                i += 1;
-                domains = Some(
-                    args.get(i)
-                        .ok_or("missing domain")?
-                        .split(',')
-                        .filter(|s| !s.is_empty())
-                        .map(|d| match d {
-                            "number" => Ok(Domain::Number),
-                            "number-undefined" => Ok(Domain::NumberUndefined),
-                            "boolean" => Ok(Domain::Boolean),
-                            _ => Err(format!("unknown domain {d}")),
-                        })
-                        .collect::<Result<Vec<_>, _>>()?,
-                );
-            }
-            "--assume-math-max" => math = true,
-            "--emit-smt" => {
-                i += 1;
-                emit = Some(args.get(i).ok_or("missing SMT path")?);
-            }
-            "--format" => {
-                i += 1;
-                if args.get(i).map(String::as_str) != Some("json") {
-                    return Err("only stable JSON output supported".into());
-                }
-            }
-            other => return Err(format!("unknown option {other}")),
-        }
-        i += 1;
-    }
-    let Some(domains) = domains else {
-        r["status"] = json!("UNSUPPORTED");
-        return Err(
-            "explicit --domain required; annotations do not constrain runtime values".into(),
-        );
-    };
-    r["input_domain"] = json!(domains);
-    if math {
-        r["assumptions"] =
-            json!(["Math and Math.max are pristine and unmodified; no getters or proxies"]);
-    }
+    let CompareOptions {
+        domains,
+        math,
+        emit,
+        proof_path,
+    } = options(args, r)?;
     let parse_start = Instant::now();
     let mut functions = Vec::new();
+    let mut sources = Vec::new();
     for path in &args[1..3] {
         let metadata = fs::metadata(path).map_err(|e| e.to_string())?;
         if metadata.len() > 65536 {
@@ -121,7 +80,10 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
             .read_to_string(&mut source)
             .map_err(|e| e.to_string())?;
         match lower(&source, math) {
-            Ok(f) => functions.push(f),
+            Ok(f) => {
+                functions.push(f);
+                sources.push(source);
+            }
             Err(e) => {
                 r["status"] = json!("UNSUPPORTED");
                 r["unsupported_behavior"] = json!([{"source":path,"diagnostic":e}]);
@@ -137,8 +99,15 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
     let query =
         obligation(a, b, &domains, 5000).inspect_err(|_| r["status"] = json!("UNSUPPORTED"))?;
     if let Some(path) = emit {
-        fs::write(path, &query).map_err(|e| e.to_string())?;
+        write_new(path, query.as_bytes())?;
         r["obligations"] = json!([{"smt_lib":path}]);
+    }
+    if let Some(path) = proof_path {
+        if math {
+            r["status"] = json!("UNSUPPORTED");
+            return Err("Lean certificates do not support ambient intrinsic assumptions".into());
+        }
+        return proof::create(&sources[0], &sources[1], &domains, path, r);
     }
     let witnesses = counterexamples(a, b, &domains);
     if !witnesses.is_empty() {
@@ -287,32 +256,80 @@ fn report_witnesses(
     Ok(())
 }
 
-fn verify_proof(args: &[String], r: &mut Json) -> Result<(), String> {
-    if args.len() != 2 {
-        return Err("usage: parity verify-proof <Bitwise.lean>".into());
+struct CompareOptions<'a> {
+    domains: Vec<Domain>,
+    math: bool,
+    emit: Option<&'a String>,
+    proof_path: Option<&'a String>,
+}
+fn options<'a>(args: &'a [String], r: &mut Json) -> Result<CompareOptions<'a>, String> {
+    let mut domains = None;
+    let mut math = false;
+    let mut emit = None;
+    let mut proof_path = None;
+    let mut i = 3;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--domain" => {
+                i += 1;
+                domains = Some(
+                    args.get(i)
+                        .ok_or("missing domain")?
+                        .split(',')
+                        .filter(|s| !s.is_empty())
+                        .map(|d| match d {
+                            "number" => Ok(Domain::Number),
+                            "number-undefined" => Ok(Domain::NumberUndefined),
+                            "boolean" => Ok(Domain::Boolean),
+                            _ => Err(format!("unknown domain {d}")),
+                        })
+                        .collect::<Result<Vec<_>, _>>()?,
+                );
+            }
+            "--assume-math-max" => math = true,
+            "--proof" => {
+                i += 1;
+                proof_path = Some(args.get(i).ok_or("missing certificate path")?);
+            }
+            "--emit-smt" => {
+                i += 1;
+                emit = Some(args.get(i).ok_or("missing SMT path")?);
+            }
+            "--format" => {
+                i += 1;
+                if args.get(i).map(String::as_str) != Some("json") {
+                    return Err("only stable JSON output supported".into());
+                }
+            }
+            other => return Err(format!("unknown option {other}")),
+        }
+        i += 1;
     }
-    let bytes = fs::read_to_string(&args[1]).map_err(|e| e.to_string())?;
-    if bytes != PROOF {
-        return Err("only the embedded audited bitvector theorem is accepted".into());
+    let Some(domains) = domains else {
+        r["status"] = json!("UNSUPPORTED");
+        return Err(
+            "explicit --domain required; annotations do not constrain runtime values".into(),
+        );
+    };
+    r["input_domain"] = json!(domains);
+    if math {
+        r["assumptions"] =
+            json!(["Math and Math.max are pristine and unmodified; no getters or proxies"]);
     }
-    let output = Command::new("timeout")
-        .args(["15", "lean", "--stdin"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    let output = feed(output, PROOF)?;
-    let text = String::from_utf8_lossy(&output.stdout);
-    if output.status.success() && text.contains("[propext, Quot.sound]") {
-        r["status"] = json!("PROVEN_EQUIVALENT");
-        r["scope"] = json!("32-bit bitvector theorem only; not a source-code theorem");
-        r["proof_artifacts"] = json!([{"path":args[1],"theorem":"Parity.bitwise_equivalence","axioms":["propext","Quot.sound"],"lean":version("lean",&["--version"])}]);
-    } else {
-        return Err(format!(
-            "Lean checking failed: {text} {}",
-            String::from_utf8_lossy(&output.stderr)
-        ));
-    }
-    Ok(())
+    Ok(CompareOptions {
+        domains,
+        math,
+        emit,
+        proof_path,
+    })
+}
+
+fn write_new(path: &str, bytes: &[u8]) -> Result<(), String> {
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|error| format!("cannot create fresh artifact {path}: {error}"))?
+        .write_all(bytes)
+        .map_err(|error| error.to_string())
 }

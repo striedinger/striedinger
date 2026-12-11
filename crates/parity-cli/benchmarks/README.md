@@ -39,3 +39,14 @@ One separately measured bitwise CLI run reported 45,160 KiB maximum individual c
 Coverage of the six benchmark workloads: five solver successes, one confirmed counterexample, zero unsupported and zero inconclusive. This intentionally supported corpus is not a codebase-wide coverage estimate. Arrays, reducers with heap mutation and data transformations over collections are unsupported and were not benchmarked as verified programs.
 
 Not measured: controlled cold cache latency, cache-hit latency (no cache), allocation counts, whole-module coverage, whole-monorepo solve/proof scaling and multicore speedup (no parallel batch API). No results are estimated for those categories. Startup dominates these small CLI comparisons: final bitwise sample solver time was 29.42 ms, versus microseconds for lowering/encoding. A batch API and reusable solver contexts are therefore higher-value next experiments than aggressive IR allocation tuning. Batching all witnesses into one Node process reduced warm negative-case latency from 214.71 ms to 37.90 ms (about 5.7×) while still requiring every witness to replay successfully. Pre-optimization samples are retained in [before-batching.json](before-batching.json). The measured bitwise latency varied between runs, illustrating shared-host noise.
+
+## Number certificate continuation — 2026-12-11
+
+The optional source-bound number-semantics proof path was measured separately with `python3 crates/parity-cli/benchmarks/number-proof.py` after a release build. Five fresh-process generations and five independent rechecks, with no proof cache, on the same shared machine and pinned toolchains:
+
+| Operation                                                                          | Median ms |
+| ---------------------------------------------------------------------------------- | --------: |
+| Compare, generate exact-IR obligation, check Lean, write certificate               |    835.68 |
+| Independently revalidate certificate against both current sources and recheck Lean |    729.60 |
+
+Maximum individual child/descendant RSS over these samples was 841,768 KiB using Linux RUSAGE_CHILDREN. This is not aggregate simultaneous memory or an allocation count. Lean's configured memory budget is 2,048 MiB. Both paths returned PROVEN_EQUIVALENT with the explicitly restricted number-semantics IR scope. These are solver-independent proof checks; no solver certificate or unchecked native evaluation is used. The implementation currently elaborates the fixed model on every invocation; compiled model reuse is a future performance experiment that must preserve toolchain/model/axiom binding. [Raw samples and evidence identities](number-proof-results.json) accompany the script.

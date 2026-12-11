@@ -33,3 +33,13 @@ Replay runs re-emitted validated pure expressions rather than the complete suppl
 No solver certificate is independently checked. Z3 UNSAT remains SOLVER_VERIFIED. PROVEN_EQUIVALENT from verify-proof is scoped to a 32-bit theorem and cannot be used as a source-level success without inspecting scope. There is no automatic association of arbitrary source pairs with Lean artifacts.
 
 The implementation does not meet the eventual whole-codebase definition of done: SDK, named functions, general CFG/SSA, state, loops, dependency-aware baselines, persistent caching, parallel verification, automatic rewriting and generalized proof generation remain future milestones. The supported vertical slice is real, usable and tested; widening its guarantees requires more formal and adversarial work.
+
+## Continuation: source-bound number proofs
+
+The ToInt32 round-trip bridge and exact bitwise IR rule are now checked in Lean, including finite-result dyadic bounds and all raw binary64 input environments. PROVEN_EQUIVALENT for `--proof` is explicitly scoped to this formal IR model. Full source translation and an actual output-bit encoder theorem remain unproved. See [number-certificates.md](number-certificates.md) for the current contract, which supersedes the initial bitvector-only limitations above.
+
+The review added source/model/rule/toolchain hash binding, rejection of unknown nested fields, generated-obligation mutation tests, and rechecking against current source files. Proof IR depth is limited to preserve JSON round trips. Artifact creation is exclusive, so source files and existing artifacts cannot be overwritten through --proof or --emit-smt. Proof checking uses temporary result state until artifact writing succeeds. Resource failures remain fail closed.
+
+The previous PR's main CI and Murmur Rust checks succeeded. Murmur's separate macOS build failed in the restored llama-cpp CMake build with a missing OpenSSL::SSL target. No Parity code is linked into Murmur; that workflow was triggered by Cargo.lock. This continuation does not modify the unrelated app or its build settings.
+
+Final continuation validation passed strict Rust formatting/Clippy and 31 Parity tests, including the real Lean and Z3 subprocess tests. The existing PNPM check again passed all 11 tasks. Three representative result classes and the new number-certificate result were checked against the updated result schema.
