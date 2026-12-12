@@ -96,15 +96,17 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
     if args.first().is_some_and(|s| s == "verify-proof") {
         return proof::verify(args, r);
     }
-    if args.first().is_some_and(|s| s == "check") && args.get(1).is_some_and(|s| s == "--against") {
+    if args.first().is_some_and(|s| s == "check" || s == "project")
+        && args.get(1).is_some_and(|s| s == "--against")
+    {
         return app::against(args, r);
     }
-    if args.len() < 3 || !matches!(args[0].as_str(), "compare" | "check" | "app") {
-        return Err("usage: parity app original-dir candidate-dir [assumptions]; parity check --against REV [--root path] [assumptions]; parity check source-dir emitted-dir [assumptions]; parity compare original.ts candidate.ts [--domain number,number] [--function name] [--assume-immutable-records] [--assume-math-max | --assume-numeric-intrinsics] [--emit-smt path] [--proof certificate.json]; parity verify-proof <certificate.json|Bitwise.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]; parity verify-batch [--bind-sources] [--emit-lean fresh.lean] cert.json ...".into());
+    if args.len() < 3 || !matches!(args[0].as_str(), "compare" | "check" | "app" | "project") {
+        return Err("usage: parity project (original-dir candidate-dir | --against REV [--root path]) [assumptions]; parity app original-dir candidate-dir [assumptions]; parity check --against REV [--root path] [assumptions]; parity check source-dir emitted-dir [assumptions]; parity compare original.ts candidate.ts [--domain number,number] [--function name] [--assume-immutable-records] [--assume-math-max | --assume-numeric-intrinsics] [--emit-smt path] [--proof certificate.json]; parity verify-proof <certificate.json|Bitwise.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]; parity verify-batch [--bind-sources] [--emit-lean fresh.lean] cert.json ...".into());
     }
     let options = options(args, r)?;
-    if args[0] == "app" {
-        return app::directories([&args[1], &args[2]], &options, r);
+    if args[0] == "app" || args[0] == "project" {
+        return app::directories([&args[1], &args[2]], &options, args[0] == "project", r);
     }
     if args[0] == "check" {
         return build::check([&args[1], &args[2]], &options, r);

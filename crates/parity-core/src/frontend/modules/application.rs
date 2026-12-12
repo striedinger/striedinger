@@ -2,7 +2,7 @@ use super::{
     Comparison, DefaultExport, ImportOrExportKind, Intrinsics, Parsed, compare, identifier,
     parse_side, with_module,
 };
-use crate::{Expr, Function, Language};
+use crate::{Expr, Function, Language, ProjectGraph, Shape, Value};
 use oxc_ast::ast::{
     Declaration, Expression, ImportDeclarationSpecifier as Specifier, Program, Statement,
     VariableDeclarationKind,
@@ -31,17 +31,26 @@ pub struct Import {
     pub local: String,
 }
 
-pub(in crate::frontend) type Imports = BTreeMap<String, Arc<Function>>;
+#[derive(Default)]
+pub(in crate::frontend) struct Imports {
+    pub(in crate::frontend) functions: BTreeMap<String, Arc<Function>>,
+    pub(in crate::frontend) constants: BTreeMap<String, Value>,
+}
+
+struct Module {
+    edges: Vec<Import>,
+    initializes_constants: bool,
+}
 
 struct Linked {
-    functions: Imports,
+    bindings: Imports,
     depth: usize,
 }
 
 /// Closed, acyclic module graph for one snapshot. No cross-snapshot cache.
 pub struct Application<'a> {
     sources: BTreeMap<String, ModuleSource<'a>>,
-    edges: BTreeMap<String, Result<Vec<Import>, String>>,
+    modules: BTreeMap<String, Result<Module, String>>,
     links: BTreeMap<String, Result<Linked, String>>,
     exports: BTreeMap<String, Imports>,
     intrinsics: Intrinsics,
@@ -81,14 +90,18 @@ fn pure_binding(d: &Declaration<'_>) -> bool {
                 && v.kind == VariableDeclarationKind::Const
                 && v.declarations.iter().all(|item| {
                     matches!(item.id, oxc_ast::ast::BindingPattern::BindingIdentifier(_))
-                        && matches!(item.init, Some(Expression::ArrowFunctionExpression(_)))
+                        && item.init.is_some()
                 })
         }
         _ => false,
     }
 }
 
-fn inspect(path: &str, program: &Program<'_>) -> Result<Vec<Import>, String> {
+fn inspect(
+    path: &str,
+    program: &Program<'_>,
+    graph: Option<&ProjectGraph>,
+) -> Result<Module, String> {
     if program
         .directives
         .iter()
@@ -97,7 +110,14 @@ fn inspect(path: &str, program: &Program<'_>) -> Result<Vec<Import>, String> {
         return Err("application directive outside the strict ESM model".into());
     }
     let mut edges = Vec::new();
+    let mut initializes_constants = false;
     for statement in &program.body {
+        if let Some(d) = variables(statement) {
+            initializes_constants |= d
+                .declarations
+                .iter()
+                .any(|item| !matches!(item.init, Some(Expression::ArrowFunctionExpression(_))));
+        }
         match statement {
             Statement::ImportDeclaration(d) => {
                 if d.import_kind == ImportOrExportKind::Type {
@@ -106,10 +126,12 @@ fn inspect(path: &str, program: &Program<'_>) -> Result<Vec<Import>, String> {
                 if d.phase.is_some() || d.with_clause.is_some() {
                     return Err("import attributes or phases unsupported".into());
                 }
-                let module = resolve(
-                    path,
-                    d.source.value.as_str().ok_or("invalid module specifier")?,
-                )?;
+                let specifier = d.source.value.as_str().ok_or("invalid module specifier")?;
+                let module = if let Some(graph) = graph {
+                    graph.import(path, specifier)?
+                } else {
+                    resolve(path, specifier)?
+                };
                 let before = edges.len();
                 for spec in d
                     .specifiers
@@ -160,25 +182,131 @@ fn inspect(path: &str, program: &Program<'_>) -> Result<Vec<Import>, String> {
     if edges.len() > 32 {
         return Err("over 32 imports in a module".into());
     }
-    Ok(edges)
+    Ok(Module {
+        edges,
+        initializes_constants,
+    })
+}
+
+fn variables<'a>(
+    statement: &'a Statement<'a>,
+) -> Option<&'a oxc_ast::ast::VariableDeclaration<'a>> {
+    match statement {
+        Statement::ExportDeclaration(d) => match &d.declaration {
+            Declaration::VariableDeclaration(v) => Some(v),
+            _ => None,
+        },
+        Statement::VariableDeclaration(v) => Some(v),
+        _ => None,
+    }
+}
+
+fn inert_data(expression: &Expression<'_>, depth: usize) -> bool {
+    use oxc_ast::ast::{ObjectPropertyKind, PropertyKey};
+    if depth >= 32 {
+        return false;
+    }
+    let inert = |item| inert_data(item, depth + 1);
+    match expression {
+        Expression::ArrayExpression(array) => array
+            .elements
+            .iter()
+            .all(|item| item.as_expression().is_some_and(inert)),
+        Expression::ObjectExpression(object) => object.properties.iter().all(|item| {
+            let ObjectPropertyKind::ObjectProperty(property) = item else {
+                return false;
+            };
+            matches!(
+                property.key,
+                PropertyKey::StaticIdentifier(_)
+                    | PropertyKey::StaticStringLiteral(_)
+                    | PropertyKey::StaticNumericLiteral(_)
+            ) && inert(&property.value)
+        }),
+        Expression::NumericLiteral(_)
+        | Expression::StringLiteral(_)
+        | Expression::BooleanLiteral(_)
+        | Expression::NullLiteral(_) => depth > 0,
+        Expression::UnaryExpression(u) if depth > 0 && matches!(u.operator.as_str(), "-" | "+") => {
+            matches!(u.argument, Expression::NumericLiteral(_))
+        }
+        _ => false,
+    }
+}
+
+fn initialize(source: ModuleSource<'_>, mut bindings: Imports) -> Result<Imports, String> {
+    use super::super::{Context, Env, expr};
+    with_module(source.text, source.language, false, |program, scoping| {
+        for reserved in Intrinsics::None.reserved() {
+            if scoping.get_root_binding((*reserved).into()).is_some() {
+                return Err(format!("module shadows reserved name {reserved}"));
+            }
+        }
+        for declaration in program.body.iter().filter_map(variables) {
+            for item in &declaration.declarations {
+                let oxc_ast::ast::BindingPattern::BindingIdentifier(id) = &item.id else {
+                    return Err("expected a simple constant".into());
+                };
+                let init = item.init.as_ref().ok_or("missing initializer")?;
+                let init = match init {
+                    Expression::TSAsExpression(cast) => &cast.expression,
+                    Expression::TSSatisfiesExpression(check) => &check.expression,
+                    _ => init,
+                };
+                if matches!(init, Expression::ArrowFunctionExpression(_)) || inert_data(init, 0) {
+                    continue;
+                }
+                let context = Context {
+                    intrinsics: Intrinsics::None,
+                    records: false,
+                    body: &[],
+                    scoping,
+                    imports: Some(&bindings),
+                    state: std::cell::RefCell::default(),
+                };
+                let result = expr(init, &Env::new(), &context, 0, &mut 0)
+                    .map_err(|e| format!("unverified initializer for {}: {e}", id.name))?;
+                result.validate(0, 1, &mut 4096, true)?;
+                let value = crate::evaluate(&Function { arity: 0, result }, &[])?;
+                if bindings
+                    .constants
+                    .insert(id.name.to_string(), value)
+                    .is_some()
+                {
+                    return Err("duplicate constant".into());
+                }
+            }
+        }
+        Ok(bindings)
+    })
 }
 
 impl<'a> Application<'a> {
     /// Index static import edges and check initialization independently of export lowering.
     #[must_use]
     pub fn new(sources: BTreeMap<String, ModuleSource<'a>>, intrinsics: Intrinsics) -> Self {
-        let edges = sources
+        Self::linked(sources, intrinsics, None)
+    }
+
+    /// Link a snapshot under the reported project resolution assumptions.
+    #[must_use]
+    pub fn linked(
+        sources: BTreeMap<String, ModuleSource<'a>>,
+        intrinsics: Intrinsics,
+        graph: Option<&ProjectGraph>,
+    ) -> Self {
+        let modules = sources
             .iter()
             .map(|(path, source)| {
                 let result = with_module(source.text, source.language, false, |program, _| {
-                    inspect(path, program)
+                    inspect(path, program, graph)
                 });
                 (path.clone(), result)
             })
             .collect();
         Self {
             sources,
-            edges,
+            modules,
             links: BTreeMap::new(),
             exports: BTreeMap::new(),
             intrinsics,
@@ -189,7 +317,7 @@ impl<'a> Application<'a> {
     /// Direct bindings in source order when the initialization check succeeded.
     #[must_use]
     pub fn imports(&self, path: &str) -> Option<&[Import]> {
-        self.edges.get(path)?.as_ref().ok().map(Vec::as_slice)
+        Some(&self.modules.get(path)?.as_ref().ok()?.edges)
     }
 
     fn load(&mut self, path: &str, stack: &mut Vec<String>) -> Result<usize, String> {
@@ -213,31 +341,41 @@ impl<'a> Application<'a> {
     }
 
     fn link(&mut self, path: &str, stack: &mut Vec<String>) -> Result<Linked, String> {
-        let edges = self
-            .edges
+        let module = self
+            .modules
             .get(path)
             .ok_or_else(|| format!("missing module {path}"))?
-            .clone()?;
-        let mut functions = Imports::new();
+            .as_ref()
+            .map_err(Clone::clone)?;
+        let mut bindings = Imports::default();
         let mut depth = 1;
-        for edge in edges {
+        let initialize_constants = module.initializes_constants;
+        for edge in module.edges.clone() {
             depth = depth.max(1 + self.load(&edge.module, stack)?);
             if !self.exports.contains_key(&edge.module) {
                 self.cache_exports(&edge.module)?;
             }
-            let function = self.exports[&edge.module]
-                .get(&edge.export)
-                .ok_or_else(|| {
-                    format!(
-                        "missing or unsupported scalar import {} from {}",
-                        edge.export, edge.module
-                    )
-                })?;
-            if functions.insert(edge.local, Arc::clone(function)).is_some() {
+            let exports = &self.exports[&edge.module];
+            if bindings.functions.contains_key(&edge.local)
+                || bindings.constants.contains_key(&edge.local)
+            {
                 return Err("duplicate import binding".into());
             }
+            if let Some(function) = exports.functions.get(&edge.export) {
+                bindings.functions.insert(edge.local, Arc::clone(function));
+            } else if let Some(value) = exports.constants.get(&edge.export) {
+                bindings.constants.insert(edge.local, *value);
+            } else {
+                return Err(format!(
+                    "missing or unsupported scalar import {} from {}",
+                    edge.export, edge.module
+                ));
+            }
         }
-        Ok(Linked { functions, depth })
+        if initialize_constants {
+            bindings = initialize(self.sources[path], bindings)?;
+        }
+        Ok(Linked { bindings, depth })
     }
 
     fn parse(&self, path: &str, records: bool) -> Result<Parsed, String> {
@@ -249,7 +387,7 @@ impl<'a> Application<'a> {
             None,
             self.intrinsics,
             records,
-            Some(&linked.functions),
+            Some(&linked.bindings),
         )?;
         if matches!(parsed, Parsed::Single(_)) {
             return Err("expected public application exports".into());
@@ -261,18 +399,23 @@ impl<'a> Application<'a> {
         let Parsed::Exports(entries) = self.parse(path, false)? else {
             return Err("no importable exports".into());
         };
-        let mut functions = Imports::new();
+        let mut bindings = Imports::default();
         for (name, draft) in entries {
-            if let Ok(f) = draft.and_then(|d| d.finish(None)) {
+            let Ok(draft) = draft else { continue };
+            if draft.result.shape == Shape::Constant {
+                if let [Expr::Literal(value)] = draft.result.values.as_slice() {
+                    bindings.constants.insert(name, *value);
+                }
+            } else if let Ok(f) = draft.finish(None) {
                 let size = super::super::metrics(f.function.result()).0;
                 self.remaining = self
                     .remaining
                     .checked_sub(size)
                     .ok_or("imported IR exceeds one million nodes")?;
-                functions.insert(name, Arc::new(f.function));
+                bindings.functions.insert(name, Arc::new(f.function));
             }
         }
-        self.exports.insert(path.to_owned(), functions);
+        self.exports.insert(path.to_owned(), bindings);
         Ok(())
     }
 

@@ -39,7 +39,7 @@ fn assess(
             report["function"] = json!(name);
         }
         let path = match &entry.shape {
-            Shape::Scalar => json!([]),
+            Shape::Constant | Shape::Scalar => json!([]),
             Shape::Record { keys } => json!([keys[i]]),
             Shape::Array { .. } => json!([i]),
         };
@@ -50,6 +50,12 @@ fn assess(
         report["observable_equivalence"] = json!(
             "Object.is on the selected component of the return value, NaN payloads unobservable"
         );
+        if entry.shape == Shape::Constant {
+            report["scope"] = json!(
+                "read an initialized primitive export, represented by closed IR with zero inputs"
+            );
+            report["observable_equivalence"] = json!("Object.is on the exported primitive value");
+        }
         describe(&mut report, functions, sources);
         let layout = entry.layout.as_ref();
         let domains = verify_domain(&mut report, functions, layout, options.domains.clone());
@@ -101,7 +107,7 @@ pub(super) fn compare(
     let different = count("NOT_EQUIVALENT");
     *r = json!({
         "schema_version":"parity.module.v1","selection":selection,"status":aggregate(&entries),
-        "scope":"isolated calls to selected declarations assuming initialized, stable bindings. Excludes module evaluation, live bindings, call sites, identity and effects.",
+        "scope":"Calls or primitive export reads assuming initialized, stable bindings. Excludes module evaluation, live bindings, call sites, identity and effects.",
         "observable_equivalence":"Same ordered own data keys or dense array length for fresh literals, Object.is per primitive component. Scalar results use Object.is.",
         "sources":r["sources"], "source_languages":r["source_languages"],
         "source_sha256":sources.each_ref().map(|source|sha256(source.as_bytes())),

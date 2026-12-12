@@ -2,7 +2,7 @@ mod snapshot;
 
 use self::snapshot::{File, Snapshot};
 use super::{CompareOptions, modules, options};
-use parity_core::{Application, Comparison, lower_comparison, sha256};
+use parity_core::{Application, Comparison, ProjectGraph, lower_comparison, sha256};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeSet, time::Instant};
 
@@ -10,6 +10,7 @@ pub(super) fn against(args: &[String], r: &mut Json) -> Result<(), String> {
     let revision = args
         .get(2)
         .ok_or("expected --against REV [--root directory]")?;
+    let project = args[0] == "project";
     let mut root = None;
     let mut flags = args[..3].to_vec();
     let mut args = args[3..].iter();
@@ -35,6 +36,7 @@ pub(super) fn against(args: &[String], r: &mut Json) -> Result<(), String> {
         [&left, &right],
         &json!({"kind":"git","root":root,"commit":id,"candidate":"working tree including non-ignored untracked files"}),
         &opts,
+        project,
         r,
     )
 }
@@ -42,6 +44,7 @@ pub(super) fn against(args: &[String], r: &mut Json) -> Result<(), String> {
 pub(super) fn directories(
     roots: [&str; 2],
     opts: &CompareOptions<'_>,
+    project: bool,
     r: &mut Json,
 ) -> Result<(), String> {
     policy(opts)?;
@@ -50,6 +53,7 @@ pub(super) fn directories(
         [&a?, &b?],
         &json!({"kind":"directories","roots":roots}),
         opts,
+        project,
         r,
     )
 }
@@ -158,20 +162,41 @@ fn compare(
     trees: [&Snapshot; 2],
     origin: &Json,
     opts: &CompareOptions<'_>,
+    project: bool,
     r: &mut Json,
 ) -> Result<(), String> {
-    let keys: BTreeSet<_> = trees.iter().flat_map(|tree| tree.files.keys()).collect();
+    let started = Instant::now();
+    let graphs = if project {
+        let [a, b] = trees.map(Snapshot::project);
+        Some([
+            a.map_err(|e| format!("original: {e}"))?,
+            b.map_err(|e| format!("candidate: {e}"))?,
+        ])
+    } else {
+        None
+    };
+    let mut keys: BTreeSet<_> = trees
+        .iter()
+        .flat_map(|tree| tree.files.keys().map(String::as_str))
+        .collect();
+    if graphs
+        .as_ref()
+        .is_some_and(|pair| pair.iter().all(|g| !g.inherited))
+    {
+        keys.remove("tsconfig.json");
+    }
     if keys.is_empty() {
         return Err("empty application".into());
     }
-    let started = Instant::now();
-    let apps = trees.map(|tree| {
-        Application::new(
+    let apps = [0, 1].map(|i| {
+        let tree = trees[i];
+        Application::linked(
             tree.files
                 .iter()
                 .filter_map(|(key, file)| file.source().ok().map(|source| (key.clone(), source)))
                 .collect(),
             opts.intrinsics,
+            graphs.as_ref().map(|g| &g[i]),
         )
     });
     let mut run = Run {
@@ -183,14 +208,27 @@ fn compare(
         .into_iter()
         .map(|key| run.file(key, trees.map(|t| t.files.get(key)), opts, r))
         .collect();
+    finish(r, trees, origin, files, run.remaining, graphs.as_ref());
+    Ok(())
+}
+
+fn finish(
+    r: &mut Json,
+    trees: [&Snapshot; 2],
+    origin: &Json,
+    files: Vec<Json>,
+    remaining: usize,
+    graphs: Option<&[ProjectGraph; 2]>,
+) {
     let count = |status: &str| files.iter().filter(|file| file["status"] == status).count();
     let verified = count("SOLVER_VERIFIED");
     let different = count("NOT_EQUIVALENT");
     let unresolved = files.len() - verified - different;
-    let changed = files
+    let mut changes: BTreeSet<String> = files
         .iter()
-        .filter(|file| file["snapshots"][0] != file["snapshots"][1])
-        .count();
+        .filter(|f| f["snapshots"][0] != f["snapshots"][1])
+        .map(|f| f["path"].as_str().expect("file key").to_owned())
+        .collect();
     let observations = observation_counts(&files);
     let status = if unresolved == 0 {
         modules::aggregate(&files)
@@ -204,16 +242,32 @@ fn compare(
     *r = json!({
         "schema_version":"parity.application.v1","status":status,"origin":origin,
         "snapshot_sha256":trees.map(identity),
-        "scope":"All files must form closed acyclic pure ESM graphs. Compare every exported operation by runtime path and name at exact arity under its reported contract. Excludes UI, bundlers, external effects, reflection and identity.",
-        "observable_equivalence":"Effect-free module initialization followed by any finite sequence of independent calls on valid inputs. Same shape and Object.is per result component.",
+        "scope":"All files must form closed acyclic pure ESM graphs. Compare every exported primitive and every exported operation by runtime path and name at exact arity under its reported contract. Excludes UI, bundlers, external effects, reflection and identity.",
+        "observable_equivalence":"Effect-free initialization with Object.is on primitive exports, followed by any finite sequence of independent calls on valid inputs. Same shape and Object.is per result component.",
         "trusted_computing_base":["Snapshot inventory, Git when selected, Oxc parsing and binding resolution, Parity linking and IR substitution, and each observation's reported trusted components"],
         "assumptions":["Stable snapshots and exact case-sensitive ESM resolution after type erasure. No host transforms, external modules or caller reflection.", "Inputs to each operation must satisfy its reported domain. Isolated results are diagnostic only."],
         "resource_budget":{"files_per_tree":20000,"bytes_per_tree":134_217_728,"file_bytes":8_388_608,"observations":2048,"schedule_seconds":120,"import_depth":32,"imports_per_module":32,"imported_ir_nodes_per_tree":1_000_000},
-        "coverage":{"total":files.len(),"verified":verified,"different":different,"unresolved":unresolved,"observations":2048-run.remaining},
-        "changed_files":changed,"observation_coverage":observations,
-        "files":files
+        "coverage":{"total":files.len(),"verified":verified,"different":different,"unresolved":unresolved,"observations":2048-remaining},
+        "changed_files":changes.len(),"observation_coverage":observations,
     });
-    Ok(())
+    r["files"] = Json::Array(files);
+    if let Some([left, right]) = graphs {
+        let configs = trees.map(|tree| &tree.files["tsconfig.json"].digest);
+        if configs[0] != configs[1] {
+            changes.insert("tsconfig.json".into());
+        }
+        r["changed_files"] = json!(changes.len());
+        r["project"] = json!({
+            "config_sha256": configs,
+            "graphs": [left,right],
+            "affected": left.affected(right, changes),
+            "scope":"Diagnostic static reachability under local resolution assumptions. Next app route conventions are discovery hints. Gaps, dynamic imports and external packages can hide dependencies. Every file is still checked.",
+        });
+        r["assumptions"][0] = json!(
+            "Stable snapshots. Runtime resolves local imports exactly as recorded under the case-sensitive bundler model. Only root paths and local files participate. No inherited overrides, host transforms, external modules or caller reflection."
+        );
+        r["trusted_computing_base"].as_array_mut().expect("array").push(json!("Parity project configuration, Oxc module records and local resolver. Independently validate the recorded resolution against the intended build."));
+    }
 }
 
 fn observation_counts(files: &[Json]) -> Json {

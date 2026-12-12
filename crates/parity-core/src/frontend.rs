@@ -14,6 +14,8 @@ mod modules;
 use modules::application::Imports;
 pub use modules::application::{Application, Import, ModuleSource};
 mod outputs;
+mod project;
+pub use project::{ProjectFile, ProjectGraph};
 mod records;
 pub use modules::{Comparison, Entry, lower_comparison};
 pub use outputs::Shape;
@@ -253,6 +255,18 @@ fn draft(
             .as_declaration()
             .ok_or("expected an isolated declaration")?
     };
+    if let Some(value) = name.and_then(|n| imports?.constants.get(n)) {
+        let span = declaration.span();
+        return Ok(Draft {
+            arity: 0,
+            range: [span.start, span.end],
+            state: State::default(),
+            result: Returned {
+                shape: Shape::Constant,
+                values: vec![Expr::Literal(*value)],
+            },
+        });
+    }
     lower_target(
         program,
         scoping,
@@ -488,7 +502,7 @@ impl Context<'_> {
         {
             return Err(format!("shadowed or reassigned helper {name}"));
         }
-        let imported = self.imports.and_then(|imports| imports.get(name));
+        let imported = self.imports.and_then(|imports| imports.functions.get(name));
         if imported.is_some() != self.scoping.symbol_flags(root).is_import() {
             return Err(format!("unresolved or ambiguous helper {name}"));
         }
@@ -688,7 +702,7 @@ fn expr(
             _ => return Err("only static optional reads supported".into()),
         },
         Expression::NullLiteral(_) => Expr::Literal(Value::Null),
-        Expression::Identifier(id) => identifier(id, env)?,
+        Expression::Identifier(id) => identifier(id, env, context)?,
         Expression::UnaryExpression(u) => {
             Expr::Unary(UnaryOp::parse(u.operator.as_str())?, child(&u.argument)?)
         }
@@ -766,9 +780,27 @@ fn binary_expr(
     }
 }
 
-fn identifier(id: &oxc_ast::ast::IdentifierReference<'_>, env: &Env) -> Result<Expr, String> {
+fn identifier(
+    id: &oxc_ast::ast::IdentifierReference<'_>,
+    env: &Env,
+    context: &Context<'_>,
+) -> Result<Expr, String> {
     Ok(match env.get(id.name.as_str()) {
         Some(binding) => binding.expression.clone(),
+        None if let Some(value) = context
+            .imports
+            .and_then(|i| i.constants.get(id.name.as_str())) =>
+        {
+            let root = context
+                .scoping
+                .get_root_binding(id.name)
+                .ok_or("missing constant binding")?;
+            let reference = id.reference_id.get().ok_or("unresolved constant")?;
+            if context.scoping.get_reference(reference).symbol_id() != Some(root) {
+                return Err("constant is shadowed or not yet initialized".into());
+            }
+            Expr::Literal(*value)
+        }
         None => match id.name.as_str() {
             "undefined" => Expr::Literal(Value::Undefined),
             "NaN" => Expr::Literal(Value::Number(f64::NAN.to_bits())),

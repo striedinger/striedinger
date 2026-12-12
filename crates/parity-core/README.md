@@ -22,11 +22,12 @@ Use `--proof` with one to four `boolean` domains to check short-circuit and cond
 ## Checking an application
 
 ```sh
+target/release/parity project --against main --root apps/web
 target/release/parity check --against main --root apps/web
 target/release/parity app original-dir candidate-dir
 ```
 
-[Application checks](docs/application.md) inventory the whole selected tree, follow supported local ESM imports and compare all exported operations. A change in a library can affect an unchanged caller. Read the per-file coverage and diagnostics. The web app includes JSX and effects and currently exits 2. The complete checkout example verifies under its stated input and numeric contracts.
+[Project checks](docs/projects.md) trace local bundler imports, config changes and potentially affected callers, including TSX consumers. [Application checks](docs/application.md) inventory the whole selected tree, follow supported local ESM imports and compare all exported operations. A change in a library can affect an unchanged caller. Read the per-file coverage and diagnostics. The web app includes JSX and effects and currently exits 2. The complete checkout example verifies under its stated input and numeric contracts.
 
 ## Checking a build or module
 
@@ -138,6 +139,6 @@ The compiler check needs the root PNPM dependencies. The schema check uses Pytho
 1. Compose checked numeric branch swaps with per-arm bitwise rules and extend the grammar to compound boolean guards. Prove rounding and signed-zero behavior before certifying floating-point arithmetic. Keep default solver verification separate from checked proofs.
 2. Expand randomized frontend/encoder differential tests, solver protocol failure injection and fuzzing. Audit floating-point and budget semantics independently before widening support.
 3. Add exact ToInt32 SMT refinements; then extend returning branches to shared continuations with SSA blocks.
-4. Expose a TypeScript SDK and schema-backed capability queries. Extend the Git comparison with validated build resolution and immutable module constants.
+4. Expose a TypeScript SDK and schema-backed capability queries. Extend the project graph to inherited configs and workspace packages, validating links against bundler output.
 5. Profile batched generation before persistent solver workers, bounded parallelism and content-addressed caching. Cache keys must include source, dependencies, domain, assumptions, semantic model, lowering version, solver and proof toolchains, proof rules and budgets. There is currently no persisted proof reuse, so stale-cache acceptance is impossible.
 6. Extend immutable inputs to outputs and state relations only after effect and identity observations are defined. Keep AI rewriting, CEGIS and equality saturation behind a verification policy; no agent can currently submit transformations or weaken a stored baseline because neither mechanism exists yet.

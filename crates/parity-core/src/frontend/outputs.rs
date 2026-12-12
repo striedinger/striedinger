@@ -6,6 +6,8 @@ use serde::Serialize;
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Shape {
+    /// A primitive export observed after initialization, without a call.
+    Constant,
     /// One `SameValue` comparison.
     Scalar,
     /// Fresh data properties in creation order.
