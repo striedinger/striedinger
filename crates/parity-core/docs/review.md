@@ -107,3 +107,9 @@ In a mutation test, changing the encoder's zero branch to emit negative zero lea
 The checker constructs each obligation from a fully regenerated certificate. It never splices supplied scripts. Each position receives distinct theorem names, including repeated certificates. A missing entry or a duplicate audit transcript cannot account for a different position. Tests force both transcript faults and a timeout, reject a stale second source, and exercise a Lean-only grammar rejection after a valid first entry. The CLI returns no proof entries in every failed case.
 
 A separate mutation changes a boolean branch in both source and IR. Its translation still checks, but the kernel rejects equivalence. The tested input budget also covers short source files whose substituted boolean locals produce an oversized combined script. Limits apply to the entire batch, so one difficult member can prevent any result. Smaller batches and standalone checks remain available.
+
+## Optional input domains and guarded values
+
+A mixed-input SAT response could previously use a wrong binding name or selector width and still be reported as a solver witness. The positional decoder extracted bit literals from anywhere in stdout. A test returned `r1` for a one-argument function and a one-bit selector for a two-bit input. Concrete evaluation and Node still confirmed the real difference at 42. The issue was incorrect attribution of evidence to a malformed model.
+
+The CLI now requires the exact SAT header and ordered name/value pairs with the widths requested by the emitter. Missing, duplicate, malformed or trailing fields leave the result inconclusive without starting Node. Genuine witnesses still require concrete evaluation and replay. Default and explicit comparisons use the same decoder.

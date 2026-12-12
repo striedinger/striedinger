@@ -35,7 +35,7 @@ pub fn obligation(
         "(set-option :timeout {timeout_ms})\n(set-option :rlimit 10000000)\n(set-option :memory_max_size 512)\n{PRELUDE}"
     );
     for (i, d) in domains.iter().enumerate() {
-        let width = if *d == Domain::Modeled { 2 } else { 1 };
+        let width = d.selector_width();
         let _ = write!(
             output,
             "(declare-const r{i} (_ BitVec 64))\n(declare-const test{i} (_ BitVec {width}))\n"
@@ -181,6 +181,15 @@ fn emit_integer(
 }
 
 impl Domain {
+    /// Width of the per-input tag in the SMT query and its model.
+    #[must_use]
+    pub const fn selector_width(self) -> usize {
+        match self {
+            Self::Modeled => 2,
+            Self::Number | Self::NumberUndefined | Self::Boolean => 1,
+        }
+    }
+
     /// Decode one SMT input payload and its selector, rejecting out-of-range tags.
     #[must_use]
     pub fn decode_model(self, bits: u64, selector: u64) -> Option<Value> {

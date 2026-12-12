@@ -12,6 +12,7 @@ use std::{
 };
 
 mod proof;
+mod response;
 
 const MODELED_INPUTS: &str = "Each modeled input ranges independently over all binary64 numbers, both booleans, null and undefined. Strings, BigInts, symbols, functions and objects are excluded.";
 
@@ -200,23 +201,7 @@ fn solve(
                 json!("Z3 UNSAT; shared ToInt32 overapproximation; no Lean source proof");
         }
         Some("sat") if out.status.success() && out.stderr.is_empty() => {
-            let values: Vec<_> = text
-                .split(|c: char| c.is_whitespace() || c == '(' || c == ')')
-                .filter_map(|s| {
-                    s.strip_prefix("#x")
-                        .and_then(|n| u64::from_str_radix(n, 16).ok())
-                        .or_else(|| {
-                            s.strip_prefix("#b")
-                                .and_then(|n| u64::from_str_radix(n, 2).ok())
-                        })
-                })
-                .collect();
-            if values.len() == domains.len() * 2
-                && let Some(inputs) = domains
-                    .iter()
-                    .zip(values.as_chunks::<2>().0)
-                    .map(|(domain, pair)| domain.decode_model(pair[0], pair[1]))
-                    .collect::<Option<Vec<_>>>()
+            if let Some(inputs) = response::model(&text, domains)
                 && !evaluate(a, &inputs)?.same_value(evaluate(b, &inputs)?)
             {
                 return report_witnesses(r, a, b, &[inputs], "solver-model");

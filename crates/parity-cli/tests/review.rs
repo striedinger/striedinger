@@ -209,6 +209,16 @@ fn inconsistent_tool_output_cannot_establish_success() {
     assert_eq!(invoke(root, &same, 0)["status"], "SOLVER_VERIFIED");
     inject("z3", r#"printf 'unsat\n(:reason-unknown "")\n';exit 1"#);
     assert_eq!(invoke(root, &same, 2)["status"], "INCONCLUSIVE");
+    fs::write(root.join("find.js"), "const f=x=>x===42;").unwrap();
+    fs::write(root.join("never.js"), "const g=x=>false;").unwrap();
+    inject(
+        "z3",
+        r#"printf 'sat\n(:reason-unknown "")\n((r1 #x4045000000000000) (test0 #b0))\n'"#,
+    );
+    let malformed = invoke(root, &["compare", "find.js", "never.js"], 2);
+    assert_eq!(malformed["status"], "INCONCLUSIVE");
+    assert_eq!(malformed["counterexamples"], json!([]));
+    assert_eq!(malformed["tool_versions"]["node"], "not_used");
     inject("node", "exit 124");
     let r = invoke(root, &["compare", "a.js", "b.js", "--domain", ""], 2);
     assert_eq!(r["status"], "TIMEOUT");
