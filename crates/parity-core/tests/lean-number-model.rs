@@ -14,6 +14,8 @@ fn build(original: &str, candidate: &str, domains: &[Domain]) -> Result<Certific
     )
 }
 fn lean(script: &str) -> std::process::Output {
+    static LEAN_PROCESS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let permit = LEAN_PROCESS.lock().unwrap();
     let mut child = Command::new("timeout")
         .args(["20", "lean", "-M2048", "-T200000", "--stdin"])
         .env_remove("LEAN_PATH")
@@ -28,7 +30,14 @@ fn lean(script: &str) -> std::process::Output {
         .unwrap()
         .write_all(script.as_bytes())
         .unwrap();
-    child.wait_with_output().unwrap()
+    let output = child.wait_with_output().unwrap();
+    drop(permit);
+    assert_ne!(
+        output.status.code(),
+        Some(124),
+        "Lean exceeded the 20-second test deadline"
+    );
+    output
 }
 #[test]
 fn checked_number_bridge_instantiates_exact_binary64_ir() {
@@ -387,6 +396,82 @@ fn boolean_kernel_rejects_wrong_branch_despite_consistent_source_and_ir() {
             "def candidate : Expr := (.branch (.input 0) (.input 1) (.lit true))",
         );
     let output = lean(&changed);
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert!(
+        text.contains("'Parity.Certificate.candidateTranslation' depends on axioms: [propext]"),
+        "{text}"
+    );
+    assert!(
+        text.lines()
+            .any(|line| line.contains("Parity.Certificate.checkedIR") && line.contains("sorryAx")),
+        "{text}"
+    );
+}
+
+#[test]
+fn guarded_proofs_cover_every_arity_and_both_orientations() {
+    let certificates = [
+        build(
+            "const f=(a,b)=>a?~b:b;",
+            "const g=(x,y)=>!x?y:~y;",
+            &[Domain::Boolean, Domain::Number],
+        ),
+        build(
+            "const f=(a:boolean,b:number,c:number):number=>!a?c:b;",
+            "const g=(x,y,z)=>x?y:z;",
+            &[Domain::Boolean, Domain::Number, Domain::Number],
+        ),
+        build(
+            "const f=(a,b,c,d)=>a?b&c:~(b^d);",
+            "const g=(flag,x,y,z)=>!flag?~(x^z):x&y;",
+            &[
+                Domain::Boolean,
+                Domain::Number,
+                Domain::Number,
+                Domain::Number,
+            ],
+        ),
+    ]
+    .map(Result::unwrap);
+    let script = Certificate::lean_batch(&certificates).unwrap();
+    let output = lean(&script);
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "{text} {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        text.matches(".checked' depends on axioms: [propext, Quot.sound]")
+            .count(),
+        3
+    );
+    assert!(!text.contains("sorry"));
+    assert!(!script.contains("namespace Parity.Output"));
+}
+
+#[test]
+fn guarded_kernel_rejects_a_consistently_mistransformed_arm() {
+    let source = "const g=(b,n,m)=>!b?m:n;";
+    let cert = build(
+        "const f=(a,x,y)=>a?x:y;",
+        source,
+        &[Domain::Boolean, Domain::Number, Domain::Number],
+    )
+    .unwrap();
+    let script = cert
+        .lean_obligation()
+        .unwrap()
+        .replace(
+            &format!("{:?}", source.as_bytes()),
+            &format!("{:?}", b"const g=(b,n,m)=>!b?n:n;"),
+        )
+        .replace(
+            "⟨true, (.input 2), (.input 1)⟩",
+            "⟨true, (.input 1), (.input 1)⟩",
+        );
+    let output = lean(&script);
     let text = String::from_utf8_lossy(&output.stdout);
     assert_eq!(output.status.code(), Some(1), "{text}");
     assert!(

@@ -235,6 +235,54 @@
               }
             }
           }
+        },
+        {
+          "properties": {
+            "semantic_model": {
+              "const": "guarded-binary64-v1"
+            },
+            "evidence_kind": {
+              "const": "lean-guarded-source"
+            },
+            "input_domain": {
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "boolean"
+                }
+              ],
+              "items": {
+                "const": "number"
+              }
+            },
+            "translation_validation": {
+              "properties": {
+                "model": {
+                  "const": "guarded-source-v1"
+                },
+                "correctness": {
+                  "const": "Parity.Guarded.translation_correct"
+                }
+              }
+            },
+            "output_encoding": false,
+            "proof_artifacts": {
+              "items": {
+                "properties": {
+                  "rule": {
+                    "const": "guarded-swap-v1"
+                  },
+                  "theorem": {
+                    "type": "string",
+                    "pattern": "^Parity\\.Certificate[0-7]\\.checked$"
+                  },
+                  "axioms": {
+                    "const": ["propext", "Quot.sound"]
+                  }
+                }
+              }
+            }
+          }
         }
       ]
     }

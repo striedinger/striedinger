@@ -1,4 +1,6 @@
 //! Batch membership, current-file binding and exact Lean transcript regressions.
+mod support;
+
 use parity_core::{Certificate, Domain, Language, sha256};
 use serde_json::Value;
 use std::{fs, path::Path, process::Command};
@@ -48,6 +50,7 @@ fn fixture(
 
 #[test]
 fn mixed_batch_checks_both_files_and_exports_one_standalone_script() {
+    let _slot = support::lean_slot();
     let dir = tempdir().unwrap();
     let root = dir.path();
     let boolean = fixture(
@@ -156,6 +159,7 @@ fn malformed_or_over_budget_batches_never_export_partial_results() {
 
 #[test]
 fn parser_rejection_inside_lean_blocks_the_whole_batch() {
+    let _slot = support::lean_slot();
     let dir = tempdir().unwrap();
     let root = dir.path();
     fixture(
@@ -187,6 +191,7 @@ fn parser_rejection_inside_lean_blocks_the_whole_batch() {
 #[test]
 fn no_success_on_timeout_or_repeated_or_missing_audit_entries() {
     use std::os::unix::fs::PermissionsExt;
+    let _slot = support::lean_slot();
     let dir = tempdir().unwrap();
     let root = dir.path();
     let cert = fixture(
@@ -204,7 +209,7 @@ fn no_success_on_timeout_or_repeated_or_missing_audit_entries() {
         .env_remove("LEAN_PATH")
         .output()
         .unwrap();
-    assert!(output.status.success());
+    assert!(output.status.success(), "{output:?}");
     let audit = String::from_utf8(output.stdout).unwrap();
     let (_, entry) = audit
         .split_once("'Parity.Certificate0.originalTranslation'")

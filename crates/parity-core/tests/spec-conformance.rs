@@ -368,10 +368,14 @@ for (const x of edges) for (const y of edges) for (const z of edges) {
   same(~(x | y), ~x & ~y);
   same(~(x ^ y), ~x ^ y);
   same((x & y) | (x & z), x & (y | z));
+  for (const flag of [true,false]) {
+    same(flag ? x : y, !flag ? y : x);
+    same(flag ? x & y : ~(x ^ z), !flag ? ~(x ^ z) : x & y);
+  }
 }
 console.log(checked);
 "#;
     for tool in ["node", "bun"] {
-        assert_eq!(engine(tool, script).trim(), "4064");
+        assert_eq!(engine(tool, script).trim(), "8064");
     }
 }

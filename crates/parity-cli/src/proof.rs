@@ -43,26 +43,39 @@ const NUMBER_ENTRY: &str = "
 const BOOLEAN_AUDIT: &str = "
 'Parity.Boolean.lowering_correct' depends on axioms: [propext, Quot.sound]
 'Parity.Boolean.translation_correct' depends on axioms: [propext, Quot.sound]";
+const GUARDED_AUDIT: &str = "
+'Parity.Guarded.swap_correct' depends on axioms: [propext, Quot.sound]
+'Parity.Guarded.translation_correct' depends on axioms: [propext, Quot.sound]";
 const BOOLEAN_ENTRY: &str = "
 'Parity.Certificate.originalTranslation' depends on axioms: [propext]
 'Parity.Certificate.candidateTranslation' depends on axioms: [propext]
 'Parity.Certificate.checkedIR' does not depend on any axioms
 'Parity.Certificate.checked' depends on axioms: [propext, Quot.sound]";
+const GUARDED_ENTRY: &str = "
+'Parity.Certificate.originalTranslation' depends on axioms: [propext]
+'Parity.Certificate.candidateTranslation' depends on axioms: [propext]
+'Parity.Certificate.checkedIR' depends on axioms: [propext, Quot.sound]
+'Parity.Certificate.checked' depends on axioms: [propext, Quot.sound]";
 const CERTIFICATE_BYTES: usize = 2 * 1024 * 1024;
 
 fn expected_audit(certificates: &[Certificate], numbered: bool) -> String {
     let mut expected = SOURCE_AUDIT.to_owned();
-    if certificates.iter().any(|c| !c.is_boolean()) {
+    if certificates.iter().any(Certificate::is_bitwise) {
         expected.push_str(OUTPUT_AUDIT);
     }
     if certificates.iter().any(Certificate::is_boolean) {
         expected.push_str(BOOLEAN_AUDIT);
     }
+    if certificates.iter().any(Certificate::is_guarded) {
+        expected.push_str(GUARDED_AUDIT);
+    }
     for (index, cert) in certificates.iter().enumerate() {
-        let entry = if cert.is_boolean() {
-            BOOLEAN_ENTRY
-        } else {
+        let entry = if cert.is_bitwise() {
             NUMBER_ENTRY
+        } else if cert.is_guarded() {
+            GUARDED_ENTRY
+        } else {
+            BOOLEAN_ENTRY
         };
         if numbered {
             expected.push_str(&entry.replace(
@@ -247,6 +260,8 @@ fn check_script(
                     result["status"] = json!("UNSUPPORTED");
                     let grammar = if certificate.is_boolean() {
                         "boolean"
+                    } else if certificate.is_guarded() {
+                        "guarded numeric"
                     } else {
                         "bitwise"
                     };
@@ -277,6 +292,14 @@ fn describe(
             "checked",
             "boolean",
         )
+    } else if certificate.is_guarded() {
+        (
+            "lean-guarded-source",
+            "guarded-source-v1",
+            "Parity.Guarded.translation_correct",
+            "checked",
+            "boolean then number",
+        )
     } else {
         (
             "lean-bitwise-source",
@@ -296,7 +319,43 @@ fn describe(
         "original":format!("{namespace}.originalTranslation"),
         "candidate":format!("{namespace}.candidateTranslation"), "correctness":correctness
     });
-    if boolean {
+    describe_scope(certificate, result);
+    result["semantic_model"] = json!(certificate.model);
+    result["input_domain"] = json!(certificate.domains);
+    result["assumptions"] = json!([
+        format!("exact arity and declared primitive {domain} domains"),
+        "isolated pure function semantics"
+    ]);
+    let mut trusted = vec![
+        "Oxc strict-module validity and early errors; correspondence of the restricted Lean grammar and interpreter to JS/TS",
+        "certificate validation, source byte and language binding, and closed obligation renderer",
+        "Lean 4.36.0 kernel and approved standard axioms",
+        "toolchain and operating system",
+    ];
+    let mut axioms = vec!["propext", "Quot.sound"];
+    if !boolean {
+        if certificate.is_bitwise() {
+            axioms.insert(1, "Classical.choice");
+        }
+        trusted.push("audited binary64 decoder and dyadic semantics correspondence to ECMAScript");
+    }
+    result["trusted_computing_base"] = json!(trusted);
+    result["proof_artifacts"] = json!([{
+        "format":certificate.format,"certificate_sha256":identity,"model_sha256":certificate.model_sha256,
+        "specification_revision":certificate.specification_revision,"obligation_sha256":digest,
+        "source_binding_sha256":certificate.source_binding_sha256,"original_sha256":certificate.original.sha256,
+        "candidate_sha256":certificate.candidate.sha256,"theorem":format!("{namespace}.{theorem}"),
+        "rule":certificate.rule,"axioms":axioms,"lean_version":certificate.lean_version
+    }]);
+    result["resource_budget"]["proof_process_seconds"] = json!(20);
+    result["resource_budget"]["lean_memory_mb"] = json!(2048);
+    result["resource_budget"]["proof_source_bytes"] = json!(PROOF_SOURCE_BYTES);
+    result["resource_budget"]["proof_ir_depth"] = json!(48);
+    result["resource_budget"]["certificate_bytes"] = json!(CERTIFICATE_BYTES);
+}
+
+fn describe_scope(certificate: &Certificate, result: &mut Json) {
+    if certificate.is_boolean() {
         result["scope"] = json!(
             "same successful return for all primitive boolean assignments under the restricted Lean boolean grammar"
         );
@@ -304,6 +363,16 @@ fn describe(
             json!("Lean checked both translations and every case of the boolean return expression");
         result["limitations"] = json!([
             "pure boolean operations only",
+            "certificate identity is not baseline approval or authorship"
+        ]);
+    } else if certificate.is_guarded() {
+        result["scope"] = json!(
+            "same successful numeric return for both values of the boolean guard and every binary64 input under the restricted Lean conditional grammar"
+        );
+        result["evidence"] =
+            json!("Lean checked both byte translations and both branches of the guarded swap");
+        result["limitations"] = json!([
+            "one boolean guard and numeric arms only, no unique output encoding claim",
             "certificate identity is not baseline approval or authorship"
         ]);
     } else {
@@ -323,38 +392,7 @@ fn describe(
             "certificate identity is not baseline approval or authorship"
         ]);
     }
-    result["semantic_model"] = json!(certificate.model);
-    result["input_domain"] = json!(certificate.domains);
-    result["assumptions"] = json!([
-        format!("exact arity and declared primitive {domain} domains"),
-        "isolated pure function semantics"
-    ]);
-    let mut trusted = vec![
-        "Oxc strict-module validity and early errors; correspondence of the restricted Lean grammar and interpreter to JS/TS",
-        "certificate validation, source byte and language binding, and closed obligation renderer",
-        "Lean 4.36.0 kernel and approved standard axioms",
-        "toolchain and operating system",
-    ];
-    let mut axioms = vec!["propext", "Quot.sound"];
-    if !boolean {
-        axioms.insert(1, "Classical.choice");
-        trusted.push("audited binary64 decoder and dyadic semantics correspondence to ECMAScript");
-    }
-    result["trusted_computing_base"] = json!(trusted);
-    result["proof_artifacts"] = json!([{
-        "format":certificate.format,"certificate_sha256":identity,"model_sha256":certificate.model_sha256,
-        "specification_revision":certificate.specification_revision,"obligation_sha256":digest,
-        "source_binding_sha256":certificate.source_binding_sha256,"original_sha256":certificate.original.sha256,
-        "candidate_sha256":certificate.candidate.sha256,"theorem":format!("{namespace}.{theorem}"),
-        "rule":certificate.rule,"axioms":axioms,"lean_version":certificate.lean_version
-    }]);
-    result["resource_budget"]["proof_process_seconds"] = json!(20);
-    result["resource_budget"]["lean_memory_mb"] = json!(2048);
-    result["resource_budget"]["proof_source_bytes"] = json!(PROOF_SOURCE_BYTES);
-    result["resource_budget"]["proof_ir_depth"] = json!(48);
-    result["resource_budget"]["certificate_bytes"] = json!(CERTIFICATE_BYTES);
 }
-
 fn run_lean(script: &str) -> Result<std::process::Output, String> {
     let child = Command::new("timeout")
         .args(["20", "lean", "-M2048", "-T200000", "--stdin"])

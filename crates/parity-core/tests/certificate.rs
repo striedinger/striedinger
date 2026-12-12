@@ -203,3 +203,44 @@ fn expanded_boolean_locals_trigger_the_aggregate_script_budget() {
             .contains("byte budget")
     );
 }
+
+#[test]
+fn guarded_swaps_require_the_declared_guard_and_two_numeric_branches() {
+    use Domain::{Boolean, Number, NumberUndefined};
+    let domains = [Boolean, Number, Number];
+    let before = "const f=(flag,x,y)=>flag?x:y;";
+    let after = "const g=(b,n,m)=>!b?m:n;";
+    let mut cert = build(before, after, &domains).unwrap();
+    assert!(cert.is_guarded());
+    assert!(!cert.is_bitwise() && !cert.is_boolean());
+    cert.domains.swap(0, 1);
+    assert!(cert.validate().is_err());
+    for invalid in [
+        [Number; 3],
+        [Number, Boolean, Number],
+        [Boolean, Boolean, Number],
+        [Boolean, Number, NumberUndefined],
+    ] {
+        assert!(build(before, after, &invalid).is_err());
+    }
+    for (left, right) in [
+        ("flag?x:y", "!flag?x:y"),
+        ("flag?x:y", "flag?y:x"),
+        ("x?x:y", "!x?y:x"),
+        ("flag?flag:y", "!flag?y:flag"),
+        ("flag?x&flag:y", "!flag?y:x&flag"),
+        ("flag?x+y:y", "!flag?y:x+y"),
+        ("flag?x:null", "!flag?null:x"),
+        ("flag?x:~y", "!flag?y:x"),
+    ] {
+        assert!(
+            build(
+                &format!("const f=(flag,x,y)=>{left};"),
+                &format!("const g=(flag,x,y)=>{right};"),
+                &domains
+            )
+            .is_err(),
+            "{left} and {right}"
+        );
+    }
+}

@@ -27,7 +27,8 @@
         "primitive-js-v1",
         "bitvector32-v1",
         "binary64-bitwise-number-v2",
-        "primitive-boolean-v1"
+        "primitive-boolean-v1",
+        "guarded-binary64-v1"
       ]
     },
     "status": {
@@ -145,7 +146,8 @@
         "lean-bitvector",
         "lean-bitwise-source",
         "lean-number-ir",
-        "lean-boolean-source"
+        "lean-boolean-source",
+        "lean-guarded-source"
       ]
     },
     "translation_validation": {
@@ -518,6 +520,58 @@
                   },
                   "rule": {
                     "const": "boolean-cases-v1"
+                  },
+                  "theorem": {
+                    "const": "Parity.Certificate.checked"
+                  },
+                  "axioms": {
+                    "const": ["propext", "Quot.sound"]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "required": ["translation_validation"],
+          "properties": {
+            "semantic_model": {
+              "const": "guarded-binary64-v1"
+            },
+            "evidence_kind": {
+              "const": "lean-guarded-source"
+            },
+            "input_domain": {
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "boolean"
+                }
+              ],
+              "items": {
+                "const": "number"
+              }
+            },
+            "output_encoding": false,
+            "translation_validation": {
+              "properties": {
+                "model": {
+                  "const": "guarded-source-v1"
+                },
+                "correctness": {
+                  "const": "Parity.Guarded.translation_correct"
+                }
+              }
+            },
+            "proof_artifacts": {
+              "items": {
+                "required": ["rule"],
+                "properties": {
+                  "format": {
+                    "const": "parity.certificate.v4"
+                  },
+                  "rule": {
+                    "const": "guarded-swap-v1"
                   },
                   "theorem": {
                     "const": "Parity.Certificate.checked"

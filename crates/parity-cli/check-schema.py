@@ -83,10 +83,32 @@ with tempfile.TemporaryDirectory() as folder:
     if validator.is_valid(dict(logical, input_domain=["number", "boolean"])):
         raise RuntimeError("mixed domains accepted for boolean theorem")
 
+    guarded = Path(folder) / "guarded.json"
+    original.write_text("const f=(flag:boolean,x:number,y:number)=>flag?x:y;")
+    candidate.write_text("const g=(b,n,m)=>!b?m:n;")
+    swap = check(0, "PROVEN_EQUIVALENT", "compare", original, candidate,
+                 "--domain", "boolean,number,number", "--proof", guarded)
+    for wrong in [["boolean"], ["boolean", "boolean"], ["number", "boolean", "number"]]:
+        if validator.is_valid(dict(swap, input_domain=wrong)):
+            raise RuntimeError("invalid guarded domain accepted")
+    if validator.is_valid(dict(swap, output_encoding=bound["output_encoding"])):
+        raise RuntimeError("guarded proof mislabeled as a signed integer output proof")
+    candidate.write_text("const g=(b,n,m)=>!b?n:m;")
+    check(1, "NOT_EQUIVALENT", "compare", original, candidate, "--domain", "boolean,number,number")
+    check(2, "UNSUPPORTED", "compare", original, candidate, "--domain", "boolean,number,number",
+          "--proof", Path(folder) / "wrong.json")
+    check(2, "INCONCLUSIVE", "verify-proof", guarded, "--original", original, "--candidate", candidate)
+
+    candidate.write_text("const g=(b,n,m)=>!(b)?m:n;")
+    rejected = check(2, "UNSUPPORTED", "compare", original, candidate, "--domain", "boolean,number,number",
+                     "--proof", Path(folder) / "outside.json")
+    if "outside the Lean guarded numeric source grammar" not in rejected["diagnostic"]:
+        raise RuntimeError(rejected)
+
     batch_schema = json.loads((directory / "batch.schema.json").read_text())
     Draft202012Validator.check_schema(batch_schema)
     batch_validator = Draft202012Validator(batch_schema)
-    for paths, code in [([boolean, certificate], 0), ([boolean, candidate], 2)]:
+    for paths, code in [([boolean, certificate, guarded], 0), ([boolean, candidate], 2)]:
         run = subprocess.run([cli, "verify-batch", *paths], capture_output=True, timeout=30)
         batch = json.loads(run.stdout)
         batch_validator.validate(batch)
@@ -95,6 +117,10 @@ with tempfile.TemporaryDirectory() as folder:
         if code == 0:
             if batch_validator.is_valid(dict(batch, entries=[])):
                 raise RuntimeError("empty proof batch accepted")
+            entries = list(batch["entries"])
+            entries[2] = dict(entries[2], input_domain=["number", "boolean"])
+            if batch_validator.is_valid(dict(batch, entries=entries)):
+                raise RuntimeError("batch accepted a numeric guard")
             batch["entries"][0]["proof_artifacts"] = batch["entries"][1]["proof_artifacts"]
             if batch_validator.is_valid(batch):
                 raise RuntimeError("batch accepted an inconsistent boolean theorem")
