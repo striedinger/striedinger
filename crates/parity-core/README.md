@@ -1,6 +1,6 @@
 # Parity
 
-Parity compares isolated pure JavaScript/TypeScript functions using a Rust/Oxc frontend, a primitive semantic IR, deterministic counterexample search, and real Z3 refutation queries. An optional source-bound certificate path checks the bitwise optimization under formal number semantics in Lean. This is a working first vertical slice, not yet a whole-codebase verification engine.
+Parity compares isolated pure JavaScript/TypeScript functions using a Rust/Oxc frontend, a primitive semantic IR, deterministic counterexample search, and real Z3 refutation queries. Optional Lean certificates check bitwise transformations and boolean control flow directly from source snapshots. This is a working first vertical slice, not yet a whole-codebase verification engine.
 
 ## Run
 
@@ -15,7 +15,9 @@ cargo build --release -p parity-cli --locked
 
 The first comparison returns `SOLVER_VERIFIED`. The second returns `NOT_EQUIVALENT` with zero and NaN witnesses confirmed by Node. Proof verification returns `PROVEN_EQUIVALENT` **with scope restricted to the named bitvector theorem**. For the bitwise union rewrite, add `--proof certificate.json` to a comparison. Lean independently parses both source snapshots, checks translation to the claimed IR and proves the same successful return and the unique binary64 bit pattern for that result for every input in the restricted language. See [number certificates](docs/number-certificates.md) for the 512-byte grammar, trust boundaries and standalone `verify-proof certificate.json --emit-lean Checked.lean` export. Certificate and SMT output paths must be fresh. Exit codes: 0 verified, 1 concrete difference, 2 unsupported, inconclusive, timeout, or operational failure. JSON is the default and only output format; `--format json` is accepted.
 
-The result protocol is [parity.result.v2](../parity-cli/result.schema.json). Consumers should check `evidence_kind`, `semantic_model`, `source_languages`, `input_domain`, assumptions and scope. Successful solver, replay, raw theorem and source-bound checks have distinct evidence kinds. Regenerate pre-v4 certificates from the intended files. Require `lean-bitwise-source` and `translation_validation` for the new guarantee. Recheck prior JavaScript comparisons, especially those made with the Math assumption or repeated flags. The review found that interpreting JavaScript comparisons as TypeScript type arguments could previously yield false equivalence.
+The result protocol is [parity.result.v2](../parity-cli/result.schema.json). Consumers should check `evidence_kind`, `semantic_model`, `source_languages`, `input_domain`, assumptions and scope. Successful solver, replay, raw theorem and source-bound checks have distinct evidence kinds. Regenerate pre-v4 certificates from the intended files. Require `translation_validation` and the correct evidence kind for the selected model. Recheck prior JavaScript comparisons, especially those made with the Math assumption or repeated flags. The review found that interpreting JavaScript comparisons as TypeScript type arguments could previously yield false equivalence.
+
+Use `--proof` with one to four `boolean` domains to check short-circuit and conditional rewrites. `parity verify-batch --bind-sources` rechecks up to eight certificates against current files in one Lean process. See [the mixed JS/TS example and batch contract](docs/boolean-and-batch.md).
 
 ## Supported subset
 
@@ -45,7 +47,7 @@ The observation is ECMAScript `Object.is` return equality: NaN payloads are unob
 4. Z3 checks the negation of return equality. Number arithmetic uses the SMT floating-point theory, binary64 and round-nearest-ties-to-even, never real-number algebra. Conditionals merge paths with `ite`. Typed primitive values use a sum datatype; explicit coercion and truthiness functions preserve operand-valued short circuit results.
 5. `ToInt32` is a shared uninterpreted function, an **overapproximation**, not an exact encoding. Any actual ToInt32 interpretation is included, so UNSAT implies equivalence under the modeled source semantics. SAT can be spurious and is never sufficient for `NOT_EQUIVALENT`. For bitwise-root comparisons, results are compared as 32-bit vectors, using exact signed-number conversion injectivity and ToInt32 idempotence on signed 32-bit numbers. Intermediate bitwise chains preserve those vector values. General nested bitwise expressions may remain inconclusive.
 6. Decodable solver models are evaluated concretely. Node must confirm both reported values and their difference using Object.is. Otherwise the result stays `INCONCLUSIVE`.
-7. An explicit `--proof` request uses the approved Lean number-semantic rule, binds the source snapshots and exact IR, and checks a generated closed obligation. It never falls back to a weaker verification strategy.
+7. An explicit `--proof` request selects a bitwise rule or exhaustive boolean proof, binds the source snapshots and exact IR, and checks a generated closed obligation. It never falls back to a weaker verification strategy.
 
 Replay re-emits **only validated primitive IR** with positional inputs and fixed operation names. It never evaluates supplied source, imports, user property accesses or arbitrary calls. Number constants use DataView bit reconstruction; no source text enters the script. Node gets a two-second process deadline and a 64 MiB V8 heap limit. This prevents execution of arbitrary candidate code by construction; it is not a general-purpose sandbox for future language extensions. V8 heap limits do not cap total process RSS. Such extensions require OS filesystem, network, secret, CPU and total memory isolation before execution is enabled.
 
@@ -55,7 +57,7 @@ The Linux subprocess backend has a five-second solver timeout, seven-second proc
 
 See the [specification audit](docs/specification-audit.md), [architecture and IR](docs/architecture.md), [research decisions](docs/research.md), [correctness review](docs/review.md), and [measured benchmarks](../parity-cli/benchmarks/README.md).
 
-For the default comparison, the trusted computing base includes Oxc parsing; Rust lowering, evaluation, bitwise extraction and SMT emission; Rust/compiler/hardware binary64 behavior; the Z3 implementation for `SOLVER_VERIFIED`; Node for replay; toolchain and subprocess resolution; and operating-system execution. Only the explicit bitwise certificate path checks translation independently. Differential tests reduce risk but do not prove conformance.
+For the default comparison, the trusted computing base includes Oxc parsing; Rust lowering, evaluation, bitwise extraction and SMT emission; Rust/compiler/hardware binary64 behavior; the Z3 implementation for `SOLVER_VERIFIED`; Node for replay; toolchain and subprocess resolution; and operating-system execution. Both explicit certificate paths check translation independently. Differential tests reduce risk but do not prove conformance.
 
 Lean checks the bitvector theorem with ordinary kernel reduction and case analysis. `#print axioms` reports only `propext` and `Quot.sound`; there is no sorry, admit, native evaluation axiom or external solver assumption. The legacy raw-Lean artifact mode accepts only byte-identical copies of its embedded audited theorem, feeds those bytes to Lean on stdin, checks successful exit, and audits the dependency output. The source-bound JSON certificate mode instead regenerates a closed obligation from validated IR and decimal source bytes. It is intentionally not a verifier for arbitrary supplied Lean scripts, whose elaborators can execute code.
 
@@ -77,9 +79,9 @@ The compiler check needs the root PNPM dependencies. The schema check uses Pytho
 
 ## Next milestones
 
-1. Expand independent validation to additional bitwise rules and boolean control flow. Prove rounding and signed-zero behavior before certifying floating-point arithmetic. Keep default solver verification separate from checked proofs.
+1. Extend checked branching to mixed boolean and numeric expressions after defining typed joins. Prove rounding and signed-zero behavior before certifying floating-point arithmetic. Keep default solver verification separate from checked proofs.
 2. Expand randomized frontend/encoder differential tests, solver protocol failure injection and fuzzing. Audit floating-point and budget semantics independently before widening support.
-3. Add exact ToInt32 SMT refinements and exhaustive small-domain boolean validation; then SSA blocks and statement branching without exponential substitution.
+3. Add exact ToInt32 SMT refinements; then SSA blocks and statement branching without exponential substitution.
 4. Expose a TypeScript SDK and schema-backed capability queries. Add named-function dependency slicing, exports and git-baseline comparison only with dependency/ambient-binding validation.
-5. Profile a batch API before persistent solver workers, bounded parallelism and content-addressed caching. Cache keys must include source, dependencies, domain, assumptions, semantic model, lowering version, solver and proof toolchains, proof rules and budgets. There is currently no persisted proof reuse, so stale-cache acceptance is impossible.
+5. Profile batched generation before persistent solver workers, bounded parallelism and content-addressed caching. Cache keys must include source, dependencies, domain, assumptions, semantic model, lowering version, solver and proof toolchains, proof rules and budgets. There is currently no persisted proof reuse, so stale-cache acceptance is impossible.
 6. Add immutable data and state relations only after effect and identity observations are defined. Keep AI rewriting, CEGIS and equality saturation behind a verification policy; no agent can currently submit transformations or weaken a stored baseline because neither mechanism exists yet.

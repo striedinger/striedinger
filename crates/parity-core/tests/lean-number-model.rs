@@ -329,3 +329,73 @@ fn wrong_zero_sign_is_rejected_even_when_the_source_theorem_holds() {
         "{text}"
     );
 }
+
+#[test]
+fn mixed_languages_and_all_new_rules_share_one_checked_library() {
+    let mut certificates = Vec::new();
+    for (before, after) in [
+        ("~(x&y)", "~x|~y"),
+        ("~(x|y)", "~x&~y"),
+        ("~(x^y)", "~x^y"),
+        ("(x&y)|(x&z)", "x&(y|z)"),
+    ] {
+        let a = format!("const f=(x,y,z)=>{before};");
+        let b = format!("const g=(x,y,z)=>{after};");
+        certificates.push(build(&a, &b, &[Domain::Number; 3]).unwrap());
+    }
+    for (before, after) in [
+        ("a&&b||c?d:!d", "(c||b&&a)?d:!d"),
+        ("a?b:c?d:false", "a&&b||!a&&c&&d"),
+        ("!(a||b)", "!a&&!b"),
+        ("true", "a||!a"),
+    ] {
+        certificates.push(Certificate::build(
+            &format!("function f(a:boolean,b:boolean,c:boolean,d:boolean):boolean{{const t:boolean={before};return t;}}"),
+            &format!("const g=(a,b,c,d)=>{after};"),
+            [parity_core::Language::TypeScript,parity_core::Language::JavaScript],
+            &[Domain::Boolean;4],
+        ).unwrap());
+    }
+    let script = Certificate::lean_batch(&certificates).unwrap();
+    assert_eq!(script.matches("namespace Parity.Boolean").count(), 1);
+    let output = lean(&script);
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "{text} {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(text.matches(".checked' depends on axioms").count(), 8);
+    assert!(!text.contains("sorry"));
+    certificates.push(certificates[0].clone());
+    assert!(Certificate::lean_batch(&certificates).is_err());
+    assert!(Certificate::lean_batch(&[]).is_err());
+}
+
+#[test]
+fn boolean_kernel_rejects_wrong_branch_despite_consistent_source_and_ir() {
+    let source = "const g=(x,y)=>x?y:false;";
+    let certificate = build("const f=(a,b)=>a&&b;", source, &[Domain::Boolean; 2]).unwrap();
+    let script = certificate.lean_obligation().unwrap();
+    let changed = script
+        .replace(
+            &format!("{:?}", source.as_bytes()),
+            &format!("{:?}", b"const g=(x,y)=>x?y:true;"),
+        )
+        .replace(
+            "def candidate : Expr := (.branch (.input 0) (.input 1) (.lit false))",
+            "def candidate : Expr := (.branch (.input 0) (.input 1) (.lit true))",
+        );
+    let output = lean(&changed);
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert!(
+        text.contains("'Parity.Certificate.candidateTranslation' depends on axioms: [propext]"),
+        "{text}"
+    );
+    assert!(
+        text.lines()
+            .any(|line| line.contains("Parity.Certificate.checkedIR") && line.contains("sorryAx")),
+        "{text}"
+    );
+}

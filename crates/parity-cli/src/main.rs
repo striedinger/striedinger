@@ -82,11 +82,14 @@ fn language(path: &str) -> Result<Language, String> {
 }
 
 fn run(args: &[String], r: &mut Json) -> Result<(), String> {
+    if args.first().is_some_and(|s| s == "verify-batch") {
+        return proof::verify_batch(&args[1..], r);
+    }
     if args.first().is_some_and(|s| s == "verify-proof") {
         return proof::verify(args, r);
     }
     if args.len() < 3 || args[0] != "compare" {
-        return Err("usage: parity compare original.ts candidate.ts --domain number,number [--assume-math-max] [--emit-smt path] [--proof certificate.json]; parity verify-proof <certificate.json|Bitwise.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+        return Err("usage: parity compare original.ts candidate.ts --domain number,number [--assume-math-max] [--emit-smt path] [--proof certificate.json]; parity verify-proof <certificate.json|Bitwise.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]; parity verify-batch [--bind-sources] [--emit-lean fresh.lean] cert.json ...".into());
     }
     let CompareOptions {
         domains,

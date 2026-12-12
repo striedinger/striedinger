@@ -1,5 +1,21 @@
 # Parity benchmarks
 
+## Mixed proof replay
+
+[Four paired trials](proof-batch.json) at `b02417d` measured a **2.74× speedup** for the same four source-bound proofs in one invocation. Both modes verified current file contents and grammars. The samples included a factored mask, a complemented bitwise conjunction and two boolean control-flow rewrites.
+
+| Release CLI mode                          | Median per four proofs |         Range |
+| ----------------------------------------- | ---------------------: | ------------: |
+| Four sequential `verify-proof` processes  |                15.51 s | 15.14–15.59 s |
+| One `verify-batch --bind-sources` process |                 5.65 s |   5.06–6.45 s |
+
+The batch took 63.5% less median elapsed time. Check order alternated, with one warm filesystem and a fresh CLI and Lean process per invocation. The harness verifies all four ordered certificate identities, the deterministic combined script digest, and successful results. Creation is excluded from latency. The maximum individual child or descendant RSS of 892,716 KiB includes setup and both modes. The Linux x86_64 host exposed five AMD EPYC 9V74 CPUs with a four-CPU quota. The build used Rust 1.100.1 and Lean 4.36.0. Host load and the mix of proofs can change these timings.
+
+```sh
+cargo build --release -p parity-cli --locked
+python3 crates/parity-cli/benchmarks/proof-batch.py > /tmp/proof-batch.json
+```
+
 ## Exact signed output encoding
 
 [Five paired runs](output-proof.json) at `7964442` rechecked each newly created v4 certificate with both the current release and the prior release from `a0f0da7`. The baseline executable digest matches [the earlier record](translation-proof.json). The check order alternated. Both checkers required matching files, certificate identity and translation metadata. The current release additionally required the `checkedOutput` theorem and matching output evidence.

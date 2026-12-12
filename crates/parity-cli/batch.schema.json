@@ -1,0 +1,277 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:parity:batch:v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "status",
+    "entries",
+    "duration_ms",
+    "resource_budget",
+    "tool_versions"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "parity.batch.v1"
+    },
+    "duration_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "resource_budget": {
+      "type": "object"
+    },
+    "tool_versions": {
+      "type": "object",
+      "required": ["parity"]
+    },
+    "entries": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/member"
+      }
+    }
+  },
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "artifact": {
+      "type": "object",
+      "required": [
+        "path",
+        "rule",
+        "format",
+        "theorem",
+        "axioms",
+        "model_sha256",
+        "source_binding_sha256",
+        "obligation_sha256",
+        "certificate_sha256",
+        "original_sha256",
+        "candidate_sha256"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "format": {
+          "const": "parity.certificate.v4"
+        },
+        "model_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "source_binding_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "obligation_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "certificate_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "original_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "candidate_sha256": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    },
+    "member": {
+      "type": "object",
+      "required": [
+        "index",
+        "semantic_model",
+        "evidence_kind",
+        "input_domain",
+        "source_languages",
+        "translation_validation",
+        "assumptions",
+        "scope",
+        "trusted_computing_base",
+        "observable_equivalence",
+        "proof_artifacts"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7
+        },
+        "input_domain": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "source_languages": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "enum": ["javascript", "typescript"]
+          }
+        },
+        "translation_validation": {
+          "type": "object",
+          "required": ["model", "sha256", "original", "candidate", "correctness"],
+          "properties": {
+            "sha256": {
+              "$ref": "#/$defs/digest"
+            }
+          }
+        },
+        "proof_artifacts": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "$ref": "#/$defs/artifact"
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "required": [],
+          "properties": {
+            "semantic_model": {
+              "const": "primitive-boolean-v1"
+            },
+            "evidence_kind": {
+              "const": "lean-boolean-source"
+            },
+            "input_domain": {
+              "items": {
+                "const": "boolean"
+              }
+            },
+            "translation_validation": {
+              "properties": {
+                "model": {
+                  "const": "boolean-source-v1"
+                },
+                "correctness": {
+                  "const": "Parity.Boolean.translation_correct"
+                }
+              }
+            },
+            "output_encoding": false,
+            "proof_artifacts": {
+              "items": {
+                "properties": {
+                  "rule": {
+                    "const": "boolean-cases-v1"
+                  },
+                  "theorem": {
+                    "type": "string",
+                    "pattern": "^Parity\\.Certificate[0-7]\\.checked$"
+                  },
+                  "axioms": {
+                    "const": ["propext", "Quot.sound"]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "required": ["output_encoding"],
+          "properties": {
+            "semantic_model": {
+              "const": "binary64-bitwise-number-v2"
+            },
+            "evidence_kind": {
+              "const": "lean-bitwise-source"
+            },
+            "input_domain": {
+              "items": {
+                "const": "number"
+              }
+            },
+            "translation_validation": {
+              "properties": {
+                "model": {
+                  "const": "bitwise-source-v1"
+                },
+                "correctness": {
+                  "const": "Parity.Source.translation_correct"
+                }
+              }
+            },
+            "output_encoding": {
+              "type": "object",
+              "required": ["model", "sha256"],
+              "properties": {
+                "model": {
+                  "const": "int32-to-binary64-v1"
+                },
+                "sha256": {
+                  "$ref": "#/$defs/digest"
+                }
+              }
+            },
+            "proof_artifacts": {
+              "items": {
+                "properties": {
+                  "rule": {
+                    "enum": [
+                      "bitwise-union-v1",
+                      "bitwise-not-and-v1",
+                      "bitwise-not-or-v1",
+                      "bitwise-not-xor-v1",
+                      "bitwise-factor-and-v1"
+                    ]
+                  },
+                  "theorem": {
+                    "type": "string",
+                    "pattern": "^Parity\\.Certificate[0-7]\\.checkedOutput$"
+                  },
+                  "axioms": {
+                    "const": ["propext", "Classical.choice", "Quot.sound"]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "required": ["obligation_sha256", "current_sources_checked", "proof_checking_ms"],
+      "properties": {
+        "status": {
+          "const": "PROVEN_EQUIVALENT"
+        },
+        "entries": {
+          "minItems": 1
+        },
+        "obligation_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "current_sources_checked": {
+          "type": "boolean"
+        },
+        "tool_versions": {
+          "required": ["lean"]
+        }
+      }
+    },
+    {
+      "required": ["diagnostic"],
+      "properties": {
+        "status": {
+          "enum": ["UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"]
+        },
+        "entries": {
+          "maxItems": 0
+        },
+        "obligation_sha256": false,
+        "lean_path": false
+      }
+    }
+  ]
+}

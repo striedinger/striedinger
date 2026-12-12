@@ -23,7 +23,12 @@
       "const": "parity.result.v2"
     },
     "semantic_model": {
-      "enum": ["primitive-js-v1", "bitvector32-v1", "binary64-bitwise-number-v2"]
+      "enum": [
+        "primitive-js-v1",
+        "bitvector32-v1",
+        "binary64-bitwise-number-v2",
+        "primitive-boolean-v1"
+      ]
     },
     "status": {
       "enum": [
@@ -139,16 +144,14 @@
         "node-witness",
         "lean-bitvector",
         "lean-bitwise-source",
-        "lean-number-ir"
+        "lean-number-ir",
+        "lean-boolean-source"
       ]
     },
     "translation_validation": {
       "type": "object",
       "required": ["model", "sha256", "original", "candidate", "correctness"],
       "properties": {
-        "model": {
-          "const": "bitwise-source-v1"
-        },
         "sha256": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
@@ -158,9 +161,6 @@
         },
         "candidate": {
           "const": "Parity.Certificate.candidateTranslation"
-        },
-        "correctness": {
-          "const": "Parity.Source.translation_correct"
         }
       }
     },
@@ -354,9 +354,6 @@
         "status": {
           "const": "PROVEN_EQUIVALENT"
         },
-        "semantic_model": {
-          "const": "binary64-bitwise-number-v2"
-        },
         "counterexamples": {
           "maxItems": 0
         },
@@ -377,10 +374,7 @@
         },
         "input_domain": {
           "minItems": 1,
-          "maxItems": 4,
-          "items": {
-            "const": "number"
-          }
+          "maxItems": 4
         },
         "tool_versions": {
           "required": ["lean"]
@@ -397,8 +391,36 @@
                 "properties": {
                   "format": {
                     "const": "parity.certificate.v4"
+                  },
+                  "rule": {
+                    "enum": [
+                      "bitwise-union-v1",
+                      "bitwise-not-and-v1",
+                      "bitwise-not-or-v1",
+                      "bitwise-not-xor-v1",
+                      "bitwise-factor-and-v1"
+                    ]
                   }
+                },
+                "required": ["rule"]
+              }
+            },
+            "translation_validation": {
+              "properties": {
+                "model": {
+                  "const": "bitwise-source-v1"
+                },
+                "correctness": {
+                  "const": "Parity.Source.translation_correct"
                 }
+              }
+            },
+            "semantic_model": {
+              "const": "binary64-bitwise-number-v2"
+            },
+            "input_domain": {
+              "items": {
+                "const": "number"
               }
             }
           },
@@ -451,7 +473,61 @@
               }
             },
             "translation_validation": false,
-            "output_encoding": false
+            "output_encoding": false,
+            "semantic_model": {
+              "const": "binary64-bitwise-number-v2"
+            },
+            "input_domain": {
+              "items": {
+                "const": "number"
+              }
+            }
+          }
+        },
+        {
+          "required": ["translation_validation"],
+          "properties": {
+            "semantic_model": {
+              "const": "primitive-boolean-v1"
+            },
+            "evidence_kind": {
+              "const": "lean-boolean-source"
+            },
+            "input_domain": {
+              "items": {
+                "const": "boolean"
+              }
+            },
+            "output_encoding": false,
+            "translation_validation": {
+              "properties": {
+                "model": {
+                  "const": "boolean-source-v1"
+                },
+                "correctness": {
+                  "const": "Parity.Boolean.translation_correct"
+                }
+              }
+            },
+            "proof_artifacts": {
+              "items": {
+                "required": ["rule"],
+                "properties": {
+                  "format": {
+                    "const": "parity.certificate.v4"
+                  },
+                  "rule": {
+                    "const": "boolean-cases-v1"
+                  },
+                  "theorem": {
+                    "const": "Parity.Certificate.checked"
+                  },
+                  "axioms": {
+                    "const": ["propext", "Quot.sound"]
+                  }
+                }
+              }
+            }
           }
         }
       ]

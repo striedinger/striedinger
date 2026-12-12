@@ -71,3 +71,30 @@ with tempfile.TemporaryDirectory() as folder:
     bound["proof_artifacts"] = legacy["proof_artifacts"]
     if validator.is_valid(bound):
         raise RuntimeError("raw bitvector evidence accepted as a source certificate")
+    original = Path(folder) / "original.ts"
+    candidate = Path(folder) / "candidate.js"
+    boolean = Path(folder) / "bool.json"
+    original.write_text("const f=(x:boolean,y:boolean)=>x?true:y;")
+    candidate.write_text("const g=(x,y)=>x||y;")
+    logical = check(0, "PROVEN_EQUIVALENT", "compare", original, candidate,
+                    "--domain", "boolean,boolean", "--proof", boolean)
+    if validator.is_valid(dict(logical, output_encoding=bound["output_encoding"])):
+        raise RuntimeError("boolean proof mislabeled as a binary64 output proof")
+    if validator.is_valid(dict(logical, input_domain=["number", "boolean"])):
+        raise RuntimeError("mixed domains accepted for boolean theorem")
+
+    batch_schema = json.loads((directory / "batch.schema.json").read_text())
+    Draft202012Validator.check_schema(batch_schema)
+    batch_validator = Draft202012Validator(batch_schema)
+    for paths, code in [([boolean, certificate], 0), ([boolean, candidate], 2)]:
+        run = subprocess.run([cli, "verify-batch", *paths], capture_output=True, timeout=30)
+        batch = json.loads(run.stdout)
+        batch_validator.validate(batch)
+        if run.returncode != code:
+            raise RuntimeError(batch)
+        if code == 0:
+            if batch_validator.is_valid(dict(batch, entries=[])):
+                raise RuntimeError("empty proof batch accepted")
+            batch["entries"][0]["proof_artifacts"] = batch["entries"][1]["proof_artifacts"]
+            if batch_validator.is_valid(batch):
+                raise RuntimeError("batch accepted an inconsistent boolean theorem")

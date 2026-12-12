@@ -1,4 +1,6 @@
-use crate::{BinaryOp, Domain, ECMA262_REVISION, Expr, Function, Language, UnaryOp, lower};
+use crate::{
+    BinaryOp, Domain, ECMA262_REVISION, Expr, Function, Language, UnaryOp, Value, evaluate, lower,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fmt::Write;
@@ -6,6 +8,13 @@ use std::fmt::Write;
 const MODEL: &str = include_str!("../proofs/NumberBridge.lean");
 const OUTPUT: &str = include_str!("../proofs/Output.lean");
 const TRANSLATION: &str = include_str!("../proofs/Translation.lean");
+const BOOLEAN: &str = include_str!("../proofs/Boolean.lean");
+const BOOL_VERSION: &str = "primitive-boolean-v1";
+const BOOL_RULE: &str = "boolean-cases-v1";
+/// Maximum number of source-bound certificates in a single kernel invocation.
+pub const MAX_PROOF_BATCH: usize = 8;
+/// Maximum combined Lean source size in bytes.
+pub const MAX_BATCH_BYTES: usize = 512 * 1024;
 const FORMAT: &str = "parity.certificate.v4";
 /// Maximum bytes per source embedded in the kernel-checked parser obligation.
 pub const PROOF_SOURCE_BYTES: usize = 512;
@@ -55,7 +64,7 @@ pub struct Certificate {
     pub translation_sha256: String,
     /// Exact ECMA-262 draft revision grounding the formal model.
     pub specification_revision: String,
-    /// Approved proof rule; currently only the bitwise union identity.
+    /// Approved proof rule selected by the checker.
     pub rule: String,
     /// Required Lean release.
     pub lean_version: String,
@@ -74,7 +83,7 @@ pub struct Certificate {
 }
 
 impl Certificate {
-    /// Construct a certificate for the approved identity over primitive number inputs.
+    /// Construct a certificate for a supported bitwise or boolean equivalence.
     ///
     /// # Errors
     /// Rejects unsupported syntax, mismatched domains, unsupported IR or unmatched proof rules.
@@ -88,12 +97,15 @@ impl Certificate {
         let candidate_ir = lower(candidate, languages[1], false)?;
         if original_ir.arity != candidate_ir.arity
             || domains.len() != original_ir.arity
-            || domains.iter().any(|d| *d != Domain::Number)
+            || domains.is_empty()
         {
             return Err(
-                "Lean certificates require matching arities and explicit primitive number domains"
-                    .into(),
+                "Lean certificates require matching arities of one to four arguments".into(),
             );
+        }
+        let boolean = domains.iter().all(|d| *d == Domain::Boolean);
+        if !boolean && domains.iter().any(|d| *d != Domain::Number) {
+            return Err("Lean certificates require all number or all boolean domains".into());
         }
         for text in [original, candidate] {
             if text.len() > PROOF_SOURCE_BYTES {
@@ -101,25 +113,37 @@ impl Certificate {
                     "Lean translation supports at most {PROOF_SOURCE_BYTES} bytes per function"
                 ));
             }
-            if !text
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b" \t\r\n_$(){}:,;=&|^~>".contains(&b))
-            {
-                return Err("Lean translation requires plain ASCII bitwise syntax without comments, escapes or directives".into());
+            if !text.bytes().all(|b| {
+                b.is_ascii_alphanumeric()
+                    || b" \t\r\n_$(){}:,;=&|^~>".contains(&b)
+                    || (boolean && b"!?".contains(&b))
+            }) {
+                return Err("Lean translation requires plain ASCII syntax without comments, escapes or directives".into());
             }
         }
-        let (left, right) = union_operands(&original_ir.result)
-            .ok_or("no approved Lean proof rule matches the original IR")?;
-        let expected = Expr::Binary(
-            BinaryOp::BitOr,
-            Box::new(left.clone()),
-            Box::new(right.clone()),
-        );
-        if candidate_ir.result != expected {
-            return Err("candidate IR does not match the approved bitwise union identity".into());
-        }
-        render(&original_ir.result, original_ir.arity, 0)?;
-        render(&candidate_ir.result, candidate_ir.arity, 0)?;
+        let (model, model_sha256, translation_sha256, rule) = if boolean {
+            for function in [&original_ir, &candidate_ir] {
+                render_bool(&function.result, 0)?;
+            }
+            check_boolean_cases(&original_ir, &candidate_ir)?;
+            (
+                BOOL_VERSION,
+                sha256(BOOLEAN.as_bytes()),
+                sha256([TRANSLATION, BOOLEAN].concat().as_bytes()),
+                BOOL_RULE,
+            )
+        } else {
+            let rule = number_rule(&original_ir.result, &candidate_ir.result)
+                .ok_or("no approved Lean proof rule matches these bitwise expressions")?;
+            render(&original_ir.result, original_ir.arity, 0)?;
+            render(&candidate_ir.result, candidate_ir.arity, 0)?;
+            (
+                MODEL_VERSION,
+                sha256(MODEL.as_bytes()),
+                sha256(TRANSLATION.as_bytes()),
+                rule,
+            )
+        };
         let original_hash = sha256(original.as_bytes());
         let candidate_hash = sha256(candidate.as_bytes());
         let binding = serde_json::to_vec(&(languages, &original_hash, &candidate_hash))
@@ -127,11 +151,11 @@ impl Certificate {
         Ok(Self {
             source_binding_sha256: sha256(&binding),
             format: FORMAT.into(),
-            model: MODEL_VERSION.into(),
-            model_sha256: sha256(MODEL.as_bytes()),
-            translation_sha256: sha256(TRANSLATION.as_bytes()),
+            model: model.into(),
+            model_sha256,
+            translation_sha256,
             specification_revision: ECMA262_REVISION.into(),
-            rule: "bitwise-union-v1".into(),
+            rule: rule.into(),
             lean_version: "4.36.0".into(),
             domains: domains.to_vec(),
             original: SourceBinding {
@@ -178,17 +202,71 @@ impl Certificate {
     /// # Errors
     /// Rejects invalid certificates or IR outside the approved proof language.
     pub fn lean_obligation(&self) -> Result<String, String> {
-        self.validate()?;
+        Self::assemble(std::slice::from_ref(self), false)
+    }
+
+    /// Check bindings and share definitions across distinct numbered theorem namespaces.
+    ///
+    /// # Errors
+    /// Rejects invalid members and batches outside the count or source limits.
+    pub fn lean_batch(certificates: &[Self]) -> Result<String, String> {
+        Self::assemble(certificates, true)
+    }
+
+    /// Whether this certificate requests the pure boolean model.
+    #[must_use]
+    pub fn is_boolean(&self) -> bool {
+        self.model == BOOL_VERSION
+    }
+
+    fn assemble(certificates: &[Self], numbered: bool) -> Result<String, String> {
+        if !(1..=MAX_PROOF_BATCH).contains(&certificates.len()) {
+            return Err(format!("expected 1 to {MAX_PROOF_BATCH} certificates"));
+        }
+        let mut proof = [MODEL, TRANSLATION].concat();
+        if certificates.iter().any(|c| !c.is_boolean()) {
+            proof.push_str(OUTPUT);
+        }
+        if certificates.iter().any(Self::is_boolean) {
+            proof.push_str(BOOLEAN);
+        }
+        for (index, certificate) in certificates.iter().enumerate() {
+            certificate
+                .validate()
+                .map_err(|e| format!("certificate {index}: {e}"))?;
+            let suffix = if numbered {
+                index.to_string()
+            } else {
+                String::new()
+            };
+            certificate.append_lean(&mut proof, &suffix)?;
+            if numbered && proof.len() > MAX_BATCH_BYTES {
+                return Err("combined Lean obligation exceeds byte budget".into());
+            }
+        }
+        Ok(proof)
+    }
+
+    fn append_lean(&self, proof: &mut String, suffix: &str) -> Result<(), String> {
         let arity = self.original_ir.arity;
-        let original = render(&self.original_ir.result, arity, 0)?;
-        let candidate = render(&self.candidate_ir.result, arity, 0)?;
-        let (left, right) =
-            union_operands(&self.original_ir.result).ok_or("unsupported proof rule")?;
-        let left = render(left, arity, 0)?;
-        let right = render(right, arity, 0)?;
-        let mut proof = MODEL.to_string();
-        proof.push_str(TRANSLATION);
-        proof.push_str(OUTPUT);
+        let (language, original, candidate) = if self.is_boolean() {
+            (
+                "Parity.Boolean",
+                render_bool(&self.original_ir.result, 0)?,
+                render_bool(&self.candidate_ir.result, 0)?,
+            )
+        } else {
+            (
+                "Parity.NumberModel Parity.Source",
+                render(&self.original_ir.result, arity, 0)?,
+                render(&self.candidate_ir.result, arity, 0)?,
+            )
+        };
+        let bytes_type = if self.is_boolean() {
+            "Parity.Source.Bytes"
+        } else {
+            "Bytes"
+        };
         let original_ts = self.original.language == Language::TypeScript;
         let candidate_ts = self.candidate.language == Language::TypeScript;
         let original_bytes = self.original.text.as_bytes();
@@ -196,11 +274,11 @@ impl Certificate {
         let _ = write!(
             proof,
             r#"
-namespace Parity.Certificate
-open Parity.NumberModel Parity.Source
+namespace Parity.Certificate{suffix}
+open {language}
 set_option maxRecDepth 8192
-def originalBytes : Bytes := {original_bytes:?}
-def candidateBytes : Bytes := {candidate_bytes:?}
+def originalBytes : {bytes_type} := {original_bytes:?}
+def candidateBytes : {bytes_type} := {candidate_bytes:?}
 def original : Expr := {original}
 def candidate : Expr := {candidate}
 
@@ -208,17 +286,26 @@ theorem originalTranslation : translate {original_ts} originalBytes = some ({ari
   first
   | rfl
   | have rejected : parse {original_ts} originalBytes = none := rfl
-    fail "PARITY_UNSUPPORTED_ORIGINAL"
+    fail "PARITY_UNSUPPORTED_ORIGINAL{suffix}"
 theorem candidateTranslation : translate {candidate_ts} candidateBytes = some ({arity}, candidate) := by
   first
   | rfl
   | have rejected : parse {candidate_ts} candidateBytes = none := rfl
-    fail "PARITY_UNSUPPORTED_CANDIDATE"
+    fail "PARITY_UNSUPPORTED_CANDIDATE{suffix}"
 
-theorem checkedIR (inputs : Nat → BitVec 64) :
+"#
+        );
+        if self.is_boolean() {
+            append_boolean_proof(proof, suffix, original_ts, candidate_ts);
+            return Ok(());
+        }
+        let tactic = self.number_tactic()?;
+        let _ = write!(
+            proof,
+            r"theorem checkedIR (inputs : Nat → BitVec 64) :
   evaluate (fun index => decode (inputs index)) original =
   evaluate (fun index => decode (inputs index)) candidate := by
-  exact bitwise_union_binary64 {left} {right} inputs
+  {tactic}
 
 theorem checked (inputs : Nat → BitVec 64) :
     ∃ result, execute {original_ts} originalBytes (fun index => decode (inputs index)) = some result ∧
@@ -246,10 +333,32 @@ theorem checkedOutput (inputs : Nat → BitVec 64) :
 #print axioms checkedIR
 #print axioms checked
 #print axioms checkedOutput
-end Parity.Certificate
-"#
+end Parity.Certificate{suffix}
+"
         );
-        Ok(proof)
+        Ok(())
+    }
+
+    fn number_tactic(&self) -> Result<String, String> {
+        let lemma = match self.rule.as_str() {
+            "bitwise-union-v1" => {
+                let (left, right) =
+                    union_operands(&self.original_ir.result).ok_or("invalid union")?;
+                let left = render(left, self.original_ir.arity, 0)?;
+                let right = render(right, self.original_ir.arity, 0)?;
+                return Ok(format!(
+                    "exact bitwise_union_binary64 {left} {right} inputs"
+                ));
+            }
+            "bitwise-not-and-v1" => "not_and",
+            "bitwise-not-or-v1" => "not_or",
+            "bitwise-not-xor-v1" => "not_xor_left",
+            "bitwise-factor-and-v1" => "and_or_distrib_left",
+            _ => return Err("unknown proof rule".into()),
+        };
+        Ok(format!(
+            "simp only [original, candidate, evaluate, toInt32_ofInt32, BitVec.{lemma}]"
+        ))
     }
 }
 fn union_operands(expression: &Expr) -> Option<(&Expr, &Expr)> {
@@ -292,4 +401,112 @@ fn render(expression: &Expr, arity: usize, depth: usize) -> Result<String, Strin
         }
         _ => Err("Lean proof IR supports only in-range number inputs and &, |, ^, ~".into()),
     }
+}
+
+fn number_rule(original: &Expr, candidate: &Expr) -> Option<&'static str> {
+    use BinaryOp::{BitAnd, BitOr, BitXor};
+    use Expr::{Binary, Unary};
+    use UnaryOp::BitNot;
+    let Binary(op, x, y) = candidate else {
+        return None;
+    };
+    if *op == BitOr && union_operands(original) == Some((x, y)) {
+        return Some("bitwise-union-v1");
+    }
+    if let Unary(BitNot, inner) = original
+        && let Binary(before, a, b) = inner.as_ref()
+        && matches!(x.as_ref(), Unary(BitNot, lhs) if lhs == a)
+    {
+        if *before == BitXor && *op == BitXor && y == b {
+            return Some("bitwise-not-xor-v1");
+        }
+        if matches!(y.as_ref(), Unary(BitNot, rhs) if rhs == b) {
+            return match (before, op) {
+                (BitAnd, BitOr) => Some("bitwise-not-and-v1"),
+                (BitOr, BitAnd) => Some("bitwise-not-or-v1"),
+                _ => None,
+            };
+        }
+    }
+    if let Binary(BitOr, left, right) = original
+        && let Binary(BitAnd, a, b) = left.as_ref()
+        && let Binary(BitAnd, c, d) = right.as_ref()
+        && let Binary(BitOr, e, f) = y.as_ref()
+        && *op == BitAnd
+        && a == x
+        && c == x
+        && b == e
+        && d == f
+    {
+        return Some("bitwise-factor-and-v1");
+    }
+    None
+}
+
+fn check_boolean_cases(a: &Function, b: &Function) -> Result<(), String> {
+    for mask in 0..(1 << a.arity) {
+        let mut inputs = [Value::Boolean(false); 4];
+        for (i, input) in inputs[..a.arity].iter_mut().enumerate() {
+            *input = Value::Boolean(mask & (1 << i) != 0);
+        }
+        if evaluate(a, &inputs[..a.arity])? != evaluate(b, &inputs[..a.arity])? {
+            return Err("boolean proof rule does not apply to different truth tables; use compare without --proof for witnesses".into());
+        }
+    }
+    Ok(())
+}
+
+fn render_bool(expr: &Expr, depth: usize) -> Result<String, String> {
+    if depth > 48 {
+        return Err("Lean proof IR exceeds depth budget".into());
+    }
+    let child = |x| render_bool(x, depth + 1);
+    match expr {
+        Expr::Input(i) => Ok(format!("(.input {i})")),
+        Expr::Literal(Value::Boolean(b)) => Ok(format!("(.lit {b})")),
+        Expr::Unary(UnaryOp::Not, x) => {
+            Ok(format!("(.branch {} (.lit false) (.lit true))", child(x)?))
+        }
+        Expr::Binary(BinaryOp::And, a, b) => Ok(format!(
+            "(.branch {} {} (.lit false))",
+            child(a)?,
+            child(b)?
+        )),
+        Expr::Binary(BinaryOp::Or, a, b) => {
+            Ok(format!("(.branch {} (.lit true) {})", child(a)?, child(b)?))
+        }
+        Expr::Select(c, t, e) => Ok(format!(
+            "(.branch {} {} {})",
+            child(c)?,
+            child(t)?,
+            child(e)?
+        )),
+        _ => Err(
+            "Lean boolean proof supports only boolean literals, inputs, !, &&, || and ?:".into(),
+        ),
+    }
+}
+
+fn append_boolean_proof(proof: &mut String, suffix: &str, original_ts: bool, candidate_ts: bool) {
+    let _ = write!(
+        proof,
+        r"theorem checkedIR (inputs : Nat → Bool) :
+    evaluate inputs original = evaluate inputs candidate := by
+  dsimp only [original, candidate, evaluate] <;>
+    cases h0 : inputs 0 <;> cases h1 : inputs 1 <;> cases h2 : inputs 2 <;> cases h3 : inputs 3 <;> rfl
+
+theorem checked (inputs : Nat → Bool) :
+    ∃ result, execute {original_ts} originalBytes inputs = some result ∧
+      execute {candidate_ts} candidateBytes inputs = some result := by
+  refine ⟨evaluate inputs candidate, ?_, ?_⟩
+  · rw [translation_correct _ _ _ _ originalTranslation, checkedIR inputs]
+  · exact translation_correct _ _ _ _ candidateTranslation _
+
+#print axioms originalTranslation
+#print axioms candidateTranslation
+#print axioms checkedIR
+#print axioms checked
+end Parity.Certificate{suffix}
+"
+    );
 }
