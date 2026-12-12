@@ -1,10 +1,10 @@
-use crate::{Domain, ECMA262_REVISION, Expr, Function, lower};
+use crate::{BinaryOp, Domain, ECMA262_REVISION, Expr, Function, Language, UnaryOp, lower};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fmt::Write;
 
 const MODEL: &str = include_str!("../proofs/NumberBridge.lean");
-const FORMAT: &str = "parity.certificate.v2";
+const FORMAT: &str = "parity.certificate.v3";
 const MODEL_VERSION: &str = "binary64-bitwise-number-v2";
 
 /// The exact audited Lean number model embedded in this build.
@@ -23,6 +23,8 @@ pub fn sha256(bytes: &[u8]) -> String {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourceBinding {
+    /// Strict-module grammar used for these exact bytes.
+    pub language: Language,
     /// Exact UTF-8 source bytes, including annotations and whitespace.
     pub text: String,
     /// SHA-256 of those exact bytes.
@@ -47,6 +49,8 @@ pub struct Certificate {
     pub lean_version: String,
     /// Explicit runtime domain assumptions, in parameter order.
     pub domains: Vec<Domain>,
+    /// Digest of the ordered grammar and source identities, independent of filesystem paths.
+    pub source_binding_sha256: String,
     /// The behavioral baseline embedded in the certificate.
     pub original: SourceBinding,
     /// The replacement embedded in the certificate.
@@ -62,9 +66,14 @@ impl Certificate {
     ///
     /// # Errors
     /// Rejects unsupported syntax, mismatched domains, unsupported IR or unmatched proof rules.
-    pub fn build(original: &str, candidate: &str, domains: &[Domain]) -> Result<Self, String> {
-        let original_ir = lower(original, false)?;
-        let candidate_ir = lower(candidate, false)?;
+    pub fn build(
+        original: &str,
+        candidate: &str,
+        languages: [Language; 2],
+        domains: &[Domain],
+    ) -> Result<Self, String> {
+        let original_ir = lower(original, languages[0], false)?;
+        let candidate_ir = lower(candidate, languages[1], false)?;
         if original_ir.arity != candidate_ir.arity
             || domains.len() != original_ir.arity
             || domains.iter().any(|d| *d != Domain::Number)
@@ -76,13 +85,22 @@ impl Certificate {
         }
         let (left, right) = union_operands(&original_ir.result)
             .ok_or("no approved Lean proof rule matches the original IR")?;
-        let expected = Expr::Binary("|".into(), Box::new(left.clone()), Box::new(right.clone()));
+        let expected = Expr::Binary(
+            BinaryOp::BitOr,
+            Box::new(left.clone()),
+            Box::new(right.clone()),
+        );
         if candidate_ir.result != expected {
             return Err("candidate IR does not match the approved bitwise union identity".into());
         }
         render(&original_ir.result, original_ir.arity, 0)?;
         render(&candidate_ir.result, candidate_ir.arity, 0)?;
+        let original_hash = sha256(original.as_bytes());
+        let candidate_hash = sha256(candidate.as_bytes());
+        let binding = serde_json::to_vec(&(languages, &original_hash, &candidate_hash))
+            .map_err(|error| error.to_string())?;
         Ok(Self {
+            source_binding_sha256: sha256(&binding),
             format: FORMAT.into(),
             model: MODEL_VERSION.into(),
             model_sha256: sha256(MODEL.as_bytes()),
@@ -91,12 +109,14 @@ impl Certificate {
             lean_version: "4.36.0".into(),
             domains: domains.to_vec(),
             original: SourceBinding {
+                language: languages[0],
                 text: original.into(),
-                sha256: sha256(original.as_bytes()),
+                sha256: original_hash,
             },
             candidate: SourceBinding {
+                language: languages[1],
                 text: candidate.into(),
-                sha256: sha256(candidate.as_bytes()),
+                sha256: candidate_hash,
             },
             original_ir,
             candidate_ir,
@@ -107,7 +127,12 @@ impl Certificate {
     /// # Errors
     /// Rejects tampering, stale models, stale rules and sources not matching the stored IR.
     pub fn validate(&self) -> Result<(), String> {
-        let expected = Self::build(&self.original.text, &self.candidate.text, &self.domains)?;
+        let expected = Self::build(
+            &self.original.text,
+            &self.candidate.text,
+            [self.original.language, self.candidate.language],
+            &self.domains,
+        )?;
         if *self != expected {
             return Err("certificate binding mismatch: source, IR, assumptions, model, rule or toolchain changed".into());
         }
@@ -153,7 +178,11 @@ fn union_operands(expression: &Expr) -> Option<(&Expr, &Expr)> {
     let Expr::Binary(xor_op, xor_left, xor_right) = xor.as_ref() else {
         return None;
     };
-    (root == "|" && and_op == "&" && xor_op == "^" && left == xor_left && right == xor_right)
+    (*root == BinaryOp::BitOr
+        && *and_op == BinaryOp::BitAnd
+        && *xor_op == BinaryOp::BitXor
+        && left == xor_left
+        && right == xor_right)
         .then_some((left, right))
 }
 fn render(expression: &Expr, arity: usize, depth: usize) -> Result<String, String> {
@@ -162,7 +191,7 @@ fn render(expression: &Expr, arity: usize, depth: usize) -> Result<String, Strin
     }
     match expression {
         Expr::Input(index) if *index < arity => Ok(format!("(.input {index})")),
-        Expr::Unary(operator, operand) if operator == "~" => {
+        Expr::Unary(operator, operand) if *operator == UnaryOp::BitNot => {
             Ok(format!("(.not {})", render(operand, arity, depth + 1)?))
         }
         Expr::Binary(operator, left, right) if ["&", "|", "^"].contains(&operator.as_str()) => {

@@ -69,6 +69,12 @@ class AffectedTests(unittest.TestCase):
             [],
         )
 
+    def test_parity_compiler_inputs_select_engine_and_cli(self):
+        crates, dependencies = module.workspace_crates(Path(__file__).parents[2])
+        for path in (".node-version", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"):
+            selected = module.affected_packages([path], crates, dependencies)
+            self.assertTrue({"parity-core", "parity-cli"}.issubset(selected))
+
     def test_workspace_discovery_excludes_murmur(self):
         crates, dependencies = module.workspace_crates(Path(__file__).parents[2])
         self.assertIn("pkmn", crates)

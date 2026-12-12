@@ -103,6 +103,24 @@ fn independently_check_audited_lean_proof() {
         .unwrap();
     let result: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(result["status"], "PROVEN_EQUIVALENT", "{result}");
+    assert_eq!(result["evidence_kind"], "lean-bitvector");
+    assert_eq!(result["semantic_model"], "bitvector32-v1");
+    assert_eq!(
+        result["input_domain"],
+        serde_json::json!(["bitvector32", "bitvector32"])
+    );
+    assert!(result.get("source_mode").is_none());
+    assert!(
+        result["tool_versions"]["lean"]
+            .as_str()
+            .unwrap()
+            .contains("4.36.0")
+    );
+    assert!(
+        result["trusted_computing_base"]
+            .to_string()
+            .contains("Lean")
+    );
 }
 
 #[test]

@@ -1,9 +1,17 @@
 //! Source, IR, model and assumption binding for restricted Lean certificates.
-use parity_core::{Certificate, Domain, Expr, sha256};
+use parity_core::{Certificate, Domain, sha256};
+fn build(original: &str, candidate: &str, domains: &[Domain]) -> Result<Certificate, String> {
+    Certificate::build(
+        original,
+        candidate,
+        [parity_core::Language::TypeScript; 2],
+        domains,
+    )
+}
 const ORIGINAL: &str = "const original=(a:number,b:number)=>(a&b)|(a^b);";
 const CANDIDATE: &str = "const candidate=(a:number,b:number)=>a|b;";
 fn certificate() -> Certificate {
-    Certificate::build(ORIGINAL, CANDIDATE, &[Domain::Number, Domain::Number]).unwrap()
+    build(ORIGINAL, CANDIDATE, &[Domain::Number, Domain::Number]).unwrap()
 }
 #[test]
 fn artifact_identity_and_closed_obligation_are_deterministic() {
@@ -35,7 +43,7 @@ fn every_identity_and_policy_field_is_revalidated() {
     artifact.candidate.sha256 = sha256(artifact.candidate.text.as_bytes());
     tampered.push(artifact);
     let mut artifact = valid.clone();
-    artifact.candidate_ir.result = Expr::Input(0);
+    artifact.candidate_ir = artifact.original_ir.clone();
     tampered.push(artifact);
     let mut artifact = valid.clone();
     artifact.model = "stale-model".into();
@@ -59,7 +67,8 @@ fn every_identity_and_policy_field_is_revalidated() {
     artifact.format = "v0".into();
     tampered.push(artifact);
     let mut artifact = valid.clone();
-    artifact.original_ir.arity = 1;
+    artifact.original_ir =
+        parity_core::lower("const f=x=>x;", parity_core::Language::JavaScript, false).unwrap();
     tampered.push(artifact);
     for artifact in tampered {
         assert!(artifact.validate().is_err(), "accepted {artifact:?}");
@@ -98,12 +107,12 @@ fn exact_pattern_and_number_domains_are_required() {
             vec![Domain::Number, Domain::Number],
         ),
     ] {
-        assert!(Certificate::build(original, candidate, &domains).is_err());
+        assert!(build(original, candidate, &domains).is_err());
     }
 }
 #[test]
 fn alpha_renamed_and_nested_operands_have_exact_ir_obligations() {
-    let certificate = Certificate::build(
+    let certificate = build(
         "function original(x,y,z){const p=x&y;return(p&~z)|(p^~z);}",
         "const candidate=(a,b,c)=>(a&b)|~c;",
         &[Domain::Number, Domain::Number, Domain::Number],
@@ -119,12 +128,11 @@ fn proof_depth_budget_preserves_json_replayability() {
     let nested = format!("{}a", "~".repeat(50));
     let original = format!("const f=(a,b)=>(({nested})&b)|(({nested})^b);");
     let candidate = format!("const f=(a,b)=>({nested})|b;");
-    assert!(Certificate::build(&original, &candidate, &[Domain::Number, Domain::Number]).is_err());
+    assert!(build(&original, &candidate, &[Domain::Number, Domain::Number]).is_err());
     let nested = format!("{}a", "~".repeat(35));
     let original = format!("const f=(a,b)=>(({nested})&b)|(({nested})^b);");
     let candidate = format!("const f=(a,b)=>({nested})|b;");
-    let valid =
-        Certificate::build(&original, &candidate, &[Domain::Number, Domain::Number]).unwrap();
+    let valid = build(&original, &candidate, &[Domain::Number, Domain::Number]).unwrap();
     let bytes = serde_json::to_vec(&valid).unwrap();
     let restored: Certificate = serde_json::from_slice(&bytes).unwrap();
     restored.validate().unwrap();
@@ -133,7 +141,7 @@ fn proof_depth_budget_preserves_json_replayability() {
 #[test]
 fn strict_invalid_source_cannot_acquire_a_lean_certificate() {
     assert!(
-        Certificate::build(
+        build(
             "const f=(eval,b)=>(eval&b)|(eval^b);",
             "const f=(a,b)=>a|b;",
             &[Domain::Number, Domain::Number]

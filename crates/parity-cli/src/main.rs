@@ -1,6 +1,7 @@
 //! Native command-line interface. Only validated primitive IR is executed during replay.
 use parity_core::{
-    Domain, ECMA262_REVISION, Expr, Function, Value, counterexamples, evaluate, lower, obligation,
+    BinaryOp, Domain, ECMA262_REVISION, Expr, Function, Language, SYNTAX_BUDGET, Value,
+    counterexamples, evaluate, lower, obligation,
 };
 use serde_json::{Value as Json, json};
 use std::{
@@ -16,7 +17,7 @@ fn main() {
     let start = Instant::now();
     let args: Vec<_> = env::args().skip(1).collect();
     let mut result = json!({
-        "schema_version":"parity.result.v1", "semantic_model":"primitive-js-v1",
+        "schema_version":"parity.result.v2", "semantic_model":"primitive-js-v1",
         "specification":{"name":"ECMA-262","revision":ECMA262_REVISION,"url":"https://tc39.es/ecma262/"},
         "status":"INCONCLUSIVE", "source_mode":"strict module", "input_domain":[], "assumptions":[],
         "observable_equivalence":"Object.is return values; NaN payloads unobservable",
@@ -25,7 +26,7 @@ fn main() {
         "trusted_computing_base":["Oxc 0.161.0 parser and semantic syntax checker", "Parity lowering, interpreter and SMT encoder", "Rust binary64 operations", "Z3 for SOLVER_VERIFIED", "Node.js for replay"],
         "limitations":["ToInt32 is overapproximated in SMT; SAT requires concrete validation", "Lean bitvector theorem does not certify source lowering"],
         "tool_versions":{"parity":env!("CARGO_PKG_VERSION"),"z3":"not_used","node":"not_used"},
-        "resource_budget":{"source_bytes":65536,"tool_version_process_seconds":2,"parameters":4,"expanded_ir_nodes":4096,"expanded_ir_depth":128,"retained_local_ir_nodes":16_384,"solver_ms":5000,"solver_memory_mb":512,"solver_rlimit":10_000_000},
+        "resource_budget":{"source_bytes":65536,"syntax_units":SYNTAX_BUDGET,"replay_process_seconds":2,"replay_heap_mb":64,"tool_version_process_seconds":2,"parameters":4,"expanded_ir_nodes":4096,"expanded_ir_depth":128,"retained_local_ir_nodes":16_384,"solver_ms":5000,"solver_memory_mb":512,"solver_rlimit":10_000_000},
         "obligations":[]
     });
     if let Err(e) = run(&args, &mut result) {
@@ -65,12 +66,27 @@ fn version(tool: &str, args: &[&str]) -> String {
         )
 }
 
+fn language(path: &str) -> Result<Language, String> {
+    let path = path.strip_suffix(".fixture").unwrap_or(path);
+    if path.ends_with(".d.ts") || path.ends_with(".d.mts") {
+        return Err("declaration files are not executable modules".into());
+    }
+    match std::path::Path::new(path)
+        .extension()
+        .and_then(std::ffi::OsStr::to_str)
+    {
+        Some("js" | "mjs") => Ok(Language::JavaScript),
+        Some("ts" | "mts") => Ok(Language::TypeScript),
+        _ => Err("expected a .js, .mjs, .ts or .mts module".into()),
+    }
+}
+
 fn run(args: &[String], r: &mut Json) -> Result<(), String> {
     if args.first().is_some_and(|s| s == "verify-proof") {
         return proof::verify(args, r);
     }
     if args.len() < 3 || args[0] != "compare" {
-        return Err("usage: parity compare original.ts candidate.ts --domain number,number [--assume-math-max] [--emit-smt path] [--proof certificate.json]; parity verify-proof <Bitwise.lean>".into());
+        return Err("usage: parity compare original.ts candidate.ts --domain number,number [--assume-math-max] [--emit-smt path] [--proof certificate.json]; parity verify-proof <certificate.json|Bitwise.lean>".into());
     }
     let CompareOptions {
         domains,
@@ -78,10 +94,14 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
         emit,
         proof_path,
     } = options(args, r)?;
+    let [original, candidate] = [&args[1], &args[2]]
+        .map(|path| language(path).inspect_err(|_| r["status"] = json!("UNSUPPORTED")));
+    let languages = [original?, candidate?];
+    r["source_languages"] = json!(languages);
     let parse_start = Instant::now();
     let mut functions = Vec::new();
     let mut sources = Vec::new();
-    for path in &args[1..3] {
+    for (path, grammar) in args[1..3].iter().zip(languages) {
         let metadata = fs::metadata(path).map_err(|e| e.to_string())?;
         if metadata.len() > 65536 {
             r["status"] = json!("UNSUPPORTED");
@@ -93,7 +113,7 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
             .take(65_537)
             .read_to_string(&mut source)
             .map_err(|e| e.to_string())?;
-        match lower(&source, math) {
+        match lower(&source, grammar, math) {
             Ok(f) => {
                 functions.push(f);
                 sources.push(source);
@@ -117,14 +137,10 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
         r["obligations"] = json!([{"smt_lib":path}]);
     }
     if let Some(path) = proof_path {
-        if math {
-            r["status"] = json!("UNSUPPORTED");
-            return Err("Lean certificates do not support ambient intrinsic assumptions".into());
-        }
-        return proof::create(&sources[0], &sources[1], &domains, path, r);
+        return proof::create(&sources[0], &sources[1], languages, &domains, path, r);
     }
     if a != b {
-        let witnesses = counterexamples(a, b, &domains);
+        let witnesses = counterexamples(a, b, &domains)?;
         if !witnesses.is_empty() {
             return report_witnesses(r, a, b, &witnesses, "edge-corpus");
         }
@@ -157,15 +173,16 @@ fn solve(
     let text = String::from_utf8_lossy(&out.stdout);
     match text.lines().next() {
         Some("unsat")
-            if (out.status.success() || out.status.code() == Some(1))
+            if (out.status.success() || (!domains.is_empty() && out.status.code() == Some(1)))
                 && out.stderr.is_empty()
                 && valid_unsat_response(&text, !domains.is_empty()) =>
         {
             r["status"] = json!("SOLVER_VERIFIED");
+            r["evidence_kind"] = json!("z3-unsat");
             r["evidence"] =
                 json!("Z3 UNSAT; shared ToInt32 overapproximation; no Lean source proof");
         }
-        Some("sat") => {
+        Some("sat") if out.status.success() && out.stderr.is_empty() => {
             let values: Vec<_> = text
                 .split(|c: char| c.is_whitespace() || c == '(' || c == ')')
                 .filter_map(|s| {
@@ -187,7 +204,7 @@ fn solve(
                         Domain::Boolean => Value::Boolean(values[i * 2 + 1] == 1),
                     })
                     .collect();
-                if !evaluate(&a.result, &inputs).same_value(evaluate(&b.result, &inputs)) {
+                if !evaluate(a, &inputs)?.same_value(evaluate(b, &inputs)?) {
                     return report_witnesses(r, a, b, &[inputs], "solver-model");
                 }
             }
@@ -233,9 +250,9 @@ fn js(e: &Expr) -> String {
         Expr::Literal(Value::Undefined) => "undefined".into(),
         Expr::Literal(Value::Null) => "null".into(),
         Expr::Input(i) => format!("p[{i}]"),
-        Expr::Unary(op, a) => format!("({op}({}))", js(a)),
-        Expr::Binary(op, a, b) if op == "max" => format!("Math.max({}, {})", js(a), js(b)),
-        Expr::Binary(op, a, b) => format!("({} {op} {})", js(a), js(b)),
+        Expr::Unary(op, a) => format!("({}({}))", op.as_str(), js(a)),
+        Expr::Binary(BinaryOp::Max, a, b) => format!("Math.max({}, {})", js(a), js(b)),
+        Expr::Binary(op, a, b) => format!("({} {} {})", js(a), op.as_str(), js(b)),
         Expr::Select(t, a, b) => format!("({} ? {} : {})", js(t), js(a), js(b)),
     }
 }
@@ -247,23 +264,26 @@ fn report_witnesses(
     origin: &str,
 ) -> Result<(), String> {
     r["tool_versions"]["node"] = json!(version("node", &["--version"]));
-    let cases = inputs
-        .iter()
-        .map(|p| {
-            format!(
-                "[{}]",
-                p.iter()
-                    .map(|v| js(&Expr::Literal(*v)))
-                    .collect::<Vec<_>>()
-                    .join(",")
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(",");
+    let start = Instant::now();
+    let mut cases = Vec::with_capacity(inputs.len());
+    let mut reports = Vec::with_capacity(inputs.len());
+    for p in inputs {
+        let original = evaluate(a, p)?;
+        let candidate = evaluate(b, p)?;
+        let literal = |v: Value| js(&Expr::Literal(v));
+        let arguments = p.iter().copied().map(literal).collect::<Vec<_>>().join(",");
+        cases.push(format!(
+            "[[{arguments}],{},{}]",
+            literal(original),
+            literal(candidate)
+        ));
+        reports.push(json!({"inputs":p,"original":original,"candidate":candidate,"origin":origin,"replay":"both outputs confirmed with Object.is on Node using validated pure IR; original source never executed"}));
+    }
     let script = format!(
-        "function number(h) {{const d=new DataView(new ArrayBuffer(8));d.setBigUint64(0,BigInt('0x'+h));return d.getFloat64(0);}} const inputs=[{cases}];process.stdout.write(String(inputs.every(p=>!Object.is({},{}))));",
-        js(&a.result),
-        js(&b.result)
+        "function number(h) {{const d=new DataView(new ArrayBuffer(8));d.setBigUint64(0,BigInt('0x'+h));return d.getFloat64(0);}} const cases=[{}];process.stdout.write(String(cases.every(([p,a,b])=> !Object.is(a,b) && Object.is({},a) && Object.is({},b))));",
+        cases.join(","),
+        js(a.result()),
+        js(b.result())
     );
     let child = Command::new("timeout")
         .args(["2", "node", "--max-old-space-size=64", "-"])
@@ -273,12 +293,17 @@ fn report_witnesses(
         .spawn()
         .map_err(|e| format!("Node replay unavailable: {e}"))?;
     let out = feed(child, &script)?;
-    if !out.status.success() || out.stdout != b"true" {
+    r["replay_ms"] = json!(start.elapsed().as_secs_f64() * 1000.0);
+    if out.status.code() == Some(124) {
+        r["status"] = json!("TIMEOUT");
+        return Err("Node replay exceeded its two-second deadline".into());
+    }
+    if !out.status.success() || !out.stderr.is_empty() || out.stdout != b"true" {
         return Err("JavaScript replay did not confirm every counterexample".into());
     }
-    let reports: Vec<_>=inputs.iter().map(|p|json!({"inputs":p,"original":evaluate(&a.result,p),"candidate":evaluate(&b.result,p),"origin":origin,"replay":"confirmed on Node using re-emitted validated pure IR; original source never executed"})).collect();
     r["counterexamples"] = json!(reports);
     r["status"] = json!("NOT_EQUIVALENT");
+    r["evidence_kind"] = json!("node-witness");
     Ok(())
 }
 
@@ -293,33 +318,41 @@ fn options<'a>(args: &'a [String], r: &mut Json) -> Result<CompareOptions<'a>, S
     let mut math = false;
     let mut emit = None;
     let mut proof_path = None;
+    let mut seen = std::collections::BTreeSet::new();
     let mut i = 3;
     while i < args.len() {
+        if !seen.insert(&args[i]) {
+            return Err(format!("duplicate option {}", args[i]));
+        }
+        let path_value = |index: usize| {
+            args.get(index)
+                .filter(|path| !path.is_empty() && !path.starts_with("--"))
+        };
         match args[i].as_str() {
             "--domain" => {
                 i += 1;
-                domains = Some(
-                    args.get(i)
-                        .ok_or("missing domain")?
-                        .split(',')
-                        .filter(|s| !s.is_empty())
+                let raw = args.get(i).ok_or("missing domain")?;
+                domains = Some(if raw.is_empty() {
+                    Vec::new()
+                } else {
+                    raw.split(',')
                         .map(|d| match d {
                             "number" => Ok(Domain::Number),
                             "number-undefined" => Ok(Domain::NumberUndefined),
                             "boolean" => Ok(Domain::Boolean),
                             _ => Err(format!("unknown domain {d}")),
                         })
-                        .collect::<Result<Vec<_>, _>>()?,
-                );
+                        .collect::<Result<Vec<_>, _>>()?
+                });
             }
             "--assume-math-max" => math = true,
             "--proof" => {
                 i += 1;
-                proof_path = Some(args.get(i).ok_or("missing certificate path")?);
+                proof_path = Some(path_value(i).ok_or("missing certificate path")?);
             }
             "--emit-smt" => {
                 i += 1;
-                emit = Some(args.get(i).ok_or("missing SMT path")?);
+                emit = Some(path_value(i).ok_or("missing SMT path")?);
             }
             "--format" => {
                 i += 1;
@@ -338,6 +371,13 @@ fn options<'a>(args: &'a [String], r: &mut Json) -> Result<CompareOptions<'a>, S
         );
     };
     r["input_domain"] = json!(domains);
+    if proof_path.is_some() && math {
+        r["status"] = json!("UNSUPPORTED");
+        return Err("Lean certificates do not support ambient intrinsic assumptions".into());
+    }
+    if emit.is_some() && emit == proof_path {
+        return Err("artifact paths must differ".into());
+    }
     if math {
         r["assumptions"] =
             json!(["Math and Math.max are pristine and unmodified; no getters or proxies"]);

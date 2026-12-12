@@ -1,5 +1,7 @@
 //! Pinned ECMA-262/Test262-derived cases and independent V8/JavaScriptCore checks.
-use parity_core::{ECMA262_REVISION, Expr, Value, evaluate, lower, number_model, obligation};
+use parity_core::{
+    ECMA262_REVISION, Expr, Language, Value, evaluate, lower, number_model, obligation,
+};
 use serde::Deserialize;
 use std::{
     fmt::Write as FmtWrite,
@@ -89,8 +91,13 @@ fn spec_derived_golden_cases_match_rust_node_and_bun() {
         if let Some(path) = &case.test262_path {
             assert!(path.starts_with("test/"));
         }
-        let function = lower(&format!("const f=()=>{};", case.expression), true).unwrap();
-        let actual = evaluate(&function.result, &[]);
+        let function = lower(
+            &format!("const f=()=>{};", case.expression),
+            Language::TypeScript,
+            true,
+        )
+        .unwrap();
+        let actual = evaluate(&function, &[]).unwrap();
         assert!(
             actual.same_value(case.expected),
             "{}: {:?} != {:?}",
@@ -154,13 +161,13 @@ function specification(h) {{
 const results={encoded}.map(h=>{{const expected=specification(h),actual=number(h)|0;if(!Object.is(expected,actual))throw Error(h);return actual;}});
 process.stdout.write(JSON.stringify(results));"
     );
-    let function = lower("const f=(x:number)=>x|0;", false).unwrap();
+    let function = lower("const f=(x:number)=>x|0;", Language::TypeScript, false).unwrap();
     for tool in ["node", "bun"] {
         let results: Vec<i32> = serde_json::from_str(&engine(tool, &script)).unwrap();
         assert_eq!(results.len(), patterns.len());
         for (bits, expected) in patterns.iter().zip(results) {
             assert_eq!(
-                evaluate(&function.result, &[Value::Number(*bits)]),
+                evaluate(&function, &[Value::Number(*bits)]).unwrap(),
                 Value::Number(f64::from(expected).to_bits()),
                 "{tool} raw bits {bits:016x}"
             );
@@ -178,7 +185,10 @@ fn effects_required_by_spec_are_not_erased_or_claimed_supported() {
         "const f=(x)=>x satisfies number;",
         "const f=(x:number)=>{enum E{Value};return x;};",
     ] {
-        assert!(lower(source, true).is_err(), "accepted {source}");
+        assert!(
+            lower(source, Language::TypeScript, true).is_err(),
+            "accepted {source}"
+        );
     }
     let script = "let count=0;const n={valueOf(){count++;return 1;}};Math.max(NaN,n);if(count!==1)throw Error('coercion order');let calls=0;function f(){calls++;return true;}false&&f();if(calls!==0)throw Error('short circuit');f()&&false;if(calls!==1)throw Error('call order');process.stdout.write('ok');";
     for tool in ["node", "bun"] {
@@ -188,7 +198,9 @@ fn effects_required_by_spec_are_not_erased_or_claimed_supported() {
 
 fn has_abstract_coercion(expression: &Expr) -> bool {
     match expression {
-        Expr::Unary(operator, operand) => operator == "~" || has_abstract_coercion(operand),
+        Expr::Unary(operator, operand) => {
+            operator.as_str() == "~" || has_abstract_coercion(operand)
+        }
         Expr::Binary(operator, left, right) => {
             ["&", "|", "^"].contains(&operator.as_str())
                 || has_abstract_coercion(left)
@@ -249,11 +261,21 @@ fn solver(query: &str) -> String {
 fn nonabstract_golden_cases_independently_validate_smt_equality_and_disequality() {
     let mut checked = 0;
     for case in corpus().cases {
-        let original = lower(&format!("const f=()=>{};", case.expression), true).unwrap();
-        if has_abstract_coercion(&original.result) {
+        let original = lower(
+            &format!("const f=()=>{};", case.expression),
+            Language::TypeScript,
+            true,
+        )
+        .unwrap();
+        if has_abstract_coercion(original.result()) {
             continue;
         }
-        let expected = lower(&format!("const f=()=>{};", constant(case.expected)), false).unwrap();
+        let expected = lower(
+            &format!("const f=()=>{};", constant(case.expected)),
+            Language::TypeScript,
+            false,
+        )
+        .unwrap();
         let query = obligation(&original, &expected, &[], 1000).unwrap();
         assert!(
             solver(&query).starts_with("unsat"),
@@ -265,7 +287,12 @@ fn nonabstract_golden_cases_independently_validate_smt_equality_and_disequality(
             Value::Number(0) => Value::Number((-0.0_f64).to_bits()),
             _ => Value::Number(0),
         };
-        let candidate = lower(&format!("const f=()=>{};", constant(wrong)), false).unwrap();
+        let candidate = lower(
+            &format!("const f=()=>{};", constant(wrong)),
+            Language::TypeScript,
+            false,
+        )
+        .unwrap();
         let query = obligation(&original, &candidate, &[], 1000).unwrap();
         assert!(
             solver(&query).starts_with("sat"),
@@ -278,11 +305,16 @@ fn nonabstract_golden_cases_independently_validate_smt_equality_and_disequality(
 }
 #[test]
 fn annotations_are_erased_and_never_establish_runtime_input_types() {
-    let typed_number = lower("const f=(x:number):number=>x;", false).unwrap();
-    let typed_boolean = lower("const f=(x:boolean):boolean=>x;", false).unwrap();
+    let typed_number = lower("const f=(x:number):number=>x;", Language::TypeScript, false).unwrap();
+    let typed_boolean = lower(
+        "const f=(x:boolean):boolean=>x;",
+        Language::TypeScript,
+        false,
+    )
+    .unwrap();
     assert_eq!(typed_number, typed_boolean);
     assert_eq!(
-        evaluate(&typed_number.result, &[Value::Boolean(false)]),
+        evaluate(&typed_number, &[Value::Boolean(false)]).unwrap(),
         Value::Boolean(false)
     );
 }
@@ -298,11 +330,19 @@ fn same_value_is_distinct_from_strict_equality_at_number_edges() {
     assert!(!Value::Null.same_value(Value::Undefined));
     assert!(!Value::Boolean(true).same_value(Value::Number(1.0_f64.to_bits())));
     assert_eq!(
-        evaluate(&lower("const f=()=>0===-0;", false).unwrap().result, &[]),
+        evaluate(
+            &lower("const f=()=>0===-0;", Language::TypeScript, false).unwrap(),
+            &[]
+        )
+        .unwrap(),
         Value::Boolean(true)
     );
     assert_eq!(
-        evaluate(&lower("const f=()=>NaN===NaN;", false).unwrap().result, &[]),
+        evaluate(
+            &lower("const f=()=>NaN===NaN;", Language::TypeScript, false).unwrap(),
+            &[]
+        )
+        .unwrap(),
         Value::Boolean(false)
     );
 }

@@ -1,4 +1,4 @@
-use crate::{Expr, Function, Value};
+use crate::{BinaryOp, Expr, Function, UnaryOp, Value};
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
     ArrowFunctionBody, BindingPattern, Expression, FormalParameters, FunctionBody, Statement,
@@ -7,7 +7,34 @@ use oxc_ast::ast::{
 use oxc_parser::Parser;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::{GetSpan, SourceType};
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+
+/// Source grammar, independent of the strict-module execution mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    /// ECMAScript with no TypeScript grammar extensions.
+    JavaScript,
+    /// TypeScript with erasure restricted by the lowering whitelist.
+    TypeScript,
+}
+
+/// Conservative pre-parser limit including punctuation in comments and annotations.
+pub const SYNTAX_BUDGET: usize = 2048;
+
+fn syntax_cost(source: &str) -> usize {
+    let mut word = false;
+    let mut cost = 0;
+    for byte in source.bytes() {
+        let next = byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$');
+        if !(byte.is_ascii_whitespace() || word && next) {
+            cost += 1;
+        }
+        word = next;
+    }
+    cost
+}
 
 struct Binding {
     expression: Expr,
@@ -20,12 +47,39 @@ type Env = BTreeMap<String, Binding>;
 ///
 /// # Errors
 /// Reports unsupported syntax with a byte span, or parsing diagnostics.
-pub fn lower(source: &str, assume_math_max: bool) -> Result<Function, String> {
+pub fn lower(source: &str, language: Language, assume_math_max: bool) -> Result<Function, String> {
     if source.len() > 65536 {
         return Err("source exceeds 64 KiB budget".into());
     }
+    let cost = syntax_cost(source);
+    if cost > SYNTAX_BUDGET {
+        return Err("source exceeds pre-parser syntax budget".into());
+    }
+    let parse = || parse_module(source, language, assume_math_max);
+    if cost <= 96 {
+        return parse();
+    }
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn_scoped(scope, parse)
+            .map_err(|error| error.to_string())?
+            .join()
+            .map_err(|_| "frontend failed".to_owned())?
+    })
+}
+
+fn parse_module(
+    source: &str,
+    language: Language,
+    assume_math_max: bool,
+) -> Result<Function, String> {
+    let grammar = match language {
+        Language::JavaScript => SourceType::mjs(),
+        Language::TypeScript => SourceType::ts().with_module(true),
+    };
     let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, source, SourceType::ts().with_module(true)).parse();
+    let parsed = Parser::new(&allocator, source, grammar).parse();
     if !parsed.diagnostics.is_empty() {
         return Err(format!("parse errors: {:?}", parsed.diagnostics));
     }
@@ -36,7 +90,13 @@ pub fn lower(source: &str, assume_math_max: bool) -> Result<Function, String> {
             semantic.diagnostics
         ));
     }
-    if !parsed.program.directives.is_empty() || parsed.program.body.len() != 1 {
+    if parsed
+        .program
+        .directives
+        .iter()
+        .any(|directive| directive.directive != "use strict")
+        || parsed.program.body.len() != 1
+    {
         return Err("expected exactly one isolated function declaration".into());
     }
     let (params, body, expression) = match &parsed.program.body[0] {
@@ -206,23 +266,16 @@ fn expr(
                 _ => return Err(format!("unbound identifier at {:?}", id.span)),
             },
         },
-        Expression::UnaryExpression(u) if ["!", "-", "+", "~"].contains(&u.operator.as_str()) => {
-            Expr::Unary(u.operator.as_str().into(), child(&u.argument)?)
+        Expression::UnaryExpression(u) => {
+            Expr::Unary(UnaryOp::parse(u.operator.as_str())?, child(&u.argument)?)
         }
-        Expression::BinaryExpression(right)
-            if [
-                "+", "-", "*", "/", "&", "|", "^", ">", "<", ">=", "<=", "===", "!==",
-            ]
-            .contains(&right.operator.as_str()) =>
-        {
-            Expr::Binary(
-                right.operator.as_str().into(),
-                child(&right.left)?,
-                child(&right.right)?,
-            )
-        }
+        Expression::BinaryExpression(right) => Expr::Binary(
+            BinaryOp::parse(right.operator.as_str())?,
+            child(&right.left)?,
+            child(&right.right)?,
+        ),
         Expression::LogicalExpression(right) => Expr::Binary(
-            right.operator.as_str().into(),
+            BinaryOp::parse(right.operator.as_str())?,
             child(&right.left)?,
             child(&right.right)?,
         ),
@@ -231,7 +284,12 @@ fn expr(
             child(&call.consequent)?,
             child(&call.alternate)?,
         ),
-        Expression::CallExpression(call) if math && !call.optional && call.arguments.len() == 2 => {
+        Expression::CallExpression(call)
+            if math
+                && !call.optional
+                && call.type_arguments.is_none()
+                && call.arguments.len() == 2 =>
+        {
             let Expression::StaticMemberExpression(member) = &call.callee else {
                 return Err("calls unsupported".into());
             };
@@ -247,7 +305,7 @@ fn expr(
             let right = call.arguments[1]
                 .as_expression()
                 .ok_or("spread unsupported")?;
-            Expr::Binary("max".into(), child(left)?, child(right)?)
+            Expr::Binary(BinaryOp::Max, child(left)?, child(right)?)
         }
         _ => return Err(format!("unsupported expression at {:?}", expression.span())),
     };

@@ -1,5 +1,5 @@
 //! Random bit-pattern and adversarial primitive differential semantics against Node.
-use parity_core::{Value, evaluate, lower};
+use parity_core::{Language, Value, evaluate, lower};
 use std::fmt::Write as FmtWrite;
 use std::{
     io::Write,
@@ -60,14 +60,19 @@ fn generated_programs_match_javascript_engine() {
         "x?y:x",
     ];
     for body in bodies {
-        let function = lower(&format!("const f=(x,y)=>{body};"), true).unwrap();
+        let function = lower(
+            &format!("const f=(x,y)=>{body};"),
+            Language::TypeScript,
+            true,
+        )
+        .unwrap();
         for (i, left) in values.iter().enumerate() {
             for right in [
                 values[(i * 17 + 3) % values.len()],
                 Value::Number(1.0_f64.to_bits()),
                 Value::Number((-0.0_f64).to_bits()),
             ] {
-                let result = evaluate(&function.result, &[*left, right]);
+                let result = evaluate(&function, &[*left, right]).unwrap();
                 let expected = literal(result);
                 let _ = writeln!(
                     program,

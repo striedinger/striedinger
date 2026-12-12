@@ -56,6 +56,57 @@ impl Value {
     }
 }
 
+macro_rules! operators {
+    ($name:ident { $($variant:ident => $token:literal),+ $(,)? }) => {
+        #[doc = concat!("Supported ", stringify!($name), " operations in the primitive model.")]
+        #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+        pub enum $name {
+            $(#[doc = concat!("ECMAScript `", $token, "` operation.")]
+              #[serde(rename=$token)]
+              $variant),+
+        }
+        impl $name {
+            /// Stable operation spelling for serialization and replay.
+            #[must_use]
+            pub const fn as_str(self) -> &'static str {
+                match self { $(Self::$variant => $token),+ }
+            }
+            pub(crate) fn parse(token: &str) -> Result<Self, String> {
+                match token {
+                    $($token => Ok(Self::$variant),)+
+                    _ => Err(format!("unsupported operator {token}")),
+                }
+            }
+        }
+    }
+}
+
+operators! { UnaryOp {
+    Not => "!",
+    Negate => "-",
+    ToNumber => "+",
+    BitNot => "~",
+}}
+operators! { BinaryOp {
+    Add => "+",
+    Subtract => "-",
+    Multiply => "*",
+    Divide => "/",
+    BitAnd => "&",
+    BitOr => "|",
+    BitXor => "^",
+    Greater => ">",
+    Less => "<",
+    GreaterEqual => ">=",
+    LessEqual => "<=",
+    StrictEqual => "===",
+    StrictUnequal => "!==",
+    And => "&&",
+    Or => "||",
+    Coalesce => "??",
+    Max => "max",
+}}
+
 /// Syntax-independent, explicit ordered expression IR. Parameter identities are positional.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub enum Expr {
@@ -64,26 +115,82 @@ pub enum Expr {
     /// Positional input.
     Input(usize),
     /// Ordered unary operation.
-    Unary(String, Box<Self>),
+    Unary(UnaryOp, Box<Self>),
     /// Ordered binary operation, including short circuit operators.
-    Binary(String, Box<Self>, Box<Self>),
+    Binary(BinaryOp, Box<Self>, Box<Self>),
     /// Lazy conditional, with test, consequent and alternate.
     Select(Box<Self>, Box<Self>, Box<Self>),
 }
 
 /// Pure terminating function after substitution of immutable local bindings.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "RawFunction")]
 pub struct Function {
-    /// Declared parameter count.
-    pub arity: usize,
-    /// Return expression.
-    pub result: Expr,
+    pub(crate) arity: usize,
+    pub(crate) result: Expr,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawFunction {
+    arity: usize,
+    result: Expr,
+}
+
+impl TryFrom<RawFunction> for Function {
+    type Error = String;
+    fn try_from(raw: RawFunction) -> Result<Self, String> {
+        if raw.arity > 4 {
+            return Err("invalid IR arity".into());
+        }
+        raw.result.validate(raw.arity, 1, &mut 4096)?;
+        Ok(Self {
+            arity: raw.arity,
+            result: raw.result,
+        })
+    }
+}
+
+impl Expr {
+    fn validate(&self, arity: usize, depth: usize, remaining: &mut usize) -> Result<(), String> {
+        if *remaining == 0 || depth > 128 {
+            return Err("IR budget exceeded".into());
+        }
+        *remaining -= 1;
+        let mut check = |child: &Self| child.validate(arity, depth + 1, remaining);
+        match self {
+            Self::Input(index) if *index >= arity => Err("input index outside arity".into()),
+            Self::Input(_) | Self::Literal(_) => Ok(()),
+            Self::Unary(_, a) => check(a),
+            Self::Binary(_, a, b) => {
+                check(a)?;
+                check(b)
+            }
+            Self::Select(t, a, b) => {
+                check(t)?;
+                check(a)?;
+                check(b)
+            }
+        }
+    }
+}
+
+impl Function {
+    /// Exact number of positional arguments.
+    #[must_use]
+    pub const fn arity(&self) -> usize {
+        self.arity
+    }
+    /// Validated return expression.
+    #[must_use]
+    pub const fn result(&self) -> &Expr {
+        &self.result
+    }
 }
 
 #[expect(
     clippy::cast_possible_truncation,
-    reason = "ECMAScript `ToInt32` truncates left reduced value"
+    reason = "ECMAScript `ToInt32` truncates the reduced value"
 )]
 fn int32(v: Value) -> i32 {
     let n = v.numeric();
@@ -99,18 +206,27 @@ fn int32(v: Value) -> i32 {
     signed as i32
 }
 
-/// Interpret validated IR with Object.is observable equality (NaN payloads unobservable).
-#[must_use]
+/// Evaluate validated IR on the exact argument list.
+///
+/// # Errors
+/// Rejects missing and extra inputs.
+pub fn evaluate(function: &Function, inputs: &[Value]) -> Result<Value, String> {
+    if inputs.len() != function.arity {
+        return Err("inputs must match function arity".into());
+    }
+    Ok(interpret(&function.result, inputs))
+}
+
 #[expect(
     clippy::float_cmp,
     reason = "ECMAScript strict equality requires exact IEEE comparison"
 )]
-pub fn evaluate(expression: &Expr, inputs: &[Value]) -> Value {
+fn interpret(expression: &Expr, inputs: &[Value]) -> Value {
     match expression {
         Expr::Literal(v) => *v,
         Expr::Input(i) => inputs[*i],
-        Expr::Select(t, left, right) => evaluate(
-            if evaluate(t, inputs).truthy() {
+        Expr::Select(t, left, right) => interpret(
+            if interpret(t, inputs).truthy() {
                 left
             } else {
                 right
@@ -118,47 +234,52 @@ pub fn evaluate(expression: &Expr, inputs: &[Value]) -> Value {
             inputs,
         ),
         Expr::Unary(op, left) => {
-            let left = evaluate(left, inputs);
-            match op.as_str() {
-                "!" => Value::Boolean(!left.truthy()),
-                "-" => Value::number(-left.numeric()),
-                "+" => Value::number(left.numeric()),
-                "~" => Value::number(f64::from(!int32(left))),
-                _ => unreachable!(),
+            let left = interpret(left, inputs);
+            match op {
+                UnaryOp::Not => Value::Boolean(!left.truthy()),
+                UnaryOp::Negate => Value::number(-left.numeric()),
+                UnaryOp::ToNumber => Value::number(left.numeric()),
+                UnaryOp::BitNot => Value::number(f64::from(!int32(left))),
             }
         }
         Expr::Binary(op, left, right) => {
-            let left = evaluate(left, inputs);
-            match op.as_str() {
-                "&&" if !left.truthy() => return left,
-                "||" if left.truthy() => return left,
-                "??" if !matches!(left, Value::Undefined | Value::Null) => return left,
+            let left = interpret(left, inputs);
+            match op {
+                BinaryOp::And if !left.truthy() => return left,
+                BinaryOp::Or if left.truthy() => return left,
+                BinaryOp::Coalesce if !matches!(left, Value::Undefined | Value::Null) => {
+                    return left;
+                }
                 _ => (),
             }
-            let right = evaluate(right, inputs);
+            let right = interpret(right, inputs);
             let left_number = left.numeric();
             let right_number = right.numeric();
-            match op.as_str() {
-                "&&" | "||" | "??" => right,
-                "+" => Value::number(left_number + right_number),
-                "-" => Value::number(left_number - right_number),
-                "*" => Value::number(left_number * right_number),
-                "/" => Value::number(left_number / right_number),
-                "&" => Value::number(f64::from(int32(left) & int32(right))),
-                "|" => Value::number(f64::from(int32(left) | int32(right))),
-                "^" => Value::number(f64::from(int32(left) ^ int32(right))),
-                ">" => Value::Boolean(left_number > right_number),
-                "<" => Value::Boolean(left_number < right_number),
-                ">=" => Value::Boolean(left_number >= right_number),
-                "<=" => Value::Boolean(left_number <= right_number),
-                "===" | "!==" => {
+            match op {
+                BinaryOp::And | BinaryOp::Or | BinaryOp::Coalesce => right,
+                BinaryOp::Add => Value::number(left_number + right_number),
+                BinaryOp::Subtract => Value::number(left_number - right_number),
+                BinaryOp::Multiply => Value::number(left_number * right_number),
+                BinaryOp::Divide => Value::number(left_number / right_number),
+                BinaryOp::BitAnd => Value::number(f64::from(int32(left) & int32(right))),
+                BinaryOp::BitOr => Value::number(f64::from(int32(left) | int32(right))),
+                BinaryOp::BitXor => Value::number(f64::from(int32(left) ^ int32(right))),
+                BinaryOp::Greater => Value::Boolean(left_number > right_number),
+                BinaryOp::Less => Value::Boolean(left_number < right_number),
+                BinaryOp::GreaterEqual => Value::Boolean(left_number >= right_number),
+                BinaryOp::LessEqual => Value::Boolean(left_number <= right_number),
+                BinaryOp::StrictEqual | BinaryOp::StrictUnequal => {
                     let eq = match (left, right) {
                         (Value::Number(_), Value::Number(_)) => left_number == right_number,
                         _ => left == right,
                     };
-                    Value::Boolean(if op == "===" { eq } else { !eq })
+                    Value::Boolean(if *op == BinaryOp::StrictEqual {
+                        eq
+                    } else {
+                        !eq
+                    })
                 }
-                "max" => Value::number(if left_number.is_nan() || right_number.is_nan() {
+                BinaryOp::Max => Value::number(if left_number.is_nan() || right_number.is_nan() {
                     f64::NAN
                 } else if left_number == 0.0 && right_number == 0.0 {
                     if left_number.is_sign_positive() || right_number.is_sign_positive() {
@@ -171,15 +292,23 @@ pub fn evaluate(expression: &Expr, inputs: &[Value]) -> Value {
                 } else {
                     right_number
                 }),
-                _ => unreachable!(),
             }
         }
     }
 }
 
 /// Deterministic edge corpus; discoveries are concrete evidence, never proofs of equivalence.
-#[must_use]
-pub fn counterexamples(left: &Function, right: &Function, domains: &[Domain]) -> Vec<Vec<Value>> {
+///
+/// # Errors
+/// Rejects domain lengths inconsistent with either function.
+pub fn counterexamples(
+    left: &Function,
+    right: &Function,
+    domains: &[Domain],
+) -> Result<Vec<Vec<Value>>, String> {
+    if left.arity != right.arity || domains.len() != left.arity {
+        return Err("domains must match both function arities".into());
+    }
     let numbers = [
         0.0,
         -0.0,
@@ -209,7 +338,26 @@ pub fn counterexamples(left: &Function, right: &Function, domains: &[Domain]) ->
         })
         .collect();
     let mut result = Vec::new();
-    for index in 0..choices.iter().map(Vec::len).product::<usize>().min(4096) {
+    let mut axes = vec![0];
+    let mut size = 1;
+    for choice in &choices {
+        axes.extend((1..choice.len()).map(|i| i * size));
+        size *= choice.len();
+    }
+    let mixed = (1..size).filter(|index| {
+        let mut n = *index;
+        choices
+            .iter()
+            .filter(|c| {
+                let varies = n % c.len() != 0;
+                n /= c.len();
+                varies
+            })
+            .take(2)
+            .count()
+            == 2
+    });
+    for index in axes.into_iter().chain(mixed).take(4096) {
         let mut n = index;
         let inputs: Vec<_> = choices
             .iter()
@@ -219,14 +367,14 @@ pub fn counterexamples(left: &Function, right: &Function, domains: &[Domain]) ->
                 v
             })
             .collect();
-        if !evaluate(&left.result, &inputs).same_value(evaluate(&right.result, &inputs)) {
+        if !interpret(&left.result, &inputs).same_value(interpret(&right.result, &inputs)) {
             result.push(inputs);
             if result.len() == 8 {
                 break;
             }
         }
     }
-    result
+    Ok(result)
 }
 
 mod bits {
@@ -240,7 +388,11 @@ mod bits {
     }
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
         let text = String::deserialize(deserializer)?;
-        if text.len() != 16 {
+        if text.len() != 16
+            || !text
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        {
             return Err(serde::de::Error::custom("expected 16 hexadecimal digits"));
         }
         u64::from_str_radix(&text, 16).map_err(serde::de::Error::custom)

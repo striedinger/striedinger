@@ -117,16 +117,11 @@ jobs:
         run: rustup toolchain install
       - if: steps.affected.outputs.run == 'true'
         run: cargo fmt ${{ steps.affected.outputs.packages }} -- --check
-      - name: Select pinned Node for Parity conformance
-        if: contains(steps.affected.outputs.packages, 'parity-')
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
       - name: Install Parity verification tools
         if: contains(steps.affected.outputs.packages, 'parity-')
         run: |
           python3 -m venv /tmp/parity-solver
-          /tmp/parity-solver/bin/pip install z3-solver==5.5.0.0
+          /tmp/parity-solver/bin/pip install z3-solver==5.5.0.0 jsonschema==4.25.1
           echo /tmp/parity-solver/bin >> "$GITHUB_PATH"
           curl -fL --retry 3 https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64.zip -o /tmp/parity-bun.zip
           echo '94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb  /tmp/parity-bun.zip' | sha256sum --check
@@ -160,17 +155,26 @@ jobs:
             rust-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rustc.outputs.hash }}-
       - if: steps.affected.outputs.run == 'true'
         run: cargo clippy ${{ steps.affected.outputs.packages }} --all-targets --locked -- -D warnings
-      - if: steps.affected.outputs.showdown == 'true'
+      - if: steps.affected.outputs.showdown == 'true' || contains(steps.affected.outputs.packages, 'parity-')
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - if: steps.affected.outputs.showdown == 'true'
+      - if: steps.affected.outputs.showdown == 'true' || contains(steps.affected.outputs.packages, 'parity-')
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
+      - name: Install JavaScript reference tools
+        if: steps.affected.outputs.showdown == 'true' || contains(steps.affected.outputs.packages, 'parity-')
+        env:
+          PARITY: ${{ contains(steps.affected.outputs.packages, 'parity-') }}
+          SHOWDOWN: ${{ steps.affected.outputs.showdown }}
+        run: |
+          filters=()
+          if [ "$PARITY" = true ]; then filters+=(--filter striedinger); fi
+          if [ "$SHOWDOWN" = true ]; then filters+=(--filter @workspace/pkmn-oracle); fi
+          pnpm install --frozen-lockfile "${filters[@]}"
       - name: Record reference battles from Pokémon Showdown
         if: steps.affected.outputs.showdown == 'true'
         run: |
-          pnpm install --frozen-lockfile --filter @workspace/pkmn-oracle
           pnpm --filter @workspace/pkmn-oracle generate
           pnpm --filter @workspace/pkmn-oracle generate -- --doubles
           pnpm --filter @workspace/pkmn-oracle generate -- --triples
@@ -181,6 +185,11 @@ jobs:
         run: |
           if [ "$SHOWDOWN_RECORDED" = true ]; then export PKMN_REQUIRE_SHOWDOWN=1; fi
           cargo test ${{ steps.affected.outputs.packages }} --locked
+      - name: Check Parity against TypeScript emission and the result schema
+        if: contains(steps.affected.outputs.packages, 'parity-')
+        run: |
+          python3 crates/parity-core/conformance/check-typescript.py
+          /tmp/parity-solver/bin/python crates/parity-cli/check-schema.py
       - name: Save Rust dependencies and build artifacts
         if: steps.affected.outputs.run == 'true' && env.SAVE_CACHE == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

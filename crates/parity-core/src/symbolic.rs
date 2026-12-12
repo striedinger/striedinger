@@ -1,4 +1,4 @@
-use crate::{Domain, Expr, Function, Value};
+use crate::{BinaryOp, Domain, Expr, Function, UnaryOp, Value};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
@@ -17,8 +17,8 @@ const PRELUDE: &str = r"
 ";
 
 /// Build an SMT-LIB refutation query. UNSAT establishes Object.is return equivalence
-/// over the explicit domain. `ToInt32` is left shared uninterpreted overapproximation;
-/// SAT alone does not establish left real JavaScript counterexample.
+/// over the explicit domain. `ToInt32` is a shared uninterpreted overapproximation;
+/// SAT alone does not establish a real JavaScript counterexample.
 ///
 /// # Errors
 /// Rejects mismatched arity or domain counts.
@@ -88,51 +88,52 @@ fn emit(expression: &Expr, output: &mut String, nodes: &mut BTreeMap<String, Str
         }
         Expr::Unary(op, left) => {
             let left = emit(left, output, nodes);
-            match op.as_str() {
-                "!" => format!("(B (not (truth {left})))"),
-                "-" => format!("(N (fp.neg (num {left})))"),
-                "+" => format!("(N (num {left}))"),
-                "~" => format!("(from32 (bvnot (int32 (num {left}))))"),
-                _ => unreachable!(),
+            match op {
+                UnaryOp::Not => format!("(B (not (truth {left})))"),
+                UnaryOp::Negate => format!("(N (fp.neg (num {left})))"),
+                UnaryOp::ToNumber => format!("(N (num {left}))"),
+                UnaryOp::BitNot => format!("(from32 (bvnot (int32 (num {left}))))"),
             }
         }
         Expr::Binary(op, left, right) => {
             let left = emit(left, output, nodes);
             let right = emit(right, output, nodes);
-            match op.as_str() {
-                "&&" => format!("(ite (truth {left}) {right} {left})"),
-                "||" => format!("(ite (truth {left}) {left} {right})"),
-                "??" => format!("(ite (nullish {left}) {right} {left})"),
-                "+" | "-" | "*" | "/" => {
-                    let op = match op.as_str() {
-                        "+" => "add",
-                        "-" => "sub",
-                        "*" => "mul",
+            match op {
+                BinaryOp::And => format!("(ite (truth {left}) {right} {left})"),
+                BinaryOp::Or => format!("(ite (truth {left}) {left} {right})"),
+                BinaryOp::Coalesce => format!("(ite (nullish {left}) {right} {left})"),
+                BinaryOp::Add | BinaryOp::Subtract | BinaryOp::Multiply | BinaryOp::Divide => {
+                    let op = match op {
+                        BinaryOp::Add => "add",
+                        BinaryOp::Subtract => "sub",
+                        BinaryOp::Multiply => "mul",
                         _ => "div",
                     };
                     format!("(N (fp.{op} RNE (num {left}) (num {right})))")
                 }
-                "&" | "|" | "^" => {
-                    let op = match op.as_str() {
-                        "&" => "and",
-                        "|" => "or",
+                BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor => {
+                    let op = match op {
+                        BinaryOp::BitAnd => "and",
+                        BinaryOp::BitOr => "or",
                         _ => "xor",
                     };
                     format!("(from32 (bv{op} (int32 (num {left})) (int32 (num {right}))))")
                 }
-                ">" | "<" | ">=" | "<=" => {
-                    let op = match op.as_str() {
-                        ">" => "gt",
-                        "<" => "lt",
-                        ">=" => "geq",
+                BinaryOp::Greater
+                | BinaryOp::Less
+                | BinaryOp::GreaterEqual
+                | BinaryOp::LessEqual => {
+                    let op = match op {
+                        BinaryOp::Greater => "gt",
+                        BinaryOp::Less => "lt",
+                        BinaryOp::GreaterEqual => "geq",
                         _ => "leq",
                     };
                     format!("(B (fp.{op} (num {left}) (num {right})))")
                 }
-                "===" => format!("(B (strict {left} {right}))"),
-                "!==" => format!("(B (not (strict {left} {right})))"),
-                "max" => format!("(maximum {left} {right})"),
-                _ => unreachable!(),
+                BinaryOp::StrictEqual => format!("(B (strict {left} {right}))"),
+                BinaryOp::StrictUnequal => format!("(B (not (strict {left} {right})))"),
+                BinaryOp::Max => format!("(maximum {left} {right})"),
             }
         }
     };
@@ -146,8 +147,11 @@ fn emit(expression: &Expr, output: &mut String, nodes: &mut BTreeMap<String, Str
 }
 
 fn is_integer(expression: &Expr) -> bool {
-    matches!(expression,Expr::Unary(op,_) if op=="~")
-        || matches!(expression,Expr::Binary(op,_,_) if ["&","|","^"].contains(&op.as_str()))
+    matches!(
+        expression,
+        Expr::Unary(UnaryOp::BitNot, _)
+            | Expr::Binary(BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor, _, _)
+    )
 }
 fn emit_integer(
     expression: &Expr,
@@ -155,13 +159,13 @@ fn emit_integer(
     nodes: &mut BTreeMap<String, String>,
 ) -> String {
     match expression {
-        Expr::Unary(op, operand) if op == "~" => {
+        Expr::Unary(UnaryOp::BitNot, operand) => {
             format!("(bvnot {})", emit_integer(operand, output, nodes))
         }
-        Expr::Binary(op, left, right) if ["&", "|", "^"].contains(&op.as_str()) => {
-            let operator = match op.as_str() {
-                "&" => "bvand",
-                "|" => "bvor",
+        Expr::Binary(op @ (BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor), left, right) => {
+            let operator = match op {
+                BinaryOp::BitAnd => "bvand",
+                BinaryOp::BitOr => "bvor",
                 _ => "bvxor",
             };
             let left = emit_integer(left, output, nodes);

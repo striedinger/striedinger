@@ -4,8 +4,8 @@ mod frontend;
 mod semantics;
 mod symbolic;
 pub use certificate::{Certificate, SourceBinding, number_model, sha256};
-pub use frontend::lower;
-pub use semantics::{Domain, Expr, Function, Value, counterexamples, evaluate};
+pub use frontend::{Language, SYNTAX_BUDGET, lower};
+pub use semantics::{BinaryOp, Domain, Expr, Function, UnaryOp, Value, counterexamples, evaluate};
 pub use symbolic::obligation;
 
 /// Pinned ECMA-262 draft used for the semantic definitions and conformance corpus.

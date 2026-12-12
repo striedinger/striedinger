@@ -5,6 +5,14 @@ use std::{
     io::Write,
     process::{Command, Stdio},
 };
+fn build(original: &str, candidate: &str, domains: &[Domain]) -> Result<Certificate, String> {
+    Certificate::build(
+        original,
+        candidate,
+        [parity_core::Language::TypeScript; 2],
+        domains,
+    )
+}
 fn lean(script: &str) -> std::process::Output {
     let mut child = Command::new("timeout")
         .args(["20", "lean", "-M2048", "-T200000", "--stdin"])
@@ -24,7 +32,7 @@ fn lean(script: &str) -> std::process::Output {
 }
 #[test]
 fn checked_number_bridge_instantiates_exact_binary64_ir() {
-    let certificate = Certificate::build(
+    let certificate = build(
         "const f=(a,b)=>(a&b)|(a^b);",
         "const f=(a,b)=>a|b;",
         &[Domain::Number, Domain::Number],
@@ -44,7 +52,7 @@ fn checked_number_bridge_instantiates_exact_binary64_ir() {
 }
 #[test]
 fn tampered_obligation_is_rejected_by_lean_itself() {
-    let certificate = Certificate::build(
+    let certificate = build(
         "const f=(a,b)=>(a&b)|(a^b);",
         "const f=(a,b)=>a|b;",
         &[Domain::Number, Domain::Number],

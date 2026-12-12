@@ -1,5 +1,5 @@
 //! Independently exercise SMT encodings without the CLI edge-corpus fast rejection.
-use parity_core::{Domain, lower, obligation};
+use parity_core::{Domain, Language, lower, obligation};
 use std::{
     io::Write,
     process::{Command, Stdio},
@@ -14,8 +14,18 @@ fn adversarial_programs_never_receive_false_unsat() {
         ("x*0", "0"),
         ("x&&y", "y&&x"),
     ] {
-        let left = lower(&format!("const f=(x,y)=>{original};"), true).unwrap();
-        let right = lower(&format!("const f=(x,y)=>{candidate};"), true).unwrap();
+        let left = lower(
+            &format!("const f=(x,y)=>{original};"),
+            Language::TypeScript,
+            true,
+        )
+        .unwrap();
+        let right = lower(
+            &format!("const f=(x,y)=>{candidate};"),
+            Language::TypeScript,
+            true,
+        )
+        .unwrap();
         let query = obligation(
             &left,
             &right,

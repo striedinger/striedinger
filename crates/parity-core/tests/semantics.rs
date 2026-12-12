@@ -1,10 +1,11 @@
 //! Adversarial semantic and end-to-end regression checks.
-use parity_core::{Domain, Value, counterexamples, evaluate, lower, obligation};
+use parity_core::{Domain, Language, Value, counterexamples, evaluate, lower, obligation};
 use std::fmt::Write;
 
 fn function(body: &str) -> parity_core::Function {
     lower(
         &format!("const f = (x: number, y: number) => {body};"),
+        Language::TypeScript,
         true,
     )
     .unwrap()
@@ -24,14 +25,16 @@ fn mandatory_negative_examples() {
             &function(left),
             &function(right),
             &[Domain::NumberUndefined, Domain::Number],
-        );
+        )
+        .unwrap();
         assert!(!witnesses.is_empty(), "{left} versus {right}");
     }
     let witnesses = counterexamples(
         &function("x || 100"),
         &function("x ?? 100"),
         &[Domain::NumberUndefined, Domain::Number],
-    );
+    )
+    .unwrap();
     assert!(witnesses.iter().any(|p| p[0] == number(0.0)));
     assert!(
         witnesses
@@ -44,11 +47,11 @@ fn mandatory_negative_examples() {
 fn signed_zero_nan_and_coercion() {
     let max = function("Math.max(x,y)");
     assert_eq!(
-        evaluate(&max.result, &[number(-0.0), number(0.0)]),
+        evaluate(&max, &[number(-0.0), number(0.0)]).unwrap(),
         number(0.0)
     );
     assert_eq!(
-        evaluate(&max.result, &[number(-0.0), number(-0.0)]),
+        evaluate(&max, &[number(-0.0), number(-0.0)]).unwrap(),
         number(-0.0)
     );
     let bit = function("x | 0");
@@ -62,19 +65,16 @@ fn signed_zero_nan_and_coercion() {
         (2_147_483_648.0, -2_147_483_648.0),
     ] {
         assert_eq!(
-            evaluate(&bit.result, &[number(input), number(0.0)]),
+            evaluate(&bit, &[number(input), number(0.0)]).unwrap(),
             number(expected)
         );
     }
     assert_eq!(
-        evaluate(
-            &function("x === y").result,
-            &[number(f64::NAN), number(f64::NAN)]
-        ),
+        evaluate(&function("x === y"), &[number(f64::NAN), number(f64::NAN)]).unwrap(),
         Value::Boolean(false)
     );
     assert_eq!(
-        evaluate(&function("x === y").result, &[number(0.0), number(-0.0)]),
+        evaluate(&function("x === y"), &[number(0.0), number(-0.0)]).unwrap(),
         Value::Boolean(true)
     );
 }
@@ -99,9 +99,12 @@ fn reject_effects_ambient_bindings_and_runtime_type_inference() {
         "const f=(x)=>{return x; x();}",
         "not valid TypeScript",
     ] {
-        assert!(lower(source, true).is_err(), "accepted {source}");
+        assert!(
+            lower(source, Language::TypeScript, true).is_err(),
+            "accepted {source}"
+        );
     }
-    assert!(lower("const f=(x)=>Math.max(x,1);", false).is_err());
+    assert!(lower("const f=(x)=>Math.max(x,1);", Language::TypeScript, false).is_err());
     assert!(obligation(&function("x"), &function("x"), &[], 5000).is_err());
 }
 
@@ -109,10 +112,16 @@ fn reject_effects_ambient_bindings_and_runtime_type_inference() {
 fn alpha_equivalence_and_local_substitution() {
     let first = lower(
         "function first(a:number,b:number) {const c=a&b; return c | (a ^ b);}",
+        Language::TypeScript,
         false,
     )
     .unwrap();
-    let second = lower("const second=(x,y)=>(x&y)|(x^y);", false).unwrap();
+    let second = lower(
+        "const second=(x,y)=>(x&y)|(x^y);",
+        Language::TypeScript,
+        false,
+    )
+    .unwrap();
     assert_eq!(first, second);
     assert_eq!(
         obligation(&first, &second, &[Domain::Number, Domain::Number], 100).unwrap(),
@@ -132,7 +141,7 @@ fn expansion_budget_fails_closed() {
         let _ = write!(source, "const v{i}={previous}+{previous};");
     }
     source.push_str("return v19;}");
-    assert!(lower(&source, false).is_err());
+    assert!(lower(&source, Language::TypeScript, false).is_err());
 }
 
 proptest::proptest! {
@@ -141,7 +150,7 @@ proptest::proptest! {
         let original=function("(x&y)|(x^y)");
         let candidate=function("x|y");
         let inputs=[Value::Number(left),Value::Number(right)];
-        proptest::prop_assert_eq!(evaluate(&original.result,&inputs),evaluate(&candidate.result,&inputs));
+        proptest::prop_assert_eq!(evaluate(&original,&inputs).unwrap(),evaluate(&candidate,&inputs).unwrap());
     }
 }
 
@@ -169,7 +178,7 @@ fn strict_module_early_errors_are_unsupported_before_lowering() {
         "function f(x){const eval=x;return eval;}",
         "const f=(x)=>{const arguments=x;return arguments;};",
     ] {
-        let error = lower(source, false).unwrap_err();
+        let error = lower(source, Language::TypeScript, false).unwrap_err();
         assert!(
             error.contains("semantic syntax errors"),
             "{source}: {error}"
@@ -185,7 +194,7 @@ fn expanded_depth_and_retained_local_memory_are_bounded() {
     }
     deep.push_str("return v139;}");
     assert!(
-        lower(&deep, false)
+        lower(&deep, Language::TypeScript, false)
             .unwrap_err()
             .contains("expanded IR depth")
     );
@@ -198,8 +207,51 @@ fn expanded_depth_and_retained_local_memory_are_bounded() {
     }
     retained.push_str("return x;}");
     assert!(
-        lower(&retained, false)
+        lower(&retained, Language::TypeScript, false)
             .unwrap_err()
             .contains("retained local IR")
     );
+}
+
+#[test]
+fn invalid_functions_and_arguments_are_rejected_before_execution() {
+    use serde_json::json;
+    for raw in [
+        json!({"arity":5,"result":{"Input":0}}),
+        json!({"arity":1,"result":{"Input":1}}),
+        json!({"arity":1,"result":{"Binary":["$call",{"Input":0},{"Input":0}]}}),
+        json!({"arity":1,"result":{"Unary":["max",{"Input":0}]}}),
+        json!({"arity":1,"result":{"Select":[{"Input":0},{"Input":0},{"Input":2}]}}),
+    ] {
+        assert!(serde_json::from_value::<parity_core::Function>(raw).is_err());
+    }
+    let f = function("x+y");
+    assert!(evaluate(&f, &[]).is_err());
+    assert!(evaluate(&f, &[Value::Null; 3]).is_err());
+    assert!(counterexamples(&f, &f, &[Domain::Number]).is_err());
+    assert_eq!(
+        serde_json::from_value::<parity_core::Function>(serde_json::to_value(&f).unwrap()).unwrap(),
+        f
+    );
+}
+
+#[test]
+fn each_position_gets_the_entire_edge_corpus_before_mixed_combinations() {
+    for name in ["a", "b", "c", "d"] {
+        for test in [
+            format!("({name}|0)===1"),
+            format!("{name}!=={name}"),
+            format!("{name}===undefined"),
+        ] {
+            let left = lower(
+                &format!("const f=(a,b,c,d)=>{test};"),
+                Language::JavaScript,
+                false,
+            )
+            .unwrap();
+            let right = lower("const g=(a,b,c,d)=>false;", Language::JavaScript, false).unwrap();
+            let witnesses = counterexamples(&left, &right, &[Domain::NumberUndefined; 4]).unwrap();
+            assert!(!witnesses.is_empty(), "{test}");
+        }
+    }
 }

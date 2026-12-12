@@ -6,5 +6,6 @@
   },
   "annotation_assertion_erasure": "passed",
   "enum_runtime_emission": "passed",
-  "scope": "one official-compiler fixture; enums and assertions remain unsupported by Parity"
+  "typed_selector_vs_emitted_js": "passed",
+  "scope": "two official-compiler fixtures; enums and assertions remain unsupported by Parity"
 }
