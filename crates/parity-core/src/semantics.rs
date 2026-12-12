@@ -1,9 +1,12 @@
 use serde::{Deserialize, Serialize};
 
-/// Explicit runtime input restriction; never inferred from TypeScript annotations.
+/// Runtime input restriction; never inferred from TypeScript annotations.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum Domain {
+    /// Every value in this version of the primitive model, independently per argument.
+    #[serde(rename = "number-boolean-null-undefined")]
+    Modeled,
     /// All primitive IEEE binary64 numbers, including NaN and signed zero.
     Number,
     /// Numbers and undefined.
@@ -328,6 +331,16 @@ pub fn counterexamples(
     let choices: Vec<Vec<Value>> = domains
         .iter()
         .map(|d| match d {
+            Domain::Modeled => numbers
+                .iter()
+                .map(|n| Value::number(*n))
+                .chain([
+                    Value::Boolean(false),
+                    Value::Boolean(true),
+                    Value::Null,
+                    Value::Undefined,
+                ])
+                .collect(),
             Domain::Boolean => vec![Value::Boolean(false), Value::Boolean(true)],
             Domain::Number => numbers.iter().map(|n| Value::number(*n)).collect(),
             Domain::NumberUndefined => numbers

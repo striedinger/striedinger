@@ -283,6 +283,114 @@
               }
             }
           }
+        },
+        {
+          "required": ["translation_validation"],
+          "properties": {
+            "semantic_model": {
+              "const": "primitive-inputs-v1"
+            },
+            "evidence_kind": {
+              "const": "lean-primitive-source"
+            },
+            "input_domain": {
+              "items": {
+                "const": "number-boolean-null-undefined"
+              }
+            },
+            "translation_validation": {
+              "properties": {
+                "model": {
+                  "const": "primitive-source-v1"
+                }
+              }
+            },
+            "proof_artifacts": {
+              "items": {
+                "required": ["rule"],
+                "properties": {
+                  "format": {
+                    "const": "parity.certificate.v4"
+                  },
+                  "theorem": {
+                    "type": "string",
+                    "pattern": "^Parity\\.Certificate[0-7]\\.checkedModeled$"
+                  }
+                }
+              }
+            }
+          },
+          "oneOf": [
+            {
+              "properties": {
+                "translation_validation": {
+                  "properties": {
+                    "correctness": {
+                      "const": "Parity.Primitive.guarded_correct"
+                    }
+                  }
+                },
+                "proof_artifacts": {
+                  "items": {
+                    "properties": {
+                      "rule": {
+                        "const": "guarded-swap-v1"
+                      },
+                      "axioms": {
+                        "const": ["propext", "Quot.sound"]
+                      }
+                    }
+                  }
+                },
+                "output_encoding": false,
+                "input_domain": {
+                  "minItems": 2
+                }
+              }
+            },
+            {
+              "properties": {
+                "translation_validation": {
+                  "properties": {
+                    "correctness": {
+                      "const": "Parity.Primitive.translation_correct"
+                    }
+                  }
+                },
+                "proof_artifacts": {
+                  "items": {
+                    "properties": {
+                      "rule": {
+                        "enum": [
+                          "bitwise-union-v1",
+                          "bitwise-not-and-v1",
+                          "bitwise-not-or-v1",
+                          "bitwise-not-xor-v1",
+                          "bitwise-factor-and-v1"
+                        ]
+                      },
+                      "axioms": {
+                        "const": ["propext", "Classical.choice", "Quot.sound"]
+                      }
+                    }
+                  }
+                },
+                "output_encoding": {
+                  "type": "object",
+                  "required": ["model", "sha256"],
+                  "properties": {
+                    "model": {
+                      "const": "int32-to-binary64-v1"
+                    },
+                    "sha256": {
+                      "$ref": "#/$defs/digest"
+                    }
+                  }
+                }
+              },
+              "required": ["output_encoding"]
+            }
+          ]
         }
       ]
     }

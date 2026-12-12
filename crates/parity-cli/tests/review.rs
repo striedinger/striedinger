@@ -209,6 +209,16 @@ fn inconsistent_tool_output_cannot_establish_success() {
     assert_eq!(invoke(root, &same, 0)["status"], "SOLVER_VERIFIED");
     inject("z3", r#"printf 'unsat\n(:reason-unknown "")\n';exit 1"#);
     assert_eq!(invoke(root, &same, 2)["status"], "INCONCLUSIVE");
+    fs::write(root.join("find.js"), "const f=x=>x===42;").unwrap();
+    fs::write(root.join("never.js"), "const g=x=>false;").unwrap();
+    inject(
+        "z3",
+        r#"printf 'sat\n(:reason-unknown "")\n((r1 #x4045000000000000) (test0 #b0))\n'"#,
+    );
+    let malformed = invoke(root, &["compare", "find.js", "never.js"], 2);
+    assert_eq!(malformed["status"], "INCONCLUSIVE");
+    assert_eq!(malformed["counterexamples"], json!([]));
+    assert_eq!(malformed["tool_versions"]["node"], "not_used");
     inject("node", "exit 124");
     let r = invoke(root, &["compare", "a.js", "b.js", "--domain", ""], 2);
     assert_eq!(r["status"], "TIMEOUT");
@@ -261,4 +271,29 @@ sed 's/{from}/{to}/' | node "$@"
         assert_eq!(result["status"], "INCONCLUSIVE");
         assert_eq!(result["counterexamples"], json!([]));
     }
+}
+
+#[test]
+fn omitted_domains_cannot_be_narrowed_by_proof_requests_or_missing_values() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join("a.ts"),
+        "const f=(a:boolean,b:boolean)=>a?b:false;",
+    )
+    .unwrap();
+    fs::write(root.join("b.js"), "const g=(a,b)=>a&&b;").unwrap();
+    let ordinary = invoke(root, &["compare", "a.ts", "b.js", "--format", "json"], 1);
+    assert_eq!(ordinary["status"], "NOT_EQUIVALENT");
+    let proof = invoke(
+        root,
+        &["compare", "a.ts", "b.js", "--proof", "check.json"],
+        2,
+    );
+    assert_eq!(proof["status"], "UNSUPPORTED");
+    assert_eq!(proof["input_domain"], ordinary["input_domain"]);
+    assert!(!root.join("check.json").exists());
+    let missing = invoke(root, &["compare", "a.ts", "b.js", "--domain"], 2);
+    assert_eq!(missing["status"], "INCONCLUSIVE");
+    assert_eq!(missing["diagnostic"], "missing domain");
 }

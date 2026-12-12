@@ -1,3 +1,5 @@
+mod primitive;
+
 use crate::{
     BinaryOp, Domain, ECMA262_REVISION, Expr, Function, Language, UnaryOp, Value, evaluate, lower,
 };
@@ -105,66 +107,8 @@ impl Certificate {
                 "Lean certificates require matching arities of one to four arguments".into(),
             );
         }
-        let boolean = domains.iter().all(|d| *d == Domain::Boolean);
-        let guarded = matches!(domains, [Domain::Boolean, rest @ ..] if !rest.is_empty() && rest.iter().all(|d| *d == Domain::Number));
-        if !boolean && !guarded && domains.iter().any(|d| *d != Domain::Number) {
-            return Err(
-                "Lean certificates require numbers, booleans, or a boolean followed by numbers"
-                    .into(),
-            );
-        }
-        for text in [original, candidate] {
-            if text.len() > PROOF_SOURCE_BYTES {
-                return Err(format!(
-                    "Lean translation supports at most {PROOF_SOURCE_BYTES} bytes per function"
-                ));
-            }
-            if !text.bytes().all(|b| {
-                b.is_ascii_alphanumeric()
-                    || b" \t\r\n_$(){}:,;=&|^~>".contains(&b)
-                    || ((boolean || guarded) && b"!?".contains(&b))
-            }) {
-                return Err("Lean translation requires plain ASCII syntax without comments, escapes or directives".into());
-            }
-        }
-        let (model, model_sha256, translation_sha256, rule) = if boolean {
-            for function in [&original_ir, &candidate_ir] {
-                render_bool(&function.result, 0)?;
-            }
-            check_boolean_cases(&original_ir, &candidate_ir)?;
-            (
-                BOOL_VERSION,
-                sha256(BOOLEAN.as_bytes()),
-                sha256([TRANSLATION, BOOLEAN].concat().as_bytes()),
-                BOOL_RULE,
-            )
-        } else if guarded {
-            let (a, yes, no) = guarded_parts(&original_ir.result)?;
-            let (b, first, second) = guarded_parts(&candidate_ir.result)?;
-            if a == b || yes != second || no != first {
-                return Err(
-                    "guarded swap requires opposite guards and exchanged numeric arms".into(),
-                );
-            }
-            render_guarded(&original_ir)?;
-            (
-                GUARDED_VERSION,
-                sha256([MODEL, GUARDED].concat().as_bytes()),
-                sha256([TRANSLATION, GUARDED].concat().as_bytes()),
-                "guarded-swap-v1",
-            )
-        } else {
-            let rule = number_rule(&original_ir.result, &candidate_ir.result)
-                .ok_or("no approved Lean proof rule matches these bitwise expressions")?;
-            render(&original_ir.result, &(0..original_ir.arity), 0)?;
-            render(&candidate_ir.result, &(0..candidate_ir.arity), 0)?;
-            (
-                MODEL_VERSION,
-                sha256(MODEL.as_bytes()),
-                sha256(TRANSLATION.as_bytes()),
-                rule,
-            )
-        };
+        let (model, model_sha256, translation_sha256, rule) =
+            Self::proof_model(original, candidate, &original_ir, &candidate_ir, domains)?;
         let original_hash = sha256(original.as_bytes());
         let candidate_hash = sha256(candidate.as_bytes());
         let binding = serde_json::to_vec(&(languages, &original_hash, &candidate_hash))
@@ -193,6 +137,87 @@ impl Certificate {
             candidate_ir,
         })
     }
+    fn proof_model(
+        original: &str,
+        candidate: &str,
+        original_ir: &Function,
+        candidate_ir: &Function,
+        domains: &[Domain],
+    ) -> Result<(&'static str, String, String, &'static str), String> {
+        let boolean = domains.iter().all(|d| *d == Domain::Boolean);
+        let modeled = domains.iter().all(|d| *d == Domain::Modeled);
+        let guarded = (modeled && matches!(original_ir.result, Expr::Select(..)))
+            || matches!(domains, [Domain::Boolean, rest @ ..] if !rest.is_empty() && rest.iter().all(|d| *d == Domain::Number));
+        if !modeled && !boolean && !guarded && domains.iter().any(|d| *d != Domain::Number) {
+            return Err(
+                "Lean certificates support the full modeled domain, numbers, booleans, or a boolean followed by numbers"
+                    .into(),
+            );
+        }
+        for text in [original, candidate] {
+            if text.len() > PROOF_SOURCE_BYTES {
+                return Err(format!(
+                    "Lean translation supports at most {PROOF_SOURCE_BYTES} bytes per function"
+                ));
+            }
+            if !text.bytes().all(|b| {
+                b.is_ascii_alphanumeric()
+                    || b" \t\r\n_$(){}:,;=&|^~>".contains(&b)
+                    || ((boolean || guarded) && b"!?".contains(&b))
+            }) {
+                return Err("Lean translation requires plain ASCII syntax without comments, escapes or directives".into());
+            }
+        }
+        if boolean {
+            for function in [original_ir, candidate_ir] {
+                render_bool(&function.result, 0)?;
+            }
+            check_boolean_cases(original_ir, candidate_ir)?;
+            Ok((
+                BOOL_VERSION,
+                sha256(BOOLEAN.as_bytes()),
+                sha256([TRANSLATION, BOOLEAN].concat().as_bytes()),
+                BOOL_RULE,
+            ))
+        } else if guarded {
+            let (a, yes, no) = guarded_parts(&original_ir.result)?;
+            let (b, first, second) = guarded_parts(&candidate_ir.result)?;
+            if a == b || yes != second || no != first {
+                return Err(
+                    "guarded swap requires opposite guards and exchanged numeric arms".into(),
+                );
+            }
+            render_guarded(original_ir)?;
+            if modeled {
+                return Ok(primitive::identity("guarded-swap-v1"));
+            }
+            Ok((
+                GUARDED_VERSION,
+                sha256([MODEL, GUARDED].concat().as_bytes()),
+                sha256([TRANSLATION, GUARDED].concat().as_bytes()),
+                "guarded-swap-v1",
+            ))
+        } else {
+            let rule = number_rule(&original_ir.result, &candidate_ir.result)
+                .ok_or(if modeled {
+                    "Lean over all modeled inputs supports bitwise rules and guard swaps. Use ordinary compare for other expressions or an explicit --domain for a narrower claim."
+                } else {
+                    "no approved Lean proof rule matches these bitwise expressions"
+                })?;
+            render(&original_ir.result, &(0..original_ir.arity), 0)?;
+            render(&candidate_ir.result, &(0..candidate_ir.arity), 0)?;
+            if modeled {
+                return Ok(primitive::identity(rule));
+            }
+            Ok((
+                MODEL_VERSION,
+                sha256(MODEL.as_bytes()),
+                sha256(TRANSLATION.as_bytes()),
+                rule,
+            ))
+        }
+    }
+
     /// Reparse embedded sources and compare every field against the current approved model.
     ///
     /// # Errors
@@ -240,16 +265,22 @@ impl Certificate {
         self.model == BOOL_VERSION
     }
 
+    /// Whether this certificate covers every supported primitive at every position.
+    #[must_use]
+    pub fn is_modeled(&self) -> bool {
+        self.model == primitive::MODEL_VERSION
+    }
+
     /// Whether this model proves a signed integer output encoding.
     #[must_use]
     pub fn is_bitwise(&self) -> bool {
-        self.model == MODEL_VERSION
+        self.model == MODEL_VERSION || (self.is_modeled() && !self.is_guarded())
     }
 
     /// Whether the proof selects numeric expressions with a boolean parameter.
     #[must_use]
     pub fn is_guarded(&self) -> bool {
-        self.model == GUARDED_VERSION
+        self.model == GUARDED_VERSION || (self.is_modeled() && self.rule == "guarded-swap-v1")
     }
 
     fn assemble(certificates: &[Self], numbered: bool) -> Result<String, String> {
@@ -263,8 +294,12 @@ impl Certificate {
         if certificates.iter().any(Self::is_boolean) {
             proof.push_str(BOOLEAN);
         }
-        if certificates.iter().any(Self::is_guarded) {
+        let modeled = certificates.iter().any(Self::is_modeled);
+        if modeled || certificates.iter().any(Self::is_guarded) {
             proof.push_str(GUARDED);
+        }
+        if modeled {
+            proof.push_str(primitive::SOURCE);
         }
         for (index, certificate) in certificates.iter().enumerate() {
             certificate
@@ -337,6 +372,9 @@ theorem candidateTranslation : translate {candidate_ts} candidateBytes = some ({
 
 "#
         );
+        if self.is_modeled() {
+            return self.append_primitive(proof, suffix, original_ts, candidate_ts);
+        }
         if self.is_boolean() {
             append_boolean_proof(proof, suffix, original_ts, candidate_ts);
             return Ok(());
@@ -392,9 +430,12 @@ end Parity.Certificate{suffix}
                     union_operands(&self.original_ir.result).ok_or("invalid union")?;
                 let left = render(left, &(0..self.original_ir.arity), 0)?;
                 let right = render(right, &(0..self.original_ir.arity), 0)?;
-                return Ok(format!(
-                    "exact bitwise_union_binary64 {left} {right} inputs"
-                ));
+                let theorem = if self.is_modeled() {
+                    "bitwise_union"
+                } else {
+                    "bitwise_union_binary64"
+                };
+                return Ok(format!("exact {theorem} {left} {right} inputs"));
             }
             "bitwise-not-and-v1" => "not_and",
             "bitwise-not-or-v1" => "not_or",

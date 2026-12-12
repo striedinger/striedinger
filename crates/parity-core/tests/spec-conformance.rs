@@ -1,6 +1,6 @@
 //! Pinned ECMA-262/Test262-derived cases and independent V8/JavaScriptCore checks.
 use parity_core::{
-    ECMA262_REVISION, Expr, Language, Value, evaluate, lower, number_model, obligation,
+    Domain, ECMA262_REVISION, Expr, Language, Value, evaluate, lower, number_model, obligation,
 };
 use serde::Deserialize;
 use std::{
@@ -362,12 +362,15 @@ for (let mask = 0; mask < 16; mask++) {
   same(!(a || b), !a && !b);
   same(true, a || !a);
 }
-const edges = [0,-0,NaN,Infinity,-Infinity,1.5,-1.5,2**31,2**32+1,Number.MAX_VALUE];
+const edges = [0,-0,NaN,Infinity,-Infinity,1.5,-1.5,2**31,2**32+1,Number.MAX_VALUE,true,false,null,undefined];
 for (const x of edges) for (const y of edges) for (const z of edges) {
   same(~(x & y), ~x | ~y);
   same(~(x | y), ~x & ~y);
   same(~(x ^ y), ~x ^ y);
   same((x & y) | (x & z), x & (y | z));
+  same((x & y) | (x ^ y), x | y);
+  same(x ? y : z, !x ? z : y);
+  same(x ? y & z : ~(y ^ z), !x ? ~(y ^ z) : y & z);
   for (const flag of [true,false]) {
     same(flag ? x : y, !flag ? y : x);
     same(flag ? x & y : ~(x ^ z), !flag ? ~(x ^ z) : x & y);
@@ -376,6 +379,43 @@ for (const x of edges) for (const y of edges) for (const z of edges) {
 console.log(checked);
 "#;
     for tool in ["node", "bun"] {
-        assert_eq!(engine(tool, script).trim(), "8064");
+        assert_eq!(
+            engine(tool, script).trim(),
+            (64 + 11 * 14_usize.pow(3)).to_string()
+        );
     }
+}
+
+#[test]
+fn modeled_smt_inputs_independently_reach_every_tag_and_number_boundary() {
+    let identity = lower("const f=(x,y)=>x;", Language::JavaScript, false).unwrap();
+    let query = obligation(&identity, &identity, &[Domain::Modeled; 2], 1000).unwrap();
+    let (declarations, _) = query.split_once("(assert").unwrap();
+    let mut script = declarations.to_owned();
+    let values = [
+        "L",
+        "U",
+        "(B true)",
+        "(B false)",
+        "(N zero)",
+        "(N (_ -zero 11 53))",
+        "(N nan)",
+        "(N (_ +oo 11 53))",
+        "(N (_ -oo 11 53))",
+        "(N ((_ to_fp 11 53) #x0000000000000001))",
+    ];
+    for x in values {
+        for y in values {
+            writeln!(
+                script,
+                "(push 1) (assert (= p0 {x})) (assert (= p1 {y})) (check-sat) (pop 1)"
+            )
+            .unwrap();
+        }
+    }
+    let result = solver(&script);
+    assert_eq!(
+        result.lines().collect::<Vec<_>>(),
+        vec!["sat"; values.len().pow(2)]
+    );
 }

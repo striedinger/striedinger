@@ -1,5 +1,7 @@
 # Checked number semantics and source-bound certificates
 
+This page describes an explicit domain. Omit `--domain` for [all modeled inputs](architecture.md#default-inputs), including booleans, null and undefined.
+
 The optional `--proof certificate.json` path proves selected bitwise identities for the embedded source bytes under the restricted Lean grammar and number semantics. It does not use Z3 and never silently falls back to solver verification. The default comparison command retains its existing solver behavior.
 
 ```sh

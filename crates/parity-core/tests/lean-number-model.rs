@@ -484,3 +484,54 @@ fn guarded_kernel_rejects_a_consistently_mistransformed_arm() {
         "{text}"
     );
 }
+
+#[test]
+fn primitive_proofs_preserve_raw_tags_and_coerce_only_bitwise_operands() {
+    let mut certificates = Vec::new();
+    for (before, after) in [
+        ("~(x&y)", "~x|~y"),
+        ("~(x|y)", "~x&~y"),
+        ("~(x^y)", "~x^y"),
+        ("(x&y)|(x&z)", "x&(y|z)"),
+        ("(x&y)|(x^y)", "x|y"),
+        ("x?y:z", "!x?z:y"),
+        ("!x?~y:z&y", "x?z&y:~y"),
+    ] {
+        certificates.push(
+            build(
+                &format!("const f=(x,y,z)=>{before};"),
+                &format!("const g=(x,y,z)=>{after};"),
+                &[Domain::Modeled; 3],
+            )
+            .unwrap(),
+        );
+    }
+    let mut script = Certificate::lean_batch(&certificates).unwrap();
+    script.push_str(
+        r"
+open Parity.Primitive
+example : numeric .undefined = .nan := rfl
+example : numeric .null = .finite false 0 0 := rfl
+example : truth (.number .nan) = false := rfl
+example : truth (.number (.finite true 0 (-1074))) = false := rfl
+example : truth (.number (.infinity true)) = true := rfl
+example : evaluate (fun _ => .boolean true) (.input 0) = .boolean true := rfl
+example : evaluate (fun _ => .null) (.input 0) = .null := rfl
+example : evaluate (fun _ => .undefined) (.input 0) = .undefined := rfl
+example : evaluate (fun _ => .boolean true) (.or (.input 0) (.input 0)) =
+    .number (Parity.NumberModel.ofInt32 1) := rfl
+",
+    );
+    let out = lean(&script);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{text} {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        text.matches(".checkedModeled' depends on axioms").count(),
+        7
+    );
+    assert!(!text.contains("sorry"));
+}
