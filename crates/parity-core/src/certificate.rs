@@ -8,6 +8,8 @@ use std::fmt::Write;
 const MODEL: &str = include_str!("../proofs/NumberBridge.lean");
 const OUTPUT: &str = include_str!("../proofs/Output.lean");
 const TRANSLATION: &str = include_str!("../proofs/Translation.lean");
+const GUARDED: &str = include_str!("../proofs/Guarded.lean");
+const GUARDED_VERSION: &str = "guarded-binary64-v1";
 const BOOLEAN: &str = include_str!("../proofs/Boolean.lean");
 const BOOL_VERSION: &str = "primitive-boolean-v1";
 const BOOL_RULE: &str = "boolean-cases-v1";
@@ -83,7 +85,7 @@ pub struct Certificate {
 }
 
 impl Certificate {
-    /// Construct a certificate for a supported bitwise or boolean equivalence.
+    /// Construct a certificate for a supported bitwise, boolean or guarded equivalence.
     ///
     /// # Errors
     /// Rejects unsupported syntax, mismatched domains, unsupported IR or unmatched proof rules.
@@ -104,8 +106,12 @@ impl Certificate {
             );
         }
         let boolean = domains.iter().all(|d| *d == Domain::Boolean);
-        if !boolean && domains.iter().any(|d| *d != Domain::Number) {
-            return Err("Lean certificates require all number or all boolean domains".into());
+        let guarded = matches!(domains, [Domain::Boolean, rest @ ..] if !rest.is_empty() && rest.iter().all(|d| *d == Domain::Number));
+        if !boolean && !guarded && domains.iter().any(|d| *d != Domain::Number) {
+            return Err(
+                "Lean certificates require numbers, booleans, or a boolean followed by numbers"
+                    .into(),
+            );
         }
         for text in [original, candidate] {
             if text.len() > PROOF_SOURCE_BYTES {
@@ -116,7 +122,7 @@ impl Certificate {
             if !text.bytes().all(|b| {
                 b.is_ascii_alphanumeric()
                     || b" \t\r\n_$(){}:,;=&|^~>".contains(&b)
-                    || (boolean && b"!?".contains(&b))
+                    || ((boolean || guarded) && b"!?".contains(&b))
             }) {
                 return Err("Lean translation requires plain ASCII syntax without comments, escapes or directives".into());
             }
@@ -132,11 +138,26 @@ impl Certificate {
                 sha256([TRANSLATION, BOOLEAN].concat().as_bytes()),
                 BOOL_RULE,
             )
+        } else if guarded {
+            let (a, yes, no) = guarded_parts(&original_ir.result)?;
+            let (b, first, second) = guarded_parts(&candidate_ir.result)?;
+            if a == b || yes != second || no != first {
+                return Err(
+                    "guarded swap requires opposite guards and exchanged numeric arms".into(),
+                );
+            }
+            render_guarded(&original_ir)?;
+            (
+                GUARDED_VERSION,
+                sha256([MODEL, GUARDED].concat().as_bytes()),
+                sha256([TRANSLATION, GUARDED].concat().as_bytes()),
+                "guarded-swap-v1",
+            )
         } else {
             let rule = number_rule(&original_ir.result, &candidate_ir.result)
                 .ok_or("no approved Lean proof rule matches these bitwise expressions")?;
-            render(&original_ir.result, original_ir.arity, 0)?;
-            render(&candidate_ir.result, candidate_ir.arity, 0)?;
+            render(&original_ir.result, &(0..original_ir.arity), 0)?;
+            render(&candidate_ir.result, &(0..candidate_ir.arity), 0)?;
             (
                 MODEL_VERSION,
                 sha256(MODEL.as_bytes()),
@@ -219,16 +240,31 @@ impl Certificate {
         self.model == BOOL_VERSION
     }
 
+    /// Whether this model proves a signed integer output encoding.
+    #[must_use]
+    pub fn is_bitwise(&self) -> bool {
+        self.model == MODEL_VERSION
+    }
+
+    /// Whether the proof selects numeric expressions with a boolean parameter.
+    #[must_use]
+    pub fn is_guarded(&self) -> bool {
+        self.model == GUARDED_VERSION
+    }
+
     fn assemble(certificates: &[Self], numbered: bool) -> Result<String, String> {
         if !(1..=MAX_PROOF_BATCH).contains(&certificates.len()) {
             return Err(format!("expected 1 to {MAX_PROOF_BATCH} certificates"));
         }
         let mut proof = [MODEL, TRANSLATION].concat();
-        if certificates.iter().any(|c| !c.is_boolean()) {
+        if certificates.iter().any(Self::is_bitwise) {
             proof.push_str(OUTPUT);
         }
         if certificates.iter().any(Self::is_boolean) {
             proof.push_str(BOOLEAN);
+        }
+        if certificates.iter().any(Self::is_guarded) {
+            proof.push_str(GUARDED);
         }
         for (index, certificate) in certificates.iter().enumerate() {
             certificate
@@ -255,17 +291,23 @@ impl Certificate {
                 render_bool(&self.original_ir.result, 0)?,
                 render_bool(&self.candidate_ir.result, 0)?,
             )
+        } else if self.is_guarded() {
+            (
+                "Parity.Guarded",
+                render_guarded(&self.original_ir)?,
+                render_guarded(&self.candidate_ir)?,
+            )
         } else {
             (
                 "Parity.NumberModel Parity.Source",
-                render(&self.original_ir.result, arity, 0)?,
-                render(&self.candidate_ir.result, arity, 0)?,
+                render(&self.original_ir.result, &(0..arity), 0)?,
+                render(&self.candidate_ir.result, &(0..arity), 0)?,
             )
         };
-        let bytes_type = if self.is_boolean() {
-            "Parity.Source.Bytes"
-        } else {
+        let bytes_type = if self.is_bitwise() {
             "Bytes"
+        } else {
+            "Parity.Source.Bytes"
         };
         let original_ts = self.original.language == Language::TypeScript;
         let candidate_ts = self.candidate.language == Language::TypeScript;
@@ -297,6 +339,10 @@ theorem candidateTranslation : translate {candidate_ts} candidateBytes = some ({
         );
         if self.is_boolean() {
             append_boolean_proof(proof, suffix, original_ts, candidate_ts);
+            return Ok(());
+        }
+        if self.is_guarded() {
+            append_guarded_proof(proof, suffix, original_ts, candidate_ts);
             return Ok(());
         }
         let tactic = self.number_tactic()?;
@@ -344,8 +390,8 @@ end Parity.Certificate{suffix}
             "bitwise-union-v1" => {
                 let (left, right) =
                     union_operands(&self.original_ir.result).ok_or("invalid union")?;
-                let left = render(left, self.original_ir.arity, 0)?;
-                let right = render(right, self.original_ir.arity, 0)?;
+                let left = render(left, &(0..self.original_ir.arity), 0)?;
+                let right = render(right, &(0..self.original_ir.arity), 0)?;
                 return Ok(format!(
                     "exact bitwise_union_binary64 {left} {right} inputs"
                 ));
@@ -378,14 +424,18 @@ fn union_operands(expression: &Expr) -> Option<(&Expr, &Expr)> {
         && right == xor_right)
         .then_some((left, right))
 }
-fn render(expression: &Expr, arity: usize, depth: usize) -> Result<String, String> {
+fn render(
+    expression: &Expr,
+    inputs: &std::ops::Range<usize>,
+    depth: usize,
+) -> Result<String, String> {
     if depth > 48 {
         return Err("Lean proof IR exceeds depth budget".into());
     }
     match expression {
-        Expr::Input(index) if *index < arity => Ok(format!("(.input {index})")),
+        Expr::Input(index) if inputs.contains(index) => Ok(format!("(.input {index})")),
         Expr::Unary(operator, operand) if *operator == UnaryOp::BitNot => {
-            Ok(format!("(.not {})", render(operand, arity, depth + 1)?))
+            Ok(format!("(.not {})", render(operand, inputs, depth + 1)?))
         }
         Expr::Binary(operator, left, right) if ["&", "|", "^"].contains(&operator.as_str()) => {
             let operator = match operator.as_str() {
@@ -395,8 +445,8 @@ fn render(expression: &Expr, arity: usize, depth: usize) -> Result<String, Strin
             };
             Ok(format!(
                 "(.{operator} {} {})",
-                render(left, arity, depth + 1)?,
-                render(right, arity, depth + 1)?
+                render(left, inputs, depth + 1)?,
+                render(right, inputs, depth + 1)?
             ))
         }
         _ => Err("Lean proof IR supports only in-range number inputs and &, |, ^, ~".into()),
@@ -501,6 +551,52 @@ theorem checked (inputs : Nat → Bool) :
   refine ⟨evaluate inputs candidate, ?_, ?_⟩
   · rw [translation_correct _ _ _ _ originalTranslation, checkedIR inputs]
   · exact translation_correct _ _ _ _ candidateTranslation _
+
+#print axioms originalTranslation
+#print axioms candidateTranslation
+#print axioms checkedIR
+#print axioms checked
+end Parity.Certificate{suffix}
+"
+    );
+}
+
+fn guarded_parts(expression: &Expr) -> Result<(bool, &Expr, &Expr), String> {
+    let Expr::Select(test, yes, no) = expression else {
+        return Err("expected a boolean-guarded numeric conditional".into());
+    };
+    let negated = match test.as_ref() {
+        Expr::Input(0) => false,
+        Expr::Unary(UnaryOp::Not, flag) if **flag == Expr::Input(0) => true,
+        _ => return Err("guard must be the first boolean parameter or its negation".into()),
+    };
+    Ok((negated, yes, no))
+}
+
+fn render_guarded(function: &Function) -> Result<String, String> {
+    let (negated, yes, no) = guarded_parts(&function.result)?;
+    let numbers = 1..function.arity;
+    let yes = render(yes, &numbers, 1)?;
+    let no = render(no, &numbers, 1)?;
+    Ok(format!("⟨{negated}, {yes}, {no}⟩"))
+}
+
+fn append_guarded_proof(proof: &mut String, suffix: &str, original_ts: bool, candidate_ts: bool) {
+    let _ = write!(
+        proof,
+        r"theorem checkedIR (flag : Bool) (inputs : Nat → BitVec 64) :
+    evaluate flag (fun i => NumberModel.decode (inputs i)) original =
+    evaluate flag (fun i => NumberModel.decode (inputs i)) candidate := by
+  have arms : swap original = candidate := rfl
+  rw [← arms]
+  exact swap_correct original flag (fun i => NumberModel.decode (inputs i))
+
+theorem checked (flag : Bool) (inputs : Nat → BitVec 64) :
+    ∃ result, execute {original_ts} originalBytes flag (fun i => NumberModel.decode (inputs i)) = some result ∧
+      execute {candidate_ts} candidateBytes flag (fun i => NumberModel.decode (inputs i)) = some result := by
+  refine ⟨evaluate flag (fun i => NumberModel.decode (inputs i)) candidate, ?_, ?_⟩
+  · rw [translation_correct _ _ _ _ originalTranslation, checkedIR flag inputs]
+  · exact translation_correct _ _ _ _ candidateTranslation _ _
 
 #print axioms originalTranslation
 #print axioms candidateTranslation

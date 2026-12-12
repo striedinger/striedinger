@@ -1,6 +1,6 @@
 # Parity
 
-Parity compares isolated pure JavaScript/TypeScript functions using a Rust/Oxc frontend, a primitive semantic IR, deterministic counterexample search, and real Z3 refutation queries. Optional Lean certificates check bitwise transformations and boolean control flow directly from source snapshots. This is a working first vertical slice, not yet a whole-codebase verification engine.
+Parity compares isolated pure JavaScript/TypeScript functions using a Rust/Oxc frontend, a primitive semantic IR, deterministic counterexample search, and real Z3 refutation queries. Optional Lean certificates check bitwise transformations, boolean control flow and guarded numeric swaps directly from source snapshots. This is a working first vertical slice, not yet a whole-codebase verification engine.
 
 ## Run
 
@@ -17,7 +17,7 @@ The first comparison returns `SOLVER_VERIFIED`. The second returns `NOT_EQUIVALE
 
 The result protocol is [parity.result.v2](../parity-cli/result.schema.json). Consumers should check `evidence_kind`, `semantic_model`, `source_languages`, `input_domain`, assumptions and scope. Successful solver, replay, raw theorem and source-bound checks have distinct evidence kinds. Regenerate pre-v4 certificates from the intended files. Require `translation_validation` and the correct evidence kind for the selected model. Recheck prior JavaScript comparisons, especially those made with the Math assumption or repeated flags. The review found that interpreting JavaScript comparisons as TypeScript type arguments could previously yield false equivalence.
 
-Use `--proof` with one to four `boolean` domains to check short-circuit and conditional rewrites. `parity verify-batch --bind-sources` rechecks up to eight certificates against current files in one Lean process. See [the mixed JS/TS example and batch contract](docs/boolean-and-batch.md).
+Use `--proof` with one to four `boolean` domains to check short-circuit and conditional rewrites. For a boolean flag followed by numeric arguments, see [checked numeric selections](docs/guarded-numbers.md). `parity verify-batch --bind-sources` rechecks up to eight certificates against current files in one Lean process. See [the mixed JS/TS example and batch contract](docs/boolean-and-batch.md).
 
 ## Supported subset
 
@@ -47,7 +47,7 @@ The observation is ECMAScript `Object.is` return equality: NaN payloads are unob
 4. Z3 checks the negation of return equality. Number arithmetic uses the SMT floating-point theory, binary64 and round-nearest-ties-to-even, never real-number algebra. Conditionals merge paths with `ite`. Typed primitive values use a sum datatype; explicit coercion and truthiness functions preserve operand-valued short circuit results.
 5. `ToInt32` is a shared uninterpreted function, an **overapproximation**, not an exact encoding. Any actual ToInt32 interpretation is included, so UNSAT implies equivalence under the modeled source semantics. SAT can be spurious and is never sufficient for `NOT_EQUIVALENT`. For bitwise-root comparisons, results are compared as 32-bit vectors, using exact signed-number conversion injectivity and ToInt32 idempotence on signed 32-bit numbers. Intermediate bitwise chains preserve those vector values. General nested bitwise expressions may remain inconclusive.
 6. Decodable solver models are evaluated concretely. Node must confirm both reported values and their difference using Object.is. Otherwise the result stays `INCONCLUSIVE`.
-7. An explicit `--proof` request selects a bitwise rule or exhaustive boolean proof, binds the source snapshots and exact IR, and checks a generated closed obligation. It never falls back to a weaker verification strategy.
+7. An explicit `--proof` request selects a bitwise rule, exhaustive boolean proof or guarded swap, binds the source snapshots and exact IR, and checks a generated closed obligation. It never falls back to a weaker verification strategy.
 
 Replay re-emits **only validated primitive IR** with positional inputs and fixed operation names. It never evaluates supplied source, imports, user property accesses or arbitrary calls. Number constants use DataView bit reconstruction; no source text enters the script. Node gets a two-second process deadline and a 64 MiB V8 heap limit. This prevents execution of arbitrary candidate code by construction; it is not a general-purpose sandbox for future language extensions. V8 heap limits do not cap total process RSS. Such extensions require OS filesystem, network, secret, CPU and total memory isolation before execution is enabled.
 
@@ -79,7 +79,7 @@ The compiler check needs the root PNPM dependencies. The schema check uses Pytho
 
 ## Next milestones
 
-1. Extend checked branching to mixed boolean and numeric expressions after defining typed joins. Prove rounding and signed-zero behavior before certifying floating-point arithmetic. Keep default solver verification separate from checked proofs.
+1. Compose checked numeric branch swaps with per-arm bitwise rules and extend the grammar to compound boolean guards. Prove rounding and signed-zero behavior before certifying floating-point arithmetic. Keep default solver verification separate from checked proofs.
 2. Expand randomized frontend/encoder differential tests, solver protocol failure injection and fuzzing. Audit floating-point and budget semantics independently before widening support.
 3. Add exact ToInt32 SMT refinements; then SSA blocks and statement branching without exponential substitution.
 4. Expose a TypeScript SDK and schema-backed capability queries. Add named-function dependency slicing, exports and git-baseline comparison only with dependency/ambient-binding validation.
