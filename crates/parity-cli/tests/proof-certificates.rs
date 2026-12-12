@@ -233,6 +233,14 @@ fn standalone_lean_checks_exact_bytes_precedence_and_ordered_locals() {
         result["translation_validation"]["model"],
         "bitwise-source-v1"
     );
+    assert_eq!(
+        result["proof_artifacts"][0]["theorem"],
+        "Parity.Certificate.checkedOutput"
+    );
+    assert_eq!(
+        result["output_encoding"]["sha256"],
+        parity_core::sha256(parity_core::output_model().as_bytes())
+    );
     let path = fixture.dir.join("Checked.lean");
     let mut command = Command::new(env!("CARGO_BIN_EXE_parity"));
     command
@@ -243,7 +251,9 @@ fn standalone_lean_checks_exact_bytes_precedence_and_ordered_locals() {
     let output = command.output().unwrap();
     let verified: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(verified["status"], "PROVEN_EQUIVALENT", "{verified}");
+    assert_eq!(verified["output_encoding"], result["output_encoding"]);
     let script = fs::read_to_string(&path).unwrap();
+    assert!(script.contains(parity_core::output_model()));
     assert_eq!(
         result["proof_artifacts"][0]["obligation_sha256"],
         parity_core::sha256(script.as_bytes())

@@ -244,3 +244,88 @@ fn lean_and_oxc_agree_on_every_binary_bitwise_precedence_pair() {
     );
     assert_eq!(text.matches(".checked' depends on axioms").count(), 9);
 }
+
+#[test]
+fn output_encoding_matches_rust_v8_and_javascriptcore_across_sign_and_exponent_boundaries() {
+    let mut words = vec![i32::MIN, i32::MIN + 1, i32::MAX, 0];
+    for power in 0..31 {
+        let magnitude = 1_i32 << power;
+        for n in [magnitude - 1, magnitude, magnitude + 1] {
+            words.extend([n, -n]);
+        }
+    }
+    words.sort_unstable();
+    words.dedup();
+    let javascript = format!(
+        "const d=new DataView(new ArrayBuffer(8));console.log(JSON.stringify({words:?}.map(x=>{{d.setFloat64(0,x|0);return d.getBigUint64(0).toString(16);}})));"
+    );
+    let mut script = number_model().to_owned();
+    script.push_str(parity_core::output_model());
+    script.push_str("\nopen Parity.Output Parity.NumberModel\nset_option maxRecDepth 8192\n");
+    let mut expected = Vec::new();
+    for word in words {
+        let bits = f64::from(word).to_bits();
+        expected.push(format!("{bits:x}"));
+        writeln!(
+            script,
+            "example : (encode (BitVec.ofInt 32 ({word}))).toNat = {bits} := by decide"
+        )
+        .unwrap();
+    }
+    for engine in ["node", "bun"] {
+        let run = Command::new("timeout")
+            .args(["5", engine, "-e", &javascript])
+            .output()
+            .unwrap();
+        assert!(
+            run.status.success(),
+            "{engine}: {}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        let results: Vec<String> = serde_json::from_slice(&run.stdout).unwrap();
+        assert_eq!(results, expected, "{engine}");
+    }
+    for (word, bits) in [
+        (0, (-0.0_f64).to_bits()),
+        (0, f64::INFINITY.to_bits()),
+        (0, f64::NAN.to_bits()),
+        (0, 1),
+        (1, 1.5_f64.to_bits()),
+        (1, 4_294_967_297_f64.to_bits()),
+    ] {
+        writeln!(script, "example : ¬ exactInt32 (BitVec.ofNat 32 {word}) (decode (BitVec.ofNat 64 {bits})) := by\n  intro h\n  have := unique_bits _ _ h\n  revert this\n  decide").unwrap();
+    }
+    let output = lean(&script);
+    assert!(
+        output.status.success(),
+        "{} {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn wrong_zero_sign_is_rejected_even_when_the_source_theorem_holds() {
+    let certificate = build(
+        "const f=(a,b)=>(a&b)|(a^b);",
+        "const g=(x,y)=>x|y;",
+        &[Domain::Number; 2],
+    )
+    .unwrap();
+    let script = certificate.lean_obligation().unwrap();
+    let mutated = script.replace(
+        "if n = 0 then 0 else",
+        "if n = 0 then 0x8000000000000000 else",
+    );
+    assert_ne!(mutated, script);
+    let output = lean(&mutated);
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert!(text.contains("'Parity.Certificate.checked' depends on axioms: [propext, Classical.choice, Quot.sound]"), "{text}");
+    assert!(
+        text.lines()
+            .any(|line| line.contains("Parity.Certificate.checkedOutput")
+                && line.contains("sorryAx")),
+        "{text}"
+    );
+}

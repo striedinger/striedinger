@@ -1,0 +1,84 @@
+{
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "method": "five fresh-process generations and independent checks; no proof cache; shared cloud host; alternating order of rechecks on each identical v4 certificate",
+  "samples": [
+    {
+      "creation_ms": 4113.907935003226,
+      "lean_checking_ms": 4029.2723610000003,
+      "artifact_bytes": 1559,
+      "verification_ms": 3355.2360979956575,
+      "baseline_verification_ms": 2712.0800630000303
+    },
+    {
+      "creation_ms": 3793.5717750006006,
+      "lean_checking_ms": 3573.14984,
+      "artifact_bytes": 1559,
+      "baseline_verification_ms": 2548.1782749993727,
+      "verification_ms": 4505.970467995212
+    },
+    {
+      "creation_ms": 3633.818094000162,
+      "lean_checking_ms": 3594.028886,
+      "artifact_bytes": 1559,
+      "verification_ms": 4498.730721999891,
+      "baseline_verification_ms": 2827.682075003395
+    },
+    {
+      "creation_ms": 3770.272620000469,
+      "lean_checking_ms": 3691.275337,
+      "artifact_bytes": 1559,
+      "baseline_verification_ms": 3785.901572999137,
+      "verification_ms": 5899.372972999117
+    },
+    {
+      "creation_ms": 4641.1900840030285,
+      "lean_checking_ms": 4499.608763,
+      "artifact_bytes": 1559,
+      "verification_ms": 2878.613551001763,
+      "baseline_verification_ms": 2389.9924910001573
+    }
+  ],
+  "revision": "796444241eb434f63aa9507e7edf2444a44057fd",
+  "binary_sha256": "45da408818b51030420e5a4b2517a8a364692c0820fe17eb10f628eabf730bac",
+  "baseline_sha256": "4fca56426e926dd948fab4809b951c0c9e2f6cbaee9a9de75b479df53d29a958",
+  "baseline_obligation_sha256": "cd1a67a43d4341c457ff4811331edcbc4559b005978fd6b6ca51bbaec8733c59",
+  "tools": {
+    "lean": "Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)",
+    "node": "not_used",
+    "parity": "0.1.0",
+    "z3": "not_used"
+  },
+  "model": "binary64-bitwise-number-v2",
+  "output_encoding": {
+    "exactness": "Parity.Output.encode_exact",
+    "model": "int32-to-binary64-v1",
+    "roundtrip": "Parity.Output.exact_roundtrip",
+    "sha256": "a8a4fbf641ad251eec561495810e8f98bdae5b17154aec7118ae97ea3d7e2928",
+    "uniqueness": "Parity.Output.unique_bits"
+  },
+  "translation_validation": {
+    "candidate": "Parity.Certificate.candidateTranslation",
+    "correctness": "Parity.Source.translation_correct",
+    "model": "bitwise-source-v1",
+    "original": "Parity.Certificate.originalTranslation",
+    "sha256": "6b1d1b06f4df2b3d460a1bd9e67047e9dfd0e4e1278883b101656056414dcc94"
+  },
+  "evidence_identity": {
+    "axioms": ["propext", "Classical.choice", "Quot.sound"],
+    "candidate_sha256": "4a606fd58a47208369189da6721daf7b87c7fe1e871f804fd200f39a44b6b765",
+    "certificate_sha256": "d1eee2ca224cc399110eab09ff446e42fafb5ef9fbd120c575055821bad39c55",
+    "format": "parity.certificate.v4",
+    "lean_version": "4.36.0",
+    "model_sha256": "03ad275b30cd10422437bbe9cd2e5640accf623df7764c2fb79e82b90276ccd3",
+    "obligation_sha256": "276ef0cbe266da389f74cb80899888dbb0397da09cc5a1c3795dab96a950f24a",
+    "original_sha256": "28bf09785761697eea04c631d1527a44bf92ad9beaa7b1c46cf776d1ae57ae9e",
+    "rule": "bitwise-union-v1",
+    "source_binding_sha256": "8b4234d7e19e7b6171ba03265f923581a969fd8c40b55b129eddb1cc841ffaf4",
+    "specification_revision": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1",
+    "theorem": "Parity.Certificate.checkedOutput"
+  },
+  "median_creation_ms": 3793.5717750006006,
+  "median_verification_ms": 4498.730721999891,
+  "median_baseline_verification_ms": 2712.0800630000303,
+  "maximum_individual_child_descendant_rss_kib": 890732
+}

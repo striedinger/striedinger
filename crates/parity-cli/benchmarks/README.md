@@ -1,5 +1,17 @@
 # Parity benchmarks
 
+## Exact signed output encoding
+
+[Five paired runs](output-proof.json) at `7964442` rechecked each newly created v4 certificate with both the current release and the prior release from `a0f0da7`. The baseline executable digest matches [the earlier record](translation-proof.json). The check order alternated. Both checkers required matching files, certificate identity and translation metadata. The current release additionally required the `checkedOutput` theorem and matching output evidence.
+
+| Operation                             | Median ms |
+| ------------------------------------- | --------: |
+| Create with output encoding           |  3,793.57 |
+| Recheck with output encoding          |  4,498.73 |
+| Recheck with source translation alone |  2,712.08 |
+
+All five certificates were 1,559 bytes each. The largest single child or descendant across both versions reached 890,732 KiB RSS. This shared host had five visible CPUs and a four-CPU quota. The current recheck ranged from 2.88 to 5.90 seconds. Host variation also affected the previous binary, so use the paired results when estimating the added cost. Fresh Lean elaboration and proof checking dominate creation. Amortizing library checks across a batch merits measurement provided each source obligation still receives a kernel check.
+
 ## Source translation in Lean
 
 [Five v4 proof runs](translation-proof.json) at `a0f0da7` measured a median **1,173.39 ms to create** the certificate and **1,127.95 ms to recheck** it against the two files. The example rewrites `(a & b) | (a ^ b)` to `a | b`. Each certificate was 1,559 bytes. The largest individual child or descendant used 857,248 KiB peak RSS. Model elaboration and kernel checking dominate the elapsed time. Each run starts Lean from scratch and verifies that the certificate and translation metadata agree.
@@ -8,11 +20,11 @@ The [earlier measurements](measurements.md) include the previous v3 IR proof, CL
 
 ## Reproduce
 
-Use the pinned tools on PATH at the repository root. Run on a clean checkout so the recorded revision identifies the measured engine. To reproduce the source translation measurement, run the following commands.
+Use the pinned tools on PATH at the repository root. Run on a clean checkout so the recorded revision identifies the measured engine. To reproduce the paired output measurement, first build `parity-cli` in a separate checkout at `a0f0da7` with the same release command and save its binary as `/tmp/parity-a0f0da7`. Omit the baseline option for current-only measurements.
 
 ```sh
 cargo build --release -p parity-cli --locked
-python3 crates/parity-cli/benchmarks/number-proof.py > /tmp/translation-proof.json
+python3 crates/parity-cli/benchmarks/number-proof.py --baseline /tmp/parity-a0f0da7 > /tmp/output-proof.json
 ```
 
 To repeat the full historical table workflow, use the revision recorded in [verified-cli.json](verified-cli.json). Running the workflow on a newer checkout replaces all three inputs with measurements of that revision.

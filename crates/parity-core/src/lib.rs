@@ -3,7 +3,9 @@ mod certificate;
 mod frontend;
 mod semantics;
 mod symbolic;
-pub use certificate::{Certificate, PROOF_SOURCE_BYTES, SourceBinding, number_model, sha256};
+pub use certificate::{
+    Certificate, PROOF_SOURCE_BYTES, SourceBinding, number_model, output_model, sha256,
+};
 pub use frontend::{Language, SYNTAX_BUDGET, lower};
 pub use semantics::{BinaryOp, Domain, Expr, Function, UnaryOp, Value, counterexamples, evaluate};
 pub use symbolic::obligation;

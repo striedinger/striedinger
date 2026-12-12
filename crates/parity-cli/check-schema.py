@@ -48,7 +48,18 @@ with tempfile.TemporaryDirectory() as folder:
     certificate = Path(folder) / "checked.json"
     check(0, "PROVEN_EQUIVALENT", *bitwise, "--proof", certificate)
     bound = check(0, "PROVEN_EQUIVALENT", "verify-proof", certificate, "--emit-lean", Path(folder) / "Checked.lean")
-    incomplete = bound.copy()
+    earlier = bound.copy()
+    del earlier["output_encoding"]
+    if validator.is_valid(earlier):
+        raise RuntimeError("checkedOutput missing its codec evidence")
+    old_artifact = dict(bound["proof_artifacts"][0], theorem="Parity.Certificate.checked")
+    earlier["proof_artifacts"] = [old_artifact]
+    validator.validate(earlier)
+    if validator.is_valid(dict(bound, proof_artifacts=[old_artifact])):
+        raise RuntimeError("historical v4 proof accepted with output encoding evidence")
+    if validator.is_valid(dict(legacy, output_encoding=bound["output_encoding"])):
+        raise RuntimeError("raw bitvector theorem accepted with output encoding evidence")
+    incomplete = earlier.copy()
     del incomplete["translation_validation"]
     if validator.is_valid(incomplete):
         raise RuntimeError("missing translation evidence accepted")
