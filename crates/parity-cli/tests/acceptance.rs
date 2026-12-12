@@ -80,14 +80,13 @@ fn replay_mandatory_negative_examples() {
     }
 }
 #[test]
-fn effects_and_missing_runtime_domain_are_unsupported() {
+fn effects_are_unsupported_even_without_a_domain() {
     let calls = "const f=(a:boolean,f:()=>boolean)=>a&&f();";
     assert_eq!(
         compare(calls, calls, Some("boolean,boolean"), false)["status"],
         "UNSUPPORTED"
     );
-    let typed = "const f=(x:number)=>x;";
-    assert_eq!(compare(typed, typed, None, false)["status"], "UNSUPPORTED");
+    assert_eq!(compare(calls, calls, None, false)["status"], "UNSUPPORTED");
 }
 #[test]
 fn independently_check_audited_lean_proof() {
@@ -170,5 +169,82 @@ fn positive_solver_result_does_not_start_unused_javascript_runtime() {
             .as_str()
             .unwrap()
             .starts_with("Z3 version")
+    );
+}
+
+#[test]
+fn default_domain_is_independent_of_types_and_preserves_tags() {
+    let typed = "const f=(x:number)=>x;";
+    let coerced = "const f=(x:number)=>+x;";
+    let broad = compare(typed, coerced, None, false);
+    assert_eq!(broad["status"], "NOT_EQUIVALENT", "{broad}");
+    assert_eq!(broad["domain_source"], "default");
+    assert_eq!(
+        broad["input_domain"],
+        serde_json::json!(["number-boolean-null-undefined"])
+    );
+    let witnesses = broad["counterexamples"].as_array().unwrap();
+    for kind in ["boolean", "null", "undefined"] {
+        assert!(witnesses.iter().any(|w| w["inputs"][0]["kind"] == kind));
+    }
+    let narrow = compare(typed, coerced, Some("number"), false);
+    assert_eq!(narrow["domain_source"], "explicit");
+    assert_eq!(narrow["status"], "SOLVER_VERIFIED", "{narrow}");
+    let optional = compare(
+        "const f=(x?:number)=>x||100;",
+        "const g=x=>x??100;",
+        None,
+        false,
+    );
+    for bits in ["0000000000000000", "8000000000000000", "7ff8000000000000"] {
+        assert!(
+            optional["counterexamples"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|w| w["inputs"][0]["payload"] == bits)
+        );
+    }
+}
+
+#[test]
+fn solver_decodes_independently_selected_primitive_inputs_outside_edge_corpus() {
+    for flag in [true, false] {
+        let source = format!("const f=(n,x,y,z)=>n===42&&x==={flag}&&y===undefined&&z===null;");
+        let r = compare(&source, "const g=(n,x,y,z)=>false;", None, false);
+        assert_eq!(r["status"], "NOT_EQUIVALENT", "{r}");
+        let w = &r["counterexamples"][0];
+        assert_eq!(w["origin"], "solver-model");
+        assert_eq!(
+            w["inputs"],
+            serde_json::json!([
+                {"kind":"number","payload":"4045000000000000"},
+                {"kind":"boolean","payload":flag},
+                {"kind":"undefined"},
+                {"kind":"null"}
+            ])
+        );
+    }
+}
+
+#[test]
+fn default_arity_and_explicit_empty_domains_are_distinct() {
+    let identity = "const f=x=>x;";
+    let constant = "const f=()=>0;";
+    for source in [identity, constant] {
+        let r = compare(source, source, None, false);
+        assert_eq!(r["status"], "SOLVER_VERIFIED", "{r}");
+    }
+    assert_eq!(
+        compare(constant, constant, None, false)["input_domain"],
+        serde_json::json!([])
+    );
+    assert_eq!(
+        compare(identity, identity, Some(""), false)["status"],
+        "UNSUPPORTED"
+    );
+    assert_eq!(
+        compare(identity, constant, None, false)["status"],
+        "UNSUPPORTED"
     );
 }

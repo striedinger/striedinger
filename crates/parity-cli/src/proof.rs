@@ -56,6 +56,21 @@ const GUARDED_ENTRY: &str = "
 'Parity.Certificate.candidateTranslation' depends on axioms: [propext]
 'Parity.Certificate.checkedIR' depends on axioms: [propext, Quot.sound]
 'Parity.Certificate.checked' depends on axioms: [propext, Quot.sound]";
+const PRIMITIVE_AUDIT: &str = "
+'Parity.Primitive.lowering_correct' depends on axioms: [propext, Quot.sound]
+'Parity.Primitive.translation_correct' depends on axioms: [propext, Quot.sound]
+'Parity.Primitive.guarded_correct' depends on axioms: [propext, Quot.sound]
+'Parity.Primitive.swap_correct' depends on axioms: [propext, Quot.sound]";
+const PRIMITIVE_NUMBER_ENTRY: &str = "
+'Parity.Certificate.originalTranslation' depends on axioms: [propext]
+'Parity.Certificate.candidateTranslation' depends on axioms: [propext]
+'Parity.Certificate.checkedIR' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Parity.Certificate.checkedModeled' depends on axioms: [propext, Classical.choice, Quot.sound]";
+const PRIMITIVE_GUARDED_ENTRY: &str = "
+'Parity.Certificate.originalTranslation' depends on axioms: [propext]
+'Parity.Certificate.candidateTranslation' depends on axioms: [propext]
+'Parity.Certificate.checkedIR' depends on axioms: [propext, Quot.sound]
+'Parity.Certificate.checkedModeled' depends on axioms: [propext, Quot.sound]";
 const CERTIFICATE_BYTES: usize = 2 * 1024 * 1024;
 
 fn expected_audit(certificates: &[Certificate], numbered: bool) -> String {
@@ -66,11 +81,21 @@ fn expected_audit(certificates: &[Certificate], numbered: bool) -> String {
     if certificates.iter().any(Certificate::is_boolean) {
         expected.push_str(BOOLEAN_AUDIT);
     }
-    if certificates.iter().any(Certificate::is_guarded) {
+    let modeled = certificates.iter().any(Certificate::is_modeled);
+    if modeled || certificates.iter().any(Certificate::is_guarded) {
         expected.push_str(GUARDED_AUDIT);
     }
+    if modeled {
+        expected.push_str(PRIMITIVE_AUDIT);
+    }
     for (index, cert) in certificates.iter().enumerate() {
-        let entry = if cert.is_bitwise() {
+        let entry = if cert.is_modeled() {
+            if cert.is_guarded() {
+                PRIMITIVE_GUARDED_ENTRY
+            } else {
+                PRIMITIVE_NUMBER_ENTRY
+            }
+        } else if cert.is_bitwise() {
             NUMBER_ENTRY
         } else if cert.is_guarded() {
             GUARDED_ENTRY
@@ -284,13 +309,26 @@ fn describe(
     result: &mut Json,
 ) {
     let boolean = certificate.is_boolean();
-    let (kind, model, correctness, theorem, domain) = if boolean {
+    let (kind, model, correctness, theorem, domain) = if certificate.is_modeled() {
+        let correctness = if certificate.is_guarded() {
+            "Parity.Primitive.guarded_correct"
+        } else {
+            "Parity.Primitive.translation_correct"
+        };
+        (
+            "lean-primitive-source",
+            "primitive-source-v1",
+            correctness,
+            "checkedModeled",
+            crate::MODELED_INPUTS,
+        )
+    } else if boolean {
         (
             "lean-boolean-source",
             "boolean-source-v1",
             "Parity.Boolean.translation_correct",
             "checked",
-            "boolean",
+            "exact arity and declared primitive boolean domains",
         )
     } else if certificate.is_guarded() {
         (
@@ -298,7 +336,7 @@ fn describe(
             "guarded-source-v1",
             "Parity.Guarded.translation_correct",
             "checked",
-            "boolean then number",
+            "exact arity and declared primitive boolean then number domains",
         )
     } else {
         (
@@ -306,7 +344,7 @@ fn describe(
             "bitwise-source-v1",
             "Parity.Source.translation_correct",
             "checkedOutput",
-            "number",
+            "exact arity and declared primitive number domains",
         )
     };
     result["source_languages"] = json!([
@@ -322,10 +360,7 @@ fn describe(
     describe_scope(certificate, result);
     result["semantic_model"] = json!(certificate.model);
     result["input_domain"] = json!(certificate.domains);
-    result["assumptions"] = json!([
-        format!("exact arity and declared primitive {domain} domains"),
-        "isolated pure function semantics"
-    ]);
+    result["assumptions"] = json!([domain, "isolated pure function semantics at exact arity"]);
     let mut trusted = vec![
         "Oxc strict-module validity and early errors; correspondence of the restricted Lean grammar and interpreter to JS/TS",
         "certificate validation, source byte and language binding, and closed obligation renderer",
@@ -365,6 +400,17 @@ fn describe_scope(certificate: &Certificate, result: &mut Json) {
             "pure boolean operations only",
             "certificate identity is not baseline approval or authorship"
         ]);
+    } else if certificate.is_modeled() && certificate.is_guarded() {
+        result["scope"] = json!(
+            "same tagged return under the restricted guard swap grammar over every modeled input combination"
+        );
+        result["evidence"] = json!(
+            "Lean checked both translations, truthiness, lazy branch selection and preservation of raw values"
+        );
+        result["limitations"] = json!([
+            "one guard and two restricted arms",
+            "certificate identity is not baseline approval or authorship"
+        ]);
     } else if certificate.is_guarded() {
         result["scope"] = json!(
             "same successful numeric return for both values of the boolean guard and every binary64 input under the restricted Lean conditional grammar"
@@ -381,9 +427,15 @@ fn describe_scope(certificate: &Certificate, result: &mut Json) {
             "exactness":"Parity.Output.encode_exact", "uniqueness":"Parity.Output.unique_bits",
             "roundtrip":"Parity.Output.exact_roundtrip"
         });
-        result["scope"] = json!(
-            "same successful return and unique binary64 result bits under the restricted Lean bitwise grammar for all binary64 inputs"
-        );
+        result["scope"] = if certificate.is_modeled() {
+            json!(
+                "same return and unique binary64 output bits under the restricted Lean bitwise grammar over every modeled input combination"
+            )
+        } else {
+            json!(
+                "same successful return and unique binary64 result bits under the restricted Lean bitwise grammar for all binary64 inputs"
+            )
+        };
         result["evidence"] = json!(
             "Lean checked both byte-to-IR translations, semantics preservation, bitwise equivalence and exact signed 32-bit result encoding without Z3"
         );

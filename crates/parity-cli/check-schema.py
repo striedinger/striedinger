@@ -41,7 +41,10 @@ def pair(name, domain):
 bitwise = pair("bitwise", "number,number")
 check(0, "SOLVER_VERIFIED", *bitwise)
 check(1, "NOT_EQUIVALENT", *pair("nullish", "number-undefined"))
-check(2, "UNSUPPORTED", *bitwise[:-2])
+automatic = check(0, "SOLVER_VERIFIED", *bitwise[:-2])
+if automatic["domain_source"] != "default" or validator.is_valid(dict(automatic, input_domain=["number"] * 2)):
+    raise RuntimeError("a default comparison must cover every modeled primitive")
+check(1, "NOT_EQUIVALENT", *pair("nullish", "number-undefined")[:-2])
 check(2, "INCONCLUSIVE", *bitwise, "--domain", "number")
 legacy = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/Bitwise.lean")
 with tempfile.TemporaryDirectory() as folder:
@@ -105,10 +108,25 @@ with tempfile.TemporaryDirectory() as folder:
     if "outside the Lean guarded numeric source grammar" not in rejected["diagnostic"]:
         raise RuntimeError(rejected)
 
+    full_mask = Path(folder) / "mask-all.json"
+    full_swap = Path(folder) / "swap-all.json"
+    candidate.write_text("const g=(b,n,m)=>!b?m:n;")
+    mask_result = check(0, "PROVEN_EQUIVALENT", *bitwise[:-2], "--proof", full_mask)
+    swap_result = check(0, "PROVEN_EQUIVALENT", "compare", original, candidate, "--proof", full_swap)
+    for full in [mask_result, swap_result]:
+        if full["domain_source"] != "default" or full["semantic_model"] != "primitive-inputs-v1":
+            raise RuntimeError("proof narrowed the automatic domain")
+        if validator.is_valid(dict(full, domain_source="explicit", input_domain=["number"] * 2)):
+            raise RuntimeError("mismatched primitive proof inputs")
+    if validator.is_valid(dict(swap_result, output_encoding=mask_result["output_encoding"])):
+        raise RuntimeError("primitive guard claimed integer output encoding")
+    if validator.is_valid(dict(mask_result, proof_artifacts=swap_result["proof_artifacts"])):
+        raise RuntimeError("mixed incompatible primitive theorem metadata")
+
     batch_schema = json.loads((directory / "batch.schema.json").read_text())
     Draft202012Validator.check_schema(batch_schema)
     batch_validator = Draft202012Validator(batch_schema)
-    for paths, code in [([boolean, certificate, guarded], 0), ([boolean, candidate], 2)]:
+    for paths, code in [([boolean, certificate, guarded, full_mask, full_swap], 0), ([boolean, candidate], 2)]:
         run = subprocess.run([cli, "verify-batch", *paths], capture_output=True, timeout=30)
         batch = json.loads(run.stdout)
         batch_validator.validate(batch)

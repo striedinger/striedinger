@@ -17,7 +17,7 @@ const PRELUDE: &str = r"
 ";
 
 /// Build an SMT-LIB refutation query. UNSAT establishes Object.is return equivalence
-/// over the explicit domain. `ToInt32` is a shared uninterpreted overapproximation;
+/// over the selected domain. `ToInt32` is a shared uninterpreted overapproximation;
 /// SAT alone does not establish a real JavaScript counterexample.
 ///
 /// # Errors
@@ -29,17 +29,21 @@ pub fn obligation(
     timeout_ms: u32,
 ) -> Result<String, String> {
     if left.arity != right.arity || domains.len() != left.arity {
-        return Err("explicit domains must match both function arities".into());
+        return Err("domains must match both function arities".into());
     }
     let mut output = format!(
         "(set-option :timeout {timeout_ms})\n(set-option :rlimit 10000000)\n(set-option :memory_max_size 512)\n{PRELUDE}"
     );
     for (i, d) in domains.iter().enumerate() {
+        let width = if *d == Domain::Modeled { 2 } else { 1 };
         let _ = write!(
             output,
-            "(declare-const r{i} (_ BitVec 64))\n(declare-const test{i} (_ BitVec 1))\n"
+            "(declare-const r{i} (_ BitVec 64))\n(declare-const test{i} (_ BitVec {width}))\n"
         );
         let v = match d {
+            Domain::Modeled => format!(
+                "(ite (= test{i} #b00) (N ((_ to_fp 11 53) r{i})) (ite (= test{i} #b01) (B (= ((_ extract 0 0) r{i}) #b1)) (ite (= test{i} #b10) L U)))"
+            ),
             Domain::Number => format!("(N ((_ to_fp 11 53) r{i}))"),
             Domain::NumberUndefined => {
                 format!("(ite (= test{i} #b1) U (N ((_ to_fp 11 53) r{i})))")
@@ -173,5 +177,22 @@ fn emit_integer(
             format!("({operator} {left} {right})")
         }
         _ => format!("(int32 (num {}))", emit(expression, output, nodes)),
+    }
+}
+
+impl Domain {
+    /// Decode one SMT input payload and its selector, rejecting out-of-range tags.
+    #[must_use]
+    pub fn decode_model(self, bits: u64, selector: u64) -> Option<Value> {
+        match (self, selector) {
+            (Self::Modeled | Self::NumberUndefined, 0) | (Self::Number, 0..=1) => {
+                Some(Value::Number(bits))
+            }
+            (Self::Modeled, 1) => Some(Value::Boolean(bits & 1 != 0)),
+            (Self::Modeled, 2) => Some(Value::Null),
+            (Self::Modeled, 3) | (Self::NumberUndefined, 1) => Some(Value::Undefined),
+            (Self::Boolean, 0..=1) => Some(Value::Boolean(selector == 1)),
+            _ => None,
+        }
     }
 }
