@@ -25,6 +25,7 @@ SHARED_FILES = {
 
 NON_RUST_INPUTS = {
     "parity-cli": (
+        "apps/web/app/[locale]/podcasts/podcast-progress.ts",
         "apps/web/app/[locale]/tools/_tools/calculators/health-calculator/health.ts",
         "apps/web/app/[locale]/tools/_tools/calculators/percentage-calculator/percentage.ts",
         "apps/web/app/[locale]/tools/_tools/design/aspect-ratio/aspect-ratio.ts",

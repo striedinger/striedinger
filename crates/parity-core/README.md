@@ -25,9 +25,17 @@ Use `--proof` with one to four `boolean` domains to check short-circuit and cond
 target/release/parity compare apps/web/lib/spotify/parse-listening-state.ts crates/parity-cli/applications/rewrites.ts.fixture --function readNumber --assume-numeric-intrinsics
 ```
 
-`--function NAME` selects the same top-level local declaration in both files, including directly exported functions and single-binding const arrows. Parity parses both entire modules and checks the chosen bodies in isolation. A reference to an import, another function or a module constant inside that body is unsupported. Selection excludes module initialization, reassignment of live bindings, export resolution and call sites. The report pairs each source with its whole-file SHA-256 and half-open UTF-8 declaration byte range. The independent Lean parser cannot bind a selected module declaration, so `--function` with `--proof` fails closed.
+`--function NAME` selects the same top-level local declaration in both files, including directly exported functions and single-binding const arrows. Parity parses both entire modules and checks the chosen bodies in isolation. Direct calls to pure helpers declared in the same module are checked and inlined. Imports and captured module data are unsupported. Selection excludes module initialization, reassignment of live bindings, export resolution and call sites. The report pairs each source with its whole-file SHA-256 and half-open UTF-8 declaration byte range. The independent Lean parser cannot bind a selected module declaration, so `--function` with `--proof` fails closed.
 
 See [application checks](../parity-cli/applications/README.md) for the live TypeScript, emitted JavaScript, refactor and regression suite.
+
+## Checking an immutable selector
+
+```sh
+target/release/parity compare 'apps/web/app/[locale]/podcasts/podcast-progress.ts' crates/parity-cli/applications/rewrites.ts.fixture --function getEpisodeDurationSeconds --assume-immutable-records
+```
+
+The original determines the shape. Here the episode is required and the saved progress may be undefined. Each duration field ranges independently over every supported scalar value. Inspect `record_layout` and `declarations[].helpers` in the report. The [record contract](docs/records.md) requires frozen null-prototype data records without accessors or proxies. Only the immutable input view and primitive return are checked. Neither the real caller's runtime shape nor the podcast storage effects are verified.
 
 ## Choosing inputs
 
@@ -57,13 +65,13 @@ Optional `--domain` accepts a comma-separated list with one entry per argument.
 
 For zero arguments omit the flag or pass `--domain ''`. Empty entries in a nonempty list and repeated flags are errors. Use a path such as `./--proof` for an artifact name resembling an option.
 
-The reported domains are **assumptions about callers**. Parity does not validate application boundaries. Claims apply only when the exact argument count and declared runtime domains hold. Objects, boxed numbers, strings, symbols and BigInts are outside all input domains. No unrestricted runtime-input claim is made.
+The reported domains are **assumptions about callers**. Parity does not validate application boundaries. Claims apply only when the exact argument count and declared runtime domains hold. The primitive mode excludes objects, boxed numbers, strings, symbols and BigInts. Only the separate immutable-record option accepts restricted record inputs. No unrestricted runtime-input claim is made.
 
 Supported expressions are numeric/boolean/null literals; parameters and immutable locals; unshadowed `undefined`, `NaN`, `Infinity`; parentheses; unary `!`, `+`, `-`, `~`; binary `+`, `-`, `*`, `/`, `&`, `|`, `^`, `>`, `<`, `>=`, `<=`, `===`, `!==`; lazy `&&`, `||`, `??`; and lazy ternary expressions. `Math.max(a,b)` accepts `--assume-math-max`, explicitly assuming pristine Math and Math.max with no getters or proxies. Primitive-only inputs ensure coercions cannot execute code. The default domain includes null as both a literal and a possible argument.
 
 A statement `if` must return on every path through its taken arm. Its alternative is either a returning `else` or the remaining statements. Nested arms may use blocks, branch-local constants and early returns. The guard `typeof expression === "number"` needs a supported operand. String literals of up to 16 printable ASCII characters are allowed as terminal return labels. `--assume-numeric-intrinsics` opts into pristine `Math.max`, `Math.abs`, `Number.NaN`, `Number.isFinite` and `Number.isSafeInteger`. It cannot be combined with the narrower Math flag or with proof mode.
 
-Unsupported syntax in the selected declaration yields `UNSUPPORTED` even for identical functions. This includes arbitrary calls, effects, mutation, assignment, fallthrough branches, loops, recursion, closures, exceptions, async, defaults, destructuring, rest parameters, shadowing locals, assertions such as `as`, loose equality, shifts, remainder, exponentiation, records, arrays, general string operations, heap and stateful API observations. Function metadata, stack traces, allocation exhaustion, execution timing, source reflection, extra arguments and effects at call sites are outside the observation model. A supported function always terminates in the mathematical model.
+Unsupported syntax in the selected declaration yields `UNSUPPORTED` even for identical functions. This includes arbitrary calls, effects, mutation, assignment, fallthrough branches, loops, recursion, closures, exceptions, async, defaults, destructuring, rest parameters, shadowing locals, assertions such as `as`, loose equality, shifts, remainder, exponentiation, general objects, arrays, general string operations, heap and stateful API observations. Function metadata, stack traces, allocation exhaustion, execution timing, source reflection, extra arguments and effects at call sites are outside the observation model. A supported function always terminates in the mathematical model.
 
 ## Verification contract
 
@@ -79,7 +87,7 @@ The observation is ECMAScript `Object.is` return equality: NaN payloads are unob
 
 Replay re-emits **only validated primitive IR** with positional inputs and fixed operation names. It never evaluates supplied source, imports, user property accesses or arbitrary calls. Number constants use DataView bit reconstruction. Return labels are validated and JSON escaped as data. Node gets a two-second process deadline and a 64 MiB V8 heap limit. This prevents execution of arbitrary candidate code by construction; it is not a general-purpose sandbox for future language extensions. V8 heap limits do not cap total process RSS. Such extensions require OS filesystem, network, secret, CPU and total memory isolation before execution is enabled.
 
-The Linux subprocess backend has a five-second solver timeout, seven-second process deadline, 512 MiB solver budget and ten-million solver resource units. Each source is limited to 64 KiB and 2,048 syntax units before Oxc runs. Each ASCII alphanumeric/underscore/dollar run counts once. Every other non-ASCII-whitespace byte counts once, including punctuation, comment contents and UTF-8 bytes. This conservative proxy can reject valid sources. Above 96 units, parsing and semantic analysis use a scoped thread with a 64 MiB stack reservation. This is a practical guard against deep input, without a formal stack bound for all parser paths. Lowered expression depth is capped at 128, expanded result IR is at most 4,096 nodes, and all retained local bindings together are capped at 16,384 nodes. Metrics cached with bindings enforce these limits before substitution clones. Tool-version subprocesses have a two-second deadline and are queried only when used; unused tools are reported as `not_used`. Budget rejection is explicit. Resource exhaustion never becomes equivalence. `TIMEOUT` denotes a reported timeout; other resource exhaustion is `INCONCLUSIVE`.
+The Linux subprocess backend has a five-second solver timeout, seven-second process deadline, 512 MiB solver budget and ten-million solver resource units. Each source is limited to 64 KiB and 2,048 syntax units before Oxc runs. Each ASCII alphanumeric/underscore/dollar run counts once. Every other non-ASCII-whitespace byte counts once, including punctuation, comment contents and UTF-8 bytes. This conservative proxy can reject valid sources. For named comparisons, record mode or above 96 units, parsing and semantic analysis use a scoped thread with a 64 MiB stack reservation. This is a practical guard against deep input, without a formal stack bound for all parser paths. Lowered expression depth is capped at 128, expanded result IR is at most 4,096 nodes, and all retained local bindings together are capped at 16,384 nodes. Metrics cached with bindings enforce these limits before substitution clones. Tool-version subprocesses have a two-second deadline and are queried only when used; unused tools are reported as `not_used`. Budget rejection is explicit. Resource exhaustion never becomes equivalence. `TIMEOUT` denotes a reported timeout; other resource exhaustion is `INCONCLUSIVE`.
 
 ## Evidence and trust
 
@@ -99,6 +107,7 @@ cargo clippy -p parity-core -p parity-cli --all-targets --locked -- -D warnings
 cargo test -p parity-core -p parity-cli --locked
 python3 crates/parity-core/conformance/check-typescript.py
 python3 crates/parity-cli/check-schema.py
+python3 crates/parity-cli/applications/check.py
 cargo run --release -p parity-core --example benchmark --locked
 python3 crates/parity-cli/benchmarks/run.py
 ```
@@ -112,4 +121,4 @@ The compiler check needs the root PNPM dependencies. The schema check uses Pytho
 3. Add exact ToInt32 SMT refinements; then extend returning branches to shared continuations with SSA blocks.
 4. Expose a TypeScript SDK and schema-backed capability queries. Add named-function dependency slicing, exports and git-baseline comparison only with dependency/ambient-binding validation.
 5. Profile batched generation before persistent solver workers, bounded parallelism and content-addressed caching. Cache keys must include source, dependencies, domain, assumptions, semantic model, lowering version, solver and proof toolchains, proof rules and budgets. There is currently no persisted proof reuse, so stale-cache acceptance is impossible.
-6. Add immutable data and state relations only after effect and identity observations are defined. Keep AI rewriting, CEGIS and equality saturation behind a verification policy; no agent can currently submit transformations or weaken a stored baseline because neither mechanism exists yet.
+6. Extend immutable inputs to outputs and state relations only after effect and identity observations are defined. Keep AI rewriting, CEGIS and equality saturation behind a verification policy; no agent can currently submit transformations or weaken a stored baseline because neither mechanism exists yet.

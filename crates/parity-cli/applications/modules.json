@@ -8,5 +8,6 @@
   "apps/web/app/[locale]/tools/_tools/calculators/percentage-calculator/percentage.ts": [
     "percentChange",
     "percentDifference"
-  ]
+  ],
+  "apps/web/app/[locale]/podcasts/podcast-progress.ts": ["getEpisodeDurationSeconds"]
 }

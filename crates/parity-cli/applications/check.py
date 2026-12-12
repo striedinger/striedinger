@@ -26,7 +26,10 @@ def compile_modules(folder):
 
 def compare(cli, path, candidate, name, case):
     args = [cli, "compare", path, candidate, "--function", name]
-    if name != "bmiCategory":
+    records = name in {"getEpisodeDurationSeconds", "selectLimit"}
+    if records:
+        args.append("--assume-immutable-records")
+    elif name != "bmiCategory":
         args.append("--assume-numeric-intrinsics")
     process = subprocess.run(args, cwd=root, capture_output=True, timeout=20)
     report = json.loads(process.stdout)
@@ -41,6 +44,13 @@ def compare(cli, path, candidate, name, case):
         selected = data[declaration["start_byte"]:declaration["end_byte"]]
         if declaration["sha256"] != hashlib.sha256(data).hexdigest() or not selected.startswith(f"function {name}(".encode()):
             raise RuntimeError(report)
+    if records:
+        if report["semantic_model"] != "immutable-records-v1" or not report["record_layout"]["slots"]:
+            raise RuntimeError(report)
+        if case == "rewrites" and not report["declarations"][1]["helpers"]:
+            raise RuntimeError(report)
+        if schema.is_valid(dict(report, semantic_model="primitive-js-v2")):
+            raise RuntimeError("record results must retain their input contract")
     if case == "emitted" and not report["structural_identity"]:
         raise RuntimeError(report)
     if case == "regressions":
@@ -49,6 +59,10 @@ def compare(cli, path, candidate, name, case):
 
 
 def check_witness(name, witness):
+    if name == "getEpisodeDurationSeconds":
+        saved = witness["inputs"][1]["fields"]["durationSeconds"]
+        if saved != {"kind": "number", "payload": "0000000000000000"}:
+            raise RuntimeError(witness)
     if name == "bmiCategory":
         if (witness["inputs"][0]["payload"], witness["original"]["payload"], witness["candidate"]["payload"]) != ("4039000000000000", "overweight", "healthy"):
             raise RuntimeError(witness)
@@ -72,9 +86,12 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         folder = (args.output or Path(tmp)).resolve()
         compile_modules(folder)
-        for path, functions in modules.items():
+        settings = (here / "settings.ts.fixture").relative_to(root)
+        for path, functions in [*modules.items(), (settings, ["selectLimit"])]:
             for name in functions:
                 for case in ("emitted", "rewrites", "regressions"):
+                    if path == settings and case == "emitted":
+                        continue
                     candidate = (folder / path).with_suffix(".js") if case == "emitted" else (here / f"{case}.ts.fixture").relative_to(root)
                     report = compare(cli, path, candidate, name, case)
                     if args.output:

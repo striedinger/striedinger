@@ -487,3 +487,76 @@ fn application_operations_agree_with_both_engines_and_z3() {
         assert_eq!(engine(tool, &script), "ok");
     }
 }
+
+#[test]
+fn nested_optional_selections_match_real_property_reads_on_both_engines() {
+    use parity_core::{Intrinsics, lower_records};
+    let original = "function f(r){return r.settings?.video?.speed??r.fallback;}";
+    let replacement = "function choose(x,y){if(x===undefined||x===null)return y;return x;}function g(s){return choose(s.settings?.video?.speed,s.fallback);}";
+    let candidate = replacement.replace("function g(", "function f(");
+    let ([left, right], layout) = lower_records(
+        [original, &candidate],
+        [Language::JavaScript; 2],
+        Some("f"),
+        Intrinsics::None,
+    )
+    .unwrap();
+    let names: Vec<_> = layout
+        .slots()
+        .iter()
+        .map(|s| s.path.fields.join("."))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "fallback",
+            "settings",
+            "settings.video",
+            "settings.video.speed"
+        ]
+    );
+    let mut script = format!(
+        "{NUMBER}{original}{replacement} function freeze(fields){{return Object.freeze(Object.assign(Object.create(null),fields));}}"
+    );
+    let values = [
+        Value::Number(0),
+        Value::Number(1 << 63),
+        Value::Number(f64::NAN.to_bits()),
+        Value::Number(f64::INFINITY.to_bits()),
+        Value::Boolean(false),
+        Value::Boolean(true),
+        Value::Null,
+        Value::Undefined,
+    ];
+    for fallback in values {
+        for speed in values {
+            for settings in [false, true] {
+                for video in [false, true] {
+                    let inputs = [
+                        fallback,
+                        Value::Boolean(settings),
+                        Value::Boolean(video),
+                        speed,
+                    ];
+                    let expected = evaluate(&left.function, &inputs).unwrap();
+                    assert!(expected.same_value(evaluate(&right.function, &inputs).unwrap()));
+                    let fields = if !settings {
+                        String::new()
+                    } else if !video {
+                        "settings:freeze({}),".into()
+                    } else {
+                        format!(
+                            "settings:freeze({{video:freeze({{speed:{}}})}}),",
+                            literal(speed)
+                        )
+                    };
+                    writeln!(script,"{{const r=freeze({{{fields}fallback:{}}}),e={};if(!Object.is(f(r),e)||!Object.is(g(r),e))throw Error('record mismatch');}}",literal(fallback),literal(expected)).unwrap();
+                }
+            }
+        }
+    }
+    script.push_str("process.stdout.write('ok');");
+    for tool in ["node", "bun"] {
+        assert_eq!(engine(tool, &script), "ok");
+    }
+}

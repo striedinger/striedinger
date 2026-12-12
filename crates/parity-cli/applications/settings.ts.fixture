@@ -1,0 +1,8 @@
+type Settings = {
+  subscription?: { plan?: { limit?: number } };
+  defaultLimit: number;
+};
+
+export function selectLimit(state: Settings) {
+  return state.subscription?.plan?.limit ?? state.defaultLimit;
+}
