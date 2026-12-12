@@ -1,10 +1,21 @@
 # Parity benchmarks
 
-[Measurements generated from the raw samples](measurements.md) include the current release build, the historical witness batching experiment and the paired code review runs. Each table links to its own input. The current CLI and proof files record the engine commit, executable SHA-256, model and tools.
+## Source translation in Lean
+
+[Five v4 proof runs](translation-proof.json) at `a0f0da7` measured a median **1,173.39 ms to create** the certificate and **1,127.95 ms to recheck** it against the two files. The example rewrites `(a & b) | (a ^ b)` to `a | b`. Each certificate was 1,559 bytes. The largest individual child or descendant used 857,248 KiB peak RSS. Model elaboration and kernel checking dominate the elapsed time. Each run starts Lean from scratch and verifies that the certificate and translation metadata agree.
+
+The [earlier measurements](measurements.md) include the previous v3 IR proof, CLI and frontend workloads, witness batching experiment and paired code review runs. The recorded v3 medians were 732.42 ms to create and 697.72 ms to recheck. The runs used the same example on a shared host at different times. The figures give an approximate cost comparison. They do not isolate the translation overhead.
 
 ## Reproduce
 
-Use the pinned tools on PATH at the repository root. The commands below replace the three current measurement files and regenerate the tables. Run on a clean checkout so the recorded revision identifies the measured engine.
+Use the pinned tools on PATH at the repository root. Run on a clean checkout so the recorded revision identifies the measured engine. To reproduce the source translation measurement, run the following commands.
+
+```sh
+cargo build --release -p parity-cli --locked
+python3 crates/parity-cli/benchmarks/number-proof.py > /tmp/translation-proof.json
+```
+
+To repeat the full historical table workflow, use the revision recorded in [verified-cli.json](verified-cli.json). Running the workflow on a newer checkout replaces all three inputs with measurements of that revision.
 
 ```sh
 set -e
