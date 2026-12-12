@@ -160,9 +160,9 @@ def check_project(cli, folder, validator):
     (source / "limits.ts").write_text("const minute = 60 * 1000; export const windowMs = 5 * minute;")
     (source / "policy.ts").write_text("import {windowMs} from '@/limits'; export const expired=(elapsed:number)=>elapsed>=windowMs;")
     (source / "screen.ts").write_text("import {expired} from './policy'; export const showLogin=(age:number)=>expired(age);")
-    candidate = folder / "project-candidate"
-    shutil.copytree(source, candidate)
     for value in (300000, 300001):
+        candidate = folder / f"project-{value}"
+        shutil.copytree(source, candidate)
         (candidate / "limits.ts").write_text(f"export const windowMs = {value};")
         run = subprocess.run([cli, "project", source, candidate], cwd=root, capture_output=True, timeout=60)
         report = json.loads(run.stdout)
