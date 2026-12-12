@@ -1,6 +1,6 @@
 "use client";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-/* oxlint-disable no-await-in-loop */
+import type * as React from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
 
 import { DocIcon } from "@workspace/icons/doc-icon";
@@ -19,6 +19,7 @@ import { IosFloatingActionBar } from "../../../../../../components/ios/ios-float
 import { ToolFileButton } from "../../../../../../components/tools/tool-file-button";
 import { ToolFilePicker } from "../../../../../../components/tools/tool-file-picker";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
+import { processBatch } from "../../../../../../lib/batch";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { addFileNameSuffix } from "../../../../../../lib/tools/file-names";
 import { hasText } from "../../../../../../lib/values";
@@ -55,24 +56,24 @@ import { OrganizerPageTile } from "./organizer-page-tile";
 import { OrganizerSelectionSection } from "./organizer-selection-section";
 
 interface PdfOrganizeToolProps {
-  messages: ToolMessages<PdfOrganizeMessageKey>;
+  readonly messages: ToolMessages<PdfOrganizeMessageKey>;
 }
 
 interface OrganizerSource {
-  bytes: Uint8Array;
-  document: PDFDocumentProxy;
+  readonly bytes: Readonly<Uint8Array>;
+  readonly document: PDFDocumentProxy;
 }
 
 interface AddedDocuments {
-  documents: PDFDocumentProxy[];
-  mainDocument: PDFDocumentProxy | undefined;
+  readonly documents: PDFDocumentProxy[];
+  readonly mainDocument: PDFDocumentProxy | undefined;
 }
 
 interface OrganizerState {
-  history: OrganizerPage[][];
-  mainDocument: PDFDocumentProxy;
-  pages: OrganizerPage[];
-  sources: ReadonlyMap<string, OrganizerSource>;
+  readonly history: readonly (readonly OrganizerPage[])[];
+  readonly mainDocument: PDFDocumentProxy;
+  readonly pages: readonly OrganizerPage[];
+  readonly sources: ReadonlyMap<string, OrganizerSource>;
 }
 
 const mainSourceId = "main";
@@ -99,101 +100,52 @@ function toAssemblyPage(page: OrganizerPage): AssemblyPage {
     : { ...page.source, rotation: page.rotation };
 }
 
-function rotatedSize(size: { height: number; width: number }, rotation: number) {
+function rotatedSize(size: { readonly height: number; readonly width: number }, rotation: number) {
   return rotation % 180 === 0 ? size : { height: size.width, width: size.height };
 }
 
-export function PdfOrganizeTool({ messages }: PdfOrganizeToolProps) {
-  const [file, setFile] = useState<File>();
-  const { pdf, unlock } = useUnlockedPdf(file);
-  const bytes = pdf.status === "ready" ? pdf.bytes : undefined;
-  const { document: mainDocument, failed } = usePdfjsDocument(bytes);
-  const [state, setState] = useState<OrganizerState>();
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [anchorId, setAnchorId] = useState<string>();
+export function PdfOrganizeTool({ messages }: PdfOrganizeToolProps): React.JSX.Element {
+  const {
+    file,
+    setFile,
+    pdf,
+    unlock,
+    failed,
+    state,
+    setState,
+    undo,
+    notice,
+    setNotice,
+    updatePages,
+    selected,
+    setSelected,
+    selectPage,
+    selectAll,
+    setAnchorId,
+    addedDocumentsRef,
+  } = useOrganizerDocument();
   const [draggedId, setDraggedId] = useState<string>();
-  const [dropTarget, setDropTarget] = useState<{ id: string; side: "before" | "after" }>();
-  const [pendingFile, setPendingFile] = useState<{ file: File; incorrect: boolean }>();
+  const [dropTarget, setDropTarget] = useState<{
+    readonly id: string;
+    readonly side: "before" | "after";
+  }>();
+  const [pendingFile, setPendingFile] = useState<{
+    readonly file: File;
+    readonly incorrect: boolean;
+  }>();
   const [isFindingBlankPages, setIsFindingBlankPages] = useState(false);
-  const [notice, setNotice] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
-  const addedDocumentsRef = useRef<AddedDocuments>({ documents: [], mainDocument: undefined });
-
-  if (mainDocument && bytes && state?.mainDocument !== mainDocument) {
-    setState({
-      history: [],
-      mainDocument,
-      pages: createSourcePages(mainSourceId, mainDocument.numPages),
-      sources: new Map([[mainSourceId, { bytes, document: mainDocument }]]),
-    });
-    setSelected(new Set());
-    setAnchorId(undefined);
-  }
-
-  useEffect(
-    function destroyDocumentsAddedToReplacedPdf() {
-      const added = addedDocumentsRef.current;
-      if (added.mainDocument === mainDocument) return;
-      forgetPdfDocumentOwner(added);
-      for (const document of added.documents) destroyPdfDocument(document);
-      addedDocumentsRef.current = { documents: [], mainDocument };
-    },
-    [mainDocument],
-  );
-
   const pages = state?.pages ?? [];
 
-  function updatePages(update: (current: OrganizerPage[]) => OrganizerPage[]) {
-    setState(function applyUpdate(current) {
-      if (!current) return current;
-      return {
-        ...current,
-        history: [...current.history.slice(-maximumUndoSteps + 1), current.pages],
-        pages: update(current.pages),
-      };
+  function selectFiles(files: readonly File[]) {
+    const pdfFile = files.find(function findIsPdfFile(entryValue) {
+      return isPdfFile(entryValue);
     });
-    setNotice("");
-  }
-
-  function undo() {
-    setState(function restorePrevious(current) {
-      const previous = current?.history.at(-1);
-      if (!current || !previous) return current;
-      return { ...current, history: current.history.slice(0, -1), pages: previous };
-    });
-  }
-
-  function selectFiles(files: File[]) {
-    const pdfFile = files.find(isPdfFile);
     if (!pdfFile) return;
     setFile(pdfFile);
     setError("");
     setNotice("");
-  }
-
-  function selectPage(page: OrganizerPage, event: MouseEvent<HTMLButtonElement>) {
-    if (event.shiftKey && hasText(anchorId)) {
-      setSelected(getRangeIds(pages, anchorId, page.id));
-      return;
-    }
-    setSelected(function toggle(current) {
-      const next = new Set(current);
-      if (next.has(page.id)) next.delete(page.id);
-      else next.add(page.id);
-      return next;
-    });
-    setAnchorId(page.id);
-  }
-
-  function selectAll() {
-    setSelected(
-      new Set(
-        pages.map(function getId(page) {
-          return page.id;
-        }),
-      ),
-    );
   }
 
   function deleteSelected() {
@@ -264,7 +216,9 @@ export function PdfOrganizeTool({ messages }: PdfOrganizeToolProps) {
       destroyPdfDocumentWithOwner(added, document);
       const documentId = createId();
       setPendingFile(undefined);
-      setState(function addSource(current) {
+      setState(function addSource<CurrentType extends OrganizerState>(
+        current: Readonly<CurrentType> | undefined,
+      ) {
         if (current?.mainDocument !== targetDocument) return current;
         const sources = new Map([
           ...current.sources,
@@ -293,7 +247,7 @@ export function PdfOrganizeTool({ messages }: PdfOrganizeToolProps) {
     setNotice("");
     const blankIds = new Set<string>();
     try {
-      for (const page of pages) {
+      for await (const page of processBatch(pages)) {
         if (page.source.kind === "blank") {
           blankIds.add(page.id);
           continue;
@@ -332,13 +286,22 @@ export function PdfOrganizeTool({ messages }: PdfOrganizeToolProps) {
     setError("");
     try {
       const sourceBytes = new Map(
-        [...state.sources].map(function toBytes([id, source]) {
+        [...state.sources].map(function toBytes([id, source]: readonly [
+          string,
+          { readonly bytes: Readonly<Uint8Array> },
+        ]) {
           return [id, source.bytes] as const;
         }),
       );
-      const saved = await assemblePdf(sourceBytes, outputPages.map(toAssemblyPage), {
-        metadataFrom: mainSourceId,
-      });
+      const saved = await assemblePdf(
+        sourceBytes,
+        outputPages.map(function mapToAssemblyPage(entryValue) {
+          return toAssemblyPage(entryValue);
+        }),
+        {
+          metadataFrom: mainSourceId,
+        },
+      );
       downloadBlob(
         createPdfBlob(saved),
         addFileNameSuffix(file.name, onlySelected ? "extract" : "organized"),
@@ -350,7 +313,9 @@ export function PdfOrganizeTool({ messages }: PdfOrganizeToolProps) {
     }
   }
 
-  function handleShortcut(event: KeyboardEvent<HTMLButtonElement>) {
+  function handleShortcut<EventType extends KeyboardEvent<HTMLButtonElement>>(
+    event: Readonly<EventType>,
+  ) {
     const isCommand = event.metaKey || event.ctrlKey;
     if (isCommand && event.key.toLowerCase() === "z") {
       event.preventDefault();
@@ -385,7 +350,11 @@ export function PdfOrganizeTool({ messages }: PdfOrganizeToolProps) {
   }
 
   const hasSelection = selected.size > 0;
-  const actions: Array<{ disabled: boolean; label: string; run: () => void }> = [
+  const actions: Array<{
+    readonly disabled: boolean;
+    readonly label: string;
+    readonly run: () => void;
+  }> = [
     {
       disabled: !hasSelection,
       label: messages["Rotate Left"],
@@ -484,7 +453,7 @@ export function PdfOrganizeTool({ messages }: PdfOrganizeToolProps) {
             onSelectParity={function selectParity(parity) {
               setSelected(getParityIds(pages, parity));
             }}
-            onSelectRanges={function selectRanges(input) {
+            onSelectRanges={function selectRanges(input): string | undefined {
               const result = getRangeStringIds(pages, input);
               if (!result.ok) return describePageRangeError(result.error, pages.length, messages);
               setSelected(result.ids);
@@ -513,7 +482,9 @@ export function PdfOrganizeTool({ messages }: PdfOrganizeToolProps) {
               accept=".pdf,application/pdf"
               label={messages["Add PDF"]}
               onFiles={function addFiles(files) {
-                const added = files.find(isPdfFile);
+                const added = files.find(function findIsPdfFile(entryValue) {
+                  return isPdfFile(entryValue);
+                });
                 if (added) void addPdf(added);
               }}
             />
@@ -582,7 +553,9 @@ export function PdfOrganizeTool({ messages }: PdfOrganizeToolProps) {
                   onDrop={function dropOnPage(side) {
                     dropPages(page.id, side);
                   }}
-                  onSelect={function selectThisPage(event) {
+                  onSelect={function selectThisPage<
+                    EventType extends React.MouseEvent<HTMLButtonElement>,
+                  >(event: Readonly<EventType>) {
                     selectPage(page, event);
                   }}
                 />
@@ -625,4 +598,110 @@ export function PdfOrganizeTool({ messages }: PdfOrganizeToolProps) {
       </IosFloatingActionBar>
     </div>
   );
+}
+
+function useOrganizerDocument() {
+  const [file, setFile] = useState<File>();
+  const { pdf, unlock } = useUnlockedPdf(file);
+  const bytes = pdf.status === "ready" ? pdf.bytes : undefined;
+  const { document: mainDocument, failed } = usePdfjsDocument(bytes);
+  const [state, setState] = useState<OrganizerState>();
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [anchorId, setAnchorId] = useState<string>();
+  const addedDocumentsRef = useRef<AddedDocuments>({ documents: [], mainDocument: undefined });
+
+  if (mainDocument && bytes && state?.mainDocument !== mainDocument) {
+    setState({
+      history: [],
+      mainDocument,
+      pages: createSourcePages(mainSourceId, mainDocument.numPages),
+      sources: new Map([[mainSourceId, { bytes, document: mainDocument }]]),
+    });
+    setSelected(new Set());
+    setAnchorId(undefined);
+  }
+
+  useEffect(
+    function destroyDocumentsAddedToReplacedPdf() {
+      const added = addedDocumentsRef.current;
+      if (added.mainDocument === mainDocument) return;
+      forgetPdfDocumentOwner(added);
+      for (const document of added.documents) destroyPdfDocument(document);
+      addedDocumentsRef.current = { documents: [], mainDocument };
+    },
+    [mainDocument],
+  );
+
+  const [notice, setNotice] = useState("");
+  const pages = state?.pages ?? [];
+  function selectPage<EventType extends MouseEvent<HTMLButtonElement>>(
+    page: OrganizerPage,
+    event: Readonly<EventType>,
+  ) {
+    if (event.shiftKey && hasText(anchorId)) {
+      setSelected(getRangeIds(pages, anchorId, page.id));
+      return;
+    }
+    setSelected(function toggle(current) {
+      const next = new Set(current);
+      if (next.has(page.id)) next.delete(page.id);
+      else next.add(page.id);
+      return next;
+    });
+    setAnchorId(page.id);
+  }
+
+  function selectAll() {
+    setSelected(
+      new Set(
+        pages.map(function getId(page) {
+          return page.id;
+        }),
+      ),
+    );
+  }
+
+  function updatePages(update: (current: readonly OrganizerPage[]) => OrganizerPage[]) {
+    setState(function applyUpdate<CurrentType extends OrganizerState>(
+      current: Readonly<CurrentType> | undefined,
+    ) {
+      if (!current) return current;
+      return {
+        ...current,
+        history: [...current.history.slice(-maximumUndoSteps + 1), current.pages],
+        pages: update(current.pages),
+      };
+    });
+    setNotice("");
+  }
+
+  function undo() {
+    setState(function restorePrevious<CurrentType extends OrganizerState>(
+      current: Readonly<CurrentType> | undefined,
+    ) {
+      const previous = current?.history.at(-1);
+      if (!current || !previous) return current;
+      return { ...current, history: current.history.slice(0, -1), pages: previous };
+    });
+  }
+
+  return {
+    file,
+    setFile,
+    pdf,
+    unlock,
+    failed,
+    state,
+    setState,
+    undo,
+    notice,
+    setNotice,
+    updatePages,
+    selected,
+    setSelected,
+    selectPage,
+    selectAll,
+    setAnchorId,
+    addedDocumentsRef,
+  };
 }

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -18,8 +19,8 @@ import { passphraseWords } from "./passphrase-words";
 import { StrengthMeter } from "./strength-meter";
 
 interface PassphrasePanelProps {
-  locale: string;
-  messages: ToolMessages<PasswordGeneratorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<PasswordGeneratorMessageKey>;
 }
 
 const separators = {
@@ -32,7 +33,7 @@ const separators = {
 
 type SeparatorName = keyof typeof separators;
 
-export function PassphrasePanel({ locale, messages }: PassphrasePanelProps) {
+export function PassphrasePanel({ locale, messages }: PassphrasePanelProps): React.JSX.Element {
   const [separatorName, setSeparatorName] = useState<SeparatorName>("hyphen");
   const [options, setOptions] = useState<PassphraseOptions>({
     wordCount: 5,

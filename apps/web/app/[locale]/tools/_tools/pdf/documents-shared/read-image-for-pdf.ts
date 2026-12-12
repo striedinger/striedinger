@@ -1,11 +1,11 @@
 import { canvasToBlob, loadImageBitmap } from "../../../../../../lib/tools/images";
 
 export interface PdfImageAsset {
-  bytes: Uint8Array;
-  height: number;
-  type: "image/png" | "image/jpeg";
-  url: string;
-  width: number;
+  readonly bytes: Readonly<Uint8Array>;
+  readonly height: number;
+  readonly type: "image/png" | "image/jpeg";
+  readonly url: string;
+  readonly width: number;
 }
 
 const maximumSide = 4096;

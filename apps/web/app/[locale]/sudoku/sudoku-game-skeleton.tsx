@@ -1,10 +1,12 @@
+import type * as React from "react";
+
 import { IosSkeleton } from "../../../components/ios/ios-skeleton";
 
 const keys = Array.from({ length: 10 }, function createKey(_, index) {
   return index;
 });
 
-export function SudokuGameSkeleton() {
+export function SudokuGameSkeleton(): React.JSX.Element {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" aria-hidden="true">
       <IosSkeleton className="-mt-2.5 h-5 w-40" />

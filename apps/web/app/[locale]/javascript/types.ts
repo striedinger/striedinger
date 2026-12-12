@@ -1,29 +1,29 @@
 export interface DiagnosticRow {
-  label: string;
-  value: string;
+  readonly label: string;
+  readonly value: string;
 }
 
 export interface DiagnosticSection {
-  rows: ReadonlyArray<DiagnosticRow>;
-  title: string;
+  readonly rows: ReadonlyArray<DiagnosticRow>;
+  readonly title: string;
 }
 
 export interface BrowserDiagnosticsLabels {
-  batteryAndNetwork: string;
-  clientHints: string;
-  collecting: string;
-  dateTimeAndInternationalization: string;
-  documentAndJavaScript: string;
-  enabled: string;
-  mediaAndDeviceApis: string;
-  navigator: string;
-  navigatorProperties: string;
-  notSupported: string;
-  pluginsAndMimeTypes: string;
-  privacy: string;
-  refresh: string;
-  screenAndWindow: string;
-  storageApis: string;
-  supported: string;
-  unavailable: string;
+  readonly batteryAndNetwork: string;
+  readonly clientHints: string;
+  readonly collecting: string;
+  readonly dateTimeAndInternationalization: string;
+  readonly documentAndJavaScript: string;
+  readonly enabled: string;
+  readonly mediaAndDeviceApis: string;
+  readonly navigator: string;
+  readonly navigatorProperties: string;
+  readonly notSupported: string;
+  readonly pluginsAndMimeTypes: string;
+  readonly privacy: string;
+  readonly refresh: string;
+  readonly screenAndWindow: string;
+  readonly storageApis: string;
+  readonly supported: string;
+  readonly unavailable: string;
 }

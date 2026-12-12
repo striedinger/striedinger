@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { CodePointInfo } from "./unicode-info";
 import type { UnicodeInspectorMessageKey } from "./unicode-inspector-messages";
@@ -12,9 +14,9 @@ import { hasText } from "../../../../../../lib/values";
 import { categoryLabels, flagLabels, warningFlags } from "./unicode-labels";
 
 interface CodePointDetailsProps {
-  info: CodePointInfo;
-  locale: string;
-  messages: ToolMessages<UnicodeInspectorMessageKey>;
+  readonly info: CodePointInfo;
+  readonly locale: string;
+  readonly messages: ToolMessages<UnicodeInspectorMessageKey>;
 }
 
 function formatUnits(units: readonly number[], width: number) {
@@ -25,7 +27,11 @@ function formatUnits(units: readonly number[], width: number) {
     .join(" ");
 }
 
-export function CodePointDetails({ info, locale, messages }: CodePointDetailsProps) {
+export function CodePointDetails({
+  info,
+  locale,
+  messages,
+}: CodePointDetailsProps): React.JSX.Element {
   const scriptName = hasText(info.script)
     ? (getDisplayNames(locale, { type: "script" }).of(info.script) ?? info.script)
     : "—";
@@ -49,7 +55,7 @@ export function CodePointDetails({ info, locale, messages }: CodePointDetailsPro
       />
       <IosValueRow label={messages.Script} value={scriptName} />
       <IosValueRow label={messages.Block} value={info.block ?? "—"} />
-      {notes.map(function renderNote(note) {
+      {notes.map(function renderNote(note: { readonly text: string; readonly isWarning: boolean }) {
         return (
           <IosValueRow
             key={note.text}

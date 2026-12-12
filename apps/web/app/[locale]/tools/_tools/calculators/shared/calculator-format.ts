@@ -94,7 +94,9 @@ export function getCurrencySymbol(locale: string, currency: string) {
   return (
     getNumberFormat(locale, { style: "currency", currency, currencyDisplay: "narrowSymbol" })
       .formatToParts(0)
-      .find(function isCurrencyPart(part) {
+      .find(function isCurrencyPart<PartType extends Intl.NumberFormatPart>(
+        part: Readonly<PartType>,
+      ) {
         return part.type === "currency";
       })?.value ?? currency
   );

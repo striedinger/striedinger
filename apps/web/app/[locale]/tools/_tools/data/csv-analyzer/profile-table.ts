@@ -9,54 +9,54 @@ import { classifyCell, inferColumnKind, parseIsoDate } from "../shared/infer-cel
 import { inspectTable } from "../shared/inspect-table";
 
 export interface ProfileRequest {
-  delimiter: DelimiterChoice;
-  hasHeader: boolean;
-  treatPlaceholdersAsMissing: boolean;
-  text: string;
+  readonly delimiter: DelimiterChoice;
+  readonly hasHeader: boolean;
+  readonly treatPlaceholdersAsMissing: boolean;
+  readonly text: string;
 }
 
 interface NumericProfile {
-  max: number;
-  mean: number;
-  median: number;
-  min: number;
-  outlierCount: number;
-  outlierExamples: number[];
-  q1: number;
-  q3: number;
-  standardDeviation: number;
-  sum: number;
+  readonly max: number;
+  readonly mean: number;
+  readonly median: number;
+  readonly min: number;
+  readonly outlierCount: number;
+  readonly outlierExamples: readonly number[];
+  readonly q1: number;
+  readonly q3: number;
+  readonly standardDeviation: number;
+  readonly sum: number;
 }
 
 export interface ColumnProfile {
-  dateRange: { max: string; min: string } | undefined;
-  filledCount: number;
-  kind: CellKind;
-  lengths: { max: number; mean: number; min: number };
-  missingCount: number;
-  missingByBin: number[];
-  name: string;
-  numeric: NumericProfile | undefined;
-  topValues: Array<{ count: number; value: string }>;
-  uniqueCount: number;
+  readonly dateRange: { readonly max: string; readonly min: string } | undefined;
+  readonly filledCount: number;
+  readonly kind: CellKind;
+  readonly lengths: { readonly max: number; readonly mean: number; readonly min: number };
+  readonly missingCount: number;
+  readonly missingByBin: readonly number[];
+  readonly name: string;
+  readonly numeric: NumericProfile | undefined;
+  readonly topValues: Array<{ readonly count: number; readonly value: string }>;
+  readonly uniqueCount: number;
 }
 
 export interface TableProfile {
-  columns: ColumnProfile[];
-  duplicateRowCount: number;
-  inspection: TableInspection;
-  missingCellCount: number;
-  rowCount: number;
+  readonly columns: readonly ColumnProfile[];
+  readonly duplicateRowCount: number;
+  readonly inspection: TableInspection;
+  readonly missingCellCount: number;
+  readonly rowCount: number;
 }
 
-const placeholderPattern = /^(?:na|n\/a|null|none|nan|-|—|\?)$/i;
+const placeholderPattern = /^(?:na|n\/a|null|none|nan|-|—|\?)$/iu;
 const maximumBins = 40;
 const topValueCount = 5;
 
 export function profileTable(request: ProfileRequest): TableProfile {
   const parsed = parseDelimitedText(request.text, request.delimiter);
   const inspection = inspectTable(parsed, request.hasHeader);
-  const width = parsed.rows.reduce(function widest(max, row) {
+  const width = parsed.rows.reduce(function widest(max, row: readonly string[]) {
     return Math.max(max, row.length);
   }, 0);
   const [headerRow = []] = parsed.rows;
@@ -127,11 +127,14 @@ export function profileTable(request: ProfileRequest): TableProfile {
       const filledCount = rows.length - missingCount;
       const kind = inferColumnKind(kinds);
       const topValues = [...counts.entries()]
-        .toSorted(function byCount(left, right) {
+        .toSorted(function byCount(
+          left: readonly [string, number],
+          right: readonly [string, number],
+        ) {
           return right[1] - left[1];
         })
         .slice(0, topValueCount)
-        .map(function toTopValue([value, count]) {
+        .map(function toTopValue([value, count]: readonly [string, number]) {
           return { value, count };
         });
 

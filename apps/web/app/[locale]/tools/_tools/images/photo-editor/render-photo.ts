@@ -1,3 +1,4 @@
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type { Size } from "../editing-kit/geometry";
 import type { Annotations, PhotoGeometry, PhotoLook, Stroke } from "./photo-edit-state";
 
@@ -7,8 +8,8 @@ import { pixelStepsClient } from "../editing-kit/pixel-steps-client";
 import { drawTextLayer } from "../editing-kit/text-layers";
 import { buildLookSteps, getCropRect, getFrameSize } from "./photo-edit-state";
 
-export function renderGeometry(
-  image: CanvasImageSource,
+export function renderGeometry<ImageType extends CanvasImageSource>(
+  image: ReadonlyValue<ImageType>,
   source: Size,
   geometry: PhotoGeometry,
   scale: number,
@@ -29,9 +30,13 @@ export function renderGeometry(
   return canvas;
 }
 
-export function drawStroke(context: CanvasRenderingContext2D, stroke: Stroke, size: Size) {
+export function drawStroke<Context extends CanvasRenderingContext2D>(
+  context: Context,
+  stroke: Stroke,
+  size: Size,
+): Context {
   const [first, ...rest] = stroke.points;
-  if (!first) return;
+  if (!first) return context;
   context.save();
   context.strokeStyle = stroke.color;
   context.fillStyle = stroke.color;
@@ -44,7 +49,7 @@ export function drawStroke(context: CanvasRenderingContext2D, stroke: Stroke, si
     context.arc(first.x * size.width, first.y * size.height, context.lineWidth / 2, 0, Math.PI * 2);
     context.fill();
     context.restore();
-    return;
+    return context;
   }
   let previous = first;
   for (const point of rest) {
@@ -56,10 +61,12 @@ export function drawStroke(context: CanvasRenderingContext2D, stroke: Stroke, si
   context.lineTo(previous.x * size.width, previous.y * size.height);
   context.stroke();
   context.restore();
+
+  return context;
 }
 
-export function drawAnnotations(
-  context: CanvasRenderingContext2D,
+export function drawAnnotations<ContextType extends CanvasRenderingContext2D>(
+  context: Readonly<ContextType>,
   annotations: Annotations,
   size: Size,
 ) {

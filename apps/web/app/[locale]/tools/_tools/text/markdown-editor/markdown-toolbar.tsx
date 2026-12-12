@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { MouseEvent, ReactNode } from "react";
 
 import { CodeIcon } from "@workspace/icons/code-icon";
@@ -10,18 +10,19 @@ import { QuoteIcon } from "@workspace/icons/quote-icon";
 import { TableIcon } from "@workspace/icons/table-icon";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type { MarkdownFormat } from "./markdown-editing";
 import type { MarkdownEditorMessageKey } from "./markdown-editor-messages";
 
 interface MarkdownToolbarProps {
-  messages: ToolMessages<MarkdownEditorMessageKey>;
-  onFormat: (format: MarkdownFormat) => void;
+  readonly messages: ToolMessages<MarkdownEditorMessageKey>;
+  readonly onFormat: (format: MarkdownFormat) => void;
 }
 
 const toolbarItems: readonly {
-  format: MarkdownFormat;
-  icon: ReactNode;
-  label: MarkdownEditorMessageKey;
+  readonly format: MarkdownFormat;
+  readonly icon: ReactNode;
+  readonly label: MarkdownEditorMessageKey;
 }[] = [
   { format: "bold", icon: <span className="font-bold">B</span>, label: "Bold" },
   { format: "italic", icon: <span className="font-serif italic">I</span>, label: "Italic" },
@@ -34,18 +35,22 @@ const toolbarItems: readonly {
   { format: "table", icon: <TableIcon aria-hidden="true" />, label: "Table" },
 ];
 
-function keepEditorSelection(event: MouseEvent<HTMLButtonElement>) {
+function keepEditorSelection<EventType extends MouseEvent<HTMLButtonElement>>(
+  event: Readonly<EventType>,
+) {
   event.preventDefault();
 }
 
-export function MarkdownToolbar({ messages, onFormat }: MarkdownToolbarProps) {
+export function MarkdownToolbar({ messages, onFormat }: MarkdownToolbarProps): React.JSX.Element {
   return (
     <div
       role="toolbar"
       aria-label={messages.Formatting}
       className="flex items-center gap-0.5 overflow-x-auto border-b border-ios-separator px-2 py-1"
     >
-      {toolbarItems.map(function renderItem(item) {
+      {toolbarItems.map(function renderItem<ItemType extends (typeof toolbarItems)[number]>(
+        item: ReadonlyValue<ItemType>,
+      ) {
         return (
           <button
             key={item.format}

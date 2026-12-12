@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { BackgroundGeneratorMessageKey } from "./background-generator-messages";
@@ -11,9 +12,9 @@ import { formatDegrees } from "../generators-shared/format-units";
 import { patternTypes, type PatternDesign, type PatternType } from "./background-design";
 
 interface PatternEditorProps {
-  messages: ToolMessages<BackgroundGeneratorMessageKey>;
-  onChange: (pattern: PatternDesign) => void;
-  pattern: PatternDesign;
+  readonly messages: ToolMessages<BackgroundGeneratorMessageKey>;
+  readonly onChange: (pattern: PatternDesign) => void;
+  readonly pattern: PatternDesign;
 }
 
 const patternLabelKeys = {
@@ -33,7 +34,11 @@ function formatPixels(value: number) {
   return `${value} px`;
 }
 
-export function PatternEditor({ messages, onChange, pattern }: PatternEditorProps) {
+export function PatternEditor({
+  messages,
+  onChange,
+  pattern,
+}: PatternEditorProps): React.JSX.Element {
   return (
     <IosListSection className="px-0">
       <ToolSelectRow

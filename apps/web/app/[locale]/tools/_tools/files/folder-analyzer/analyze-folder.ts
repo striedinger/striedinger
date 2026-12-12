@@ -3,28 +3,28 @@ import type { PickedFile } from "../shared/picked-file";
 import { categorizeExtension, getExtension, type FileCategory } from "../shared/file-categories";
 
 export interface AnalyzedFile {
-  category: FileCategory;
-  extension: string;
-  lastModified: number;
-  name: string;
-  path: string;
-  size: number;
+  readonly category: FileCategory;
+  readonly extension: string;
+  readonly lastModified: number;
+  readonly name: string;
+  readonly path: string;
+  readonly size: number;
 }
 
 export interface FolderNode {
   fileCount: number;
-  files: AnalyzedFile[];
-  folders: FolderNode[];
-  name: string;
-  path: string;
+  readonly files: AnalyzedFile[];
+  readonly folders: FolderNode[];
+  readonly name: string;
+  readonly path: string;
   size: number;
 }
 
 export interface FolderAnalysis {
-  emptyFolders: string[];
-  files: AnalyzedFile[];
-  folderCount: number;
-  root: FolderNode;
+  readonly emptyFolders: readonly string[];
+  readonly files: readonly AnalyzedFile[];
+  readonly folderCount: number;
+  readonly root: FolderNode;
 }
 
 export function analyzeFolder(
@@ -81,7 +81,7 @@ function createNode(name: string, path: string): FolderNode {
   return { fileCount: 0, files: [], folders: [], name, path, size: 0 };
 }
 
-function sumFolder(node: FolderNode) {
+function sumFolder<NodeType extends FolderNode>(node: NodeType): NodeType {
   let size = 0;
   let fileCount = node.files.length;
   for (const file of node.files) size += file.size;
@@ -92,12 +92,13 @@ function sumFolder(node: FolderNode) {
   }
   node.size = size;
   node.fileCount = fileCount;
+  return node;
 }
 
 export interface ExtensionSummary {
-  category: FileCategory;
+  readonly category: FileCategory;
   count: number;
-  extension: string;
+  readonly extension: string;
   size: number;
 }
 
@@ -118,7 +119,7 @@ export function summarizeByExtension(files: readonly AnalyzedFile[]): ExtensionS
 }
 
 export interface CategorySummary {
-  category: FileCategory;
+  readonly category: FileCategory;
   count: number;
   size: number;
 }
@@ -147,6 +148,6 @@ export function findLargestFiles(files: readonly AnalyzedFile[], count: number):
   return largest;
 }
 
-function compareBySize(left: { size: number }, right: { size: number }) {
+function compareBySize(left: { readonly size: number }, right: { readonly size: number }) {
   return right.size - left.size;
 }

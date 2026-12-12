@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { Suspense } from "react";
@@ -15,10 +16,10 @@ import { PodcastsListeningShelves } from "./podcasts-listening-shelves";
 import { podcastsScreenClassName } from "./podcasts-screen";
 
 interface PodcastsHomeScreenProps {
-  popular: readonly Podcast[];
+  readonly popular: readonly Podcast[];
 }
 
-export function PodcastsHomeScreen({ popular }: PodcastsHomeScreenProps) {
+export function PodcastsHomeScreen({ popular }: PodcastsHomeScreenProps): React.JSX.Element {
   const { messages } = usePodcasts();
   return (
     <IosScreen className={podcastsScreenClassName}>

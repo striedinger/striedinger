@@ -1,6 +1,8 @@
+import type * as React from "react";
+
 import { IosSkeleton } from "../../../components/ios/ios-skeleton";
 
-export default function PdfLoading() {
+export default function PdfLoading(): React.JSX.Element {
   return (
     <div aria-busy="true" className="flex flex-col gap-2 pt-2">
       <IosSkeleton className="h-64 w-full rounded-ios-2xl" />

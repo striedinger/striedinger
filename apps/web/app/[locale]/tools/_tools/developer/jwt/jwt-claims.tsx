@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { JwtMessageKey } from "./jwt-messages";
 
@@ -10,9 +12,9 @@ import { useNow } from "../../utilities/shared/use-now";
 import { getRelativeTime } from "../timestamp-converter/timestamp-formats";
 
 interface JwtClaimsProps {
-  locale: string;
-  messages: ToolMessages<JwtMessageKey>;
-  payload: unknown;
+  readonly locale: string;
+  readonly messages: ToolMessages<JwtMessageKey>;
+  readonly payload: unknown;
 }
 
 const claimLabels: Readonly<Record<string, JwtMessageKey>> = {
@@ -36,7 +38,7 @@ function formatValue(value: unknown) {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
-export function JwtClaims({ locale, messages, payload }: JwtClaimsProps) {
+export function JwtClaims({ locale, messages, payload }: JwtClaimsProps): React.JSX.Element | null {
   const now = useNow(1_000);
   if (!isRecord(payload)) return null;
   const entries = Object.entries(payload).slice(0, maximumClaims);
@@ -44,7 +46,7 @@ export function JwtClaims({ locale, messages, payload }: JwtClaimsProps) {
   const relativeFormat = getRelativeTimeFormat(locale, { numeric: "auto" });
   const expiresAt = payload["exp"];
   const notBefore = payload["nbf"];
-  let validity: { status: IosValueStatus; text: string } | null = null;
+  let validity: { readonly status: IosValueStatus; readonly text: string } | null = null;
   if (now > 0 && (typeof expiresAt === "number" || typeof notBefore === "number")) {
     if (typeof expiresAt === "number" && expiresAt * 1_000 <= now) {
       validity = { status: "negative", text: messages.Expired };
@@ -60,7 +62,7 @@ export function JwtClaims({ locale, messages, payload }: JwtClaimsProps) {
       {validity ? (
         <IosValueRow label={messages.Token} value={validity.text} status={validity.status} />
       ) : null}
-      {entries.map(function renderClaim([name, value]) {
+      {entries.map(function renderClaim([name, value]: readonly [string, unknown]) {
         const labelKey = claimLabels[name];
         const label = labelKey ? `${name} · ${messages[labelKey]}` : name;
         if (timeClaims.has(name) && typeof value === "number" && Number.isFinite(value)) {

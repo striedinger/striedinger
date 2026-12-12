@@ -7,14 +7,20 @@ import { importSignKey, importVerifyKey } from "./jwt-keys";
 const textEncoder = new TextEncoder();
 
 interface SignOptions {
-  algorithm: JwtAlgorithm;
-  header: Record<string, unknown>;
-  key: string;
-  payload: unknown;
-  secretIsBase64: boolean;
+  readonly algorithm: JwtAlgorithm;
+  readonly header: Record<string, unknown>;
+  readonly key: string;
+  readonly payload: unknown;
+  readonly secretIsBase64: boolean;
 }
 
-export async function signJwt({ algorithm, header, key, payload, secretIsBase64 }: SignOptions) {
+export async function signJwt<Props extends SignOptions>({
+  algorithm,
+  header,
+  key,
+  payload,
+  secretIsBase64,
+}: Readonly<Props>) {
   const keyId = typeof header["kid"] === "string" ? header["kid"] : undefined;
   const cryptoKey = await importSignKey({ algorithm, key, keyId, secretIsBase64 });
   const signingInput = `${encodeJsonPart({ ...header, alg: algorithm })}.${encodeJsonPart(payload)}`;

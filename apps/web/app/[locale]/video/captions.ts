@@ -61,10 +61,12 @@ const maximumCaptionCharacters = 84;
 export function splitLongCaption(caption: VideoCaption): VideoCaption[] {
   const text = caption.text.trim();
   if (text.length <= maximumCaptionCharacters) return [caption];
-  const phrases = text.match(/[^.!?,;:]+[.!?,;:]*\s*/g) ?? [text];
+  const phrases = text.match(/[^.!?,;:]+[.!?,;:]*\s*/gu) ?? [text];
   const pieces: string[] = [];
   let piece = "";
-  for (const phrase of phrases.flatMap(splitLongPhrase)) {
+  for (const phrase of phrases.flatMap(function flatMapSplitLongPhrase(entryValue) {
+    return splitLongPhrase(entryValue);
+  })) {
     if (piece && (piece + phrase).trim().length > maximumCaptionCharacters) {
       pieces.push(piece.trim());
       piece = "";
@@ -91,7 +93,7 @@ function splitLongPhrase(phrase: string) {
   if (phrase.length <= maximumCaptionCharacters) return [phrase];
   const parts: string[] = [];
   let part = "";
-  for (const word of phrase.split(/(?<=\s)/)) {
+  for (const word of phrase.split(/(?<=\s)/u)) {
     if (part && (part + word).length > maximumCaptionCharacters) {
       parts.push(part);
       part = "";

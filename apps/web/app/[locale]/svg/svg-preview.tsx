@@ -1,3 +1,4 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { Text } from "@workspace/ui/components/text";
@@ -9,22 +10,22 @@ import { hasText } from "../../../lib/values";
 import { createSvgDataUrl } from "./export-svg-png";
 
 interface SvgPreviewProps {
-  accessory: ReactNode;
-  background: SvgPreviewBackground;
-  emptyLabel: string;
-  isStale: boolean;
-  label: string;
-  source: string | null;
+  readonly accessory: ReactNode;
+  readonly background: SvgPreviewBackground;
+  readonly emptyLabel: string;
+  readonly isStale: boolean;
+  readonly label: string;
+  readonly source: string | null;
 }
 
-export function SvgPreview({
+export function SvgPreview<Props extends SvgPreviewProps>({
   accessory,
   background,
   emptyLabel,
   isStale,
   label,
   source,
-}: SvgPreviewProps) {
+}: Readonly<Props>): React.JSX.Element {
   return (
     <div
       className={cn(
@@ -39,13 +40,14 @@ export function SvgPreview({
         className="flex size-full items-center justify-center p-8 transition-opacity duration-200 data-stale:opacity-50 motion-reduce:transition-none"
       >
         {hasText(source) ? (
-          // oxlint-disable-next-line nextjs/no-img-element
-          <img
-            alt={label}
-            src={createSvgDataUrl(source)}
-            className="size-full object-contain drop-shadow-sm"
-            draggable={false}
-          />
+          <picture className="contents">
+            <img
+              alt={label}
+              src={createSvgDataUrl(source)}
+              className="size-full object-contain drop-shadow-sm"
+              draggable={false}
+            />
+          </picture>
         ) : (
           <Text className="max-w-xs text-center text-ios-subheadline text-ios-secondary-label">
             {emptyLabel}

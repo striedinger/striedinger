@@ -35,21 +35,21 @@ export function divisionRemainders(dividend: number, divisor: number) {
 }
 
 export type QuadraticSolution =
-  | { kind: "all" }
-  | { kind: "none" }
-  | { kind: "linear"; root: number }
+  | { readonly kind: "all" }
+  | { readonly kind: "none" }
+  | { readonly kind: "linear"; readonly root: number }
   | {
-      discriminant: number;
-      kind: "real";
-      roots: readonly [number, number];
-      vertex: readonly [number, number];
+      readonly discriminant: number;
+      readonly kind: "real";
+      readonly roots: readonly [number, number];
+      readonly vertex: readonly [number, number];
     }
   | {
-      discriminant: number;
-      kind: "complex";
-      real: number;
-      imaginary: number;
-      vertex: readonly [number, number];
+      readonly discriminant: number;
+      readonly kind: "complex";
+      readonly real: number;
+      readonly imaginary: number;
+      readonly vertex: readonly [number, number];
     };
 
 export function solveQuadratic(a: number, b: number, c: number): QuadraticSolution {

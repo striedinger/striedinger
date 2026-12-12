@@ -1,10 +1,12 @@
+import type * as React from "react";
+
 import { IosSkeleton } from "../../../components/ios/ios-skeleton";
 
 const stations = [0, 1, 2];
 const arrivals = [0, 1, 2, 3];
 const bullets = [0, 1, 2, 3, 4, 5, 6, 7];
 
-export function MtaDashboardSkeleton() {
+export function MtaDashboardSkeleton(): React.JSX.Element {
   return (
     <div aria-hidden="true" className="flex flex-col gap-4 pt-1">
       <div className="flex items-end justify-between px-4">

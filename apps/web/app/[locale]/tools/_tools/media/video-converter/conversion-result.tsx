@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
@@ -8,35 +10,47 @@ import { downloadBlob } from "../../../../../../lib/download-blob";
 import { formatBytes } from "../../../../../../lib/format-bytes";
 import { hasText } from "../../../../../../lib/values";
 import { ListActionRow } from "../shared/list-action-row";
+import { usePreviewCaptions } from "../shared/use-preview-captions";
 
 interface ConversionResultProps {
-  blob: Blob;
-  fileName: string;
-  labels: {
-    after: string;
-    before: string;
-    download: string;
-    larger: string;
-    note: string | null;
-    preview: string;
-    smaller: string;
+  readonly blob: Blob;
+  readonly fileName: string;
+  readonly labels: {
+    readonly after: string;
+    readonly before: string;
+    readonly download: string;
+    readonly larger: string;
+    readonly note: string | null;
+    readonly preview: string;
+    readonly smaller: string;
   };
-  originalSize: number;
+  readonly originalSize: number;
 }
 
-export function ConversionResult({ blob, fileName, labels, originalSize }: ConversionResultProps) {
+export function ConversionResult({
+  blob,
+  fileName,
+  labels,
+  originalSize,
+}: ConversionResultProps): React.JSX.Element {
+  const {
+    attach: attachCaptions,
+    picker: captionPicker,
+    file: captionFile,
+  } = usePreviewCaptions(blob, labels.preview, false);
   const change = originalSize > 0 ? Math.round((1 - blob.size / originalSize) * 100) : 0;
   return (
     <section aria-label={labels.preview} aria-live="polite" className="flex flex-col gap-4">
-      {/* oxlint-disable-next-line jsx-a11y/media-has-caption */}
       <video
         aria-label={labels.preview}
         controls
         playsInline
-        ref={function showConvertedVideo(video) {
+        ref={function showConvertedVideo<VideoType extends HTMLVideoElement>(
+          video: Readonly<VideoType> | null,
+        ): (() => void) | undefined {
           if (!video) return undefined;
           const url = URL.createObjectURL(blob);
-          video.src = url;
+          video.setAttribute("src", url);
           return function releaseVideoUrl() {
             video.removeAttribute("src");
             video.load();
@@ -44,7 +58,15 @@ export function ConversionResult({ blob, fileName, labels, originalSize }: Conve
           };
         }}
         className="mx-4 max-h-[60vh] rounded-ios-xl bg-black shadow-ios-raised"
-      />
+      >
+        <track
+          kind="captions"
+          label={captionFile?.name ?? "WebVTT"}
+          default={Boolean(captionFile)}
+          ref={attachCaptions}
+        />
+      </video>
+      {captionPicker}
       <IosListSection className="px-0">
         <IosValueRow label={labels.before} value={formatBytes(originalSize)} />
         <IosValueRow

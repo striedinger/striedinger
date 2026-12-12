@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -35,11 +36,11 @@ import { ViewerToolbar } from "./viewer-toolbar";
 const maxFiles = 500;
 
 interface ImageViewerProps {
-  locale: string;
-  messages: ToolMessages<ImageViewerMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<ImageViewerMessageKey>;
 }
 
-export function ImageViewer({ locale, messages }: ImageViewerProps) {
+export function ImageViewer({ locale, messages }: ImageViewerProps): React.JSX.Element {
   const collection = useImageCollection({ maxFiles });
   const [currentIndex, setCurrentIndex] = useState(0);
   const [orientation, setOrientation] = useState<ViewerOrientation>(uprightOrientation);
@@ -93,7 +94,9 @@ export function ImageViewer({ locale, messages }: ImageViewerProps) {
     };
   }, []);
 
-  const handleShortcut = useEffectEvent(function handleShortcut(event: KeyboardEvent) {
+  const handleShortcut = useEffectEvent(function handleShortcut<EventType extends KeyboardEvent>(
+    event: Readonly<EventType>,
+  ) {
     if (!image || event.metaKey || event.ctrlKey || event.altKey) return;
     if (isEditableTarget(event.target)) return;
     switch (event.key) {
@@ -234,21 +237,25 @@ export function ImageViewer({ locale, messages }: ImageViewerProps) {
             },
           }}
         >
-          {/* oxlint-disable-next-line nextjs/no-img-element */}
-          <img
-            src={image.url}
-            alt={image.file.name}
-            draggable={false}
-            decoding="async"
-            className={cn("absolute max-w-none", view.scale >= 4 && "[image-rendering:pixelated]")}
-            style={{
-              height: image.height,
-              left: (oriented.width - image.width) / 2,
-              top: (oriented.height - image.height) / 2,
-              transform: getOrientationTransform(orientation),
-              width: image.width,
-            }}
-          />
+          <picture className="contents">
+            <img
+              src={image.url}
+              alt={image.file.name}
+              draggable={false}
+              decoding="async"
+              className={cn(
+                "absolute max-w-none",
+                view.scale >= 4 && "[image-rendering:pixelated]",
+              )}
+              style={{
+                height: image.height,
+                left: (oriented.width - image.width) / 2,
+                top: (oriented.height - image.height) / 2,
+                transform: getOrientationTransform(orientation),
+                width: image.width,
+              }}
+            />
+          </picture>
         </PanZoomViewport>
         <ViewerToolbar
           counter={`${index + 1} / ${images.length}`}

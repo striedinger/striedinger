@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { iosChipButtonClassName } from "../../../../../../components/ios/ios-button-styles";
 import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-button";
@@ -6,21 +7,27 @@ import { downloadText } from "../shared/download-text";
 import { formatTable } from "./css-units";
 
 export interface TableExportLabels {
-  copied: string;
-  copyCsv: string;
-  copyMarkdown: string;
-  downloadCsv: string;
+  readonly copied: string;
+  readonly copyCsv: string;
+  readonly copyMarkdown: string;
+  readonly downloadCsv: string;
 }
 
 interface TableExportProps {
-  caption: string;
-  fileName: string;
-  header: readonly string[];
-  labels: TableExportLabels;
-  rows: readonly (readonly string[])[];
+  readonly caption: string;
+  readonly fileName: string;
+  readonly header: readonly string[];
+  readonly labels: TableExportLabels;
+  readonly rows: readonly (readonly string[])[];
 }
 
-export function TableExport({ caption, fileName, header, labels, rows }: TableExportProps) {
+export function TableExport({
+  caption,
+  fileName,
+  header,
+  labels,
+  rows,
+}: TableExportProps): React.JSX.Element {
   return (
     <div className="flex flex-col gap-2">
       <div className="max-h-96 overflow-auto rounded-ios-xl bg-ios-grouped-cell">

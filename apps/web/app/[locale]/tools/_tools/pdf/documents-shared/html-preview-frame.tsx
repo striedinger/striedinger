@@ -1,9 +1,10 @@
+import type * as React from "react";
 interface HtmlPreviewFrameProps {
-  html: string;
-  title: string;
+  readonly html: string;
+  readonly title: string;
 }
 
-export function HtmlPreviewFrame({ html, title }: HtmlPreviewFrameProps) {
+export function HtmlPreviewFrame({ html, title }: HtmlPreviewFrameProps): React.JSX.Element {
   return (
     <iframe
       title={title}

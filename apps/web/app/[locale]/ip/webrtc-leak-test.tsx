@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
 
@@ -8,22 +10,22 @@ import { IosListSection } from "../../../components/ios/ios-list-section";
 import { hasText } from "../../../lib/values";
 
 interface IceCandidateResult {
-  address: string;
-  protocol: string;
-  type: string;
+  readonly address: string;
+  readonly protocol: string;
+  readonly type: string;
 }
 
 interface WebRtcLeakTestProps {
-  labels: WebRtcLabels;
+  readonly labels: WebRtcLabels;
 }
 
 type TestState =
-  | { status: "idle" }
-  | { status: "testing" }
-  | { status: "success"; candidates: ReadonlyArray<IceCandidateResult> }
-  | { status: "error"; message: string };
+  | { readonly status: "idle" }
+  | { readonly status: "testing" }
+  | { readonly status: "success"; readonly candidates: ReadonlyArray<IceCandidateResult> }
+  | { readonly status: "error"; readonly message: string };
 
-export function WebRtcLeakTest({ labels }: WebRtcLeakTestProps) {
+export function WebRtcLeakTest({ labels }: WebRtcLeakTestProps): React.JSX.Element {
   const [state, setState] = useState<TestState>({ status: "idle" });
 
   async function runTest() {
@@ -135,7 +137,9 @@ async function collectIceCandidates(): Promise<ReadonlyArray<IceCandidateResult>
     const completed = new Promise<void>(function waitForCandidates(resolve) {
       const timeout = window.setTimeout(resolve, 5_000);
 
-      connection.addEventListener("icecandidate", function handleCandidate(event) {
+      connection.addEventListener("icecandidate", function handleCandidate<
+        EventType extends RTCPeerConnectionIceEvent,
+      >(event: Readonly<EventType>) {
         if (!event.candidate) {
           window.clearTimeout(timeout);
           resolve();

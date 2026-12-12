@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { VideoEditorLabels } from "./types";
@@ -8,11 +10,11 @@ import { IosListSection } from "../../../components/ios/ios-list-section";
 import { formatClock } from "./captions";
 
 interface VideoCoverSectionProps {
-  cover: { blob: Blob; time: number } | null;
-  isCapturing: boolean;
-  labels: VideoEditorLabels;
-  onSaveCover: () => void;
-  onUseCurrentFrame: () => void;
+  readonly cover: { readonly blob: Blob; readonly time: number } | null;
+  readonly isCapturing: boolean;
+  readonly labels: VideoEditorLabels;
+  readonly onSaveCover: () => void;
+  readonly onUseCurrentFrame: () => void;
 }
 
 export function VideoCoverSection({
@@ -21,7 +23,7 @@ export function VideoCoverSection({
   labels,
   onSaveCover,
   onUseCurrentFrame,
-}: VideoCoverSectionProps) {
+}: VideoCoverSectionProps): React.JSX.Element {
   return (
     <IosListSection className="px-0" header={labels.cover} footer={labels.coverFooter}>
       <li className="flex items-center gap-3 px-4 py-3">

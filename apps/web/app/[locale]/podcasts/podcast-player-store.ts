@@ -13,18 +13,20 @@ import {
 } from "./podcast-library-store";
 import { isQueueItem } from "./podcast-validation";
 
-type SleepTimer = { endsAt: number; kind: "time"; minutes: number } | { kind: "episode" };
+type SleepTimer =
+  | { readonly endsAt: number; readonly kind: "time"; readonly minutes: number }
+  | { readonly kind: "episode" };
 
 export interface PodcastPlayerState {
-  current: PodcastQueueItem | null;
-  duration: number;
-  hasError: boolean;
-  isBuffering: boolean;
-  isPlaying: boolean;
-  playbackRate: number;
-  queue: readonly PodcastQueueItem[];
-  sleepTimer: SleepTimer | null;
-  volume: number;
+  readonly current: PodcastQueueItem | null;
+  readonly duration: number;
+  readonly hasError: boolean;
+  readonly isBuffering: boolean;
+  readonly isPlaying: boolean;
+  readonly playbackRate: number;
+  readonly queue: readonly PodcastQueueItem[];
+  readonly sleepTimer: SleepTimer | null;
+  readonly volume: number;
 }
 
 export const playbackRates = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
@@ -86,7 +88,11 @@ function readInitialPlayerState(): PodcastPlayerState {
       ? storedRate
       : 1,
     queue: Array.isArray(storedQueue)
-      ? storedQueue.filter(isQueueItem).slice(0, maximumQueueLength)
+      ? storedQueue
+          .filter(function filterIsQueueItem(entryValue) {
+            return isQueueItem(entryValue);
+          })
+          .slice(0, maximumQueueLength)
       : [],
   };
 }
@@ -101,8 +107,8 @@ function getServerPlayerSnapshot() {
 }
 
 interface PodcastPlayerItems {
-  current: PodcastQueueItem | null;
-  queue: readonly PodcastQueueItem[];
+  readonly current: PodcastQueueItem | null;
+  readonly queue: readonly PodcastQueueItem[];
 }
 
 let playerItems: PodcastPlayerItems | null = null;
@@ -301,7 +307,7 @@ function startPlayback() {
 
 export function playEpisode(
   item: PodcastQueueItem,
-  { fromStart = false }: { fromStart?: boolean } = {},
+  { fromStart = false }: { readonly fromStart?: boolean } = {},
 ) {
   const state = getPlayerSnapshot();
   if (
@@ -481,15 +487,15 @@ function finishCurrentEpisode() {
   else closePlayer();
 }
 
-function seekBackward(details: MediaSessionActionDetails) {
+function seekBackward(details: Readonly<MediaSessionActionDetails>) {
   skipBy(-(details.seekOffset ?? skipBackwardSeconds));
 }
 
-function seekForward(details: MediaSessionActionDetails) {
+function seekForward(details: Readonly<MediaSessionActionDetails>) {
   skipBy(details.seekOffset ?? skipForwardSeconds);
 }
 
-function seekToPosition(details: MediaSessionActionDetails) {
+function seekToPosition(details: Readonly<MediaSessionActionDetails>) {
   if (typeof details.seekTime === "number") seekTo(details.seekTime);
 }
 

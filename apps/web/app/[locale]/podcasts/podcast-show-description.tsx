@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { use, useState } from "react";
@@ -6,11 +7,14 @@ import { use, useState } from "react";
 import type { PodcastMessages, PodcastShow } from "./types";
 
 interface PodcastShowDescriptionProps {
-  messages: PodcastMessages;
-  show: Promise<PodcastShow | null>;
+  readonly messages: PodcastMessages;
+  readonly show: Promise<PodcastShow | null>;
 }
 
-export function PodcastShowDescription({ messages, show }: PodcastShowDescriptionProps) {
+export function PodcastShowDescription({
+  messages,
+  show,
+}: PodcastShowDescriptionProps): React.JSX.Element | null {
   const [isExpanded, setIsExpanded] = useState(false);
   const description = use(show)?.episodes[0]?.description ?? "";
   if (!description) return null;

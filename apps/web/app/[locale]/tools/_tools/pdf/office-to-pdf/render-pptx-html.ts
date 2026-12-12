@@ -11,7 +11,7 @@ function escapeHtml(text: string) {
 }
 
 function safeColor(color: string | undefined) {
-  return hasText(color) && /^#[\da-f]{6}$/i.test(color) ? color : undefined;
+  return hasText(color) && /^#[\da-f]{6}$/iu.test(color) ? color : undefined;
 }
 
 function safeFont(font: string | undefined) {

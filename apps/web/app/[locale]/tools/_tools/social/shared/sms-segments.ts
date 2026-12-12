@@ -6,12 +6,12 @@ const gsmBasicSet = new Set(gsmBasic);
 const gsmExtensionSet = new Set(gsmExtension);
 
 export interface SmsMeasure {
-  encoding: "GSM-7" | "UCS-2";
-  singleLimit: number;
-  partLimit: number;
-  segments: number;
-  remaining: number;
-  units: number;
+  readonly encoding: "GSM-7" | "UCS-2";
+  readonly singleLimit: number;
+  readonly partLimit: number;
+  readonly segments: number;
+  readonly remaining: number;
+  readonly units: number;
 }
 
 export function measureSms(text: string): SmsMeasure {

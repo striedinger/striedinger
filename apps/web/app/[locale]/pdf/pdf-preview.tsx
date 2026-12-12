@@ -1,6 +1,6 @@
 "use client";
-
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef, useState } from "react";
@@ -16,28 +16,33 @@ import { openPdfDocument } from "./open-pdf-document";
 import { PdfPreviewPage } from "./pdf-preview-page";
 
 interface PdfPreviewProps {
-  file: File;
-  labels: PdfToolLabels;
-  onPasswordResult: (requiresPassword: boolean, isValid: boolean) => void;
-  password: string;
+  readonly file: File;
+  readonly labels: PdfToolLabels;
+  readonly onPasswordResult: (requiresPassword: boolean, isValid: boolean) => void;
+  readonly password: string;
 }
 
 interface OpenedPreview {
-  document: PDFDocumentProxy;
-  pageSize: { height: number; width: number };
+  readonly document: PDFDocumentProxy;
+  readonly pageSize: { readonly height: number; readonly width: number };
 }
 
 interface SettledPreview {
-  file: File;
-  password: string;
-  preview?: OpenedPreview;
+  readonly file: File;
+  readonly password: string;
+  readonly preview?: OpenedPreview;
 }
 
 type PreviewError = "enterPassword" | "incorrectPassword" | "unsupported";
 
 const pageBatchSize = 24;
 
-export function PdfPreview({ file, labels, onPasswordResult, password }: PdfPreviewProps) {
+export function PdfPreview({
+  file,
+  labels,
+  onPasswordResult,
+  password,
+}: PdfPreviewProps): React.JSX.Element {
   const [preview, setPreview] = useState<OpenedPreview>();
   const [mountedPageCount, setMountedPageCount] = useState(pageBatchSize);
   const [status, setStatus] = useState<"error" | "loading" | "ready">("loading");
@@ -45,7 +50,7 @@ export function PdfPreview({ file, labels, onPasswordResult, password }: PdfPrev
   const settledRef = useRef<SettledPreview>(undefined);
 
   useEffect(
-    function loadPreview() {
+    function loadPreview(): (() => void) | undefined {
       const settled = settledRef.current;
       if (settled?.file === file && settled.password === password) return undefined;
       settledRef.current = undefined;
@@ -157,11 +162,20 @@ export function PdfPreview({ file, labels, onPasswordResult, password }: PdfPrev
                 key={visiblePageCount}
                 aria-hidden="true"
                 className="h-px w-full"
-                ref={function watchForMorePages(sentinel: HTMLDivElement | null) {
+                ref={function watchForMorePages<SentinelType extends HTMLDivElement>(
+                  sentinel: Readonly<SentinelType> | null,
+                ): (() => void) | undefined {
                   if (!sentinel) return undefined;
                   const observer = new IntersectionObserver(
-                    function mountNextBatch(entries) {
-                      if (entries.some(isIntersecting)) setMountedPageCount(addBatch);
+                    function mountNextBatch<Item extends IntersectionObserverEntry>(
+                      entries: readonly Readonly<Item>[],
+                    ) {
+                      if (
+                        entries.some(function isVisible(entry) {
+                          return entry.isIntersecting;
+                        })
+                      )
+                        setMountedPageCount(addBatch);
                     },
                     { rootMargin: "1200px 0px" },
                   );
@@ -199,10 +213,6 @@ export function PdfPreview({ file, labels, onPasswordResult, password }: PdfPrev
       </div>
     </section>
   );
-}
-
-function isIntersecting(entry: IntersectionObserverEntry) {
-  return entry.isIntersecting;
 }
 
 function addBatch(count: number) {

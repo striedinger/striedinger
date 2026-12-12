@@ -63,6 +63,6 @@ async function getSigningKey(): Promise<CryptoKey | undefined> {
   return importHmacKey(derivedKey, ["sign", "verify"]);
 }
 
-function importHmacKey(keyBytes: BufferSource, usages: KeyUsage[]): Promise<CryptoKey> {
+function importHmacKey(keyBytes: BufferSource, usages: readonly KeyUsage[]): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, usages);
 }

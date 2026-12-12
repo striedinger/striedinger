@@ -1,9 +1,9 @@
 const noteNames = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"] as const;
 
 export interface MusicalNote {
-  cents: number;
-  label: string;
-  midi: number;
+  readonly cents: number;
+  readonly label: string;
+  readonly midi: number;
 }
 
 export function frequencyToNote(frequency: number, referencePitch = 440): MusicalNote | null {

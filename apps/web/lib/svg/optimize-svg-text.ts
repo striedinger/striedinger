@@ -14,14 +14,13 @@ export async function optimizeSvgText(source: string, options: SvgOptimizationOp
 function optimizeInWorker(request: SvgWorkerRequest): Promise<string> {
   const worker = new Worker(new URL("./svg-worker.ts", import.meta.url), { type: "module" });
   return new Promise<string>(function waitForOptimizedSvg(resolve, reject) {
-    worker.addEventListener(
-      "message",
-      function handleResult(event: MessageEvent<SvgWorkerResponse>) {
-        worker.terminate();
-        if ("data" in event.data) resolve(event.data.data);
-        else reject(new Error(event.data.error));
-      },
-    );
+    worker.addEventListener("message", function handleResult<
+      EventType extends MessageEvent<SvgWorkerResponse>,
+    >(event: Readonly<EventType>) {
+      worker.terminate();
+      if ("data" in event.data) resolve(event.data.data);
+      else reject(new Error(event.data.error));
+    });
     worker.addEventListener("error", function handleError() {
       worker.terminate();
       reject(new Error("This SVG could not be optimized."));

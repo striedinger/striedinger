@@ -30,7 +30,7 @@ const defaultPreferences: NotesPreferences = {
 };
 
 interface UseNotesStoreOptions {
-  welcomeNoteHtml: string;
+  readonly welcomeNoteHtml: string;
 }
 
 function createNoteId() {
@@ -45,7 +45,7 @@ function isNoteEmpty(note: Note) {
 
 export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
   const [isReady, setIsReady] = useState(false);
-  const [notes, setNotes] = useState<Note[]>([]);
+  const [notes, setNotes] = useState<readonly Note[]>([]);
   const [folders, setFolders] = useState<NoteFolder[]>([]);
   const [preferences, setPreferences] = useState<NotesPreferences>(defaultPreferences);
   const persistedNotesRef = useRef(new Map<string, Note>());
@@ -60,7 +60,7 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
   });
 
   useEffect(
-    function loadNotes() {
+    function loadNotes(): (() => void) | undefined {
       if (hasLoadedNotes()) return undefined;
       let cancelled = false;
       async function restoreStoredNotes() {
@@ -111,7 +111,7 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
   useEffect(
     function persistChangedNotes() {
       if (!isReady) return;
-      persistChanges({
+      persistChanges<Note>({
         deleteRecords: deleteNotes,
         onSettled: reportSaveOutcomeFromEffect,
         persistedRef: persistedNotesRef,
@@ -126,7 +126,7 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
   useEffect(
     function persistChangedFolders() {
       if (!isReady) return;
-      persistChanges({
+      persistChanges<NoteFolder>({
         deleteRecords: deleteFolders,
         onSettled: reportSaveOutcomeFromEffect,
         persistedRef: persistedFoldersRef,
@@ -139,7 +139,7 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
   );
 
   function retrySave() {
-    persistChanges({
+    persistChanges<Note>({
       deleteRecords: deleteNotes,
       onSettled: reportSaveOutcome,
       persistedRef: persistedNotesRef,
@@ -147,7 +147,7 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
       saveRecords: saveNotes,
       unsavedIds: unsavedNoteIdsRef.current,
     });
-    persistChanges({
+    persistChanges<NoteFolder>({
       deleteRecords: deleteFolders,
       onSettled: reportSaveOutcome,
       persistedRef: persistedFoldersRef,
@@ -164,7 +164,7 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
   }
 
   function updateNote(noteId: string, update: (note: Note) => Note) {
-    setNotes(function applyNoteUpdate(currentNotes) {
+    setNotes(function applyNoteUpdate<Item extends Note>(currentNotes: readonly Readonly<Item>[]) {
       return currentNotes.map(function updateMatchingNote(note) {
         return note.id === noteId ? update(note) : note;
       });
@@ -173,7 +173,7 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
 
   function createNote(folderId: string) {
     const note = createNoteRecord(folderId, emptyNoteHtml, Date.now());
-    setNotes(function addNote(currentNotes) {
+    setNotes(function addNote<Item extends Note>(currentNotes: readonly Readonly<Item>[]) {
       return [note, ...currentNotes];
     });
     return note;
@@ -188,7 +188,7 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
   }
 
   function discardNoteIfEmpty(noteId: string) {
-    setNotes(function removeEmptyNote(currentNotes) {
+    setNotes(function removeEmptyNote<Item extends Note>(currentNotes: readonly Readonly<Item>[]) {
       const note = currentNotes.find(function matchesNote(item) {
         return item.id === noteId;
       });
@@ -213,7 +213,7 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
 
   function deleteNote(noteId: string) {
     const deletedAt = Date.now();
-    setNotes(function removeNote(currentNotes) {
+    setNotes(function removeNote<Item extends Note>(currentNotes: readonly Readonly<Item>[]) {
       return currentNotes.flatMap(function deleteMatchingNote(note) {
         if (note.id !== noteId) return [note];
         if (note.deletedAt !== null || isNoteEmpty(note)) return [];
@@ -239,14 +239,18 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
 
   function createFolder(name: string) {
     const folder: NoteFolder = { id: createNoteId(), name, createdAt: Date.now() };
-    setFolders(function addFolder(currentFolders) {
+    setFolders(function addFolder<Item extends NoteFolder>(
+      currentFolders: readonly Readonly<Item>[],
+    ) {
       return [...currentFolders, folder];
     });
     return folder;
   }
 
   function renameFolder(folderId: string, name: string) {
-    setFolders(function applyRename(currentFolders) {
+    setFolders(function applyRename<Item extends NoteFolder>(
+      currentFolders: readonly Readonly<Item>[],
+    ) {
       return currentFolders.map(function renameMatchingFolder(folder) {
         return folder.id === folderId ? { ...folder, name } : folder;
       });
@@ -255,12 +259,16 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
 
   function deleteFolder(folderId: string) {
     const deletedAt = Date.now();
-    setFolders(function removeFolder(currentFolders) {
+    setFolders(function removeFolder<Item extends NoteFolder>(
+      currentFolders: readonly Readonly<Item>[],
+    ) {
       return currentFolders.filter(function keepOtherFolder(folder) {
         return folder.id !== folderId;
       });
     });
-    setNotes(function deleteFolderNotes(currentNotes) {
+    setNotes(function deleteFolderNotes<Item extends Note>(
+      currentNotes: readonly Readonly<Item>[],
+    ) {
       return currentNotes.map(function moveToRecentlyDeleted(note) {
         return note.folderId === folderId && note.deletedAt === null
           ? { ...note, deletedAt, pinned: false }
@@ -309,23 +317,19 @@ function createNoteRecord(folderId: string, html: string, now: number): Note {
   };
 }
 
-interface PersistChangesOptions<StoredRecord extends { id: string }> {
-  deleteRecords: (ids: readonly string[]) => Promise<boolean>;
-  onSettled: () => void;
-  persistedRef: RefObject<Map<string, StoredRecord>>;
-  records: readonly StoredRecord[];
-  saveRecords: (records: readonly StoredRecord[]) => Promise<boolean>;
-  unsavedIds: Set<string>;
+interface PersistChangesOptions<StoredRecord extends { readonly id: string }> {
+  readonly deleteRecords: (ids: readonly string[]) => Promise<boolean>;
+  readonly onSettled: () => void;
+  readonly persistedRef: RefObject<Map<string, StoredRecord>>;
+  readonly records: readonly StoredRecord[];
+  readonly saveRecords: (records: readonly StoredRecord[]) => Promise<boolean>;
+  readonly unsavedIds: Set<string>;
 }
 
-function persistChanges<StoredRecord extends { id: string }>({
-  deleteRecords,
-  onSettled,
-  persistedRef,
-  records,
-  saveRecords,
-  unsavedIds,
-}: PersistChangesOptions<StoredRecord>) {
+function persistChanges<
+  StoredRecord extends { readonly id: string },
+  Options extends PersistChangesOptions<StoredRecord> = PersistChangesOptions<StoredRecord>,
+>({ deleteRecords, onSettled, persistedRef, records, saveRecords, unsavedIds }: Readonly<Options>) {
   const persisted = persistedRef.current;
   const changedRecords = records.filter(function hasChanged(record) {
     return persisted.get(record.id) !== record || unsavedIds.has(record.id);

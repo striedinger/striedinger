@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -32,7 +33,7 @@ import {
 } from "./dpi";
 
 interface DpiCalculatorProps {
-  messages: ToolMessages<DpiCalculatorMessageKey>;
+  readonly messages: ToolMessages<DpiCalculatorMessageKey>;
 }
 
 const qualityLabels = {
@@ -72,7 +73,7 @@ function formatDpi(dpi: number) {
   return `${String(roundTo(dpi, 1))} DPI`;
 }
 
-export function DpiCalculator({ messages }: DpiCalculatorProps) {
+export function DpiCalculator({ messages }: DpiCalculatorProps): React.JSX.Element {
   const [pixelWidth, setPixelWidth] = useState(3000);
   const [pixelHeight, setPixelHeight] = useState(2000);
   const [dpi, setDpi] = useState(300);
@@ -194,7 +195,9 @@ export function DpiCalculator({ messages }: DpiCalculatorProps) {
         )}
         {imageValid ? (
           <IosListSection className="px-0" header={messages["Print size"]}>
-            {[150, 300].map(renderPrintSizeRow)}
+            {[150, 300].map(function mapRenderPrintSizeRow(entryValue) {
+              return renderPrintSizeRow(entryValue);
+            })}
           </IosListSection>
         ) : null}
       </div>

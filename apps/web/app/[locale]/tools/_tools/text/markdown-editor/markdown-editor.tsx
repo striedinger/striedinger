@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -6,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { MarkdownEditorMessageKey } from "./markdown-editor-messages";
+import type * as RenderMarkdownModule from "./render-markdown";
 
 import { iosChipButtonClassName } from "../../../../../../components/ios/ios-button-styles";
 import { IosGroupedPane } from "../../../../../../components/ios/ios-grouped-pane";
@@ -13,6 +15,7 @@ import { IosSegmentedControl } from "../../../../../../components/ios/ios-segmen
 import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-button";
 import { ToolFileButton } from "../../../../../../components/tools/tool-file-button";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
 import { DownloadTextButton } from "../shared/download-text-button";
@@ -28,8 +31,8 @@ import { MarkdownPreview } from "./markdown-preview";
 import { MarkdownToolbar } from "./markdown-toolbar";
 
 interface MarkdownEditorProps {
-  locale: string;
-  messages: ToolMessages<MarkdownEditorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<MarkdownEditorMessageKey>;
 }
 
 type EditorPane = "write" | "preview";
@@ -48,12 +51,12 @@ function toFileName(title: string | undefined) {
     .replaceAll(/\p{M}/gu, "")
     .toLowerCase()
     .replaceAll(/[^\p{L}\p{N}]+/gu, "-")
-    .replaceAll(/^-+|-+$/g, "")
+    .replaceAll(/^-+|-+$/gu, "")
     .slice(0, 60);
   return slug || "document";
 }
 
-export function MarkdownEditor({ locale, messages }: MarkdownEditorProps) {
+export function MarkdownEditor({ locale, messages }: MarkdownEditorProps): React.JSX.Element {
   const [markdown, setMarkdown] = useState("");
   const [rendered, setRendered] = useState({ html: "" });
   const [pane, setPane] = useState<EditorPane>("write");
@@ -69,17 +72,19 @@ export function MarkdownEditor({ locale, messages }: MarkdownEditorProps) {
   const fileName = toFileName(title);
 
   useEffect(
-    function renderPreview() {
+    function renderPreview(): (() => void) | undefined {
       if (!debouncedMarkdown.trim()) return undefined;
       let isCurrent = true;
-      void import("./render-markdown")
-        .then(function render({ renderMarkdownToHtml }) {
+      void consumeResult(
+        import("./render-markdown").then(function render<
+          InputProps extends typeof RenderMarkdownModule,
+        >({ renderMarkdownToHtml }: Readonly<InputProps>) {
           return renderMarkdownToHtml(debouncedMarkdown);
-        })
-        .then(function showHtml(nextHtml) {
+        }),
+        function showHtml(nextHtml) {
           if (isCurrent) setRendered({ html: nextHtml });
-          return undefined;
-        });
+        },
+      );
       return function ignoreStaleRender() {
         isCurrent = false;
       };
@@ -115,7 +120,9 @@ export function MarkdownEditor({ locale, messages }: MarkdownEditorProps) {
     setMarkdown(next.text);
   }
 
-  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+  function handleKeyDown<EventType extends KeyboardEvent<HTMLTextAreaElement>>(
+    event: Readonly<EventType>,
+  ) {
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
     const format = shortcutFormats[event.key.toLowerCase()];
     if (!format) return;
@@ -138,11 +145,11 @@ export function MarkdownEditor({ locale, messages }: MarkdownEditorProps) {
               setFileError(true);
               return;
             }
-            void file.text().then(
+            void consumeResult(
+              file.text(),
               function loadText(text) {
                 setFileError(false);
                 setMarkdown(text);
-                return undefined;
               },
               function showError() {
                 setFileError(true);
@@ -208,7 +215,9 @@ export function MarkdownEditor({ locale, messages }: MarkdownEditorProps) {
                 spellCheck
                 className="block h-88 w-full resize-y bg-transparent px-4 py-3.5 font-mono text-ios-subheadline text-ios-label caret-ios-tint outline-none placeholder:text-ios-tertiary-label lg:h-128"
                 onKeyDown={handleKeyDown}
-                onChange={function updateMarkdown(event) {
+                onChange={function updateMarkdown(event: {
+                  readonly currentTarget: { readonly value: string };
+                }) {
                   setMarkdown(event.currentTarget.value);
                 }}
               />

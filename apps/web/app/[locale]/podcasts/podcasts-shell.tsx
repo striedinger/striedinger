@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import type { OnDeviceAiLabels } from "../../../components/ios/ios-intelligence-card";
@@ -10,13 +10,18 @@ import { getPodcastPathDepth, getPodcastPathScope } from "./podcast-route";
 import { PodcastsChrome } from "./podcasts-chrome";
 
 interface PodcastsShellProps {
-  aiLabels: OnDeviceAiLabels;
-  children: ReactNode;
-  locale: string;
-  messages: PodcastMessages;
+  readonly aiLabels: OnDeviceAiLabels;
+  readonly children: ReactNode;
+  readonly locale: string;
+  readonly messages: PodcastMessages;
 }
 
-export function PodcastsShell({ aiLabels, children, locale, messages }: PodcastsShellProps) {
+export function PodcastsShell<Props extends PodcastsShellProps>({
+  aiLabels,
+  children,
+  locale,
+  messages,
+}: Readonly<Props>): React.JSX.Element {
   return (
     <IosNavigationProvider getDepth={getPodcastPathDepth} getScope={getPodcastPathScope}>
       <PodcastsChrome aiLabels={aiLabels} locale={locale} messages={messages}>

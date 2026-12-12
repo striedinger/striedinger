@@ -6,12 +6,12 @@ import { NextResponse } from "next/server";
 import { getPathLocale, stripLocaleFromPath } from "./lib/locale-path";
 import { hasText } from "./lib/values";
 
-const instagramWebViewUserAgentPattern = /\bInstagram\b/;
+const instagramWebViewUserAgentPattern = /\bInstagram\b/u;
 const aiCrawlerUserAgentPattern =
-  /\b(?:OAI-SearchBot|ChatGPT-User|GPTBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|Google-Extended|Applebot-Extended|Amazonbot|Bytespider|cohere-ai|meta-externalagent)\b/i;
+  /\b(?:OAI-SearchBot|ChatGPT-User|GPTBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|Google-Extended|Applebot-Extended|Amazonbot|Bytespider|cohere-ai|meta-externalagent)\b/iu;
 const canonicalHostname = "striedinger.co";
 
-export function proxy(request: NextRequest) {
+export function proxy<RequestType extends NextRequest>(request: Readonly<RequestType>) {
   const requestHostname = request.headers.get("host")?.split(":")[0];
 
   if (
@@ -64,7 +64,10 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
-function getAiCrawlerRequestOverrides(request: NextRequest, userAgent: string) {
+function getAiCrawlerRequestOverrides<RequestType extends NextRequest>(
+  request: Readonly<RequestType>,
+  userAgent: string,
+): { readonly request: { readonly headers: Headers } } | undefined {
   if (!aiCrawlerUserAgentPattern.test(userAgent)) return undefined;
   const headers = new Headers(request.headers);
   headers.set("x-original-user-agent", userAgent);
@@ -78,8 +81,8 @@ function isLocalizedRoute(pathname: string) {
   return !lastSegment.includes(".");
 }
 
-function negotiateLocale(request: NextRequest): Locale {
-  if (/\/(?:opengraph|twitter)-image$/.test(request.nextUrl.pathname)) return "en";
+function negotiateLocale<RequestType extends NextRequest>(request: Readonly<RequestType>): Locale {
+  if (/\/(?:opengraph|twitter)-image$/u.test(request.nextUrl.pathname)) return "en";
   const savedLocale = request.cookies.get(localeCookieName)?.value;
   if (hasText(savedLocale) && isLocale(savedLocale)) return savedLocale;
   const acceptedLanguages = request.headers.get("accept-language")?.split(",") ?? [];

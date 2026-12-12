@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { LocationArrowIcon } from "@workspace/icons/location-arrow-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -15,11 +17,14 @@ import { hasText } from "../../../lib/values";
 import { useMtaNavigation } from "./mta-navigation-provider";
 
 interface MtaLocationControlsProps {
-  initialSearchFailed: boolean;
-  labels: MtaLabels;
+  readonly initialSearchFailed: boolean;
+  readonly labels: MtaLabels;
 }
 
-export function MtaLocationControls({ initialSearchFailed, labels }: MtaLocationControlsProps) {
+export function MtaLocationControls({
+  initialSearchFailed,
+  labels,
+}: MtaLocationControlsProps): React.JSX.Element {
   const { actions } = useMtaNavigation();
   const pathname = usePathname();
   const [query, setQuery] = useState("");

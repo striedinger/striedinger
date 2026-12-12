@@ -5,19 +5,19 @@ export const otpAlgorithms = ["SHA-1", "SHA-256", "SHA-512"] as const;
 export type OtpAlgorithm = (typeof otpAlgorithms)[number];
 
 export interface OtpSettings {
-  algorithm: OtpAlgorithm;
-  digits: 6 | 8;
-  period: number;
+  readonly algorithm: OtpAlgorithm;
+  readonly digits: 6 | 8;
+  readonly period: number;
 }
 
 export interface OtpAccount extends OtpSettings {
-  account: string;
-  issuer: string;
-  secret: string;
+  readonly account: string;
+  readonly issuer: string;
+  readonly secret: string;
 }
 
 export async function generateHotp(
-  secret: Uint8Array<ArrayBuffer>,
+  secret: Readonly<Uint8Array<ArrayBuffer>>,
   counter: number,
   digits: number,
   algorithm: OtpAlgorithm,
@@ -47,13 +47,13 @@ export function getTimeStep(epochSeconds: number, period: number) {
 }
 
 export async function verifyTotp(
-  secret: Uint8Array<ArrayBuffer>,
+  secret: Readonly<Uint8Array<ArrayBuffer>>,
   code: string,
   epochSeconds: number,
   settings: OtpSettings,
   window = 1,
-) {
-  const normalized = code.replaceAll(/\s+/g, "");
+): Promise<number | undefined> {
+  const normalized = code.replaceAll(/\s+/gu, "");
   if (normalized.length !== settings.digits) return undefined;
   const step = getTimeStep(epochSeconds, settings.period);
   const offsets = Array.from({ length: 2 * window + 1 }, function offsetAt(_, index) {
@@ -89,7 +89,7 @@ export function parseOtpAuthUri(uri: string): OtpAccount | undefined {
     return undefined;
   }
   if (url.protocol !== "otpauth:" || url.host.toLowerCase() !== "totp") return undefined;
-  const secret = (url.searchParams.get("secret") ?? "").toUpperCase().replaceAll(/[\s=]/g, "");
+  const secret = (url.searchParams.get("secret") ?? "").toUpperCase().replaceAll(/[\s=]/gu, "");
   const algorithm = toAlgorithm(url.searchParams.get("algorithm"));
   const digits = Number(url.searchParams.get("digits") ?? 6);
   const period = Number(url.searchParams.get("period") ?? 30);
@@ -97,7 +97,7 @@ export function parseOtpAuthUri(uri: string): OtpAccount | undefined {
   if (!Number.isInteger(period) || period < 1 || period > 3_600) return undefined;
   let label: string;
   try {
-    label = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
+    label = decodeURIComponent(url.pathname.replace(/^\/+/u, ""));
   } catch {
     return undefined;
   }

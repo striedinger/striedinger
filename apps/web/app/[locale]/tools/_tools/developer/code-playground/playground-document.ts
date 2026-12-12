@@ -1,7 +1,7 @@
 export interface PlaygroundSource {
-  css: string;
-  html: string;
-  js: string;
+  readonly css: string;
+  readonly html: string;
+  readonly js: string;
 }
 
 const playgroundContentSecurityPolicy =
@@ -12,14 +12,14 @@ const consoleLevels = ["log", "info", "warn", "error", "debug"] as const;
 export type ConsoleLevel = (typeof consoleLevels)[number];
 
 export interface PlaygroundConsoleMessage {
-  args: string[];
-  channel: string;
-  level: ConsoleLevel;
-  type: "playground-console";
+  readonly args: readonly string[];
+  readonly channel: string;
+  readonly level: ConsoleLevel;
+  readonly type: "playground-console";
 }
 
 function escapeClosingTag(code: string, tagName: "script" | "style") {
-  return code.replaceAll(new RegExp(`</(${tagName})`, "gi"), "<\\/$1");
+  return code.replaceAll(new RegExp(`</(${tagName})`, "giu"), "<\\/$1");
 }
 
 function createConsoleBridge(channel: string) {

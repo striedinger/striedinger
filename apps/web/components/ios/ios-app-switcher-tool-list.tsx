@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { ChevronRightIcon } from "@workspace/icons/chevron-right-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -14,12 +15,12 @@ import { IosAppIcon } from "./ios-app-icon";
 import { IosIntentPrefetchLink } from "./ios-intent-prefetch-link";
 
 interface IosAppSwitcherToolListProps {
-  category: ToolCategoryId | null;
-  currentHref: string;
-  directoryPromise: Promise<Readonly<Record<string, string>>>;
-  labels: { noResults: string; noResultsDescription: string };
-  onNavigate: () => void;
-  query: string;
+  readonly category: ToolCategoryId | null;
+  readonly currentHref: string;
+  readonly directoryPromise: Promise<Readonly<Record<string, string>>>;
+  readonly labels: { readonly noResults: string; readonly noResultsDescription: string };
+  readonly onNavigate: () => void;
+  readonly query: string;
 }
 
 const maximumSearchResults = 40;
@@ -31,7 +32,7 @@ export function IosAppSwitcherToolList({
   labels,
   onNavigate,
   query,
-}: IosAppSwitcherToolListProps) {
+}: IosAppSwitcherToolListProps): React.JSX.Element {
   const directory = use(directoryPromise);
   const isSearching = query.trim().length > 0;
   const tools = isSearching

@@ -1,6 +1,6 @@
 "use client";
-
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import type * as React from "react";
 
 import { DocIcon } from "@workspace/icons/doc-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -41,12 +41,12 @@ import { RegionCaptureSection } from "./region-capture-section";
 import { renderPageImages } from "./render-page-images";
 
 interface PdfToImagesToolProps {
-  messages: ToolMessages<PdfToImagesMessageKey>;
+  readonly messages: ToolMessages<PdfToImagesMessageKey>;
 }
 
 interface ExportedImage extends RenderedPageImage {
-  hasPreview: boolean;
-  name: string;
+  readonly hasPreview: boolean;
+  readonly name: string;
 }
 
 const defaultSettings: ImageExportSettings = {
@@ -69,10 +69,10 @@ function isWorkerReply(data: unknown): data is PdfToImagesWorkerReply {
 }
 
 function renderInWorker(
-  bytes: Uint8Array,
+  bytes: Readonly<Uint8Array>,
   request: PageImageRequest,
   onImage: (image: RenderedPageImage) => void,
-  signal: AbortSignal,
+  signal: Readonly<AbortSignal>,
 ) {
   const worker = new Worker(new URL("./pdf-to-images-worker.ts", import.meta.url), {
     type: "module",
@@ -82,7 +82,7 @@ function renderInWorker(
       worker.terminate();
       reject(new DOMException("The export was canceled.", "AbortError"));
     });
-    worker.addEventListener("message", function receiveReply(event: MessageEvent<unknown>) {
+    worker.addEventListener("message", function receiveReply(event: { readonly data: unknown }) {
       const reply = event.data;
       if (!isWorkerReply(reply)) return;
       if (reply.type === "image") {
@@ -101,7 +101,7 @@ function renderInWorker(
   });
 }
 
-export function PdfToImagesTool({ messages }: PdfToImagesToolProps) {
+export function PdfToImagesTool({ messages }: PdfToImagesToolProps): React.JSX.Element {
   const [file, setFile] = useState<File>();
   const { pdf, unlock } = useUnlockedPdf(file);
   const bytes = pdf.status === "ready" ? pdf.bytes : undefined;
@@ -109,7 +109,10 @@ export function PdfToImagesTool({ messages }: PdfToImagesToolProps) {
   const [mode, setMode] = useState<"pages" | "region">("pages");
   const [settings, setSettings] = useState(defaultSettings);
   const [rangeInput, setRangeInput] = useState("");
-  const [results, setResults] = useState<{ document: PDFDocumentProxy; images: ExportedImage[] }>();
+  const [results, setResults] = useState<{
+    readonly document: PDFDocumentProxy;
+    readonly images: readonly ExportedImage[];
+  }>();
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const abortRef = useRef<AbortController>(undefined);
@@ -120,8 +123,10 @@ export function PdfToImagesTool({ messages }: PdfToImagesToolProps) {
     };
   }, []);
 
-  function selectFiles(files: File[]) {
-    const pdfFile = files.find(isPdfFile);
+  function selectFiles(files: readonly File[]) {
+    const pdfFile = files.find(function findIsPdfFile(entryValue) {
+      return isPdfFile(entryValue);
+    });
     if (!pdfFile) return;
     abortRef.current?.abort();
     setFile(pdfFile);

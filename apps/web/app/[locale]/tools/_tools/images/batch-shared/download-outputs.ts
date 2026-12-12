@@ -2,8 +2,8 @@ import { downloadBlob } from "../../../../../../lib/download-blob";
 import { createZip } from "../../../../../../lib/tools/create-zip";
 
 interface OutputFile {
-  data: Blob;
-  name: string;
+  readonly data: Blob;
+  readonly name: string;
 }
 
 export async function downloadOutputs(files: readonly OutputFile[], zipName: string) {

@@ -1,14 +1,17 @@
-/* oxlint-disable no-await-in-loop */
-
 import type { PDFDocumentProxy } from "pdfjs-dist";
 
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type { ViewerPageBox } from "./viewer-geometry";
 
+import { processBatch, range } from "../../../../../../lib/batch";
 import { buildPageText, type PageText, type TextRun } from "./search-text";
 
-export async function readPageBoxes(document: PDFDocumentProxy, signal: AbortSignal) {
+export async function readPageBoxes<DocumentType extends PDFDocumentProxy>(
+  document: Readonly<DocumentType>,
+  signal: Readonly<AbortSignal>,
+) {
   const boxes: ViewerPageBox[] = [];
-  for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+  for await (const pageNumber of processBatch(range(1, document.numPages + 1))) {
     signal.throwIfAborted();
     const page = await document.getPage(pageNumber);
     const [left = 0, bottom = 0, right = 612, top = 792] = page.view;
@@ -17,18 +20,20 @@ export async function readPageBoxes(document: PDFDocumentProxy, signal: AbortSig
   return boxes;
 }
 
-export async function readPageTexts(
-  document: PDFDocumentProxy,
+export async function readPageTexts<DocumentType extends PDFDocumentProxy>(
+  document: Readonly<DocumentType>,
   onPage: (pageNumber: number) => void,
-  signal: AbortSignal,
+  signal: Readonly<AbortSignal>,
 ) {
   const pages: PageText[] = [];
-  for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+  for await (const pageNumber of processBatch(range(1, document.numPages + 1))) {
     signal.throwIfAborted();
     onPage(pageNumber);
     const page = await document.getPage(pageNumber);
     const content = await page.getTextContent();
-    const runs = content.items.flatMap(function toRun(item): TextRun[] {
+    const runs = content.items.flatMap(function toRun<
+      ItemType extends (typeof content.items)[number],
+    >(item: ReadonlyValue<ItemType>): TextRun[] {
       if (!("str" in item)) return [];
       return [
         {

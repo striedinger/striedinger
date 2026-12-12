@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -18,9 +20,9 @@ import { addToDate, formatIsoDate, parseIsoDate, toDayNumber, type DateUnit } fr
 import { WorkweekSection } from "./workweek-section";
 
 interface AddDatePanelProps {
-  locale: string;
-  messages: ToolMessages<DateCalculatorMessageKey>;
-  workweek: Workweek;
+  readonly locale: string;
+  readonly messages: ToolMessages<DateCalculatorMessageKey>;
+  readonly workweek: Workweek;
 }
 
 const unitLabelKeys = {
@@ -33,7 +35,7 @@ const unitLabelKeys = {
 
 const maximumAmount = 100_000;
 
-export function AddDatePanel({ locale, messages, workweek }: AddDatePanelProps) {
+export function AddDatePanel({ locale, messages, workweek }: AddDatePanelProps): React.JSX.Element {
   const todayIso = useTodayIso();
   const [dateText, setDateText] = useState<string | null>(null);
   const [operation, setOperation] = useState<"add" | "subtract">("add");

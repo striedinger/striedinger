@@ -1,13 +1,16 @@
 "use client";
+import type * as React from "react";
 
 interface VideoWaveformProps {
-  peaks: Float32Array;
+  readonly peaks: Readonly<Float32Array>;
 }
 
-export function VideoWaveform({ peaks }: VideoWaveformProps) {
+export function VideoWaveform({ peaks }: VideoWaveformProps): React.JSX.Element {
   return (
     <canvas
-      ref={function attachWaveform(canvas: HTMLCanvasElement | null) {
+      ref={function attachWaveform<CanvasType extends HTMLCanvasElement>(
+        canvas: Readonly<CanvasType> | null,
+      ): (() => void) | undefined {
         if (!canvas) return undefined;
         const observer = new ResizeObserver(function redraw() {
           drawWaveform(canvas, peaks);
@@ -23,15 +26,18 @@ export function VideoWaveform({ peaks }: VideoWaveformProps) {
   );
 }
 
-function drawWaveform(canvas: HTMLCanvasElement, peaks: Float32Array) {
+function drawWaveform<Canvas extends HTMLCanvasElement>(
+  canvas: Canvas,
+  peaks: Readonly<Float32Array>,
+): Canvas {
   const pixelRatio = window.devicePixelRatio || 1;
   const width = Math.round(canvas.clientWidth * pixelRatio);
   const height = Math.round(canvas.clientHeight * pixelRatio);
-  if (width === 0 || height === 0) return;
+  if (width === 0 || height === 0) return canvas;
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d");
-  if (!context) return;
+  if (!context) return canvas;
   context.fillStyle = "rgb(255 255 255 / 0.85)";
   const barWidth = Math.max(1, Math.round(2 * pixelRatio));
   const barStep = barWidth + Math.max(1, Math.round(pixelRatio));
@@ -45,4 +51,6 @@ function drawWaveform(canvas: HTMLCanvasElement, peaks: Float32Array) {
     const barHeight = Math.max(pixelRatio, peak * height * 0.9);
     context.fillRect(x, height - barHeight, barWidth, barHeight);
   }
+
+  return canvas;
 }

@@ -1,4 +1,4 @@
 export function quoteBash(text: string) {
-  if (/^[\w%+,./:=@-]+$/.test(text)) return text;
+  if (/^[\w%+,./:=@-]+$/u.test(text)) return text;
   return `'${text.replaceAll("'", String.raw`'\''`)}'`;
 }

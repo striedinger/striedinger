@@ -1,17 +1,17 @@
 export interface PanZoomState {
-  scale: number;
-  x: number;
-  y: number;
+  readonly scale: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 interface Size {
-  height: number;
-  width: number;
+  readonly height: number;
+  readonly width: number;
 }
 
 interface Point {
-  x: number;
-  y: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export function getFitScale(content: Size, viewport: Size, mode: "actual" | "fill" | "fit") {
@@ -33,7 +33,7 @@ export function zoomAround(
   state: PanZoomState,
   factor: number,
   point: Point,
-  limits: { max: number; min: number },
+  limits: { readonly max: number; readonly min: number },
 ): PanZoomState {
   const scale = Math.min(limits.max, Math.max(limits.min, state.scale * factor));
   const ratio = scale / state.scale;

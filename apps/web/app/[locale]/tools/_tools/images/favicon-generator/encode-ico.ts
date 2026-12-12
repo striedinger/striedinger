@@ -1,6 +1,6 @@
 export interface IcoImage {
-  size: number;
-  png: Uint8Array;
+  readonly size: number;
+  readonly png: Readonly<Uint8Array>;
 }
 
 const headerSize = 6;

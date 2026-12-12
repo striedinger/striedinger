@@ -1,13 +1,14 @@
 import type { GifFrameInput } from "./gif-maker-worker";
 import type { GifSettings } from "./gif-settings";
 
+import { processBatch } from "../../../../../../lib/batch";
 import { createDrawingCanvas, getDrawingContext } from "../generators-shared/drawing-canvas";
 import { placeInBox } from "../generators-shared/fit-size";
 import { framesPerSecondToDelay, toGifDelay } from "./gif-timing";
 
 export interface GifSourceFrame {
-  bitmap: ImageBitmap;
-  delay?: number | undefined;
+  readonly bitmap: ImageBitmap;
+  readonly delay?: number | undefined;
 }
 
 export async function prepareGifFrames(frames: readonly GifSourceFrame[], settings: GifSettings) {
@@ -18,7 +19,7 @@ export async function prepareGifFrames(frames: readonly GifSourceFrame[], settin
   const defaultDelay =
     settings.timing === "fps" ? framesPerSecondToDelay(settings.fps) : toGifDelay(settings.delay);
   const prepared: GifFrameInput[] = [];
-  for (const frame of frames) {
+  for await (const frame of processBatch(frames)) {
     context.clearRect(0, 0, width, height);
     if (!settings.transparent) {
       context.fillStyle = settings.background;
@@ -34,7 +35,7 @@ export async function prepareGifFrames(frames: readonly GifSourceFrame[], settin
       delay: frame.delay === undefined ? defaultDelay : toGifDelay(frame.delay),
       pixels: context.getImageData(0, 0, width, height).data,
     });
-    // oxlint-disable-next-line no-await-in-loop
+
     await new Promise(function yieldToBrowser(resolve) {
       setTimeout(resolve, 0);
     });

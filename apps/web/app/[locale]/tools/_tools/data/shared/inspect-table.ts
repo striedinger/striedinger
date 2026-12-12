@@ -1,16 +1,19 @@
 import type { DelimitedParseResult } from "./delimited-text";
 
 export interface TableInspection {
-  duplicateHeaders: string[];
-  emptyHeaderCount: number;
-  issues: DelimitedParseResult["issues"];
-  raggedRows: Array<{ cellCount: number; line: number }>;
-  expectedCellCount: number;
+  readonly duplicateHeaders: readonly string[];
+  readonly emptyHeaderCount: number;
+  readonly issues: DelimitedParseResult["issues"];
+  readonly raggedRows: Array<{ readonly cellCount: number; readonly line: number }>;
+  readonly expectedCellCount: number;
 }
 
 const maximumReportedRows = 200;
 
-export function inspectTable(parsed: DelimitedParseResult, hasHeader: boolean): TableInspection {
+export function inspectTable<ParsedType extends DelimitedParseResult>(
+  parsed: Readonly<ParsedType>,
+  hasHeader: boolean,
+): TableInspection {
   const [firstRow = []] = parsed.rows;
   const expectedCellCount = firstRow.length;
   const raggedRows: TableInspection["raggedRows"] = [];

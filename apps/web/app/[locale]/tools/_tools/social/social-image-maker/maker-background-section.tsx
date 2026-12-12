@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -17,11 +18,11 @@ import { formatPercent } from "../shared/format-percent";
 import { gradientPresets } from "./social-design";
 
 interface MakerBackgroundSectionProps {
-  design: SocialDesign;
-  hasImage: boolean;
-  messages: ToolMessages<SocialImageMakerMessageKey>;
-  onChange: (changes: Partial<SocialDesign>) => void;
-  onImage: (file: File) => void;
+  readonly design: SocialDesign;
+  readonly hasImage: boolean;
+  readonly messages: ToolMessages<SocialImageMakerMessageKey>;
+  readonly onChange: (changes: Partial<SocialDesign>) => void;
+  readonly onImage: (file: File) => void;
 }
 
 export function MakerBackgroundSection({
@@ -30,7 +31,7 @@ export function MakerBackgroundSection({
   messages,
   onChange,
   onImage,
-}: MakerBackgroundSectionProps) {
+}: MakerBackgroundSectionProps): React.JSX.Element {
   return (
     <IosListSection className="px-0" header={messages.Background}>
       <li className="px-4 py-2.5">
@@ -145,7 +146,7 @@ export function MakerBackgroundSection({
           ) : null}
         </>
       ) : null}
-      {design.backgroundKind !== "gradient" ? (
+      {design.backgroundKind === "gradient" ? null : (
         <ToolColorRow
           label={messages.Color}
           value={design.backgroundColor}
@@ -153,7 +154,7 @@ export function MakerBackgroundSection({
             onChange({ backgroundColor });
           }}
         />
-      ) : null}
+      )}
     </IosListSection>
   );
 }

@@ -6,7 +6,7 @@ import { createOrientationTiff, readTiffSummary } from "./tiff-summary";
 const startOfScan = 0xda;
 const endOfImage = 0xd9;
 
-export function stripJpegMetadata(bytes: Uint8Array, options: StripOptions): StripResult {
+export function stripJpegMetadata(bytes: Readonly<Uint8Array>, options: StripOptions): StripResult {
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new Error("Not a JPEG file.");
   const parts: Uint8Array[] = [bytes.subarray(0, 2)];
   const removed: MetadataBlock[] = [];
@@ -74,7 +74,11 @@ export function stripJpegMetadata(bytes: Uint8Array, options: StripOptions): Str
 
 type SegmentKind = MetadataBlock["kind"] | "keep";
 
-function classifySegment(bytes: Uint8Array, marker: number, payloadOffset: number): SegmentKind {
+function classifySegment(
+  bytes: Readonly<Uint8Array>,
+  marker: number,
+  payloadOffset: number,
+): SegmentKind {
   if (marker === 0xfe) return "comment";
   if (marker === 0xe0) return startsWithAscii(bytes, payloadOffset, "JFXX") ? "thumbnail" : "keep";
   if (marker === 0xe1) {
@@ -90,7 +94,7 @@ function classifySegment(bytes: Uint8Array, marker: number, payloadOffset: numbe
   return "keep";
 }
 
-function findEntropyEnd(bytes: Uint8Array, start: number) {
+function findEntropyEnd(bytes: Readonly<Uint8Array>, start: number) {
   let index = start;
   while (index < bytes.length - 1) {
     if (bytes[index] === 0xff) {

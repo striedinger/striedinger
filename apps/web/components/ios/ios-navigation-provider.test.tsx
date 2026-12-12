@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -19,7 +21,7 @@ function getDepth(pathname: string) {
   return pathname.split("/").filter(Boolean).length;
 }
 
-function PushButton() {
+function PushButton(): React.JSX.Element {
   const iosRouter = useIosRouter();
   return (
     <button

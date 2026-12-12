@@ -38,14 +38,14 @@ function arbitrary(value: string) {
 }
 
 export interface GlassOptions {
-  blur: number;
-  border: boolean;
-  borderOpacity: number;
-  opacity: number;
-  radius: number;
-  saturation: number;
-  shadow: boolean;
-  tint: string;
+  readonly blur: number;
+  readonly border: boolean;
+  readonly borderOpacity: number;
+  readonly opacity: number;
+  readonly radius: number;
+  readonly saturation: number;
+  readonly shadow: boolean;
+  readonly tint: string;
 }
 
 export function formatGlassCss(options: GlassOptions, selector = ".glass") {
@@ -80,13 +80,13 @@ export const lightSources = ["top-left", "top-right", "bottom-right", "bottom-le
 export type LightSource = (typeof lightSources)[number];
 
 export interface SoftUiOptions {
-  blur: number;
-  color: string;
-  distance: number;
-  intensity: number;
-  lightSource: LightSource;
-  radius: number;
-  shape: SoftShape;
+  readonly blur: number;
+  readonly color: string;
+  readonly distance: number;
+  readonly intensity: number;
+  readonly lightSource: LightSource;
+  readonly radius: number;
+  readonly shape: SoftShape;
 }
 
 function adjustLuminance(color: Rgba, amount: number) {
@@ -143,14 +143,14 @@ export function formatSoftUiTailwind(options: SoftUiOptions) {
 }
 
 export interface NeoBrutalOptions {
-  borderColor: string;
-  borderWidth: number;
-  radius: number;
-  shadowColor: string;
-  shadowX: number;
-  shadowY: number;
-  surface: string;
-  textColor: string;
+  readonly borderColor: string;
+  readonly borderWidth: number;
+  readonly radius: number;
+  readonly shadowColor: string;
+  readonly shadowX: number;
+  readonly shadowY: number;
+  readonly surface: string;
+  readonly textColor: string;
 }
 
 export function formatNeoBrutalCss(options: NeoBrutalOptions, selector = ".neo-brutal") {
@@ -207,20 +207,20 @@ export const buttonVariants = [
 export type ButtonVariant = (typeof buttonVariants)[number];
 
 export interface ButtonOptions {
-  color: string;
-  fontSize: number;
-  fontWeight: number;
-  paddingX: number;
-  paddingY: number;
-  radius: number;
-  secondColor: string;
-  variant: ButtonVariant;
+  readonly color: string;
+  readonly fontSize: number;
+  readonly fontWeight: number;
+  readonly paddingX: number;
+  readonly paddingY: number;
+  readonly radius: number;
+  readonly secondColor: string;
+  readonly variant: ButtonVariant;
 }
 
 interface ButtonStates {
-  active: string[];
-  base: string[];
-  hover: string[];
+  readonly active: readonly string[];
+  readonly base: readonly string[];
+  readonly hover: readonly string[];
 }
 
 function describeButton(options: ButtonOptions): ButtonStates {

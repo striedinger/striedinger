@@ -1,54 +1,59 @@
 import { hasText } from "../../../../../../lib/values";
 interface PptxRun {
-  bold: boolean;
-  color: string | undefined;
-  font: string | undefined;
-  italic: boolean;
-  size: number | undefined;
-  text: string;
-  underline: boolean;
+  readonly bold: boolean;
+  readonly color: string | undefined;
+  readonly font: string | undefined;
+  readonly italic: boolean;
+  readonly size: number | undefined;
+  readonly text: string;
+  readonly underline: boolean;
 }
 
 export interface PptxParagraph {
-  align: "left" | "center" | "right" | "justify";
-  bullet: string | undefined;
-  level: number;
-  runs: PptxRun[];
+  readonly align: "left" | "center" | "right" | "justify";
+  readonly bullet: string | undefined;
+  readonly level: number;
+  readonly runs: readonly PptxRun[];
 }
 
 interface PptxBox {
-  height: number;
-  rotation: number;
-  width: number;
-  x: number;
-  y: number;
+  readonly height: number;
+  readonly rotation: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export type PptxElement =
   | (PptxBox & {
-      fill: string | undefined;
-      geometry: "rect" | "ellipse" | "roundRect" | "other";
-      kind: "shape";
-      line: { color: string; width: number } | undefined;
-      paragraphs: PptxParagraph[];
-      verticalAlign: "top" | "middle" | "bottom";
+      readonly fill: string | undefined;
+      readonly geometry: "rect" | "ellipse" | "roundRect" | "other";
+      readonly kind: "shape";
+      readonly line: { readonly color: string; readonly width: number } | undefined;
+      readonly paragraphs: readonly PptxParagraph[];
+      readonly verticalAlign: "top" | "middle" | "bottom";
     })
-  | (PptxBox & { kind: "picture"; source: string })
+  | (PptxBox & { readonly kind: "picture"; readonly source: string })
   | (PptxBox & {
-      columnWidths: number[];
-      kind: "table";
-      rows: { cells: { fill: string | undefined; paragraphs: PptxParagraph[] }[] }[];
+      readonly columnWidths: readonly number[];
+      readonly kind: "table";
+      readonly rows: readonly {
+        readonly cells: readonly {
+          readonly fill: string | undefined;
+          readonly paragraphs: readonly PptxParagraph[];
+        }[];
+      }[];
     });
 
 interface PptxSlide {
-  background: string | undefined;
-  elements: PptxElement[];
+  readonly background: string | undefined;
+  readonly elements: readonly PptxElement[];
 }
 
 export interface PptxPresentation {
-  height: number;
-  slides: PptxSlide[];
-  width: number;
+  readonly height: number;
+  readonly slides: readonly PptxSlide[];
+  readonly width: number;
 }
 
 export type PptxFiles = Readonly<Record<string, Uint8Array>>;
@@ -75,50 +80,67 @@ const schemeAliases: Readonly<Record<string, string>> = {
 };
 
 interface Part {
-  document: Document;
-  path: string;
-  relationships: Map<string, { target: string; type: string }>;
+  readonly document: Document;
+  readonly path: string;
+  readonly relationships: Map<string, { readonly target: string; readonly type: string }>;
 }
 
 interface ParseContext {
-  files: PptxFiles;
-  layout: Part | undefined;
-  master: Part | undefined;
-  slide: Part;
-  theme: Map<string, string>;
+  readonly files: PptxFiles;
+  readonly layout: Part | undefined;
+  readonly master: Part | undefined;
+  readonly slide: Part;
+  readonly theme: Map<string, string>;
 }
 
 const decoder = new TextDecoder();
 
-function readFile(files: PptxFiles, path: string) {
+function readFile<FilesType extends PptxFiles>(files: Readonly<FilesType>, path: string) {
   return Object.hasOwn(files, path) ? files[path] : undefined;
 }
 
-function readXml(files: PptxFiles, path: string) {
+function readXml<FilesType extends PptxFiles>(
+  files: Readonly<FilesType>,
+  path: string,
+): Document | undefined {
   const bytes = readFile(files, path);
   if (!bytes) return undefined;
   const text = decoder.decode(bytes);
-  if (/<!DOCTYPE/i.test(text)) return undefined;
+  if (/<!DOCTYPE/iu.test(text)) return undefined;
   const document = new DOMParser().parseFromString(text, "application/xml");
-  return document.querySelector("parsererror") !== null ? undefined : document;
+  return document.querySelector("parsererror") === null ? document : undefined;
 }
 
-function childElements(element: Element | undefined, name: string) {
+function childElements<ElementType extends Element>(
+  element: Readonly<ElementType> | undefined,
+  name: string,
+) {
   if (!element) return [];
-  return [...element.children].filter(function matchesName(candidate) {
+  return [...element.children].filter(function matchesName<CandidateType extends Element>(
+    candidate: Readonly<CandidateType>,
+  ) {
     return candidate.tagName === name;
   });
 }
 
-function child(element: Element | undefined, name: string) {
+function child<ElementType extends Element>(
+  element: Readonly<ElementType> | undefined,
+  name: string,
+) {
   return childElements(element, name)[0];
 }
 
-function descendant(element: Element | Document | undefined, name: string) {
+function descendant(
+  element: Readonly<Pick<Document, "getElementsByTagName">> | undefined,
+  name: string,
+) {
   return element?.getElementsByTagName(name)[0];
 }
 
-function numberAttribute(element: Element | undefined, name: string) {
+function numberAttribute<ElementType extends Element>(
+  element: Readonly<ElementType> | undefined,
+  name: string,
+): number | undefined {
   const value = element?.getAttribute(name);
   if (value === null || value === undefined || value === "") return undefined;
   const parsed = Number(value);
@@ -135,12 +157,15 @@ function resolvePath(fromPath: string, target: string) {
   return parts.join("/");
 }
 
-function readPart(files: PptxFiles, path: string): Part | undefined {
+function readPart<FilesType extends PptxFiles>(
+  files: Readonly<FilesType>,
+  path: string,
+): Part | undefined {
   const document = readXml(files, path);
   if (!document) return undefined;
   const slash = path.lastIndexOf("/");
   const relationshipsPath = `${path.slice(0, slash)}/_rels/${path.slice(slash + 1)}.rels`;
-  const relationships = new Map<string, { target: string; type: string }>();
+  const relationships = new Map<string, { readonly target: string; readonly type: string }>();
   const relationshipsDocument = readXml(files, relationshipsPath);
   for (const relationship of relationshipsDocument?.getElementsByTagName("Relationship") ?? []) {
     const id = relationship.getAttribute("Id");
@@ -155,7 +180,10 @@ function readPart(files: PptxFiles, path: string): Part | undefined {
   return { document, path, relationships };
 }
 
-function findRelated(part: Part | undefined, typeSuffix: string) {
+function findRelated<PartType extends Part>(
+  part: Readonly<PartType> | undefined,
+  typeSuffix: string,
+): string | undefined {
   if (!part) return undefined;
   for (const relationship of part.relationships.values()) {
     if (relationship.type.endsWith(typeSuffix)) return relationship.target;
@@ -214,21 +242,24 @@ function adjustLuminance(hex: string, lumMod: number, lumOff: number) {
   return `#${toHex(channel(1 / 3))}${toHex(channel(0))}${toHex(channel(-1 / 3))}`;
 }
 
-function readColor(element: Element | undefined, theme: ReadonlyMap<string, string>) {
+function readColor<ElementType extends Element>(
+  element: Readonly<ElementType> | undefined,
+  theme: ReadonlyMap<string, string>,
+): string | undefined {
   if (!element) return undefined;
   let hex: string | undefined;
   for (const colorElement of element.children) {
     const value = colorElement.getAttribute("val") ?? "";
     switch (colorElement.tagName) {
       case "a:srgbClr":
-        hex = /^[\da-f]{6}$/i.test(value) ? `#${value.toLowerCase()}` : undefined;
+        hex = /^[\da-f]{6}$/iu.test(value) ? `#${value.toLowerCase()}` : undefined;
         break;
       case "a:schemeClr":
         hex = theme.get(schemeAliases[value] ?? value);
         break;
       case "a:sysClr": {
         const last = colorElement.getAttribute("lastClr") ?? "";
-        hex = /^[\da-f]{6}$/i.test(last) ? `#${last.toLowerCase()}` : undefined;
+        hex = /^[\da-f]{6}$/iu.test(last) ? `#${last.toLowerCase()}` : undefined;
         break;
       }
       case "a:prstClr":
@@ -248,7 +279,10 @@ function readColor(element: Element | undefined, theme: ReadonlyMap<string, stri
   return undefined;
 }
 
-function readFill(properties: Element | undefined, theme: ReadonlyMap<string, string>) {
+function readFill<PropertiesType extends Element>(
+  properties: Readonly<PropertiesType> | undefined,
+  theme: ReadonlyMap<string, string>,
+): string | undefined {
   if (!properties || child(properties, "a:noFill")) return undefined;
   const solid = child(properties, "a:solidFill");
   if (solid) return readColor(solid, theme);
@@ -257,17 +291,19 @@ function readFill(properties: Element | undefined, theme: ReadonlyMap<string, st
   return firstStop ? readColor(firstStop, theme) : undefined;
 }
 
-function readTheme(document: Document | undefined) {
+function readTheme<DocumentType extends Document>(document: Readonly<DocumentType> | undefined) {
   const theme = new Map<string, string>();
   const scheme = descendant(document, "a:clrScheme");
   for (const entry of scheme?.children ?? []) {
     const color = readColor(entry, theme);
-    if (hasText(color)) theme.set(entry.tagName.replace(/^a:/, ""), color);
+    if (hasText(color)) theme.set(entry.tagName.replace(/^a:/u, ""), color);
   }
   return theme;
 }
 
-function readTransform(element: Element | undefined) {
+function readTransform<ElementType extends Element>(
+  element: Readonly<ElementType> | undefined,
+): Transform | undefined {
   const transform = descendant(element, "a:xfrm");
   const offset = child(transform, "a:off");
   const extent = child(transform, "a:ext");
@@ -285,13 +321,23 @@ function readTransform(element: Element | undefined) {
   };
 }
 
-type Transform = NonNullable<ReturnType<typeof readTransform>>;
+interface Transform {
+  readonly childHeight: number | undefined;
+  readonly childWidth: number | undefined;
+  readonly childX: number | undefined;
+  readonly childY: number | undefined;
+  readonly height: number;
+  readonly rotation: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
+}
 
 interface GroupMapping {
-  offsetX: number;
-  offsetY: number;
-  scaleX: number;
-  scaleY: number;
+  readonly offsetX: number;
+  readonly offsetY: number;
+  readonly scaleX: number;
+  readonly scaleY: number;
 }
 
 const identityMapping: GroupMapping = { offsetX: 0, offsetY: 0, scaleX: 1, scaleY: 1 };
@@ -306,7 +352,9 @@ function toBox(transform: Transform, mapping: GroupMapping): PptxBox {
   };
 }
 
-function getPlaceholder(shape: Element) {
+function getPlaceholder<ShapeType extends Element>(
+  shape: Readonly<ShapeType>,
+): { readonly index: string | undefined; readonly type: string } | undefined {
   const placeholder = descendant(child(shape, "p:nvSpPr") ?? shape, "p:ph");
   if (!placeholder) return undefined;
   return {
@@ -315,27 +363,27 @@ function getPlaceholder(shape: Element) {
   };
 }
 
-function findPlaceholderShape(
-  part: Part | undefined,
-  placeholder: { index?: string | undefined; type: string },
-) {
+function findPlaceholderShape<PartType extends Part>(
+  part: Readonly<PartType> | undefined,
+  placeholder: { readonly index?: string | undefined; readonly type: string },
+): Element | undefined {
   if (!part) return undefined;
   const shapes = [...part.document.getElementsByTagNameNS("*", "sp")];
   const byIndex = hasText(placeholder.index)
-    ? shapes.find(function matchesIndex(shape) {
+    ? shapes.find(function matchesIndex<ShapeType extends Element>(shape: Readonly<ShapeType>) {
         return getPlaceholder(shape)?.index === placeholder.index;
       })
     : undefined;
   return (
     byIndex ??
-    shapes.find(function matchesType(shape) {
+    shapes.find(function matchesType<ShapeType extends Element>(shape: Readonly<ShapeType>) {
       return getPlaceholder(shape)?.type === placeholder.type;
     })
   );
 }
 
-function getTextStyleLevel(
-  context: ParseContext,
+function getTextStyleLevel<ContextType extends ParseContext>(
+  context: Readonly<ContextType>,
   placeholderType: string | undefined,
   level: number,
 ) {
@@ -349,25 +397,27 @@ function getTextStyleLevel(
   return child(child(styles, styleName), `a:lvl${level + 1}pPr`);
 }
 
-function readParagraphs(
-  body: Element | undefined,
-  context: ParseContext,
-  placeholderType: string | undefined,
+function readParagraphs<BodyType extends Element, ContextType extends ParseContext>(
+  body: Readonly<BodyType> | undefined,
+  context: Readonly<ContextType>,
+  placeholderType?: string,
 ): PptxParagraph[] {
   const numbering = new Map<number, number>();
-  return childElements(body, "a:p").map(function readParagraph(paragraph): PptxParagraph {
+  return childElements(body, "a:p").map(function readParagraph<ParagraphType extends Element>(
+    paragraph: Readonly<ParagraphType>,
+  ): PptxParagraph {
     const properties = child(paragraph, "a:pPr");
     const level = numberAttribute(properties, "lvl") ?? 0;
     const inherited = getTextStyleLevel(context, placeholderType, level);
     const alignment = properties?.getAttribute("algn") ?? inherited?.getAttribute("algn") ?? "l";
     const defaultRun = child(inherited, "a:defRPr");
     const runs = [...paragraph.children]
-      .filter(function isRun(element) {
+      .filter(function isRun<ElementType extends Element>(element: Readonly<ElementType>) {
         return (
           element.tagName === "a:r" || element.tagName === "a:fld" || element.tagName === "a:br"
         );
       })
-      .map(function readRun(run): PptxRun {
+      .map(function readRun<RunType extends Element>(run: Readonly<RunType>): PptxRun {
         const runProperties = child(run, "a:rPr");
         const size = numberAttribute(runProperties, "sz") ?? numberAttribute(defaultRun, "sz");
         const latin = child(runProperties, "a:latin")?.getAttribute("typeface") ?? undefined;
@@ -422,9 +472,9 @@ function readParagraphs(
   });
 }
 
-function readShape(
-  shape: Element,
-  context: ParseContext,
+function readShape<ShapeType extends Element, ContextType extends ParseContext>(
+  shape: Readonly<ShapeType>,
+  context: Readonly<ContextType>,
   mapping: GroupMapping,
 ): PptxElement | undefined {
   const placeholder = getPlaceholder(shape);
@@ -460,9 +510,9 @@ function readShape(
   };
 }
 
-function readPicture(
-  picture: Element,
-  context: ParseContext,
+function readPicture<PictureType extends Element, ContextType extends ParseContext>(
+  picture: Readonly<PictureType>,
+  context: Readonly<ContextType>,
   mapping: GroupMapping,
 ): PptxElement | undefined {
   const transform = readTransform(child(picture, "p:spPr"));
@@ -476,9 +526,9 @@ function readPicture(
   return { ...toBox(transform, mapping), kind: "picture", source: toDataUrl(bytes, type) };
 }
 
-function readTable(
-  frame: Element,
-  context: ParseContext,
+function readTable<FrameType extends Element, ContextType extends ParseContext>(
+  frame: Readonly<FrameType>,
+  context: Readonly<ContextType>,
   mapping: GroupMapping,
 ): PptxElement | undefined {
   const transform = readTransform(child(frame, "p:xfrm") ? frame : undefined);
@@ -486,18 +536,22 @@ function readTable(
   if (!transform || !table) return undefined;
   return {
     ...toBox(transform, mapping),
-    columnWidths: childElements(child(table, "a:tblGrid"), "a:gridCol").map(
-      function readWidth(column) {
-        return ((numberAttribute(column, "w") ?? 0) * mapping.scaleX) / emuPerPoint;
-      },
-    ),
+    columnWidths: childElements(child(table, "a:tblGrid"), "a:gridCol").map(function readWidth<
+      ColumnType extends Element,
+    >(column: Readonly<ColumnType>) {
+      return ((numberAttribute(column, "w") ?? 0) * mapping.scaleX) / emuPerPoint;
+    }),
     kind: "table",
-    rows: childElements(table, "a:tr").map(function readRow(row) {
+    rows: childElements(table, "a:tr").map(function readRow<RowType extends Element>(
+      row: Readonly<RowType>,
+    ) {
       return {
-        cells: childElements(row, "a:tc").map(function readCell(cell) {
+        cells: childElements(row, "a:tc").map(function readCell<CellType extends Element>(
+          cell: Readonly<CellType>,
+        ) {
           return {
             fill: readFill(child(cell, "a:tcPr"), context.theme),
-            paragraphs: readParagraphs(child(cell, "a:txBody"), context, undefined),
+            paragraphs: readParagraphs(child(cell, "a:txBody"), context),
           };
         }),
       };
@@ -505,9 +559,9 @@ function readTable(
   };
 }
 
-function readElements(
-  container: Element,
-  context: ParseContext,
+function readElements<ContainerType extends Element, ContextType extends ParseContext>(
+  container: Readonly<ContainerType>,
+  context: Readonly<ContextType>,
   mapping: GroupMapping,
 ): PptxElement[] {
   const elements: PptxElement[] = [];
@@ -557,7 +611,10 @@ function readElements(
   return elements;
 }
 
-function readBackground(part: Part | undefined, theme: ReadonlyMap<string, string>) {
+function readBackground<PartType extends Part>(
+  part: Readonly<PartType> | undefined,
+  theme: ReadonlyMap<string, string>,
+): string | undefined {
   const background = descendant(part?.document, "p:bg");
   if (!background) return undefined;
   return (
@@ -565,7 +622,7 @@ function readBackground(part: Part | undefined, theme: ReadonlyMap<string, strin
   );
 }
 
-function toDataUrl(bytes: Uint8Array, type: string) {
+function toDataUrl(bytes: Readonly<Uint8Array>, type: string) {
   let binary = "";
   for (let index = 0; index < bytes.length; index += 0x80_00) {
     binary += String.fromCodePoint(...bytes.subarray(index, index + 0x80_00));
@@ -573,7 +630,9 @@ function toDataUrl(bytes: Uint8Array, type: string) {
   return `data:${type};base64,${btoa(binary)}`;
 }
 
-export function parsePptx(files: PptxFiles): PptxPresentation {
+export function parsePptx<FilesType extends PptxFiles>(
+  files: Readonly<FilesType>,
+): PptxPresentation {
   const presentation = readPart(files, "ppt/presentation.xml");
   if (!presentation) throw new Error("This is not a PowerPoint presentation.");
   const size = descendant(presentation.document, "p:sldSz");

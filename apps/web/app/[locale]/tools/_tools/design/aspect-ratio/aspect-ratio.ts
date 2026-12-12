@@ -1,8 +1,8 @@
 import { roundTo } from "../shared/color";
 
 export interface Ratio {
-  height: number;
-  width: number;
+  readonly height: number;
+  readonly width: number;
 }
 
 export type Orientation = "landscape" | "portrait" | "square";

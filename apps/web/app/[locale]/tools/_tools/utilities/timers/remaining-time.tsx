@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef } from "react";
@@ -9,9 +10,9 @@ import { useNow } from "../shared/use-now";
 import { formatCountdown } from "./timer-math";
 
 interface RemainingTimeProps {
-  label: string;
-  showInTitle: boolean;
-  state: CountdownState;
+  readonly label: string;
+  readonly showInTitle: boolean;
+  readonly state: CountdownState;
 }
 
 function getRemaining(state: CountdownState, now: number) {
@@ -29,7 +30,11 @@ function getRemaining(state: CountdownState, now: number) {
   }
 }
 
-export function RemainingTime({ label, showInTitle, state }: RemainingTimeProps) {
+export function RemainingTime({
+  label,
+  showInTitle,
+  state,
+}: RemainingTimeProps): React.JSX.Element {
   const now = useNow(state.status === "running" ? 250 : 60_000);
   const remaining = getRemaining(state, now);
   const text = formatCountdown(remaining);
@@ -39,7 +44,7 @@ export function RemainingTime({ label, showInTitle, state }: RemainingTimeProps)
     showInTitle && (state.status === "running" || state.status === "paused") ? state : null;
 
   useEffect(
-    function showRemainingInTitle() {
+    function showRemainingInTitle(): (() => void) | undefined {
       if (titleState === null) {
         if (originalTitleRef.current !== null) document.title = originalTitleRef.current;
         return undefined;

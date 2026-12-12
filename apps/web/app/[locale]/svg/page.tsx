@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import type { SvgEditorLabels } from "./types";
 
@@ -20,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return createPageMetadata({ title, description, locale, path: "/svg" });
 }
 
-export default async function SvgPage() {
+export default async function SvgPage(): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const translate = await getSvgTranslator(locale);
   const labels: SvgEditorLabels = {

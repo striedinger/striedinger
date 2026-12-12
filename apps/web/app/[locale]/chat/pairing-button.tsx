@@ -1,13 +1,16 @@
+import type * as React from "react";
 import type { ComponentPropsWithRef } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
+
+import type { ReadonlyValue } from "../../../lib/values";
 
 import { iosFilledButtonClassName } from "../../../components/ios/ios-button-styles";
 
 type PairingButtonVariant = "filled" | "tinted" | "plain";
 
 type PairingButtonProps = ComponentPropsWithRef<"button"> & {
-  variant?: PairingButtonVariant;
+  readonly variant?: PairingButtonVariant;
 };
 
 const variantClassNames: Readonly<Record<PairingButtonVariant, string>> = {
@@ -17,12 +20,10 @@ const variantClassNames: Readonly<Record<PairingButtonVariant, string>> = {
   plain: "h-11 text-ios-tint active:opacity-50 disabled:text-ios-tertiary-label",
 };
 
-export function PairingButton({
-  className,
-  type = "button",
-  variant = "filled",
-  ...props
-}: PairingButtonProps) {
+export function PairingButton<InputProps extends PairingButtonProps>(
+  input: ReadonlyValue<InputProps>,
+): React.JSX.Element {
+  const { className, type = "button", variant = "filled", ...props }: PairingButtonProps = input;
   return (
     <button
       type={type === "submit" ? "submit" : type === "reset" ? "reset" : "button"}

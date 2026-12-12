@@ -11,28 +11,28 @@ export type BarcodeError =
   | "tooLong";
 
 interface BarcodeTextSegment {
-  from: number;
-  text: string;
-  to: number;
+  readonly from: number;
+  readonly text: string;
+  readonly to: number;
 }
 
 export interface EncodedBarcode {
-  guards: readonly (readonly [start: number, end: number])[];
-  modules: string;
-  textSegments: readonly BarcodeTextSegment[];
-  value: string;
+  readonly guards: readonly (readonly [start: number, end: number])[];
+  readonly modules: string;
+  readonly textSegments: readonly BarcodeTextSegment[];
+  readonly value: string;
 }
 
 export type BarcodeResult =
-  | { barcode: EncodedBarcode; ok: true }
-  | { error: BarcodeError; ok: false };
+  | { readonly barcode: EncodedBarcode; readonly ok: true }
+  | { readonly error: BarcodeError; readonly ok: false };
 
 const maximumInputLength = 80;
 
 export function encodeBarcode(
   format: BarcodeFormat,
   input: string,
-  options: { code39CheckDigit: boolean },
+  options: { readonly code39CheckDigit: boolean },
 ): BarcodeResult {
   const value = input.trim();
   if (!value) return { ok: false, error: "empty" };
@@ -190,7 +190,7 @@ function showControlAsSpace(character: string) {
 
 function countDigits(text: string, from: number) {
   let count = 0;
-  while (from + count < text.length && /\d/.test(text.charAt(from + count))) count += 1;
+  while (from + count < text.length && /\d/u.test(text.charAt(from + count))) count += 1;
   return count;
 }
 
@@ -204,7 +204,12 @@ function needsSetA(text: string, from: number) {
 }
 
 function encodeCode128Values(text: string): number[] | undefined {
-  if (Array.from(text).some(isOutsideAscii)) return undefined;
+  if (
+    Array.from(text).some(function someIsOutsideAscii(entryValue) {
+      return isOutsideAscii(entryValue);
+    })
+  )
+    return undefined;
   const values: number[] = [];
   const leadingDigits = countDigits(text, 0);
   let set: Code128Set;
@@ -273,7 +278,15 @@ function encodeCode128(text: string): BarcodeResult {
       guards: [],
       value: text,
       textSegments: [
-        { text: Array.from(text).map(showControlAsSpace).join(""), from: 0, to: modules.length },
+        {
+          text: Array.from(text)
+            .map(function mapShowControlAsSpace(entryValue) {
+              return showControlAsSpace(entryValue);
+            })
+            .join(""),
+          from: 0,
+          to: modules.length,
+        },
       ],
     },
   };
@@ -340,7 +353,11 @@ function getCode39CheckCharacter(text: string) {
 
 function encodeCode39(input: string, withCheckDigit: boolean): BarcodeResult {
   const text = input.toUpperCase();
-  if (Array.from(text).some(isOutsideCode39)) {
+  if (
+    Array.from(text).some(function someIsOutsideCode39(entryValue) {
+      return isOutsideCode39(entryValue);
+    })
+  ) {
     return { ok: false, error: "invalidCharacters" };
   }
   const value = withCheckDigit ? text + getCode39CheckCharacter(text) : text;
@@ -376,9 +393,11 @@ function getGs1CheckDigit(digits: string) {
 function completeGs1Digits(
   input: string,
   length: number,
-): { ok: true; digits: string } | { ok: false; error: BarcodeError } {
-  const digits = input.replaceAll(/[\s-]/g, "");
-  if (!/^\d+$/.test(digits)) return { ok: false, error: "digitsOnly" };
+):
+  | { readonly ok: true; readonly digits: string }
+  | { readonly ok: false; readonly error: BarcodeError } {
+  const digits = input.replaceAll(/[\s-]/gu, "");
+  if (!/^\d+$/u.test(digits)) return { ok: false, error: "digitsOnly" };
   if (digits.length === length - 1) return { ok: true, digits: digits + getGs1CheckDigit(digits) };
   if (digits.length !== length) return { ok: false, error: "invalidLength" };
   return getGs1CheckDigit(digits.slice(0, -1)) === digits.slice(-1)
@@ -417,7 +436,11 @@ function invertBit(bit: string) {
 
 function encodeEanDigit(digit: string, code: "L" | "G" | "R") {
   const left = eanLeftOdd[Number(digit)] ?? "";
-  const right = Array.from(left).map(invertBit).join("");
+  const right = Array.from(left)
+    .map(function mapInvertBit(entryValue) {
+      return invertBit(entryValue);
+    })
+    .join("");
   if (code === "L") return left;
   if (code === "R") return right;
   return Array.from(right).toReversed().join("");

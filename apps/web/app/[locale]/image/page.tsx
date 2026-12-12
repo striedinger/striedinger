@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import type { ImageOptimizerLabels } from "./types";
 
@@ -18,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return createPageMetadata({ title, description, locale, path: "/image" });
 }
 
-export default async function ImageOptimizerPage() {
+export default async function ImageOptimizerPage(): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const translate = await getImageTranslator(locale);
   const labels: ImageOptimizerLabels = {

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -16,19 +17,19 @@ import { PersonItemsRow } from "./person-items-row";
 import { splitUnevenly, sumAmounts } from "./tip";
 
 interface ItemSplitPanelProps {
-  currency: string;
-  locale: string;
-  messages: ToolMessages<TipCalculatorMessageKey>;
-  shared: number;
-  tax: number;
-  tipOnPreTax: boolean;
-  tipPercent: number;
+  readonly currency: string;
+  readonly locale: string;
+  readonly messages: ToolMessages<TipCalculatorMessageKey>;
+  readonly shared: number;
+  readonly tax: number;
+  readonly tipOnPreTax: boolean;
+  readonly tipPercent: number;
 }
 
 interface PersonItems {
-  id: number;
-  items: string;
-  name: string;
+  readonly id: number;
+  readonly items: string;
+  readonly name: string;
 }
 
 const maxPeople = 20;
@@ -41,7 +42,7 @@ export function ItemSplitPanel({
   tax,
   tipOnPreTax,
   tipPercent,
-}: ItemSplitPanelProps) {
+}: ItemSplitPanelProps): React.JSX.Element {
   const [people, setPeople] = useState<readonly PersonItems[]>([
     { id: 1, name: "", items: "24.5 + 4" },
     { id: 2, name: "", items: "18" },
@@ -50,7 +51,9 @@ export function ItemSplitPanel({
   const amounts = people.map(function sumPerson(person) {
     return sumAmounts(person.items);
   });
-  const hasInvalidAmount = amounts.some(Number.isNaN);
+  const hasInvalidAmount = amounts.some(function someIsNaN(entryValue) {
+    return Number.isNaN(entryValue);
+  });
   const shares = splitUnevenly({
     people: amounts.map(function toPerson(amount) {
       return { amount: Number.isNaN(amount) ? 0 : amount };
@@ -60,7 +63,15 @@ export function ItemSplitPanel({
     tipOnPreTax,
     tipPercent,
   });
-  const grandTotal = shares.reduce(function addTotal(sum, share) {
+  const grandTotal = shares.reduce(function addTotal(
+    sum,
+    share: {
+      readonly subtotal: number;
+      readonly tax: number;
+      readonly tip: number;
+      readonly total: number;
+    },
+  ) {
     return sum + share.total;
   }, 0);
 

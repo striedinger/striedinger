@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { ChevronRightIcon } from "@workspace/icons/chevron-right-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -7,12 +8,14 @@ import { useState } from "react";
 
 import type { JsonValue } from "./types";
 
+import { isJsonArray } from "./types";
+
 interface JsonTreeNodeProps {
-  collapseLabel: string;
-  defaultExpanded: boolean;
-  expandLabel: string;
-  name?: string | undefined;
-  value: JsonValue;
+  readonly collapseLabel: string;
+  readonly defaultExpanded: boolean;
+  readonly expandLabel: string;
+  readonly name?: string | undefined;
+  readonly value: JsonValue;
 }
 
 export function JsonTreeNode({
@@ -21,9 +24,9 @@ export function JsonTreeNode({
   expandLabel,
   name,
   value,
-}: JsonTreeNodeProps) {
+}: Readonly<JsonTreeNodeProps>): React.JSX.Element {
   const [expanded, setExpanded] = useState(defaultExpanded);
-  const isArray = Array.isArray(value);
+  const isArray = isJsonArray(value);
   const isObject = typeof value === "object" && value !== null && !isArray;
   const isContainer = isArray || isObject;
 
@@ -115,7 +118,7 @@ export function JsonTreeNode({
 const codeClassName = "text-ios-footnote leading-6";
 const keyClassName = "text-ios-secondary-label";
 
-function getPrimitiveClassName(value: JsonValue): string {
+function getPrimitiveClassName(value: Readonly<JsonValue>): string {
   if (value === null) {
     return "text-ios-tertiary-label";
   }

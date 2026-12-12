@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { useState } from "react";
 
 import type { InvestmentPanelProps } from "./investment-panel-props";
@@ -17,7 +19,11 @@ import {
   type ContributionTiming,
 } from "./investment";
 
-export function CompoundInterestPanel({ currency, locale, messages }: InvestmentPanelProps) {
+export function CompoundInterestPanel({
+  currency,
+  locale,
+  messages,
+}: InvestmentPanelProps): React.JSX.Element {
   const [principal, setPrincipal] = useState(10_000);
   const [ratePercent, setRatePercent] = useState(7);
   const [compounding, setCompounding] = useState<CompoundingFrequency>("monthly");

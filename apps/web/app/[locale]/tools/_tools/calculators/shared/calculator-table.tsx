@@ -1,3 +1,4 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { Text } from "@workspace/ui/components/text";
@@ -6,22 +7,22 @@ import { cn } from "@workspace/ui/lib/utils";
 import { hasContent } from "../../../../../../components/ios/has-content";
 
 interface CalculatorTableProps {
-  action?: ReactNode;
-  columns: readonly string[];
-  footer?: ReactNode;
-  heading: string;
-  rows: readonly (readonly string[])[];
-  highlightedRow?: number;
+  readonly action?: ReactNode;
+  readonly columns: readonly string[];
+  readonly footer?: ReactNode;
+  readonly heading: string;
+  readonly rows: readonly (readonly string[])[];
+  readonly highlightedRow?: number;
 }
 
-export function CalculatorTable({
+export function CalculatorTable<Props extends CalculatorTableProps>({
   action,
   columns,
   footer,
   heading,
   highlightedRow,
   rows,
-}: CalculatorTableProps) {
+}: Readonly<Props>): React.JSX.Element {
   return (
     <section className="flex flex-col gap-2">
       <div className="flex min-h-8 items-center justify-between gap-3 px-5">

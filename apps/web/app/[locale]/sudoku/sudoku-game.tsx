@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -24,15 +25,15 @@ import { SudokuBoard } from "./sudoku-board";
 import { SudokuTimer } from "./sudoku-timer";
 
 interface SudokuGameProps {
-  labels: SudokuLabels;
-  locale: string;
-  puzzles: Readonly<Record<SudokuDifficulty, SudokuPuzzle>>;
+  readonly labels: SudokuLabels;
+  readonly locale: string;
+  readonly puzzles: Readonly<Record<SudokuDifficulty, SudokuPuzzle>>;
 }
 
 const difficulties: readonly SudokuDifficulty[] = ["easy", "medium", "hard"];
 const puzzleDateFormat: Intl.DateTimeFormatOptions = { dateStyle: "long", timeZone: "UTC" };
 
-export function SudokuGame({ labels, locale, puzzles }: SudokuGameProps) {
+export function SudokuGame({ labels, locale, puzzles }: SudokuGameProps): React.JSX.Element {
   const [difficulty, setDifficulty] = useState<SudokuDifficulty>("easy");
   const activePuzzle = puzzles[difficulty];
   const [values, setValues] = useState<number[]>(function createInitialValues() {
@@ -128,12 +129,14 @@ export function SudokuGame({ labels, locale, puzzles }: SudokuGameProps) {
     handleValueChange(value);
   }
 
-  function handleKeyboardInput(event: KeyboardEvent<HTMLDivElement>) {
+  function handleKeyboardInput<EventType extends KeyboardEvent<HTMLButtonElement>>(
+    event: Readonly<EventType>,
+  ) {
     if (startedAt === undefined) {
       return;
     }
 
-    if (/^[1-9]$/.test(event.key)) {
+    if (/^[1-9]$/u.test(event.key)) {
       event.preventDefault();
       handleValueChange(Number(event.key));
       return;
@@ -190,7 +193,7 @@ export function SudokuGame({ labels, locale, puzzles }: SudokuGameProps) {
             {startedAt === undefined ? "—" : `${liveScore}/100`}
           </Text>
         </div>
-        {startedAt !== undefined ? (
+        {startedAt === undefined ? null : (
           <RestartGameDialog
             cancelLabel={labels.cancel}
             confirmLabel={labels.restartConfirm}
@@ -199,7 +202,7 @@ export function SudokuGame({ labels, locale, puzzles }: SudokuGameProps) {
             title={labels.restartTitle}
             triggerLabel={labels.restart}
           />
-        ) : null}
+        )}
       </div>
 
       <div className="@container-size flex min-h-0 flex-1 items-center justify-center">

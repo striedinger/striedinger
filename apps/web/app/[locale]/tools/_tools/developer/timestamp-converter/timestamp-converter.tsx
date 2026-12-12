@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -25,8 +26,8 @@ import {
 import { TimestampResults } from "./timestamp-results";
 
 interface TimestampConverterProps {
-  locale: string;
-  messages: ToolMessages<TimestampConverterMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<TimestampConverterMessageKey>;
 }
 
 const unitLabels = {
@@ -52,7 +53,10 @@ const invariantDetectedLabels: Readonly<Partial<Record<DetectedFormat, string>>>
   "rfc-2822": "RFC 2822",
 };
 
-export function TimestampConverter({ locale, messages }: TimestampConverterProps) {
+export function TimestampConverter({
+  locale,
+  messages,
+}: TimestampConverterProps): React.JSX.Element {
   const [input, setInput] = useState("");
   const [unit, setUnit] = useState<TimestampUnit>("auto");
   const [selectedTimeZone, setSelectedTimeZone] = useState<string | null>(null);

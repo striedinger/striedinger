@@ -1,13 +1,19 @@
 import type { JsonValue } from "../../../../json/types";
 
 import { hasText } from "../../../../../../lib/values";
+import { isJsonArray } from "../../../../json/types";
 import { inferCellValue } from "../shared/infer-cell-value";
 import { getOwnProperty, setOwnProperty } from "../shared/own-property";
 
 interface XmlElement {
-  attributes: Array<[string, string]>;
-  children: Array<XmlElement | string>;
-  name: string;
+  readonly attributes: readonly (readonly [string, string])[];
+  readonly children: readonly (XmlElement | string)[];
+  readonly name: string;
+}
+interface XmlBuilder {
+  readonly attributes: Array<[string, string]>;
+  readonly children: Array<XmlBuilder | string>;
+  readonly name: string;
 }
 
 export class XmlSyntaxError extends Error {
@@ -32,7 +38,7 @@ const maximumCodePoint = 0x10_ff_ff;
 
 function decodeEntities(text: string) {
   return text.replaceAll(
-    /&(#x[\da-f]+|#\d+|[a-z]+);/gi,
+    /&(#x[\da-f]+|#\d+|[a-z]+);/giu,
     function decodeEntity(match, entity: string) {
       if (entity.startsWith("#")) {
         const codePoint =
@@ -48,7 +54,7 @@ function decodeEntities(text: string) {
 
 function parseXml(text: string): XmlElement {
   let index = 0;
-  const stack: XmlElement[] = [{ name: "#document", attributes: [], children: [] }];
+  const stack: XmlBuilder[] = [{ name: "#document", attributes: [], children: [] }];
 
   function fail(): never {
     throw new XmlSyntaxError(text.slice(0, index).split("\n").length);
@@ -99,12 +105,12 @@ function parseXml(text: string): XmlElement {
       stack.pop();
     } else {
       index += 1;
-      const match = /^([^\s/>]+)/.exec(text.slice(index, index + 1_000));
+      const match = /^([^\s/>]+)/u.exec(text.slice(index, index + 1_000));
       if (!hasText(match?.[1])) fail();
-      const element: XmlElement = { name: match[1], attributes: [], children: [] };
+      const element: XmlBuilder = { name: match[1], attributes: [], children: [] };
       index += match[1].length;
       for (;;) {
-        while (/\s/.test(text.charAt(index))) index += 1;
+        while (/\s/u.test(text.charAt(index))) index += 1;
         if (text.startsWith("/>", index)) {
           index += 2;
           current.children.push(element);
@@ -116,7 +122,7 @@ function parseXml(text: string): XmlElement {
           stack.push(element);
           break;
         }
-        const attribute = /^([^\s=/>]+)\s*=\s*("([^"]*)"|'([^']*)')/.exec(
+        const attribute = /^([^\s=/>]+)\s*=\s*("([^"]*)"|'([^']*)')/u.exec(
           text.slice(index, index + 100_000),
         );
         if (!hasText(attribute?.[1])) fail();
@@ -127,7 +133,8 @@ function parseXml(text: string): XmlElement {
   }
   const root = stack[0];
   if (stack.length !== 1 || !root) fail();
-  const elements = root.children.filter(function isElement(child): child is XmlElement {
+  const documentRoot: XmlElement = root;
+  const elements = documentRoot.children.filter(function isElement(child): child is XmlElement {
     return typeof child !== "string";
   });
   const [documentElement] = elements;
@@ -173,8 +180,8 @@ export function xmlToJson(text: string, inferTypes: boolean): JsonValue {
 }
 
 function toXmlName(name: string) {
-  const cleaned = name.replaceAll(/[^\w.\-·À-￿]/g, "_");
-  return /^[A-Za-z_À-￿]/.test(cleaned) && !/^xml/i.test(cleaned) ? cleaned : `_${cleaned}`;
+  const cleaned = name.replaceAll(/[^\w.\-·À-￿]/gu, "_");
+  return /^[A-Za-z_À-￿]/u.test(cleaned) && !/^xml/iu.test(cleaned) ? cleaned : `_${cleaned}`;
 }
 
 function escapeXml(text: string) {
@@ -185,7 +192,7 @@ function escapeXml(text: string) {
     .replaceAll('"', "&quot;");
 }
 
-function isAttribute([key, item]: [string, JsonValue]) {
+function isAttribute([key, item]: readonly [string, JsonValue]) {
   return key.startsWith("@") && (item === null || typeof item !== "object");
 }
 
@@ -199,7 +206,7 @@ export function jsonToXml(value: JsonValue): string {
   function writeElement(name: string, current: JsonValue, depth: number) {
     const indent = "  ".repeat(depth);
     const tag = toXmlName(name);
-    if (Array.isArray(current)) {
+    if (isJsonArray(current)) {
       for (const item of current) writeElement(name, item, depth);
       return;
     }
@@ -213,13 +220,15 @@ export function jsonToXml(value: JsonValue): string {
     }
     const entries = Object.entries(current);
     const attributes = entries
-      .filter(isAttribute)
-      .map(function writeAttribute([key, item]) {
+      .filter(function filterIsAttribute(entryValue: readonly [string, JsonValue]) {
+        return isAttribute(entryValue);
+      })
+      .map(function writeAttribute([key, item]: readonly [string, JsonValue]) {
         return ` ${toXmlName(key.slice(1))}="${escapeXml(item === null ? "" : scalarText(item))}"`;
       })
       .join("");
     const text = current["#text"];
-    const children = entries.filter(function isChild(entry) {
+    const children = entries.filter(function isChild(entry: readonly [string, JsonValue]) {
       return entry[0] !== "#text" && !isAttribute(entry);
     });
     if (children.length === 0) {
@@ -236,7 +245,7 @@ export function jsonToXml(value: JsonValue): string {
     lines.push(`${indent}</${tag}>`);
   }
 
-  if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+  if (value !== null && typeof value === "object" && !isJsonArray(value)) {
     const keys = Object.keys(value);
     const [onlyKey] = keys;
     const onlyValue = onlyKey === undefined ? undefined : value[onlyKey];
@@ -244,7 +253,7 @@ export function jsonToXml(value: JsonValue): string {
       keys.length === 1 &&
       hasText(onlyKey) &&
       onlyValue !== undefined &&
-      !Array.isArray(onlyValue)
+      !isJsonArray(onlyValue)
     ) {
       writeElement(onlyKey, onlyValue, 0);
       return lines.join("\n");
@@ -252,7 +261,7 @@ export function jsonToXml(value: JsonValue): string {
     writeElement("root", value, 0);
     return lines.join("\n");
   }
-  if (Array.isArray(value)) {
+  if (isJsonArray(value)) {
     writeElement("rows", { row: value }, 0);
     return lines.join("\n");
   }

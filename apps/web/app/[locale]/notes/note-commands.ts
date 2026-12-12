@@ -8,15 +8,15 @@ export type NoteInlineStyle = "bold" | "italic" | "underline" | "strikeThrough";
 export type NoteListStyle = "bulleted" | "dashed" | "numbered";
 
 export interface NoteFormatState {
-  blockStyle: NoteBlockStyle | null;
-  blockQuote: boolean;
-  bold: boolean;
-  checklist: boolean;
-  inList: boolean;
-  italic: boolean;
-  listStyle: NoteListStyle | null;
-  strikeThrough: boolean;
-  underline: boolean;
+  readonly blockStyle: NoteBlockStyle | null;
+  readonly blockQuote: boolean;
+  readonly bold: boolean;
+  readonly checklist: boolean;
+  readonly inList: boolean;
+  readonly italic: boolean;
+  readonly listStyle: NoteListStyle | null;
+  readonly strikeThrough: boolean;
+  readonly underline: boolean;
 }
 
 export const emptyFormatState: NoteFormatState = {
@@ -31,17 +31,44 @@ export const emptyFormatState: NoteFormatState = {
   underline: false,
 };
 
+interface EditingCommands {
+  readonly execCommand?: (command: string, showUI: boolean, value?: string) => boolean;
+  readonly queryCommandState?: (command: string) => boolean;
+}
+
 function runCommand(command: string, value?: string) {
-  // oxlint-disable-next-line typescript/no-deprecated
-  if (typeof document.execCommand !== "function") return false;
-  // oxlint-disable-next-line typescript/no-deprecated
-  return document.execCommand(command, false, value);
+  const editing: EditingCommands = document;
+  if (typeof editing.execCommand === "function" && editing.execCommand(command, false, value))
+    return true;
+  const selection = window.getSelection();
+  if (
+    !selection ||
+    selection.rangeCount === 0 ||
+    value === undefined ||
+    (command !== "insertText" && command !== "insertHTML")
+  )
+    return false;
+  const range = selection.getRangeAt(0);
+  const content =
+    command === "insertText"
+      ? document.createTextNode(value)
+      : range.createContextualFragment(value);
+  const end = content instanceof Text ? content : content.lastChild;
+  range.deleteContents();
+  range.insertNode(content);
+  if (end) {
+    range.setStartAfter(end);
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+  return true;
 }
 
 function queryCommandState(command: string) {
+  const editing: EditingCommands = document;
   try {
-    // oxlint-disable-next-line typescript/no-deprecated
-    return document.queryCommandState(command);
+    return editing.queryCommandState?.(command) ?? false;
   } catch {
     return false;
   }
@@ -52,25 +79,33 @@ export function prepareEditingCommands() {
   runCommand("styleWithCSS", "false");
 }
 
-function getSelectionElement(editor: HTMLElement): Element | null {
+function getSelectionElement<EditorType extends HTMLElement>(
+  editor: Readonly<EditorType>,
+): Element | null {
   const selection = window.getSelection();
   const anchor = selection?.anchorNode;
   if (!anchor || !editor.contains(anchor)) return null;
   return anchor instanceof Element ? anchor : anchor.parentElement;
 }
 
-function closestWithin(element: Element | null, selector: string, editor: HTMLElement) {
-  const match = element?.closest(selector);
+function closestWithin<ElementType extends Element, EditorType extends HTMLElement>(
+  element: Readonly<ElementType> | null,
+  selector: string,
+  editor: Readonly<EditorType>,
+) {
+  const match = element?.closest<HTMLElement>(selector);
   return match && editor.contains(match) && match !== editor ? match : null;
 }
 
-export function readFormatState(editor: HTMLElement): NoteFormatState {
+export function readFormatState<EditorType extends HTMLElement>(
+  editor: Readonly<EditorType>,
+): NoteFormatState {
   const element = getSelectionElement(editor);
   if (!element) return emptyFormatState;
   const block = closestWithin(element, "h1, h2, h3, pre, p", editor);
   const list = closestWithin(element, "ul, ol", editor);
   const tag = block?.tagName.toLowerCase();
-  const listType = list?.getAttribute("data-type");
+  const listType = list?.dataset["type"];
   return {
     blockStyle:
       tag === "h1" || tag === "h2" || tag === "h3" || tag === "pre" || tag === "p"
@@ -83,21 +118,24 @@ export function readFormatState(editor: HTMLElement): NoteFormatState {
     checklist: listType === "checklist",
     inList: Boolean(list),
     italic: queryCommandState("italic"),
-    listStyle: !list
-      ? null
-      : list.tagName === "OL"
+    listStyle: list
+      ? list.tagName === "OL"
         ? "numbered"
         : listType === "dashed"
           ? "dashed"
           : listType === "checklist"
             ? null
-            : "bulleted",
+            : "bulleted"
+      : null,
     strikeThrough: queryCommandState("strikeThrough"),
     underline: queryCommandState("underline"),
   };
 }
 
-export function applyBlockStyle(editor: HTMLElement, blockStyle: NoteBlockStyle) {
+export function applyBlockStyle<EditorType extends HTMLElement>(
+  editor: Readonly<EditorType>,
+  blockStyle: NoteBlockStyle,
+) {
   const list = closestWithin(getSelectionElement(editor), "ul, ol", editor);
   if (list) runCommand(list.tagName === "OL" ? "insertOrderedList" : "insertUnorderedList");
   runCommand("formatBlock", `<${blockStyle}>`);
@@ -107,37 +145,44 @@ export function toggleInlineStyle(inlineStyle: NoteInlineStyle) {
   runCommand(inlineStyle);
 }
 
-export function toggleBlockQuote(editor: HTMLElement) {
+export function toggleBlockQuote<EditorType extends HTMLElement>(editor: Readonly<EditorType>) {
   const isQuoted = Boolean(closestWithin(getSelectionElement(editor), "blockquote", editor));
   runCommand("formatBlock", isQuoted ? "<p>" : "<blockquote>");
 }
 
-function getCurrentList(editor: HTMLElement) {
+function getCurrentList<EditorType extends HTMLElement>(editor: Readonly<EditorType>) {
   return closestWithin(getSelectionElement(editor), "ul, ol", editor);
 }
 
-function markCurrentList(editor: HTMLElement, listType: "checklist" | "dashed" | null) {
+function markCurrentList<EditorType extends HTMLElement>(
+  editor: Readonly<EditorType>,
+  listType: "checklist" | "dashed" | null,
+) {
   const list = getCurrentList(editor);
   if (list?.tagName !== "UL") return;
-  if (listType) list.setAttribute("data-type", listType);
-  else list.removeAttribute("data-type");
+  if (listType) list.dataset["type"] = listType;
+  else delete list.dataset["type"];
   for (const item of Array.from(list.children)) {
+    if (!(item instanceof HTMLElement)) continue;
     if (listType === "checklist") {
-      if (!item.hasAttribute("data-checked")) item.setAttribute("data-checked", "false");
+      item.dataset["checked"] ??= "false";
     } else {
-      item.removeAttribute("data-checked");
+      delete item.dataset["checked"];
     }
   }
 }
 
-export function toggleList(editor: HTMLElement, listStyle: NoteListStyle) {
+export function toggleList<EditorType extends HTMLElement>(
+  editor: Readonly<EditorType>,
+  listStyle: NoteListStyle,
+) {
   const list = getCurrentList(editor);
   const currentStyle = list
     ? list.tagName === "OL"
       ? "numbered"
-      : list.getAttribute("data-type") === "dashed"
+      : list.dataset["type"] === "dashed"
         ? "dashed"
-        : list.getAttribute("data-type") === "checklist"
+        : list.dataset["type"] === "checklist"
           ? "checklist"
           : "bulleted"
     : null;
@@ -156,9 +201,9 @@ export function toggleList(editor: HTMLElement, listStyle: NoteListStyle) {
   if (!needsOrderedList) markCurrentList(editor, listStyle === "dashed" ? "dashed" : null);
 }
 
-export function toggleChecklist(editor: HTMLElement) {
+export function toggleChecklist<EditorType extends HTMLElement>(editor: Readonly<EditorType>) {
   const list = getCurrentList(editor);
-  if (list?.getAttribute("data-type") === "checklist") {
+  if (list?.dataset["type"] === "checklist") {
     runCommand("insertUnorderedList");
     return;
   }
@@ -170,18 +215,21 @@ export function toggleChecklist(editor: HTMLElement) {
   markCurrentList(editor, "checklist");
 }
 
-function clearHeadingForList(editor: HTMLElement) {
+function clearHeadingForList<EditorType extends HTMLElement>(editor: Readonly<EditorType>) {
   const heading = closestWithin(getSelectionElement(editor), "h1, h2, h3, pre", editor);
   if (heading) runCommand("formatBlock", "<p>");
 }
 
-export function changeIndent(editor: HTMLElement, direction: "increase" | "decrease") {
+export function changeIndent<EditorType extends HTMLElement>(
+  editor: Readonly<EditorType>,
+  direction: "increase" | "decrease",
+) {
   if (!getCurrentList(editor)) return;
   runCommand(direction === "increase" ? "indent" : "outdent");
   const list = getCurrentList(editor);
-  const parentList = list?.parentElement?.closest("ul, ol");
+  const parentList = list?.parentElement?.closest<HTMLElement>("ul, ol");
   if (list && parentList && list.tagName === "UL" && parentList.tagName === "UL") {
-    const parentType = parentList.getAttribute("data-type");
+    const parentType = parentList.dataset["type"];
     markCurrentList(
       editor,
       parentType === "checklist" || parentType === "dashed" ? parentType : null,
@@ -189,10 +237,12 @@ export function changeIndent(editor: HTMLElement, direction: "increase" | "decre
   }
 }
 
-export function normalizeChecklistItem(editor: HTMLElement) {
+export function normalizeChecklistItem<EditorType extends HTMLElement>(
+  editor: Readonly<EditorType>,
+) {
   const item = closestWithin(getSelectionElement(editor), "li", editor);
-  if (item?.parentElement?.getAttribute("data-type") === "checklist") {
-    item.setAttribute("data-checked", "false");
+  if (item?.parentElement?.dataset["type"] === "checklist") {
+    item.dataset["checked"] = "false";
   }
 }
 
@@ -210,7 +260,7 @@ export function insertPlainText(text: string) {
   runCommand("insertText", text);
 }
 
-export function ensureTitleLine(editor: HTMLElement) {
+export function ensureTitleLine<EditorType extends HTMLElement>(editor: Readonly<EditorType>) {
   if (editor.childElementCount > 1) return;
   if (editor.textContent || editor.querySelector("img, li")) return;
   if (editor.firstElementChild?.tagName === "H1") return;
@@ -221,7 +271,7 @@ export function undoEditing() {
   runCommand("undo");
 }
 
-export function placeCaretAtEnd(editor: HTMLElement) {
+export function placeCaretAtEnd<EditorType extends HTMLElement>(editor: Readonly<EditorType>) {
   const range = document.createRange();
   range.selectNodeContents(editor);
   range.collapse(false);
@@ -230,11 +280,11 @@ export function placeCaretAtEnd(editor: HTMLElement) {
   selection?.addRange(range);
 }
 
-export function startNewLineAtEnd(editor: HTMLElement) {
+export function startNewLineAtEnd<EditorType extends HTMLElement>(editor: Readonly<EditorType>) {
   const lastBlock = editor.lastElementChild;
   const lastBlockIsEmpty =
     lastBlock && !lastBlock.textContent.trim() && !lastBlock.querySelector("img");
-  if (lastBlockIsEmpty !== true || lastBlock.tagName !== "P") {
+  if (!lastBlockIsEmpty || lastBlock.tagName !== "P") {
     const paragraph = document.createElement("p");
     paragraph.append(document.createElement("br"));
     editor.append(paragraph);

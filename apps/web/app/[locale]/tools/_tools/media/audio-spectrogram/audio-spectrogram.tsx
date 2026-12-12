@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { MusicNoteIcon } from "@workspace/icons/music-note-icon";
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef, useState } from "react";
@@ -14,6 +16,7 @@ import { IosListSection } from "../../../../../../components/ios/ios-list-sectio
 import { IosSegmentedControl } from "../../../../../../components/ios/ios-segmented-control";
 import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
 import { ToolFilePicker } from "../../../../../../components/tools/tool-file-picker";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { getBaseName } from "../../../../../../lib/tools/file-names";
 import { canvasToBlob } from "../../../../../../lib/tools/images";
@@ -32,7 +35,7 @@ import { defaultSpectrogramSettings } from "./spectrogram-settings";
 import { SpectrogramSettingsSection } from "./spectrogram-settings-section";
 
 interface AudioSpectrogramProps {
-  messages: ToolMessages<AudioSpectrogramMessageKey>;
+  readonly messages: ToolMessages<AudioSpectrogramMessageKey>;
 }
 
 type SpectrogramSource = "file" | "microphone";
@@ -40,7 +43,7 @@ type SpectrogramSource = "file" | "microphone";
 const acceptedFiles = "audio/*,video/*,.mkv,.flac,.opus,.ogg";
 const maximumColumns = 1600;
 
-function medianPitch(pitches: Float32Array) {
+function medianPitch(pitches: Readonly<Float32Array>) {
   const voiced = Array.from(pitches)
     .filter(function isVoiced(pitch) {
       return pitch > 0;
@@ -51,17 +54,25 @@ function medianPitch(pitches: Float32Array) {
   return voiced[Math.floor(voiced.length / 2)] ?? 0;
 }
 
-export function AudioSpectrogram({ messages }: AudioSpectrogramProps) {
+export function AudioSpectrogram({ messages }: AudioSpectrogramProps): React.JSX.Element {
   const [source, setSource] = useState<SpectrogramSource>("file");
   const [settings, setSettings] = useState<SpectrogramSettings>(defaultSpectrogramSettings);
   const [file, setFile] = useState<File | null>(null);
-  const [clip, setClip] = useState<{ id: number; mono: Float32Array; original: AudioClip } | null>(
-    null,
-  );
-  const [result, setResult] = useState<{ key: string; spectrogram: Spectrogram } | null>(null);
+  const [clip, setClip] = useState<{
+    readonly id: number;
+    readonly mono: Readonly<Float32Array>;
+    readonly original: AudioClip;
+  } | null>(null);
+  const [result, setResult] = useState<{
+    readonly key: string;
+    readonly spectrogram: Spectrogram;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isDecoding, setIsDecoding] = useState(false);
-  const [pointer, setPointer] = useState<{ frequency: number; time: number } | null>(null);
+  const [pointer, setPointer] = useState<{
+    readonly frequency: number;
+    readonly time: number;
+  } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const workerRef = useRef<Worker | null>(null);
   const requestIdRef = useRef(0);
@@ -76,7 +87,7 @@ export function AudioSpectrogram({ messages }: AudioSpectrogramProps) {
   }, []);
 
   useEffect(
-    function analyze() {
+    function analyze(): (() => void) | undefined {
       if (!clip) return undefined;
       workerRef.current ??= new Worker(new URL("./spectrogram-worker.ts", import.meta.url), {
         type: "module",
@@ -84,7 +95,9 @@ export function AudioSpectrogram({ messages }: AudioSpectrogramProps) {
       const worker = workerRef.current;
       const { id } = clip;
       const key = `${id}:${settings.windowSize}`;
-      function handleReply(event: MessageEvent<SpectrogramReply>) {
+      function handleReply<InputEvent extends MessageEvent<SpectrogramReply>>(
+        event: Readonly<InputEvent>,
+      ) {
         if (event.data.id !== id) return;
         worker.removeEventListener("message", handleReply);
         if ("error" in event.data) setError(messages["This file could not be read."]);
@@ -121,7 +134,7 @@ export function AudioSpectrogram({ messages }: AudioSpectrogramProps) {
     [settings.colormap, settings.minimumDecibels, settings.scale, settings.showPitch, spectrogram],
   );
 
-  async function openFile(files: File[]) {
+  async function openFile(files: readonly File[]) {
     const [nextFile] = files;
     if (!nextFile) return;
     setFile(nextFile);
@@ -224,7 +237,11 @@ export function AudioSpectrogram({ messages }: AudioSpectrogramProps) {
         </Text>
       ) : null}
       {isDecoding || (clip && !spectrogram && !hasText(error)) ? (
-        <Text role="status" className="px-4 text-ios-body text-ios-secondary-label">
+        <Text
+          aria-live="polite"
+          aria-atomic="true"
+          className="px-4 text-ios-body text-ios-secondary-label"
+        >
           {isDecoding ? messages["Decoding audio…"] : messages["Analyzing…"]}
         </Text>
       ) : null}
@@ -232,10 +249,12 @@ export function AudioSpectrogram({ messages }: AudioSpectrogramProps) {
         <div className="relative mx-4 overflow-hidden rounded-ios-xl bg-black">
           <canvas
             ref={canvasRef}
-            role="img"
+
             aria-label={messages.Spectrogram}
             className="block h-80 w-full touch-none"
-            onPointerMove={function readPointer(event) {
+            onPointerMove={function readPointer<
+              EventType extends React.PointerEvent<HTMLCanvasElement>,
+            >(event: Readonly<EventType>) {
               const rect = event.currentTarget.getBoundingClientRect();
               setPointer({
                 frequency: positionToFrequency(
@@ -249,7 +268,9 @@ export function AudioSpectrogram({ messages }: AudioSpectrogramProps) {
             onPointerLeave={function clearPointer() {
               setPointer(null);
             }}
-          />
+          >
+            {messages.Spectrogram}
+          </canvas>
           <FrequencyAxis nyquist={nyquist} scale={settings.scale} />
           {pointer ? (
             <Text
@@ -275,9 +296,8 @@ export function AudioSpectrogram({ messages }: AudioSpectrogramProps) {
             onClick={function savePng() {
               const canvas = canvasRef.current;
               if (!canvas) return;
-              void canvasToBlob(canvas, "image/png").then(function save(blob) {
+              void consumeResult(canvasToBlob(canvas, "image/png"), function save(blob) {
                 downloadBlob(blob, `${getBaseName(file.name)}-spectrogram.png`);
-                return undefined;
               });
             }}
           />

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
@@ -7,18 +8,23 @@ import type { UnlockedPdf } from "./use-unlocked-pdf";
 import { PdfPasswordSection, type PdfPasswordLabels } from "./pdf-password-section";
 
 export interface PdfOpenStatusLabels extends PdfPasswordLabels {
-  opening: string;
-  unreadable: string;
+  readonly opening: string;
+  readonly unreadable: string;
 }
 
 interface PdfOpenStatusProps {
-  labels: PdfOpenStatusLabels;
-  onUnlock: (password: string) => void;
-  failed?: boolean;
-  pdf: UnlockedPdf;
+  readonly labels: PdfOpenStatusLabels;
+  readonly onUnlock: (password: string) => void;
+  readonly failed?: boolean;
+  readonly pdf: UnlockedPdf;
 }
 
-export function PdfOpenStatus({ failed = false, labels, onUnlock, pdf }: PdfOpenStatusProps) {
+export function PdfOpenStatus({
+  failed = false,
+  labels,
+  onUnlock,
+  pdf,
+}: PdfOpenStatusProps): React.JSX.Element | null {
   if (pdf.status === "locked") {
     return <PdfPasswordSection incorrect={pdf.incorrect} labels={labels} onUnlock={onUnlock} />;
   }

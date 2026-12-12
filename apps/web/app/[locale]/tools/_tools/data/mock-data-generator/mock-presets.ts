@@ -70,7 +70,10 @@ export function createMockField(id: number, name: string, type: MockFieldType): 
 }
 
 export function createPresetFields(preset: MockPreset, firstId: number): MockField[] {
-  return presetFields[preset].map(function createField([name, type, options], index) {
+  return presetFields[preset].map(function createField<Props extends FieldSpec>(
+    [name, type, options]: Readonly<Props>,
+    index: number,
+  ) {
     return Object.assign(createMockField(firstId + index, name, type), options);
   });
 }

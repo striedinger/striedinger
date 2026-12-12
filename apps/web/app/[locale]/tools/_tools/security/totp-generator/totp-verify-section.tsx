@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -15,14 +16,14 @@ import { base32ToBytes } from "../shared/byte-encoding";
 import { verifyTotp } from "./totp";
 
 interface TotpVerifySectionProps {
-  messages: ToolMessages<TotpGeneratorMessageKey>;
-  secret: string;
-  settings: OtpSettings;
+  readonly messages: ToolMessages<TotpGeneratorMessageKey>;
+  readonly secret: string;
+  readonly settings: OtpSettings;
 }
 
 interface VerifyOutcome {
-  code: string;
-  offset: number | undefined;
+  readonly code: string;
+  readonly offset: number | undefined;
 }
 
 function getOutcomeKey(offset: number | undefined): TotpGeneratorMessageKey {
@@ -33,7 +34,11 @@ function getOutcomeKey(offset: number | undefined): TotpGeneratorMessageKey {
   return "The code doesn’t match.";
 }
 
-export function TotpVerifySection({ messages, secret, settings }: TotpVerifySectionProps) {
+export function TotpVerifySection({
+  messages,
+  secret,
+  settings,
+}: TotpVerifySectionProps): React.JSX.Element {
   const [code, setCode] = useState("");
   const [outcome, setOutcome] = useState<VerifyOutcome | undefined>();
   const visibleOutcome = outcome?.code === code ? outcome : undefined;
@@ -53,7 +58,8 @@ export function TotpVerifySection({ messages, secret, settings }: TotpVerifySect
         visibleOutcome ? (
           <Text
             as="span"
-            role="status"
+            aria-live="polite"
+            aria-atomic="true"
             className={cn(visibleOutcome.offset === undefined ? "text-ios-red" : "text-ios-green")}
           >
             {messages[getOutcomeKey(visibleOutcome.offset)]}
@@ -71,7 +77,7 @@ export function TotpVerifySection({ messages, secret, settings }: TotpVerifySect
         <button
           type="button"
           className={iosChipButtonClassName}
-          disabled={code.replaceAll(/\s/g, "").length !== settings.digits}
+          disabled={code.replaceAll(/\s/gu, "").length !== settings.digits}
           onClick={function startCheck() {
             void checkCode();
           }}

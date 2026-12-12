@@ -15,7 +15,7 @@ const metadataChunks: Readonly<Record<string, MetadataKind>> = {
   caBX: "other",
 };
 
-export function stripPngMetadata(bytes: Uint8Array, options: StripOptions): StripResult {
+export function stripPngMetadata(bytes: Readonly<Uint8Array>, options: StripOptions): StripResult {
   if (!isPng(bytes)) throw new Error("Not a PNG file.");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const parts: Uint8Array[] = [bytes.subarray(0, 8)];
@@ -64,13 +64,13 @@ export function stripPngMetadata(bytes: Uint8Array, options: StripOptions): Stri
   return { bytes: joinBytes(parts), kept, orientation, removed };
 }
 
-function isPng(bytes: Uint8Array) {
+function isPng(bytes: Readonly<Uint8Array>) {
   return pngSignature.every(function matchesSignature(byte, index) {
     return bytes[index] === byte;
   });
 }
 
-function createPngChunk(type: string, data: Uint8Array) {
+function createPngChunk(type: string, data: Readonly<Uint8Array>) {
   const chunk = new Uint8Array(12 + data.length);
   const view = new DataView(chunk.buffer);
   view.setUint32(0, data.length);

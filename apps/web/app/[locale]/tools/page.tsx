@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import { getAppSwitcherLabels } from "../../../components/ios/get-app-switcher-labels";
 import { JsonLd } from "../../../components/json-ld";
@@ -27,7 +28,7 @@ export async function generateMetadata(): Promise<Metadata> {
   });
 }
 
-export default async function ToolsPage() {
+export default async function ToolsPage(): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const [translate, directory, switcherLabels] = await Promise.all([
     getTranslator(locale),

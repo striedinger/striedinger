@@ -3,71 +3,74 @@ import { parse } from "bowser";
 import { hasText } from "../../../../../../lib/values";
 
 export interface UserAgentHints {
-  architecture?: string;
-  bitness?: string;
-  brands?: { brand: string; version: string }[];
-  fullVersionList?: { brand: string; version: string }[];
-  mobile?: boolean;
-  model?: string;
-  platform?: string;
-  platformVersion?: string;
+  readonly architecture?: string;
+  readonly bitness?: string;
+  readonly brands?: { readonly brand: string; readonly version: string }[];
+  readonly fullVersionList?: { readonly brand: string; readonly version: string }[];
+  readonly mobile?: boolean;
+  readonly model?: string;
+  readonly platform?: string;
+  readonly platformVersion?: string;
 }
 
 export interface ParsedUserAgent {
-  bot: string | undefined;
-  browserName: string;
-  browserVersion: string;
-  engineName: string;
-  engineVersion: string;
-  osName: string;
-  osVersion: string;
-  osVersionName: string;
-  platformModel: string;
-  platformType: string;
-  platformVendor: string;
+  readonly bot: string | undefined;
+  readonly browserName: string;
+  readonly browserVersion: string;
+  readonly engineName: string;
+  readonly engineVersion: string;
+  readonly osName: string;
+  readonly osVersion: string;
+  readonly osVersionName: string;
+  readonly platformModel: string;
+  readonly platformType: string;
+  readonly platformVendor: string;
 }
 
 const botPatterns: readonly (readonly [RegExp, string])[] = [
-  [/googlebot|google-inspectiontool|adsbot-google|mediapartners-google/i, "Googlebot"],
-  [/bingbot|bingpreview|msnbot/i, "Bingbot"],
-  [/duckduckbot/i, "DuckDuckBot"],
-  [/yandex(?:bot|images)/i, "YandexBot"],
-  [/baiduspider/i, "Baiduspider"],
-  [/applebot/i, "Applebot"],
-  [/facebookexternalhit|facebookcatalog|meta-externalagent/i, "Facebook"],
-  [/twitterbot/i, "Twitterbot"],
-  [/linkedinbot/i, "LinkedInBot"],
-  [/slackbot/i, "Slackbot"],
-  [/discordbot/i, "Discordbot"],
-  [/telegrambot/i, "TelegramBot"],
-  [/whatsapp/i, "WhatsApp"],
-  [/gptbot|chatgpt-user|oai-searchbot/i, "OpenAI"],
-  [/claudebot|claude-user|claude-searchbot|anthropic-ai/i, "Anthropic"],
-  [/perplexitybot/i, "PerplexityBot"],
-  [/ccbot/i, "Common Crawl"],
-  [/ahrefsbot/i, "AhrefsBot"],
-  [/semrushbot/i, "SemrushBot"],
-  [/petalbot/i, "PetalBot"],
-  [/headlesschrome/i, "Headless Chrome"],
-  [/phantomjs/i, "PhantomJS"],
-  [/^curl\//i, "curl"],
-  [/^wget\//i, "Wget"],
-  [/python-requests|python-urllib|aiohttp|httpx/i, "Python"],
-  [/^go-http-client/i, "Go"],
-  [/^axios\//i, "Axios"],
-  [/node-fetch|undici/i, "Node.js"],
-  [/postmanruntime/i, "Postman"],
-  [/\b(?:bot|crawler|spider|scraper|crawl|slurp|fetcher)\b/i, ""],
+  [/googlebot|google-inspectiontool|adsbot-google|mediapartners-google/iu, "Googlebot"],
+  [/bingbot|bingpreview|msnbot/iu, "Bingbot"],
+  [/duckduckbot/iu, "DuckDuckBot"],
+  [/yandex(?:bot|images)/iu, "YandexBot"],
+  [/baiduspider/iu, "Baiduspider"],
+  [/applebot/iu, "Applebot"],
+  [/facebookexternalhit|facebookcatalog|meta-externalagent/iu, "Facebook"],
+  [/twitterbot/iu, "Twitterbot"],
+  [/linkedinbot/iu, "LinkedInBot"],
+  [/slackbot/iu, "Slackbot"],
+  [/discordbot/iu, "Discordbot"],
+  [/telegrambot/iu, "TelegramBot"],
+  [/whatsapp/iu, "WhatsApp"],
+  [/gptbot|chatgpt-user|oai-searchbot/iu, "OpenAI"],
+  [/claudebot|claude-user|claude-searchbot|anthropic-ai/iu, "Anthropic"],
+  [/perplexitybot/iu, "PerplexityBot"],
+  [/ccbot/iu, "Common Crawl"],
+  [/ahrefsbot/iu, "AhrefsBot"],
+  [/semrushbot/iu, "SemrushBot"],
+  [/petalbot/iu, "PetalBot"],
+  [/headlesschrome/iu, "Headless Chrome"],
+  [/phantomjs/iu, "PhantomJS"],
+  [/^curl\//iu, "curl"],
+  [/^wget\//iu, "Wget"],
+  [/python-requests|python-urllib|aiohttp|httpx/iu, "Python"],
+  [/^go-http-client/iu, "Go"],
+  [/^axios\//iu, "Axios"],
+  [/node-fetch|undici/iu, "Node.js"],
+  [/postmanruntime/iu, "Postman"],
+  [/\b(?:bot|crawler|spider|scraper|crawl|slurp|fetcher)\b/iu, ""],
 ];
 
-export function detectBot(userAgent: string) {
+export function detectBot(userAgent: string): string | undefined {
   for (const [pattern, name] of botPatterns) {
     if (pattern.test(userAgent)) return name;
   }
   return undefined;
 }
 
-export function parseUserAgent(userAgent: string, hints?: UserAgentHints): ParsedUserAgent {
+export function parseUserAgent<HintsType extends UserAgentHints>(
+  userAgent: string,
+  hints?: Readonly<HintsType>,
+): ParsedUserAgent {
   const clientHints = hints
     ? {
         ...(hints.brands ? { brands: hints.fullVersionList ?? hints.brands } : {}),

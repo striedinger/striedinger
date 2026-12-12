@@ -1,15 +1,16 @@
 import { AudioSampleSink, BlobSource, Input } from "mediabunny";
 
+import { consumeResult } from "../../../lib/consume-result";
 import { videoInputFormats } from "./video-input";
 
 export interface WaveformRequest {
-  bucketCount: number;
-  duration: number;
-  file: File;
+  readonly bucketCount: number;
+  readonly duration: number;
+  readonly file: File;
 }
 
 export interface WaveformReply {
-  peaks: Float32Array | null;
+  readonly peaks: Float32Array | null;
 }
 
 async function measurePeaks({ bucketCount, duration, file }: WaveformRequest) {
@@ -55,19 +56,18 @@ async function measurePeaks({ bucketCount, duration, file }: WaveformRequest) {
   }
 }
 
-self.addEventListener("message", function handleRequest(event: MessageEvent<WaveformRequest>) {
-  measurePeaks(event.data)
-    .catch(function skipWaveform() {
+self.addEventListener("message", function handleRequest(event: { readonly data: WaveformRequest }) {
+  consumeResult(
+    measurePeaks(event.data).catch(function skipWaveform() {
       return null;
-    })
-    .then(function sendPeaks(peaks) {
+    }),
+    function sendPeaks<PeaksType extends Float32Array<ArrayBuffer>>(
+      peaks: Readonly<PeaksType> | null,
+    ) {
       const reply: WaveformReply = { peaks };
       self.postMessage(reply, peaks ? [peaks.buffer] : []);
-      return undefined;
-    })
-    .catch(function ignoreClosedPort() {
-      return undefined;
-    });
+    },
+  ).catch(function ignoreClosedPort() {});
 });
 
 declare const self: Pick<Worker, "postMessage" | "addEventListener" | "removeEventListener">;

@@ -13,10 +13,10 @@ import {
 import { isPodcast, isQueueItem } from "./podcast-validation";
 
 export interface PodcastLibraryState {
-  followed: readonly Podcast[];
-  playedEpisodeIds: ReadonlySet<string>;
-  progress: readonly PodcastProgress[];
-  saved: readonly PodcastQueueItem[];
+  readonly followed: readonly Podcast[];
+  readonly playedEpisodeIds: ReadonlySet<string>;
+  readonly progress: readonly PodcastProgress[];
+  readonly saved: readonly PodcastQueueItem[];
 }
 
 const followedStorageKey = "podcast-library:v1";
@@ -49,7 +49,7 @@ function readJson(key: string): unknown {
 function readFollowed(): Podcast[] {
   const stored = readJson(followedStorageKey);
   if (typeof stored !== "object" || stored === null) return [];
-  const library = stored as { podcasts?: unknown; version?: unknown };
+  const library = stored as { readonly podcasts?: unknown; readonly version?: unknown };
   if (library.version !== 1 && library.version !== 2) return [];
   if (!Array.isArray(library.podcasts)) return [];
   return library.podcasts.filter(isPodcast).slice(0, maximumFollowed);
@@ -58,7 +58,7 @@ function readFollowed(): Podcast[] {
 function readSaved(): PodcastQueueItem[] {
   const stored = readJson(savedStorageKey);
   if (typeof stored !== "object" || stored === null) return [];
-  const saved = stored as { items?: unknown; version?: unknown };
+  const saved = stored as { readonly items?: unknown; readonly version?: unknown };
   if (saved.version !== 1 || !Array.isArray(saved.items)) return [];
   return saved.items.filter(isQueueItem).slice(0, maximumSaved);
 }
@@ -66,7 +66,7 @@ function readSaved(): PodcastQueueItem[] {
 function readPlayed(): Set<string> {
   const stored = readJson(playedStorageKey);
   if (typeof stored !== "object" || stored === null) return new Set();
-  const played = stored as { ids?: unknown; version?: unknown };
+  const played = stored as { readonly ids?: unknown; readonly version?: unknown };
   if (played.version !== 1 || !Array.isArray(played.ids)) return new Set();
   return new Set(
     played.ids.filter(function isId(id): id is string {
@@ -93,7 +93,7 @@ function getServerLibrarySnapshot(): PodcastLibraryState {
   return emptyLibrary;
 }
 
-function synchronizeOtherTabs(event: StorageEvent) {
+function synchronizeOtherTabs<EventType extends StorageEvent>(event: Readonly<EventType>) {
   if (event.key !== null && !event.key.startsWith("podcast-")) return;
   libraryState = readLibrary();
   for (const listener of listeners) listener();
@@ -174,7 +174,7 @@ export function useShowResumeItem(podcastId: string) {
 }
 
 export function useLibraryEpisode(podcastId: string | null, episodeId: string | null) {
-  return useLibrarySelection(function findEpisode(library) {
+  return useLibrarySelection(function findEpisode(library): PodcastQueueItem | undefined {
     if (!hasText(podcastId) || !hasText(episodeId)) return undefined;
     function matchesRoute(item: PodcastQueueItem) {
       return item.podcast.id === podcastId && item.episode.id === episodeId;

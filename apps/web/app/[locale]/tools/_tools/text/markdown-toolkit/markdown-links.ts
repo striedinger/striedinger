@@ -3,38 +3,38 @@ import { markLiteralLines, splitMarkdownLines } from "./markdown-lines";
 export type MarkdownLinkKind = "link" | "image" | "autolink" | "reference" | "definition";
 
 export interface MarkdownLinkEntry {
-  id: number;
-  isBroken: boolean;
+  readonly id: number;
+  readonly isBroken: boolean;
   isDuplicate: boolean;
-  kind: MarkdownLinkKind;
-  line: number;
-  text: string;
-  url: string;
+  readonly kind: MarkdownLinkKind;
+  readonly line: number;
+  readonly text: string;
+  readonly url: string;
 }
 
 interface PendingReference {
-  isImage: boolean;
-  isShortcut: boolean;
-  label: string;
-  line: number;
-  text: string;
+  readonly isImage: boolean;
+  readonly isShortcut: boolean;
+  readonly label: string;
+  readonly line: number;
+  readonly text: string;
 }
 
 const definitionPattern =
-  /^ {0,3}\[([^\]]+)\]:[ \t]*<?([^\s>]+)>?(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$/;
+  /^ {0,3}\[([^\]]+)\]:[ \t]*<?([^\s>]+)>?(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$/u;
 const inlineDestination = String.raw`\(\s*<?([^\s()<>]*(?:\([^\s()]*\)[^\s()<>]*)*)>?(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)`;
-const inlineImagePattern = new RegExp(String.raw`!\[([^\]]*)\]${inlineDestination}`, "g");
-const inlineLinkPattern = new RegExp(String.raw`\[([^\]]*)\]${inlineDestination}`, "g");
-const referenceImagePattern = /!\[([^\]]*)\]\[([^\]]*)\]/g;
-const referenceLinkPattern = /\[([^\]]+)\]\[([^\]]*)\]/g;
-const shortcutReferencePattern = /(!?)\[([^\]]+)\](?![([:])/g;
-const angleAutolinkPattern = /<((?:https?|ftp|mailto):[^\s<>]+|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>/gi;
-const htmlAnchorPattern = /<a\s[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
-const htmlImagePattern = /<img\s[^>]*?src\s*=\s*["']([^"']+)["'][^>]*>/gi;
-const bareUrlPattern = /(?<![\w/(<"'=])(?:https?:\/\/|www\.)[^\s<>]*[^\s<>.,;:!?'")\]*_~]/gi;
+const inlineImagePattern = new RegExp(String.raw`!\[([^\]]*)\]${inlineDestination}`, "gu");
+const inlineLinkPattern = new RegExp(String.raw`\[([^\]]*)\]${inlineDestination}`, "gu");
+const referenceImagePattern = /!\[([^\]]*)\]\[([^\]]*)\]/gu;
+const referenceLinkPattern = /\[([^\]]+)\]\[([^\]]*)\]/gu;
+const shortcutReferencePattern = /(!?)\[([^\]]+)\](?![([:])/gu;
+const angleAutolinkPattern = /<((?:https?|ftp|mailto):[^\s<>]+|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>/giu;
+const htmlAnchorPattern = /<a\s[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/giu;
+const htmlImagePattern = /<img\s[^>]*?src\s*=\s*["']([^"']+)["'][^>]*>/giu;
+const bareUrlPattern = /(?<![\w/(<"'=])(?:https?:\/\/|www\.)[^\s<>]*[^\s<>.,;:!?'")\]*_~]/giu;
 
 function normalizeLabel(label: string) {
-  return label.trim().replaceAll(/\s+/g, " ").toLowerCase();
+  return label.trim().replaceAll(/\s+/gu, " ").toLowerCase();
 }
 
 export function extractMarkdownLinks(markdown: string): MarkdownLinkEntry[] {
@@ -76,15 +76,15 @@ export function extractMarkdownLinks(markdown: string): MarkdownLinkEntry[] {
       });
     }
 
-    let line = rawLine.replaceAll(/(`+)[\s\S]*?\1/g, "");
+    let line = rawLine.replaceAll(/(`+)[\s\S]*?\1/gu, "");
     line = line.replaceAll(htmlImagePattern, function recordHtmlImage(match: string, url: string) {
-      addEntry("image", /alt\s*=\s*["']([^"']*)["']/i.exec(match)?.[1] ?? "", url);
+      addEntry("image", /alt\s*=\s*["']([^"']*)["']/iu.exec(match)?.[1] ?? "", url);
       return "";
     });
     line = line.replaceAll(
       htmlAnchorPattern,
       function recordHtmlLink(_match, url: string, text: string) {
-        addEntry("link", text.replaceAll(/<[^>]+>/g, ""), url);
+        addEntry("link", text.replaceAll(/<[^>]+>/gu, ""), url);
         return text;
       },
     );
@@ -172,20 +172,27 @@ export function extractMarkdownLinks(markdown: string): MarkdownLinkEntry[] {
   for (const entry of entries) {
     entry.isDuplicate = entry.kind !== "definition" && (urlCounts.get(entry.url) ?? 0) > 1;
   }
-  return entries.toSorted(function byLine(first, second) {
+  return entries.toSorted(function byLine<
+    FirstType extends MarkdownLinkEntry,
+    SecondType extends MarkdownLinkEntry,
+  >(first: Readonly<FirstType>, second: Readonly<SecondType>) {
     return first.line - second.line;
   });
 }
 
 function escapeCsvField(value: string | number) {
   const text = String(value);
-  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  return /[",\n\r]/u.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
 export function toCsv(rows: readonly (readonly (string | number)[])[]) {
   return rows
     .map(function formatRow(row) {
-      return row.map(escapeCsvField).join(",");
+      return row
+        .map(function mapEscapeCsvField(entryValue) {
+          return escapeCsvField(entryValue);
+        })
+        .join(",");
     })
     .join("\r\n");
 }

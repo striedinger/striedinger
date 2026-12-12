@@ -3,14 +3,14 @@ import type { SudokuDifficulty, SudokuLabels } from "./types";
 import { downloadBlob } from "../../../lib/download-blob";
 
 interface ShareResultOptions {
-  date: string;
-  difficulty: SudokuDifficulty;
-  elapsedTime: string;
-  inputCount: number;
-  labels: SudokuLabels;
-  localizedDate: string;
-  minimumInputCount: number;
-  score: number;
+  readonly date: string;
+  readonly difficulty: SudokuDifficulty;
+  readonly elapsedTime: string;
+  readonly inputCount: number;
+  readonly labels: SudokuLabels;
+  readonly localizedDate: string;
+  readonly minimumInputCount: number;
+  readonly score: number;
 }
 
 export type ShareOutcome = "downloaded" | "shared";
@@ -124,20 +124,22 @@ function createResultImage(options: ShareResultOptions): Promise<Blob> {
   });
 }
 
-function setFittedFont(
-  context: CanvasRenderingContext2D,
+function setFittedFont<Context extends CanvasRenderingContext2D>(
+  context: Context,
   text: string,
   preferredSize: number,
   minimumSize: number,
   maximumWidth: number,
   weight: string,
   family: string,
-) {
+): Context {
   for (let fontSize = preferredSize; fontSize >= minimumSize; fontSize -= 1) {
     context.font = `${weight} ${fontSize}px ${family}`;
 
     if (context.measureText(text).width <= maximumWidth) {
-      return;
+      return context;
     }
   }
+
+  return context;
 }

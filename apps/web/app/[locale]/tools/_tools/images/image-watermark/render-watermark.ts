@@ -1,3 +1,4 @@
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type { Size } from "../editing-kit/geometry";
 import type { TextStyle } from "../editing-kit/text-layers";
 import type { WatermarkSettings } from "./watermark-layout";
@@ -6,8 +7,8 @@ import { createCanvas, getContext2d } from "../editing-kit/canvas";
 import { drawTextLines, measureTextLines, splitTextLines } from "../editing-kit/text-layers";
 import { getWatermarkCenters } from "./watermark-layout";
 
-export function renderWatermark(
-  image: CanvasImageSource,
+export function renderWatermark<ImageType extends CanvasImageSource>(
+  image: ReadonlyValue<ImageType>,
   source: Size,
   settings: WatermarkSettings,
   scale: number,

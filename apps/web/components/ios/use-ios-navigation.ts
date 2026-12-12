@@ -14,24 +14,24 @@ import {
 import { iosNavigationTypes, type IosNavigationDirection } from "./ios-navigation-transition";
 
 interface RouteLocation {
-  pathname: string;
+  readonly pathname: string;
 }
 
 interface IosNavigationOptions<Route> {
-  createHref: (route: Route) => string;
-  getDepth: (route: Route) => number;
-  parseRoute: (location: RouteLocation) => Route;
-  shouldAnimate?: () => boolean;
+  readonly createHref: (route: Route) => string;
+  readonly getDepth: (route: Route) => number;
+  readonly parseRoute: (location: RouteLocation) => Route;
+  readonly shouldAnimate?: () => boolean;
 }
 
 export interface IosNavigateOptions {
-  direction?: IosNavigationDirection | "none";
-  history?: "push" | "replace" | "root";
+  readonly direction?: IosNavigationDirection | "none";
+  readonly history?: "push" | "replace" | "root";
 }
 
 interface NavigationState<Route> {
-  history: "none" | "push" | "replace" | "root";
-  route: Route;
+  readonly history: "none" | "push" | "replace" | "root";
+  readonly route: Route;
 }
 
 const depthKey = "iosNavigationDepth";
@@ -92,7 +92,7 @@ export function useIosNavigation<Route>({
 
   useEffect(function followHistoryTraversal() {
     let pendingTimeout = 0;
-    function showHistoryEntry(event: PopStateEvent) {
+    function showHistoryEntry(event: Readonly<PopStateEvent>) {
       const route = readRoute({ pathname: window.location.pathname });
       const isPop = readDepth(route) < readDepth(currentRouteRef.current);
       const shouldSlide = !event.hasUAVisualTransition && readShouldAnimate();

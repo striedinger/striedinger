@@ -1,13 +1,15 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-button";
 
 interface Base64SnippetRowProps {
-  copiedLabel: string;
-  copyLabel: string;
-  label: string;
-  previewLength?: number;
-  value: string;
+  readonly copiedLabel: string;
+  readonly copyLabel: string;
+  readonly label: string;
+  readonly previewLength?: number;
+  readonly value: string;
 }
 
 export function Base64SnippetRow({
@@ -16,7 +18,7 @@ export function Base64SnippetRow({
   label,
   previewLength = 180,
   value,
-}: Base64SnippetRowProps) {
+}: Base64SnippetRowProps): React.JSX.Element {
   const preview = value.length > previewLength ? `${value.slice(0, previewLength)}…` : value;
 
   return (

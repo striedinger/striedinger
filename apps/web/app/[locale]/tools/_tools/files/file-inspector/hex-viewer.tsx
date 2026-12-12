@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { KeyboardEvent, PointerEvent, SubmitEvent } from "react";
 
 import { Text } from "@workspace/ui/components/text";
@@ -13,6 +13,7 @@ import { iosChipButtonClassName } from "../../../../../../components/ios/ios-but
 import { IosSegmentedControl } from "../../../../../../components/ios/ios-segmented-control";
 import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-button";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
 import { ByteInspector } from "./byte-inspector";
 import { formatBytesAs, parseHexPattern, parseOffset } from "./hex-format";
@@ -20,19 +21,19 @@ import { HexRow } from "./hex-row";
 import { searchBlob } from "./search-file";
 
 interface HexViewerProps {
-  file: File;
-  locale: string;
-  messages: ToolMessages<FileInspectorMessageKey>;
+  readonly file: File;
+  readonly locale: string;
+  readonly messages: ToolMessages<FileInspectorMessageKey>;
 }
 
 interface ByteWindow {
-  bytes: Uint8Array;
-  start: number;
+  readonly bytes: Readonly<Uint8Array>;
+  readonly start: number;
 }
 
 interface Selection {
-  anchor: number;
-  focus: number;
+  readonly anchor: number;
+  readonly focus: number;
 }
 
 type SearchStatus = "idle" | "searching" | "not-found" | "invalid-pattern" | "invalid-offset";
@@ -46,7 +47,7 @@ const copyLimit = 256 * 1024;
 const fieldClassName =
   "h-9 min-w-0 flex-1 rounded-ios-md bg-ios-tertiary-fill px-3 font-mono text-ios-subheadline text-ios-label caret-ios-tint outline-none placeholder:text-ios-tertiary-label focus-visible:ring-2 focus-visible:ring-ios-tint/40";
 
-export function HexViewer({ file, locale, messages }: HexViewerProps) {
+export function HexViewer({ file, locale, messages }: HexViewerProps): React.JSX.Element | null {
   const viewportRef = useRef<HTMLDivElement>(null);
   const hintId = useId();
   const targetRowRef = useRef<number | null>(null);
@@ -78,13 +79,9 @@ export function HexViewer({ file, locale, messages }: HexViewerProps) {
       let isCurrent = true;
       const start = topRow * bytesPerRow;
       const end = Math.min(file.size, (topRow + pageRows) * bytesPerRow);
-      void file
-        .slice(start, end)
-        .arrayBuffer()
-        .then(function storeRows(buffer) {
-          if (isCurrent) setByteWindow({ start, bytes: new Uint8Array(buffer) });
-          return undefined;
-        });
+      void consumeResult(file.slice(start, end).arrayBuffer(), function storeRows(buffer) {
+        if (isCurrent) setByteWindow({ start, bytes: new Uint8Array(buffer) });
+      });
       return function cancelRead() {
         isCurrent = false;
       };
@@ -95,13 +92,12 @@ export function HexViewer({ file, locale, messages }: HexViewerProps) {
   useEffect(
     function readInspectedBytes() {
       let isCurrent = true;
-      void file
-        .slice(selection.focus, selection.focus + 8)
-        .arrayBuffer()
-        .then(function storeBytes(buffer) {
+      void consumeResult(
+        file.slice(selection.focus, selection.focus + 8).arrayBuffer(),
+        function storeBytes(buffer) {
           if (isCurrent) setInspectedBytes(new Uint8Array(buffer));
-          return undefined;
-        });
+        },
+      );
       return function cancelRead() {
         isCurrent = false;
       };
@@ -117,13 +113,12 @@ export function HexViewer({ file, locale, messages }: HexViewerProps) {
           if (isCurrent) setSelectedBytes(null);
         });
       } else {
-        void file
-          .slice(selectionStart, selectionEnd + 1)
-          .arrayBuffer()
-          .then(function storeBytes(buffer) {
+        void consumeResult(
+          file.slice(selectionStart, selectionEnd + 1).arrayBuffer(),
+          function storeBytes(buffer) {
             if (isCurrent) setSelectedBytes(new Uint8Array(buffer));
-            return undefined;
-          });
+          },
+        );
       }
       return function cancelRead() {
         isCurrent = false;
@@ -180,7 +175,9 @@ export function HexViewer({ file, locale, messages }: HexViewerProps) {
     setTopRow(row);
   }
 
-  function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
+  function handlePointerDown<EventType extends PointerEvent<HTMLDivElement>>(
+    event: Readonly<EventType>,
+  ) {
     const offset = offsetFromEvent(event);
     if (offset === null) return;
     setSelection(function updateSelection(current) {
@@ -188,7 +185,9 @@ export function HexViewer({ file, locale, messages }: HexViewerProps) {
     });
   }
 
-  function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
+  function handlePointerMove<EventType extends PointerEvent<HTMLDivElement>>(
+    event: Readonly<EventType>,
+  ) {
     if (event.buttons !== 1 || event.pointerType !== "mouse") return;
     const offset = offsetFromEvent(event);
     if (offset === null) return;
@@ -197,7 +196,9 @@ export function HexViewer({ file, locale, messages }: HexViewerProps) {
     });
   }
 
-  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+  function handleKeyDown<EventType extends KeyboardEvent<HTMLDivElement>>(
+    event: Readonly<EventType>,
+  ) {
     const steps: Partial<Record<string, number>> = {
       ArrowLeft: -1,
       ArrowRight: 1,
@@ -227,7 +228,7 @@ export function HexViewer({ file, locale, messages }: HexViewerProps) {
     }
   }
 
-  function goToOffset(event: SubmitEvent<HTMLFormElement>) {
+  function goToOffset<EventType extends SubmitEvent<HTMLFormElement>>(event: Readonly<EventType>) {
     event.preventDefault();
     const offset = parseOffset(offsetInput);
     if (offset === null || offset >= file.size) {
@@ -239,7 +240,9 @@ export function HexViewer({ file, locale, messages }: HexViewerProps) {
     scrollToRow(Math.floor(offset / bytesPerRow) - 2);
   }
 
-  async function findNext(event: SubmitEvent<HTMLFormElement>) {
+  async function findNext<EventType extends SubmitEvent<HTMLFormElement>>(
+    event: Readonly<EventType>,
+  ) {
     event.preventDefault();
     const needle = searchMode === "hex" ? parseHexPattern(query) : new TextEncoder().encode(query);
     if (!needle || needle.length === 0) {
@@ -297,7 +300,9 @@ export function HexViewer({ file, locale, messages }: HexViewerProps) {
             className={fieldClassName}
             autoComplete="off"
             spellCheck={false}
-            onChange={function updateOffset(event) {
+            onChange={function updateOffset(event: {
+              readonly currentTarget: { readonly value: string };
+            }) {
               setOffsetInput(event.currentTarget.value);
             }}
           />
@@ -307,7 +312,9 @@ export function HexViewer({ file, locale, messages }: HexViewerProps) {
         </form>
         <form
           className="flex items-center gap-2"
-          onSubmit={function submitSearch(event) {
+          onSubmit={function submitSearch<EventType extends React.SubmitEvent<HTMLFormElement>>(
+            event: Readonly<EventType>,
+          ) {
             void findNext(event);
           }}
         >
@@ -328,7 +335,9 @@ export function HexViewer({ file, locale, messages }: HexViewerProps) {
             className={fieldClassName}
             autoComplete="off"
             spellCheck={false}
-            onChange={function updateQuery(event) {
+            onChange={function updateQuery(event: {
+              readonly currentTarget: { readonly value: string };
+            }) {
               setQuery(event.currentTarget.value);
             }}
           />
@@ -339,8 +348,8 @@ export function HexViewer({ file, locale, messages }: HexViewerProps) {
       </div>
       <Text
         as="p"
-        role="status"
         aria-live="polite"
+        aria-atomic="true"
         className={cn(
           "min-h-4.5 px-5 text-ios-footnote",
           status === "searching" ? "text-ios-secondary-label" : "text-ios-red",
@@ -368,33 +377,37 @@ export function HexViewer({ file, locale, messages }: HexViewerProps) {
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
               >
-                {Array.from({ length: shownRows }, function renderRow(_, index) {
-                  const row = topRow + index;
-                  const rowStart = row * bytesPerRow;
-                  const hasBytes =
-                    byteWindow !== null &&
-                    rowStart >= byteWindow.start &&
-                    rowStart < byteWindow.start + byteWindow.bytes.length;
-                  return (
-                    <HexRow
-                      key={row}
-                      rowStart={rowStart}
-                      length={Math.min(bytesPerRow, file.size - rowStart)}
-                      bytes={
-                        hasBytes
-                          ? byteWindow.bytes.subarray(
-                              rowStart - byteWindow.start,
-                              rowStart - byteWindow.start + bytesPerRow,
-                            )
-                          : null
-                      }
-                      focus={selection.focus}
-                      selectionStart={selectionStart}
-                      selectionEnd={selectionEnd}
-                      offsetDigits={offsetDigits}
-                    />
-                  );
-                })}
+                <table>
+                  <tbody>
+                    {Array.from({ length: shownRows }, function renderRow(_, index) {
+                      const row = topRow + index;
+                      const rowStart = row * bytesPerRow;
+                      const hasBytes =
+                        byteWindow !== null &&
+                        rowStart >= byteWindow.start &&
+                        rowStart < byteWindow.start + byteWindow.bytes.length;
+                      return (
+                        <HexRow
+                          key={row}
+                          rowStart={rowStart}
+                          length={Math.min(bytesPerRow, file.size - rowStart)}
+                          bytes={
+                            hasBytes
+                              ? byteWindow.bytes.subarray(
+                                  rowStart - byteWindow.start,
+                                  rowStart - byteWindow.start + bytesPerRow,
+                                )
+                              : null
+                          }
+                          focus={selection.focus}
+                          selectionStart={selectionStart}
+                          selectionEnd={selectionEnd}
+                          offsetDigits={offsetDigits}
+                        />
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
@@ -442,7 +455,9 @@ export function HexViewer({ file, locale, messages }: HexViewerProps) {
   );
 }
 
-function offsetFromEvent(event: PointerEvent<HTMLDivElement>) {
+function offsetFromEvent<EventType extends PointerEvent<HTMLDivElement>>(
+  event: Readonly<EventType>,
+) {
   if (!(event.target instanceof Element)) return null;
   const cell = event.target.closest<HTMLElement>("[data-offset]");
   const value = cell?.dataset["offset"];

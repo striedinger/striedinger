@@ -1,11 +1,13 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
 interface ListActionRowProps {
-  disabled?: boolean;
-  label: string;
-  onClick: () => void;
-  tone?: "tint" | "destructive";
+  readonly disabled?: boolean;
+  readonly label: string;
+  readonly onClick: () => void;
+  readonly tone?: "tint" | "destructive";
 }
 
 export function ListActionRow({
@@ -13,7 +15,7 @@ export function ListActionRow({
   label,
   onClick,
   tone = "tint",
-}: ListActionRowProps) {
+}: ListActionRowProps): React.JSX.Element {
   return (
     <li className="relative not-last:after:absolute not-last:after:right-0 not-last:after:bottom-0 not-last:after:left-4 not-last:after:h-px not-last:after:scale-y-50 not-last:after:bg-ios-separator">
       <button

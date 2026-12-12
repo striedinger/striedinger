@@ -4,21 +4,27 @@ import type { JoinSettings } from "./join-clips";
 import { joinClips } from "./join-clips";
 
 export interface JoinRequest {
-  clips: AudioClip[];
-  id: number;
-  settings: JoinSettings;
+  readonly clips: readonly AudioClip[];
+  readonly id: number;
+  readonly settings: JoinSettings;
 }
 
-export type JoinReply = { clip: AudioClip; id: number } | { error: true; id: number };
+export type JoinReply =
+  | { readonly clip: AudioClip; readonly id: number }
+  | { readonly error: true; readonly id: number };
 
-self.addEventListener("message", function handleRequest(event: MessageEvent<JoinRequest>) {
+self.addEventListener("message", function handleRequest<
+  EventType extends { readonly data: JoinRequest },
+>(event: Readonly<EventType>) {
   const { clips, id, settings } = event.data;
   try {
     const clip = joinClips(clips, settings);
     const reply: JoinReply = { clip, id };
     self.postMessage(
       reply,
-      clip.channels.map(function transferBuffer(channel) {
+      clip.channels.map(function transferBuffer<ChannelType extends Float32Array>(
+        channel: Readonly<ChannelType>,
+      ) {
         return channel.buffer;
       }),
     );

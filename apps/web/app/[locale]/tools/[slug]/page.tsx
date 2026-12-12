@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import { notFound } from "next/navigation";
 
@@ -10,7 +11,7 @@ import { getRequestLocale } from "../../../get-request-locale";
 import { toolPageLoaders } from "./tool-page-loaders";
 
 interface ToolPageProps {
-  params: Promise<{ slug: string }>;
+  readonly params: Promise<{ readonly slug: string }>;
 }
 
 export function generateStaticParams() {
@@ -33,7 +34,7 @@ export async function generateMetadata({ params }: ToolPageProps): Promise<Metad
   });
 }
 
-export default async function ToolPage({ params }: ToolPageProps) {
+export default async function ToolPage({ params }: ToolPageProps): Promise<React.JSX.Element> {
   const [{ slug }, locale] = await Promise.all([params, getRequestLocale()]);
   const entry = findRoutedTool(slug);
   const loadToolPage = toolPageLoaders[slug];

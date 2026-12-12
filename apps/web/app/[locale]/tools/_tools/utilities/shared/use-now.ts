@@ -3,8 +3,8 @@
 import { useSyncExternalStore } from "react";
 
 interface ClockStore {
-  getSnapshot: () => number;
-  subscribe: (listener: () => void) => () => void;
+  readonly getSnapshot: () => number;
+  readonly subscribe: (listener: () => void) => () => void;
 }
 
 const clockStores = new Map<number, ClockStore>();

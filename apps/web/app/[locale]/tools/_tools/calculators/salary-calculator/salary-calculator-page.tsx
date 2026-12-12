@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import type { ToolPageProps } from "../../tool-page-types";
 
 import { pickMessages } from "../../../../../../components/tools/tool-messages";
@@ -5,7 +7,9 @@ import { getCalculatorsToolsTranslator } from "../../../../../../messages/tools/
 import { LazySalaryCalculator } from "./lazy-salary-calculator";
 import { salaryCalculatorMessageKeys } from "./salary-calculator-messages";
 
-export default async function SalaryCalculatorPage({ locale }: ToolPageProps) {
+export default async function SalaryCalculatorPage({
+  locale,
+}: ToolPageProps): Promise<React.JSX.Element> {
   const translate = await getCalculatorsToolsTranslator(locale);
   return (
     <LazySalaryCalculator

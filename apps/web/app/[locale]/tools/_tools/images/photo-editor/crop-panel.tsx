@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -12,14 +13,14 @@ import { formatDegrees } from "../editing-kit/format-values";
 import { cropAspectIds, type CropAspectId } from "./photo-edit-state";
 
 interface CropPanelProps {
-  aspect: CropAspectId;
-  messages: ToolMessages<PhotoEditorMessageKey>;
-  onAspectChange: (aspect: CropAspectId) => void;
-  onFlip: (axis: "x" | "y") => void;
-  onResetCrop: () => void;
-  onRotate: (direction: 1 | -1) => void;
-  onStraightenChange: (degrees: number) => void;
-  straighten: number;
+  readonly aspect: CropAspectId;
+  readonly messages: ToolMessages<PhotoEditorMessageKey>;
+  readonly onAspectChange: (aspect: CropAspectId) => void;
+  readonly onFlip: (axis: "x" | "y") => void;
+  readonly onResetCrop: () => void;
+  readonly onRotate: (direction: 1 | -1) => void;
+  readonly onStraightenChange: (degrees: number) => void;
+  readonly straighten: number;
 }
 
 const chipRowClassName =
@@ -34,7 +35,7 @@ export function CropPanel({
   onRotate,
   onStraightenChange,
   straighten,
-}: CropPanelProps) {
+}: CropPanelProps): React.JSX.Element {
   return (
     <>
       <IosListSection

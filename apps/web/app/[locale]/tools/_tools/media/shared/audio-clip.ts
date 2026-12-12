@@ -1,17 +1,17 @@
 export interface AudioClip {
-  channels: Float32Array[];
-  sampleRate: number;
+  readonly channels: readonly Float32Array[];
+  readonly sampleRate: number;
 }
 
-function getClipLength(clip: AudioClip) {
+function getClipLength<ClipType extends AudioClip>(clip: Readonly<ClipType>) {
   return clip.channels[0]?.length ?? 0;
 }
 
-export function getClipDuration(clip: AudioClip) {
+export function getClipDuration<ClipType extends AudioClip>(clip: Readonly<ClipType>) {
   return getClipLength(clip) / clip.sampleRate;
 }
 
-export function mixToMono(channels: readonly Float32Array[]) {
+export function mixToMono(channels: readonly Readonly<Float32Array>[]) {
   const length = channels[0]?.length ?? 0;
   if (channels.length === 1) return channels[0] ?? new Float32Array(0);
   const mono = new Float32Array(length);

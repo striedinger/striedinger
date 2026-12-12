@@ -1,23 +1,25 @@
 import { getHeadersWithAuth, type ResolvedRequest } from "./request-model";
 
 export interface HttpResponseResult {
-  body: string;
-  bodyTruncated: boolean;
-  contentType: string;
-  durationMilliseconds: number;
-  headers: [string, string][];
-  image: Blob | undefined;
-  redirectedTo: string | undefined;
-  size: number;
-  status: number;
-  statusText: string;
+  readonly body: string;
+  readonly bodyTruncated: boolean;
+  readonly contentType: string;
+  readonly durationMilliseconds: number;
+  readonly headers: readonly [string, string][];
+  readonly image: Blob | undefined;
+  readonly redirectedTo: string | undefined;
+  readonly size: number;
+  readonly status: number;
+  readonly statusText: string;
 }
 
 const maximumBodyCharacters = 1_000_000;
 const maximumBodyBytes = 25 * 1_048_576;
 const timeoutMilliseconds = 30_000;
 
-function createBody(request: ResolvedRequest) {
+function createBody<RequestType extends ResolvedRequest>(
+  request: Readonly<RequestType>,
+): string | URLSearchParams | FormData | undefined {
   if (request.method === "GET" || request.method === "HEAD") return undefined;
   const { body } = request;
   switch (body.type) {
@@ -55,12 +57,15 @@ async function readLimitedBody(response: Response, maximumBytes: number) {
 }
 
 function isTextual(contentType: string) {
-  return /^text\/|json|xml|javascript|ecmascript|x-www-form-urlencoded|svg|yaml|csv|graphql/i.test(
+  return /^text\/|json|xml|javascript|ecmascript|x-www-form-urlencoded|svg|yaml|csv|graphql/iu.test(
     contentType,
   );
 }
 
-export async function sendRequest(request: ResolvedRequest, signal: AbortSignal) {
+export async function sendRequest<RequestType extends ResolvedRequest>(
+  request: Readonly<RequestType>,
+  signal: Readonly<AbortSignal>,
+) {
   const headers = new Headers();
   for (const [name, value] of getHeadersWithAuth(request)) {
     try {

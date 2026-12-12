@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -21,11 +22,11 @@ import {
 } from "./ipv6";
 
 interface Ipv6PanelProps {
-  locale: string;
-  messages: ToolMessages<IpCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<IpCalculatorMessageKey>;
 }
 
-export function Ipv6Panel({ locale, messages }: Ipv6PanelProps) {
+export function Ipv6Panel({ locale, messages }: Ipv6PanelProps): React.JSX.Element {
   const [input, setInput] = useState("2001:db8:85a3::8a2e:370:7334/64");
   const network = parseIpv6Network(input);
   const numberFormat = getNumberFormat(locale, {});
@@ -74,10 +75,10 @@ export function Ipv6Panel({ locale, messages }: Ipv6PanelProps) {
       {network ? (
         <IosListSection className="px-0" label={messages.IPv6}>
           {rows
-            .filter(function hasValue([, value]) {
+            .filter(function hasValue([, value]: readonly [string, string]) {
               return value !== "";
             })
-            .map(function renderRow([label, value]) {
+            .map(function renderRow([label, value]: readonly [string, string]) {
               return (
                 <ToolCopyValueRow
                   key={label}

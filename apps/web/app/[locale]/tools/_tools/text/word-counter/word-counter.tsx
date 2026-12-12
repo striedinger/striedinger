@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -18,8 +19,8 @@ import { analyzeTextInsights, countTextStatistics } from "./analyze-text";
 import { StatTile } from "./stat-tile";
 
 interface WordCounterProps {
-  locale: string;
-  messages: ToolMessages<WordCounterMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<WordCounterMessageKey>;
 }
 
 const speakingWordsPerMinute = 130;
@@ -35,7 +36,7 @@ function getReadingEaseLabel(score: number): WordCounterMessageKey {
   return "Very difficult";
 }
 
-export function WordCounter({ locale, messages }: WordCounterProps) {
+export function WordCounter({ locale, messages }: WordCounterProps): React.JSX.Element {
   const [text, setText] = useState("");
   const [wordsPerMinute, setWordsPerMinute] = useState(230);
   const statisticsText = useDebouncedValue(text, 120);

@@ -1,15 +1,15 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 
 export interface RenderedPdfPage {
-  canvas: HTMLCanvasElement;
-  context: CanvasRenderingContext2D;
-  displayHeight: number;
-  displayWidth: number;
-  scale: number;
+  readonly canvas: HTMLCanvasElement;
+  readonly context: CanvasRenderingContext2D;
+  readonly displayHeight: number;
+  readonly displayWidth: number;
+  readonly scale: number;
 }
 
-export async function renderPdfPage(
-  document: PDFDocumentProxy,
+export async function renderPdfPage<DocumentType extends PDFDocumentProxy>(
+  document: Readonly<DocumentType>,
   pageNumber: number,
   scale: number,
 ): Promise<RenderedPdfPage> {
@@ -37,7 +37,6 @@ export async function renderPdfPage(
   }
 }
 
-export function releaseCanvas(canvas: HTMLCanvasElement) {
-  canvas.width = 1;
-  canvas.height = 1;
+export function releaseCanvas<Canvas extends HTMLCanvasElement>(canvas: Readonly<Canvas>) {
+  Object.assign(canvas, { width: 1, height: 1 });
 }

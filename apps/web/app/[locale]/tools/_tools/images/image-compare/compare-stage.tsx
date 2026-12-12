@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useEffect, useState } from "react";
 
@@ -11,33 +12,33 @@ import { CompareBadge } from "./compare-badge";
 import { CompareDivider } from "./compare-divider";
 
 interface CompareStageLabels {
-  actualSize: string;
-  divider: string;
-  fill: string;
-  first: string;
-  fit: string;
-  second: string;
-  viewport: string;
-  zoomIn: string;
-  zoomOut: string;
+  readonly actualSize: string;
+  readonly divider: string;
+  readonly fill: string;
+  readonly first: string;
+  readonly fit: string;
+  readonly second: string;
+  readonly viewport: string;
+  readonly zoomIn: string;
+  readonly zoomOut: string;
 }
 
 interface CompareStageProps {
-  blinkInterval: number;
-  diff: ImageData | null;
-  labels: CompareStageLabels;
-  mode: CompareMode;
-  onDividerChange: (position: number) => void;
-  onViewChange: (state: PanZoomState) => void;
-  opacity: number;
-  pair: PreparedPair;
-  position: number;
-  view: PanZoomState;
+  readonly blinkInterval: number;
+  readonly diff: ImageData | null;
+  readonly labels: CompareStageLabels;
+  readonly mode: CompareMode;
+  readonly onDividerChange: (position: number) => void;
+  readonly onViewChange: (state: PanZoomState) => void;
+  readonly opacity: number;
+  readonly pair: PreparedPair;
+  readonly position: number;
+  readonly view: PanZoomState;
 }
 
 const viewportClassName = "h-[min(65vh,36rem)] rounded-ios-xl bg-ios-grouped-cell";
 
-export function CompareStage({
+export function CompareStage<Props extends CompareStageProps>({
   blinkInterval,
   diff,
   labels,
@@ -48,7 +49,7 @@ export function CompareStage({
   pair,
   position,
   view,
-}: CompareStageProps) {
+}: Readonly<Props>): React.JSX.Element {
   const [showsSecond, setShowsSecond] = useState(false);
   const content = { width: pair.width, height: pair.height };
   const pixelated = view.scale >= 2;
@@ -61,7 +62,7 @@ export function CompareStage({
   };
 
   useEffect(
-    function blink() {
+    function blink(): (() => void) | undefined {
       if (mode !== "blink") return undefined;
       const intervalId = window.setInterval(function toggleImage() {
         setShowsSecond(function toggle(current) {

@@ -1,13 +1,13 @@
 import { createHannWindow, fft } from "../shared/fft";
 
 export interface Spectrogram {
-  binCount: number;
-  columnCount: number;
-  decibels: Float32Array;
-  pitches: Float32Array;
-  sampleRate: number;
-  secondsPerColumn: number;
-  windowSize: number;
+  readonly binCount: number;
+  readonly columnCount: number;
+  readonly decibels: Readonly<Float32Array>;
+  readonly pitches: Readonly<Float32Array>;
+  readonly sampleRate: number;
+  readonly secondsPerColumn: number;
+  readonly windowSize: number;
 }
 
 const silenceFloor = -160;
@@ -42,7 +42,7 @@ export function dominantFrequency(
 }
 
 export function computeSpectrogram(
-  samples: Float32Array,
+  samples: Readonly<Float32Array>,
   sampleRate: number,
   windowSize: number,
   maximumColumns: number,

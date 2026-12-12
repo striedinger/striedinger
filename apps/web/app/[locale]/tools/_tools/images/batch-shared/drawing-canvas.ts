@@ -1,3 +1,4 @@
+import type { ReadonlyValue } from "../../../../../../lib/values";
 export type DrawingCanvas = HTMLCanvasElement | OffscreenCanvas;
 export type DrawingContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -11,7 +12,9 @@ export function createDrawingCanvas(width: number, height: number): DrawingCanva
   return canvas;
 }
 
-export function getDrawingContext(canvas: DrawingCanvas): DrawingContext {
+export function getDrawingContext<CanvasType extends DrawingCanvas>(
+  canvas: ReadonlyValue<CanvasType>,
+): DrawingContext {
   const context = canvas.getContext("2d");
   if (!context) throw new Error("The canvas could not be created.");
   context.imageSmoothingEnabled = true;
@@ -20,15 +23,18 @@ export function getDrawingContext(canvas: DrawingCanvas): DrawingContext {
 }
 
 interface Rectangle {
-  height: number;
-  width: number;
-  x: number;
-  y: number;
+  readonly height: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
-export function drawImageHighQuality(
-  context: DrawingContext,
-  image: CanvasImageSource & { height: number; width: number },
+export function drawImageHighQuality<
+  ContextType extends DrawingContext,
+  ImageType extends CanvasImageSource & { readonly height: number; readonly width: number },
+>(
+  context: ReadonlyValue<ContextType>,
+  image: ReadonlyValue<ImageType>,
   source: Rectangle,
   target: Rectangle,
 ) {

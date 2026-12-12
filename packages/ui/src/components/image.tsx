@@ -1,5 +1,6 @@
 "use client";
-
+import type { ReadonlyValue } from "@workspace/ui/lib/utils";
+import type * as React from "react";
 import type { ComponentPropsWithRef, SyntheticEvent } from "react";
 
 import { BrokenCameraIcon } from "@workspace/icons/broken-camera-icon";
@@ -7,23 +8,28 @@ import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
 
 type ImageProps = Omit<ComponentPropsWithRef<"img">, "alt" | "className"> & {
-  alt: string;
-  className?: string;
-  imageClassName?: string;
+  readonly alt: string;
+  readonly className?: string;
+  readonly imageClassName?: string;
 };
 
-function Image({ alt, className, imageClassName, onError, onLoad, src, ...props }: ImageProps) {
+function Image<InputProps extends ImageProps>(input: ReadonlyValue<InputProps>): React.JSX.Element {
+  const { alt, className, imageClassName, onError, onLoad, src, ...props }: ImageProps = input;
   const [failedSource, setFailedSource] = useState<string>();
   const [loadedSource, setLoadedSource] = useState<string>();
   const source = typeof src === "string" ? src : undefined;
   const status = failedSource === source ? "error" : loadedSource === source ? "loaded" : "loading";
 
-  function handleError(event: SyntheticEvent<HTMLImageElement>) {
+  function handleError<EventType extends SyntheticEvent<HTMLImageElement>>(
+    event: Readonly<EventType>,
+  ) {
     setFailedSource(source);
     onError?.(event);
   }
 
-  function handleLoad(event: SyntheticEvent<HTMLImageElement>) {
+  function handleLoad<EventType extends SyntheticEvent<HTMLImageElement>>(
+    event: Readonly<EventType>,
+  ) {
     setLoadedSource(source);
     onLoad?.(event);
   }
@@ -35,18 +41,20 @@ function Image({ alt, className, imageClassName, onError, onLoad, src, ...props 
       aria-busy={status === "loading"}
       className={cn("relative block overflow-hidden bg-muted", className)}
     >
-      <img
-        alt={status === "error" ? "" : alt}
-        src={src}
-        onError={handleError}
-        onLoad={handleLoad}
-        className={cn(
-          "size-full object-cover transition-opacity duration-200",
-          status === "loaded" ? "opacity-100" : "opacity-0",
-          imageClassName,
-        )}
-        {...props}
-      />
+      <picture className="contents">
+        <img
+          alt={status === "error" ? "" : alt}
+          src={src}
+          onError={handleError}
+          onLoad={handleLoad}
+          className={cn(
+            "size-full object-cover transition-opacity duration-200",
+            status === "loaded" ? "opacity-100" : "opacity-0",
+            imageClassName,
+          )}
+          {...props}
+        />
+      </picture>
       {status === "loading" ? (
         <span
           data-slot="image-loading"

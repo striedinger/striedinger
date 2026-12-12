@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useRef } from "react";
@@ -8,13 +9,18 @@ import type { CollectedImage } from "../batch-shared/use-image-collection";
 import { ImageThumbnail } from "../batch-shared/image-thumbnail";
 
 interface ViewerFilmstripProps {
-  currentIndex: number;
-  images: readonly CollectedImage[];
-  label: string;
-  onSelect: (index: number) => void;
+  readonly currentIndex: number;
+  readonly images: readonly CollectedImage[];
+  readonly label: string;
+  readonly onSelect: (index: number) => void;
 }
 
-export function ViewerFilmstrip({ currentIndex, images, label, onSelect }: ViewerFilmstripProps) {
+export function ViewerFilmstrip({
+  currentIndex,
+  images,
+  label,
+  onSelect,
+}: ViewerFilmstripProps): React.JSX.Element {
   const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(

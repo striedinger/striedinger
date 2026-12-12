@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -9,12 +10,12 @@ import { clamp } from "./geometry";
 import { getArrowKeyDelta, startPointerDrag } from "./pointer-drag";
 
 interface TextLayerBoxProps {
-  box: Size;
-  isSelected: boolean;
-  label: string;
-  layer: TextLayer;
-  onMove: (center: Point) => void;
-  onSelect: () => void;
+  readonly box: Size;
+  readonly isSelected: boolean;
+  readonly label: string;
+  readonly layer: TextLayer;
+  readonly onMove: (center: Point) => void;
+  readonly onSelect: () => void;
 }
 
 export function TextLayerBox({
@@ -24,7 +25,7 @@ export function TextLayerBox({
   layer,
   onMove,
   onSelect,
-}: TextLayerBoxProps) {
+}: TextLayerBoxProps): React.JSX.Element {
   function moveTo(x: number, y: number) {
     onMove({ x: clamp(x, 0, 1), y: clamp(y, 0, 1) });
   }
@@ -47,7 +48,9 @@ export function TextLayerBox({
         height: `${box.height * 100}%`,
         transform: `rotate(${layer.rotation}deg)`,
       }}
-      onPointerDown={function startDraggingLayer(event) {
+      onPointerDown={function startDraggingLayer<
+        EventType extends React.PointerEvent<HTMLButtonElement>,
+      >(event: Readonly<EventType>) {
         event.stopPropagation();
         onSelect();
         const container = event.currentTarget.parentElement?.getBoundingClientRect();
@@ -59,7 +62,9 @@ export function TextLayerBox({
           },
         });
       }}
-      onKeyDown={function moveWithKeys(event) {
+      onKeyDown={function moveWithKeys<EventType extends React.KeyboardEvent<HTMLButtonElement>>(
+        event: Readonly<EventType>,
+      ) {
         const delta = getArrowKeyDelta(event, 0.005);
         if (!delta) return;
         event.preventDefault();

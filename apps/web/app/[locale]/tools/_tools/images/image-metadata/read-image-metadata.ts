@@ -7,11 +7,11 @@ import {
 import { readImageHeader, type ImageHeader } from "./read-image-header";
 
 export interface ImageMetadata {
-  header: ImageHeader;
-  height?: number;
-  segments: MetadataSegments;
-  summary: MetadataSummary;
-  width?: number;
+  readonly header: ImageHeader;
+  readonly height?: number;
+  readonly segments: MetadataSegments;
+  readonly summary: MetadataSummary;
+  readonly width?: number;
 }
 
 const headerBytes = 1 << 20;
@@ -68,10 +68,9 @@ async function parseSegments(file: File): Promise<MetadataSegments> {
     });
     if (!isRecord(output)) return {};
     return Object.fromEntries(
-      Object.entries(output).filter(function validSection(entry): entry is [
-        string,
-        Record<string, unknown>,
-      ] {
+      Object.entries(output).filter(function validSection(
+        entry: readonly [string, unknown],
+      ): entry is [string, Record<string, unknown>] {
         return isRecord(entry[1]);
       }),
     );
@@ -92,21 +91,24 @@ async function measureImage(file: File) {
 }
 
 function measureWithImageElement(file: File) {
-  return new Promise<{ height: number; width: number } | undefined>(function loadImage(resolve) {
-    const url = URL.createObjectURL(file);
-    const image = new Image();
-    image.addEventListener("load", function reportSize() {
-      URL.revokeObjectURL(url);
-      resolve(
-        image.naturalWidth > 0
+  return new Promise<{ readonly height: number; readonly width: number } | undefined>(
+    function loadImage(resolve) {
+      const url = URL.createObjectURL(file);
+      const image = new Image();
+      function measuredSize() {
+        return image.naturalWidth > 0 && image.naturalHeight > 0
           ? { width: image.naturalWidth, height: image.naturalHeight }
-          : undefined,
-      );
-    });
-    image.addEventListener("error", function reportFailure() {
-      URL.revokeObjectURL(url);
-      resolve(undefined);
-    });
-    image.src = url;
-  });
+          : undefined;
+      }
+      image.addEventListener("load", function reportSize() {
+        URL.revokeObjectURL(url);
+        resolve(measuredSize());
+      });
+      image.addEventListener("error", function reportFailure() {
+        URL.revokeObjectURL(url);
+        resolve(measuredSize());
+      });
+      image.src = url;
+    },
+  );
 }

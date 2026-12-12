@@ -5,7 +5,9 @@ const uncompressedPrefix = "nearby1u.";
 const maximumDecodedPairingBundleLength = 32_000;
 const maximumPairingCodeLength = 32_000;
 
-export async function encodePairingBundle(bundle: PairingBundle): Promise<string> {
+export async function encodePairingBundle<BundleType extends PairingBundle>(
+  bundle: Readonly<BundleType>,
+): Promise<string> {
   const bytes = new TextEncoder().encode(JSON.stringify(bundle));
 
   if ("CompressionStream" in globalThis) {
@@ -41,7 +43,9 @@ export async function decodePairingBundle(code: string): Promise<PairingBundle> 
   return parsed;
 }
 
-export function waitForIceGathering(connection: RTCPeerConnection): Promise<void> {
+export function waitForIceGathering<ConnectionType extends RTCPeerConnection>(
+  connection: Readonly<ConnectionType>,
+): Promise<void> {
   if (connection.iceGatheringState === "complete") return Promise.resolve();
 
   return new Promise(function waitForCandidates(resolve) {
@@ -82,7 +86,7 @@ function hasValidKey(descriptionType: "offer" | "answer", key: unknown) {
   return descriptionType === "answer" && (key === undefined || typeof key === "string");
 }
 
-function encodeBase64Url(bytes: Uint8Array): string {
+function encodeBase64Url(bytes: Readonly<Uint8Array>): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCodePoint(byte);
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
@@ -100,30 +104,19 @@ function decodeBase64Url(value: string): Uint8Array<ArrayBuffer> {
 }
 
 async function transformBytes(
-  bytes: Uint8Array,
+  bytes: Readonly<Uint8Array>,
   transform: CompressionStream | DecompressionStream,
   maximumOutputLength = Number.POSITIVE_INFINITY,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const transformedStream = new Blob([bytes.slice().buffer]).stream().pipeThrough(transform);
-  const reader = transformedStream.getReader();
   const chunks: Uint8Array[] = [];
   let outputLength = 0;
 
-  try {
-    for (;;) {
-      // oxlint-disable-next-line no-await-in-loop
-      const result = await reader.read();
-      if (result.done) break;
-      outputLength += result.value.byteLength;
-      if (outputLength > maximumOutputLength) {
-        // oxlint-disable-next-line no-await-in-loop
-        await reader.cancel();
-        throw new Error("Pairing code expands beyond the allowed size");
-      }
-      chunks.push(result.value);
-    }
-  } finally {
-    reader.releaseLock();
+  for await (const chunk of transformedStream) {
+    outputLength += chunk.byteLength;
+    if (outputLength > maximumOutputLength)
+      throw new Error("Pairing code expands beyond the allowed size");
+    chunks.push(chunk);
   }
 
   const output = new Uint8Array(outputLength);

@@ -7,12 +7,15 @@ import { localSamples } from "../../../../../../lib/array-buffers";
 import { createClipPositionStore } from "./clip-position-store";
 
 interface ActivePlayback {
-  context: AudioContext;
-  onEnded: () => void;
-  source: AudioBufferSourceNode;
+  readonly context: AudioContext;
+  readonly onEnded: () => void;
+  readonly source: AudioBufferSourceNode;
 }
 
-function releasePlayback(playback: ActivePlayback | null, frame: number) {
+function releasePlayback<PlaybackType extends ActivePlayback>(
+  playback: Readonly<PlaybackType> | null,
+  frame: number,
+) {
   cancelAnimationFrame(frame);
   if (!playback) return;
   playback.source.removeEventListener("ended", playback.onEnded);
@@ -22,12 +25,12 @@ function releasePlayback(playback: ActivePlayback | null, frame: number) {
   void playback.context.close();
 }
 
-export function useClipPlayer(clip: AudioClip | null) {
+export function useClipPlayer<ClipType extends AudioClip>(clip: Readonly<ClipType> | null) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [position] = useState(createClipPositionStore);
   const playbackRef = useRef<ActivePlayback | null>(null);
   const frameRef = useRef(0);
-  const bufferRef = useRef<{ buffer: AudioBuffer; clip: AudioClip } | null>(null);
+  const bufferRef = useRef<{ readonly buffer: AudioBuffer; readonly clip: AudioClip } | null>(null);
 
   function stop() {
     releasePlayback(playbackRef.current, frameRef.current);

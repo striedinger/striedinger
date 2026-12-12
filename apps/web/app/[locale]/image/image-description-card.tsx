@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -9,17 +10,18 @@ import type { ImageOptimizerLabels, OptimizerItem } from "./types";
 
 import { iosChipButtonClassName } from "../../../components/ios/ios-button-styles";
 import { IosIntelligenceCard } from "../../../components/ios/ios-intelligence-card";
+import { consumeResult } from "../../../lib/consume-result";
 import { copyText } from "../../../lib/copy-text";
 import { useOnDeviceAiTask } from "../../../lib/on-device-ai/use-on-device-ai-task";
 import { describeImage, translateImageText } from "./describe-image";
 
 interface ImageDescriptionCardProps {
-  aiLabels: OnDeviceAiLabels;
-  item: OptimizerItem;
-  labels: ImageOptimizerLabels;
-  locale: string;
-  onClose: () => void;
-  onRename: (id: string, fileStem: string) => void;
+  readonly aiLabels: OnDeviceAiLabels;
+  readonly item: OptimizerItem;
+  readonly labels: ImageOptimizerLabels;
+  readonly locale: string;
+  readonly onClose: () => void;
+  readonly onRename: (id: string, fileStem: string) => void;
 }
 
 export function ImageDescriptionCard({
@@ -29,7 +31,7 @@ export function ImageDescriptionCard({
   locale,
   onClose,
   onRename,
-}: ImageDescriptionCardProps) {
+}: ImageDescriptionCardProps): React.JSX.Element {
   const task = useOnDeviceAiTask();
   const [description, setDescription] = useState<ImageDescription | null>(null);
   const [isCopied, setIsCopied] = useState(false);
@@ -38,14 +40,14 @@ export function ImageDescriptionCard({
   const isBusy = task.status.kind === "working" || task.status.kind === "downloading";
   const image = item.output ?? item.file;
   function describe() {
-    void task
-      .run(function requestDescription(context) {
+    void consumeResult(
+      task.run(function requestDescription(context) {
         return describeImage(image, locale, context);
-      })
-      .then(function showDescription(result) {
+      }),
+      function showDescription(result) {
         if (result) setDescription(result);
-        return undefined;
-      });
+      },
+    );
   }
 
   const startDescription = useEffectEvent(function describeWithModel() {
@@ -58,14 +60,14 @@ export function ImageDescriptionCard({
   }, []);
 
   function translateText() {
-    void task
-      .run(function requestTranslation(context) {
+    void consumeResult(
+      task.run(function requestTranslation(context) {
         return translateImageText(image, locale, context);
-      })
-      .then(function showTranslation(result) {
+      }),
+      function showTranslation(result) {
         if (result) setTextTranslation(result);
-        return undefined;
-      });
+      },
+    );
   }
 
   async function copyAltText() {

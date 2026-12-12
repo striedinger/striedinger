@@ -16,8 +16,8 @@ function readFileAsDataUrl(file: Blob): Promise<string> {
 }
 
 export interface PreparedNoteImage {
-  source: string;
-  thumbnail: string | null;
+  readonly source: string;
+  readonly thumbnail: string | null;
 }
 
 async function prepareNoteImage(file: File): Promise<PreparedNoteImage | null> {

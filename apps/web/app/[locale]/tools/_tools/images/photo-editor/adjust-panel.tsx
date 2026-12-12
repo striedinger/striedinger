@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { ColorAdjustments } from "../editing-kit/pixel-ops";
@@ -11,9 +12,9 @@ import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-ro
 import { neutralColorAdjustments } from "../editing-kit/pixel-ops";
 
 interface AdjustPanelProps {
-  look: PhotoLook;
-  messages: ToolMessages<PhotoEditorMessageKey>;
-  onChange: (look: PhotoLook) => void;
+  readonly look: PhotoLook;
+  readonly messages: ToolMessages<PhotoEditorMessageKey>;
+  readonly onChange: (look: PhotoLook) => void;
 }
 
 const lightAdjustments = [
@@ -35,7 +36,7 @@ function formatSigned(value: number) {
   return value > 0 ? `+${value}` : String(value);
 }
 
-export function AdjustPanel({ look, messages, onChange }: AdjustPanelProps) {
+export function AdjustPanel({ look, messages, onChange }: AdjustPanelProps): React.JSX.Element {
   function renderAdjustment([key, labelKey]: readonly [
     keyof ColorAdjustments,
     PhotoEditorMessageKey,
@@ -58,10 +59,14 @@ export function AdjustPanel({ look, messages, onChange }: AdjustPanelProps) {
   return (
     <>
       <IosListSection className="px-0" header={messages.Light}>
-        {lightAdjustments.map(renderAdjustment)}
+        {lightAdjustments.map(function mapRenderAdjustment(entryValue) {
+          return renderAdjustment(entryValue);
+        })}
       </IosListSection>
       <IosListSection className="px-0" header={messages.Color}>
-        {colorAdjustments.map(renderAdjustment)}
+        {colorAdjustments.map(function mapRenderAdjustment(entryValue) {
+          return renderAdjustment(entryValue);
+        })}
       </IosListSection>
       <IosListSection className="px-0" header={messages.Detail}>
         <ToolSliderRow

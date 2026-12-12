@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { TrashIcon } from "@workspace/icons/trash-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -12,15 +13,15 @@ import { IosSwipeActions } from "../../../components/ios/ios-swipe-actions";
 import { StockQuoteSummary } from "./stock-quote-summary";
 
 interface StockWatchlistRowProps {
-  changeDisplay: StockChangeDisplay;
-  labels: StocksLabels;
-  locale: string;
-  onOpen: (stock: StockIdentity) => void;
-  onRemove: (stock: StockIdentity) => void;
-  onToggleChange: () => void;
-  quotes: Promise<Record<string, StockQuote>>;
-  selected: boolean;
-  stock: StockIdentity;
+  readonly changeDisplay: StockChangeDisplay;
+  readonly labels: StocksLabels;
+  readonly locale: string;
+  readonly onOpen: (stock: StockIdentity) => void;
+  readonly onRemove: (stock: StockIdentity) => void;
+  readonly onToggleChange: () => void;
+  readonly quotes: Promise<Record<string, StockQuote>>;
+  readonly selected: boolean;
+  readonly stock: StockIdentity;
 }
 
 export function StockWatchlistRow({
@@ -33,7 +34,7 @@ export function StockWatchlistRow({
   quotes,
   selected,
   stock,
-}: StockWatchlistRowProps) {
+}: StockWatchlistRowProps): React.JSX.Element {
   const labelId = `stock-row-${stock.symbol}`;
   const summaryProps = { changeDisplay, labels, locale, onToggleChange, symbol: stock.symbol };
   const removeLabel = `${labels.remove} ${stock.symbol}`;

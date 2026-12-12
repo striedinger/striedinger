@@ -2,10 +2,10 @@ import type { BatchOutputFormat } from "../batch-shared/output-format";
 import type { TransformOptions } from "./transform-geometry";
 
 export interface TransformSettings extends TransformOptions {
-  fillColor: string;
-  format: BatchOutputFormat;
-  quality: number;
-  transparentFill: boolean;
+  readonly fillColor: string;
+  readonly format: BatchOutputFormat;
+  readonly quality: number;
+  readonly transparentFill: boolean;
 }
 
 export const defaultTransformSettings: TransformSettings = {

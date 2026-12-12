@@ -1,14 +1,14 @@
 import { optimize } from "svgo/browser";
 
 export interface SvgOptimizationOptions {
-  keepDimensions: boolean;
+  readonly keepDimensions: boolean;
 }
 
 export interface SvgWorkerRequest extends SvgOptimizationOptions {
-  source: string;
+  readonly source: string;
 }
 
-export type SvgWorkerResponse = { data: string } | { error: string };
+export type SvgWorkerResponse = { readonly data: string } | { readonly error: string };
 
 export function optimizeSvgSource(source: string, { keepDimensions }: SvgOptimizationOptions) {
   return optimize(source, {

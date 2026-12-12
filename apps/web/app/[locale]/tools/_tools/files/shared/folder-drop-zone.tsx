@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PlusIcon } from "@workspace/icons/plus-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -7,47 +8,49 @@ import { useEffect, useEffectEvent, useState } from "react";
 
 import type { PickedTree } from "./picked-file";
 
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { readDroppedItems } from "./read-dropped-items";
 
 interface FolderDropZoneProps {
-  label: string;
-  onDrop: (tree: PickedTree) => void;
+  readonly label: string;
+  readonly onDrop: <InputTree extends PickedTree>(tree: Readonly<InputTree>) => void;
 }
 
-export function FolderDropZone({ label, onDrop }: FolderDropZoneProps) {
+export function FolderDropZone({ label, onDrop }: FolderDropZoneProps): React.JSX.Element {
   const [isDragging, setIsDragging] = useState(false);
   const receiveTree = useEffectEvent(onDrop);
 
   useEffect(function acceptItemsDroppedOnScreen() {
     let dragDepth = 0;
 
-    function handleDragEnter(event: DragEvent) {
+    function handleDragEnter<EventType extends DragEvent>(event: Readonly<EventType>) {
       if (!carriesFiles(event)) return;
       event.preventDefault();
       dragDepth += 1;
       setIsDragging(true);
     }
 
-    function handleDragOver(event: DragEvent) {
+    function handleDragOver<EventType extends DragEvent>(event: Readonly<EventType>) {
       if (!carriesFiles(event)) return;
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
     }
 
-    function handleDragLeave(event: DragEvent) {
+    function handleDragLeave<EventType extends DragEvent>(event: Readonly<EventType>) {
       if (!carriesFiles(event)) return;
       dragDepth = Math.max(0, dragDepth - 1);
       if (dragDepth === 0) setIsDragging(false);
     }
 
-    function handleDrop(event: DragEvent) {
+    function handleDrop<EventType extends DragEvent>(event: Readonly<EventType>) {
       if (!carriesFiles(event) || !event.dataTransfer) return;
       event.preventDefault();
       dragDepth = 0;
       setIsDragging(false);
-      void readDroppedItems(event.dataTransfer).then(function deliverTree(tree) {
+      void consumeResult(readDroppedItems(event.dataTransfer), function deliverTree<
+        TreeType extends PickedTree,
+      >(tree: Readonly<TreeType>) {
         if (tree.files.length > 0 || tree.emptyFolders.length > 0) receiveTree(tree);
-        return undefined;
       });
     }
 
@@ -79,6 +82,6 @@ export function FolderDropZone({ label, onDrop }: FolderDropZoneProps) {
   );
 }
 
-function carriesFiles(event: DragEvent) {
+function carriesFiles<EventType extends DragEvent>(event: Readonly<EventType>) {
   return event.dataTransfer?.types.includes("Files") ?? false;
 }

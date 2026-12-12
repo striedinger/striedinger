@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
@@ -19,8 +21,8 @@ import { countText, inspectText, normalizationForms } from "./unicode-info";
 import { warningFlags } from "./unicode-labels";
 
 interface UnicodeInspectorProps {
-  locale: string;
-  messages: ToolMessages<UnicodeInspectorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<UnicodeInspectorMessageKey>;
 }
 
 const maximumCodePoints = 1_000;
@@ -29,7 +31,7 @@ function displayGlyph(text: string) {
   return /^[\p{Cc}\p{Cf}\p{Z}\p{M}]/u.test(text) ? `◌${text.trim() ? text : ""}` : text;
 }
 
-export function UnicodeInspector({ locale, messages }: UnicodeInspectorProps) {
+export function UnicodeInspector({ locale, messages }: UnicodeInspectorProps): React.JSX.Element {
   const [input, setInput] = useState("Café ﬁ 👩🏽‍💻 Ａ​");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const text = useDebouncedValue(input, 150);

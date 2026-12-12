@@ -15,6 +15,7 @@ import {
 
 import type { ExportCommand, ExportReply, ExportRequest } from "./export-messages";
 
+import { consumeResult } from "../../../lib/consume-result";
 import { hasText } from "../../../lib/values";
 import { toIso6392, toLanguageTag } from "./caption-language";
 import { captionsToWebVtt, findCaptionAt } from "./captions";
@@ -32,24 +33,25 @@ function reply(message: ExportReply) {
 }
 
 interface ExportTarget {
-  discard: () => void;
-  finish: () => Promise<File>;
-  target: Target;
+  readonly discard: () => void;
+  readonly finish: () => Promise<File>;
+  readonly target: Target;
 }
 
 async function createTarget(outputName: string): Promise<ExportTarget> {
   try {
     const directory = await navigator.storage.getDirectory();
-    await removeEarlierExports(directory).catch(function keepEarlierExports() {
-      return undefined;
-    });
+    await removeEarlierExports(directory).catch(function keepEarlierExports() {});
     const handle = await directory.getFileHandle(`${exportFilePrefix}${outputName}`, {
       create: true,
     });
     if (!supportsSyncAccess(handle)) throw new Error("Synchronous storage unavailable");
     const access = await handle.createSyncAccessHandle();
     access.truncate(0);
-    const writable = new WritableStream<{ data: Uint8Array; position: number }>({
+    const writable = new WritableStream<{
+      readonly data: Readonly<Uint8Array>;
+      readonly position: number;
+    }>({
       write(chunk) {
         access.write(chunk.data, { at: chunk.position });
       },
@@ -105,14 +107,22 @@ function describeSubtitleTrack(language: string | null) {
   return metadata;
 }
 
-async function createTags(request: ExportRequest, inputTags: MetadataTags): Promise<MetadataTags> {
+async function createTags<InputType extends Input>(
+  request: ExportRequest,
+  input: Readonly<InputType>,
+): Promise<MetadataTags> {
+  const inputTags = await input.getMetadataTags();
   const raw = request.details.removeLocation
     ? Object.fromEntries(
-        Object.entries(inputTags.raw ?? {}).filter(function keepTag([key]) {
+        Object.entries(inputTags.raw ?? {}).filter(function keepTag([key]: readonly [
+          string,
+          unknown,
+        ]) {
           return !isLocationTag(key);
         }),
       )
     : { ...inputTags.raw };
+
   const tags: MetadataTags = { ...inputTags, raw };
   if (request.cover) {
     tags.images = [
@@ -142,7 +152,7 @@ function createFrameOverlay(
   const paintWatermark = request.watermark
     ? createWatermarkPainter({ ...request.watermark, logo })
     : null;
-  return function drawOverlay(sample: VideoSample) {
+  return function drawOverlay<SampleType extends VideoSample>(sample: Readonly<SampleType>) {
     timeOffset ??= sample.timestamp < request.trim.start - 0.25 ? request.trim.start : 0;
     const sourceTime = sample.timestamp + timeOffset;
     const captionText = burnsCaptions
@@ -217,23 +227,25 @@ async function exportVideo(request: ExportRequest) {
       lastProgressTime = now;
       reply({ kind: "progress", progress });
     };
-    output.setMetadataTags(await createTags(request, await input.getMetadataTags()));
+    output.setMetadataTags(await createTags(request, input));
     await output.start();
     await Promise.all([
       conversion.execute(),
       subtitles
-        ? subtitles
-            .add(captionsToWebVtt(request.captions, request.trim))
-            .then(function closeTrack() {
+        ? consumeResult(
+            subtitles.add(captionsToWebVtt(request.captions, request.trim)),
+            function closeTrack() {
               subtitles.close();
-              return undefined;
-            })
+            },
+          )
         : Promise.resolve(),
     ]);
     await output.finalize();
     reply({ file: await finish(), kind: "done" });
   } catch (error) {
-    await output.cancel().catch(() => undefined);
+    try {
+      await output.cancel();
+    } catch {}
     discard();
     reply(error instanceof ConversionCanceledError ? { kind: "canceled" } : { kind: "error" });
   } finally {
@@ -243,7 +255,9 @@ async function exportVideo(request: ExportRequest) {
   }
 }
 
-self.addEventListener("message", function handleCommand(event: MessageEvent<ExportCommand>) {
+self.addEventListener("message", function handleCommand<
+  EventType extends MessageEvent<ExportCommand>,
+>(event: Readonly<EventType>) {
   if (event.data.kind === "cancel") {
     void activeConversion?.cancel();
     return;
@@ -258,7 +272,7 @@ interface SyncFileHandle extends FileSystemFileHandle {
     close(): void;
     flush(): void;
     truncate(size: number): void;
-    write(bytes: Uint8Array, options: { at: number }): number;
+    write(bytes: Readonly<Uint8Array>, options: { readonly at: number }): number;
   }>;
 }
 function supportsSyncAccess(handle: FileSystemFileHandle): handle is SyncFileHandle {

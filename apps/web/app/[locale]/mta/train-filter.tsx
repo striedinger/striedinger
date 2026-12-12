@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { cn } from "@workspace/ui/lib/utils";
 
 import type { Coordinates, MtaLabels } from "./types";
@@ -8,11 +10,11 @@ import { useMtaNavigation } from "./mta-navigation-provider";
 import { TrainIcon } from "./train-icon";
 
 interface TrainFilterProps {
-  coordinates: Coordinates;
-  labels: MtaLabels;
-  locationName: string;
-  routes: readonly string[];
-  selectedRoute: string | null;
+  readonly coordinates: Coordinates;
+  readonly labels: MtaLabels;
+  readonly locationName: string;
+  readonly routes: readonly string[];
+  readonly selectedRoute: string | null;
 }
 
 export function TrainFilter({
@@ -21,7 +23,7 @@ export function TrainFilter({
   locationName,
   routes,
   selectedRoute,
-}: TrainFilterProps) {
+}: TrainFilterProps): React.JSX.Element {
   const { actions, state } = useMtaNavigation();
   const displayedRoute = state.pendingRoute === undefined ? selectedRoute : state.pendingRoute;
 
@@ -30,8 +32,7 @@ export function TrainFilter({
   }
 
   return (
-    <div
-      role="group"
+    <fieldset
       aria-label={labels.filterByTrain}
       className="flex snap-x scroll-px-4 scrollbar-none gap-1.5 overflow-x-auto overscroll-x-contain px-4 py-1 [&::-webkit-scrollbar]:hidden"
     >
@@ -70,6 +71,6 @@ export function TrainFilter({
           </button>
         );
       })}
-    </div>
+    </fieldset>
   );
 }

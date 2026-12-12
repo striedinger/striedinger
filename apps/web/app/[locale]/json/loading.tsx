@@ -1,6 +1,8 @@
+import type * as React from "react";
+
 import { IosSkeleton } from "../../../components/ios/ios-skeleton";
 
-export default function JsonLoading() {
+export default function JsonLoading(): React.JSX.Element {
   return (
     <div aria-busy="true" className="grid gap-6 lg:grid-cols-2 lg:gap-5">
       {["input", "preview"].map(function renderPanePlaceholder(name) {

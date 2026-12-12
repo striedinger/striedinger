@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -11,7 +12,7 @@ import { ResultHero } from "../shared/result-hero";
 import { ResultRows } from "../shared/result-rows";
 import { divisionRemainders } from "./algebra";
 
-export function ModuloPanel({ locale, messages }: MathPanelProps) {
+export function ModuloPanel({ locale, messages }: MathPanelProps): React.JSX.Element {
   const [dividend, setDividend] = useState(-17);
   const [divisor, setDivisor] = useState(5);
   const result =

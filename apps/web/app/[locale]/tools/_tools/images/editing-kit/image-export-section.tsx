@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import type { CanvasImageType } from "../../../../../../lib/tools/images";
@@ -11,16 +11,16 @@ import { formatPercent } from "./format-values";
 import { exportFormatOptions, type ImageExportSettings } from "./image-export";
 
 interface ImageExportSectionProps {
-  children?: ReactNode;
-  footer?: ReactNode;
-  formats?: readonly CanvasImageType[];
-  header: string;
-  labels: { format: string; quality: string };
-  onChange: (settings: ImageExportSettings) => void;
-  settings: ImageExportSettings;
+  readonly children?: ReactNode;
+  readonly footer?: ReactNode;
+  readonly formats?: readonly CanvasImageType[];
+  readonly header: string;
+  readonly labels: { readonly format: string; readonly quality: string };
+  readonly onChange: (settings: ImageExportSettings) => void;
+  readonly settings: ImageExportSettings;
 }
 
-export function ImageExportSection({
+export function ImageExportSection<Props extends ImageExportSectionProps>({
   children,
   footer,
   formats,
@@ -28,7 +28,7 @@ export function ImageExportSection({
   labels,
   onChange,
   settings,
-}: ImageExportSectionProps) {
+}: Readonly<Props>): React.JSX.Element {
   const options = exportFormatOptions.filter(function isOffered(option) {
     return !formats || formats.includes(option.value);
   });

@@ -1,19 +1,23 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import { IosListSection } from "../../../components/ios/ios-list-section";
 import { IosSkeleton } from "../../../components/ios/ios-skeleton";
 
 interface RequestDiagnosticsSkeletonProps {
-  labels: {
-    headersHeading: string;
-    loading: string;
-    locationHeading: string;
-    observedIpAddress: string;
-    requestHeading: string;
+  readonly labels: {
+    readonly headersHeading: string;
+    readonly loading: string;
+    readonly locationHeading: string;
+    readonly observedIpAddress: string;
+    readonly requestHeading: string;
   };
 }
 
-export function RequestDiagnosticsSkeleton({ labels }: RequestDiagnosticsSkeletonProps) {
+export function RequestDiagnosticsSkeleton({
+  labels,
+}: RequestDiagnosticsSkeletonProps): React.JSX.Element {
   const placeholderSections = [
     { title: labels.locationHeading, rowCount: 6 },
     { title: labels.requestHeading, rowCount: 3 },
@@ -22,7 +26,7 @@ export function RequestDiagnosticsSkeleton({ labels }: RequestDiagnosticsSkeleto
 
   return (
     <div aria-busy="true" className="flex flex-col gap-6">
-      <Text role="status" className="sr-only">
+      <Text aria-live="polite" aria-atomic="true" className="sr-only">
         {labels.loading}
       </Text>
       <IosListSection className="px-0" header={labels.observedIpAddress}>
@@ -34,7 +38,10 @@ export function RequestDiagnosticsSkeleton({ labels }: RequestDiagnosticsSkeleto
         </li>
         {renderPlaceholderRows(2)}
       </IosListSection>
-      {placeholderSections.map(function renderPlaceholderSection(section) {
+      {placeholderSections.map(function renderPlaceholderSection(section: {
+        readonly title: string;
+        readonly rowCount: number;
+      }) {
         return (
           <IosListSection key={section.title} className="px-0" header={section.title}>
             {renderPlaceholderRows(section.rowCount)}

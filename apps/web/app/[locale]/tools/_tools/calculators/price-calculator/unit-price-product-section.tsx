@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { cn } from "@workspace/ui/lib/utils";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -14,17 +16,17 @@ import { RemoveButton } from "../shared/remove-button";
 import { quantityUnits, type UnitPriceProduct } from "./pricing";
 
 export interface UnitPriceProductItem extends UnitPriceProduct {
-  id: number;
-  name: string;
+  readonly id: number;
+  readonly name: string;
 }
 
 interface UnitPriceProductSectionProps {
-  currencySymbol: string;
-  heading: string;
-  messages: ToolMessages<PriceCalculatorMessageKey>;
-  onChange: (product: UnitPriceProductItem) => void;
-  onRemove?: (() => void) | undefined;
-  product: UnitPriceProductItem;
+  readonly currencySymbol: string;
+  readonly heading: string;
+  readonly messages: ToolMessages<PriceCalculatorMessageKey>;
+  readonly onChange: (product: UnitPriceProductItem) => void;
+  readonly onRemove?: (() => void) | undefined;
+  readonly product: UnitPriceProductItem;
 }
 
 const quantityUnitIds = ownKeys(quantityUnits);
@@ -36,7 +38,7 @@ export function UnitPriceProductSection({
   onChange,
   onRemove,
   product,
-}: UnitPriceProductSectionProps) {
+}: UnitPriceProductSectionProps): React.JSX.Element {
   return (
     <IosListSection className="px-0" header={heading}>
       <ToolTextInputRow

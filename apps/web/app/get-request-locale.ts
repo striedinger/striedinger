@@ -6,7 +6,9 @@ export async function getRequestLocale(): Promise<Locale> {
   return locale && isLocale(locale) ? locale : "en";
 }
 
-export async function getRouteLocale(params: Promise<{ locale: string }>): Promise<Locale> {
+export async function getRouteLocale(
+  params: Promise<{ readonly locale: string }>,
+): Promise<Locale> {
   const { locale } = await params;
   return isLocale(locale) ? locale : "en";
 }

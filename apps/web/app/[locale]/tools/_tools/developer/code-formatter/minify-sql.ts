@@ -39,7 +39,7 @@ export function minifySql(sql: string) {
       const quoted = readQuoted(sql, index);
       emit(quoted);
       index += quoted.length;
-    } else if (/\s/.test(character)) {
+    } else if (/\s/u.test(character)) {
       pendingSpace = true;
       index += 1;
     } else {

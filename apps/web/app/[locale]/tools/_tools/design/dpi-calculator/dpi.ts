@@ -5,11 +5,11 @@ export type LengthUnit = (typeof lengthUnits)[number];
 export type PrintQuality = "excellent" | "good" | "fair" | "poor";
 
 export interface PaperSize {
-  height: number;
-  id: string;
-  name: string;
-  unit: LengthUnit;
-  width: number;
+  readonly height: number;
+  readonly id: string;
+  readonly name: string;
+  readonly unit: LengthUnit;
+  readonly width: number;
 }
 
 const millimetersPerUnit = {

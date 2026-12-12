@@ -7,6 +7,7 @@ pub struct Tcgdex {
 }
 
 impl Tcgdex {
+    #[doc = "# Errors\nReturns an error if the HTTP client cannot be initialized."]
     pub fn new() -> Result<Self> {
         Ok(Self {
             client: reqwest::blocking::Client::builder()

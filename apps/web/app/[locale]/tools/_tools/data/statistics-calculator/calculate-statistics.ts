@@ -3,53 +3,57 @@ import type { HistogramBin } from "../shared/describe-numbers";
 import { binValues, quantileOfSorted, sortNumbers } from "../shared/describe-numbers";
 
 export interface WeightedValue {
-  value: number;
-  weight: number;
+  readonly value: number;
+  readonly weight: number;
 }
 
-const numberPattern = /[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?/g;
+const numberPattern = /[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?/gu;
 
 export function parseNumberList(text: string): number[] {
-  return Array.from(text.matchAll(numberPattern), function toNumber(match) {
+  return Array.from(text.matchAll(numberPattern), function toNumber<
+    MatchType extends RegExpExecArray,
+  >(match: Readonly<MatchType>) {
     return Number(match[0]);
-  }).filter(Number.isFinite);
+  }).filter(function filterIsFinite(entryValue) {
+    return Number.isFinite(entryValue);
+  });
 }
 
 export function parseWeightedValues(text: string): WeightedValue[] {
-  return text.split(/\r?\n|;/).flatMap(function parseLine(line) {
+  return text.split(/\r?\n|;/u).flatMap(function parseLine(line) {
     const [value, weight] = parseNumberList(line);
     return value === undefined || weight === undefined ? [] : [{ value, weight }];
   });
 }
 
 export interface Statistics {
-  count: number;
-  geometricMean: number;
-  harmonicMean: number;
-  histogram: HistogramBin[];
-  interquartileRange: number;
-  kurtosis: number;
-  lowerFence: number;
-  max: number;
-  mean: number;
-  median: number;
-  min: number;
-  modes: number[];
-  outliers: number[];
-  percentiles: Array<{ percentile: number; value: number }>;
-  populationStandardDeviation: number;
-  populationVariance: number;
-  q1: number;
-  q3: number;
-  range: number;
-  sampleStandardDeviation: number;
-  sampleVariance: number;
-  skewness: number;
-  standardError: number;
-  sum: number;
-  upperFence: number;
-  weightedMean: number | undefined;
-  weightSum: number | undefined;
+  readonly count: number;
+  readonly geometricMean: number;
+  readonly harmonicMean: number;
+  readonly histogram: readonly HistogramBin[];
+  readonly interquartileRange: number;
+  readonly kurtosis: number;
+  readonly lowerFence: number;
+  readonly max: number;
+  readonly mean: number;
+  readonly median: number;
+  readonly min: number;
+  readonly modes: readonly number[];
+  readonly outliers: readonly number[];
+  readonly percentiles: Array<{ readonly percentile: number; readonly value: number }>;
+  readonly populationStandardDeviation: number;
+  readonly populationVariance: number;
+  readonly q1: number;
+  readonly q3: number;
+  readonly range: number;
+  readonly sampleStandardDeviation: number;
+  readonly sampleVariance: number;
+  readonly skewness: number;
+  readonly standardError: number;
+  readonly sum: number;
+  readonly upperFence: number;
+  readonly weightedMean: number | undefined;
+  readonly weightSum: number | undefined;
 }
 
 const reportedPercentiles = [10, 25, 50, 75, 90, 95, 99] as const;
@@ -90,10 +94,10 @@ export function calculateStatistics(
   const modes =
     highestFrequency > 1
       ? [...frequencies.entries()]
-          .filter(function isMode(entry) {
+          .filter(function isMode(entry: readonly [number, number]) {
             return entry[1] === highestFrequency;
           })
-          .map(function toValue(entry) {
+          .map(function toValue(entry: readonly [number, number]) {
             return entry[0];
           })
       : [];

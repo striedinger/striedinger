@@ -8,7 +8,7 @@ export class PdfPasswordError extends Error {
   override name = "PdfPasswordError";
 }
 
-export async function runQpdf(input: Uint8Array, qpdfArguments: readonly string[]) {
+export async function runQpdf(input: Readonly<Uint8Array>, qpdfArguments: readonly string[]) {
   const runner = await getQpdfRunner();
   try {
     return await runner.runOne({
@@ -30,7 +30,7 @@ export async function runQpdf(input: Uint8Array, qpdfArguments: readonly string[
       return typeof line === "string" && line.trim().length > 0;
     });
     const message = detail ?? error.message;
-    if (/invalid password/i.test(message)) throw new PdfPasswordError(message, { cause });
+    if (/invalid password/iu.test(message)) throw new PdfPasswordError(message, { cause });
     throw new Error(message, { cause });
   }
 }

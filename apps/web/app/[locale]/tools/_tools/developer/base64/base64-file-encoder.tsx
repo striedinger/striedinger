@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { FileUpIcon } from "@workspace/icons/file-up-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -15,49 +16,50 @@ import { ToolFileButton } from "../../../../../../components/tools/tool-file-but
 import { ToolFilePicker } from "../../../../../../components/tools/tool-file-picker";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolPreviewSurface } from "../../../../../../components/tools/tool-preview-surface";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { formatBytes } from "../../../../../../lib/format-bytes";
 import { Base64SnippetRow } from "./base64-snippet-row";
 import { encodeFileBase64 } from "./encode-file-base64";
 
 interface Base64FileEncoderProps {
-  messages: ToolMessages<Base64MessageKey>;
+  readonly messages: ToolMessages<Base64MessageKey>;
 }
 
 interface ChosenFile {
-  file: File;
+  readonly file: File;
 }
 
 type EncodingState =
-  | { status: "encoding"; progress: number }
-  | { status: "done"; base64: string }
-  | { status: "failed" };
+  | { readonly status: "encoding"; readonly progress: number }
+  | { readonly status: "done"; readonly base64: string }
+  | { readonly status: "failed" };
 
-export function Base64FileEncoder({ messages }: Base64FileEncoderProps) {
+export function Base64FileEncoder({ messages }: Base64FileEncoderProps): React.JSX.Element {
   const [chosen, setChosen] = useState<ChosenFile | null>(null);
   const [state, setState] = useState<EncodingState>({ status: "encoding", progress: 0 });
   const encodedRef = useRef<ChosenFile | null>(null);
 
   useEffect(
-    function encodeChosenFile() {
+    function encodeChosenFile(): (() => void) | undefined {
       if (!chosen || encodedRef.current === chosen) return undefined;
       const controller = new AbortController();
-      encodeFileBase64(
-        chosen.file,
-        { padding: true, urlSafe: false },
-        function reportProgress(progress) {
-          if (!controller.signal.aborted) setState({ status: "encoding", progress });
-        },
-        controller.signal,
-      )
-        .then(function showResult(base64) {
+      consumeResult(
+        encodeFileBase64(
+          chosen.file,
+          { padding: true, urlSafe: false },
+          function reportProgress(progress) {
+            if (!controller.signal.aborted) setState({ status: "encoding", progress });
+          },
+          controller.signal,
+        ),
+        function showResult(base64) {
           encodedRef.current = chosen;
           setState({ status: "done", base64 });
-          return undefined;
-        })
-        .catch(function showFailure() {
-          if (!controller.signal.aborted) setState({ status: "failed" });
-        });
+        },
+      ).catch(function showFailure() {
+        if (!controller.signal.aborted) setState({ status: "failed" });
+      });
       return function cancelEncoding() {
         controller.abort();
       };
@@ -65,7 +67,7 @@ export function Base64FileEncoder({ messages }: Base64FileEncoderProps) {
     [chosen],
   );
 
-  function chooseFile(files: File[]) {
+  function chooseFile(files: readonly File[]) {
     const [file] = files;
     if (!file) return;
     setState({ status: "encoding", progress: 0 });

@@ -1,8 +1,8 @@
 "use client";
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import type * as React from "react";
 
 import { DocIcon } from "@workspace/icons/doc-icon";
-/* oxlint-disable no-await-in-loop */
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useState } from "react";
@@ -19,8 +19,8 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { ToolNumberRow } from "../../../../../../components/tools/tool-number-row";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
+import { processBatch } from "../../../../../../lib/batch";
 import { downloadBlob } from "../../../../../../lib/download-blob";
-import { createZip } from "../../../../../../lib/tools/create-zip";
 import { getBaseName } from "../../../../../../lib/tools/file-names";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
 import { occurrenceKey, hasText } from "../../../../../../lib/values";
@@ -39,7 +39,7 @@ import { SplitPartRow } from "./split-part-row";
 import { splitAtStarts, splitByRanges, splitBySize, splitEvery } from "./split-plan";
 
 interface PdfSplitToolProps {
-  messages: ToolMessages<PdfSplitMessageKey>;
+  readonly messages: ToolMessages<PdfSplitMessageKey>;
 }
 
 type SplitMethod = "ranges" | "every-page" | "every-n" | "size" | "bookmarks";
@@ -53,7 +53,7 @@ function sanitizeFileName(name: string) {
     .slice(0, 80);
 }
 
-export function PdfSplitTool({ messages }: PdfSplitToolProps) {
+export function PdfSplitTool({ messages }: PdfSplitToolProps): React.JSX.Element {
   const [file, setFile] = useState<File>();
   const { pdf, unlock } = useUnlockedPdf(file);
   const bytes = pdf.status === "ready" ? pdf.bytes : undefined;
@@ -63,19 +63,24 @@ export function PdfSplitTool({ messages }: PdfSplitToolProps) {
   const [pagesPerFile, setPagesPerFile] = useState(2);
   const [maximumMegabytes, setMaximumMegabytes] = useState(5);
   const [bookmarks, setBookmarks] = useState<{
-    document: PDFDocumentProxy;
-    starts: Array<{ pageNumber: number; title: string }>;
+    readonly document: PDFDocumentProxy;
+    readonly starts: Array<{ readonly pageNumber: number; readonly title: string }>;
   }>();
-  const [weights, setWeights] = useState<{ bytes: Uint8Array; weights: PageWeight[] }>();
+  const [weights, setWeights] = useState<{
+    readonly bytes: Readonly<Uint8Array>;
+    readonly weights: readonly PageWeight[];
+  }>();
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
   const debouncedRanges = useDebouncedValue(rangeInput, 200);
 
   useEffect(
-    function loadBookmarks() {
+    function loadBookmarks(): (() => void) | undefined {
       if (!document || method !== "bookmarks") return undefined;
       let cancelled = false;
-      async function load(openedDocument: PDFDocumentProxy) {
+      async function load<OpenedDocumentType extends PDFDocumentProxy>(
+        openedDocument: Readonly<OpenedDocumentType>,
+      ) {
         const starts = await readBookmarkStarts(openedDocument);
         if (!cancelled) setBookmarks({ document: openedDocument, starts });
       }
@@ -88,10 +93,10 @@ export function PdfSplitTool({ messages }: PdfSplitToolProps) {
   );
 
   useEffect(
-    function loadPageWeights() {
+    function loadPageWeights(): (() => void) | undefined {
       if (!bytes || method !== "size") return undefined;
       let cancelled = false;
-      async function measure(source: Uint8Array) {
+      async function measure(source: Readonly<Uint8Array>) {
         try {
           const measured = await measurePageWeights(source);
           if (!cancelled) setWeights({ bytes: source, weights: measured });
@@ -107,8 +112,10 @@ export function PdfSplitTool({ messages }: PdfSplitToolProps) {
     [bytes, method],
   );
 
-  function selectFiles(files: File[]) {
-    const pdfFile = files.find(isPdfFile);
+  function selectFiles(files: readonly File[]) {
+    const pdfFile = files.find(function findIsPdfFile(entryValue) {
+      return isPdfFile(entryValue);
+    });
     if (!pdfFile) return;
     setFile(pdfFile);
     setError("");
@@ -126,7 +133,7 @@ export function PdfSplitTool({ messages }: PdfSplitToolProps) {
   }
 
   const pageCount = document?.numPages ?? 0;
-  let parts: SplitPart[] = [];
+  let parts: readonly SplitPart[] = [];
   let planMessage = "";
   let planIsError = false;
   if (document) {
@@ -160,7 +167,7 @@ export function PdfSplitTool({ messages }: PdfSplitToolProps) {
     return title ? `${number} ${title}.pdf` : `${baseName}-${number}.pdf`;
   }
 
-  async function buildPart(part: SplitPart) {
+  function buildPart(part: SplitPart) {
     if (!bytes) throw new Error("The PDF is not open.");
     return assemblePdf(
       new Map([["source", bytes]]),
@@ -190,10 +197,11 @@ export function PdfSplitTool({ messages }: PdfSplitToolProps) {
         downloadBlob(createPdfBlob(await buildPart(parts[0])), partFileName(parts[0], 0));
         return;
       }
-      const entries: Array<{ data: Uint8Array; name: string }> = [];
-      for (const [index, part] of parts.entries()) {
+      const entries: Array<{ readonly data: Readonly<Uint8Array>; readonly name: string }> = [];
+      for await (const [index, part] of processBatch(parts.entries())) {
         entries.push({ data: await buildPart(part), name: partFileName(part, index) });
       }
+      const { createZip } = await import("../../../../../../lib/tools/create-zip");
       downloadBlob(await createZip(entries), `${baseName}-split.zip`);
     });
   }

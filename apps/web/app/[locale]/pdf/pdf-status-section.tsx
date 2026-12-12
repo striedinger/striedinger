@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -9,13 +10,15 @@ import { IosListSection } from "../../../components/ios/ios-list-section";
 import { formatBytes } from "../../../lib/format-bytes";
 
 interface PdfStatusSectionProps {
-  isProcessing: boolean;
-  labels: PdfToolLabels;
-  onDownload: () => void;
-  originalSize: number;
-  progress: number;
-  result?: { name: string; size: number; unlocked: boolean } | undefined;
-  stageLabel: string;
+  readonly isProcessing: boolean;
+  readonly labels: PdfToolLabels;
+  readonly onDownload: () => void;
+  readonly originalSize: number;
+  readonly progress: number;
+  readonly result?:
+    | { readonly name: string; readonly size: number; readonly unlocked: boolean }
+    | undefined;
+  readonly stageLabel: string;
 }
 
 export function PdfStatusSection({
@@ -26,7 +29,7 @@ export function PdfStatusSection({
   progress,
   result,
   stageLabel,
-}: PdfStatusSectionProps) {
+}: PdfStatusSectionProps): React.JSX.Element | null {
   const roundedProgress = Math.round(progress);
 
   if (isProcessing) {
@@ -41,14 +44,13 @@ export function PdfStatusSection({
               {roundedProgress}%
             </Text>
           </span>
-          <span
-            role="progressbar"
-            aria-label={stageLabel}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={roundedProgress}
-            className="h-1 overflow-hidden rounded-full bg-ios-fill"
-          >
+          <span className="h-1 overflow-hidden rounded-full bg-ios-fill">
+            <progress
+              className="sr-only"
+              aria-label={stageLabel}
+              max={100}
+              value={roundedProgress}
+            />
             <span
               className="block h-full rounded-full bg-ios-tint transition-[width] duration-500 motion-reduce:transition-none"
               style={{ width: `${progress}%` }}

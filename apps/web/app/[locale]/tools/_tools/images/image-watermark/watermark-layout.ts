@@ -11,18 +11,18 @@ import {
 export type WatermarkLayout = "single" | "tiled";
 
 export interface WatermarkSettings {
-  anchor: GridAnchor;
-  bold: boolean;
-  color: string;
-  fontId: TextFontId;
-  layout: WatermarkLayout;
-  margin: number;
-  opacity: number;
-  rotation: number;
-  shadow: boolean;
-  size: number;
-  spacing: number;
-  text: string;
+  readonly anchor: GridAnchor;
+  readonly bold: boolean;
+  readonly color: string;
+  readonly fontId: TextFontId;
+  readonly layout: WatermarkLayout;
+  readonly margin: number;
+  readonly opacity: number;
+  readonly rotation: number;
+  readonly shadow: boolean;
+  readonly size: number;
+  readonly spacing: number;
+  readonly text: string;
 }
 
 export const defaultWatermarkSettings: WatermarkSettings = {

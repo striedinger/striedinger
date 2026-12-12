@@ -23,22 +23,22 @@ export type ZoneLabelKey =
   | "Visible on phones";
 
 export interface SafeZone {
-  height: number;
-  kind: "cover" | "guide";
-  label: ZoneLabelKey;
-  shape: "rect" | "circle";
-  width: number;
-  x: number;
-  y: number;
+  readonly height: number;
+  readonly kind: "cover" | "guide";
+  readonly label: ZoneLabelKey;
+  readonly shape: "rect" | "circle";
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export interface SocialSize {
-  height: number;
-  id: string;
-  label: SizeLabelKey;
-  platform: string;
-  width: number;
-  zones: readonly SafeZone[];
+  readonly height: number;
+  readonly id: string;
+  readonly label: SizeLabelKey;
+  readonly platform: string;
+  readonly width: number;
+  readonly zones: readonly SafeZone[];
 }
 
 function zone(

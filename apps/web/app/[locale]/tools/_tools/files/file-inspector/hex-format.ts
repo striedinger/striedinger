@@ -15,7 +15,7 @@ const copyFormats = ["hex", "c", "base64"] as const;
 
 export type CopyFormat = (typeof copyFormats)[number];
 
-export function formatBytesAs(bytes: Uint8Array, copyFormat: CopyFormat) {
+export function formatBytesAs(bytes: Readonly<Uint8Array>, copyFormat: CopyFormat) {
   switch (copyFormat) {
     case "hex":
       return Array.from(bytes, toHexByte).join(" ");
@@ -37,7 +37,7 @@ export function formatBytesAs(bytes: Uint8Array, copyFormat: CopyFormat) {
   }
 }
 
-function toBase64(bytes: Uint8Array) {
+function toBase64(bytes: Readonly<Uint8Array>) {
   let binary = "";
   for (let index = 0; index < bytes.length; index += 0x8000) {
     binary += String.fromCodePoint(...bytes.subarray(index, index + 0x8000));
@@ -46,8 +46,8 @@ function toBase64(bytes: Uint8Array) {
 }
 
 export function parseHexPattern(pattern: string): Uint8Array | null {
-  const digits = pattern.replaceAll(/0x/gi, "").replaceAll(/[\s,]/g, "");
-  if (digits === "" || digits.length % 2 !== 0 || !/^[\da-f]+$/i.test(digits)) return null;
+  const digits = pattern.replaceAll(/0x/giu, "").replaceAll(/[\s,]/gu, "");
+  if (digits === "" || digits.length % 2 !== 0 || !/^[\da-f]+$/iu.test(digits)) return null;
   const result = new Uint8Array(digits.length / 2);
   for (let index = 0; index < result.length; index += 1) {
     result[index] = Number.parseInt(digits.slice(index * 2, index * 2 + 2), 16);
@@ -57,13 +57,13 @@ export function parseHexPattern(pattern: string): Uint8Array | null {
 
 export function parseOffset(input: string): number | null {
   const trimmed = input.trim();
-  const hexMatch = /^(?:0x([\da-f]+)|([\da-f]+)h)$/i.exec(trimmed);
+  const hexMatch = /^(?:0x([\da-f]+)|([\da-f]+)h)$/iu.exec(trimmed);
   const hexDigits = hexMatch?.[1] ?? hexMatch?.[2];
   if (hasText(hexDigits)) return Number.parseInt(hexDigits, 16);
-  return /^\d+$/.test(trimmed) ? Number(trimmed) : null;
+  return /^\d+$/u.test(trimmed) ? Number(trimmed) : null;
 }
 
-export function findBytes(haystack: Uint8Array, needle: Uint8Array, from = 0) {
+export function findBytes(haystack: Readonly<Uint8Array>, needle: Readonly<Uint8Array>, from = 0) {
   const first = needle[0];
   if (first === undefined) return -1;
   const last = haystack.length - needle.length;

@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { FilmIcon } from "@workspace/icons/film-icon";
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef, useState } from "react";
@@ -24,16 +26,17 @@ import { formatTime } from "../shared/format-time";
 import { ListActionRow } from "../shared/list-action-row";
 import { MediaFileHeader } from "../shared/media-file-header";
 import { readVideoInfo } from "../shared/read-video-info";
+import { usePreviewCaptions } from "../shared/use-preview-captions";
 import { evenlySpacedTimestamps, formatFrameTime, intervalTimestamps } from "./frame-timestamps";
 import { VideoDetailsSection } from "./video-details-section";
 
 interface VideoFramesProps {
-  messages: ToolMessages<VideoFramesMessageKey>;
+  readonly messages: ToolMessages<VideoFramesMessageKey>;
 }
 
 interface OpenedVideo {
-  file: File;
-  info: VideoInfo;
+  readonly file: File;
+  readonly info: VideoInfo;
 }
 
 type ExportMode = "interval" | "count";
@@ -50,8 +53,13 @@ function formatPercent(value: number) {
   return `${Math.round(value * 100)}%`;
 }
 
-export function VideoFrames({ messages }: VideoFramesProps) {
+export function VideoFrames({ messages }: VideoFramesProps): React.JSX.Element {
   const [opened, setOpened] = useState<OpenedVideo | null>(null);
+  const {
+    attach: attachCaptions,
+    picker: captionPicker,
+    file: captionFile,
+  } = usePreviewCaptions(opened?.file, messages["Video preview"], false);
   const [error, setError] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [imageType, setImageType] = useState<FrameImageType>("image/png");
@@ -64,7 +72,10 @@ export function VideoFrames({ messages }: VideoFramesProps) {
   const [gridWidth, setGridWidth] = useState<(typeof gridWidths)[number]>("1920");
   const [showTimestamps, setShowTimestamps] = useState(true);
   const [showDetails, setShowDetails] = useState(true);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [progress, setProgress] = useState<{
+    readonly done: number;
+    readonly total: number;
+  } | null>(null);
   const workerRef = useRef<Worker | null>(null);
   const pendingRequestRef = useRef<((reply: FramesReply | null) => void) | null>(null);
   const requestIdRef = useRef(0);
@@ -85,7 +96,7 @@ export function VideoFrames({ messages }: VideoFramesProps) {
     };
   }, []);
 
-  async function openFile(files: File[]) {
+  async function openFile(files: readonly File[]) {
     const [file] = files;
     if (!file) return;
     setError(null);
@@ -119,7 +130,7 @@ export function VideoFrames({ messages }: VideoFramesProps) {
         if (pendingRequestRef.current === settle) pendingRequestRef.current = null;
         resolve(reply);
       }
-      function handleReply(event: MessageEvent<FramesReply>) {
+      function handleReply(event: { readonly data: FramesReply }) {
         const message = event.data;
         if (message.id !== request.id) return;
         if (message.kind === "progress") {
@@ -276,16 +287,18 @@ export function VideoFrames({ messages }: VideoFramesProps) {
           void openFile(files);
         }}
       />
-      {/* oxlint-disable-next-line jsx-a11y/media-has-caption */}
+
       <video
         aria-label={messages["Video preview"]}
         controls
         playsInline
         preload="auto"
-        ref={function showVideo(video) {
+        ref={function showVideo<VideoType extends HTMLVideoElement>(
+          video: Readonly<VideoType> | null,
+        ): (() => void) | undefined {
           if (!video) return undefined;
           const url = URL.createObjectURL(file);
-          video.src = url;
+          video.setAttribute("src", url);
           return function releaseVideoUrl() {
             video.removeAttribute("src");
             video.load();
@@ -293,25 +306,34 @@ export function VideoFrames({ messages }: VideoFramesProps) {
           };
         }}
         className="mx-4 max-h-[60vh] rounded-ios-xl bg-black shadow-ios-raised"
-        onTimeUpdate={function followTime(event) {
+        onTimeUpdate={function followTime<EventType extends React.SyntheticEvent<HTMLVideoElement>>(
+          event: Readonly<EventType>,
+        ) {
           setCurrentTime(event.currentTarget.currentTime);
         }}
-        onLoadedMetadata={function restorePosition(event) {
+        onLoadedMetadata={function restorePosition<
+          EventType extends React.SyntheticEvent<HTMLVideoElement>,
+        >(event: Readonly<EventType>) {
           event.currentTarget.currentTime = currentTime;
         }}
-        onSeeked={function followSeek(event) {
+        onSeeked={function followSeek<EventType extends React.SyntheticEvent<HTMLVideoElement>>(
+          event: Readonly<EventType>,
+        ) {
           setCurrentTime(event.currentTarget.currentTime);
         }}
-      />
+      >
+        <track
+          kind="captions"
+          label={captionFile?.name ?? "WebVTT"}
+          default={Boolean(captionFile)}
+          ref={attachCaptions}
+        />
+      </video>
+      {captionPicker}
       {isBusy ? (
         <div className="mx-4 flex items-center gap-3" aria-live="polite">
-          <div
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={progress.total}
-            aria-valuenow={progress.done}
-            className="h-1.5 flex-1 overflow-hidden rounded-full bg-ios-fill"
-          >
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ios-fill">
+            <progress className="sr-only" max={progress.total} value={progress.done} />
             <div
               className="h-full origin-left rounded-full bg-ios-tint transition-transform"
               style={{

@@ -1,25 +1,25 @@
 export interface TreemapRect<Data> {
-  data: Data;
-  height: number;
-  width: number;
-  x: number;
-  y: number;
+  readonly data: Data;
+  readonly height: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 interface Bounds {
-  height: number;
-  width: number;
-  x: number;
-  y: number;
+  readonly height: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 interface WeightedItem<Data> {
-  area: number;
-  data: Data;
+  readonly area: number;
+  readonly data: Data;
 }
 
 export function squarify<Data>(
-  items: readonly { data: Data; value: number }[],
+  items: readonly { readonly data: Data; readonly value: number }[],
   bounds: Bounds,
 ): TreemapRect<Data>[] {
   const positive = items
@@ -71,7 +71,7 @@ function worstRatio(row: readonly WeightedItem<unknown>[], side: number) {
 function placeRow<Data>(
   row: readonly WeightedItem<Data>[],
   bounds: Bounds,
-  rects: TreemapRect<Data>[],
+  rects: Readonly<Pick<TreemapRect<Data>[], "push">>,
 ): Bounds {
   const rowArea = row.reduce(function addArea(sum, item) {
     return sum + item.area;

@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
 
@@ -29,11 +31,11 @@ import {
 import { ThreadPostCard } from "./thread-post-card";
 
 interface ThreadSplitterProps {
-  locale: string;
-  messages: ToolMessages<ThreadSplitterMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<ThreadSplitterMessageKey>;
 }
 
-export function ThreadSplitter({ locale, messages }: ThreadSplitterProps) {
+export function ThreadSplitter({ locale, messages }: ThreadSplitterProps): React.JSX.Element {
   const [text, setText] = useState("");
   const [platform, setPlatform] = useState<ThreadPlatform>("x");
   const [numbering, setNumbering] = useState<NumberingStyle>("slash");
@@ -50,7 +52,14 @@ export function ThreadSplitter({ locale, messages }: ThreadSplitterProps) {
   }
 
   function resplit() {
-    setText(posts.map(stripNumbering).filter(Boolean).join("\n\n"));
+    setText(
+      posts
+        .map(function mapStripNumbering(entryValue) {
+          return stripNumbering(entryValue);
+        })
+        .filter(Boolean)
+        .join("\n\n"),
+    );
     setEditedPosts(null);
   }
 

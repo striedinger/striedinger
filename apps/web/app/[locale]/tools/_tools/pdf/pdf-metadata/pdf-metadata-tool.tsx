@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { DocIcon } from "@workspace/icons/doc-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -33,7 +35,7 @@ import {
 } from "./pdf-metadata-document";
 
 interface PdfMetadataToolProps {
-  messages: ToolMessages<PdfMetadataMessageKey>;
+  readonly messages: ToolMessages<PdfMetadataMessageKey>;
 }
 
 const textFields = [
@@ -45,12 +47,18 @@ const textFields = [
   ["producer", "Producer"],
 ] as const satisfies ReadonlyArray<readonly [keyof PdfInfoFields, PdfMetadataMessageKey]>;
 
-export function PdfMetadataTool({ messages }: PdfMetadataToolProps) {
+export function PdfMetadataTool({ messages }: PdfMetadataToolProps): React.JSX.Element {
   const [file, setFile] = useState<File>();
   const { pdf, unlock } = useUnlockedPdf(file);
   const bytes = pdf.status === "ready" ? pdf.bytes : undefined;
-  const [loaded, setLoaded] = useState<{ bytes: Uint8Array; metadata?: PdfMetadata }>();
-  const [draft, setDraft] = useState<{ bytes: Uint8Array; info: PdfInfoFields }>();
+  const [loaded, setLoaded] = useState<{
+    readonly bytes: Readonly<Uint8Array>;
+    readonly metadata?: PdfMetadata;
+  }>();
+  const [draft, setDraft] = useState<{
+    readonly bytes: Readonly<Uint8Array>;
+    readonly info: PdfInfoFields;
+  }>();
   const [removeAll, setRemoveAll] = useState(false);
   const [removeXmp, setRemoveXmp] = useState(false);
   const [removeDocumentId, setRemoveDocumentId] = useState(false);
@@ -58,10 +66,10 @@ export function PdfMetadataTool({ messages }: PdfMetadataToolProps) {
   const [error, setError] = useState("");
 
   useEffect(
-    function loadMetadata() {
+    function loadMetadata(): (() => void) | undefined {
       if (!bytes) return undefined;
       let cancelled = false;
-      async function load(source: Uint8Array) {
+      async function load(source: Readonly<Uint8Array>) {
         try {
           const metadata = await readPdfMetadata(source);
           if (!cancelled) setLoaded({ bytes: source, metadata });
@@ -81,8 +89,10 @@ export function PdfMetadataTool({ messages }: PdfMetadataToolProps) {
   const metadata = current?.metadata;
   const info = draft && draft.bytes === bytes ? draft.info : metadata?.info;
 
-  function selectFiles(files: File[]) {
-    const pdfFile = files.find(isPdfFile);
+  function selectFiles(files: readonly File[]) {
+    const pdfFile = files.find(function findIsPdfFile(entryValue) {
+      return isPdfFile(entryValue);
+    });
     if (!pdfFile) return;
     setFile(pdfFile);
     setDraft(undefined);

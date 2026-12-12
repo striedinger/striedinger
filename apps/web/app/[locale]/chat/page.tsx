@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import type { ChatLabels } from "./types";
 
@@ -20,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return createPageMetadata({ title, description, locale, path: "/chat" });
 }
 
-export default async function ChatPage() {
+export default async function ChatPage(): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const translate = await getChatTranslator(locale);
   const title = translate("Nearby Chat - Private local messaging");

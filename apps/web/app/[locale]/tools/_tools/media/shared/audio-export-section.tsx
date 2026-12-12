@@ -1,25 +1,29 @@
 "use client";
+import type * as React from "react";
+
 import { useEffect, useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { AudioExportMessageKey } from "./audio-export-messages";
 import type { AudioExportFormat, AudioExportSettings } from "./audio-export-settings";
+import type * as EncodeCompressedAudioModule from "./encode-compressed-audio";
 import type { CompressedAudioFormat } from "./encode-compressed-audio";
 import type { WavBitDepth } from "./wav";
 
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { isOneOf } from "../../../../../../lib/values";
 import { exportSampleRates } from "./audio-export-settings";
 import { wavBitDepths } from "./wav";
 
 interface AudioExportSectionProps {
-  channelCount: number;
-  messages: ToolMessages<AudioExportMessageKey>;
-  onChange: (settings: AudioExportSettings) => void;
-  originalSampleRate: number;
-  settings: AudioExportSettings;
-  showSampleRate?: boolean;
+  readonly channelCount: number;
+  readonly messages: ToolMessages<AudioExportMessageKey>;
+  readonly onChange: (settings: AudioExportSettings) => void;
+  readonly originalSampleRate: number;
+  readonly settings: AudioExportSettings;
+  readonly showSampleRate?: boolean;
 }
 
 const formatLabelKeys = {
@@ -41,23 +45,22 @@ export function AudioExportSection({
   originalSampleRate,
   settings,
   showSampleRate = true,
-}: AudioExportSectionProps) {
-  const [compressedFormats, setCompressedFormats] = useState<CompressedAudioFormat[]>([]);
+}: AudioExportSectionProps): React.JSX.Element {
+  const [compressedFormats, setCompressedFormats] = useState<readonly CompressedAudioFormat[]>([]);
 
   useEffect(
     function probeEncoders() {
       let isCurrent = true;
-      void import("./encode-compressed-audio")
-        .then(function probe(module) {
+      void consumeResult(
+        import("./encode-compressed-audio").then(function probe<
+          ModuleType extends typeof EncodeCompressedAudioModule,
+        >(module: Readonly<ModuleType>) {
           return module.getCompressedAudioFormats(channelCount);
-        })
-        .then(function storeFormats(formats) {
+        }),
+        function storeFormats(formats: readonly ("m4a" | "webm")[]) {
           if (isCurrent) setCompressedFormats(formats);
-          return undefined;
-        })
-        .catch(function noCompressedFormats() {
-          return undefined;
-        });
+        },
+      ).catch(function noCompressedFormats() {});
       return function ignoreLateResult() {
         isCurrent = false;
       };

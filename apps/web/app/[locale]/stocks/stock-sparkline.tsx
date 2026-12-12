@@ -1,14 +1,15 @@
+import type * as React from "react";
 interface StockSparklineProps {
-  baseline: number;
-  isUp: boolean;
-  values: readonly number[];
+  readonly baseline: number;
+  readonly isUp: boolean;
+  readonly values: readonly number[];
 }
 
 const width = 64;
 const height = 30;
 const inset = 1.5;
 
-export function StockSparkline({ baseline, isUp, values }: StockSparklineProps) {
+export function StockSparkline({ baseline, isUp, values }: StockSparklineProps): React.JSX.Element {
   const minimum = Math.min(baseline, ...values);
   const maximum = Math.max(baseline, ...values);
   const range = maximum - minimum || 1;

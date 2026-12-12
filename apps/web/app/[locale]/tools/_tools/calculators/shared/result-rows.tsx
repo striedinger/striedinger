@@ -1,16 +1,22 @@
 "use client";
+import type * as React from "react";
 
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { ToolCopyValueRow } from "../../../../../../components/tools/tool-copy-value-row";
 
 interface ResultRowsProps {
-  copiedLabel: string;
-  copyLabel: string;
-  header?: string;
-  rows: readonly (readonly [label: string, value: string])[];
+  readonly copiedLabel: string;
+  readonly copyLabel: string;
+  readonly header?: string;
+  readonly rows: readonly (readonly [label: string, value: string])[];
 }
 
-export function ResultRows({ copiedLabel, copyLabel, header, rows }: ResultRowsProps) {
+export function ResultRows({
+  copiedLabel,
+  copyLabel,
+  header,
+  rows,
+}: ResultRowsProps): React.JSX.Element {
   return (
     <IosListSection className="px-0" header={header}>
       {rows.map(function renderRow([label, value]) {

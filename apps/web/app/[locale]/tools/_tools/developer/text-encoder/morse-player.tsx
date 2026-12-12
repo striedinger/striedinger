@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PauseFillIcon } from "@workspace/icons/pause-fill-icon";
 import { PlayFillIcon } from "@workspace/icons/play-fill-icon";
@@ -15,8 +16,8 @@ import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-ro
 import { scheduleMorseTones } from "./morse-code";
 
 interface MorsePlayerProps {
-  messages: ToolMessages<TextEncoderMessageKey>;
-  morse: string;
+  readonly messages: ToolMessages<TextEncoderMessageKey>;
+  readonly morse: string;
 }
 
 const rampSeconds = 0.005;
@@ -25,13 +26,13 @@ function formatPitch(value: number) {
   return `${value} Hz`;
 }
 
-export function MorsePlayer({ messages, morse }: MorsePlayerProps) {
+export function MorsePlayer({ messages, morse }: MorsePlayerProps): React.JSX.Element {
   const [wordsPerMinute, setWordsPerMinute] = useState(18);
   const [frequency, setFrequency] = useState(650);
   const [isPlaying, setIsPlaying] = useState(false);
   const contextRef = useRef<AudioContext | null>(null);
   const endTimeoutRef = useRef<number | undefined>(undefined);
-  const canPlay = /[.-]/.test(morse);
+  const canPlay = /[.-]/u.test(morse);
 
   function stop() {
     window.clearTimeout(endTimeoutRef.current);

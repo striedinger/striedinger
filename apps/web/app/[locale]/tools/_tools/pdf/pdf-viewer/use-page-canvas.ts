@@ -7,9 +7,12 @@ import { useEffect, useState } from "react";
 
 const maximumCanvasPixels = 16_000_000;
 
-export function usePageCanvas(
-  canvasRef: RefObject<HTMLCanvasElement | null>,
-  document: PDFDocumentProxy,
+export function usePageCanvas<
+  DocumentType extends PDFDocumentProxy,
+  CanvasRefType extends RefObject<HTMLCanvasElement | null>,
+>(
+  canvasRef: Readonly<CanvasRefType>,
+  document: Readonly<DocumentType>,
   pageNumber: number,
   scale: number,
 ) {
@@ -49,9 +52,7 @@ export function usePageCanvas(
         await task.promise;
         if (!isCancelled()) setRenderedKey(`${pageNumber}@${scale}`);
       }
-      draw().catch(function ignoreCancelledRender() {
-        return undefined;
-      });
+      draw().catch(function ignoreCancelledRender() {});
       return function stopDrawing() {
         cancelled = true;
         cancelRender?.();

@@ -15,7 +15,7 @@ import { isCrawler, recordVisit } from "./log-visit";
 const maximumLoggedVisitsPerWindow = 30;
 const visitLogWindowMilliseconds = 60_000;
 
-export async function GET(request: NextRequest) {
+export async function GET<RequestType extends NextRequest>(request: Readonly<RequestType>) {
   const { targetUrl: requestedTargetUrl } = getCardParams(
     Object.fromEntries(request.nextUrl.searchParams),
   );

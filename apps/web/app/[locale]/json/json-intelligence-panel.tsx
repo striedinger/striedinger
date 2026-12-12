@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -14,14 +15,18 @@ import { useOnDeviceAiTask } from "../../../lib/on-device-ai/use-on-device-ai-ta
 import { askAboutJson, generateJsonSchema } from "./json-intelligence";
 
 interface JsonIntelligencePanelProps {
-  aiLabels: OnDeviceAiLabels;
-  json: string | null;
-  labels: JsonToolLabels;
-  locale: string;
-  onClose: () => void;
+  readonly aiLabels: OnDeviceAiLabels;
+  readonly json: string | null;
+  readonly labels: JsonToolLabels;
+  readonly locale: string;
+  readonly onClose: () => void;
 }
 
-type JsonAnswer = { json: string; kind: "answer" | "schema"; text: string };
+type JsonAnswer = {
+  readonly json: string;
+  readonly kind: "answer" | "schema";
+  readonly text: string;
+};
 
 export function JsonIntelligencePanel({
   aiLabels,
@@ -29,7 +34,7 @@ export function JsonIntelligencePanel({
   labels,
   locale,
   onClose,
-}: JsonIntelligencePanelProps) {
+}: JsonIntelligencePanelProps): React.JSX.Element {
   const task = useOnDeviceAiTask();
   const [answer, setAnswer] = useState<JsonAnswer | null>(null);
   const [isCopied, setIsCopied] = useState(false);

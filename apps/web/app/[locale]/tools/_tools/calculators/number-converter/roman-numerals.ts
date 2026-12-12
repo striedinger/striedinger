@@ -42,7 +42,7 @@ export function toRoman(value: number) {
   return thousands + toStandardRoman(value % 1000);
 }
 
-const standardRomanPattern = /^M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$/;
+const standardRomanPattern = /^M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$/u;
 
 export function fromRoman(text: string) {
   const numeral = text.trim().toUpperCase();

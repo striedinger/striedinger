@@ -2,7 +2,9 @@ import type { HLJSApi, LanguageFn } from "highlight.js";
 
 import type { CodeLanguage } from "./format-code";
 
-const languageLoaders: Readonly<Record<CodeLanguage, () => Promise<{ default: LanguageFn }>>> = {
+const languageLoaders: Readonly<
+  Record<CodeLanguage, () => Promise<{ readonly default: LanguageFn }>>
+> = {
   css() {
     return import("highlight.js/lib/languages/css");
   },
@@ -27,7 +29,9 @@ const languageLoaders: Readonly<Record<CodeLanguage, () => Promise<{ default: La
 };
 
 const maximumHighlightCharacters = 200_000;
-let toolsPromise: Promise<{ highlighter: HLJSApi; sanitize: (html: string) => string }> | undefined;
+let toolsPromise:
+  | Promise<{ readonly highlighter: HLJSApi; readonly sanitize: (html: string) => string }>
+  | undefined;
 
 async function loadTools() {
   const [{ default: highlighter }, { default: DOMPurify }] = await Promise.all([

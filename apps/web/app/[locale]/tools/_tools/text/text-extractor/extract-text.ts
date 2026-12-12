@@ -1,5 +1,5 @@
 import { getCollator } from "../../../../../../lib/intl-cache";
-import { hasText } from "../../../../../../lib/values";
+import { type ReadonlyValue, hasText } from "../../../../../../lib/values";
 
 export const extractionTypes = [
   "url",
@@ -15,15 +15,15 @@ export const extractionTypes = [
 export type ExtractionType = (typeof extractionTypes)[number];
 
 export interface ExtractionOptions {
-  includeBareDomains: boolean;
-  sort: boolean;
-  unique: boolean;
+  readonly includeBareDomains: boolean;
+  readonly sort: boolean;
+  readonly unique: boolean;
 }
 
 export interface ExtractedItem {
   count: number;
-  type: ExtractionType;
-  value: string;
+  readonly type: ExtractionType;
+  readonly value: string;
 }
 
 const trailingPunctuation = /[.,;:!?'"”’)\]}>]+$/u;
@@ -51,7 +51,7 @@ function trimUrl(url: string) {
   while (trimmed.endsWith(")") && countOf(trimmed, "(") < countOf(trimmed, ")")) {
     trimmed = trimmed.slice(0, -1);
   }
-  const closing = url.slice(trimmed.length).match(/^\)+/)?.[0] ?? "";
+  const closing = url.slice(trimmed.length).match(/^\)+/u)?.[0] ?? "";
   for (const character of closing) {
     if (countOf(trimmed, "(") > countOf(trimmed, ")")) trimmed += character;
   }
@@ -74,12 +74,12 @@ function isValidIpv6(address: string) {
 }
 
 function isPlausibleDate(value: string) {
-  const iso = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(value);
+  const iso = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/u.exec(value);
   if (iso)
     return (
       Number(iso[2]) >= 1 && Number(iso[2]) <= 12 && Number(iso[3]) >= 1 && Number(iso[3]) <= 31
     );
-  const numeric = /^(\d{1,2})[./-](\d{1,2})[./-]\d{2,4}$/.exec(value);
+  const numeric = /^(\d{1,2})[./-](\d{1,2})[./-]\d{2,4}$/u.exec(value);
   if (numeric) {
     const first = Number(numeric[1]);
     const second = Number(numeric[2]);
@@ -91,19 +91,22 @@ function isPlausibleDate(value: string) {
 }
 
 function isPlausiblePhone(value: string) {
-  const digits = value.replaceAll(/\D/g, "").length;
+  const digits = value.replaceAll(/\D/gu, "").length;
   if (digits < 7 || digits > 15) return false;
-  const hasStructure = value.startsWith("+") || value.includes("(") || /[\s.-]/.test(value);
+  const hasStructure = value.startsWith("+") || value.includes("(") || /[\s.-]/u.test(value);
   if (!hasStructure) return false;
-  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(value)) return false;
-  if (/^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$|^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}$/.test(value)) return false;
-  return !/^\d{1,3}(?:[ .,]\d{3})+$/.test(value);
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/u.test(value)) return false;
+  if (/^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$|^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}$/u.test(value))
+    return false;
+  return !/^\d{1,3}(?:[ .,]\d{3})+$/u.test(value);
 }
 
 function collect(
   text: string,
-  pattern: RegExp,
-  transform: (match: RegExpExecArray) => string | undefined,
+  pattern: Readonly<RegExp>,
+  transform: <InputMatchType extends RegExpExecArray>(
+    match: Readonly<InputMatchType>,
+  ) => string | undefined,
 ) {
   const values: string[] = [];
   for (const match of text.matchAll(pattern)) {
@@ -116,54 +119,70 @@ function collect(
 function extractType(text: string, type: ExtractionType, options: ExtractionOptions) {
   switch (type) {
     case "url": {
-      const urls = collect(text, urlPattern, function cleanUrl(match) {
+      const urls = collect(text, urlPattern, function cleanUrl<
+        MatchType extends RegExpExecArray,
+      >(match: Readonly<MatchType>) {
         return trimUrl(match[0]);
       });
       if (!options.includeBareDomains) return urls;
       const withoutUrls = text.replaceAll(urlPattern, " ").replaceAll(emailPattern, " ");
       return [
         ...urls,
-        ...collect(withoutUrls, bareDomainPattern, function cleanDomain(match) {
+        ...collect(withoutUrls, bareDomainPattern, function cleanDomain<
+          MatchType extends RegExpExecArray,
+        >(match: Readonly<MatchType>) {
           return /\.\p{N}+$/u.test(match[0]) ? undefined : trimUrl(match[0]);
         }),
       ];
     }
     case "email":
-      return collect(text, emailPattern, function cleanEmail(match) {
-        return match[0].replace(/\.+$/, "");
+      return collect(text, emailPattern, function cleanEmail<
+        MatchType extends RegExpExecArray,
+      >(match: Readonly<MatchType>) {
+        return match[0].replace(/\.+$/u, "");
       });
     case "hashtag":
-      return collect(text, hashtagPattern, function keepHashtag(match) {
+      return collect(text, hashtagPattern, function keepHashtag<
+        MatchType extends RegExpExecArray,
+      >(match: Readonly<MatchType>) {
         return match[0];
       });
     case "mention":
-      return collect(
-        text.replaceAll(emailPattern, " "),
-        mentionPattern,
-        function keepMention(match) {
-          return match[0];
-        },
-      );
+      return collect(text.replaceAll(emailPattern, " "), mentionPattern, function keepMention<
+        MatchType extends RegExpExecArray,
+      >(match: Readonly<MatchType>) {
+        return match[0];
+      });
     case "number":
-      return collect(text, numberPattern, function keepNumber(match) {
+      return collect(text, numberPattern, function keepNumber<
+        MatchType extends RegExpExecArray,
+      >(match: Readonly<MatchType>) {
         return match[0].replace("−", "-");
       });
     case "phone":
-      return collect(text, phonePattern, function keepPhone(match) {
+      return collect(text, phonePattern, function keepPhone<
+        MatchType extends RegExpExecArray,
+      >(match: Readonly<MatchType>) {
         const value = match[0].trim();
         return isPlausiblePhone(value) ? value : undefined;
       });
     case "ip":
       return [
-        ...collect(text, ipv4Pattern, function keepIpv4(match) {
+        ...collect(text, ipv4Pattern, function keepIpv4<
+          MatchType extends RegExpExecArray,
+        >(match: Readonly<MatchType>) {
           return isValidIpv4(match[0]) ? match[0] : undefined;
         }),
-        ...collect(text, ipv6Pattern, function keepIpv6(match) {
+        ...collect(text, ipv6Pattern, function keepIpv6<
+          MatchType extends RegExpExecArray,
+        >(match: Readonly<MatchType>) {
           return isValidIpv6(match[0]) ? match[0] : undefined;
         }),
       ];
     case "date":
-      return collect(text, datePattern, function keepDate(match) {
+      return collect(text, datePattern, function keepDate<
+        MatchType extends RegExpExecArray,
+      >(match: Readonly<MatchType>) {
         return isPlausibleDate(match[0]) ? match[0] : undefined;
       });
     default:
@@ -202,14 +221,20 @@ export function extractFromText(
       });
     }
     return options.sort
-      ? items.toSorted(function byValue(first, second) {
+      ? items.toSorted(function byValue<
+          FirstType extends ExtractedItem,
+          SecondType extends ExtractedItem,
+        >(first: ReadonlyValue<FirstType>, second: ReadonlyValue<SecondType>) {
           return collator.compare(first.value, second.value);
         })
       : items;
   });
 }
 
-export function formatExtractedItems(items: readonly ExtractedItem[], showCounts: boolean) {
+export function formatExtractedItems(
+  items: readonly Readonly<ExtractedItem>[],
+  showCounts: boolean,
+) {
   return items
     .map(function formatItem(item) {
       return showCounts ? `${item.value}\t${item.count}` : item.value;

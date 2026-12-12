@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { DownloadIcon } from "@workspace/icons/download-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -13,6 +14,7 @@ import { iosFilledButtonClassName } from "../../../../../../components/ios/ios-b
 import { IosSegmentedControl } from "../../../../../../components/ios/ios-segmented-control";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
+import { processBatch } from "../../../../../../lib/batch";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { createZip } from "../../../../../../lib/tools/create-zip";
 import { svgToPngBlob } from "../shared/svg-to-png";
@@ -21,11 +23,11 @@ import { getBarcodeErrorKey } from "./barcode-labels";
 import { renderBarcodeSvg } from "./barcode-svg";
 
 interface BarcodeBatchProps {
-  code39CheckDigit: boolean;
-  format: BarcodeFormat;
-  messages: ToolMessages<BarcodeGeneratorMessageKey>;
-  pngScale: number;
-  style: BarcodeStyle;
+  readonly code39CheckDigit: boolean;
+  readonly format: BarcodeFormat;
+  readonly messages: ToolMessages<BarcodeGeneratorMessageKey>;
+  readonly pngScale: number;
+  readonly style: BarcodeStyle;
 }
 
 type BatchFileType = "svg" | "png";
@@ -43,7 +45,7 @@ export function BarcodeBatch({
   messages,
   pngScale,
   style,
-}: BarcodeBatchProps) {
+}: BarcodeBatchProps): React.JSX.Element {
   const [text, setText] = useState("");
   const [fileType, setFileType] = useState<BatchFileType>("svg");
   const [isWorking, setIsWorking] = useState(false);
@@ -58,7 +60,9 @@ export function BarcodeBatch({
   const results = values.map(function encodeValue(value) {
     return { value, result: encodeBarcode(format, value, { code39CheckDigit }) };
   });
-  const invalid = results.filter(function isInvalid(entry) {
+  const invalid = results.filter(function isInvalid(entry: {
+    readonly result: { readonly ok: boolean };
+  }) {
     return !entry.result.ok;
   });
   const validCount = results.length - invalid.length;
@@ -69,7 +73,7 @@ export function BarcodeBatch({
     setFailed(false);
     try {
       const entries = [];
-      for (const [index, entry] of results.entries()) {
+      for await (const [index, entry] of processBatch(results.entries())) {
         if (!entry.result.ok) continue;
         const rendered = renderBarcodeSvg(entry.result.barcode, style);
         const baseName = toFileName(entry.value, index);
@@ -81,7 +85,7 @@ export function BarcodeBatch({
               }
             : {
                 name: `${baseName}.png`,
-                // oxlint-disable-next-line no-await-in-loop
+
                 data: await svgToPngBlob(
                   rendered.svg,
                   rendered.width * pngScale,

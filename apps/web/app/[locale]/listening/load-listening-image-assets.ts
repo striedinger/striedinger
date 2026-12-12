@@ -6,23 +6,23 @@ import { hasText } from "../../../lib/values";
 type FontWeight = 500 | 700;
 
 interface ImageFont {
-  name: string;
-  data: ArrayBuffer;
-  weight: FontWeight;
-  style: "normal";
+  readonly name: string;
+  readonly data: ArrayBuffer;
+  readonly weight: FontWeight;
+  readonly style: "normal";
 }
 
 const requestTimeoutMs = 3_000;
 const backdropSampleWidth = 32;
 const maximumCachedFonts = 64;
 const scriptFonts = [
-  { family: "Noto Sans JP", pattern: /[぀-ヿ]/ },
-  { family: "Noto Sans SC", pattern: /[一-鿿]/ },
-  { family: "Noto Sans KR", pattern: /[가-힯]/ },
-  { family: "Noto Sans Arabic", pattern: /[؀-ۿ]/ },
-  { family: "Noto Sans Hebrew", pattern: /[֐-׿]/ },
-  { family: "Noto Sans Thai", pattern: /[฀-๿]/ },
-  { family: "Noto Sans Devanagari", pattern: /[ऀ-ॿ]/ },
+  { family: "Noto Sans JP", pattern: /[぀-ヿ]/u },
+  { family: "Noto Sans SC", pattern: /[一-鿿]/u },
+  { family: "Noto Sans KR", pattern: /[가-힯]/u },
+  { family: "Noto Sans Arabic", pattern: /[؀-ۿ]/u },
+  { family: "Noto Sans Hebrew", pattern: /[֐-׿]/u },
+  { family: "Noto Sans Thai", pattern: /[฀-๿]/u },
+  { family: "Noto Sans Devanagari", pattern: /[ऀ-ॿ]/u },
 ];
 
 const fontCache = new Map<string, Promise<ArrayBuffer | null>>();
@@ -33,10 +33,14 @@ export async function loadListeningImageFonts(textByWeight: Record<FontWeight, s
     const families = [
       "Inter",
       ...scriptFonts
-        .filter(function isNeeded(font) {
+        .filter(function isNeeded<
+          FontType extends { readonly family: string; readonly pattern: RegExp },
+        >(font: Readonly<FontType>) {
           return font.pattern.test(text);
         })
-        .map(function getFamily(font) {
+        .map(function getFamily<
+          FontType extends { readonly family: string; readonly pattern: RegExp },
+        >(font: Readonly<FontType>) {
           return font.family;
         }),
     ];
@@ -74,7 +78,7 @@ async function fetchFontSubset(family: string, weight: FontWeight, characters: s
       return response.ok ? response.text() : "";
     });
     const fontUrl = css.match(
-      /src: url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\) format\('(?:opentype|truetype)'\)/,
+      /src: url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\) format\('(?:opentype|truetype)'\)/u,
     )?.[1];
     if (!hasText(fontUrl)) return null;
     const response = await fetchWithTimeout(fontUrl);
@@ -84,7 +88,10 @@ async function fetchFontSubset(family: string, weight: FontWeight, characters: s
   }
 }
 
-export async function loadArtwork(url: string, backdropSize: { width: number; height: number }) {
+export async function loadArtwork(
+  url: string,
+  backdropSize: { readonly width: number; readonly height: number },
+) {
   if (!url) return null;
   try {
     const response = await fetchWithTimeout(url);
@@ -115,6 +122,6 @@ export async function loadArtwork(url: string, backdropSize: { width: number; he
   }
 }
 
-function fetchWithTimeout(url: string | URL) {
+function fetchWithTimeout(url: Readonly<string | URL>) {
   return fetch(url, { cache: "no-store", signal: AbortSignal.timeout(requestTimeoutMs) });
 }

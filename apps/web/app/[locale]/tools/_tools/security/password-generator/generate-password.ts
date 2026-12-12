@@ -13,11 +13,11 @@ export type PasswordCharacterSet = keyof typeof passwordCharacterSets;
 const ambiguousCharacters = "Il1|O0o`'\";:,.";
 
 export interface PasswordOptions {
-  exclude: string;
-  excludeAmbiguous: boolean;
-  length: number;
-  requireEach: boolean;
-  sets: ReadonlySet<PasswordCharacterSet>;
+  readonly exclude: string;
+  readonly excludeAmbiguous: boolean;
+  readonly length: number;
+  readonly requireEach: boolean;
+  readonly sets: ReadonlySet<PasswordCharacterSet>;
 }
 
 function getPasswordPools(options: PasswordOptions) {
@@ -38,7 +38,10 @@ function getPasswordPools(options: PasswordOptions) {
     .filter(Boolean);
 }
 
-export function generatePassword(options: PasswordOptions, random?: RandomSource) {
+export function generatePassword(
+  options: PasswordOptions,
+  random?: RandomSource,
+): string | undefined {
   const pools = getPasswordPools(options);
   const alphabet = pools.join("");
   if (!alphabet || options.length === 0) return undefined;
@@ -58,11 +61,11 @@ export function getPasswordEntropy(options: PasswordOptions) {
 }
 
 export interface PassphraseOptions {
-  capitalize: boolean;
-  includeNumber: boolean;
-  includeSymbol: boolean;
-  separator: string;
-  wordCount: number;
+  readonly capitalize: boolean;
+  readonly includeNumber: boolean;
+  readonly includeSymbol: boolean;
+  readonly separator: string;
+  readonly wordCount: number;
 }
 
 const passphraseSymbols = "!@#$%&*?";
@@ -132,8 +135,8 @@ const commonPins = new Set([
 ]);
 
 function isWeakPin(pin: string) {
-  if (commonPins.has(pin) || /^(\d)\1+$/.test(pin) || /^(\d\d)\1+$/.test(pin)) return true;
-  if (pin.length === 4 && /^(19|20)\d\d$/.test(pin)) return true;
+  if (commonPins.has(pin) || /^(\d)\1+$/u.test(pin) || /^(\d\d)\1+$/u.test(pin)) return true;
+  if (pin.length === 4 && /^(19|20)\d\d$/u.test(pin)) return true;
   const steps = new Set<number>();
   for (let index = 1; index < pin.length; index += 1) {
     steps.add((Number(pin.charAt(index)) - Number(pin.charAt(index - 1)) + 10) % 10);

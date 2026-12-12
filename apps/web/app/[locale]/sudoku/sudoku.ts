@@ -204,8 +204,8 @@ function countSolutions(values: readonly number[], limit: number): number {
 
 function findBestEmptyCell(
   board: readonly number[],
-): { index: number; candidates: readonly number[] } | undefined {
-  let bestCell: { index: number; candidates: readonly number[] } | undefined;
+): { readonly index: number; readonly candidates: readonly number[] } | undefined {
+  let bestCell: { readonly index: number; readonly candidates: readonly number[] } | undefined;
 
   for (let cellIndex = 0; cellIndex < CELL_COUNT; cellIndex += 1) {
     if (board[cellIndex] !== 0) {

@@ -6,34 +6,34 @@ const visitKeyPrefix = "card:visit:";
 const maximumStoredVisits = 10_000;
 const visitExpirySeconds = 2_592_000;
 const crawlerPattern =
-  /bot|crawler|spider|facebookexternalhit|slack|discord|whatsapp|telegram|linkedin|pinterest|embedly|cardyb|vkshare|tumblr|dataminr/i;
+  /bot|crawler|spider|facebookexternalhit|slack|discord|whatsapp|telegram|linkedin|pinterest|embedly|cardyb|vkshare|tumblr|dataminr/iu;
 
 export interface VisitServerData {
-  at: string;
-  city: string;
-  clientHints: {
-    brands: string;
-    mobile: string;
-    platform: string;
-    platformVersion: string;
+  readonly at: string;
+  readonly city: string;
+  readonly clientHints: {
+    readonly brands: string;
+    readonly mobile: string;
+    readonly platform: string;
+    readonly platformVersion: string;
   };
-  country: string;
-  doNotTrack: string;
-  fetchSite: string;
-  ip: string;
-  isCrawler: boolean;
-  language: string;
-  latitude: string;
-  longitude: string;
-  path: string;
-  postalCode: string;
-  purpose: string;
-  referrer: string;
-  region: string;
-  requestId: string;
-  targetUrl: string;
-  timezone: string;
-  userAgent: string;
+  readonly country: string;
+  readonly doNotTrack: string;
+  readonly fetchSite: string;
+  readonly ip: string;
+  readonly isCrawler: boolean;
+  readonly language: string;
+  readonly latitude: string;
+  readonly longitude: string;
+  readonly path: string;
+  readonly postalCode: string;
+  readonly purpose: string;
+  readonly referrer: string;
+  readonly region: string;
+  readonly requestId: string;
+  readonly targetUrl: string;
+  readonly timezone: string;
+  readonly userAgent: string;
 }
 
 export function isCrawler(userAgent: string): boolean {
@@ -44,8 +44,7 @@ export async function recordVisit(visitId: string, data: VisitServerData) {
   const credentials = getUpstashRestCredentials();
 
   if (!credentials) {
-    // oxlint-disable-next-line no-console
-    console.log(`[card-visit] ${visitId}`, JSON.stringify(data));
+    process.stdout.write(`[card-visit] ${visitId} ${JSON.stringify(data)}\n`);
     return;
   }
 
@@ -67,11 +66,9 @@ export async function recordVisit(visitId: string, data: VisitServerData) {
     });
 
     if (!response.ok) {
-      // oxlint-disable-next-line no-console
-      console.error(`[card-visit] KV write failed with status ${response.status}`);
+      process.stderr.write(`[card-visit] KV write failed with status ${response.status}\n`);
     }
   } catch (error) {
-    // oxlint-disable-next-line no-console
-    console.error("[card-visit] KV write failed", error);
+    process.stderr.write(`[card-visit] KV write failed: ${String(error)}\n`);
   }
 }

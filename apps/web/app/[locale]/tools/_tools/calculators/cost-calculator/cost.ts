@@ -29,14 +29,14 @@ function toLitersPer100Km(value: number, unit: EfficiencyUnit) {
 }
 
 interface FuelTripInput {
-  distance: number;
-  distanceUnit: DistanceUnit;
-  efficiency: number;
-  efficiencyUnit: EfficiencyUnit;
-  passengers: number;
-  price: number;
-  roundTrip: boolean;
-  volumeUnit: VolumeUnit;
+  readonly distance: number;
+  readonly distanceUnit: DistanceUnit;
+  readonly efficiency: number;
+  readonly efficiencyUnit: EfficiencyUnit;
+  readonly passengers: number;
+  readonly price: number;
+  readonly roundTrip: boolean;
+  readonly volumeUnit: VolumeUnit;
 }
 
 export function fuelTripCost(input: FuelTripInput) {
@@ -56,10 +56,10 @@ export function fuelTripCost(input: FuelTripInput) {
 }
 
 export interface ElectricDevice {
-  daysPerWeek: number;
-  hoursPerDay: number;
-  quantity: number;
-  watts: number;
+  readonly daysPerWeek: number;
+  readonly hoursPerDay: number;
+  readonly quantity: number;
+  readonly watts: number;
 }
 
 export function dailyKilowattHours(device: ElectricDevice) {

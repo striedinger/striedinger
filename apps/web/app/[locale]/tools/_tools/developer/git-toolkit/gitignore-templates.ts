@@ -23,8 +23,8 @@ export const gitignoreTemplateIds = [
 export type GitignoreTemplateId = (typeof gitignoreTemplateIds)[number];
 
 interface GitignoreTemplate {
-  label: string;
-  lines: readonly string[];
+  readonly label: string;
+  readonly lines: readonly string[];
 }
 
 export const gitignoreTemplates: Readonly<Record<GitignoreTemplateId, GitignoreTemplate>> = {

@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import Link from "next/link";
@@ -10,12 +12,14 @@ import { hasText } from "../../lib/values";
 import { useErrorMessages } from "../use-error-messages";
 import { iosFilledButtonClassName } from "./ios-button-styles";
 
-export function IosToolError({ error, retry }: ToolErrorProps) {
+export function IosToolError<Props extends ToolErrorProps>({
+  error,
+  retry,
+}: Readonly<Props>): React.JSX.Element {
   const messages = useErrorMessages();
   useEffect(
     function reportUnexpectedError() {
-      // oxlint-disable-next-line no-console
-      console.error(error);
+      globalThis.reportError(error);
     },
     [error],
   );

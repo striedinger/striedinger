@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { useState } from "react";
@@ -16,24 +17,24 @@ import { PlatformResizer } from "./platform-resizer";
 import { ProfilePictureMaker } from "./profile-picture-maker";
 
 interface SocialImageResizerProps {
-  messages: ToolMessages<SocialImageResizerMessageKey>;
+  readonly messages: ToolMessages<SocialImageResizerMessageKey>;
 }
 
 interface LoadedPhoto {
-  baseName: string;
-  bitmap: ImageBitmap;
+  readonly baseName: string;
+  readonly bitmap: ImageBitmap;
 }
 
 type ResizerMode = "platform" | "profile";
 
-export function SocialImageResizer({ messages }: SocialImageResizerProps) {
+export function SocialImageResizer({ messages }: SocialImageResizerProps): React.JSX.Element {
   const [photo, setPhoto] = useState<LoadedPhoto | null>(null);
   const [mode, setMode] = useState<ResizerMode>("platform");
   const [error, setError] = useState<string | null>(null);
 
   useCloseReplacedBitmap(photo?.bitmap ?? null);
 
-  async function choosePhoto(files: File[]) {
+  async function choosePhoto(files: readonly File[]) {
     const [file] = files;
     if (!file) return;
     setError(null);
@@ -45,7 +46,7 @@ export function SocialImageResizer({ messages }: SocialImageResizerProps) {
     }
   }
 
-  function handleFiles(files: File[]) {
+  function handleFiles(files: readonly File[]) {
     void choosePhoto(files);
   }
 

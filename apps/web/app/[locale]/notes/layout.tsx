@@ -1,4 +1,5 @@
 import type { Viewport } from "next";
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { Suspense } from "react";
@@ -20,10 +21,12 @@ export const viewport: Viewport = {
 };
 
 interface NotesLayoutProps {
-  children: ReactNode;
+  readonly children: ReactNode;
 }
 
-export default async function NotesLayout({ children }: NotesLayoutProps) {
+export default async function NotesLayout<Props extends NotesLayoutProps>({
+  children,
+}: Readonly<Props>): Promise<React.JSX.Element> {
   const appSwitcherLabels = await getAppSwitcherLabels(await getRequestLocale());
 
   return (

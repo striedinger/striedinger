@@ -1,11 +1,15 @@
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type { SpriteSheetLayout } from "./pack-sprites";
 
 import { getDrawingContext, type DrawingCanvas } from "../generators-shared/drawing-canvas";
 
-export function renderSpriteSheet(
-  canvas: DrawingCanvas,
+export function renderSpriteSheet<
+  CanvasType extends DrawingCanvas,
+  ImageType extends CanvasImageSource,
+>(
+  canvas: ReadonlyValue<CanvasType>,
   layout: SpriteSheetLayout,
-  images: readonly CanvasImageSource[],
+  images: readonly ReadonlyValue<ImageType>[],
 ) {
   const context = getDrawingContext(canvas);
   context.clearRect(0, 0, canvas.width, canvas.height);

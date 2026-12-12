@@ -9,7 +9,7 @@ const alphabets: Readonly<Record<Base32Variant, string>> = {
   crockford: "0123456789ABCDEFGHJKMNPQRSTVWXYZ",
 };
 
-function encodeBase32Bytes(bytes: Uint8Array, variant: Base32Variant, padding: boolean) {
+function encodeBase32Bytes(bytes: Readonly<Uint8Array>, variant: Base32Variant, padding: boolean) {
   const alphabet = alphabets[variant];
   let output = "";
   let buffer = 0;
@@ -35,11 +35,11 @@ export function encodeBase32(text: string, variant: Base32Variant, padding: bool
 }
 
 function normalizeCrockford(text: string) {
-  return text.toUpperCase().replaceAll("-", "").replaceAll(/[IL]/g, "1").replaceAll("O", "0");
+  return text.toUpperCase().replaceAll("-", "").replaceAll(/[IL]/gu, "1").replaceAll("O", "0");
 }
 
 function decodeBase32Bytes(text: string, variant: Base32Variant) {
-  const compact = text.replaceAll(/\s+/g, "").replace(/=+$/, "").toUpperCase();
+  const compact = text.replaceAll(/\s+/gu, "").replace(/=+$/u, "").toUpperCase();
   const source = variant === "crockford" ? normalizeCrockford(compact) : compact;
   const alphabet = alphabets[variant];
   const bytes: number[] = [];

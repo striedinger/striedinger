@@ -16,35 +16,41 @@ const titleFontFamily = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 export type BackgroundMode = "gradient" | "solid" | "transparent";
 
 export interface CodeImageOptions {
-  backgroundMode: BackgroundMode;
-  backgroundPreset: BackgroundPresetId;
-  chrome: "mac" | "none";
-  fixedWidth: number | undefined;
-  fontSize: number;
-  lineNumbers: boolean;
-  padding: number;
-  solidColor: string;
-  theme: CodeTheme;
-  title: string;
+  readonly backgroundMode: BackgroundMode;
+  readonly backgroundPreset: BackgroundPresetId;
+  readonly chrome: "mac" | "none";
+  readonly fixedWidth: number | undefined;
+  readonly fontSize: number;
+  readonly lineNumbers: boolean;
+  readonly padding: number;
+  readonly solidColor: string;
+  readonly theme: CodeTheme;
+  readonly title: string;
 }
 
 interface TextOperation {
-  align: "left" | "right" | "center";
-  color: string;
-  font: "code" | "title";
-  text: string;
-  x: number;
-  y: number;
+  readonly align: "left" | "right" | "center";
+  readonly color: string;
+  readonly font: "code" | "title";
+  readonly text: string;
+  readonly x: number;
+  readonly y: number;
 }
 
 export interface CodeImageLayout {
-  background: { mode: BackgroundMode; colors: readonly string[] };
-  dots: { x: number; y: number; color: string }[];
-  fontSize: number;
-  height: number;
-  texts: TextOperation[];
-  width: number;
-  window: { x: number; y: number; width: number; height: number; color: string };
+  readonly background: { readonly mode: BackgroundMode; readonly colors: readonly string[] };
+  readonly dots: readonly { readonly x: number; readonly y: number; readonly color: string }[];
+  readonly fontSize: number;
+  readonly height: number;
+  readonly texts: readonly TextOperation[];
+  readonly width: number;
+  readonly window: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+    readonly color: string;
+  };
 }
 
 const innerPadding = 20;
@@ -55,7 +61,7 @@ const windowRadius = 12;
 const dotColors = ["#ff5f57", "#febc2e", "#28c840"] as const;
 
 export function layoutCodeImage(
-  lines: readonly CodeToken[][],
+  lines: readonly Readonly<CodeToken[]>[],
   options: CodeImageOptions,
   measure: (text: string) => number,
 ): CodeImageLayout {
@@ -165,11 +171,15 @@ function getFont(layout: CodeImageLayout, font: TextOperation["font"]) {
   return font === "code" ? `${layout.fontSize}px ${codeFontFamily}` : `600 13px ${titleFontFamily}`;
 }
 
-export function drawCodeImage(canvas: HTMLCanvasElement, layout: CodeImageLayout, scale: number) {
+export function drawCodeImage<Canvas extends HTMLCanvasElement>(
+  canvas: Canvas,
+  layout: CodeImageLayout,
+  scale: number,
+): Canvas {
   canvas.width = Math.round(layout.width * scale);
   canvas.height = Math.round(layout.height * scale);
   const context = canvas.getContext("2d");
-  if (!context) return;
+  if (!context) return canvas;
   context.scale(scale, scale);
   context.clearRect(0, 0, layout.width, layout.height);
   const { background, window } = layout;
@@ -207,6 +217,8 @@ export function drawCodeImage(canvas: HTMLCanvasElement, layout: CodeImageLayout
     context.fillStyle = text.color;
     context.fillText(text.text, text.x, text.y);
   }
+
+  return canvas;
 }
 
 function escapeXml(text: string) {

@@ -2,37 +2,37 @@ import type * as PdfLibModule from "pdf-lib";
 import type { PDFDocument } from "pdf-lib";
 
 export interface PdfInfoFields {
-  author: string;
-  creationDate: Date | undefined;
-  creator: string;
-  keywords: string;
-  modificationDate: Date | undefined;
-  producer: string;
-  subject: string;
-  title: string;
+  readonly author: string;
+  readonly creationDate: Date | undefined;
+  readonly creator: string;
+  readonly keywords: string;
+  readonly modificationDate: Date | undefined;
+  readonly producer: string;
+  readonly subject: string;
+  readonly title: string;
 }
 
 export interface PdfMetadata {
-  hasDocumentId: boolean;
-  info: PdfInfoFields;
-  xmp: string | undefined;
+  readonly hasDocumentId: boolean;
+  readonly info: PdfInfoFields;
+  readonly xmp: string | undefined;
 }
 
 export interface PdfMetadataChanges {
-  info: PdfInfoFields;
-  removeAll: boolean;
-  removeDocumentId: boolean;
-  removeXmp: boolean;
+  readonly info: PdfInfoFields;
+  readonly removeAll: boolean;
+  readonly removeDocumentId: boolean;
+  readonly removeXmp: boolean;
 }
 
 type PdfLib = typeof PdfLibModule;
 
-async function loadDocument(bytes: Uint8Array) {
+async function loadDocument(bytes: Readonly<Uint8Array>) {
   const { PDFDocument } = await import("pdf-lib");
   return PDFDocument.load(bytes, { throwOnInvalidObject: false, updateMetadata: false });
 }
 
-export async function readPdfMetadata(bytes: Uint8Array): Promise<PdfMetadata> {
+export async function readPdfMetadata(bytes: Readonly<Uint8Array>): Promise<PdfMetadata> {
   const document = await loadDocument(bytes);
   const hasInfo = document.context.trailerInfo.Info !== undefined;
   return {
@@ -51,7 +51,10 @@ export async function readPdfMetadata(bytes: Uint8Array): Promise<PdfMetadata> {
   };
 }
 
-function readDate(document: PDFDocument, getter: "getCreationDate" | "getModificationDate") {
+function readDate<DocumentType extends PDFDocument>(
+  document: Readonly<DocumentType>,
+  getter: "getCreationDate" | "getModificationDate",
+): Date | undefined {
   try {
     return document[getter]();
   } catch {
@@ -59,7 +62,9 @@ function readDate(document: PDFDocument, getter: "getCreationDate" | "getModific
   }
 }
 
-async function readXmp(document: PDFDocument) {
+async function readXmp<DocumentType extends PDFDocument>(
+  document: Readonly<DocumentType>,
+): Promise<string | undefined> {
   const { PDFName, PDFRawStream, decodePDFRawStream } = await import("pdf-lib");
   const stream = document.catalog.lookup(PDFName.of("Metadata"));
   if (!(stream instanceof PDFRawStream)) return undefined;
@@ -71,7 +76,7 @@ async function readXmp(document: PDFDocument) {
 }
 
 export async function writePdfMetadata(
-  bytes: Uint8Array,
+  bytes: Readonly<Uint8Array>,
   changes: PdfMetadataChanges,
 ): Promise<Uint8Array> {
   const document = await loadDocument(bytes);
@@ -98,7 +103,11 @@ export async function writePdfMetadata(
   return document.save({ updateFieldAppearances: false });
 }
 
-function writeInfo(document: PDFDocument, info: PdfInfoFields, pdfLib: PdfLib) {
+function writeInfo<DocumentType extends PDFDocument, PdfLibType extends PdfLib>(
+  document: Readonly<DocumentType>,
+  info: PdfInfoFields,
+  pdfLib: Readonly<PdfLibType>,
+) {
   document.setTitle(info.title);
   document.setAuthor(info.author);
   document.setSubject(info.subject);
@@ -110,7 +119,10 @@ function writeInfo(document: PDFDocument, info: PdfInfoFields, pdfLib: PdfLib) {
   removeEmptyInfoEntries(document, pdfLib);
 }
 
-function removeEmptyInfoEntries(document: PDFDocument, pdfLib: PdfLib) {
+function removeEmptyInfoEntries<DocumentType extends PDFDocument, PdfLibType extends PdfLib>(
+  document: Readonly<DocumentType>,
+  pdfLib: Readonly<PdfLibType>,
+) {
   const info = document.context.lookup(document.context.trailerInfo.Info);
   if (!(info instanceof pdfLib.PDFDict)) return;
   for (const [name, value] of info.entries()) {
@@ -128,7 +140,7 @@ export function toDateTimeLocalValue(date: Date | undefined) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-export function fromDateTimeLocalValue(value: string) {
+export function fromDateTimeLocalValue(value: string): Date | undefined {
   if (value === "") return undefined;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? undefined : date;

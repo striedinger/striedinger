@@ -1,8 +1,10 @@
+import type * as React from "react";
+
 import { IosSkeleton } from "../../../components/ios/ios-skeleton";
 
 const detailRows = ["dimensions", "size", "elements"];
 
-export default function SvgLoading() {
+export default function SvgLoading(): React.JSX.Element {
   return (
     <div
       aria-busy="true"

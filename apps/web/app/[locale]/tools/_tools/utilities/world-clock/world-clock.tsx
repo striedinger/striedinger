@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -12,8 +13,8 @@ import { CitySearch } from "./city-search";
 import { ZoneConverter } from "./zone-converter";
 
 interface WorldClockProps {
-  locale: string;
-  messages: ToolMessages<WorldClockMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<WorldClockMessageKey>;
 }
 
 const defaultCityIds = ["new-york", "london", "tokyo", "sydney"];
@@ -24,12 +25,16 @@ function findCity(id: string) {
   });
 }
 
-export function WorldClock({ locale, messages }: WorldClockProps) {
+export function WorldClock({ locale, messages }: WorldClockProps): React.JSX.Element {
   const [mode, setMode] = useState<"clocks" | "converter">("clocks");
   const [cityIds, setCityIds] = useState<readonly string[]>(defaultCityIds);
-  const selectedCities = cityIds.map(findCity).filter(function isCity(city): city is City {
-    return city !== undefined;
-  });
+  const selectedCities = cityIds
+    .map(function mapFindCity(entryValue) {
+      return findCity(entryValue);
+    })
+    .filter(function isCity(city): city is City {
+      return city !== undefined;
+    });
 
   function moveCity(id: string, direction: -1 | 1) {
     setCityIds(function reorder(current) {

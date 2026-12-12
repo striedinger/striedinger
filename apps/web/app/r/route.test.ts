@@ -109,9 +109,10 @@ describe("GET /r", function () {
     const path = await createCardLinkPath(targetUrl);
     const clientAddress = `2001:db8:${Math.floor(Math.random() * 0xff_ff).toString(16)}::1`;
 
-    for (let visit = 0; visit < 31; visit += 1) {
-      // oxlint-disable-next-line no-await-in-loop
-      const response = await requestTrackedLink(path, clientAddress);
+    const responses = await Array.fromAsync({ length: 31 }, function visitLink() {
+      return requestTrackedLink(path, clientAddress);
+    });
+    for (const response of responses) {
       expect(response.status).toBe(302);
     }
 

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -75,10 +76,10 @@ function resolveBackground(
 }
 
 interface ScreenshotStudioProps {
-  messages: ToolMessages<ScreenshotStudioMessageKey>;
+  readonly messages: ToolMessages<ScreenshotStudioMessageKey>;
 }
 
-export function ScreenshotStudio({ messages }: ScreenshotStudioProps) {
+export function ScreenshotStudio({ messages }: ScreenshotStudioProps): React.JSX.Element {
   const collection = useImageCollection({ bitmapMaxSide: 4096, maxFiles: 1 });
   const [settings, setSettings] = useState<Omit<StudioScene, "annotations" | "background">>({
     aspect: "auto",
@@ -126,7 +127,7 @@ export function ScreenshotStudio({ messages }: ScreenshotStudioProps) {
     ? `${Math.round(layout.width * finalScale)} × ${Math.round(layout.height * finalScale)} px`
     : "";
 
-  function loadScreenshot(files: File[]) {
+  function loadScreenshot(files: readonly File[]) {
     setAnnotations([]);
     setPasteFailed(false);
     void collection.add(files.slice(0, 1), true);
@@ -138,7 +139,9 @@ export function ScreenshotStudio({ messages }: ScreenshotStudioProps) {
     else setPasteFailed(true);
   }
 
-  const handlePaste = useEffectEvent(function handlePaste(event: ClipboardEvent) {
+  const handlePaste = useEffectEvent(function handlePaste<EventType extends ClipboardEvent>(
+    event: Readonly<EventType>,
+  ) {
     if (isEditableTarget(event.target)) return;
     const files = Array.from(event.clipboardData?.files ?? []).filter(function isImage(file) {
       return file.type.startsWith("image/");
@@ -156,7 +159,7 @@ export function ScreenshotStudio({ messages }: ScreenshotStudioProps) {
   }, []);
 
   useEffect(
-    function resetCopyConfirmation() {
+    function resetCopyConfirmation(): (() => void) | undefined {
       if (copyState === "idle") return undefined;
       const timeoutId = window.setTimeout(function reset() {
         setCopyState("idle");
@@ -279,14 +282,18 @@ export function ScreenshotStudio({ messages }: ScreenshotStudioProps) {
             annotationText={annotationText}
             label={messages.Preview}
             onAnnotate={function addAnnotation(annotation) {
-              setAnnotations(function append(current) {
+              setAnnotations(function append(current: readonly Annotation[]) {
                 return [...current, annotation];
               });
             }}
           />
         ) : null}
         {limitScale < 1 ? (
-          <Text role="status" className="px-5 text-ios-footnote text-ios-orange">
+          <Text
+            aria-live="polite"
+            aria-atomic="true"
+            className="px-5 text-ios-footnote text-ios-orange"
+          >
             {formatMessage(
               messages[
                 "The export is scaled to {percent}% to stay within this browser's canvas limits."

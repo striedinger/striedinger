@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -25,13 +26,13 @@ import {
 } from "./ipv4";
 
 interface SplitPanelProps {
-  locale: string;
-  messages: ToolMessages<IpCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<IpCalculatorMessageKey>;
 }
 
 type SplitMode = "count" | "prefix" | "hosts";
 
-export function SplitPanel({ locale, messages }: SplitPanelProps) {
+export function SplitPanel({ locale, messages }: SplitPanelProps): React.JSX.Element {
   const [input, setInput] = useState("10.0.0.0/24");
   const [splitMode, setSplitMode] = useState<SplitMode>("count");
   const [amount, setAmount] = useState(4);
@@ -54,15 +55,17 @@ export function SplitPanel({ locale, messages }: SplitPanelProps) {
       <IosListSection
         className="px-0"
         footer={
-          !network ? (
+          network ? (
+            split ? undefined : (
+              <span role="alert" className="text-ios-red">
+                {messages["The new prefix must be between the network's prefix and /32."]}
+              </span>
+            )
+          ) : (
             <span role="alert" className="text-ios-red">
               {messages["Enter an IPv4 address with a prefix or netmask, such as 192.168.1.10/24."]}
             </span>
-          ) : !split ? (
-            <span role="alert" className="text-ios-red">
-              {messages["The new prefix must be between the network's prefix and /32."]}
-            </span>
-          ) : undefined
+          )
         }
       >
         <EditableValueRow

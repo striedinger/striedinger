@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { ChevronDownIcon } from "@workspace/icons/chevron-down-icon";
 import { ChevronUpIcon } from "@workspace/icons/chevron-up-icon";
@@ -12,13 +13,13 @@ import type { PdfViewerMessageKey } from "./pdf-viewer-messages";
 import { viewerIconButtonClassName } from "./viewer-button-styles";
 
 interface ViewerSearchBarProps {
-  matchCount: number;
-  messages: ToolMessages<PdfViewerMessageKey>;
-  onClose: () => void;
-  onQueryChange: (query: string) => void;
-  onStep: (step: 1 | -1) => void;
-  query: string;
-  status: string;
+  readonly matchCount: number;
+  readonly messages: ToolMessages<PdfViewerMessageKey>;
+  readonly onClose: () => void;
+  readonly onQueryChange: (query: string) => void;
+  readonly onStep: (step: 1 | -1) => void;
+  readonly query: string;
+  readonly status: string;
 }
 
 export function ViewerSearchBar({
@@ -29,24 +30,25 @@ export function ViewerSearchBar({
   onStep,
   query,
   status,
-}: ViewerSearchBarProps) {
+}: ViewerSearchBarProps): React.JSX.Element {
   return (
-    <div role="search" className="flex items-center gap-2 border-b border-ios-separator px-3 py-2">
+    <search className="flex items-center gap-2 border-b border-ios-separator px-3 py-2">
       <label className="relative flex h-9 min-w-0 flex-1 items-center rounded-ios-md bg-ios-fill text-ios-secondary-label">
         <SearchIcon className="pointer-events-none absolute left-2.5 size-4" strokeWidth={2.4} />
         <input
-          // oxlint-disable-next-line jsx-a11y/no-autofocus
-          autoFocus
+          ref={focusSearchField}
           type="search"
           enterKeyHint="search"
           aria-label={messages["Find in document"]}
           placeholder={messages["Find in document"]}
           value={query}
           className="size-full bg-transparent pr-2 pl-8 text-ios-body text-ios-label outline-none placeholder:text-ios-secondary-label"
-          onChange={function changeQuery(event) {
+          onChange={function changeQuery(event: { readonly target: { readonly value: string } }) {
             onQueryChange(event.target.value);
           }}
-          onKeyDown={function handleKey(event) {
+          onKeyDown={function handleKey<EventType extends React.KeyboardEvent<HTMLInputElement>>(
+            event: Readonly<EventType>,
+          ) {
             if (event.key === "Enter") {
               event.preventDefault();
               onStep(event.shiftKey ? -1 : 1);
@@ -94,6 +96,10 @@ export function ViewerSearchBar({
       >
         <CloseIcon strokeWidth={2.4} />
       </button>
-    </div>
+    </search>
   );
+}
+
+function focusSearchField<FieldType extends HTMLInputElement>(field: Readonly<FieldType> | null) {
+  field?.focus();
 }

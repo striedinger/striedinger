@@ -7,33 +7,33 @@ import { createContext, use } from "react";
 import type { ToolCategoryId } from "../../lib/tools/tool-catalog-types";
 
 export interface IosAppSwitcherLabels {
-  allTools: string;
-  apps: string;
-  back: string;
-  cancelSearch: string;
-  categories: Readonly<Record<ToolCategoryId, string>>;
-  clearSearch: string;
-  close: string;
-  home: string;
-  listening: string;
-  locale: Locale;
-  navigation: string;
-  noResults: string;
-  noResultsDescription: string;
-  notes: string;
-  open: string;
-  podcasts: string;
-  searchTools: string;
-  stocks: string;
-  sudoku: string;
-  tools: string;
-  trains: string;
+  readonly allTools: string;
+  readonly apps: string;
+  readonly back: string;
+  readonly cancelSearch: string;
+  readonly categories: Readonly<Record<ToolCategoryId, string>>;
+  readonly clearSearch: string;
+  readonly close: string;
+  readonly home: string;
+  readonly listening: string;
+  readonly locale: Locale;
+  readonly navigation: string;
+  readonly noResults: string;
+  readonly noResultsDescription: string;
+  readonly notes: string;
+  readonly open: string;
+  readonly podcasts: string;
+  readonly searchTools: string;
+  readonly stocks: string;
+  readonly sudoku: string;
+  readonly tools: string;
+  readonly trains: string;
 }
 
 interface IosAppSwitcherContextValue {
-  labels: IosAppSwitcherLabels;
-  openAppSwitcher: () => void;
-  prepareAppSwitcher: () => void;
+  readonly labels: IosAppSwitcherLabels;
+  readonly openAppSwitcher: () => void;
+  readonly prepareAppSwitcher: () => void;
 }
 
 export const IosAppSwitcherContext = createContext<IosAppSwitcherContextValue | null>(null);

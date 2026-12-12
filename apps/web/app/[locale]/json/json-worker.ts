@@ -2,7 +2,9 @@ import type { JsonWorkerRequest, JsonWorkerReply } from "./process-json";
 
 import { processJson } from "./process-json";
 
-self.addEventListener("message", function parseJsonMessage(event: MessageEvent<JsonWorkerRequest>) {
+self.addEventListener("message", function parseJsonMessage<
+  EventType extends MessageEvent<JsonWorkerRequest>,
+>(event: Readonly<EventType>) {
   const reply: JsonWorkerReply = {
     id: event.data.id,
     input: event.data.input,

@@ -13,10 +13,10 @@ export const fontPairings = [
   { id: "elegant", heading: "classical-humanist", body: "old-style", headingWeight: 500 },
   { id: "playful", heading: "handwritten", body: "rounded", headingWeight: 400 },
 ] as const satisfies readonly {
-  body: FontStackId;
-  heading: FontStackId;
-  headingWeight: number;
-  id: string;
+  readonly body: FontStackId;
+  readonly heading: FontStackId;
+  readonly headingWeight: number;
+  readonly id: string;
 }[];
 
 export type FontPairingId = (typeof fontPairings)[number]["id"];
@@ -77,9 +77,14 @@ function quoteFamily(family: string) {
 }
 
 export type FontChoice =
-  | { kind: "stack"; id: FontStackId }
-  | { family: string; kind: "local" }
-  | { family: string; fileName: string; kind: "upload"; name: string };
+  | { readonly kind: "stack"; readonly id: FontStackId }
+  | { readonly family: string; readonly kind: "local" }
+  | {
+      readonly family: string;
+      readonly fileName: string;
+      readonly kind: "upload";
+      readonly name: string;
+    };
 
 export function getFontFamily(choice: FontChoice) {
   switch (choice.kind) {
@@ -95,9 +100,9 @@ export function getFontFamily(choice: FontChoice) {
 }
 
 export interface TextStyle {
-  lineHeight: number;
-  size: number;
-  weight: number;
+  readonly lineHeight: number;
+  readonly size: number;
+  readonly weight: number;
 }
 
 function formatFontFace(choice: FontChoice) {
@@ -126,8 +131,8 @@ export function formatPairingCss(
 export function getFontNameFromFile(fileName: string) {
   return (
     fileName
-      .replace(/\.[^.]+$/, "")
-      .replaceAll(/[-_]+/g, " ")
+      .replace(/\.[^.]+$/u, "")
+      .replaceAll(/[-_]+/gu, " ")
       .trim() || "Font"
   );
 }

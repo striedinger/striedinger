@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -23,7 +24,7 @@ function toScientific(digits: string) {
   return `${digits[0]}.${digits.slice(1, 7)} × 10${toSuperscript(digits.length - 1)}`;
 }
 
-export function FactorialPanel({ locale, messages }: MathPanelProps) {
+export function FactorialPanel({ locale, messages }: MathPanelProps): React.JSX.Element {
   const [n, setN] = useState(20);
   const debouncedN = useDebouncedValue(n, 150);
   const isValid = Number.isInteger(debouncedN) && debouncedN >= 0 && debouncedN <= maxFactorial;

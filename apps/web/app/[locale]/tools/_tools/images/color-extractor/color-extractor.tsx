@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PaletteIcon } from "@workspace/icons/palette-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -14,6 +15,7 @@ import { ToolFileButton } from "../../../../../../components/tools/tool-file-but
 import { ToolFilePicker } from "../../../../../../components/tools/tool-file-picker";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { loadImageBitmap } from "../../../../../../lib/tools/images";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
 import { createDrawingCanvas, getDrawingContext } from "../generators-shared/drawing-canvas";
@@ -25,8 +27,8 @@ import { PaletteExport } from "./palette-export";
 import { PaletteSwatchList } from "./palette-swatch-list";
 
 interface ColorExtractorProps {
-  locale: string;
-  messages: ToolMessages<ColorExtractorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<ColorExtractorMessageKey>;
 }
 
 const sampleSize = 192;
@@ -40,32 +42,32 @@ const methodLabelKeys = {
   "median-cut": "Median cut",
 } as const satisfies Record<PaletteMethod, ColorExtractorMessageKey>;
 
-export function ColorExtractor({ locale, messages }: ColorExtractorProps) {
+export function ColorExtractor({ locale, messages }: ColorExtractorProps): React.JSX.Element {
   const [bitmap, setBitmap] = useState<ImageBitmap>();
   const [sample, setSample] = useState<ImageData>();
   const [colorCount, setColorCount] = useState(6);
   const [method, setMethod] = useState<PaletteMethod>("kmeans");
-  const [palette, setPalette] = useState<PaletteColor[]>([]);
+  const [palette, setPalette] = useState<readonly PaletteColor[]>([]);
   const [error, setError] = useState("");
   const debouncedCount = useDebouncedValue(colorCount, 150);
 
   useEffect(
-    function computePalette() {
+    function computePalette(): (() => void) | undefined {
       if (!sample) return undefined;
       const controller = new AbortController();
       const pixels = sample.data.slice();
-      void runWorkerTask<PaletteColor[]>(
-        createPaletteWorker,
-        { colorCount: debouncedCount, method, pixels } satisfies PaletteRequest,
-        { signal: controller.signal, transfer: [pixels.buffer] },
-      )
-        .then(function storePalette(result) {
+      void consumeResult(
+        runWorkerTask<PaletteColor[]>(
+          createPaletteWorker,
+          { colorCount: debouncedCount, method, pixels } satisfies PaletteRequest,
+          { signal: controller.signal, transfer: [pixels.buffer] },
+        ),
+        function storePalette<Item extends PaletteColor>(result: readonly Readonly<Item>[]) {
           setPalette(result);
-          return undefined;
-        })
-        .catch(function reportError(taskError: unknown) {
-          if (!isAbortError(taskError)) setError(messages["Something went wrong. Try again."]);
-        });
+        },
+      ).catch(function reportError(taskError: unknown) {
+        if (!isAbortError(taskError)) setError(messages["Something went wrong. Try again."]);
+      });
       return function cancelPalette() {
         controller.abort();
       };
@@ -90,7 +92,7 @@ export function ColorExtractor({ locale, messages }: ColorExtractorProps) {
     }
   }
 
-  function openFirstFile(files: File[]) {
+  function openFirstFile(files: readonly File[]) {
     const [file] = files;
     if (file) void openFile(file);
   }

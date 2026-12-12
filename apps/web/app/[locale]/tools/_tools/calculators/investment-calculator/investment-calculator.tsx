@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -19,8 +20,8 @@ import { SimpleInterestPanel } from "./simple-interest-panel";
 import { SipPanel } from "./sip-panel";
 
 interface InvestmentCalculatorProps {
-  locale: string;
-  messages: ToolMessages<InvestmentCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<InvestmentCalculatorMessageKey>;
 }
 
 const investmentModes = [
@@ -47,7 +48,10 @@ const modeLabelKeys = {
   inflation: "Inflation",
 } as const satisfies Record<InvestmentMode, InvestmentCalculatorMessageKey>;
 
-export function InvestmentCalculator({ locale, messages }: InvestmentCalculatorProps) {
+export function InvestmentCalculator({
+  locale,
+  messages,
+}: InvestmentCalculatorProps): React.JSX.Element {
   const [mode, setMode] = useState<InvestmentMode>("compound");
   const [currency, setCurrency] = useState(getDefaultCurrency(locale));
   const panelProps = { locale, currency, messages };

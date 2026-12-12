@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useEffect, useRef, useState } from "react";
 
@@ -12,22 +13,27 @@ import { IosSwitchRow } from "../../../../../../components/ios/ios-switch-row";
 import { ToolColorRow } from "../../../../../../components/tools/tool-color-row";
 import { ToolNumberRow } from "../../../../../../components/tools/tool-number-row";
 import { ToolPreviewSurface } from "../../../../../../components/tools/tool-preview-surface";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { canvasToBlob } from "../../../../../../lib/tools/images";
 import { ListActionRow } from "../shared/list-action-row";
 import { createWaveformSvg, drawWaveformImage } from "./waveform-image";
 
 interface WaveformImageSectionProps {
-  fileStem: string;
-  levels: Float32Array;
-  messages: ToolMessages<AudioInspectorMessageKey>;
+  readonly fileStem: string;
+  readonly levels: Readonly<Float32Array>;
+  readonly messages: ToolMessages<AudioInspectorMessageKey>;
 }
 
 function clampSize(value: number, fallback: number) {
   return Number.isFinite(value) ? Math.min(8000, Math.max(16, Math.round(value))) : fallback;
 }
 
-export function WaveformImageSection({ fileStem, levels, messages }: WaveformImageSectionProps) {
+export function WaveformImageSection({
+  fileStem,
+  levels,
+  messages,
+}: WaveformImageSectionProps): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [style, setStyle] = useState<WaveformStyle>("bars");
   const [width, setWidth] = useState(1200);
@@ -61,10 +67,12 @@ export function WaveformImageSection({ fileStem, levels, messages }: WaveformIma
       <ToolPreviewSurface>
         <canvas
           ref={canvasRef}
-          role="img"
+
           aria-label={messages["Waveform preview"]}
           className="h-auto max-h-60 w-full object-contain"
-        />
+        >
+          {messages["Waveform preview"]}
+        </canvas>
       </ToolPreviewSurface>
       <IosSegmentedControl
         className="mx-4"
@@ -134,9 +142,8 @@ export function WaveformImageSection({ fileStem, levels, messages }: WaveformIma
           onClick={function savePng() {
             const canvas = canvasRef.current;
             if (!canvas) return;
-            void canvasToBlob(canvas, "image/png").then(function save(blob) {
+            void consumeResult(canvasToBlob(canvas, "image/png"), function save(blob) {
               downloadBlob(blob, `${fileStem}-waveform.png`);
-              return undefined;
             });
           }}
         />

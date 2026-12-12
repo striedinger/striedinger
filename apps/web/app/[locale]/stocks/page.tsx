@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import { Suspense } from "react";
 
@@ -14,7 +15,7 @@ import { StockDashboardSkeleton } from "./stock-dashboard-skeleton";
 import { StocksDateline } from "./stocks-dateline";
 
 interface StocksPageProps {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -27,7 +28,9 @@ export async function generateMetadata(): Promise<Metadata> {
   return createPageMetadata({ title, description, locale, path: "/stocks" });
 }
 
-export default async function StocksPage({ searchParams }: StocksPageProps) {
+export default async function StocksPage({
+  searchParams,
+}: StocksPageProps): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const translate = await getStocksTranslator(locale);
   const localStorageDescription = translate(

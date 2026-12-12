@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -14,7 +15,7 @@ import { exactIntegerPower, nthRoot } from "./algebra";
 
 const inlineDigitLimit = 24;
 
-export function PowerRootPanel({ locale, messages }: MathPanelProps) {
+export function PowerRootPanel({ locale, messages }: MathPanelProps): React.JSX.Element {
   const [base, setBase] = useState(2);
   const [exponent, setExponent] = useState(10);
   const [radicand, setRadicand] = useState(27);

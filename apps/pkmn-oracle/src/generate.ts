@@ -5,129 +5,95 @@ import type { PokemonSet as ShowdownSet } from "pokemon-showdown/dist/sim/teams.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import showdown from "pokemon-showdown";
-import { z } from "zod";
+
+import {
+  WEATHERS,
+  TERRAINS,
+  PSEUDO_WEATHERS,
+  SIDE_CONDITIONS,
+  TERRAIN_MOVES,
+  ABILITIES,
+  ITEMS,
+  BORROWED,
+  PKMN_ONLY_FIELDS,
+  CHARGING_FIELDS,
+  ID_PREFIXES,
+} from "./mappings.ts";
+import { sampleSchema, statTable, type SampleDex, type SampleMove } from "./sample.ts";
 
 const { Battle, Dex, Pokemon: ShowdownPokemon, toID } = showdown;
 
 type StatName = "hp" | "atk" | "def" | "spa" | "spd" | "spe";
-type StatTable = Record<StatName, number>;
+type StatTable = Readonly<Record<StatName, number>>;
 type Choice =
-  | { move: number }
-  | { terastallize: number }
-  | { moveAt: [number, number] }
-  | { terastallizeAt: [number, number] }
-  | { switch: number }
+  | { readonly move: number }
+  | { readonly terastallize: number }
+  | { readonly moveAt: readonly [number, number] }
+  | { readonly terastallizeAt: readonly [number, number] }
+  | { readonly switch: number }
   | "shift"
   | "pass";
 type GameType = "singles" | "doubles" | "triples" | "freeforall";
 
-const statTable = z.object({
-  hp: z.number(),
-  atk: z.number(),
-  def: z.number(),
-  spa: z.number(),
-  spd: z.number(),
-  spe: z.number(),
-});
-const named = z.object({ name: z.string() });
-const modifierSchema = z.object({
-  move: z.string(),
-  modifier: z.tuple([z.number(), z.number()]),
-  grounded: z.enum(["user", "target"]),
-});
-const moveSchema = z.looseObject({
-  name: z.string(),
-  type: z.string().nullable(),
-  basePower: z.number().optional(),
-  target: z.string().optional(),
-  priority: z.number().optional(),
-  flags: z.record(z.string(), z.number()).optional(),
-  stallingMove: z.boolean().optional(),
-  guard: z.boolean().optional(),
-  failsUnlessTargetAttacks: z.boolean().optional(),
-  failsAgainstType: z.string().optional(),
-  itemEffect: z.string().optional(),
-  selfSwitch: z.union([z.string(), z.boolean()]).optional(),
-  clearUserVolatiles: z.array(z.string()).optional(),
-  calls: z.string().optional(),
-  weather: z.string().optional(),
-  terrain: z.string().optional(),
-  pseudoWeather: z.string().optional(),
-  sideCondition: z.string().optional(),
-  chargeBoosts: z.unknown().optional(),
-  chargeSkippedIn: z.unknown().optional(),
-  semiInvulnerable: z.unknown().optional(),
-  clearSideConditions: z.unknown().optional(),
-  clearTerrain: z.unknown().optional(),
-});
-const sampleSchema = z.object({
-  types: z.array(named),
-  terrains: z.array(named.extend({ moveBasePowerModifiers: z.array(modifierSchema).optional() })),
-  natures: z.array(named),
-  species: z.array(named.extend({ types: z.array(z.string()), baseStats: statTable })),
-  moves: z.array(moveSchema),
-  abilities: z.array(named),
-  items: z.array(named),
-});
-type SampleDex = z.infer<typeof sampleSchema>;
-type SampleMove = z.infer<typeof moveSchema>;
-type TerrainMoveModifier = z.infer<typeof modifierSchema>;
 interface PokemonSet {
-  name: string;
-  species: string;
-  item: string | null;
-  ability: string | null;
-  moves: string[];
-  nature: string;
-  evs: StatTable;
-  ivs: StatTable;
-  level: number;
-  teraType: string;
+  readonly name: string;
+  readonly species: string;
+  readonly item: string | null;
+  readonly ability: string | null;
+  readonly moves: readonly string[];
+  readonly nature: string;
+  readonly evs: StatTable;
+  readonly ivs: StatTable;
+  readonly level: number;
+  readonly teraType: string;
 }
 
 interface Timed {
-  name: string;
-  duration: number | null;
+  readonly name: string;
+  readonly duration: number | null;
 }
 
 interface PokemonSnapshot {
-  hp: number;
-  status: string | null;
-  item: string | null;
-  pp: number[];
+  readonly hp: number;
+  readonly status: string | null;
+  readonly item: string | null;
+  readonly pp: readonly number[];
 }
 
 interface PositionSnapshot {
-  boosts: number[];
-  substitute: number | null;
-  confused: boolean;
-  terastallized: boolean;
+  readonly boosts: readonly number[];
+  readonly substitute: number | null;
+  readonly confused: boolean;
+  readonly terastallized: boolean;
 }
 
 interface SideSnapshot {
-  active: number[];
-  team: PokemonSnapshot[];
-  positions: PositionSnapshot[];
-  conditions: (Timed & { layers: number })[];
+  readonly active: readonly number[];
+  readonly team: readonly PokemonSnapshot[];
+  readonly positions: readonly PositionSnapshot[];
+  readonly conditions: readonly (Timed & { readonly layers: number })[];
 }
 
 interface Snapshot {
-  turn: number;
-  weather: Timed | null;
-  terrain: Timed | null;
-  pseudoWeathers: Timed[];
-  winner: string | null;
-  sides: SideSnapshot[];
+  readonly turn: number;
+  readonly weather: Timed | null;
+  readonly terrain: Timed | null;
+  readonly pseudoWeathers: readonly Timed[];
+  readonly winner: string | null;
+  readonly sides: readonly SideSnapshot[];
 }
 
 interface RecordedBattle {
-  gameType: GameType;
-  seed: string;
-  teams: PokemonSet[][];
-  stats: StatTable[][];
-  start: Snapshot;
-  steps: { choices: Choice[][]; after: Snapshot }[];
-  stopped: "finished" | "speed_tie" | "step_limit";
+  readonly gameType: GameType;
+  readonly seed: string;
+  readonly teams: readonly (readonly PokemonSet[])[];
+  readonly stats: readonly (readonly StatTable[])[];
+  readonly start: Snapshot;
+  readonly steps: readonly {
+    readonly choices: readonly (readonly Choice[])[];
+    readonly after: Snapshot;
+  }[];
+  readonly stopped: "finished" | "speed_tie" | "step_limit";
 }
 
 const TEAM_SIZE: Record<GameType, number> = { singles: 3, doubles: 4, triples: 5, freeforall: 3 };
@@ -150,186 +116,20 @@ const BOOST_NAMES = ["atk", "def", "spa", "spd", "spe", "accuracy", "evasion"] a
 const SAMPLE = new URL("../../../crates/pkmn/data/sample.json", import.meta.url);
 const FIXTURES = new URL("../../../crates/pkmn/tests/fixtures/", import.meta.url);
 
-const WEATHERS: Record<string, string> = {
-  Rain: "raindance",
-  Sun: "sunnyday",
-  Sandstorm: "sandstorm",
-  Snow: "snowscape",
-};
-const TERRAINS: Record<string, string> = {
-  "Charged Field": "electricterrain",
-  Overgrowth: "grassyterrain",
-  "Mist Field": "mistyterrain",
-  "Mind Field": "psychicterrain",
-};
-const PSEUDO_WEATHERS: Record<string, string> = {
-  "Twisted Room": "trickroom",
-};
-const SIDE_CONDITIONS: Record<string, string> = {
-  "Jagged Stones": "stealthrock",
-  Caltrops: "spikes",
-  "Mirror Wall": "reflect",
-  "Prism Veil": "lightscreen",
-  Barbs: "toxicspikes",
-  "Silk Snare": "stickyweb",
-  Rampart: "wideguard",
-};
-const TERRAIN_MOVES: Record<string, Record<string, { as: string; expect: TerrainMoveModifier }>> = {
-  Overgrowth: {
-    Tremor: {
-      as: "earthquake",
-      expect: { move: "Tremor", modifier: [1, 2], grounded: "target" },
-    },
-  },
-};
-const ABILITIES: Record<string, string> = {
-  "Kindling Heart": "Blaze",
-  "Undertow Heart": "Torrent",
-  Featherfall: "Levitate",
-  Stormcatcher: "Volt Absorb",
-  Menace: "Intimidate",
-  Cloudburst: "Drizzle",
-  "Dust Devil": "Sand Stream",
-  "Static Coat": "Static",
-  "Barbed Hide": "Rough Skin",
-  Purebred: "Adaptability",
-  "Hard Shell": "Solid Rock",
-  Grit: "Guts",
-  Overdrive: "Speed Boost",
-  "Rain Runner": "Swift Swim",
-  Steadfast: "Sturdy",
-  "Loose Limbs": "Limber",
-  "Live Wire": "Electric Surge",
-  Mischief: "Prankster",
-};
-const ITEMS: Record<string, string> = {
-  "Moss Pouch": "Leftovers",
-  "Glass Charm": "Life Orb",
-  "Power Band": "Choice Band",
-  "Focus Lens": "Choice Specs",
-  "Sprint Shoes": "Choice Scarf",
-  "Ember Charm": "Charcoal",
-  "Weak Spot Lens": "Expert Belt",
-  "Juice Berry": "Sitrus Berry",
-  "Remedy Berry": "Lum Berry",
-  "Lifeline Ribbon": "Focus Sash",
-  "Bastion Vest": "Assault Vest",
-  "Spike Guard": "Rocky Helmet",
-};
-
-interface Borrowed {
-  from: string;
-  callbacks: string[];
-  expect?: Record<string, unknown>;
-  omit?: string[];
-}
-const BORROWED: Record<string, Borrowed> = {
-  "Brace Wall": { from: "protect", callbacks: ["onPrepareHit", "onHit"] },
-  "Stand-In": { from: "substitute", callbacks: ["onTryHit", "onHit"] },
-  Sunlance: { from: "solarbeam", callbacks: ["onTryMove"], expect: { chargeSkippedIn: ["Sun"] } },
-  "Sky Plunge": {
-    from: "fly",
-    callbacks: ["onTryMove", "condition"],
-    expect: { semiInvulnerable: true },
-  },
-  "Shell Charge": {
-    from: "skullbash",
-    callbacks: ["onTryMove"],
-    expect: { chargeBoosts: { def: 1 } },
-  },
-  "Spin Clear": {
-    from: "rapidspin",
-    callbacks: ["onAfterHit", "onAfterSubDamage"],
-    expect: {
-      clearSideConditions: { user: ["Jagged Stones", "Caltrops", "Barbs", "Silk Snare"] },
-      clearUserVolatiles: ["leechseed"],
-    },
-  },
-  "Chime Roulette": { from: "metronome", callbacks: ["onHit"], expect: { calls: "random" } },
-  "Dream Chatter": {
-    from: "sleeptalk",
-    callbacks: ["onTry", "onHit"],
-    expect: { calls: "ownMove", sleepUsable: true },
-  },
-  "Echo Step": { from: "copycat", callbacks: ["onHit"], expect: { calls: "lastMove" } },
-  "Seal Move": { from: "disable", callbacks: ["onTryHit"], expect: { volatileStatus: "disable" } },
-  "Swipe Away": {
-    from: "knockoff",
-    callbacks: ["onBasePower", "onAfterHit"],
-    expect: { itemEffect: "knockOff" },
-  },
-  Sleight: { from: "trick", callbacks: ["onTryImmunity", "onHit"], expect: { itemEffect: "swap" } },
-  Relay: {
-    from: "batonpass",
-    callbacks: ["onHit", "self"],
-    expect: { selfSwitch: "copyvolatile" },
-  },
-  "Drain Seed": {
-    from: "leechseed",
-    callbacks: ["onTryImmunity"],
-    expect: { failsAgainstType: "Grass", volatileStatus: "leechseed" },
-  },
-  "Ambush Strike": {
-    from: "suckerpunch",
-    callbacks: ["onTry"],
-    expect: { failsUnlessTargetAttacks: true },
-  },
-  "Lure Call": { from: "followme", callbacks: ["onTry"], expect: { volatileStatus: "followme" } },
-  "Cheer On": {
-    from: "helpinghand",
-    callbacks: ["onTryHit"],
-    expect: { volatileStatus: "helpinghand" },
-  },
-  "Rampart Wall": {
-    from: "wideguard",
-    callbacks: ["onTry", "onHitSide"],
-    expect: { guard: true, sideCondition: "Rampart" },
-  },
-  "Clear Gust": {
-    from: "defog",
-    callbacks: ["onHit"],
-    expect: {
-      boosts: { evasion: -1 },
-      clearSideConditions: {
-        user: ["Jagged Stones", "Caltrops", "Barbs", "Silk Snare"],
-        target: ["Jagged Stones", "Caltrops", "Barbs", "Silk Snare", "Mirror Wall", "Prism Veil"],
-      },
-      clearTerrain: true,
-      substituteBlocksBoosts: true,
-    },
-    omit: ["boosts"],
-  },
-};
-const PKMN_ONLY_FIELDS = [
-  "chargeBoosts",
-  "chargeSkippedIn",
-  "semiInvulnerable",
-  "clearSideConditions",
-  "clearTerrain",
-  "substituteBlocksBoosts",
-  "calls",
-  "guard",
-  "failsUnlessTargetAttacks",
-  "failsAgainstType",
-  "clearUserVolatiles",
-  "itemEffect",
-];
-const CHARGING_FIELDS = ["chargeBoosts", "chargeSkippedIn", "semiInvulnerable"];
-
-const ID_PREFIXES: Record<string, string> = { Sunlance: "Solarb " };
-
 function injectedName(name: string): string {
   return `${ID_PREFIXES[name] ?? ""}${name} pkmn`;
 }
 
-function lookup(table: Record<string, string>, key: string, kind: string): string {
+function lookup(table: Readonly<Record<string, string>>, key: string, kind: string): string {
   const value = table[key];
   if (value === undefined) throw new Error(`No Showdown equivalent for ${kind} ${key}`);
   return value;
 }
 
-function reverse(table: Record<string, string>): Map<string, string> {
-  return new Map(Object.entries(table).map(([ours, theirs]) => [toID(theirs), ours]));
+function reverse(table: Readonly<Record<string, string>>): Map<string, string> {
+  return new Map(
+    Object.entries(table).map(([ours, theirs]: readonly [string, string]) => [toID(theirs), ours]),
+  );
 }
 
 const OUR_WEATHERS = reverse(WEATHERS);
@@ -354,7 +154,10 @@ function pick<T>(random: (bound: number) => number, items: readonly T[]): T {
   return item;
 }
 
-function toShowdownMove(move: SampleMove, num: number): Record<string, unknown> {
+function toShowdownMove<MoveType extends SampleMove>(
+  move: Readonly<MoveType>,
+  num: number,
+): Record<string, unknown> {
   const borrowed = BORROWED[move.name];
   const charging = CHARGING_FIELDS.some((field) => move[field] !== undefined);
   const clearing = move.clearSideConditions !== undefined || move.clearTerrain !== undefined;
@@ -381,7 +184,9 @@ function toShowdownMove(move: SampleMove, num: number): Record<string, unknown> 
   }
   const omitted = new Set([...PKMN_ONLY_FIELDS, ...(borrowed?.omit ?? [])]);
   const injected: Record<string, unknown> = {
-    ...Object.fromEntries(Object.entries(move).filter(([field]) => !omitted.has(field))),
+    ...Object.fromEntries(
+      Object.entries(move).filter(([field]: readonly [string, unknown]) => !omitted.has(field)),
+    ),
     name: injectedName(move.name),
     num,
     type: move.type ?? "???",
@@ -413,7 +218,7 @@ function toShowdownMove(move: SampleMove, num: number): Record<string, unknown> 
   return injected;
 }
 
-function injectSample(sample: SampleDex): void {
+function injectSample<SampleType extends SampleDex>(sample: Readonly<SampleType>): void {
   const pokedex: Record<string, unknown> = {};
   for (const [index, species] of sample.species.entries()) {
     pokedex[toID(injectedName(species.name))] = {
@@ -442,15 +247,16 @@ function injectSample(sample: SampleDex): void {
   Object.assign(Dex.data.Moves, moves);
   for (const terrain of sample.terrains) aliasTerrainMoves(terrain);
   const semiInvulnerable = sample.moves
-    .filter((move) => move.semiInvulnerable === true)
-    .map((move) => toID(injectedName(move.name)));
-  const { isSemiInvulnerable } = ShowdownPokemon.prototype as {
-    isSemiInvulnerable: (this: Pokemon) => EffectState;
-  };
-  ShowdownPokemon.prototype.isSemiInvulnerable = function isInjectedSemiInvulnerable(
-    this: Pokemon,
-  ) {
-    const injected = semiInvulnerable.find((id) => id in this.volatiles);
+    .filter((move: { readonly semiInvulnerable?: unknown }) => move.semiInvulnerable === true)
+    .map((move: { readonly name: string }) => toID(injectedName(move.name)));
+  const prototype: {
+    readonly isSemiInvulnerable: <Member extends Pokemon>(this: Readonly<Member>) => EffectState;
+  } = ShowdownPokemon.prototype;
+  const { isSemiInvulnerable } = prototype;
+  ShowdownPokemon.prototype.isSemiInvulnerable = function isInjectedSemiInvulnerable<
+    Member extends Pokemon,
+  >(this: Readonly<Member>) {
+    const injected = semiInvulnerable.find((id: string) => id in this.volatiles);
     return (
       (injected === undefined ? undefined : this.volatiles[injected]) ??
       isSemiInvulnerable.call(this)
@@ -458,7 +264,9 @@ function injectSample(sample: SampleDex): void {
   };
 }
 
-function aliasTerrainMoves(terrain: SampleDex["terrains"][number]): void {
+function aliasTerrainMoves<Terrain extends SampleDex["terrains"][number]>(
+  terrain: Readonly<Terrain>,
+): void {
   const entries = terrain.moveBasePowerModifiers ?? [];
   if (entries.length === 0) return;
   const aliases = new Map<string, string>();
@@ -475,9 +283,28 @@ function aliasTerrainMoves(terrain: SampleDex["terrains"][number]): void {
   if (condition === undefined || onBasePower === undefined) {
     throw new Error(`Showdown's ${terrain.name} has no onBasePower`);
   }
-  condition.onBasePower = function aliasedOnBasePower(basePower, attacker, defender, move) {
+  condition.onBasePower = withAliases(onBasePower, aliases);
+}
+
+function withAliases<Arena, Source, Target, Move extends { readonly id: string }>(
+  handler: (
+    this: Arena,
+    basePower: number,
+    attacker: Source,
+    defender: Target,
+    move: Move,
+  ) => number | void,
+  aliases: ReadonlyMap<string, string>,
+) {
+  return function aliasedOnBasePower(
+    this: Arena,
+    basePower: number,
+    attacker: Source,
+    defender: Target,
+    move: Move,
+  ) {
     const alias = aliases.get(move.id);
-    return onBasePower.call(
+    return handler.call(
       this,
       basePower,
       attacker,
@@ -487,13 +314,17 @@ function aliasTerrainMoves(terrain: SampleDex["terrains"][number]): void {
   };
 }
 
-function randomSet(random: (bound: number) => number, sample: SampleDex, slot: number): PokemonSet {
+function randomSet<SampleType extends SampleDex>(
+  random: (bound: number) => number,
+  sample: Readonly<SampleType>,
+  slot: number,
+): PokemonSet {
   const moves: string[] = [];
   while (moves.length < 4) {
     const name = pick(random, sample.moves).name;
     if (!moves.includes(name)) moves.push(name);
   }
-  const evs: StatTable = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+  const evs: Record<StatName, number> = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
   for (let budget = 127; budget > 0; budget--) {
     const stat = pick(random, STAT_NAMES);
     if (evs[stat] < 252) evs[stat] += 4;
@@ -524,12 +355,15 @@ function toShowdownSet(set: PokemonSet): ShowdownSet {
   };
 }
 
-function slotOf(pokemon: Pokemon): number {
+function slotOf(pokemon: { readonly name: string }): number {
   return Number(pokemon.name.slice("slot".length));
 }
 
-function bySlot(side: Side): Pokemon[] {
-  return side.pokemon.toSorted((left, right) => slotOf(left) - slotOf(right));
+function bySlot<SideType extends Side>(side: Readonly<SideType>): Pokemon[] {
+  return side.pokemon.toSorted(
+    (left: { readonly name: string }, right: { readonly name: string }) =>
+      slotOf(left) - slotOf(right),
+  );
 }
 
 function sampleName(names: Map<string, string>, id: string): string {
@@ -543,7 +377,9 @@ function timed(names: Map<string, string>, id: string, duration: unknown): Timed
   return { name: sampleName(names, id), duration: typeof duration === "number" ? duration : null };
 }
 
-function snapshotPosition(active: Pokemon): PositionSnapshot {
+function snapshotPosition<ActiveType extends Pokemon>(
+  active: Readonly<ActiveType>,
+): PositionSnapshot {
   const substitute = active.volatiles["substitute"];
   return {
     boosts: BOOST_NAMES.map((name) => active.boosts[name]),
@@ -553,30 +389,42 @@ function snapshotPosition(active: Pokemon): PositionSnapshot {
   };
 }
 
-function snapshotSide(side: Side): SideSnapshot {
+function snapshotSide<SideType extends Side>(side: Readonly<SideType>): SideSnapshot {
   const actives = side.active;
-  const conditions = Object.entries(side.sideConditions).map(([id, state]) => {
-    const effect = state as { duration?: number; layers?: number };
-    return {
-      name: sampleName(OUR_SIDE_CONDITIONS, id),
-      duration: effect.duration ?? null,
-      layers: effect.layers ?? 1,
-    };
-  });
+  const conditions = Object.entries(side.sideConditions).map(
+    ([id, state]: readonly [string, { readonly duration?: number; readonly layers?: number }]) => {
+      const effect = state;
+      return {
+        name: sampleName(OUR_SIDE_CONDITIONS, id),
+        duration: effect.duration ?? null,
+        layers: effect.layers ?? 1,
+      };
+    },
+  );
   return {
-    active: actives.map(slotOf),
-    team: bySlot(side).map((pokemon) => ({
+    active: actives.map(function mapSlotOf<EntryValueType extends Pokemon>(
+      entryValue: Readonly<EntryValueType>,
+    ) {
+      return slotOf(entryValue);
+    }),
+    team: bySlot(side).map(<Member extends Pokemon>(pokemon: Readonly<Member>) => ({
       hp: pokemon.hp,
       status: pokemon.status === "" || pokemon.hp === 0 ? null : pokemon.status,
       item: pokemon.item === "" ? null : (OUR_ITEMS.get(pokemon.item) ?? null),
-      pp: pokemon.baseMoveSlots.map((slot) => slot.pp),
+      pp: pokemon.baseMoveSlots.map((slot: { readonly pp: number }) => slot.pp),
     })),
-    positions: actives.map(snapshotPosition),
-    conditions: conditions.toSorted((left, right) => left.name.localeCompare(right.name)),
+    positions: actives.map(function mapSnapshotPosition<EntryValueType extends Pokemon>(
+      entryValue: Readonly<EntryValueType>,
+    ) {
+      return snapshotPosition(entryValue);
+    }),
+    conditions: conditions.toSorted((left: Timed, right: Timed) =>
+      left.name.localeCompare(right.name),
+    ),
   };
 }
 
-function snapshot(battle: ShowdownBattle): Snapshot {
+function snapshot<BattleType extends ShowdownBattle>(battle: Readonly<BattleType>): Snapshot {
   const { field } = battle;
   let winner: Snapshot["winner"] = null;
   const name = battle.winner ?? "";
@@ -586,22 +434,30 @@ function snapshot(battle: ShowdownBattle): Snapshot {
     weather: timed(OUR_WEATHERS, field.weather, field.weatherState.duration),
     terrain: timed(OUR_TERRAINS, field.terrain, field.terrainState.duration),
     pseudoWeathers: Object.entries(field.pseudoWeather)
-      .map(([id, state]) => ({
-        name: sampleName(OUR_PSEUDO_WEATHERS, id),
-        duration: (state as { duration?: number }).duration ?? null,
-      }))
-      .toSorted((left, right) => left.name.localeCompare(right.name)),
+      .map(
+        ([id, state]: readonly [
+          string,
+          { readonly duration?: number; readonly layers?: number },
+        ]) => ({
+          name: sampleName(OUR_PSEUDO_WEATHERS, id),
+          duration: state.duration ?? null,
+        }),
+      )
+      .toSorted((left: Timed, right: Timed) => left.name.localeCompare(right.name)),
     winner,
     sides: battle.sides.map(snapshotSide),
   };
 }
 
 interface SideChoices {
-  ours: Choice[];
-  theirs: string | null;
+  readonly ours: readonly Choice[];
+  readonly theirs: string | null;
 }
 
-function chooseForSide(side: Side, random: (bound: number) => number): SideChoices {
+function chooseForSide<SideType extends Side>(
+  side: Readonly<SideType>,
+  random: (bound: number) => number,
+): SideChoices {
   const request = side.activeRequest;
   const count = side.active.length;
   if (request === null || request.wait === true) {
@@ -609,19 +465,22 @@ function chooseForSide(side: Side, random: (bound: number) => number): SideChoic
   }
   if (request.teamPreview === true) throw new Error("Team preview should be resolved already");
   const taken = new Set<number>();
-  const bench = () =>
-    side.pokemon
-      .map((pokemon, position) => ({ pokemon, position }))
-      .filter(
-        ({ pokemon, position }) => !pokemon.fainted && !pokemon.isActive && !taken.has(position),
-      );
+  const bench = () => {
+    const available: number[] = [];
+    for (const [position, pokemon] of side.pokemon.entries()) {
+      if (!pokemon.fainted && !pokemon.isActive && !taken.has(position)) available.push(position);
+    }
+    return available;
+  };
   const ours: Choice[] = [];
   const theirs: string[] = [];
   const pass = () => {
     ours.push("pass");
     theirs.push("pass");
   };
-  const switchTo = ({ pokemon, position }: ReturnType<typeof bench>[number]) => {
+  const switchTo = (position: number) => {
+    const pokemon = side.pokemon[position];
+    if (!pokemon) throw new Error("Unknown bench position");
     taken.add(position);
     ours.push({ switch: slotOf(pokemon) });
     theirs.push(`switch ${position + 1}`);
@@ -645,11 +504,13 @@ function chooseForSide(side: Side, random: (bound: number) => number): SideChoic
     const slotOfMove = (id: string) =>
       Math.max(
         0,
-        user.baseMoveSlots.findIndex((slot) => slot.id === id),
+        user.baseMoveSlots.findIndex((slot: { readonly id: string }) => slot.id === id),
       );
-    const moves = active.moves
-      .map((move, moveIndex) => ({ move, moveIndex }))
-      .filter(({ move }) => move.disabled !== true && typeof move.disabled !== "string");
+    const moves = [];
+    for (const [moveIndex, move] of active.moves.entries()) {
+      if (move.disabled !== true && typeof move.disabled !== "string")
+        moves.push({ move, moveIndex });
+    }
     if (switches.length > 0 && (moves.length === 0 || random(10) === 0)) {
       switchTo(pick(random, switches));
       continue;
@@ -688,71 +549,96 @@ function chooseForSide(side: Side, random: (bound: number) => number): SideChoic
   return { ours, theirs: theirs.join(", ") };
 }
 
-function watchSpeedTies(battle: ShowdownBattle): () => boolean {
+function observe<Args extends unknown[], Result>(
+  method: (...args: Args) => Result,
+  before: (...args: NoInfer<Args>) => void,
+  after?: () => void,
+): (...args: Args) => Result {
+  return (...args: Args) => {
+    before(...args);
+    try {
+      return method(...args);
+    } finally {
+      after?.();
+    }
+  };
+}
+function createWatchedBattle(gameType: GameType, seed: string) {
+  const format = Dex.formats.get(FORMATS[gameType], true);
+  const battle = new Battle({
+    formatid: format.id,
+    format:
+      gameType === "triples" || gameType === "freeforall" ? withGameType(format, gameType) : format,
+    seed: `gen5,${seed}`,
+  });
+
   let seen = false;
   type Sorting = "residual" | "modifyDamage" | "disableMove" | "eachEvent" | "runSwitch" | "queue";
   let next: Sorting | null = null;
   let sorting: Sorting | null = null;
-  const fieldEvent = battle.fieldEvent.bind(battle);
-  battle.fieldEvent = (eventid, targets) => {
-    if (eventid === "Residual") next = "residual";
-    fieldEvent(eventid, targets);
-  };
-  const eachEvent = battle.eachEvent.bind(battle);
-  battle.eachEvent = (...args: Parameters<typeof eachEvent>) => {
+  battle.fieldEvent = observe(
+    battle.fieldEvent.bind(battle),
+    (event: unknown, ..._details: readonly unknown[]) => {
+      if (event === "Residual") next = "residual";
+    },
+  );
+  battle.eachEvent = observe(battle.eachEvent.bind(battle), () => {
     next = "eachEvent";
-    eachEvent(...args);
-  };
+  });
   const sortQueue = battle.queue.sort.bind(battle.queue);
   battle.queue.sort = () => {
     next = "queue";
     return sortQueue();
   };
-  const runSwitch = battle.actions.runSwitch.bind(battle.actions);
-  battle.actions.runSwitch = (pokemon) => {
+  battle.actions.runSwitch = observe(battle.actions.runSwitch.bind(battle.actions), () => {
     next = "runSwitch";
-    return runSwitch(pokemon);
-  };
-  const runEvent = battle.runEvent.bind(battle);
-  battle.runEvent = function watchedRunEvent(...args: Parameters<typeof runEvent>): unknown {
-    if (args[0] === "ModifyDamage") next = "modifyDamage";
-    if (args[0] === "DisableMove") next = "disableMove";
-    const result: unknown = runEvent(...args);
-    if (next === "modifyDamage" || next === "disableMove") next = null;
-    return result;
-  };
-  const speedSort = battle.speedSort.bind(battle);
-  battle.speedSort = (list, comparator) => {
-    sorting = next;
-    next = null;
-    speedSort(list, comparator);
-    sorting = null;
-  };
-  const shuffle = battle.prng.shuffle.bind(battle.prng);
-  battle.prng.shuffle = (items, start = 0, end = items.length) => {
-    const holders = items.slice(start, end).map(function getHolder(handler: unknown) {
-      return handler !== null && typeof handler === "object" && "effectHolder" in handler
-        ? handler.effectHolder
-        : undefined;
-    });
-    const expected =
-      sorting === "residual" ||
-      (sorting === "modifyDamage" &&
-        holders.every(
-          (holder) =>
-            typeof holder === "object" &&
-            holder !== null &&
-            "sideConditions" in holder &&
-            holder.sideConditions !== undefined,
-        )) ||
-      (sorting === "disableMove" && new Set(holders).size === 1) ||
-      sorting === "eachEvent" ||
-      sorting === "runSwitch" ||
-      sorting === "queue";
-    if (!expected) seen = true;
-    shuffle(items, start, end);
-  };
-  return () => seen;
+  });
+  battle.runEvent = observe(
+    battle.runEvent.bind(battle),
+    (event: unknown, ..._details: readonly unknown[]) => {
+      if (event === "ModifyDamage") next = "modifyDamage";
+      if (event === "DisableMove") next = "disableMove";
+    },
+    () => {
+      if (next === "modifyDamage" || next === "disableMove") next = null;
+    },
+  );
+  battle.speedSort = observe(
+    battle.speedSort.bind(battle),
+    () => {
+      sorting = next;
+      next = null;
+    },
+    () => {
+      sorting = null;
+    },
+  );
+  battle.prng.shuffle = observe(
+    battle.prng.shuffle.bind(battle.prng),
+    (items: readonly unknown[], start = 0, end = items.length) => {
+      const holders = items.slice(start, end).map(function getHolder(handler: unknown) {
+        return handler !== null && typeof handler === "object" && "effectHolder" in handler
+          ? handler.effectHolder
+          : undefined;
+      });
+      const expected =
+        sorting === "residual" ||
+        (sorting === "modifyDamage" &&
+          holders.every(
+            (holder) =>
+              typeof holder === "object" &&
+              holder !== null &&
+              "sideConditions" in holder &&
+              holder.sideConditions !== undefined,
+          )) ||
+        (sorting === "disableMove" && new Set(holders).size === 1) ||
+        sorting === "eachEvent" ||
+        sorting === "runSwitch" ||
+        sorting === "queue";
+      if (!expected) seen = true;
+    },
+  );
+  return { battle, speedTieSeen: () => seen };
 }
 
 function hexSeed(index: number): string {
@@ -775,7 +661,11 @@ function playerId(index: number) {
   if (!id) throw new RangeError("Invalid player");
   return id;
 }
-function recordBattle(index: number, sample: SampleDex, gameType: GameType): RecordedBattle | null {
+function recordBattle<SampleType extends SampleDex>(
+  index: number,
+  sample: Readonly<SampleType>,
+  gameType: GameType,
+): RecordedBattle | null {
   const random = createRandom(index);
   const teamSize = TEAM_SIZE[gameType];
   const players = gameType === "freeforall" ? 4 : 2;
@@ -783,24 +673,19 @@ function recordBattle(index: number, sample: SampleDex, gameType: GameType): Rec
     Array.from({ length: teamSize }, (_, slot) => randomSet(random, sample, slot)),
   );
   const seed = hexSeed(index);
-  const format = Dex.formats.get(FORMATS[gameType], true);
-  const battle = new Battle({
-    formatid: format.id,
-    format:
-      gameType === "triples" || gameType === "freeforall" ? withGameType(format, gameType) : format,
-    seed: `gen5,${seed}`,
-  });
-  const speedTieSeen = watchSpeedTies(battle);
+  const { battle, speedTieSeen } = createWatchedBattle(gameType, seed);
   for (const [player, team] of teams.entries()) {
     battle.setPlayer(playerId(player), {
       name: `p${player + 1}`,
-      team: team.map(toShowdownSet),
+      team: team.map(function mapToShowdownSet(entryValue) {
+        return toShowdownSet(entryValue);
+      }),
     });
   }
   const order = `team ${Array.from({ length: teamSize }, (_, slot) => slot + 1).join("")}`;
   battle.makeChoices(...teams.map(() => order));
-  const stats = battle.sides.map((side) =>
-    bySlot(side).map(({ storedStats, maxhp }) => ({
+  const stats = battle.sides.map(<Team extends Side>(side: Readonly<Team>) =>
+    bySlot(side).map(<Member extends Pokemon>({ storedStats, maxhp }: Readonly<Member>) => ({
       hp: maxhp,
       atk: storedStats.atk,
       def: storedStats.def,
@@ -809,24 +694,27 @@ function recordBattle(index: number, sample: SampleDex, gameType: GameType): Rec
       spe: storedStats.spe,
     })),
   );
+  const steps: RecordedBattle["steps"][number][] = [];
   const recorded: RecordedBattle = {
     gameType,
     seed,
     teams,
     stats,
     start: snapshot(battle),
-    steps: [],
+    steps,
     stopped: "finished",
   };
   if (speedTieSeen()) return null;
   while (!battle.ended) {
     if (recorded.steps.length >= STEP_LIMIT) return { ...recorded, stopped: "step_limit" };
-    const choices = battle.sides.map((side) => chooseForSide(side, random));
+    const choices = battle.sides.map(<Team extends Side>(side: Readonly<Team>) =>
+      chooseForSide(side, random),
+    );
     for (const [sideIndex, choice] of choices.entries()) {
       if (choice.theirs !== null) battle.choose(playerId(sideIndex), choice.theirs);
     }
     if (speedTieSeen()) return { ...recorded, stopped: "speed_tie" };
-    recorded.steps.push({ choices: choices.map(({ ours }) => ours), after: snapshot(battle) });
+    steps.push({ choices: choices.map(({ ours }) => ours), after: snapshot(battle) });
   }
   return recorded;
 }

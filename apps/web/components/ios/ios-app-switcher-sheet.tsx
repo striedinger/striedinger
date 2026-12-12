@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { Drawer } from "@base-ui/react/drawer";
@@ -35,17 +35,17 @@ import { IosSearchField } from "./ios-search-field";
 import { IosSkeleton } from "./ios-skeleton";
 
 interface IosAppSwitcherSheetProps {
-  currentHref: string;
-  labels: IosAppSwitcherLabels;
-  onOpenChange: (open: boolean) => void;
-  open: boolean;
+  readonly currentHref: string;
+  readonly labels: IosAppSwitcherLabels;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly open: boolean;
 }
 
 interface SwitcherDestination {
-  background: string;
-  href: string;
-  icon: ReactNode;
-  label:
+  readonly background: string;
+  readonly href: string;
+  readonly icon: ReactNode;
+  readonly label:
     | "allTools"
     | "home"
     | "listening"
@@ -55,7 +55,7 @@ interface SwitcherDestination {
     | "sudoku"
     | "trains"
     | null;
-  name?: string;
+  readonly name?: string;
 }
 
 const apps: readonly SwitcherDestination[] = [
@@ -132,7 +132,7 @@ export function IosAppSwitcherSheet({
   labels,
   onOpenChange,
   open,
-}: IosAppSwitcherSheetProps) {
+}: IosAppSwitcherSheetProps): React.JSX.Element {
   const portalContainer = useIosPortalContainer();
   const isOpen = useOpenAfterMount(open);
   const [category, setCategory] = useState<ToolCategoryId | null>(null);
@@ -149,7 +149,9 @@ export function IosAppSwitcherSheet({
     if (contentRef.current) contentRef.current.scrollTop = 0;
   }
 
-  function getName(destination: SwitcherDestination) {
+  function getName<DestinationType extends SwitcherDestination>(
+    destination: Readonly<DestinationType>,
+  ) {
     return destination.label ? labels[destination.label] : (destination.name ?? "");
   }
 
@@ -206,7 +208,9 @@ export function IosAppSwitcherSheet({
     );
   }
 
-  function renderRow(destination: SwitcherDestination) {
+  function renderRow<DestinationType extends SwitcherDestination>(
+    destination: Readonly<DestinationType>,
+  ) {
     return (
       <li key={destination.href} className={rowClassName}>
         <IosIntentPrefetchLink
@@ -301,7 +305,9 @@ export function IosAppSwitcherSheet({
                         {labels.apps}
                       </h2>
                       <ul className="m-0 grid list-none grid-cols-4 gap-x-2 gap-y-4 rounded-ios-2xl bg-ios-tertiary-background px-2 py-4 sm:grid-cols-6">
-                        {apps.map(function renderApp(app) {
+                        {apps.map(function renderApp<AppType extends SwitcherDestination>(
+                          app: Readonly<AppType>,
+                        ) {
                           const isCurrent = app.href === currentHref;
                           return (
                             <li key={app.href} className="flex justify-center">
@@ -334,7 +340,9 @@ export function IosAppSwitcherSheet({
                       </h2>
                       <ul className="m-0 list-none overflow-hidden rounded-ios-2xl bg-ios-tertiary-background p-0">
                         {renderRow(allTools)}
-                        {toolCategoryIds.map(renderCategoryRow)}
+                        {toolCategoryIds.map(function mapRenderCategoryRow(entryValue) {
+                          return renderCategoryRow(entryValue);
+                        })}
                       </ul>
                     </section>
                     <ul className="m-0 list-none overflow-hidden rounded-ios-2xl bg-ios-tertiary-background p-0">

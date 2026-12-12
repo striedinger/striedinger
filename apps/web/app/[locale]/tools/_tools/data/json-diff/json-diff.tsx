@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CheckCircleIcon } from "@workspace/icons/check-circle-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -29,8 +30,8 @@ import { jsonDiffSampleAfter, jsonDiffSampleBefore } from "./json-diff-samples";
 import { JsonLinePane } from "./json-line-pane";
 
 interface JsonDiffProps {
-  locale: string;
-  messages: ToolMessages<JsonDiffMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<JsonDiffMessageKey>;
 }
 
 type DiffView = "changes" | "patch" | "side-by-side";
@@ -43,7 +44,7 @@ async function loadJsonDiff() {
   return (await import("./process-json-diff")).processJsonDiff;
 }
 
-export function JsonDiff({ locale, messages }: JsonDiffProps) {
+export function JsonDiff({ locale, messages }: JsonDiffProps): React.JSX.Element {
   const [before, setBefore] = useState("");
   const [after, setAfter] = useState("");
   const [ignoreArrayOrder, setIgnoreArrayOrder] = useState(false);

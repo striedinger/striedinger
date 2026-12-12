@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -11,7 +12,7 @@ import { finiteOrZero } from "../shared/finite-or-zero";
 import { GrowthResults } from "./growth-results";
 import { simulateGrowth } from "./investment";
 
-export function SipPanel({ currency, locale, messages }: InvestmentPanelProps) {
+export function SipPanel({ currency, locale, messages }: InvestmentPanelProps): React.JSX.Element {
   const [monthlyInvestment, setMonthlyInvestment] = useState(5000);
   const [ratePercent, setRatePercent] = useState(12);
   const [years, setYears] = useState(10);

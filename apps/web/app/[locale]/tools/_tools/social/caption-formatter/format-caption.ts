@@ -11,15 +11,15 @@ export const separatorStyles = ["none", "dots", "blank"] as const;
 export type SeparatorStyle = (typeof separatorStyles)[number];
 
 export interface CaptionOptions {
-  bannedHashtags: string;
-  blankLine: BlankLineFiller;
-  bulletEmoji: string;
-  dedupeHashtags: boolean;
-  extraHashtags: string;
-  hashtagLimit: number;
-  hashtagPlacement: HashtagPlacement;
-  separator: SeparatorStyle;
-  trimLines: boolean;
+  readonly bannedHashtags: string;
+  readonly blankLine: BlankLineFiller;
+  readonly bulletEmoji: string;
+  readonly dedupeHashtags: boolean;
+  readonly extraHashtags: string;
+  readonly hashtagLimit: number;
+  readonly hashtagPlacement: HashtagPlacement;
+  readonly separator: SeparatorStyle;
+  readonly trimLines: boolean;
 }
 
 export const defaultCaptionOptions: CaptionOptions = {
@@ -35,10 +35,10 @@ export const defaultCaptionOptions: CaptionOptions = {
 };
 
 export interface FormattedCaption {
-  caption: string;
-  firstComment: string;
-  hashtags: string[];
-  removed: string[];
+  readonly caption: string;
+  readonly firstComment: string;
+  readonly hashtags: readonly string[];
+  readonly removed: readonly string[];
 }
 
 const fillers: Readonly<Record<BlankLineFiller, string>> = {
@@ -53,7 +53,7 @@ const bulletPattern = /^(\s*)[-*•]\s+/u;
 const separatorLineCount = 5;
 
 export function formatCaption(text: string, options: CaptionOptions): FormattedCaption {
-  let lines = text.replaceAll(/\r\n?/g, "\n").split("\n");
+  let lines = text.replaceAll(/\r\n?/gu, "\n").split("\n");
   if (options.trimLines) {
     lines = lines.map(function trimEnd(line) {
       return line.trimEnd();
@@ -74,7 +74,7 @@ export function formatCaption(text: string, options: CaptionOptions): FormattedC
           collected.push(tag);
           return before;
         })
-        .replaceAll(/[ \t]{2,}/g, " ")
+        .replaceAll(/[ \t]{2,}/gu, " ")
         .trimEnd();
       return stripped.trim() === "" && line.trim() !== "" ? [] : [stripped];
     });
@@ -85,7 +85,12 @@ export function formatCaption(text: string, options: CaptionOptions): FormattedC
       return tag.toLowerCase();
     }),
   );
-  const candidates = [...collected, ...splitTagList(options.extraHashtags).map(toHashtagText)];
+  const candidates = [
+    ...collected,
+    ...splitTagList(options.extraHashtags).map(function mapToHashtagText(entryValue) {
+      return toHashtagText(entryValue);
+    }),
+  ];
   const hashtags: string[] = [];
   const removed: string[] = [];
   const seen = new Set<string>();
@@ -143,13 +148,13 @@ export function formatCaption(text: string, options: CaptionOptions): FormattedC
 
 function splitTagList(list: string) {
   return list
-    .split(/[,\n]+/)
+    .split(/[,\n]+/u)
     .flatMap(function splitTags(part) {
       const trimmed = part.trim();
-      return trimmed.startsWith("#") ? trimmed.split(/\s+/) : [trimmed];
+      return trimmed.startsWith("#") ? trimmed.split(/\s+/u) : [trimmed];
     })
     .map(function stripHash(tag) {
-      return tag.trim().replace(/^#+/, "");
+      return tag.trim().replace(/^#+/u, "");
     })
     .filter(Boolean);
 }

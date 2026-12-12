@@ -10,9 +10,9 @@ const byteRadixes = ["hex", "binary", "decimal", "octal"] as const;
 export type ByteRadix = (typeof byteRadixes)[number];
 
 export interface ByteFormatOptions {
-  prefix: HexPrefix;
-  separator: ByteSeparator;
-  uppercase: boolean;
+  readonly prefix: HexPrefix;
+  readonly separator: ByteSeparator;
+  readonly uppercase: boolean;
 }
 
 const separatorText: Readonly<Record<ByteSeparator, string>> = {
@@ -55,9 +55,9 @@ export function decodeBytes(text: string, radix: ByteRadix): CodecResult {
   const { radix: base, width, error } = radixSettings[radix];
   const cleaned =
     radix === "hex"
-      ? text.replaceAll(/0x|\\x|%|\\u00|&#x|;/gi, " ")
-      : text.replaceAll(/0[bo]/gi, " ");
-  const tokens = cleaned.split(/[\s,:;|-]+/).filter(Boolean);
+      ? text.replaceAll(/0x|\\x|%|\\u00|&#x|;/giu, " ")
+      : text.replaceAll(/0[bo]/giu, " ");
+  const tokens = cleaned.split(/[\s,:;|-]+/u).filter(Boolean);
   if (tokens.length === 0) return { ok: true, value: "" };
 
   const groups: string[] = [];
@@ -69,7 +69,7 @@ export function decodeBytes(text: string, radix: ByteRadix): CodecResult {
       groups.push(token);
     }
   }
-  const digitPattern = { 16: /^[\da-f]+$/i, 2: /^[01]+$/, 10: /^\d+$/, 8: /^[0-7]+$/ }[base];
+  const digitPattern = { 16: /^[\da-f]+$/iu, 2: /^[01]+$/u, 10: /^\d+$/u, 8: /^[0-7]+$/u }[base];
   const bytes = new Uint8Array(groups.length);
   for (const [index, group] of groups.entries()) {
     if (!digitPattern.test(group)) return fail(error, group);

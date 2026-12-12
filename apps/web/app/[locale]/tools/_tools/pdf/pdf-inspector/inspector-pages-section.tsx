@@ -1,9 +1,11 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type { PaperSizeName } from "../shared/paper-sizes";
 import type { PdfBox, PdfPageInfo } from "./inspect-pdf";
 import type { PdfInspectorMessageKey } from "./pdf-inspector-messages";
@@ -18,9 +20,9 @@ import { matchPaperSize, pointsToInches, pointsToMillimeters } from "../shared/p
 import { type getOrientation, getVisiblePageSize, groupPagesBySize } from "./page-size-groups";
 
 interface InspectorPagesSectionProps {
-  locale: string;
-  messages: ToolMessages<PdfInspectorMessageKey>;
-  pages: readonly PdfPageInfo[];
+  readonly locale: string;
+  readonly messages: ToolMessages<PdfInspectorMessageKey>;
+  readonly pages: readonly PdfPageInfo[];
 }
 
 type LengthUnit = "pt" | "mm" | "in";
@@ -34,7 +36,11 @@ const translatedPaperNames: Partial<Record<PaperSizeName, PdfInspectorMessageKey
   Tabloid: "Tabloid",
 };
 
-export function InspectorPagesSection({ locale, messages, pages }: InspectorPagesSectionProps) {
+export function InspectorPagesSection({
+  locale,
+  messages,
+  pages,
+}: InspectorPagesSectionProps): React.JSX.Element {
   const [unit, setUnit] = useState<LengthUnit>("mm");
   const groups = groupPagesBySize(pages);
   const numberFormat = getNumberFormat(locale, { maximumFractionDigits: unit === "mm" ? 1 : 2 });
@@ -82,7 +88,9 @@ export function InspectorPagesSection({ locale, messages, pages }: InspectorPage
         onChange={setUnit}
       />
       <IosListSection className="px-0" header={messages["Page Sizes"]}>
-        {groups.map(function renderGroup(group) {
+        {groups.map(function renderGroup<GroupType extends (typeof groups)[number]>(
+          group: ReadonlyValue<GroupType>,
+        ) {
           return (
             <IosValueRow
               key={`${group.width}x${group.height}`}

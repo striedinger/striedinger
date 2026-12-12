@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -11,12 +12,12 @@ import { Base64FileEncoder } from "./base64-file-encoder";
 import { Base64TextPanel } from "./base64-text-panel";
 
 interface Base64ToolProps {
-  messages: ToolMessages<Base64MessageKey>;
+  readonly messages: ToolMessages<Base64MessageKey>;
 }
 
 type Base64Mode = "text" | "encode-file" | "decode-file";
 
-export function Base64Tool({ messages }: Base64ToolProps) {
+export function Base64Tool({ messages }: Base64ToolProps): React.JSX.Element {
   const [mode, setMode] = useState<Base64Mode>("text");
 
   return (

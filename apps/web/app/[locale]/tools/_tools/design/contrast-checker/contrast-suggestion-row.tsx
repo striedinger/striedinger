@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
@@ -6,14 +7,14 @@ import { iosChipButtonClassName } from "../../../../../../components/ios/ios-but
 import { toolRowClassName } from "../../../../../../components/tools/tool-row-styles";
 
 interface ContrastSuggestionRowProps {
-  applyLabel: string;
-  hex: string | undefined;
-  isUnchanged: boolean;
-  label: string;
-  onApply: (hex: string) => void;
-  ratio: string;
-  unavailableLabel: string;
-  unchangedLabel: string;
+  readonly applyLabel: string;
+  readonly hex: string | undefined;
+  readonly isUnchanged: boolean;
+  readonly label: string;
+  readonly onApply: (hex: string) => void;
+  readonly ratio: string;
+  readonly unavailableLabel: string;
+  readonly unchangedLabel: string;
 }
 
 export function ContrastSuggestionRow({
@@ -25,7 +26,7 @@ export function ContrastSuggestionRow({
   ratio,
   unavailableLabel,
   unchangedLabel,
-}: ContrastSuggestionRowProps) {
+}: ContrastSuggestionRowProps): React.JSX.Element {
   return (
     <li className={toolRowClassName}>
       <span className="flex min-w-0 flex-col">

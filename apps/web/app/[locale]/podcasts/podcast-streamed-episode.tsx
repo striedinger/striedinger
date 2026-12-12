@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { use } from "react";
 
@@ -9,11 +10,14 @@ import { PodcastStackPlaceholder } from "./podcast-stack-placeholder";
 import { usePodcasts } from "./podcasts-context";
 
 interface PodcastStreamedEpisodeProps {
-  episodeId: string | null;
-  show: Promise<PodcastShow | null>;
+  readonly episodeId: string | null;
+  readonly show: Promise<PodcastShow | null>;
 }
 
-export function PodcastStreamedEpisode({ episodeId, show }: PodcastStreamedEpisodeProps) {
+export function PodcastStreamedEpisode({
+  episodeId,
+  show,
+}: PodcastStreamedEpisodeProps): React.JSX.Element {
   const { messages } = usePodcasts();
   const resolvedShow = use(show);
   const episode = resolvedShow?.episodes.find(function matchesRoute(showEpisode) {

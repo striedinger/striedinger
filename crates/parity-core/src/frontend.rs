@@ -61,6 +61,7 @@ pub struct Lowered {
     pub end: u32,
 }
 
+#[doc = "# Errors\nReturns an error for invalid syntax or constructs outside the supported expression language."]
 pub fn lower(source: &str, language: Language, assume_math_max: bool) -> Result<Function, String> {
     let intrinsics = if assume_math_max {
         Intrinsics::MathMax
@@ -70,6 +71,7 @@ pub fn lower(source: &str, language: Language, assume_math_max: bool) -> Result<
     Ok(lower_module(source, language, None, intrinsics)?.function)
 }
 
+#[doc = "# Errors\nReturns an error if the requested function cannot be resolved or lowered from the module."]
 pub fn lower_module(
     source: &str,
     language: Language,

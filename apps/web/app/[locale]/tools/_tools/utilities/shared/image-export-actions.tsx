@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { DownloadIcon } from "@workspace/icons/download-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -9,23 +10,24 @@ import {
   iosChipButtonClassName,
   iosFilledButtonClassName,
 } from "../../../../../../components/ios/ios-button-styles";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { copyPngToClipboard, svgToPngBlob } from "./svg-to-png";
 
 interface ImageExportLabels {
-  cannotCopy: string;
-  copyImage: string;
-  downloadPng: string;
-  downloadSvg: string;
-  imageCopied: string;
+  readonly cannotCopy: string;
+  readonly copyImage: string;
+  readonly downloadPng: string;
+  readonly downloadSvg: string;
+  readonly imageCopied: string;
 }
 
 interface ImageExportActionsProps {
-  fileBaseName: string;
-  labels: ImageExportLabels;
-  pngHeight: number;
-  pngWidth: number;
-  svg: string;
+  readonly fileBaseName: string;
+  readonly labels: ImageExportLabels;
+  readonly pngHeight: number;
+  readonly pngWidth: number;
+  readonly svg: string;
 }
 
 export function ImageExportActions({
@@ -34,7 +36,7 @@ export function ImageExportActions({
   pngHeight,
   pngWidth,
   svg,
-}: ImageExportActionsProps) {
+}: ImageExportActionsProps): React.JSX.Element {
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
 
   return (
@@ -44,9 +46,8 @@ export function ImageExportActions({
           type="button"
           className={iosFilledButtonClassName}
           onClick={function downloadPng() {
-            void svgToPngBlob(svg, pngWidth, pngHeight).then(function savePng(blob) {
+            void consumeResult(svgToPngBlob(svg, pngWidth, pngHeight), function savePng(blob) {
               downloadBlob(blob, `${fileBaseName}.png`);
-              return undefined;
             });
           }}
         >
@@ -68,10 +69,10 @@ export function ImageExportActions({
         type="button"
         className={cn(iosChipButtonClassName, "self-center")}
         onClick={function copyImage() {
-          void copyPngToClipboard(svgToPngBlob(svg, pngWidth, pngHeight)).then(
+          void consumeResult(
+            copyPngToClipboard(svgToPngBlob(svg, pngWidth, pngHeight)),
             function reportCopy(copied) {
               setCopyState(copied ? "copied" : "failed");
-              return undefined;
             },
           );
         }}

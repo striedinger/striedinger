@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { ArrowUpDownIcon } from "@workspace/icons/arrow-up-down-icon";
 import { CalendarIcon } from "@workspace/icons/calendar-icon";
@@ -27,35 +28,35 @@ import { NoteRow } from "./note-row";
 import { NotesToolbar } from "./notes-toolbar";
 
 interface NotesListPaneProps {
-  backLabel: string;
-  canManageFolder: boolean;
-  className?: string;
-  folderNames: ReadonlyMap<string, string> | null;
-  isRecentlyDeleted: boolean;
-  locale: string;
-  messages: NotesMessages;
-  noteCount: number;
-  now: number;
-  onBack: () => void;
-  onCreateNote: () => void;
-  onDeleteFolder: () => void;
-  onDeleteNote: (note: Note) => void;
-  onMoveNote: (note: Note) => void;
-  onPreferencesChange: (preferences: Partial<NotesPreferences>) => void;
-  onRecoverNote: (note: Note) => void;
-  onRenameFolder: () => void;
-  onSearchQueryChange: (query: string) => void;
-  onSelectNote: (note: Note) => void;
-  onTogglePinned: (note: Note) => void;
-  preferences: NotesPreferences;
-  searchQuery: string;
-  sections: readonly NoteSection[];
-  selectedNoteId: string | null;
-  backButtonClassName?: string;
-  title: string;
+  readonly backLabel: string;
+  readonly canManageFolder: boolean;
+  readonly className?: string;
+  readonly folderNames: ReadonlyMap<string, string> | null;
+  readonly isRecentlyDeleted: boolean;
+  readonly locale: string;
+  readonly messages: NotesMessages;
+  readonly noteCount: number;
+  readonly now: number;
+  readonly onBack: () => void;
+  readonly onCreateNote: () => void;
+  readonly onDeleteFolder: () => void;
+  readonly onDeleteNote: (note: Note) => void;
+  readonly onMoveNote: (note: Note) => void;
+  readonly onPreferencesChange: (preferences: Partial<NotesPreferences>) => void;
+  readonly onRecoverNote: (note: Note) => void;
+  readonly onRenameFolder: () => void;
+  readonly onSearchQueryChange: (query: string) => void;
+  readonly onSelectNote: (note: Note) => void;
+  readonly onTogglePinned: (note: Note) => void;
+  readonly preferences: NotesPreferences;
+  readonly searchQuery: string;
+  readonly sections: readonly NoteSection[];
+  readonly selectedNoteId: string | null;
+  readonly backButtonClassName?: string;
+  readonly title: string;
 }
 
-export function NotesListPane({
+export function NotesListPane<Props extends NotesListPaneProps>({
   backLabel,
   canManageFolder,
   className,
@@ -82,7 +83,7 @@ export function NotesListPane({
   selectedNoteId,
   backButtonClassName,
   title,
-}: NotesListPaneProps) {
+}: Readonly<Props>): React.JSX.Element {
   const isGallery = preferences.viewMode === "gallery";
   const countLabel =
     noteCount === 1
@@ -207,7 +208,9 @@ export function NotesListPane({
           />
         ) : (
           <div className="flex flex-col gap-4 pt-1">
-            {sections.map(function renderSection(section) {
+            {sections.map(function renderSection<SectionType extends NoteSection>(
+              section: Readonly<SectionType>,
+            ) {
               return isGallery ? (
                 <section
                   key={section.id}

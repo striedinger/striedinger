@@ -1,24 +1,27 @@
 import type { HashAlgorithm } from "./hash-algorithms";
+import type * as HashStreamModule from "./hash-stream";
 import type { HashDigests } from "./hash-stream";
 
 export interface HashJobRequest {
-  algorithms: readonly HashAlgorithm[];
-  file: Blob;
-  hmacKey: Uint8Array | null;
+  readonly algorithms: readonly HashAlgorithm[];
+  readonly file: Blob;
+  readonly hmacKey: Uint8Array | null;
 }
 
 export type HashJobReply =
-  | { type: "progress"; bytesHashed: number }
-  | { type: "done"; digests: HashDigests }
-  | { type: "failed" };
+  | { readonly type: "progress"; readonly bytesHashed: number }
+  | { readonly type: "done"; readonly digests: HashDigests }
+  | { readonly type: "failed" };
 
-export function runHashJob(
-  request: HashJobRequest,
+export function runHashJob<RequestType extends HashJobRequest>(
+  request: Readonly<RequestType>,
   onProgress: (bytesHashed: number) => void,
-  signal: AbortSignal,
+  signal: Readonly<AbortSignal>,
 ) {
   if (typeof Worker === "undefined") {
-    return import("./hash-stream").then(function hashWithoutWorker({ hashBlob }) {
+    return import("./hash-stream").then(function hashWithoutWorker<
+      Props extends typeof HashStreamModule,
+    >({ hashBlob }: Readonly<Props>) {
       return hashBlob(request.file, request.algorithms, request.hmacKey, onProgress);
     });
   }
@@ -29,7 +32,9 @@ export function runHashJob(
       reject(new DOMException("Aborted", "AbortError"));
     }
     signal.addEventListener("abort", stop, { once: true });
-    worker.addEventListener("message", function handleReply(event: MessageEvent<HashJobReply>) {
+    worker.addEventListener("message", function handleReply<
+      EventType extends { readonly data: HashJobReply },
+    >(event: Readonly<EventType>) {
       const reply = event.data;
       if (reply.type === "progress") {
         onProgress(reply.bytesHashed);

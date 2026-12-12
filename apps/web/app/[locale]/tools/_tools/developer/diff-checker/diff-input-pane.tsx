@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -10,16 +11,16 @@ import { ToolFileButton } from "../../../../../../components/tools/tool-file-but
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
 
 export interface DiffDocument {
-  name: string;
-  text: string;
+  readonly name: string;
+  readonly text: string;
 }
 
 interface DiffInputPaneProps {
-  document: DiffDocument;
-  heading: string;
-  messages: ToolMessages<DiffCheckerMessageKey>;
-  onChange: (document: DiffDocument) => void;
-  placeholder: string;
+  readonly document: DiffDocument;
+  readonly heading: string;
+  readonly messages: ToolMessages<DiffCheckerMessageKey>;
+  readonly onChange: (document: DiffDocument) => void;
+  readonly placeholder: string;
 }
 
 const maximumTextLength = 2_000_000;
@@ -32,10 +33,10 @@ export function DiffInputPane({
   messages,
   onChange,
   placeholder,
-}: DiffInputPaneProps) {
+}: DiffInputPaneProps): React.JSX.Element {
   const [hasReadError, setHasReadError] = useState(false);
 
-  async function openFile([file]: File[]) {
+  async function openFile([file]: readonly File[]) {
     if (!file) return;
     setHasReadError(false);
     try {

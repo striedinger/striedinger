@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
@@ -17,24 +18,24 @@ import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-i
 import { formatPercent } from "../generators-shared/format-units";
 
 interface FaviconSourceSettingsProps {
-  design: IconDesign;
-  fileName: string | undefined;
-  image: IconImage | undefined;
-  messages: ToolMessages<FaviconGeneratorMessageKey>;
-  onChange: (update: Partial<IconDesign>) => void;
-  onFiles: (files: File[]) => void;
+  readonly design: IconDesign;
+  readonly fileName: string | undefined;
+  readonly image: IconImage | undefined;
+  readonly messages: ToolMessages<FaviconGeneratorMessageKey>;
+  readonly onChange: (update: Partial<IconDesign>) => void;
+  readonly onFiles: (files: readonly File[]) => void;
 }
 
 const acceptedImages = "image/png,image/jpeg,image/webp,image/svg+xml,.svg";
 
-export function FaviconSourceSettings({
+export function FaviconSourceSettings<Props extends FaviconSourceSettingsProps>({
   design,
   fileName,
   image,
   messages,
   onChange,
   onFiles,
-}: FaviconSourceSettingsProps) {
+}: Readonly<Props>): React.JSX.Element {
   return (
     <>
       <IosSegmentedControl<IconDesign["source"]>

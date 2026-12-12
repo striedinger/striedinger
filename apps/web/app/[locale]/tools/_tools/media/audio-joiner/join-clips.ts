@@ -6,23 +6,23 @@ import { resampleChannel } from "../shared/resample";
 export type JoinTransition = "gap" | "crossfade";
 
 export interface JoinSettings {
-  channelCount: 1 | 2;
-  normalizeLoudness: boolean;
-  sampleRate: number;
-  seconds: number;
-  transition: JoinTransition;
+  readonly channelCount: 1 | 2;
+  readonly normalizeLoudness: boolean;
+  readonly sampleRate: number;
+  readonly seconds: number;
+  readonly transition: JoinTransition;
 }
 
 const targetRmsDecibels = -18;
 const peakCeiling = 0.98;
 
-function conformChannels(channels: readonly Float32Array[], channelCount: 1 | 2) {
+function conformChannels(channels: readonly Readonly<Float32Array>[], channelCount: 1 | 2) {
   if (channelCount === 1) return [mixToMono(channels)];
   const left = channels[0] ?? new Float32Array(0);
   return [left, channels[1] ?? left];
 }
 
-function measureRms(channels: readonly Float32Array[]) {
+function measureRms(channels: readonly Readonly<Float32Array>[]) {
   let sum = 0;
   let count = 0;
   for (const channel of channels) {
@@ -32,9 +32,14 @@ function measureRms(channels: readonly Float32Array[]) {
   return count === 0 ? 0 : Math.sqrt(sum / count);
 }
 
-export function joinClips(clips: readonly AudioClip[], settings: JoinSettings): AudioClip {
+export function joinClips<ClipsType extends AudioClip>(
+  clips: readonly Readonly<ClipsType>[],
+  settings: JoinSettings,
+): AudioClip {
   const target = decibelsToGain(targetRmsDecibels);
-  const prepared = clips.map(function prepareClip(clip) {
+  const prepared = clips.map(function prepareClip<ClipType extends AudioClip>(
+    clip: Readonly<ClipType>,
+  ) {
     const channels = conformChannels(clip.channels, settings.channelCount).map(
       function resample(channel) {
         return clip.sampleRate === settings.sampleRate
@@ -53,7 +58,9 @@ export function joinClips(clips: readonly AudioClip[], settings: JoinSettings): 
     return channels;
   });
   const requested = Math.max(0, Math.round(settings.seconds * settings.sampleRate));
-  const overlaps = prepared.slice(1).map(function overlapFor(channels, index) {
+  const overlaps = prepared.slice(1).map(function overlapFor<
+    Item extends Float32Array<ArrayBuffer>,
+  >(channels: readonly Readonly<Item>[], index: number) {
     if (settings.transition === "gap") return -requested;
     const previousLength = prepared[index]?.[0]?.length ?? 0;
     return Math.min(

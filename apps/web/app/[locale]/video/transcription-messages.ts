@@ -1,20 +1,22 @@
 import type { VideoCaption } from "./types";
 
 export interface TranscriptionRequest {
-  end: number;
-  file: File;
-  id: string;
-  kind: "transcribe";
-  start: number;
+  readonly end: number;
+  readonly file: File;
+  readonly id: string;
+  readonly kind: "transcribe";
+  readonly start: number;
 }
 
-export type TranscriptionCommand = TranscriptionRequest | { id: string; kind: "cancel" };
+export type TranscriptionCommand =
+  | TranscriptionRequest
+  | { readonly id: string; readonly kind: "cancel" };
 
-export type TranscriptionReply = { id: string } & (
-  | { kind: "download"; progress: number }
-  | { kind: "transcribing" }
-  | { captions: VideoCaption[]; kind: "done"; language: string | null }
-  | { kind: "error"; reason: "no-audio" | "too-long" | "failed" }
+export type TranscriptionReply = { readonly id: string } & (
+  | { readonly kind: "download"; readonly progress: number }
+  | { readonly kind: "transcribing" }
+  | { readonly captions: VideoCaption[]; readonly kind: "done"; readonly language: string | null }
+  | { readonly kind: "error"; readonly reason: "no-audio" | "too-long" | "failed" }
 );
 
 export const maximumTranscriptionSeconds = 20 * 60;

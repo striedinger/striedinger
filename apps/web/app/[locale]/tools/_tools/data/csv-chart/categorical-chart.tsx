@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 import type { Ref } from "react";
 
 import { useState } from "react";
@@ -14,21 +15,21 @@ import { ChartTooltip } from "./chart-tooltip";
 export type CategoricalLayout = "area" | "grouped" | "horizontal" | "line" | "stacked";
 
 interface CategoricalChartProps {
-  categories: readonly string[];
-  formatTick: (value: number) => string;
-  formatValue: (value: number) => string;
-  label: string;
-  layout: CategoricalLayout;
-  series: readonly ChartSeries[];
-  svgRef: Ref<SVGSVGElement>;
-  touching?: boolean;
-  width: number;
+  readonly categories: readonly string[];
+  readonly formatTick: (value: number) => string;
+  readonly formatValue: (value: number) => string;
+  readonly label: string;
+  readonly layout: CategoricalLayout;
+  readonly series: readonly ChartSeries[];
+  readonly svgRef: Ref<SVGSVGElement>;
+  readonly touching?: boolean;
+  readonly width: number;
 }
 
 interface BarSegment {
-  end: number;
+  readonly end: number;
   isLast: boolean;
-  start: number;
+  readonly start: number;
 }
 
 const verticalHeight = 320;
@@ -37,7 +38,7 @@ const horizontalLabelWidth = 128;
 const maximumBarThickness = 24;
 const barGap = 2;
 
-function computeStacks(series: readonly ChartSeries[], categoryCount: number) {
+function computeStacks(series: readonly Readonly<ChartSeries>[], categoryCount: number) {
   return Array.from({ length: categoryCount }, function stackCategory(_, categoryIndex) {
     let positive = 0;
     let negative = 0;
@@ -52,10 +53,14 @@ function computeStacks(series: readonly ChartSeries[], categoryCount: number) {
       negative += value;
       return segment;
     });
-    const lastPositive = segments.findLastIndex(function isPositive(segment) {
+    const lastPositive = segments.findLastIndex(function isPositive<SegmentType extends BarSegment>(
+      segment: Readonly<SegmentType>,
+    ) {
       return segment.end > segment.start;
     });
-    const lastNegative = segments.findLastIndex(function isNegative(segment) {
+    const lastNegative = segments.findLastIndex(function isNegative<SegmentType extends BarSegment>(
+      segment: Readonly<SegmentType>,
+    ) {
       return segment.end < segment.start;
     });
     for (const [index, segment] of segments.entries()) {
@@ -65,7 +70,7 @@ function computeStacks(series: readonly ChartSeries[], categoryCount: number) {
   });
 }
 
-export function CategoricalChart({
+export function CategoricalChart<Props extends CategoricalChartProps>({
   categories,
   formatTick,
   formatValue,
@@ -75,8 +80,8 @@ export function CategoricalChart({
   svgRef,
   touching = false,
   width,
-}: CategoricalChartProps) {
-  const [activeIndex, setActiveIndex] = useState<number | undefined>(undefined);
+}: Readonly<Props>): React.JSX.Element {
+  const [activeIndex, setActiveIndex] = useState<number | undefined>();
 
   function clearActive() {
     setActiveIndex(undefined);
@@ -150,14 +155,17 @@ export function CategoricalChart({
 
   function describeCategory(index: number) {
     return `${categories[index] ?? ""}: ${series
-      .map(function describeSeries(item) {
+      .map(function describeSeries<ItemType extends ChartSeries>(item: Readonly<ItemType>) {
         return `${item.name} ${formatValue(item.values[index] ?? 0)}`;
       })
       .join(", ")}`;
   }
 
   function renderBars() {
-    return series.map(function renderSeriesBars(item, seriesIndex) {
+    return series.map(function renderSeriesBars<ItemType extends ChartSeries>(
+      item: Readonly<ItemType>,
+      seriesIndex: number,
+    ) {
       const color = getSeriesColor(item.colorIndex);
       return (
         <g key={item.name} fill={color}>
@@ -203,7 +211,9 @@ export function CategoricalChart({
   }
 
   function renderLines() {
-    return series.map(function renderSeriesLine(item) {
+    return series.map(function renderSeriesLine<ItemType extends ChartSeries>(
+      item: Readonly<ItemType>,
+    ) {
       const color = getSeriesColor(item.colorIndex);
       const points = item.values.map(function toPoint(value, index) {
         return [bandCenter(index), valueScale(value)] as const;
@@ -259,7 +269,7 @@ export function CategoricalChart({
         width={width}
         height={height}
         viewBox={`0 0 ${width} ${height}`}
-        role="group"
+
         aria-label={label}
         className="block overflow-visible font-sans text-ios-caption2"
         onPointerLeave={clearActive}
@@ -356,7 +366,7 @@ export function CategoricalChart({
               height={isHorizontal ? bandSize : plotBottom - plotTop}
               fill="transparent"
               tabIndex={count <= 100 ? 0 : -1}
-              role="img"
+
               aria-label={describeCategory(index)}
               className="outline-none focus-visible:stroke-ios-tint"
               strokeWidth={2}
@@ -377,7 +387,7 @@ export function CategoricalChart({
           x={isHorizontal ? plotLeft + (plotRight - plotLeft) / 2 : activeCenter}
           y={isHorizontal ? activeCenter + bandSize / 2 : plotTop}
           title={categories[activeIndex] ?? ""}
-          rows={series.map(function toRow(item) {
+          rows={series.map(function toRow<ItemType extends ChartSeries>(item: Readonly<ItemType>) {
             return {
               color: getSeriesColor(item.colorIndex),
               name: item.name,

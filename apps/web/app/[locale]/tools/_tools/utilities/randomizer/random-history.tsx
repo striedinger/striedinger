@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import { iosChipButtonClassName } from "../../../../../../components/ios/ios-button-styles";
@@ -5,19 +7,24 @@ import { IosListSection } from "../../../../../../components/ios/ios-list-sectio
 import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
 
 export interface HistoryEntry {
-  detail: string;
-  id: string;
-  value: string;
+  readonly detail: string;
+  readonly id: string;
+  readonly value: string;
 }
 
 interface RandomHistoryProps {
-  clearLabel: string;
-  entries: readonly HistoryEntry[];
-  heading: string;
-  onClear: () => void;
+  readonly clearLabel: string;
+  readonly entries: readonly HistoryEntry[];
+  readonly heading: string;
+  readonly onClear: () => void;
 }
 
-export function RandomHistory({ clearLabel, entries, heading, onClear }: RandomHistoryProps) {
+export function RandomHistory({
+  clearLabel,
+  entries,
+  heading,
+  onClear,
+}: RandomHistoryProps): React.JSX.Element | null {
   if (entries.length === 0) return null;
   return (
     <IosListSection

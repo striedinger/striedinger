@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState, useSyncExternalStore } from "react";
 
@@ -14,8 +15,8 @@ import { TimerPanel } from "./timer-panel";
 type TimerMode = "stopwatch" | "timer" | "pomodoro" | "countdown";
 
 interface TimersProps {
-  locale: string;
-  messages: ToolMessages<TimersMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<TimersMessageKey>;
 }
 
 function subscribeToNothing() {
@@ -30,7 +31,7 @@ function getServerSharedTarget() {
   return "";
 }
 
-export function Timers({ locale, messages }: TimersProps) {
+export function Timers({ locale, messages }: TimersProps): React.JSX.Element {
   const sharedTarget = useSyncExternalStore(
     subscribeToNothing,
     getSharedTarget,

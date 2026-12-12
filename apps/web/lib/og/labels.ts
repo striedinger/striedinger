@@ -1,19 +1,19 @@
 import type { PreviewErrorCode } from "./types";
 
 export interface OgPreviewLabels {
-  button: string;
-  checking: string;
-  description: string;
-  errors: Readonly<Record<PreviewErrorCode, string>>;
-  from: string;
-  heading: string;
-  metadata: string;
-  metadataDescription: string;
-  openGraph: string;
-  previewRegion: string;
-  previewing: string;
-  security: string;
-  twitter: string;
-  urlLabel: string;
-  urlPlaceholder: string;
+  readonly button: string;
+  readonly checking: string;
+  readonly description: string;
+  readonly errors: Readonly<Record<PreviewErrorCode, string>>;
+  readonly from: string;
+  readonly heading: string;
+  readonly metadata: string;
+  readonly metadataDescription: string;
+  readonly openGraph: string;
+  readonly previewRegion: string;
+  readonly previewing: string;
+  readonly security: string;
+  readonly twitter: string;
+  readonly urlLabel: string;
+  readonly urlPlaceholder: string;
 }

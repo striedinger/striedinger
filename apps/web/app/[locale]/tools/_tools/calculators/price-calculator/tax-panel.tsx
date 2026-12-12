@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
@@ -16,14 +17,14 @@ import { ResultHero } from "../shared/result-hero";
 import { calculateTax, type TaxDirection } from "./pricing";
 
 interface TaxPanelProps {
-  currency: string;
-  locale: string;
-  messages: ToolMessages<PriceCalculatorMessageKey>;
+  readonly currency: string;
+  readonly locale: string;
+  readonly messages: ToolMessages<PriceCalculatorMessageKey>;
 }
 
 const commonTaxRates = [5, 7, 10, 13, 16, 19, 20, 21, 22, 25] as const;
 
-export function TaxPanel({ currency, locale, messages }: TaxPanelProps) {
+export function TaxPanel({ currency, locale, messages }: TaxPanelProps): React.JSX.Element {
   const [amount, setAmount] = useState(100);
   const [rate, setRate] = useState(20);
   const [direction, setDirection] = useState<TaxDirection>("add");
@@ -61,7 +62,7 @@ export function TaxPanel({ currency, locale, messages }: TaxPanelProps) {
           onChange={setRate}
         />
       </IosListSection>
-      <div role="group" aria-label={messages["Common rates"]} className="flex flex-wrap gap-2">
+      <fieldset aria-label={messages["Common rates"]} className="flex flex-wrap gap-2">
         {commonTaxRates.map(function renderRate(presetRate) {
           return (
             <button
@@ -80,7 +81,7 @@ export function TaxPanel({ currency, locale, messages }: TaxPanelProps) {
             </button>
           );
         })}
-      </div>
+      </fieldset>
       <ResultHero
         label={direction === "add" ? messages["Gross amount"] : messages["Net amount"]}
         value={money(direction === "add" ? result.gross : result.net)}

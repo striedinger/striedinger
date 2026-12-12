@@ -7,17 +7,17 @@ import type { RecordingKind } from "./recording-formats";
 import { getRecordingExtension, pickRecordingFormat } from "./recording-formats";
 
 export interface Recording {
-  blob: Blob;
-  duration: number;
-  extension: string;
+  readonly blob: Blob;
+  readonly duration: number;
+  readonly extension: string;
 }
 
 type RecorderState = "idle" | "recording" | "paused";
 
 interface ActiveRecording {
-  chunks: Blob[];
+  readonly chunks: Blob[];
   elapsedBeforeSegment: number;
-  recorder: MediaRecorder;
+  readonly recorder: MediaRecorder;
   segmentStart: number;
 }
 
@@ -28,7 +28,7 @@ export function useMediaRecorder(kind: RecordingKind) {
   const activeRef = useRef<ActiveRecording | null>(null);
 
   useEffect(
-    function tickWhileRecording() {
+    function tickWhileRecording(): (() => void) | undefined {
       if (state !== "recording") return undefined;
       const interval = setInterval(function updateElapsed() {
         const active = activeRef.current;
@@ -56,7 +56,7 @@ export function useMediaRecorder(kind: RecordingKind) {
     setRecording(null);
   }
 
-  function start(stream: MediaStream) {
+  function start(stream: Readonly<MediaStream>) {
     discard();
     const format = pickRecordingFormat(kind, function isTypeSupported(mimeType) {
       return MediaRecorder.isTypeSupported(mimeType);
@@ -68,7 +68,9 @@ export function useMediaRecorder(kind: RecordingKind) {
       recorder,
       segmentStart: performance.now(),
     };
-    recorder.addEventListener("dataavailable", function collectChunk(event) {
+    recorder.addEventListener("dataavailable", function collectChunk<
+      EventType extends BlobEvent,
+    >(event: Readonly<EventType>) {
       if (event.data.size > 0) active.chunks.push(event.data);
     });
     recorder.addEventListener("stop", function finishRecording() {

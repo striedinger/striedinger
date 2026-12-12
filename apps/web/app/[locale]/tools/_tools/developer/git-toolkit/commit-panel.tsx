@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CheckCircleIcon } from "@workspace/icons/check-circle-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -26,7 +27,7 @@ import {
 } from "./git-text";
 
 interface CommitPanelProps {
-  messages: ToolMessages<GitToolkitMessageKey>;
+  readonly messages: ToolMessages<GitToolkitMessageKey>;
 }
 
 const typeDescriptionKeys = {
@@ -53,7 +54,7 @@ const issueKeys = {
     "Use only letters, numbers, dots, slashes, hyphens, and underscores in the scope.",
 } as const satisfies Record<CommitIssue, GitToolkitMessageKey>;
 
-export function CommitPanel({ messages }: CommitPanelProps) {
+export function CommitPanel({ messages }: CommitPanelProps): React.JSX.Element {
   const [draft, setDraft] = useState<CommitDraft>({
     body: "",
     breaking: false,

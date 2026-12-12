@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 import type { ChangeEvent } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
@@ -9,12 +10,12 @@ import { SvgCodeLine } from "./svg-code-line";
 import { encodeSvgTokenLines, tokenizeSvg } from "./tokenize-svg";
 
 interface SvgCodeEditorProps {
-  invalid: boolean;
-  label: string;
-  onChange: (source: string) => void;
-  placeholder: string;
-  readOnly?: boolean;
-  value: string;
+  readonly invalid: boolean;
+  readonly label: string;
+  readonly onChange: (source: string) => void;
+  readonly placeholder: string;
+  readonly readOnly?: boolean;
+  readonly value: string;
 }
 
 const maximumHighlightedCharacters = 60_000;
@@ -29,7 +30,7 @@ export function SvgCodeEditor({
   placeholder,
   readOnly = false,
   value,
-}: SvgCodeEditorProps) {
+}: SvgCodeEditorProps): React.JSX.Element {
   const isHighlighted = value.length <= maximumHighlightedCharacters;
 
   const nextKey = occurrenceKey();
@@ -57,7 +58,9 @@ export function SvgCodeEditor({
             isHighlighted ? "text-transparent" : "text-ios-label",
           )}
           value={value}
-          onChange={function handleChange(event: ChangeEvent<HTMLTextAreaElement>) {
+          onChange={function handleChange<EventType extends ChangeEvent<HTMLTextAreaElement>>(
+            event: Readonly<EventType>,
+          ) {
             onChange(event.currentTarget.value);
           }}
           placeholder={placeholder}

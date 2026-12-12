@@ -3,9 +3,9 @@ import type { VisibleChatMessage } from "./types";
 const timestampGapMilliseconds = 15 * 60 * 1_000;
 
 export interface MessagePlacement {
-  continuesGroup: boolean;
-  continuesIntoNext: boolean;
-  showsTimestamp: boolean;
+  readonly continuesGroup: boolean;
+  readonly continuesIntoNext: boolean;
+  readonly showsTimestamp: boolean;
 }
 
 export function getMessagePlacement(

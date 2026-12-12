@@ -1,17 +1,17 @@
 import type { PageRotation, PdfBox } from "../documents-shared/page-geometry";
 
 export interface DisplayMargins {
-  bottom: number;
-  left: number;
-  right: number;
-  top: number;
+  readonly bottom: number;
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
 }
 
 export interface UserMargins {
-  bottom: number;
-  left: number;
-  right: number;
-  top: number;
+  readonly bottom: number;
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
 }
 
 export function toUserMargins(margins: DisplayMargins, rotation: PageRotation): UserMargins {
@@ -52,7 +52,7 @@ export function growBox(box: PdfBox, margins: UserMargins): PdfBox {
 export function getResizeTransform(
   box: PdfBox,
   rotation: PageRotation,
-  target: { height: number; width: number },
+  target: { readonly height: number; readonly width: number },
   scaling: "fit" | "fill",
   matchOrientation: boolean,
 ) {
@@ -80,11 +80,13 @@ export function getResizeTransform(
 }
 
 export function findContentBounds(
-  pixels: Uint8ClampedArray,
+  pixels: Readonly<Uint8ClampedArray>,
   width: number,
   height: number,
   threshold = 24,
-) {
+):
+  | { readonly bottom: number; readonly left: number; readonly right: number; readonly top: number }
+  | undefined {
   let top = height;
   let bottom = -1;
   let left = width;

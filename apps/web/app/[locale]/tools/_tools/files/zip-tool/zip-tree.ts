@@ -2,9 +2,9 @@ import type { ZipEntry } from "./read-zip-directory";
 
 export interface ZipFolder {
   fileCount: number;
-  files: ZipEntry[];
-  folders: string[];
-  path: string;
+  readonly files: ZipEntry[];
+  readonly folders: string[];
+  readonly path: string;
   size: number;
 }
 

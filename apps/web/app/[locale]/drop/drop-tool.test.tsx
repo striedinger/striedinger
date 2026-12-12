@@ -1,7 +1,9 @@
+import type * as React from "react";
+
 import type * as RoomCodeModule from "./room-code";
 
 import { ownKeys } from "../../../lib/values";
-type TestPeer = { connection: { close: () => void } };
+type TestPeer = { readonly connection: { readonly close: () => void } };
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Activity } from "react";
@@ -14,10 +16,10 @@ import { maximumFileSizeBytes, maximumSessionReceiveBytes } from "./transfer-lim
 
 const peerState = vi.hoisted(function createPeerState() {
   const handlers: {
-    error: ((error: { code: string; peerId?: string }) => void) | null;
+    error: ((error: { readonly code: string; readonly peerId?: string }) => void) | null;
     message: ((data: unknown, context: unknown) => void) | null;
-    peerJoin: ((context: { peerId: string }) => void) | null;
-    peerLeave: ((context: { peerId: string }) => void) | null;
+    peerJoin: ((context: { readonly peerId: string }) => void) | null;
+    peerLeave: ((context: { readonly peerId: string }) => void) | null;
     receive: ((context: unknown) => boolean) | null;
     receiveProgress: ((progress: number, context: unknown) => void) | null;
   } = {
@@ -158,13 +160,13 @@ afterEach(function cleanUpDropTool() {
 
 describe("DropTool", function () {
   it("asks before sending earlier files to a device that joins later", async function () {
-    render(<DropTool labels={labels} />);
+    render((<DropTool labels={labels} />) satisfies React.JSX.Element);
     await waitForForRoom();
     const file = new File(["hello"], "hello.txt", { type: "text/plain" });
     selectFiles([file]);
 
     expect(screen.getByText(file.name)).toBeInTheDocument();
-    expect(screen.getByText(/Ready to send/)).toBeInTheDocument();
+    expect(screen.getByText(/Ready to send/u)).toBeInTheDocument();
 
     await actAndSettle(function connectPeer() {
       peerState.handlers.peerJoin?.({ peerId: "peer-1" });
@@ -181,7 +183,7 @@ describe("DropTool", function () {
     );
     expect(screen.queryByText(labels.latePeerJoined)).not.toBeInTheDocument();
     await waitFor(function waitForTransfer() {
-      expect(screen.getByText(/Sent directly/)).toBeInTheDocument();
+      expect(screen.getByText(/Sent directly/u)).toBeInTheDocument();
     });
   });
 
@@ -399,8 +401,8 @@ describe("DropTool", function () {
 });
 
 interface ReceiveContext {
-  metadata: unknown;
-  peerId: string;
+  readonly metadata: unknown;
+  readonly peerId: string;
 }
 
 const createdObjectUrlSources: Blob[] = [];
@@ -409,7 +411,7 @@ function createMetadata(id: string, size: number) {
   return { id, lastModified: 0, name: `${id}.bin`, size, type: "application/octet-stream" };
 }
 
-function receiveMessage(data: ArrayBuffer | Uint8Array, context: ReceiveContext) {
+function receiveMessage(data: Readonly<ArrayBuffer | Uint8Array>, context: ReceiveContext) {
   const onMessage = peerState.handlers.message;
   if (!onMessage) throw new Error("Missing message handler");
   onMessage(data, context);
@@ -443,7 +445,7 @@ async function actAndSettle(callback: () => void) {
   });
 }
 
-function selectFiles(files: File[]) {
+function selectFiles(files: readonly File[]) {
   const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]');
   if (fileInput === null) throw new Error("Expected the drop zone to render a file input");
   fireEvent.change(fileInput, { target: { files } });

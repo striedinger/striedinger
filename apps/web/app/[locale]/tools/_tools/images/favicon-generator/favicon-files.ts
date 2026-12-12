@@ -1,7 +1,7 @@
 export interface IconFile {
-  kind: "standard" | "maskable" | "opaque";
-  path: string;
-  size: number;
+  readonly kind: "standard" | "maskable" | "opaque";
+  readonly path: string;
+  readonly size: number;
 }
 
 export const icoSizes = [16, 32, 48] as const;
@@ -17,9 +17,9 @@ export const webIconFiles: readonly IconFile[] = [
 ];
 
 interface IosIconSlot {
-  idiom: "iphone" | "ipad" | "ios-marketing";
-  points: number;
-  scale: 1 | 2 | 3;
+  readonly idiom: "iphone" | "ipad" | "ios-marketing";
+  readonly points: number;
+  readonly scale: 1 | 2 | 3;
 }
 
 const iosIconSlots: readonly IosIconSlot[] = [
@@ -97,10 +97,10 @@ export const androidIconFiles: readonly IconFile[] = [
 ];
 
 export interface ManifestOptions {
-  backgroundColor: string;
-  name: string;
-  shortName: string;
-  themeColor: string;
+  readonly backgroundColor: string;
+  readonly name: string;
+  readonly shortName: string;
+  readonly themeColor: string;
 }
 
 export function createWebManifest({
@@ -132,7 +132,13 @@ export function createWebManifest({
   );
 }
 
-export function createHeadSnippet({ hasSvg, themeColor }: { hasSvg: boolean; themeColor: string }) {
+export function createHeadSnippet({
+  hasSvg,
+  themeColor,
+}: {
+  readonly hasSvg: boolean;
+  readonly themeColor: string;
+}) {
   return [
     '<link rel="icon" href="/favicon.ico" sizes="48x48">',
     ...(hasSvg ? ['<link rel="icon" href="/favicon.svg" type="image/svg+xml">'] : []),

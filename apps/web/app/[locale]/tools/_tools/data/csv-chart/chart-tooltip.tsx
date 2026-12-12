@@ -1,22 +1,30 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 export interface ChartTooltipRow {
-  color: string;
-  name: string;
-  value: string;
+  readonly color: string;
+  readonly name: string;
+  readonly value: string;
 }
 
 interface ChartTooltipProps {
-  containerWidth: number;
-  rows: readonly ChartTooltipRow[];
-  title: string;
-  x: number;
-  y: number;
+  readonly containerWidth: number;
+  readonly rows: readonly ChartTooltipRow[];
+  readonly title: string;
+  readonly x: number;
+  readonly y: number;
 }
 
 const tooltipWidth = 208;
 
-export function ChartTooltip({ containerWidth, rows, title, x, y }: ChartTooltipProps) {
+export function ChartTooltip({
+  containerWidth,
+  rows,
+  title,
+  x,
+  y,
+}: ChartTooltipProps): React.JSX.Element {
   const left = x + 12 + tooltipWidth > containerWidth ? Math.max(0, x - 12 - tooltipWidth) : x + 12;
 
   return (

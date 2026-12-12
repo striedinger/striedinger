@@ -19,15 +19,15 @@ const curveOids = {
 class JwtKeyError extends Error {}
 
 interface PemBlock {
-  bytes: Uint8Array;
-  label: string;
+  readonly bytes: Readonly<Uint8Array>;
+  readonly label: string;
 }
 
 function parsePem(text: string): PemBlock | null {
-  const match = /-----BEGIN ([A-Z\d ]+)-----([\s\S]*?)-----END \1-----/.exec(text);
+  const match = /-----BEGIN ([A-Z\d ]+)-----([\s\S]*?)-----END \1-----/u.exec(text);
   if (!match) return null;
   try {
-    const binary = atob((match[2] ?? "").replaceAll(/\s+/g, ""));
+    const binary = atob((match[2] ?? "").replaceAll(/\s+/gu, ""));
     return {
       label: match[1] ?? "",
       bytes: Uint8Array.from(binary, function readByte(character) {
@@ -39,14 +39,14 @@ function parsePem(text: string): PemBlock | null {
   }
 }
 
-function formatPem(label: string, bytes: ArrayBuffer | Uint8Array) {
+function formatPem(label: string, bytes: Readonly<ArrayBuffer | Uint8Array>) {
   let binary = "";
   for (const byte of new Uint8Array(bytes)) binary += String.fromCodePoint(byte);
-  const lines = btoa(binary).match(/.{1,64}/g) ?? [];
+  const lines = btoa(binary).match(/.{1,64}/gu) ?? [];
   return `-----BEGIN ${label}-----\n${lines.join("\n")}\n-----END ${label}-----`;
 }
 
-function wrapRsaPublicKey(pkcs1: Uint8Array) {
+function wrapRsaPublicKey(pkcs1: Readonly<Uint8Array>) {
   return encodeDer(
     derTags.sequence,
     rsaAlgorithmIdentifier,
@@ -54,7 +54,10 @@ function wrapRsaPublicKey(pkcs1: Uint8Array) {
   );
 }
 
-function wrapPrivateKey(algorithmIdentifier: Uint8Array, privateKey: Uint8Array) {
+function wrapPrivateKey(
+  algorithmIdentifier: Readonly<Uint8Array>,
+  privateKey: Readonly<Uint8Array>,
+) {
   return encodeDer(
     derTags.sequence,
     encodeDer(derTags.integer, Uint8Array.of(0)),
@@ -70,7 +73,7 @@ function ecAlgorithmIdentifier(algorithm: JwtAlgorithm) {
   return encodeDer(derTags.sequence, ecPublicKeyOid, curveOids[getCurve(algorithm)]);
 }
 
-function readCertificatePublicKey(certificate: Uint8Array) {
+function readCertificatePublicKey(certificate: Readonly<Uint8Array>) {
   const root = readDer(certificate);
   const rootChildren = root ? readDerChildren(root.contents) : null;
   const tbs = rootChildren?.[0];
@@ -90,25 +93,25 @@ function readJwk(text: string, keyId: string | undefined, isPrivate: boolean): J
   if (!isRecord(parsed)) throw new JwtKeyError("Invalid key");
   const candidates = Array.isArray(parsed["keys"]) ? parsed["keys"].filter(isRecord) : [parsed];
   const jwk =
-    candidates.find(function matchesKeyId(candidate) {
+    candidates.find(function matchesKeyId(candidate: Readonly<Record<string, unknown>>) {
       return keyId !== undefined && candidate["kid"] === keyId;
     }) ?? candidates[0];
   if (!jwk) throw new JwtKeyError("Empty key set");
   return Object.fromEntries(
-    Object.entries(jwk).filter(function keepMember([name]) {
+    Object.entries(jwk).filter(function keepMember([name]: readonly [string, unknown]) {
       return !ignoredJwkMembers.has(name) && (isPrivate || !privateJwkMembers.has(name));
     }),
   ) as JsonWebKey;
 }
 
-async function importPublicFromPrivate(pkcs8: Uint8Array, algorithm: JwtAlgorithm) {
+async function importPublicFromPrivate(pkcs8: Readonly<Uint8Array>, algorithm: JwtAlgorithm) {
   const parameters = getImportParameters(algorithm);
   const privateKey = await crypto.subtle.importKey("pkcs8", pkcs8.slice(), parameters, true, [
     "sign",
   ]);
   const jwk = await crypto.subtle.exportKey("jwk", privateKey);
   const publicJwk = Object.fromEntries(
-    Object.entries(jwk).filter(function keepPublic([name]) {
+    Object.entries(jwk).filter(function keepPublic([name]: readonly [string, unknown]) {
       return !privateJwkMembers.has(name) && !ignoredJwkMembers.has(name);
     }),
   );
@@ -144,13 +147,13 @@ function readSecret(secret: string, isBase64: boolean) {
 }
 
 interface KeyInput {
-  algorithm: JwtAlgorithm;
-  key: string;
-  keyId?: string | undefined;
-  secretIsBase64: boolean;
+  readonly algorithm: JwtAlgorithm;
+  readonly key: string;
+  readonly keyId?: string | undefined;
+  readonly secretIsBase64: boolean;
 }
 
-export async function importVerifyKey({ algorithm, key, keyId, secretIsBase64 }: KeyInput) {
+export function importVerifyKey({ algorithm, key, keyId, secretIsBase64 }: KeyInput) {
   const parameters = getImportParameters(algorithm);
   const trimmed = key.trim();
   if (getKeyFamily(algorithm) === "hmac" && !trimmed.startsWith("{")) {
@@ -185,7 +188,7 @@ export async function importVerifyKey({ algorithm, key, keyId, secretIsBase64 }:
   }
 }
 
-export async function importSignKey({ algorithm, key, keyId, secretIsBase64 }: KeyInput) {
+export function importSignKey({ algorithm, key, keyId, secretIsBase64 }: KeyInput) {
   const parameters = getImportParameters(algorithm);
   const trimmed = key.trim();
   if (getKeyFamily(algorithm) === "hmac" && !trimmed.startsWith("{")) {
@@ -214,7 +217,7 @@ export function generateSecret(algorithm: JwtAlgorithm) {
   crypto.getRandomValues(bytes);
   let binary = "";
   for (const byte of bytes) binary += String.fromCodePoint(byte);
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
 }
 
 export async function generateKeyPair(algorithm: JwtAlgorithm) {

@@ -12,7 +12,7 @@ function createCrcTable() {
   return table;
 }
 
-export function crc32(bytes: Uint8Array, start = 0, end = bytes.length) {
+export function crc32(bytes: Readonly<Uint8Array>, start = 0, end = bytes.length) {
   let crc = 0xff_ff_ff_ff;
   for (let index = start; index < end; index += 1) {
     crc = (crcTable[(crc ^ (bytes[index] ?? 0)) & 0xff] ?? 0) ^ (crc >>> 8);

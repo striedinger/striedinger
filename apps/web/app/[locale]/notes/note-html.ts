@@ -31,8 +31,8 @@ const droppedTags = new Set([
   "HEAD",
   "TITLE",
 ]);
-const safeImageSource = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[a-z0-9+/=\s]+$/i;
-const whitespacePattern = /\s+/g;
+const safeImageSource = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[a-z0-9+/=\s]+$/iu;
+const whitespacePattern = /\s+/gu;
 
 export const emptyNoteHtml = "<h1><br></h1>";
 
@@ -48,7 +48,10 @@ export function sanitizeNoteHtml(html: string): string {
   return output.innerHTML;
 }
 
-function appendSanitizedChildren(source: ParentNode, target: Element) {
+function appendSanitizedChildren<SourceType extends ParentNode, TargetType extends Element>(
+  source: Readonly<SourceType>,
+  target: Readonly<TargetType>,
+) {
   for (const child of Array.from(source.childNodes)) {
     if (child.nodeType === Node.TEXT_NODE) {
       target.append(child.textContent ?? "");
@@ -68,45 +71,45 @@ function appendSanitizedChildren(source: ParentNode, target: Element) {
   }
 }
 
-function createSanitizedElement(source: Element, tagName: string): Element | null {
+function createSanitizedElement<SourceType extends Element>(
+  source: Readonly<SourceType>,
+  tagName: string,
+): Element | null {
   if (tagName === "IMG") {
     const imageSource = source.getAttribute("src") ?? "";
     if (!isSafeNoteImageSource(imageSource)) return null;
     const image = document.createElement("img");
     image.setAttribute("src", imageSource);
     image.setAttribute("alt", source.getAttribute("alt")?.slice(0, 200) ?? "");
-    const thumbnail = source.getAttribute("data-thumbnail");
+    const thumbnail = source instanceof HTMLElement ? source.dataset["thumbnail"] : undefined;
     if (hasText(thumbnail) && isSafeNoteImageSource(thumbnail)) {
-      image.setAttribute("data-thumbnail", thumbnail);
+      image.dataset["thumbnail"] = thumbnail;
     }
     return image;
   }
   const element = document.createElement(tagName.toLowerCase());
   if (tagName === "A") {
     const href = source.getAttribute("href") ?? "";
-    if (!/^(?:https?:|mailto:)/i.test(href)) return document.createElement("span");
+    if (!/^(?:https?:|mailto:)/iu.test(href)) return document.createElement("span");
     element.setAttribute("href", href);
     element.setAttribute("rel", "noopener noreferrer");
     element.setAttribute("target", "_blank");
   }
   if (tagName === "UL") {
-    const listType = source.getAttribute("data-type");
-    if (listType === "checklist" || listType === "dashed")
-      element.setAttribute("data-type", listType);
+    const listType = source instanceof HTMLElement ? source.dataset["type"] : undefined;
+    if (listType === "checklist" || listType === "dashed") element.dataset["type"] = listType;
   }
   if (tagName === "LI" && source.closest("ul[data-type='checklist']")) {
-    element.setAttribute(
-      "data-checked",
-      source.getAttribute("data-checked") === "true" ? "true" : "false",
-    );
+    element.dataset["checked"] =
+      source instanceof HTMLElement && source.dataset["checked"] === "true" ? "true" : "false";
   }
   return element;
 }
 
 export interface NoteSummary {
-  preview: string;
-  thumbnail: string | null;
-  title: string;
+  readonly preview: string;
+  readonly thumbnail: string | null;
+  readonly title: string;
 }
 
 export function summarizeNoteHtml(html: string): NoteSummary {
@@ -114,7 +117,7 @@ export function summarizeNoteHtml(html: string): NoteSummary {
   template.innerHTML = html;
   const lines = collectTextLines(template.content);
   const image = template.content.querySelector("img");
-  const thumbnail = image?.getAttribute("data-thumbnail") ?? image?.getAttribute("src") ?? null;
+  const thumbnail = image?.dataset["thumbnail"] ?? image?.getAttribute("src") ?? null;
   return {
     title: (lines[0] ?? "").slice(0, 200),
     preview: lines.slice(1).join(" ").slice(0, 240),
@@ -128,7 +131,10 @@ export function noteHtmlToPlainText(html: string): string {
   return collectTextLines(template.content, true).join("\n");
 }
 
-function collectTextLines(root: ParentNode, markChecklists = false): string[] {
+function collectTextLines<RootType extends ParentNode>(
+  root: Readonly<RootType>,
+  markChecklists = false,
+): string[] {
   const lines: string[] = [];
   let currentLine = "";
 
@@ -138,7 +144,7 @@ function collectTextLines(root: ParentNode, markChecklists = false): string[] {
     currentLine = "";
   }
 
-  function visit(node: Node) {
+  function visit<NodeType extends Node>(node: Readonly<NodeType>) {
     if (node.nodeType === Node.TEXT_NODE) {
       currentLine += node.textContent ?? "";
       return;
@@ -151,9 +157,10 @@ function collectTextLines(root: ParentNode, markChecklists = false): string[] {
     const isBlock = blockTags.has(node.tagName) || node.tagName === "DIV";
     if (isBlock) flush();
     if (markChecklists && node.tagName === "LI") {
-      const checked = node.getAttribute("data-checked");
-      if (checked !== null) currentLine += checked === "true" ? "☑ " : "☐ ";
-      else currentLine += node.parentElement?.tagName === "OL" ? `${listIndex(node)}. ` : "• ";
+      const checked = node instanceof HTMLElement ? node.dataset["checked"] : undefined;
+      if (checked === undefined)
+        currentLine += node.parentElement?.tagName === "OL" ? `${listIndex(node)}. ` : "• ";
+      else currentLine += checked === "true" ? "☑ " : "☐ ";
     }
     for (const child of Array.from(node.childNodes)) visit(child);
     if (isBlock) flush();
@@ -164,6 +171,6 @@ function collectTextLines(root: ParentNode, markChecklists = false): string[] {
   return lines;
 }
 
-function listIndex(item: Element) {
+function listIndex<ItemType extends Element>(item: Readonly<ItemType>) {
   return Array.from(item.parentElement?.children ?? []).indexOf(item) + 1;
 }

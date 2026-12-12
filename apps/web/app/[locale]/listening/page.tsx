@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -53,7 +54,7 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default async function ListeningPage() {
+export default async function ListeningPage(): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const translate = await getListeningTranslator(locale);
 

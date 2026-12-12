@@ -4,13 +4,17 @@ type CsvCell = string | number;
 
 function escapeCsvCell(cell: CsvCell) {
   const text = typeof cell === "number" ? (Number.isFinite(cell) ? String(cell) : "") : cell;
-  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  return /[",\n\r]/u.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
 function toCsv(rows: readonly (readonly CsvCell[])[]) {
   return rows
     .map(function serializeRow(row) {
-      return row.map(escapeCsvCell).join(",");
+      return row
+        .map(function mapEscapeCsvCell(entryValue) {
+          return escapeCsvCell(entryValue);
+        })
+        .join(",");
     })
     .join("\r\n");
 }

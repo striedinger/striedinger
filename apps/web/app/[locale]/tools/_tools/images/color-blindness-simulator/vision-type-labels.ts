@@ -12,5 +12,5 @@ export const visionTypeLabels = {
   achromatomaly: { name: "Achromatomaly", description: "Faint color vision" },
 } as const satisfies Record<
   VisionType,
-  { description: ColorBlindnessMessageKey; name: ColorBlindnessMessageKey }
+  { readonly description: ColorBlindnessMessageKey; readonly name: ColorBlindnessMessageKey }
 >;

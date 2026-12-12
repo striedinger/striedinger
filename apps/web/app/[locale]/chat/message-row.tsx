@@ -1,3 +1,4 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { Text } from "@workspace/ui/components/text";
@@ -9,16 +10,22 @@ import type { ChatLabels, VisibleChatMessage } from "./types";
 import { getDateTimeFormat } from "../../../lib/intl-cache";
 
 interface MessageRowProps {
-  labels: ChatLabels;
-  locale: string;
-  message: VisibleChatMessage;
-  placement: MessagePlacement;
-  translation?: ReactNode;
+  readonly labels: ChatLabels;
+  readonly locale: string;
+  readonly message: VisibleChatMessage;
+  readonly placement: MessagePlacement;
+  readonly translation?: ReactNode;
 }
 
 const timestampFormatOptions: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
 
-export function MessageRow({ labels, locale, message, placement, translation }: MessageRowProps) {
+export function MessageRow<Props extends MessageRowProps>({
+  labels,
+  locale,
+  message,
+  placement,
+  translation,
+}: Readonly<Props>): React.JSX.Element {
   const sentAt = new Date(message.sentAt);
   const showsSenderName = !message.isOwn && !placement.continuesGroup;
 

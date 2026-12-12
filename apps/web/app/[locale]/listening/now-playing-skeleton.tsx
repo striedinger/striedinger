@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { cn } from "@workspace/ui/lib/utils";
 
 import { IosSkeleton } from "../../../components/ios/ios-skeleton";
@@ -10,7 +12,7 @@ import {
   nowPlayingTitleClassName,
 } from "./now-playing-layout";
 
-export function NowPlayingSkeleton() {
+export function NowPlayingSkeleton(): React.JSX.Element {
   return (
     <div aria-busy="true" className={cn(nowPlayingFrameClassName, "bg-ios-secondary-background")}>
       <div className={nowPlayingPlatterClassName}>

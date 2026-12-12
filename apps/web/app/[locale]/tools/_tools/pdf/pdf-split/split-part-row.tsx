@@ -1,6 +1,6 @@
 "use client";
-
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
@@ -8,16 +8,16 @@ import { iosChipButtonClassName } from "../../../../../../components/ios/ios-but
 import { PdfPageThumbnail } from "../shared/pdf-page-thumbnail";
 
 interface SplitPartRowProps {
-  detail: string;
-  disabled: boolean;
-  document: PDFDocumentProxy;
-  firstPage: number;
-  onSave: () => void;
-  saveLabel: string;
-  title: string;
+  readonly detail: string;
+  readonly disabled: boolean;
+  readonly document: PDFDocumentProxy;
+  readonly firstPage: number;
+  readonly onSave: () => void;
+  readonly saveLabel: string;
+  readonly title: string;
 }
 
-export function SplitPartRow({
+export function SplitPartRow<Props extends SplitPartRowProps>({
   detail,
   disabled,
   document,
@@ -25,7 +25,7 @@ export function SplitPartRow({
   onSave,
   saveLabel,
   title,
-}: SplitPartRowProps) {
+}: Readonly<Props>): React.JSX.Element {
   return (
     <li className="relative flex min-h-16 items-center gap-3 px-4 py-2 not-last:after:absolute not-last:after:right-0 not-last:after:bottom-0 not-last:after:left-18 not-last:after:h-px not-last:after:scale-y-50 not-last:after:bg-ios-separator">
       <PdfPageThumbnail

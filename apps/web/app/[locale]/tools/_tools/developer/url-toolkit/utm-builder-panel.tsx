@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
 
@@ -15,7 +17,7 @@ import { EditableValueRow } from "../web-shared/editable-value-row";
 import { buildUtmUrl, utmFields, type UtmField, type UtmValues } from "./url-tools";
 
 interface UtmBuilderPanelProps {
-  messages: ToolMessages<UrlToolkitMessageKey>;
+  readonly messages: ToolMessages<UrlToolkitMessageKey>;
 }
 
 const fieldLabelKeys = {
@@ -50,7 +52,7 @@ function isTranslatedPreset(label: string): label is "Newsletter" | "QR code" {
   return label === "Newsletter" || label === "QR code";
 }
 
-export function UtmBuilderPanel({ messages }: UtmBuilderPanelProps) {
+export function UtmBuilderPanel({ messages }: UtmBuilderPanelProps): React.JSX.Element {
   const [baseUrl, setBaseUrl] = useState("https://example.com/pricing");
   const [values, setValues] = useState<UtmValues>({
     source: "newsletter",
@@ -84,8 +86,7 @@ export function UtmBuilderPanel({ messages }: UtmBuilderPanelProps) {
         />
       </IosListSection>
       <IosGroupedPane heading={messages.Presets} headingId="utm-presets-heading">
-        <div
-          role="group"
+        <fieldset
           aria-labelledby="utm-presets-heading"
           className="flex flex-wrap gap-2 rounded-ios-xl bg-ios-grouped-cell p-3"
         >
@@ -110,7 +111,7 @@ export function UtmBuilderPanel({ messages }: UtmBuilderPanelProps) {
               </button>
             );
           })}
-        </div>
+        </fieldset>
       </IosGroupedPane>
       <IosListSection
         className="px-0"

@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { act, renderHook } from "@testing-library/react";
 import { Activity, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -20,7 +22,9 @@ class CrashingWorker extends EventTarget {
 
 let activityMode: "hidden" | "visible" = "visible";
 
-function PageActivity({ children }: { children: ReactNode }) {
+function PageActivity<Props extends { readonly children: ReactNode }>({
+  children,
+}: Readonly<Props>): React.JSX.Element {
   return <Activity mode={activityMode}>{children}</Activity>;
 }
 

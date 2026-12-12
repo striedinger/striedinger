@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "react";
 
 export interface ClipPositionStore {
-  get: () => number | null;
-  set: (position: number | null) => void;
-  subscribe: (listener: () => void) => () => void;
+  readonly get: () => number | null;
+  readonly set: (position: number | null) => void;
+  readonly subscribe: (listener: () => void) => () => void;
 }
 
 export function createClipPositionStore(): ClipPositionStore {

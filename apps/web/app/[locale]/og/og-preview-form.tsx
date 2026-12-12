@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { LinkIcon } from "@workspace/icons/link-icon";
 import { Text } from "@workspace/ui/components/text";
 import Form from "next/form";
@@ -12,13 +14,18 @@ import { OgPreviewResults } from "./og-preview-results";
 import { OgPreviewResultsSkeleton } from "./og-preview-results-skeleton";
 
 interface OgPreviewFormProps {
-  action: string;
-  defaultUrl: string;
-  labels: OgPreviewLabels;
-  preview: Promise<PreviewState> | null;
+  readonly action: string;
+  readonly defaultUrl: string;
+  readonly labels: OgPreviewLabels;
+  readonly preview: Promise<PreviewState> | null;
 }
 
-export function OgPreviewForm({ action, defaultUrl, labels, preview }: OgPreviewFormProps) {
+export function OgPreviewForm({
+  action,
+  defaultUrl,
+  labels,
+  preview,
+}: OgPreviewFormProps): React.JSX.Element {
   return (
     <div className="flex flex-col gap-8">
       <Form action={action} className="flex flex-col gap-5" replace scroll={false}>

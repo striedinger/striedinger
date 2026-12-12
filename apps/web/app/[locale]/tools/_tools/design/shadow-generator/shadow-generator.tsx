@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -28,7 +29,7 @@ import { ShadowLayerEditor, type ShadowLayerEditorLabels } from "./shadow-layer-
 import { ShadowLayerList } from "./shadow-layer-list";
 
 interface ShadowGeneratorProps {
-  messages: ToolMessages<ShadowGeneratorMessageKey>;
+  readonly messages: ToolMessages<ShadowGeneratorMessageKey>;
 }
 
 type ShadowMode = "box" | "text";
@@ -65,8 +66,8 @@ function createLayer(): ShadowLayer {
 }
 
 interface LayerState {
-  layers: readonly ShadowLayer[];
-  selectedId: string;
+  readonly layers: readonly ShadowLayer[];
+  readonly selectedId: string;
 }
 
 function useLayerState(initial: readonly ShadowLayer[]) {
@@ -119,7 +120,7 @@ function useLayerState(initial: readonly ShadowLayer[]) {
   };
 }
 
-export function ShadowGenerator({ messages }: ShadowGeneratorProps) {
+export function ShadowGenerator({ messages }: ShadowGeneratorProps): React.JSX.Element {
   const [mode, setMode] = useState<ShadowMode>("box");
   const [background, setBackground] = useState("#eef1f6");
   const [elementColor, setElementColor] = useState("#ffffff");
@@ -155,8 +156,7 @@ export function ShadowGenerator({ messages }: ShadowGeneratorProps) {
           ]}
           onChange={setMode}
         />
-        <div
-          role="img"
+        <figure
           aria-label={messages.Preview}
           className="flex min-h-72 items-center justify-center overflow-hidden rounded-ios-xl p-8 shadow-ios-raised"
           style={{ backgroundColor: background }}
@@ -174,8 +174,8 @@ export function ShadowGenerator({ messages }: ShadowGeneratorProps) {
               {text}
             </p>
           )}
-        </div>
-        <div className="flex flex-wrap gap-2" role="group" aria-label={messages.Presets}>
+        </figure>
+        <fieldset className="flex flex-wrap gap-2" aria-label={messages.Presets}>
           {mode === "box"
             ? boxShadowPresets.map(function renderPreset(preset) {
                 return (
@@ -206,7 +206,7 @@ export function ShadowGenerator({ messages }: ShadowGeneratorProps) {
                   </button>
                 );
               })}
-        </div>
+        </fieldset>
         <IosListSection className="px-0" header={messages.Preview}>
           <ColorFieldRow label={messages.Background} value={background} onChange={setBackground} />
           {mode === "box" ? (

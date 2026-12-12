@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -21,8 +22,8 @@ import { calculateStatistics, parseNumberList, parseWeightedValues } from "./cal
 import { StatisticsHistogram } from "./statistics-histogram";
 
 interface StatisticsCalculatorProps {
-  locale: string;
-  messages: ToolMessages<StatisticsCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<StatisticsCalculatorMessageKey>;
 }
 
 type InputMode = "numbers" | "weighted";
@@ -32,7 +33,10 @@ const samples: Readonly<Record<InputMode, string>> = {
   weighted: "92, 0.2\n85, 0.3\n78, 0.3\n64, 0.2",
 };
 
-export function StatisticsCalculator({ locale, messages }: StatisticsCalculatorProps) {
+export function StatisticsCalculator({
+  locale,
+  messages,
+}: StatisticsCalculatorProps): React.JSX.Element {
   const [mode, setMode] = useState<InputMode>("numbers");
   const [inputs, setInputs] = useState<Record<InputMode, string>>({ numbers: "", weighted: "" });
   const [customPercentile, setCustomPercentile] = useState(33);

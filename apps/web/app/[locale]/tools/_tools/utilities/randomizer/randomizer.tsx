@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -13,13 +14,13 @@ import { NumberPanel } from "./number-panel";
 import { PickerPanel } from "./picker-panel";
 
 interface RandomizerProps {
-  locale: string;
-  messages: ToolMessages<RandomizerMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<RandomizerMessageKey>;
 }
 
 type RandomizerMode = "number" | "dice" | "coin" | "picker";
 
-export function Randomizer({ locale, messages }: RandomizerProps) {
+export function Randomizer({ locale, messages }: RandomizerProps): React.JSX.Element {
   const [mode, setMode] = useState<RandomizerMode>("number");
 
   return (

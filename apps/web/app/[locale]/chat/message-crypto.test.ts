@@ -35,7 +35,7 @@ describe("nearby message encryption", function () {
 
   it("strips untrusted properties from decrypted messages", async function () {
     const { key } = await createMessageKey();
-    const message: ChatMessage & { isOwn: boolean } = {
+    const message: ChatMessage & { readonly isOwn: boolean } = {
       author: "Quiet Otter",
       id: crypto.randomUUID(),
       isOwn: true,

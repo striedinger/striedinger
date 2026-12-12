@@ -13,7 +13,7 @@ const xmlErrorMessages: Readonly<Record<XmlErrorKind, CodeFormatterMessageKey>> 
 };
 
 export function describeFormatError(
-  result: Extract<FormatCodeResult, { status: "error" }>,
+  result: Extract<FormatCodeResult, { readonly status: "error" }>,
   messages: ToolMessages<CodeFormatterMessageKey>,
 ) {
   const parts: string[] = [];

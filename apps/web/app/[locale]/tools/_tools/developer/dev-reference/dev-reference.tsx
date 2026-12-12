@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -16,14 +17,14 @@ import { MimeTypeSection } from "./mime-type-section";
 import { StatusCodeSection } from "./status-code-section";
 
 interface DevReferenceProps {
-  messages: ToolMessages<DevReferenceMessageKey>;
+  readonly messages: ToolMessages<DevReferenceMessageKey>;
 }
 
 type ReferenceSection = "status" | "headers" | "mime" | "ascii" | "git";
 
 const maximumQueryLength = 100;
 
-export function DevReference({ messages }: DevReferenceProps) {
+export function DevReference({ messages }: DevReferenceProps): React.JSX.Element {
   const [section, setSection] = useState<ReferenceSection>("status");
   const [query, setQuery] = useState("");
   const sectionProps = { messages, query };
@@ -62,7 +63,8 @@ export function DevReference({ messages }: DevReferenceProps) {
         {section === "git" ? <GitSection {...sectionProps} /> : null}
       </div>
       <Text
-        role="status"
+        aria-live="polite"
+        aria-atomic="true"
         className="hidden px-5 text-center text-ios-subheadline text-ios-secondary-label peer-empty/results:block"
       >
         {formatMessage(messages["No results for “{query}”."], { query: query.trim() })}

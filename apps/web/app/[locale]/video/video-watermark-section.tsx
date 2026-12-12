@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useRef, useState } from "react";
@@ -20,11 +21,11 @@ import { fieldClassName, fieldRowClassName } from "./video-field-styles";
 import { VideoSegmentedSetting } from "./video-segmented-setting";
 
 interface VideoWatermarkSectionProps {
-  labels: VideoEditorLabels;
-  locale: string;
-  onLogoChange: (logo: WatermarkLogo | null) => void;
-  onWatermarkChange: (watermark: VideoWatermark) => void;
-  watermark: VideoWatermark;
+  readonly labels: VideoEditorLabels;
+  readonly locale: string;
+  readonly onLogoChange: (logo: WatermarkLogo | null) => void;
+  readonly onWatermarkChange: (watermark: VideoWatermark) => void;
+  readonly watermark: VideoWatermark;
 }
 
 const opacityOptions = ["0.5", "0.75", "1"] as const;
@@ -35,7 +36,7 @@ export function VideoWatermarkSection({
   onLogoChange,
   onWatermarkChange,
   watermark,
-}: VideoWatermarkSectionProps) {
+}: VideoWatermarkSectionProps): React.JSX.Element {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [hasLogoError, setHasLogoError] = useState(false);
   const hasWatermark = watermark.text.trim() !== "" || watermark.logo !== null;
@@ -58,7 +59,9 @@ export function VideoWatermarkSection({
             placeholder={labels.watermarkPlaceholder}
             maxLength={40}
             className={fieldClassName}
-            onChange={function editText(event) {
+            onChange={function editText(event: {
+              readonly currentTarget: { readonly value: string };
+            }) {
               onWatermarkChange({ ...watermark, text: event.currentTarget.value });
             }}
           />
@@ -99,7 +102,9 @@ export function VideoWatermarkSection({
             accept={watermarkLogoTypes.join(",")}
             tabIndex={-1}
             aria-hidden="true"
-            onChange={function selectLogo(event) {
+            onChange={function selectLogo<EventType extends React.ChangeEvent<HTMLInputElement>>(
+              event: Readonly<EventType>,
+            ) {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = "";
               if (file) void chooseLogo(file);

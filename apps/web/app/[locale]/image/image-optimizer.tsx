@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { PlusIcon } from "@workspace/icons/plus-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -6,12 +8,15 @@ import { cn } from "@workspace/ui/lib/utils";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import type { OnDeviceAiLabels } from "../../../components/ios/ios-intelligence-card";
+import type * as OptimizeGifModule from "./optimize-gif";
+import type * as OptimizeSvgModule from "./optimize-svg";
 import type { CompressionMode, ImageOptimizerLabels, OptimizerItem, OutputFormat } from "./types";
 
 import { iosFilledButtonClassName } from "../../../components/ios/ios-button-styles";
 import { IosFileDropZone } from "../../../components/ios/ios-file-drop-zone";
 import { IosFileEmptyState } from "../../../components/ios/ios-file-empty-state";
 import { IosFloatingActionBar } from "../../../components/ios/ios-floating-action-bar";
+import { consumeResult } from "../../../lib/consume-result";
 import { downloadBlob } from "../../../lib/download-blob";
 import { defineOnDeviceAiProbe, useOnDeviceAi } from "../../../lib/on-device-ai/use-on-device-ai";
 import { hasText } from "../../../lib/values";
@@ -31,10 +36,9 @@ function loadImageDescriptionCard() {
   return import("./image-description-card");
 }
 
-const ImageDescriptionCard = lazy(function importImageDescriptionCard() {
-  return loadImageDescriptionCard().then(function selectCard(module) {
-    return { default: module.ImageDescriptionCard };
-  });
+const ImageDescriptionCard = lazy(async function importImageDescriptionCard() {
+  const loaded = await loadImageDescriptionCard();
+  return { default: loaded.ImageDescriptionCard };
 });
 
 function preloadImageDescriptionCard() {
@@ -42,12 +46,16 @@ function preloadImageDescriptionCard() {
 }
 
 interface ImageOptimizerProps {
-  aiLabels: OnDeviceAiLabels;
-  labels: ImageOptimizerLabels;
-  locale: string;
+  readonly aiLabels: OnDeviceAiLabels;
+  readonly labels: ImageOptimizerLabels;
+  readonly locale: string;
 }
 
-export function ImageOptimizer({ aiLabels, labels, locale }: ImageOptimizerProps) {
+export function ImageOptimizer({
+  aiLabels,
+  labels,
+  locale,
+}: ImageOptimizerProps): React.JSX.Element {
   const [items, setItems] = useState<OptimizerItem[]>([]);
   const [compressionMode, setCompressionMode] = useState<CompressionMode>("balanced");
   const [quality, setQuality] = useState(68);
@@ -64,7 +72,7 @@ export function ImageOptimizer({ aiLabels, labels, locale }: ImageOptimizerProps
   const describedItem = items.find(function isDescribed(item) {
     return item.id === describedItemId;
   });
-  const activeJobRef = useRef<{ itemId: string } | null>(null);
+  const activeJobRef = useRef<{ readonly itemId: string } | null>(null);
   const autoSavingsTarget = Math.round((1 - targetRatioForMode(quality, compressionMode)) * 100);
 
   useEffect(
@@ -77,7 +85,9 @@ export function ImageOptimizer({ aiLabels, labels, locale }: ImageOptimizerProps
       const job = { itemId: next.id };
       activeJobRef.current = job;
       const activeId = next.id;
-      setItems(function markOptimizing(current) {
+      setItems(function markOptimizing<Item extends OptimizerItem>(
+        current: readonly Readonly<Item>[],
+      ) {
         return current.map(function updateItem(item) {
           return item.id === activeId
             ? { ...item, progress: 2, stage: "preparing", status: "optimizing" }
@@ -87,7 +97,9 @@ export function ImageOptimizer({ aiLabels, labels, locale }: ImageOptimizerProps
 
       function updateProgress(progress: number, stage: OptimizerItem["stage"]) {
         if (!stage || activeJobRef.current !== job) return;
-        setItems(function storeProgress(current) {
+        setItems(function storeProgress<Item extends OptimizerItem>(
+          current: readonly Readonly<Item>[],
+        ) {
           return current.map(function updateItem(item) {
             return item.id === activeId && item.status === "optimizing"
               ? { ...item, progress, stage }
@@ -98,11 +110,15 @@ export function ImageOptimizer({ aiLabels, labels, locale }: ImageOptimizerProps
 
       const operation =
         next.file.type === "image/svg+xml"
-          ? import("./optimize-svg").then(function loadSvgOptimizer(module) {
+          ? import("./optimize-svg").then(function loadSvgOptimizer<
+              ModuleType extends typeof OptimizeSvgModule,
+            >(module: Readonly<ModuleType>) {
               return module.optimizeSvg(next.file, compressionMode, updateProgress);
             })
           : next.file.type === "image/gif"
-            ? import("./optimize-gif").then(function loadGifOptimizer(module) {
+            ? import("./optimize-gif").then(function loadGifOptimizer<
+                ModuleType extends typeof OptimizeGifModule,
+              >(module: Readonly<ModuleType>) {
                 return module.optimizeGif(
                   next.file,
                   { compressionMode, maxDimension, quality: quality / 100 },
@@ -115,26 +131,28 @@ export function ImageOptimizer({ aiLabels, labels, locale }: ImageOptimizerProps
                 updateProgress,
               );
 
-      void operation
-        .then(function complete(output) {
-          if (activeJobRef.current !== job) return undefined;
-          setItems(function storeOutput(current) {
-            return current.map(function updateItem(item) {
-              return item.id === next.id && item.status === "optimizing"
-                ? {
-                    ...item,
-                    output,
-                    outputName: createOutputName(item.file.name, output.type),
-                    status: "done",
-                  }
-                : item;
-            });
+      void consumeResult(operation, function complete(output) {
+        if (activeJobRef.current !== job) return;
+        setItems(function storeOutput<Item extends OptimizerItem>(
+          current: readonly Readonly<Item>[],
+        ) {
+          return current.map(function updateItem(item) {
+            return item.id === next.id && item.status === "optimizing"
+              ? {
+                  ...item,
+                  output,
+                  outputName: createOutputName(item.file.name, output.type),
+                  status: "done",
+                }
+              : item;
           });
-          return undefined;
-        })
+        });
+      })
         .catch(function fail(error: unknown) {
           if (activeJobRef.current !== job) return;
-          setItems(function storeError(current) {
+          setItems(function storeError<Item extends OptimizerItem>(
+            current: readonly Readonly<Item>[],
+          ) {
             return current.map(function updateItem(item) {
               return item.id === next.id && item.status === "optimizing"
                 ? {
@@ -153,19 +171,20 @@ export function ImageOptimizer({ aiLabels, labels, locale }: ImageOptimizerProps
     [compressionMode, items, labels.unsupported, maxDimension, outputFormat, quality],
   );
 
-  function addFiles(files: File[]) {
+  function addFiles(files: readonly File[]) {
     const accepted = files.filter(function acceptFile(file) {
-      return file.type.startsWith("image/") || /\.(?:heic|heif)$/i.test(file.name);
+      return file.type.startsWith("image/") || /\.(?:heic|heif)$/iu.test(file.name);
     });
     if (accepted.length !== files.length) setNotice(labels.unsupported);
     if (items.length + accepted.length > MAX_FILES) setNotice(labels.tooManyFiles);
     const available = Math.max(0, MAX_FILES - items.length);
-    setItems(function appendItems(current) {
-      return current.concat(
-        accepted.slice(0, available).map(function createItem(file) {
+    setItems(function appendItems<Item extends OptimizerItem>(current: readonly Readonly<Item>[]) {
+      return [
+        ...current,
+        ...accepted.slice(0, available).map(function createItem(file) {
           return { file, id: crypto.randomUUID(), status: "queued" as const };
         }),
-      );
+      ];
     });
   }
 
@@ -184,7 +203,7 @@ export function ImageOptimizer({ aiLabels, labels, locale }: ImageOptimizerProps
 
   function requeueItems() {
     cancelActiveJob();
-    setItems(function resetItems(current) {
+    setItems(function resetItems<Item extends OptimizerItem>(current: readonly Readonly<Item>[]) {
       return current.map(function resetItem(item) {
         return { file: item.file, id: item.id, status: "queued" };
       });
@@ -201,10 +220,10 @@ export function ImageOptimizer({ aiLabels, labels, locale }: ImageOptimizerProps
   }
 
   function renameOutput(id: string, fileStem: string) {
-    setItems(function renameItem(current) {
+    setItems(function renameItem<Item extends OptimizerItem>(current: readonly Readonly<Item>[]) {
       return current.map(function applyName(item) {
         if (item.id !== id) return item;
-        const extension = /\.[^.]+$/.exec(item.outputName ?? item.file.name)?.[0] ?? "";
+        const extension = /\.[^.]+$/u.exec(item.outputName ?? item.file.name)?.[0] ?? "";
         return { ...item, outputName: `${fileStem}${extension}` };
       });
     });
@@ -233,7 +252,9 @@ export function ImageOptimizer({ aiLabels, labels, locale }: ImageOptimizerProps
           onDownload={download}
           onRemove={function remove(id) {
             cancelActiveJob(id);
-            setItems(function removeItem(current) {
+            setItems(function removeItem<Item extends OptimizerItem>(
+              current: readonly Readonly<Item>[],
+            ) {
               return current.filter(function keep(entry) {
                 return entry.id !== id;
               });
@@ -298,7 +319,9 @@ export function ImageOptimizer({ aiLabels, labels, locale }: ImageOptimizerProps
             accept="image/*,.heic,.heif"
             multiple
             aria-describedby="image-file-limits"
-            onChange={function selectFiles(event) {
+            onChange={function selectFiles<EventType extends React.ChangeEvent<HTMLInputElement>>(
+              event: Readonly<EventType>,
+            ) {
               addFiles(Array.from(event.target.files ?? []));
               event.target.value = "";
             }}
@@ -313,7 +336,7 @@ export function ImageOptimizer({ aiLabels, labels, locale }: ImageOptimizerProps
 }
 
 function createOutputName(name: string, type: string) {
-  const stem = name.replace(/\.[^.]+$/, "");
+  const stem = name.replace(/\.[^.]+$/u, "");
   const extension =
     type === "image/avif"
       ? "avif"
@@ -333,6 +356,6 @@ function createOutputName(name: string, type: string) {
                     ? "heic"
                     : type === "image/heif"
                       ? "heif"
-                      : (name.match(/\.([^.]+)$/)?.[1] ?? "bin");
+                      : (name.match(/\.([^.]+)$/u)?.[1] ?? "bin");
   return `${stem}-optimized.${extension}`;
 }

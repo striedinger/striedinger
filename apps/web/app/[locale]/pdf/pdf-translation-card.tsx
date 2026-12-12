@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -15,18 +16,18 @@ import { useOnDeviceAiTask } from "../../../lib/on-device-ai/use-on-device-ai-ta
 import { extractPdfText } from "./extract-pdf-text";
 
 interface PdfTranslationCardProps {
-  aiLabels: OnDeviceAiLabels;
-  file: File;
-  labels: PdfToolLabels;
-  locale: string;
-  onClose: () => void;
-  password: string;
+  readonly aiLabels: OnDeviceAiLabels;
+  readonly file: File;
+  readonly labels: PdfToolLabels;
+  readonly locale: string;
+  readonly onClose: () => void;
+  readonly password: string;
 }
 
 type TranslationOutcome =
-  | { kind: "pending" }
-  | { kind: "no-text" | "same-language" }
-  | { kind: "translated"; sourceLanguage: string; text: string };
+  | { readonly kind: "pending" }
+  | { readonly kind: "no-text" | "same-language" }
+  | { readonly kind: "translated"; readonly sourceLanguage: string; readonly text: string };
 
 export function PdfTranslationCard({
   aiLabels,
@@ -35,7 +36,7 @@ export function PdfTranslationCard({
   locale,
   onClose,
   password,
-}: PdfTranslationCardProps) {
+}: PdfTranslationCardProps): React.JSX.Element {
   const task = useOnDeviceAiTask();
   const [outcome, setOutcome] = useState<TranslationOutcome>({ kind: "pending" });
   const [isCopied, setIsCopied] = useState(false);

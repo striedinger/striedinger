@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
@@ -9,15 +10,15 @@ import { InlineNumberInput } from "../shared/inline-number-input";
 import { RemoveButton } from "../shared/remove-button";
 
 interface DiscountRowProps {
-  amountLabel: string;
-  currencySymbol: string;
-  kind: DiscountKind;
-  label: string;
-  onChange: (kind: DiscountKind, value: number) => void;
-  onRemove?: (() => void) | undefined;
-  percentLabel: string;
-  removeLabel: string;
-  value: number;
+  readonly amountLabel: string;
+  readonly currencySymbol: string;
+  readonly kind: DiscountKind;
+  readonly label: string;
+  readonly onChange: (kind: DiscountKind, value: number) => void;
+  readonly onRemove?: (() => void) | undefined;
+  readonly percentLabel: string;
+  readonly removeLabel: string;
+  readonly value: number;
 }
 
 export function DiscountRow({
@@ -30,7 +31,7 @@ export function DiscountRow({
   percentLabel,
   removeLabel,
   value,
-}: DiscountRowProps) {
+}: DiscountRowProps): React.JSX.Element {
   return (
     <li className={toolRowClassName}>
       <Text as="span" className="shrink-0 text-ios-body text-ios-label">
@@ -49,7 +50,9 @@ export function DiscountRow({
           aria-label={`${percentLabel} / ${amountLabel}`}
           value={kind}
           className="cursor-pointer rounded-ios-sm bg-ios-tertiary-fill px-2 py-1 text-ios-subheadline text-ios-label outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50"
-          onChange={function updateKind(event) {
+          onChange={function updateKind(event: {
+            readonly currentTarget: { readonly value: string };
+          }) {
             onChange(event.currentTarget.value === "amount" ? "amount" : "percent", value);
           }}
         >

@@ -7,11 +7,11 @@ import { getUpstashRestCredentials } from "./upstash-rest-credentials";
 import { hasText, isRecord } from "./values";
 
 interface RateLimitOptions {
-  failClosed?: boolean;
-  identifier: string;
-  maximumRequests: number;
-  scope: string;
-  windowMilliseconds: number;
+  readonly failClosed?: boolean;
+  readonly identifier: string;
+  readonly maximumRequests: number;
+  readonly scope: string;
+  readonly windowMilliseconds: number;
 }
 
 const maximumTrackedBuckets = 2_000;

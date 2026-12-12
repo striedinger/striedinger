@@ -6,18 +6,18 @@ import type { OnDeviceAiLabels } from "../../../components/ios/ios-intelligence-
 import type { Podcast, PodcastMessages, PodcastQueueItem } from "./types";
 
 export interface PodcastsContextValue {
-  aiLabels: OnDeviceAiLabels;
-  goToShow: (item: PodcastQueueItem) => void;
-  locale: string;
-  messages: PodcastMessages;
-  now: number;
-  shareEpisode: (item: PodcastQueueItem) => void;
-  shareShow: (podcast: Podcast) => void;
+  readonly aiLabels: OnDeviceAiLabels;
+  readonly goToShow: (item: PodcastQueueItem) => void;
+  readonly locale: string;
+  readonly messages: PodcastMessages;
+  readonly now: number;
+  readonly shareEpisode: (item: PodcastQueueItem) => void;
+  readonly shareShow: (podcast: Podcast) => void;
 }
 
 export interface PodcastsSearchContextValue {
-  inputValue: string;
-  searchNow: (query: string) => void;
+  readonly inputValue: string;
+  readonly searchNow: (query: string) => void;
 }
 
 export const PodcastsContext = createContext<PodcastsContextValue | null>(null);

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { UndoIcon } from "@workspace/icons/undo-icon";
 import { cn } from "@workspace/ui/lib/utils";
@@ -17,21 +18,21 @@ import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-ro
 import { TextLayerControls } from "../editing-kit/text-layer-controls";
 
 interface MarkupPanelProps {
-  brush: Pick<Stroke, "color" | "width">;
-  canRedo: boolean;
-  canUndo: boolean;
-  hasMarkup: boolean;
-  messages: ToolMessages<PhotoEditorMessageKey>;
-  onAddText: () => void;
-  onBrushChange: (brush: Pick<Stroke, "color" | "width">) => void;
-  onClear: () => void;
-  onDeleteText: (id: string) => void;
-  onRedo: () => void;
-  onTextChange: (id: string, patch: Partial<TextLayer>) => void;
-  onToolChange: (tool: MarkupTool) => void;
-  onUndo: () => void;
-  selectedText: TextLayer | undefined;
-  tool: MarkupTool;
+  readonly brush: Pick<Stroke, "color" | "width">;
+  readonly canRedo: boolean;
+  readonly canUndo: boolean;
+  readonly hasMarkup: boolean;
+  readonly messages: ToolMessages<PhotoEditorMessageKey>;
+  readonly onAddText: () => void;
+  readonly onBrushChange: (brush: Pick<Stroke, "color" | "width">) => void;
+  readonly onClear: () => void;
+  readonly onDeleteText: (id: string) => void;
+  readonly onRedo: () => void;
+  readonly onTextChange: (id: string, patch: Partial<TextLayer>) => void;
+  readonly onToolChange: (tool: MarkupTool) => void;
+  readonly onUndo: () => void;
+  readonly selectedText: TextLayer | undefined;
+  readonly tool: MarkupTool;
 }
 
 export function MarkupPanel({
@@ -50,7 +51,7 @@ export function MarkupPanel({
   onUndo,
   selectedText,
   tool,
-}: MarkupPanelProps) {
+}: MarkupPanelProps): React.JSX.Element {
   return (
     <>
       <div className="flex items-center gap-2">

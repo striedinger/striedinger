@@ -1,13 +1,14 @@
-import "server-only";
 import { lookup } from "node:dns/promises";
+import "server-only";
 import { BlockList, isIP } from "node:net";
 
+import { consumeResult } from "../consume-result";
 import { PreviewError } from "./preview-error";
 
 export interface ValidatedPublicUrl {
-  address: string;
-  family: 4 | 6;
-  url: URL;
+  readonly address: string;
+  readonly family: 4 | 6;
+  readonly url: URL;
 }
 
 const blockedHostnameSuffixes = [".internal", ".local", ".localhost", ".home.arpa"];
@@ -21,7 +22,7 @@ specialIpv6Addresses.addSubnet("3fff::", 20, "ipv6");
 
 export async function validatePublicUrl(
   value: string,
-  signal: AbortSignal = AbortSignal.timeout(8_000),
+  signal: Readonly<AbortSignal> = AbortSignal.timeout(8_000),
 ): Promise<ValidatedPublicUrl> {
   if (signal.aborted) throw new PreviewError("unreachable");
   if (!value || value.length > 2048) {
@@ -51,8 +52,8 @@ export async function validatePublicUrl(
   }
 
   const hostname = url.hostname
-    .replaceAll(/^\[|\]$/g, "")
-    .replace(/\.$/, "")
+    .replaceAll(/^\[|\]$/gu, "")
+    .replace(/\.$/u, "")
     .toLowerCase();
 
   if (
@@ -72,7 +73,7 @@ export async function validatePublicUrl(
     return { address: hostname, family: literalFamily, url };
   }
 
-  let addresses: Array<{ address: string; family: 4 | 6 }>;
+  let addresses: Array<{ readonly address: string; readonly family: 4 | 6 }>;
 
   try {
     addresses = await new Promise(function resolveWithinDeadline(resolve, reject) {
@@ -80,23 +81,24 @@ export async function validatePublicUrl(
         reject(new PreviewError("unreachable"));
       }
       signal.addEventListener("abort", abortLookup, { once: true });
-      void lookup(hostname, { all: true, order: "verbatim" }).then(
-        function resolved(result) {
+      void consumeResult(
+        lookup(hostname, { all: true, order: "verbatim" }),
+        function resolved(
+          result: readonly { readonly address: string; readonly family: number }[],
+        ) {
           signal.removeEventListener("abort", abortLookup);
           const valid = result.filter(function isAddress(entry): entry is {
-            address: string;
-            family: 4 | 6;
+            readonly address: string;
+            readonly family: 4 | 6;
           } {
             return entry.family === 4 || entry.family === 6;
           });
-          if (valid.length !== result.length) reject(new PreviewError("unreachable"));
-          else resolve(valid);
-          return undefined;
+          if (valid.length === result.length) resolve(valid);
+          else reject(new PreviewError("unreachable"));
         },
         function failed() {
           signal.removeEventListener("abort", abortLookup);
           reject(new PreviewError("unreachable"));
-          return undefined;
         },
       );
     });
@@ -147,7 +149,12 @@ function isBlockedAddress(address: string): boolean {
 function isBlockedIpv4(address: string): boolean {
   const octets = address.split(".").map(Number);
 
-  if (octets.length !== 4 || octets.some(Number.isNaN)) {
+  if (
+    octets.length !== 4 ||
+    octets.some(function someIsNaN(entryValue) {
+      return Number.isNaN(entryValue);
+    })
+  ) {
     return true;
   }
 

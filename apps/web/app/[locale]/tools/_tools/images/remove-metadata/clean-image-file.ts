@@ -11,14 +11,14 @@ import { createDrawingCanvas, getDrawingContext } from "../generators-shared/dra
 import { detectStrippableFormat, stripMetadata, type StrippableFormat } from "./strip-metadata";
 
 export interface CleanImageOptions extends StripOptions {
-  rotatePixels: boolean;
+  readonly rotatePixels: boolean;
 }
 
 export interface CleanedImage {
-  blob: Blob;
-  kept: MetadataBlock[];
-  removed: MetadataBlock[];
-  rotated: boolean;
+  readonly blob: Blob;
+  readonly kept: readonly MetadataBlock[];
+  readonly removed: readonly MetadataBlock[];
+  readonly rotated: boolean;
 }
 
 const mimeTypes: Readonly<Record<StrippableFormat, CanvasImageType>> = {

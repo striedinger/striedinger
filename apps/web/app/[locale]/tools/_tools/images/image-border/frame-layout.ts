@@ -5,20 +5,20 @@ export const frameCanvasAspects = ["fit", "1:1", "4:5", "16:9", "9:16"] as const
 export type FrameCanvasAspect = (typeof frameCanvasAspects)[number];
 
 export interface FrameSettings {
-  background: string;
-  borderColor: string;
-  borderWidth: number;
-  canvasAspect: FrameCanvasAspect;
-  circle: boolean;
-  cornerRadius: number;
-  padding: number;
-  shadow: boolean;
-  shadowBlur: number;
-  shadowColor: string;
-  shadowOffsetX: number;
-  shadowOffsetY: number;
-  shadowOpacity: number;
-  transparentBackground: boolean;
+  readonly background: string;
+  readonly borderColor: string;
+  readonly borderWidth: number;
+  readonly canvasAspect: FrameCanvasAspect;
+  readonly circle: boolean;
+  readonly cornerRadius: number;
+  readonly padding: number;
+  readonly shadow: boolean;
+  readonly shadowBlur: number;
+  readonly shadowColor: string;
+  readonly shadowOffsetX: number;
+  readonly shadowOffsetY: number;
+  readonly shadowOpacity: number;
+  readonly transparentBackground: boolean;
 }
 
 export const defaultFrameSettings: FrameSettings = {
@@ -39,13 +39,17 @@ export const defaultFrameSettings: FrameSettings = {
 };
 
 interface FrameLayout {
-  canvas: Size;
-  outer: Rect;
-  outerRadius: number;
-  photo: Rect;
-  photoRadius: number;
-  shadow: { blur: number; offsetX: number; offsetY: number } | null;
-  sourceCrop: Rect;
+  readonly canvas: Size;
+  readonly outer: Rect;
+  readonly outerRadius: number;
+  readonly photo: Rect;
+  readonly photoRadius: number;
+  readonly shadow: {
+    readonly blur: number;
+    readonly offsetX: number;
+    readonly offsetY: number;
+  } | null;
+  readonly sourceCrop: Rect;
 }
 
 function getAspectRatio(aspect: FrameCanvasAspect) {

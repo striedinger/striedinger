@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { ChevronLeftIcon } from "@workspace/icons/chevron-left-icon";
 import { Text } from "@workspace/ui/components/text";
 
@@ -14,10 +16,12 @@ import { usePodcasts } from "./podcasts-context";
 import { podcastsScreenClassName } from "./podcasts-screen";
 
 interface PodcastStackPlaceholderProps {
-  message?: string;
+  readonly message?: string;
 }
 
-export function PodcastStackPlaceholder({ message }: PodcastStackPlaceholderProps) {
+export function PodcastStackPlaceholder({
+  message,
+}: PodcastStackPlaceholderProps): React.JSX.Element {
   const { messages } = usePodcasts();
   const iosRouter = useIosRouter();
 

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -6,12 +7,12 @@ import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useRef } from "react";
 
 interface PdfImageTileProps {
-  blob: Blob | undefined;
-  detail: string;
-  label: string;
-  onToggle: () => void;
-  selected: boolean;
-  title: string;
+  readonly blob: Blob | undefined;
+  readonly detail: string;
+  readonly label: string;
+  readonly onToggle: () => void;
+  readonly selected: boolean;
+  readonly title: string;
 }
 
 export function PdfImageTile({
@@ -21,11 +22,11 @@ export function PdfImageTile({
   onToggle,
   selected,
   title,
-}: PdfImageTileProps) {
+}: PdfImageTileProps): React.JSX.Element {
   const imageRef = useRef<HTMLImageElement>(null);
 
   useEffect(
-    function showPreview() {
+    function showPreview(): (() => void) | undefined {
       const image = imageRef.current;
       if (!blob || !image) return undefined;
       const objectUrl = URL.createObjectURL(blob);
@@ -52,14 +53,15 @@ export function PdfImageTile({
         onClick={onToggle}
       >
         {blob ? (
-          // oxlint-disable-next-line nextjs/no-img-element
-          <img
-            ref={imageRef}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            className="max-h-full max-w-full object-contain"
-          />
+          <picture className="contents">
+            <img
+              ref={imageRef}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="max-h-full max-w-full object-contain"
+            />
+          </picture>
         ) : null}
         {blob ? (
           <span

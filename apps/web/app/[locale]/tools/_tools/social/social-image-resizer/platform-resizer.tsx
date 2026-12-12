@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { DownloadIcon } from "@workspace/icons/download-icon";
 import { cn } from "@workspace/ui/lib/utils";
@@ -21,6 +22,7 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { ToolPreviewSurface } from "../../../../../../components/tools/tool-preview-surface";
 import { ToolSelectionCheckbox } from "../../../../../../components/tools/tool-selection-checkbox";
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
+import { processBatch } from "../../../../../../lib/batch";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { createZip } from "../../../../../../lib/tools/create-zip";
 import { canvasToBlob } from "../../../../../../lib/tools/images";
@@ -30,9 +32,9 @@ import { drawFramedImage } from "./draw-resized-image";
 import { FocusDragSurface } from "./focus-drag-surface";
 
 interface PlatformResizerProps {
-  baseName: string;
-  messages: ToolMessages<SocialImageResizerMessageKey>;
-  photo: ImageBitmap;
+  readonly baseName: string;
+  readonly messages: ToolMessages<SocialImageResizerMessageKey>;
+  readonly photo: ImageBitmap;
 }
 
 const defaultFrameSettings: FrameSettings = {
@@ -58,7 +60,11 @@ function renderFrame(photo: ImageBitmap, size: SocialSize, settings: FrameSettin
   return canvasToBlob(canvas, "image/jpeg", 0.92);
 }
 
-export function PlatformResizer({ baseName, messages, photo }: PlatformResizerProps) {
+export function PlatformResizer({
+  baseName,
+  messages,
+  photo,
+}: PlatformResizerProps): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [previewId, setPreviewId] = useState("instagram-square");
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
@@ -74,7 +80,7 @@ export function PlatformResizer({ baseName, messages, photo }: PlatformResizerPr
   });
 
   useEffect(
-    function drawPreview() {
+    function drawPreview(): (() => void) | undefined {
       const context = canvasRef.current?.getContext("2d");
       if (!context) return undefined;
       const frame = requestAnimationFrame(function paint() {
@@ -116,8 +122,7 @@ export function PlatformResizer({ baseName, messages, photo }: PlatformResizerPr
         return;
       }
       const entries = [];
-      for (const size of selectedSizes) {
-        // oxlint-disable-next-line no-await-in-loop
+      for await (const size of processBatch(selectedSizes)) {
         entries.push({ name: fileNameFor(size), data: await renderFrame(photo, size, settings) });
       }
       downloadBlob(await createZip(entries), `${baseName}-social.zip`);
@@ -154,9 +159,11 @@ export function PlatformResizer({ baseName, messages, photo }: PlatformResizerPr
                 width={previewSize.width}
                 height={previewSize.height}
                 aria-label={messages.Preview}
-                role="img"
+
                 className="block size-full"
-              />
+              >
+                {messages.Preview}
+              </canvas>
               {hasZones ? (
                 <SafeZoneOverlay
                   width={previewSize.width}

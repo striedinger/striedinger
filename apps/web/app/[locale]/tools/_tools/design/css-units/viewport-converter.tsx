@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -20,7 +21,7 @@ import {
 } from "./css-units";
 
 interface ViewportConverterProps {
-  messages: ToolMessages<CssUnitsMessageKey>;
+  readonly messages: ToolMessages<CssUnitsMessageKey>;
 }
 
 type DeviceChoice = DevicePresetId | "custom";
@@ -29,7 +30,7 @@ function positiveOr(value: number, fallback: number) {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
-export function ViewportConverter({ messages }: ViewportConverterProps) {
+export function ViewportConverter({ messages }: ViewportConverterProps): React.JSX.Element {
   const [device, setDevice] = useState<DeviceChoice>("iphone-16");
   const [width, setWidth] = useState(393);
   const [height, setHeight] = useState(852);

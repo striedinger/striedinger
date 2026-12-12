@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import type { JsonToolLabels } from "./types";
 
@@ -20,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return createPageMetadata({ title, description, locale, path: "/json" });
 }
 
-export default async function JsonPage() {
+export default async function JsonPage(): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const translate = await getJsonTranslator(locale);
   const labels: JsonToolLabels = {

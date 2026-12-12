@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { CopyIcon } from "@workspace/icons/copy-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -11,12 +13,12 @@ import { hasText } from "../../../lib/values";
 import { formatRoomCode, normalizeRoomCode } from "./room-code";
 
 interface RoomPanelProps {
-  copied: boolean;
-  copyFailed: boolean;
-  labels: DropLabels;
-  onCopy: () => void;
-  onJoin: (roomCode: string) => boolean;
-  roomCode?: string | undefined;
+  readonly copied: boolean;
+  readonly copyFailed: boolean;
+  readonly labels: DropLabels;
+  readonly onCopy: () => void;
+  readonly onJoin: (roomCode: string) => boolean;
+  readonly roomCode?: string | undefined;
 }
 
 export function RoomPanel({
@@ -26,11 +28,11 @@ export function RoomPanel({
   onCopy,
   onJoin,
   roomCode,
-}: RoomPanelProps) {
+}: RoomPanelProps): React.JSX.Element {
   const [joinCode, setJoinCode] = useState("");
   const [joinCodeInvalid, setJoinCodeInvalid] = useState(false);
 
-  function handleJoin(event: SubmitEvent<HTMLFormElement>) {
+  function handleJoin<EventType extends SubmitEvent<HTMLFormElement>>(event: Readonly<EventType>) {
     event.preventDefault();
     setJoinCodeInvalid(!onJoin(joinCode));
   }
@@ -80,7 +82,9 @@ export function RoomPanel({
             <input
               id="join-code"
               value={joinCode}
-              onChange={function updateJoinCode(event) {
+              onChange={function updateJoinCode(event: {
+                readonly currentTarget: { readonly value: string };
+              }) {
                 setJoinCode(
                   formatRoomCode(normalizeRoomCode(event.currentTarget.value)).slice(0, 19),
                 );

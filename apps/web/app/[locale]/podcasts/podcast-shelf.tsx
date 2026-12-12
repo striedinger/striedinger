@@ -1,13 +1,17 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
 interface PodcastShelfProps {
-  children: ReactNode;
-  title: string;
+  readonly children: ReactNode;
+  readonly title: string;
 }
 
-export function PodcastShelf({ children, title }: PodcastShelfProps) {
+export function PodcastShelf<Props extends PodcastShelfProps>({
+  children,
+  title,
+}: Readonly<Props>): React.JSX.Element {
   return (
     <section aria-label={title} className="flex flex-col gap-2.5">
       <Text as="h2" className="px-4 text-ios-title2 font-bold text-ios-label">

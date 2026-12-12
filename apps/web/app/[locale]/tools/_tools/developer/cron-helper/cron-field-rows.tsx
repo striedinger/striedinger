@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { CronHelperMessageKey } from "./cron-helper-messages";
@@ -10,9 +11,9 @@ import { cronFieldNames, expandCronMacro, type CronFieldName } from "./cron-expr
 import { cronFieldLabels } from "./cron-labels";
 
 interface CronFieldRowsProps {
-  expression: string;
-  messages: ToolMessages<CronHelperMessageKey>;
-  onChange: (expression: string) => void;
+  readonly expression: string;
+  readonly messages: ToolMessages<CronHelperMessageKey>;
+  readonly onChange: (expression: string) => void;
 }
 
 const fieldHints: Readonly<Record<CronFieldName, string>> = {
@@ -24,8 +25,12 @@ const fieldHints: Readonly<Record<CronFieldName, string>> = {
   "day-of-week": "0-7, MON-FRI, 5L, 1#2",
 };
 
-export function CronFieldRows({ expression, messages, onChange }: CronFieldRowsProps) {
-  const parts = expandCronMacro(expression).split(/\s+/).filter(Boolean);
+export function CronFieldRows({
+  expression,
+  messages,
+  onChange,
+}: CronFieldRowsProps): React.JSX.Element {
+  const parts = expandCronMacro(expression).split(/\s+/u).filter(Boolean);
   const hasSeconds = parts.length === 6;
   const fields = cronFieldNames.filter(function isShown(field) {
     return hasSeconds || field !== "second";
@@ -34,7 +39,7 @@ export function CronFieldRows({ expression, messages, onChange }: CronFieldRowsP
 
   function updateField(index: number, value: string) {
     const nextValues = fields.map(function readValue(_field, fieldIndex) {
-      return fieldIndex === index ? value.replaceAll(/\s+/g, "") : (values[fieldIndex] ?? "*");
+      return fieldIndex === index ? value.replaceAll(/\s+/gu, "") : (values[fieldIndex] ?? "*");
     });
     onChange(nextValues.join(" "));
   }

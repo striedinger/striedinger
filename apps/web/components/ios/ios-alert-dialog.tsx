@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { cn } from "@workspace/ui/lib/utils";
 import { useId, useRef } from "react";
@@ -9,27 +11,27 @@ import { iosStrongGlassClassName } from "./ios-glass";
 import { useIosPortalContainer } from "./ios-portal-container";
 
 interface IosAlertAction {
-  disabled?: boolean;
-  label: string;
-  onSelect: () => void;
-  role: "cancel" | "default" | "destructive";
-  preferred?: boolean;
+  readonly disabled?: boolean;
+  readonly label: string;
+  readonly onSelect: () => void;
+  readonly role: "cancel" | "default" | "destructive";
+  readonly preferred?: boolean;
 }
 
 interface IosAlertTextField {
-  label: string;
-  onValueChange: (value: string) => void;
-  placeholder?: string;
-  value: string;
+  readonly label: string;
+  readonly onValueChange: (value: string) => void;
+  readonly placeholder?: string;
+  readonly value: string;
 }
 
 export interface IosAlertProps {
-  actions: readonly IosAlertAction[];
-  message?: string;
-  onOpenChange: (open: boolean) => void;
-  open: boolean;
-  textField?: IosAlertTextField;
-  title: string;
+  readonly actions: readonly IosAlertAction[];
+  readonly message?: string;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly open: boolean;
+  readonly textField?: IosAlertTextField;
+  readonly title: string;
 }
 
 export function IosAlertDialog({
@@ -39,7 +41,7 @@ export function IosAlertDialog({
   open,
   textField,
   title,
-}: IosAlertProps) {
+}: IosAlertProps): React.JSX.Element {
   const portalContainer = useIosPortalContainer();
   const isOpen = useOpenAfterMount(open);
   const inputId = useId();
@@ -63,7 +65,9 @@ export function IosAlertDialog({
           >
             <form
               className="flex flex-col gap-5"
-              onSubmit={function submitPreferredAction(event) {
+              onSubmit={function submitPreferredAction(event: {
+                readonly preventDefault: () => void;
+              }) {
                 event.preventDefault();
                 preferredAction?.onSelect();
               }}
@@ -88,7 +92,9 @@ export function IosAlertDialog({
                       autoComplete="off"
                       value={textField.value}
                       placeholder={textField.placeholder}
-                      onChange={function updateValue(event) {
+                      onChange={function updateValue(event: {
+                        readonly currentTarget: { readonly value: string };
+                      }) {
                         textField.onValueChange(event.currentTarget.value);
                       }}
                       className="mt-3 h-11 w-full rounded-full bg-ios-tertiary-fill px-4 text-ios-callout text-ios-label outline-none placeholder:text-ios-tertiary-label focus:ring-2 focus:ring-ios-tint/70"

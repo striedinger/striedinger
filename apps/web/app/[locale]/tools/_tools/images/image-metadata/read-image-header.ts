@@ -15,12 +15,12 @@ type ColorModel = "gray" | "grayAlpha" | "rgb" | "rgba" | "indexed" | "cmyk" | "
 export interface ImageHeader {
   bitsPerChannel?: number;
   colorModel?: ColorModel;
-  container: ImageContainer;
+  readonly container: ImageContainer;
   height?: number;
   width?: number;
 }
 
-export function readImageHeader(bytes: Uint8Array): ImageHeader {
+export function readImageHeader(bytes: Readonly<Uint8Array>): ImageHeader {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes[0] === 0xff && bytes[1] === 0xd8) return readJpegHeader(bytes, view);
   if (matchesAscii(bytes, 1, "PNG") && bytes[0] === 0x89) return readPngHeader(bytes, view);
@@ -55,14 +55,14 @@ export function readImageHeader(bytes: Uint8Array): ImageHeader {
   return { container: "unknown" };
 }
 
-function matchesAscii(bytes: Uint8Array, offset: number, text: string) {
+function matchesAscii(bytes: Readonly<Uint8Array>, offset: number, text: string) {
   for (let index = 0; index < text.length; index += 1) {
     if (bytes[offset + index] !== text.codePointAt(index)) return false;
   }
   return true;
 }
 
-function readJpegHeader(bytes: Uint8Array, view: DataView): ImageHeader {
+function readJpegHeader(bytes: Readonly<Uint8Array>, view: DataView): ImageHeader {
   let offset = 2;
   let isAdobe = false;
   while (offset + 4 <= bytes.length) {
@@ -100,7 +100,7 @@ const pngColorModels: Readonly<Record<number, ColorModel>> = {
   6: "rgba",
 };
 
-function readPngHeader(bytes: Uint8Array, view: DataView): ImageHeader {
+function readPngHeader(bytes: Readonly<Uint8Array>, view: DataView): ImageHeader {
   if (bytes.length < 26 || !matchesAscii(bytes, 12, "IHDR")) return { container: "png" };
   const colorModel = pngColorModels[bytes[25] ?? 2];
   return {
@@ -112,7 +112,7 @@ function readPngHeader(bytes: Uint8Array, view: DataView): ImageHeader {
   };
 }
 
-function readWebpHeader(bytes: Uint8Array, view: DataView): ImageHeader {
+function readWebpHeader(bytes: Readonly<Uint8Array>, view: DataView): ImageHeader {
   const fourcc = new TextDecoder().decode(bytes.subarray(12, 16));
   if (fourcc === "VP8X" && bytes.length >= 30) {
     const hasAlpha = ((bytes[20] ?? 0) & 0x10) !== 0;
@@ -146,11 +146,11 @@ function readWebpHeader(bytes: Uint8Array, view: DataView): ImageHeader {
   return { container: "webp" };
 }
 
-function readUint24(bytes: Uint8Array, offset: number) {
+function readUint24(bytes: Readonly<Uint8Array>, offset: number) {
   return (bytes[offset] ?? 0) | ((bytes[offset + 1] ?? 0) << 8) | ((bytes[offset + 2] ?? 0) << 16);
 }
 
-function readIsoHeader(bytes: Uint8Array, view: DataView): ImageHeader {
+function readIsoHeader(bytes: Readonly<Uint8Array>, view: DataView): ImageHeader {
   const brand = new TextDecoder().decode(bytes.subarray(8, 12));
   const container: ImageContainer = brand === "avif" || brand === "avis" ? "avif" : "heic";
   const header: ImageHeader = { container };

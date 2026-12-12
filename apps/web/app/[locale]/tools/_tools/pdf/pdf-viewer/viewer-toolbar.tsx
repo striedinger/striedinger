@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { ChevronLeftIcon } from "@workspace/icons/chevron-left-icon";
 import { ChevronRightIcon } from "@workspace/icons/chevron-right-icon";
@@ -17,18 +18,18 @@ import { viewerIconButtonClassName } from "./viewer-button-styles";
 import { cssPixelsPerPoint, stepZoomPercent, zoomPercentages } from "./viewer-geometry";
 
 interface ViewerToolbarProps {
-  isOutlineOpen: boolean;
-  isSearchOpen: boolean;
-  messages: ToolMessages<PdfViewerMessageKey>;
-  onPageChange: (pageNumber: number) => void;
-  onPresent: () => void;
-  onToggleOutline: () => void;
-  onToggleSearch: () => void;
-  onZoomChange: (zoom: ZoomMode) => void;
-  pageCount: number;
-  pageNumber: number;
-  scale: number;
-  zoom: ZoomMode;
+  readonly isOutlineOpen: boolean;
+  readonly isSearchOpen: boolean;
+  readonly messages: ToolMessages<PdfViewerMessageKey>;
+  readonly onPageChange: (pageNumber: number) => void;
+  readonly onPresent: () => void;
+  readonly onToggleOutline: () => void;
+  readonly onToggleSearch: () => void;
+  readonly onZoomChange: (zoom: ZoomMode) => void;
+  readonly pageCount: number;
+  readonly pageNumber: number;
+  readonly scale: number;
+  readonly zoom: ZoomMode;
 }
 
 export function ViewerToolbar({
@@ -44,17 +45,17 @@ export function ViewerToolbar({
   pageNumber,
   scale,
   zoom,
-}: ViewerToolbarProps) {
+}: ViewerToolbarProps): React.JSX.Element {
   const percent = Math.round((scale / cssPixelsPerPoint) * 100);
   const zoomValue = typeof zoom === "number" ? String(zoom) : zoom;
   const presets: number[] = [...zoomPercentages];
   if (typeof zoom === "number" && !presets.includes(zoom)) presets.push(zoom);
 
-  function commitPage(input: HTMLInputElement) {
+  function commitPage<Input extends HTMLInputElement>(input: Readonly<Input>) {
     const requested = Math.trunc(Number(input.value));
     if (input.value.trim() !== "" && Number.isFinite(requested))
       onPageChange(Math.min(pageCount, Math.max(1, requested)));
-    input.value = String(pageNumber);
+    Object.assign(input, { value: String(pageNumber) });
   }
 
   return (
@@ -87,10 +88,14 @@ export function ViewerToolbar({
           aria-label={messages["Page number"]}
           defaultValue={pageNumber}
           className="h-8 w-12 rounded-ios-xs bg-ios-fill text-center text-ios-subheadline text-ios-label tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50"
-          onBlur={function commitOnBlur(event) {
+          onBlur={function commitOnBlur<EventType extends React.FocusEvent<HTMLInputElement>>(
+            event: Readonly<EventType>,
+          ) {
             commitPage(event.currentTarget);
           }}
-          onKeyDown={function commitOnEnter(event) {
+          onKeyDown={function commitOnEnter<
+            EventType extends React.KeyboardEvent<HTMLInputElement>,
+          >(event: Readonly<EventType>) {
             if (event.key === "Enter") commitPage(event.currentTarget);
           }}
         />
@@ -127,7 +132,9 @@ export function ViewerToolbar({
           aria-label={messages.Zoom}
           value={zoomValue}
           className="h-8 rounded-ios-xs bg-ios-fill px-2 text-ios-subheadline text-ios-label tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50"
-          onChange={function changeZoom(event) {
+          onChange={function changeZoom<EventType extends React.ChangeEvent<HTMLSelectElement>>(
+            event: Readonly<EventType>,
+          ) {
             const { value } = event.target;
             onZoomChange(value === "fit-width" || value === "fit-page" ? value : Number(value));
           }}

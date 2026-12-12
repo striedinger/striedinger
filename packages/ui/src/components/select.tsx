@@ -1,4 +1,6 @@
 "use client";
+import type { ReadonlyValue } from "@workspace/ui/lib/utils";
+import type * as React from "react";
 
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { CheckIcon } from "@workspace/icons/check-icon";
@@ -8,7 +10,10 @@ import { cn } from "@workspace/ui/lib/utils";
 
 const Select = SelectPrimitive.Root;
 
-function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
+function SelectValue<InputProps extends SelectPrimitive.Value.Props>({
+  className,
+  ...props
+}: Readonly<InputProps>): React.JSX.Element {
   return (
     <SelectPrimitive.Value
       data-slot="select-value"
@@ -18,14 +23,9 @@ function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
   );
 }
 
-function SelectTrigger({
-  className,
-  size = "default",
-  children,
-  ...props
-}: SelectPrimitive.Trigger.Props & {
-  size?: "sm" | "default";
-}) {
+type TriggerProps = SelectPrimitive.Trigger.Props & { readonly size?: "sm" | "default" };
+function SelectTrigger<Props extends TriggerProps>(input: ReadonlyValue<Props>) {
+  const { className, size = "default", children, ...props }: TriggerProps = input;
   return (
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
@@ -50,7 +50,7 @@ type SelectContentProps = SelectPrimitive.Popup.Props &
     "align" | "alignItemWithTrigger" | "alignOffset" | "side" | "sideOffset"
   >;
 
-function SelectContent({
+function SelectContent<InputProps extends SelectContentProps>({
   className,
   children,
   align = "center",
@@ -59,7 +59,7 @@ function SelectContent({
   side = "bottom",
   sideOffset = 4,
   ...props
-}: SelectContentProps) {
+}: Readonly<InputProps>) {
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Positioner
@@ -89,7 +89,11 @@ function SelectContent({
   );
 }
 
-function SelectItem({ className, children, ...props }: SelectPrimitive.Item.Props) {
+function SelectItem<InputProps extends SelectPrimitive.Item.Props>({
+  className,
+  children,
+  ...props
+}: Readonly<InputProps>) {
   return (
     <SelectPrimitive.Item
       data-slot="select-item"
@@ -110,7 +114,10 @@ function SelectItem({ className, children, ...props }: SelectPrimitive.Item.Prop
   );
 }
 
-function SelectScrollUpButton({ className, ...props }: SelectPrimitive.ScrollUpArrow.Props) {
+function SelectScrollUpButton<InputProps extends SelectPrimitive.ScrollUpArrow.Props>({
+  className,
+  ...props
+}: Readonly<InputProps>) {
   return (
     <SelectPrimitive.ScrollUpArrow
       data-slot="select-scroll-up-button"
@@ -125,7 +132,10 @@ function SelectScrollUpButton({ className, ...props }: SelectPrimitive.ScrollUpA
   );
 }
 
-function SelectScrollDownButton({ className, ...props }: SelectPrimitive.ScrollDownArrow.Props) {
+function SelectScrollDownButton<InputProps extends SelectPrimitive.ScrollDownArrow.Props>({
+  className,
+  ...props
+}: Readonly<InputProps>) {
   return (
     <SelectPrimitive.ScrollDownArrow
       data-slot="select-scroll-down-button"

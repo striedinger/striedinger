@@ -26,7 +26,7 @@ function kernelAt(position: number) {
   return current + ((kernelTable[index + 1] ?? 0) - current) * fraction;
 }
 
-export function resampleChannel(input: Float32Array, ratio: number) {
+export function resampleChannel(input: Readonly<Float32Array>, ratio: number) {
   if (!(ratio > 0) || !Number.isFinite(ratio)) throw new RangeError("Ratio must be positive");
   const outputLength = Math.max(0, Math.round(input.length * ratio));
   const output = new Float32Array(outputLength);
@@ -54,7 +54,7 @@ export function resampleChannel(input: Float32Array, ratio: number) {
   return output;
 }
 
-export function resampleChannels(channels: readonly Float32Array[], ratio: number) {
+export function resampleChannels(channels: readonly Readonly<Float32Array>[], ratio: number) {
   return channels.map(function resampleOne(channel) {
     return resampleChannel(channel, ratio);
   });

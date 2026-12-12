@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { FilmIcon } from "@workspace/icons/film-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -20,6 +22,7 @@ import { ToolFilePicker } from "../../../../../../components/tools/tool-file-pic
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolPreviewSurface } from "../../../../../../components/tools/tool-preview-surface";
 import { localBytes } from "../../../../../../lib/array-buffers";
+import { processBatch } from "../../../../../../lib/batch";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { formatBytes } from "../../../../../../lib/format-bytes";
 import { loadImageBitmap } from "../../../../../../lib/tools/images";
@@ -33,14 +36,14 @@ import { optimizeGif } from "./optimize-gif";
 import { prepareGifFrames } from "./prepare-gif-frames";
 
 interface GifMakerProps {
-  messages: ToolMessages<GifMakerMessageKey>;
+  readonly messages: ToolMessages<GifMakerMessageKey>;
 }
 
 interface GifResult {
-  blob: Blob;
-  frames: number;
-  height: number;
-  width: number;
+  readonly blob: Blob;
+  readonly frames: number;
+  readonly height: number;
+  readonly width: number;
 }
 
 const maxFrames = 150;
@@ -66,7 +69,7 @@ function createGifWorker() {
   return new Worker(new URL("./gif-maker-worker.ts", import.meta.url), { type: "module" });
 }
 
-export function GifMaker({ messages }: GifMakerProps) {
+export function GifMaker({ messages }: GifMakerProps): React.JSX.Element {
   const [frames, setFrames] = useState<GifFrame[]>([]);
   const [settings, setSettings] = useState<GifSettings>(defaultGifSettings);
   const [progress, setProgress] = useState<number>();
@@ -77,16 +80,15 @@ export function GifMaker({ messages }: GifMakerProps) {
     settings.timing === "fps" ? framesPerSecondToDelay(settings.fps) : toGifDelay(settings.delay);
   const isBusy = progress !== undefined || isOptimizing;
 
-  async function addFiles(files: File[]) {
+  async function addFiles(files: readonly File[]) {
     const accepted = files
       .filter(function isImage(file) {
         return file.type.startsWith("image/");
       })
       .slice(0, Math.max(0, maxFrames - frames.length));
     const loaded: GifFrame[] = [];
-    for (const file of accepted) {
+    for await (const file of processBatch(accepted)) {
       try {
-        // oxlint-disable-next-line no-await-in-loop
         loaded.push({ bitmap: await loadFrameBitmap(file), file, id: crypto.randomUUID() });
       } catch {
         setError(messages["This file could not be read."]);
@@ -97,14 +99,14 @@ export function GifMaker({ messages }: GifMakerProps) {
       const size = fitWithin(first.bitmap.width, first.bitmap.height, 480, 480);
       setSettings({ ...settings, width: size.width, height: size.height });
     }
-    setFrames(function appendFrames(current) {
+    setFrames(function appendFrames<Item extends GifFrame>(current: readonly Readonly<Item>[]) {
       const room = Math.max(0, maxFrames - current.length);
       for (const frame of loaded.slice(room)) frame.bitmap.close();
-      return current.concat(loaded.slice(0, room));
+      return [...current, ...loaded.slice(0, room)];
     });
   }
 
-  function addFileList(files: File[]) {
+  function addFileList(files: readonly File[]) {
     void addFiles(files);
   }
 

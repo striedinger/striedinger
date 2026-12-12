@@ -1,22 +1,22 @@
 export interface PageRange {
-  from: number;
-  to: number;
+  readonly from: number;
+  readonly to: number;
 }
 
 export type PageRangeError =
-  | { kind: "empty" }
-  | { kind: "invalid"; token: string }
-  | { kind: "out-of-range"; token: string };
+  | { readonly kind: "empty" }
+  | { readonly kind: "invalid"; readonly token: string }
+  | { readonly kind: "out-of-range"; readonly token: string };
 
 export type PageRangeParseResult =
-  | { ok: true; ranges: PageRange[] }
-  | { ok: false; error: PageRangeError };
+  | { readonly ok: true; readonly ranges: readonly PageRange[] }
+  | { readonly ok: false; readonly error: PageRangeError };
 
-const rangePattern = /^(\d*)\s*[-–—]\s*(\d*)$/;
+const rangePattern = /^(\d*)\s*[-–—]\s*(\d*)$/u;
 
 export function parsePageRanges(input: string, pageCount: number): PageRangeParseResult {
   const tokens = input
-    .split(/[,;]/)
+    .split(/[,;]/u)
     .map(function trimToken(token) {
       return token.trim();
     })
@@ -36,7 +36,7 @@ export function parsePageRanges(input: string, pageCount: number): PageRangePars
 }
 
 function parseRangeToken(token: string, pageCount: number): PageRange | undefined {
-  if (/^\d+$/.test(token)) {
+  if (/^\d+$/u.test(token)) {
     const page = Number(token);
     return { from: page, to: page };
   }
@@ -51,7 +51,9 @@ function parseRangeToken(token: string, pageCount: number): PageRange | undefine
 }
 
 export function expandPageRanges(ranges: readonly PageRange[]): number[] {
-  return ranges.flatMap(expandPageRange);
+  return ranges.flatMap(function flatMapExpandPageRange(entryValue) {
+    return expandPageRange(entryValue);
+  });
 }
 
 export function expandPageRange({ from, to }: PageRange): number[] {

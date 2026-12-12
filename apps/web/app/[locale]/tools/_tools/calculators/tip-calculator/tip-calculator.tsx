@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
@@ -18,15 +19,15 @@ import { EvenSplitPanel } from "./even-split-panel";
 import { ItemSplitPanel } from "./item-split-panel";
 
 interface TipCalculatorProps {
-  locale: string;
-  messages: ToolMessages<TipCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<TipCalculatorMessageKey>;
 }
 
 type SplitMode = "even" | "items";
 
 const tipPresets = [10, 15, 18, 20, 25] as const;
 
-export function TipCalculator({ locale, messages }: TipCalculatorProps) {
+export function TipCalculator({ locale, messages }: TipCalculatorProps): React.JSX.Element {
   const [mode, setMode] = useState<SplitMode>("even");
   const [currency, setCurrency] = useState(getDefaultCurrency(locale));
   const [bill, setBill] = useState(120);
@@ -90,7 +91,7 @@ export function TipCalculator({ locale, messages }: TipCalculatorProps) {
         />
       </IosListSection>
       <div className="flex flex-col gap-3">
-        <div role="group" aria-label={messages.Tip} className="grid grid-cols-5 gap-2">
+        <fieldset aria-label={messages.Tip} className="grid grid-cols-5 gap-2">
           {tipPresets.map(function renderPreset(preset) {
             return (
               <button
@@ -110,7 +111,7 @@ export function TipCalculator({ locale, messages }: TipCalculatorProps) {
               </button>
             );
           })}
-        </div>
+        </fieldset>
         <IosListSection className="px-0">
           <ToolNumberRow
             label={messages["Tip percentage"]}

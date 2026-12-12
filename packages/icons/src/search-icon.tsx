@@ -1,6 +1,8 @@
+import type * as React from "react";
+
 import type { IconProps } from "./icon-props";
 
-export function SearchIcon(props: IconProps) {
+export function SearchIcon<Props extends IconProps>(props: Readonly<Props>): React.JSX.Element {
   return (
     <svg
       viewBox="0 0 24 24"

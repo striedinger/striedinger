@@ -1,7 +1,9 @@
+import type * as React from "react";
+
 import { IosSkeleton } from "../../../components/ios/ios-skeleton";
 import { defaultStocks } from "./stock-defaults";
 
-export function StockWatchlistRowsSkeleton() {
+export function StockWatchlistRowsSkeleton(): React.JSX.Element {
   return (
     <div aria-hidden="true" className="flex flex-col">
       {defaultStocks.map(function renderRow(stock) {

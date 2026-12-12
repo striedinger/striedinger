@@ -4,11 +4,11 @@ import { type Locale, isLocale } from "@workspace/i18n";
 import { useParams } from "next/navigation";
 
 interface ErrorMessages {
-  description: string;
-  home: string;
-  reference: string;
-  retry: string;
-  title: string;
+  readonly description: string;
+  readonly home: string;
+  readonly reference: string;
+  readonly retry: string;
+  readonly title: string;
 }
 
 const errorMessages: Record<Locale, ErrorMessages> = {
@@ -78,6 +78,6 @@ const errorMessages: Record<Locale, ErrorMessages> = {
 };
 
 export function useErrorMessages() {
-  const locale = useParams<{ locale?: string }>().locale;
+  const locale = useParams<{ readonly locale?: string }>().locale;
   return errorMessages[typeof locale === "string" && isLocale(locale) ? locale : "en"];
 }

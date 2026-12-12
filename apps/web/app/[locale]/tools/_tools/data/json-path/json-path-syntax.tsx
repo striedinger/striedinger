@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { JsonPathMessageKey } from "./json-path-messages";
 
@@ -27,10 +29,10 @@ const syntaxRows = [
 ] as const satisfies ReadonlyArray<readonly [string, JsonPathMessageKey]>;
 
 interface JsonPathSyntaxProps {
-  messages: ToolMessages<JsonPathMessageKey>;
+  readonly messages: ToolMessages<JsonPathMessageKey>;
 }
 
-export function JsonPathSyntax({ messages }: JsonPathSyntaxProps) {
+export function JsonPathSyntax({ messages }: JsonPathSyntaxProps): React.JSX.Element {
   return (
     <IosListSection className="px-0" header={messages.Syntax}>
       {syntaxRows.map(function renderRow([syntax, description]) {

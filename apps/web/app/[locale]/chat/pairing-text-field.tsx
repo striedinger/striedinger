@@ -1,20 +1,29 @@
+import type * as React from "react";
+
 import { IosListSection } from "../../../components/ios/ios-list-section";
 
 interface PairingTextFieldProps {
-  id: string;
-  label: string;
-  onChange: (value: string) => void;
-  value: string;
+  readonly id: string;
+  readonly label: string;
+  readonly onChange: (value: string) => void;
+  readonly value: string;
 }
 
-export function PairingTextField({ id, label, onChange, value }: PairingTextFieldProps) {
+export function PairingTextField({
+  id,
+  label,
+  onChange,
+  value,
+}: PairingTextFieldProps): React.JSX.Element {
   return (
     <IosListSection className="px-0" header={<label htmlFor={id}>{label}</label>}>
       <li className="flex">
         <textarea
           id={id}
           value={value}
-          onChange={function updateValue(event) {
+          onChange={function updateValue(event: {
+            readonly currentTarget: { readonly value: string };
+          }) {
             onChange(event.currentTarget.value);
           }}
           placeholder="nearby1c.…"

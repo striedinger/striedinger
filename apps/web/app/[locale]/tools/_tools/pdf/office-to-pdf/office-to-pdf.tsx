@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { DocIcon } from "@workspace/icons/doc-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -7,6 +8,7 @@ import { useEffect, useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { PrintPaper } from "../documents-shared/print-paper";
+import type * as ConvertOfficeModule from "./convert-office";
 import type { OfficeConversion } from "./convert-office";
 import type { OfficeToPdfMessageKey } from "./office-to-pdf-messages";
 
@@ -19,33 +21,37 @@ import { ToolFilePicker } from "../../../../../../components/tools/tool-file-pic
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolNumberRow } from "../../../../../../components/tools/tool-number-row";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { formatBytes } from "../../../../../../lib/format-bytes";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
 import { HtmlPreviewFrame } from "../documents-shared/html-preview-frame";
 import { getPageSizeCss, printPapers } from "../documents-shared/print-paper";
 
 interface OfficeToPdfProps {
-  locale: string;
-  messages: ToolMessages<OfficeToPdfMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<OfficeToPdfMessageKey>;
 }
 
 const acceptedTypes =
   ".docx,.pptx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation";
 const maximumFileBytes = 200 * 1024 * 1024;
 
-function getOfficeKind(file: File) {
-  if (/\.docx$/i.test(file.name)) return "docx";
-  if (/\.pptx$/i.test(file.name)) return "pptx";
+function getOfficeKind(file: File): "docx" | "pptx" | undefined {
+  if (/\.docx$/iu.test(file.name)) return "docx";
+  if (/\.pptx$/iu.test(file.name)) return "pptx";
   return undefined;
 }
 
-export function OfficeToPdf({ locale, messages }: OfficeToPdfProps) {
+export function OfficeToPdf({ locale, messages }: OfficeToPdfProps): React.JSX.Element {
   const [file, setFile] = useState<File>();
   const [paper, setPaper] = useState<PrintPaper>(locale === "en" ? "Letter" : "A4");
   const [landscape, setLandscape] = useState(false);
   const [margin, setMargin] = useState(20);
-  const [conversion, setConversion] = useState<{ conversion: OfficeConversion; key: string }>();
-  const [failure, setFailure] = useState<{ key: string; message: string }>();
+  const [conversion, setConversion] = useState<{
+    readonly conversion: OfficeConversion;
+    readonly key: string;
+  }>();
+  const [failure, setFailure] = useState<{ readonly key: string; readonly message: string }>();
   const [isPrinting, setIsPrinting] = useState(false);
   const kind = file ? getOfficeKind(file) : undefined;
   const marginMillimeters = Number.isFinite(margin) ? Math.min(Math.max(margin, 0), 80) : 20;
@@ -55,29 +61,31 @@ export function OfficeToPdf({ locale, messages }: OfficeToPdfProps) {
   );
   const conversionKey = file ? `${file.name}|${file.size}|${file.lastModified}|${pageOptions}` : "";
   const current = conversion?.key === conversionKey ? conversion.conversion : undefined;
-  const error = !file
-    ? ""
-    : !kind
-      ? messages[
-          "Only DOCX and PPTX files are supported. Save older DOC and PPT files in the newer format first."
-        ]
-      : file.size > maximumFileBytes
+  const error = file
+    ? kind
+      ? file.size > maximumFileBytes
         ? messages["This file could not be read."]
         : failure?.key === conversionKey
           ? failure.message
-          : "";
+          : ""
+      : messages[
+          "Only DOCX and PPTX files are supported. Save older DOC and PPT files in the newer format first."
+        ]
+    : "";
 
   useEffect(
-    function convert() {
+    function convert(): (() => void) | undefined {
       if (!file) return undefined;
       const officeKind = getOfficeKind(file);
       const key = `${file.name}|${file.size}|${file.lastModified}|${pageOptions}`;
       if (!officeKind || file.size > maximumFileBytes) return undefined;
       let cancelled = false;
       const [pageSizeName = "A4", orientation, marginValue = "20"] = pageOptions.split("|");
-      const title = file.name.replace(/\.[^.]+$/, "");
-      import("./convert-office")
-        .then(function runConversion(module) {
+      const title = file.name.replace(/\.[^.]+$/u, "");
+      consumeResult(
+        import("./convert-office").then(function runConversion<
+          ModuleType extends typeof ConvertOfficeModule,
+        >(module: Readonly<ModuleType>) {
           return officeKind === "docx"
             ? module.convertDocx(file, {
                 language: locale,
@@ -91,15 +99,13 @@ export function OfficeToPdf({ locale, messages }: OfficeToPdfProps) {
                 title,
               })
             : module.convertPptx(file, { language: locale, title });
-        })
-        .then(function keepConversion(result) {
+        }),
+        function keepConversion(result) {
           if (!cancelled) setConversion({ conversion: result, key });
-          return undefined;
-        })
-        .catch(function reportFailure() {
-          if (!cancelled) setFailure({ key, message: messages["This file could not be read."] });
-          return undefined;
-        });
+        },
+      ).catch(function reportFailure() {
+        if (!cancelled) setFailure({ key, message: messages["This file could not be read."] });
+      });
       return function cancel() {
         cancelled = true;
       };

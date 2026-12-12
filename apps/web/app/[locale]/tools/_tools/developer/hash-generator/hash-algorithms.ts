@@ -42,7 +42,7 @@ export const hmacAlgorithms: readonly HashAlgorithm[] = [
 export const digestFormats = ["hex", "hex-upper", "base64"] as const;
 export type DigestFormat = (typeof digestFormats)[number];
 
-export function formatDigest(digest: Uint8Array, format: DigestFormat) {
+export function formatDigest(digest: Readonly<Uint8Array>, format: DigestFormat) {
   if (format === "base64") {
     let binary = "";
     for (const byte of digest) binary += String.fromCodePoint(byte);
@@ -55,14 +55,14 @@ export function formatDigest(digest: Uint8Array, format: DigestFormat) {
 }
 
 export function parseChecksum(text: string) {
-  const compact = text.trim().replaceAll(/[\s:]/g, "");
+  const compact = text.trim().replaceAll(/[\s:]/gu, "");
   if (!compact) return null;
-  if (/^[\da-f]+$/i.test(compact) && compact.length % 2 === 0) {
-    return Uint8Array.from(compact.match(/../g) ?? [], function parsePair(pair) {
+  if (/^[\da-f]+$/iu.test(compact) && compact.length % 2 === 0) {
+    return Uint8Array.from(compact.match(/../gu) ?? [], function parsePair(pair) {
       return Number.parseInt(pair, 16);
     });
   }
-  if (/^[\d+/a-z]+={0,2}$/i.test(compact) && compact.length % 4 === 0) {
+  if (/^[\d+/a-z]+={0,2}$/iu.test(compact) && compact.length % 4 === 0) {
     try {
       return Uint8Array.from(atob(compact), function readByte(character) {
         return character.codePointAt(0) ?? 0;
@@ -74,7 +74,7 @@ export function parseChecksum(text: string) {
   return null;
 }
 
-function sameBytes(left: Uint8Array, right: Uint8Array) {
+function sameBytes(left: Readonly<Uint8Array>, right: Readonly<Uint8Array>) {
   return (
     left.length === right.length &&
     left.every(function matchesByte(byte, index) {
@@ -83,10 +83,9 @@ function sameBytes(left: Uint8Array, right: Uint8Array) {
   );
 }
 
-export function findMatchingAlgorithms(
-  expected: Uint8Array,
-  digests: Partial<Record<HashAlgorithm, Uint8Array>>,
-) {
+export function findMatchingAlgorithms<
+  DigestsType extends Partial<Record<HashAlgorithm, Uint8Array>>,
+>(expected: Readonly<Uint8Array>, digests: Readonly<DigestsType>) {
   return hashAlgorithms.filter(function matchesExpected(algorithm) {
     const digest = digests[algorithm];
     return digest !== undefined && sameBytes(digest, expected);
@@ -94,28 +93,28 @@ export function findMatchingAlgorithms(
 }
 
 export interface ChecksumListEntry {
-  digest: Uint8Array;
-  fileName: string;
+  readonly digest: Readonly<Uint8Array>;
+  readonly fileName: string;
 }
 
 export function parseChecksumList(text: string): ChecksumListEntry[] {
   const entries: ChecksumListEntry[] = [];
-  for (const line of text.split(/\r?\n/)) {
+  for (const line of text.split(/\r?\n/u)) {
     const trimmed = line.trim();
-    const bsd = /^[\w-]+\s*\((.+)\)\s*=\s*([\da-f]+)$/i.exec(trimmed);
-    const gnu = /^\\?([\da-f]{8,})\s+[* ]?(.+)$/i.exec(trimmed);
+    const bsd = /^[\w-]+\s*\((.+)\)\s*=\s*([\da-f]+)$/iu.exec(trimmed);
+    const gnu = /^\\?([\da-f]{8,})\s+[* ]?(.+)$/iu.exec(trimmed);
     const fileName = bsd ? bsd[1] : gnu?.[2];
     const hex = bsd ? bsd[2] : gnu?.[1];
     if (fileName === undefined || hex === undefined) continue;
     const digest = parseChecksum(hex);
-    if (digest) entries.push({ digest, fileName: fileName.replace(/^\.\//, "").trim() });
+    if (digest) entries.push({ digest, fileName: fileName.replace(/^\.\//u, "").trim() });
   }
   return entries;
 }
 
-export function verifyAgainstList(
+export function verifyAgainstList<DigestsType extends Partial<Record<HashAlgorithm, Uint8Array>>>(
   fileName: string,
-  digests: Partial<Record<HashAlgorithm, Uint8Array>>,
+  digests: Readonly<DigestsType>,
   entries: readonly ChecksumListEntry[],
 ) {
   const entry = entries.find(function matchesName(candidate) {

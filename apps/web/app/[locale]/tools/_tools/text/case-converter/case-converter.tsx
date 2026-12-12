@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -13,7 +14,7 @@ import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-val
 import { convertCase, textCases, type TextCase } from "./convert-case";
 
 interface CaseConverterProps {
-  messages: ToolMessages<CaseConverterMessageKey>;
+  readonly messages: ToolMessages<CaseConverterMessageKey>;
 }
 
 const caseLabelKeys = {
@@ -31,7 +32,7 @@ const caseLabelKeys = {
   slug: "URL slug",
 } as const satisfies Record<TextCase, CaseConverterMessageKey>;
 
-export function CaseConverter({ messages }: CaseConverterProps) {
+export function CaseConverter({ messages }: CaseConverterProps): React.JSX.Element {
   const [input, setInput] = useState("");
   const [textCase, setTextCase] = useState<TextCase>("title");
   const debouncedInput = useDebouncedValue(input, 120);

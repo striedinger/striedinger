@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
@@ -14,12 +15,12 @@ import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-ro
 import { formatPercent } from "../editing-kit/format-values";
 
 interface RedactSettingsSectionProps {
-  canApplyToAll: boolean;
-  footer: string | null;
-  messages: ToolMessages<ImageRedactMessageKey>;
-  onApplyToAll: () => void;
-  onChange: (settings: RedactSettings) => void;
-  settings: RedactSettings;
+  readonly canApplyToAll: boolean;
+  readonly footer: string | null;
+  readonly messages: ToolMessages<ImageRedactMessageKey>;
+  readonly onApplyToAll: () => void;
+  readonly onChange: (settings: RedactSettings) => void;
+  readonly settings: RedactSettings;
 }
 
 export function RedactSettingsSection({
@@ -29,7 +30,7 @@ export function RedactSettingsSection({
   onApplyToAll,
   onChange,
   settings,
-}: RedactSettingsSectionProps) {
+}: RedactSettingsSectionProps): React.JSX.Element {
   return (
     <IosListSection className="px-0" header={messages.Effect} footer={footer}>
       <li className="relative flex flex-col gap-2 px-4 py-2.5 after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:scale-y-50 after:bg-ios-separator">

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
@@ -17,12 +18,12 @@ import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-val
 import { cleanUrl, parseParameterList, trackingParameters } from "./url-tools";
 
 interface UrlCleanPanelProps {
-  messages: ToolMessages<UrlToolkitMessageKey>;
+  readonly messages: ToolMessages<UrlToolkitMessageKey>;
 }
 
 const maximumLines = 2_000;
 
-export function UrlCleanPanel({ messages }: UrlCleanPanelProps) {
+export function UrlCleanPanel({ messages }: UrlCleanPanelProps): React.JSX.Element {
   const [input, setInput] = useState(
     "https://shop.example.com/item/42?color=blue&utm_source=newsletter&utm_medium=email&fbclid=IwAR0abc\nhttps://www.example.com/article?id=7&gclid=Cj0KCQ&ref=homepage",
   );
@@ -45,11 +46,14 @@ export function UrlCleanPanel({ messages }: UrlCleanPanelProps) {
         : { text: line, removed: 0 };
     });
   const output = cleanedLines
-    .map(function readText(line) {
+    .map(function readText(line: { readonly text: string; readonly removed: number }) {
       return line.text;
     })
     .join("\n");
-  const removedCount = cleanedLines.reduce(function addRemoved(total, line) {
+  const removedCount = cleanedLines.reduce(function addRemoved(
+    total,
+    line: { readonly text: string; readonly removed: number },
+  ) {
     return total + line.removed;
   }, 0);
 
@@ -96,8 +100,7 @@ export function UrlCleanPanel({ messages }: UrlCleanPanelProps) {
         headingId="tracking-parameters-heading"
         footer={messages["Tap a parameter to keep it."]}
       >
-        <div
-          role="group"
+        <fieldset
           aria-labelledby="tracking-parameters-heading"
           className="flex flex-wrap gap-2 rounded-ios-xl bg-ios-grouped-cell p-3"
         >
@@ -114,7 +117,7 @@ export function UrlCleanPanel({ messages }: UrlCleanPanelProps) {
                   isRemoved ? "bg-ios-tint/15" : "text-ios-secondary-label line-through",
                 )}
                 onClick={function toggleParameter() {
-                  setKept(function updateKept(current) {
+                  setKept(function updateKept(current: readonly string[]) {
                     return current.includes(name)
                       ? current.filter(function keepOthers(other) {
                           return other !== name;
@@ -127,7 +130,7 @@ export function UrlCleanPanel({ messages }: UrlCleanPanelProps) {
               </button>
             );
           })}
-        </div>
+        </fieldset>
       </IosGroupedPane>
     </>
   );

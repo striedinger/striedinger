@@ -3,20 +3,20 @@ export type GifFit = "contain" | "cover" | "stretch";
 export type GifPaletteMode = "global" | "frame";
 
 export interface GifSettings {
-  background: string;
-  colors: number;
-  delay: number;
-  dither: boolean;
-  fit: GifFit;
-  fps: number;
-  height: number;
-  lossy: number;
-  optimize: boolean;
-  paletteMode: GifPaletteMode;
-  playCount: number;
-  timing: GifTiming;
-  transparent: boolean;
-  width: number;
+  readonly background: string;
+  readonly colors: number;
+  readonly delay: number;
+  readonly dither: boolean;
+  readonly fit: GifFit;
+  readonly fps: number;
+  readonly height: number;
+  readonly lossy: number;
+  readonly optimize: boolean;
+  readonly paletteMode: GifPaletteMode;
+  readonly playCount: number;
+  readonly timing: GifTiming;
+  readonly transparent: boolean;
+  readonly width: number;
 }
 
 export const defaultGifSettings: GifSettings = {

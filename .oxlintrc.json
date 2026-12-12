@@ -23,7 +23,7 @@
     "maxWarnings": 0
   },
   "rules": {
-    "react/react-in-jsx-scope": "off",
+    "react/react-in-jsx-scope": "error",
     "react/no-array-index-key": "error",
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
@@ -32,7 +32,7 @@
     "jsx-a11y/alt-text": "error",
     "jsx-a11y/anchor-has-content": "error",
     "jsx-a11y/anchor-is-valid": "error",
-    "jsx-a11y/prefer-tag-over-role": "off",
+    "jsx-a11y/prefer-tag-over-role": "error",
     "import/no-cycle": "error",
     "import/no-duplicates": "error",
     "import/no-unassigned-import": [
@@ -90,22 +90,45 @@
         ]
       }
     ],
-    "eslint/max-classes-per-file": "off",
-    "eslint/max-depth": "off",
-    "eslint/max-lines": "off",
-    "eslint/max-lines-per-function": "off",
+    "eslint/max-classes-per-file": ["error", 3],
+    "eslint/max-depth": ["error", 5],
+    "eslint/max-lines": [
+      "error",
+      {
+        "max": 800,
+        "skipBlankLines": true
+      }
+    ],
+    "eslint/max-lines-per-function": [
+      "error",
+      {
+        "max": 500,
+        "skipBlankLines": true,
+        "IIFEs": true
+      }
+    ],
     "eslint/no-inline-comments": "error",
-    "eslint/no-negated-condition": "off",
-    "eslint/require-unicode-regexp": "off",
-    "eslint/require-await": "off",
-    "import/max-dependencies": "off",
-    "typescript/prefer-readonly-parameter-types": "off",
+    "eslint/no-negated-condition": "error",
+    "eslint/require-unicode-regexp": "error",
+    "eslint/require-await": "error",
+    "import/max-dependencies": [
+      "error",
+      {
+        "max": 32
+      }
+    ],
+    "typescript/prefer-readonly-parameter-types": [
+      "error",
+      {
+        "treatMethodsAsReadonly": true
+      }
+    ],
     "unicorn/escape-case": "error",
     "unicorn/explicit-length-check": "error",
-    "unicorn/no-array-callback-reference": "off",
-    "unicorn/no-negated-condition": "off",
-    "unicorn/no-useless-undefined": "off",
-    "unicorn/prefer-dom-node-dataset": "off",
+    "unicorn/no-array-callback-reference": "error",
+    "unicorn/no-negated-condition": "error",
+    "unicorn/no-useless-undefined": "error",
+    "unicorn/prefer-dom-node-dataset": "error",
     "unicorn/prefer-query-selector": "error",
     "unicorn/prefer-string-replace-all": "error",
     "typescript/strict-boolean-expressions": [
@@ -180,14 +203,6 @@
     "**/coverage/**",
     "**/dist/**",
     "**/node_modules/**"
-  ],
-  "overrides": [
-    {
-      "files": ["packages/ui/src/components/image.tsx"],
-      "rules": {
-        "nextjs/no-img-element": "off"
-      }
-    }
   ],
   "jsPlugins": [
     {

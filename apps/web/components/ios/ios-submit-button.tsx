@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { useFormStatus } from "react-dom";
@@ -6,11 +7,11 @@ import { useFormStatus } from "react-dom";
 import { iosFilledButtonClassName } from "./ios-button-styles";
 
 interface IosSubmitButtonProps {
-  checkingLabel: string;
-  label: string;
+  readonly checkingLabel: string;
+  readonly label: string;
 }
 
-export function IosSubmitButton({ checkingLabel, label }: IosSubmitButtonProps) {
+export function IosSubmitButton({ checkingLabel, label }: IosSubmitButtonProps): React.JSX.Element {
   const { pending } = useFormStatus();
 
   return (

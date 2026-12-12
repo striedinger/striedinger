@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,7 +12,8 @@ const database = vi.hoisted(function createDatabaseMock() {
   return {
     deleteFolders: vi.fn<(ids: readonly string[]) => Promise<boolean>>(),
     deleteNotes: vi.fn<(ids: readonly string[]) => Promise<boolean>>(),
-    readStoredNotes: vi.fn<() => Promise<{ folders: []; notes: [] }>>(),
+    readStoredNotes:
+      vi.fn<() => Promise<{ readonly folders: readonly []; readonly notes: readonly [] }>>(),
     saveFolders: vi.fn<(folders: readonly object[]) => Promise<boolean>>(),
     saveNotes: vi.fn<(notes: readonly Note[]) => Promise<boolean>>(),
   };
@@ -37,12 +40,14 @@ const welcomeNoteHtml = "<h1>Welcome to Notes</h1><p>Start writing</p>";
 
 function renderNotes() {
   return render(
-    <NotesApp
-      aiLabels={aiLabels}
-      locale="en"
-      messages={messages}
-      welcomeNoteHtml={welcomeNoteHtml}
-    />,
+    (
+      <NotesApp
+        aiLabels={aiLabels}
+        locale="en"
+        messages={messages}
+        welcomeNoteHtml={welcomeNoteHtml}
+      />
+    ) satisfies React.JSX.Element,
   );
 }
 

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
@@ -9,15 +10,20 @@ import type { IconDesign, IconImage } from "./icon-design";
 import { IconCanvas } from "./icon-canvas";
 
 interface FaviconPreviewsProps {
-  appName: string;
-  design: IconDesign;
-  image: IconImage | undefined;
-  messages: ToolMessages<FaviconGeneratorMessageKey>;
+  readonly appName: string;
+  readonly design: IconDesign;
+  readonly image: IconImage | undefined;
+  readonly messages: ToolMessages<FaviconGeneratorMessageKey>;
 }
 
 const placeholderApps = ["first", "second"] as const;
 
-export function FaviconPreviews({ appName, design, image, messages }: FaviconPreviewsProps) {
+export function FaviconPreviews<Props extends FaviconPreviewsProps>({
+  appName,
+  design,
+  image,
+  messages,
+}: Readonly<Props>): React.JSX.Element {
   const title = appName || messages["My Website"];
 
   return (
@@ -25,9 +31,9 @@ export function FaviconPreviews({ appName, design, image, messages }: FaviconPre
       <Text as="h2" className="px-5 text-ios-subheadline font-semibold text-ios-secondary-label">
         {messages.Preview}
       </Text>
-      <div
+      <figure
         className="flex flex-col overflow-hidden rounded-ios-xl bg-ios-tertiary-fill shadow-ios-raised"
-        role="img"
+
         aria-label={messages["Browser tab"]}
       >
         <div className="flex items-end gap-1 px-2 pt-2">
@@ -51,9 +57,8 @@ export function FaviconPreviews({ appName, design, image, messages }: FaviconPre
         <div className="flex h-10 items-center bg-ios-grouped-cell px-3">
           <span className="h-6 flex-1 rounded-full bg-ios-tertiary-fill" />
         </div>
-      </div>
-      <div
-        role="img"
+      </figure>
+      <figure
         aria-label={messages["Home screen"]}
         className="grid grid-cols-4 gap-x-4 gap-y-3 rounded-ios-xl bg-linear-to-br from-ios-blue to-ios-purple px-6 py-8 shadow-ios-raised"
       >
@@ -89,7 +94,7 @@ export function FaviconPreviews({ appName, design, image, messages }: FaviconPre
             </span>
           );
         })}
-      </div>
+      </figure>
     </section>
   );
 }

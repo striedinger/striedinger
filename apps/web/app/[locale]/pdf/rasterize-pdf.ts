@@ -16,7 +16,7 @@ export async function rasterizePdf(
   const bytes =
     typeof Worker === "function" && typeof OffscreenCanvas === "function"
       ? await rasterizeInWorker({ data, options }, onProgress)
-      : await rasterizePdfDocument(
+      : await rasterizePdfDocument<HTMLCanvasElement>(
           new Uint8Array(data),
           options,
           {
@@ -41,17 +41,20 @@ function rasterizeInWorker(
     type: "module",
   });
   return new Promise<ArrayBuffer>(function waitForRasterizedPdf(resolve, reject) {
-    worker.addEventListener("message", function handleWorkerMessage(event: MessageEvent<unknown>) {
-      const message = event.data;
-      if (!isRasterizeWorkerMessage(message)) return;
-      if (message.type === "progress") {
-        onProgress?.(message.progress, message.stage);
-        return;
-      }
-      worker.terminate();
-      if (message.type === "done") resolve(message.bytes);
-      else reject(new Error(message.message));
-    });
+    worker.addEventListener(
+      "message",
+      function handleWorkerMessage(event: { readonly data: unknown }) {
+        const message = event.data;
+        if (!isRasterizeWorkerMessage(message)) return;
+        if (message.type === "progress") {
+          onProgress?.(message.progress, message.stage);
+          return;
+        }
+        worker.terminate();
+        if (message.type === "done") resolve(message.bytes);
+        else reject(new Error(message.message));
+      },
+    );
     worker.addEventListener("error", function handleWorkerError() {
       worker.terminate();
       reject(new Error("The PDF could not be processed."));
@@ -69,7 +72,10 @@ function isRasterizeWorkerMessage(data: unknown): data is RasterizeWorkerMessage
   );
 }
 
-function canvasToJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
+function canvasToJpeg<CanvasType extends HTMLCanvasElement>(
+  canvas: Readonly<CanvasType>,
+  quality: number,
+): Promise<Blob> {
   return new Promise(function createBlob(resolve, reject) {
     canvas.toBlob(
       function handleBlob(blob) {

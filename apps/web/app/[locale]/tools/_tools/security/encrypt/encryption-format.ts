@@ -1,3 +1,4 @@
+import { processBatch, range } from "../../../../../../lib/batch";
 import { base64ToBytes, bytesToBase64 } from "../shared/byte-encoding";
 
 const magic = new TextEncoder().encode("LOCALAES");
@@ -29,11 +30,11 @@ export class EncryptionError extends Error {
 }
 
 interface Header {
-  bytes: Uint8Array<ArrayBuffer>;
-  chunkSize: number;
-  iterations: number;
-  noncePrefix: Uint8Array<ArrayBuffer>;
-  salt: Uint8Array<ArrayBuffer>;
+  readonly bytes: Readonly<Uint8Array<ArrayBuffer>>;
+  readonly chunkSize: number;
+  readonly iterations: number;
+  readonly noncePrefix: Readonly<Uint8Array<ArrayBuffer>>;
+  readonly salt: Readonly<Uint8Array<ArrayBuffer>>;
 }
 
 export type ProgressListener = (processedBytes: number, totalBytes: number) => void;
@@ -41,8 +42,8 @@ export type ProgressListener = (processedBytes: number, totalBytes: number) => v
 function writeHeader(
   iterations: number,
   chunkSize: number,
-  salt: Uint8Array,
-  noncePrefix: Uint8Array,
+  salt: Readonly<Uint8Array>,
+  noncePrefix: Readonly<Uint8Array>,
 ) {
   const bytes = new Uint8Array(magic.length + 1 + 1 + 4 + 1 + salt.length + 4 + noncePrefix.length);
   const view = new DataView(bytes.buffer);
@@ -60,7 +61,7 @@ function writeHeader(
   return bytes;
 }
 
-function hasEncryptionMagic(bytes: Uint8Array) {
+function hasEncryptionMagic(bytes: Readonly<Uint8Array>) {
   return (
     bytes.length >= magic.length &&
     magic.every(function matches(byte, index) {
@@ -69,7 +70,7 @@ function hasEncryptionMagic(bytes: Uint8Array) {
   );
 }
 
-function readHeader(bytes: Uint8Array): Header {
+function readHeader(bytes: Readonly<Uint8Array>): Header {
   if (!hasEncryptionMagic(bytes) || bytes.length < magic.length + 7) {
     throw new EncryptionError("format");
   }
@@ -102,7 +103,11 @@ function readHeader(bytes: Uint8Array): Header {
   };
 }
 
-async function deriveKey(password: string, salt: Uint8Array<ArrayBuffer>, iterations: number) {
+async function deriveKey(
+  password: string,
+  salt: Readonly<Uint8Array<ArrayBuffer>>,
+  iterations: number,
+) {
   const material = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(password),
@@ -133,7 +138,11 @@ function chunkParameters(header: Header, index: number, isFinal: boolean) {
 export async function encryptBlob(
   data: Blob,
   password: string,
-  options: { chunkSize?: number; iterations?: number; onProgress?: ProgressListener } = {},
+  options: {
+    readonly chunkSize?: number;
+    readonly iterations?: number;
+    readonly onProgress?: ProgressListener;
+  } = {},
 ) {
   const iterations = options.iterations ?? defaultIterations;
   const chunkSize = options.chunkSize ?? defaultChunkSize;
@@ -144,11 +153,11 @@ export async function encryptBlob(
   const key = await deriveKey(password, salt, iterations);
   const chunkCount = Math.max(1, Math.ceil(data.size / chunkSize));
   const parts: BlobPart[] = [headerBytes];
-  for (let index = 0; index < chunkCount; index += 1) {
+  for await (const index of processBatch(range(0, chunkCount))) {
     const start = index * chunkSize;
-    // oxlint-disable-next-line no-await-in-loop
+
     const plain = await data.slice(start, start + chunkSize).arrayBuffer();
-    // oxlint-disable-next-line no-await-in-loop
+
     const sealed = await crypto.subtle.encrypt(
       chunkParameters(header, index, index === chunkCount - 1),
       key,
@@ -168,14 +177,13 @@ export async function decryptBlob(data: Blob, password: string, onProgress?: Pro
   const sealedChunkSize = header.chunkSize + tagLength;
   const chunkCount = Math.ceil(body.size / sealedChunkSize);
   const parts: BlobPart[] = [];
-  for (let index = 0; index < chunkCount; index += 1) {
+  for await (const index of processBatch(range(0, chunkCount))) {
     const start = index * sealedChunkSize;
-    // oxlint-disable-next-line no-await-in-loop
+
     const sealed = await body.slice(start, start + sealedChunkSize).arrayBuffer();
     if (sealed.byteLength < tagLength) throw new EncryptionError("corrupted");
     try {
       parts.push(
-        // oxlint-disable-next-line no-await-in-loop
         await crypto.subtle.decrypt(
           chunkParameters(header, index, index === chunkCount - 1),
           key,

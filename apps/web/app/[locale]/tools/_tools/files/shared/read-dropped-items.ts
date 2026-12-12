@@ -1,6 +1,10 @@
 import type { PickedFile, PickedTree } from "./picked-file";
 
-export function readDroppedItems(dataTransfer: DataTransfer): Promise<PickedTree> {
+import { processBatch } from "../../../../../../lib/batch";
+
+export function readDroppedItems<DataTransferType extends DataTransfer>(
+  dataTransfer: Readonly<DataTransferType>,
+): Promise<PickedTree> {
   const entries: FileSystemEntry[] = [];
   const looseFiles: File[] = [];
   for (const item of Array.from(dataTransfer.items)) {
@@ -26,14 +30,17 @@ export function readDroppedItems(dataTransfer: DataTransfer): Promise<PickedTree
 
 async function readEntries(entries: readonly FileSystemEntry[]): Promise<PickedTree> {
   const tree: PickedTree = { emptyFolders: [], files: [] };
-  for (const entry of entries) {
-    // oxlint-disable-next-line no-await-in-loop
+  for await (const entry of processBatch(entries)) {
     await visitEntry(entry, entry.name, tree);
   }
   return tree;
 }
 
-async function visitEntry(entry: FileSystemEntry, path: string, tree: PickedTree) {
+async function visitEntry<TreeType extends PickedTree>(
+  entry: FileSystemEntry,
+  path: string,
+  tree: Readonly<TreeType>,
+) {
   if (isFileEntry(entry)) {
     const file = await readFileEntry(entry);
     tree.files.push({ file, path } satisfies PickedFile);
@@ -45,8 +52,7 @@ async function visitEntry(entry: FileSystemEntry, path: string, tree: PickedTree
     tree.emptyFolders.push(path);
     return;
   }
-  for (const child of children) {
-    // oxlint-disable-next-line no-await-in-loop
+  for await (const child of processBatch(children)) {
     await visitEntry(child, `${path}/${child.name}`, tree);
   }
 }
@@ -65,15 +71,18 @@ function readFileEntry(entry: FileSystemFileEntry) {
   });
 }
 
-async function readDirectory(entry: FileSystemDirectoryEntry) {
+function readDirectory(entry: FileSystemDirectoryEntry) {
   const reader = entry.createReader();
-  const children: FileSystemEntry[] = [];
-  for (;;) {
-    // oxlint-disable-next-line no-await-in-loop
-    const batch = await new Promise<FileSystemEntry[]>(function readBatch(resolve, reject) {
-      reader.readEntries(resolve, reject);
-    });
-    if (batch.length === 0) return children;
-    children.push(...batch);
-  }
+  return new Promise<FileSystemEntry[]>(function collectEntries(resolve, reject) {
+    const children: FileSystemEntry[] = [];
+    function addBatch(batch: readonly Readonly<FileSystemEntry>[]) {
+      if (batch.length === 0) {
+        resolve(children);
+        return;
+      }
+      children.push(...batch);
+      reader.readEntries(addBatch, reject);
+    }
+    reader.readEntries(addBatch, reject);
+  });
 }

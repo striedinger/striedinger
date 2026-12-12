@@ -12,8 +12,8 @@ function getBaseLanguage(language: string) {
 }
 
 export interface TranslatableLanguage {
-  isReady: boolean;
-  sourceLanguage: string;
+  readonly isReady: boolean;
+  readonly sourceLanguage: string;
 }
 
 export async function findTranslatableLanguage(

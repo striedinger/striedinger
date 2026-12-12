@@ -41,7 +41,12 @@ export function shuffle<Item>(items: readonly Item[], random?: RandomSource): It
   return result;
 }
 
-export function uniqueIntegers(min: number, max: number, count: number, random?: RandomSource) {
+export function uniqueIntegers(
+  min: number,
+  max: number,
+  count: number,
+  random?: RandomSource,
+): number[] | undefined {
   const size = max - min + 1;
   if (count > size) return undefined;
   if (size <= 10_000) {

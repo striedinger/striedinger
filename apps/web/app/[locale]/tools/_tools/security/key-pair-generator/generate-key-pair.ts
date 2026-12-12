@@ -19,14 +19,14 @@ export const keyAlgorithms = [
 export type KeyAlgorithm = (typeof keyAlgorithms)[number];
 
 export interface GeneratedKeyPair {
-  algorithm: KeyAlgorithm;
-  fingerprint: string;
-  openSshPrivateKey: string;
-  openSshPublicKey: string;
-  pemPrivateKey: string;
-  pemPublicKey: string;
-  privateJwk: string;
-  publicJwk: string;
+  readonly algorithm: KeyAlgorithm;
+  readonly fingerprint: string;
+  readonly openSshPrivateKey: string;
+  readonly openSshPublicKey: string;
+  readonly pemPrivateKey: string;
+  readonly pemPublicKey: string;
+  readonly privateJwk: string;
+  readonly publicJwk: string;
 }
 
 function getGenerationParameters(

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { ArrowUpDownIcon } from "@workspace/icons/arrow-up-down-icon";
 import { cn } from "@workspace/ui/lib/utils";
@@ -24,8 +25,8 @@ import {
 } from "./units";
 
 interface UnitConverterProps {
-  locale: string;
-  messages: ToolMessages<UnitConverterMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<UnitConverterMessageKey>;
 }
 
 const categoryNotes: Readonly<Record<string, UnitConverterMessageKey>> = {
@@ -37,7 +38,7 @@ const categoryNotes: Readonly<Record<string, UnitConverterMessageKey>> = {
   time: "Months and years use the average Gregorian calendar: 30.436875 and 365.2425 days.",
 };
 
-export function UnitConverter({ locale, messages }: UnitConverterProps) {
+export function UnitConverter({ locale, messages }: UnitConverterProps): React.JSX.Element {
   const [categoryId, setCategoryId] = useState("length");
   const category = findUnitCategory(categoryId);
   const [fromId, setFromId] = useState(category.defaultFrom);

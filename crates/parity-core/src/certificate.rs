@@ -63,6 +63,7 @@ pub struct Certificate {
 }
 
 impl Certificate {
+    #[doc = "# Errors\nReturns an error if either source cannot be lowered or the functions and domains do not satisfy the certificate model."]
     pub fn build(
         original: &str,
         candidate: &str,
@@ -190,6 +191,7 @@ impl Certificate {
         }
     }
 
+    #[doc = "# Errors\nReturns an error if rebuilding the certificate fails or its bindings have changed."]
     pub fn validate(&self) -> Result<(), String> {
         let expected = Self::build(
             &self.original.text,
@@ -202,15 +204,18 @@ impl Certificate {
         }
         Ok(())
     }
+    #[doc = "# Errors\nReturns an error if the certificate cannot be serialized for hashing."]
     pub fn identity(&self) -> Result<String, String> {
         serde_json::to_vec(self)
             .map(|bytes| sha256(&bytes))
             .map_err(|error| error.to_string())
     }
+    #[doc = "# Errors\nReturns an error if the certificate cannot be validated or translated to Lean."]
     pub fn lean_obligation(&self) -> Result<String, String> {
         Self::assemble(std::slice::from_ref(self), false)
     }
 
+    #[doc = "# Errors\nReturns an error if the certificates cannot be combined into a valid Lean obligation."]
     pub fn lean_batch(certificates: &[Self]) -> Result<String, String> {
         Self::assemble(certificates, true)
     }

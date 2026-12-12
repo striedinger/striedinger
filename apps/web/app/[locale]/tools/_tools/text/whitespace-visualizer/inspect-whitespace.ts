@@ -69,23 +69,23 @@ const shortLabels: Readonly<Record<number, string>> = {
 };
 
 interface InvisibleCharacter {
-  codePoint: number;
-  column: number;
-  index: number;
-  line: number;
-  name: InvisibleCharacterName;
+  readonly codePoint: number;
+  readonly column: number;
+  readonly index: number;
+  readonly line: number;
+  readonly name: InvisibleCharacterName;
 }
 
 export type WhitespaceToken =
-  | { kind: "text"; value: string }
-  | { kind: "space" | "tab" | "nbsp"; trailing: boolean; value: string }
-  | { kind: "invisible"; label: string; value: string }
-  | { kind: "lineEnd"; value: "\n" | "\r\n" | "\r" };
+  | { readonly kind: "text"; readonly value: string }
+  | { readonly kind: "space" | "tab" | "nbsp"; readonly trailing: boolean; readonly value: string }
+  | { readonly kind: "invisible"; readonly label: string; readonly value: string }
+  | { readonly kind: "lineEnd"; readonly value: "\n" | "\r\n" | "\r" };
 
 export interface LineEndingCounts {
-  cr: number;
-  crlf: number;
-  lf: number;
+  readonly cr: number;
+  readonly crlf: number;
+  readonly lf: number;
 }
 
 function getInvisibleCharacterName(codePoint: number): InvisibleCharacterName | undefined {
@@ -132,35 +132,35 @@ export function findInvisibleCharacters(text: string) {
 }
 
 export function countLineEndings(text: string): LineEndingCounts {
-  const crlf = text.match(/\r\n/g)?.length ?? 0;
+  const crlf = text.match(/\r\n/gu)?.length ?? 0;
   return {
-    cr: (text.match(/\r/g)?.length ?? 0) - crlf,
+    cr: (text.match(/\r/gu)?.length ?? 0) - crlf,
     crlf,
-    lf: (text.match(/\n/g)?.length ?? 0) - crlf,
+    lf: (text.match(/\n/gu)?.length ?? 0) - crlf,
   };
 }
 
 export function hasMixedIndentation(text: string) {
   let usesTabs = false;
   let usesSpaces = false;
-  for (const line of text.split(/\r\n|\r|\n/)) {
-    const indent = /^[ \t]*/.exec(line)?.[0] ?? "";
+  for (const line of text.split(/\r\n|\r|\n/u)) {
+    const indent = /^[ \t]*/u.exec(line)?.[0] ?? "";
     if (indent.includes("\t")) usesTabs = true;
     if (indent.includes(" ")) usesSpaces = true;
-    if (/^\t* +\t|^ +\t/.test(indent)) return true;
+    if (/^\t* +\t|^ +\t/u.test(indent)) return true;
   }
   return usesTabs && usesSpaces;
 }
 
 export function tokenizeWhitespace(text: string) {
   const tokens: WhitespaceToken[] = [];
-  for (const [lineIndex, part] of text.split(/(\r\n|\r|\n)/).entries()) {
+  for (const [lineIndex, part] of text.split(/(\r\n|\r|\n)/u).entries()) {
     if (lineIndex % 2 === 1) {
       if (part === "\n" || part === "\r" || part === "\r\n")
         tokens.push({ kind: "lineEnd", value: part });
       continue;
     }
-    const trailingStart = part.length - (/[ \t\u00A0]*$/.exec(part)?.[0].length ?? 0);
+    const trailingStart = part.length - (/[ \t\u00A0]*$/u.exec(part)?.[0].length ?? 0);
     let buffer = "";
     let offset = 0;
     for (const character of part) {
@@ -193,7 +193,7 @@ export function tokenizeWhitespace(text: string) {
 
 export function removeInvisibleCharacters(text: string) {
   return Array.from(text)
-    .filter(function isVisible(character, index, characters) {
+    .filter(function isVisible(character, index, characters: readonly string[]) {
       const codePoint = character.codePointAt(0) ?? 0;
       if (codePoint === 0x09 || codePoint === 0x0d) return true;
       if (
@@ -205,19 +205,19 @@ export function removeInvisibleCharacters(text: string) {
       }
       return (
         !getInvisibleCharacterName(codePoint) ||
-        /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/.test(character)
+        /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/u.test(character)
       );
     })
     .join("");
 }
 
 export function normalizeSpaces(text: string) {
-  return text.replaceAll(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, " ");
+  return text.replaceAll(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/gu, " ");
 }
 
 export function convertTabsToSpaces(text: string, tabWidth: number) {
   return text
-    .split(/(\r\n|\r|\n)/)
+    .split(/(\r\n|\r|\n)/u)
     .map(function expandLine(line) {
       let column = 0;
       return Array.from(line, function expandCharacter(character) {
@@ -234,16 +234,16 @@ export function convertTabsToSpaces(text: string, tabWidth: number) {
 }
 
 export function convertLeadingSpacesToTabs(text: string, tabWidth: number) {
-  return text.replaceAll(/^[ \t]+/gm, function convertIndent(indent) {
+  return text.replaceAll(/^[ \t]+/gmu, function convertIndent(indent) {
     const width = convertTabsToSpaces(indent, tabWidth).length;
     return "\t".repeat(Math.floor(width / tabWidth)) + " ".repeat(width % tabWidth);
   });
 }
 
 export function normalizeLineEndings(text: string, ending: "\n" | "\r\n") {
-  return text.replaceAll(/\r\n|\r|\n/g, ending);
+  return text.replaceAll(/\r\n|\r|\n/gu, ending);
 }
 
 export function trimTrailingWhitespace(text: string) {
-  return text.replaceAll(/[ \t\u00A0]+(?=\r\n|\r|\n|$)/g, "");
+  return text.replaceAll(/[ \t\u00A0]+(?=\r\n|\r|\n|$)/gu, "");
 }

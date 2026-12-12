@@ -1,6 +1,6 @@
 "use client";
-
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import type * as React from "react";
 
 import { useRef, useState, type PointerEvent } from "react";
 
@@ -11,15 +11,18 @@ import type { ViewRect } from "./redaction-geometry";
 import { PdfPageView } from "../documents-shared/pdf-page-view";
 
 interface RedactionPageProps {
-  document: PDFDocumentProxy;
-  label: string;
-  onDraw: (rect: ViewRect) => void;
-  pageNumber: number;
-  redactions: readonly Redaction[];
-  size: DisplaySize;
+  readonly document: PDFDocumentProxy;
+  readonly label: string;
+  readonly onDraw: (rect: ViewRect) => void;
+  readonly pageNumber: number;
+  readonly redactions: readonly Redaction[];
+  readonly size: DisplaySize;
 }
 
-function normalize(start: { x: number; y: number }, end: { x: number; y: number }): ViewRect {
+function normalize(
+  start: { readonly x: number; readonly y: number },
+  end: { readonly x: number; readonly y: number },
+): ViewRect {
   return {
     height: Math.abs(end.y - start.y),
     left: Math.min(start.x, end.x),
@@ -28,19 +31,19 @@ function normalize(start: { x: number; y: number }, end: { x: number; y: number 
   };
 }
 
-export function RedactionPage({
+export function RedactionPage<Props extends RedactionPageProps>({
   document,
   label,
   onDraw,
   pageNumber,
   redactions,
   size,
-}: RedactionPageProps) {
+}: Readonly<Props>): React.JSX.Element {
   const overlayRef = useRef<SVGSVGElement>(null);
-  const startRef = useRef<{ x: number; y: number } | undefined>(undefined);
+  const startRef = useRef<{ readonly x: number; readonly y: number } | undefined>(undefined);
   const [draft, setDraft] = useState<ViewRect>();
 
-  function toPagePoint(event: PointerEvent) {
+  function toPagePoint<EventType extends PointerEvent>(event: Readonly<EventType>) {
     const bounds = overlayRef.current?.getBoundingClientRect();
     if (!bounds) return { x: 0, y: 0 };
     return {
@@ -68,15 +71,21 @@ export function RedactionPage({
         preserveAspectRatio="none"
         aria-hidden="true"
         className="size-full cursor-crosshair touch-none"
-        onPointerDown={function startDrawing(event) {
+        onPointerDown={function startDrawing<EventType extends React.PointerEvent<SVGSVGElement>>(
+          event: Readonly<EventType>,
+        ) {
           event.currentTarget.setPointerCapture(event.pointerId);
           startRef.current = toPagePoint(event);
         }}
-        onPointerMove={function continueDrawing(event) {
+        onPointerMove={function continueDrawing<
+          EventType extends React.PointerEvent<SVGSVGElement>,
+        >(event: Readonly<EventType>) {
           const start = startRef.current;
           if (start) setDraft(normalize(start, toPagePoint(event)));
         }}
-        onPointerUp={function finishDrawing(event) {
+        onPointerUp={function finishDrawing<EventType extends React.PointerEvent<SVGSVGElement>>(
+          event: Readonly<EventType>,
+        ) {
           const start = startRef.current;
           startRef.current = undefined;
           setDraft(undefined);

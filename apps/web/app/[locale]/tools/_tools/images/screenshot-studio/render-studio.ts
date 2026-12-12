@@ -16,17 +16,23 @@ const chromeColors = {
 } as const;
 
 function roundedRectangle(
-  context: DrawingContext,
+  context: Readonly<
+    Pick<DrawingContext, "beginPath" | "roundRect" | "lineTo" | "moveTo" | "closePath" | "fill">
+  >,
   rectangle: Rectangle,
-  radius: number | number[],
+  radius: Readonly<number | number[]>,
 ) {
   context.beginPath();
   context.roundRect(rectangle.x, rectangle.y, rectangle.width, rectangle.height, radius);
 }
 
-function paintBackground(context: DrawingContext, layout: StudioLayout, scene: StudioScene) {
+function paintBackground<Context extends DrawingContext>(
+  context: Context,
+  layout: StudioLayout,
+  scene: StudioScene,
+): Context {
   const { background } = scene;
-  if (background.kind === "transparent") return;
+  if (background.kind === "transparent") return context;
   if (background.kind === "solid") {
     context.fillStyle = background.color;
   } else {
@@ -37,9 +43,16 @@ function paintBackground(context: DrawingContext, layout: StudioLayout, scene: S
     context.fillStyle = gradient;
   }
   context.fillRect(0, 0, layout.width, layout.height);
+
+  return context;
 }
 
-function drawTrafficLights(context: DrawingContext, centerY: number, startX: number, unit: number) {
+function drawTrafficLights<Context extends DrawingContext>(
+  context: Context,
+  centerY: number,
+  startX: number,
+  unit: number,
+): Context {
   const colors = ["#ff5f57", "#febc2e", "#28c840"];
   for (const [index, color] of colors.entries()) {
     context.beginPath();
@@ -47,27 +60,31 @@ function drawTrafficLights(context: DrawingContext, centerY: number, startX: num
     context.fillStyle = color;
     context.fill();
   }
+
+  return context;
 }
 
-function drawCenteredText(
-  context: DrawingContext,
+function drawCenteredText<Context extends DrawingContext>(
+  context: Context,
   text: string,
   centerX: number,
   centerY: number,
   maxWidth: number,
-) {
+): Context {
   context.textAlign = "center";
   context.textBaseline = "middle";
   context.fillText(text, centerX, centerY, maxWidth);
+
+  return context;
 }
 
-function drawWindowChrome(
-  context: DrawingContext,
+function drawWindowChrome<Context extends DrawingContext>(
+  context: Context,
   layout: StudioLayout,
   scene: StudioScene,
   frameX: number,
   frameY: number,
-) {
+): Context {
   const { frame, unit } = layout;
   const colors = chromeColors[scene.frameTheme];
   const bar = { x: frameX, y: frameY, width: frame.width, height: frame.titleBarHeight };
@@ -99,7 +116,7 @@ function drawWindowChrome(
     context.moveTo(closeX + glyph, centerY - glyph);
     context.lineTo(closeX - glyph, centerY + glyph);
     context.stroke();
-    return;
+    return context;
   }
 
   drawTrafficLights(context, centerY, bar.x + 20 * unit, unit);
@@ -123,19 +140,21 @@ function drawWindowChrome(
       centerY,
       field.width - 24 * unit,
     );
-    return;
+    return context;
   }
   context.fillStyle = colors.text;
   context.font = `600 ${13 * unit}px ${systemFont}`;
   drawCenteredText(context, scene.title, bar.x + bar.width / 2, centerY, bar.width - 160 * unit);
+
+  return context;
 }
 
-function drawPhoneBody(
-  context: DrawingContext,
+function drawPhoneBody<Context extends DrawingContext>(
+  context: Context,
   layout: StudioLayout,
   frameX: number,
   frameY: number,
-) {
+): Context {
   const { frame } = layout;
   const body = { ...frame.body, x: frameX + frame.body.x, y: frameY + frame.body.y };
   const buttonWidth = frame.body.x;
@@ -165,13 +184,15 @@ function drawPhoneBody(
   context.strokeStyle = "#48484a";
   context.lineWidth = Math.max(2, frame.screen.width * 0.004);
   context.stroke();
+
+  return context;
 }
 
-function drawPhoneCutout(
-  context: DrawingContext,
+function drawPhoneCutout<Context extends DrawingContext>(
+  context: Context,
   screen: Rectangle,
   cutout: StudioScene["phoneCutout"],
-) {
+): Context {
   if (cutout === "island") {
     const width = screen.width * 0.3;
     const height = screen.width * 0.085;
@@ -198,9 +219,16 @@ function drawPhoneCutout(
     );
     context.fill();
   }
+
+  return context;
 }
 
-function drawLaptop(context: DrawingContext, layout: StudioLayout, frameX: number, frameY: number) {
+function drawLaptop<Context extends DrawingContext>(
+  context: Context,
+  layout: StudioLayout,
+  frameX: number,
+  frameY: number,
+): Context {
   const { frame } = layout;
   const lid = { ...frame.body, x: frameX + frame.body.x, y: frameY + frame.body.y };
   context.fillStyle = "#1c1c1e";
@@ -219,7 +247,7 @@ function drawLaptop(context: DrawingContext, layout: StudioLayout, frameX: numbe
   );
   context.fillStyle = "#3a3a3c";
   context.fill();
-  if (!frame.base) return;
+  if (!frame.base) return context;
   const base = { ...frame.base, x: frameX + frame.base.x, y: frameY + frame.base.y };
   const gradient = context.createLinearGradient(0, base.y, 0, base.y + base.height);
   gradient.addColorStop(0, "#e5e5ea");
@@ -246,10 +274,14 @@ function drawLaptop(context: DrawingContext, layout: StudioLayout, frameX: numbe
     [0, 0, base.height * 0.3, base.height * 0.3],
   );
   context.fill();
+
+  return context;
 }
 
 function drawArrowHead(
-  context: DrawingContext,
+  context: Readonly<
+    Pick<DrawingContext, "beginPath" | "roundRect" | "lineTo" | "moveTo" | "closePath" | "fill">
+  >,
   fromX: number,
   fromY: number,
   toX: number,
@@ -271,12 +303,12 @@ function drawArrowHead(
   context.fill();
 }
 
-function drawAnnotations(
-  context: DrawingContext,
+function drawAnnotations<Context extends DrawingContext>(
+  context: Context,
   annotations: readonly Annotation[],
   screen: Rectangle,
   unit: number,
-) {
+): Context {
   const lineWidth = 5 * unit;
   context.lineCap = "round";
   context.lineJoin = "round";
@@ -322,6 +354,8 @@ function drawAnnotations(
     context.stroke();
     drawArrowHead(context, x1, y1, x2, y2, headSize);
   }
+
+  return context;
 }
 
 export function renderStudio(

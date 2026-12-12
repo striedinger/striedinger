@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -15,6 +16,7 @@ import { IosSegmentedControl } from "../../../../../../components/ios/ios-segmen
 import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
 import { ToolFilePicker } from "../../../../../../components/tools/tool-file-picker";
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
 import { CollectionNoticeText } from "../batch-shared/collection-notice-text";
@@ -80,11 +82,11 @@ function formatMilliseconds(value: number) {
 }
 
 interface ImageCompareProps {
-  locale: string;
-  messages: ToolMessages<ImageCompareMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<ImageCompareMessageKey>;
 }
 
-export function ImageCompare({ locale, messages }: ImageCompareProps) {
+export function ImageCompare({ locale, messages }: ImageCompareProps): React.JSX.Element {
   const firstCollection = useImageCollection({ bitmapMaxSide: maxComparisonSide, maxFiles: 1 });
   const secondCollection = useImageCollection({ bitmapMaxSide: maxComparisonSide, maxFiles: 1 });
   const [first] = firstCollection.images;
@@ -96,12 +98,15 @@ export function ImageCompare({ locale, messages }: ImageCompareProps) {
   const [amplification, setAmplification] = useState(4);
   const [tolerance, setTolerance] = useState(8);
   const [blinkInterval, setBlinkInterval] = useState(600);
-  const [similarity, setSimilarity] = useState<{ pair: PreparedPair; value: number } | null>(null);
+  const [similarity, setSimilarity] = useState<{
+    readonly pair: PreparedPair;
+    readonly value: number;
+  } | null>(null);
   const [difference, setDifference] = useState<{
-    diff: ImageData;
-    differingPixels: number;
-    pair: PreparedPair;
-    totalPixels: number;
+    readonly diff: ImageData;
+    readonly differingPixels: number;
+    readonly pair: PreparedPair;
+    readonly totalPixels: number;
   } | null>(null);
   const [failed, setFailed] = useState(false);
   const runCompare = useWorkerRunner(createCompareRunner);
@@ -116,20 +121,20 @@ export function ImageCompare({ locale, messages }: ImageCompareProps) {
   });
 
   useEffect(
-    function measureDifferences() {
+    function measureDifferences(): (() => void) | undefined {
       if (!pair) return undefined;
       let isCurrent = true;
       const [amplificationSetting = 4, toleranceSetting = 8] = differenceSettings
         .split(":")
         .map(Number);
-      void runCompare({
-        first: pair.first.data,
-        height: pair.height,
-        kind: "load",
-        second: pair.second.data,
-        width: pair.width,
-      })
-        .then(function storeSimilarity(response) {
+      void consumeResult(
+        runCompare({
+          first: pair.first.data,
+          height: pair.height,
+          kind: "load",
+          second: pair.second.data,
+          width: pair.width,
+        }).then(function storeSimilarity(response) {
           if (isCurrent && response.kind === "load") {
             setSimilarity({ pair, value: response.similarity });
           }
@@ -138,9 +143,9 @@ export function ImageCompare({ locale, messages }: ImageCompareProps) {
             kind: "diff",
             tolerance: toleranceSetting,
           });
-        })
-        .then(function storeDifference(response) {
-          if (!isCurrent || response.kind !== "diff") return undefined;
+        }),
+        function storeDifference(response) {
+          if (!isCurrent || response.kind !== "diff") return;
           setDifference({
             diff: new ImageData(response.diff, pair.width, pair.height),
             differingPixels: response.differingPixels,
@@ -148,11 +153,10 @@ export function ImageCompare({ locale, messages }: ImageCompareProps) {
             totalPixels: response.totalPixels,
           });
           setFailed(false);
-          return undefined;
-        })
-        .catch(function reportFailure() {
-          if (isCurrent) setFailed(true);
-        });
+        },
+      ).catch(function reportFailure() {
+        if (isCurrent) setFailed(true);
+      });
       return function ignoreStaleResults() {
         isCurrent = false;
       };
@@ -160,7 +164,7 @@ export function ImageCompare({ locale, messages }: ImageCompareProps) {
     [differenceSettings, pair, runCompare],
   );
 
-  async function loadImages(firstFiles: File[], secondFiles: File[]) {
+  async function loadImages(firstFiles: readonly File[], secondFiles: readonly File[]) {
     const [nextFirst, nextSecond] = await Promise.all([
       firstFiles.length > 0 ? firstCollection.add(firstFiles, true) : [first],
       secondFiles.length > 0 ? secondCollection.add(secondFiles, true) : [second],
@@ -170,7 +174,7 @@ export function ImageCompare({ locale, messages }: ImageCompareProps) {
     setPair(firstImage && secondImage ? preparePair(firstImage, secondImage) : null);
   }
 
-  function addFiles(files: File[]) {
+  function addFiles(files: readonly File[]) {
     const [firstFile, secondFile] = files;
     if (!firstFile) return;
     if (secondFile) void loadImages([firstFile], [secondFile]);

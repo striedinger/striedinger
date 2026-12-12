@@ -21,7 +21,10 @@ export const alphabetPresets = {
 
 export type AlphabetPreset = keyof typeof alphabetPresets;
 
-export function encodeSecret(bytes: Uint8Array, format: Exclude<SecretFormat, "alphabet">) {
+export function encodeSecret(
+  bytes: Readonly<Uint8Array>,
+  format: Exclude<SecretFormat, "alphabet">,
+) {
   switch (format) {
     case "hex":
       return bytesToHex(bytes);
@@ -38,7 +41,7 @@ export function encodeSecret(bytes: Uint8Array, format: Exclude<SecretFormat, "a
   }
 }
 
-function formatUuid(bytes: Uint8Array) {
+function formatUuid(bytes: Readonly<Uint8Array>) {
   const uuidBytes = new Uint8Array(16);
   uuidBytes.set(bytes.subarray(0, 16));
   uuidBytes[6] = ((uuidBytes[6] ?? 0) & 0x0f) | 0x40;
@@ -65,7 +68,7 @@ export function toEnvironmentName(name: string) {
   const normalized = name
     .trim()
     .toUpperCase()
-    .replaceAll(/[^A-Z\d_]+/g, "_")
-    .replaceAll(/^_+|_+$/g, "");
-  return /^\d/.test(normalized) ? `_${normalized}` : normalized || "SECRET";
+    .replaceAll(/[^A-Z\d_]+/gu, "_")
+    .replaceAll(/^_+|_+$/gu, "");
+  return /^\d/u.test(normalized) ? `_${normalized}` : normalized || "SECRET";
 }

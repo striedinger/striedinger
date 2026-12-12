@@ -4,11 +4,11 @@ import { getExtension } from "../shared/file-categories";
 import { fileFormats } from "./file-signatures";
 
 export interface DetectedType {
-  category: FileCategory;
-  extensions: readonly string[];
-  id: string;
-  mime: string;
-  name: string;
+  readonly category: FileCategory;
+  readonly extensions: readonly string[];
+  readonly id: string;
+  readonly mime: string;
+  readonly name: string;
 }
 
 export const detectionHeadLength = 65_536;
@@ -136,7 +136,7 @@ const otherDerived = {
   mpegTs: derived("mpegts", "MPEG transport stream", "video/mp2t", "video", "ts mts m2ts"),
 } as const;
 
-export function detectFileType(head: Uint8Array): DetectedType | null {
+export function detectFileType(head: Readonly<Uint8Array>): DetectedType | null {
   if (isMpegTransportStream(head)) return otherDerived.mpegTs;
   const matched = fileFormats.find(function matchesFormat(candidate) {
     return candidate.signatures.some(function matchesSignature(signature) {
@@ -147,7 +147,7 @@ export function detectFileType(head: Uint8Array): DetectedType | null {
   return detectText(head);
 }
 
-function refine(matched: DetectedType, head: Uint8Array): DetectedType {
+function refine(matched: DetectedType, head: Readonly<Uint8Array>): DetectedType {
   switch (matched.id) {
     case "zip":
       return refineZip(head) ?? matched;
@@ -165,7 +165,7 @@ function refine(matched: DetectedType, head: Uint8Array): DetectedType {
   }
 }
 
-function refineZip(head: Uint8Array): DetectedType | null {
+function refineZip(head: Readonly<Uint8Array>): DetectedType | null {
   const names = latin1(head);
   if (names.includes("[Content_Types].xml")) {
     if (names.includes("word/")) return zipFamily.docx;
@@ -182,12 +182,12 @@ function refineZip(head: Uint8Array): DetectedType | null {
   }
   if (names.includes("AndroidManifest.xml")) return zipFamily.apk;
   if (names.includes("extension.vsixmanifest")) return zipFamily.vsix;
-  if (/Payload\/[^/]+\.app\//.test(names)) return zipFamily.ipa;
+  if (/Payload\/[^/]+\.app\//u.test(names)) return zipFamily.ipa;
   if (names.includes("META-INF/MANIFEST.MF")) return zipFamily.jar;
   return null;
 }
 
-function detectText(head: Uint8Array): DetectedType | null {
+function detectText(head: Readonly<Uint8Array>): DetectedType | null {
   if (head.length === 0) return null;
   if (matchesBytes(head, 0, [0xff, 0xfe]) || matchesBytes(head, 0, [0xfe, 0xff])) {
     return textFormats.utf16;
@@ -200,7 +200,7 @@ function detectText(head: Uint8Array): DetectedType | null {
     return null;
   }
   if (hasManyControlCharacters(text)) return null;
-  const start = text.replace(/^﻿/, "").trimStart();
+  const start = text.replace(/^﻿/u, "").trimStart();
   const lowerStart = start.slice(0, 512).toLowerCase();
   if (
     lowerStart.startsWith("<svg") ||
@@ -212,7 +212,7 @@ function detectText(head: Uint8Array): DetectedType | null {
     return textFormats.html;
   }
   if (lowerStart.startsWith("<?xml")) return textFormats.xml;
-  if (/^[[{]\s*["[{\d\-tfn\]}]/.test(start)) return textFormats.json;
+  if (/^[[{]\s*["[{\d\-tfn\]}]/u.test(start)) return textFormats.json;
   return textFormats.text;
 }
 
@@ -225,18 +225,22 @@ function hasManyControlCharacters(text: string) {
   return controls > 8;
 }
 
-function isMpegTransportStream(head: Uint8Array) {
+function isMpegTransportStream(head: Readonly<Uint8Array>) {
   return head.length > 376 && head[0] === 0x47 && head[188] === 0x47 && head[376] === 0x47;
 }
 
-function matchesBytes(head: Uint8Array, offset: number, bytes: readonly (number | null)[]) {
+function matchesBytes(
+  head: Readonly<Uint8Array>,
+  offset: number,
+  bytes: readonly (number | null)[],
+) {
   if (head.length < offset + bytes.length) return false;
   return bytes.every(function matchesByte(expected, index) {
     return expected === null || head[offset + index] === expected;
   });
 }
 
-function matchesText(head: Uint8Array, offset: number, text: string) {
+function matchesText(head: Readonly<Uint8Array>, offset: number, text: string) {
   return matchesBytes(
     head,
     offset,
@@ -246,18 +250,18 @@ function matchesText(head: Uint8Array, offset: number, text: string) {
   );
 }
 
-function readUint32BigEndian(head: Uint8Array, offset: number) {
+function readUint32BigEndian(head: Readonly<Uint8Array>, offset: number) {
   if (head.length < offset + 4) return 0;
   return new DataView(head.buffer, head.byteOffset + offset, 4).getUint32(0);
 }
 
-function latin1(bytes: Uint8Array) {
+function latin1(bytes: Readonly<Uint8Array>) {
   return new TextDecoder("latin1").decode(bytes);
 }
 
 export interface TypeMismatch {
-  extension: boolean;
-  mime: boolean;
+  readonly extension: boolean;
+  readonly mime: boolean;
 }
 
 export function findTypeMismatch(
@@ -274,7 +278,7 @@ export function findTypeMismatch(
     (detected.category === "text" && isTextualExtension(extension)) ||
     ((detected.id === "json" || detected.id === "xml" || detected.id === "html") &&
       isTextualExtension(extension)) ||
-    (detected.id === "ole" && /^(?:doc|xls|ppt|msg|msi|vsd|dot|xlt|pot|pub)$/.test(extension));
+    (detected.id === "ole" && /^(?:doc|xls|ppt|msg|msi|vsd|dot|xlt|pot|pub)$/u.test(extension));
   const browserType = browserMime.split("/")[0] ?? "";
   const detectedType = detected.mime.split("/")[0] ?? "";
   const mime =

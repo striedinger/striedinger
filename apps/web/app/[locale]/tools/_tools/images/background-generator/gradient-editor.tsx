@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
@@ -15,14 +16,18 @@ import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-ro
 import { formatDegrees, formatPercent } from "../generators-shared/format-units";
 
 interface GradientEditorProps {
-  gradient: GradientDesign;
-  messages: ToolMessages<BackgroundGeneratorMessageKey>;
-  onChange: (gradient: GradientDesign) => void;
+  readonly gradient: GradientDesign;
+  readonly messages: ToolMessages<BackgroundGeneratorMessageKey>;
+  readonly onChange: (gradient: GradientDesign) => void;
 }
 
 const maxStops = 6;
 
-export function GradientEditor({ gradient, messages, onChange }: GradientEditorProps) {
+export function GradientEditor({
+  gradient,
+  messages,
+  onChange,
+}: GradientEditorProps): React.JSX.Element {
   return (
     <>
       <IosListSection className="px-0">

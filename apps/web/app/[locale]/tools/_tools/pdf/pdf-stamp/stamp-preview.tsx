@@ -1,5 +1,6 @@
 "use client";
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import type * as React from "react";
 
 import type { DisplaySize } from "../documents-shared/use-pdf-page-sizes";
 import type { Stamp } from "./stamp-layout";
@@ -8,20 +9,20 @@ import { hasText } from "../../../../../../lib/values";
 import { PdfPageView } from "../documents-shared/pdf-page-view";
 
 interface StampPreviewProps {
-  color: string;
-  document: PDFDocumentProxy;
-  fontFamily: string;
-  fontWeight: "normal" | "bold";
-  imageUrl: string | undefined;
-  label: string;
-  pageNumber: number;
-  size: DisplaySize;
-  stamps: readonly Stamp[];
+  readonly color: string;
+  readonly document: PDFDocumentProxy;
+  readonly fontFamily: string;
+  readonly fontWeight: "normal" | "bold";
+  readonly imageUrl: string | undefined;
+  readonly label: string;
+  readonly pageNumber: number;
+  readonly size: DisplaySize;
+  readonly stamps: readonly Stamp[];
 }
 
 const textAnchors = { end: "end", middle: "middle", start: "start" } as const;
 
-export function StampPreview({
+export function StampPreview<Props extends StampPreviewProps>({
   color,
   document,
   fontFamily,
@@ -31,7 +32,7 @@ export function StampPreview({
   pageNumber,
   size,
   stamps,
-}: StampPreviewProps) {
+}: Readonly<Props>): React.JSX.Element {
   return (
     <PdfPageView
       document={document}

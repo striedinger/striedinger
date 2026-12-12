@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -16,12 +17,12 @@ import {
 import { playStockHaptic } from "./haptics";
 
 interface StockChartProps {
-  currency: string;
-  labels: StocksLabels;
-  locale: string;
-  points: StockPoint[];
-  symbol: string;
-  timeframe: StockTimeframe;
+  readonly currency: string;
+  readonly labels: StocksLabels;
+  readonly locale: string;
+  readonly points: readonly StockPoint[];
+  readonly symbol: string;
+  readonly timeframe: StockTimeframe;
 }
 
 const chartWidth = 800;
@@ -29,7 +30,9 @@ const chartHeight = 320;
 const chartTop = 16;
 const chartBottom = 304;
 
-function preventLongPressMenu(event: MouseEvent<SVGSVGElement>) {
+function preventLongPressMenu<EventType extends MouseEvent<SVGSVGElement>>(
+  event: Readonly<EventType>,
+) {
   event.preventDefault();
 }
 
@@ -40,7 +43,7 @@ export function StockChart({
   points,
   symbol,
   timeframe,
-}: StockChartProps) {
+}: StockChartProps): React.JSX.Element | null {
   const [selection, setSelection] = useState<ChartSelection | null>(null);
   const pointerIndices = useRef(new Map<number, number>());
   const lastIndex = points.length - 1;
@@ -62,7 +65,9 @@ export function StockChart({
   const displayedPoint = points[displayedIndex] ?? points[lastIndex];
   if (displayedPoint === undefined) return null;
 
-  function readPointIndex(event: PointerEvent<SVGSVGElement>) {
+  function readPointIndex<EventType extends PointerEvent<SVGSVGElement>>(
+    event: Readonly<EventType>,
+  ) {
     const bounds = event.currentTarget.getBoundingClientRect();
     return getPointIndex((event.clientX - bounds.left) / bounds.width, points.length);
   }
@@ -71,7 +76,9 @@ export function StockChart({
     setSelection(createChartSelection([...pointerIndices.current.values()]));
   }
 
-  function startSelection(event: PointerEvent<SVGSVGElement>) {
+  function startSelection<EventType extends PointerEvent<SVGSVGElement>>(
+    event: Readonly<EventType>,
+  ) {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     pointerIndices.current.set(event.pointerId, readPointIndex(event));
@@ -79,7 +86,9 @@ export function StockChart({
     if (event.pointerType !== "mouse") playStockHaptic("select");
   }
 
-  function moveSelection(event: PointerEvent<SVGSVGElement>) {
+  function moveSelection<EventType extends PointerEvent<SVGSVGElement>>(
+    event: Readonly<EventType>,
+  ) {
     if (!pointerIndices.current.has(event.pointerId)) {
       if (event.pointerType === "mouse" && pointerIndices.current.size === 0) {
         const index = readPointIndex(event);
@@ -95,16 +104,18 @@ export function StockChart({
     showPointerSelection();
   }
 
-  function endSelection(event: PointerEvent<SVGSVGElement>) {
+  function endSelection<EventType extends PointerEvent<SVGSVGElement>>(event: Readonly<EventType>) {
     pointerIndices.current.delete(event.pointerId);
     showPointerSelection();
   }
 
-  function clearHover(event: PointerEvent<SVGSVGElement>) {
+  function clearHover<EventType extends PointerEvent<SVGSVGElement>>(event: Readonly<EventType>) {
     if (event.pointerType === "mouse" && pointerIndices.current.size === 0) setSelection(null);
   }
 
-  function selectPointFromKeyboard(event: KeyboardEvent<SVGSVGElement>) {
+  function selectPointFromKeyboard<EventType extends KeyboardEvent<HTMLInputElement>>(
+    event: Readonly<EventType>,
+  ) {
     const steps: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
     if (event.key === "Escape") {
       setSelection(null);
@@ -122,7 +133,7 @@ export function StockChart({
   function createLinePath(first: number, last: number) {
     return model.coordinates
       .slice(first, last + 1)
-      .map(function createSegment(point, index) {
+      .map(function createSegment(point: { readonly x: number; readonly y: number }, index) {
         return `${index === 0 ? "M" : "L"}${point.x.toFixed(1)},${point.y.toFixed(1)}`;
       })
       .join(" ");
@@ -173,28 +184,38 @@ export function StockChart({
         )}
       </div>
 
-      <div className="relative">
+      <div className="relative focus-within:rounded-ios-md focus-within:ring-2 focus-within:ring-ios-tint/50">
         <span id={`${symbol}-chart-help`} className="sr-only">
           {labels.chartHelp}
         </span>
-        <svg
-          viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-          preserveAspectRatio="none"
-          role="slider"
-          tabIndex={0}
+        <input
+          type="range"
+          step="1"
           aria-label={`${symbol} ${labels.chart}`}
           aria-describedby={`${symbol}-chart-help`}
-          aria-valuemin={0}
-          aria-valuemax={lastIndex}
-          aria-valuenow={displayedIndex}
+          min={0}
+          max={lastIndex}
+          value={displayedIndex}
           aria-valuetext={`${priceFormat.format(displayedPoint.close)}, ${dateFormat.format(new Date(displayedPoint.date))}`}
-          className="block aspect-[1.6/1] w-full cursor-crosshair touch-pan-y overflow-visible outline-none select-none [-webkit-touch-callout:none] focus-visible:rounded-ios-md focus-visible:ring-2 focus-visible:ring-ios-tint/50 sm:aspect-[2.4/1]"
+          onKeyDown={selectPointFromKeyboard}
+          onChange={function changeValue(event: {
+            readonly currentTarget: { readonly valueAsNumber: number };
+          }) {
+            const next = event.currentTarget.valueAsNumber;
+            setSelection({ first: next, second: null });
+          }}
+          className="sr-only"
+        />
+        <svg
+          aria-hidden="true"
+          viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+          preserveAspectRatio="none"
+          className="block aspect-[1.6/1] w-full cursor-crosshair touch-pan-y overflow-visible outline-none select-none [-webkit-touch-callout:none] focus-within:rounded-ios-md focus-within:ring-2 focus-within:ring-ios-tint/50 sm:aspect-[2.4/1]"
           onPointerDown={startSelection}
           onPointerMove={moveSelection}
           onPointerUp={endSelection}
           onPointerCancel={endSelection}
           onPointerLeave={clearHover}
-          onKeyDown={selectPointFromKeyboard}
           onContextMenu={preventLongPressMenu}
         >
           <defs>
@@ -281,9 +302,9 @@ export function StockChart({
         </svg>
         {(range && selection && selection.second !== null
           ? [selection.first, selection.second]
-          : scrubIndex !== null
-            ? [scrubIndex]
-            : [lastIndex]
+          : scrubIndex === null
+            ? [lastIndex]
+            : [scrubIndex]
         ).map(function renderDot(index) {
           const coordinate = model.coordinates[index];
           if (!coordinate) return null;

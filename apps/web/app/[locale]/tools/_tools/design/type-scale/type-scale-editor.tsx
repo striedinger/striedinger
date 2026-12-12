@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -29,7 +30,7 @@ import {
 } from "./type-scale";
 
 interface TypeScaleEditorProps {
-  messages: ToolMessages<TypeScaleMessageKey>;
+  readonly messages: ToolMessages<TypeScaleMessageKey>;
 }
 
 const ratioLabels = {
@@ -62,7 +63,7 @@ function positiveOr(value: number, fallback: number) {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
-export function TypeScaleEditor({ messages }: TypeScaleEditorProps) {
+export function TypeScaleEditor({ messages }: TypeScaleEditorProps): React.JSX.Element {
   const [baseSize, setBaseSize] = useState(16);
   const [ratioChoice, setRatioChoice] = useState<RatioChoice>("major-third");
   const [customRatio, setCustomRatio] = useState(1.3);

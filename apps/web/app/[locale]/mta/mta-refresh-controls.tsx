@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { RefreshIcon } from "@workspace/icons/refresh-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -13,12 +14,16 @@ import { useMtaNavigation } from "./mta-navigation-provider";
 const refreshIntervalMilliseconds = 60_000;
 
 interface MtaRefreshControlsProps {
-  initialUpdatedAt: string;
-  labels: MtaLabels;
-  locale: string;
+  readonly initialUpdatedAt: string;
+  readonly labels: MtaLabels;
+  readonly locale: string;
 }
 
-export function MtaRefreshControls({ initialUpdatedAt, labels, locale }: MtaRefreshControlsProps) {
+export function MtaRefreshControls({
+  initialUpdatedAt,
+  labels,
+  locale,
+}: MtaRefreshControlsProps): React.JSX.Element {
   const { actions, state } = useMtaNavigation();
   const updatedAt = new Date(initialUpdatedAt);
   const refresh = useEffectEvent(function refreshServerData() {

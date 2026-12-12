@@ -11,13 +11,13 @@ type LimitFieldKey =
   | "Meta description";
 
 export interface PlatformLimit {
-  field: LimitFieldKey;
-  hashtagLimit?: number;
-  id: string;
-  limit: number;
-  method: CountingMethod;
-  platform: string;
-  pixelLimit?: number;
+  readonly field: LimitFieldKey;
+  readonly hashtagLimit?: number;
+  readonly id: string;
+  readonly limit: number;
+  readonly method: CountingMethod;
+  readonly platform: string;
+  readonly pixelLimit?: number;
 }
 
 export const platformLimits: readonly PlatformLimit[] = [
@@ -104,7 +104,7 @@ export function estimatePixelWidth(text: string, fontSize: number) {
 export function findHashtags(text: string) {
   return Array.from(
     text.matchAll(/(?:^|[^\p{L}\p{N}_&/])#([\p{L}\p{N}_]*\p{L}[\p{L}\p{N}_]*)/gu),
-    function selectTag(match) {
+    function selectTag<MatchType extends RegExpExecArray>(match: Readonly<MatchType>) {
       return match[1] ?? "";
     },
   );
@@ -113,7 +113,7 @@ export function findHashtags(text: string) {
 export function findMentions(text: string) {
   return Array.from(
     text.matchAll(/(?:^|[^\p{L}\p{N}_.])@([\p{L}\p{N}_.]{1,30})/gu),
-    function selectMention(match) {
+    function selectMention<MatchType extends RegExpExecArray>(match: Readonly<MatchType>) {
       return match[1] ?? "";
     },
   );

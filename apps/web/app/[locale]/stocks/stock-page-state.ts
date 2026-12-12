@@ -5,24 +5,24 @@ import { hasText } from "../../../lib/values";
 import { stockTimeframes } from "./types";
 
 interface StockPageState {
-  list: string[] | null;
-  query: string;
-  symbol: string | null;
-  timeframe: StockTimeframe;
+  readonly list: string[] | null;
+  readonly query: string;
+  readonly symbol: string | null;
+  readonly timeframe: StockTimeframe;
 }
 
-const stockSymbolPattern = /^[A-Z0-9.:-]{1,20}$/;
+const stockSymbolPattern = /^[A-Z0-9.:-]{1,20}$/u;
 export const maximumWatchlistSymbols = 30;
 export const defaultStockTimeframe: StockTimeframe = "1D";
 
 export function getStockPageState(
-  searchParams: Record<string, string | string[] | undefined>,
+  searchParams: Readonly<Record<string, string | readonly string[] | undefined>>,
 ): StockPageState {
   const requestedSymbol = singleSearchParam(searchParams["symbol"])?.trim().toUpperCase();
   const requestedTimeframe = singleSearchParam(searchParams["timeframe"])?.trim().toUpperCase();
   const requestedList = singleSearchParam(searchParams["list"]);
   const query =
-    singleSearchParam(searchParams["q"])?.trim().replaceAll(/\s+/g, " ").slice(0, 40) ?? "";
+    singleSearchParam(searchParams["q"])?.trim().replaceAll(/\s+/gu, " ").slice(0, 40) ?? "";
   return {
     list: requestedList === undefined ? null : parseSymbolList(requestedList),
     query,

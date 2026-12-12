@@ -1,7 +1,7 @@
 export interface ViewerOrientation {
-  flipHorizontal: boolean;
-  flipVertical: boolean;
-  quarterTurns: number;
+  readonly flipHorizontal: boolean;
+  readonly flipVertical: boolean;
+  readonly quarterTurns: number;
 }
 
 export const uprightOrientation: ViewerOrientation = {

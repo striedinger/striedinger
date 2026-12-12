@@ -1,3 +1,4 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
@@ -5,12 +6,16 @@ import { cn } from "@workspace/ui/lib/utils";
 import { iosBottomScrollEdgeClassName } from "../../../components/ios/ios-scroll-edge";
 
 interface NotesToolbarProps {
-  children: ReactNode;
-  className?: string;
-  label: string;
+  readonly children: ReactNode;
+  readonly className?: string;
+  readonly label: string;
 }
 
-export function NotesToolbar({ children, className, label }: NotesToolbarProps) {
+export function NotesToolbar<Props extends NotesToolbarProps>({
+  children,
+  className,
+  label,
+}: Readonly<Props>): React.JSX.Element {
   return (
     <div
       role="toolbar"

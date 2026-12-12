@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { TrashIcon } from "@workspace/icons/trash-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -12,12 +13,12 @@ import { IosListSection } from "../../../../../../components/ios/ios-list-sectio
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 
 interface RedactRegionListProps {
-  messages: ToolMessages<ImageRedactMessageKey>;
-  onClear: () => void;
-  onDelete: (id: string) => void;
-  onSelect: (id: string) => void;
-  regions: readonly RedactRegion[];
-  selectedId: string | null;
+  readonly messages: ToolMessages<ImageRedactMessageKey>;
+  readonly onClear: () => void;
+  readonly onDelete: (id: string) => void;
+  readonly onSelect: (id: string) => void;
+  readonly regions: readonly RedactRegion[];
+  readonly selectedId: string | null;
 }
 
 const styleLabelKeys = {
@@ -33,7 +34,7 @@ export function RedactRegionList({
   onSelect,
   regions,
   selectedId,
-}: RedactRegionListProps) {
+}: RedactRegionListProps): React.JSX.Element {
   return (
     <IosListSection className="px-0" header={messages["Covered Areas"]}>
       {regions.length === 0 ? (

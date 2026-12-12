@@ -1,6 +1,6 @@
 "use client";
-
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import type * as React from "react";
 import type { DragEvent, KeyboardEvent, MouseEvent } from "react";
 
 import { CheckIcon } from "@workspace/icons/check-icon";
@@ -12,26 +12,32 @@ import type { OrganizerPage } from "./organize-pages";
 import { PdfPageThumbnail } from "../shared/pdf-page-thumbnail";
 
 interface OrganizerPageTileProps {
-  document: PDFDocumentProxy | undefined;
-  dropSide: "before" | "after" | undefined;
-  label: string;
-  onDragEnd: () => void;
-  onDragOverSide: (side: "before" | "after") => void;
-  onDragStart: () => void;
-  onDrop: (side: "before" | "after") => void;
-  onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
-  onSelect: (event: MouseEvent<HTMLButtonElement>) => void;
-  page: OrganizerPage;
-  position: number;
-  selected: boolean;
+  readonly document: PDFDocumentProxy | undefined;
+  readonly dropSide: "before" | "after" | undefined;
+  readonly label: string;
+  readonly onDragEnd: () => void;
+  readonly onDragOverSide: (side: "before" | "after") => void;
+  readonly onDragStart: () => void;
+  readonly onDrop: (side: "before" | "after") => void;
+  readonly onKeyDown: <InputEvent extends KeyboardEvent<HTMLButtonElement>>(
+    event: Readonly<InputEvent>,
+  ) => void;
+  readonly onSelect: <InputEvent extends MouseEvent<HTMLButtonElement>>(
+    event: Readonly<InputEvent>,
+  ) => void;
+  readonly page: OrganizerPage;
+  readonly position: number;
+  readonly selected: boolean;
 }
 
-function getDropSide(event: DragEvent<HTMLElement>): "before" | "after" {
+function getDropSide<EventType extends DragEvent<HTMLElement>>(
+  event: Readonly<EventType>,
+): "before" | "after" {
   const bounds = event.currentTarget.getBoundingClientRect();
   return event.clientX < bounds.left + bounds.width / 2 ? "before" : "after";
 }
 
-export function OrganizerPageTile({
+export function OrganizerPageTile<Props extends OrganizerPageTileProps>({
   document,
   dropSide,
   label,
@@ -44,7 +50,7 @@ export function OrganizerPageTile({
   page,
   position,
   selected,
-}: OrganizerPageTileProps) {
+}: Readonly<Props>): React.JSX.Element {
   const { source } = page;
 
   return (
@@ -70,17 +76,23 @@ export function OrganizerPageTile({
         onClick={onSelect}
         onKeyDown={onKeyDown}
         onDragEnd={onDragEnd}
-        onDragStart={function startDrag(event) {
+        onDragStart={function startDrag<EventType extends React.DragEvent<HTMLButtonElement>>(
+          event: Readonly<EventType>,
+        ) {
           event.dataTransfer.effectAllowed = "move";
           event.dataTransfer.setData("text/plain", page.id);
           onDragStart();
         }}
-        onDragOver={function dragOver(event) {
+        onDragOver={function dragOver<EventType extends React.DragEvent<HTMLButtonElement>>(
+          event: Readonly<EventType>,
+        ) {
           event.preventDefault();
           event.dataTransfer.dropEffect = "move";
           onDragOverSide(getDropSide(event));
         }}
-        onDrop={function drop(event) {
+        onDrop={function drop<EventType extends React.DragEvent<HTMLButtonElement>>(
+          event: Readonly<EventType>,
+        ) {
           event.preventDefault();
           onDrop(getDropSide(event));
         }}

@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -8,15 +10,15 @@ import { ReferenceGroup } from "./reference-group";
 import { matchesQuery } from "./reference-search";
 
 interface StatusCodeSectionProps {
-  messages: ToolMessages<DevReferenceMessageKey>;
-  query: string;
+  readonly messages: ToolMessages<DevReferenceMessageKey>;
+  readonly query: string;
 }
 
 const badgeClassName =
   "rounded-full bg-ios-fill px-2 py-0.5 text-ios-caption1 font-medium text-ios-secondary-label";
 
 export function StatusCodeSection({ messages, query }: StatusCodeSectionProps) {
-  return httpStatusClasses.map(function renderClass(statusClass) {
+  return httpStatusClasses.map(function renderClass(statusClass): React.JSX.Element | null {
     const statuses = httpStatuses.filter(function isInClass(status) {
       return (
         Math.floor(status.code / 100) === statusClass.digit &&

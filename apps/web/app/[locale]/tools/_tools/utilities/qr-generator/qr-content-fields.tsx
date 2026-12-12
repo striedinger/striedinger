@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { QrContentType, QrFields } from "./qr-content";
@@ -12,10 +13,10 @@ import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-i
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
 
 interface QrContentFieldsProps {
-  fields: QrFields;
-  messages: ToolMessages<QrGeneratorMessageKey>;
-  onChange: (fields: QrFields) => void;
-  type: QrContentType;
+  readonly fields: QrFields;
+  readonly messages: ToolMessages<QrGeneratorMessageKey>;
+  readonly onChange: (fields: QrFields) => void;
+  readonly type: QrContentType;
 }
 
 const contactFields = [
@@ -38,7 +39,12 @@ const contactFields = [
   "text" | "tel" | "email" | "url",
 ])[];
 
-export function QrContentFields({ fields, messages, onChange, type }: QrContentFieldsProps) {
+export function QrContentFields({
+  fields,
+  messages,
+  onChange,
+  type,
+}: QrContentFieldsProps): React.JSX.Element {
   function update<Key extends keyof QrFields>(key: Key, value: QrFields[Key]) {
     onChange({ ...fields, [key]: value });
   }

@@ -1,5 +1,6 @@
 import type { PreparedImage } from "./prepare-image";
 
+import { processBatch } from "../../../../../../lib/batch";
 import { layoutImagePage, pixelsToPoints, type ImagePageOptions } from "./image-page-layout";
 
 export async function buildImagesPdf(
@@ -9,13 +10,11 @@ export async function buildImagesPdf(
   const { PDFDocument, clip, endPath, popGraphicsState, pushGraphicsState, rectangle } =
     await import("pdf-lib");
   const document = await PDFDocument.create();
-  for (const image of images) {
+  for await (const image of processBatch(images)) {
     const embedded =
       image.format === "jpeg"
-        ? // oxlint-disable-next-line no-await-in-loop
-          await document.embedJpg(image.bytes)
-        : // oxlint-disable-next-line no-await-in-loop
-          await document.embedPng(image.bytes);
+        ? await document.embedJpg(image.bytes)
+        : await document.embedPng(image.bytes);
     const layout = layoutImagePage(
       pixelsToPoints(embedded.width),
       pixelsToPoints(embedded.height),

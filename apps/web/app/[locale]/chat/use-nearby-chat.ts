@@ -1,5 +1,4 @@
 "use client";
-
 import { useEffect, useRef, useState } from "react";
 
 import type {
@@ -10,6 +9,7 @@ import type {
   VisibleChatMessage,
 } from "./types";
 
+import { consumeResult } from "../../../lib/consume-result";
 import { attributeReceivedMessage, createRelayedMessage } from "./message-attribution";
 import {
   createMessageKey,
@@ -34,8 +34,8 @@ const peerConnectionConfiguration: RTCConfiguration = {
 };
 
 interface PendingPairing {
-  connection: RTCPeerConnection;
-  key: CryptoKey;
+  readonly connection: RTCPeerConnection;
+  readonly key: CryptoKey;
   remoteAlias: string | undefined;
 }
 
@@ -125,7 +125,9 @@ export function useNearbyChat(labels: ChatLabels) {
       const connection = createPeerConnection();
       const pairing: PendingPairing = { connection, key, remoteAlias: invite.alias };
       pendingPairing.current = pairing;
-      connection.addEventListener("datachannel", function receiveDataChannel(event) {
+      connection.addEventListener("datachannel", function receiveDataChannel<
+        EventType extends RTCDataChannelEvent,
+      >(event: Readonly<EventType>) {
         registerChannel(pairing, event.channel);
       });
       await connection.setRemoteDescription(invite.description);
@@ -194,11 +196,14 @@ export function useNearbyChat(labels: ChatLabels) {
     return connection;
   }
 
-  function registerChannel(pairing: PendingPairing, channel: RTCDataChannel) {
+  function registerChannel<PairingType extends PendingPairing, Channel extends RTCDataChannel>(
+    pairing: Readonly<PairingType>,
+    channel: Readonly<Channel>,
+  ) {
     const { connection, key } = pairing;
     const peerId = crypto.randomUUID();
     const messageRateLimiter = new MessageRateLimiter(maximumMessagesPerPeerPerSecond, 1_000);
-    channel.binaryType = "arraybuffer";
+    Object.assign(channel, { binaryType: "arraybuffer" });
 
     channel.addEventListener("open", function addPeer() {
       const takenAliases = [alias, ...Array.from(peers.current.values(), getPeerAlias)];
@@ -215,7 +220,9 @@ export function useNearbyChat(labels: ChatLabels) {
       setPeerCount(peers.current.size);
       connection.close();
     });
-    channel.addEventListener("message", function receiveMessage(event) {
+    channel.addEventListener("message", function receiveMessage<
+      InputEventType extends MessageEvent<unknown>,
+    >(event: Readonly<InputEventType>) {
       if (
         typeof event.data !== "string" ||
         event.data.length > 12_000 ||
@@ -226,7 +233,11 @@ export function useNearbyChat(labels: ChatLabels) {
     });
   }
 
-  async function receiveEncryptedMessage(sourcePeerId: string, key: CryptoKey, payload: string) {
+  async function receiveEncryptedMessage<KeyType extends CryptoKey>(
+    sourcePeerId: string,
+    key: Readonly<KeyType>,
+    payload: string,
+  ) {
     try {
       const message = await decryptMessage(key, payload);
       const sender = peers.current.get(sourcePeerId);
@@ -243,9 +254,8 @@ export function useNearbyChat(labels: ChatLabels) {
     for (const peer of peers.current.values()) {
       if (peer.id === excludedPeerId || peer.channel.readyState !== "open") continue;
       sends.push(
-        encryptMessage(peer.key, message).then(function sendEncryptedMessage(payload) {
+        consumeResult(encryptMessage(peer.key, message), function sendEncryptedMessage(payload) {
           if (peer.channel.readyState === "open") peer.channel.send(payload);
-          return undefined;
         }),
       );
     }
@@ -253,7 +263,9 @@ export function useNearbyChat(labels: ChatLabels) {
   }
 
   function appendMessage(message: VisibleChatMessage) {
-    setMessages(function addMessage(currentMessages) {
+    setMessages(function addMessage<Item extends VisibleChatMessage>(
+      currentMessages: readonly Readonly<Item>[],
+    ) {
       return [...currentMessages.slice(-(maximumVisibleMessages - 1)), message];
     });
   }
@@ -291,7 +303,7 @@ export function useNearbyChat(labels: ChatLabels) {
   };
 }
 
-function getPeerAlias(peer: PeerSession) {
+function getPeerAlias<PeerType extends PeerSession>(peer: Readonly<PeerType>) {
   return peer.alias;
 }
 

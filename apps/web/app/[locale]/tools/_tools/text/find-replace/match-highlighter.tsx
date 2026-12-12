@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -7,13 +8,18 @@ import { useEffect, useRef, type ReactNode } from "react";
 import type { TextMatch } from "./search-text";
 
 interface MatchHighlighterProps {
-  currentIndex: number;
-  label: string;
-  matches: readonly TextMatch[];
-  text: string;
+  readonly currentIndex: number;
+  readonly label: string;
+  readonly matches: readonly TextMatch[];
+  readonly text: string;
 }
 
-export function MatchHighlighter({ currentIndex, label, matches, text }: MatchHighlighterProps) {
+export function MatchHighlighter({
+  currentIndex,
+  label,
+  matches,
+  text,
+}: MatchHighlighterProps): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null);
   const currentRef = useRef<HTMLElement>(null);
   const currentStart = matches[currentIndex]?.start;
@@ -58,9 +64,9 @@ export function MatchHighlighter({ currentIndex, label, matches, text }: MatchHi
   parts.push(text.slice(cursor));
 
   return (
-    <div
+    <section
       ref={containerRef}
-      role="region"
+
       aria-label={label}
       className="relative h-88 overflow-auto rounded-ios-xl bg-ios-grouped-cell px-4 py-3.5 lg:h-128"
     >
@@ -71,6 +77,6 @@ export function MatchHighlighter({ currentIndex, label, matches, text }: MatchHi
       >
         {parts}
       </Text>
-    </div>
+    </section>
   );
 }

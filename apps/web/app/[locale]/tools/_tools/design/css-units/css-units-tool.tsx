@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -13,12 +14,12 @@ import { SpacingScale } from "./spacing-scale";
 import { ViewportConverter } from "./viewport-converter";
 
 interface CssUnitsToolProps {
-  messages: ToolMessages<CssUnitsMessageKey>;
+  readonly messages: ToolMessages<CssUnitsMessageKey>;
 }
 
 type UnitsMode = "rem" | "viewport" | "grid" | "spacing";
 
-export function CssUnitsTool({ messages }: CssUnitsToolProps) {
+export function CssUnitsTool({ messages }: CssUnitsToolProps): React.JSX.Element {
   const [mode, setMode] = useState<UnitsMode>("rem");
   const tableLabels: TableExportLabels = {
     copied: messages.Copied,

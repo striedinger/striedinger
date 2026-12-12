@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -16,12 +17,12 @@ import { KeyValueRowsEditor } from "../web-shared/key-value-rows-editor";
 import { buildQueryString, joinUrlAndQuery, type ArrayStyle } from "./url-tools";
 
 interface QueryBuilderPanelProps {
-  messages: ToolMessages<UrlToolkitMessageKey>;
+  readonly messages: ToolMessages<UrlToolkitMessageKey>;
 }
 
-export function QueryBuilderPanel({ messages }: QueryBuilderPanelProps) {
+export function QueryBuilderPanel({ messages }: QueryBuilderPanelProps): React.JSX.Element {
   const [baseUrl, setBaseUrl] = useState("https://example.com/search");
-  const [rows, setRows] = useState<KeyValueRow[]>(function createInitialRows() {
+  const [rows, setRows] = useState<readonly KeyValueRow[]>(function createInitialRows() {
     return [
       createKeyValueRow("q", "coffee shops"),
       createKeyValueRow("tag", "open now"),

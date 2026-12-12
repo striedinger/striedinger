@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { HTMLInputTypeAttribute } from "react";
 
 import { Text } from "@workspace/ui/components/text";
@@ -9,15 +9,15 @@ import { useId } from "react";
 import { toolRowClassName, toolRowInputClassName } from "./tool-row-styles";
 
 interface ToolTextInputRowProps {
-  label: string;
-  monospace?: boolean;
-  onChange: (value: string) => void;
-  placeholder?: string;
-  type?: Extract<
+  readonly label: string;
+  readonly monospace?: boolean;
+  readonly onChange: (value: string) => void;
+  readonly placeholder?: string;
+  readonly type?: Extract<
     HTMLInputTypeAttribute,
     "text" | "url" | "email" | "tel" | "password" | "date" | "time" | "datetime-local" | "search"
   >;
-  value: string;
+  readonly value: string;
 }
 
 export function ToolTextInputRow({
@@ -27,7 +27,7 @@ export function ToolTextInputRow({
   placeholder,
   type = "text",
   value,
-}: ToolTextInputRowProps) {
+}: ToolTextInputRowProps): React.JSX.Element {
   const inputId = useId();
 
   return (
@@ -45,7 +45,9 @@ export function ToolTextInputRow({
         autoCorrect="off"
         spellCheck={false}
         className={cn(toolRowInputClassName, monospace && "font-mono text-ios-subheadline")}
-        onChange={function updateValue(event) {
+        onChange={function updateValue(event: {
+          readonly currentTarget: { readonly value: string };
+        }) {
           onChange(event.currentTarget.value);
         }}
       />

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -24,11 +25,11 @@ import {
 import { TableExport } from "./table-export";
 
 interface SpacingScaleProps {
-  messages: ToolMessages<CssUnitsMessageKey>;
-  tableLabels: TableExportLabels;
+  readonly messages: ToolMessages<CssUnitsMessageKey>;
+  readonly tableLabels: TableExportLabels;
 }
 
-export function SpacingScale({ messages, tableLabels }: SpacingScaleProps) {
+export function SpacingScale({ messages, tableLabels }: SpacingScaleProps): React.JSX.Element {
   const [base, setBase] = useState(4);
   const [multipliers, setMultipliers] = useState(tailwindSpacingMultipliers.join(", "));
   const [naming, setNaming] = useState<SpacingNaming>("numeric");

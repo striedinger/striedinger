@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useState } from "react";
@@ -6,12 +7,12 @@ import { useEffect, useState } from "react";
 import { getDateTimeFormat } from "../../../lib/intl-cache";
 
 interface MarketSessionIndicatorProps {
-  exchange: string;
-  labels: {
-    afterHours: string;
-    closed: string;
-    open: string;
-    preMarket: string;
+  readonly exchange: string;
+  readonly labels: {
+    readonly afterHours: string;
+    readonly closed: string;
+    readonly open: string;
+    readonly preMarket: string;
   };
 }
 
@@ -25,14 +26,17 @@ const sessionStyles: Record<MarketSession, string> = {
   "pre-market": "bg-ios-orange",
 };
 
-export function MarketSessionIndicator({ exchange, labels }: MarketSessionIndicatorProps) {
+export function MarketSessionIndicator({
+  exchange,
+  labels,
+}: MarketSessionIndicatorProps): React.JSX.Element | null {
   const [session, setSession] = useState<MarketSession | null>(null);
   const isSupportedExchange = supportedUnitedStatesExchanges.some(function matchesExchange(name) {
     return exchange.toUpperCase().includes(name);
   });
 
   useEffect(
-    function updateMarketSession() {
+    function updateMarketSession(): (() => void) | undefined {
       if (!isSupportedExchange) return undefined;
       function refreshSession() {
         if (document.hidden) return;
@@ -75,7 +79,7 @@ export function MarketSessionIndicator({ exchange, labels }: MarketSessionIndica
   );
 }
 
-function getUnitedStatesMarketSession(date: Date): MarketSession {
+function getUnitedStatesMarketSession(date: Readonly<Date>): MarketSession {
   const dateParts = getDateTimeFormat("en-US", {
     timeZone: "America/New_York",
     weekday: "short",
@@ -83,17 +87,23 @@ function getUnitedStatesMarketSession(date: Date): MarketSession {
     minute: "2-digit",
     hourCycle: "h23",
   }).formatToParts(date);
-  const weekday = dateParts.find(function findWeekday(part) {
+  const weekday = dateParts.find(function findWeekday<PartType extends Intl.DateTimeFormatPart>(
+    part: Readonly<PartType>,
+  ) {
     return part.type === "weekday";
   })?.value;
   if (weekday === "Sat" || weekday === "Sun") return "closed";
   const hour = Number(
-    dateParts.find(function findHour(part) {
+    dateParts.find(function findHour<PartType extends Intl.DateTimeFormatPart>(
+      part: Readonly<PartType>,
+    ) {
       return part.type === "hour";
     })?.value,
   );
   const minute = Number(
-    dateParts.find(function findMinute(part) {
+    dateParts.find(function findMinute<PartType extends Intl.DateTimeFormatPart>(
+      part: Readonly<PartType>,
+    ) {
       return part.type === "minute";
     })?.value,
   );

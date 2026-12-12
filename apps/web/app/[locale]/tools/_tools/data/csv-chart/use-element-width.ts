@@ -6,10 +6,12 @@ export function useElementWidth<Element extends HTMLElement>(initialWidth: numbe
   const elementRef = useRef<Element>(null);
   const [width, setWidth] = useState(initialWidth);
 
-  useEffect(function observeWidth() {
+  useEffect(function observeWidth(): (() => void) | undefined {
     const element = elementRef.current;
     if (!element) return undefined;
-    const observer = new ResizeObserver(function updateWidth(entries) {
+    const observer = new ResizeObserver(function updateWidth<Item extends ResizeObserverEntry>(
+      entries: readonly Readonly<Item>[],
+    ) {
       const [entry] = entries;
       if (entry) setWidth(Math.max(240, Math.round(entry.contentRect.width)));
     });

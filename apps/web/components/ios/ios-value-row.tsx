@@ -1,14 +1,16 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
 export type IosValueStatus = "positive" | "negative" | "warning";
 
 interface IosValueRowProps {
-  label: string;
-  monospaceLabel?: boolean;
-  monospaceValue?: boolean;
-  status?: IosValueStatus | undefined;
-  value: string;
+  readonly label: string;
+  readonly monospaceLabel?: boolean;
+  readonly monospaceValue?: boolean;
+  readonly status?: IosValueStatus | undefined;
+  readonly value: string;
 }
 
 const statusClassNames: Readonly<Record<IosValueStatus, string>> = {
@@ -25,7 +27,7 @@ export function IosValueRow({
   monospaceValue = false,
   status,
   value,
-}: IosValueRowProps) {
+}: IosValueRowProps): React.JSX.Element {
   const isStacked = value.includes("\n") || label.length + value.length > inlineCharacterLimit;
 
   return (

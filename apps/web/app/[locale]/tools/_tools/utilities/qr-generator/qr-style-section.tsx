@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { cn } from "@workspace/ui/lib/utils";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -11,14 +13,15 @@ import { ToolColorRow } from "../../../../../../components/tools/tool-color-row"
 import { ToolFileButton } from "../../../../../../components/tools/tool-file-button";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { canvasToBlob, loadImageBitmap } from "../../../../../../lib/tools/images";
 import { hasText } from "../../../../../../lib/values";
 import { maximumLogoScale } from "./qr-render";
 
 interface QrStyleSectionProps {
-  messages: ToolMessages<QrGeneratorMessageKey>;
-  onChange: (style: QrStyleSettings) => void;
-  style: QrStyleSettings;
+  readonly messages: ToolMessages<QrGeneratorMessageKey>;
+  readonly onChange: (style: QrStyleSettings) => void;
+  readonly style: QrStyleSettings;
 }
 
 const logoPixelSize = 256;
@@ -52,7 +55,11 @@ function formatPercent(value: number) {
   return `${Math.round(value * 100)}%`;
 }
 
-export function QrStyleSection({ messages, onChange, style }: QrStyleSectionProps) {
+export function QrStyleSection({
+  messages,
+  onChange,
+  style,
+}: QrStyleSectionProps): React.JSX.Element {
   function update(change: Partial<QrStyleSettings>) {
     onChange({ ...style, ...change });
   }
@@ -134,14 +141,12 @@ export function QrStyleSection({ messages, onChange, style }: QrStyleSectionProp
             label={messages["Add Logo"]}
             onFiles={function addLogo([file]) {
               if (!file) return;
-              void readLogo(file).then(
+              void consumeResult(
+                readLogo(file),
                 function applyLogo(logoHref) {
                   update({ logoHref });
-                  return undefined;
                 },
-                function ignoreUnreadableLogo() {
-                  return undefined;
-                },
+                function ignoreUnreadableLogo() {},
               );
             }}
           />

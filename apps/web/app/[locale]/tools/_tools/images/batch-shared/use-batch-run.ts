@@ -3,17 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 
 export type BatchOutcome<Result> =
-  | { error: string; status: "error" }
-  | { result: Result; status: "done" };
+  | { readonly error: string; readonly status: "error" }
+  | { readonly result: Result; readonly status: "done" };
 
 type BatchProgress = Readonly<{
-  done: number;
-  total: number;
+  readonly done: number;
+  readonly total: number;
 }>;
 
 const concurrency = 2;
 
-export function useBatchRun<Item extends { id: string }, Result>() {
+export function useBatchRun<Item extends { readonly id: string }, Result>() {
   const [outcomes, setOutcomes] = useState<Readonly<Record<string, BatchOutcome<Result>>>>({});
   const [progress, setProgress] = useState<BatchProgress | null>(null);
   const runIdRef = useRef(0);

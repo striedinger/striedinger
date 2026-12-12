@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -21,8 +22,8 @@ import { prependHistory } from "./history-limit";
 import { RandomHistory } from "./random-history";
 
 interface DicePanelProps {
-  locale: string;
-  messages: ToolMessages<RandomizerMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<RandomizerMessageKey>;
 }
 
 const presetNotations = ["d4", "d6", "2d6", "d8", "d10", "d12", "d20", "d100"] as const;
@@ -41,7 +42,7 @@ function describeRoll(roll: DiceRoll, numberFormat: Intl.NumberFormat) {
   return terms.join(" ");
 }
 
-export function DicePanel({ locale, messages }: DicePanelProps) {
+export function DicePanel({ locale, messages }: DicePanelProps): React.JSX.Element {
   const [notation, setNotation] = useState("2d6");
   const [roll, setRoll] = useState<DiceRoll | undefined>();
   const [history, setHistory] = useState<HistoryEntry[]>([]);

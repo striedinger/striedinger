@@ -16,18 +16,18 @@ export type SensitiveDataType = (typeof sensitiveDataTypes)[number];
 export type RedactionStyle = "blocks" | "redacted" | "labels" | "partial";
 
 export interface SensitiveMatch {
-  end: number;
-  id: string;
-  start: number;
-  type: SensitiveDataType;
-  value: string;
+  readonly end: number;
+  readonly id: string;
+  readonly start: number;
+  readonly type: SensitiveDataType;
+  readonly value: string;
 }
 
 interface DetectionSettings {
-  customPattern: string;
-  customWords: string;
-  enabledTypes: ReadonlySet<SensitiveDataType>;
-  names: string;
+  readonly customPattern: string;
+  readonly customWords: string;
+  readonly enabledTypes: ReadonlySet<SensitiveDataType>;
+  readonly names: string;
 }
 
 const detectors: readonly (readonly [SensitiveDataType, RegExp, ((value: string) => boolean)?])[] =
@@ -53,8 +53,8 @@ const detectors: readonly (readonly [SensitiveDataType, RegExp, ((value: string)
   ];
 
 function isValidCardNumber(value: string) {
-  const digits = value.replaceAll(/[\s-]/g, "");
-  if (!/^\d{13,19}$/.test(digits)) return false;
+  const digits = value.replaceAll(/[\s-]/gu, "");
+  if (!/^\d{13,19}$/u.test(digits)) return false;
   let sum = 0;
   for (let index = 0; index < digits.length; index += 1) {
     let digit = Number(digits[digits.length - 1 - index]);
@@ -69,41 +69,45 @@ function isValidCardNumber(value: string) {
 
 function isValidIban(value: string) {
   const compact = value.replaceAll(" ", "").toUpperCase();
-  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(compact)) return false;
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/u.test(compact)) return false;
   const rearranged = compact.slice(4) + compact.slice(0, 4);
   let remainder = 0;
   for (const character of rearranged) {
-    const digits = /\d/.test(character) ? character : String((character.codePointAt(0) ?? 0) - 55);
+    const digits = /\d/u.test(character) ? character : String((character.codePointAt(0) ?? 0) - 55);
     for (const digit of digits) remainder = (remainder * 10 + Number(digit)) % 97;
   }
   return remainder === 1;
 }
 
 function isPlausiblePhone(value: string) {
-  const digits = value.replaceAll(/\D/g, "").length;
-  return digits >= 7 && digits <= 15 && (value.startsWith("+") || /[\s().-]/.test(value));
+  const digits = value.replaceAll(/\D/gu, "").length;
+  return digits >= 7 && digits <= 15 && (value.startsWith("+") || /[\s().-]/u.test(value));
 }
 
 function escapeRegExp(text: string) {
-  return text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  return text.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
 }
 
 function splitList(list: string) {
   return list
-    .split(/[\n,]/)
+    .split(/[\n,]/u)
     .map(function trimEntry(entry) {
       return entry.trim();
     })
     .filter(Boolean);
 }
 
-function createListPattern(list: string) {
+function createListPattern(list: string): RegExp | undefined {
   const entries = splitList(list).toSorted(function longestFirst(first, second) {
     return second.length - first.length;
   });
   if (entries.length === 0) return undefined;
   return new RegExp(
-    String.raw`(?<![\p{L}\p{N}_])(?:${entries.map(escapeRegExp).join("|")})(?![\p{L}\p{N}_])`,
+    String.raw`(?<![\p{L}\p{N}_])(?:${entries
+      .map(function mapEscapeRegExp(entryValue) {
+        return escapeRegExp(entryValue);
+      })
+      .join("|")})(?![\p{L}\p{N}_])`,
     "giu",
   );
 }
@@ -117,16 +121,16 @@ export function compilePattern(pattern: string): RegExp | string {
 }
 
 export interface DetectionRequest {
-  customPattern: string;
-  customWords: string;
-  enabledTypes: SensitiveDataType[];
-  names: string;
-  text: string;
+  readonly customPattern: string;
+  readonly customWords: string;
+  readonly enabledTypes: readonly SensitiveDataType[];
+  readonly names: string;
+  readonly text: string;
 }
 
 export interface DetectionResult {
-  matches: SensitiveMatch[];
-  text: string;
+  readonly matches: readonly SensitiveMatch[];
+  readonly text: string;
 }
 
 export function runDetection(request: DetectionRequest): DetectionResult {
@@ -143,7 +147,7 @@ function detectSensitiveData(text: string, settings: DetectionSettings) {
   const candidates: SensitiveMatch[] = [];
   function collect(
     type: SensitiveDataType,
-    pattern: RegExp,
+    pattern: Readonly<RegExp>,
     validate?: (value: string) => boolean,
   ) {
     for (const match of text.matchAll(pattern)) {
@@ -200,7 +204,7 @@ function getRedaction(match: SensitiveMatch, style: RedactionStyle) {
   switch (style) {
     case "blocks":
       return Array.from(match.value, function block(character) {
-        return /\s/.test(character) ? character : "█";
+        return /\s/u.test(character) ? character : "█";
       }).join("");
     case "redacted":
       return "[REDACTED]";

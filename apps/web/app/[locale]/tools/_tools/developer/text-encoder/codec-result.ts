@@ -13,8 +13,8 @@ export type CodecError =
   | "invalid-quoted-printable";
 
 export type CodecResult =
-  | { ok: true; value: string }
-  | { ok: false; error: CodecError; detail?: string };
+  | { readonly ok: true; readonly value: string }
+  | { readonly ok: false; readonly error: CodecError; readonly detail?: string };
 
 export function succeed(value: string): CodecResult {
   return { ok: true, value };
@@ -31,7 +31,7 @@ export function encodeUtf8(text: string) {
   return utf8Encoder.encode(text);
 }
 
-export function decodeUtf8(bytes: Uint8Array): CodecResult {
+export function decodeUtf8(bytes: Readonly<Uint8Array>): CodecResult {
   try {
     return succeed(strictUtf8Decoder.decode(bytes));
   } catch {

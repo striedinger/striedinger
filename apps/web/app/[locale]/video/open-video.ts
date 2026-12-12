@@ -2,6 +2,7 @@ import type { EncodedPacket } from "mediabunny";
 
 import { BlobSource, CanvasSink, EncodedPacketSink, Input } from "mediabunny";
 
+import type { ReadonlyValue } from "../../../lib/values";
 import type { VideoInfo } from "./types";
 import type { VideoPlayback } from "./video-playback";
 
@@ -9,23 +10,25 @@ import { isLocationTag, videoInputFormats } from "./video-input";
 import { createVideoPlayback } from "./video-playback";
 
 export interface OpenedVideo {
-  createPlayback: (
-    canvas: HTMLCanvasElement,
+  readonly createPlayback: <CanvasType extends HTMLCanvasElement>(
+    canvas: Readonly<CanvasType>,
     onPausedChange: (paused: boolean) => void,
   ) => VideoPlayback;
-  dispose: () => void;
-  info: VideoInfo;
-  readKeyframeTimes: () => Promise<number[]>;
-  renderThumbnails: (
+  readonly dispose: () => void;
+  readonly info: VideoInfo;
+  readonly readKeyframeTimes: () => Promise<number[]>;
+  readonly renderThumbnails: (
     times: readonly number[],
     height: number,
-  ) => AsyncGenerator<{ time: number; url: string }>;
-  renderFrame: (time: number) => Promise<Blob | null>;
+  ) => AsyncGenerator<{ readonly time: number; readonly url: string }>;
+  readonly renderFrame: (time: number) => Promise<Blob | null>;
 }
 
 const maximumKeyframes = 20_000;
 
-function canvasToBlob(canvas: HTMLCanvasElement | OffscreenCanvas) {
+function canvasToBlob<InputCanvasType extends HTMLCanvasElement | OffscreenCanvas>(
+  canvas: ReadonlyValue<InputCanvasType>,
+) {
   if ("convertToBlob" in canvas) return canvas.convertToBlob({ type: "image/jpeg", quality: 0.9 });
   return new Promise<Blob | null>(function encodeJpeg(resolve) {
     canvas.toBlob(resolve, "image/jpeg", 0.9);
@@ -73,7 +76,9 @@ export async function openVideo(file: File): Promise<OpenedVideo> {
       duration,
       frameRate: packetStats ? Math.round(packetStats.averagePacketRate * 100) / 100 : null,
       hasAudio: audioTrack !== null,
-      hasLocation: Object.keys(tags.raw ?? {}).some(isLocationTag),
+      hasLocation: Object.keys(tags.raw ?? {}).some(function someIsLocationTag(entryValue) {
+        return isLocationTag(entryValue);
+      }),
       height: rotated ? squarePixelWidth : squarePixelHeight,
       title: tags.title ?? "",
       videoCodec,
@@ -101,7 +106,9 @@ export async function openVideo(file: File): Promise<OpenedVideo> {
       async readKeyframeTimes() {
         const sink = new EncodedPacketSink(videoTrack);
         const times: number[] = [];
-        async function collectFrom(packet: EncodedPacket | null): Promise<number[]> {
+        async function collectFrom<PacketType extends EncodedPacket>(
+          packet: Readonly<PacketType> | null,
+        ): Promise<number[]> {
           if (!packet || times.length >= maximumKeyframes) return times;
           times.push(packet.timestamp);
           return collectFrom(await sink.getNextKeyPacket(packet, { metadataOnly: true }));

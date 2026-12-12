@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
@@ -10,12 +11,16 @@ import { useNow } from "../shared/use-now";
 import { splitSpan } from "./timer-math";
 
 interface CountdownTilesProps {
-  locale: string;
-  messages: ToolMessages<TimersMessageKey>;
-  target: number;
+  readonly locale: string;
+  readonly messages: ToolMessages<TimersMessageKey>;
+  readonly target: number;
 }
 
-export function CountdownTiles({ locale, messages, target }: CountdownTilesProps) {
+export function CountdownTiles({
+  locale,
+  messages,
+  target,
+}: CountdownTilesProps): React.JSX.Element {
   const now = useNow(1_000);
   const span = now ? target - now : 0;
   const parts = splitSpan(span);
@@ -34,7 +39,7 @@ export function CountdownTiles({ locale, messages, target }: CountdownTilesProps
         {hasPassed ? messages["Time since"] : messages["Time left"]}
       </Text>
       <div role="timer" className="grid grid-cols-4 gap-2">
-        {tiles.map(function renderTile(tile) {
+        {tiles.map(function renderTile(tile: { readonly label: string; readonly value: number }) {
           return (
             <div key={tile.label} className="flex flex-col items-center gap-1">
               <Text className="text-ios-large-title font-light text-ios-label tabular-nums">

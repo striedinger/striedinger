@@ -681,6 +681,7 @@ impl BattleState {
     }
 
     #[must_use]
+    #[doc = "# Panics\nPanics if the requested position does not refer to an active team member."]
     pub fn active(&self, position: impl Into<Position>) -> &Pokemon {
         let position = position.into();
         self.side(position.side)

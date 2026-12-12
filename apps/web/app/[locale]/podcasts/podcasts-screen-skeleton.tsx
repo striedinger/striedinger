@@ -1,8 +1,10 @@
+import type * as React from "react";
+
 import { IosSkeleton } from "../../../components/ios/ios-skeleton";
 
 const placeholderRows = [0, 1, 2, 3, 4];
 
-export function PodcastsScreenSkeleton() {
+export function PodcastsScreenSkeleton(): React.JSX.Element {
   return (
     <div
       aria-busy="true"

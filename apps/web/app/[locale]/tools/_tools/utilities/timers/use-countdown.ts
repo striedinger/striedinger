@@ -3,10 +3,10 @@
 import { useEffect, useEffectEvent, useState } from "react";
 
 export interface CountdownState {
-  duration: number;
-  endAt: number;
-  remaining: number;
-  status: "idle" | "running" | "paused" | "finished";
+  readonly duration: number;
+  readonly endAt: number;
+  readonly remaining: number;
+  readonly status: "idle" | "running" | "paused" | "finished";
 }
 
 const idleState: CountdownState = { status: "idle", endAt: 0, remaining: 0, duration: 0 };
@@ -16,7 +16,7 @@ export function useCountdown(onFinish: () => void) {
   const finish = useEffectEvent(onFinish);
 
   useEffect(
-    function scheduleFinish() {
+    function scheduleFinish(): (() => void) | undefined {
       if (state.status !== "running") return undefined;
       const timeoutId = window.setTimeout(
         function completeCountdown() {

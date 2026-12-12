@@ -1,33 +1,32 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 
-import type { ViewRect } from "./redaction-geometry";
+import type { PositionedText, ViewRect } from "./redaction-geometry";
 
+import { processBatch, range } from "../../../../../../lib/batch";
 import { findTextMatches, getTextRunRect } from "./redaction-geometry";
 
 export interface Redaction {
-  id: string;
-  include: boolean;
-  pageIndex: number;
-  rects: ViewRect[];
-  text: string;
+  readonly id: string;
+  readonly include: boolean;
+  readonly pageIndex: number;
+  readonly rects: readonly ViewRect[];
+  readonly text: string;
 }
 
-export async function findRedactions(
-  document: PDFDocumentProxy,
-  pattern: RegExp,
+export async function findRedactions<DocumentType extends PDFDocumentProxy>(
+  document: Readonly<DocumentType>,
+  pattern: Readonly<RegExp>,
   idPrefix: string,
 ): Promise<Redaction[]> {
   const redactions: Redaction[] = [];
-  for (let pageIndex = 0; pageIndex < document.numPages; pageIndex += 1) {
-    // oxlint-disable-next-line no-await-in-loop
+  for await (const pageIndex of processBatch(range(0, document.numPages))) {
     const page = await document.getPage(pageIndex + 1);
     try {
       const viewport = page.getViewport({ scale: 1 });
-      // oxlint-disable-next-line no-await-in-loop
+
       const content = await page.getTextContent();
-      const items = content.items.flatMap(function keepText(item) {
-        return "str" in item ? [item] : [];
-      });
+      const items: PositionedText[] = [];
+      for (const item of content.items) if ("str" in item) items.push(item);
       for (const [matchIndex, match] of findTextMatches(items, pattern).entries()) {
         const rects = match.segments.flatMap(function locateSegment(segment) {
           const item = items[segment.item];

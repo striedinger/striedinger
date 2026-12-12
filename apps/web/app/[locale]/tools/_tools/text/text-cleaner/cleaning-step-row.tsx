@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { ChevronDownIcon } from "@workspace/icons/chevron-down-icon";
@@ -10,20 +10,20 @@ import { cn } from "@workspace/ui/lib/utils";
 import { hasContent } from "../../../../../../components/ios/has-content";
 
 interface CleaningStepRowProps {
-  checked: boolean;
-  children?: ReactNode;
-  label: string;
-  moveDownLabel: string;
-  moveUpLabel: string;
-  onCheckedChange: (checked: boolean) => void;
-  onMoveDown: (() => void) | undefined;
-  onMoveUp: (() => void) | undefined;
+  readonly checked: boolean;
+  readonly children?: ReactNode;
+  readonly label: string;
+  readonly moveDownLabel: string;
+  readonly moveUpLabel: string;
+  readonly onCheckedChange: (checked: boolean) => void;
+  readonly onMoveDown: (() => void) | undefined;
+  readonly onMoveUp: (() => void) | undefined;
 }
 
 const moveButtonClassName =
   "flex size-8 items-center justify-center rounded-full text-ios-tint outline-none focus-visible:bg-ios-fill active:bg-ios-fill disabled:text-ios-tertiary-label [&_svg]:size-4";
 
-export function CleaningStepRow({
+export function CleaningStepRow<Props extends CleaningStepRowProps>({
   checked,
   children,
   label,
@@ -32,7 +32,7 @@ export function CleaningStepRow({
   onCheckedChange,
   onMoveDown,
   onMoveUp,
-}: CleaningStepRowProps) {
+}: Readonly<Props>): React.JSX.Element {
   return (
     <li className="relative flex flex-col not-last:after:absolute not-last:after:right-0 not-last:after:bottom-0 not-last:after:left-4 not-last:after:h-px not-last:after:scale-y-50 not-last:after:bg-ios-separator">
       <div className="flex min-h-11 items-center gap-1 pr-2">

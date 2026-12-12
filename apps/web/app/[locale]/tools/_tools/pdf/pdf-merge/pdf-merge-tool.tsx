@@ -1,6 +1,5 @@
 "use client";
-
-/* oxlint-disable no-await-in-loop */
+import type * as React from "react";
 
 import { DocIcon } from "@workspace/icons/doc-icon";
 import { PhotoIcon } from "@workspace/icons/photo-icon";
@@ -23,6 +22,7 @@ import { ToolFileButton } from "../../../../../../components/tools/tool-file-but
 import { ToolFilePicker } from "../../../../../../components/tools/tool-file-picker";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
+import { processBatch } from "../../../../../../lib/batch";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { formatBytes } from "../../../../../../lib/format-bytes";
 import { buildImagesPdf } from "../images-to-pdf/build-images-pdf";
@@ -37,12 +37,12 @@ import { MergeEntryControls } from "./merge-entry-controls";
 import { concatenatePageLists, interleavePageLists } from "./merge-order";
 
 interface PdfMergeToolProps {
-  messages: ToolMessages<PdfMergeMessageKey>;
+  readonly messages: ToolMessages<PdfMergeMessageKey>;
 }
 
 const acceptedFiles = `.pdf,application/pdf,${acceptedImageTypes}`;
 
-async function countPdfPages(bytes: Uint8Array) {
+async function countPdfPages(bytes: Readonly<Uint8Array>) {
   const { PDFDocument } = await import("pdf-lib");
   const document = await PDFDocument.load(bytes, {
     throwOnInvalidObject: false,
@@ -51,7 +51,7 @@ async function countPdfPages(bytes: Uint8Array) {
   return document.getPageCount();
 }
 
-export function PdfMergeTool({ messages }: PdfMergeToolProps) {
+export function PdfMergeTool({ messages }: PdfMergeToolProps): React.JSX.Element {
   const [entries, setEntries] = useState<MergeEntry[]>([]);
   const [mode, setMode] = useState<"merge" | "interleave">("merge");
   const [reverseSecond, setReverseSecond] = useState(false);
@@ -61,9 +61,12 @@ export function PdfMergeTool({ messages }: PdfMergeToolProps) {
   const [isMerging, setIsMerging] = useState(false);
   const [error, setError] = useState("");
 
-  function updateEntry(id: string, changes: Partial<MergeEntry>) {
-    setEntries(function applyChanges(current) {
-      return current.map(function update(entry) {
+  function updateEntry<ChangesType extends Partial<MergeEntry>>(
+    id: string,
+    changes: Readonly<ChangesType>,
+  ) {
+    setEntries(function applyChanges<Item extends MergeEntry>(current: readonly Readonly<Item>[]) {
+      return current.map(function update<EntryType extends MergeEntry>(entry: Readonly<EntryType>) {
         return entry.id === id ? { ...entry, ...changes } : entry;
       });
     });
@@ -85,7 +88,7 @@ export function PdfMergeTool({ messages }: PdfMergeToolProps) {
     }
   }
 
-  function addFiles(files: File[]) {
+  function addFiles(files: readonly File[]) {
     const added = files.flatMap(function createEntry(file): MergeEntry[] {
       const isPdf = isPdfFile(file);
       if (!isPdf && !isSupportedImage(file)) return [];
@@ -104,7 +107,7 @@ export function PdfMergeTool({ messages }: PdfMergeToolProps) {
     });
     if (added.length === 0) return;
     setError("");
-    setEntries(function append(current) {
+    setEntries(function append<Item extends MergeEntry>(current: readonly Readonly<Item>[]) {
       return [...current, ...added];
     });
     for (const entry of added) {
@@ -112,7 +115,10 @@ export function PdfMergeTool({ messages }: PdfMergeToolProps) {
     }
   }
 
-  function getPageList(entry: MergeEntry, pageCount: number) {
+  function getPageList<EntryType extends MergeEntry>(
+    entry: Readonly<EntryType>,
+    pageCount: number,
+  ): number[] | undefined {
     if (entry.range.trim() === "") {
       return Array.from({ length: pageCount }, function pageAt(_, index) {
         return index + 1;
@@ -128,8 +134,11 @@ export function PdfMergeTool({ messages }: PdfMergeToolProps) {
 
   async function merge() {
     if (isMerging) return;
-    const ready = entries.flatMap(function readyEntry(entry) {
-      return entry.state.status === "ready" ? [{ entry, state: entry.state }] : [];
+    const ready = entries.flatMap(function readyEntry<EntryType extends MergeEntry>(
+      entry: Readonly<EntryType>,
+    ) {
+      const state: MergeEntry["state"] = entry.state;
+      return state.status === "ready" ? [{ entry, state }] : [];
     });
     if (ready.length === 0) return;
     const pageLists: number[][] = [];
@@ -142,12 +151,12 @@ export function PdfMergeTool({ messages }: PdfMergeToolProps) {
     setError("");
     try {
       const sources = new Map<string, Uint8Array>();
-      for (const { entry, state } of ready) {
+      for await (const { entry, state } of processBatch(ready)) {
         if (state.bytes) {
           sources.set(entry.id, state.bytes);
           continue;
         }
-        const image = await prepareImage(entry.file, undefined);
+        const image = await prepareImage(entry.file);
         sources.set(
           entry.id,
           await buildImagesPdf([image], {
@@ -169,11 +178,15 @@ export function PdfMergeTool({ messages }: PdfMergeToolProps) {
         const source = ready[fileIndex];
         return source ? [{ kind: "pdf", documentId: source.entry.id, pageNumber }] : [];
       });
-      const firstPdf = ready.find(function isPdf({ entry }) {
+      const firstPdf = ready.find(function isPdf({
+        entry,
+      }: {
+        readonly entry: { readonly kind: string };
+      }) {
         return entry.kind === "pdf";
       });
       const bytes = await assemblePdf(sources, pages, { metadataFrom: firstPdf?.entry.id });
-      const baseName = fileName.trim().replace(/\.pdf$/i, "") || "merged";
+      const baseName = fileName.trim().replace(/\.pdf$/iu, "") || "merged";
       downloadBlob(createPdfBlob(bytes), `${baseName}.pdf`);
     } catch {
       setError(messages["Something went wrong. Try again."]);
@@ -205,14 +218,17 @@ export function PdfMergeTool({ messages }: PdfMergeToolProps) {
 
   const canMerge =
     !isMerging &&
-    entries.some(function isReady(entry) {
+    entries.some(function isReady<EntryType extends MergeEntry>(entry: Readonly<EntryType>) {
       return entry.state.status === "ready";
     });
 
   return (
     <div className="flex flex-col gap-6 pb-24">
       <IosListSection className="px-0" header={`${messages.Files} (${entries.length})`}>
-        {entries.map(function renderEntry(entry, index) {
+        {entries.map(function renderEntry<EntryType extends MergeEntry>(
+          entry: Readonly<EntryType>,
+          index: number,
+        ) {
           const pageCount = entry.state.status === "ready" ? entry.state.pageCount : undefined;
           const detail =
             entry.kind === "image"
@@ -261,7 +277,9 @@ export function PdfMergeTool({ messages }: PdfMergeToolProps) {
               }}
               onRemove={function remove() {
                 setEntries(
-                  entries.filter(function keep(candidate) {
+                  entries.filter(function keep<CandidateType extends MergeEntry>(
+                    candidate: Readonly<CandidateType>,
+                  ) {
                     return candidate.id !== entry.id;
                   }),
                 );

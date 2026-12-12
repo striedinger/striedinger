@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { ArrowUpRightIcon } from "@workspace/icons/arrow-up-right-icon";
 import { CheckIcon } from "@workspace/icons/check-icon";
@@ -25,7 +26,7 @@ export function usePodcastMenuSections(podcast: Podcast): IosMenuSection[] {
         {
           id: "follow",
           label: isFollowed ? messages["Unfollow Show"] : messages["Follow Show"],
-          icon: isFollowed ? <CheckIcon /> : <PlusIcon />,
+          icon: isFollowed ? ((<CheckIcon />) satisfies React.JSX.Element) : <PlusIcon />,
           onSelect: function toggleFollow() {
             toggleFollowedPodcast(podcast);
           },

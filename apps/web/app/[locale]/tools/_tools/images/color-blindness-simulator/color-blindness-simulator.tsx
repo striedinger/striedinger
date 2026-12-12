@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -13,12 +14,14 @@ import { ImageSimulation } from "./image-simulation";
 import { PaletteSimulation } from "./palette-simulation";
 
 interface ColorBlindnessSimulatorProps {
-  messages: ToolMessages<ColorBlindnessMessageKey>;
+  readonly messages: ToolMessages<ColorBlindnessMessageKey>;
 }
 
 type SimulationMode = "image" | "palette";
 
-export function ColorBlindnessSimulator({ messages }: ColorBlindnessSimulatorProps) {
+export function ColorBlindnessSimulator({
+  messages,
+}: ColorBlindnessSimulatorProps): React.JSX.Element {
   const [mode, setMode] = useState<SimulationMode>("image");
   const [severity, setSeverity] = useState(60);
 

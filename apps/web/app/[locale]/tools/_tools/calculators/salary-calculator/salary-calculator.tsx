@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -13,13 +14,13 @@ import { FreelanceRatePanel } from "./freelance-rate-panel";
 import { PayConversionPanel } from "./pay-conversion-panel";
 
 interface SalaryCalculatorProps {
-  locale: string;
-  messages: ToolMessages<SalaryCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<SalaryCalculatorMessageKey>;
 }
 
 type SalaryMode = "convert" | "freelance";
 
-export function SalaryCalculator({ locale, messages }: SalaryCalculatorProps) {
+export function SalaryCalculator({ locale, messages }: SalaryCalculatorProps): React.JSX.Element {
   const [mode, setMode] = useState<SalaryMode>("convert");
   const [currency, setCurrency] = useState(getDefaultCurrency(locale));
   const panelProps = { locale, currency, messages };

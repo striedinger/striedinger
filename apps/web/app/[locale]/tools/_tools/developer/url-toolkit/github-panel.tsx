@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -11,10 +12,10 @@ import { EditableValueRow } from "../web-shared/editable-value-row";
 import { getGithubLinks, parseGithubUrl } from "./url-tools";
 
 interface GithubPanelProps {
-  messages: ToolMessages<UrlToolkitMessageKey>;
+  readonly messages: ToolMessages<UrlToolkitMessageKey>;
 }
 
-export function GithubPanel({ messages }: GithubPanelProps) {
+export function GithubPanel({ messages }: GithubPanelProps): React.JSX.Element {
   const [input, setInput] = useState(
     "https://github.com/vercel/next.js/blob/canary/packages/next/package.json",
   );
@@ -76,14 +77,17 @@ export function GithubPanel({ messages }: GithubPanelProps) {
           onChange={setInput}
         />
       </IosListSection>
-      {sections.map(function renderSection([heading, rows]) {
+      {sections.map(function renderSection([heading, rows]: readonly [
+        string,
+        readonly (readonly [string, string])[],
+      ]) {
         return (
           <IosListSection key={heading} className="px-0" header={heading}>
             {rows
-              .filter(function hasValue([, value]) {
+              .filter(function hasValue([, value]: readonly [string, string]) {
                 return value !== "";
               })
-              .map(function renderRow([label, value]) {
+              .map(function renderRow([label, value]: readonly [string, string]) {
                 return (
                   <ToolCopyValueRow
                     key={label}

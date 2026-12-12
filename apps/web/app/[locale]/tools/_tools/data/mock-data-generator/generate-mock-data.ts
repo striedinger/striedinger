@@ -56,14 +56,14 @@ export const mockFieldTypes = [
 export type MockFieldType = (typeof mockFieldTypes)[number];
 
 export interface MockField {
-  endDate: string;
-  id: number;
-  maximum: number;
-  minimum: number;
-  name: string;
-  startDate: string;
-  type: MockFieldType;
-  values: string;
+  readonly endDate: string;
+  readonly id: number;
+  readonly maximum: number;
+  readonly minimum: number;
+  readonly name: string;
+  readonly startDate: string;
+  readonly type: MockFieldType;
+  readonly values: string;
 }
 
 export const mockOutputFormats = ["json", "ndjson", "csv", "sql", "typescript"] as const;
@@ -71,12 +71,12 @@ export const mockOutputFormats = ["json", "ndjson", "csv", "sql", "typescript"] 
 export type MockOutputFormat = (typeof mockOutputFormats)[number];
 
 export interface MockDataRequest {
-  fields: MockField[];
-  format: MockOutputFormat;
-  rowCount: number;
-  seed: number;
-  sqlDialect: SqlDialect;
-  tableName: string;
+  readonly fields: readonly MockField[];
+  readonly format: MockOutputFormat;
+  readonly rowCount: number;
+  readonly seed: number;
+  readonly sqlDialect: SqlDialect;
+  readonly tableName: string;
 }
 
 export const maximumMockRows = 10_000;
@@ -228,7 +228,7 @@ function getColumnNames(fields: readonly MockField[]) {
 }
 
 function formatTypeScriptKey(key: string) {
-  return /^[A-Za-z_$][\w$]*$/.test(key) ? key : JSON.stringify(key);
+  return /^[A-Za-z_$][\w$]*$/u.test(key) ? key : JSON.stringify(key);
 }
 
 function getTypeScriptType(type: MockFieldType) {
@@ -250,10 +250,16 @@ export function generateMockData(request: MockDataRequest): string {
   }
   switch (request.format) {
     case "json":
-      return JSON.stringify(rows.map(toObject), null, 2);
+      return JSON.stringify(
+        rows.map(function mapToObject(entryValue: readonly JsonValue[]) {
+          return toObject(entryValue);
+        }),
+        null,
+        2,
+      );
     case "ndjson":
       return rows
-        .map(function writeLine(row) {
+        .map(function writeLine(row: readonly JsonValue[]) {
           return JSON.stringify(toObject(row));
         })
         .join("\n");
@@ -261,7 +267,7 @@ export function generateMockData(request: MockDataRequest): string {
       return writeDelimitedText(
         [
           columns,
-          ...rows.map(function writeRow(row) {
+          ...rows.map(function writeRow(row: readonly JsonValue[]) {
             return row.map(function writeCell(cell) {
               if (cell === null) return "";
               return typeof cell === "string" ? cell : JSON.stringify(cell);
@@ -285,7 +291,7 @@ export function generateMockData(request: MockDataRequest): string {
         const type = field.type === "enum" ? "string | null" : getTypeScriptType(field.type);
         return `  ${formatTypeScriptKey(columns[index] ?? "")}: ${type};`;
       });
-      const items = rows.map(function writeItem(row) {
+      const items = rows.map(function writeItem(row: readonly JsonValue[]) {
         const entries = columns.map(function writeEntry(column, index) {
           return `${formatTypeScriptKey(column)}: ${JSON.stringify(row[index] ?? null)}`;
         });

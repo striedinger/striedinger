@@ -1,36 +1,39 @@
 "use client";
+import type * as React from "react";
+
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, use, useOptimistic, useTransition, type ReactNode } from "react";
 
 import { hasText } from "../../../lib/values";
 
 interface NavigationState {
-  isNavigating: boolean;
-  pendingRoute: string | null | undefined;
+  readonly isNavigating: boolean;
+  readonly pendingRoute: string | null | undefined;
 }
 
 interface NavigationActions {
-  navigateToLocation: (
+  readonly navigateToLocation: (
     latitude: number,
     longitude: number,
     locationName: string,
     route: string | null,
   ) => void;
-  refresh: () => void;
+  readonly refresh: () => void;
 }
 
 interface MtaNavigationContextValue {
-  state: NavigationState;
-  actions: NavigationActions;
+  readonly state: NavigationState;
+  readonly actions: NavigationActions;
 }
 
+const initialRoute: string | null | undefined = undefined;
 const MtaNavigationContext = createContext<MtaNavigationContextValue | null>(null);
 
 function useNavigationValue(): MtaNavigationContextValue {
   const router = useRouter();
   const pathname = usePathname();
   const [isNavigating, startNavigation] = useTransition();
-  const [pendingRoute, setPendingRoute] = useOptimistic<string | null | undefined>(undefined);
+  const [pendingRoute, setPendingRoute] = useOptimistic<string | null | undefined>(initialRoute);
   return {
     actions: {
       navigateToLocation(
@@ -60,7 +63,11 @@ function useNavigationValue(): MtaNavigationContextValue {
   };
 }
 
-export function MtaNavigationProvider({ children }: { children: ReactNode }) {
+export function MtaNavigationProvider<
+  Props extends {
+    readonly children: ReactNode;
+  },
+>({ children }: Readonly<Props>): React.JSX.Element {
   const value = useNavigationValue();
   return <MtaNavigationContext value={value}>{children}</MtaNavigationContext>;
 }

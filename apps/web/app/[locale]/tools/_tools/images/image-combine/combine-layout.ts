@@ -8,30 +8,30 @@ export const sizeMatchings = ["original", "smallest", "largest"] as const;
 export type SizeMatching = (typeof sizeMatchings)[number];
 
 export interface CombineOptions {
-  alignment: CombineAlignment;
-  columns: number;
-  direction: CombineDirection;
-  padding: number;
-  sizeMatching: SizeMatching;
-  spacing: number;
+  readonly alignment: CombineAlignment;
+  readonly columns: number;
+  readonly direction: CombineDirection;
+  readonly padding: number;
+  readonly sizeMatching: SizeMatching;
+  readonly spacing: number;
 }
 
 interface Size {
-  height: number;
-  width: number;
+  readonly height: number;
+  readonly width: number;
 }
 
 interface Placement {
-  height: number;
-  width: number;
-  x: number;
-  y: number;
+  readonly height: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export interface CombineLayout {
-  height: number;
-  placements: Placement[];
-  width: number;
+  readonly height: number;
+  readonly placements: readonly Placement[];
+  readonly width: number;
 }
 
 const alignmentFractions: Readonly<Record<CombineAlignment, number>> = {
@@ -45,7 +45,10 @@ function nonNegative(value: number) {
 }
 
 function matchSizes(sizes: readonly Size[], side: "height" | "width", matching: SizeMatching) {
-  if (matching === "original" || sizes.length === 0) return sizes.map(roundSize);
+  if (matching === "original" || sizes.length === 0)
+    return sizes.map(function mapRoundSize(entryValue) {
+      return roundSize(entryValue);
+    });
   const lengths = sizes.map(function readSide(size) {
     return size[side];
   });

@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { BracesIcon } from "@workspace/icons/braces-icon";
 import { CheckCircleIcon } from "@workspace/icons/check-circle-icon";
 import { SparklesIcon } from "@workspace/icons/sparkles-icon";
@@ -16,30 +18,31 @@ import {
 } from "react";
 
 import type { OnDeviceAiLabels } from "../../../components/ios/ios-intelligence-card";
+import type * as ProcessJsonModule from "./process-json";
 import type { JsonWorkerReply, JsonWorkerRequest } from "./process-json";
 import type { JsonParseResult, JsonToolLabels } from "./types";
 
 import { iosChipButtonClassName } from "../../../components/ios/ios-button-styles";
 import { IosGroupedPane } from "../../../components/ios/ios-grouped-pane";
+import { consumeResult } from "../../../lib/consume-result";
 import { defineOnDeviceAiProbe, useOnDeviceAi } from "../../../lib/on-device-ai/use-on-device-ai";
 import { hasText } from "../../../lib/values";
 import { getJsonQuestionOptions } from "./json-intelligence-options";
 import { JsonTree } from "./json-tree";
 
 interface JsonToolProps {
-  aiLabels: OnDeviceAiLabels;
-  labels: JsonToolLabels;
-  locale: string;
+  readonly aiLabels: OnDeviceAiLabels;
+  readonly labels: JsonToolLabels;
+  readonly locale: string;
 }
 
 function loadJsonIntelligencePanel() {
   return import("./json-intelligence-panel");
 }
 
-const JsonIntelligencePanel = lazy(function importJsonIntelligencePanel() {
-  return loadJsonIntelligencePanel().then(function selectPanel(module) {
-    return { default: module.JsonIntelligencePanel };
-  });
+const JsonIntelligencePanel = lazy(async function importJsonIntelligencePanel() {
+  const loaded = await loadJsonIntelligencePanel();
+  return { default: loaded.JsonIntelligencePanel };
 });
 
 function preloadJsonIntelligencePanel() {
@@ -48,19 +51,14 @@ function preloadJsonIntelligencePanel() {
 
 const maximumInputCharacters = 500_000;
 
-export function JsonTool({ aiLabels, labels, locale }: JsonToolProps) {
+export function JsonTool({ aiLabels, labels, locale }: JsonToolProps): React.JSX.Element {
   const [input, setInput] = useState("");
   const [validationResult, setValidationResult] = useState<JsonParseResult>({ status: "empty" });
   const [previewResult, setPreviewResult] = useState<JsonParseResult>({ status: "empty" });
   const [isPreviewStale, setIsPreviewStale] = useState(false);
   const [treeVersion, setTreeVersion] = useState(0);
   const [defaultExpanded, setDefaultExpanded] = useState(true);
-  const [displayedExpanded, toggleDisplayedExpanded] = useOptimistic(
-    defaultExpanded,
-    function toggleExpanded(currentExpanded: boolean) {
-      return !currentExpanded;
-    },
-  );
+  const [displayedExpanded, toggleDisplayedExpanded] = useOptimistic(defaultExpanded);
   const [isAiOpen, setIsAiOpen] = useState(false);
   const canAsk = useOnDeviceAi(
     defineOnDeviceAiProbe("LanguageModel", `json-question:${locale}`, function checkQuestions() {
@@ -79,7 +77,7 @@ export function JsonTool({ aiLabels, labels, locale }: JsonToolProps) {
   }, []);
 
   const applyValidationResult = useEffectEvent(function applyValidationResult(
-    reply: JsonWorkerReply,
+    reply: Readonly<JsonWorkerReply>,
   ) {
     if (reply.id !== requestIdRef.current) return;
     startTransition(function showValidationResult() {
@@ -95,7 +93,7 @@ export function JsonTool({ aiLabels, labels, locale }: JsonToolProps) {
   });
 
   useEffect(
-    function validateAndFormatAfterIdle() {
+    function validateAndFormatAfterIdle(): (() => void) | undefined {
       if (!input.trim() || input.length > maximumInputCharacters) {
         return undefined;
       }
@@ -107,9 +105,10 @@ export function JsonTool({ aiLabels, labels, locale }: JsonToolProps) {
       const requestId = ++requestIdRef.current;
       const timeoutId = window.setTimeout(function validateAndFormatInput() {
         if (typeof Worker === "undefined") {
-          void import("./process-json").then(function processWithoutWorker({ processJson }) {
+          void consumeResult(import("./process-json"), function processWithoutWorker<
+            InputProps extends typeof ProcessJsonModule,
+          >({ processJson }: Readonly<InputProps>) {
             applyValidationResult({ id: requestId, input, response: processJson(input) });
-            return undefined;
           });
           return;
         }
@@ -123,7 +122,7 @@ export function JsonTool({ aiLabels, labels, locale }: JsonToolProps) {
         });
         jsonWorker.addEventListener(
           "message",
-          function handleWorkerResult(event: MessageEvent<JsonWorkerReply>) {
+          function handleWorkerResult(event: { readonly data: JsonWorkerReply }) {
             applyValidationResult(event.data);
           },
         );
@@ -147,7 +146,9 @@ export function JsonTool({ aiLabels, labels, locale }: JsonToolProps) {
     [input, labels.tooComplex],
   );
 
-  function handleInputChange(event: ChangeEvent<HTMLTextAreaElement>) {
+  function handleInputChange<EventType extends ChangeEvent<HTMLTextAreaElement>>(
+    event: Readonly<EventType>,
+  ) {
     const nextInput = event.currentTarget.value;
     setInput(nextInput);
     if (!nextInput.trim()) {
@@ -167,7 +168,7 @@ export function JsonTool({ aiLabels, labels, locale }: JsonToolProps) {
 
   function handleToggleAll() {
     startTransition(function rebuildTree() {
-      toggleDisplayedExpanded(undefined);
+      toggleDisplayedExpanded(!displayedExpanded);
       setDefaultExpanded(function toggleDefaultExpanded(currentExpanded) {
         return !currentExpanded;
       });

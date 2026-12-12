@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { CloseIcon } from "@workspace/icons/close-icon";
@@ -13,12 +14,12 @@ import type { ImageOptimizerLabels, OptimizerItem } from "./types";
 import { formatBytes } from "../../../lib/format-bytes";
 
 interface OptimizerFileRowProps {
-  item: OptimizerItem;
-  labels: ImageOptimizerLabels;
-  onDescribe?: ((id: string) => void) | undefined;
-  onPrepareDescribe?: (() => void) | undefined;
-  onDownload: (item: OptimizerItem) => void;
-  onRemove: (id: string) => void;
+  readonly item: OptimizerItem;
+  readonly labels: ImageOptimizerLabels;
+  readonly onDescribe?: ((id: string) => void) | undefined;
+  readonly onPrepareDescribe?: (() => void) | undefined;
+  readonly onDownload: (item: OptimizerItem) => void;
+  readonly onRemove: (id: string) => void;
 }
 
 const accessoryClassName =
@@ -31,7 +32,7 @@ export function OptimizerFileRow({
   onPrepareDescribe,
   onDownload,
   onRemove,
-}: OptimizerFileRowProps) {
+}: OptimizerFileRowProps): React.JSX.Element {
   const savings = item.output ? Math.max(0, 1 - item.output.size / item.file.size) : 0;
   const progress = Math.round(item.progress ?? 0);
   const stageLabel = item.stage ? labels[item.stage] : labels.balanced;
@@ -61,14 +62,13 @@ export function OptimizerFileRow({
           {item.file.name}
         </Text>
         {item.status === "optimizing" ? (
-          <span
-            role="progressbar"
-            aria-label={`${stageLabel} ${item.file.name}`}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={progress}
-            className="h-1 overflow-hidden rounded-full bg-ios-fill"
-          >
+          <span className="h-1 overflow-hidden rounded-full bg-ios-fill">
+            <progress
+              className="sr-only"
+              aria-label={`${stageLabel} ${item.file.name}`}
+              max={100}
+              value={progress}
+            />
             <span
               className="block h-full rounded-full bg-ios-tint transition-[width] duration-500 ease-out motion-reduce:transition-none"
               style={{ width: `${progress}%` }}

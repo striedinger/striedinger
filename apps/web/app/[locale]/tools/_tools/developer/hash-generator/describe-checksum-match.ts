@@ -5,9 +5,9 @@ import type { HashDigests } from "./hash-stream";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { findMatchingAlgorithms, hashAlgorithmLabels, parseChecksum } from "./hash-algorithms";
 
-export function describeChecksumMatch(
+export function describeChecksumMatch<DigestsType extends HashDigests>(
   expected: string,
-  digests: HashDigests,
+  digests: Readonly<DigestsType>,
   messages: ToolMessages<HashGeneratorMessageKey>,
 ) {
   if (!expected.trim()) return null;

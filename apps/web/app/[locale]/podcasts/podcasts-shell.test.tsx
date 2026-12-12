@@ -1,3 +1,4 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { fireEvent, render, screen, within } from "@testing-library/react";
@@ -36,7 +37,7 @@ vi.mock("next/navigation", function mockNavigation() {
   };
 });
 
-function MockImage({ alt }: { alt?: string }) {
+function MockImage({ alt }: { readonly alt?: string }): React.JSX.Element {
   return <span data-image-alt={alt} />;
 }
 
@@ -82,8 +83,8 @@ function readStoredJson(key: string): unknown {
   return JSON.parse(storedValue) as unknown;
 }
 
-async function renderInShell(segments: string[], renderScreen: () => Promise<ReactNode>) {
-  navigation.segments = segments;
+async function renderInShell(segments: readonly string[], renderScreen: () => Promise<ReactNode>) {
+  navigation.segments = [...segments];
   const { PodcastsShell } = await import("./podcasts-shell");
   const screenElement = await renderScreen();
   return render(
@@ -93,7 +94,7 @@ async function renderInShell(segments: string[], renderScreen: () => Promise<Rea
   );
 }
 
-async function renderShow() {
+function renderShow() {
   return renderInShell(["a-thoughtful-show-123"], async function createShowScreen() {
     const { PodcastShowScreen } = await import("./podcast-show-screen");
     return <PodcastShowScreen show={createResolvedPromise({ podcast, episodes })} />;
@@ -106,15 +107,15 @@ describe("Podcasts", function () {
     window.localStorage.clear();
     window.history.replaceState(null, "", "/podcasts/a-thoughtful-show-123");
     vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(function skipLoading() {});
-    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function startPlaying(
-      this: HTMLMediaElement,
-    ) {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function startPlaying<
+      ThisType extends HTMLMediaElement,
+    >(this: Readonly<ThisType>) {
       this.dispatchEvent(new Event("play"));
       return Promise.resolve();
     });
-    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function stopPlaying(
-      this: HTMLMediaElement,
-    ) {
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function stopPlaying<
+      ThisType extends HTMLMediaElement,
+    >(this: Readonly<ThisType>) {
       this.dispatchEvent(new Event("pause"));
     });
   });
@@ -144,7 +145,7 @@ describe("Podcasts", function () {
       const { PodcastsLibraryScreen } = await import("./podcasts-library-screen");
       return <PodcastsLibraryScreen view={null} />;
     });
-    expect(await screen.findByRole("link", { name: /^Shows\s*1/ })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: /^Shows\s*1/u })).toHaveAttribute(
       "href",
       "/podcasts/library/shows",
     );

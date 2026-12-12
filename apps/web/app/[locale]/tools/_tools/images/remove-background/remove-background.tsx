@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -24,7 +25,7 @@ import { BackgroundSettingsSection } from "./background-settings-section";
 import { renderBackgroundRemoval } from "./render-background-removal";
 
 interface RemoveBackgroundProps {
-  messages: ToolMessages<RemoveBackgroundMessageKey>;
+  readonly messages: ToolMessages<RemoveBackgroundMessageKey>;
 }
 
 const modeDescriptionKeys = {
@@ -35,7 +36,7 @@ const modeDescriptionKeys = {
   chroma: "Removes a green or blue screen and the color it reflects onto the subject.",
 } as const satisfies Record<BackgroundMode, RemoveBackgroundMessageKey>;
 
-export function RemoveBackground({ messages }: RemoveBackgroundProps) {
+export function RemoveBackground({ messages }: RemoveBackgroundProps): React.JSX.Element {
   const image = useSourceImage();
   const { source } = image;
   const [settings, setSettings] = useState(defaultRemoveBackgroundSettings);
@@ -45,7 +46,7 @@ export function RemoveBackground({ messages }: RemoveBackgroundProps) {
   const [isExporting, setIsExporting] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
 
-  function openFiles(files: File[]) {
+  function openFiles(files: readonly File[]) {
     const [file] = files;
     if (!file) return;
     setExportFailed(false);

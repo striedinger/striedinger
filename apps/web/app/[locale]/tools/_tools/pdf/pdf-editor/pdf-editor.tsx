@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useState } from "react";
@@ -13,6 +15,7 @@ import type { EditorObject, MarkupKind, ShapeKind, TextObject } from "./editor-o
 import type { PageGesture } from "./editor-page";
 import type { FormField, FormValues } from "./form-fields";
 import type { PdfEditorMessageKey } from "./pdf-editor-messages";
+import type * as SaveEditedPdfModule from "./save-edited-pdf";
 import type { SaveReport } from "./save-edited-pdf";
 
 import {
@@ -24,6 +27,7 @@ import { IosListSection } from "../../../../../../components/ios/ios-list-sectio
 import { IosSwitchRow } from "../../../../../../components/ios/ios-switch-row";
 import { ToolFileButton } from "../../../../../../components/tools/tool-file-button";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { ownKeys } from "../../../../../../lib/values";
 import { PageStepper } from "../documents-shared/page-stepper";
 import { createPdfOutput, downloadPdfOutput } from "../documents-shared/pdf-output";
@@ -42,7 +46,7 @@ import { ObjectInspector } from "./object-inspector";
 import { SignatureSection } from "./signature-section";
 
 interface PdfEditorProps {
-  messages: ToolMessages<PdfEditorMessageKey>;
+  readonly messages: ToolMessages<PdfEditorMessageKey>;
 }
 
 type EditorTool =
@@ -117,27 +121,36 @@ function fitTextBox(object: TextObject): TextObject {
   return { ...object, rect: { ...object.rect, height: box.height, width: box.width } };
 }
 
-export function PdfEditor({ messages }: PdfEditorProps) {
+export function PdfEditor({ messages }: PdfEditorProps): React.JSX.Element {
   const pdf = usePdfSource();
   const source = pdf.source;
   const document = usePdfjsDocument(source?.bytes).document;
   const sizes = usePdfPageSizes(document);
   const [tool, setTool] = useState<EditorTool>("select");
-  const [edits, setEdits] = useState<{ objects: EditorObject[]; source: PdfSource }>();
+  const [edits, setEdits] = useState<{
+    readonly objects: readonly EditorObject[];
+    readonly source: PdfSource;
+  }>();
   const [selectedId, setSelectedId] = useState<string>();
   const [colors, setColors] = useState<Readonly<Record<string, string>>>(defaultColors);
   const [lineWidth, setLineWidth] = useState(2);
   const [pageIndex, setPageIndex] = useState(0);
   const [zoomIndex, setZoomIndex] = useState(2);
-  const [form, setForm] = useState<{ fields: FormField[]; source: PdfSource }>();
-  const [formValues, setFormValues] = useState<{ source: PdfSource; values: FormValues }>();
+  const [form, setForm] = useState<{
+    readonly fields: readonly FormField[];
+    readonly source: PdfSource;
+  }>();
+  const [formValues, setFormValues] = useState<{
+    readonly source: PdfSource;
+    readonly values: FormValues;
+  }>();
   const [flatten, setFlatten] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<{
-    output: PdfOutput;
-    report: SaveReport;
-    source: PdfSource;
+    readonly output: PdfOutput;
+    readonly report: SaveReport;
+    readonly source: PdfSource;
   }>();
   const objects = source && edits?.source === source ? edits.objects : [];
   const fields = source && form?.source === source ? form.fields : [];
@@ -153,20 +166,19 @@ export function PdfEditor({ messages }: PdfEditorProps) {
   const hasChanges = objects.length > 0 || Object.keys(values).length > 0;
 
   useEffect(
-    function readForm() {
+    function readForm(): (() => void) | undefined {
       if (!source) return undefined;
       let cancelled = false;
-      import("./save-edited-pdf")
-        .then(function readFields(module) {
+      consumeResult(
+        import("./save-edited-pdf").then(function readFields<
+          ModuleType extends typeof SaveEditedPdfModule,
+        >(module: Readonly<ModuleType>) {
           return module.loadFormFields(source.bytes);
-        })
-        .then(function keepFields(nextFields) {
+        }),
+        function keepFields(nextFields: readonly FormField[]) {
           if (!cancelled) setForm({ fields: nextFields, source });
-          return undefined;
-        })
-        .catch(function ignoreFailure() {
-          return undefined;
-        });
+        },
+      ).catch(function ignoreFailure() {});
       return function cancel() {
         cancelled = true;
       };
@@ -174,7 +186,7 @@ export function PdfEditor({ messages }: PdfEditorProps) {
     [source],
   );
 
-  function updateObjects(change: (previous: EditorObject[]) => EditorObject[]) {
+  function updateObjects(change: (previous: readonly EditorObject[]) => EditorObject[]) {
     if (!source) return;
     setResult(undefined);
     setEdits(function applyChange(previous) {
@@ -213,7 +225,7 @@ export function PdfEditor({ messages }: PdfEditorProps) {
     setSelectedId(undefined);
   }
 
-  function changeRect(id: string, rect: ViewRect, handle: ResizeHandle | undefined) {
+  function changeRect(id: string, rect: ViewRect, handle?: ResizeHandle) {
     updateObjects(function place(previous) {
       return previous.map(function move(object) {
         if (object.id !== id) return object;
@@ -338,7 +350,7 @@ export function PdfEditor({ messages }: PdfEditorProps) {
   }
 
   useEffect(function listenForKeys() {
-    function handleKey(event: KeyboardEvent) {
+    function handleKey<EventType extends KeyboardEvent>(event: Readonly<EventType>) {
       if (!selected || !pageSize || isTypingTarget(event.target)) return;
       if (event.key === "Delete" || event.key === "Backspace") {
         event.preventDefault();
@@ -355,21 +367,17 @@ export function PdfEditor({ messages }: PdfEditorProps) {
       const offset = offsets[event.key];
       if (!offset) return;
       event.preventDefault();
-      changeRect(
-        selected.id,
-        {
-          ...selected.rect,
-          left: Math.min(
-            Math.max(selected.rect.left + offset[0], 0),
-            pageSize.width - selected.rect.width,
-          ),
-          top: Math.min(
-            Math.max(selected.rect.top + offset[1], 0),
-            pageSize.height - selected.rect.height,
-          ),
-        },
-        undefined,
-      );
+      changeRect(selected.id, {
+        ...selected.rect,
+        left: Math.min(
+          Math.max(selected.rect.left + offset[0], 0),
+          pageSize.width - selected.rect.width,
+        ),
+        top: Math.min(
+          Math.max(selected.rect.top + offset[1], 0),
+          pageSize.height - selected.rect.height,
+        ),
+      });
     }
     window.addEventListener("keydown", handleKey);
     return function stopListening() {
@@ -624,7 +632,7 @@ export function PdfEditor({ messages }: PdfEditorProps) {
   );
 }
 
-function describeReport(report: SaveReport, messages: ToolMessages<PdfEditorMessageKey>) {
+function describeReport(report: Readonly<SaveReport>, messages: ToolMessages<PdfEditorMessageKey>) {
   const notes = [
     report.formTextNeedsViewer
       ? messages[

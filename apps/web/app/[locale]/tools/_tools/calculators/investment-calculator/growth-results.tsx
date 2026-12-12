@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { GrowthYear } from "./investment";
 import type { InvestmentPanelProps } from "./investment-panel-props";
@@ -13,15 +14,15 @@ import { ResultHero } from "../shared/result-hero";
 import { StackedBarChart } from "../shared/stacked-bar-chart";
 
 interface GrowthResultsProps extends InvestmentPanelProps {
-  balanceLabel: string;
-  contributionsLabel: string;
-  detail?: string;
-  interestLabel: string;
-  principal: number;
-  totalContributions: number;
-  totalInterest: number;
-  finalBalance: number;
-  years: readonly GrowthYear[];
+  readonly balanceLabel: string;
+  readonly contributionsLabel: string;
+  readonly detail?: string;
+  readonly interestLabel: string;
+  readonly principal: number;
+  readonly totalContributions: number;
+  readonly totalInterest: number;
+  readonly finalBalance: number;
+  readonly years: readonly GrowthYear[];
 }
 
 export function GrowthResults({
@@ -37,7 +38,7 @@ export function GrowthResults({
   totalContributions,
   totalInterest,
   years,
-}: GrowthResultsProps) {
+}: GrowthResultsProps): React.JSX.Element {
   function money(value: number) {
     return formatCurrency(locale, currency, value);
   }

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -10,12 +11,12 @@ import { CodeFormatPanel } from "./code-format-panel";
 import { InClauseBuilder } from "./in-clause-builder";
 
 interface CodeFormatterProps {
-  messages: ToolMessages<CodeFormatterMessageKey>;
+  readonly messages: ToolMessages<CodeFormatterMessageKey>;
 }
 
 type CodeFormatterView = "formatter" | "in-clause";
 
-export function CodeFormatter({ messages }: CodeFormatterProps) {
+export function CodeFormatter({ messages }: CodeFormatterProps): React.JSX.Element {
   const [view, setView] = useState<CodeFormatterView>("formatter");
 
   return (

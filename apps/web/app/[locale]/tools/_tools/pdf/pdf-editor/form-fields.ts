@@ -9,14 +9,31 @@ import {
 } from "pdf-lib";
 
 export type FormField =
-  | { kind: "checkbox"; name: string; value: boolean }
-  | { kind: "dropdown"; name: string; options: string[]; value: string }
-  | { kind: "radio"; name: string; options: string[]; value: string }
-  | { kind: "text"; multiline: boolean; name: string; value: string };
+  | { readonly kind: "checkbox"; readonly name: string; readonly value: boolean }
+  | {
+      readonly kind: "dropdown";
+      readonly name: string;
+      readonly options: readonly string[];
+      readonly value: string;
+    }
+  | {
+      readonly kind: "radio";
+      readonly name: string;
+      readonly options: readonly string[];
+      readonly value: string;
+    }
+  | {
+      readonly kind: "text";
+      readonly multiline: boolean;
+      readonly name: string;
+      readonly value: string;
+    };
 
 export type FormValues = Readonly<Record<string, boolean | string>>;
 
-export function readFormFields(document: PDFDocument): FormField[] {
+export function readFormFields<DocumentType extends PDFDocument>(
+  document: Readonly<DocumentType>,
+): FormField[] {
   const fields: FormField[] = [];
   for (const field of document.getForm().getFields()) {
     const name = field.getName();
@@ -49,7 +66,10 @@ export function readFormFields(document: PDFDocument): FormField[] {
   return fields;
 }
 
-export function fillFormFields(document: PDFDocument, values: FormValues) {
+export function fillFormFields<DocumentType extends PDFDocument>(
+  document: Readonly<DocumentType>,
+  values: FormValues,
+) {
   const form = document.getForm();
   if (Object.keys(values).length > 0) form.deleteXFA();
   for (const [name, value] of Object.entries(values)) {

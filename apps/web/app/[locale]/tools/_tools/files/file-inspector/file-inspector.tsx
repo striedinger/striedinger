@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { DocIcon } from "@workspace/icons/doc-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -14,14 +15,14 @@ import { FileSummarySection } from "./file-summary-section";
 import { HexViewer } from "./hex-viewer";
 
 interface FileInspectorProps {
-  locale: string;
-  messages: ToolMessages<FileInspectorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<FileInspectorMessageKey>;
 }
 
-export function FileInspector({ locale, messages }: FileInspectorProps) {
+export function FileInspector({ locale, messages }: FileInspectorProps): React.JSX.Element {
   const [file, setFile] = useState<File | null>(null);
 
-  function chooseFile(files: File[]) {
+  function chooseFile(files: readonly File[]) {
     const [first] = files;
     if (first) setFile(first);
   }

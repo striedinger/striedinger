@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -14,11 +15,14 @@ import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane"
 import { codeTargetLabels, codeTargets, generateCode } from "./code-generators";
 
 interface RequestCodePanelProps {
-  messages: ToolMessages<HttpRequestMessageKey>;
-  request: ResolvedRequest;
+  readonly messages: ToolMessages<HttpRequestMessageKey>;
+  readonly request: ResolvedRequest;
 }
 
-export function RequestCodePanel({ messages, request }: RequestCodePanelProps) {
+export function RequestCodePanel<Props extends RequestCodePanelProps>({
+  messages,
+  request,
+}: Readonly<Props>): React.JSX.Element {
   const [target, setTarget] = useState<CodeTarget>("curl");
   const code = generateCode(request, target);
 

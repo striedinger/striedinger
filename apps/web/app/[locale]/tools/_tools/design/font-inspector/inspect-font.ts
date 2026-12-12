@@ -3,36 +3,36 @@ import type { OpentypeFont } from "opentype.js";
 import { unicodeBlocks } from "./unicode-blocks";
 
 interface FontAxis {
-  defaultValue: number;
-  maxValue: number;
-  minValue: number;
-  name: string;
-  tag: string;
+  readonly defaultValue: number;
+  readonly maxValue: number;
+  readonly minValue: number;
+  readonly name: string;
+  readonly tag: string;
 }
 
 export interface FontMetadata {
-  ascender: number;
-  axes: FontAxis[];
-  copyright: string;
-  descender: number;
-  designer: string;
-  family: string;
-  features: string[];
-  fullName: string;
-  glyphCount: number;
-  license: string;
-  licenseUrl: string;
-  manufacturer: string;
-  outlines: string;
-  subfamily: string;
-  unitsPerEm: number;
-  version: string;
-  weightClass: number | undefined;
+  readonly ascender: number;
+  readonly axes: readonly FontAxis[];
+  readonly copyright: string;
+  readonly descender: number;
+  readonly designer: string;
+  readonly family: string;
+  readonly features: readonly string[];
+  readonly fullName: string;
+  readonly glyphCount: number;
+  readonly license: string;
+  readonly licenseUrl: string;
+  readonly manufacturer: string;
+  readonly outlines: string;
+  readonly subfamily: string;
+  readonly unitsPerEm: number;
+  readonly version: string;
+  readonly weightClass: number | undefined;
 }
 
 export type FontFileFormat = "ttf" | "otf" | "woff" | "woff2" | "unknown";
 
-export function detectFontFormat(bytes: Uint8Array): FontFileFormat {
+export function detectFontFormat(bytes: Readonly<Uint8Array>): FontFileFormat {
   const signature = String.fromCodePoint(...bytes.subarray(0, 4));
   if (signature === "wOF2") return "woff2";
   if (signature === "wOFF") return "woff";
@@ -42,14 +42,18 @@ export function detectFontFormat(bytes: Uint8Array): FontFileFormat {
 }
 
 function uniqueTags(
-  lists: readonly ({ readonly tag: string }[] | readonly { readonly tag: string }[] | undefined)[],
+  lists: readonly Readonly<
+    { readonly tag: string }[] | readonly { readonly tag: string }[] | undefined
+  >[],
 ) {
   const tags = new Set<string>();
   for (const list of lists) for (const entry of list ?? []) tags.add(entry.tag);
   return [...tags].toSorted();
 }
 
-export function readFontMetadata(font: OpentypeFont): FontMetadata {
+export function readFontMetadata<FontType extends OpentypeFont>(
+  font: Readonly<FontType>,
+): FontMetadata {
   function name(key: string) {
     return font.getEnglishName(key)?.trim() ?? "";
   }
@@ -82,10 +86,12 @@ export function readFontMetadata(font: OpentypeFont): FontMetadata {
   };
 }
 
-export function getMappedCodePoints(font: OpentypeFont) {
+export function getMappedCodePoints<FontType extends OpentypeFont>(font: Readonly<FontType>) {
   return Object.keys(font.tables.cmap?.glyphIndexMap ?? {})
     .map(Number)
-    .filter(Number.isFinite)
+    .filter(function filterIsFinite(entryValue) {
+      return Number.isFinite(entryValue);
+    })
     .toSorted(function ascending(first, second) {
       return first - second;
     });
@@ -106,10 +112,10 @@ function countAssigned(start: number, end: number) {
 }
 
 export interface BlockCoverage {
-  covered: number;
-  name: string;
-  start: number;
-  total: number;
+  readonly covered: number;
+  readonly name: string;
+  readonly start: number;
+  readonly total: number;
 }
 
 export function summarizeCoverage(codePoints: readonly number[]): BlockCoverage[] {

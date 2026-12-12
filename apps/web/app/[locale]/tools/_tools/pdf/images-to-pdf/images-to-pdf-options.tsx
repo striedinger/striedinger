@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { ImagesToPdfMessageKey } from "./images-to-pdf-messages";
@@ -21,19 +22,19 @@ export const marginChoices = { none: 0, small: 18, medium: 36, large: 72 } as co
 type MarginChoice = keyof typeof marginChoices;
 
 export interface ImagesToPdfSettings {
-  compress: boolean;
-  fileName: string;
-  fit: ImageFit;
-  margin: MarginChoice;
-  orientation: ImagePageOrientation;
-  pageSize: ImagePageSize;
-  quality: number;
+  readonly compress: boolean;
+  readonly fileName: string;
+  readonly fit: ImageFit;
+  readonly margin: MarginChoice;
+  readonly orientation: ImagePageOrientation;
+  readonly pageSize: ImagePageSize;
+  readonly quality: number;
 }
 
 interface ImagesToPdfOptionsProps {
-  messages: ToolMessages<ImagesToPdfMessageKey>;
-  onChange: (changes: Partial<ImagesToPdfSettings>) => void;
-  settings: ImagesToPdfSettings;
+  readonly messages: ToolMessages<ImagesToPdfMessageKey>;
+  readonly onChange: (changes: Partial<ImagesToPdfSettings>) => void;
+  readonly settings: ImagesToPdfSettings;
 }
 
 const translatedPageSizes: Partial<Record<ImagePageSize, ImagesToPdfMessageKey>> = {
@@ -47,7 +48,11 @@ function formatPercent(value: number) {
   return `${value}%`;
 }
 
-export function ImagesToPdfOptions({ messages, onChange, settings }: ImagesToPdfOptionsProps) {
+export function ImagesToPdfOptions({
+  messages,
+  onChange,
+  settings,
+}: ImagesToPdfOptionsProps): React.JSX.Element {
   const isPaper = settings.pageSize !== "fit";
 
   return (

@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -24,7 +26,7 @@ import {
 import { RadiusHandle } from "./radius-handle";
 
 interface CornerRadiusEditorProps {
-  messages: ToolMessages<BorderRadiusMessageKey>;
+  readonly messages: ToolMessages<BorderRadiusMessageKey>;
 }
 
 const cornerLabels = {
@@ -48,7 +50,7 @@ const verticalEdges = {
   bottomLeft: { edge: "left", fromEnd: true },
 } as const;
 
-export function CornerRadiusEditor({ messages }: CornerRadiusEditorProps) {
+export function CornerRadiusEditor({ messages }: CornerRadiusEditorProps): React.JSX.Element {
   const [radii, setRadii] = useState<CornerRadii>(uniformRadii(32));
   const [isLinked, setIsLinked] = useState(true);
   const [isElliptical, setIsElliptical] = useState(false);
@@ -98,8 +100,7 @@ export function CornerRadiusEditor({ messages }: CornerRadiusEditorProps) {
     <div className="grid gap-6 lg:grid-cols-2">
       <div className="flex flex-col gap-6">
         <div className="flex min-h-80 items-center justify-center rounded-ios-xl bg-ios-grouped-cell p-10">
-          <div
-            role="img"
+          <figure
             aria-label={messages.Preview}
             className="relative max-w-full"
             style={{ width: boxWidth, height: boxHeight }}
@@ -151,7 +152,7 @@ export function CornerRadiusEditor({ messages }: CornerRadiusEditorProps) {
                 </span>
               );
             })}
-          </div>
+          </figure>
         </div>
         <CodeOutput
           heading="CSS"

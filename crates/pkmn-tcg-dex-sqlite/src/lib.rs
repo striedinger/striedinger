@@ -9,6 +9,7 @@ pub struct SqliteStore {
 }
 
 impl SqliteStore {
+    #[doc = "# Errors\nReturns an error if SQLite cannot open the path or initialize the collection schema."]
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let mut connection = Connection::open(path)?;
         connection.busy_timeout(std::time::Duration::from_secs(5))?;
@@ -30,6 +31,7 @@ impl SqliteStore {
         Ok(Self { connection })
     }
 
+    #[doc = "# Errors\nReturns an error if validation fails or SQLite cannot commit all copies in one transaction."]
     pub fn import(&mut self, copies: &[OwnedCopy]) -> Result<()> {
         for copy in copies {
             copy.validate()?;

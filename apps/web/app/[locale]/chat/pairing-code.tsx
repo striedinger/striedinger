@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { ChevronDownIcon } from "@workspace/icons/chevron-down-icon";
 import { ShareUpIcon } from "@workspace/icons/share-up-icon";
@@ -10,13 +12,13 @@ import { hasText } from "../../../lib/values";
 import { PairingButton } from "./pairing-button";
 
 interface PairingCodeProps {
-  actionLabel: string;
-  code: string;
-  deliveryState: "copied" | "idle" | "shared";
-  footer?: string;
-  instruction: string;
-  labels: ChatLabels;
-  onSend: () => void;
+  readonly actionLabel: string;
+  readonly code: string;
+  readonly deliveryState: "copied" | "idle" | "shared";
+  readonly footer?: string;
+  readonly instruction: string;
+  readonly labels: ChatLabels;
+  readonly onSend: () => void;
 }
 
 export function PairingCode({
@@ -27,7 +29,7 @@ export function PairingCode({
   instruction,
   labels,
   onSend,
-}: PairingCodeProps) {
+}: PairingCodeProps): React.JSX.Element {
   const delivered = deliveryState !== "idle";
   const completedLabel = deliveryState === "shared" ? labels.shared : labels.copied;
 

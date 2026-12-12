@@ -8,19 +8,24 @@ import { releasePdfThumbnails } from "./pdf-thumbnails";
 import { openPdfjsDocument } from "./pdfjs-document";
 
 interface OpenedPdf {
-  bytes: Uint8Array;
-  document?: PDFDocumentProxy;
-  failed: boolean;
+  readonly bytes: Readonly<Uint8Array>;
+  readonly document?: PDFDocumentProxy;
+  readonly failed: boolean;
 }
 
-export function destroyPdfDocument(document: PDFDocumentProxy) {
+export function destroyPdfDocument<DocumentType extends PDFDocumentProxy>(
+  document: Readonly<DocumentType>,
+) {
   releasePdfThumbnails(document);
   void document.loadingTask.destroy();
 }
 
-const forgottenDocuments = new FinalizationRegistry(destroyPdfDocument);
+const forgottenDocuments = new FinalizationRegistry<PDFDocumentProxy>(destroyPdfDocument);
 
-export function destroyPdfDocumentWithOwner(owner: object, document: PDFDocumentProxy) {
+export function destroyPdfDocumentWithOwner<DocumentType extends PDFDocumentProxy>(
+  owner: object,
+  document: Readonly<DocumentType>,
+) {
   forgottenDocuments.register(owner, document, owner);
 }
 
@@ -28,12 +33,12 @@ export function forgetPdfDocumentOwner(owner: object) {
   forgottenDocuments.unregister(owner);
 }
 
-export function usePdfjsDocument(bytes: Uint8Array | undefined) {
+export function usePdfjsDocument(bytes: Readonly<Uint8Array | undefined>) {
   const [opened, setOpened] = useState<OpenedPdf>();
   const openedRef = useRef<OpenedPdf>(undefined);
 
   useEffect(
-    function openDocument() {
+    function openDocument(): (() => void) | undefined {
       const previous = openedRef.current;
       if (previous && previous.bytes !== bytes) {
         openedRef.current = undefined;
@@ -42,7 +47,7 @@ export function usePdfjsDocument(bytes: Uint8Array | undefined) {
       }
       if (!bytes || openedRef.current) return undefined;
       let cancelled = false;
-      async function open(source: Uint8Array) {
+      async function open(source: Readonly<Uint8Array>) {
         let next: OpenedPdf;
         try {
           const document = await openPdfjsDocument(source);

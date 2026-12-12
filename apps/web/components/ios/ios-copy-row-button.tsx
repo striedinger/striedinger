@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { CopyIcon } from "@workspace/icons/copy-icon";
 import { useEffect, useState } from "react";
@@ -7,17 +9,21 @@ import { copyText } from "../../lib/copy-text";
 import { hasText } from "../../lib/values";
 
 interface IosCopyRowButtonProps {
-  copiedLabel: string;
-  label: string;
-  value: string | null;
+  readonly copiedLabel: string;
+  readonly label: string;
+  readonly value: string | null;
 }
 
-export function IosCopyRowButton({ copiedLabel, label, value }: IosCopyRowButtonProps) {
+export function IosCopyRowButton({
+  copiedLabel,
+  label,
+  value,
+}: IosCopyRowButtonProps): React.JSX.Element {
   const [copiedAt, setCopiedAt] = useState(0);
   const copied = copiedAt !== 0;
 
   useEffect(
-    function clearConfirmation() {
+    function clearConfirmation(): (() => void) | undefined {
       if (!copiedAt) return undefined;
       const timeoutId = window.setTimeout(function resetCopied() {
         setCopiedAt(0);

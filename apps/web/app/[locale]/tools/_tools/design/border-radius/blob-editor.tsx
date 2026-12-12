@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { RefreshIcon } from "@workspace/icons/refresh-icon";
 import { cn } from "@workspace/ui/lib/utils";
@@ -24,7 +25,7 @@ import {
 } from "./border-radius";
 
 interface BlobEditorProps {
-  messages: ToolMessages<BorderRadiusMessageKey>;
+  readonly messages: ToolMessages<BorderRadiusMessageKey>;
 }
 
 const initialRadii: CornerRadii = {
@@ -47,7 +48,7 @@ function formatPercent(value: number) {
   return `${String(Math.round(value * 100))}%`;
 }
 
-export function BlobEditor({ messages }: BlobEditorProps) {
+export function BlobEditor({ messages }: BlobEditorProps): React.JSX.Element {
   const [radii, setRadii] = useState<CornerRadii>(initialRadii);
   const [complexity, setComplexity] = useState(0.6);
   const [color, setColor] = useState("#ff2d55");
@@ -68,8 +69,7 @@ export function BlobEditor({ messages }: BlobEditorProps) {
     <div className="grid gap-6 lg:grid-cols-2">
       <div className="flex flex-col gap-6">
         <div className="flex min-h-80 items-center justify-center rounded-ios-xl bg-ios-grouped-cell p-10">
-          <div
-            role="img"
+          <figure
             aria-label={messages.Preview}
             className="size-56 transition-[border-radius] duration-500 ease-ios motion-reduce:transition-none"
             style={{ background, borderRadius: value }}
@@ -124,7 +124,7 @@ export function BlobEditor({ messages }: BlobEditorProps) {
           <svg
             viewBox="0 0 200 200"
             className="size-56"
-            role="img"
+
             aria-label={messages["SVG blob"]}
           >
             <path d={path} fill={color} />

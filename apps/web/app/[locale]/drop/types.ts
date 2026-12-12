@@ -1,50 +1,50 @@
 export interface DropLabels {
-  addFiles: string;
-  availableFiles: string;
-  copied: string;
-  copyFailed: string;
-  copyLink: string;
-  description: string;
-  directConnection: string;
-  download: string;
-  dropFiles: string;
-  dropHint: string;
-  encrypted: string;
-  fileReady: string;
-  fileInvalid: string;
-  fileTooLarge: string;
-  filesReady: string;
-  join: string;
-  joinCode: string;
-  joinHint: string;
-  invalidCode: string;
-  latePeerHint: string;
-  latePeerJoined: string;
-  noFiles: string;
-  noPeers: string;
-  notNow: string;
-  onePeer: string;
-  peers: string;
-  preparing: string;
-  privacy: string;
-  roomCode: string;
-  roomError: string;
-  retry: string;
-  selectFiles: string;
-  sendFiles: string;
-  sending: string;
-  sendOneFile: string;
-  sessionLimit: string;
-  share: string;
-  shareHint: string;
-  title: string;
-  transferFailed: string;
-  waiting: string;
+  readonly addFiles: string;
+  readonly availableFiles: string;
+  readonly copied: string;
+  readonly copyFailed: string;
+  readonly copyLink: string;
+  readonly description: string;
+  readonly directConnection: string;
+  readonly download: string;
+  readonly dropFiles: string;
+  readonly dropHint: string;
+  readonly encrypted: string;
+  readonly fileReady: string;
+  readonly fileInvalid: string;
+  readonly fileTooLarge: string;
+  readonly filesReady: string;
+  readonly join: string;
+  readonly joinCode: string;
+  readonly joinHint: string;
+  readonly invalidCode: string;
+  readonly latePeerHint: string;
+  readonly latePeerJoined: string;
+  readonly noFiles: string;
+  readonly noPeers: string;
+  readonly notNow: string;
+  readonly onePeer: string;
+  readonly peers: string;
+  readonly preparing: string;
+  readonly privacy: string;
+  readonly roomCode: string;
+  readonly roomError: string;
+  readonly retry: string;
+  readonly selectFiles: string;
+  readonly sendFiles: string;
+  readonly sending: string;
+  readonly sendOneFile: string;
+  readonly sessionLimit: string;
+  readonly share: string;
+  readonly shareHint: string;
+  readonly title: string;
+  readonly transferFailed: string;
+  readonly waiting: string;
 }
 
 export interface SharedFile {
-  file: File;
-  id: string;
+  readonly file: File;
+  readonly id: string;
 }
 
 type TransferDirection = "incoming" | "outgoing";
@@ -52,19 +52,19 @@ type TransferStatus = "complete" | "error" | "sending" | "waiting";
 type TransferErrorReason = "file-too-large" | "invalid-payload" | "send-failed" | "session-limit";
 
 export interface TransferItem {
-  direction: TransferDirection;
-  errorReason?: TransferErrorReason | undefined;
-  id: string;
-  name: string;
-  progress: number;
-  size: number;
-  blob?: Blob | undefined;
-  status: TransferStatus;
+  readonly direction: TransferDirection;
+  readonly errorReason?: TransferErrorReason | undefined;
+  readonly id: string;
+  readonly name: string;
+  readonly progress: number;
+  readonly size: number;
+  readonly blob?: Blob | undefined;
+  readonly status: TransferStatus;
 }
 
 export interface TransferMetadata {
-  id: string;
-  lastModified: number;
-  name: string;
-  size: number;
+  readonly id: string;
+  readonly lastModified: number;
+  readonly name: string;
+  readonly size: number;
 }

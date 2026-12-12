@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -34,8 +35,8 @@ import {
 import { WhitespaceView } from "./whitespace-view";
 
 interface WhitespaceVisualizerProps {
-  locale: string;
-  messages: ToolMessages<WhitespaceVisualizerMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<WhitespaceVisualizerMessageKey>;
 }
 
 type TabWidth = "2" | "4" | "8";
@@ -44,7 +45,10 @@ const maximumPreviewCharacters = 200_000;
 const maximumListedCharacters = 300;
 const maximumInputCharacters = 2_000_000;
 
-export function WhitespaceVisualizer({ locale, messages }: WhitespaceVisualizerProps) {
+export function WhitespaceVisualizer({
+  locale,
+  messages,
+}: WhitespaceVisualizerProps): React.JSX.Element {
   const [text, setText] = useState("");
   const [tabWidth, setTabWidth] = useState<TabWidth>("4");
   const debouncedText = useDebouncedValue(text, 150);
@@ -65,16 +69,16 @@ export function WhitespaceVisualizer({ locale, messages }: WhitespaceVisualizerP
       return name;
     });
   const trailingLines = debouncedText
-    .split(/\r\n|\r|\n/)
+    .split(/\r\n|\r|\n/u)
     .filter(function hasTrailingWhitespace(line) {
-      return /[ \t\u00A0]$/.test(line);
+      return /[ \t\u00A0]$/u.test(line);
     }).length;
   const integer = getNumberFormat(locale, {});
   const width = Number(tabWidth);
 
   const actions: readonly {
-    label: WhitespaceVisualizerMessageKey;
-    transform: (value: string) => string;
+    readonly label: WhitespaceVisualizerMessageKey;
+    readonly transform: (value: string) => string;
   }[] = [
     { label: "Remove invisible characters", transform: removeInvisibleCharacters },
     { label: "No-break spaces to spaces", transform: normalizeSpaces },

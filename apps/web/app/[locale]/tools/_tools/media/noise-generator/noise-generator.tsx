@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef, useState } from "react";
@@ -12,6 +13,7 @@ import { IosSegmentedControl } from "../../../../../../components/ios/ios-segmen
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { FloatingActionButton } from "../shared/floating-action-button";
 import { formatTime } from "../shared/format-time";
@@ -20,14 +22,14 @@ import { encodeWav } from "../shared/wav";
 import { generateLoopableNoise, noiseColors, warmthToCutoff } from "./noise-colors";
 
 interface NoiseGeneratorProps {
-  messages: ToolMessages<NoiseGeneratorMessageKey>;
+  readonly messages: ToolMessages<NoiseGeneratorMessageKey>;
 }
 
 interface NoisePlayback {
-  context: AudioContext;
-  filter: BiquadFilterNode;
-  gain: GainNode;
-  source: AudioBufferSourceNode;
+  readonly context: AudioContext;
+  readonly filter: BiquadFilterNode;
+  readonly gain: GainNode;
+  readonly source: AudioBufferSourceNode;
 }
 
 const colorLabelKeys = {
@@ -77,7 +79,18 @@ function createStereoNoise(
   ];
 }
 
-export function NoiseGenerator({ messages }: NoiseGeneratorProps) {
+function release<PlaybackType extends NoisePlayback>(playback: Readonly<PlaybackType> | null) {
+  if (!playback) return;
+  const now = playback.context.currentTime;
+  playback.gain.gain.cancelScheduledValues(now);
+  playback.gain.gain.setValueAtTime(playback.gain.gain.value, now);
+  playback.gain.gain.linearRampToValueAtTime(0, now + 0.15);
+  window.setTimeout(function closeContext() {
+    void playback.context.close();
+  }, 250);
+}
+
+export function NoiseGenerator({ messages }: NoiseGeneratorProps): React.JSX.Element {
   const [color, setColor] = useState<NoiseColor>("pink");
   const [volume, setVolume] = useState(0.4);
   const [warmth, setWarmth] = useState(0.2);
@@ -87,17 +100,6 @@ export function NoiseGenerator({ messages }: NoiseGeneratorProps) {
   const [exportSeconds, setExportSeconds] = useState(30);
   const playbackRef = useRef<NoisePlayback | null>(null);
   const timerRef = useRef(0);
-
-  function release(playback: NoisePlayback | null) {
-    if (!playback) return;
-    const now = playback.context.currentTime;
-    playback.gain.gain.cancelScheduledValues(now);
-    playback.gain.gain.setValueAtTime(playback.gain.gain.value, now);
-    playback.gain.gain.linearRampToValueAtTime(0, now + 0.15);
-    window.setTimeout(function closeContext() {
-      void playback.context.close();
-    }, 250);
-  }
 
   function stop() {
     window.clearInterval(timerRef.current);
@@ -178,9 +180,8 @@ export function NoiseGenerator({ messages }: NoiseGeneratorProps) {
   }
 
   function downloadSnippet() {
-    void renderSnippet().then(function save(blob) {
+    void consumeResult(renderSnippet(), function save(blob) {
       downloadBlob(blob, `${color}-noise-${exportSeconds}s.wav`);
-      return undefined;
     });
   }
 

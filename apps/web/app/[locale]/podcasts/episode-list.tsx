@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { IosMenuAction } from "../../../components/ios/ios-menu";
 import type { PodcastQueueItem } from "./types";
@@ -7,11 +8,11 @@ import { EpisodeRow } from "./episode-row";
 import { usePlayingEpisode } from "./podcast-player-store";
 
 interface EpisodeListProps {
-  getExtraActions?: (item: PodcastQueueItem) => readonly IosMenuAction[];
-  items: readonly PodcastQueueItem[];
-  label: string;
-  showsGoToShow?: boolean;
-  showsPodcastTitle?: boolean;
+  readonly getExtraActions?: (item: PodcastQueueItem) => readonly IosMenuAction[];
+  readonly items: readonly PodcastQueueItem[];
+  readonly label: string;
+  readonly showsGoToShow?: boolean;
+  readonly showsPodcastTitle?: boolean;
 }
 
 export function EpisodeList({
@@ -20,7 +21,7 @@ export function EpisodeList({
   label,
   showsGoToShow,
   showsPodcastTitle = false,
-}: EpisodeListProps) {
+}: EpisodeListProps): React.JSX.Element {
   const { currentEpisodeId, isPlaying } = usePlayingEpisode();
 
   return (

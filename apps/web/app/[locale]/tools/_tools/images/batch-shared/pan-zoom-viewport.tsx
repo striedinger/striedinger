@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
@@ -13,21 +13,21 @@ import { ZoomControls, type ZoomControlsLabels } from "./zoom-controls";
 export type FitMode = "actual" | "fill" | "fit";
 
 interface PanZoomViewportProps {
-  canSwipe?: boolean;
-  children: ReactNode;
-  className?: string;
-  content: { height: number; width: number };
-  label: string;
-  onStateChange: (state: PanZoomState) => void;
-  onSwipe?: (direction: -1 | 1) => void;
-  controls?: { className?: string; labels: ZoomControlsLabels };
-  state: PanZoomState;
-  zoomKeys?: boolean;
+  readonly canSwipe?: boolean;
+  readonly children: ReactNode;
+  readonly className?: string;
+  readonly content: { readonly height: number; readonly width: number };
+  readonly label: string;
+  readonly onStateChange: (state: PanZoomState) => void;
+  readonly onSwipe?: (direction: -1 | 1) => void;
+  readonly controls?: { readonly className?: string; readonly labels: ZoomControlsLabels };
+  readonly state: PanZoomState;
+  readonly zoomKeys?: boolean;
 }
 
 const panZoomLimits = { max: 32, min: 0.02 };
 
-export function PanZoomViewport({
+export function PanZoomViewport<Props extends PanZoomViewportProps>({
   canSwipe = false,
   children,
   className,
@@ -38,7 +38,7 @@ export function PanZoomViewport({
   controls,
   state,
   zoomKeys = false,
-}: PanZoomViewportProps) {
+}: Readonly<Props>): React.JSX.Element {
   const { handlers, viewportRef, zoomBy } = usePanZoom({
     canSwipe,
     content,
@@ -60,7 +60,7 @@ export function PanZoomViewport({
   });
 
   useEffect(
-    function fitContentToViewport() {
+    function fitContentToViewport(): (() => void) | undefined {
       const viewport = viewportRef.current;
       if (!viewport || content.width <= 0 || content.height <= 0) return undefined;
       const observer = new ResizeObserver(function refitOnResize() {
@@ -74,7 +74,9 @@ export function PanZoomViewport({
     [content.width, content.height, viewportRef],
   );
 
-  const handleZoomKey = useEffectEvent(function handleZoomKey(event: KeyboardEvent) {
+  const handleZoomKey = useEffectEvent(function handleZoomKey<EventType extends KeyboardEvent>(
+    event: Readonly<EventType>,
+  ) {
     if (event.metaKey || event.ctrlKey || event.altKey || isEditableTarget(event.target)) return;
     if (event.key === "+" || event.key === "=") zoomBy(1.25);
     else if (event.key === "-" || event.key === "_") zoomBy(1 / 1.25);
@@ -85,7 +87,7 @@ export function PanZoomViewport({
   });
 
   useEffect(
-    function listenToZoomKeys() {
+    function listenToZoomKeys(): (() => void) | undefined {
       if (!zoomKeys) return undefined;
       window.addEventListener("keydown", handleZoomKey);
       return function stopListening() {
@@ -97,9 +99,9 @@ export function PanZoomViewport({
 
   return (
     <>
-      <div
+      <fieldset
         ref={viewportRef}
-        role="group"
+
         aria-label={label}
         className={cn(
           "relative cursor-grab touch-none overflow-hidden select-none active:cursor-grabbing",
@@ -117,7 +119,7 @@ export function PanZoomViewport({
         >
           {children}
         </div>
-      </div>
+      </fieldset>
       {controls ? (
         <ZoomControls
           className={controls.className}

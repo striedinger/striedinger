@@ -3,11 +3,11 @@ import type { PdfPageInfo } from "./inspect-pdf";
 import { matchPaperSize, type PaperSizeName } from "../shared/paper-sizes";
 
 export interface PageSizeGroup {
-  height: number;
-  orientation: "landscape" | "portrait" | "square";
-  pages: number[];
-  paperName: PaperSizeName | undefined;
-  width: number;
+  readonly height: number;
+  readonly orientation: "landscape" | "portrait" | "square";
+  readonly pages: number[];
+  readonly paperName: PaperSizeName | undefined;
+  readonly width: number;
 }
 
 export function getVisiblePageSize(page: PdfPageInfo) {

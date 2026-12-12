@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { BubbleIcon } from "@workspace/icons/bubble-icon";
 import { LockIcon } from "@workspace/icons/lock-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -5,11 +7,11 @@ import { Text } from "@workspace/ui/components/text";
 import type { ChatLabels } from "./types";
 
 interface ChatWelcomeProps {
-  alias: string;
-  labels: ChatLabels;
+  readonly alias: string;
+  readonly labels: ChatLabels;
 }
 
-export function ChatWelcome({ alias, labels }: ChatWelcomeProps) {
+export function ChatWelcome({ alias, labels }: ChatWelcomeProps): React.JSX.Element {
   return (
     <div className="flex flex-col items-center gap-2 px-4 pt-2 text-center">
       <span

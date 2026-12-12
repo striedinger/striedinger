@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -12,13 +13,13 @@ import { PinPanel } from "./pin-panel";
 import { StrengthCheckPanel } from "./strength-check-panel";
 
 interface PasswordGeneratorProps {
-  locale: string;
-  messages: ToolMessages<PasswordGeneratorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<PasswordGeneratorMessageKey>;
 }
 
 type PasswordMode = "password" | "passphrase" | "pin" | "check";
 
-export function PasswordGenerator({ locale, messages }: PasswordGeneratorProps) {
+export function PasswordGenerator({ locale, messages }: PasswordGeneratorProps): React.JSX.Element {
   const [mode, setMode] = useState<PasswordMode>("password");
 
   return (

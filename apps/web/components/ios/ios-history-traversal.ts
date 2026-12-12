@@ -1,19 +1,21 @@
-type HistoryTraversalHandler = (event: PopStateEvent) => void;
+type HistoryTraversalHandler = (event: Readonly<PopStateEvent>) => void;
 
 interface HistoryTraversalRegistry {
-  handlers: Set<HistoryTraversalHandler>;
+  readonly handlers: Set<HistoryTraversalHandler>;
   isListening: boolean;
 }
 
 const registryKey = "iosHistoryTraversalRegistry";
 
 function getRegistry(): HistoryTraversalRegistry {
-  const host = globalThis as typeof globalThis & { [registryKey]?: HistoryTraversalRegistry };
+  const host = globalThis as typeof globalThis & {
+    [registryKey]?: HistoryTraversalRegistry;
+  };
   host[registryKey] ??= { handlers: new Set(), isListening: false };
   return host[registryKey];
 }
 
-function runHandlers(event: PopStateEvent) {
+function runHandlers(event: Readonly<PopStateEvent>) {
   for (const handler of getRegistry().handlers) handler(event);
 }
 

@@ -21,34 +21,35 @@ import type { AudioClip } from "../shared/audio-clip";
 import type { QualityPreset, VideoCodecChoice } from "./estimate-video-size";
 import type { CropRectangle, Rotation } from "./video-geometry";
 
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { addClipSamples } from "../shared/encode-compressed-audio";
 import { timeStretch } from "../shared/wsola";
 import { audioBitrate } from "./estimate-video-size";
 
 interface ConvertRequest {
-  container: "mp4" | "webm";
-  crop: CropRectangle | null;
-  file: File;
-  flip: boolean;
-  height: number;
-  kind: "convert";
-  mute: boolean;
-  quality: Exclude<QualityPreset, "target">;
-  rotation: Rotation;
-  speed: number;
-  trim: { end: number; start: number };
-  videoBitrate: number | null;
-  videoCodec: VideoCodecChoice;
-  width: number;
+  readonly container: "mp4" | "webm";
+  readonly crop: CropRectangle | null;
+  readonly file: File;
+  readonly flip: boolean;
+  readonly height: number;
+  readonly kind: "convert";
+  readonly mute: boolean;
+  readonly quality: Exclude<QualityPreset, "target">;
+  readonly rotation: Rotation;
+  readonly speed: number;
+  readonly trim: { readonly end: number; readonly start: number };
+  readonly videoBitrate: number | null;
+  readonly videoCodec: VideoCodecChoice;
+  readonly width: number;
 }
 
-export type ConvertCommand = ConvertRequest | { kind: "cancel" };
+export type ConvertCommand = ConvertRequest | { readonly kind: "cancel" };
 
 export type ConvertReply =
-  | { kind: "progress"; progress: number }
-  | { audioDropped: boolean; blob: Blob; kind: "done" }
-  | { kind: "canceled" }
-  | { kind: "error" };
+  | { readonly kind: "progress"; readonly progress: number }
+  | { readonly audioDropped: boolean; readonly blob: Blob; readonly kind: "done" }
+  | { readonly kind: "canceled" }
+  | { readonly kind: "error" };
 
 const qualityLevels = { balanced: "medium", high: "high", small: "low" } as const;
 const maximumStretchedSamples = 60_000_000;
@@ -65,7 +66,11 @@ function reply(message: ConvertReply) {
   self.postMessage(message, []);
 }
 
-async function decodeAudioRange(track: InputAudioTrack, start: number, end: number) {
+async function decodeAudioRange<TrackType extends InputAudioTrack>(
+  track: Readonly<TrackType>,
+  start: number,
+  end: number,
+) {
   const sampleRate = await track.getSampleRate();
   const channelCount = Math.min(2, await track.getNumberOfChannels());
   const totalFrames = Math.ceil((end - start) * sampleRate);
@@ -98,7 +103,7 @@ function createRetimer(request: ConvertRequest) {
   let timeOffset: number | null = null;
   let lastKeptTime = Number.NEGATIVE_INFINITY;
   const minimumGap = 1 / maximumOutputFrameRate - 1e-4;
-  return function retime(sample: VideoSample) {
+  return function retime<SampleType extends VideoSample>(sample: Readonly<SampleType>) {
     timeOffset ??= sample.timestamp < request.trim.start - 0.25 ? 0 : request.trim.start;
     const timestamp = (sample.timestamp - timeOffset) / request.speed;
     if (timestamp - lastKeptTime < minimumGap) return null;
@@ -195,9 +200,8 @@ async function convert(request: ConvertRequest) {
     await Promise.all([
       conversion.execute(),
       stretched && audioSource
-        ? addClipSamples(audioSource, stretched, AudioSample).then(function closeAudio() {
+        ? consumeResult(addClipSamples(audioSource, stretched, AudioSample), function closeAudio() {
             audioSource.close();
-            return undefined;
           })
         : Promise.resolve(),
     ]);
@@ -210,9 +214,7 @@ async function convert(request: ConvertRequest) {
       kind: "done",
     });
   } catch (error) {
-    await output.cancel().catch(function ignoreCancelError() {
-      return undefined;
-    });
+    await output.cancel().catch(function ignoreCancelError() {});
     reply(
       error instanceof ConversionCanceledError || wasCanceled()
         ? { kind: "canceled" }
@@ -224,7 +226,9 @@ async function convert(request: ConvertRequest) {
   }
 }
 
-self.addEventListener("message", function handleCommand(event: MessageEvent<ConvertCommand>) {
+self.addEventListener("message", function handleCommand<
+  EventType extends MessageEvent<ConvertCommand>,
+>(event: Readonly<EventType>) {
   if (event.data.kind === "cancel") {
     isCanceled = true;
     void activeConversion?.cancel();

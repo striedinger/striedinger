@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
@@ -14,11 +15,11 @@ import {
 } from "./chmod";
 
 interface PermissionGridProps {
-  bitLabels: Readonly<Record<PermissionBit, string>>;
-  classLabels: Readonly<Record<PermissionClass, string>>;
-  label: string;
-  mode: FileMode;
-  onChange: (mode: FileMode) => void;
+  readonly bitLabels: Readonly<Record<PermissionBit, string>>;
+  readonly classLabels: Readonly<Record<PermissionClass, string>>;
+  readonly label: string;
+  readonly mode: FileMode;
+  readonly onChange: (mode: FileMode) => void;
 }
 
 export function PermissionGrid({
@@ -27,7 +28,7 @@ export function PermissionGrid({
   label,
   mode,
   onChange,
-}: PermissionGridProps) {
+}: PermissionGridProps): React.JSX.Element {
   return (
     <table
       aria-label={label}

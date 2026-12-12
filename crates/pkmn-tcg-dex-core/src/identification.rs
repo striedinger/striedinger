@@ -24,6 +24,7 @@ impl Default for Identification {
 impl Identification {
     pub const PAGE_SIZE: usize = 20;
 
+    #[doc = "# Errors\nReturns an error if the identifying fields do not describe a valid card search."]
     pub fn validate(&self) -> Result<()> {
         ensure!(
             self.page > 0 && self.page <= 10_000,
@@ -60,6 +61,7 @@ impl Identification {
         }
     }
 
+    #[doc = "# Errors\nReturns an error for invalid search criteria or pagination."]
     pub fn select_page(
         &self,
         candidates: impl IntoIterator<Item = Result<Candidate>>,
@@ -120,6 +122,7 @@ impl From<Card> for Candidate {
     }
 }
 
+#[doc = "# Errors\nReturns an error if catalog or cache access fails or the identification request is invalid."]
 pub fn identify(
     catalog: &impl Catalog,
     store: &impl CollectionStore,

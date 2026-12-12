@@ -1,4 +1,7 @@
+import type * as React from "react";
+
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type { TimeCalculatorMessageKey } from "./time-calculator-messages";
 
 import { ToolCopyValueRow } from "../../../../../../components/tools/tool-copy-value-row";
@@ -6,9 +9,9 @@ import { formatNumber, formatUnitList } from "../shared/format-units";
 import { formatClockDuration, formatIsoDuration, splitDuration } from "./time-math";
 
 interface DurationResultsProps {
-  locale: string;
-  messages: ToolMessages<TimeCalculatorMessageKey>;
-  totalSeconds: number;
+  readonly locale: string;
+  readonly messages: ToolMessages<TimeCalculatorMessageKey>;
+  readonly totalSeconds: number;
 }
 
 export function DurationResults({ locale, messages, totalSeconds }: DurationResultsProps) {
@@ -27,7 +30,9 @@ export function DurationResults({ locale, messages, totalSeconds }: DurationResu
     { label: "ISO 8601", value: formatIsoDuration(totalSeconds), monospace: true },
   ];
 
-  return rows.map(function renderRow(row) {
+  return rows.map(function renderRow<RowType extends (typeof rows)[number]>(
+    row: ReadonlyValue<RowType>,
+  ): React.JSX.Element {
     return (
       <ToolCopyValueRow
         key={row.label}

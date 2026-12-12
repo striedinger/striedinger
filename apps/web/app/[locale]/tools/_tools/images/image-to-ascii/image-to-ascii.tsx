@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -53,10 +54,10 @@ function formatSigned(value: number) {
 }
 
 interface ImageToAsciiProps {
-  messages: ToolMessages<ImageToAsciiMessageKey>;
+  readonly messages: ToolMessages<ImageToAsciiMessageKey>;
 }
 
-export function ImageToAscii({ messages }: ImageToAsciiProps) {
+export function ImageToAscii({ messages }: ImageToAsciiProps): React.JSX.Element {
   const collection = useImageCollection({ bitmapMaxSide: 1600, maxFiles: 1 });
   const [columns, setColumns] = useState(100);
   const [charset, setCharset] = useState<AsciiCharset>("standard");
@@ -97,7 +98,7 @@ export function ImageToAscii({ messages }: ImageToAsciiProps) {
     downloadBlob(await canvasToBlob(canvas, "image/png"), `${baseName}-ascii.png`);
   }
 
-  function replaceImage(files: File[]) {
+  function replaceImage(files: readonly File[]) {
     void collection.add(files.slice(0, 1), true);
   }
 

@@ -1,8 +1,12 @@
+import type * as React from "react";
+
 import { useId } from "react";
 
 import type { IconProps } from "./icon-props";
 
-export function CircleXFillIcon(props: IconProps) {
+export function CircleXFillIcon<Props extends IconProps>(
+  props: Readonly<Props>,
+): React.JSX.Element {
   const maskId = useId();
 
   return (

@@ -1,23 +1,33 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 
+import type { ReadonlyValue } from "../../../../../../lib/values";
+
 import { releaseCanvas, renderPdfPage } from "../documents-shared/render-pdf-page";
 import { diffPixels } from "./pixel-diff";
 
 export interface RenderedPair {
-  first: ImageData;
-  height: number;
-  second: ImageData;
-  width: number;
+  readonly first: ImageData;
+  readonly height: number;
+  readonly second: ImageData;
+  readonly width: number;
 }
 
-async function renderPixels(document: PDFDocumentProxy, pageIndex: number, width: number) {
+async function renderPixels<DocumentType extends PDFDocumentProxy>(
+  document: Readonly<DocumentType>,
+  pageIndex: number,
+  width: number,
+) {
   const page = await document.getPage(pageIndex + 1);
   const pageWidth = page.getViewport({ scale: 1 }).width;
   page.cleanup();
   return renderPdfPage(document, pageIndex + 1, width / pageWidth);
 }
 
-function padTo(source: HTMLCanvasElement | undefined, width: number, height: number) {
+function padTo<SourceType extends HTMLCanvasElement>(
+  source: Readonly<SourceType> | undefined,
+  width: number,
+  height: number,
+) {
   const canvas = window.document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -31,10 +41,13 @@ function padTo(source: HTMLCanvasElement | undefined, width: number, height: num
   return data;
 }
 
-export async function renderPair(
-  firstDocument: PDFDocumentProxy,
+export async function renderPair<
+  FirstDocumentType extends PDFDocumentProxy,
+  SecondDocumentType extends PDFDocumentProxy,
+>(
+  firstDocument: Readonly<FirstDocumentType>,
   firstIndex: number | null,
-  secondDocument: PDFDocumentProxy,
+  secondDocument: Readonly<SecondDocumentType>,
   secondIndex: number | null,
   width: number,
 ): Promise<RenderedPair> {
@@ -56,10 +69,13 @@ export async function renderPair(
   }
 }
 
-export async function scorePair(
-  firstDocument: PDFDocumentProxy,
+export async function scorePair<
+  FirstDocumentType extends PDFDocumentProxy,
+  SecondDocumentType extends PDFDocumentProxy,
+>(
+  firstDocument: Readonly<FirstDocumentType>,
   firstIndex: number | null,
-  secondDocument: PDFDocumentProxy,
+  secondDocument: Readonly<SecondDocumentType>,
   secondIndex: number | null,
 ) {
   if (firstIndex === null || secondIndex === null) return 1;
@@ -67,18 +83,23 @@ export async function scorePair(
   return diffPixels(pair.first.data, pair.second.data).ratio;
 }
 
-export async function readPageText(document: PDFDocumentProxy, pageIndex: number | null) {
+export async function readPageText<DocumentType extends PDFDocumentProxy>(
+  document: Readonly<DocumentType>,
+  pageIndex: number | null,
+) {
   if (pageIndex === null) return "";
   const page = await document.getPage(pageIndex + 1);
   try {
     const content = await page.getTextContent();
     return content.items
-      .map(function readItem(item) {
+      .map(function readItem<ItemType extends (typeof content.items)[number]>(
+        item: ReadonlyValue<ItemType>,
+      ) {
         if (!("str" in item)) return "";
         return item.hasEOL ? `${item.str}\n` : item.str;
       })
       .join("")
-      .replaceAll(/[ \t]+/g, " ")
+      .replaceAll(/[ \t]+/gu, " ")
       .trim();
   } finally {
     page.cleanup();

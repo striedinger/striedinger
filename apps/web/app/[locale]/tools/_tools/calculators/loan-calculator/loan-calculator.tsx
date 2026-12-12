@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -34,15 +36,15 @@ import {
 } from "./loan";
 
 interface LoanCalculatorProps {
-  locale: string;
-  messages: ToolMessages<LoanCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<LoanCalculatorMessageKey>;
 }
 
 type LoanKind = "loan" | "mortgage";
 
 const pmiLoanToValueLimit = 0.8;
 
-export function LoanCalculator({ locale, messages }: LoanCalculatorProps) {
+export function LoanCalculator({ locale, messages }: LoanCalculatorProps): React.JSX.Element {
   const today = useTodayIso();
   const [kind, setKind] = useState<LoanKind>("loan");
   const [currency, setCurrency] = useState(getDefaultCurrency(locale));
@@ -309,13 +311,13 @@ export function LoanCalculator({ locale, messages }: LoanCalculatorProps) {
             heading={messages["Balance by year"]}
             categories={[
               "0",
-              ...years.map(function labelYear(row) {
+              ...years.map(function labelYear(row: { readonly year: number }) {
                 return String(row.year);
               }),
             ]}
             values={[
               principal,
-              ...years.map(function balanceOfYear(row) {
+              ...years.map(function balanceOfYear(row: { readonly balance: number }) {
                 return row.balance;
               }),
             ]}
@@ -340,7 +342,7 @@ export function LoanCalculator({ locale, messages }: LoanCalculatorProps) {
 }
 
 function parseDateKey(key: string | null) {
-  const match = hasText(key) ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(key) : null;
+  const match = hasText(key) ? /^(\d{4})-(\d{2})-(\d{2})$/u.exec(key) : null;
   if (!match) return null;
   return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
 }

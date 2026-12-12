@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -10,10 +11,10 @@ import { BlobEditor } from "./blob-editor";
 import { CornerRadiusEditor } from "./corner-radius-editor";
 
 interface BorderRadiusToolProps {
-  messages: ToolMessages<BorderRadiusMessageKey>;
+  readonly messages: ToolMessages<BorderRadiusMessageKey>;
 }
 
-export function BorderRadiusTool({ messages }: BorderRadiusToolProps) {
+export function BorderRadiusTool({ messages }: BorderRadiusToolProps): React.JSX.Element {
   const [mode, setMode] = useState<"corners" | "blob">("corners");
 
   return (

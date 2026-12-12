@@ -1,42 +1,42 @@
 export interface FindOptions {
-  caseSensitive: boolean;
-  dotAll: boolean;
-  multiline: boolean;
-  useRegex: boolean;
-  wholeWord: boolean;
+  readonly caseSensitive: boolean;
+  readonly dotAll: boolean;
+  readonly multiline: boolean;
+  readonly useRegex: boolean;
+  readonly wholeWord: boolean;
 }
 
 export interface TextMatch {
-  end: number;
-  groups: readonly (string | undefined)[];
-  namedGroups: Readonly<Record<string, string | undefined>> | undefined;
-  start: number;
+  readonly end: number;
+  readonly groups: readonly (string | undefined)[];
+  readonly namedGroups: Readonly<Record<string, string | undefined>> | undefined;
+  readonly start: number;
 }
 
 type FindResult =
-  | { status: "empty" }
-  | { message: string; status: "invalid" }
-  | { matches: TextMatch[]; status: "found"; total: number };
+  | { readonly status: "empty" }
+  | { readonly message: string; readonly status: "invalid" }
+  | { readonly matches: readonly TextMatch[]; readonly status: "found"; readonly total: number };
 
 export interface FindReplaceRequest {
-  id: number;
-  options: FindOptions;
-  preserveCase: boolean;
-  query: string;
-  replacement: string;
-  text: string;
+  readonly id: number;
+  readonly options: FindOptions;
+  readonly preserveCase: boolean;
+  readonly query: string;
+  readonly replacement: string;
+  readonly text: string;
 }
 
 export interface FindReplaceReply {
-  id: number;
-  output: string;
-  result: FindResult;
+  readonly id: number;
+  readonly output: string;
+  readonly result: FindResult;
 }
 
 export const maximumListedMatches = 5_000;
 
 function escapeRegExp(text: string) {
-  return text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  return text.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
 }
 
 function buildSearchPattern(query: string, options: FindOptions) {
@@ -84,7 +84,7 @@ function findMatches(
 
 function expandReplacement(template: string, match: TextMatch, text: string) {
   return template.replaceAll(
-    /\$(\$|&|`|'|<([^>]*)>|(\d{1,2}))/g,
+    /\$(\$|&|`|'|<([^>]*)>|(\d{1,2}))/gu,
     function expandToken(
       token,
       symbol: string,
@@ -131,9 +131,9 @@ function matchCase(replacement: string, original: string) {
 }
 
 export interface ReplaceSettings {
-  preserveCase: boolean;
-  replacement: string;
-  useRegex: boolean;
+  readonly preserveCase: boolean;
+  readonly replacement: string;
+  readonly useRegex: boolean;
 }
 
 function getReplacementText(match: TextMatch, text: string, settings: ReplaceSettings) {

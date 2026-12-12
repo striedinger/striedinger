@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -29,14 +30,14 @@ import {
 import { playgroundTemplateIds, playgroundTemplates } from "./playground-templates";
 
 interface CodePlaygroundProps {
-  messages: ToolMessages<CodePlaygroundMessageKey>;
+  readonly messages: ToolMessages<CodePlaygroundMessageKey>;
 }
 
 type EditorLanguage = keyof PlaygroundSource;
 
 interface PlaygroundRun {
-  number: number;
-  source: PlaygroundSource;
+  readonly number: number;
+  readonly source: PlaygroundSource;
 }
 
 const maximumSourceLength = 200_000;
@@ -49,7 +50,7 @@ const editorLabels: Readonly<Record<EditorLanguage, string>> = {
   js: "JavaScript",
 };
 
-export function CodePlayground({ messages }: CodePlaygroundProps) {
+export function CodePlayground({ messages }: CodePlaygroundProps): React.JSX.Element {
   const channelPrefix = useId();
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const nextEntryIdRef = useRef(0);
@@ -76,7 +77,7 @@ export function CodePlayground({ messages }: CodePlaygroundProps) {
   }
 
   useEffect(
-    function scheduleAutoRun() {
+    function scheduleAutoRun(): (() => void) | undefined {
       if (!isAutoRun || lastRunSourceRef.current === source) return undefined;
       const timeoutId = window.setTimeout(function runLatest() {
         lastRunSourceRef.current = source;
@@ -101,12 +102,14 @@ export function CodePlayground({ messages }: CodePlaygroundProps) {
         frameId = undefined;
         const flushed = pendingEntries;
         pendingEntries = [];
-        setEntries(function addEntries(current) {
+        setEntries(function addEntries<Item extends PlaygroundConsoleEntry>(
+          current: readonly Readonly<Item>[],
+        ) {
           return [...current, ...flushed].slice(-maximumConsoleEntries);
         });
       }
 
-      function receiveMessage(event: MessageEvent) {
+      function receiveMessage<EventType extends MessageEvent<unknown>>(event: Readonly<EventType>) {
         const frameWindow = iframeRef.current?.contentWindow;
         if (!frameWindow || event.source !== frameWindow) return;
         if (!isPlaygroundConsoleMessage(event.data, channel)) return;

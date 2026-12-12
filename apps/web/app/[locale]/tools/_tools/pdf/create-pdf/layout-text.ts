@@ -4,13 +4,13 @@ function wrapLine(line: string, measure: MeasureText, maxWidth: number): string[
   if (line === "" || measure(line) <= maxWidth) return [line];
   const lines: string[] = [];
   let current = "";
-  for (const token of line.split(/(\s+)/).filter(Boolean)) {
+  for (const token of line.split(/(\s+)/u).filter(Boolean)) {
     const candidate = current + token;
     if (measure(candidate) <= maxWidth) {
       current = candidate;
       continue;
     }
-    if (/^\s+$/.test(token)) {
+    if (/^\s+$/u.test(token)) {
       lines.push(current);
       current = "";
       continue;

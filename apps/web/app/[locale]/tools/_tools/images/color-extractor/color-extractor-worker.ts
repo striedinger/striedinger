@@ -3,12 +3,12 @@ import type { WorkerTaskMessage } from "../generators-shared/run-worker-task";
 import { extractPalette, type PaletteColor, type PaletteMethod } from "./extract-palette";
 
 export interface PaletteRequest {
-  colorCount: number;
-  method: PaletteMethod;
-  pixels: Uint8ClampedArray;
+  readonly colorCount: number;
+  readonly method: PaletteMethod;
+  readonly pixels: Readonly<Uint8ClampedArray>;
 }
 
-self.addEventListener("message", function findPalette(event: MessageEvent<PaletteRequest>) {
+self.addEventListener("message", function findPalette(event: { readonly data: PaletteRequest }) {
   const { colorCount, method, pixels } = event.data;
   let reply: WorkerTaskMessage<PaletteColor[]>;
   try {

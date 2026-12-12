@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { MusicNoteIcon } from "@workspace/icons/music-note-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -21,6 +22,7 @@ import { ToolFilePicker } from "../../../../../../components/tools/tool-file-pic
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
+import { processBatch } from "../../../../../../lib/batch";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { getClipDuration } from "../shared/audio-clip";
 import { AudioExportSection } from "../shared/audio-export-section";
@@ -38,13 +40,13 @@ import { WaveformCanvas } from "../shared/waveform-canvas";
 import { JoinerClipRow } from "./joiner-clip-row";
 
 interface AudioJoinerProps {
-  messages: ToolMessages<AudioJoinerMessageKey>;
+  readonly messages: ToolMessages<AudioJoinerMessageKey>;
 }
 
 interface JoinerItem {
-  clip: AudioClip;
-  id: number;
-  name: string;
+  readonly clip: AudioClip;
+  readonly id: number;
+  readonly name: string;
 }
 
 const acceptedFiles = "audio/*,video/*,.mkv,.flac,.opus,.ogg";
@@ -53,12 +55,12 @@ function formatSeconds(value: number) {
   return `${value.toFixed(1)} s`;
 }
 
-function getItemId(item: JoinerItem) {
+function getItemId<ItemType extends JoinerItem>(item: Readonly<ItemType>) {
   return item.id;
 }
 const maximumClips = 30;
 
-export function AudioJoiner({ messages }: AudioJoinerProps) {
+export function AudioJoiner({ messages }: AudioJoinerProps): React.JSX.Element {
   const [items, setItems] = useState<JoinerItem[]>([]);
   const [isDecoding, setIsDecoding] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
@@ -70,7 +72,9 @@ export function AudioJoiner({ messages }: AudioJoinerProps) {
   const [exportSettings, setExportSettings] = useState<AudioExportSettings>(
     defaultAudioExportSettings,
   );
-  const [result, setResult] = useState<{ clip: AudioClip; key: string } | null>(null);
+  const [result, setResult] = useState<{ readonly clip: AudioClip; readonly key: string } | null>(
+    null,
+  );
   const [isJoining, setIsJoining] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const workerRef = useRef<Worker | null>(null);
@@ -82,7 +86,13 @@ export function AudioJoiner({ messages }: AudioJoinerProps) {
     seconds,
     transition,
   };
-  const settingsKey = `${items.map(getItemId).join(",")}|${JSON.stringify(settings)}`;
+  const settingsKey = `${items
+    .map(function mapGetItemId<EntryValueType extends JoinerItem>(
+      entryValue: Readonly<EntryValueType>,
+    ) {
+      return getItemId(entryValue);
+    })
+    .join(",")}|${JSON.stringify(settings)}`;
   const currentResult = result?.key === settingsKey ? result.clip : null;
   const player = useClipPlayer(currentResult);
 
@@ -94,17 +104,16 @@ export function AudioJoiner({ messages }: AudioJoinerProps) {
     };
   }, []);
 
-  async function addFiles(files: File[]) {
+  async function addFiles(files: readonly File[]) {
     setIsDecoding(true);
     const failures: string[] = [];
     const available = Math.max(0, maximumClips - items.length);
-    for (const file of files.slice(0, available)) {
+    for await (const file of processBatch(files.slice(0, available))) {
       try {
-        // oxlint-disable-next-line no-await-in-loop
         const clip = await decodeAudioFile(file);
         nextIdRef.current += 1;
         const item = { clip, id: nextIdRef.current, name: file.name };
-        setItems(function append(current) {
+        setItems(function append<Item extends JoinerItem>(current: readonly Readonly<Item>[]) {
           return [...current, item];
         });
         if (items.length === 0 && nextIdRef.current === 1) setSampleRate(clip.sampleRate);
@@ -117,7 +126,7 @@ export function AudioJoiner({ messages }: AudioJoinerProps) {
   }
 
   function moveItem(index: number, offset: -1 | 1) {
-    setItems(function reorder(current) {
+    setItems(function reorder<Item extends JoinerItem>(current: readonly Readonly<Item>[]) {
       const next = [...current];
       const [moved] = next.splice(index, 1);
       if (moved) next.splice(index + offset, 0, moved);
@@ -135,13 +144,13 @@ export function AudioJoiner({ messages }: AudioJoinerProps) {
     const id = nextIdRef.current;
     const key = settingsKey;
     const request: JoinRequest = {
-      clips: items.map(function selectClip(item) {
+      clips: items.map(function selectClip<ItemType extends JoinerItem>(item: Readonly<ItemType>) {
         return item.clip;
       }),
       id,
       settings,
     };
-    function handleReply(event: MessageEvent<JoinReply>) {
+    function handleReply<EventType extends MessageEvent<JoinReply>>(event: Readonly<EventType>) {
       if (event.data.id !== id) return;
       worker.removeEventListener("message", handleReply);
       setIsJoining(false);
@@ -207,7 +216,10 @@ export function AudioJoiner({ messages }: AudioJoinerProps) {
         header={messages.Clips}
         footer={items.length < 2 ? messages["Add at least two files to join them."] : undefined}
       >
-        {items.map(function renderItem(item, index) {
+        {items.map(function renderItem<ItemType extends JoinerItem>(
+          item: Readonly<ItemType>,
+          index: number,
+        ) {
           return (
             <JoinerClipRow
               key={item.id}
@@ -225,8 +237,12 @@ export function AudioJoiner({ messages }: AudioJoinerProps) {
                 moveItem(index, offset);
               }}
               onRemove={function remove() {
-                setItems(function removeItem(current) {
-                  return current.filter(function keep(entry) {
+                setItems(function removeItem<Item extends JoinerItem>(
+                  current: readonly Readonly<Item>[],
+                ) {
+                  return current.filter(function keep<EntryType extends JoinerItem>(
+                    entry: Readonly<EntryType>,
+                  ) {
                     return entry.id !== item.id;
                   });
                 });
@@ -254,7 +270,11 @@ export function AudioJoiner({ messages }: AudioJoinerProps) {
           }}
         />
         {isDecoding ? (
-          <Text role="status" className="text-ios-footnote text-ios-secondary-label">
+          <Text
+            aria-live="polite"
+            aria-atomic="true"
+            className="text-ios-footnote text-ios-secondary-label"
+          >
             {messages["Decoding audio…"]}
           </Text>
         ) : null}

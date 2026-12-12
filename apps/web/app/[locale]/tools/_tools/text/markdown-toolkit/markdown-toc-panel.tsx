@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -16,9 +17,9 @@ import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-val
 import { buildTableOfContents, insertTableOfContents } from "./markdown-toc";
 
 interface MarkdownTocPanelProps {
-  markdown: string;
-  messages: ToolMessages<MarkdownToolkitMessageKey>;
-  onMarkdownChange: (markdown: string) => void;
+  readonly markdown: string;
+  readonly messages: ToolMessages<MarkdownToolkitMessageKey>;
+  readonly onMarkdownChange: (markdown: string) => void;
 }
 
 type DepthOption = "1" | "2" | "3" | "4" | "5" | "6";
@@ -27,7 +28,11 @@ const depthOptions = (["1", "2", "3", "4", "5", "6"] as const).map(function crea
   return { label: `H${value}`, value };
 });
 
-export function MarkdownTocPanel({ markdown, messages, onMarkdownChange }: MarkdownTocPanelProps) {
+export function MarkdownTocPanel({
+  markdown,
+  messages,
+  onMarkdownChange,
+}: MarkdownTocPanelProps): React.JSX.Element {
   const [maxDepth, setMaxDepth] = useState<DepthOption>("3");
   const [includeTitle, setIncludeTitle] = useState(false);
   const [style, setStyle] = useState<TocStyle>("bullet");

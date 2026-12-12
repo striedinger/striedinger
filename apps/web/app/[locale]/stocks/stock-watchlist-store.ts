@@ -19,7 +19,11 @@ function parseWatchlist(storedValue: string | null): readonly StockIdentity[] {
   try {
     const parsedValue = JSON.parse(storedValue) as unknown;
     if (!Array.isArray(parsedValue)) return defaultStocks;
-    const validStocks = parsedValue.filter(isStockIdentity).slice(0, maximumWatchlistSymbols);
+    const validStocks = parsedValue
+      .filter(function filterIsStockIdentity(entryValue) {
+        return isStockIdentity(entryValue);
+      })
+      .slice(0, maximumWatchlistSymbols);
     if (validStocks.length === 0 && parsedValue.length > 0) return defaultStocks;
     return isPreviousDefaultWatchlist(validStocks) ? [...validStocks, spaceXStock] : validStocks;
   } catch {
@@ -44,7 +48,7 @@ const listeners = new Set<() => void>();
 
 function subscribeToWatchlist(listener: () => void) {
   listeners.add(listener);
-  function synchronizeOtherTabs(event: StorageEvent) {
+  function synchronizeOtherTabs<EventType extends StorageEvent>(event: Readonly<EventType>) {
     if (event.key === null || event.key === storageKey) listener();
   }
   window.addEventListener("storage", synchronizeOtherTabs);
@@ -74,11 +78,11 @@ function isStockIdentity(value: unknown): value is StockIdentity {
   const stock = value as Partial<StockIdentity>;
   return (
     typeof stock.symbol === "string" &&
-    /^[A-Z0-9.:-]{1,20}$/.test(stock.symbol) &&
+    /^[A-Z0-9.:-]{1,20}$/u.test(stock.symbol) &&
     typeof stock.name === "string" &&
     typeof stock.exchange === "string" &&
     typeof stock.currency === "string" &&
-    /^[A-Z]{3}$/.test(stock.currency)
+    /^[A-Z]{3}$/u.test(stock.currency)
   );
 }
 

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -12,13 +13,13 @@ import { PacePanel } from "./pace-panel";
 import { useBodyMeasurements } from "./use-body-measurements";
 
 interface HealthCalculatorProps {
-  locale: string;
-  messages: ToolMessages<HealthCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<HealthCalculatorMessageKey>;
 }
 
 type HealthMode = "bmi" | "calories" | "pace";
 
-export function HealthCalculator({ locale, messages }: HealthCalculatorProps) {
+export function HealthCalculator({ locale, messages }: HealthCalculatorProps): React.JSX.Element {
   const [mode, setMode] = useState<HealthMode>("bmi");
   const body = useBodyMeasurements(locale === "en" ? "imperial" : "metric");
 

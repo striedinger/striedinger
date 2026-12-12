@@ -42,8 +42,8 @@ const scaleLightness = [
 const scaleChroma = [0.055, 0.135, 0.26, 0.48, 0.81, 1, 1.03, 0.9, 0.75, 0.6, 0.39];
 
 export interface ScaleColor {
-  color: Rgba;
-  step: (typeof scaleSteps)[number];
+  readonly color: Rgba;
+  readonly step: (typeof scaleSteps)[number];
 }
 
 export function createColorScale(color: Rgba, anchor: boolean): ScaleColor[] {
@@ -92,8 +92,8 @@ export function createRandomPalette(
 }
 
 export interface PaletteEntry {
-  color: Rgba;
-  name: string;
+  readonly color: Rgba;
+  readonly name: string;
 }
 
 export function toTokenName(name: string) {
@@ -101,8 +101,8 @@ export function toTokenName(name: string) {
     name
       .trim()
       .toLowerCase()
-      .replaceAll(/[^a-z\d]+/g, "-")
-      .replaceAll(/^-+|-+$/g, "") || "color"
+      .replaceAll(/[^a-z\d]+/gu, "-")
+      .replaceAll(/^-+|-+$/gu, "") || "color"
   );
 }
 
@@ -125,7 +125,7 @@ export function formatTailwindTheme(entries: readonly PaletteEntry[], prefix: st
 export function formatTailwindConfig(entries: readonly PaletteEntry[], prefix: string) {
   const token = toTokenName(prefix);
   const lines = entries.map(function formatEntry(entry) {
-    const key = /^\d+$/.test(entry.name) ? entry.name : JSON.stringify(entry.name);
+    const key = /^\d+$/u.test(entry.name) ? entry.name : JSON.stringify(entry.name);
     return `        ${key}: "${formatHex(entry.color)}",`;
   });
   return `export default {\n  theme: {\n    extend: {\n      colors: {\n        ${JSON.stringify(token)}: {\n${lines

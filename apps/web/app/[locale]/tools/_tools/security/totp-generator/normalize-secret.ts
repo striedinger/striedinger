@@ -1,3 +1,3 @@
 export function normalizeOtpSecret(secret: string) {
-  return secret.toUpperCase().replaceAll(/[\s=-]/g, "");
+  return secret.toUpperCase().replaceAll(/[\s=-]/gu, "");
 }

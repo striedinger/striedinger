@@ -1,3 +1,4 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { Text } from "@workspace/ui/components/text";
@@ -5,20 +6,20 @@ import { Text } from "@workspace/ui/components/text";
 import { hasContent } from "./has-content";
 
 interface IosGroupedPaneProps {
-  action?: ReactNode;
-  children: ReactNode;
-  footer?: ReactNode;
-  heading: string;
-  headingId: string;
+  readonly action?: ReactNode;
+  readonly children: ReactNode;
+  readonly footer?: ReactNode;
+  readonly heading: string;
+  readonly headingId: string;
 }
 
-export function IosGroupedPane({
+export function IosGroupedPane<Props extends IosGroupedPaneProps>({
   action,
   children,
   footer,
   heading,
   headingId,
-}: IosGroupedPaneProps) {
+}: Readonly<Props>): React.JSX.Element {
   return (
     <section className="flex min-w-0 flex-col" aria-labelledby={headingId}>
       <div className="flex min-h-9 items-end justify-between gap-3 px-5 pb-1.5">

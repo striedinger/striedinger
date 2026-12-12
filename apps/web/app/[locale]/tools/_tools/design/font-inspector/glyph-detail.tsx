@@ -1,6 +1,6 @@
 "use client";
-
 import type { OpentypeFont } from "opentype.js";
+import type * as React from "react";
 
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
@@ -8,23 +8,27 @@ import { getGlyphBox, getGlyphPathData } from "./glyph-path";
 import { formatCodePoint } from "./inspect-font";
 
 export interface GlyphDetailLabels {
-  advanceWidth: string;
-  bounds: string;
-  codePoints: string;
-  glyph: string;
-  index: string;
-  leftSideBearing: string;
-  name: string;
-  noCodePoint: string;
+  readonly advanceWidth: string;
+  readonly bounds: string;
+  readonly codePoints: string;
+  readonly glyph: string;
+  readonly index: string;
+  readonly leftSideBearing: string;
+  readonly name: string;
+  readonly noCodePoint: string;
 }
 
 interface GlyphDetailProps {
-  font: OpentypeFont;
-  index: number;
-  labels: GlyphDetailLabels;
+  readonly font: OpentypeFont;
+  readonly index: number;
+  readonly labels: GlyphDetailLabels;
 }
 
-export function GlyphDetail({ font, index, labels }: GlyphDetailProps) {
+export function GlyphDetail<Props extends GlyphDetailProps>({
+  font,
+  index,
+  labels,
+}: Readonly<Props>): React.JSX.Element {
   const glyph = font.glyphs.get(index);
   const box = getGlyphBox(font, glyph);
   const bounds = glyph.getBoundingBox();

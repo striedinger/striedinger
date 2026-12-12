@@ -3,6 +3,7 @@ import type { JsonDocumentResult } from "./parse-json-document";
 
 import { ownKeys, hasKey } from "../../../../../../lib/values";
 import { parseJsonValue } from "../../../../json/json-value";
+import { isJsonArray } from "../../../../json/types";
 import { parseJsonDocument } from "./parse-json-document";
 
 export type JsonKind = "array" | "boolean" | "integer" | "null" | "number" | "object" | "string";
@@ -10,12 +11,12 @@ export type JsonKind = "array" | "boolean" | "integer" | "null" | "number" | "ob
 export type StringFormat = "date" | "date-time" | "email" | "ipv4" | "uri" | "uuid";
 
 const stringFormatPatterns: Readonly<Record<StringFormat, RegExp>> = {
-  "date-time": /^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$/,
-  date: /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/,
-  email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
-  uri: /^[a-z][\d+.a-z-]*:\/\/\S+$/i,
-  uuid: /^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i,
-  ipv4: /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/,
+  "date-time": /^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$/u,
+  date: /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/u,
+  email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/u,
+  uri: /^[a-z][\d+.a-z-]*:\/\/\S+$/iu,
+  uuid: /^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/iu,
+  ipv4: /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/u,
 };
 
 const stringFormats = ownKeys(stringFormatPatterns);
@@ -32,14 +33,14 @@ const maximumDistinctStrings = 64;
 
 export interface JsonShape {
   count: number;
-  examples: JsonValue[];
-  formatMatches: Map<StringFormat, number>;
+  readonly examples: JsonValue[];
+  readonly formatMatches: Map<StringFormat, number>;
   items: JsonShape | undefined;
-  kinds: Set<JsonKind>;
+  readonly kinds: Set<JsonKind>;
   maximum: number;
   minimum: number;
   objectCount: number;
-  properties: Map<string, JsonShape>;
+  readonly properties: Map<string, JsonShape>;
   stringCount: number;
   strings: Set<string> | undefined;
 }
@@ -62,13 +63,15 @@ export function createJsonShape(): JsonShape {
 
 function getJsonKind(value: JsonValue): JsonKind {
   if (value === null) return "null";
-  if (Array.isArray(value)) return "array";
+  if (isJsonArray(value)) return "array";
   if (typeof value === "number") return Number.isInteger(value) ? "integer" : "number";
   return typeof value === "boolean" ? "boolean" : typeof value === "string" ? "string" : "object";
 }
 
-export function addJsonSample(shape: JsonShape, value: JsonValue) {
-  const pending: Array<{ shape: JsonShape; value: JsonValue }> = [{ shape, value }];
+export function addJsonSample<Shape extends JsonShape>(shape: Shape, value: JsonValue): Shape {
+  const pending: Array<{ readonly shape: JsonShape; readonly value: JsonValue }> = [
+    { shape, value },
+  ];
   for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
     const target = next.shape;
     const sample = next.value;
@@ -97,7 +100,7 @@ export function addJsonSample(shape: JsonShape, value: JsonValue) {
           target.formatMatches.set(format, (target.formatMatches.get(format) ?? 0) + 1);
         }
       }
-    } else if (Array.isArray(sample)) {
+    } else if (isJsonArray(sample)) {
       target.items ??= createJsonShape();
       for (const item of sample) pending.push({ shape: target.items, value: item });
     } else if (sample !== null && typeof sample === "object") {
@@ -112,13 +115,19 @@ export function addJsonSample(shape: JsonShape, value: JsonValue) {
       }
     }
   }
+  return shape;
 }
 
-export function isRequiredProperty(shape: JsonShape, propertyShape: JsonShape) {
+export function isRequiredProperty(
+  shape: { readonly objectCount: number },
+  propertyShape: { readonly count: number },
+) {
   return propertyShape.count >= shape.objectCount;
 }
 
-export function getCommonStringFormat(shape: JsonShape): StringFormat | undefined {
+export function getCommonStringFormat<Shape extends JsonShape>(
+  shape: Readonly<Shape>,
+): StringFormat | undefined {
   if (shape.stringCount === 0) return undefined;
   return stringFormats.find(function matchedEveryString(format) {
     return shape.formatMatches.get(format) === shape.stringCount;
@@ -126,14 +135,14 @@ export function getCommonStringFormat(shape: JsonShape): StringFormat | undefine
 }
 
 export type JsonSamplesResult =
-  | Exclude<JsonDocumentResult, { status: "valid" }>
-  | { status: "valid"; samples: JsonValue[] };
+  | Exclude<JsonDocumentResult, { readonly status: "valid" }>
+  | { readonly status: "valid"; readonly samples: readonly JsonValue[] };
 
 export function readJsonSamples(text: string): JsonSamplesResult {
   const document = parseJsonDocument(text);
   if (document.status === "valid") return { status: "valid", samples: [document.value] };
   if (document.status === "empty") return document;
-  const lines = text.split(/\r?\n/).filter(function hasContent(line) {
+  const lines = text.split(/\r?\n/u).filter(function hasContent(line) {
     return line.trim() !== "";
   });
   if (lines.length < 2) return document;

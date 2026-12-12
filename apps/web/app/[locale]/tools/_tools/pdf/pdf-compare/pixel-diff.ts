@@ -1,4 +1,4 @@
-function luminance(pixels: Uint8ClampedArray, offset: number) {
+function luminance(pixels: Readonly<Uint8ClampedArray>, offset: number) {
   return (
     0.299 * (pixels[offset] ?? 255) +
     0.587 * (pixels[offset + 1] ?? 255) +
@@ -6,7 +6,11 @@ function luminance(pixels: Uint8ClampedArray, offset: number) {
   );
 }
 
-export function diffPixels(first: Uint8ClampedArray, second: Uint8ClampedArray, threshold = 48) {
+export function diffPixels(
+  first: Readonly<Uint8ClampedArray>,
+  second: Readonly<Uint8ClampedArray>,
+  threshold = 48,
+) {
   const pixelCount = Math.min(first.length, second.length) / 4;
   const mask = new Uint8Array(pixelCount);
   let changed = 0;
@@ -25,7 +29,10 @@ export function diffPixels(first: Uint8ClampedArray, second: Uint8ClampedArray, 
   return { changed, mask, ratio: pixelCount === 0 ? 0 : changed / pixelCount };
 }
 
-export function overlayPixels(first: Uint8ClampedArray, second: Uint8ClampedArray) {
+export function overlayPixels(
+  first: Readonly<Uint8ClampedArray>,
+  second: Readonly<Uint8ClampedArray>,
+) {
   const output = new Uint8ClampedArray(Math.min(first.length, second.length));
   for (let offset = 0; offset < output.length; offset += 4) {
     const firstLight = luminance(first, offset) / 255;
@@ -38,7 +45,10 @@ export function overlayPixels(first: Uint8ClampedArray, second: Uint8ClampedArra
   return output;
 }
 
-export function highlightDifferences(first: Uint8ClampedArray, mask: Uint8Array) {
+export function highlightDifferences(
+  first: Readonly<Uint8ClampedArray>,
+  mask: Readonly<Uint8Array>,
+) {
   const output = new Uint8ClampedArray(first.length);
   for (let pixel = 0; pixel < mask.length; pixel += 1) {
     const offset = pixel * 4;
@@ -53,7 +63,7 @@ export function highlightDifferences(first: Uint8ClampedArray, mask: Uint8Array)
 }
 
 export function alignPages(firstCount: number, secondCount: number, offset: number) {
-  const pairs: { first: number | null; second: number | null }[] = [];
+  const pairs: { readonly first: number | null; readonly second: number | null }[] = [];
   const start = offset > 0 ? -offset : 0;
   const end = Math.max(firstCount, secondCount - offset);
   for (let index = start; index < end; index += 1) {

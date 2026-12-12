@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CloseIcon } from "@workspace/icons/close-icon";
 import { SquareStackFillIcon } from "@workspace/icons/square-stack-fill-icon";
@@ -29,13 +30,13 @@ import { toPickedFiles } from "../shared/picked-file";
 import { zipBlobs } from "../shared/zip-blobs";
 
 interface ZipCreatorProps {
-  locale: string;
-  messages: ToolMessages<ZipToolMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<ZipToolMessageKey>;
 }
 
 const rowLimit = 300;
 
-export function ZipCreator({ locale, messages }: ZipCreatorProps) {
+export function ZipCreator({ locale, messages }: ZipCreatorProps): React.JSX.Element {
   const [files, setFiles] = useState<PickedFile[]>([]);
   const [emptyFolders, setEmptyFolders] = useState<string[]>([]);
   const [archiveName, setArchiveName] = useState("archive");
@@ -43,25 +44,26 @@ export function ZipCreator({ locale, messages }: ZipCreatorProps) {
   const [progress, setProgress] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
 
-  function addTree(tree: PickedTree) {
-    setFiles(function appendFiles(current) {
+  function addTree<TreeType extends PickedTree>(tree: Readonly<TreeType>) {
+    setFiles(function appendFiles<Item extends PickedFile>(current: readonly Readonly<Item>[]) {
       const known = new Set(
         current.map(function selectPath(item) {
           return item.path;
         }),
       );
-      return current.concat(
-        tree.files.filter(function isNew(item) {
+      return [
+        ...current,
+        ...tree.files.filter(function isNew(item) {
           return !known.has(item.path);
         }),
-      );
+      ];
     });
-    setEmptyFolders(function appendFolders(current) {
+    setEmptyFolders(function appendFolders(current: readonly string[]) {
       return [...new Set([...current, ...tree.emptyFolders])];
     });
   }
 
-  function addFiles(chosen: File[]) {
+  function addFiles(chosen: readonly File[]) {
     addTree({ emptyFolders: [], files: toPickedFiles(chosen) });
   }
 
@@ -155,7 +157,9 @@ export function ZipCreator({ locale, messages }: ZipCreatorProps) {
                 aria-label={`${messages.Remove} ${item.path}`}
                 className="flex size-9 shrink-0 items-center justify-center rounded-full text-ios-secondary-label outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:opacity-60 [&_svg]:size-4"
                 onClick={function removeFile() {
-                  setFiles(function withoutFile(current) {
+                  setFiles(function withoutFile<Item extends PickedFile>(
+                    current: readonly Readonly<Item>[],
+                  ) {
                     return current.filter(function keep(candidate) {
                       return candidate.path !== item.path;
                     });

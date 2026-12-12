@@ -1,10 +1,12 @@
+import type * as React from "react";
+
 import { cn } from "@workspace/ui/lib/utils";
 
 interface IosSkeletonProps {
-  className?: string;
+  readonly className?: string;
 }
 
-export function IosSkeleton({ className }: IosSkeletonProps) {
+export function IosSkeleton({ className }: IosSkeletonProps): React.JSX.Element {
   return (
     <span
       aria-hidden="true"

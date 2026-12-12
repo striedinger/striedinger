@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import { getRequestLocale } from "../../../get-request-locale";
 import { PodcastsLibraryScreen } from "../podcasts-library-screen";
@@ -12,6 +13,6 @@ export async function generateMetadata(): Promise<Metadata> {
   });
 }
 
-export default function PodcastsLibraryPage() {
+export default function PodcastsLibraryPage(): React.JSX.Element {
   return <PodcastsLibraryScreen view={null} />;
 }

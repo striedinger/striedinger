@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
@@ -21,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return createPageMetadata({ title, description, locale, path: "/javascript" });
 }
 
-export default async function JavaScriptInformationPage() {
+export default async function JavaScriptInformationPage(): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const translate = await getJavaScriptTranslator(locale);
   const title = translate("JavaScript Browser Information");

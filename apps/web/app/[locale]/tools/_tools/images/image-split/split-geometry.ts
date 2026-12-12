@@ -2,28 +2,28 @@ export type SplitMode = "grid" | "tile";
 export type TileOrder = "reading" | "posting";
 
 export interface SplitOptions {
-  columns: number;
-  mode: SplitMode;
-  rows: number;
-  squareTiles: boolean;
-  tileHeight: number;
-  tileWidth: number;
+  readonly columns: number;
+  readonly mode: SplitMode;
+  readonly rows: number;
+  readonly squareTiles: boolean;
+  readonly tileHeight: number;
+  readonly tileWidth: number;
 }
 
 export interface Tile {
-  column: number;
-  height: number;
-  row: number;
-  width: number;
-  x: number;
-  y: number;
+  readonly column: number;
+  readonly height: number;
+  readonly row: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 interface Region {
-  height: number;
-  width: number;
-  x: number;
-  y: number;
+  readonly height: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export const maxTiles = 400;
@@ -78,12 +78,18 @@ export function computeTiles(width: number, height: number, options: SplitOption
         Number.isFinite(options.tileHeight) ? options.tileHeight : height,
       );
   if (columnSpans.length * rowSpans.length > maxTiles) return [];
-  return rowSpans.flatMap(function createRow(rowSpan, row) {
+  return rowSpans.flatMap(function createRow(
+    rowSpan: { readonly size: number; readonly start: number },
+    row,
+  ) {
     return columnSpans
-      .filter(function hasPixels(columnSpan) {
+      .filter(function hasPixels(columnSpan: { readonly size: number; readonly start: number }) {
         return columnSpan.size > 0 && rowSpan.size > 0;
       })
-      .map(function createTile(columnSpan, column) {
+      .map(function createTile(
+        columnSpan: { readonly size: number; readonly start: number },
+        column,
+      ) {
         return {
           column,
           height: rowSpan.size,

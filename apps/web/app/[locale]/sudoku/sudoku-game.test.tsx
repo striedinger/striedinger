@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -59,15 +61,17 @@ describe("SudokuGame", function () {
 
   it("keeps the puzzle covered and timer stopped until the player starts", async function () {
     render(
-      <SudokuGame
-        labels={labels}
-        locale="en"
-        puzzles={{
-          easy: createPuzzle("easy"),
-          medium: createPuzzle("medium"),
-          hard: createPuzzle("hard"),
-        }}
-      />,
+      (
+        <SudokuGame
+          labels={labels}
+          locale="en"
+          puzzles={{
+            easy: createPuzzle("easy"),
+            medium: createPuzzle("medium"),
+            hard: createPuzzle("hard"),
+          }}
+        />
+      ) satisfies React.JSX.Element,
     );
 
     expect(screen.getByRole("heading", { name: labels.startPrompt })).toBeInTheDocument();

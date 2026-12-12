@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { FilmIcon } from "@workspace/icons/film-icon";
 import { PlusIcon } from "@workspace/icons/plus-icon";
@@ -14,16 +15,15 @@ import { IosFileEmptyState } from "../../../components/ios/ios-file-empty-state"
 import { IosFloatingActionBar } from "../../../components/ios/ios-floating-action-bar";
 import { IosSkeleton } from "../../../components/ios/ios-skeleton";
 
-const VideoWorkspace = lazy(function importVideoWorkspace() {
-  return import("./video-workspace").then(function selectVideoWorkspace(module) {
-    return { default: module.VideoWorkspace };
-  });
+const VideoWorkspace = lazy(async function importVideoWorkspace() {
+  const loaded = await import("./video-workspace");
+  return { default: loaded.VideoWorkspace };
 });
 
 interface VideoEditorProps {
-  aiLabels: OnDeviceAiLabels;
-  labels: VideoEditorLabels;
-  locale: string;
+  readonly aiLabels: OnDeviceAiLabels;
+  readonly labels: VideoEditorLabels;
+  readonly locale: string;
 }
 
 const acceptedVideoTypes =
@@ -42,16 +42,18 @@ function readServerSupport() {
 }
 
 function isVideoFile(file: File) {
-  return file.type.startsWith("video/") || /\.(?:mp4|m4v|mov|webm|mkv)$/i.test(file.name);
+  return file.type.startsWith("video/") || /\.(?:mp4|m4v|mov|webm|mkv)$/iu.test(file.name);
 }
 
-export function VideoEditor({ aiLabels, labels, locale }: VideoEditorProps) {
+export function VideoEditor({ aiLabels, labels, locale }: VideoEditorProps): React.JSX.Element {
   const [file, setFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isSupported = useSyncExternalStore(subscribeToNothing, readSupport, readServerSupport);
 
   function chooseFile(files: readonly File[]) {
-    const video = files.find(isVideoFile);
+    const video = files.find(function findIsVideoFile(entryValue) {
+      return isVideoFile(entryValue);
+    });
     if (video) setFile(video);
   }
 
@@ -95,7 +97,9 @@ export function VideoEditor({ aiLabels, labels, locale }: VideoEditorProps) {
         accept={acceptedVideoTypes}
         tabIndex={-1}
         aria-hidden="true"
-        onChange={function selectVideo(event) {
+        onChange={function selectVideo<EventType extends React.ChangeEvent<HTMLInputElement>>(
+          event: Readonly<EventType>,
+        ) {
           chooseFile(Array.from(event.currentTarget.files ?? []));
           event.currentTarget.value = "";
         }}

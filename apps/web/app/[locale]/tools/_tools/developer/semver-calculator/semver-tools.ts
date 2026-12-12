@@ -14,7 +14,19 @@ export const bumpTypes = [
 
 export type BumpType = (typeof bumpTypes)[number];
 
-export function describeVersion(text: string, loose: boolean) {
+export function describeVersion(
+  text: string,
+  loose: boolean,
+):
+  | {
+      readonly version: string;
+      readonly major: number;
+      readonly minor: number;
+      readonly patch: number;
+      readonly prerelease: string;
+      readonly build: string;
+    }
+  | undefined {
   const version = semver.parse(text.trim(), { loose });
   if (!version) return undefined;
   return {
@@ -34,7 +46,11 @@ export function getBumps(text: string, identifier: string, loose: boolean) {
   });
 }
 
-export function compareVersions(first: string, second: string, loose: boolean) {
+export function compareVersions(
+  first: string,
+  second: string,
+  loose: boolean,
+): { readonly order: 0 | 1 | -1; readonly difference: semver.ReleaseType | null } | undefined {
   const a = semver.parse(first.trim(), { loose });
   const b = semver.parse(second.trim(), { loose });
   if (!a || !b) return undefined;
@@ -57,12 +73,28 @@ export function sortVersions(lines: readonly string[], descending: boolean, loos
 export type ComparatorOperator = "" | "=" | "<" | ">" | "<=" | ">=";
 
 export interface RangeExplanation {
-  comparatorSets: { operator: ComparatorOperator; version: string }[][];
-  minimum: string | undefined;
-  normalized: string;
+  readonly comparatorSets: readonly {
+    readonly operator: ComparatorOperator;
+    readonly version: string;
+  }[][];
+  readonly minimum: string | undefined;
+  readonly normalized: string;
 }
 
-export function explainRange(range: string, loose: boolean, includePrerelease: boolean) {
+export function explainRange(
+  range: string,
+  loose: boolean,
+  includePrerelease: boolean,
+):
+  | {
+      readonly comparatorSets: readonly {
+        readonly operator: "" | "=" | "<" | ">" | "<=" | ">=";
+        readonly version: string;
+      }[][];
+      readonly minimum: string | undefined;
+      readonly normalized: string;
+    }
+  | undefined {
   let parsed: semver.Range;
   try {
     parsed = new semver.Range(range.trim() || "*", { loose, includePrerelease });
@@ -76,8 +108,12 @@ export function explainRange(range: string, loose: boolean, includePrerelease: b
     minimum = undefined;
   }
   return {
-    comparatorSets: parsed.set.map(function describeSet(comparators) {
-      return comparators.map(function describeComparator(comparator) {
+    comparatorSets: parsed.set.map(function describeSet<Item extends semver.Comparator>(
+      comparators: readonly Readonly<Item>[],
+    ) {
+      return comparators.map(function describeComparator<ComparatorType extends semver.Comparator>(
+        comparator: Readonly<ComparatorType>,
+      ) {
         return {
           operator: comparator.operator,
           version: comparator.value === "" ? "" : comparator.semver.version,
@@ -109,10 +145,18 @@ export function checkVersions(
       };
     });
   const satisfying = results
-    .filter(function isSatisfying(result) {
+    .filter(function isSatisfying(result: {
+      readonly version: string;
+      readonly valid: boolean;
+      readonly satisfies: boolean;
+    }) {
       return result.satisfies;
     })
-    .map(function readVersion(result) {
+    .map(function readVersion(result: {
+      readonly version: string;
+      readonly valid: boolean;
+      readonly satisfies: boolean;
+    }) {
       return result.version;
     });
   return { results, highest: semver.maxSatisfying(satisfying, range.trim() || "*", options) };

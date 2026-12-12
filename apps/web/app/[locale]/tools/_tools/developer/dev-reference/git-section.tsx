@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -9,12 +11,12 @@ import { ReferenceGroup } from "./reference-group";
 import { matchesQuery } from "./reference-search";
 
 interface GitSectionProps {
-  messages: ToolMessages<DevReferenceMessageKey>;
-  query: string;
+  readonly messages: ToolMessages<DevReferenceMessageKey>;
+  readonly query: string;
 }
 
 export function GitSection({ messages, query }: GitSectionProps) {
-  return gitCommandGroups.map(function renderGroup(group) {
+  return gitCommandGroups.map(function renderGroup(group): React.JSX.Element | null {
     const title = messages[group.title];
     const commands = group.commands.filter(function matchesCommand(command) {
       return matchesQuery(query, [

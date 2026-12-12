@@ -1,9 +1,9 @@
 import type { PodcastMessages } from "./types";
 
 export interface PodcastCategory {
-  colorClassName: string;
-  label: string;
-  searchTerm: string;
+  readonly colorClassName: string;
+  readonly label: string;
+  readonly searchTerm: string;
 }
 
 export function getPodcastCategories(messages: PodcastMessages): PodcastCategory[] {

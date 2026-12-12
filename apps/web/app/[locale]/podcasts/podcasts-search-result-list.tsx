@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { SearchIcon } from "@workspace/icons/search-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -14,10 +15,12 @@ import { rememberSearchResults } from "./podcast-search-cache";
 import { usePodcasts, usePodcastsSearch } from "./podcasts-context";
 
 interface PodcastsSearchResultListProps {
-  results: Promise<PodcastSearchResults> | PodcastSearchResults;
+  readonly results: Promise<PodcastSearchResults> | PodcastSearchResults;
 }
 
-export function PodcastsSearchResultList({ results }: PodcastsSearchResultListProps) {
+export function PodcastsSearchResultList({
+  results,
+}: PodcastsSearchResultListProps): React.JSX.Element {
   const { messages } = usePodcasts();
   const { inputValue } = usePodcastsSearch();
   const resolvedResults = results instanceof Promise ? use(results) : results;

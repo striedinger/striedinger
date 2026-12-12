@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { ChevronDownIcon } from "@workspace/icons/chevron-down-icon";
 import { ChevronUpIcon } from "@workspace/icons/chevron-up-icon";
@@ -10,14 +11,14 @@ import type { StudioColumn, StudioRow, TableView } from "./table-operations";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
 
 interface CsvTableProps {
-  columns: readonly StudioColumn[];
-  emptyLabel: string;
-  label: string;
-  locale: string;
-  onSortChange: (sort: TableView["sort"]) => void;
-  rowLabel: string;
-  rows: readonly StudioRow[];
-  sort: TableView["sort"];
+  readonly columns: readonly StudioColumn[];
+  readonly emptyLabel: string;
+  readonly label: string;
+  readonly locale: string;
+  readonly onSortChange: (sort: TableView["sort"]) => void;
+  readonly rowLabel: string;
+  readonly rows: readonly StudioRow[];
+  readonly sort: TableView["sort"];
 }
 
 const rowHeight = 36;
@@ -39,7 +40,7 @@ export function CsvTable({
   rowLabel,
   rows,
   sort,
-}: CsvTableProps) {
+}: CsvTableProps): React.JSX.Element {
   const [viewport, setViewport] = useState({ top: 0, height: initialViewportHeight });
   const numberFormat = getNumberFormat(locale, {});
   const firstIndex = Math.max(0, Math.floor(viewport.top / rowHeight) - overscanRows);
@@ -52,13 +53,13 @@ export function CsvTable({
   const bottomSpace = (rows.length - lastIndex) * rowHeight;
 
   return (
-    <div
-      role="region"
+    <section
       aria-label={label}
-      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-      tabIndex={0}
+
       className="max-h-[70svh] min-h-40 overflow-auto rounded-ios-xl bg-ios-grouped-cell outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50"
-      onScroll={function trackScroll(event) {
+      onScroll={function trackScroll<EventType extends React.UIEvent<HTMLElement>>(
+        event: Readonly<EventType>,
+      ) {
         const { clientHeight, scrollTop } = event.currentTarget;
         setViewport({ top: scrollTop, height: clientHeight });
       }}
@@ -103,8 +104,9 @@ export function CsvTable({
         <tbody>
           {topSpace > 0 ? (
             <tr aria-hidden="true" style={{ height: topSpace }}>
-              {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label */}
-              <td colSpan={columns.length + 1} />
+              <td colSpan={columns.length + 1} aria-hidden="true">
+                {""}
+              </td>
             </tr>
           ) : null}
           {visibleRows.map(function renderRow(row, offset) {
@@ -134,8 +136,9 @@ export function CsvTable({
           })}
           {bottomSpace > 0 ? (
             <tr aria-hidden="true" style={{ height: bottomSpace }}>
-              {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label */}
-              <td colSpan={columns.length + 1} />
+              <td colSpan={columns.length + 1} aria-hidden="true">
+                {""}
+              </td>
             </tr>
           ) : null}
         </tbody>
@@ -145,6 +148,6 @@ export function CsvTable({
           {emptyLabel}
         </Text>
       ) : null}
-    </div>
+    </section>
   );
 }

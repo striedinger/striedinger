@@ -5,13 +5,13 @@ import { createContext, use } from "react";
 import type { IosNavigationDirection } from "./ios-navigation-transition";
 
 export interface IosNavigateOptions {
-  direction?: IosNavigationDirection | "none";
+  readonly direction?: IosNavigationDirection | "none";
 }
 
 export interface IosRouter {
-  back: (fallbackHref: string) => void;
-  push: (href: string, options?: IosNavigateOptions) => void;
-  replace: (href: string, options?: IosNavigateOptions) => void;
+  readonly back: (fallbackHref: string) => void;
+  readonly push: (href: string, options?: IosNavigateOptions) => void;
+  readonly replace: (href: string, options?: IosNavigateOptions) => void;
 }
 
 export const IosNavigationContext = createContext<IosRouter | null>(null);

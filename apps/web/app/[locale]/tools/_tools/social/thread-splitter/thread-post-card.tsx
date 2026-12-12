@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useId } from "react";
@@ -7,14 +9,14 @@ import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-but
 import { hasText } from "../../../../../../lib/values";
 
 interface ThreadPostCardProps {
-  copiedLabel: string;
-  copyLabel: string;
-  counterLabel: string;
-  heading: string;
-  isOver: boolean;
-  onChange: (value: string) => void;
-  overLabel: string | null;
-  value: string;
+  readonly copiedLabel: string;
+  readonly copyLabel: string;
+  readonly counterLabel: string;
+  readonly heading: string;
+  readonly isOver: boolean;
+  readonly onChange: (value: string) => void;
+  readonly overLabel: string | null;
+  readonly value: string;
 }
 
 export function ThreadPostCard({
@@ -26,7 +28,7 @@ export function ThreadPostCard({
   onChange,
   overLabel,
   value,
-}: ThreadPostCardProps) {
+}: ThreadPostCardProps): React.JSX.Element {
   const headingId = useId();
 
   return (
@@ -53,7 +55,9 @@ export function ThreadPostCard({
           value={value}
           rows={Math.min(10, Math.max(3, value.split("\n").length + Math.ceil(value.length / 60)))}
           className="block w-full resize-none bg-transparent px-4 pt-3 pb-1 text-ios-body text-ios-label caret-ios-tint outline-none"
-          onChange={function updatePost(event) {
+          onChange={function updatePost(event: {
+            readonly currentTarget: { readonly value: string };
+          }) {
             onChange(event.currentTarget.value);
           }}
         />

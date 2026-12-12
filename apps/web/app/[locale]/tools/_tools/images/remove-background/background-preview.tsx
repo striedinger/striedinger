@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useEffect, useRef } from "react";
 
@@ -6,6 +7,7 @@ import type { SourceImage } from "../editing-kit/use-source-image";
 import type { RemoveBackgroundSettings } from "./background-removal";
 
 import { ToolPreviewSurface } from "../../../../../../components/tools/tool-preview-surface";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
 import { getContext2d } from "../editing-kit/canvas";
 import { toLocalPoint } from "../editing-kit/geometry";
@@ -13,16 +15,16 @@ import { toHexColor } from "../editing-kit/pixel-ops";
 import { renderBackgroundRemoval } from "./render-background-removal";
 
 interface BackgroundPreviewProps {
-  isPicking: boolean;
-  label: string;
-  pickLabel: string;
-  onPick: (color: string) => void;
-  settings: RemoveBackgroundSettings;
-  source: SourceImage;
-  trim: boolean;
+  readonly isPicking: boolean;
+  readonly label: string;
+  readonly pickLabel: string;
+  readonly onPick: (color: string) => void;
+  readonly settings: RemoveBackgroundSettings;
+  readonly source: SourceImage;
+  readonly trim: boolean;
 }
 
-export function BackgroundPreview({
+export function BackgroundPreview<Props extends BackgroundPreviewProps>({
   isPicking,
   label,
   onPick,
@@ -30,12 +32,12 @@ export function BackgroundPreview({
   settings,
   source,
   trim,
-}: BackgroundPreviewProps) {
+}: Readonly<Props>): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const settledSettings = useDebouncedValue(settings, 80);
 
   useEffect(
-    function renderPreview() {
+    function renderPreview(): (() => void) | undefined {
       const canvas = canvasRef.current;
       if (!canvas) return undefined;
       if (isPicking) {
@@ -45,24 +47,22 @@ export function BackgroundPreview({
         return undefined;
       }
       const controller = new AbortController();
-      void renderBackgroundRemoval(
-        source.preview,
-        source.bitmap,
-        settledSettings,
-        source.previewScale,
-        trim,
-        controller.signal,
-      )
-        .then(function paintPreview(result) {
-          if (controller.signal.aborted) return undefined;
+      void consumeResult(
+        renderBackgroundRemoval(
+          source.preview,
+          source.bitmap,
+          settledSettings,
+          source.previewScale,
+          trim,
+          controller.signal,
+        ),
+        function paintPreview<ResultType extends HTMLCanvasElement>(result: Readonly<ResultType>) {
+          if (controller.signal.aborted) return;
           canvas.width = result.width;
           canvas.height = result.height;
           getContext2d(canvas).drawImage(result, 0, 0);
-          return undefined;
-        })
-        .catch(function keepPreviousPreview() {
-          return undefined;
-        });
+        },
+      ).catch(function keepPreviousPreview() {});
       return function cancelPreview() {
         controller.abort();
       };
@@ -75,16 +75,20 @@ export function BackgroundPreview({
       <div className="relative max-w-full">
         <canvas
           ref={canvasRef}
-          role="img"
+
           aria-label={label}
           className="block h-auto max-h-[60vh] w-auto max-w-full"
-        />
+        >
+          {label}
+        </canvas>
         {isPicking ? (
           <button
             type="button"
             aria-label={pickLabel}
             className="absolute inset-0 cursor-crosshair outline-none focus-visible:ring-2 focus-visible:ring-ios-tint"
-            onClick={function pickColor(event) {
+            onClick={function pickColor<EventType extends React.MouseEvent<HTMLButtonElement>>(
+              event: Readonly<EventType>,
+            ) {
               const bounds = event.currentTarget.getBoundingClientRect();
               const point = toLocalPoint(
                 { x: event.clientX, y: event.clientY },

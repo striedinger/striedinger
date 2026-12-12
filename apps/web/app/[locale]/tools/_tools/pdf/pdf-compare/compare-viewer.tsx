@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef, useState } from "react";
@@ -11,34 +12,34 @@ import { CompareCanvas } from "./compare-canvas";
 export type CompareView = "side-by-side" | "overlay" | "blink" | "difference";
 
 interface CompareViewerProps {
-  difference: ImageData;
-  labels: {
-    blinkSwitch: string;
-    firstName: string;
-    overlayHint: string;
-    secondName: string;
+  readonly difference: ImageData;
+  readonly labels: {
+    readonly blinkSwitch: string;
+    readonly firstName: string;
+    readonly overlayHint: string;
+    readonly secondName: string;
   };
-  overlay: ImageData;
-  pair: RenderedPair;
-  view: CompareView;
-  zoom: number;
+  readonly overlay: ImageData;
+  readonly pair: RenderedPair;
+  readonly view: CompareView;
+  readonly zoom: number;
 }
 
-export function CompareViewer({
+export function CompareViewer<Props extends CompareViewerProps>({
   difference,
   labels,
   overlay,
   pair,
   view,
   zoom,
-}: CompareViewerProps) {
+}: Readonly<Props>): React.JSX.Element {
   const firstScrollRef = useRef<HTMLDivElement>(null);
   const secondScrollRef = useRef<HTMLDivElement>(null);
   const syncingRef = useRef(false);
   const [showSecond, setShowSecond] = useState(false);
 
   useEffect(
-    function blink() {
+    function blink(): (() => void) | undefined {
       if (view !== "blink") return undefined;
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
       const intervalId = window.setInterval(function toggle() {
@@ -53,11 +54,13 @@ export function CompareViewer({
     [view],
   );
 
-  function syncScroll(source: HTMLDivElement | null, target: HTMLDivElement | null) {
+  function syncScroll<SourceType extends HTMLDivElement, TargetType extends HTMLDivElement>(
+    source: Readonly<SourceType> | null,
+    target: Readonly<TargetType> | null,
+  ) {
     if (!source || !target || syncingRef.current) return;
     syncingRef.current = true;
-    target.scrollTop = source.scrollTop;
-    target.scrollLeft = source.scrollLeft;
+    target.scrollTo(source.scrollLeft, source.scrollTop);
     window.requestAnimationFrame(function release() {
       syncingRef.current = false;
     });
@@ -69,22 +72,23 @@ export function CompareViewer({
     "max-h-160 overflow-auto rounded-ios-xl bg-ios-grouped-cell p-2 shadow-ios-raised";
 
   if (view === "side-by-side") {
+    const sides = [
+      {
+        image: pair.first,
+        label: labels.firstName,
+        ref: firstScrollRef,
+        other: secondScrollRef,
+      },
+      {
+        image: pair.second,
+        label: labels.secondName,
+        ref: secondScrollRef,
+        other: firstScrollRef,
+      },
+    ];
     return (
       <div className="grid grid-cols-2 gap-3">
-        {[
-          {
-            image: pair.first,
-            label: labels.firstName,
-            ref: firstScrollRef,
-            other: secondScrollRef,
-          },
-          {
-            image: pair.second,
-            label: labels.secondName,
-            ref: secondScrollRef,
-            other: firstScrollRef,
-          },
-        ].map(function renderSide(side) {
+        {sides.map(function renderSide<Side extends (typeof sides)[number]>(side: Readonly<Side>) {
           return (
             <div key={side.label} className="flex min-w-0 flex-col gap-1.5">
               <Text

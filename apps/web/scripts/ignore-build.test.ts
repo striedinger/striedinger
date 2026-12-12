@@ -15,7 +15,7 @@ afterEach(function cleanRepositories() {
 function repository() {
   const cwd = mkdtempSync(join(tmpdir(), "web-build-gate-"));
   directories.push(cwd);
-  function git(...args: string[]) {
+  function git(...args: readonly string[]) {
     return execFileSync("git", args, {
       cwd,
       encoding: "utf8",
@@ -95,7 +95,7 @@ describe("Vercel web build gate", function () {
       repo.commit(path, "Changed input");
       repo.commit("Cargo.lock", path);
       expect(gateExit(repo.cwd, previous)).toBe(1);
-      expect(gateExit(repo.cwd, undefined)).toBe(1);
+      expect(gateExit(repo.cwd)).toBe(1);
     }
   });
 

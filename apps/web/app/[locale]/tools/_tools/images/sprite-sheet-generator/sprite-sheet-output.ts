@@ -5,13 +5,13 @@ export function createSpriteNames(fileNames: readonly string[]) {
   return fileNames.map(function toName(fileName) {
     const base =
       fileName
-        .replace(/\.[^.]+$/, "")
+        .replace(/\.[^.]+$/u, "")
         .normalize("NFKD")
         .replaceAll(/\p{M}/gu, "")
         .toLowerCase()
-        .replaceAll(/[^a-z\d]+/g, "-")
-        .replaceAll(/^-+|-+$/g, "") || "sprite";
-    const safe = /^\d/.test(base) ? `s-${base}` : base;
+        .replaceAll(/[^a-z\d]+/gu, "-")
+        .replaceAll(/^-+|-+$/gu, "") || "sprite";
+    const safe = /^\d/u.test(base) ? `s-${base}` : base;
     const count = used.get(safe) ?? 0;
     used.set(safe, count + 1);
     return count === 0 ? safe : `${safe}-${count + 1}`;

@@ -1,4 +1,8 @@
-export function setOwnProperty<Value>(target: Record<string, Value>, key: string, value: Value) {
+export function setOwnProperty<Value>(
+  target: Readonly<Record<string, Value>>,
+  key: string,
+  value: NoInfer<Value>,
+) {
   Object.defineProperty(target, key, {
     configurable: true,
     enumerable: true,

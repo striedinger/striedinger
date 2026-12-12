@@ -9,7 +9,7 @@ export function pickMessages<const Key extends string>(
 }
 
 export function formatMessage(template: string, values: Readonly<Record<string, string | number>>) {
-  return template.replaceAll(/\{(\w+)\}/g, function replacePlaceholder(match, name: string) {
+  return template.replaceAll(/\{(\w+)\}/gu, function replacePlaceholder(match, name: string) {
     const value = values[name];
     return value === undefined ? match : String(value);
   });

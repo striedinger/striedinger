@@ -1,9 +1,11 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
 interface JwtStatusBadgeProps {
-  text: string;
-  tone: "positive" | "negative" | "warning";
+  readonly text: string;
+  readonly tone: "positive" | "negative" | "warning";
 }
 
 const toneClassNames = {
@@ -12,11 +14,12 @@ const toneClassNames = {
   warning: { text: "text-ios-orange", dot: "bg-ios-orange" },
 } as const;
 
-export function JwtStatusBadge({ text, tone }: JwtStatusBadgeProps) {
+export function JwtStatusBadge({ text, tone }: JwtStatusBadgeProps): React.JSX.Element {
   return (
     <Text
       as="span"
-      role="status"
+      aria-live="polite"
+      aria-atomic="true"
       className={cn(
         "inline-flex items-center gap-1.5 text-ios-footnote font-semibold",
         toneClassNames[tone].text,

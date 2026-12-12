@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useSyncExternalStore } from "react";
@@ -7,24 +8,24 @@ import type { ToolMessages } from "../../../../../../components/tools/tool-messa
 import type { ResizableRectMessageKey } from "./resizable-rect-messages";
 
 interface ResizableRectKeyboardHintProps {
-  messages: ToolMessages<ResizableRectMessageKey>;
+  readonly messages: ToolMessages<ResizableRectMessageKey>;
 }
 
 function subscribeToNothing() {
-  return function unsubscribe() {
-    return undefined;
-  };
+  return function unsubscribe() {};
 }
 
 function isApplePlatform() {
-  return /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
+  return /Mac|iPhone|iPad|iPod/u.test(navigator.platform || navigator.userAgent);
 }
 
 function isNotApplePlatform() {
   return false;
 }
 
-export function ResizableRectKeyboardHint({ messages }: ResizableRectKeyboardHintProps) {
+export function ResizableRectKeyboardHint({
+  messages,
+}: ResizableRectKeyboardHintProps): React.JSX.Element {
   const usesOptionKey = useSyncExternalStore(
     subscribeToNothing,
     isApplePlatform,

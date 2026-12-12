@@ -4,7 +4,7 @@ export function getBaseName(fileName: string) {
 }
 
 export function replaceExtension(fileName: string, extension: string) {
-  return `${getBaseName(fileName)}.${extension.replace(/^\./, "")}`;
+  return `${getBaseName(fileName)}.${extension.replace(/^\./u, "")}`;
 }
 
 export function addFileNameSuffix(fileName: string, suffix: string) {

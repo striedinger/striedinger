@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { ChevronDownIcon } from "@workspace/icons/chevron-down-icon";
 import { ChevronUpIcon } from "@workspace/icons/chevron-up-icon";
@@ -23,11 +24,11 @@ import { useLocalTimeZone } from "../shared/use-today";
 import { formatUtcOffset, getZonedParts, getZoneOffsetMinutes } from "./time-zone-math";
 
 interface CityClockListProps {
-  cities: readonly City[];
-  locale: string;
-  messages: ToolMessages<WorldClockMessageKey>;
-  onMove: (id: string, direction: -1 | 1) => void;
-  onRemove: (id: string) => void;
+  readonly cities: readonly City[];
+  readonly locale: string;
+  readonly messages: ToolMessages<WorldClockMessageKey>;
+  readonly onMove: (id: string, direction: -1 | 1) => void;
+  readonly onRemove: (id: string) => void;
 }
 
 const rowButtonClassName =
@@ -38,7 +39,13 @@ function getDayIndex(timeZone: string, now: number) {
   return Date.UTC(year, month - 1, day) / 86_400_000;
 }
 
-export function CityClockList({ cities, locale, messages, onMove, onRemove }: CityClockListProps) {
+export function CityClockList({
+  cities,
+  locale,
+  messages,
+  onMove,
+  onRemove,
+}: CityClockListProps): React.JSX.Element {
   const now = useNow(1_000);
   const localTimeZone = useLocalTimeZone();
   const localOffset = now ? getZoneOffsetMinutes(localTimeZone, now) : 0;

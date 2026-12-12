@@ -1,8 +1,11 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { Fragment } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type { AnalyzedFile, FolderNode } from "./analyze-folder";
 import type { FolderAnalyzerMessageKey } from "./folder-analyzer-messages";
 
@@ -12,35 +15,45 @@ import { categoryColorClassNames } from "./category-colors";
 import { squarify } from "./squarify";
 
 interface FolderTreemapProps {
-  folder: FolderNode;
-  locale: string;
-  messages: ToolMessages<FolderAnalyzerMessageKey>;
-  onOpenFolder: (folder: FolderNode) => void;
+  readonly folder: FolderNode;
+  readonly locale: string;
+  readonly messages: ToolMessages<FolderAnalyzerMessageKey>;
+  readonly onOpenFolder: <FolderType extends FolderNode>(folder: Readonly<FolderType>) => void;
 }
 
 type TreemapEntry =
-  | { kind: "folder"; folder: FolderNode }
-  | { kind: "file"; file: AnalyzedFile }
-  | { kind: "rest"; count: number; size: number };
+  | { readonly kind: "folder"; readonly folder: FolderNode }
+  | { readonly kind: "file"; readonly file: AnalyzedFile }
+  | { readonly kind: "rest"; readonly count: number; readonly size: number };
 
 const maxTiles = 80;
 const width = 1000;
 const height = 625;
 
-export function FolderTreemap({ folder, locale, messages, onOpenFolder }: FolderTreemapProps) {
-  const entries: { data: TreemapEntry; value: number }[] = [
-    ...folder.folders.map(function toFolderEntry(child) {
+export function FolderTreemap<Props extends FolderTreemapProps>({
+  folder,
+  locale,
+  messages,
+  onOpenFolder,
+}: Readonly<Props>): React.JSX.Element {
+  const entries: { readonly data: TreemapEntry; readonly value: number }[] = [
+    ...folder.folders.map(function toFolderEntry<ChildType extends FolderNode>(
+      child: Readonly<ChildType>,
+    ) {
       return { data: { kind: "folder", folder: child } as const, value: child.size };
     }),
     ...folder.files.map(function toFileEntry(file) {
       return { data: { kind: "file", file } as const, value: file.size };
     }),
-  ].toSorted(function byValueDescending(left, right) {
+  ].toSorted(function byValueDescending(
+    left: { readonly value: number },
+    right: { readonly value: number },
+  ) {
     return right.value - left.value;
   });
   const shown = entries.slice(0, maxTiles);
   const rest = entries.slice(maxTiles);
-  const restSize = rest.reduce(function addSize(sum, entry) {
+  const restSize = rest.reduce(function addSize(sum, entry: { readonly value: number }) {
     return sum + entry.value;
   }, 0);
   const tiles = squarify(
@@ -55,7 +68,9 @@ export function FolderTreemap({ folder, locale, messages, onOpenFolder }: Folder
 
   return (
     <div className="relative aspect-16/10 w-full overflow-hidden rounded-ios-xl bg-ios-grouped-cell">
-      {tiles.map(function renderTile(tile) {
+      {tiles.map(function renderTile<TileType extends (typeof tiles)[number]>(
+        tile: ReadonlyValue<TileType>,
+      ) {
         const style = {
           left: `${(tile.x / width) * 100}%`,
           top: `${(tile.y / height) * 100}%`,
@@ -129,15 +144,9 @@ export function FolderTreemap({ folder, locale, messages, onOpenFolder }: Folder
                 {content}
               </button>
             ) : (
-              <div
-                role="img"
-                title={label}
-                aria-label={label}
-                className="absolute p-px"
-                style={style}
-              >
+              <figure title={label} aria-label={label} className="absolute p-px" style={style}>
                 {content}
-              </div>
+              </figure>
             )}
           </Fragment>
         );

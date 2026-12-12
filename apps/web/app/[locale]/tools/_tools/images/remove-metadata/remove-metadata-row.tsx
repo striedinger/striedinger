@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { DownloadIcon } from "@workspace/icons/download-icon";
 import { XIcon } from "@workspace/icons/x-icon";
@@ -14,17 +15,17 @@ import { downloadBlob } from "../../../../../../lib/download-blob";
 import { formatBytes } from "../../../../../../lib/format-bytes";
 
 export interface CleanItem {
-  error?: string;
-  file: File;
-  id: string;
-  result?: CleanedImage;
-  status: "pending" | "done" | "error";
+  readonly error?: string;
+  readonly file: File;
+  readonly id: string;
+  readonly result?: CleanedImage;
+  readonly status: "pending" | "done" | "error";
 }
 
 interface RemoveMetadataRowProps {
-  item: CleanItem;
-  messages: ToolMessages<RemoveMetadataMessageKey>;
-  onRemove: () => void;
+  readonly item: CleanItem;
+  readonly messages: ToolMessages<RemoveMetadataMessageKey>;
+  readonly onRemove: () => void;
 }
 
 const kindLabelKeys = {
@@ -50,7 +51,11 @@ function listKinds(blocks: readonly MetadataBlock[], messages: RemoveMetadataRow
   return [...labels];
 }
 
-export function RemoveMetadataRow({ item, messages, onRemove }: RemoveMetadataRowProps) {
+export function RemoveMetadataRow({
+  item,
+  messages,
+  onRemove,
+}: RemoveMetadataRowProps): React.JSX.Element {
   const { result } = item;
   const removedLabels = result ? listKinds(result.removed, messages) : [];
   const keptLabels = result

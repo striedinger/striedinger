@@ -17,20 +17,27 @@ const whisperSampleRate = 16_000;
 const modelId = "onnx-community/whisper-tiny";
 
 interface WhisperChunk {
-  text: string;
-  timestamp: [number, number | null];
+  readonly text: string;
+  readonly timestamp: readonly [number, number | null];
 }
 
 interface Transcriber {
   (
-    audio: Float32Array,
-    options: Record<string, unknown>,
-  ): Promise<{ chunks?: WhisperChunk[]; text: string }>;
-  model: {
-    (inputs: Record<string, Tensor>): Promise<{ logits: Tensor }>;
-    generation_config: { decoder_start_token_id: number; lang_to_id: Record<string, number> };
+    audio: Readonly<Float32Array>,
+    options: Readonly<Record<string, unknown>>,
+  ): Promise<{ readonly chunks?: readonly WhisperChunk[]; readonly text: string }>;
+  readonly model: {
+    <InputsType extends Record<string, Tensor>>(
+      inputs: Readonly<InputsType>,
+    ): Promise<{ readonly logits: Tensor }>;
+    readonly generation_config: {
+      readonly decoder_start_token_id: number;
+      readonly lang_to_id: Record<string, number>;
+    };
   };
-  processor: (audio: Float32Array) => Promise<{ input_features: Tensor }>;
+  readonly processor: (
+    audio: Readonly<Float32Array>,
+  ) => Promise<{ readonly input_features: Tensor }>;
 }
 
 let transcriberPromise: Promise<Transcriber> | null = null;
@@ -41,12 +48,13 @@ const canceledJobs = new Set<string>();
 
 class JobCanceled extends Error {}
 
-function reply(message: TranscriptionReply) {
+function reply<MessageType extends TranscriptionReply>(message: Readonly<MessageType>) {
   self.postMessage(message, []);
 }
 
 async function hasWebGpu() {
-  const gpu = (navigator as { gpu?: { requestAdapter: () => Promise<unknown> } }).gpu;
+  const gpu = (navigator as { readonly gpu?: { readonly requestAdapter: () => Promise<unknown> } })
+    .gpu;
   return Boolean(gpu && (await gpu.requestAdapter().catch(() => null)));
 }
 
@@ -70,13 +78,18 @@ async function createTranscriber() {
       wasm: new URL(`${runtimeBuild}.wasm`, runtimeBase).href,
     };
   }
-  const downloads = new Map<string, { loaded: number; total: number }>();
+  const downloads = new Map<string, { readonly loaded: number; readonly total: number }>();
   const transcriber = await pipeline("automatic-speech-recognition", modelId, {
     device: useWebGpu ? { decoder_model_merged: "wasm", encoder_model: "webgpu" } : "wasm",
     dtype: useWebGpu
       ? { decoder_model_merged: "q8", encoder_model: "q4" }
       : { decoder_model_merged: "q8", encoder_model: "q8" },
-    progress_callback(event: { file?: string; loaded?: number; status: string; total?: number }) {
+    progress_callback(event: {
+      readonly file?: string;
+      readonly loaded?: number;
+      readonly status: string;
+      readonly total?: number;
+    }) {
       if (
         event.status !== "progress" ||
         !hasText(event.file) ||
@@ -137,7 +150,7 @@ async function readAudio(file: File, start: number, end: number) {
   }
 }
 
-function findLoudestWindow(audio: Float32Array) {
+function findLoudestWindow(audio: Readonly<Float32Array>) {
   const windowLength = 30 * whisperSampleRate;
   if (audio.length <= windowLength) return audio;
   const blockLength = whisperSampleRate;
@@ -163,7 +176,10 @@ function findLoudestWindow(audio: Float32Array) {
   return audio.subarray(start, start + windowLength);
 }
 
-async function detectLanguage(transcriber: Transcriber, audio: Float32Array) {
+async function detectLanguage<TranscriberType extends Transcriber>(
+  transcriber: Readonly<TranscriberType>,
+  audio: Readonly<Float32Array>,
+) {
   const config = transcriber.model.generation_config;
   const { input_features } = await transcriber.processor(findLoudestWindow(audio));
   const { logits } = await transcriber.model({
@@ -231,25 +247,28 @@ async function transcribe({ end, file, id, start }: TranscriptionRequest) {
   reply({ captions, id, kind: "done", language });
 }
 
-self.addEventListener("message", function handleCommand(event: MessageEvent<TranscriptionCommand>) {
-  const command = event.data;
-  if (command.kind === "cancel") {
-    if (pendingJobs.has(command.id)) canceledJobs.add(command.id);
-    return;
-  }
-  pendingJobs.add(command.id);
-  jobQueue = jobQueue.then(function runJob() {
-    return transcribe(command)
-      .catch(function reportFailure(error: unknown) {
-        if (!(error instanceof JobCanceled))
-          reply({ id: command.id, kind: "error", reason: "failed" });
-      })
-      .finally(function forgetJob() {
-        pendingJobs.delete(command.id);
-        canceledJobs.delete(command.id);
-      });
-  });
-});
+self.addEventListener(
+  "message",
+  function handleCommand(event: { readonly data: TranscriptionCommand }) {
+    const command = event.data;
+    if (command.kind === "cancel") {
+      if (pendingJobs.has(command.id)) canceledJobs.add(command.id);
+      return;
+    }
+    pendingJobs.add(command.id);
+    jobQueue = jobQueue.then(function runJob() {
+      return transcribe(command)
+        .catch(function reportFailure(error: unknown) {
+          if (!(error instanceof JobCanceled))
+            reply({ id: command.id, kind: "error", reason: "failed" });
+        })
+        .finally(function forgetJob() {
+          pendingJobs.delete(command.id);
+          canceledJobs.delete(command.id);
+        });
+    });
+  },
+);
 
 declare const self: Pick<Worker, "postMessage" | "addEventListener" | "removeEventListener">;
 

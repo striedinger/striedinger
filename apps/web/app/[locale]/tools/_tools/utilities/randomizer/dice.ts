@@ -2,30 +2,34 @@ import { hasText } from "../../../../../../lib/values";
 import { randomInteger, type RandomSource } from "./secure-random";
 
 interface DiceTerm {
-  count: number;
-  sign: 1 | -1;
-  sides: number;
+  readonly count: number;
+  readonly sign: 1 | -1;
+  readonly sides: number;
 }
 
 export interface DiceFormula {
-  dice: DiceTerm[];
+  readonly dice: DiceTerm[];
   modifier: number;
 }
 
 export interface DiceRoll {
-  formula: string;
-  rolls: { sides: number; sign: 1 | -1; values: number[] }[];
-  modifier: number;
-  total: number;
+  readonly formula: string;
+  readonly rolls: readonly {
+    readonly sides: number;
+    readonly sign: 1 | -1;
+    readonly values: readonly number[];
+  }[];
+  readonly modifier: number;
+  readonly total: number;
 }
 
 const maximumDice = 100;
 const maximumSides = 1_000;
 
 export function parseDiceNotation(notation: string): DiceFormula | undefined {
-  const compact = notation.replaceAll(/\s+/g, "").toLowerCase();
+  const compact = notation.replaceAll(/\s+/gu, "").toLowerCase();
   if (!compact) return undefined;
-  const termPattern = /([+-]?)(?:(\d*)d(\d+|%)|(\d+))/y;
+  const termPattern = /([+-]?)(?:(\d*)d(\d+|%)|(\d+))/uy;
   const formula: DiceFormula = { dice: [], modifier: 0 };
   let totalDice = 0;
   while (termPattern.lastIndex < compact.length) {
@@ -46,7 +50,7 @@ export function parseDiceNotation(notation: string): DiceFormula | undefined {
   return formula.dice.length > 0 ? formula : undefined;
 }
 
-function formatDiceFormula({ dice, modifier }: DiceFormula) {
+function formatDiceFormula<Props extends DiceFormula>({ dice, modifier }: Readonly<Props>) {
   const terms = dice.map(function formatTerm(term, index) {
     const prefix = term.sign < 0 ? "-" : index > 0 ? "+" : "";
     return `${prefix}${term.count}d${term.sides}`;
@@ -55,7 +59,10 @@ function formatDiceFormula({ dice, modifier }: DiceFormula) {
   return terms.join("");
 }
 
-export function rollDice(formula: DiceFormula, random?: RandomSource): DiceRoll {
+export function rollDice<FormulaType extends DiceFormula>(
+  formula: Readonly<FormulaType>,
+  random?: RandomSource,
+): DiceRoll {
   const rolls = formula.dice.map(function rollTerm(term) {
     return {
       sides: term.sides,
@@ -65,7 +72,10 @@ export function rollDice(formula: DiceFormula, random?: RandomSource): DiceRoll 
       }),
     };
   });
-  const diceTotal = rolls.reduce(function addTerm(sum, roll) {
+  const diceTotal = rolls.reduce(function addTerm(
+    sum,
+    roll: { readonly sign: number; readonly values: readonly number[] },
+  ) {
     return (
       sum +
       roll.sign *

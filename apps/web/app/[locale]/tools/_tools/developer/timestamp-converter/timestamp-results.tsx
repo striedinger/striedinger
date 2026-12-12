@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { TimestampConverterMessageKey } from "./timestamp-converter-messages";
@@ -9,11 +10,11 @@ import { getDateTimeFormat, getRelativeTimeFormat } from "../../../../../../lib/
 import { formatTimestamp, getRelativeTime } from "./timestamp-formats";
 
 interface TimestampResultsProps {
-  epochMilliseconds: number;
-  locale: string;
-  messages: ToolMessages<TimestampConverterMessageKey>;
-  now: number;
-  timeZone: string;
+  readonly epochMilliseconds: number;
+  readonly locale: string;
+  readonly messages: ToolMessages<TimestampConverterMessageKey>;
+  readonly now: number;
+  readonly timeZone: string;
 }
 
 export function TimestampResults({
@@ -22,11 +23,11 @@ export function TimestampResults({
   messages,
   now,
   timeZone,
-}: TimestampResultsProps) {
+}: TimestampResultsProps): React.JSX.Element {
   const formats = formatTimestamp(epochMilliseconds, timeZone);
   const relative = getRelativeTime(epochMilliseconds, now);
   const date = new Date(epochMilliseconds);
-  const rows: { label: string; value: string; monospace: boolean }[] = [
+  const rows: { readonly label: string; readonly value: string; readonly monospace: boolean }[] = [
     {
       label: messages["Full date"],
       value: getDateTimeFormat(locale, { dateStyle: "full", timeStyle: "long", timeZone }).format(

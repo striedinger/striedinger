@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef, useState } from "react";
 
@@ -15,21 +17,28 @@ import { RecordingResult } from "./recording-result";
 import { useMediaRecorder } from "./use-media-recorder";
 
 interface ScreenRecorderProps {
-  messages: ToolMessages<RecorderMessageKey>;
+  readonly messages: ToolMessages<RecorderMessageKey>;
 }
 
 interface ScreenSession {
-  audioContext: AudioContext | null;
-  display: MediaStream;
-  microphone: MediaStream | null;
+  readonly audioContext: AudioContext | null;
+  readonly display: MediaStream;
+  readonly microphone: MediaStream | null;
 }
 
-function mixAudio(display: MediaStream, microphone: MediaStream | null) {
+function mixAudio(display: Readonly<MediaStream>, microphone: Readonly<MediaStream | null>) {
   const sources = [display, microphone].filter(function hasAudio(stream): stream is MediaStream {
     return Boolean(stream && stream.getAudioTracks().length > 0);
   });
   if (sources.length < 2) {
-    return { audioContext: null, tracks: sources.flatMap(getAudioTracks) };
+    return {
+      audioContext: null,
+      tracks: sources.flatMap(function flatMapGetAudioTracks<EntryValueType extends MediaStream>(
+        entryValue: Readonly<EntryValueType>,
+      ) {
+        return getAudioTracks(entryValue);
+      }),
+    };
   }
   const audioContext = new AudioContext();
   const destination = audioContext.createMediaStreamDestination();
@@ -37,11 +46,11 @@ function mixAudio(display: MediaStream, microphone: MediaStream | null) {
   return { audioContext, tracks: destination.stream.getAudioTracks() };
 }
 
-function getAudioTracks(stream: MediaStream) {
+function getAudioTracks(stream: Readonly<MediaStream>) {
   return stream.getAudioTracks();
 }
 
-export function ScreenRecorder({ messages }: ScreenRecorderProps) {
+export function ScreenRecorder({ messages }: ScreenRecorderProps): React.JSX.Element {
   const [includeMicrophone, setIncludeMicrophone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<MediaStream | null>(null);

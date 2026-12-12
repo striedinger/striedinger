@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -12,10 +13,10 @@ import { ResultHero } from "../shared/result-hero";
 import { fromRoman, toRoman } from "./roman-numerals";
 
 interface RomanNumeralsPanelProps {
-  messages: ToolMessages<NumberConverterMessageKey>;
+  readonly messages: ToolMessages<NumberConverterMessageKey>;
 }
 
-export function RomanNumeralsPanel({ messages }: RomanNumeralsPanelProps) {
+export function RomanNumeralsPanel({ messages }: RomanNumeralsPanelProps): React.JSX.Element {
   const [value, setValue] = useState(2026);
   const [numeral, setNumeral] = useState("MCMXCIV");
   const roman = toRoman(value);

@@ -2,8 +2,8 @@ import { isRecord } from "../../../lib/values";
 import { getImageDescriptionOptions } from "./image-description-options";
 
 export interface ImageDescription {
-  altText: string;
-  fileStem: string;
+  readonly altText: string;
+  readonly fileStem: string;
 }
 
 const descriptionSchema = {
@@ -12,11 +12,12 @@ const descriptionSchema = {
   required: ["altText", "fileName"],
 };
 
-export async function describeImage(
-  image: Blob,
-  locale: string,
-  { monitor, signal }: { monitor: (monitor: AICreateMonitor) => void; signal: AbortSignal },
-): Promise<ImageDescription> {
+export async function describeImage<
+  Props extends {
+    readonly monitor: (monitor: AICreateMonitor) => void;
+    readonly signal: AbortSignal;
+  },
+>(image: Blob, locale: string, { monitor, signal }: Readonly<Props>): Promise<ImageDescription> {
   const session = await LanguageModel.create({
     ...getImageDescriptionOptions(locale),
     monitor,
@@ -54,8 +55,8 @@ export async function describeImage(
 }
 
 export interface ImageTextTranslation {
-  text: string;
-  translation: string;
+  readonly text: string;
+  readonly translation: string;
 }
 
 const textTranslationSchema = {
@@ -68,10 +69,15 @@ const textTranslationSchema = {
   required: ["hasText", "text", "translation"],
 };
 
-export async function translateImageText(
+export async function translateImageText<
+  Props extends {
+    readonly monitor: (monitor: AICreateMonitor) => void;
+    readonly signal: AbortSignal;
+  },
+>(
   image: Blob,
   locale: string,
-  { monitor, signal }: { monitor: (monitor: AICreateMonitor) => void; signal: AbortSignal },
+  { monitor, signal }: Readonly<Props>,
 ): Promise<ImageTextTranslation> {
   const session = await LanguageModel.create({
     ...getImageDescriptionOptions(locale),
@@ -116,10 +122,10 @@ function toFileStem(name: string) {
     name
       .toLowerCase()
       .normalize("NFKD")
-      .replace(/\.[a-z0-9]{2,5}$/, "")
-      .replaceAll(/[^a-z0-9]+/g, "-")
-      .replaceAll(/^-+|-+$/g, "")
+      .replace(/\.[a-z0-9]{2,5}$/u, "")
+      .replaceAll(/[^a-z0-9]+/gu, "-")
+      .replaceAll(/^-+|-+$/gu, "")
       .slice(0, 60)
-      .replace(/-+$/, "") || "image"
+      .replace(/-+$/u, "") || "image"
   );
 }

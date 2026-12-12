@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { RefreshIcon } from "@workspace/icons/refresh-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -23,8 +24,8 @@ import { TotpSetupQr } from "./totp-setup-qr";
 import { TotpVerifySection } from "./totp-verify-section";
 
 interface TotpGeneratorProps {
-  locale: string;
-  messages: ToolMessages<TotpGeneratorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<TotpGeneratorMessageKey>;
 }
 
 type ImportError = "invalidLink" | "noCode";
@@ -36,7 +37,7 @@ function getPeriodOptions(period: number) {
   return standardPeriods.includes(current) ? standardPeriods : [...standardPeriods, current];
 }
 
-export function TotpGenerator({ locale, messages }: TotpGeneratorProps) {
+export function TotpGenerator({ locale, messages }: TotpGeneratorProps): React.JSX.Element {
   const [account, setAccount] = useState<OtpAccount>({
     secret: "",
     issuer: "",

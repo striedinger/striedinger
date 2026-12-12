@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
@@ -26,8 +27,8 @@ import {
 } from "./health";
 
 interface PacePanelProps {
-  locale: string;
-  messages: ToolMessages<HealthCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<HealthCalculatorMessageKey>;
 }
 
 type PaceUnknown = "pace" | "time";
@@ -40,7 +41,7 @@ const races = [
   { id: "marathon", kilometers: 42.195 },
 ] as const;
 
-export function PacePanel({ locale, messages }: PacePanelProps) {
+export function PacePanel({ locale, messages }: PacePanelProps): React.JSX.Element {
   const [unknown, setUnknown] = useState<PaceUnknown>("pace");
   const [distanceUnit, setDistanceUnit] = useState<DistanceUnit>(locale === "en" ? "mi" : "km");
   const [distance, setDistance] = useState(locale === "en" ? 3.106_855_96 : 5);
@@ -77,7 +78,7 @@ export function PacePanel({ locale, messages }: PacePanelProps) {
         ]}
         onChange={setUnknown}
       />
-      <div role="group" aria-label={messages.Race} className="grid grid-cols-4 gap-2">
+      <fieldset aria-label={messages.Race} className="grid grid-cols-4 gap-2">
         {races.map(function renderRace(race) {
           const raceDistance = race.kilometers / kilometersPerUnit;
           const isSelected = Math.abs(raceDistance - distance) < 1e-6;
@@ -99,7 +100,7 @@ export function PacePanel({ locale, messages }: PacePanelProps) {
             </button>
           );
         })}
-      </div>
+      </fieldset>
       <IosListSection
         className="px-0"
         footer={messages["Enter times as h:mm:ss and paces as mm:ss."]}

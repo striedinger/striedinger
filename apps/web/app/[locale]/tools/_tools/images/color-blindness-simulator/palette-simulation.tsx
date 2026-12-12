@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
 
@@ -9,7 +11,7 @@ import { IosListSection } from "../../../../../../components/ios/ios-list-sectio
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
-import { occurrenceKey } from "../../../../../../lib/values";
+import { type ReadonlyValue, occurrenceKey } from "../../../../../../lib/values";
 import { formatHexColor, parseHexColor, type RgbColor } from "../generators-shared/color-math";
 import {
   findConfusablePairs,
@@ -20,8 +22,8 @@ import {
 import { visionTypeLabels } from "./vision-type-labels";
 
 interface PaletteSimulationProps {
-  messages: ToolMessages<ColorBlindnessMessageKey>;
-  severity: number;
+  readonly messages: ToolMessages<ColorBlindnessMessageKey>;
+  readonly severity: number;
 }
 
 const samplePalette = "#d62828\n#f77f00\n#fcbf49\n#2a9d8f\n#4c956c\n#3a86ff";
@@ -30,7 +32,7 @@ const maxColors = 24;
 function parsePalette(text: string) {
   const colors: RgbColor[] = [];
   const invalid: string[] = [];
-  for (const token of text.split(/[\s,;]+/)) {
+  for (const token of text.split(/[\s,;]+/u)) {
     if (!token) continue;
     const color = parseHexColor(token);
     if (color) colors.push(color);
@@ -39,7 +41,10 @@ function parsePalette(text: string) {
   return { colors: colors.slice(0, maxColors), invalid };
 }
 
-export function PaletteSimulation({ messages, severity }: PaletteSimulationProps) {
+export function PaletteSimulation({
+  messages,
+  severity,
+}: PaletteSimulationProps): React.JSX.Element {
   const [text, setText] = useState(samplePalette);
   const debouncedText = useDebouncedValue(text, 200);
   const { colors, invalid } = parsePalette(debouncedText);
@@ -96,7 +101,9 @@ export function PaletteSimulation({ messages, severity }: PaletteSimulationProps
           className="m-0 flex list-none flex-col overflow-hidden rounded-ios-xl bg-ios-grouped-cell p-0"
           aria-live="polite"
         >
-          {rows.map(function renderRow(row) {
+          {rows.map(function renderRow<RowType extends (typeof rows)[number]>(
+            row: ReadonlyValue<RowType>,
+          ) {
             const nextKey = occurrenceKey();
             return (
               <li
@@ -148,7 +155,11 @@ export function PaletteSimulation({ messages, severity }: PaletteSimulationProps
               </Text>
             </li>
           ) : (
-            warnings.map(function renderWarning(warning) {
+            warnings.map(function renderWarning(warning: {
+              readonly key: string;
+              readonly type: string;
+              readonly text: string;
+            }) {
               return (
                 <li
                   key={warning.key}

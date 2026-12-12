@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PauseFillIcon } from "@workspace/icons/pause-fill-icon";
 import { PlayFillIcon } from "@workspace/icons/play-fill-icon";
@@ -10,14 +11,20 @@ import { formatTime } from "./format-time";
 import { TimeRangeScrubber } from "./time-range-scrubber";
 
 interface TrimPlaybackBarProps {
-  duration: number;
-  isPlaying: boolean;
-  labels: { end: string; pause: string; play: string; start: string; trim: string };
-  onChange: (range: TimeRange) => void;
-  onSeek: (time: number) => void;
-  onTogglePlayback: () => void;
-  playhead: number | null;
-  range: TimeRange;
+  readonly duration: number;
+  readonly isPlaying: boolean;
+  readonly labels: {
+    readonly end: string;
+    readonly pause: string;
+    readonly play: string;
+    readonly start: string;
+    readonly trim: string;
+  };
+  readonly onChange: (range: TimeRange) => void;
+  readonly onSeek: (time: number) => void;
+  readonly onTogglePlayback: () => void;
+  readonly playhead: number | null;
+  readonly range: TimeRange;
 }
 
 export function TrimPlaybackBar({
@@ -29,7 +36,7 @@ export function TrimPlaybackBar({
   onTogglePlayback,
   playhead,
   range,
-}: TrimPlaybackBarProps) {
+}: TrimPlaybackBarProps): React.JSX.Element {
   return (
     <section aria-label={labels.trim} className="flex flex-col gap-3 px-4">
       <div className="flex items-center gap-3">

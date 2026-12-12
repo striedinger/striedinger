@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { CheckCircleIcon } from "@workspace/icons/check-circle-icon";
 import { CircleHalfIcon } from "@workspace/icons/circle-half-icon";
 import { CopyIcon } from "@workspace/icons/copy-icon";
@@ -26,22 +28,18 @@ import type { SvgEditorLabels, SvgInspection, SvgPreviewBackground } from "./typ
 import { IosBarButton } from "../../../components/ios/ios-bar-button";
 import { IosFloatingActionBar } from "../../../components/ios/ios-floating-action-bar";
 import { iosGlassClassName } from "../../../components/ios/ios-glass";
-import { IosListSection } from "../../../components/ios/ios-list-section";
 import { IosMenu } from "../../../components/ios/ios-menu";
 import { IosToast } from "../../../components/ios/ios-toast";
-import { IosValueRow } from "../../../components/ios/ios-value-row";
 import { useIsHydrated } from "../../../components/use-is-hydrated";
 import { copyText } from "../../../lib/copy-text";
 import { downloadBlob } from "../../../lib/download-blob";
 import { formatBytes } from "../../../lib/format-bytes";
-import { getNumberFormat } from "../../../lib/intl-cache";
 import { defineOnDeviceAiProbe, useOnDeviceAi } from "../../../lib/on-device-ai/use-on-device-ai";
-import { optimizeSvgText } from "../../../lib/svg/optimize-svg-text";
 import { hasText } from "../../../lib/values";
-import { exportSvgAsPng } from "./export-svg-png";
 import { inspectSvg, maximumSvgCharacters } from "./inspect-svg";
 import { sampleSvg } from "./sample-svg";
 import { SvgCodeEditor } from "./svg-code-editor";
+import { SvgDetails } from "./svg-details";
 import { getSvgDescribeOptions, getSvgEditOptions } from "./svg-intelligence-options";
 import { SvgPreview } from "./svg-preview";
 
@@ -49,19 +47,18 @@ const largeSourceCharacters = 60_000;
 const largeSourcePauseMilliseconds = 300;
 
 interface SvgEditorProps {
-  aiLabels: OnDeviceAiLabels;
-  labels: SvgEditorLabels;
-  locale: string;
+  readonly aiLabels: OnDeviceAiLabels;
+  readonly labels: SvgEditorLabels;
+  readonly locale: string;
 }
 
 function loadSvgIntelligencePanel() {
   return import("./svg-intelligence-panel");
 }
 
-const SvgIntelligencePanel = lazy(function importSvgIntelligencePanel() {
-  return loadSvgIntelligencePanel().then(function selectPanel(module) {
-    return { default: module.SvgIntelligencePanel };
-  });
+const SvgIntelligencePanel = lazy(async function importSvgIntelligencePanel() {
+  const loaded = await loadSvgIntelligencePanel();
+  return { default: loaded.SvgIntelligencePanel };
 });
 
 function preloadSvgIntelligencePanel() {
@@ -71,7 +68,7 @@ function preloadSvgIntelligencePanel() {
 const sectionHeaderClassName = "flex min-h-9 items-end justify-between gap-3 px-5 pb-1.5";
 const sectionHeadingClassName = "text-ios-subheadline font-semibold text-ios-secondary-label";
 
-export function SvgEditor({ aiLabels, labels, locale }: SvgEditorProps) {
+export function SvgEditor({ aiLabels, labels, locale }: SvgEditorProps): React.JSX.Element {
   const [source, setSource] = useState(sampleSvg);
   const [fileName, setFileName] = useState("drawing.svg");
   const [background, setBackground] = useState<SvgPreviewBackground>("grid");
@@ -98,7 +95,7 @@ export function SvgEditor({ aiLabels, labels, locale }: SvgEditorProps) {
   const inspection: SvgInspection | null = isHydrated ? inspectSvg(inspectedSource) : null;
 
   useEffect(
-    function settleLargeSource() {
+    function settleLargeSource(): (() => void) | undefined {
       if (!isLargeSource) return undefined;
       const timeout = window.setTimeout(function inspectAfterPause() {
         setSettledLargeSource(deferredSource);
@@ -118,7 +115,7 @@ export function SvgEditor({ aiLabels, labels, locale }: SvgEditorProps) {
   }
 
   useEffect(
-    function hideToastAfterAMoment() {
+    function hideToastAfterAMoment(): (() => void) | undefined {
       if (!toastMessage) return undefined;
       const timeout = window.setTimeout(function hideToast() {
         setToastMessage("");
@@ -132,9 +129,10 @@ export function SvgEditor({ aiLabels, labels, locale }: SvgEditorProps) {
 
   const validInspection = inspection?.status === "valid" ? inspection : null;
   const canAct = validInspection !== null && source === inspectedSource;
-  const numberFormat = getNumberFormat(locale, { maximumFractionDigits: 2 });
 
-  async function openFile(event: ChangeEvent<HTMLInputElement>) {
+  async function openFile<EventType extends ChangeEvent<HTMLInputElement>>(
+    event: Readonly<EventType>,
+  ) {
     const input = event.currentTarget;
     const file = input.files?.[0];
     input.value = "";
@@ -161,6 +159,7 @@ export function SvgEditor({ aiLabels, labels, locale }: SvgEditorProps) {
     const originalSource = source;
     startOptimizing(async function optimizeSource() {
       try {
+        const { optimizeSvgText } = await import("../../../lib/svg/optimize-svg-text");
         const optimizedSource = await optimizeSvgText(originalSource, { keepDimensions: true });
         const originalBytes = new Blob([originalSource]).size;
         const optimizedBytes = new Blob([optimizedSource]).size;
@@ -189,27 +188,31 @@ export function SvgEditor({ aiLabels, labels, locale }: SvgEditorProps) {
     const { height, width } = validInspection;
     startExporting(async function exportImage() {
       try {
+        const { exportSvgAsPng } = await import("./export-svg-png");
         const png = await exportSvgAsPng(source, width, height);
-        downloadBlob(png, fileName.replace(/\.svg$/i, ".png"));
+        downloadBlob(png, fileName.replace(/\.svg$/iu, ".png"));
       } catch {
         setToastMessage(labels.exportFailed);
       }
     });
   }
 
-  const backgroundOptions: readonly { label: string; value: SvgPreviewBackground }[] = [
+  const backgroundOptions: readonly {
+    readonly label: string;
+    readonly value: SvgPreviewBackground;
+  }[] = [
     { label: labels.gridBackground, value: "grid" },
     { label: labels.lightBackground, value: "light" },
     { label: labels.darkBackground, value: "dark" },
   ];
   const invalidMessage =
-    inspection?.status !== "invalid"
-      ? null
-      : inspection.reason === "syntax"
+    inspection?.status === "invalid"
+      ? inspection.reason === "syntax"
         ? labels.invalid.replace("{error}", inspection.error)
         : inspection.reason === "not-svg"
           ? labels.notSvg
-          : labels.tooLarge;
+          : labels.tooLarge
+      : null;
 
   return (
     <div className="grid gap-6 pb-20 lg:h-[max(36rem,calc(100dvh-12rem))] lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)_auto] lg:gap-x-5">
@@ -295,27 +298,7 @@ export function SvgEditor({ aiLabels, labels, locale }: SvgEditorProps) {
         </Text>
       </section>
 
-      <IosListSection className="px-0 lg:col-start-2" header={labels.details}>
-        <IosValueRow
-          label={labels.dimensions}
-          value={
-            validInspection !== null &&
-            validInspection.width !== null &&
-            validInspection.height !== null
-              ? `${numberFormat.format(validInspection.width)} × ${numberFormat.format(validInspection.height)}`
-              : "—"
-          }
-        />
-        <IosValueRow
-          label={labels.fileSize}
-          value={validInspection ? formatBytes(validInspection.byteLength) : "—"}
-        />
-        <IosValueRow
-          label={labels.elements}
-          value={validInspection ? numberFormat.format(validInspection.elementCount) : "—"}
-        />
-      </IosListSection>
-
+      <SvgDetails validInspection={validInspection} locale={locale} labels={labels} />
       <IosFloatingActionBar className="flex-col items-center gap-3">
         {isAiOpen ? (
           <Suspense fallback={null}>
@@ -350,7 +333,9 @@ export function SvgEditor({ aiLabels, labels, locale }: SvgEditorProps) {
               type="file"
               accept=".svg,image/svg+xml"
               className="sr-only"
-              onChange={function handleFileChange(event) {
+              onChange={function handleFileChange<
+                EventType extends React.ChangeEvent<HTMLInputElement>,
+              >(event: Readonly<EventType>) {
                 void openFile(event);
               }}
             />

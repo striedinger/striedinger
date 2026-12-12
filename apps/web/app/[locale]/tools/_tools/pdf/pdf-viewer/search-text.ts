@@ -1,23 +1,23 @@
 export interface TextRun {
-  hasEOL: boolean;
-  str: string;
-  transform: readonly number[];
-  width: number;
+  readonly hasEOL: boolean;
+  readonly str: string;
+  readonly transform: readonly number[];
+  readonly width: number;
 }
 
 export interface PageText {
-  runs: ReadonlyArray<{ run: TextRun; start: number }>;
-  text: string;
+  readonly runs: ReadonlyArray<{ readonly run: TextRun; readonly start: number }>;
+  readonly text: string;
 }
 
 export interface TextMatch {
-  end: number;
-  pageIndex: number;
-  start: number;
+  readonly end: number;
+  readonly pageIndex: number;
+  readonly start: number;
 }
 
 export function buildPageText(runs: readonly TextRun[]): PageText {
-  const positioned: Array<{ run: TextRun; start: number }> = [];
+  const positioned: Array<{ readonly run: TextRun; readonly start: number }> = [];
   let text = "";
   for (const run of runs) {
     positioned.push({ run, start: text.length });

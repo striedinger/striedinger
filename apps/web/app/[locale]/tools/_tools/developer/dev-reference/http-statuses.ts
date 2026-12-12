@@ -1,9 +1,9 @@
 interface HttpStatus {
-  cacheable?: true;
-  code: number;
-  description: string;
-  phrase: string;
-  retryable?: true;
+  readonly cacheable?: true;
+  readonly code: number;
+  readonly description: string;
+  readonly phrase: string;
+  readonly retryable?: true;
 }
 
 export const httpStatuses = [

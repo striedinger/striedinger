@@ -1,25 +1,25 @@
 import { canvasToBlob } from "../../../../../../lib/tools/images";
 
 export interface TextImageStyle {
-  bold?: boolean;
-  color: string;
-  fontFamily: string;
-  fontSize: number;
-  italic?: boolean;
-  lineHeight?: number;
+  readonly bold?: boolean;
+  readonly color: string;
+  readonly fontFamily: string;
+  readonly fontSize: number;
+  readonly italic?: boolean;
+  readonly lineHeight?: number;
 }
 
 export interface TextImage {
-  baselineOffset: number;
-  height: number;
-  png: Uint8Array;
-  width: number;
+  readonly baselineOffset: number;
+  readonly height: number;
+  readonly png: Readonly<Uint8Array>;
+  readonly width: number;
 }
 
 const pixelsPerPoint = 4;
 
 export async function renderTextImage(text: string, style: TextImageStyle): Promise<TextImage> {
-  const lines = text.split(/\r?\n/);
+  const lines = text.split(/\r?\n/u);
   const lineHeight = style.fontSize * (style.lineHeight ?? 1.2);
   const font = `${(style.italic ?? false) ? "italic " : ""}${(style.bold ?? false) ? "bold " : ""}${style.fontSize * pixelsPerPoint}px ${style.fontFamily}`;
   const measuringContext = createContext(1, 1);

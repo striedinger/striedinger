@@ -1,6 +1,6 @@
 export interface CodeToken {
-  scope: string;
-  text: string;
+  readonly scope: string;
+  readonly text: string;
 }
 
 const htmlEntities: Readonly<Record<string, string>> = {
@@ -13,17 +13,17 @@ const htmlEntities: Readonly<Record<string, string>> = {
 };
 
 function decodeEntities(text: string) {
-  return text.replaceAll(/&(?:amp|lt|gt|quot|#x27|#39);/g, function decodeEntity(entity) {
+  return text.replaceAll(/&(?:amp|lt|gt|quot|#x27|#39);/gu, function decodeEntity(entity) {
     return htmlEntities[entity] ?? entity;
   });
 }
 
 function readScope(classNames: string) {
   return classNames
-    .split(/\s+/)
+    .split(/\s+/u)
     .filter(Boolean)
     .map(function stripPrefix(className) {
-      return className.replace(/^hljs-/, "").replace(/_+$/, "");
+      return className.replace(/^hljs-/u, "").replace(/_+$/u, "");
     })
     .join(".");
 }
@@ -31,7 +31,7 @@ function readScope(classNames: string) {
 export function tokenizeHighlightedHtml(html: string) {
   const lines: CodeToken[][] = [[]];
   const scopes: string[] = [];
-  const pattern = /<span class="([^"]*)">|<\/span>|([^<]+)/g;
+  const pattern = /<span class="([^"]*)">|<\/span>|([^<]+)/gu;
   for (const match of html.matchAll(pattern)) {
     if (match[1] !== undefined) {
       scopes.push(readScope(match[1]));
@@ -78,15 +78,15 @@ export function expandTabs(code: string, tabSize: number) {
 }
 
 interface WrappedLine {
-  lineNumber: number | undefined;
-  tokens: CodeToken[];
+  readonly lineNumber: number | undefined;
+  readonly tokens: readonly CodeToken[];
 }
 
 export function countCharacters(text: string) {
   return Array.from(text).length;
 }
 
-export function wrapTokenLines(lines: readonly CodeToken[][], columns: number) {
+export function wrapTokenLines(lines: readonly Readonly<CodeToken[]>[], columns: number) {
   const rows: WrappedLine[] = [];
   for (const [index, line] of lines.entries()) {
     let row: CodeToken[] = [];

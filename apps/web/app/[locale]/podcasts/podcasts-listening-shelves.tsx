@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { use } from "react";
 import { browser } from "react-dom";
@@ -14,12 +15,14 @@ import { usePodcasts } from "./podcasts-context";
 import { UpNextCard } from "./up-next-card";
 
 interface PodcastsListeningShelvesProps {
-  popular: readonly Podcast[];
+  readonly popular: readonly Podcast[];
 }
 
 const tileSizes = "(min-width: 768px) 180px, 150px";
 
-export function PodcastsListeningShelves({ popular }: PodcastsListeningShelvesProps) {
+export function PodcastsListeningShelves({
+  popular,
+}: PodcastsListeningShelvesProps): React.JSX.Element {
   use(browser("Listening history is stored in the browser."));
   const { messages } = usePodcasts();
   const library = usePodcastLibrary();

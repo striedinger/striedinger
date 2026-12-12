@@ -1,20 +1,20 @@
 "use client";
-
+import type * as React from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
 interface ChannelSliderProps {
-  background: string;
-  checkerboard?: boolean;
-  label: string;
-  max: number;
-  onChange: (value: number) => void;
-  onChangeEnd: () => void;
-  step: number;
-  thumbColor: string;
-  value: number;
-  valueText: string;
+  readonly background: string;
+  readonly checkerboard?: boolean;
+  readonly label: string;
+  readonly max: number;
+  readonly onChange: (value: number) => void;
+  readonly onChangeEnd: () => void;
+  readonly step: number;
+  readonly thumbColor: string;
+  readonly value: number;
+  readonly valueText: string;
 }
 
 export function ChannelSlider({
@@ -28,14 +28,18 @@ export function ChannelSlider({
   thumbColor,
   value,
   valueText,
-}: ChannelSliderProps) {
-  function updateFromPointer(event: PointerEvent<HTMLDivElement>) {
+}: ChannelSliderProps): React.JSX.Element {
+  function updateFromPointer<EventType extends PointerEvent<HTMLDivElement>>(
+    event: Readonly<EventType>,
+  ) {
     const bounds = event.currentTarget.getBoundingClientRect();
     const fraction = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width));
     onChange(fraction * max);
   }
 
-  function handleKey(event: KeyboardEvent<HTMLDivElement>) {
+  function handleKey<EventType extends KeyboardEvent<HTMLInputElement>>(
+    event: Readonly<EventType>,
+  ) {
     const largeStep = step * 10;
     const changes: Record<string, number> = {
       ArrowRight: step,
@@ -60,28 +64,42 @@ export function ChannelSlider({
 
   return (
     <div
-      role="slider"
-      tabIndex={0}
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={max}
-      aria-valuenow={Math.round(value * 100) / 100}
-      aria-valuetext={valueText}
       className={cn(
-        "relative h-7 cursor-pointer touch-none rounded-full shadow-ios-raised outline-none focus-visible:ring-2 focus-visible:ring-ios-tint",
+        "relative h-7 cursor-pointer touch-none rounded-full shadow-ios-raised outline-none focus-within:ring-2 focus-within:ring-ios-tint",
         checkerboard &&
           "bg-[conic-gradient(var(--ios-tertiary-fill)_25%,transparent_0_50%,var(--ios-tertiary-fill)_0_75%,transparent_0)] bg-size-[12px_12px]",
       )}
-      onKeyDown={handleKey}
-      onPointerDown={function startDrag(event) {
+      onPointerDown={function startDrag<EventType extends React.PointerEvent<HTMLDivElement>>(
+        event: Readonly<EventType>,
+      ) {
         event.currentTarget.setPointerCapture(event.pointerId);
         updateFromPointer(event);
       }}
-      onPointerMove={function drag(event) {
+      onPointerMove={function drag<EventType extends React.PointerEvent<HTMLDivElement>>(
+        event: Readonly<EventType>,
+      ) {
         if (event.currentTarget.hasPointerCapture(event.pointerId)) updateFromPointer(event);
       }}
       onPointerUp={onChangeEnd}
     >
+      <input
+        type="range"
+        step="0.01"
+        aria-label={label}
+        min={0}
+        max={max}
+        value={Math.round(value * 100) / 100}
+        aria-valuetext={valueText}
+        onKeyDown={handleKey}
+        onChange={function changeValue(event: {
+          readonly currentTarget: { readonly valueAsNumber: number };
+        }) {
+          const next = event.currentTarget.valueAsNumber;
+          onChange(next);
+          onChangeEnd();
+        }}
+        className="sr-only"
+      />
       <span className="absolute inset-0 rounded-full" style={{ background }} />
       <span
         aria-hidden="true"

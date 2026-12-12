@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import { getRequestLocale } from "../../../get-request-locale";
 import { readSearchParameter } from "../podcast-route";
@@ -7,7 +8,7 @@ import { createPodcastsMetadata } from "../podcasts-metadata";
 import { PodcastsNewScreen } from "../podcasts-new-screen";
 
 interface PodcastsNewPageProps {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -18,8 +19,10 @@ export async function generateMetadata(): Promise<Metadata> {
   });
 }
 
-export default function PodcastsNewPage({ searchParams }: PodcastsNewPageProps) {
-  const episodes = searchParams.then(function loadEpisodesForShows(parameters) {
+export default function PodcastsNewPage({ searchParams }: PodcastsNewPageProps): React.JSX.Element {
+  const episodes = searchParams.then(function loadEpisodesForShows(
+    parameters: Readonly<Record<string, string | readonly string[] | undefined>>,
+  ) {
     return loadNewEpisodes(readSearchParameter(parameters["shows"]));
   });
   return <PodcastsNewScreen episodes={episodes} />;

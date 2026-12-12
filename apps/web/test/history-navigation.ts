@@ -8,8 +8,12 @@ function patchHistory() {
   isHistoryPatched = true;
   for (const method of ["pushState", "replaceState"] as const) {
     const original = window.history[method].bind(window.history);
-    window.history[method] = function updateHistory(...args: Parameters<History["pushState"]>) {
-      original(...args);
+    window.history[method] = function updateHistory<Destination extends URL>(
+      data: unknown,
+      unused: string,
+      url?: string | Readonly<Destination> | null,
+    ) {
+      original(data, unused, url);
       window.dispatchEvent(new Event(historyChangeEvent));
     };
   }

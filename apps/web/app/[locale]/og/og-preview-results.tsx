@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { OgPreviewLabels } from "../../../lib/og/labels";
@@ -7,14 +9,17 @@ import { SocialCardPreview } from "../../../components/social-card-preview";
 import { MetadataTable } from "./metadata-table";
 
 interface OgPreviewResultsProps {
-  labels: OgPreviewLabels;
-  preview: Promise<PreviewState>;
+  readonly labels: OgPreviewLabels;
+  readonly preview: Promise<PreviewState>;
 }
 
 const socialCardsClassName =
   "flex flex-col gap-6 [&_h2]:px-5 [&_h2]:text-ios-subheadline [&_h2]:leading-5 [&_h2]:font-semibold [&_h2]:tracking-[-0.23px] [&_h2]:text-ios-secondary-label [&>section]:gap-1.5";
 
-export async function OgPreviewResults({ labels, preview }: OgPreviewResultsProps) {
+export async function OgPreviewResults({
+  labels,
+  preview,
+}: OgPreviewResultsProps): Promise<React.JSX.Element | null> {
   const state = await preview;
   if (state.status !== "success") return null;
 

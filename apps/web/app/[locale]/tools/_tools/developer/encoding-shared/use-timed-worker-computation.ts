@@ -1,5 +1,4 @@
 "use client";
-
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type {
@@ -7,22 +6,24 @@ import type {
   WorkerRequestMessage,
 } from "../../../../../../lib/tools/worker-protocol";
 
+import { consumeResult } from "../../../../../../lib/consume-result";
+
 interface TimedWorkerComputationOptions<Request, Response> {
-  createWorker: () => Worker;
-  loadFallback: () => Promise<(request: Request) => Response>;
-  request: Request | null;
-  timeoutMilliseconds: number;
+  readonly createWorker: () => Worker;
+  readonly loadFallback: () => Promise<(request: Request) => Response>;
+  readonly request: Request | null;
+  readonly timeoutMilliseconds: number;
 }
 
 type ComputationState<Response> =
-  | { key: string; status: "done"; response: Response }
-  | { key: string; status: "failed" | "timed-out" };
+  | { readonly key: string; readonly status: "done"; readonly response: Response }
+  | { readonly key: string; readonly status: "failed" | "timed-out" };
 
 interface TimedWorkerComputation<Response> {
-  failed: boolean;
-  isPending: boolean;
-  response: Response | undefined;
-  timedOut: boolean;
+  readonly failed: boolean;
+  readonly isPending: boolean;
+  readonly response: Response | undefined;
+  readonly timedOut: boolean;
 }
 
 let nextRequestId = 0;
@@ -58,7 +59,7 @@ export function useTimedWorkerComputation<Request, Response>({
   }, []);
 
   useEffect(
-    function computeRequest() {
+    function computeRequest(): (() => void) | undefined {
       if (requestKey === null || isAlreadySettled(requestKey)) return undefined;
       const key = requestKey;
       const parsedRequest = currentRequest();
@@ -67,15 +68,12 @@ export function useTimedWorkerComputation<Request, Response>({
       let isSettled = false;
 
       if (typeof Worker === "undefined") {
-        void startFallback()
-          .then(function computeWithoutWorker(compute) {
-            const response = compute(parsedRequest);
-            if (!isSettled) setState({ key, status: "done", response });
-            return undefined;
-          })
-          .catch(function reportFailure() {
-            if (!isSettled) setState({ key, status: "failed" });
-          });
+        void consumeResult(startFallback(), function computeWithoutWorker(compute) {
+          const response = compute(parsedRequest);
+          if (!isSettled) setState({ key, status: "done", response });
+        }).catch(function reportFailure() {
+          if (!isSettled) setState({ key, status: "failed" });
+        });
         return function ignoreFallback() {
           isSettled = true;
         };
@@ -90,7 +88,9 @@ export function useTimedWorkerComputation<Request, Response>({
         if (workerRef.current === worker) workerRef.current = null;
       }
 
-      function handleReply(event: MessageEvent<WorkerReplyMessage<Response>>) {
+      function handleReply<EventType extends MessageEvent<WorkerReplyMessage<Response>>>(
+        event: Readonly<EventType>,
+      ) {
         if (event.data.id !== id) return;
         isSettled = true;
         window.clearTimeout(timeoutId);

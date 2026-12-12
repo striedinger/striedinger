@@ -1,11 +1,11 @@
 export interface PickedFile {
-  file: File;
-  path: string;
+  readonly file: File;
+  readonly path: string;
 }
 
 export interface PickedTree {
-  emptyFolders: string[];
-  files: PickedFile[];
+  readonly emptyFolders: string[];
+  readonly files: PickedFile[];
 }
 
 export function toPickedFiles(files: readonly File[]): PickedFile[] {

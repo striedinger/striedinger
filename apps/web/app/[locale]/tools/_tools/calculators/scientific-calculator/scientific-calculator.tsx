@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { KeyboardEvent } from "react";
 
 import { Text } from "@workspace/ui/components/text";
@@ -23,24 +23,27 @@ function randomFraction() {
 }
 
 interface ScientificCalculatorProps {
-  locale: string;
-  messages: ToolMessages<ScientificCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<ScientificCalculatorMessageKey>;
 }
 
 interface Selection {
-  end: number;
-  start: number;
+  readonly end: number;
+  readonly start: number;
 }
 
 const maxHistory = 50;
-const continuingPattern = /^(?:[+−\-×÷*/^!%)]| mod )/;
+const continuingPattern = /^(?:[+−\-×÷*/^!%)]| mod )/u;
 const keyboardInserts: Readonly<Record<string, string>> = {
   "*": "×",
   "/": "÷",
   "-": "−",
 };
 
-export function ScientificCalculator({ locale, messages }: ScientificCalculatorProps) {
+export function ScientificCalculator({
+  locale,
+  messages,
+}: ScientificCalculatorProps): React.JSX.Element {
   const inputRef = useRef<HTMLInputElement>(null);
   const selectionRef = useRef<Selection | null>(null);
   const [expression, setExpression] = useState("");
@@ -178,7 +181,9 @@ export function ScientificCalculator({ locale, messages }: ScientificCalculatorP
     }
   }
 
-  function handleKeypadKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+  function handleKeypadKeyDown<EventType extends KeyboardEvent<HTMLButtonElement>>(
+    event: Readonly<EventType>,
+  ) {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === "Enter" || event.key === "=") {
       event.preventDefault();
@@ -188,7 +193,7 @@ export function ScientificCalculator({ locale, messages }: ScientificCalculatorP
       deleteBackward();
     } else if (event.key === "Escape") {
       updateExpression("", null);
-    } else if (/^[\d.+\-*/^()%!]$/.test(event.key)) {
+    } else if (/^[\d.+\-*/^()%!]$/u.test(event.key)) {
       event.preventDefault();
       insertText(keyboardInserts[event.key] ?? event.key);
     }
@@ -247,7 +252,9 @@ export function ScientificCalculator({ locale, messages }: ScientificCalculatorP
             "w-full bg-transparent text-right font-mono text-ios-title1 text-ios-label caret-ios-tint outline-none placeholder:text-ios-tertiary-label",
             isShowingResult && "font-sans font-semibold",
           )}
-          onChange={function typeExpression(event) {
+          onChange={function typeExpression<EventType extends React.ChangeEvent<HTMLInputElement>>(
+            event: Readonly<EventType>,
+          ) {
             const { selectionStart, selectionEnd, value } = event.currentTarget;
             setExpression(value);
             setErrorKey(null);
@@ -257,14 +264,18 @@ export function ScientificCalculator({ locale, messages }: ScientificCalculatorP
               end: selectionEnd ?? value.length,
             };
           }}
-          onSelect={function trackSelection(event) {
+          onSelect={function trackSelection<
+            EventType extends React.SyntheticEvent<HTMLInputElement>,
+          >(event: Readonly<EventType>) {
             const { selectionStart, selectionEnd, value } = event.currentTarget;
             selectionRef.current = {
               start: selectionStart ?? value.length,
               end: selectionEnd ?? value.length,
             };
           }}
-          onKeyDown={function handleInputKeyDown(event) {
+          onKeyDown={function handleInputKeyDown<
+            EventType extends React.KeyboardEvent<HTMLInputElement>,
+          >(event: Readonly<EventType>) {
             if (event.key === "Enter") {
               event.preventDefault();
               evaluate();
@@ -291,16 +302,16 @@ export function ScientificCalculator({ locale, messages }: ScientificCalculatorP
         </Text>
       </section>
       <div className="grid gap-3 lg:grid-cols-2">
-        <div
-          role="group"
-          aria-label={messages["Scientific functions"]}
-          className="grid grid-cols-6 gap-2"
-        >
-          {getScientificKeys(isSecond).map(renderKey)}
-        </div>
-        <div role="group" aria-label={messages.Keypad} className="grid grid-cols-4 gap-2">
-          {basicKeys.map(renderKey)}
-        </div>
+        <fieldset aria-label={messages["Scientific functions"]} className="grid grid-cols-6 gap-2">
+          {getScientificKeys(isSecond).map(function mapRenderKey(entryValue) {
+            return renderKey(entryValue);
+          })}
+        </fieldset>
+        <fieldset aria-label={messages.Keypad} className="grid grid-cols-4 gap-2">
+          {basicKeys.map(function mapRenderKey(entryValue) {
+            return renderKey(entryValue);
+          })}
+        </fieldset>
       </div>
       <Text className="px-1 text-ios-footnote text-ios-secondary-label">
         {messages["Type an expression or use the keypad. Press Enter to calculate."]}
@@ -322,5 +333,5 @@ export function ScientificCalculator({ locale, messages }: ScientificCalculatorP
 }
 
 function toExpressionNumber(value: number) {
-  return toPlainNumber(value, 15).replace(/e\+?/, "E").replace(/^-/, "−");
+  return toPlainNumber(value, 15).replace(/e\+?/u, "E").replace(/^-/u, "−");
 }

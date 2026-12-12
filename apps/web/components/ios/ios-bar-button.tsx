@@ -1,23 +1,29 @@
+import type * as React from "react";
 import type { ComponentPropsWithRef } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { isValidElement } from "react";
+
+import type { ReadonlyValue } from "../../lib/values";
 
 import { iosGlassClassName } from "./ios-glass";
 
 type IosBarButtonVariant = "glass" | "prominent" | "plain";
 
 type IosBarButtonProps = ComponentPropsWithRef<"button"> & {
-  variant?: IosBarButtonVariant;
+  readonly variant?: IosBarButtonVariant;
 };
 
-export function IosBarButton({
-  children,
-  className,
-  type = "button",
-  variant = "glass",
-  ...props
-}: IosBarButtonProps) {
+export function IosBarButton<InputProps extends IosBarButtonProps>(
+  input: ReadonlyValue<InputProps>,
+): React.JSX.Element {
+  const {
+    children,
+    className,
+    type = "button",
+    variant = "glass",
+    ...props
+  }: IosBarButtonProps = input;
   const isSymbolOnly = isValidElement(children);
 
   return (

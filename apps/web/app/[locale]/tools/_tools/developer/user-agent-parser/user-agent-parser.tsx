@@ -1,8 +1,11 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useId, useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type * as ParseUserAgentModule from "./parse-user-agent";
 import type { UserAgentHints } from "./parse-user-agent";
 import type { UserAgentParserMessageKey } from "./user-agent-parser-messages";
@@ -13,18 +16,19 @@ import { IosListSection } from "../../../../../../components/ios/ios-list-sectio
 import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
 import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-button";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { readClientHints } from "./read-client-hints";
 import { sampleUserAgents } from "./sample-user-agents";
 
 interface UserAgentParserProps {
-  messages: ToolMessages<UserAgentParserMessageKey>;
+  readonly messages: ToolMessages<UserAgentParserMessageKey>;
 }
 
 type ParserModule = typeof ParseUserAgentModule;
 
 interface OwnBrowser {
-  hints: UserAgentHints | undefined;
-  userAgent: string;
+  readonly hints: UserAgentHints | undefined;
+  readonly userAgent: string;
 }
 
 const maximumUserAgentLength = 4_000;
@@ -37,7 +41,7 @@ const deviceTypeKeys: Readonly<Record<string, UserAgentParserMessageKey>> = {
   bot: "Bot",
 };
 
-function joinParts(...parts: string[]) {
+function joinParts(...parts: readonly string[]) {
   return parts.filter(Boolean).join(" ");
 }
 
@@ -45,7 +49,7 @@ function orFallback(value: string | undefined, fallback: string) {
   return value === undefined || value === "" ? fallback : value;
 }
 
-function formatBrands(brands: UserAgentHints["brands"]) {
+function formatBrands(brands: Readonly<UserAgentHints["brands"]>) {
   return (brands ?? [])
     .map(function formatBrand({ brand, version }) {
       return `${brand} ${version}`;
@@ -53,7 +57,7 @@ function formatBrands(brands: UserAgentHints["brands"]) {
     .join(", ");
 }
 
-export function UserAgentParser({ messages }: UserAgentParserProps) {
+export function UserAgentParser({ messages }: UserAgentParserProps): React.JSX.Element {
   const samplesHeadingId = useId();
   const [parser, setParser] = useState<ParserModule | undefined>();
   const [ownBrowser, setOwnBrowser] = useState<OwnBrowser | undefined>();
@@ -62,18 +66,20 @@ export function UserAgentParser({ messages }: UserAgentParserProps) {
   useEffect(function loadParser() {
     let isCurrent = true;
     const userAgent = navigator.userAgent;
-    void Promise.all([import("./parse-user-agent"), readClientHints()]).then(function storeParser([
-      module,
-      hints,
-    ]) {
-      if (!isCurrent) return undefined;
-      setParser(module);
-      setOwnBrowser({ hints, userAgent });
-      setInput(function keepTypedInput(current) {
-        return current || userAgent;
-      });
-      return undefined;
-    });
+    void consumeResult(
+      Promise.all([import("./parse-user-agent"), readClientHints()]),
+      function storeParser<Parser extends ParserModule, Hints extends UserAgentHints>([
+        module,
+        hints,
+      ]: readonly [Readonly<Parser>, ReadonlyValue<Hints> | undefined]) {
+        if (!isCurrent) return;
+        setParser(module);
+        setOwnBrowser({ hints, userAgent });
+        setInput(function keepTypedInput(current) {
+          return current || userAgent;
+        });
+      },
+    );
     return function ignoreLateLoad() {
       isCurrent = false;
     };
@@ -101,8 +107,7 @@ export function UserAgentParser({ messages }: UserAgentParserProps) {
         onChange={setInput}
       />
       <IosGroupedPane heading={messages.Samples} headingId={samplesHeadingId}>
-        <div
-          role="group"
+        <fieldset
           aria-labelledby={samplesHeadingId}
           className="flex flex-wrap gap-2 rounded-ios-xl bg-ios-grouped-cell p-3"
         >
@@ -133,7 +138,7 @@ export function UserAgentParser({ messages }: UserAgentParserProps) {
               </button>
             );
           })}
-        </div>
+        </fieldset>
       </IosGroupedPane>
       {parsed ? (
         <>

@@ -12,9 +12,9 @@ export const payPeriods = [
 export type PayPeriod = (typeof payPeriods)[number];
 
 export interface WorkSchedule {
-  daysPerWeek: number;
-  hoursPerWeek: number;
-  weeksPerYear: number;
+  readonly daysPerWeek: number;
+  readonly hoursPerWeek: number;
+  readonly weeksPerYear: number;
 }
 
 function periodsPerYear(period: PayPeriod, schedule: WorkSchedule) {
@@ -47,14 +47,14 @@ export function convertPay(amount: number, period: PayPeriod, schedule: WorkSche
 }
 
 export interface FreelanceInput {
-  daysPerWeek: number;
-  expenses: number;
-  holidays: number;
-  hoursPerWeek: number;
-  netIncome: number;
-  taxRatePercent: number;
-  utilizationPercent: number;
-  vacationWeeks: number;
+  readonly daysPerWeek: number;
+  readonly expenses: number;
+  readonly holidays: number;
+  readonly hoursPerWeek: number;
+  readonly netIncome: number;
+  readonly taxRatePercent: number;
+  readonly utilizationPercent: number;
+  readonly vacationWeeks: number;
 }
 
 export function freelanceRate(input: FreelanceInput) {

@@ -1,6 +1,8 @@
+import type * as React from "react";
+
 import { IosSkeleton } from "../../../components/ios/ios-skeleton";
 
-export function OgPreviewFormSkeleton() {
+export function OgPreviewFormSkeleton(): React.JSX.Element {
   return (
     <div aria-busy="true" className="flex flex-col gap-5">
       <div className="flex flex-col">

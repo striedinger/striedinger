@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -29,7 +30,7 @@ import { RegexLibraryPicker } from "./regex-library-picker";
 import { RegexMatchList } from "./regex-match-list";
 
 interface RegexTesterProps {
-  messages: ToolMessages<RegexTesterMessageKey>;
+  readonly messages: ToolMessages<RegexTesterMessageKey>;
 }
 
 const maximumTextLength = 500_000;
@@ -71,7 +72,7 @@ function readGroupOptions(pattern: string, messages: ToolMessages<RegexTesterMes
   return options;
 }
 
-export function RegexTester({ messages }: RegexTesterProps) {
+export function RegexTester({ messages }: RegexTesterProps): React.JSX.Element {
   const [pattern, setPattern] = useState(defaultEntry?.pattern ?? "");
   const [flags, setFlags] = useState(defaultEntry?.flags ?? "g");
   const [text, setText] = useState(defaultEntry?.sample ?? "");
@@ -83,7 +84,10 @@ export function RegexTester({ messages }: RegexTesterProps) {
   const patternId = useId();
 
   const groupOptions = readGroupOptions(pattern, messages);
-  const selectedGroup = groupOptions.some(function isSelected(option) {
+  const selectedGroup = groupOptions.some(function isSelected(option: {
+    readonly label: string;
+    readonly value: string;
+  }) {
     return option.value === extractGroup;
   })
     ? extractGroup
@@ -183,7 +187,9 @@ export function RegexTester({ messages }: RegexTesterProps) {
               "min-w-0 flex-1 bg-transparent caret-ios-tint outline-none",
               isInvalid ? "text-ios-red" : "text-ios-label",
             )}
-            onChange={function updatePattern(event) {
+            onChange={function updatePattern(event: {
+              readonly currentTarget: { readonly value: string };
+            }) {
               setPattern(event.currentTarget.value);
             }}
           />

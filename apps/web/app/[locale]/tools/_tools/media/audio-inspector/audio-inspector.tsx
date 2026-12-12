@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { MusicNoteIcon } from "@workspace/icons/music-note-icon";
 import { Image } from "@workspace/ui/components/image";
 import { Text } from "@workspace/ui/components/text";
@@ -25,12 +27,12 @@ import { readAudioMetadata } from "./read-audio-metadata";
 import { WaveformImageSection } from "./waveform-image-section";
 
 interface AudioInspectorProps {
-  messages: ToolMessages<AudioInspectorMessageKey>;
+  readonly messages: ToolMessages<AudioInspectorMessageKey>;
 }
 
 interface Analysis {
-  levels: Float32Array;
-  loudness: LoudnessStats;
+  readonly levels: Readonly<Float32Array>;
+  readonly loudness: LoudnessStats;
 }
 
 const acceptedFiles = "audio/*,video/*,.mkv,.flac,.opus,.ogg";
@@ -50,9 +52,14 @@ function formatDecibels(value: number, unit: string) {
   return Number.isFinite(value) ? `${value.toFixed(1)} ${unit}` : "−∞";
 }
 
-function analyzeInWorker(worker: Worker, request: InspectorRequest) {
+function analyzeInWorker<RequestType extends InspectorRequest>(
+  worker: Readonly<Worker>,
+  request: Readonly<RequestType>,
+) {
   return new Promise<InspectorReply>(function waitForReply(resolve) {
-    function handleReply(event: MessageEvent<InspectorReply>) {
+    function handleReply<EventType extends MessageEvent<InspectorReply>>(
+      event: Readonly<EventType>,
+    ) {
       if (event.data.id !== request.id) return;
       worker.removeEventListener("message", handleReply);
       resolve(event.data);
@@ -60,14 +67,16 @@ function analyzeInWorker(worker: Worker, request: InspectorRequest) {
     worker.addEventListener("message", handleReply);
     worker.postMessage(
       request,
-      request.channels.map(function transferBuffer(channel) {
+      request.channels.map(function transferBuffer<ChannelType extends Float32Array>(
+        channel: Readonly<ChannelType>,
+      ) {
         return channel.buffer;
       }),
     );
   });
 }
 
-export function AudioInspector({ messages }: AudioInspectorProps) {
+export function AudioInspector({ messages }: AudioInspectorProps): React.JSX.Element {
   const [file, setFile] = useState<File | null>(null);
   const [metadata, setMetadata] = useState<AudioMetadata | null>(null);
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
@@ -95,7 +104,7 @@ export function AudioInspector({ messages }: AudioInspectorProps) {
     [coverUrl],
   );
 
-  async function openFile(files: File[]) {
+  async function openFile(files: readonly File[]) {
     const [nextFile] = files;
     if (!nextFile) return;
     requestIdRef.current += 1;
@@ -180,7 +189,11 @@ export function AudioInspector({ messages }: AudioInspectorProps) {
         }}
       />
       {status === "idle" ? null : (
-        <Text role="status" className="px-4 text-ios-footnote text-ios-secondary-label">
+        <Text
+          aria-live="polite"
+          aria-atomic="true"
+          className="px-4 text-ios-footnote text-ios-secondary-label"
+        >
           {status === "reading" ? messages["Reading…"] : messages["Measuring loudness…"]}
         </Text>
       )}
@@ -218,7 +231,17 @@ export function AudioInspector({ messages }: AudioInspectorProps) {
                 <IosValueRow label={messages["Tag Format"]} value={messages["No tags"]} />
               ) : (
                 <>
-                  {tagEntries.map(function renderTag(entry) {
+                  {tagEntries.map(function renderTag(entry: {
+                    readonly key:
+                      | "title"
+                      | "track"
+                      | "comment"
+                      | "artist"
+                      | "album"
+                      | "genre"
+                      | "year";
+                    readonly value: string;
+                  }) {
                     return (
                       <IosValueRow
                         key={entry.key}

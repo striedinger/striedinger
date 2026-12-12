@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -23,8 +24,8 @@ import {
 } from "./percentage";
 
 interface PercentageCalculatorProps {
-  locale: string;
-  messages: ToolMessages<PercentageCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<PercentageCalculatorMessageKey>;
 }
 
 const percentageModes = [
@@ -67,13 +68,16 @@ const modeNoteKeys: Partial<Record<PercentageMode, PercentageCalculatorMessageKe
 };
 
 interface PercentageOutcome {
-  formula: string;
-  label: string;
-  value: string;
-  extra?: { label: string; value: string };
+  readonly formula: string;
+  readonly label: string;
+  readonly value: string;
+  readonly extra?: { readonly label: string; readonly value: string };
 }
 
-export function PercentageCalculator({ locale, messages }: PercentageCalculatorProps) {
+export function PercentageCalculator({
+  locale,
+  messages,
+}: PercentageCalculatorProps): React.JSX.Element {
   const [mode, setMode] = useState<PercentageMode>("percent-of");
   const [first, setFirst] = useState(15);
   const [second, setSecond] = useState(80);

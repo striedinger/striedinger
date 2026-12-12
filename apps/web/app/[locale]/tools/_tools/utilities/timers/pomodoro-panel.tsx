@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
@@ -19,9 +20,9 @@ import { getNextPomodoroPhase, type PomodoroPhase } from "./timer-math";
 import { useCountdown } from "./use-countdown";
 
 interface PomodoroPanelProps {
-  isActive: boolean;
-  locale: string;
-  messages: ToolMessages<TimersMessageKey>;
+  readonly isActive: boolean;
+  readonly locale: string;
+  readonly messages: ToolMessages<TimersMessageKey>;
 }
 
 const phaseLabelKeys = {
@@ -33,7 +34,11 @@ const phaseLabelKeys = {
 const secondaryButtonClassName =
   "flex h-12.5 items-center justify-center rounded-full bg-ios-fill px-5 text-ios-body font-semibold text-ios-label outline-none select-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:scale-[0.97] disabled:opacity-50";
 
-export function PomodoroPanel({ isActive, locale, messages }: PomodoroPanelProps) {
+export function PomodoroPanel({
+  isActive,
+  locale,
+  messages,
+}: PomodoroPanelProps): React.JSX.Element {
   const minuteFormat = getNumberFormat(locale, {
     style: "unit",
     unit: "minute",

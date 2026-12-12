@@ -1,8 +1,8 @@
 import type { Hsva } from "../shared/color";
 
 export interface RandomColorLocks {
-  hue: boolean;
-  saturation: boolean;
+  readonly hue: boolean;
+  readonly saturation: boolean;
 }
 
 export function createRandomColor(current: Hsva, locks: RandomColorLocks, random: () => number) {

@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { CameraIcon } from "@workspace/icons/camera-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -13,6 +15,7 @@ import {
 } from "../../../../../../components/ios/ios-button-styles";
 import { IosFileDropZone } from "../../../../../../components/ios/ios-file-drop-zone";
 import { ToolFileButton } from "../../../../../../components/tools/tool-file-button";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { hasText } from "../../../../../../lib/values";
 import { CameraScanner } from "./camera-scanner";
 import { classifyScan } from "./classify-scan";
@@ -20,18 +23,18 @@ import { decodeImageFile, type DetectedCode } from "./decode-codes";
 import { ScanResultCard, type ScanResult } from "./scan-result-card";
 
 interface QrScannerProps {
-  messages: ToolMessages<QrScannerMessageKey>;
+  readonly messages: ToolMessages<QrScannerMessageKey>;
 }
 
 const maximumResults = 50;
 
-export function QrScanner({ messages }: QrScannerProps) {
+export function QrScanner({ messages }: QrScannerProps): React.JSX.Element {
   const [isCameraOn, setIsCameraOn] = useState(false);
   const [results, setResults] = useState<readonly ScanResult[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
 
   function addCodes(codes: readonly DetectedCode[]) {
-    setResults(function mergeResults(current) {
+    setResults(function mergeResults<Item extends ScanResult>(current: readonly Readonly<Item>[]) {
       const added = codes.map(function toResult(code) {
         return {
           ...code,
@@ -39,10 +42,16 @@ export function QrScanner({ messages }: QrScannerProps) {
           content: classifyScan(code.rawValue),
         };
       });
-      const addedIds = new Set(added.map(selectId));
+      const addedIds = new Set(
+        added.map(function mapSelectId(entryValue: { readonly id: string }) {
+          return selectId(entryValue);
+        }),
+      );
       return [
         ...added,
-        ...current.filter(function isNotRepeated(result) {
+        ...current.filter(function isNotRepeated<ResultType extends ScanResult>(
+          result: Readonly<ResultType>,
+        ) {
           return !addedIds.has(result.id);
         }),
       ].slice(0, maximumResults);
@@ -51,15 +60,14 @@ export function QrScanner({ messages }: QrScannerProps) {
 
   function scanImage(file: File) {
     setNotice(null);
-    void decodeImageFile(file).then(
-      function showCodes(codes) {
+    void consumeResult(
+      decodeImageFile(file),
+      function showCodes<Item extends DetectedCode>(codes: readonly Readonly<Item>[]) {
         if (codes.length === 0) setNotice(messages["No code was found in this image."]);
         else addCodes(codes);
-        return undefined;
       },
       function showUnreadable() {
         setNotice(messages["This file could not be read."]);
-        return undefined;
       },
     );
   }
@@ -67,7 +75,7 @@ export function QrScanner({ messages }: QrScannerProps) {
   const scanPastedImage = useEffectEvent(scanImage);
 
   useEffect(function scanPastedImages() {
-    function handlePaste(event: ClipboardEvent) {
+    function handlePaste<EventType extends ClipboardEvent>(event: Readonly<EventType>) {
       const image = Array.from(event.clipboardData?.files ?? []).find(function isImage(file) {
         return file.type.startsWith("image/");
       });
@@ -140,7 +148,9 @@ export function QrScanner({ messages }: QrScannerProps) {
                 {messages.Clear}
               </button>
             </div>
-            {results.map(function renderResult(result) {
+            {results.map(function renderResult<ResultType extends ScanResult>(
+              result: Readonly<ResultType>,
+            ) {
               return <ScanResultCard key={result.id} result={result} messages={messages} />;
             })}
           </>
@@ -156,6 +166,6 @@ export function QrScanner({ messages }: QrScannerProps) {
   );
 }
 
-function selectId(result: ScanResult) {
+function selectId(result: { readonly id: string }) {
   return result.id;
 }

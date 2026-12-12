@@ -1,3 +1,4 @@
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type { DrawingCanvas } from "../batch-shared/drawing-canvas";
 
 import { localBytes } from "../../../../../../lib/array-buffers";
@@ -5,16 +6,19 @@ import { canvasToBlob } from "../../../../../../lib/tools/images";
 
 export type SheetFormat = "png" | "jpeg" | "pdf";
 
-export async function exportContactSheets(
-  sheets: readonly DrawingCanvas[],
+export async function exportContactSheets<Sheet extends DrawingCanvas>(
+  sheets: readonly ReadonlyValue<Sheet>[],
   format: SheetFormat,
   quality: number,
-): Promise<{ data: Blob; name: string }[]> {
+): Promise<{ readonly data: Blob; readonly name: string }[]> {
   if (format !== "pdf") {
     const type = format === "png" ? "image/png" : "image/jpeg";
     const extension = format === "png" ? "png" : "jpg";
     return Promise.all(
-      sheets.map(async function encodeSheet(sheet, index) {
+      sheets.map(async function encodeSheet<SheetType extends DrawingCanvas>(
+        sheet: ReadonlyValue<SheetType>,
+        index: number,
+      ) {
         return {
           data: await canvasToBlob(sheet, type, quality / 100),
           name:
@@ -28,7 +32,9 @@ export async function exportContactSheets(
   const { PDFDocument } = await import("pdf-lib");
   const document = await PDFDocument.create();
   const jpegs = await Promise.all(
-    sheets.map(async function encodeSheet(sheet) {
+    sheets.map(async function encodeSheet<SheetType extends DrawingCanvas>(
+      sheet: ReadonlyValue<SheetType>,
+    ) {
       return (await canvasToBlob(sheet, "image/jpeg", quality / 100)).arrayBuffer();
     }),
   );

@@ -1,5 +1,6 @@
 import type { JsonValue } from "../../../../json/types";
 
+import { isJsonArray } from "../../../../json/types";
 import { setOwnProperty } from "./own-property";
 
 export type FlattenPathStyle = "bracket" | "dot";
@@ -15,7 +16,7 @@ export function flattenJson(
     return prefix === "" ? key : `${prefix}${delimiter}${key}`;
   }
   function visit(current: JsonValue, prefix: string) {
-    const entries = Array.isArray(current)
+    const entries = isJsonArray(current)
       ? current.map(function toEntry(item, index): [string, JsonValue] {
           return [String(index), item];
         })
@@ -26,7 +27,7 @@ export function flattenJson(
       setOwnProperty(flattened, prefix, current);
       return;
     }
-    for (const [key, child] of entries) visit(child, joinKey(prefix, key, Array.isArray(current)));
+    for (const [key, child] of entries) visit(child, joinKey(prefix, key, isJsonArray(current)));
   }
   visit(value, "");
   return flattened;

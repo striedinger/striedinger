@@ -5,20 +5,20 @@ import { intersectWithBounds, type Point, type Rect, type Size } from "../editin
 export type RedactStyle = "blur" | "pixelate" | "fill";
 
 export interface RedactSettings {
-  blurStrength: number;
-  blockSize: number;
-  fillColor: string;
-  style: RedactStyle;
+  readonly blurStrength: number;
+  readonly blockSize: number;
+  readonly fillColor: string;
+  readonly style: RedactStyle;
 }
 
 export type RedactShape =
-  | { kind: "rect"; rect: Rect }
-  | { kind: "brush"; points: readonly Point[]; size: number };
+  | { readonly kind: "rect"; readonly rect: Rect }
+  | { readonly kind: "brush"; readonly points: readonly Point[]; readonly size: number };
 
 export interface RedactRegion {
-  id: string;
-  settings: RedactSettings;
-  shape: RedactShape;
+  readonly id: string;
+  readonly settings: RedactSettings;
+  readonly shape: RedactShape;
 }
 
 export const defaultRedactSettings: RedactSettings = {

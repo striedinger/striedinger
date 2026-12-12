@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useId } from "react";
@@ -6,12 +7,12 @@ import { useId } from "react";
 import { toolRowClassName } from "./tool-row-styles";
 
 interface ToolColorRowProps {
-  label: string;
-  onChange: (value: string) => void;
-  value: string;
+  readonly label: string;
+  readonly onChange: (value: string) => void;
+  readonly value: string;
 }
 
-export function ToolColorRow({ label, onChange, value }: ToolColorRowProps) {
+export function ToolColorRow({ label, onChange, value }: ToolColorRowProps): React.JSX.Element {
   const inputId = useId();
 
   return (
@@ -33,7 +34,9 @@ export function ToolColorRow({ label, onChange, value }: ToolColorRowProps) {
             type="color"
             value={value}
             className="absolute -inset-2 size-11 cursor-pointer border-0 bg-transparent p-0"
-            onChange={function updateColor(event) {
+            onChange={function updateColor(event: {
+              readonly currentTarget: { readonly value: string };
+            }) {
               onChange(event.currentTarget.value);
             }}
           />

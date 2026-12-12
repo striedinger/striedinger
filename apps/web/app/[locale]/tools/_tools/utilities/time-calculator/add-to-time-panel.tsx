@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -13,11 +14,11 @@ import { getDateTimeFormat, getRelativeTimeFormat } from "../../../../../../lib/
 import { addToClockTime, parseClockTime, parseDuration } from "./time-math";
 
 interface AddToTimePanelProps {
-  locale: string;
-  messages: ToolMessages<TimeCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<TimeCalculatorMessageKey>;
 }
 
-export function AddToTimePanel({ locale, messages }: AddToTimePanelProps) {
+export function AddToTimePanel({ locale, messages }: AddToTimePanelProps): React.JSX.Element {
   const [timeText, setTimeText] = useState("09:00");
   const [durationText, setDurationText] = useState("2h 45m");
   const [operation, setOperation] = useState<"add" | "subtract">("add");

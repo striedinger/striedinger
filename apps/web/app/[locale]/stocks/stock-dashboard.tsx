@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -27,25 +29,28 @@ import { saveStockWatchlist, useStockWatchlist } from "./stock-watchlist-store";
 import { createStocksHref } from "./stocks-href";
 import { stockTimeframeFreshnessSeconds } from "./types";
 
-const StockDetailSheet = lazy(function importStockDetailSheet() {
-  return import("./stock-detail-sheet").then(function selectStockDetailSheet(module) {
-    return { default: module.StockDetailSheet };
-  });
+const StockDetailSheet = lazy(async function importStockDetailSheet() {
+  const loaded = await import("./stock-detail-sheet");
+  return { default: loaded.StockDetailSheet };
 });
 
 interface StockDashboardProps {
-  detail: Promise<StockDetail | null>;
-  labels: StocksLabels;
-  listParameter: string | null;
-  locale: string;
-  quotes: Promise<Record<string, StockQuote>>;
-  searchQuery: string;
-  searchResults: Promise<StockIdentity[]>;
-  selectedSymbol: string | null;
-  timeframe: StockTimeframe;
+  readonly detail: Promise<StockDetail | null>;
+  readonly labels: StocksLabels;
+  readonly listParameter: string | null;
+  readonly locale: string;
+  readonly quotes: Promise<Record<string, StockQuote>>;
+  readonly searchQuery: string;
+  readonly searchResults: Promise<readonly StockIdentity[]>;
+  readonly selectedSymbol: string | null;
+  readonly timeframe: StockTimeframe;
 }
 
-const defaultListParameter = defaultStocks.map(getSymbol).join(",");
+const defaultListParameter = defaultStocks
+  .map(function mapGetSymbol(entryValue) {
+    return getSymbol(entryValue);
+  })
+  .join(",");
 
 export function StockDashboard({
   detail,
@@ -57,7 +62,7 @@ export function StockDashboard({
   searchResults,
   selectedSymbol,
   timeframe,
-}: StockDashboardProps) {
+}: StockDashboardProps): React.JSX.Element {
   const router = useRouter();
   const pathname = usePathname();
   const storedWatchlist = useStockWatchlist();
@@ -225,7 +230,11 @@ export function StockDashboard({
 }
 
 function getListParameter(watchlist: readonly StockIdentity[]) {
-  const list = watchlist.map(getSymbol).join(",");
+  const list = watchlist
+    .map(function mapGetSymbol(entryValue) {
+      return getSymbol(entryValue);
+    })
+    .join(",");
   return list === defaultListParameter ? null : list;
 }
 

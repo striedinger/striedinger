@@ -4,35 +4,35 @@ export const regexFlags = ["g", "i", "m", "s", "u", "y", "d"] as const;
 export type RegexFlag = (typeof regexFlags)[number];
 
 export interface RegexRequest {
-  extractGroup: string;
-  flags: string;
-  mode: RegexMode;
-  pattern: string;
-  replacement: string;
-  sortExtracted: boolean;
-  text: string;
-  uniqueExtracted: boolean;
+  readonly extractGroup: string;
+  readonly flags: string;
+  readonly mode: RegexMode;
+  readonly pattern: string;
+  readonly replacement: string;
+  readonly sortExtracted: boolean;
+  readonly text: string;
+  readonly uniqueExtracted: boolean;
 }
 
 export interface RegexMatch {
-  end: number;
-  groups: (string | null)[];
-  groupRanges: ([number, number] | null)[] | null;
-  index: number;
-  named: [string, string | null][];
-  value: string;
+  readonly end: number;
+  readonly groups: readonly (string | null)[];
+  readonly groupRanges: readonly (readonly [number, number] | null)[] | null;
+  readonly index: number;
+  readonly named: readonly [string, string | null][];
+  readonly value: string;
 }
 
 export type RegexResult =
   | {
-      status: "ok";
-      matches: RegexMatch[];
-      matchCount: number;
-      output: string | null;
-      parts: string[] | null;
-      truncated: boolean;
+      readonly status: "ok";
+      readonly matches: readonly RegexMatch[];
+      readonly matchCount: number;
+      readonly output: string | null;
+      readonly parts: string[] | null;
+      readonly truncated: boolean;
     }
-  | { status: "error"; message: string };
+  | { readonly status: "error"; readonly message: string };
 
 const maximumListedMatches = 1_000;
 const maximumMatches = 100_000;
@@ -44,22 +44,22 @@ function advanceIndex(text: string, index: number, unicode: boolean) {
   return index + (codePoint > 0xff_ff ? 2 : 1);
 }
 
-function toMatch(execResult: RegExpExecArray): RegexMatch {
-  const indices = (execResult as RegExpExecArray & { indices?: ([number, number] | undefined)[] })
-    .indices;
+function toMatch<Match extends RegExpExecArray>(execResult: Readonly<Match>): RegexMatch {
+  const indices: readonly (readonly [number, number] | undefined)[] | undefined =
+    execResult.indices;
   return {
     end: execResult.index + execResult[0].length,
     groups: (execResult.slice(1) as (string | undefined)[]).map(function normalizeGroup(group) {
       return group ?? null;
     }),
     groupRanges: indices
-      ? indices.slice(1).map(function normalizeRange(range) {
+      ? indices.slice(1).map(function normalizeRange(range: readonly [number, number] | undefined) {
           return range ?? null;
         })
       : null,
     index: execResult.index,
     named: Object.entries((execResult.groups ?? {}) as Record<string, string | undefined>).map(
-      function normalizeNamed([name, value]) {
+      function normalizeNamed([name, value]: readonly [string, string | undefined]) {
         return [name, value ?? null];
       },
     ),
@@ -67,7 +67,12 @@ function toMatch(execResult: RegExpExecArray): RegexMatch {
   };
 }
 
-function collectMatches(regex: RegExp, text: string, limit: number) {
+function collectMatches(
+  input: Readonly<Pick<RegExp, "source" | "flags">>,
+  text: string,
+  limit: number,
+) {
+  const regex = new RegExp(input.source, input.flags);
   const matches: RegExpExecArray[] = [];
   let count = 0;
   if (!regex.global) {
@@ -85,8 +90,8 @@ function collectMatches(regex: RegExp, text: string, limit: number) {
   return { matches, count };
 }
 
-function selectGroup(match: RegExpExecArray, group: string) {
-  if (/^\d+$/.test(group)) return match[Number(group)];
+function selectGroup<Match extends RegExpExecArray>(match: Readonly<Match>, group: string) {
+  if (/^\d+$/u.test(group)) return match[Number(group)];
   return match.groups?.[group];
 }
 
@@ -99,7 +104,11 @@ export function runRegex(request: RegexRequest): RegexResult {
   }
 
   const { matches, count } = collectMatches(regex, request.text, maximumListedMatches);
-  const listed = matches.map(toMatch);
+  const listed = matches.map(function mapToMatch<Match extends RegExpExecArray>(
+    entryValue: Readonly<Match>,
+  ) {
+    return toMatch(entryValue);
+  });
   let output: string | null = null;
   let parts: string[] | null = null;
 
@@ -119,7 +128,7 @@ export function runRegex(request: RegexRequest): RegexResult {
         regex.flags.includes("g") ? regex.flags : `${regex.flags}g`,
       );
       const values = collectMatches(globalRegex, request.text, maximumMatches)
-        .matches.map(function readGroup(match) {
+        .matches.map(function readGroup<Match extends RegExpExecArray>(match: Readonly<Match>) {
           return selectGroup(match, request.extractGroup);
         })
         .filter(function isDefined(value): value is string {
@@ -143,5 +152,5 @@ export function runRegex(request: RegexRequest): RegexResult {
 }
 
 export function escapeRegex(text: string) {
-  return text.replaceAll(/[$()*+./?[\\\]^{|}]/g, "\\$&");
+  return text.replaceAll(/[$()*+./?[\\\]^{|}]/gu, "\\$&");
 }

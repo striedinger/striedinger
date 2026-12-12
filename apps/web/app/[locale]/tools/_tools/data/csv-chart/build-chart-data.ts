@@ -10,29 +10,34 @@ export const aggregations = ["sum", "average", "count", "min", "max", "none"] as
 export type Aggregation = (typeof aggregations)[number];
 
 export interface ChartConfig {
-  aggregation: Aggregation;
-  binCount: number;
-  type: ChartType;
-  xColumn: number;
-  yColumns: number[];
+  readonly aggregation: Aggregation;
+  readonly binCount: number;
+  readonly type: ChartType;
+  readonly xColumn: number;
+  readonly yColumns: readonly number[];
 }
 
 export interface ChartSeries {
-  colorIndex: number;
-  name: string;
-  values: number[];
+  readonly colorIndex: number;
+  readonly name: string;
+  values: readonly number[];
 }
 
 export type ChartData =
-  | { kind: "categorical"; categories: string[]; series: ChartSeries[]; truncated: boolean }
-  | { kind: "empty" }
-  | { kind: "histogram"; bins: HistogramBin[]; name: string }
   | {
-      kind: "scatter";
-      series: Array<{
-        colorIndex: number;
-        name: string;
-        points: Array<{ x: number; y: number; label: string }>;
+      readonly kind: "categorical";
+      readonly categories: readonly string[];
+      readonly series: readonly ChartSeries[];
+      readonly truncated: boolean;
+    }
+  | { readonly kind: "empty" }
+  | { readonly kind: "histogram"; readonly bins: readonly HistogramBin[]; readonly name: string }
+  | {
+      readonly kind: "scatter";
+      readonly series: Array<{
+        readonly colorIndex: number;
+        readonly name: string;
+        readonly points: Array<{ readonly x: number; readonly y: number; readonly label: string }>;
       }>;
     };
 
@@ -43,7 +48,7 @@ const maximumScatterPoints = 5_000;
 
 export function readNumber(cell: string | undefined) {
   if (cell === undefined) return Number.NaN;
-  const cleaned = cell.trim().replaceAll(/[\s,$€£¥%]/g, "");
+  const cleaned = cell.trim().replaceAll(/[\s,$€£¥%]/gu, "");
   if (cleaned === "") return Number.NaN;
   const value = Number(cleaned);
   return Number.isFinite(value) ? value : Number.NaN;
@@ -103,7 +108,7 @@ export function buildChartData(
 
   if (config.type === "scatter") {
     const series = yColumns.map(function buildSeries(column) {
-      const points: Array<{ x: number; y: number; label: string }> = [];
+      const points: Array<{ readonly x: number; readonly y: number; readonly label: string }> = [];
       for (const row of rows) {
         const xCell = row[config.xColumn] ?? "";
         const x = classifyCell(xCell) === "date" ? parseIsoDate(xCell) : readNumber(xCell);
@@ -114,7 +119,7 @@ export function buildChartData(
       }
       return { colorIndex: column, name: seriesName(column), points };
     });
-    return series.some(function hasPoints(item) {
+    return series.some(function hasPoints(item: { readonly points: readonly unknown[] }) {
       return item.points.length > 0;
     })
       ? { kind: "scatter", series }
@@ -152,7 +157,11 @@ export function buildChartData(
     return index;
   });
   if (isOrdered && config.aggregation !== "none") {
-    const kinds = new Set(labels.map(classifyCell));
+    const kinds = new Set(
+      labels.map(function mapClassifyCell(entryValue) {
+        return classifyCell(entryValue);
+      }),
+    );
     kinds.delete("empty");
     const sortKey =
       [...kinds].every(function isNumeric(kind) {
@@ -162,7 +171,7 @@ export function buildChartData(
         : kinds.size === 1 && kinds.has("date")
           ? parseIsoDate
           : labels.every(function isYearMonth(label) {
-                return /^\d{4}-\d{2}$/.test(label);
+                return /^\d{4}-\d{2}$/u.test(label);
               })
             ? readYearMonth
             : undefined;
@@ -200,10 +209,13 @@ export function buildChartData(
       .map(function toSlice(category, index) {
         return { category, value: Math.max(0, first.values[index] ?? 0) };
       })
-      .filter(function isPositive(slice) {
+      .filter(function isPositive(slice: { readonly category: string; readonly value: number }) {
         return slice.value > 0;
       })
-      .toSorted(function byValue(left, right) {
+      .toSorted(function byValue(
+        left: { readonly category: string; readonly value: number },
+        right: { readonly category: string; readonly value: number },
+      ) {
         return right.value - left.value;
       });
     const kept = slices.slice(0, maximumPieSlices - 1);
@@ -211,14 +223,23 @@ export function buildChartData(
     if (rest.length === 1 && rest[0]) kept.push(rest[0]);
     const otherTotal =
       rest.length > 1
-        ? rest.reduce(function total(sum, slice) {
+        ? rest.reduce(function total(
+            sum,
+            slice: { readonly category: string; readonly value: number },
+          ) {
             return sum + slice.value;
           }, 0)
         : 0;
-    categories = kept.map(function toCategory(slice) {
+    categories = kept.map(function toCategory(slice: {
+      readonly category: string;
+      readonly value: number;
+    }) {
       return slice.category;
     });
-    const values = kept.map(function toValue(slice) {
+    const values = kept.map(function toValue(slice: {
+      readonly category: string;
+      readonly value: number;
+    }) {
       return slice.value;
     });
     if (otherTotal > 0) {

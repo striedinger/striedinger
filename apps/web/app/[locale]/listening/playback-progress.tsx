@@ -1,12 +1,13 @@
 "use client";
+import type * as React from "react";
 
 import { useEffect, useState } from "react";
 
 interface PlaybackProgressProps {
-  durationMs: number;
-  elapsedMs: number;
-  isPlaying: boolean;
-  labels: { playbackPosition: string; progressValue: string };
+  readonly durationMs: number;
+  readonly elapsedMs: number;
+  readonly isPlaying: boolean;
+  readonly labels: { readonly playbackPosition: string; readonly progressValue: string };
 }
 
 export function PlaybackProgress({
@@ -14,11 +15,11 @@ export function PlaybackProgress({
   elapsedMs: initialElapsedMs,
   isPlaying,
   labels,
-}: PlaybackProgressProps) {
+}: PlaybackProgressProps): React.JSX.Element {
   const [secondsSinceReading, setSecondsSinceReading] = useState(0);
 
   useEffect(
-    function countSecondsWhilePlaying() {
+    function countSecondsWhilePlaying(): (() => void) | undefined {
       if (!isPlaying) return undefined;
       const interval = window.setInterval(function countSecond() {
         setSecondsSinceReading(function addSecond(seconds) {
@@ -39,17 +40,16 @@ export function PlaybackProgress({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div
-        role="progressbar"
-        aria-label={labels.playbackPosition}
-        aria-valuemin={0}
-        aria-valuemax={Math.round(durationMs / 1_000)}
-        aria-valuenow={Math.round(elapsedMs / 1_000)}
-        aria-valuetext={labels.progressValue
-          .replace("{elapsed}", elapsed)
-          .replace("{total}", total)}
-        className="h-1.25 overflow-hidden rounded-full bg-ios-label/15"
-      >
+      <div className="h-1.25 overflow-hidden rounded-full bg-ios-label/15">
+        <progress
+          className="sr-only"
+          aria-label={labels.playbackPosition}
+          aria-valuetext={labels.progressValue
+            .replace("{elapsed}", elapsed)
+            .replace("{total}", total)}
+          max={Math.round(durationMs / 1_000)}
+          value={Math.round(elapsedMs / 1_000)}
+        />
         <div
           className="h-full origin-left rounded-full bg-ios-label transition-transform duration-1000 ease-linear motion-reduce:transition-none"
           style={{ transform: `scaleX(${fraction})` }}

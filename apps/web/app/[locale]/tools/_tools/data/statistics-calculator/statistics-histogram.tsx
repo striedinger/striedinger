@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { HistogramBin } from "../shared/describe-numbers";
@@ -5,10 +7,10 @@ import type { HistogramBin } from "../shared/describe-numbers";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 
 interface StatisticsHistogramProps {
-  bins: readonly HistogramBin[];
-  binLabel: string;
-  formatValue: (value: number) => string;
-  label: string;
+  readonly bins: readonly HistogramBin[];
+  readonly binLabel: string;
+  readonly formatValue: (value: number) => string;
+  readonly label: string;
 }
 
 const chartWidth = 600;
@@ -35,7 +37,7 @@ export function StatisticsHistogram({
   binLabel,
   formatValue,
   label,
-}: StatisticsHistogramProps) {
+}: StatisticsHistogramProps): React.JSX.Element {
   const highest = Math.max(
     1,
     ...bins.map(function readCount(bin) {

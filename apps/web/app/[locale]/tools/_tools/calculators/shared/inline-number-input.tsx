@@ -1,15 +1,21 @@
 "use client";
+import type * as React from "react";
 
 import { toolRowInputClassName } from "../../../../../../components/tools/tool-row-styles";
 
 interface InlineNumberInputProps {
-  label: string;
-  min?: number;
-  onChange: (value: number) => void;
-  value: number;
+  readonly label: string;
+  readonly min?: number;
+  readonly onChange: (value: number) => void;
+  readonly value: number;
 }
 
-export function InlineNumberInput({ label, min, onChange, value }: InlineNumberInputProps) {
+export function InlineNumberInput({
+  label,
+  min,
+  onChange,
+  value,
+}: InlineNumberInputProps): React.JSX.Element {
   return (
     <input
       type="number"
@@ -19,7 +25,9 @@ export function InlineNumberInput({ label, min, onChange, value }: InlineNumberI
       min={min}
       className={toolRowInputClassName}
       value={Number.isNaN(value) ? "" : value}
-      onChange={function updateValue(event) {
+      onChange={function updateValue(event: {
+        readonly currentTarget: { readonly valueAsNumber: number };
+      }) {
         onChange(event.currentTarget.valueAsNumber);
       }}
     />

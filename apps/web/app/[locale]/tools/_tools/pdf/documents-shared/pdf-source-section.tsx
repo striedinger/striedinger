@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { DocIcon } from "@workspace/icons/doc-icon";
 import { LockIcon } from "@workspace/icons/lock-icon";
@@ -19,22 +20,22 @@ import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-i
 import { formatBytes } from "../../../../../../lib/format-bytes";
 
 interface PdfSourceSectionProps {
-  description?: string;
-  disabled?: boolean;
-  heading?: string;
-  messages: ToolMessages<PdfSourceMessageKey>;
-  pdf: ReturnType<typeof usePdfSource>;
-  screenDrop?: boolean;
+  readonly description?: string;
+  readonly disabled?: boolean;
+  readonly heading?: string;
+  readonly messages: ToolMessages<PdfSourceMessageKey>;
+  readonly pdf: ReturnType<typeof usePdfSource>;
+  readonly screenDrop?: boolean;
 }
 
-export function PdfSourceSection({
+export function PdfSourceSection<InputProps extends PdfSourceSectionProps>({
   description,
   disabled = false,
   heading,
   messages,
   pdf,
   screenDrop = true,
-}: PdfSourceSectionProps) {
+}: Readonly<InputProps>): React.JSX.Element {
   const [password, setPassword] = useState("");
 
   if (!pdf.file && !screenDrop) {
@@ -134,7 +135,7 @@ export function PdfSourceSection({
       {needsPassword ? (
         <form
           className="flex flex-col gap-2"
-          onSubmit={function submitPassword(event) {
+          onSubmit={function submitPassword(event: { readonly preventDefault: () => void }) {
             event.preventDefault();
             pdf.submitPassword(password);
           }}

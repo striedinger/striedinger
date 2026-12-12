@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
@@ -12,26 +12,26 @@ import { LiveScrubberPlayhead } from "./live-scrubber-playhead";
 import { ScrubberPlayhead } from "./scrubber-playhead";
 
 export interface TimeRange {
-  end: number;
-  start: number;
+  readonly end: number;
+  readonly start: number;
 }
 
 interface TimeRangeScrubberProps {
-  children?: ReactNode;
-  className?: string;
-  duration: number;
-  endLabel: string;
-  minimumLength?: number;
-  onChange: (range: TimeRange) => void;
-  onSeek?: (time: number) => void;
-  playhead?: number | null | ClipPositionStore;
-  range: TimeRange;
-  startLabel: string;
+  readonly children?: ReactNode;
+  readonly className?: string;
+  readonly duration: number;
+  readonly endLabel: string;
+  readonly minimumLength?: number;
+  readonly onChange: (range: TimeRange) => void;
+  readonly onSeek?: (time: number) => void;
+  readonly playhead?: number | null | ClipPositionStore;
+  readonly range: TimeRange;
+  readonly startLabel: string;
 }
 
 type DragTarget = "start" | "end" | "seek";
 
-export function TimeRangeScrubber({
+export function TimeRangeScrubber<InputProps extends TimeRangeScrubberProps>({
   children,
   className,
   duration,
@@ -42,7 +42,7 @@ export function TimeRangeScrubber({
   playhead = null,
   range,
   startLabel,
-}: TimeRangeScrubberProps) {
+}: Readonly<InputProps>): React.JSX.Element {
   const trackRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragTarget | null>(null);
   const safeDuration = Math.max(duration, 0.001);
@@ -67,7 +67,10 @@ export function TimeRangeScrubber({
     }
   }
 
-  function handlePointerDown(target: DragTarget, event: PointerEvent<HTMLElement>) {
+  function handlePointerDown<EventType extends PointerEvent<HTMLElement>>(
+    target: DragTarget,
+    event: Readonly<EventType>,
+  ) {
     event.preventDefault();
     event.stopPropagation();
     dragRef.current = target;
@@ -75,7 +78,9 @@ export function TimeRangeScrubber({
     if (target === "seek") onSeek?.(timeAt(event.clientX));
   }
 
-  function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
+  function handlePointerMove<EventType extends PointerEvent<HTMLDivElement>>(
+    event: Readonly<EventType>,
+  ) {
     const target = dragRef.current;
     if (!target) return;
     const time = timeAt(event.clientX);
@@ -83,7 +88,10 @@ export function TimeRangeScrubber({
     else moveHandle(target, time);
   }
 
-  function handleKeyDown(target: "start" | "end", event: KeyboardEvent<HTMLElement>) {
+  function handleKeyDown<EventType extends KeyboardEvent<HTMLElement>>(
+    target: "start" | "end",
+    event: Readonly<EventType>,
+  ) {
     const step = event.shiftKey ? 1 : 0.1;
     const current = target === "start" ? range.start : range.end;
     const nextTime =
@@ -105,25 +113,38 @@ export function TimeRangeScrubber({
     const value = target === "start" ? range.start : range.end;
     return (
       <span
-        role="slider"
-        tabIndex={0}
-        aria-label={target === "start" ? startLabel : endLabel}
-        aria-valuemin={0}
-        aria-valuemax={Math.round(duration * 10) / 10}
-        aria-valuenow={Math.round(value * 10) / 10}
-        aria-valuetext={formatTime(value)}
         className={cn(
-          "absolute inset-y-0 z-20 flex w-4 cursor-ew-resize touch-none items-center justify-center bg-ios-yellow outline-none focus-visible:ring-2 focus-visible:ring-ios-tint",
+          "absolute inset-y-0 z-20 flex w-4 cursor-ew-resize touch-none items-center justify-center bg-ios-yellow outline-none focus-within:ring-2 focus-within:ring-ios-tint",
           target === "start" ? "-translate-x-full rounded-l-ios-sm" : "rounded-r-ios-sm",
         )}
         style={{ left: `${target === "start" ? startPercent : endPercent}%` }}
-        onPointerDown={function startDrag(event) {
+        onPointerDown={function startDrag<EventType extends React.PointerEvent<HTMLSpanElement>>(
+          event: Readonly<EventType>,
+        ) {
           handlePointerDown(target, event);
         }}
-        onKeyDown={function moveWithKeys(event) {
-          handleKeyDown(target, event);
-        }}
       >
+        <input
+          type="range"
+          step="0.1"
+          aria-label={target === "start" ? startLabel : endLabel}
+          min={0}
+          max={Math.round(duration * 10) / 10}
+          value={Math.round(value * 10) / 10}
+          aria-valuetext={formatTime(value)}
+          onKeyDown={function moveWithKeys<EventType extends React.KeyboardEvent<HTMLInputElement>>(
+            event: Readonly<EventType>,
+          ) {
+            handleKeyDown(target, event);
+          }}
+          onChange={function changeValue(event: {
+            readonly currentTarget: { readonly valueAsNumber: number };
+          }) {
+            const next = event.currentTarget.valueAsNumber;
+            moveHandle(target, next);
+          }}
+          className="sr-only"
+        />
         <span aria-hidden="true" className="h-5 w-0.5 rounded-full bg-black/50" />
       </span>
     );
@@ -134,7 +155,9 @@ export function TimeRangeScrubber({
       <div
         ref={trackRef}
         className="relative h-16 touch-none overflow-visible rounded-ios-sm bg-ios-tertiary-fill select-none"
-        onPointerDown={function seek(event) {
+        onPointerDown={function seek<EventType extends React.PointerEvent<HTMLDivElement>>(
+          event: Readonly<EventType>,
+        ) {
           handlePointerDown("seek", event);
         }}
         onPointerMove={handlePointerMove}

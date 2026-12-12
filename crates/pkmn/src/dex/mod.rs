@@ -563,11 +563,13 @@ pub fn to_id(name: &str) -> String {
 }
 
 impl Dex {
+    #[doc = "# Errors\nReturns an error if the JSON cannot be decoded or the resulting dex fails validation."]
     pub fn from_json(json: &str) -> Result<Self, DexError> {
         let source: DexSource = serde_json::from_str(json).map_err(DexError::Json)?;
         Self::from_source(&source)
     }
 
+    #[doc = "# Errors\nReturns an error for invalid dex entries or unresolved references."]
     pub fn from_source(source: &DexSource) -> Result<Self, DexError> {
         let mut dex = Self {
             types: Vec::new(),

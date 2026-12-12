@@ -13,22 +13,22 @@ function levelPayment(principal: number, periodicRate: number, periods: number) 
 }
 
 export interface AmortizationRow {
-  balance: number;
-  interest: number;
-  payment: number;
-  period: number;
-  pmi: number;
-  principal: number;
+  readonly balance: number;
+  readonly interest: number;
+  readonly payment: number;
+  readonly period: number;
+  readonly pmi: number;
+  readonly principal: number;
 }
 
 interface AmortizationInput {
-  annualRatePercent: number;
-  extraPayment: number;
-  perYear: number;
-  pmiPerPeriod?: number;
-  pmiUntilBalance?: number;
-  principal: number;
-  termPeriods: number;
+  readonly annualRatePercent: number;
+  readonly extraPayment: number;
+  readonly perYear: number;
+  readonly pmiPerPeriod?: number;
+  readonly pmiUntilBalance?: number;
+  readonly principal: number;
+  readonly termPeriods: number;
 }
 
 const maxPeriods = 52 * 100;
@@ -72,7 +72,7 @@ export interface YearlyAmortizationRow {
   interest: number;
   pmi: number;
   principal: number;
-  year: number;
+  readonly year: number;
 }
 
 export function summarizeByYear(rows: readonly AmortizationRow[], perYear: number) {
@@ -92,7 +92,11 @@ export function summarizeByYear(rows: readonly AmortizationRow[], perYear: numbe
   return years;
 }
 
-export function paymentDate(firstPayment: Date, period: number, frequency: PaymentFrequency) {
+export function paymentDate(
+  firstPayment: Readonly<Date>,
+  period: number,
+  frequency: PaymentFrequency,
+) {
   const date = new Date(firstPayment);
   if (frequency === "monthly") {
     const day = date.getDate();

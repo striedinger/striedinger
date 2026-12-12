@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { CopyIcon } from "@workspace/icons/copy-icon";
@@ -9,17 +10,22 @@ import { copyText } from "../../lib/copy-text";
 import { iosChipButtonClassName } from "../ios/ios-button-styles";
 
 interface ToolCopyButtonProps {
-  className?: string;
-  copiedLabel: string;
-  label: string;
-  value: string;
+  readonly className?: string;
+  readonly copiedLabel: string;
+  readonly label: string;
+  readonly value: string;
 }
 
-export function ToolCopyButton({ className, copiedLabel, label, value }: ToolCopyButtonProps) {
+export function ToolCopyButton({
+  className,
+  copiedLabel,
+  label,
+  value,
+}: ToolCopyButtonProps): React.JSX.Element {
   const [copiedAt, setCopiedAt] = useState(0);
 
   useEffect(
-    function clearConfirmation() {
+    function clearConfirmation(): (() => void) | undefined {
       if (!copiedAt) return undefined;
       const timeoutId = window.setTimeout(function resetCopied() {
         setCopiedAt(0);

@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
 
@@ -17,9 +19,9 @@ import { ownKeys } from "../../../../../../lib/values";
 import { formatMarkdown } from "./format-markdown";
 
 interface MarkdownFormatPanelProps {
-  markdown: string;
-  messages: ToolMessages<MarkdownToolkitMessageKey>;
-  onMarkdownChange: (markdown: string) => void;
+  readonly markdown: string;
+  readonly messages: ToolMessages<MarkdownToolkitMessageKey>;
+  readonly onMarkdownChange: (markdown: string) => void;
 }
 
 type FormatSwitch = Exclude<keyof MarkdownFormatOptions, "bullet" | "emphasis">;
@@ -39,7 +41,7 @@ export function MarkdownFormatPanel({
   markdown,
   messages,
   onMarkdownChange,
-}: MarkdownFormatPanelProps) {
+}: MarkdownFormatPanelProps): React.JSX.Element {
   const [options, setOptions] = useState<MarkdownFormatOptions>({
     alignTables: true,
     atxHeadings: true,

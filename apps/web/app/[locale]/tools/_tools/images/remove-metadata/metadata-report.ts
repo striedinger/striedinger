@@ -12,23 +12,23 @@ export type MetadataKind =
   | "other";
 
 export interface MetadataBlock {
-  kind: MetadataKind;
-  size: number;
+  readonly kind: MetadataKind;
+  readonly size: number;
 }
 
 export interface StripOptions {
-  keepColorProfile: boolean;
-  keepOrientation: boolean;
+  readonly keepColorProfile: boolean;
+  readonly keepOrientation: boolean;
 }
 
 export interface StripResult {
-  bytes: Uint8Array;
-  kept: MetadataBlock[];
-  orientation: number;
-  removed: MetadataBlock[];
+  readonly bytes: Readonly<Uint8Array>;
+  readonly kept: readonly MetadataBlock[];
+  readonly orientation: number;
+  readonly removed: readonly MetadataBlock[];
 }
 
-export function joinBytes(parts: readonly Uint8Array[]) {
+export function joinBytes(parts: readonly Readonly<Uint8Array>[]) {
   let length = 0;
   for (const part of parts) length += part.length;
   const joined = new Uint8Array(length);
@@ -40,7 +40,7 @@ export function joinBytes(parts: readonly Uint8Array[]) {
   return joined;
 }
 
-export function startsWithAscii(bytes: Uint8Array, offset: number, text: string) {
+export function startsWithAscii(bytes: Readonly<Uint8Array>, offset: number, text: string) {
   if (offset + text.length > bytes.length) return false;
   for (let index = 0; index < text.length; index += 1) {
     if (bytes[offset + index] !== text.codePointAt(index)) return false;

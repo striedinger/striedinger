@@ -1,3 +1,4 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { Text } from "@workspace/ui/components/text";
@@ -6,18 +7,18 @@ import { cn } from "@workspace/ui/lib/utils";
 import { hasText } from "../../lib/values";
 
 interface IosContentUnavailableProps {
-  className?: string;
-  description?: string;
-  icon: ReactNode;
-  title: string;
+  readonly className?: string;
+  readonly description?: string;
+  readonly icon: ReactNode;
+  readonly title: string;
 }
 
-export function IosContentUnavailable({
+export function IosContentUnavailable<Props extends IosContentUnavailableProps>({
   className,
   description,
   icon,
   title,
-}: IosContentUnavailableProps) {
+}: Readonly<Props>): React.JSX.Element {
   return (
     <div
       className={cn(

@@ -10,7 +10,7 @@ const nativeFiles = new Set([
   ".clippy.toml",
 ]);
 
-function affectsWeb(paths: string[]) {
+function affectsWeb(paths: readonly string[]) {
   return paths.some(function affectsWebPath(path) {
     return !(
       path.startsWith("crates/") ||
@@ -26,7 +26,7 @@ function affectsWeb(paths: string[]) {
 
 const webCheckFiles = new Set([".github/workflows/ci.yml", ".github/scripts/submit-indexnow.mjs"]);
 
-export function affectsWebChecks(paths: string[]) {
+export function affectsWebChecks(paths: readonly string[]) {
   return (
     affectsWeb(paths) ||
     paths.some(function isWebCheckFile(path) {
@@ -35,7 +35,7 @@ export function affectsWebChecks(paths: string[]) {
   );
 }
 
-function git(args: string[], cwd: string) {
+function git(args: readonly string[], cwd: string) {
   const result = spawnSync("git", args, {
     cwd,
     encoding: "utf8",
@@ -46,13 +46,16 @@ function git(args: string[], cwd: string) {
 }
 
 function validSha(sha: string) {
-  return /^[\da-f]{40}(?:[\da-f]{24})?$/i.test(sha);
+  return /^[\da-f]{40}(?:[\da-f]{24})?$/iu.test(sha);
 }
 
 function buildDecision({
   cwd = process.cwd(),
   environment = process.env,
-}: { cwd?: string; environment?: Record<string, string | undefined> } = {}) {
+}: Readonly<{
+  readonly cwd?: string;
+  readonly environment?: Readonly<Record<string, string | undefined>>;
+}> = {}) {
   if (environment["FORCE_WEB_BUILD"] === "1") {
     return { build: true, reason: "FORCE_WEB_BUILD requests a deployment." };
   }

@@ -27,15 +27,21 @@ const qrContentTypes = [
 export type QrContentType = (typeof qrContentTypes)[number];
 
 export interface QrFields {
-  contact: ContactCard;
-  email: { body: string; subject: string; to: string };
-  event: { description: string; end: string; location: string; start: string; title: string };
-  geo: { latitude: string; longitude: string };
-  phone: string;
-  sms: { message: string; phone: string };
-  text: string;
-  url: string;
-  wifi: WifiNetwork;
+  readonly contact: ContactCard;
+  readonly email: { readonly body: string; readonly subject: string; readonly to: string };
+  readonly event: {
+    readonly description: string;
+    readonly end: string;
+    readonly location: string;
+    readonly start: string;
+    readonly title: string;
+  };
+  readonly geo: { readonly latitude: string; readonly longitude: string };
+  readonly phone: string;
+  readonly sms: { readonly message: string; readonly phone: string };
+  readonly text: string;
+  readonly url: string;
+  readonly wifi: WifiNetwork;
 }
 
 export const initialQrFields: QrFields = {
@@ -65,9 +71,9 @@ export const initialQrFields: QrFields = {
 };
 
 export type QrPayloadResult =
-  | { payload: string; status: "ready" }
-  | { status: "empty" }
-  | { status: "invalidLocation" };
+  | { readonly payload: string; readonly status: "ready" }
+  | { readonly status: "empty" }
+  | { readonly status: "invalidLocation" };
 
 export function buildQrPayload(type: QrContentType, fields: QrFields): QrPayloadResult {
   switch (type) {

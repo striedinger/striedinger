@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -23,8 +24,8 @@ import {
 } from "./extract-text";
 
 interface TextExtractorProps {
-  locale: string;
-  messages: ToolMessages<TextExtractorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<TextExtractorMessageKey>;
 }
 
 const typeLabelKeys = {
@@ -40,7 +41,7 @@ const typeLabelKeys = {
 
 const maximumInputCharacters = 2_000_000;
 
-export function TextExtractor({ locale, messages }: TextExtractorProps) {
+export function TextExtractor({ locale, messages }: TextExtractorProps): React.JSX.Element {
   const [input, setInput] = useState("");
   const [selectedTypes, setSelectedTypes] = useState<ReadonlySet<ExtractionType>>(
     new Set(["url", "email"]),
@@ -142,10 +143,10 @@ export function TextExtractor({ locale, messages }: TextExtractorProps) {
             <IosListSection className="px-0" header={messages.Results}>
               {orderedTypes.map(function renderCount(type) {
                 const count = items
-                  .filter(function isOfType(item) {
+                  .filter(function isOfType(item: { readonly type: string }) {
                     return item.type === type;
                   })
-                  .reduce(function addCount(total, item) {
+                  .reduce(function addCount(total, item: { readonly count: number }) {
                     return total + (unique ? 1 : item.count);
                   }, 0);
                 return (

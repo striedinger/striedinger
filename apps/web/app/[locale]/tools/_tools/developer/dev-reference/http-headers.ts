@@ -3,10 +3,10 @@ export const headerCategories = ["request", "response", "caching", "security", "
 export type HeaderCategory = (typeof headerCategories)[number];
 
 interface HttpHeader {
-  category: HeaderCategory;
-  description: string;
-  example: string;
-  name: string;
+  readonly category: HeaderCategory;
+  readonly description: string;
+  readonly example: string;
+  readonly name: string;
 }
 
 export const httpHeaders = [

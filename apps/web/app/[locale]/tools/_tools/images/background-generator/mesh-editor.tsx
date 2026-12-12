@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -14,16 +15,22 @@ import { formatPercent } from "../generators-shared/format-units";
 import { createRandomMesh } from "./random-mesh";
 
 interface MeshEditorProps {
-  mesh: MeshDesign;
-  messages: ToolMessages<BackgroundGeneratorMessageKey>;
-  onChange: (mesh: MeshDesign) => void;
-  onSelect: (id: string | undefined) => void;
-  selectedId: string | undefined;
+  readonly mesh: MeshDesign;
+  readonly messages: ToolMessages<BackgroundGeneratorMessageKey>;
+  readonly onChange: (mesh: MeshDesign) => void;
+  readonly onSelect: (id?: string) => void;
+  readonly selectedId: string | undefined;
 }
 
 const maxPoints = 8;
 
-export function MeshEditor({ mesh, messages, onChange, onSelect, selectedId }: MeshEditorProps) {
+export function MeshEditor({
+  mesh,
+  messages,
+  onChange,
+  onSelect,
+  selectedId,
+}: MeshEditorProps): React.JSX.Element {
   const selected = mesh.points.find(function isSelected(point) {
     return point.id === selectedId;
   });
@@ -94,7 +101,7 @@ export function MeshEditor({ mesh, messages, onChange, onSelect, selectedId }: M
                 return point.id !== selectedId;
               }),
             });
-            onSelect(undefined);
+            onSelect();
           }}
         >
           {messages["Remove Point"]}
@@ -104,7 +111,7 @@ export function MeshEditor({ mesh, messages, onChange, onSelect, selectedId }: M
           className={iosChipButtonClassName}
           onClick={function randomize() {
             onChange(createRandomMesh(mesh.points.length, mesh.spread));
-            onSelect(undefined);
+            onSelect();
           }}
         >
           {messages.Randomize}

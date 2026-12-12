@@ -3,8 +3,8 @@ export type RgbColor = readonly [red: number, green: number, blue: number];
 export type LabColor = readonly [lightness: number, a: number, b: number];
 
 export function parseHexColor(text: string): RgbColor | undefined {
-  const hex = text.trim().replace(/^#/, "");
-  if (!/^(?:[\da-f]{3}|[\da-f]{6}|[\da-f]{8})$/i.test(hex)) return undefined;
+  const hex = text.trim().replace(/^#/u, "");
+  if (!/^(?:[\da-f]{3}|[\da-f]{6}|[\da-f]{8})$/iu.test(hex)) return undefined;
   const full = hex.length === 3 ? Array.from(hex, doubleCharacter).join("") : hex.slice(0, 6);
   return [
     Number.parseInt(full.slice(0, 2), 16),
@@ -18,7 +18,11 @@ function doubleCharacter(character: string) {
 }
 
 export function formatHexColor(color: RgbColor) {
-  return `#${color.map(formatHexByte).join("")}`;
+  return `#${color
+    .map(function mapFormatHexByte(entryValue) {
+      return formatHexByte(entryValue);
+    })
+    .join("")}`;
 }
 
 function formatHexByte(channel: number) {
@@ -28,7 +32,11 @@ function formatHexByte(channel: number) {
 }
 
 export function formatRgbColor(color: RgbColor) {
-  return `rgb(${color.map(Math.round).join(", ")})`;
+  return `rgb(${color
+    .map(function mapRound(entryValue) {
+      return Math.round(entryValue);
+    })
+    .join(", ")})`;
 }
 
 export function rgbToHsl(color: RgbColor): readonly [number, number, number] {

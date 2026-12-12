@@ -4,10 +4,10 @@ import { canvasToBlob, type CanvasImageType } from "../../../../../../lib/tools/
 import { getSafeScale } from "./render-page-images";
 
 export interface PageRegion {
-  height: number;
-  width: number;
-  x: number;
-  y: number;
+  readonly height: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export function normalizeRegion(startX: number, startY: number, endX: number, endY: number) {
@@ -18,10 +18,15 @@ export function normalizeRegion(startX: number, startY: number, endX: number, en
   return { height: bottom - top, width: right - left, x: left, y: top };
 }
 
-export async function renderPageRegion(
-  page: PDFPageProxy,
+export async function renderPageRegion<PageType extends PDFPageProxy>(
+  page: Readonly<PageType>,
   region: PageRegion,
-  options: { background: string; dpi: number; quality: number; type: CanvasImageType },
+  options: {
+    readonly background: string;
+    readonly dpi: number;
+    readonly quality: number;
+    readonly type: CanvasImageType;
+  },
 ) {
   const natural = page.getViewport({ scale: 1 });
   const scale = getSafeScale(

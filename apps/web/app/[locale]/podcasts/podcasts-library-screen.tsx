@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { ChevronLeftIcon } from "@workspace/icons/chevron-left-icon";
 import { Suspense } from "react";
@@ -15,10 +16,10 @@ import { PodcastsLibraryContent } from "./podcasts-library-content";
 import { podcastsScreenClassName } from "./podcasts-screen";
 
 interface PodcastsLibraryScreenProps {
-  view: LibraryView | null;
+  readonly view: LibraryView | null;
 }
 
-export function PodcastsLibraryScreen({ view }: PodcastsLibraryScreenProps) {
+export function PodcastsLibraryScreen({ view }: PodcastsLibraryScreenProps): React.JSX.Element {
   const { messages } = usePodcasts();
   const iosRouter = useIosRouter();
   const viewTitle =

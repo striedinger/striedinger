@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Suspense } from "react";
 
@@ -10,18 +11,18 @@ import { StockDetailContent } from "./stock-detail-content";
 import { StockDetailName } from "./stock-detail-name";
 
 interface StockDetailSheetProps {
-  detail: Promise<StockDetail | null>;
-  isInWatchlist: boolean;
-  isNavigating: boolean;
-  labels: StocksLabels;
-  locale: string;
-  onAdd: (stock: StockIdentity) => void;
-  onClosed: () => void;
-  onOpenChange: (open: boolean) => void;
-  onSelectTimeframe: (timeframe: StockTimeframe) => void;
-  open: boolean;
-  stock: StockIdentity;
-  timeframe: StockTimeframe;
+  readonly detail: Promise<StockDetail | null>;
+  readonly isInWatchlist: boolean;
+  readonly isNavigating: boolean;
+  readonly labels: StocksLabels;
+  readonly locale: string;
+  readonly onAdd: (stock: StockIdentity) => void;
+  readonly onClosed: () => void;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly onSelectTimeframe: (timeframe: StockTimeframe) => void;
+  readonly open: boolean;
+  readonly stock: StockIdentity;
+  readonly timeframe: StockTimeframe;
 }
 
 export function StockDetailSheet({
@@ -37,7 +38,7 @@ export function StockDetailSheet({
   open,
   stock,
   timeframe,
-}: StockDetailSheetProps) {
+}: StockDetailSheetProps): React.JSX.Element {
   const actionsProps = { isInWatchlist, labels, onAdd, stock, timeframe };
   const contentProps = { isNavigating, labels, locale, onSelectTimeframe, stock, timeframe };
 

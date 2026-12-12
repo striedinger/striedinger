@@ -1,21 +1,22 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 
+import { processBatch } from "../../../../../../lib/batch";
 import { canvasToBlob, type CanvasImageType } from "../../../../../../lib/tools/images";
 import { renderPdfPage } from "../shared/pdfjs-document";
 
 export interface PageImageRequest {
-  background: "white" | "transparent";
-  dpi: number;
-  pages: readonly number[];
-  quality: number;
-  type: CanvasImageType;
+  readonly background: "white" | "transparent";
+  readonly dpi: number;
+  readonly pages: readonly number[];
+  readonly quality: number;
+  readonly type: CanvasImageType;
 }
 
 export interface RenderedPageImage {
-  blob: Blob;
-  height: number;
-  pageNumber: number;
-  width: number;
+  readonly blob: Blob;
+  readonly height: number;
+  readonly pageNumber: number;
+  readonly width: number;
 }
 
 const maximumPixels = 120_000_000;
@@ -33,29 +34,29 @@ export function getSafeScale(widthPoints: number, heightPoints: number, dpi: num
   return scale * limit;
 }
 
-export async function renderPageImages(
-  document: PDFDocumentProxy,
+export async function renderPageImages<DocumentType extends PDFDocumentProxy>(
+  document: Readonly<DocumentType>,
   request: PageImageRequest,
   onImage: (image: RenderedPageImage) => void,
-  signal?: AbortSignal,
+  signal?: Readonly<AbortSignal>,
 ) {
   const background =
     request.background === "transparent" && request.type !== "image/jpeg"
       ? "transparent"
       : "#ffffff";
-  for (const pageNumber of request.pages) {
+  for await (const pageNumber of processBatch(request.pages)) {
     signal?.throwIfAborted();
-    // oxlint-disable-next-line no-await-in-loop
+
     const page = await document.getPage(pageNumber);
     try {
       const viewport = page.getViewport({ scale: 1 });
-      // oxlint-disable-next-line no-await-in-loop
+
       const canvas = await renderPdfPage(page, {
         background,
         scale: getSafeScale(viewport.width, viewport.height, request.dpi),
         signal,
       });
-      // oxlint-disable-next-line no-await-in-loop
+
       const blob = await canvasToBlob(canvas, request.type, request.quality);
       onImage({ blob, height: canvas.height, pageNumber, width: canvas.width });
       canvas.width = 0;

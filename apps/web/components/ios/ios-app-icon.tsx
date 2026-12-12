@@ -1,14 +1,19 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
 interface IosAppIconProps {
-  backgroundClassName: string;
-  children: ReactNode;
-  size: "home" | "settings";
+  readonly backgroundClassName: string;
+  readonly children: ReactNode;
+  readonly size: "home" | "settings";
 }
 
-export function IosAppIcon({ backgroundClassName, children, size }: IosAppIconProps) {
+export function IosAppIcon<Props extends IosAppIconProps>({
+  backgroundClassName,
+  children,
+  size,
+}: Readonly<Props>): React.JSX.Element {
   return (
     <span
       aria-hidden="true"

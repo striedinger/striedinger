@@ -1,4 +1,5 @@
 import type { Locale } from "@workspace/i18n";
+import type * as React from "react";
 import type { ComponentProps, ReactElement } from "react";
 
 import { headers } from "next/headers";
@@ -21,9 +22,9 @@ import { defaultStocks, featuredStocks } from "./stock-defaults";
 import { getStockPageState } from "./stock-page-state";
 
 interface StockDashboardLoaderProps {
-  labels: StocksLabels;
-  locale: Locale;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  readonly labels: StocksLabels;
+  readonly locale: Locale;
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 const maximumQuotedSymbols = 20;
@@ -36,7 +37,12 @@ export async function StockDashboardLoader({
 }: StockDashboardLoaderProps): Promise<ReactElement<ComponentProps<typeof StockDashboard>>> {
   const { list, query, symbol, timeframe } = getStockPageState(await searchParams);
   const checkRateLimit = createSharedLinkRateLimitCheck();
-  const quotedSymbols = (list ?? defaultStocks.map(getSymbol)).slice(0, maximumQuotedSymbols);
+  const quotedSymbols = (
+    list ??
+    defaultStocks.map(function mapGetSymbol(entryValue) {
+      return getSymbol(entryValue);
+    })
+  ).slice(0, maximumQuotedSymbols);
   const quotesPromise = loadQuotes(quotedSymbols, checkRateLimit);
   const detailPromise = hasText(symbol)
     ? loadDetail(symbol, timeframe, checkRateLimit)
@@ -56,7 +62,7 @@ export async function StockDashboardLoader({
       selectedSymbol={symbol}
       timeframe={timeframe}
     />
-  );
+  ) satisfies React.JSX.Element;
 }
 
 async function loadSearchResults(query: string): Promise<StockIdentity[]> {
@@ -76,7 +82,11 @@ async function loadQuotes(
   symbols: readonly string[],
   checkRateLimit: () => Promise<boolean>,
 ): Promise<Record<string, StockQuote>> {
-  const isLimited = symbols.every(isFeaturedSymbol) ? false : await checkRateLimit();
+  const isLimited = symbols.every(function everyIsFeaturedSymbol(entryValue) {
+    return isFeaturedSymbol(entryValue);
+  })
+    ? false
+    : await checkRateLimit();
   const quotes = await Promise.all(
     symbols.map(function loadQuote(symbol) {
       if (isLimited && !isFeaturedSymbol(symbol)) return Promise.resolve(null);

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -24,7 +25,7 @@ import { ScopedStyle } from "./scoped-style";
 import { usePreviewClass } from "./use-preview-class";
 
 interface ButtonEditorProps {
-  messages: ToolMessages<CssStyleGeneratorMessageKey>;
+  readonly messages: ToolMessages<CssStyleGeneratorMessageKey>;
 }
 
 const variantLabels = {
@@ -40,7 +41,7 @@ function formatPixels(value: number) {
   return `${String(value)}px`;
 }
 
-export function ButtonEditor({ messages }: ButtonEditorProps) {
+export function ButtonEditor({ messages }: ButtonEditorProps): React.JSX.Element {
   const [options, setOptions] = useState<ButtonOptions>({
     color: "#007aff",
     fontSize: 16,

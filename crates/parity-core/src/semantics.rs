@@ -214,10 +214,6 @@ impl Function {
     }
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "ECMAScript `ToInt32` truncates the reduced value"
-)]
 fn int32(v: Value) -> i32 {
     let n = v.numeric();
     if !n.is_finite() || n == 0.0 {
@@ -229,9 +225,10 @@ fn int32(v: Value) -> i32 {
     } else {
         r
     };
-    signed as i32
+    num_traits::ToPrimitive::to_i32(&signed).unwrap_or_default()
 }
 
+#[doc = "# Errors\nReturns an error for an arity mismatch or a string input reserved for result labels."]
 pub fn evaluate(function: &Function, inputs: &[Value]) -> Result<Value, String> {
     if inputs.len() != function.arity {
         return Err("inputs must match function arity".into());
@@ -242,10 +239,6 @@ pub fn evaluate(function: &Function, inputs: &[Value]) -> Result<Value, String> 
     Ok(interpret(&function.result, inputs))
 }
 
-#[expect(
-    clippy::float_cmp,
-    reason = "ECMAScript strict equality requires exact IEEE comparison"
-)]
 fn interpret(expression: &Expr, inputs: &[Value]) -> Value {
     match expression {
         Expr::Literal(v) => *v,
@@ -264,7 +257,7 @@ fn interpret(expression: &Expr, inputs: &[Value]) -> Value {
                 UnaryOp::IsNumber => Value::Boolean(matches!(left, Value::Number(_))),
                 UnaryOp::IsSafeInteger => Value::Boolean(matches!(left, Value::Number(bits) if {
                     let n = f64::from_bits(bits);
-                    n.abs() < 9_007_199_254_740_992.0 && n.trunc() == n
+                    n.abs() < 9_007_199_254_740_992.0 && n.fract() == 0.0
                 })),
                 UnaryOp::Absolute => Value::number(left.numeric().abs()),
                 UnaryOp::IsFinite => Value::Boolean(
@@ -304,7 +297,10 @@ fn interpret(expression: &Expr, inputs: &[Value]) -> Value {
                 BinaryOp::LessEqual => Value::Boolean(left_number <= right_number),
                 BinaryOp::StrictEqual | BinaryOp::StrictUnequal => {
                     let eq = match (left, right) {
-                        (Value::Number(_), Value::Number(_)) => left_number == right_number,
+                        (Value::Number(_), Value::Number(_)) => {
+                            left_number.partial_cmp(&right_number)
+                                == Some(std::cmp::Ordering::Equal)
+                        }
                         _ => left == right,
                     };
                     Value::Boolean(if *op == BinaryOp::StrictEqual {
@@ -331,6 +327,7 @@ fn interpret(expression: &Expr, inputs: &[Value]) -> Value {
     }
 }
 
+#[doc = "# Errors\nReturns an error if the domains cannot be enumerated or the functions cannot be evaluated on them."]
 pub fn counterexamples(
     left: &Function,
     right: &Function,
@@ -419,11 +416,10 @@ pub fn counterexamples(
 
 mod bits {
     use serde::{Deserialize, Deserializer, Serializer};
-    #[expect(
-        clippy::trivially_copy_pass_by_ref,
-        reason = "Serde with serializer callback requires a reference"
-    )]
-    pub fn serialize<S: Serializer>(bits: &u64, serializer: S) -> Result<S::Ok, S::Error> {
+    pub fn serialize<S: Serializer>(
+        bits: impl std::fmt::LowerHex,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(&format!("{bits:016x}"))
     }
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {

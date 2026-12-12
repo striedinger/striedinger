@@ -1,19 +1,20 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
 interface IosSegmentedControlOption<Value extends string> {
-  label: string;
-  value: Value;
+  readonly label: string;
+  readonly value: Value;
 }
 
 interface IosSegmentedControlProps<Value extends string> {
-  className?: string;
-  disabled?: boolean;
-  label: string;
-  onChange: (value: Value) => void;
-  options: readonly IosSegmentedControlOption<Value>[];
-  value: Value;
+  readonly className?: string;
+  readonly disabled?: boolean;
+  readonly label: string;
+  readonly onChange: (value: Value) => void;
+  readonly options: readonly IosSegmentedControlOption<Value>[];
+  readonly value: Value;
 }
 
 export function IosSegmentedControl<Value extends string>({
@@ -23,7 +24,7 @@ export function IosSegmentedControl<Value extends string>({
   onChange,
   options,
   value,
-}: IosSegmentedControlProps<Value>) {
+}: IosSegmentedControlProps<Value>): React.JSX.Element {
   const selectedIndex = Math.max(
     0,
     options.findIndex(function isSelected(option) {
@@ -32,8 +33,7 @@ export function IosSegmentedControl<Value extends string>({
   );
 
   return (
-    <div
-      role="group"
+    <fieldset
       aria-label={label}
       className={cn(
         "relative grid h-9 auto-cols-fr grid-flow-col rounded-ios-md bg-ios-tertiary-fill p-0.5",
@@ -69,6 +69,6 @@ export function IosSegmentedControl<Value extends string>({
           </button>
         );
       })}
-    </div>
+    </fieldset>
   );
 }

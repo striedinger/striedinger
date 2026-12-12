@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { DownloadIcon } from "@workspace/icons/download-icon";
@@ -11,16 +11,16 @@ import { IosListSection } from "../../../../../../components/ios/ios-list-sectio
 import { formatBytes } from "../../../../../../lib/format-bytes";
 
 interface PdfResultSectionProps {
-  children?: ReactNode;
-  downloadLabel: string;
-  footer?: ReactNode;
-  heading: string;
-  name: string;
-  onDownload: () => void;
-  size: number;
+  readonly children?: ReactNode;
+  readonly downloadLabel: string;
+  readonly footer?: ReactNode;
+  readonly heading: string;
+  readonly name: string;
+  readonly onDownload: () => void;
+  readonly size: number;
 }
 
-export function PdfResultSection({
+export function PdfResultSection<Props extends PdfResultSectionProps>({
   children,
   downloadLabel,
   footer,
@@ -28,7 +28,7 @@ export function PdfResultSection({
   name,
   onDownload,
   size,
-}: PdfResultSectionProps) {
+}: Readonly<Props>): React.JSX.Element {
   return (
     <div aria-live="polite">
       <IosListSection className="px-0" header={heading} footer={footer}>

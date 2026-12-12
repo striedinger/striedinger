@@ -1,6 +1,6 @@
 const roomCodeAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const roomCodeCharacters = 16;
-const roomCodePattern = /^[2-9A-HJ-NP-Z]{16}$/;
+const roomCodePattern = /^[2-9A-HJ-NP-Z]{16}$/u;
 
 export function createRoomCode() {
   const randomValues = crypto.getRandomValues(new Uint8Array(roomCodeCharacters));
@@ -16,13 +16,13 @@ export function createRoomCode() {
 export function formatRoomCode(roomCode: string) {
   return (
     normalizeRoomCode(roomCode)
-      .match(/.{1,4}/g)
+      .match(/.{1,4}/gu)
       ?.join("-") ?? ""
   );
 }
 
 export function normalizeRoomCode(roomCode: string) {
-  return roomCode.toUpperCase().replaceAll(/[^A-Z0-9]/g, "");
+  return roomCode.toUpperCase().replaceAll(/[^A-Z0-9]/gu, "");
 }
 
 export function parseRoomCode(roomCode: string) {

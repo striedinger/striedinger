@@ -63,6 +63,7 @@ impl PokemonSet {
         self
     }
 
+    #[doc = "# Errors\nReturns the first team validation error for this set and dex."]
     pub fn validate(&self, dex: &Dex) -> Result<(), TeamErrorReason> {
         let pokemon = self.build(dex)?;
         let species = dex.species(pokemon.species);
@@ -110,6 +111,7 @@ impl PokemonSet {
         Ok(())
     }
 
+    #[doc = "# Errors\nReturns an error if the set is invalid or its entries cannot be resolved in the dex."]
     pub fn build(&self, dex: &Dex) -> Result<Pokemon, TeamErrorReason> {
         let species_id = dex
             .species_id(&self.species)

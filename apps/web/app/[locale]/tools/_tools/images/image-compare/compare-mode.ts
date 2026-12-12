@@ -2,8 +2,8 @@ export const compareModes = ["slider", "side-by-side", "overlay", "difference", 
 export type CompareMode = (typeof compareModes)[number];
 
 export interface PreparedPair {
-  first: ImageData;
-  height: number;
-  second: ImageData;
-  width: number;
+  readonly first: ImageData;
+  readonly height: number;
+  readonly second: ImageData;
+  readonly width: number;
 }

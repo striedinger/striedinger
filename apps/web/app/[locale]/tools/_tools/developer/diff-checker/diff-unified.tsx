@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { cn } from "@workspace/ui/lib/utils";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -8,19 +10,19 @@ import { DiffSegments } from "./diff-segments";
 import { describeSkippedLines } from "./diff-skip-label";
 
 interface DiffUnifiedProps {
-  items: readonly DiffDisplayItem[];
-  messages: ToolMessages<DiffCheckerMessageKey>;
+  readonly items: readonly DiffDisplayItem[];
+  readonly messages: ToolMessages<DiffCheckerMessageKey>;
 }
 
 type UnifiedLine =
   | {
-      kind: "added" | "equal" | "removed";
-      key: string;
-      modifiedNumber: number | null;
-      originalNumber: number | null;
-      segments: readonly DiffSegment[];
+      readonly kind: "added" | "equal" | "removed";
+      readonly key: string;
+      readonly modifiedNumber: number | null;
+      readonly originalNumber: number | null;
+      readonly segments: readonly DiffSegment[];
     }
-  | { kind: "skip"; key: string; count: number };
+  | { readonly kind: "skip"; readonly key: string; readonly count: number };
 
 function toUnifiedLines(items: readonly DiffDisplayItem[]) {
   const lines: UnifiedLine[] = [];
@@ -75,7 +77,7 @@ function toUnifiedLines(items: readonly DiffDisplayItem[]) {
 const signs = { added: "+", equal: " ", removed: "−" } as const;
 const lineClassNames = { added: "bg-ios-green/10", equal: "", removed: "bg-ios-red/10" } as const;
 
-export function DiffUnified({ items, messages }: DiffUnifiedProps) {
+export function DiffUnified({ items, messages }: DiffUnifiedProps): React.JSX.Element {
   return (
     <div className="overflow-x-auto rounded-ios-xl bg-ios-grouped-cell">
       <table className="w-full border-collapse font-mono text-ios-footnote text-ios-label">

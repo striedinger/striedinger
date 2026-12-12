@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { isLocale, localeCookieName, supportedLocales, type Locale } from "@workspace/i18n";
 import {
@@ -13,20 +14,26 @@ import { startTransition, useEffect, useOptimistic, useRef, useState } from "rea
 
 import { localizePath, stripLocaleFromPath } from "../lib/locale-path";
 import { localeNames } from "./locale-names";
+import { saveLocale } from "./save-locale";
 import { useOpenAfterMount } from "./use-open-after-mount";
 
 interface LanguageSelectProps {
-  focusOnMount: boolean;
-  label: string;
-  locale: Locale;
-  openOnMount: boolean;
+  readonly focusOnMount: boolean;
+  readonly label: string;
+  readonly locale: Locale;
+  readonly openOnMount: boolean;
 }
 
 const localeItems = supportedLocales.map(function createLocaleItem(locale) {
   return { label: localeNames[locale], value: locale };
 });
 
-export function LanguageSelect({ focusOnMount, label, locale, openOnMount }: LanguageSelectProps) {
+export function LanguageSelect({
+  focusOnMount,
+  label,
+  locale,
+  openOnMount,
+}: LanguageSelectProps): React.JSX.Element {
   const router = useRouter();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const shouldOpenOnMount = useOpenAfterMount(openOnMount);
@@ -45,16 +52,22 @@ export function LanguageSelect({ focusOnMount, label, locale, openOnMount }: Lan
       return;
     }
 
-    const oneYearInSeconds = 60 * 60 * 24 * 365;
-
-    // oxlint-disable-next-line unicorn/no-document-cookie
-    document.cookie = `${localeCookieName}=${selectedLocale}; path=/; max-age=${oneYearInSeconds}; samesite=lax`;
-    document.documentElement.lang = selectedLocale;
-
     const currentUrl = new URL(window.location.href);
     currentUrl.pathname = localizePath(stripLocaleFromPath(currentUrl.pathname), selectedLocale);
-    startTransition(function showSelectedLanguage() {
+    startTransition(async function showSelectedLanguage() {
       setDisplayedLocale(selectedLocale);
+      if ("cookieStore" in window) {
+        await cookieStore.set({
+          name: localeCookieName,
+          value: selectedLocale,
+          path: "/",
+          sameSite: "lax",
+          expires: Date.now() + 365 * 86_400_000,
+        });
+      } else {
+        await saveLocale(selectedLocale);
+      }
+      document.documentElement.lang = selectedLocale;
       router.push(`${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`);
     });
   }

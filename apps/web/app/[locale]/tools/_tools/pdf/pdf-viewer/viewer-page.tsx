@@ -1,6 +1,6 @@
 "use client";
-
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -11,23 +11,23 @@ import type { PixelRectangle } from "./viewer-geometry";
 import { usePageCanvas } from "./use-page-canvas";
 
 export interface PageHighlight {
-  current: boolean;
-  id: string;
-  rectangle: PixelRectangle;
+  readonly current: boolean;
+  readonly id: string;
+  readonly rectangle: PixelRectangle;
 }
 
 interface ViewerPageProps {
-  document: PDFDocumentProxy;
-  height: number;
-  highlights: readonly PageHighlight[];
-  label: string;
-  pageNumber: number;
-  scale: number;
-  top: number;
-  width: number;
+  readonly document: PDFDocumentProxy;
+  readonly height: number;
+  readonly highlights: readonly PageHighlight[];
+  readonly label: string;
+  readonly pageNumber: number;
+  readonly scale: number;
+  readonly top: number;
+  readonly width: number;
 }
 
-export function ViewerPage({
+export function ViewerPage<Props extends ViewerPageProps>({
   document,
   height,
   highlights,
@@ -36,13 +36,12 @@ export function ViewerPage({
   scale,
   top,
   width,
-}: ViewerPageProps) {
+}: Readonly<Props>): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const isDrawn = usePageCanvas(canvasRef, document, pageNumber, scale);
 
   return (
-    <div
-      role="img"
+    <figure
       aria-label={label}
       className="absolute left-1/2 -translate-x-1/2 overflow-hidden bg-white shadow-ios-raised"
       style={{ height, top, width }}
@@ -77,6 +76,6 @@ export function ViewerPage({
       >
         {pageNumber}
       </Text>
-    </div>
+    </figure>
   );
 }

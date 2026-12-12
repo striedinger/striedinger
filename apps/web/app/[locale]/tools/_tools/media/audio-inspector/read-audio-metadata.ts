@@ -17,17 +17,17 @@ export interface AudioTags {
 }
 
 export interface AudioMetadata {
-  bitrate: number | null;
-  channelCount: number | null;
-  codec: string | null;
-  container: string;
-  cover: Blob | null;
-  duration: number;
-  hasVideo: boolean;
-  mimeType: string;
-  sampleRate: number | null;
-  tagFormat: string | null;
-  tags: AudioTags;
+  readonly bitrate: number | null;
+  readonly channelCount: number | null;
+  readonly codec: string | null;
+  readonly container: string;
+  readonly cover: Blob | null;
+  readonly duration: number;
+  readonly hasVideo: boolean;
+  readonly mimeType: string;
+  readonly sampleRate: number | null;
+  readonly tagFormat: string | null;
+  readonly tags: AudioTags;
 }
 
 const codecNames: Readonly<Record<string, string>> = {
@@ -44,7 +44,7 @@ const codecNames: Readonly<Record<string, string>> = {
 
 function describeCodec(codec: string | null) {
   if (codec === null) return null;
-  const pcm = /^pcm-([suf])(\d+)/.exec(codec);
+  const pcm = /^pcm-([suf])(\d+)/u.exec(codec);
   if (pcm) return `PCM ${pcm[2] ?? ""}-bit${pcm[1] === "f" ? " float" : ""}`;
   return codecNames[codec] ?? codec.toUpperCase();
 }

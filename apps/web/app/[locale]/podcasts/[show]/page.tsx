@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import { Suspense } from "react";
 
@@ -11,7 +12,7 @@ import { loadPodcastShowForSegment } from "../podcasts-data";
 import { createPodcastsMetadata } from "../podcasts-metadata";
 
 interface PodcastShowPageProps {
-  params: Promise<{ show: string }>;
+  readonly params: Promise<{ readonly show: string }>;
 }
 
 export async function generateMetadata({ params }: PodcastShowPageProps): Promise<Metadata> {
@@ -26,7 +27,7 @@ export async function generateMetadata({ params }: PodcastShowPageProps): Promis
   });
 }
 
-export default function PodcastShowRoute({ params }: PodcastShowPageProps) {
+export default function PodcastShowRoute({ params }: PodcastShowPageProps): React.JSX.Element {
   const show = params.then(function loadShow({ show: segment }) {
     return loadPodcastShowForSegment(segment);
   });

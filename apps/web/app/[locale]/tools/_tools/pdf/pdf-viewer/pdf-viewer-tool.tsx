@@ -1,6 +1,6 @@
 "use client";
-
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import type * as React from "react";
 
 import { DocIcon } from "@workspace/icons/doc-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -41,55 +41,60 @@ import { ViewerSearchBar } from "./viewer-search-bar";
 import { ViewerToolbar } from "./viewer-toolbar";
 
 interface PdfViewerToolProps {
-  messages: ToolMessages<PdfViewerMessageKey>;
+  readonly messages: ToolMessages<PdfViewerMessageKey>;
 }
 
 const pageGap = 16;
 const sidePadding = 16;
 const maximumHighlightsPerPage = 300;
 
-export function PdfViewerTool({ messages }: PdfViewerToolProps) {
+export function PdfViewerTool({ messages }: PdfViewerToolProps): React.JSX.Element {
   const [file, setFile] = useState<File>();
   const { pdf, unlock } = useUnlockedPdf(file);
   const bytes = pdf.status === "ready" ? pdf.bytes : undefined;
   const { document, failed } = usePdfjsDocument(bytes);
   const [pageBoxes, setPageBoxes] = useState<{
-    boxes: ViewerPageBox[];
-    document: PDFDocumentProxy;
+    readonly boxes: readonly ViewerPageBox[];
+    readonly document: PDFDocumentProxy;
   }>();
   const [zoom, setZoom] = useState<ZoomMode>("fit-width");
   const [viewportSize, setViewportSize] = useState({ height: 0, width: 0 });
   const [scrollTop, setScrollTop] = useState(0);
   const [isOutlineOpen, setIsOutlineOpen] = useState(false);
-  const [outline, setOutline] = useState<{ document: PDFDocumentProxy; entries: OutlineEntry[] }>();
+  const [outline, setOutline] = useState<{
+    readonly document: PDFDocumentProxy;
+    readonly entries: readonly OutlineEntry[];
+  }>();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebouncedValue(query, 200);
   const [textIndex, setTextIndex] = useState<{
-    document: PDFDocumentProxy;
-    pages?: PageText[];
-    progress: number;
+    readonly document: PDFDocumentProxy;
+    readonly pages?: readonly PageText[];
+    readonly progress: number;
   }>();
   const [matchIndex, setMatchIndex] = useState(0);
   const [presentingFrom, setPresentingFrom] = useState<number>();
   const scrollRef = useRef<HTMLDivElement>(null);
-  const zoomAnchorRef = useRef<{ fraction: number; pageIndex: number }>(undefined);
+  const zoomAnchorRef = useRef<{ readonly fraction: number; readonly pageIndex: number }>(
+    undefined,
+  );
   const indexedDocumentRef = useRef<PDFDocumentProxy>(undefined);
 
   const boxes = pageBoxes && pageBoxes.document === document ? pageBoxes.boxes : undefined;
   const isReady = Boolean(document && boxes);
 
   useEffect(
-    function loadPageBoxes() {
+    function loadPageBoxes(): (() => void) | undefined {
       if (!document) return undefined;
       const controller = new AbortController();
-      async function load(openedDocument: PDFDocumentProxy) {
+      async function load<OpenedDocumentType extends PDFDocumentProxy>(
+        openedDocument: Readonly<OpenedDocumentType>,
+      ) {
         const loaded = await readPageBoxes(openedDocument, controller.signal);
         setPageBoxes({ boxes: loaded, document: openedDocument });
       }
-      load(document).catch(function ignoreCanceledLoad() {
-        return undefined;
-      });
+      load(document).catch(function ignoreCanceledLoad() {});
       return function cancelLoad() {
         controller.abort();
       };
@@ -98,7 +103,7 @@ export function PdfViewerTool({ messages }: PdfViewerToolProps) {
   );
 
   useEffect(
-    function trackViewportSize() {
+    function trackViewportSize(): (() => void) | undefined {
       const container = scrollRef.current;
       if (!isReady || !container) return undefined;
       const observer = new ResizeObserver(function measure() {
@@ -113,10 +118,12 @@ export function PdfViewerTool({ messages }: PdfViewerToolProps) {
   );
 
   useEffect(
-    function loadOutline() {
+    function loadOutline(): (() => void) | undefined {
       if (!document || !isOutlineOpen) return undefined;
       let cancelled = false;
-      async function load(openedDocument: PDFDocumentProxy) {
+      async function load<OpenedDocumentType extends PDFDocumentProxy>(
+        openedDocument: Readonly<OpenedDocumentType>,
+      ) {
         const entries = await readOutline(openedDocument).catch(function noOutline() {
           return [];
         });
@@ -131,10 +138,12 @@ export function PdfViewerTool({ messages }: PdfViewerToolProps) {
   );
 
   useEffect(
-    function indexText() {
+    function indexText(): (() => void) | undefined {
       if (!document || !isSearchOpen || indexedDocumentRef.current === document) return undefined;
       const controller = new AbortController();
-      async function index(openedDocument: PDFDocumentProxy) {
+      async function index<OpenedDocumentType extends PDFDocumentProxy>(
+        openedDocument: Readonly<OpenedDocumentType>,
+      ) {
         const pages = await readPageTexts(
           openedDocument,
           function reportPage(pageNumber) {
@@ -145,9 +154,7 @@ export function PdfViewerTool({ messages }: PdfViewerToolProps) {
         indexedDocumentRef.current = openedDocument;
         setTextIndex({ document: openedDocument, pages, progress: openedDocument.numPages });
       }
-      index(document).catch(function ignoreCanceledIndex() {
-        return undefined;
-      });
+      index(document).catch(function ignoreCanceledIndex() {});
       return function cancelIndex() {
         controller.abort();
       };
@@ -156,9 +163,9 @@ export function PdfViewerTool({ messages }: PdfViewerToolProps) {
   );
 
   useEffect(
-    function openSearchWithShortcut() {
+    function openSearchWithShortcut(): (() => void) | undefined {
       if (!isReady) return undefined;
-      function handleKey(event: KeyboardEvent) {
+      function handleKey<EventType extends KeyboardEvent>(event: Readonly<EventType>) {
         if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
           event.preventDefault();
           setIsSearchOpen(true);
@@ -172,7 +179,10 @@ export function PdfViewerTool({ messages }: PdfViewerToolProps) {
     [isReady],
   );
 
-  const sizes = boxes?.map(getPageSize) ?? [];
+  const sizes =
+    boxes?.map(function mapGetPageSize(entryValue) {
+      return getPageSize(entryValue);
+    }) ?? [];
   const referenceSize = sizes[0] ?? { height: 792, width: 612 };
   const scale = resolveZoomScale(zoom, referenceSize, {
     height: Math.max(1, viewportSize.height - 2 * pageGap),
@@ -192,8 +202,10 @@ export function PdfViewerTool({ messages }: PdfViewerToolProps) {
     [layout],
   );
 
-  function selectFiles(files: File[]) {
-    const pdfFile = files.find(isPdfFile);
+  function selectFiles(files: readonly File[]) {
+    const pdfFile = files.find(function findIsPdfFile(entryValue) {
+      return isPdfFile(entryValue);
+    });
     if (!pdfFile) return;
     setFile(pdfFile);
     setScrollTop(0);
@@ -236,7 +248,10 @@ export function PdfViewerTool({ messages }: PdfViewerToolProps) {
       })
       .slice(0, maximumHighlightsPerPage)
       .flatMap(function toHighlights(match) {
-        return getMatchRectangles(pageText, match).map(function toHighlight(rectangle, part) {
+        return getMatchRectangles(pageText, match).map(function toHighlight(
+          rectangle: readonly [number, number, number, number],
+          part,
+        ) {
           return {
             current: match === currentMatch,
             id: `${match.start}-${part}`,
@@ -389,45 +404,47 @@ export function PdfViewerTool({ messages }: PdfViewerToolProps) {
                 )}
               </nav>
             ) : null}
-            <div
+            <section
               ref={scrollRef}
-              role="region"
+
               aria-label={formatMessage(messages["Page {number} of {count}"], {
                 count: pageCount,
                 number: currentPage,
               })}
-              // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-              tabIndex={0}
+
               className="relative min-w-0 flex-1 overflow-auto bg-ios-secondary-background outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 focus-visible:ring-inset"
-              onScroll={function trackScroll(event) {
+              onScroll={function trackScroll<EventType extends React.UIEvent<HTMLElement>>(
+                event: Readonly<EventType>,
+              ) {
                 setScrollTop(event.currentTarget.scrollTop);
               }}
             >
               <div className="relative" style={{ height: layout.totalHeight, width: contentWidth }}>
                 {viewportSize.width > 0
-                  ? sizes
-                      .slice(visible.first, visible.last + 1)
-                      .map(function renderPage(size, offset) {
-                        const pageIndex = visible.first + offset;
-                        return (
-                          <ViewerPage
-                            key={pageIndex}
-                            document={document}
-                            height={layout.heights[pageIndex] ?? 0}
-                            highlights={getHighlights(pageIndex)}
-                            label={formatMessage(messages["Page {number}"], {
-                              number: pageIndex + 1,
-                            })}
-                            pageNumber={pageIndex + 1}
-                            scale={scale}
-                            top={layout.tops[pageIndex] ?? 0}
-                            width={Math.round(size.width * scale)}
-                          />
-                        );
-                      })
+                  ? sizes.slice(visible.first, visible.last + 1).map(function renderPage(
+                      size: { readonly height: number; readonly width: number },
+                      offset,
+                    ) {
+                      const pageIndex = visible.first + offset;
+                      return (
+                        <ViewerPage
+                          key={pageIndex}
+                          document={document}
+                          height={layout.heights[pageIndex] ?? 0}
+                          highlights={getHighlights(pageIndex)}
+                          label={formatMessage(messages["Page {number}"], {
+                            number: pageIndex + 1,
+                          })}
+                          pageNumber={pageIndex + 1}
+                          scale={scale}
+                          top={layout.tops[pageIndex] ?? 0}
+                          width={Math.round(size.width * scale)}
+                        />
+                      );
+                    })
                   : null}
               </div>
-            </div>
+            </section>
           </div>
         </section>
       ) : null}

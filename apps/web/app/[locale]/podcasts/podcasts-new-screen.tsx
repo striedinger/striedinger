@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Suspense } from "react";
 
@@ -13,10 +14,10 @@ import { PodcastsNewFeed } from "./podcasts-new-feed";
 import { podcastsScreenClassName } from "./podcasts-screen";
 
 interface PodcastsNewScreenProps {
-  episodes: Promise<NewEpisodes>;
+  readonly episodes: Promise<NewEpisodes>;
 }
 
-export function PodcastsNewScreen({ episodes }: PodcastsNewScreenProps) {
+export function PodcastsNewScreen({ episodes }: PodcastsNewScreenProps): React.JSX.Element {
   const { messages } = usePodcasts();
   const skeleton = <EpisodeListSkeleton label={messages["Loading episodes"]} />;
 

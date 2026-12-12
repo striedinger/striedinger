@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -16,12 +17,16 @@ import { countBusinessDays, parseIsoDate } from "./date-math";
 import { WorkweekSection } from "./workweek-section";
 
 interface BusinessDaysPanelProps {
-  locale: string;
-  messages: ToolMessages<DateCalculatorMessageKey>;
-  workweek: Workweek;
+  readonly locale: string;
+  readonly messages: ToolMessages<DateCalculatorMessageKey>;
+  readonly workweek: Workweek;
 }
 
-export function BusinessDaysPanel({ locale, messages, workweek }: BusinessDaysPanelProps) {
+export function BusinessDaysPanel({
+  locale,
+  messages,
+  workweek,
+}: BusinessDaysPanelProps): React.JSX.Element {
   const todayIso = useTodayIso();
   const [startText, setStartText] = useState<string | null>(null);
   const [endText, setEndText] = useState<string | null>(null);

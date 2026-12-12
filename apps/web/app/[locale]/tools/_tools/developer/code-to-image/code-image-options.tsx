@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { CodeImageSettings } from "./code-image-settings";
@@ -20,10 +21,10 @@ import { backgroundPresetIds, codeThemeIds } from "./code-themes";
 import { codeLanguageIds, codeLanguages } from "./highlight-code";
 
 interface CodeImageOptionsProps {
-  detectedLanguage: CodeLanguage | "";
-  messages: ToolMessages<CodeToImageMessageKey>;
-  onChange: (change: Partial<CodeImageSettings>) => void;
-  settings: CodeImageSettings;
+  readonly detectedLanguage: CodeLanguage | "";
+  readonly messages: ToolMessages<CodeToImageMessageKey>;
+  readonly onChange: (change: Partial<CodeImageSettings>) => void;
+  readonly settings: CodeImageSettings;
 }
 
 const themeLabelKeys: Readonly<Record<CodeThemeId, CodeToImageMessageKey>> = {
@@ -53,7 +54,7 @@ export function CodeImageOptions({
   messages,
   onChange,
   settings,
-}: CodeImageOptionsProps) {
+}: CodeImageOptionsProps): React.JSX.Element {
   const autoLabel = detectedLanguage
     ? formatMessage(messages["Auto-detect ({language})"], {
         language: codeLanguages[detectedLanguage],

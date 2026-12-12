@@ -1,8 +1,11 @@
+import type * as React from "react";
+
 import { ArrowUpRightIcon } from "@workspace/icons/arrow-up-right-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type { ScanContent } from "./classify-scan";
 import type { QrScannerMessageKey } from "./qr-scanner-messages";
 
@@ -15,15 +18,15 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { formatBarcodeName } from "./decode-codes";
 
 export interface ScanResult {
-  content: ScanContent;
-  format: string;
-  id: string;
-  rawValue: string;
+  readonly content: ScanContent;
+  readonly format: string;
+  readonly id: string;
+  readonly rawValue: string;
 }
 
 interface ScanResultCardProps {
-  messages: ToolMessages<QrScannerMessageKey>;
-  result: ScanResult;
+  readonly messages: ToolMessages<QrScannerMessageKey>;
+  readonly result: ScanResult;
 }
 
 const kindLabelKeys = {
@@ -39,13 +42,13 @@ const kindLabelKeys = {
 } as const satisfies Record<ScanContent["kind"], QrScannerMessageKey>;
 
 interface DetailRow {
-  copyable?: boolean;
-  label: string;
-  value: string;
+  readonly copyable?: boolean;
+  readonly label: string;
+  readonly value: string;
 }
 
-function getDetailRows(
-  content: ScanContent,
+function getDetailRows<ContentType extends ScanContent>(
+  content: ReadonlyValue<ContentType>,
   messages: ToolMessages<QrScannerMessageKey>,
 ): DetailRow[] {
   switch (content.kind) {
@@ -78,20 +81,26 @@ function getDetailRows(
         ...content.contact.addresses.map(function addressRow(address) {
           return { label: messages.Address, value: address, copyable: true };
         }),
-      ].filter(hasValue);
+      ].filter(function filterHasValue(entryValue: DetailRow) {
+        return hasValue(entryValue);
+      });
     case "email":
       return [
         { label: messages.To, value: content.address, copyable: true },
         { label: messages.Subject, value: content.subject },
         { label: messages.Message, value: content.body },
-      ].filter(hasValue);
+      ].filter(function filterHasValue(entryValue: DetailRow) {
+        return hasValue(entryValue);
+      });
     case "phone":
       return [{ label: messages["Phone number"], value: content.number, copyable: true }];
     case "sms":
       return [
         { label: messages["Phone number"], value: content.number, copyable: true },
         { label: messages.Message, value: content.message },
-      ].filter(hasValue);
+      ].filter(function filterHasValue(entryValue: DetailRow) {
+        return hasValue(entryValue);
+      });
     case "geo":
       return [
         { label: messages.Latitude, value: String(content.latitude), copyable: true },
@@ -102,7 +111,9 @@ function getDetailRows(
         { label: messages.Title, value: content.summary },
         { label: messages.Starts, value: content.start },
         { label: messages.Location, value: content.location },
-      ].filter(hasValue);
+      ].filter(function filterHasValue(entryValue: DetailRow) {
+        return hasValue(entryValue);
+      });
     case "url":
     case "text":
       return [];
@@ -115,7 +126,10 @@ function hasValue(row: DetailRow) {
   return row.value !== "";
 }
 
-export function ScanResultCard({ messages, result }: ScanResultCardProps) {
+export function ScanResultCard<Props extends ScanResultCardProps>({
+  messages,
+  result,
+}: Readonly<Props>): React.JSX.Element {
   const { content } = result;
   const rows = getDetailRows(content, messages);
 

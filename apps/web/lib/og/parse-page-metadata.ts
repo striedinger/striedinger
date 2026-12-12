@@ -6,13 +6,13 @@ import { PreviewError } from "./preview-error";
 const maximumTagValueLength = 4_096;
 const maximumDocumentMetadataTags = 98;
 const maximumHeadLength = 131_072;
-const metaTagPattern = /<meta\s[^<>]{0,2048}>/gi;
-const linkTagPattern = /<link\s[^<>]{0,2048}>/gi;
-const titleOpenTagPattern = /<title(?:\s[^<>]{0,2048})?>/i;
-const titleCloseTagPattern = /<\/title\s{0,64}>/i;
+const metaTagPattern = /<meta\s[^<>]{0,2048}>/giu;
+const linkTagPattern = /<link\s[^<>]{0,2048}>/giu;
+const titleOpenTagPattern = /<title(?:\s[^<>]{0,2048})?>/iu;
+const titleCloseTagPattern = /<\/title\s{0,64}>/iu;
 
-export function parsePageMetadata(html: string, pageUrl: URL): PageMetadata {
-  const [head = ""] = html.slice(0, maximumHeadLength).split(/<\/head\s{0,64}>/i, 1);
+export function parsePageMetadata(html: string, pageUrl: Readonly<URL>): PageMetadata {
+  const [head = ""] = html.slice(0, maximumHeadLength).split(/<\/head\s{0,64}>/iu, 1);
   const metadata = new Map<string, string>();
   const tags: MetadataTag[] = [];
 
@@ -95,7 +95,7 @@ export function parsePageMetadata(html: string, pageUrl: URL): PageMetadata {
   };
 }
 
-function isXPage(pageUrl: URL): boolean {
+function isXPage(pageUrl: Readonly<URL>): boolean {
   const hostname = pageUrl.hostname.toLowerCase();
 
   return (
@@ -108,7 +108,7 @@ function isXPage(pageUrl: URL): boolean {
 
 function parseAttributes(tag: string): Record<string, string> {
   const attributes: Record<string, string> = {};
-  const attributePattern = /([\w:-]{1,64})\s{0,64}=\s{0,64}(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g;
+  const attributePattern = /([\w:-]{1,64})\s{0,64}=\s{0,64}(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gu;
 
   for (const [, name, doubleQuoted, singleQuoted, unquoted] of tag.matchAll(attributePattern)) {
     if (hasText(name))
@@ -125,10 +125,10 @@ function extractDocumentTitle(head: string): string {
   const titleAndRest = head.slice(openTag.index + openTag[0].length);
   const closeTagIndex = titleAndRest.search(titleCloseTagPattern);
   const title = closeTagIndex === -1 ? "" : titleAndRest.slice(0, closeTagIndex);
-  return title ? decodeHtmlEntities(title.replaceAll(/\s+/g, " ").trim()) : "";
+  return title ? decodeHtmlEntities(title.replaceAll(/\s+/gu, " ").trim()) : "";
 }
 
-function resolveCanonicalUrl(head: string, pageUrl: URL): string {
+function resolveCanonicalUrl(head: string, pageUrl: Readonly<URL>): string {
   for (const tag of head.match(linkTagPattern) ?? []) {
     const attributes = parseAttributes(tag);
 
@@ -140,7 +140,7 @@ function resolveCanonicalUrl(head: string, pageUrl: URL): string {
   return pageUrl.toString();
 }
 
-function resolveHttpUrl(value: string | undefined, baseUrl: URL): string {
+function resolveHttpUrl(value: string | undefined, baseUrl: Readonly<URL>): string {
   if (!hasText(value)) {
     return "";
   }
@@ -163,15 +163,14 @@ function decodeHtmlEntities(value: string): string {
   };
 
   return value.replaceAll(
-    /&(#x?[\da-f]{1,8}|[a-z]{1,32});/gi,
+    /&(#x?[\da-f]{1,8}|[a-z]{1,32});/giu,
     function decodeEntity(entity: string, code: string) {
       if (!code.startsWith("#")) return namedEntities[code.toLowerCase()] ?? entity;
 
       const codePoint =
         code.startsWith("#x") || code.startsWith("#X")
           ? Number.parseInt(code.slice(2), 16)
-          : // oxlint-disable-next-line unicorn/prefer-number-coercion
-            Number.parseInt(code.slice(1), 10);
+          : Number(code.slice(1));
       return codePoint <= 0x10_ffff ? String.fromCodePoint(codePoint) : entity;
     },
   );

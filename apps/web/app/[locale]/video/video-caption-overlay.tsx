@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { PlayheadStore } from "./playhead-store";
@@ -9,11 +11,14 @@ import { findCaptionAt } from "./captions";
 import { usePlayheadSelection } from "./playhead-store";
 
 interface VideoCaptionOverlayProps {
-  captions: readonly VideoCaption[];
-  playhead: PlayheadStore;
+  readonly captions: readonly VideoCaption[];
+  readonly playhead: PlayheadStore;
 }
 
-export function VideoCaptionOverlay({ captions, playhead }: VideoCaptionOverlayProps) {
+export function VideoCaptionOverlay({
+  captions,
+  playhead,
+}: VideoCaptionOverlayProps): React.JSX.Element | null {
   const caption = usePlayheadSelection(playhead, function findShowingText(time) {
     const text = findCaptionAt(captions, time)?.text.trim() ?? "";
     return text === "" ? null : text;

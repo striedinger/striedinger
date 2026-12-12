@@ -1,12 +1,14 @@
+import type * as React from "react";
+
 import { ChartFrame } from "./chart-frame";
 import { chartTones, type ChartTone } from "./chart-tones";
 
 interface LineChartProps {
-  categories: readonly string[];
-  formatValue: (value: number) => string;
-  heading: string;
-  tone?: ChartTone;
-  values: readonly number[];
+  readonly categories: readonly string[];
+  readonly formatValue: (value: number) => string;
+  readonly heading: string;
+  readonly tone?: ChartTone;
+  readonly values: readonly number[];
 }
 
 export function LineChart({
@@ -15,7 +17,7 @@ export function LineChart({
   heading,
   tone = "blue",
   values,
-}: LineChartProps) {
+}: LineChartProps): React.JSX.Element {
   const maxValue = Math.max(...values, 0) || 1;
   const lastIndex = Math.max(values.length - 1, 1);
   const points = values.map(function toPoint(value, index) {

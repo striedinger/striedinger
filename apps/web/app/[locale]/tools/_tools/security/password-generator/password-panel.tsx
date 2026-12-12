@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -16,8 +17,8 @@ import { generatePassword, getPasswordEntropy } from "./generate-password";
 import { StrengthMeter } from "./strength-meter";
 
 interface PasswordPanelProps {
-  locale: string;
-  messages: ToolMessages<PasswordGeneratorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<PasswordGeneratorMessageKey>;
 }
 
 const setLabelKeys = {
@@ -29,7 +30,7 @@ const setLabelKeys = {
 
 const characterSets = ["upper", "lower", "digits", "symbols"] as const;
 
-export function PasswordPanel({ locale, messages }: PasswordPanelProps) {
+export function PasswordPanel({ locale, messages }: PasswordPanelProps): React.JSX.Element {
   const [options, setOptions] = useState<PasswordOptions>({
     length: 20,
     sets: new Set<PasswordCharacterSet>(characterSets),

@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -6,11 +8,11 @@ import type { NotesMessages } from "./types";
 import { iosStrongGlassClassName } from "../../../components/ios/ios-glass";
 
 interface NoteSaveStatusProps {
-  messages: NotesMessages;
-  onRetry: () => void;
+  readonly messages: NotesMessages;
+  readonly onRetry: () => void;
 }
 
-export function NoteSaveStatus({ messages, onRetry }: NoteSaveStatusProps) {
+export function NoteSaveStatus({ messages, onRetry }: NoteSaveStatusProps): React.JSX.Element {
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex translate-y-above-keyboard justify-center px-4 pb-safe-keyboard-min-3.5">
       <div

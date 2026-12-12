@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -7,17 +9,17 @@ import { iosChipButtonClassName } from "../../../../../../components/ios/ios-but
 import { IosGroupedPane } from "../../../../../../components/ios/ios-grouped-pane";
 
 export interface PlaygroundConsoleEntry {
-  args: string[];
-  id: number;
-  level: ConsoleLevel;
+  readonly args: readonly string[];
+  readonly id: number;
+  readonly level: ConsoleLevel;
 }
 
 interface PlaygroundConsoleProps {
-  clearLabel: string;
-  emptyLabel: string;
-  entries: readonly PlaygroundConsoleEntry[];
-  heading: string;
-  onClear: () => void;
+  readonly clearLabel: string;
+  readonly emptyLabel: string;
+  readonly entries: readonly PlaygroundConsoleEntry[];
+  readonly heading: string;
+  readonly onClear: () => void;
 }
 
 const levelClassNames: Readonly<Record<ConsoleLevel, string>> = {
@@ -34,7 +36,7 @@ export function PlaygroundConsole({
   entries,
   heading,
   onClear,
-}: PlaygroundConsoleProps) {
+}: PlaygroundConsoleProps): React.JSX.Element {
   return (
     <IosGroupedPane
       heading={heading}

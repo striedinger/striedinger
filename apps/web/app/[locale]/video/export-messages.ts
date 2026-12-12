@@ -8,30 +8,34 @@ import type {
 } from "./types";
 
 export interface ExportRequest {
-  captionLanguage: string | null;
-  captionMode: CaptionExportMode;
-  captions: VideoCaption[];
-  cover: Blob | null;
-  details: VideoDetails;
-  exactCuts: boolean;
-  file: File;
-  kind: "export";
-  outputName: string;
-  resize: { bitrate: number; height: number; width: number } | null;
-  trim: VideoTrim;
-  watermark: {
-    logo: Blob | null;
-    motion: WatermarkMotion;
-    opacity: number;
-    size: WatermarkSize;
-    text: string;
+  readonly captionLanguage: string | null;
+  readonly captionMode: CaptionExportMode;
+  readonly captions: readonly VideoCaption[];
+  readonly cover: Blob | null;
+  readonly details: VideoDetails;
+  readonly exactCuts: boolean;
+  readonly file: File;
+  readonly kind: "export";
+  readonly outputName: string;
+  readonly resize: {
+    readonly bitrate: number;
+    readonly height: number;
+    readonly width: number;
+  } | null;
+  readonly trim: VideoTrim;
+  readonly watermark: {
+    readonly logo: Blob | null;
+    readonly motion: WatermarkMotion;
+    readonly opacity: number;
+    readonly size: WatermarkSize;
+    readonly text: string;
   } | null;
 }
 
-export type ExportCommand = ExportRequest | { kind: "cancel" };
+export type ExportCommand = ExportRequest | { readonly kind: "cancel" };
 
 export type ExportReply =
-  | { kind: "progress"; progress: number }
-  | { file: File; kind: "done" }
-  | { kind: "canceled" }
-  | { kind: "error" };
+  | { readonly kind: "progress"; readonly progress: number }
+  | { readonly file: File; readonly kind: "done" }
+  | { readonly kind: "canceled" }
+  | { readonly kind: "error" };

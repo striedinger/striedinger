@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { use } from "react";
@@ -9,11 +10,14 @@ import { EpisodeList } from "./episode-list";
 import { usePodcasts } from "./podcasts-context";
 
 interface PodcastShowEpisodesProps {
-  podcast: Podcast;
-  show: Promise<PodcastShow | null>;
+  readonly podcast: Podcast;
+  readonly show: Promise<PodcastShow | null>;
 }
 
-export function PodcastShowEpisodes({ podcast, show }: PodcastShowEpisodesProps) {
+export function PodcastShowEpisodes({
+  podcast,
+  show,
+}: PodcastShowEpisodesProps): React.JSX.Element {
   const { messages } = usePodcasts();
   const episodes = use(show)?.episodes ?? [];
   if (episodes.length === 0) {

@@ -2,7 +2,7 @@ import type { DrawingContext } from "../batch-shared/drawing-canvas";
 import type { CollectedImage } from "../batch-shared/use-image-collection";
 
 import { formatBytes } from "../../../../../../lib/format-bytes";
-import { hasText } from "../../../../../../lib/values";
+import { type ReadonlyValue, hasText } from "../../../../../../lib/values";
 import { createDrawingCanvas, getDrawingContext } from "../batch-shared/drawing-canvas";
 import {
   fitInCell,
@@ -12,21 +12,21 @@ import {
 } from "./contact-sheet-layout";
 
 export interface CaptionFields {
-  dimensions: boolean;
-  fileName: boolean;
-  fileSize: boolean;
+  readonly dimensions: boolean;
+  readonly fileName: boolean;
+  readonly fileSize: boolean;
 }
 
 interface SheetStyle {
-  background: string;
-  captions: CaptionFields;
-  title: string;
+  readonly background: string;
+  readonly captions: CaptionFields;
+  readonly title: string;
 }
 
 const fontFamily = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 function getContrastingTextColor(background: string) {
-  const hex = /^#?([\da-f]{6})$/i.exec(background)?.[1];
+  const hex = /^#?([\da-f]{6})$/iu.exec(background)?.[1];
   if (!hasText(hex)) return "#1c1c1e";
   const [red = 0, green = 0, blue = 0] = [0, 2, 4].map(function readChannel(offset) {
     const channel = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
@@ -36,7 +36,11 @@ function getContrastingTextColor(background: string) {
   return luminance > 0.4 ? "#1c1c1e" : "#f2f2f7";
 }
 
-function fitText(context: DrawingContext, text: string, maxWidth: number) {
+function fitText<ContextType extends DrawingContext>(
+  context: ReadonlyValue<ContextType>,
+  text: string,
+  maxWidth: number,
+) {
   if (context.measureText(text).width <= maxWidth) return text;
   let low = 0;
   let high = text.length;

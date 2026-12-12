@@ -1,3 +1,4 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { CloseIcon } from "@workspace/icons/close-icon";
@@ -10,33 +11,33 @@ import { IosBarButton } from "./ios-bar-button";
 import { iosChipButtonClassName } from "./ios-button-styles";
 
 export interface OnDeviceAiLabels {
-  downloading: string;
-  failed: string;
-  onDevice: string;
-  retry: string;
-  working: string;
+  readonly downloading: string;
+  readonly failed: string;
+  readonly onDevice: string;
+  readonly retry: string;
+  readonly working: string;
 }
 
 export type IosIntelligenceStatus =
-  | { kind: "idle" }
-  | { kind: "downloading"; progress: number }
-  | { kind: "working" }
-  | { kind: "done" }
-  | { kind: "error" };
+  | { readonly kind: "idle" }
+  | { readonly kind: "downloading"; readonly progress: number }
+  | { readonly kind: "working" }
+  | { readonly kind: "done" }
+  | { readonly kind: "error" };
 
 interface IosIntelligenceCardProps {
-  actions?: ReactNode;
-  children?: ReactNode;
-  className?: string;
-  closeLabel?: string;
-  labels: OnDeviceAiLabels;
-  onClose?: () => void;
-  onRetry?: () => void;
-  status: IosIntelligenceStatus;
-  title: string;
+  readonly actions?: ReactNode;
+  readonly children?: ReactNode;
+  readonly className?: string;
+  readonly closeLabel?: string;
+  readonly labels: OnDeviceAiLabels;
+  readonly onClose?: () => void;
+  readonly onRetry?: () => void;
+  readonly status: IosIntelligenceStatus;
+  readonly title: string;
 }
 
-export function IosIntelligenceCard({
+export function IosIntelligenceCard<Props extends IosIntelligenceCardProps>({
   actions,
   children,
   className,
@@ -46,7 +47,7 @@ export function IosIntelligenceCard({
   onRetry,
   status,
   title,
-}: IosIntelligenceCardProps) {
+}: Readonly<Props>): React.JSX.Element {
   const isBusy = status.kind === "downloading" || status.kind === "working";
 
   return (

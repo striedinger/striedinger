@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { useRef } from "react";
@@ -6,12 +7,12 @@ import { useRef } from "react";
 import { iosChipButtonClassName } from "../ios/ios-button-styles";
 
 interface ToolFileButtonProps {
-  accept: string;
-  className?: string;
-  directory?: boolean;
-  label: string;
-  multiple?: boolean;
-  onFiles: (files: File[]) => void;
+  readonly accept: string;
+  readonly className?: string;
+  readonly directory?: boolean;
+  readonly label: string;
+  readonly multiple?: boolean;
+  readonly onFiles: (files: readonly File[]) => void;
 }
 
 export function ToolFileButton({
@@ -21,7 +22,7 @@ export function ToolFileButton({
   label,
   multiple = false,
   onFiles,
-}: ToolFileButtonProps) {
+}: ToolFileButtonProps): React.JSX.Element {
   const inputRef = useRef<HTMLInputElement>(null);
 
   return (
@@ -44,7 +45,9 @@ export function ToolFileButton({
         tabIndex={-1}
         aria-hidden="true"
         {...(directory ? { webkitdirectory: "" } : {})}
-        onChange={function selectInputFiles(event) {
+        onChange={function selectInputFiles<EventType extends React.ChangeEvent<HTMLInputElement>>(
+          event: Readonly<EventType>,
+        ) {
           const files = Array.from(event.currentTarget.files ?? []);
           event.currentTarget.value = "";
           if (files.length > 0) onFiles(files);

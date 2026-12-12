@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -16,11 +17,11 @@ import { WeekNumberPanel } from "./week-number-panel";
 type DateMode = "difference" | "business" | "add" | "age" | "week";
 
 interface DateCalculatorProps {
-  locale: string;
-  messages: ToolMessages<DateCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<DateCalculatorMessageKey>;
 }
 
-export function DateCalculator({ locale, messages }: DateCalculatorProps) {
+export function DateCalculator({ locale, messages }: DateCalculatorProps): React.JSX.Element {
   const [mode, setMode] = useState<DateMode>("difference");
   const [weekendDays, setWeekendDays] = useState<ReadonlySet<number>>(new Set([0, 6]));
   const [holidaysText, setHolidaysText] = useState("");

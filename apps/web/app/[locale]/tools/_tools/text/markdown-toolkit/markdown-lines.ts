@@ -1,8 +1,8 @@
 import { hasText } from "../../../../../../lib/values";
-const fencePattern = /^ {0,3}(`{3,}|~{3,})/;
+const fencePattern = /^ {0,3}(`{3,}|~{3,})/u;
 
 export function splitMarkdownLines(markdown: string) {
-  return markdown.replaceAll(/\r\n?/g, "\n").split("\n");
+  return markdown.replaceAll(/\r\n?/gu, "\n").split("\n");
 }
 
 export function markLiteralLines(lines: readonly string[]) {
@@ -13,7 +13,7 @@ export function markLiteralLines(lines: readonly string[]) {
   let start = 0;
   if (lines[0]?.trim() === "---") {
     const end = lines.findIndex(function closesFrontMatter(line, index) {
-      return index > 0 && /^(?:---|\.\.\.)\s*$/.test(line);
+      return index > 0 && /^(?:---|\.\.\.)\s*$/u.test(line);
     });
     if (end > 0) {
       blockNumber += 1;
@@ -55,30 +55,30 @@ function isFenceLine(line: string) {
 }
 
 export function isThematicBreak(line: string) {
-  return /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(line);
+  return /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/u.test(line);
 }
 
-export const listItemPattern = /^(\s*)([-*+]|\d{1,9}[.)])([ \t]+|$)(.*)$/;
+export const listItemPattern = /^(\s*)([-*+]|\d{1,9}[.)])([ \t]+|$)(.*)$/u;
 
-export const atxHeadingPattern = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/;
+export const atxHeadingPattern = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/u;
 
 export function trimClosingHashes(text: string) {
-  return text.replace(/(?:^|[ \t]+)#+[ \t]*$/, "").trim();
+  return text.replace(/(?:^|[ \t]+)#+[ \t]*$/u, "").trim();
 }
 
-export function getSetextLevel(previousLine: string | undefined, line: string) {
+export function getSetextLevel(previousLine: string | undefined, line: string): 2 | 1 | undefined {
   if (previousLine === undefined || previousLine.trim() === "") return undefined;
   if (
     atxHeadingPattern.test(previousLine) ||
     listItemPattern.test(previousLine) ||
     isFenceLine(previousLine) ||
-    /^\s*>/.test(previousLine) ||
+    /^\s*>/u.test(previousLine) ||
     isThematicBreak(previousLine) ||
-    /^ {4,}/.test(previousLine)
+    /^ {4,}/u.test(previousLine)
   ) {
     return undefined;
   }
-  if (/^ {0,3}=+[ \t]*$/.test(line)) return 1;
-  if (/^ {0,3}-+[ \t]*$/.test(line)) return 2;
+  if (/^ {0,3}=+[ \t]*$/u.test(line)) return 1;
+  if (/^ {0,3}-+[ \t]*$/u.test(line)) return 2;
   return undefined;
 }

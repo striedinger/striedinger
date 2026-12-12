@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { FolderIcon } from "@workspace/icons/folder-icon";
 import { PinIcon } from "@workspace/icons/pin-icon";
 import { TrashIcon } from "@workspace/icons/trash-icon";
@@ -6,10 +8,10 @@ import type { IosMenuSection } from "../../../components/ios/ios-menu";
 import type { Note, NotesMessages } from "./types";
 
 export interface NoteMenuActions {
-  onDelete: (note: Note) => void;
-  onMove: (note: Note) => void;
-  onRecover: (note: Note) => void;
-  onTogglePinned: (note: Note) => void;
+  readonly onDelete: (note: Note) => void;
+  readonly onMove: (note: Note) => void;
+  readonly onRecover: (note: Note) => void;
+  readonly onTogglePinned: (note: Note) => void;
 }
 
 export function createNoteMenuSections(
@@ -28,7 +30,7 @@ export function createNoteMenuSections(
           {
             id: "recover",
             label: messages.Recover,
-            icon: <FolderIcon />,
+            icon: (<FolderIcon />) satisfies React.JSX.Element,
             onSelect: function recoverNote() {
               onRecover(note);
             },

@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -8,18 +10,24 @@ import { IosListSection } from "../../../../../../components/ios/ios-list-sectio
 import { describeRegexToken } from "./describe-regex-token";
 
 interface RegexExplanationProps {
-  flags: string;
-  messages: ToolMessages<RegexTesterMessageKey>;
-  tokens: readonly RegexToken[];
+  readonly flags: string;
+  readonly messages: ToolMessages<RegexTesterMessageKey>;
+  readonly tokens: readonly RegexToken[];
 }
 
 const depthPaddingClassNames = ["pl-4", "pl-8", "pl-12", "pl-16", "pl-20"] as const;
 const explainedTokenLimit = 300;
 
-export function RegexExplanation({ flags, messages, tokens }: RegexExplanationProps) {
+export function RegexExplanation<Props extends RegexExplanationProps>({
+  flags,
+  messages,
+  tokens,
+}: Readonly<Props>): React.JSX.Element {
   return (
     <IosListSection className="px-0" header={messages.Explanation}>
-      {tokens.slice(0, explainedTokenLimit).map(function renderToken(token) {
+      {tokens.slice(0, explainedTokenLimit).map(function renderToken<TokenType extends RegexToken>(
+        token: Readonly<TokenType>,
+      ) {
         return (
           <li
             key={token.start}

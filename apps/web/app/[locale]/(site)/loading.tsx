@@ -1,6 +1,8 @@
+import type * as React from "react";
+
 import { Skeleton } from "@workspace/ui/components/skeleton";
 
-export default function HomeLoading() {
+export default function HomeLoading(): React.JSX.Element {
   return (
     <main
       className="flex min-h-svh flex-col items-center gap-10 font-sans"

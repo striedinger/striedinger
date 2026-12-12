@@ -1,5 +1,6 @@
 import type { CompositedFrame } from "./composite-gif-frames";
 
+import { processBatch } from "../../../../../../lib/batch";
 import { createZip } from "../../../../../../lib/tools/create-zip";
 import { canvasToBlob } from "../../../../../../lib/tools/images";
 import { createDrawingCanvas, getDrawingContext } from "../generators-shared/drawing-canvas";
@@ -18,16 +19,16 @@ export async function createFramesZip(
   const context = getDrawingContext(canvas);
   const digits = String(frames.length).length;
   const entries = [];
-  for (const [index, frame] of frames.entries()) {
+  for await (const [index, frame] of processBatch(frames.entries())) {
     context.putImageData(toImageData(frame, width, height), 0, 0);
-    // oxlint-disable-next-line no-await-in-loop
+
     const data = await canvasToBlob(canvas, "image/png");
     entries.push({ name: `${baseName}-${String(index + 1).padStart(digits, "0")}.png`, data });
   }
   return createZip(entries);
 }
 
-export async function createFrameSheet(
+export function createFrameSheet(
   frames: readonly CompositedFrame[],
   width: number,
   height: number,

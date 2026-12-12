@@ -1,14 +1,14 @@
 import { mixToMono } from "./audio-clip";
 
 interface WsolaOptions {
-  frameSeconds?: number;
-  toleranceSeconds?: number;
+  readonly frameSeconds?: number;
+  readonly toleranceSeconds?: number;
 }
 
 const correlationStride = 4;
 
 export function timeStretch(
-  channels: readonly Float32Array[],
+  channels: readonly Readonly<Float32Array>[],
   tempo: number,
   sampleRate: number,
   { frameSeconds = 0.04, toleranceSeconds = 0.012 }: WsolaOptions = {},
@@ -59,7 +59,9 @@ export function timeStretch(
     previousStart = start;
   }
 
-  return outputs.map(function normalize(output) {
+  return outputs.map(function normalize<OutputType extends Float32Array<ArrayBuffer>>(
+    output: Readonly<OutputType>,
+  ) {
     const result = new Float32Array(outputLength);
     for (let index = 0; index < outputLength; index += 1) {
       const weight = weights[index] ?? 0;
@@ -70,7 +72,7 @@ export function timeStretch(
 }
 
 function findBestStart(
-  guide: Float32Array,
+  guide: Readonly<Float32Array>,
   naturalStart: number,
   nominal: number,
   tolerance: number,
@@ -105,7 +107,7 @@ function findBestStart(
 }
 
 function correlate(
-  guide: Float32Array,
+  guide: Readonly<Float32Array>,
   referenceStart: number,
   candidateStart: number,
   length: number,

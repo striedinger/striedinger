@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -22,7 +23,7 @@ import { barcodeFormatNames, barcodeHintKeys, getBarcodeErrorKey } from "./barco
 import { renderBarcodeSvg, type BarcodeStyle } from "./barcode-svg";
 
 interface BarcodeGeneratorProps {
-  messages: ToolMessages<BarcodeGeneratorMessageKey>;
+  readonly messages: ToolMessages<BarcodeGeneratorMessageKey>;
 }
 
 const sampleValues = {
@@ -42,7 +43,7 @@ function formatScale(value: number) {
   return `${value}×`;
 }
 
-export function BarcodeGenerator({ messages }: BarcodeGeneratorProps) {
+export function BarcodeGenerator({ messages }: BarcodeGeneratorProps): React.JSX.Element {
   const [format, setFormat] = useState<BarcodeFormat>("code128");
   const [value, setValue] = useState<string>(sampleValues.code128);
   const [code39CheckDigit, setCode39CheckDigit] = useState(false);

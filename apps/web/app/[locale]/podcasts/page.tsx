@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import { JsonLd } from "../../../components/json-ld";
 import { getPopularPodcasts } from "../../../lib/podcasts/apple-podcasts";
@@ -12,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return createPodcastsMetadata({ locale: await getRequestLocale(), path: "/podcasts" });
 }
 
-export default async function PodcastsHomePage() {
+export default async function PodcastsHomePage(): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const [messages, popular] = await Promise.all([
     loadPodcastMessages(locale),

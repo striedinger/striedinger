@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -21,9 +22,9 @@ import {
 } from "./tone-signals";
 
 interface ToneFrequencyControlsProps {
-  frequency: number;
-  messages: ToolMessages<ToneGeneratorMessageKey>;
-  onChange: (frequency: number) => void;
+  readonly frequency: number;
+  readonly messages: ToolMessages<ToneGeneratorMessageKey>;
+  readonly onChange: (frequency: number) => void;
 }
 
 const sliderSteps = 1000;
@@ -37,7 +38,7 @@ export function ToneFrequencyControls({
   frequency,
   messages,
   onChange,
-}: ToneFrequencyControlsProps) {
+}: ToneFrequencyControlsProps): React.JSX.Element {
   const [octave, setOctave] = useState(4);
   const note = frequencyToNote(frequency);
 
@@ -81,11 +82,7 @@ export function ToneFrequencyControls({
           }}
         />
       </IosListSection>
-      <div
-        role="group"
-        aria-label={messages.Notes}
-        className="flex flex-wrap items-center gap-2 px-4"
-      >
+      <fieldset aria-label={messages.Notes} className="flex flex-wrap items-center gap-2 px-4">
         <button
           type="button"
           aria-label={messages["Octave Down"]}
@@ -126,7 +123,7 @@ export function ToneFrequencyControls({
         >
           +8va
         </button>
-      </div>
+      </fieldset>
     </div>
   );
 }

@@ -1,12 +1,12 @@
 import { isRecord } from "../../lib/values";
 export interface CspViolation {
-  blocked: string;
-  directive: string;
-  disposition: string;
-  document: string;
-  line: number | null;
-  sample: string;
-  source: string;
+  readonly blocked: string;
+  readonly directive: string;
+  readonly disposition: string;
+  readonly document: string;
+  readonly line: number | null;
+  readonly sample: string;
+  readonly source: string;
 }
 
 const maximumViolationsPerRequest = 20;
@@ -36,7 +36,7 @@ export function readCspViolations(contentType: string, body: unknown): CspViolat
   });
 }
 
-function readLegacyReport(report: Record<string, unknown>): CspViolation {
+function readLegacyReport(report: Readonly<Record<string, unknown>>): CspViolation {
   return {
     blocked: describeLocation(report["blocked-uri"]),
     directive: readText(report["effective-directive"] ?? report["violated-directive"], 60),

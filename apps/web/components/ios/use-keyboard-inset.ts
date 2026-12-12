@@ -2,9 +2,11 @@
 
 import { useEffect } from "react";
 
-export function useKeyboardInset(target: HTMLElement | null) {
+export function useKeyboardInset<TargetType extends HTMLElement>(
+  target: Readonly<TargetType> | null,
+) {
   useEffect(
-    function trackVisualViewport() {
+    function trackVisualViewport(): (() => void) | undefined {
       const viewport = window.visualViewport;
       if (!target || !viewport) return undefined;
       const element: HTMLElement = target;

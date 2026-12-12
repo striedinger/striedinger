@@ -1,12 +1,12 @@
 export type TipRounding = "none" | "per-person" | "total";
 
 interface EvenSplitInput {
-  bill: number;
-  people: number;
-  rounding: TipRounding;
-  tax: number;
-  tipOnPreTax: boolean;
-  tipPercent: number;
+  readonly bill: number;
+  readonly people: number;
+  readonly rounding: TipRounding;
+  readonly tax: number;
+  readonly tipOnPreTax: boolean;
+  readonly tipPercent: number;
 }
 
 export function splitEvenly({
@@ -38,15 +38,15 @@ function roundCents(value: number) {
 }
 
 interface UnevenPerson {
-  amount: number;
+  readonly amount: number;
 }
 
 interface UnevenSplitInput {
-  people: readonly UnevenPerson[];
-  shared: number;
-  tax: number;
-  tipOnPreTax: boolean;
-  tipPercent: number;
+  readonly people: readonly UnevenPerson[];
+  readonly shared: number;
+  readonly tax: number;
+  readonly tipOnPreTax: boolean;
+  readonly tipPercent: number;
 }
 
 export function splitUnevenly({ people, shared, tax, tipOnPreTax, tipPercent }: UnevenSplitInput) {
@@ -65,7 +65,7 @@ export function splitUnevenly({ people, shared, tax, tipOnPreTax, tipPercent }: 
 
 export function sumAmounts(text: string) {
   const parts = text
-    .split(/[+\n;]/)
+    .split(/[+\n;]/u)
     .map(function trimPart(part) {
       return part.trim();
     })
@@ -73,7 +73,7 @@ export function sumAmounts(text: string) {
   let sum = 0;
   for (const part of parts) {
     const normalized = part.includes(".") ? part.replaceAll(",", "") : part.replace(",", ".");
-    if (!/^-?\d*\.?\d+$/.test(normalized)) return Number.NaN;
+    if (!/^-?\d*\.?\d+$/u.test(normalized)) return Number.NaN;
     sum += Number(normalized);
   }
   return sum;

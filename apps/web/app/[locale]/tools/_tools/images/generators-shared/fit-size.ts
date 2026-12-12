@@ -1,8 +1,8 @@
 export interface PlacedRect {
-  height: number;
-  width: number;
-  x: number;
-  y: number;
+  readonly height: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export function fitWithin(width: number, height: number, maxWidth: number, maxHeight: number) {

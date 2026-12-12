@@ -1,16 +1,19 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
 interface ChecksumStatusProps {
-  matches: boolean;
-  text: string;
+  readonly matches: boolean;
+  readonly text: string;
 }
 
-export function ChecksumStatus({ matches, text }: ChecksumStatusProps) {
+export function ChecksumStatus({ matches, text }: ChecksumStatusProps): React.JSX.Element {
   return (
     <Text
       as="span"
-      role="status"
+      aria-live="polite"
+      aria-atomic="true"
       className={cn(
         "inline-flex items-center gap-1.5 text-ios-footnote font-semibold",
         matches ? "text-ios-green" : "text-ios-red",

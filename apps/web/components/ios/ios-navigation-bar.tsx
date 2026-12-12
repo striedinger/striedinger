@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { Text } from "@workspace/ui/components/text";
@@ -10,17 +11,17 @@ import { hasText } from "../../lib/values";
 type IosNavigationBarTitleDisplay = "large" | "inline" | "hidden" | "scroll-edge";
 
 interface IosNavigationBarProps {
-  accessory?: ReactNode;
-  className?: string;
-  leading?: ReactNode;
-  subtitle?: string;
-  title: string;
-  titleDisplay?: IosNavigationBarTitleDisplay;
-  titleElement?: "h1" | "h2";
-  trailing?: ReactNode;
+  readonly accessory?: ReactNode;
+  readonly className?: string;
+  readonly leading?: ReactNode;
+  readonly subtitle?: string;
+  readonly title: string;
+  readonly titleDisplay?: IosNavigationBarTitleDisplay;
+  readonly titleElement?: "h1" | "h2";
+  readonly trailing?: ReactNode;
 }
 
-export function IosNavigationBar({
+export function IosNavigationBar<Props extends IosNavigationBarProps>({
   accessory,
   className,
   leading,
@@ -29,19 +30,21 @@ export function IosNavigationBar({
   titleDisplay = "large",
   titleElement = "h1",
   trailing,
-}: IosNavigationBarProps) {
+}: Readonly<Props>): React.JSX.Element {
   const barRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const [isScrolledUnder, setIsScrolledUnder] = useState(false);
   const showsLargeTitle = titleDisplay === "large";
   const hidesTitle = titleDisplay === "hidden";
 
-  useEffect(function observeScrollEdge() {
+  useEffect(function observeScrollEdge(): (() => void) | undefined {
     const sentinel = sentinelRef.current;
     const bar = barRef.current;
     if (!sentinel || !bar || typeof IntersectionObserver === "undefined") return undefined;
     const observer = new IntersectionObserver(
-      function updateScrollEdge([entry]) {
+      function updateScrollEdge<InputProps extends IntersectionObserverEntry>([
+        entry,
+      ]: readonly Readonly<InputProps>[]) {
         if (!entry || !entry.rootBounds || entry.rootBounds.height === 0) return;
         setIsScrolledUnder(!entry.isIntersecting);
       },

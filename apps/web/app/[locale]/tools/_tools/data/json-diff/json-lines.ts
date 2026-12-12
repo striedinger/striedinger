@@ -1,19 +1,23 @@
 import type { JsonValue } from "../../../../json/types";
 import type { JsonDifference, JsonPathSegment } from "./diff-json";
 
+import { isJsonArray } from "../../../../json/types";
 import { toPointer } from "./diff-json";
 
 export type JsonLineMark = "added" | "changed" | "removed";
 
 export interface JsonLine {
-  depth: number;
-  mark: JsonLineMark | undefined;
-  text: string;
+  readonly depth: number;
+  readonly mark: JsonLineMark | undefined;
+  readonly text: string;
 }
 
 const maximumLines = 5_000;
 
-export function getSideMarks(differences: readonly JsonDifference[], side: "after" | "before") {
+export function getSideMarks(
+  differences: readonly Readonly<JsonDifference>[],
+  side: "after" | "before",
+) {
   const marks = new Map<string, JsonLineMark>();
   for (const difference of differences) {
     if (difference.kind === "changed") {
@@ -26,9 +30,9 @@ export function getSideMarks(differences: readonly JsonDifference[], side: "afte
 }
 
 export function renderJsonLines(
-  value: JsonValue,
+  value: Readonly<JsonValue>,
   marks: ReadonlyMap<string, JsonLineMark>,
-): { lines: JsonLine[]; truncated: boolean } {
+): { readonly lines: readonly JsonLine[]; readonly truncated: boolean } {
   const lines: JsonLine[] = [];
   let truncated = false;
 
@@ -42,18 +46,18 @@ export function renderJsonLines(
   }
 
   function visit(
-    current: JsonValue,
-    path: JsonPathSegment[],
+    current: Readonly<JsonValue>,
+    path: readonly JsonPathSegment[],
     depth: number,
     prefix: string,
     suffix: string,
-    inheritedMark: JsonLineMark | undefined,
+    inheritedMark?: JsonLineMark,
   ) {
     if (truncated) return;
     const mark = marks.get(toPointer(path)) ?? inheritedMark;
     const childMark = mark === "changed" ? undefined : mark;
     if (current !== null && typeof current === "object") {
-      const isArray = Array.isArray(current);
+      const isArray = isJsonArray(current);
       const entries: Array<[JsonPathSegment, JsonValue]> = isArray
         ? current.map(function toEntry(item, index): [JsonPathSegment, JsonValue] {
             return [index, item];
@@ -81,6 +85,6 @@ export function renderJsonLines(
     push({ depth, mark, text: `${prefix}${JSON.stringify(current)}${suffix}` });
   }
 
-  visit(value, [], 0, "", "", undefined);
+  visit(value, [], 0, "", "");
   return { lines, truncated };
 }

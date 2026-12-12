@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { IosSkeleton } from "../../../components/ios/ios-skeleton";
 import { readLatestSearchResults } from "./podcast-search-cache";
@@ -6,7 +7,7 @@ import { PodcastsSearchResultList } from "./podcasts-search-result-list";
 
 const placeholderRows = [0, 1, 2, 3, 4, 5];
 
-export function PodcastsSearchResultsPlaceholder() {
+export function PodcastsSearchResultsPlaceholder(): React.JSX.Element {
   const previousResults = readLatestSearchResults();
   if (previousResults) return <PodcastsSearchResultList results={previousResults} />;
   return (

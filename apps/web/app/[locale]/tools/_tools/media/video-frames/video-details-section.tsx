@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { VideoInfo } from "../shared/read-video-info";
@@ -10,12 +11,16 @@ import { formatBytes } from "../../../../../../lib/format-bytes";
 import { formatTime } from "../shared/format-time";
 
 interface VideoDetailsSectionProps {
-  fileSize: number;
-  info: VideoInfo;
-  messages: ToolMessages<VideoFramesMessageKey>;
+  readonly fileSize: number;
+  readonly info: VideoInfo;
+  readonly messages: ToolMessages<VideoFramesMessageKey>;
 }
 
-export function VideoDetailsSection({ fileSize, info, messages }: VideoDetailsSectionProps) {
+export function VideoDetailsSection({
+  fileSize,
+  info,
+  messages,
+}: VideoDetailsSectionProps): React.JSX.Element {
   return (
     <IosListSection className="px-0" header={messages.Details}>
       <IosValueRow label={messages.Container} value={info.container} />

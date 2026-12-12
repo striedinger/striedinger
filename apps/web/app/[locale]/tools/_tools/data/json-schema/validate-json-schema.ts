@@ -1,15 +1,16 @@
 import type { JsonValue } from "../../../../json/types";
 
+import { isJsonArray } from "../../../../json/types";
 import { countCodePoints } from "../shared/count-code-points";
 import { matchesStringFormat } from "../shared/json-shape";
 import { getOwnProperty } from "../shared/own-property";
 
 export type SchemaViolation =
-  | { keyword: "additionalProperties"; property: string }
-  | { keyword: "anyOf" | "const" | "enum" | "false" | "not" | "uniqueItems" }
-  | { keyword: "format"; format: string }
+  | { readonly keyword: "additionalProperties"; readonly property: string }
+  | { readonly keyword: "anyOf" | "const" | "enum" | "false" | "not" | "uniqueItems" }
+  | { readonly keyword: "format"; readonly format: string }
   | {
-      keyword:
+      readonly keyword:
         | "exclusiveMaximum"
         | "exclusiveMinimum"
         | "maximum"
@@ -21,20 +22,20 @@ export type SchemaViolation =
         | "minLength"
         | "minProperties"
         | "multipleOf";
-      limit: number;
+      readonly limit: number;
     }
-  | { keyword: "oneOf"; count: number }
-  | { keyword: "pattern"; pattern: string }
-  | { keyword: "ref"; reference: string }
-  | { keyword: "required"; property: string }
-  | { keyword: "type"; expected: string; actual: string };
+  | { readonly keyword: "oneOf"; readonly count: number }
+  | { readonly keyword: "pattern"; readonly pattern: string }
+  | { readonly keyword: "ref"; readonly reference: string }
+  | { readonly keyword: "required"; readonly property: string }
+  | { readonly keyword: "type"; readonly expected: string; readonly actual: string };
 
 export interface SchemaError {
-  instancePath: string;
-  violation: SchemaViolation;
+  readonly instancePath: string;
+  readonly violation: SchemaViolation;
 }
 
-type Schema = boolean | Record<string, JsonValue>;
+type Schema = boolean | Readonly<Record<string, JsonValue>>;
 
 const maximumErrors = 500;
 const maximumDepth = 200;
@@ -49,7 +50,7 @@ export function validateJsonSchema(document: JsonValue, schema: JsonValue): Sche
     for (const rawSegment of reference.slice(1).split("/").slice(1)) {
       const segment = decodeURIComponent(rawSegment).replaceAll("~1", "/").replaceAll("~0", "~");
       if (target === null || typeof target !== "object") return undefined;
-      target = Array.isArray(target) ? target[Number(segment)] : getOwnProperty(target, segment);
+      target = isJsonArray(target) ? target[Number(segment)] : getOwnProperty(target, segment);
     }
     return isSchema(target) ? target : undefined;
   }
@@ -58,7 +59,7 @@ export function validateJsonSchema(document: JsonValue, schema: JsonValue): Sche
     value: JsonValue,
     current: Schema,
     path: string,
-    output: SchemaError[],
+    output: Readonly<Pick<SchemaError[], "push" | "length">>,
     depth: number,
   ) {
     if (output.length >= maximumErrors || depth > maximumDepth) return;
@@ -81,7 +82,7 @@ export function validateJsonSchema(document: JsonValue, schema: JsonValue): Sche
     const actualType = describeType(value);
     const { type } = current;
     if (type !== undefined) {
-      const expectedTypes = (Array.isArray(type) ? type : [type]).filter(function isString(item) {
+      const expectedTypes = (isJsonArray(type) ? type : [type]).filter(function isString(item) {
         return typeof item === "string";
       });
       const matches = expectedTypes.some(function matchesType(expected) {
@@ -97,7 +98,7 @@ export function validateJsonSchema(document: JsonValue, schema: JsonValue): Sche
       }
     }
 
-    if (Array.isArray(current["enum"])) {
+    if (isJsonArray(current["enum"])) {
       const allowed = current["enum"];
       if (
         !allowed.some(function equalsValue(option) {
@@ -113,19 +114,19 @@ export function validateJsonSchema(document: JsonValue, schema: JsonValue): Sche
 
     if (typeof value === "number") checkNumber(value, current, fail);
     if (typeof value === "string") checkString(value, current, fail);
-    if (Array.isArray(value)) {
+    if (isJsonArray(value)) {
       checkCount(value.length, current, "minItems", "maxItems", fail);
       if (current["uniqueItems"] === true && hasDuplicates(value)) fail({ keyword: "uniqueItems" });
-      const prefixItems = Array.isArray(current["prefixItems"]) ? current["prefixItems"] : [];
+      const prefixItems = isJsonArray(current["prefixItems"]) ? current["prefixItems"] : [];
       for (const [index, item] of value.entries()) {
         const itemSchema = index < prefixItems.length ? prefixItems[index] : current["items"];
         if (isSchema(itemSchema)) check(item, itemSchema, `${path}/${index}`, output, depth + 1);
       }
     }
-    if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+    if (value !== null && typeof value === "object" && !isJsonArray(value)) {
       const keys = Object.keys(value);
       checkCount(keys.length, current, "minProperties", "maxProperties", fail);
-      if (Array.isArray(current["required"])) {
+      if (isJsonArray(current["required"])) {
         for (const property of current["required"]) {
           if (typeof property === "string" && !Object.hasOwn(value, property)) {
             fail({ keyword: "required", property });
@@ -161,18 +162,18 @@ export function validateJsonSchema(document: JsonValue, schema: JsonValue): Sche
       }
     }
 
-    if (Array.isArray(current["allOf"])) {
+    if (isJsonArray(current["allOf"])) {
       for (const part of current["allOf"]) {
         if (isSchema(part)) check(value, part, path, output, depth + 1);
       }
     }
-    if (Array.isArray(current["anyOf"])) {
+    if (isJsonArray(current["anyOf"])) {
       const matchesAny = current["anyOf"].some(function passes(part) {
         return isSchema(part) && countErrors(value, part, path, depth) === 0;
       });
       if (!matchesAny) fail({ keyword: "anyOf" });
     }
-    if (Array.isArray(current["oneOf"])) {
+    if (isJsonArray(current["oneOf"])) {
       const count = current["oneOf"].filter(function passes(part) {
         return isSchema(part) && countErrors(value, part, path, depth) === 0;
       }).length;
@@ -183,7 +184,7 @@ export function validateJsonSchema(document: JsonValue, schema: JsonValue): Sche
     }
   }
 
-  function countErrors(value: JsonValue, part: Schema, path: string, depth: number) {
+  function countErrors(value: JsonValue, part: Readonly<Schema>, path: string, depth: number) {
     const scratch: SchemaError[] = [];
     check(value, part, path, scratch, depth + 1);
     return scratch.length;
@@ -196,7 +197,7 @@ export function validateJsonSchema(document: JsonValue, schema: JsonValue): Sche
 
 function checkNumber(
   value: number,
-  schema: Record<string, JsonValue>,
+  schema: Readonly<Record<string, JsonValue>>,
   fail: (violation: SchemaViolation) => void,
 ) {
   const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf } = schema;
@@ -217,7 +218,7 @@ function checkNumber(
 
 function checkString(
   value: string,
-  schema: Record<string, JsonValue>,
+  schema: Readonly<Record<string, JsonValue>>,
   fail: (violation: SchemaViolation) => void,
 ) {
   const length = countCodePoints(value);
@@ -232,7 +233,7 @@ function checkString(
 
 function checkCount(
   count: number,
-  schema: Record<string, JsonValue>,
+  schema: Readonly<Record<string, JsonValue>>,
   minimumKeyword: "minItems" | "minLength" | "minProperties",
   maximumKeyword: "maxItems" | "maxLength" | "maxProperties",
   fail: (violation: SchemaViolation) => void,
@@ -246,7 +247,7 @@ function checkCount(
 }
 
 function isObject(value: JsonValue | undefined): value is Record<string, JsonValue> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
+  return value !== null && typeof value === "object" && !isJsonArray(value);
 }
 
 function isSchema(value: JsonValue | undefined): value is Schema {
@@ -255,7 +256,7 @@ function isSchema(value: JsonValue | undefined): value is Schema {
 
 function describeType(value: JsonValue) {
   if (value === null) return "null";
-  if (Array.isArray(value)) return "array";
+  if (isJsonArray(value)) return "array";
   if (typeof value === "number") return Number.isInteger(value) ? "integer" : "number";
   return typeof value;
 }
@@ -273,15 +274,15 @@ function deepEqual(left: JsonValue | undefined, right: JsonValue | undefined): b
   if (left === null || right === null || typeof left !== "object" || typeof right !== "object") {
     return false;
   }
-  if (Array.isArray(left))
+  if (isJsonArray(left))
     return (
-      Array.isArray(right) &&
+      isJsonArray(right) &&
       left.length === right.length &&
       left.every(function equalElement(item, index) {
         return deepEqual(item, right[index]);
       })
     );
-  if (Array.isArray(right)) return false;
+  if (isJsonArray(right)) return false;
   const leftKeys = Object.keys(left);
   if (leftKeys.length !== Object.keys(right).length) return false;
   return leftKeys.every(function matchesKey(key) {
@@ -300,7 +301,10 @@ function hasDuplicates(items: readonly JsonValue[]) {
 }
 
 function sortKeys(value: JsonValue): JsonValue {
-  if (Array.isArray(value)) return value.map(sortKeys);
+  if (isJsonArray(value))
+    return value.map(function mapSortKeys(entryValue) {
+      return sortKeys(entryValue);
+    });
   if (value === null || typeof value !== "object") return value;
   return Object.fromEntries(
     Object.keys(value)

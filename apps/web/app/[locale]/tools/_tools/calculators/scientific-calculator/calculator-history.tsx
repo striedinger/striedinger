@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -9,20 +10,20 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { formatPrecise } from "../shared/calculator-format";
 
 export interface CalculationRecord {
-  expression: string;
-  id: number;
-  value: number;
+  readonly expression: string;
+  readonly id: number;
+  readonly value: number;
 }
 
 interface CalculatorHistoryProps {
-  clearLabel: string;
-  emptyLabel: string;
-  heading: string;
-  history: readonly CalculationRecord[];
-  insertLabel: string;
-  locale: string;
-  onClear: () => void;
-  onInsert: (value: number) => void;
+  readonly clearLabel: string;
+  readonly emptyLabel: string;
+  readonly heading: string;
+  readonly history: readonly CalculationRecord[];
+  readonly insertLabel: string;
+  readonly locale: string;
+  readonly onClear: () => void;
+  readonly onInsert: (value: number) => void;
 }
 
 export function CalculatorHistory({
@@ -34,7 +35,7 @@ export function CalculatorHistory({
   locale,
   onClear,
   onInsert,
-}: CalculatorHistoryProps) {
+}: CalculatorHistoryProps): React.JSX.Element {
   return (
     <section className="flex flex-col gap-2">
       <div className="flex min-h-8 items-center justify-between gap-3 px-5">

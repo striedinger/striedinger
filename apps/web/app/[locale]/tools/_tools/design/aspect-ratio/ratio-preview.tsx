@@ -1,12 +1,14 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 interface RatioPreviewProps {
-  height: number;
-  label: string;
-  width: number;
+  readonly height: number;
+  readonly label: string;
+  readonly width: number;
 }
 
-export function RatioPreview({ height, label, width }: RatioPreviewProps) {
+export function RatioPreview({ height, label, width }: RatioPreviewProps): React.JSX.Element {
   return (
     <div className="relative flex h-56 items-center justify-center rounded-ios-xl bg-ios-grouped-cell p-4">
       <svg

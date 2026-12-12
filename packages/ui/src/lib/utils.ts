@@ -18,3 +18,5 @@ function isIosTextStyle(value: string) {
 }
 
 export const cn = createCn({ extend: { theme: { text: [isIosTextStyle] } } });
+
+export type ReadonlyValue<T> = T extends object ? Readonly<T> : T;

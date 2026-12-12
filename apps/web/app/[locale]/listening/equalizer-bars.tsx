@@ -1,7 +1,9 @@
+import type * as React from "react";
+
 import { cn } from "@workspace/ui/lib/utils";
 
 interface EqualizerBarsProps {
-  isPlaying: boolean;
+  readonly isPlaying: boolean;
 }
 
 const barDelays = [
@@ -11,7 +13,7 @@ const barDelays = [
   "",
 ];
 
-export function EqualizerBars({ isPlaying }: EqualizerBarsProps) {
+export function EqualizerBars({ isPlaying }: EqualizerBarsProps): React.JSX.Element {
   return (
     <span aria-hidden="true" className="flex h-3 items-end gap-0.5">
       {barDelays.map(function renderBar(delayClassName) {

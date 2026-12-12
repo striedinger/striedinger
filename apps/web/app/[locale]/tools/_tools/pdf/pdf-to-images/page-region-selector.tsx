@@ -1,6 +1,6 @@
 "use client";
-
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
+import type * as React from "react";
 import type { PointerEvent } from "react";
 
 import { useEffect, useRef, useState } from "react";
@@ -8,16 +8,16 @@ import { useEffect, useRef, useState } from "react";
 import { normalizeRegion, type PageRegion } from "./render-page-region";
 
 interface PageRegionSelectorProps {
-  document: PDFDocumentProxy;
-  label: string;
-  onRegionChange: (region: PageRegion | undefined) => void;
-  pageNumber: number;
-  region: PageRegion | undefined;
+  readonly document: PDFDocumentProxy;
+  readonly label: string;
+  readonly onRegionChange: (region?: PageRegion) => void;
+  readonly pageNumber: number;
+  readonly region: PageRegion | undefined;
 }
 
 const previewWidth = 1_000;
 
-function toFraction(event: PointerEvent<HTMLDivElement>) {
+function toFraction<EventType extends PointerEvent<HTMLDivElement>>(event: Readonly<EventType>) {
   const bounds = event.currentTarget.getBoundingClientRect();
   return {
     x: (event.clientX - bounds.left) / bounds.width,
@@ -25,16 +25,16 @@ function toFraction(event: PointerEvent<HTMLDivElement>) {
   };
 }
 
-export function PageRegionSelector({
+export function PageRegionSelector<Props extends PageRegionSelectorProps>({
   document,
   label,
   onRegionChange,
   pageNumber,
   region,
-}: PageRegionSelectorProps) {
+}: Readonly<Props>): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [aspectRatio, setAspectRatio] = useState("3 / 4");
-  const [dragStart, setDragStart] = useState<{ x: number; y: number }>();
+  const [dragStart, setDragStart] = useState<{ readonly x: number; readonly y: number }>();
 
   useEffect(
     function renderPreview() {
@@ -57,9 +57,7 @@ export function PageRegionSelector({
         };
         await task.promise;
       }
-      render().catch(function ignoreCancelledRender() {
-        return undefined;
-      });
+      render().catch(function ignoreCancelledRender() {});
       return function cleanUp() {
         cancelled = true;
         cancelRender?.();
@@ -75,18 +73,24 @@ export function PageRegionSelector({
       aria-label={label}
       className="relative w-full cursor-crosshair touch-none overflow-hidden bg-white shadow-ios-raised select-none"
       style={{ aspectRatio }}
-      onPointerDown={function startSelection(event) {
+      onPointerDown={function startSelection<EventType extends React.PointerEvent<HTMLDivElement>>(
+        event: Readonly<EventType>,
+      ) {
         event.currentTarget.setPointerCapture(event.pointerId);
         const point = toFraction(event);
         setDragStart(point);
-        onRegionChange(undefined);
+        onRegionChange();
       }}
-      onPointerMove={function updateSelection(event) {
+      onPointerMove={function updateSelection<EventType extends React.PointerEvent<HTMLDivElement>>(
+        event: Readonly<EventType>,
+      ) {
         if (!dragStart) return;
         const point = toFraction(event);
         onRegionChange(normalizeRegion(dragStart.x, dragStart.y, point.x, point.y));
       }}
-      onPointerUp={function endSelection(event) {
+      onPointerUp={function endSelection<EventType extends React.PointerEvent<HTMLDivElement>>(
+        event: Readonly<EventType>,
+      ) {
         if (!dragStart) return;
         const point = toFraction(event);
         const next = normalizeRegion(dragStart.x, dragStart.y, point.x, point.y);

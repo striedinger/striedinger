@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { SourceImage } from "../editing-kit/use-source-image";
@@ -15,16 +16,22 @@ import { getCropRect, photoFilterIds } from "./photo-edit-state";
 import { renderGeometry } from "./render-photo";
 
 interface FiltersPanelProps {
-  geometry: PhotoGeometry;
-  look: PhotoLook;
-  messages: ToolMessages<PhotoEditorMessageKey>;
-  onChange: (look: PhotoLook) => void;
-  source: SourceImage;
+  readonly geometry: PhotoGeometry;
+  readonly look: PhotoLook;
+  readonly messages: ToolMessages<PhotoEditorMessageKey>;
+  readonly onChange: (look: PhotoLook) => void;
+  readonly source: SourceImage;
 }
 
 const thumbnailSide = 160;
 
-export function FiltersPanel({ geometry, look, messages, onChange, source }: FiltersPanelProps) {
+export function FiltersPanel<Props extends FiltersPanelProps>({
+  geometry,
+  look,
+  messages,
+  onChange,
+  source,
+}: Readonly<Props>): React.JSX.Element {
   const rendered = renderGeometry(source.preview, source.bitmap, geometry, source.previewScale);
   const base = createThumbnailBase(rendered, thumbnailSide);
   const crop = getCropRect(source.bitmap, geometry);

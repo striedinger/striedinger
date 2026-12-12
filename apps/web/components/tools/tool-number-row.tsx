@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { useId } from "react";
 
@@ -6,13 +8,13 @@ import { hasText } from "../../lib/values";
 import { toolRowClassName, toolRowInputClassName } from "./tool-row-styles";
 
 interface ToolNumberRowProps {
-  label: string;
-  max?: number;
-  min?: number;
-  onChange: (value: number) => void;
-  step?: number | "any";
-  unit?: string;
-  value: number;
+  readonly label: string;
+  readonly max?: number;
+  readonly min?: number;
+  readonly onChange: (value: number) => void;
+  readonly step?: number | "any";
+  readonly unit?: string;
+  readonly value: number;
 }
 
 export function ToolNumberRow({
@@ -23,7 +25,7 @@ export function ToolNumberRow({
   step = "any",
   unit,
   value,
-}: ToolNumberRowProps) {
+}: ToolNumberRowProps): React.JSX.Element {
   const inputId = useId();
 
   return (
@@ -41,7 +43,9 @@ export function ToolNumberRow({
           min={min}
           max={max}
           step={step}
-          onChange={function updateValue(event) {
+          onChange={function updateValue(event: {
+            readonly currentTarget: { readonly valueAsNumber: number };
+          }) {
             onChange(event.currentTarget.valueAsNumber);
           }}
         />

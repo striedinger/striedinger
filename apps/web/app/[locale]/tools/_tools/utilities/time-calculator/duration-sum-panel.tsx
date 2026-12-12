@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { TrashIcon } from "@workspace/icons/trash-icon";
 import { cn } from "@workspace/ui/lib/utils";
@@ -14,19 +15,19 @@ import { DurationResults } from "./duration-results";
 import { parseDuration } from "./time-math";
 
 interface DurationRow {
-  id: number;
-  sign: 1 | -1;
-  text: string;
+  readonly id: number;
+  readonly sign: 1 | -1;
+  readonly text: string;
 }
 
 interface DurationSumPanelProps {
-  locale: string;
-  messages: ToolMessages<TimeCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<TimeCalculatorMessageKey>;
 }
 
 const maximumRows = 50;
 
-export function DurationSumPanel({ locale, messages }: DurationSumPanelProps) {
+export function DurationSumPanel({ locale, messages }: DurationSumPanelProps): React.JSX.Element {
   const [rows, setRows] = useState<readonly DurationRow[]>([
     { id: 1, sign: 1, text: "1h 30m" },
     { id: 2, sign: 1, text: "0:45:00" },
@@ -34,10 +35,23 @@ export function DurationSumPanel({ locale, messages }: DurationSumPanelProps) {
   const parsedRows = rows.map(function parseRow(row) {
     return { ...row, seconds: parseDuration(row.text) };
   });
-  const hasInvalidRow = parsedRows.some(function isInvalid(row) {
+  const hasInvalidRow = parsedRows.some(function isInvalid(row: {
+    readonly seconds: number | undefined;
+    readonly id: number;
+    readonly sign: 1 | -1;
+    readonly text: string;
+  }) {
     return row.text.trim() !== "" && row.seconds === undefined;
   });
-  const total = parsedRows.reduce(function addRow(sum, row) {
+  const total = parsedRows.reduce(function addRow(
+    sum,
+    row: {
+      readonly seconds: number | undefined;
+      readonly id: number;
+      readonly sign: 1 | -1;
+      readonly text: string;
+    },
+  ) {
     return sum + row.sign * (row.seconds ?? 0);
   }, 0);
 
@@ -59,7 +73,15 @@ export function DurationSumPanel({ locale, messages }: DurationSumPanelProps) {
           </span>
         }
       >
-        {parsedRows.map(function renderRow(row, index) {
+        {parsedRows.map(function renderRow(
+          row: {
+            readonly seconds: number | undefined;
+            readonly id: number;
+            readonly sign: 1 | -1;
+            readonly text: string;
+          },
+          index,
+        ) {
           const isInvalid = row.text.trim() !== "" && row.seconds === undefined;
           const label = formatMessage(messages["Duration {number}"], { number: index + 1 });
           return (
@@ -91,7 +113,9 @@ export function DurationSumPanel({ locale, messages }: DurationSumPanelProps) {
                   "min-w-0 flex-1 bg-transparent font-mono text-ios-body tabular-nums caret-ios-tint outline-none placeholder:text-ios-tertiary-label",
                   isInvalid ? "text-ios-red" : "text-ios-label",
                 )}
-                onChange={function updateText(event) {
+                onChange={function updateText(event: {
+                  readonly currentTarget: { readonly value: string };
+                }) {
                   updateRow(row.id, { text: event.currentTarget.value });
                 }}
               />
@@ -120,7 +144,13 @@ export function DurationSumPanel({ locale, messages }: DurationSumPanelProps) {
         className={cn(iosChipButtonClassName, "self-start")}
         onClick={function addRow() {
           setRows(function appendRow(current) {
-            const nextId = Math.max(0, ...current.map(selectId)) + 1;
+            const nextId =
+              Math.max(
+                0,
+                ...current.map(function mapSelectId(entryValue) {
+                  return selectId(entryValue);
+                }),
+              ) + 1;
             return [...current, { id: nextId, sign: 1, text: "" }];
           });
         }}

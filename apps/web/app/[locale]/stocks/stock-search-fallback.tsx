@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { SearchIcon } from "@workspace/icons/search-icon";
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -6,14 +8,16 @@ import type { StocksLabels } from "./types";
 import { iosGlassClassName } from "../../../components/ios/ios-glass";
 
 interface StockSearchFallbackProps {
-  labels: StocksLabels;
-  query: string;
+  readonly labels: StocksLabels;
+  readonly query: string;
 }
 
-export function StockSearchFallback({ labels, query }: StockSearchFallbackProps) {
+export function StockSearchFallback({
+  labels,
+  query,
+}: StockSearchFallbackProps): React.JSX.Element {
   return (
-    <div
-      role="search"
+    <search
       aria-busy="true"
       className={cn("relative flex h-11 items-center rounded-full", iosGlassClassName)}
     >
@@ -29,6 +33,6 @@ export function StockSearchFallback({ labels, query }: StockSearchFallbackProps)
         placeholder={labels.searchPlaceholder}
         className="size-full min-w-0 rounded-full bg-transparent pr-16 pl-10 text-ios-body text-ios-label outline-none placeholder:text-ios-secondary-label"
       />
-    </div>
+    </search>
   );
 }

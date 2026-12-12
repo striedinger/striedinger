@@ -1,10 +1,13 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { NativeToolLayout, nativeToolViewport } from "../native-tool-layout";
 
 export const viewport = nativeToolViewport;
 
-export default function OgLayout({ children }: Readonly<{ children: ReactNode }>) {
+export default function OgLayout<Props extends { readonly children: ReactNode }>({
+  children,
+}: Readonly<Props>): React.JSX.Element {
   return (
     <NativeToolLayout
       href="/og"

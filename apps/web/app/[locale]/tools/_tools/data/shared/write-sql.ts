@@ -7,15 +7,15 @@ export const sqlDialects = ["postgresql", "mysql", "sqlite", "sqlserver"] as con
 export type SqlDialect = (typeof sqlDialects)[number];
 
 export interface SqlTable {
-  columns: readonly string[];
-  rows: ReadonlyArray<readonly JsonValue[]>;
+  readonly columns: readonly string[];
+  readonly rows: ReadonlyArray<readonly JsonValue[]>;
 }
 
 export interface SqlWriteOptions {
-  batchSize: number;
-  dialect: SqlDialect;
-  includeCreateTable: boolean;
-  tableName: string;
+  readonly batchSize: number;
+  readonly dialect: SqlDialect;
+  readonly includeCreateTable: boolean;
+  readonly tableName: string;
 }
 
 function quoteSqlIdentifier(name: string, dialect: SqlDialect) {
@@ -24,7 +24,7 @@ function quoteSqlIdentifier(name: string, dialect: SqlDialect) {
   return `"${name.replaceAll('"', '""')}"`;
 }
 
-function toSqlLiteral(value: JsonValue, dialect: SqlDialect): string {
+function toSqlLiteral(value: Readonly<JsonValue>, dialect: SqlDialect): string {
   if (value === null) return "NULL";
   if (typeof value === "number") return Number.isFinite(value) ? String(value) : "NULL";
   if (typeof value === "boolean") {
@@ -47,7 +47,10 @@ function hasNonAscii(text: string) {
 
 type ColumnKind = "boolean" | "date" | "datetime" | "float" | "integer" | "json" | "text";
 
-function inferColumnKind(values: Iterable<JsonValue>): { kind: ColumnKind; maxLength: number } {
+function inferColumnKind(values: Iterable<JsonValue>): {
+  readonly kind: ColumnKind;
+  readonly maxLength: number;
+} {
   const kinds = new Set<ColumnKind>();
   let maxLength = 0;
   let largestInteger = 0;
@@ -95,7 +98,7 @@ function inferColumnKind(values: Iterable<JsonValue>): { kind: ColumnKind; maxLe
 }
 
 function toSqlType(
-  { kind, maxLength }: { kind: ColumnKind; maxLength: number },
+  { kind, maxLength }: { readonly kind: ColumnKind; readonly maxLength: number },
   dialect: SqlDialect,
 ) {
   switch (kind) {
@@ -130,7 +133,7 @@ function toSqlType(
   }
 }
 
-export function writeSql(table: SqlTable, options: SqlWriteOptions) {
+export function writeSql(table: Readonly<SqlTable>, options: SqlWriteOptions) {
   const { dialect } = options;
   const tableName = quoteSqlIdentifier(options.tableName.trim() || "data", dialect);
   const columns = table.columns.map(function quoteColumn(column) {

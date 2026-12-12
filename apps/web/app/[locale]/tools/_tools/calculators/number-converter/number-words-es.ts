@@ -73,7 +73,7 @@ function belowThousand(value: number) {
 }
 
 export function apocopateSpanish(words: string) {
-  return words.replace(/veintiuno$/, "veintiún").replace(/uno$/, "un");
+  return words.replace(/veintiuno$/u, "veintiún").replace(/uno$/u, "un");
 }
 
 function belowMillion(value: number) {

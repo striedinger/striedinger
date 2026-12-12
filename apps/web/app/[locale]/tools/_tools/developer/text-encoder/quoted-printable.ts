@@ -12,7 +12,7 @@ function escapeByte(byte: number) {
 
 export function encodeQuotedPrintable(text: string) {
   return text
-    .split(/\r?\n/)
+    .split(/\r?\n/u)
     .map(function encodeLine(line) {
       const bytes = encodeUtf8(line);
       const tokens = Array.from(bytes, function encodeByte(byte, index) {
@@ -37,13 +37,13 @@ export function encodeQuotedPrintable(text: string) {
 }
 
 export function decodeQuotedPrintable(text: string): CodecResult {
-  const source = text.replaceAll(/=[ \t]*\r?\n/g, "");
+  const source = text.replaceAll(/=[ \t]*\r?\n/gu, "");
   const bytes: number[] = [];
   for (let index = 0; index < source.length; index += 1) {
     const character = source.charAt(index);
     if (character === "=") {
       const digits = source.slice(index + 1, index + 3);
-      if (!/^[\da-f]{2}$/i.test(digits)) return fail("invalid-quoted-printable", `=${digits}`);
+      if (!/^[\da-f]{2}$/iu.test(digits)) return fail("invalid-quoted-printable", `=${digits}`);
       bytes.push(Number.parseInt(digits, 16));
       index += 2;
     } else {

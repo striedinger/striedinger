@@ -1,16 +1,20 @@
 "use client";
-
 import type { Change } from "diff";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
 interface TextDiffViewProps {
-  changes: readonly Change[];
-  emptyLabel: string;
-  heading: string;
+  readonly changes: readonly Change[];
+  readonly emptyLabel: string;
+  readonly heading: string;
 }
 
-export function TextDiffView({ changes, emptyLabel, heading }: TextDiffViewProps) {
+export function TextDiffView<Props extends TextDiffViewProps>({
+  changes,
+  emptyLabel,
+  heading,
+}: Readonly<Props>): React.JSX.Element {
   return (
     <section className="flex flex-col gap-2">
       <Text as="h2" className="px-5 text-ios-subheadline font-semibold text-ios-secondary-label">
@@ -20,7 +24,10 @@ export function TextDiffView({ changes, emptyLabel, heading }: TextDiffViewProps
         {changes.length === 0 ? (
           <span className="text-ios-secondary-label">{emptyLabel}</span>
         ) : (
-          changes.map(function renderChange(change, index) {
+          changes.map(function renderChange<ChangeType extends Change>(
+            change: Readonly<ChangeType>,
+            index: number,
+          ) {
             const key = `${index}-${change.added ? "a" : change.removed ? "r" : "s"}`;
             if (change.added) {
               return (

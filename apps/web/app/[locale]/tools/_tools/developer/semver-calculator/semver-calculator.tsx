@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useState } from "react";
@@ -6,12 +7,14 @@ import { useEffect, useState } from "react";
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { SemverCalculatorMessageKey } from "./semver-calculator-messages";
 import type { SemverTools } from "./semver-labels";
+import type * as SemverToolsModule from "./semver-tools";
 
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { IosSwitchRow } from "../../../../../../components/ios/ios-switch-row";
 import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
 import { ToolCopyValueRow } from "../../../../../../components/tools/tool-copy-value-row";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { EditableValueRow } from "../web-shared/editable-value-row";
 import { CompareSection } from "./compare-section";
 import { RangeSection } from "./range-section";
@@ -19,11 +22,11 @@ import { bumpLabelKeys } from "./semver-labels";
 import { SortSection } from "./sort-section";
 
 interface SemverCalculatorProps {
-  locale: string;
-  messages: ToolMessages<SemverCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<SemverCalculatorMessageKey>;
 }
 
-export function SemverCalculator({ locale, messages }: SemverCalculatorProps) {
+export function SemverCalculator({ locale, messages }: SemverCalculatorProps): React.JSX.Element {
   const [tools, setTools] = useState<SemverTools | undefined>();
   const [version, setVersion] = useState("1.4.2-beta.3+build.45");
   const [identifier, setIdentifier] = useState("beta");
@@ -32,9 +35,10 @@ export function SemverCalculator({ locale, messages }: SemverCalculatorProps) {
 
   useEffect(function loadSemverTools() {
     let isCurrent = true;
-    void import("./semver-tools").then(function storeTools(module) {
+    void consumeResult(import("./semver-tools"), function storeTools<
+      ModuleType extends typeof SemverToolsModule,
+    >(module: Readonly<ModuleType>) {
       if (isCurrent) setTools(module);
-      return undefined;
     });
     return function ignoreLateLoad() {
       isCurrent = false;

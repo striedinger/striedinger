@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -16,10 +17,10 @@ import { getDelimiterOptions } from "../shared/delimiter-messages";
 import { getOutputLabels } from "../shared/text-source-messages";
 
 interface CsvExportProps {
-  fileName: string;
-  locale: string;
-  messages: ToolMessages<CsvStudioMessageKey>;
-  table: StudioTable;
+  readonly fileName: string;
+  readonly locale: string;
+  readonly messages: ToolMessages<CsvStudioMessageKey>;
+  readonly table: StudioTable;
 }
 
 type ExportFormat = "csv" | "json";
@@ -44,7 +45,12 @@ function writeJson(table: StudioTable, shape: "arrays" | "objects") {
   return JSON.stringify(shape === "arrays" ? [names, ...rows] : rows, null, 2);
 }
 
-export function CsvExport({ fileName, locale, messages, table }: CsvExportProps) {
+export function CsvExport({
+  fileName,
+  locale,
+  messages,
+  table,
+}: CsvExportProps): React.JSX.Element {
   const [format, setFormat] = useState<ExportFormat>("csv");
   const [delimiter, setDelimiter] = useState<ExportDelimiter>(",");
   const [quoteStyle, setQuoteStyle] = useState<QuoteStyle>("minimal");
@@ -83,11 +89,12 @@ export function CsvExport({ fileName, locale, messages, table }: CsvExportProps)
             <ToolSelectRow
               label={messages.Delimiter}
               value={delimiter}
-              options={getDelimiterOptions(messages, false).filter(
-                function isDelimiter(option): option is { label: string; value: ExportDelimiter } {
-                  return option.value !== "auto";
-                },
-              )}
+              options={getDelimiterOptions(messages, false).filter(function isDelimiter(option: {
+                readonly value: "auto" | "," | ";" | "\t" | "|";
+                readonly label: string;
+              }): option is { readonly label: string; readonly value: ExportDelimiter } {
+                return option.value !== "auto";
+              })}
               onChange={setDelimiter}
             />
             <ToolSelectRow

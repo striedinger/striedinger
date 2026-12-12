@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { cn } from "@workspace/ui/lib/utils";
 
 import type { TickKind } from "./metronome-schedule";
@@ -5,20 +7,19 @@ import type { TickKind } from "./metronome-schedule";
 import { occurrenceKey } from "../../../../../../lib/values";
 
 interface MetronomeBeatIndicatorProps {
-  accents: readonly TickKind[];
-  currentBeat: number | null;
-  label: string;
+  readonly accents: readonly TickKind[];
+  readonly currentBeat: number | null;
+  readonly label: string;
 }
 
 export function MetronomeBeatIndicator({
   accents,
   currentBeat,
   label,
-}: MetronomeBeatIndicatorProps) {
+}: MetronomeBeatIndicatorProps): React.JSX.Element {
   const nextKey = occurrenceKey();
   return (
-    <div
-      role="img"
+    <figure
       aria-label={label}
       className="flex flex-wrap items-center justify-center gap-3 px-4 py-2"
     >
@@ -39,6 +40,6 @@ export function MetronomeBeatIndicator({
           />
         );
       })}
-    </div>
+    </figure>
   );
 }

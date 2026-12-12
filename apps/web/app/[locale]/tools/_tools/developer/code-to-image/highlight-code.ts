@@ -33,7 +33,9 @@ export type CodeLanguage = keyof typeof codeLanguages;
 
 export const codeLanguageIds = ownKeys(codeLanguages);
 
-const languageLoaders: Readonly<Record<CodeLanguage, () => Promise<{ default: LanguageFn }>>> = {
+const languageLoaders: Readonly<
+  Record<CodeLanguage, () => Promise<{ readonly default: LanguageFn }>>
+> = {
   javascript: function loadJavascript() {
     return import("highlight.js/lib/languages/javascript");
   },

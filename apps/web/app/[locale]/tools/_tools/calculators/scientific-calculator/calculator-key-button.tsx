@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { KeyboardEvent } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
@@ -7,13 +7,15 @@ import { cn } from "@workspace/ui/lib/utils";
 import type { CalculatorKeyTone } from "./calculator-keys";
 
 interface CalculatorKeyButtonProps {
-  ariaLabel?: string | undefined;
-  isActive?: boolean | undefined;
-  label: string;
-  onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
-  onPress: () => void;
-  tone: CalculatorKeyTone;
-  wide?: boolean | undefined;
+  readonly ariaLabel?: string | undefined;
+  readonly isActive?: boolean | undefined;
+  readonly label: string;
+  readonly onKeyDown: <EventType extends KeyboardEvent<HTMLButtonElement>>(
+    event: Readonly<EventType>,
+  ) => void;
+  readonly onPress: () => void;
+  readonly tone: CalculatorKeyTone;
+  readonly wide?: boolean | undefined;
 }
 
 const toneClassNames: Readonly<Record<CalculatorKeyTone, string>> = {
@@ -32,7 +34,7 @@ export function CalculatorKeyButton({
   onPress,
   tone,
   wide = false,
-}: CalculatorKeyButtonProps) {
+}: CalculatorKeyButtonProps): React.JSX.Element {
   return (
     <button
       type="button"

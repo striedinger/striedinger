@@ -19,15 +19,15 @@ const descriptionSchema = {
 };
 
 interface SvgRequestContext {
-  monitor: (monitor: AICreateMonitor) => void;
-  signal: AbortSignal;
+  readonly monitor: (monitor: AICreateMonitor) => void;
+  readonly signal: AbortSignal;
 }
 
-export async function editSvgWithModel(
+export async function editSvgWithModel<Props extends SvgRequestContext>(
   source: string,
   request: string,
   locale: string,
-  { monitor, signal }: SvgRequestContext,
+  { monitor, signal }: Readonly<Props>,
 ) {
   const session = await LanguageModel.create({
     ...getSvgEditOptions(locale),
@@ -51,11 +51,11 @@ export async function editSvgWithModel(
   }
 }
 
-export async function describeSvgWithModel(
+export async function describeSvgWithModel<Props extends SvgRequestContext>(
   source: string,
   locale: string,
-  { width, height }: { width: number | null; height: number | null },
-  { monitor, signal }: SvgRequestContext,
+  { width, height }: { readonly width: number | null; readonly height: number | null },
+  { monitor, signal }: Readonly<Props>,
 ) {
   const session = await LanguageModel.create({
     ...getSvgDescribeOptions(locale),
@@ -95,13 +95,13 @@ export async function describeSvgWithModel(
 }
 
 function insertTitleAndDescription(source: string, title: string, description: string) {
-  const openingTag = /<svg\b[^>]*>/i.exec(source);
+  const openingTag = /<svg\b[^>]*>/iu.exec(source);
   if (!openingTag) return source;
   const insertAt = openingTag.index + openingTag[0].length;
   const body = source
     .slice(insertAt)
-    .replace(/^\s*<title\b[^>]*>[\s\S]*?<\/title>/i, "")
-    .replace(/^\s*<desc\b[^>]*>[\s\S]*?<\/desc>/i, "");
+    .replace(/^\s*<title\b[^>]*>[\s\S]*?<\/title>/iu, "")
+    .replace(/^\s*<desc\b[^>]*>[\s\S]*?<\/desc>/iu, "");
   return `${source.slice(0, insertAt)}\n  <title>${escapeXml(title)}</title>\n  <desc>${escapeXml(description)}</desc>${body}`;
 }
 

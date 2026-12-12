@@ -5,14 +5,14 @@ import { readJsonSamples } from "../shared/json-shape";
 import { generateTypeScript } from "./generate-typescript";
 
 export interface TypeScriptRequest {
-  input: string;
-  options: TypeScriptOptions;
+  readonly input: string;
+  readonly options: TypeScriptOptions;
 }
 
 export type TypeScriptResponse =
-  | { status: "empty" }
-  | { status: "invalid"; error: JsonSyntaxError }
-  | { status: "valid"; code: string; sampleCount: number };
+  | { readonly status: "empty" }
+  | { readonly status: "invalid"; readonly error: JsonSyntaxError }
+  | { readonly status: "valid"; readonly code: string; readonly sampleCount: number };
 
 export function processTypeScript({ input, options }: TypeScriptRequest): TypeScriptResponse {
   const samples = readJsonSamples(input);

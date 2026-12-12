@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
@@ -10,12 +11,16 @@ import { PodcastLink } from "./podcast-link";
 import { usePodcastMenuSections } from "./use-podcast-menu-sections";
 
 interface PodcastChartRowProps {
-  detail: string;
-  podcast: Podcast;
-  rank?: number;
+  readonly detail: string;
+  readonly podcast: Podcast;
+  readonly rank?: number;
 }
 
-export function PodcastChartRow({ detail, podcast, rank }: PodcastChartRowProps) {
+export function PodcastChartRow({
+  detail,
+  podcast,
+  rank,
+}: PodcastChartRowProps): React.JSX.Element {
   const menuSections = usePodcastMenuSections(podcast);
 
   return (

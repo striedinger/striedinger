@@ -74,11 +74,11 @@ function scaled(value: number, singular: string, plural: string) {
 }
 
 function dropFinalUno(words: string) {
-  return words.length > 3 ? words.replace(/uno$/, "un") : words;
+  return words.length > 3 ? words.replace(/uno$/u, "un") : words;
 }
 
 function accentFinalTre(words: string) {
-  return words.length > 3 ? words.replace(/tre$/, "tré") : words;
+  return words.length > 3 ? words.replace(/tre$/u, "tré") : words;
 }
 
 function cardinal(value: number) {

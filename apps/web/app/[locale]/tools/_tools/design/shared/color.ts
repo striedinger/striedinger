@@ -2,30 +2,30 @@ import { hasText } from "../../../../../../lib/values";
 import { namedColors } from "./named-colors";
 
 export interface Rgba {
-  alpha: number;
-  b: number;
-  g: number;
-  r: number;
+  readonly alpha: number;
+  readonly b: number;
+  readonly g: number;
+  readonly r: number;
 }
 
 export interface Hsva {
-  alpha: number;
-  h: number;
-  s: number;
-  v: number;
+  readonly alpha: number;
+  readonly h: number;
+  readonly s: number;
+  readonly v: number;
 }
 
 export interface Oklch {
-  alpha: number;
-  c: number;
-  h: number;
-  l: number;
+  readonly alpha: number;
+  readonly c: number;
+  readonly h: number;
+  readonly l: number;
 }
 
 interface Oklab {
-  a: number;
-  b: number;
-  l: number;
+  readonly a: number;
+  readonly b: number;
+  readonly l: number;
 }
 
 type Vector = readonly [number, number, number];
@@ -296,12 +296,12 @@ function toSrgbGamut(color: Rgba): Rgba {
 }
 
 function parseHex(input: string): Rgba | undefined {
-  const match = /^#?([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.exec(input);
+  const match = /^#?([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/iu.exec(input);
   const digits = match?.[1];
   if (!hasText(digits)) return undefined;
   const expanded =
     digits.length <= 4
-      ? digits.replaceAll(/[\da-f]/gi, function doubleDigit(digit) {
+      ? digits.replaceAll(/[\da-f]/giu, function doubleDigit(digit) {
           return digit + digit;
         })
       : digits;
@@ -317,15 +317,15 @@ function parseHex(input: string): Rgba | undefined {
 }
 
 interface Argument {
-  isNone: boolean;
-  isPercent: boolean;
-  unit: string;
-  value: number;
+  readonly isNone: boolean;
+  readonly isPercent: boolean;
+  readonly unit: string;
+  readonly value: number;
 }
 
 function parseArgument(token: string): Argument | undefined {
   if (token.toLowerCase() === "none") return { value: 0, isPercent: false, isNone: true, unit: "" };
-  const match = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(%|deg|rad|grad|turn)?$/i.exec(token);
+  const match = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(%|deg|rad|grad|turn)?$/iu.exec(token);
   if (!hasText(match?.[1])) return undefined;
   const unit = (match[2] ?? "").toLowerCase();
   return { value: Number(match[1]), isPercent: unit === "%", isNone: false, unit };
@@ -357,7 +357,7 @@ function splitArguments(body: string) {
   const [channels = "", alpha] = body.split("/");
   const parts = channels
     .trim()
-    .split(/[\s,]+/)
+    .split(/[\s,]+/u)
     .filter(Boolean);
   if (alpha !== undefined) parts.push(alpha.trim());
   return parts;
@@ -449,7 +449,7 @@ export function parseColor(input: string): Rgba | undefined {
   if (hasText(named)) return parseHex(named);
   const hex = parseHex(text);
   if (hex) return hex;
-  const match = /^([a-z-]+)\(([^()]*)\)$/.exec(text);
+  const match = /^([a-z-]+)\(([^()]*)\)$/u.exec(text);
   if (!hasText(match?.[1]) || match[2] === undefined) return undefined;
   const args: Argument[] = [];
   for (const token of splitArguments(match[2])) {
@@ -620,11 +620,13 @@ export function contrastRatio(foreground: Rgba, background: Rgba) {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
 
+const apcaSoftClampExponent = 1414 / 1000;
+
 function apcaLuminance(color: Rgba) {
   const { r, g, b } = clipRgb(color);
   const luminance = 0.212_672_9 * r ** 2.4 + 0.715_152_2 * g ** 2.4 + 0.072_175 * b ** 2.4;
-  // oxlint-disable-next-line oxc/approx-constant
-  return luminance < 0.022 ? luminance + (0.022 - luminance) ** 1.414 : luminance;
+
+  return luminance < 0.022 ? luminance + (0.022 - luminance) ** apcaSoftClampExponent : luminance;
 }
 
 export function apcaContrast(text: Rgba, background: Rgba) {

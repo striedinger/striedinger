@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import type { VideoEditorLabels } from "./types";
 
@@ -20,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return createPageMetadata({ title, description, locale, path: "/video" });
 }
 
-export default async function VideoPage() {
+export default async function VideoPage(): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const translate = await getVideoTranslator(locale);
   const labels: VideoEditorLabels = {

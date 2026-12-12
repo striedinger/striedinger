@@ -74,7 +74,7 @@ export function parseDuration(text: string) {
   if (
     parts.length > 3 ||
     parts.some(function isInvalid(part) {
-      return !/^\d+(?:\.\d+)?$/.test(part.trim());
+      return !/^\d+(?:\.\d+)?$/u.test(part.trim());
     })
   ) {
     return Number.NaN;
@@ -100,7 +100,7 @@ export function predictRaceTime(seconds: number, distance: number, targetDistanc
 }
 
 export function evenSplits(distance: number, paceSeconds: number, maxSplits = 200) {
-  const splits: { distance: number; time: number }[] = [];
+  const splits: { readonly distance: number; readonly time: number }[] = [];
   for (let mark = 1; mark < distance && splits.length < maxSplits; mark += 1) {
     splits.push({ distance: mark, time: mark * paceSeconds });
   }

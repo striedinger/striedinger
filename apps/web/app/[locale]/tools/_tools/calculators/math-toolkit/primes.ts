@@ -77,7 +77,9 @@ function pollardRho(n: bigint) {
   return null;
 }
 
-export function factorize(n: bigint): { exponent: number; prime: bigint }[] | null {
+export function factorize(
+  n: bigint,
+): { readonly exponent: number; readonly prime: bigint }[] | null {
   let remaining = absBigInt(n);
   if (remaining < bigTwo) return [];
   const factors: bigint[] = [];
@@ -105,7 +107,7 @@ export function factorize(n: bigint): { exponent: number; prime: bigint }[] | nu
   factors.sort(function ascending(a, b) {
     return a < b ? -1 : a > b ? 1 : 0;
   });
-  const grouped: { exponent: number; prime: bigint }[] = [];
+  const grouped: { exponent: number; readonly prime: bigint }[] = [];
   for (const prime of factors) {
     const last = grouped.at(-1);
     if (last?.prime === prime) last.exponent += 1;

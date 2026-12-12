@@ -5,15 +5,15 @@ import type { ErrorInfo, ReactNode } from "react";
 import { Component } from "react";
 
 interface IosErrorBoundaryProps {
-  children: ReactNode;
-  fallback?: ReactNode;
-  onError?: (error: unknown) => void;
-  resetKey?: unknown;
+  readonly children: ReactNode;
+  readonly fallback?: ReactNode;
+  readonly onError?: (error: unknown) => void;
+  readonly resetKey?: unknown;
 }
 
 interface IosErrorBoundaryState {
-  hasError: boolean;
-  resetKey: unknown;
+  readonly hasError: boolean;
+  readonly resetKey: unknown;
 }
 
 export class IosErrorBoundary extends Component<IosErrorBoundaryProps, IosErrorBoundaryState> {
@@ -23,16 +23,17 @@ export class IosErrorBoundary extends Component<IosErrorBoundaryProps, IosErrorB
     return { hasError: true };
   }
 
-  static getDerivedStateFromProps(
-    props: IosErrorBoundaryProps,
+  static getDerivedStateFromProps<Props extends IosErrorBoundaryProps>(
+    props: Readonly<Props>,
     state: IosErrorBoundaryState,
   ): Partial<IosErrorBoundaryState> | null {
     return props.resetKey === state.resetKey ? null : { hasError: false, resetKey: props.resetKey };
   }
 
-  override componentDidCatch(error: unknown, errorInfo: ErrorInfo) {
-    // oxlint-disable-next-line no-console
-    console.error(error, errorInfo.componentStack);
+  override componentDidCatch(error: unknown, errorInfo: Readonly<ErrorInfo>) {
+    globalThis.reportError(
+      new Error(errorInfo.componentStack ?? "Component failed", { cause: error }),
+    );
     this.props.onError?.(error);
   }
 

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -18,8 +19,8 @@ import { QuadraticPanel } from "./quadratic-panel";
 import { RatioPanel } from "./ratio-panel";
 
 interface MathToolkitProps {
-  locale: string;
-  messages: ToolMessages<MathToolkitMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<MathToolkitMessageKey>;
 }
 
 const mathModes = [
@@ -48,7 +49,7 @@ const modeLabelKeys = {
   ratio: "Ratios and proportions",
 } as const satisfies Record<MathMode, MathToolkitMessageKey>;
 
-export function MathToolkit({ locale, messages }: MathToolkitProps) {
+export function MathToolkit({ locale, messages }: MathToolkitProps): React.JSX.Element {
   const [mode, setMode] = useState<MathMode>("prime");
   const panelProps = { locale, messages };
 

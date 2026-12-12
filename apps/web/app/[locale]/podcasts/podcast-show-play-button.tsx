@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PlayFillIcon } from "@workspace/icons/play-fill-icon";
 import { use } from "react";
@@ -9,12 +10,16 @@ import { useShowResumeItem } from "./podcast-library-store";
 import { playEpisode } from "./podcast-player-store";
 
 interface PodcastShowPlayButtonProps {
-  messages: PodcastMessages;
-  podcast: Podcast;
-  show: Promise<PodcastShow | null> | null;
+  readonly messages: PodcastMessages;
+  readonly podcast: Podcast;
+  readonly show: Promise<PodcastShow | null> | null;
 }
 
-export function PodcastShowPlayButton({ messages, podcast, show }: PodcastShowPlayButtonProps) {
+export function PodcastShowPlayButton({
+  messages,
+  podcast,
+  show,
+}: PodcastShowPlayButtonProps): React.JSX.Element {
   const latestEpisode = show ? use(show)?.episodes[0] : undefined;
   const resumeItem = useShowResumeItem(podcast.id);
 

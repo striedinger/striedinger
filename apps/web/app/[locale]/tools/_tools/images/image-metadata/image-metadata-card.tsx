@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { XIcon } from "@workspace/icons/x-icon";
 import { Text } from "@workspace/ui/components/text";
 
@@ -21,17 +23,17 @@ import { MetadataLocationSection } from "./metadata-location-section";
 import { MetadataSegmentList } from "./metadata-segment-list";
 
 export interface MetadataItem {
-  failed?: boolean;
-  file: File;
-  id: string;
-  metadata?: ImageMetadata;
+  readonly failed?: boolean | undefined;
+  readonly file: File;
+  readonly id: string;
+  readonly metadata?: ImageMetadata | undefined;
 }
 
 interface ImageMetadataCardProps {
-  item: MetadataItem;
-  locale: string;
-  messages: ToolMessages<ImageMetadataMessageKey>;
-  onRemove: () => void;
+  readonly item: MetadataItem;
+  readonly locale: string;
+  readonly messages: ToolMessages<ImageMetadataMessageKey>;
+  readonly onRemove: () => void;
 }
 
 const colorModelLabels = {
@@ -40,7 +42,12 @@ const colorModelLabels = {
   indexed: "Indexed",
 } as const satisfies Record<string, ImageMetadataMessageKey>;
 
-export function ImageMetadataCard({ item, locale, messages, onRemove }: ImageMetadataCardProps) {
+export function ImageMetadataCard<Props extends ImageMetadataCardProps>({
+  item,
+  locale,
+  messages,
+  onRemove,
+}: Readonly<Props>): React.JSX.Element {
   const { metadata } = item;
   const json = metadata ? JSON.stringify(createMetadataJson(item.file, metadata), null, 2) : "";
   const { width, height, header } = metadata ?? {};

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -13,15 +14,15 @@ import { EncryptFilePanel } from "./encrypt-file-panel";
 import { EncryptTextPanel } from "./encrypt-text-panel";
 
 interface EncryptProps {
-  locale: string;
-  messages: ToolMessages<EncryptMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<EncryptMessageKey>;
 }
 
 export type EncryptDirection = "encrypt" | "decrypt";
 
 type EncryptSource = "text" | "file";
 
-export function Encrypt({ locale, messages }: EncryptProps) {
+export function Encrypt({ locale, messages }: EncryptProps): React.JSX.Element {
   const [source, setSource] = useState<EncryptSource>("text");
   const [direction, setDirection] = useState<EncryptDirection>("encrypt");
   const [password, setPassword] = useState("");

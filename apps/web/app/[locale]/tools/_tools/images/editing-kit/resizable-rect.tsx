@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
@@ -16,15 +16,15 @@ import {
 import { getArrowKeyDelta, startPointerDrag } from "./pointer-drag";
 
 interface ResizableRectProps {
-  aspect: number | null;
-  bounds: Size;
-  isSelected: boolean;
-  label: string;
-  onChange: (rect: Rect) => void;
-  onDelete?: () => void;
-  onSelect?: () => void;
-  rect: Rect;
-  variant: "crop" | "region";
+  readonly aspect: number | null;
+  readonly bounds: Size;
+  readonly isSelected: boolean;
+  readonly label: string;
+  readonly onChange: (rect: Rect) => void;
+  readonly onDelete?: () => void;
+  readonly onSelect?: () => void;
+  readonly rect: Rect;
+  readonly variant: "crop" | "region";
 }
 
 const handlePositions: Readonly<Record<ResizeHandle, readonly [number, number]>> = {
@@ -61,7 +61,7 @@ export function ResizableRect({
   onSelect,
   rect,
   variant,
-}: ResizableRectProps) {
+}: ResizableRectProps): React.JSX.Element {
   const boxRef = useRef<HTMLButtonElement>(null);
   const minSize = Math.max(4, Math.min(bounds.width, bounds.height) * 0.02);
 
@@ -70,7 +70,9 @@ export function ResizableRect({
     return width > 0 ? rect.width / width : 1;
   }
 
-  function startMoving(event: ReactPointerEvent<HTMLButtonElement>) {
+  function startMoving<EventType extends ReactPointerEvent<HTMLButtonElement>>(
+    event: Readonly<EventType>,
+  ) {
     event.stopPropagation();
     onSelect?.();
     const start = rect;
@@ -82,7 +84,10 @@ export function ResizableRect({
     });
   }
 
-  function startResizing(event: ReactPointerEvent<HTMLSpanElement>, handle: ResizeHandle) {
+  function startResizing<EventType extends ReactPointerEvent<HTMLSpanElement>>(
+    event: Readonly<EventType>,
+    handle: ResizeHandle,
+  ) {
     event.stopPropagation();
     onSelect?.();
     const start = rect;
@@ -128,7 +133,9 @@ export function ResizableRect({
         boxShadow: variant === "crop" ? "0 0 0 100vmax rgb(0 0 0 / 0.5)" : undefined,
       }}
       onPointerDown={startMoving}
-      onKeyDown={function handleKey(event) {
+      onKeyDown={function handleKey<EventType extends React.KeyboardEvent<HTMLButtonElement>>(
+        event: Readonly<EventType>,
+      ) {
         if ((event.key === "Delete" || event.key === "Backspace") && onDelete) {
           event.preventDefault();
           onDelete();
@@ -163,7 +170,9 @@ export function ResizableRect({
                 aria-hidden="true"
                 className="absolute flex size-8 -translate-1/2 touch-none items-center justify-center"
                 style={{ left: `${x * 100}%`, top: `${y * 100}%`, cursor: `${handle}-resize` }}
-                onPointerDown={function startHandleDrag(event) {
+                onPointerDown={function startHandleDrag<
+                  EventType extends React.PointerEvent<HTMLSpanElement>,
+                >(event: Readonly<EventType>) {
                   startResizing(event, handle);
                 }}
               >

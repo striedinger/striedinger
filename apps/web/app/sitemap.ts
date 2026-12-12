@@ -3,6 +3,7 @@ import type { MetadataRoute } from "next";
 import { supportedLocales, type Locale } from "@workspace/i18n";
 
 import type { SitePath } from "../lib/locale-path";
+import type { ReadonlyValue } from "../lib/values";
 
 import { createLanguageAlternates, localizePath } from "../lib/locale-path";
 import { getPopularPodcasts } from "../lib/podcasts/apple-podcasts";
@@ -43,7 +44,7 @@ function createSitemapEntry(
     Object.entries(createLanguageAlternates(path)).map(function createAbsoluteAlternate([
       language,
       alternatePath,
-    ]) {
+    ]: readonly [string, `/${string}`]) {
       return [language, createAbsoluteUrl(alternatePath)];
     }),
   );
@@ -68,7 +69,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       return { path: getShowHref(podcast), image: podcast.artworkUrl };
     }),
   ];
-  return pages.flatMap(function createLocalizedEntries({ path, image }) {
+  return pages.flatMap(function createLocalizedEntries<Entry extends (typeof pages)[number]>({
+    path,
+    image,
+  }: ReadonlyValue<Entry>) {
     return supportedLocales.map(function createLocaleEntry(locale) {
       return createSitemapEntry(path, locale, image);
     });

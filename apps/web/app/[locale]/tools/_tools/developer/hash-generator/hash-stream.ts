@@ -14,6 +14,7 @@ import {
   createSHA512,
 } from "hash-wasm";
 
+import { processBatch, range } from "../../../../../../lib/batch";
 import { hmacAlgorithms, type HashAlgorithm } from "./hash-algorithms";
 
 function createPlainHasher(algorithm: HashAlgorithm): Promise<IHasher> {
@@ -45,7 +46,10 @@ function createPlainHasher(algorithm: HashAlgorithm): Promise<IHasher> {
   }
 }
 
-async function createHashers(algorithms: readonly HashAlgorithm[], hmacKey: Uint8Array | null) {
+async function createHashers(
+  algorithms: readonly HashAlgorithm[],
+  hmacKey: Readonly<Uint8Array | null>,
+) {
   const selected = hmacKey
     ? algorithms.filter(function supportsHmac(algorithm) {
         return hmacAlgorithms.includes(algorithm);
@@ -69,9 +73,9 @@ async function createHashers(algorithms: readonly HashAlgorithm[], hmacKey: Uint
 export type HashDigests = Partial<Record<HashAlgorithm, Uint8Array>>;
 
 export async function hashBytes(
-  bytes: Uint8Array,
+  bytes: Readonly<Uint8Array>,
   algorithms: readonly HashAlgorithm[],
-  hmacKey: Uint8Array | null,
+  hmacKey: Readonly<Uint8Array | null>,
 ): Promise<HashDigests> {
   const hashers = await createHashers(algorithms, hmacKey);
   const digests: HashDigests = {};
@@ -87,12 +91,11 @@ const sliceBytes = 8 * 1024 * 1024;
 export async function hashBlob(
   blob: Blob,
   algorithms: readonly HashAlgorithm[],
-  hmacKey: Uint8Array | null,
+  hmacKey: Readonly<Uint8Array | null>,
   onProgress: (bytesHashed: number) => void,
 ): Promise<HashDigests> {
   const hashers = await createHashers(algorithms, hmacKey);
-  for (let offset = 0; offset < blob.size; offset += sliceBytes) {
-    // oxlint-disable-next-line no-await-in-loop
+  for await (const offset of processBatch(range(0, blob.size, sliceBytes))) {
     const bytes = new Uint8Array(await blob.slice(offset, offset + sliceBytes).arrayBuffer());
     for (const [, hasher] of hashers) hasher.update(bytes);
     onProgress(offset + bytes.length);

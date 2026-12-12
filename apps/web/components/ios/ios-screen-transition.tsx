@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { ViewTransition, type ReactNode } from "react";
 
 const screenTransitionClasses = {
@@ -7,10 +9,12 @@ const screenTransitionClasses = {
 };
 
 interface IosScreenTransitionProps {
-  children: ReactNode;
+  readonly children: ReactNode;
 }
 
-export function IosScreenTransition({ children }: IosScreenTransitionProps) {
+export function IosScreenTransition<Props extends IosScreenTransitionProps>({
+  children,
+}: Readonly<Props>): React.JSX.Element {
   return (
     <ViewTransition
       default="none"

@@ -28,22 +28,22 @@ export const radialExtents = [
 export type RadialExtent = (typeof radialExtents)[number];
 
 export interface GradientStop {
-  color: string;
-  id: string;
-  position: number;
+  readonly color: string;
+  readonly id: string;
+  readonly position: number;
 }
 
 export interface Gradient {
-  angle: number;
-  centerX: number;
-  centerY: number;
-  extent: RadialExtent;
-  hueMethod: HueMethod;
-  repeating: boolean;
-  shape: RadialShape;
-  space: InterpolationSpace;
-  stops: readonly GradientStop[];
-  type: GradientType;
+  readonly angle: number;
+  readonly centerX: number;
+  readonly centerY: number;
+  readonly extent: RadialExtent;
+  readonly hueMethod: HueMethod;
+  readonly repeating: boolean;
+  readonly shape: RadialShape;
+  readonly space: InterpolationSpace;
+  readonly stops: readonly GradientStop[];
+  readonly type: GradientType;
 }
 
 export function sortStops(stops: readonly GradientStop[]) {
@@ -92,7 +92,11 @@ export function formatGradient(gradient: Gradient, withColorSpace = true) {
   ]
     .filter(Boolean)
     .join(" ");
-  const stops = sortStops(gradient.stops).map(function formatStop(stop) {
+  const stops = sortStops(gradient.stops).map(function formatStop(stop: {
+    readonly id: string;
+    readonly color: string;
+    readonly position: number;
+  }) {
     return `${stop.color} ${formatNumber(stop.position)}%`;
   });
   return `${name}(${[prelude, ...stops].join(", ")})`;
@@ -152,8 +156,8 @@ export function interpolateColor(
 }
 
 interface PositionedColor {
-  color: Rgba;
-  offset: number;
+  readonly color: Rgba;
+  readonly offset: number;
 }
 
 const transparent: Rgba = { r: 0, g: 0, b: 0, alpha: 0 };
@@ -174,7 +178,11 @@ function repeatStops(stops: readonly PositionedColor[]) {
 }
 
 export function createCanvasStops(gradient: Gradient, subdivisions = 16) {
-  const positioned = sortStops(gradient.stops).map(function toPositioned(stop) {
+  const positioned = sortStops(gradient.stops).map(function toPositioned(stop: {
+    readonly id: string;
+    readonly color: string;
+    readonly position: number;
+  }) {
     return { color: parseColor(stop.color) ?? transparent, offset: stop.position / 100 };
   });
   const first = positioned[0];
@@ -188,7 +196,7 @@ export function createCanvasStops(gradient: Gradient, subdivisions = 16) {
         { ...last, offset: Math.max(1, last.offset) },
       ];
   const steps = gradient.space === "srgb" ? 1 : subdivisions;
-  const output: { color: string; offset: number }[] = [];
+  const output: { readonly color: string; readonly offset: number }[] = [];
   for (let index = 1; index < sequence.length; index += 1) {
     const from = sequence[index - 1];
     const to = sequence[index];
@@ -365,6 +373,6 @@ export const gradientPresets = [
       ],
     },
   },
-] as const satisfies readonly { gradient: Gradient; id: string }[];
+] as const satisfies readonly { readonly gradient: Gradient; readonly id: string }[];
 
 export type GradientPresetId = (typeof gradientPresets)[number]["id"];

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useRef } from "react";
@@ -6,15 +7,18 @@ import { useEffect, useRef } from "react";
 import { computeWaveformPeaks } from "./waveform-peaks";
 
 interface WaveformCanvasProps {
-  channels: readonly Float32Array[];
-  className?: string;
+  readonly channels: readonly Float32Array[];
+  readonly className?: string;
 }
 
-export function WaveformCanvas({ channels, className }: WaveformCanvasProps) {
+export function WaveformCanvas<Props extends WaveformCanvasProps>({
+  channels,
+  className,
+}: Readonly<Props>): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(
-    function drawWaveform() {
+    function drawWaveform(): (() => void) | undefined {
       const canvas = canvasRef.current;
       if (!canvas) return undefined;
       function draw() {

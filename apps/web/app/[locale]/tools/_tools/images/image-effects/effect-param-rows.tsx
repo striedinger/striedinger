@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type {
@@ -15,13 +16,16 @@ import { effectParamLabelKeys } from "../editing-kit/effect-labels";
 import { getEffectParams } from "../editing-kit/image-effect-catalog";
 
 interface EffectParamRowsProps {
-  effect: ImageEffectId;
-  messages: ToolMessages<ImageEffectsMessageKey>;
-  onChange: (values: EffectValues) => void;
-  values: EffectValues;
+  readonly effect: ImageEffectId;
+  readonly messages: ToolMessages<ImageEffectsMessageKey>;
+  readonly onChange: (values: EffectValues) => void;
+  readonly values: EffectValues;
 }
 
-function formatParamValue(spec: Extract<EffectParamSpec, { kind: "range" }>, value: number) {
+function formatParamValue(
+  spec: Extract<EffectParamSpec, { readonly kind: "range" }>,
+  value: number,
+) {
   const rounded = Number.isInteger(spec.step) ? String(value) : value.toFixed(2);
   return spec.unit
     ? `${rounded}${spec.unit === "°" || spec.unit === "%" ? "" : " "}${spec.unit}`
@@ -29,7 +33,7 @@ function formatParamValue(spec: Extract<EffectParamSpec, { kind: "range" }>, val
 }
 
 export function EffectParamRows({ effect, messages, onChange, values }: EffectParamRowsProps) {
-  return getEffectParams(effect).map(function renderParam(spec) {
+  return getEffectParams(effect).map(function renderParam(spec): React.JSX.Element {
     const label = messages[effectParamLabelKeys[spec.id]];
     const value = values[spec.id] ?? spec.defaultValue;
     if (spec.kind === "toggle") {

@@ -19,7 +19,9 @@ function findNoSlot() {
   return null;
 }
 
-export function IosToolActions({ children }: { children: ReactNode }) {
+export function IosToolActions<Props extends { readonly children: ReactNode }>({
+  children,
+}: Readonly<Props>) {
   const slot = useSyncExternalStore(subscribeToNothing, findSlot, findNoSlot);
   return slot ? createPortal(children, slot) : null;
 }

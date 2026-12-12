@@ -1,6 +1,6 @@
 "use client";
-
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import type * as React from "react";
 
 import { useRef, useState, type PointerEvent } from "react";
 
@@ -10,22 +10,25 @@ import type { DisplayMargins } from "./page-boxes";
 import { PdfPageView } from "../documents-shared/pdf-page-view";
 
 interface CropPreviewProps {
-  document: PDFDocumentProxy;
-  label: string;
-  margins: DisplayMargins;
-  onChange: (margins: DisplayMargins) => void;
-  pageNumber: number;
-  size: DisplaySize;
+  readonly document: PDFDocumentProxy;
+  readonly label: string;
+  readonly margins: DisplayMargins;
+  readonly onChange: (margins: DisplayMargins) => void;
+  readonly pageNumber: number;
+  readonly size: DisplaySize;
 }
 
 interface DragRect {
-  bottom: number;
-  left: number;
-  right: number;
-  top: number;
+  readonly bottom: number;
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
 }
 
-function rectFrom(start: { x: number; y: number }, end: { x: number; y: number }): DragRect {
+function rectFrom(
+  start: { readonly x: number; readonly y: number },
+  end: { readonly x: number; readonly y: number },
+): DragRect {
   return {
     bottom: Math.max(start.y, end.y),
     left: Math.min(start.x, end.x),
@@ -34,19 +37,19 @@ function rectFrom(start: { x: number; y: number }, end: { x: number; y: number }
   };
 }
 
-export function CropPreview({
+export function CropPreview<Props extends CropPreviewProps>({
   document,
   label,
   margins,
   onChange,
   pageNumber,
   size,
-}: CropPreviewProps) {
+}: Readonly<Props>): React.JSX.Element {
   const overlayRef = useRef<SVGSVGElement>(null);
-  const dragStartRef = useRef<{ x: number; y: number } | undefined>(undefined);
+  const dragStartRef = useRef<{ readonly x: number; readonly y: number } | undefined>(undefined);
   const [dragRect, setDragRect] = useState<DragRect>();
 
-  function toPagePoint(event: PointerEvent) {
+  function toPagePoint<EventType extends PointerEvent>(event: Readonly<EventType>) {
     const bounds = overlayRef.current?.getBoundingClientRect();
     if (!bounds) return { x: 0, y: 0 };
     return {
@@ -81,15 +84,21 @@ export function CropPreview({
         preserveAspectRatio="none"
         aria-hidden="true"
         className="size-full cursor-crosshair touch-none"
-        onPointerDown={function startDrag(event) {
+        onPointerDown={function startDrag<EventType extends React.PointerEvent<SVGSVGElement>>(
+          event: Readonly<EventType>,
+        ) {
           event.currentTarget.setPointerCapture(event.pointerId);
           dragStartRef.current = toPagePoint(event);
         }}
-        onPointerMove={function continueDrag(event) {
+        onPointerMove={function continueDrag<EventType extends React.PointerEvent<SVGSVGElement>>(
+          event: Readonly<EventType>,
+        ) {
           const start = dragStartRef.current;
           if (start) setDragRect(rectFrom(start, toPagePoint(event)));
         }}
-        onPointerUp={function finishDrag(event) {
+        onPointerUp={function finishDrag<EventType extends React.PointerEvent<SVGSVGElement>>(
+          event: Readonly<EventType>,
+        ) {
           const start = dragStartRef.current;
           dragStartRef.current = undefined;
           setDragRect(undefined);

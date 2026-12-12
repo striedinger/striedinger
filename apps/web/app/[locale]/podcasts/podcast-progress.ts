@@ -8,8 +8,8 @@ const progressStorageKey = "podcast-progress:v1";
 const maximumProgressItems = 30;
 
 interface StoredProgress {
-  items: unknown[];
-  version: 1;
+  readonly items: readonly unknown[];
+  readonly version: 1;
 }
 
 export function readPodcastProgress(): PodcastProgress[] {
@@ -78,7 +78,7 @@ export function removePodcastProgress(
   return nextItems;
 }
 
-function writeProgress(items: PodcastProgress[]) {
+function writeProgress(items: readonly PodcastProgress[]) {
   const storedProgress: StoredProgress = { version: 1, items };
   writeStoredValue(progressStorageKey, JSON.stringify(storedProgress));
 }

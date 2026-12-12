@@ -30,7 +30,7 @@ export function inspectSvg(source: string): SvgInspection {
   };
 }
 
-function readParserError(parserError: Element) {
+function readParserError<ParserErrorType extends Element>(parserError: Readonly<ParserErrorType>) {
   const lines = parserError.textContent
     .split("\n")
     .map(function trimLine(line) {
@@ -39,16 +39,16 @@ function readParserError(parserError: Element) {
     .filter(Boolean);
   const message =
     lines.find(function isDetail(line) {
-      return /line \d+/i.test(line);
+      return /line \d+/iu.test(line);
     }) ??
     lines[0] ??
     "";
-  return message.replace(/^This page contains the following errors:\s*/i, "").slice(0, 200);
+  return message.replace(/^This page contains the following errors:\s*/iu, "").slice(0, 200);
 }
 
 function readLength(value: string | null) {
   if (!hasText(value)) return null;
-  const match = /^\s*(\d*\.?\d+)\s*(px)?\s*$/.exec(value);
+  const match = /^\s*(\d*\.?\d+)\s*(px)?\s*$/u.exec(value);
   const length = match ? Number(match[1]) : Number.NaN;
   return length > 0 ? length : null;
 }
@@ -56,9 +56,15 @@ function readLength(value: string | null) {
 function readViewBox(value: string | null) {
   const numbers = value
     ?.trim()
-    .split(/[\s,]+/)
+    .split(/[\s,]+/u)
     .map(Number);
-  if (numbers?.length !== 4 || numbers.some(Number.isNaN)) return null;
+  if (
+    numbers?.length !== 4 ||
+    numbers.some(function someIsNaN(entryValue) {
+      return Number.isNaN(entryValue);
+    })
+  )
+    return null;
   const [, , width = 0, height = 0] = numbers;
   return width > 0 && height > 0 ? { width, height } : null;
 }

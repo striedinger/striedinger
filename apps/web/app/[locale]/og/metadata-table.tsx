@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { MetadataTag } from "../../../lib/og/types";
@@ -5,12 +7,16 @@ import type { MetadataTag } from "../../../lib/og/types";
 import { occurrenceKey } from "../../../lib/values";
 
 interface MetadataTableProps {
-  description: string;
-  heading: string;
-  tags: ReadonlyArray<MetadataTag>;
+  readonly description: string;
+  readonly heading: string;
+  readonly tags: ReadonlyArray<MetadataTag>;
 }
 
-export function MetadataTable({ description, heading, tags }: MetadataTableProps) {
+export function MetadataTable({
+  description,
+  heading,
+  tags,
+}: MetadataTableProps): React.JSX.Element {
   const nextKey = occurrenceKey();
   return (
     <section className="flex flex-col" aria-labelledby="metadata-heading">

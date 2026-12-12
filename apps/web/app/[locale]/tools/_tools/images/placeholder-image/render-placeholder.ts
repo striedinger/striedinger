@@ -1,4 +1,5 @@
 import type { CanvasImageType } from "../../../../../../lib/tools/images";
+import type { ReadonlyValue } from "../../../../../../lib/values";
 
 import { canvasToBlob } from "../../../../../../lib/tools/images";
 import {
@@ -22,7 +23,10 @@ const canvasTypes: Readonly<Record<Exclude<PlaceholderFormat, "svg">, CanvasImag
   webp: "image/webp",
 };
 
-export function paintPlaceholder(canvas: DrawingCanvas, design: PlaceholderDesign) {
+export function paintPlaceholder<CanvasType extends DrawingCanvas>(
+  canvas: ReadonlyValue<CanvasType>,
+  design: PlaceholderDesign,
+) {
   const context = getDrawingContext(canvas);
   const text = resolvePlaceholderText(design);
   const fontSize =
@@ -36,7 +40,7 @@ export function paintPlaceholder(canvas: DrawingCanvas, design: PlaceholderDesig
   context.fillText(text, design.width / 2, design.height / 2);
 }
 
-export async function renderPlaceholder(design: PlaceholderDesign, format: PlaceholderFormat) {
+export function renderPlaceholder(design: PlaceholderDesign, format: PlaceholderFormat) {
   if (format === "svg") return new Blob([createPlaceholderSvg(design)], { type: "image/svg+xml" });
   const canvas = createDrawingCanvas(design.width, design.height);
   paintPlaceholder(canvas, design);

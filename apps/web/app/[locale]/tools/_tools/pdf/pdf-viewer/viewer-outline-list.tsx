@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -6,10 +7,10 @@ import { cn } from "@workspace/ui/lib/utils";
 import type { OutlineEntry } from "./read-outline";
 
 interface ViewerOutlineListProps {
-  currentPage: number;
-  depth?: number;
-  entries: readonly OutlineEntry[];
-  onNavigate: (pageNumber: number) => void;
+  readonly currentPage: number;
+  readonly depth?: number;
+  readonly entries: readonly OutlineEntry[];
+  readonly onNavigate: (pageNumber: number) => void;
 }
 
 export function ViewerOutlineList({
@@ -17,7 +18,7 @@ export function ViewerOutlineList({
   depth = 0,
   entries,
   onNavigate,
-}: ViewerOutlineListProps) {
+}: ViewerOutlineListProps): React.JSX.Element {
   return (
     <ul className="flex flex-col">
       {entries.map(function renderEntry(entry) {

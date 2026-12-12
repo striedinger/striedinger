@@ -1,10 +1,12 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type { PlaceholderImageMessageKey } from "./placeholder-image-messages";
 
 import {
@@ -23,6 +25,7 @@ import { ToolSelectRow } from "../../../../../../components/tools/tool-select-ro
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
+import { processBatch } from "../../../../../../lib/batch";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { createZip } from "../../../../../../lib/tools/create-zip";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
@@ -38,7 +41,7 @@ import {
 } from "./render-placeholder";
 
 interface PlaceholderImageProps {
-  messages: ToolMessages<PlaceholderImageMessageKey>;
+  readonly messages: ToolMessages<PlaceholderImageMessageKey>;
 }
 
 const presets = [
@@ -77,7 +80,7 @@ function presetLabel(
   return `${name} · ${preset.width}×${preset.height}`;
 }
 
-export function PlaceholderImage({ messages }: PlaceholderImageProps) {
+export function PlaceholderImage({ messages }: PlaceholderImageProps): React.JSX.Element {
   const [design, setDesign] = useState<PlaceholderDesign>({
     background: "#d1d1d6",
     fontSize: 0,
@@ -123,7 +126,6 @@ export function PlaceholderImage({ messages }: PlaceholderImageProps) {
         <ToolPreviewSurface className="min-h-48">
           {preview ? (
             <canvas
-              role="img"
               aria-label={messages["Placeholder preview"]}
               width={previewDesign.width}
               height={previewDesign.height}
@@ -132,12 +134,16 @@ export function PlaceholderImage({ messages }: PlaceholderImageProps) {
                 width: preview.width,
                 aspectRatio: `${previewDesign.width} / ${previewDesign.height}`,
               }}
-              ref={function drawPreview(canvas) {
+              ref={function drawPreview<CanvasType extends HTMLCanvasElement>(
+                canvas: ReadonlyValue<CanvasType> | null,
+              ) {
                 if (canvas && previewDesign.width * previewDesign.height <= 16_000_000) {
                   paintPlaceholder(canvas, previewDesign);
                 }
               }}
-            />
+            >
+              {messages["Placeholder preview"]}
+            </canvas>
           ) : null}
         </ToolPreviewSurface>
         <IosSegmentedControl
@@ -272,8 +278,7 @@ export function PlaceholderImage({ messages }: PlaceholderImageProps) {
               onClick={function downloadBatch() {
                 void run(async function zipBatch() {
                   const entries = [];
-                  for (const size of batchSizes) {
-                    // oxlint-disable-next-line no-await-in-loop
+                  for await (const size of processBatch(batchSizes)) {
                     const data = await renderPlaceholder({ ...design, ...size }, format);
                     entries.push({
                       name: `placeholder-${size.width}x${size.height}.${extensions[format]}`,

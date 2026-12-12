@@ -1,12 +1,20 @@
 export function indexFrame(
-  pixels: Uint8ClampedArray,
+  pixels: Readonly<Uint8ClampedArray>,
   width: number,
   height: number,
   palette: readonly (readonly number[])[],
-  { dither, transparentIndex }: { dither: boolean; transparentIndex: number },
+  { dither, transparentIndex }: { readonly dither: boolean; readonly transparentIndex: number },
 ) {
   const indices = new Uint8Array(width * height);
   const errors = dither ? new Float32Array(width * height * 3) : undefined;
+  function spread(x: number, y: number, red: number, green: number, blue: number, weight: number) {
+    if (!errors || x < 0 || x >= width || y >= height) return;
+    const offset = (y * width + x) * 3;
+    errors[offset] = (errors[offset] ?? 0) + red * weight;
+    errors[offset + 1] = (errors[offset + 1] ?? 0) + green * weight;
+    errors[offset + 2] = (errors[offset + 2] ?? 0) + blue * weight;
+  }
+
   const cache = new Map<number, number>();
 
   for (let y = 0; y < height; y += 1) {
@@ -31,10 +39,10 @@ export function indexFrame(
       const errorRed = red - (chosen[0] ?? 0);
       const errorGreen = green - (chosen[1] ?? 0);
       const errorBlue = blue - (chosen[2] ?? 0);
-      spread(errors, width, height, x + 1, y, errorRed, errorGreen, errorBlue, 7 / 16);
-      spread(errors, width, height, x - 1, y + 1, errorRed, errorGreen, errorBlue, 3 / 16);
-      spread(errors, width, height, x, y + 1, errorRed, errorGreen, errorBlue, 5 / 16);
-      spread(errors, width, height, x + 1, y + 1, errorRed, errorGreen, errorBlue, 1 / 16);
+      spread(x + 1, y, errorRed, errorGreen, errorBlue, 7 / 16);
+      spread(x - 1, y + 1, errorRed, errorGreen, errorBlue, 3 / 16);
+      spread(x, y + 1, errorRed, errorGreen, errorBlue, 5 / 16);
+      spread(x + 1, y + 1, errorRed, errorGreen, errorBlue, 1 / 16);
     }
   }
   return indices;
@@ -42,24 +50,6 @@ export function indexFrame(
 
 function clampChannel(value: number) {
   return Math.min(255, Math.max(0, Math.round(value)));
-}
-
-function spread(
-  errors: Float32Array,
-  width: number,
-  height: number,
-  x: number,
-  y: number,
-  red: number,
-  green: number,
-  blue: number,
-  weight: number,
-) {
-  if (x < 0 || x >= width || y >= height) return;
-  const offset = (y * width + x) * 3;
-  errors[offset] = (errors[offset] ?? 0) + red * weight;
-  errors[offset + 1] = (errors[offset + 1] ?? 0) + green * weight;
-  errors[offset + 2] = (errors[offset + 2] ?? 0) + blue * weight;
 }
 
 function findNearest(

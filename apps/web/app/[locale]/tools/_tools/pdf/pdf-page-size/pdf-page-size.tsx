@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -23,6 +24,7 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { ToolNumberRow } from "../../../../../../components/tools/tool-number-row";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
+import { processBatch } from "../../../../../../lib/batch";
 import { parsePageRange } from "../documents-shared/page-range";
 import { PageStepper } from "../documents-shared/page-stepper";
 import { createPdfOutput, downloadPdfOutput } from "../documents-shared/pdf-output";
@@ -40,7 +42,7 @@ type SizeMode = "crop" | "margins" | "resize";
 type TargetPaper = "A4" | "A5" | "A3" | "Letter" | "Legal" | "custom";
 
 interface PdfPageSizeProps {
-  messages: ToolMessages<PdfPageSizeMessageKey>;
+  readonly messages: ToolMessages<PdfPageSizeMessageKey>;
 }
 
 const sides = [
@@ -71,7 +73,7 @@ function marginsToMillimeters(margins: DisplayMargins): DisplayMargins {
   };
 }
 
-export function PdfPageSize({ messages }: PdfPageSizeProps) {
+export function PdfPageSize({ messages }: PdfPageSizeProps): React.JSX.Element {
   const pdf = usePdfSource();
   const source = pdf.source;
   const document = usePdfjsDocument(source?.bytes).document;
@@ -94,7 +96,10 @@ export function PdfPageSize({ messages }: PdfPageSizeProps) {
   const [previewIndex, setPreviewIndex] = useState(0);
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<{ output: PdfOutput; source: PdfSource }>();
+  const [result, setResult] = useState<{
+    readonly output: PdfOutput;
+    readonly source: PdfSource;
+  }>();
   const output = result && result.source === source ? result.output : undefined;
 
   const pageCount = source?.pageCount ?? 0;
@@ -132,8 +137,7 @@ export function PdfPageSize({ messages }: PdfPageSizeProps) {
       }
       const { detectWhiteSpace } = await import("./detect-white-space");
       const detected = new Map<number, DisplayMargins | undefined>();
-      for (const index of indexes) {
-        // oxlint-disable-next-line no-await-in-loop
+      for await (const index of processBatch(indexes)) {
         detected.set(index, await detectWhiteSpace(document, index + 1));
       }
       return {

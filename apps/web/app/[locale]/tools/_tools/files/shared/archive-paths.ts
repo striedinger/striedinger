@@ -1,11 +1,15 @@
 export function sanitizeArchivePath(path: string) {
   return path
     .replaceAll("\\", "/")
-    .replace(/^[a-z]:/i, "")
+    .replace(/^[a-z]:/iu, "")
     .split("/")
     .map(function cleanSegment(segment) {
-      // oxlint-disable-next-line no-control-regex
-      return segment.replaceAll(/[\u0000-\u001F]/g, "").trim();
+      return Array.from(segment)
+        .filter(function printable(character) {
+          return (character.codePointAt(0) ?? 0) >= 32;
+        })
+        .join("")
+        .trim();
     })
     .filter(function isSafeSegment(segment) {
       return segment !== "" && segment !== "." && segment !== "..";
@@ -17,7 +21,7 @@ export function isUnsafeArchivePath(path: string) {
   const normalized = path.replaceAll("\\", "/");
   return (
     normalized.startsWith("/") ||
-    /^[a-z]:/i.test(normalized) ||
+    /^[a-z]:/iu.test(normalized) ||
     normalized.split("/").some(function isParentSegment(segment) {
       return segment === "..";
     })

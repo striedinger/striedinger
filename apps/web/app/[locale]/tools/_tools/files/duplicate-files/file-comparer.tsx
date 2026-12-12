@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -11,25 +12,30 @@ import { IosListSection } from "../../../../../../components/ios/ios-list-sectio
 import { ToolCopyValueRow } from "../../../../../../components/tools/tool-copy-value-row";
 import { ToolFileButton } from "../../../../../../components/tools/tool-file-button";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
 import { formatFileSize } from "../shared/format-file-size";
 import { compareBlobs, hashBlob } from "./find-duplicates";
 
 interface FileComparerProps {
-  locale: string;
-  messages: ToolMessages<DuplicateFilesMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<DuplicateFilesMessageKey>;
 }
 
 interface Comparison {
-  context: { first: Uint8Array; second: Uint8Array; start: number } | null;
-  difference: number | null;
-  hashes: [string, string];
+  readonly context: {
+    readonly first: Readonly<Uint8Array>;
+    readonly second: Readonly<Uint8Array>;
+    readonly start: number;
+  } | null;
+  readonly difference: number | null;
+  readonly hashes: readonly [string, string];
 }
 
 const contextBefore = 16;
 const contextLength = 32;
 
-export function FileComparer({ locale, messages }: FileComparerProps) {
+export function FileComparer({ locale, messages }: FileComparerProps): React.JSX.Element {
   const [first, setFirst] = useState<File | null>(null);
   const [second, setSecond] = useState<File | null>(null);
   const [comparison, setComparison] = useState<Comparison | null>(null);
@@ -37,7 +43,7 @@ export function FileComparer({ locale, messages }: FileComparerProps) {
   const comparedRef = useRef<readonly [File, File] | null>(null);
 
   useEffect(
-    function compareFiles() {
+    function compareFiles(): (() => void) | undefined {
       if (!first || !second) return undefined;
       const compared = comparedRef.current;
       if (compared?.[0] === first && compared[1] === second) return undefined;
@@ -67,18 +73,15 @@ export function FileComparer({ locale, messages }: FileComparerProps) {
         setComparison(null);
         setFailed(false);
       });
-      run(first, second)
-        .then(function showComparison(result) {
-          if (!isCurrent) return undefined;
-          comparedRef.current = [first, second];
-          setComparison(result);
-          return undefined;
-        })
-        .catch(function showFailure() {
-          if (!isCurrent) return;
-          comparedRef.current = [first, second];
-          setFailed(true);
-        });
+      consumeResult(run(first, second), function showComparison(result) {
+        if (!isCurrent) return;
+        comparedRef.current = [first, second];
+        setComparison(result);
+      }).catch(function showFailure() {
+        if (!isCurrent) return;
+        comparedRef.current = [first, second];
+        setFailed(true);
+      });
       return function cancelComparison() {
         isCurrent = false;
       };
@@ -147,9 +150,8 @@ export function FileComparer({ locale, messages }: FileComparerProps) {
           >
             {failed
               ? messages["This file could not be read."]
-              : !comparison
-                ? messages["Comparing…"]
-                : comparison.difference === null
+              : comparison
+                ? comparison.difference === null
                   ? messages["The files are identical."]
                   : isPrefixDifference
                     ? formatMessage(
@@ -160,7 +162,8 @@ export function FileComparer({ locale, messages }: FileComparerProps) {
                       )
                     : formatMessage(messages["The files differ at byte {offset}."], {
                         offset: `${numberFormat.format(comparison.difference)} (0x${comparison.difference.toString(16).toUpperCase()})`,
-                      })}
+                      })
+                : messages["Comparing…"]}
           </Text>
           {comparison?.context ? (
             <div className="flex flex-col gap-1.5">

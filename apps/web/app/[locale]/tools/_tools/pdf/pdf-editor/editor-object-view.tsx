@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import type { EditorObject } from "./editor-objects";
 
 import { occurrenceKey } from "../../../../../../lib/values";
@@ -6,10 +8,10 @@ import { getArrowHead, getStrokePath, placePoints } from "./editor-geometry";
 import { textBaseline, textLineHeight } from "./editor-objects";
 
 interface EditorObjectViewProps {
-  object: EditorObject;
+  readonly object: EditorObject;
 }
 
-export function EditorObjectView({ object }: EditorObjectViewProps) {
+export function EditorObjectView({ object }: EditorObjectViewProps): React.JSX.Element {
   const { rect } = object;
   switch (object.kind) {
     case "whiteout": {
@@ -158,7 +160,7 @@ export function EditorObjectView({ object }: EditorObjectViewProps) {
           fontWeight={object.bold ? 700 : 400}
           className="whitespace-pre"
         >
-          {object.text.split(/\r?\n/).map(function renderLine(line, index) {
+          {object.text.split(/\r?\n/u).map(function renderLine(line, index) {
             return (
               <tspan
                 key={nextKey(line)}

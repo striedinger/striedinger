@@ -1,11 +1,11 @@
 import { expandPageRanges, parsePageRanges, type PageRangeError } from "../shared/page-ranges";
 
 export interface OrganizerPage {
-  id: string;
-  rotation: number;
-  source:
-    | { kind: "pdf"; documentId: string; pageNumber: number }
-    | { kind: "blank"; height: number; width: number };
+  readonly id: string;
+  readonly rotation: number;
+  readonly source:
+    | { readonly kind: "pdf"; readonly documentId: string; readonly pageNumber: number }
+    | { readonly kind: "blank"; readonly height: number; readonly width: number };
 }
 
 export type CreateId = () => string;
@@ -126,7 +126,9 @@ export function getParityIds(pages: readonly OrganizerPage[], parity: "odd" | "e
 export function getRangeStringIds(
   pages: readonly OrganizerPage[],
   input: string,
-): { ok: true; ids: Set<string> } | { ok: false; error: PageRangeError } {
+):
+  | { readonly ok: true; readonly ids: Set<string> }
+  | { readonly ok: false; readonly error: PageRangeError } {
   const result = parsePageRanges(input, pages.length);
   if (!result.ok) return result;
   return {
@@ -142,7 +144,7 @@ export function getRangeStringIds(
 
 export const blankInkRatio = 0.002;
 
-export function measureInkRatio(pixels: Uint8ClampedArray, whiteThreshold = 230) {
+export function measureInkRatio(pixels: Readonly<Uint8ClampedArray>, whiteThreshold = 230) {
   const pixelCount = pixels.length / 4;
   if (pixelCount === 0) return 0;
   let inkPixels = 0;

@@ -20,7 +20,10 @@ authorizeUrl.search = new URLSearchParams({
   state,
 }).toString();
 
-const server = createServer(function handleCallback(request, response) {
+const server = createServer(function handleCallback<ResponseType extends ServerResponse>(
+  request: { readonly url?: string | undefined },
+  response: Readonly<ResponseType>,
+) {
   const url = new URL(request.url ?? "/", redirectUri);
   if (url.pathname !== "/callback") {
     response.writeHead(404).end();
@@ -37,7 +40,10 @@ const server = createServer(function handleCallback(request, response) {
   void finishSignIn(code, response);
 });
 
-async function finishSignIn(code: string, response: ServerResponse) {
+async function finishSignIn<ResponseType extends ServerResponse>(
+  code: string,
+  response: Readonly<ResponseType>,
+) {
   try {
     const refreshToken = await exchangeCode(code);
     response.end("Done. Copy the refresh token from the terminal, then close this tab.");

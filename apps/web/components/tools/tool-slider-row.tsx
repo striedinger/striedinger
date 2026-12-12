@@ -1,16 +1,17 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useId } from "react";
 
 interface ToolSliderRowProps {
-  formatValue?: (value: number) => string;
-  label: string;
-  max: number;
-  min: number;
-  onChange: (value: number) => void;
-  step?: number;
-  value: number;
+  readonly formatValue?: (value: number) => string;
+  readonly label: string;
+  readonly max: number;
+  readonly min: number;
+  readonly onChange: (value: number) => void;
+  readonly step?: number;
+  readonly value: number;
 }
 
 export function ToolSliderRow({
@@ -21,7 +22,7 @@ export function ToolSliderRow({
   onChange,
   step = 1,
   value,
-}: ToolSliderRowProps) {
+}: ToolSliderRowProps): React.JSX.Element {
   const inputId = useId();
   const progress = max === min ? 0 : ((value - min) / (max - min)) * 100;
 
@@ -50,7 +51,9 @@ export function ToolSliderRow({
         style={{
           "--tool-slider-track": `linear-gradient(to right, var(--ios-tint) ${progress}%, var(--ios-fill) ${progress}%)`,
         }}
-        onChange={function updateValue(event) {
+        onChange={function updateValue(event: {
+          readonly currentTarget: { readonly valueAsNumber: number };
+        }) {
           onChange(event.currentTarget.valueAsNumber);
         }}
       />

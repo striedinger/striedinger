@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PauseFillIcon } from "@workspace/icons/pause-fill-icon";
 import { PlayFillIcon } from "@workspace/icons/play-fill-icon";
@@ -9,12 +10,18 @@ import { iosGlassClassName } from "../../../../../../components/ios/ios-glass";
 import { formatTime } from "../shared/format-time";
 
 interface RecordingControlsProps {
-  elapsed: number;
-  labels: { pause: string; paused: string; recording: string; resume: string; stop: string };
-  onPause: () => void;
-  onResume: () => void;
-  onStop: () => void;
-  state: "recording" | "paused";
+  readonly elapsed: number;
+  readonly labels: {
+    readonly pause: string;
+    readonly paused: string;
+    readonly recording: string;
+    readonly resume: string;
+    readonly stop: string;
+  };
+  readonly onPause: () => void;
+  readonly onResume: () => void;
+  readonly onStop: () => void;
+  readonly state: "recording" | "paused";
 }
 
 export function RecordingControls({
@@ -24,7 +31,7 @@ export function RecordingControls({
   onResume,
   onStop,
   state,
-}: RecordingControlsProps) {
+}: RecordingControlsProps): React.JSX.Element {
   const isPaused = state === "paused";
   return (
     <div

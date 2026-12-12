@@ -15,7 +15,7 @@ const request = vi.hoisted(function createRequestMocks() {
   return {
     headers: new Headers(),
     limitedScopes: new Set<string>(),
-    isRateLimited: vi.fn<(options: { scope: string }) => Promise<boolean>>(),
+    isRateLimited: vi.fn<(options: { readonly scope: string }) => Promise<boolean>>(),
   };
 });
 vi.mock("../../../lib/stocks/market-data", function mockData() {
@@ -50,7 +50,7 @@ beforeEach(function resetRequest() {
   data.getStockSeries.mockRejectedValue(new Error("Market data unavailable"));
 });
 
-function loadDashboard(searchParams: Record<string, string>) {
+function loadDashboard(searchParams: Readonly<Record<string, string>>) {
   return StockDashboardLoader({
     labels,
     locale: "en",
@@ -58,12 +58,14 @@ function loadDashboard(searchParams: Record<string, string>) {
   });
 }
 
-function readDashboardProps(dashboard: Awaited<ReturnType<typeof loadDashboard>>) {
+function readDashboardProps(dashboard: Readonly<Awaited<ReturnType<typeof loadDashboard>>>) {
   return dashboard.props;
 }
 
 function readQuotedSymbols() {
-  return data.getStockSeries.mock.calls.map(function readSymbol([stock]) {
+  return data.getStockSeries.mock.calls.map(function readSymbol([stock]: readonly [
+    stock: StockIdentity,
+  ]) {
     return stock.symbol;
   });
 }

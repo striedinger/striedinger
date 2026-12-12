@@ -4,9 +4,11 @@ import { singleSearchParam } from "../../../lib/search-params";
 import { hasText } from "../../../lib/values";
 import { defaultLocation } from "./mta-data";
 
-export function getInitialState(searchParams: Record<string, string | string[] | undefined>): {
-  initialState: InitialMtaState;
-  locationQuery: string;
+export function getInitialState(
+  searchParams: Readonly<Record<string, string | readonly string[] | undefined>>,
+): {
+  readonly initialState: InitialMtaState;
+  readonly locationQuery: string;
 } {
   const latitude = Number(singleSearchParam(searchParams["latitude"]));
   const longitude = Number(singleSearchParam(searchParams["longitude"]));
@@ -28,11 +30,11 @@ export function getInitialState(searchParams: Record<string, string | string[] |
       coordinates: hasValidCoordinates ? { latitude, longitude } : defaultLocation,
       locationName,
       selectedRoute:
-        hasText(requestedRoute) && /^[1-7ACEBDFMGJZLNQRWS]$/.test(requestedRoute)
+        hasText(requestedRoute) && /^[1-7ACEBDFMGJZLNQRWS]$/u.test(requestedRoute)
           ? requestedRoute
           : null,
     },
     locationQuery:
-      singleSearchParam(searchParams["q"])?.trim().replaceAll(/\s+/g, " ").slice(0, 160) ?? "",
+      singleSearchParam(searchParams["q"])?.trim().replaceAll(/\s+/gu, " ").slice(0, 160) ?? "",
   };
 }

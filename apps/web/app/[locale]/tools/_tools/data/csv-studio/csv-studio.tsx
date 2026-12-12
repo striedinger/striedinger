@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
 
@@ -47,21 +49,21 @@ import { usePatternRowFilter } from "./use-pattern-row-filter";
 import { useTableOperationWorker } from "./use-table-operation-worker";
 
 interface CsvStudioProps {
-  locale: string;
-  messages: ToolMessages<CsvStudioMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<CsvStudioMessageKey>;
 }
 
 interface TableEdits {
-  hasHeader: boolean;
-  history: StudioTable[];
-  source: ParsedTable;
-  status: string | undefined;
+  readonly hasHeader: boolean;
+  readonly history: readonly StudioTable[];
+  readonly source: ParsedTable;
+  readonly status: string | undefined;
 }
 
 interface PendingOperation {
-  basis: ParsedTable | StudioTable;
-  hasHeader: boolean;
-  request: TableOperationRequest;
+  readonly basis: ParsedTable | StudioTable;
+  readonly hasHeader: boolean;
+  readonly request: TableOperationRequest;
 }
 
 const noMatchingRows: ColumnFilter = { mode: "matchingRows", rowIds: new Set() };
@@ -78,7 +80,7 @@ const sample = `order_id,customer,city,amount,ordered_on,status
 
 const maximumUndoSteps = 30;
 
-export function CsvStudio({ locale, messages }: CsvStudioProps) {
+export function CsvStudio({ locale, messages }: CsvStudioProps): React.JSX.Element {
   const [text, setText] = useState("");
   const [fileName, setFileName] = useState("table");
   const [delimiter, setDelimiter] = useState<DelimiterChoice>("auto");
@@ -88,7 +90,7 @@ export function CsvStudio({ locale, messages }: CsvStudioProps) {
   const [filterColumn, setFilterColumn] = useState("all");
   const [filterMode, setFilterMode] = useState<FilterMode>("contains");
   const [filterValue, setFilterValue] = useState("");
-  const [sort, setSort] = useState<TableView["sort"]>(undefined);
+  const [sort, setSort] = useState<TableView["sort"]>();
   const [pendingOperation, setPendingOperation] = useState<PendingOperation | null>(null);
   const debouncedText = useDebouncedValue(text, 300);
   const debouncedSearch = useDebouncedValue(search, 200);
@@ -131,13 +133,13 @@ export function CsvStudio({ locale, messages }: CsvStudioProps) {
   const patternFilter = usePatternRowFilter(patternFilterRequest ?? null);
   const patternFilterRowIds = patternFilter.response ? new Set(patternFilter.response) : undefined;
   const columnFilter: ColumnFilter | undefined =
-    filterMode !== "regex"
-      ? { columnId: filterTarget, mode: filterMode, value: debouncedFilterValue }
-      : !isPatternFilter
-        ? undefined
-        : !patternFilterRequest || patternFilter.failed
+    filterMode === "regex"
+      ? isPatternFilter
+        ? !patternFilterRequest || patternFilter.failed
           ? noMatchingRows
-          : patternFilterRowIds && { mode: "matchingRows", rowIds: patternFilterRowIds };
+          : patternFilterRowIds && { mode: "matchingRows", rowIds: patternFilterRowIds }
+        : undefined
+      : { columnId: filterTarget, mode: filterMode, value: debouncedFilterValue };
   const visibleRows = table
     ? getVisibleRows(table, { search: debouncedSearch, columnFilter, sort })
     : [];
@@ -154,15 +156,15 @@ export function CsvStudio({ locale, messages }: CsvStudioProps) {
   ) {
     if (!response) return;
     const changedCount = result?.changedCount ?? 0;
-    const status = !result
-      ? failureMessage
-      : changedCount === 0
+    const status = result
+      ? changedCount === 0
         ? messages["Nothing changed."]
         : changedCount === 1
           ? messages["1 change applied."]
           : formatMessage(messages["{count} changes applied."], {
               count: numberFormat.format(changedCount),
-            });
+            })
+      : failureMessage;
     const history = currentEdits?.history ?? [];
     setEdits({
       source: response,

@@ -10,20 +10,25 @@ export function cryptoRandomBytes(length: number) {
   return bytes;
 }
 
-function toHex(bytes: Uint8Array) {
+function toHex(bytes: Readonly<Uint8Array>) {
   return Array.from(bytes, function formatByte(byte) {
     return byte.toString(16).padStart(2, "0");
   }).join("");
 }
 
-function formatUuid(bytes: Uint8Array) {
+function formatUuid(bytes: Readonly<Uint8Array>) {
   const hex = toHex(bytes);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-function setVersionAndVariant(bytes: Uint8Array, version: number) {
+function setVersionAndVariant<BufferType extends Uint8Array>(
+  bytes: BufferType,
+  version: number,
+): BufferType {
   bytes[6] = ((bytes[6] ?? 0) & 0x0f) | (version << 4);
   bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+
+  return bytes;
 }
 
 export function createUuidV4(randomBytes: RandomBytes) {
@@ -32,12 +37,18 @@ export function createUuidV4(randomBytes: RandomBytes) {
   return formatUuid(bytes);
 }
 
-function writeTimestamp(bytes: Uint8Array, timestamp: number, length: number) {
+function writeTimestamp<BufferType extends Uint8Array>(
+  bytes: BufferType,
+  timestamp: number,
+  length: number,
+): BufferType {
   let remaining = timestamp;
   for (let index = length - 1; index >= 0; index -= 1) {
     bytes[index] = remaining % 256;
     remaining = Math.floor(remaining / 256);
   }
+
+  return bytes;
 }
 
 export function createUuidV7Generator(randomBytes: RandomBytes) {
@@ -67,7 +78,7 @@ export function createUuidV7Generator(randomBytes: RandomBytes) {
 
 const crockfordAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-function encodeCrockford(bytes: Uint8Array, characterCount: number) {
+function encodeCrockford(bytes: Readonly<Uint8Array>, characterCount: number) {
   let value = 0;
   let bitCount = 0;
   let output = "";
@@ -86,23 +97,23 @@ function encodeCrockford(bytes: Uint8Array, characterCount: number) {
   return output;
 }
 
-function incrementBytes(bytes: Uint8Array) {
-  for (let index = bytes.length - 1; index >= 0; index -= 1) {
-    const next = (bytes[index] ?? 0) + 1;
-    bytes[index] = next & 0xff;
-    if (next <= 0xff) return true;
-  }
-  return false;
-}
-
 export function createUlidGenerator(randomBytes: RandomBytes) {
   let lastTimestamp = -1;
   let lastRandom: Uint8Array = new Uint8Array(10);
 
+  function incrementBytes() {
+    for (let index = lastRandom.length - 1; index >= 0; index -= 1) {
+      const next = (lastRandom[index] ?? 0) + 1;
+      lastRandom[index] = next & 0xff;
+      if (next <= 0xff) return true;
+    }
+    return false;
+  }
+
   return function createUlid(now: number) {
     let timestamp = Math.max(now, lastTimestamp);
     if (timestamp === lastTimestamp) {
-      if (!incrementBytes(lastRandom)) {
+      if (!incrementBytes()) {
         timestamp += 1;
         lastRandom = randomBytes(10);
       }
@@ -136,9 +147,9 @@ export function createNanoId(randomBytes: RandomBytes, alphabet: readonly string
 }
 
 export interface UuidFormat {
-  braces: boolean;
-  hyphens: boolean;
-  uppercase: boolean;
+  readonly braces: boolean;
+  readonly hyphens: boolean;
+  readonly uppercase: boolean;
 }
 
 export function formatUuidText(uuid: string, { braces, hyphens, uppercase }: UuidFormat) {
@@ -151,14 +162,14 @@ export type UuidVariant = "ncs" | "rfc" | "microsoft" | "future";
 
 export type IdInspection =
   | {
-      kind: "uuid";
-      canonical: string;
-      special: "nil" | "max" | null;
-      timestamp: number | null;
-      variant: UuidVariant;
-      version: number;
+      readonly kind: "uuid";
+      readonly canonical: string;
+      readonly special: "nil" | "max" | null;
+      readonly timestamp: number | null;
+      readonly variant: UuidVariant;
+      readonly version: number;
     }
-  | { kind: "ulid"; canonical: string; timestamp: number };
+  | { readonly kind: "ulid"; readonly canonical: string; readonly timestamp: number };
 
 const gregorianToUnixHundredNanoseconds = 122_192_928_000_000_000;
 
@@ -192,19 +203,19 @@ function decodeUlidTime(ulid: string) {
 export function inspectId(text: string): IdInspection | null {
   const trimmed = text.trim();
   const uuidMatch =
-    /^(?:urn:uuid:)?\{?([\da-f]{8})-?([\da-f]{4})-?([\da-f]{4})-?([\da-f]{4})-?([\da-f]{12})\}?$/i.exec(
+    /^(?:urn:uuid:)?\{?([\da-f]{8})-?([\da-f]{4})-?([\da-f]{4})-?([\da-f]{4})-?([\da-f]{12})\}?$/iu.exec(
       trimmed,
     );
   if (uuidMatch) {
     const hex = uuidMatch.slice(1).join("").toLowerCase();
     const version = Number.parseInt(hex.charAt(12), 16);
     let special: "nil" | "max" | null = null;
-    if (/^0+$/.test(hex)) special = "nil";
-    else if (/^f+$/.test(hex)) special = "max";
+    if (/^0+$/u.test(hex)) special = "nil";
+    else if (/^f+$/u.test(hex)) special = "max";
     return {
       kind: "uuid",
       canonical: formatUuid(
-        Uint8Array.from(hex.match(/../g) ?? [], function parsePair(pair) {
+        Uint8Array.from(hex.match(/../gu) ?? [], function parsePair(pair) {
           return Number.parseInt(pair, 16);
         }),
       ),
@@ -215,7 +226,7 @@ export function inspectId(text: string): IdInspection | null {
     };
   }
   const ulid = trimmed.toUpperCase();
-  if (/^[0-7][\dA-HJKMNP-TV-Z]{25}$/.test(ulid)) {
+  if (/^[0-7][\dA-HJKMNP-TV-Z]{25}$/u.test(ulid)) {
     return { kind: "ulid", canonical: ulid, timestamp: decodeUlidTime(ulid) };
   }
   return null;

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
@@ -19,16 +20,38 @@ import {
 } from "./gitignore-templates";
 
 interface GitignorePanelProps {
-  messages: ToolMessages<GitToolkitMessageKey>;
+  readonly messages: ToolMessages<GitToolkitMessageKey>;
 }
 
-export function GitignorePanel({ messages }: GitignorePanelProps) {
+export function GitignorePanel({ messages }: GitignorePanelProps): React.JSX.Element {
   const [selected, setSelected] = useState<GitignoreTemplateId[]>(["node", "macos", "vscode"]);
   const [customLines, setCustomLines] = useState("");
   const output = buildGitignore(selected, customLines);
 
   function toggleTemplate(id: GitignoreTemplateId) {
-    setSelected(function updateSelection(current) {
+    setSelected(function updateSelection(
+      current: readonly (
+        | "python"
+        | "go"
+        | "rust"
+        | "java"
+        | "swift"
+        | "node"
+        | "nextjs"
+        | "react"
+        | "vite"
+        | "android"
+        | "unity"
+        | "terraform"
+        | "docker"
+        | "macos"
+        | "windows"
+        | "linux"
+        | "vscode"
+        | "jetbrains"
+        | "vim"
+      )[],
+    ) {
       return current.includes(id)
         ? current.filter(function keepOthers(other) {
             return other !== id;
@@ -40,8 +63,7 @@ export function GitignorePanel({ messages }: GitignorePanelProps) {
   return (
     <>
       <IosGroupedPane heading={messages.Templates} headingId="gitignore-templates-heading">
-        <div
-          role="group"
+        <fieldset
           aria-labelledby="gitignore-templates-heading"
           className="flex flex-wrap gap-2 rounded-ios-xl bg-ios-grouped-cell p-3"
         >
@@ -64,7 +86,7 @@ export function GitignorePanel({ messages }: GitignorePanelProps) {
               </button>
             );
           })}
-        </div>
+        </fieldset>
       </IosGroupedPane>
       <div className="grid gap-6 lg:grid-cols-2 lg:gap-5">
         <ToolTextPane

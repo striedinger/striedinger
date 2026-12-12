@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useRef, type CSSProperties } from "react";
 
@@ -7,20 +9,20 @@ import type { DrawingCanvas } from "./drawing-canvas";
 import { hasText } from "../../../../../../lib/values";
 
 interface CanvasLayerProps {
-  className?: string;
-  label?: string;
-  pixelated?: boolean;
-  source: DrawingCanvas | ImageData;
-  style?: CSSProperties | undefined;
+  readonly className?: string;
+  readonly label?: string;
+  readonly pixelated?: boolean;
+  readonly source: DrawingCanvas | ImageData;
+  readonly style?: CSSProperties | undefined;
 }
 
-export function CanvasLayer({
+export function CanvasLayer<Props extends CanvasLayerProps>({
   className,
   label,
   pixelated = false,
   source,
   style,
-}: CanvasLayerProps) {
+}: Readonly<Props>): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(

@@ -1,32 +1,40 @@
 import type { AsyncFlateStreamHandler } from "fflate";
 
+import { processBatch } from "../../../../../../lib/batch";
 import { sanitizeArchivePath } from "./archive-paths";
 
 export interface ZipSource {
-  data: Blob;
-  lastModified?: number;
-  path: string;
+  readonly data: Blob;
+  readonly lastModified?: number;
+  readonly path: string;
 }
 
 interface ZipBlobsOptions {
-  level: number;
-  onProgress?: (processedBytes: number, totalBytes: number) => void;
-  signal?: AbortSignal;
+  readonly level: number;
+  readonly onProgress?: (processedBytes: number, totalBytes: number) => void;
+  readonly signal?: AbortSignal;
 }
 
 const compressedExtensions =
-  /\.(?:png|jpe?g|webp|avif|gif|heic|heif|jxl|mp4|m4v|webm|mov|mkv|m4a|mp3|aac|ogg|opus|flac|zip|gz|tgz|bz2|xz|zst|7z|rar|pdf|woff2?|docx|xlsx|pptx|epub|apk|jar)$/i;
+  /\.(?:png|jpe?g|webp|avif|gif|heic|heif|jxl|mp4|m4v|webm|mov|mkv|m4a|mp3|aac|ogg|opus|flac|zip|gz|tgz|bz2|xz|zst|7z|rar|pdf|woff2?|docx|xlsx|pptx|epub|apk|jar)$/iu;
 
 const earliestZipDate = new Date(1980, 0, 2).getTime();
 
-export async function zipBlobs(
+export async function zipBlobs<Props extends ZipBlobsOptions>(
   sources: readonly ZipSource[],
-  { level, onProgress, signal }: ZipBlobsOptions,
+  { level, onProgress, signal }: Readonly<Props>,
 ): Promise<Blob> {
   const { Zip, ZipDeflate, ZipPassThrough } = await import("fflate");
   const chunks: Uint8Array<ArrayBuffer>[] = [];
-  const state: { failure: Error | null; finished: boolean } = { failure: null, finished: false };
-  const onData: AsyncFlateStreamHandler = function collectChunk(error, chunk, final) {
+  const state: { failure: Error | null; finished: boolean } = {
+    failure: null,
+    finished: false,
+  };
+  const onData: AsyncFlateStreamHandler = function collectChunk(
+    error: Readonly<Error> | null,
+    chunk: Readonly<Uint8Array<ArrayBuffer>>,
+    final,
+  ) {
     if (error) state.failure = error;
     else chunks.push(chunk);
     if (final) state.finished = true;
@@ -38,7 +46,7 @@ export async function zipBlobs(
   }, 0);
   let processedBytes = 0;
 
-  for (const source of sources) {
+  for await (const source of processBatch(sources)) {
     signal?.throwIfAborted();
     const isFolder = source.path.endsWith("/");
     const cleanPath = sanitizeArchivePath(source.path) || "file";
@@ -49,12 +57,9 @@ export async function zipBlobs(
         : new ZipDeflate(path, { level: clampLevel(level) });
     entry.mtime = Math.max(earliestZipDate, source.lastModified ?? Date.now());
     archive.add(entry);
-    const reader = source.data.stream().getReader();
-    for (;;) {
+    signal?.throwIfAborted();
+    for await (const value of source.data.stream()) {
       signal?.throwIfAborted();
-      // oxlint-disable-next-line no-await-in-loop
-      const { done, value } = await reader.read();
-      if (done) break;
       entry.push(value);
       processedBytes += value.byteLength;
       onProgress?.(processedBytes, totalBytes);

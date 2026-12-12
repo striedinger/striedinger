@@ -5,12 +5,12 @@ import { hasText } from "../../../../../../lib/values";
 import { addJsonSample, createJsonShape, isRequiredProperty } from "../shared/json-shape";
 
 export interface TypeScriptOptions {
-  declaration: "interface" | "type";
-  exportTypes: boolean;
-  optionalProperties: boolean;
-  output: "typescript" | "zod";
-  readonly: boolean;
-  rootName: string;
+  readonly declaration: "interface" | "type";
+  readonly exportTypes: boolean;
+  readonly optionalProperties: boolean;
+  readonly output: "typescript" | "zod";
+  readonly readonly: boolean;
+  readonly rootName: string;
 }
 
 export function generateTypeScript(samples: readonly JsonValue[], options: TypeScriptOptions) {
@@ -33,18 +33,18 @@ function toTypeName(text: string) {
 }
 
 function singularize(word: string) {
-  if (/ies$/i.test(word) && word.length > 3) return `${word.slice(0, -3)}y`;
-  if (/(?:ss|us|is)$/i.test(word)) return word;
-  if (/(?:ches|shes|xes|ses)$/i.test(word)) return word.slice(0, -2);
-  if (/s$/i.test(word) && word.length > 1) return word.slice(0, -1);
+  if (/ies$/iu.test(word) && word.length > 3) return `${word.slice(0, -3)}y`;
+  if (/(?:ss|us|is)$/iu.test(word)) return word;
+  if (/(?:ches|shes|xes|ses)$/iu.test(word)) return word.slice(0, -2);
+  if (/s$/iu.test(word) && word.length > 1) return word.slice(0, -1);
   return word;
 }
 
 function formatKey(key: string) {
-  return /^[A-Za-z_$][\w$]*$/.test(key) ? key : JSON.stringify(key);
+  return /^[A-Za-z_$][\w$]*$/u.test(key) ? key : JSON.stringify(key);
 }
 
-function getKinds(shape: JsonShape) {
+function getKinds<ShapeType extends JsonShape>(shape: Readonly<ShapeType>) {
   const kinds = new Set(shape.kinds);
   if (kinds.has("integer")) {
     kinds.delete("integer");
@@ -53,7 +53,7 @@ function getKinds(shape: JsonShape) {
   return kinds;
 }
 
-function isNamedObject(shape: JsonShape) {
+function isNamedObject<ShapeType extends JsonShape>(shape: Readonly<ShapeType>) {
   return shape.kinds.has("object") && shape.properties.size > 0;
 }
 
@@ -67,7 +67,7 @@ class TypeScriptWriter {
     this.options = options;
   }
 
-  write(shape: JsonShape, rootName: string) {
+  write<ShapeType extends JsonShape>(shape: Readonly<ShapeType>, rootName: string) {
     const exportKeyword = this.options.exportTypes ? "export " : "";
     if (isNamedObject(shape) && getKinds(shape).size === 1) {
       this.declareObject(shape, rootName);
@@ -90,7 +90,10 @@ class TypeScriptWriter {
     return name;
   }
 
-  private declareObject(shape: JsonShape, nameHint: string): string {
+  private declareObject<ShapeType extends JsonShape>(
+    shape: Readonly<ShapeType>,
+    nameHint: string,
+  ): string {
     const name = this.uniqueName(nameHint);
     const placeholder = this.declarations.push("") - 1;
     const readonly = this.options.readonly ? "readonly " : "";
@@ -117,7 +120,10 @@ class TypeScriptWriter {
     return name;
   }
 
-  private typeFor(shape: JsonShape, nameHint: string): string {
+  private typeFor<ShapeType extends JsonShape>(
+    shape: Readonly<ShapeType>,
+    nameHint: string,
+  ): string {
     const parts: string[] = [];
     const kinds = getKinds(shape);
     for (const kind of ["string", "number", "boolean"] as const) {
@@ -153,7 +159,7 @@ class ZodWriter {
     this.options = options;
   }
 
-  write(shape: JsonShape, rootName: string) {
+  write<ShapeType extends JsonShape>(shape: Readonly<ShapeType>, rootName: string) {
     const exportKeyword = this.options.exportTypes ? "export " : "";
     let rootSchema: string;
     if (isNamedObject(shape) && getKinds(shape).size === 1) {
@@ -179,7 +185,10 @@ class ZodWriter {
     return name;
   }
 
-  private declareObject(shape: JsonShape, nameHint: string): string {
+  private declareObject<ShapeType extends JsonShape>(
+    shape: Readonly<ShapeType>,
+    nameHint: string,
+  ): string {
     const lines: string[] = [];
     for (const [key, propertyShape] of shape.properties) {
       const optional =
@@ -204,7 +213,10 @@ class ZodWriter {
     return name;
   }
 
-  private schemaFor(shape: JsonShape, nameHint: string): string {
+  private schemaFor<ShapeType extends JsonShape>(
+    shape: Readonly<ShapeType>,
+    nameHint: string,
+  ): string {
     const parts: string[] = [];
     const kinds = shape.kinds;
     if (kinds.has("string")) parts.push("z.string()");

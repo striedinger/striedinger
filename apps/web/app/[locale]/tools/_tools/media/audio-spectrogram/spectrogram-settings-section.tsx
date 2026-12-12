@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { AudioSpectrogramMessageKey } from "./audio-spectrogram-messages";
@@ -14,9 +15,9 @@ import { colormaps } from "./colormaps";
 import { windowSizes } from "./spectrogram-settings";
 
 interface SpectrogramSettingsSectionProps {
-  messages: ToolMessages<AudioSpectrogramMessageKey>;
-  onChange: (settings: SpectrogramSettings) => void;
-  settings: SpectrogramSettings;
+  readonly messages: ToolMessages<AudioSpectrogramMessageKey>;
+  readonly onChange: (settings: SpectrogramSettings) => void;
+  readonly settings: SpectrogramSettings;
 }
 
 const colormapLabelKeys = {
@@ -35,7 +36,7 @@ export function SpectrogramSettingsSection({
   messages,
   onChange,
   settings,
-}: SpectrogramSettingsSectionProps) {
+}: SpectrogramSettingsSectionProps): React.JSX.Element {
   return (
     <IosListSection
       className="px-0"

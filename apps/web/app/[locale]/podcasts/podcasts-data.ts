@@ -44,7 +44,11 @@ export async function loadSearchResults(query: string | null): Promise<PodcastSe
 export async function loadNewEpisodes(showIdList: string | null): Promise<NewEpisodes> {
   const showIds = normalizeFollowedIds((showIdList ?? "").split(","));
   if (showIds.length === 0) return { items: [], showIds };
-  const shows = await Promise.all(showIds.map(loadPodcastShow));
+  const shows = await Promise.all(
+    showIds.map(function mapLoadPodcastShow(entryValue) {
+      return loadPodcastShow(entryValue);
+    }),
+  );
   const items = shows
     .flatMap(function createItems(show) {
       return show
@@ -53,7 +57,10 @@ export async function loadNewEpisodes(showIdList: string | null): Promise<NewEpi
           })
         : [];
     })
-    .toSorted(function compareNewest(first, second) {
+    .toSorted(function compareNewest(
+      first: { readonly episode: { readonly publishedAt: string } },
+      second: { readonly episode: { readonly publishedAt: string } },
+    ) {
       return Date.parse(second.episode.publishedAt) - Date.parse(first.episode.publishedAt);
     })
     .slice(0, maximumNewEpisodes);

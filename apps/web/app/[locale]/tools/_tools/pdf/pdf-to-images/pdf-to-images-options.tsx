@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { CanvasImageType } from "../../../../../../lib/tools/images";
@@ -10,23 +11,27 @@ import { ToolSelectRow } from "../../../../../../components/tools/tool-select-ro
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
 
 export interface ImageExportSettings {
-  background: "white" | "transparent";
-  dpi: number;
-  quality: number;
-  type: CanvasImageType;
+  readonly background: "white" | "transparent";
+  readonly dpi: number;
+  readonly quality: number;
+  readonly type: CanvasImageType;
 }
 
 interface PdfToImagesOptionsProps {
-  messages: ToolMessages<PdfToImagesMessageKey>;
-  onChange: (changes: Partial<ImageExportSettings>) => void;
-  settings: ImageExportSettings;
+  readonly messages: ToolMessages<PdfToImagesMessageKey>;
+  readonly onChange: (changes: Partial<ImageExportSettings>) => void;
+  readonly settings: ImageExportSettings;
 }
 
 function formatPercent(value: number) {
   return `${value}%`;
 }
 
-export function PdfToImagesOptions({ messages, onChange, settings }: PdfToImagesOptionsProps) {
+export function PdfToImagesOptions({
+  messages,
+  onChange,
+  settings,
+}: PdfToImagesOptionsProps): React.JSX.Element {
   return (
     <IosListSection className="px-0" header={messages.Options}>
       <ToolSliderRow

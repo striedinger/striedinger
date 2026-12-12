@@ -12,7 +12,7 @@ function getCachedFormatter<Formatter>(
 }
 
 const cacheNumberFormat = new Map<string, Intl.NumberFormat>();
-export function getNumberFormat(locale: string, options: Intl.NumberFormatOptions) {
+export function getNumberFormat(locale: string, options: Readonly<Intl.NumberFormatOptions>) {
   return getCachedFormatter(
     cacheNumberFormat,
     `number|${locale}|${JSON.stringify(options)}`,
@@ -23,7 +23,7 @@ export function getNumberFormat(locale: string, options: Intl.NumberFormatOption
 }
 
 const cacheDateTimeFormat = new Map<string, Intl.DateTimeFormat>();
-export function getDateTimeFormat(locale: string, options: Intl.DateTimeFormatOptions) {
+export function getDateTimeFormat(locale: string, options: Readonly<Intl.DateTimeFormatOptions>) {
   return getCachedFormatter(
     cacheDateTimeFormat,
     `date|${locale}|${JSON.stringify(options)}`,
@@ -34,7 +34,10 @@ export function getDateTimeFormat(locale: string, options: Intl.DateTimeFormatOp
 }
 
 const cacheRelativeTimeFormat = new Map<string, Intl.RelativeTimeFormat>();
-export function getRelativeTimeFormat(locale: string, options: Intl.RelativeTimeFormatOptions) {
+export function getRelativeTimeFormat(
+  locale: string,
+  options: Readonly<Intl.RelativeTimeFormatOptions>,
+) {
   return getCachedFormatter(
     cacheRelativeTimeFormat,
     `relative|${locale}|${JSON.stringify(options)}`,
@@ -45,7 +48,7 @@ export function getRelativeTimeFormat(locale: string, options: Intl.RelativeTime
 }
 
 const cacheDisplayNames = new Map<string, Intl.DisplayNames>();
-export function getDisplayNames(locale: string, options: Intl.DisplayNamesOptions) {
+export function getDisplayNames(locale: string, options: Readonly<Intl.DisplayNamesOptions>) {
   return getCachedFormatter(
     cacheDisplayNames,
     `display-names|${locale}|${JSON.stringify(options)}`,
@@ -56,7 +59,7 @@ export function getDisplayNames(locale: string, options: Intl.DisplayNamesOption
 }
 
 const cacheCollator = new Map<string, Intl.Collator>();
-export function getCollator(locale: string, options: Intl.CollatorOptions) {
+export function getCollator(locale: string, options: Readonly<Intl.CollatorOptions>) {
   return getCachedFormatter(
     cacheCollator,
     `collator|${locale}|${JSON.stringify(options)}`,

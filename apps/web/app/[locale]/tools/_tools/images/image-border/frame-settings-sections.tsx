@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { FrameCanvasAspect, FrameSettings } from "./frame-layout";
@@ -13,16 +14,16 @@ import { formatPercent } from "../editing-kit/format-values";
 import { frameCanvasAspects } from "./frame-layout";
 
 interface FrameSettingsSectionsProps {
-  messages: ToolMessages<ImageBorderMessageKey>;
-  onChange: (settings: FrameSettings) => void;
-  settings: FrameSettings;
+  readonly messages: ToolMessages<ImageBorderMessageKey>;
+  readonly onChange: (settings: FrameSettings) => void;
+  readonly settings: FrameSettings;
 }
 
 export function FrameSettingsSections({
   messages,
   onChange,
   settings,
-}: FrameSettingsSectionsProps) {
+}: FrameSettingsSectionsProps): React.JSX.Element {
   function update(patch: Partial<FrameSettings>) {
     onChange({ ...settings, ...patch });
   }

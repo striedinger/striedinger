@@ -1,13 +1,15 @@
+import type * as React from "react";
+
 import { cn } from "@workspace/ui/lib/utils";
 
 import { ansiRows, getKeyWidth } from "./ansi-layout";
 
 interface AnsiKeyboardProps {
-  pressedCodes: readonly string[];
-  seenCodes: readonly string[];
+  readonly pressedCodes: readonly string[];
+  readonly seenCodes: readonly string[];
 }
 
-export function AnsiKeyboard({ pressedCodes, seenCodes }: AnsiKeyboardProps) {
+export function AnsiKeyboard({ pressedCodes, seenCodes }: AnsiKeyboardProps): React.JSX.Element {
   return (
     <div
       aria-hidden="true"

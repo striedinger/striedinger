@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -12,7 +13,7 @@ import { ResultHero } from "../shared/result-hero";
 import { ResultRows } from "../shared/result-rows";
 import { simplifyRatio, solveProportion } from "./ratios";
 
-export function RatioPanel({ locale, messages }: MathPanelProps) {
+export function RatioPanel({ locale, messages }: MathPanelProps): React.JSX.Element {
   const [ratioText, setRatioText] = useState("1920:1080");
   const [scale, setScale] = useState(2);
   const [a, setA] = useState(2);

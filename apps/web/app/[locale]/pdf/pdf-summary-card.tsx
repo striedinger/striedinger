@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -15,12 +16,12 @@ import { extractPdfText } from "./extract-pdf-text";
 import { getPdfSummaryOptions } from "./pdf-summary-options";
 
 interface PdfSummaryCardProps {
-  aiLabels: OnDeviceAiLabels;
-  file: File;
-  labels: PdfToolLabels;
-  locale: string;
-  onClose: () => void;
-  password: string;
+  readonly aiLabels: OnDeviceAiLabels;
+  readonly file: File;
+  readonly labels: PdfToolLabels;
+  readonly locale: string;
+  readonly onClose: () => void;
+  readonly password: string;
 }
 
 export function PdfSummaryCard({
@@ -30,7 +31,7 @@ export function PdfSummaryCard({
   locale,
   onClose,
   password,
-}: PdfSummaryCardProps) {
+}: PdfSummaryCardProps): React.JSX.Element {
   const task = useOnDeviceAiTask();
   const [summary, setSummary] = useState("");
   const [hasNoText, setHasNoText] = useState(false);

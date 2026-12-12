@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -31,7 +32,7 @@ import {
 } from "./format-caption";
 
 interface CaptionFormatterProps {
-  messages: ToolMessages<CaptionFormatterMessageKey>;
+  readonly messages: ToolMessages<CaptionFormatterMessageKey>;
 }
 
 const fillerLabelKeys = {
@@ -49,7 +50,7 @@ const separatorLabelKeys = {
 
 const bulletEmoji = ["", "•", "✅", "👉", "✨", "🔹", "▪️", "➡️", "📌"] as const;
 
-export function CaptionFormatter({ messages }: CaptionFormatterProps) {
+export function CaptionFormatter({ messages }: CaptionFormatterProps): React.JSX.Element {
   const [text, setText] = useState("");
   const [options, setOptions] = useState<CaptionOptions>(defaultCaptionOptions);
   const debouncedText = useDebouncedValue(text, 120);
@@ -130,7 +131,7 @@ export function CaptionFormatter({ messages }: CaptionFormatterProps) {
                   { value: "keep", label: messages["Keep in Place"] },
                   { value: "end", label: messages["Move to End"] },
                   { value: "comment", label: messages["First Comment"] },
-                ] satisfies { value: HashtagPlacement; label: string }[]
+                ] satisfies { readonly value: HashtagPlacement; readonly label: string }[]
               }
               onChange={function updatePlacement(value) {
                 update("hashtagPlacement", value);

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { DownloadIcon } from "@workspace/icons/download-icon";
@@ -14,16 +15,21 @@ import { formatFileSize } from "./format-file-size";
 import { ReceivedFileLink } from "./received-file-link";
 
 interface TransferListProps {
-  canRetry: boolean;
-  items: TransferItem[];
-  labels: DropLabels;
-  onRetry: (transferId: string) => void;
+  readonly canRetry: boolean;
+  readonly items: readonly TransferItem[];
+  readonly labels: DropLabels;
+  readonly onRetry: (transferId: string) => void;
 }
 
 const accessoryClassName =
   "flex size-9 shrink-0 items-center justify-center rounded-full bg-ios-fill text-ios-tint outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:opacity-60 disabled:text-ios-tertiary-label [&_svg]:size-4.5";
 
-export function TransferList({ canRetry, items, labels, onRetry }: TransferListProps) {
+export function TransferList({
+  canRetry,
+  items,
+  labels,
+  onRetry,
+}: TransferListProps): React.JSX.Element {
   const countLabel =
     items.length === 1
       ? labels.fileReady
@@ -113,15 +119,14 @@ export function TransferList({ canRetry, items, labels, onRetry }: TransferListP
                 {item.name}
               </Text>
               {item.status === "sending" ? (
-                <span
-                  role="progressbar"
-                  aria-label={`${labels.sending} ${item.name}`}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={Math.round(item.progress * 100)}
-                  aria-valuetext={statusLabel}
-                  className="h-1 overflow-hidden rounded-full bg-ios-fill"
-                >
+                <span className="h-1 overflow-hidden rounded-full bg-ios-fill">
+                  <progress
+                    className="sr-only"
+                    aria-label={`${labels.sending} ${item.name}`}
+                    aria-valuetext={statusLabel}
+                    max={100}
+                    value={Math.round(item.progress * 100)}
+                  />
                   <span
                     className="block h-full origin-left rounded-full bg-ios-tint transition-transform duration-150 motion-reduce:transition-none"
                     style={{ transform: `scaleX(${item.progress})` }}

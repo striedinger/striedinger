@@ -2,9 +2,9 @@ const pointsPerInch = 72;
 const millimetersPerInch = 25.4;
 
 export interface PaperSize {
-  name: PaperSizeName;
-  width: number;
-  height: number;
+  readonly name: PaperSizeName;
+  readonly width: number;
+  readonly height: number;
 }
 
 export type PaperSizeName =

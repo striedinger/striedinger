@@ -1,14 +1,18 @@
+import type * as React from "react";
+
 import type { PodcastMessages } from "./types";
 
 import { PodcastsTabBar } from "./podcasts-tab-bar";
 
 interface PodcastsBarsPlaceholderProps {
-  messages: PodcastMessages;
+  readonly messages: PodcastMessages;
 }
 
 function ignoreInput() {}
 
-export function PodcastsBarsPlaceholder({ messages }: PodcastsBarsPlaceholderProps) {
+export function PodcastsBarsPlaceholder({
+  messages,
+}: PodcastsBarsPlaceholderProps): React.JSX.Element {
   return (
     <PodcastsTabBar
       activeTab={null}

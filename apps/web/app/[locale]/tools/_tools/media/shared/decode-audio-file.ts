@@ -9,7 +9,10 @@ export class NoAudioError extends Error {}
 
 const decodeAudioDataLimitBytes = 300_000_000;
 
-export async function decodeAudioFile(file: File, signal?: AbortSignal): Promise<AudioClip> {
+export async function decodeAudioFile(
+  file: File,
+  signal?: Readonly<AbortSignal>,
+): Promise<AudioClip> {
   const mediabunny = await import("mediabunny");
   const input = new mediabunny.Input({
     formats: mediabunny.ALL_FORMATS,
@@ -70,13 +73,16 @@ async function decodeWithWebAudio(file: File, sampleRate: number): Promise<Audio
   };
 }
 
-async function decodeWithMediabunny(
-  mediabunny: typeof MediaBunny,
-  track: MediaBunny.InputAudioTrack,
+async function decodeWithMediabunny<
+  TrackType extends MediaBunny.InputAudioTrack,
+  MediabunnyType extends typeof MediaBunny,
+>(
+  mediabunny: Readonly<MediabunnyType>,
+  track: Readonly<TrackType>,
   sampleRate: number,
   channelCount: number,
   duration: number,
-  signal: AbortSignal | undefined,
+  signal: Readonly<AbortSignal | undefined>,
 ): Promise<AudioClip> {
   const firstTimestamp = await track.getFirstTimestamp().catch(function startAtZero() {
     return 0;

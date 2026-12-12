@@ -1,19 +1,19 @@
 import { classifyCell, parseIsoDate } from "../shared/infer-cell-value";
 
 export interface StudioColumn {
-  id: number;
-  name: string;
+  readonly id: number;
+  readonly name: string;
 }
 
 export interface StudioRow {
-  cells: string[];
-  id: number;
+  readonly cells: readonly string[];
+  readonly id: number;
 }
 
 export interface StudioTable {
-  columns: StudioColumn[];
-  nextId: number;
-  rows: StudioRow[];
+  readonly columns: readonly StudioColumn[];
+  readonly nextId: number;
+  readonly rows: readonly StudioRow[];
 }
 
 export type TextCase = "lower" | "title" | "upper";
@@ -21,30 +21,40 @@ export type TextCase = "lower" | "title" | "upper";
 export type ColumnTarget = number | "all";
 
 export type TableOperation =
-  | { type: "changeCase"; target: ColumnTarget; textCase: TextCase }
-  | { type: "collapseSpaces"; target: ColumnTarget }
-  | { type: "deleteColumn"; columnId: number }
-  | { type: "fillEmpty"; target: ColumnTarget; value: string }
+  | { readonly type: "changeCase"; readonly target: ColumnTarget; readonly textCase: TextCase }
+  | { readonly type: "collapseSpaces"; readonly target: ColumnTarget }
+  | { readonly type: "deleteColumn"; readonly columnId: number }
+  | { readonly type: "fillEmpty"; readonly target: ColumnTarget; readonly value: string }
   | {
-      type: "findReplace";
-      target: ColumnTarget;
-      find: string;
-      replace: string;
-      matchCase: boolean;
-      useRegex: boolean;
+      readonly type: "findReplace";
+      readonly target: ColumnTarget;
+      readonly find: string;
+      readonly replace: string;
+      readonly matchCase: boolean;
+      readonly useRegex: boolean;
     }
-  | { type: "mergeColumns"; columnIds: number[]; separator: string; name: string }
-  | { type: "moveColumn"; columnId: number; offset: -1 | 1 }
-  | { type: "removeDuplicates"; keyColumnIds: number[] }
-  | { type: "removeEmptyColumns" }
-  | { type: "removeEmptyRows" }
-  | { type: "renameColumn"; columnId: number; name: string }
-  | { type: "splitColumn"; columnId: number; delimiter: string; parts: number }
-  | { type: "trim"; target: ColumnTarget };
+  | {
+      readonly type: "mergeColumns";
+      readonly columnIds: readonly number[];
+      readonly separator: string;
+      readonly name: string;
+    }
+  | { readonly type: "moveColumn"; readonly columnId: number; readonly offset: -1 | 1 }
+  | { readonly type: "removeDuplicates"; readonly keyColumnIds: readonly number[] }
+  | { readonly type: "removeEmptyColumns" }
+  | { readonly type: "removeEmptyRows" }
+  | { readonly type: "renameColumn"; readonly columnId: number; readonly name: string }
+  | {
+      readonly type: "splitColumn";
+      readonly columnId: number;
+      readonly delimiter: string;
+      readonly parts: number;
+    }
+  | { readonly type: "trim"; readonly target: ColumnTarget };
 
 export interface OperationResult {
-  changedCount: number;
-  table: StudioTable;
+  readonly changedCount: number;
+  readonly table: StudioTable;
 }
 
 function nameUnnamedColumn(position: number) {
@@ -74,7 +84,10 @@ export function createStudioTable(
     rows: dataRows.map(function createRow(row, index) {
       return {
         id: index,
-        cells: columns.map(function readCell(_, columnIndex) {
+        cells: columns.map(function readCell(
+          _: { readonly id: number; readonly name: string },
+          columnIndex,
+        ) {
           return row[columnIndex] ?? "";
         }),
       };
@@ -127,10 +140,14 @@ function toTitleCase(text: string) {
 }
 
 function escapeRegExp(text: string) {
-  return text.replaceAll(/[$()*+.?[\\\]^{|}]/g, "\\$&");
+  return text.replaceAll(/[$()*+.?[\\\]^{|}]/gu, "\\$&");
 }
 
-export function createFindPattern(find: string, matchCase: boolean, useRegex: boolean) {
+export function createFindPattern(
+  find: string,
+  matchCase: boolean,
+  useRegex: boolean,
+): RegExp | undefined {
   try {
     return new RegExp(useRegex ? find : escapeRegExp(find), matchCase ? "gu" : "giu");
   } catch {
@@ -169,7 +186,7 @@ export function applyTableOperation(
       });
     case "collapseSpaces":
       return mapCells(table, operation.target, function collapseCell(cell) {
-        return cell.replaceAll(/\s+/g, " ").trim();
+        return cell.replaceAll(/\s+/gu, " ").trim();
       });
     case "changeCase":
       return mapCells(table, operation.target, function changeCell(cell) {
@@ -286,7 +303,10 @@ export function applyTableOperation(
         cells.splice(
           index,
           1,
-          ...newColumns.map(function readPiece(_, part) {
+          ...newColumns.map(function readPiece(
+            _: { readonly id: number; readonly name: string },
+            part,
+          ) {
             return (split[part] ?? "").trim();
           }),
         );
@@ -339,8 +359,8 @@ export function applyTableOperation(
 }
 
 export interface TableOperationRequest {
-  operation: TableOperation;
-  table: StudioTable;
+  readonly operation: TableOperation;
+  readonly table: StudioTable;
 }
 
 export function applyTableOperationRequest({ operation, table }: TableOperationRequest) {
@@ -371,8 +391,8 @@ function compareCells(left: string, right: string) {
 export type FilterMode = "contains" | "equals" | "regex";
 
 export interface PatternFilterRequest {
-  pattern: string;
-  rows: StudioRow[];
+  readonly pattern: string;
+  readonly rows: readonly StudioRow[];
 }
 
 export function createPatternFilterRequest(
@@ -408,16 +428,23 @@ export function findRowsMatchingPattern({ pattern, rows }: PatternFilterRequest)
 }
 
 export type ColumnFilter =
-  | { columnId: ColumnTarget; mode: "contains" | "equals"; value: string }
-  | { mode: "matchingRows"; rowIds: ReadonlySet<number> };
+  | {
+      readonly columnId: ColumnTarget;
+      readonly mode: "contains" | "equals";
+      readonly value: string;
+    }
+  | { readonly mode: "matchingRows"; readonly rowIds: ReadonlySet<number> };
 
 export interface TableView {
-  columnFilter: ColumnFilter | undefined;
-  search: string;
-  sort: { columnId: number; direction: SortDirection } | undefined;
+  readonly columnFilter: ColumnFilter | undefined;
+  readonly search: string;
+  readonly sort: { readonly columnId: number; readonly direction: SortDirection } | undefined;
 }
 
-function createRowFilter(table: StudioTable, filter: ColumnFilter | undefined) {
+function createRowFilter(
+  table: StudioTable,
+  filter: ColumnFilter | undefined,
+): ((row: StudioRow) => boolean) | undefined {
   if (!filter) return undefined;
   if (filter.mode === "matchingRows") {
     const { rowIds } = filter;

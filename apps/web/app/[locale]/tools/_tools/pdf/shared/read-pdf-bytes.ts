@@ -5,7 +5,7 @@ export class PdfPasswordError extends Error {
 const encryptMarker = new TextEncoder().encode("/Encrypt");
 
 export function isPdfFile(file: File) {
-  return file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+  return file.type === "application/pdf" || /\.pdf$/iu.test(file.name);
 }
 
 export async function readPdfBytes(file: File, password = ""): Promise<Uint8Array> {
@@ -16,18 +16,18 @@ export async function readPdfBytes(file: File, password = ""): Promise<Uint8Arra
     const unlocked = await unlockPdf(file, password);
     return new Uint8Array(await unlocked.arrayBuffer());
   } catch (cause) {
-    if (cause instanceof Error && /password/i.test(cause.message)) {
+    if (cause instanceof Error && /password/iu.test(cause.message)) {
       throw new PdfPasswordError(cause.message, { cause });
     }
     throw cause;
   }
 }
 
-export function hasEncryptionDictionary(bytes: Uint8Array) {
+export function hasEncryptionDictionary(bytes: Readonly<Uint8Array>) {
   return containsBytes(bytes, encryptMarker);
 }
 
-function containsBytes(haystack: Uint8Array, needle: Uint8Array) {
+function containsBytes(haystack: Readonly<Uint8Array>, needle: Readonly<Uint8Array>) {
   const [first] = needle;
   let index = haystack.indexOf(first ?? 0);
   while (index !== -1 && index <= haystack.length - needle.length) {

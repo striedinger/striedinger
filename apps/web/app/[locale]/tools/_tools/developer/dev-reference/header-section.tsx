@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -9,8 +11,8 @@ import { ReferenceGroup } from "./reference-group";
 import { matchesQuery } from "./reference-search";
 
 interface HeaderSectionProps {
-  messages: ToolMessages<DevReferenceMessageKey>;
-  query: string;
+  readonly messages: ToolMessages<DevReferenceMessageKey>;
+  readonly query: string;
 }
 
 const categoryLabelKeys: Readonly<Record<HeaderCategory, DevReferenceMessageKey>> = {
@@ -22,7 +24,7 @@ const categoryLabelKeys: Readonly<Record<HeaderCategory, DevReferenceMessageKey>
 };
 
 export function HeaderSection({ messages, query }: HeaderSectionProps) {
-  return headerCategories.map(function renderCategory(category) {
+  return headerCategories.map(function renderCategory(category): React.JSX.Element | null {
     const headers = httpHeaders.filter(function isInCategory(header) {
       return (
         header.category === category &&

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { DownloadIcon } from "@workspace/icons/download-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -12,21 +13,21 @@ import { downloadBlob } from "../../../../../../lib/download-blob";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
 
 interface DataOutputLabels {
-  copied: string;
-  copy: string;
-  download: string;
-  truncated: string;
+  readonly copied: string;
+  readonly copy: string;
+  readonly download: string;
+  readonly truncated: string;
 }
 
 interface DataOutputPaneProps {
-  footer?: string | undefined;
-  heading: string;
-  isPending?: boolean;
-  labels: DataOutputLabels;
-  locale: string;
-  mimeType: string;
-  fileName: string;
-  value: string;
+  readonly footer?: string | undefined;
+  readonly heading: string;
+  readonly isPending?: boolean;
+  readonly labels: DataOutputLabels;
+  readonly locale: string;
+  readonly mimeType: string;
+  readonly fileName: string;
+  readonly value: string;
 }
 
 const maximumDisplayedCharacters = 200_000;
@@ -40,7 +41,7 @@ export function DataOutputPane({
   locale,
   mimeType,
   value,
-}: DataOutputPaneProps) {
+}: DataOutputPaneProps): React.JSX.Element {
   const isTruncated = value.length > maximumDisplayedCharacters;
   const notes = [
     footer,

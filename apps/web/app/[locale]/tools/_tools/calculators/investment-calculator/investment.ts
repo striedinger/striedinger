@@ -25,23 +25,23 @@ export type ContributionFrequency = "monthly" | "yearly";
 export type ContributionTiming = "start" | "end";
 
 export interface GrowthInput {
-  annualRatePercent: number;
-  compounding: CompoundingFrequency;
-  contribution: number;
-  contributionGrowthPercent: number;
-  contributionFrequency: ContributionFrequency;
-  contributionTiming: ContributionTiming;
-  principal: number;
-  years: number;
+  readonly annualRatePercent: number;
+  readonly compounding: CompoundingFrequency;
+  readonly contribution: number;
+  readonly contributionGrowthPercent: number;
+  readonly contributionFrequency: ContributionFrequency;
+  readonly contributionTiming: ContributionTiming;
+  readonly principal: number;
+  readonly years: number;
 }
 
 export interface GrowthYear {
-  balance: number;
-  contributions: number;
-  interest: number;
-  totalContributions: number;
-  totalInterest: number;
-  year: number;
+  readonly balance: number;
+  readonly contributions: number;
+  readonly interest: number;
+  readonly totalContributions: number;
+  readonly totalInterest: number;
+  readonly year: number;
 }
 
 const maxYears = 100;

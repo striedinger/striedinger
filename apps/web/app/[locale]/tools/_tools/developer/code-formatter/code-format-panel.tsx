@@ -1,10 +1,12 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { CodeFormatterMessageKey } from "./code-formatter-messages";
+import type * as FormatCodeModule from "./format-code";
 import type {
   CodeLanguage,
   FormatAction,
@@ -23,6 +25,7 @@ import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-but
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { formatBytes } from "../../../../../../lib/format-bytes";
 import { useDebouncedRequest } from "../../../../../../lib/tools/use-debounced-value";
@@ -32,7 +35,7 @@ import { describeFormatError } from "./describe-format-error";
 import { codeLanguages, sqlDialects } from "./format-code";
 
 interface CodeFormatPanelProps {
-  messages: ToolMessages<CodeFormatterMessageKey>;
+  readonly messages: ToolMessages<CodeFormatterMessageKey>;
 }
 
 const languageLabels: Readonly<Record<CodeLanguage, string>> = {
@@ -45,7 +48,9 @@ const languageLabels: Readonly<Record<CodeLanguage, string>> = {
   yaml: "YAML",
 };
 
-const languageFiles: Readonly<Record<CodeLanguage, { extension: string; type: string }>> = {
+const languageFiles: Readonly<
+  Record<CodeLanguage, { readonly extension: string; readonly type: string }>
+> = {
   css: { extension: "css", type: "text/css" },
   html: { extension: "html", type: "text/html" },
   javascript: { extension: "js", type: "text/javascript" },
@@ -75,7 +80,7 @@ const dialectLabels: Readonly<Record<Exclude<SqlDialect, "sql">, string>> = {
 const maximumInputLength = 2_000_000;
 const textEncoder = new TextEncoder();
 
-export function CodeFormatPanel({ messages }: CodeFormatPanelProps) {
+export function CodeFormatPanel({ messages }: CodeFormatPanelProps): React.JSX.Element {
   const [language, setLanguage] = useState<CodeLanguage>("json");
   const [action, setAction] = useState<FormatAction>("beautify");
   const [indent, setIndent] = useState<IndentStyle>("2");
@@ -83,8 +88,8 @@ export function CodeFormatPanel({ messages }: CodeFormatPanelProps) {
   const [keywordCase, setKeywordCase] = useState<KeywordCase>("upper");
   const [text, setText] = useState("");
   const [formatted, setFormatted] = useState<{
-    key: FormatCodeRequest;
-    result: FormatCodeResult;
+    readonly key: FormatCodeRequest;
+    readonly result: FormatCodeResult;
   } | null>(null);
 
   const requestKey = useDebouncedRequest(
@@ -103,26 +108,27 @@ export function CodeFormatPanel({ messages }: CodeFormatPanelProps) {
   const result = formatted?.key === requestKey ? formatted.result : null;
 
   useEffect(
-    function formatInput() {
+    function formatInput(): (() => void) | undefined {
       if (requestKey === null) return undefined;
       let isCurrent = true;
       const key = requestKey;
-      import("./format-code")
-        .then(function runFormatter({ formatCode }) {
+      consumeResult(
+        import("./format-code").then(function runFormatter<
+          InputProps extends typeof FormatCodeModule,
+        >({ formatCode }: Readonly<InputProps>) {
           return formatCode(key);
-        })
-        .then(function showResult(nextResult) {
+        }),
+        function showResult(nextResult) {
           if (isCurrent) setFormatted({ key, result: nextResult });
-          return undefined;
-        })
-        .catch(function showFailure() {
-          if (isCurrent) {
-            setFormatted({
-              key,
-              result: { status: "error", column: null, detail: "", line: null, xmlError: null },
-            });
-          }
-        });
+        },
+      ).catch(function showFailure() {
+        if (isCurrent) {
+          setFormatted({
+            key,
+            result: { status: "error", column: null, detail: "", line: null, xmlError: null },
+          });
+        }
+      });
       return function ignoreStaleResult() {
         isCurrent = false;
       };

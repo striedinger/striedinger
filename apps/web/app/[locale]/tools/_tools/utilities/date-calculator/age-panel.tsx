@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -14,11 +15,11 @@ import { formatFullDate, formatWeekday } from "./date-formatting";
 import { calculateAge, getWeekday, parseIsoDate, toDayNumber } from "./date-math";
 
 interface AgePanelProps {
-  locale: string;
-  messages: ToolMessages<DateCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<DateCalculatorMessageKey>;
 }
 
-export function AgePanel({ locale, messages }: AgePanelProps) {
+export function AgePanel({ locale, messages }: AgePanelProps): React.JSX.Element {
   const todayIso = useTodayIso();
   const [birthText, setBirthText] = useState("2000-01-01");
   const [onText, setOnText] = useState<string | null>(null);

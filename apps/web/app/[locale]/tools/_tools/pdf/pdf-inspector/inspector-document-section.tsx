@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -14,10 +16,10 @@ import { getDateTimeFormat } from "../../../../../../lib/intl-cache";
 import { hasText } from "../../../../../../lib/values";
 
 interface InspectorDocumentSectionProps {
-  inspection: PdfInspection;
-  locale: string;
-  messages: ToolMessages<PdfInspectorMessageKey>;
-  onSaveAttachment: (index: number, name: string) => void;
+  readonly inspection: PdfInspection;
+  readonly locale: string;
+  readonly messages: ToolMessages<PdfInspectorMessageKey>;
+  readonly onSaveAttachment: (index: number, name: string) => void;
 }
 
 const permissionLabelKeys = [
@@ -31,12 +33,12 @@ const permissionLabelKeys = [
   ["assemble", "Assemble pages"],
 ] as const satisfies ReadonlyArray<readonly [keyof PdfPermissions, PdfInspectorMessageKey]>;
 
-export function InspectorDocumentSection({
+export function InspectorDocumentSection<Props extends InspectorDocumentSectionProps>({
   inspection,
   locale,
   messages,
   onSaveAttachment,
-}: InspectorDocumentSectionProps) {
+}: Readonly<Props>): React.JSX.Element {
   const { annotations, attachments, document } = inspection;
   const dateFormat = getDateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
 
@@ -73,7 +75,10 @@ export function InspectorDocumentSection({
           value={String(document.javaScriptActionCount)}
           status={document.javaScriptActionCount > 0 ? "warning" : undefined}
         />
-        {infoRows.map(function renderInfoRow([label, value]) {
+        {infoRows.map(function renderInfoRow([label, value]: readonly [
+          string,
+          string | undefined,
+        ]) {
           return hasText(value) ? <IosValueRow key={label} label={label} value={value} /> : null;
         })}
       </IosListSection>

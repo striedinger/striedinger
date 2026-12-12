@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -18,20 +19,24 @@ import { DiscountRow } from "./discount-row";
 import { applyDiscounts, calculateTax, type DiscountKind } from "./pricing";
 
 interface DiscountPanelProps {
-  currency: string;
-  locale: string;
-  messages: ToolMessages<PriceCalculatorMessageKey>;
+  readonly currency: string;
+  readonly locale: string;
+  readonly messages: ToolMessages<PriceCalculatorMessageKey>;
 }
 
 interface DiscountItem {
-  id: number;
-  kind: DiscountKind;
-  value: number;
+  readonly id: number;
+  readonly kind: DiscountKind;
+  readonly value: number;
 }
 
 const maxDiscounts = 6;
 
-export function DiscountPanel({ currency, locale, messages }: DiscountPanelProps) {
+export function DiscountPanel({
+  currency,
+  locale,
+  messages,
+}: DiscountPanelProps): React.JSX.Element {
   const [price, setPrice] = useState(100);
   const [discounts, setDiscounts] = useState<readonly DiscountItem[]>([
     { id: 1, kind: "percent", value: 20 },

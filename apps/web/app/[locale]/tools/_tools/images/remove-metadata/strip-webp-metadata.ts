@@ -7,7 +7,7 @@ const iccFlag = 0x20;
 const exifFlag = 0x08;
 const xmpFlag = 0x04;
 
-export function stripWebpMetadata(bytes: Uint8Array, options: StripOptions): StripResult {
+export function stripWebpMetadata(bytes: Readonly<Uint8Array>, options: StripOptions): StripResult {
   if (!startsWithAscii(bytes, 0, "RIFF") || !startsWithAscii(bytes, 8, "WEBP")) {
     throw new Error("Not a WebP file.");
   }
@@ -75,7 +75,7 @@ export function stripWebpMetadata(bytes: Uint8Array, options: StripOptions): Str
   return { bytes: output, kept, orientation, removed };
 }
 
-function createWebpChunk(fourcc: string, data: Uint8Array) {
+function createWebpChunk(fourcc: string, data: Readonly<Uint8Array>) {
   const chunk = new Uint8Array(8 + data.length + (data.length % 2));
   for (let index = 0; index < 4; index += 1) chunk[index] = fourcc.codePointAt(index) ?? 0;
   new DataView(chunk.buffer).setUint32(4, data.length, true);

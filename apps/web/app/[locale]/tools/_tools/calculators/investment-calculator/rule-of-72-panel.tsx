@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -11,7 +12,7 @@ import { ResultHero } from "../shared/result-hero";
 import { ResultRows } from "../shared/result-rows";
 import { doublingTime } from "./investment";
 
-export function RuleOf72Panel({ locale, messages }: InvestmentPanelProps) {
+export function RuleOf72Panel({ locale, messages }: InvestmentPanelProps): React.JSX.Element {
   const [ratePercent, setRatePercent] = useState(8);
   const [years, setYears] = useState(10);
   const result = doublingTime(ratePercent);

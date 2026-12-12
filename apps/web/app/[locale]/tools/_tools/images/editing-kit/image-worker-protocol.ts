@@ -1,44 +1,52 @@
 interface ImageWorkerRequest<Request> {
-  id: number;
-  image: ImageData;
-  request: Request;
+  readonly id: number;
+  readonly image: ImageData;
+  readonly request: Request;
 }
 
-type ImageWorkerReply = { id: number; image: ImageData } | { error: string; id: number };
+type ImageWorkerReply =
+  | { readonly id: number; readonly image: ImageData }
+  | { readonly error: string; readonly id: number };
 
-type ProcessImage<Request> = (image: ImageData, request: Request) => ImageData;
+type ProcessImage<Request> = <ImageType extends ImageData>(
+  image: Readonly<ImageType>,
+  request: Request,
+) => ImageData;
 
 export function serveImageRequests<Request>(processImage: ProcessImage<Request>) {
   const scope = self;
-  scope.addEventListener(
-    "message",
-    function handleImageRequest(event: MessageEvent<ImageWorkerRequest<Request>>) {
-      const { id, image, request } = event.data;
-      try {
-        const result = processImage(image, request);
-        const reply: ImageWorkerReply = { id, image: result };
-        scope.postMessage(reply, [result.data.buffer]);
-      } catch (error) {
-        const reply: ImageWorkerReply = {
-          id,
-          error: error instanceof Error ? error.message : "The image could not be processed.",
-        };
-        scope.postMessage(reply, []);
-      }
-    },
-  );
+  scope.addEventListener("message", function handleImageRequest<
+    InputEventType extends { readonly data: ImageWorkerRequest<Request> },
+  >(event: Readonly<InputEventType>) {
+    const { id, image, request } = event.data;
+    try {
+      const result = processImage(image, request);
+      const reply: ImageWorkerReply = { id, image: result };
+      scope.postMessage(reply, [result.data.buffer]);
+    } catch (error) {
+      const reply: ImageWorkerReply = {
+        id,
+        error: error instanceof Error ? error.message : "The image could not be processed.",
+      };
+      scope.postMessage(reply, []);
+    }
+  });
 }
 
 interface ImageWorkerClient<Request> {
-  process: (image: ImageData, request: Request, signal?: AbortSignal) => Promise<ImageData>;
+  readonly process: <ImageType extends ImageData>(
+    image: Readonly<ImageType>,
+    request: Request,
+    signal?: Readonly<AbortSignal>,
+  ) => Promise<ImageData>;
 }
 
 interface QueuedImageRequest<Request> {
-  image: ImageData;
-  reject: (error: unknown) => void;
-  request: Request;
-  resolve: (image: ImageData) => void;
-  signal: AbortSignal | undefined;
+  readonly image: ImageData;
+  readonly reject: (error: unknown) => void;
+  readonly request: Request;
+  readonly resolve: <ImageType extends ImageData>(image: Readonly<ImageType>) => void;
+  readonly signal: AbortSignal | undefined;
 }
 
 export function createImageWorkerClient<Request>(
@@ -47,10 +55,10 @@ export function createImageWorkerClient<Request>(
 ): ImageWorkerClient<Request> {
   let worker: Worker | undefined;
   let nextId = 1;
-  let active: (QueuedImageRequest<Request> & { id: number }) | undefined;
+  let active: (QueuedImageRequest<Request> & { readonly id: number }) | undefined;
   const queue: QueuedImageRequest<Request>[] = [];
 
-  function failAll(error: Error) {
+  function failAll(error: Readonly<Error>) {
     const failed = active ? [active, ...queue] : [...queue];
     active = undefined;
     queue.length = 0;
@@ -60,17 +68,16 @@ export function createImageWorkerClient<Request>(
   function getWorker() {
     if (worker) return worker;
     const started = createWorker();
-    started.addEventListener(
-      "message",
-      function receiveReply(event: MessageEvent<ImageWorkerReply>) {
-        if (!active || active.id !== event.data.id) return;
-        const finished = active;
-        active = undefined;
-        if ("error" in event.data) finished.reject(new Error(event.data.error));
-        else finished.resolve(event.data.image);
-        sendNext();
-      },
-    );
+    started.addEventListener("message", function receiveReply<
+      EventType extends MessageEvent<ImageWorkerReply>,
+    >(event: Readonly<EventType>) {
+      if (!active || active.id !== event.data.id) return;
+      const finished = active;
+      active = undefined;
+      if ("error" in event.data) finished.reject(new Error(event.data.error));
+      else finished.resolve(event.data.image);
+      sendNext();
+    });
     started.addEventListener("error", function failPending() {
       started.terminate();
       if (worker === started) worker = undefined;

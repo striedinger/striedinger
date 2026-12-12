@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import { LinkIcon } from "@workspace/icons/link-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -11,7 +12,7 @@ import { CardResult } from "./card-result";
 import { CardResultSkeleton } from "./card-result-skeleton";
 
 interface CardPageProps {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export async function generateMetadata({ searchParams }: CardPageProps): Promise<Metadata> {
@@ -20,7 +21,9 @@ export async function generateMetadata({ searchParams }: CardPageProps): Promise
   return createCardMetadata(preview);
 }
 
-export default async function CardPage({ searchParams }: CardPageProps) {
+export default async function CardPage({
+  searchParams,
+}: CardPageProps): Promise<React.JSX.Element> {
   const { targetUrl } = getCardParams(await searchParams);
 
   return (

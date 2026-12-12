@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CloseIcon } from "@workspace/icons/close-icon";
 import { PencilIcon } from "@workspace/icons/pencil-icon";
@@ -18,6 +19,7 @@ import { IosFloatingActionBar } from "../../../../../../components/ios/ios-float
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { ToolFileButton } from "../../../../../../components/tools/tool-file-button";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
+import { processBatch } from "../../../../../../lib/batch";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
 import { FolderDropZone } from "../shared/folder-drop-zone";
@@ -28,7 +30,7 @@ import { defaultRenameOptions, planRenames, type RenameIssue } from "./rename-fi
 import { RenameOptionsForm } from "./rename-options-form";
 
 interface BatchRenameProps {
-  messages: ToolMessages<BatchRenameMessageKey>;
+  readonly messages: ToolMessages<BatchRenameMessageKey>;
 }
 
 const rowLimit = 500;
@@ -40,25 +42,26 @@ const issueLabelKeys = {
   invalid: "Invalid characters",
 } as const satisfies Record<RenameIssue, BatchRenameMessageKey>;
 
-export function BatchRename({ messages }: BatchRenameProps) {
+export function BatchRename({ messages }: BatchRenameProps): React.JSX.Element {
   const [files, setFiles] = useState<PickedFile[]>([]);
   const [options, setOptions] = useState(defaultRenameOptions);
   const [progress, setProgress] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const debouncedOptions = useDebouncedValue(options, 150);
 
-  function addTree(tree: PickedTree) {
-    setFiles(function appendFiles(current) {
+  function addTree<TreeType extends PickedTree>(tree: Readonly<TreeType>) {
+    setFiles(function appendFiles<Item extends PickedFile>(current: readonly Readonly<Item>[]) {
       const known = new Set(
         current.map(function selectPath(item) {
           return item.path;
         }),
       );
-      return current.concat(
-        tree.files.filter(function isNew(item) {
+      return [
+        ...current,
+        ...tree.files.filter(function isNew(item) {
           return !known.has(item.path);
         }),
-      );
+      ];
     });
   }
 
@@ -132,9 +135,9 @@ export function BatchRename({ messages }: BatchRenameProps) {
       return;
     }
     setNotice(null);
-    for (const [index, item] of files.entries()) {
+    for await (const [index, item] of processBatch(files.entries())) {
       downloadBlob(item.file, plan.names[index]?.name ?? item.file.name);
-      // oxlint-disable-next-line no-await-in-loop
+
       await new Promise(function waitBetweenDownloads(resolve) {
         window.setTimeout(resolve, 250);
       });
@@ -236,7 +239,9 @@ export function BatchRename({ messages }: BatchRenameProps) {
                     aria-label={`${messages.Remove} ${item.file.name}`}
                     className="flex size-9 shrink-0 items-center justify-center rounded-full text-ios-secondary-label outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:opacity-60 [&_svg]:size-4"
                     onClick={function removeFile() {
-                      setFiles(function withoutFile(current) {
+                      setFiles(function withoutFile<Item extends PickedFile>(
+                        current: readonly Readonly<Item>[],
+                      ) {
                         return current.filter(function keep(candidate) {
                           return candidate.path !== item.path;
                         });

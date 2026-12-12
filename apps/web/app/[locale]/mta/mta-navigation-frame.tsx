@@ -1,10 +1,14 @@
 "use client";
-
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { useMtaNavigation } from "./mta-navigation-provider";
 
-export function MtaNavigationFrame({ children }: { children: ReactNode }) {
+export function MtaNavigationFrame<
+  Props extends {
+    readonly children: ReactNode;
+  },
+>({ children }: Readonly<Props>): React.JSX.Element {
   const { state } = useMtaNavigation();
 
   return (

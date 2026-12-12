@@ -4,10 +4,14 @@ declare module "gifsicle-wasm-browser" {
   }
 
   const gifsicle: {
-    run(options: {
-      command: string[];
-      input: Array<{ file: Blob; name: string }>;
-    }): Promise<GifsicleOutput[]>;
+    run<
+      OptionsType extends {
+        command: string[];
+        input: Array<{ file: Blob; name: string }>;
+      },
+    >(
+      options: Readonly<OptionsType>,
+    ): Promise<GifsicleOutput[]>;
   };
 
   export default gifsicle;

@@ -1,3 +1,4 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { ChevronRightIcon } from "@workspace/icons/chevron-right-icon";
@@ -8,16 +9,16 @@ import { hasContent } from "./has-content";
 import { IosLink } from "./ios-link";
 
 interface IosListRowProps {
-  className?: string;
-  detail?: ReactNode;
-  href?: string;
-  icon?: ReactNode;
-  label: ReactNode;
-  onClick?: () => void;
-  selected?: boolean;
+  readonly className?: string;
+  readonly detail?: ReactNode;
+  readonly href?: string;
+  readonly icon?: ReactNode;
+  readonly label: ReactNode;
+  readonly onClick?: () => void;
+  readonly selected?: boolean;
 }
 
-export function IosListRow({
+export function IosListRow<Props extends IosListRowProps>({
   className,
   detail,
   href,
@@ -25,7 +26,7 @@ export function IosListRow({
   label,
   onClick,
   selected = false,
-}: IosListRowProps) {
+}: Readonly<Props>): React.JSX.Element {
   const rowClassName = cn(
     "flex min-h-13 w-full items-center gap-3 py-3 pr-4 pl-4 text-left text-ios-body text-ios-label transition-colors duration-150 outline-none select-none hover:bg-ios-fill/40 focus-visible:bg-ios-fill active:bg-ios-grouped-cell-pressed aria-current:bg-ios-tint aria-current:text-white motion-reduce:transition-none dark:aria-current:text-black",
     className,
@@ -38,11 +39,11 @@ export function IosListRow({
         </span>
       ) : null}
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {detail !== undefined ? (
+      {detail === undefined ? null : (
         <span className="shrink-0 text-ios-secondary-label tabular-nums in-aria-current:text-white/80">
           {detail}
         </span>
-      ) : null}
+      )}
       <ChevronRightIcon
         className="size-3.75 shrink-0 text-ios-tertiary-label in-aria-current:text-white/70"
         strokeWidth={3}

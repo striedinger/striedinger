@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { FilmIcon } from "@workspace/icons/film-icon";
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef, useState } from "react";
@@ -28,6 +30,7 @@ import { formatTime } from "../shared/format-time";
 import { MediaFileHeader } from "../shared/media-file-header";
 import { readVideoInfo } from "../shared/read-video-info";
 import { TrimPlaybackBar } from "../shared/trim-playback-bar";
+import { usePreviewCaptions } from "../shared/use-preview-captions";
 import { ConversionResult } from "./conversion-result";
 import {
   audioBitrate,
@@ -47,18 +50,17 @@ import {
 import { VideoTransformPreview } from "./video-transform-preview";
 
 interface VideoConverterProps {
-  messages: ToolMessages<VideoConverterMessageKey>;
+  readonly messages: ToolMessages<VideoConverterMessageKey>;
 }
 
 interface OpenedVideo {
-  file: File;
-  info: VideoInfo;
-  url: string;
+  readonly file: File;
+  readonly info: VideoInfo;
 }
 
 interface Converted {
-  audioDropped: boolean;
-  blob: Blob;
+  readonly audioDropped: boolean;
+  readonly blob: Blob;
 }
 
 type Container = "mp4" | "webm";
@@ -92,8 +94,13 @@ function formatMegabytes(value: number) {
   return `${value} MB`;
 }
 
-export function VideoConverter({ messages }: VideoConverterProps) {
+export function VideoConverter({ messages }: VideoConverterProps): React.JSX.Element {
   const [opened, setOpened] = useState<OpenedVideo | null>(null);
+  const {
+    attach: attachCaptions,
+    picker: captionPicker,
+    file: captionFile,
+  } = usePreviewCaptions(opened?.file, messages["Video preview"], true);
   const [error, setError] = useState<string | null>(null);
   const [encodableCodecs, setEncodableCodecs] = useState<VideoCodecChoice[] | null>(null);
   const [trim, setTrim] = useState<TimeRange>({ end: 0, start: 0 });
@@ -112,27 +119,11 @@ export function VideoConverter({ messages }: VideoConverterProps) {
   const [targetMegabytes, setTargetMegabytes] = useState(25);
   const [mute, setMute] = useState(false);
   const [speed, setSpeed] = useState<(typeof speedOptions)[number]>("1");
-  const [progress, setProgress] = useState<number | null>(null);
+  const { progress, setProgress, workerRef, stopConversion } = useVideoConversion();
   const [converted, setConverted] = useState<Converted | null>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const workerRef = useRef<Worker | null>(null);
+  const videoRef = usePreviewVideo(opened?.file);
   const openRequestRef = useRef(0);
-
-  useEffect(function stopConversionWhenHidden() {
-    return function endConversionOnHide() {
-      workerRef.current?.terminate();
-      workerRef.current = null;
-      setProgress(null);
-    };
-  }, []);
-
-  function stopConversion() {
-    workerRef.current?.terminate();
-    workerRef.current = null;
-    setProgress(null);
-  }
-
-  async function openFile(files: File[]) {
+  async function openFile(files: readonly File[]) {
     const [file] = files;
     if (!file) return;
     openRequestRef.current += 1;
@@ -143,32 +134,17 @@ export function VideoConverter({ messages }: VideoConverterProps) {
     try {
       const info = await readVideoInfo(file);
       if (request !== openRequestRef.current) return;
-      if (opened) URL.revokeObjectURL(opened.url);
-      setOpened({ file, info, url: URL.createObjectURL(file) });
+
+      setOpened({ file, info });
+      setEncodableCodecs(null);
       setTrim({ end: info.duration, start: 0 });
       setPlayhead(null);
       setIsPlaying(false);
-      const { getEncodableVideoCodecs } = await import("mediabunny");
-      const candidates: VideoCodecChoice[] = ["avc", "hevc", "vp9", "vp8", "av1"];
-      const available = await getEncodableVideoCodecs(candidates, {
-        height: info.displayHeight,
-        width: info.displayWidth,
-      }).catch(function noCodecs(): VideoCodecChoice[] {
-        return [];
-      });
-      const encodable = candidates.filter(function isSupported(candidate) {
-        return available.includes(candidate);
-      });
+      const codecs = await getVideoCodecs(info);
       if (request !== openRequestRef.current) return;
-      setEncodableCodecs(encodable);
-      const nextContainer =
-        encodable.includes("avc") || encodable.includes("hevc") ? "mp4" : "webm";
-      setContainer(nextContainer);
-      setCodec(
-        containerCodecs[nextContainer].find(function isEncodable(candidate) {
-          return encodable.includes(candidate);
-        }) ?? "avc",
-      );
+      setEncodableCodecs(codecs.encodable);
+      setContainer(codecs.container);
+      setCodec(codecs.codec);
     } catch {
       if (request === openRequestRef.current) setError(messages["This video could not be opened."]);
     }
@@ -251,7 +227,7 @@ export function VideoConverter({ messages }: VideoConverterProps) {
       type: "module",
     });
     const worker = workerRef.current;
-    function handleReply(event: MessageEvent<ConvertReply>) {
+    function handleReply<EventType extends MessageEvent<ConvertReply>>(event: Readonly<EventType>) {
       const message = event.data;
       if (message.kind === "progress") {
         setProgress(message.progress);
@@ -285,15 +261,15 @@ export function VideoConverter({ messages }: VideoConverterProps) {
     worker.postMessage(command, []);
   }
 
-  const audioNote = !keepsAudio
-    ? hasAudio
-      ? null
-      : messages["This video has no audio."]
-    : speedValue === 1
+  const audioNote = keepsAudio
+    ? speedValue === 1
       ? null
       : stretchTooLong
         ? messages["Audio is removed at this speed because the clip is too long to stretch."]
-        : messages["Audio is time-stretched, so its pitch stays the same."];
+        : messages["Audio is time-stretched, so its pitch stays the same."]
+    : hasAudio
+      ? null
+      : messages["This video has no audio."];
 
   return (
     <div className="flex flex-col gap-6 pb-24">
@@ -315,10 +291,10 @@ export function VideoConverter({ messages }: VideoConverterProps) {
           }
         </Text>
       ) : null}
-      {/* oxlint-disable-next-line jsx-a11y/media-has-caption */}
+
       <video
         ref={videoRef}
-        src={opened.url}
+
         playsInline
         preload="auto"
         className="hidden"
@@ -328,12 +304,22 @@ export function VideoConverter({ messages }: VideoConverterProps) {
         onPause={function markPaused() {
           setIsPlaying(false);
         }}
-        onTimeUpdate={function followPlayhead(event) {
+        onTimeUpdate={function followPlayhead<
+          EventType extends React.SyntheticEvent<HTMLVideoElement>,
+        >(event: Readonly<EventType>) {
           const time = event.currentTarget.currentTime;
           setPlayhead(time);
           if (time >= trim.end) event.currentTarget.pause();
         }}
-      />
+      >
+        <track
+          kind="captions"
+          label={captionFile?.name ?? "WebVTT"}
+          default={Boolean(captionFile)}
+          ref={attachCaptions}
+        />
+      </video>
+      {captionPicker}
       <VideoTransformPreview
         crop={crop}
         flip={flip}
@@ -553,14 +539,13 @@ export function VideoConverter({ messages }: VideoConverterProps) {
         </div>
       </div>
       {isConverting ? (
-        <div
-          role="progressbar"
-          aria-label={messages.Convert}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(progress * 100)}
-          className="mx-4 h-1.5 overflow-hidden rounded-full bg-ios-fill"
-        >
+        <div className="mx-4 h-1.5 overflow-hidden rounded-full bg-ios-fill">
+          <progress
+            className="sr-only"
+            aria-label={messages.Convert}
+            max={100}
+            value={Math.round(progress * 100)}
+          />
           <div
             className="h-full origin-left rounded-full bg-ios-tint transition-transform"
             style={{ transform: `scaleX(${progress})` }}
@@ -613,4 +598,66 @@ export function VideoConverter({ messages }: VideoConverterProps) {
       />
     </div>
   );
+}
+
+async function getVideoCodecs(info: VideoInfo) {
+  const { getEncodableVideoCodecs } = await import("mediabunny");
+  const candidates: VideoCodecChoice[] = ["avc", "hevc", "vp9", "vp8", "av1"];
+  const available = await getEncodableVideoCodecs(candidates, {
+    height: info.displayHeight,
+    width: info.displayWidth,
+  }).catch(function noCodecs(): VideoCodecChoice[] {
+    return [];
+  });
+  const encodable = candidates.filter(function isSupported(candidate) {
+    return available.includes(candidate);
+  });
+  const nextContainer = encodable.includes("avc") || encodable.includes("hevc") ? "mp4" : "webm";
+
+  const codec =
+    containerCodecs[nextContainer].find(function isEncodable(candidate) {
+      return encodable.includes(candidate);
+    }) ?? "avc";
+  return { container: nextContainer, codec, encodable } as const;
+}
+
+function useVideoConversion() {
+  const [progress, setProgress] = useState<number | null>(null);
+  const workerRef = useRef<Worker | null>(null);
+
+  useEffect(function stopConversionWhenHidden() {
+    return function endConversionOnHide() {
+      workerRef.current?.terminate();
+      workerRef.current = null;
+      setProgress(null);
+    };
+  }, []);
+
+  function stopConversion() {
+    workerRef.current?.terminate();
+    workerRef.current = null;
+    setProgress(null);
+  }
+
+  return { progress, setProgress, workerRef, stopConversion };
+}
+
+function usePreviewVideo(file: File | undefined) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(
+    function loadPreview(): (() => void) | undefined {
+      const video = videoRef.current;
+      if (!video || !file) return undefined;
+      const url = URL.createObjectURL(file);
+      video.src = url;
+      return function releasePreview() {
+        video.removeAttribute("src");
+        video.load();
+        URL.revokeObjectURL(url);
+      };
+    },
+    [file],
+  );
+  return videoRef;
 }

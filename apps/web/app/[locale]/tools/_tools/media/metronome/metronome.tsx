@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef, useState } from "react";
@@ -33,15 +34,15 @@ import {
 import { createNoiseBurst, metronomeSounds, scheduleSound } from "./metronome-sounds";
 
 interface MetronomeProps {
-  messages: ToolMessages<MetronomeMessageKey>;
+  readonly messages: ToolMessages<MetronomeMessageKey>;
 }
 
 interface RunningMetronome {
-  context: AudioContext;
-  gain: GainNode;
-  noise: AudioBuffer;
+  readonly context: AudioContext;
+  readonly gain: GainNode;
+  readonly noise: AudioBuffer;
   position: SchedulerPosition;
-  queue: { beat: number; time: number }[];
+  readonly queue: { readonly beat: number; readonly time: number }[];
   timer: number;
 }
 
@@ -83,7 +84,7 @@ function clampBpm(value: number) {
   return Math.min(maximumBpm, Math.max(minimumBpm, Math.round(value)));
 }
 
-export function Metronome({ messages }: MetronomeProps) {
+export function Metronome({ messages }: MetronomeProps): React.JSX.Element {
   const [bpm, setBpm] = useState(100);
   const [timeSignature, setTimeSignature] = useState<TimeSignature>("4/4");
   const [subdivision, setSubdivision] = useState<Subdivision>(1);
@@ -93,7 +94,7 @@ export function Metronome({ messages }: MetronomeProps) {
   const [currentBeat, setCurrentBeat] = useState<number | null>(null);
   const [isRunning, setIsRunning] = useState(false);
   const runningRef = useRef<RunningMetronome | null>(null);
-  const settingsRef = useRef<MetronomeSettings & { sound: MetronomeSound }>({
+  const settingsRef = useRef<MetronomeSettings & { readonly sound: MetronomeSound }>({
     accentFirstBeat,
     bpm,
     sound,

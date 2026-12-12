@@ -55,13 +55,13 @@ function belowThousand(value: number) {
 function belowMillion(value: number) {
   const thousands = Math.floor(value / 1000);
   const rest = value % 1000;
-  return `${thousands ? `${belowThousand(thousands).replace(/eins$/, "ein")}tausend` : ""}${rest ? belowThousand(rest) : ""}`;
+  return `${thousands ? `${belowThousand(thousands).replace(/eins$/u, "ein")}tausend` : ""}${rest ? belowThousand(rest) : ""}`;
 }
 
 function scaled(value: number, singular: string, plural: string) {
   return value === 1
     ? `eine ${singular}`
-    : `${belowMillion(value).replace(/eins$/, "ein")} ${plural}`;
+    : `${belowMillion(value).replace(/eins$/u, "ein")} ${plural}`;
 }
 
 function cardinal(value: number) {

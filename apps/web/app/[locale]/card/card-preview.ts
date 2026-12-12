@@ -19,18 +19,20 @@ const targetCacheSeconds = 300;
 export type CardSearchParams = Record<string, string | string[] | undefined>;
 
 export type CardPreview =
-  | { status: "idle" }
-  | { status: "error"; targetUrl: string; error: PreviewErrorCode }
+  | { readonly status: "idle" }
+  | { readonly status: "error"; readonly targetUrl: string; readonly error: PreviewErrorCode }
   | {
-      status: "ready";
-      targetUrl: string;
-      title: string;
-      description: string;
-      image: string;
-      previewImage: string;
+      readonly status: "ready";
+      readonly targetUrl: string;
+      readonly title: string;
+      readonly description: string;
+      readonly image: string;
+      readonly previewImage: string;
     };
 
-export function getCardParams(searchParams: CardSearchParams) {
+export function getCardParams<SearchParamsType extends CardSearchParams>(
+  searchParams: Readonly<SearchParamsType>,
+) {
   return { targetUrl: singleSearchParam(searchParams["url"])?.trim() ?? "" };
 }
 
@@ -96,15 +98,15 @@ export function createCardMetadata(preview: CardPreview): Metadata {
 }
 
 interface TargetCard {
-  description: string;
-  image: string;
-  previewImage: string;
-  title: string;
+  readonly description: string;
+  readonly image: string;
+  readonly previewImage: string;
+  readonly title: string;
 }
 
 type TargetCardResult =
-  | { status: "ok"; card: TargetCard }
-  | { status: "error"; error: PreviewErrorCode };
+  | { readonly status: "ok"; readonly card: TargetCard }
+  | { readonly status: "error"; readonly error: PreviewErrorCode };
 
 async function fetchTargetCard(targetUrl: string): Promise<TargetCardResult> {
   "use cache";

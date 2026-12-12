@@ -1,3 +1,4 @@
+import type * as React from "react";
 const routeColors: Readonly<Record<string, string>> = {
   "1": "#EE352E",
   "2": "#EE352E",
@@ -27,11 +28,11 @@ const routeColors: Readonly<Record<string, string>> = {
 const darkTextRoutes = new Set(["N", "Q", "R", "W"]);
 
 interface TrainIconProps {
-  route: string;
-  size?: "default" | "small";
+  readonly route: string;
+  readonly size?: "default" | "small";
 }
 
-export function TrainIcon({ route, size = "default" }: TrainIconProps) {
+export function TrainIcon({ route, size = "default" }: TrainIconProps): React.JSX.Element {
   const color = routeColors[route] ?? "#808183";
   const textColor = darkTextRoutes.has(route) ? "#1a1a1a" : "#ffffff";
 

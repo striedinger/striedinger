@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { FolderIcon } from "@workspace/icons/folder-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -36,16 +37,16 @@ import { FolderTreemap } from "./folder-treemap";
 import { SizeBarList } from "./size-bar-list";
 
 interface FolderAnalyzerProps {
-  locale: string;
-  messages: ToolMessages<FolderAnalyzerMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<FolderAnalyzerMessageKey>;
 }
 
-export function FolderAnalyzer({ locale, messages }: FolderAnalyzerProps) {
+export function FolderAnalyzer({ locale, messages }: FolderAnalyzerProps): React.JSX.Element {
   const [tree, setTree] = useState<PickedTree | null>(null);
   const [trail, setTrail] = useState<FolderNode[]>([]);
   const [breakdown, setBreakdown] = useState<"type" | "extension">("type");
 
-  function pickTree(next: PickedTree) {
+  function pickTree<NextType extends PickedTree>(next: Readonly<NextType>) {
     setTree(next);
     setTrail([]);
   }
@@ -75,7 +76,9 @@ export function FolderAnalyzer({ locale, messages }: FolderAnalyzerProps) {
   const numberFormat = getNumberFormat(locale, {});
   const bars =
     breakdown === "type"
-      ? summarizeByCategory(analysis.files).map(function toBar(summary) {
+      ? summarizeByCategory(analysis.files).map(function toBar(
+          summary: Readonly<ReturnType<typeof summarizeByCategory>[number]>,
+        ) {
           return {
             key: summary.category,
             label: messages[categoryLabelKeys[summary.category]],
@@ -88,7 +91,7 @@ export function FolderAnalyzer({ locale, messages }: FolderAnalyzerProps) {
         })
       : summarizeByExtension(analysis.files)
           .slice(0, 30)
-          .map(function toBar(summary) {
+          .map(function toBar(summary: Readonly<ReturnType<typeof summarizeByExtension>[number]>) {
             return {
               key: summary.extension,
               label: summary.extension ? `.${summary.extension}` : messages["No extension"],
@@ -169,7 +172,10 @@ export function FolderAnalyzer({ locale, messages }: FolderAnalyzerProps) {
           aria-label={messages.Map}
           className="flex flex-wrap items-center gap-1 px-4 text-ios-subheadline"
         >
-          {[root, ...trail].map(function renderCrumb(node, index, nodes) {
+          {[root, ...trail].map(function renderCrumb<
+            NodeType extends FolderNode,
+            Item extends FolderNode,
+          >(node: Readonly<NodeType>, index: number, nodes: readonly Readonly<Item>[]) {
             const isCurrent = index === nodes.length - 1;
             return (
               <span key={node.path} className="flex items-center gap-1">
@@ -199,7 +205,9 @@ export function FolderAnalyzer({ locale, messages }: FolderAnalyzerProps) {
           folder={current}
           locale={locale}
           messages={messages}
-          onOpenFolder={function openFolder(folder) {
+          onOpenFolder={function openFolder<FolderType extends FolderNode>(
+            folder: Readonly<FolderType>,
+          ) {
             setTrail([...trail, folder]);
           }}
         />

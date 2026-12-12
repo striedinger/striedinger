@@ -16,20 +16,20 @@ export const extensionCases = ["keep", "lower", "upper"] as const;
 export type ExtensionCase = (typeof extensionCases)[number];
 
 export interface RenameOptions {
-  caseMode: NameCase;
-  counterPadding: number;
-  counterStart: number;
-  counterStep: number;
-  extensionCase: ExtensionCase;
-  find: string;
-  matchCase: boolean;
-  pattern: string;
-  prefix: string;
-  removeCharacters: string;
-  replace: string;
-  suffix: string;
-  trim: boolean;
-  useRegex: boolean;
+  readonly caseMode: NameCase;
+  readonly counterPadding: number;
+  readonly counterStart: number;
+  readonly counterStep: number;
+  readonly extensionCase: ExtensionCase;
+  readonly find: string;
+  readonly matchCase: boolean;
+  readonly pattern: string;
+  readonly prefix: string;
+  readonly removeCharacters: string;
+  readonly replace: string;
+  readonly suffix: string;
+  readonly trim: boolean;
+  readonly useRegex: boolean;
 }
 
 export const defaultRenameOptions: RenameOptions = {
@@ -50,21 +50,20 @@ export const defaultRenameOptions: RenameOptions = {
 };
 
 export interface RenameSource {
-  lastModified: number;
-  name: string;
-  parent: string;
-  size: number;
+  readonly lastModified: number;
+  readonly name: string;
+  readonly parent: string;
+  readonly size: number;
 }
 
 export type RenameIssue = "duplicate" | "empty" | "invalid";
 
 export interface RenamePlan {
-  names: { issue: RenameIssue | null; name: string }[];
-  regexError: boolean;
+  readonly names: readonly { readonly issue: RenameIssue | null; readonly name: string }[];
+  readonly regexError: boolean;
 }
 
-// oxlint-disable-next-line no-control-regex
-const invalidCharacters = /[/\\:*?"<>|\u0000-\u001F]/;
+const invalidCharacters = /[/\\:*?"<>|]/u;
 
 export function planRenames(sources: readonly RenameSource[], options: RenameOptions): RenamePlan {
   let findPattern: RegExp | null = null;
@@ -93,7 +92,7 @@ export function planRenames(sources: readonly RenameSource[], options: RenameOpt
         .join("");
     }
     name = applyCase(name, options.caseMode);
-    if (options.trim) name = name.replaceAll(/\s+/g, " ").trim();
+    if (options.trim) name = name.replaceAll(/\s+/gu, " ").trim();
     name = `${options.prefix}${name}${options.suffix}`;
     const newExtension =
       options.extensionCase === "lower"
@@ -116,7 +115,12 @@ export function planRenames(sources: readonly RenameSource[], options: RenameOpt
       const issue: RenameIssue | null =
         name === ""
           ? "empty"
-          : invalidCharacters.test(name) || name === "." || name === ".."
+          : invalidCharacters.test(name) ||
+              Array.from(name).some(function control(character) {
+                return (character.codePointAt(0) ?? 0) < 32;
+              }) ||
+              name === "." ||
+              name === ".."
             ? "invalid"
             : (counts.get(name.toLowerCase()) ?? 0) > 1
               ? "duplicate"
@@ -142,7 +146,7 @@ function expandTokens(
   options: RenameOptions,
 ) {
   return pattern.replaceAll(
-    /\{(\w+)(?::(\d+))?\}/g,
+    /\{(\w+)(?::(\d+))?\}/gu,
     function expandToken(match, token: string, argument?: string) {
       switch (token.toLowerCase()) {
         case "name":
@@ -236,5 +240,5 @@ function splitWords(name: string) {
 }
 
 function escapeRegExp(text: string) {
-  return text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  return text.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
 }

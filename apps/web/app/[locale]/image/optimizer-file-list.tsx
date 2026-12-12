@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { DownloadIcon } from "@workspace/icons/download-icon";
 import { TrashIcon } from "@workspace/icons/trash-icon";
@@ -10,14 +11,14 @@ import { IosListSection } from "../../../components/ios/ios-list-section";
 import { OptimizerFileRow } from "./optimizer-file-row";
 
 interface OptimizerFileListProps {
-  items: OptimizerItem[];
-  labels: ImageOptimizerLabels;
-  maxFiles: number;
-  onClear: () => void;
-  onDescribe?: ((id: string) => void) | undefined;
-  onPrepareDescribe?: () => void;
-  onDownload: (item: OptimizerItem) => void;
-  onRemove: (id: string) => void;
+  readonly items: readonly OptimizerItem[];
+  readonly labels: ImageOptimizerLabels;
+  readonly maxFiles: number;
+  readonly onClear: () => void;
+  readonly onDescribe?: ((id: string) => void) | undefined;
+  readonly onPrepareDescribe?: () => void;
+  readonly onDownload: (item: OptimizerItem) => void;
+  readonly onRemove: (id: string) => void;
 }
 
 const actionRowClassName =
@@ -32,7 +33,7 @@ export function OptimizerFileList({
   onPrepareDescribe,
   onDownload,
   onRemove,
-}: OptimizerFileListProps) {
+}: OptimizerFileListProps): React.JSX.Element {
   const completed = items.filter(function hasOutput(item) {
     return item.output;
   });
@@ -73,7 +74,9 @@ export function OptimizerFileList({
               type="button"
               className={cn(actionRowClassName, "text-ios-tint")}
               onClick={function downloadAll() {
-                completed.forEach(onDownload);
+                completed.forEach(function forEachOnDownload(entryValue) {
+                  onDownload(entryValue);
+                });
               }}
             >
               <DownloadIcon />

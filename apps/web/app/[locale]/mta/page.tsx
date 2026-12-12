@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import { Suspense } from "react";
 
@@ -13,7 +14,7 @@ import { MtaDashboardLoader } from "./mta-dashboard-loader";
 import { MtaDashboardSkeleton } from "./mta-dashboard-skeleton";
 
 interface MtaPageProps {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -26,7 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return createPageMetadata({ title, description, locale, path: "/mta" });
 }
 
-export default async function MtaPage({ searchParams }: MtaPageProps) {
+export default async function MtaPage({ searchParams }: MtaPageProps): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const translate = await getMtaTranslator(locale);
   const labels: MtaLabels = {

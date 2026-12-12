@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { TextStyle } from "./font-pairing";
 
@@ -8,24 +9,24 @@ import { ToolSelectRow } from "../../../../../../components/tools/tool-select-ro
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
 
 export interface FontRoleLabels {
-  font: string;
-  lineHeight: string;
-  load: string;
-  size: string;
-  weight: string;
+  readonly font: string;
+  readonly lineHeight: string;
+  readonly load: string;
+  readonly size: string;
+  readonly weight: string;
 }
 
 interface FontRoleSectionProps {
-  fontOptions: readonly { label: string; value: string }[];
-  fontValue: string;
-  heading: string;
-  labels: FontRoleLabels;
-  maxSize: number;
-  minSize: number;
-  onFile: (file: File) => void;
-  onFontChange: (value: string) => void;
-  onStyleChange: (style: TextStyle) => void;
-  style: TextStyle;
+  readonly fontOptions: readonly { readonly label: string; readonly value: string }[];
+  readonly fontValue: string;
+  readonly heading: string;
+  readonly labels: FontRoleLabels;
+  readonly maxSize: number;
+  readonly minSize: number;
+  readonly onFile: (file: File) => void;
+  readonly onFontChange: (value: string) => void;
+  readonly onStyleChange: (style: TextStyle) => void;
+  readonly style: TextStyle;
 }
 
 function formatPixels(value: number) {
@@ -47,7 +48,7 @@ export function FontRoleSection({
   onFontChange,
   onStyleChange,
   style,
-}: FontRoleSectionProps) {
+}: FontRoleSectionProps): React.JSX.Element {
   return (
     <IosListSection
       className="px-0"

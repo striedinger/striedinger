@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { HouseFillIcon } from "@workspace/icons/house-fill-icon";
@@ -9,21 +9,22 @@ import { SquareStackFillIcon } from "@workspace/icons/square-stack-fill-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
+import type { ReadonlyValue } from "../../../lib/values";
 import type { PodcastMessages, PodcastTab } from "./types";
 
 import { iosGlassClassName } from "../../../components/ios/ios-glass";
 import { IosSearchField } from "../../../components/ios/ios-search-field";
 
 interface PodcastsTabBarProps {
-  activeTab: PodcastTab | null;
-  hasAccessory: boolean;
-  isMinimized: boolean;
-  messages: PodcastMessages;
-  onSearchInputChange: (value: string) => void;
-  onSearchSubmit: () => void;
-  onSelectTab: (tab: PodcastTab) => void;
-  previousTab: Exclude<PodcastTab, "search">;
-  searchInput: string;
+  readonly activeTab: PodcastTab | null;
+  readonly hasAccessory: boolean;
+  readonly isMinimized: boolean;
+  readonly messages: PodcastMessages;
+  readonly onSearchInputChange: (value: string) => void;
+  readonly onSearchSubmit: () => void;
+  readonly onSelectTab: (tab: PodcastTab) => void;
+  readonly previousTab: Exclude<PodcastTab, "search">;
+  readonly searchInput: string;
 }
 
 export function PodcastsTabBar({
@@ -36,15 +37,20 @@ export function PodcastsTabBar({
   onSelectTab,
   previousTab,
   searchInput,
-}: PodcastsTabBarProps) {
+}: PodcastsTabBarProps): React.JSX.Element {
   const isSearching = activeTab === "search";
-  const tabs: ReadonlyArray<{ icon: ReactNode; id: Exclude<PodcastTab, "search">; label: string }> =
-    [
-      { id: "home", label: messages.Home, icon: <HouseFillIcon /> },
-      { id: "new", label: messages.New, icon: <SquareGridFillIcon /> },
-      { id: "library", label: messages.Library, icon: <SquareStackFillIcon /> },
-    ];
-  const previousTabDetails = tabs.find(function matchesPreviousTab(tab) {
+  const tabs: ReadonlyArray<{
+    readonly icon: ReactNode;
+    readonly id: Exclude<PodcastTab, "search">;
+    readonly label: string;
+  }> = [
+    { id: "home", label: messages.Home, icon: <HouseFillIcon /> },
+    { id: "new", label: messages.New, icon: <SquareGridFillIcon /> },
+    { id: "library", label: messages.Library, icon: <SquareStackFillIcon /> },
+  ];
+  const previousTabDetails = tabs.find(function matchesPreviousTab<
+    TabType extends (typeof tabs)[number],
+  >(tab: ReadonlyValue<TabType>) {
     return tab.id === previousTab;
   });
   const tabButtonClassName =
@@ -93,7 +99,9 @@ export function PodcastsTabBar({
           if (!isSearching) onSelectTab("search");
         }}
         onValueChange={onSearchInputChange}
-        onKeyDown={function submitSearch(event) {
+        onKeyDown={function submitSearch<EventType extends React.KeyboardEvent<HTMLInputElement>>(
+          event: Readonly<EventType>,
+        ) {
           if (event.key !== "Enter") return;
           onSearchSubmit();
           event.currentTarget.blur();
@@ -107,7 +115,9 @@ export function PodcastsTabBar({
           isMinimized && "max-md:flex-none",
         )}
       >
-        {tabs.map(function renderTab(tab) {
+        {tabs.map(function renderTab<TabType extends (typeof tabs)[number]>(
+          tab: ReadonlyValue<TabType>,
+        ) {
           const isHiddenWhileMinimized = isMinimized && tab.id !== activeTab;
           return (
             <li

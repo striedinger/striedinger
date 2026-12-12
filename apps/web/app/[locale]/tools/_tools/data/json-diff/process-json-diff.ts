@@ -9,39 +9,43 @@ import { diffJson } from "./diff-json";
 import { getSideMarks, renderJsonLines } from "./json-lines";
 
 export interface JsonDiffRequest extends JsonDiffOptions {
-  after: string;
-  before: string;
+  readonly after: string;
+  readonly before: string;
 }
 
 export interface JsonDiffRow {
-  after: string | undefined;
-  before: string | undefined;
-  id: number;
-  kind: "added" | "changed" | "removed";
-  path: string;
+  readonly after: string | undefined;
+  readonly before: string | undefined;
+  readonly id: number;
+  readonly kind: "added" | "changed" | "removed";
+  readonly path: string;
 }
 
 export type JsonDiffResponse =
-  | { status: "empty" }
+  | { readonly status: "empty" }
   | {
-      status: "invalid";
-      afterError: JsonSyntaxError | undefined;
-      beforeError: JsonSyntaxError | undefined;
+      readonly status: "invalid";
+      readonly afterError: JsonSyntaxError | undefined;
+      readonly beforeError: JsonSyntaxError | undefined;
     }
   | {
-      status: "valid";
-      afterLines: JsonLine[];
-      beforeLines: JsonLine[];
-      counts: { added: number; changed: number; removed: number };
-      linesTruncated: boolean;
-      patch: string;
-      rows: JsonDiffRow[];
+      readonly status: "valid";
+      readonly afterLines: readonly JsonLine[];
+      readonly beforeLines: readonly JsonLine[];
+      readonly counts: {
+        readonly added: number;
+        readonly changed: number;
+        readonly removed: number;
+      };
+      readonly linesTruncated: boolean;
+      readonly patch: string;
+      readonly rows: readonly JsonDiffRow[];
     };
 
 const maximumRows = 1_000;
 const maximumPreviewCharacters = 300;
 
-function preview(value: JsonValue) {
+function preview(value: Readonly<JsonValue>) {
   const text = JSON.stringify(value);
   return text.length > maximumPreviewCharacters
     ? `${text.slice(0, maximumPreviewCharacters)}…`

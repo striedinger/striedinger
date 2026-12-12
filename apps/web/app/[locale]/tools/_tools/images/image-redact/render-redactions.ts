@@ -1,16 +1,17 @@
 import type { Size } from "../editing-kit/geometry";
 import type { RedactRegion, RedactShape } from "./redact-regions";
 
+import { processBatch } from "../../../../../../lib/batch";
 import { createCanvas, getContext2d } from "../editing-kit/canvas";
 import { pixelStepsClient } from "../editing-kit/pixel-steps-client";
 import { getProcessingArea, getRedactStep } from "./redact-regions";
 
-function traceShape(
-  context: CanvasRenderingContext2D,
+function traceShape<Context extends CanvasRenderingContext2D>(
+  context: Context,
   shape: RedactShape,
   scale: number,
-  offset: { x: number; y: number },
-) {
+  offset: { readonly x: number; readonly y: number },
+): Context {
   context.beginPath();
   if (shape.kind === "rect") {
     context.rect(
@@ -20,7 +21,7 @@ function traceShape(
       shape.rect.height * scale,
     );
     context.fill();
-    return;
+    return context;
   }
   context.lineWidth = shape.size * scale;
   context.lineCap = "round";
@@ -36,16 +37,18 @@ function traceShape(
     if (point) context.lineTo(point.x * scale - offset.x + 0.01, point.y * scale - offset.y);
   }
   context.stroke();
+
+  return context;
 }
 
-export async function burnRedactions(
-  canvas: HTMLCanvasElement,
+export async function burnRedactions<CanvasType extends HTMLCanvasElement>(
+  canvas: Readonly<CanvasType>,
   regions: readonly RedactRegion[],
   image: Size,
   scale: number,
 ) {
   const context = getContext2d(canvas);
-  for (const region of regions) {
+  for await (const region of processBatch(regions)) {
     const step = getRedactStep(region.settings, image);
     if (!step) {
       context.save();
@@ -58,7 +61,7 @@ export async function burnRedactions(
     const area = getProcessingArea(region, image, scale, canvas);
     if (area.width < 1 || area.height < 1) continue;
     const pixels = context.getImageData(area.x, area.y, area.width, area.height);
-    // oxlint-disable-next-line no-await-in-loop
+
     const obscured = await pixelStepsClient.process(pixels, { steps: [step], scale });
     const layer = createCanvas(area.width, area.height);
     const layerContext = getContext2d(layer);

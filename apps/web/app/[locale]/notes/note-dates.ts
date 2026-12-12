@@ -3,15 +3,15 @@ import type { Note, NotesSortOrder } from "./types";
 import { getCollator, getDateTimeFormat, getRelativeTimeFormat } from "../../../lib/intl-cache";
 
 export interface NoteSection {
-  id: string;
-  notes: Note[];
-  title: string;
+  readonly id: string;
+  readonly notes: Note[];
+  readonly title: string;
 }
 
 interface SectionLabels {
-  pinned: string;
-  previous30Days: string;
-  previous7Days: string;
+  readonly pinned: string;
+  readonly previous30Days: string;
+  readonly previous7Days: string;
 }
 
 const dayMilliseconds = 86_400_000;
@@ -44,11 +44,11 @@ export function groupNotes(
     now,
     sortOrder,
   }: {
-    groupByDate: boolean;
-    labels: SectionLabels;
-    locale: string;
-    now: number;
-    sortOrder: NotesSortOrder;
+    readonly groupByDate: boolean;
+    readonly labels: SectionLabels;
+    readonly locale: string;
+    readonly now: number;
+    readonly sortOrder: NotesSortOrder;
   },
 ): NoteSection[] {
   const pinnedNotes = sortedNotes.filter(function isPinned(note) {

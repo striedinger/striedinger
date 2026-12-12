@@ -1,25 +1,30 @@
 export type SampleColorSpace =
-  | { kind: "gray" }
-  | { kind: "rgb" }
-  | { kind: "cmyk" }
-  | { base: "gray" | "rgb" | "cmyk"; highest: number; kind: "indexed"; lookup: Uint8Array };
+  | { readonly kind: "gray" }
+  | { readonly kind: "rgb" }
+  | { readonly kind: "cmyk" }
+  | {
+      readonly base: "gray" | "rgb" | "cmyk";
+      readonly highest: number;
+      readonly kind: "indexed";
+      readonly lookup: Readonly<Uint8Array>;
+    };
 
 export type BitsPerComponent = 1 | 2 | 4 | 8 | 16;
 
 export interface ImageSamples {
-  bitsPerComponent: BitsPerComponent;
-  colorSpace: SampleColorSpace;
-  data: Uint8Array;
-  decode?: readonly number[] | undefined;
-  height: number;
-  width: number;
+  readonly bitsPerComponent: BitsPerComponent;
+  readonly colorSpace: SampleColorSpace;
+  readonly data: Readonly<Uint8Array>;
+  readonly decode?: readonly number[] | undefined;
+  readonly height: number;
+  readonly width: number;
 }
 
 export interface PredictorParameters {
-  bitsPerComponent: number;
-  colors: number;
-  columns: number;
-  predictor: number;
+  readonly bitsPerComponent: number;
+  readonly colors: number;
+  readonly columns: number;
+  readonly predictor: number;
 }
 
 export function getComponentCount(colorSpace: SampleColorSpace) {
@@ -27,7 +32,12 @@ export function getComponentCount(colorSpace: SampleColorSpace) {
   return colorSpace.kind === "rgb" ? 3 : 4;
 }
 
-function readSample(data: Uint8Array, rowStart: number, index: number, bits: BitsPerComponent) {
+function readSample(
+  data: Readonly<Uint8Array>,
+  rowStart: number,
+  index: number,
+  bits: BitsPerComponent,
+) {
   if (bits === 8) return data[rowStart + index] ?? 0;
   if (bits === 16) {
     const offset = rowStart + index * 2;
@@ -47,7 +57,10 @@ function cmykToRgb(cyan: number, magenta: number, yellow: number, black: number)
   ] as const;
 }
 
-export function samplesToRgba(samples: ImageSamples, alpha?: Uint8Array): Uint8ClampedArray {
+export function samplesToRgba(
+  samples: ImageSamples,
+  alpha?: Readonly<Uint8Array>,
+): Uint8ClampedArray {
   const { bitsPerComponent, colorSpace, data, height, width } = samples;
   const components = getComponentCount(colorSpace);
   const maximum = 2 ** bitsPerComponent - 1;
@@ -101,7 +114,12 @@ function toRgb(kind: "gray" | "rgb" | "cmyk", values: readonly number[]) {
   return cmykToRgb(first, second, third, fourth);
 }
 
-export function stencilToRgba(data: Uint8Array, width: number, height: number, inverted: boolean) {
+export function stencilToRgba(
+  data: Readonly<Uint8Array>,
+  width: number,
+  height: number,
+  inverted: boolean,
+) {
   const pixels = new Uint8ClampedArray(width * height * 4);
   const rowBytes = Math.ceil(width / 8);
   for (let y = 0; y < height; y += 1) {
@@ -114,9 +132,9 @@ export function stencilToRgba(data: Uint8Array, width: number, height: number, i
 }
 
 export function resampleChannel(
-  channel: Uint8Array,
-  from: { height: number; width: number },
-  to: { height: number; width: number },
+  channel: Readonly<Uint8Array>,
+  from: { readonly height: number; readonly width: number },
+  to: { readonly height: number; readonly width: number },
 ) {
   if (from.width === to.width && from.height === to.height) return channel;
   const resampled = new Uint8Array(to.width * to.height);
@@ -139,7 +157,10 @@ function paeth(left: number, up: number, upLeft: number) {
   return toUp <= toUpLeft ? up : upLeft;
 }
 
-export function undoPredictor(data: Uint8Array, parameters: PredictorParameters) {
+export function undoPredictor(
+  data: Readonly<Uint8Array>,
+  parameters: PredictorParameters,
+): Uint8Array | undefined {
   const { bitsPerComponent, colors, columns, predictor } = parameters;
   if (predictor <= 1) return data;
   const bytesPerPixel = Math.max(1, Math.ceil((colors * bitsPerComponent) / 8));

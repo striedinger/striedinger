@@ -84,38 +84,44 @@ export type EffectParamId = (typeof effectParamIds)[number];
 
 export type EffectParamSpec =
   | {
-      defaultValue: number;
-      id: EffectParamId;
-      kind: "range";
-      max: number;
-      min: number;
-      scalesWithImage?: boolean;
-      step: number;
-      unit?: "%" | "°" | "px";
+      readonly defaultValue: number;
+      readonly id: EffectParamId;
+      readonly kind: "range";
+      readonly max: number;
+      readonly min: number;
+      readonly scalesWithImage?: boolean;
+      readonly step: number;
+      readonly unit?: "%" | "°" | "px";
     }
-  | { defaultValue: boolean; id: EffectParamId; kind: "toggle" }
-  | { defaultValue: string; id: EffectParamId; kind: "color" };
+  | { readonly defaultValue: boolean; readonly id: EffectParamId; readonly kind: "toggle" }
+  | { readonly defaultValue: string; readonly id: EffectParamId; readonly kind: "color" };
 
 export type EffectValues = Readonly<Partial<Record<EffectParamId, number | string | boolean>>>;
 
 interface ImageEffectDefinition {
-  apply: (image: PixelImage, values: EffectReader) => void;
-  blendable: boolean;
-  params: readonly EffectParamSpec[];
+  readonly apply: <InputImage extends PixelImage>(
+    image: Readonly<InputImage>,
+    values: EffectReader,
+  ) => void;
+  readonly blendable: boolean;
+  readonly params: readonly EffectParamSpec[];
 }
 
 interface EffectReader {
-  color: (id: EffectParamId) => string;
-  flag: (id: EffectParamId) => boolean;
-  length: (id: EffectParamId) => number;
-  number: (id: EffectParamId) => number;
+  readonly color: (id: EffectParamId) => string;
+  readonly flag: (id: EffectParamId) => boolean;
+  readonly length: (id: EffectParamId) => number;
+  readonly number: (id: EffectParamId) => number;
 }
 
-function filmLook(adjustments: Partial<ColorAdjustments>, extra?: (image: PixelImage) => void) {
+function filmLook(
+  adjustments: Partial<ColorAdjustments>,
+  extra?: <InputImage extends PixelImage>(image: Readonly<InputImage>) => void,
+) {
   return {
     blendable: true,
     params: [],
-    apply(image: PixelImage) {
+    apply<ImageType extends PixelImage>(image: Readonly<ImageType>) {
       applyColorAdjustments(image, { ...neutralColorAdjustments, ...adjustments });
       extra?.(image);
     },
@@ -133,16 +139,22 @@ const intensityParam: EffectParamSpec = {
 };
 
 const imageEffects: Readonly<Record<ImageEffectId, ImageEffectDefinition>> = {
-  noir: filmLook({ contrast: 35, brightness: -4, shadows: -10 }, function finishNoir(image) {
+  noir: filmLook({ contrast: 35, brightness: -4, shadows: -10 }, function finishNoir<
+    ImageType extends PixelImage,
+  >(image: Readonly<ImageType>) {
     applyGrayscale(image);
     applyVignette(image, 30);
   }),
   warm: filmLook({ warmth: 32, saturation: 8, tint: 4 }),
   cool: filmLook({ warmth: -30, tint: -4, saturation: -4 }),
-  matte: filmLook({ contrast: -12, saturation: -12 }, function finishMatte(image) {
+  matte: filmLook({ contrast: -12, saturation: -12 }, function finishMatte<
+    ImageType extends PixelImage,
+  >(image: Readonly<ImageType>) {
     applyFade(image, 30);
   }),
-  fade: filmLook({ saturation: -30, highlights: -10 }, function finishFade(image) {
+  fade: filmLook({ saturation: -30, highlights: -10 }, function finishFade<
+    ImageType extends PixelImage,
+  >(image: Readonly<ImageType>) {
     applyFade(image, 45);
   }),
   vivid: filmLook({ saturation: 30, vibrance: 25, contrast: 14 }),
@@ -375,8 +387,8 @@ export function getDefaultEffectValues(effect: ImageEffectId): EffectValues {
   );
 }
 
-export function applyImageEffect(
-  image: PixelImage,
+export function applyImageEffect<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
   effect: ImageEffectId,
   values: EffectValues,
   scale = 1,

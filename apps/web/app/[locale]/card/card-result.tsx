@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { PageMetadata, PreviewErrorCode } from "../../../lib/og/types";
@@ -12,7 +14,7 @@ import { canonicalizeCardTarget, createCardLinkPath } from "../../r/card-link-si
 import { resolveCardPreview } from "./card-preview";
 
 interface CardResultProps {
-  targetUrl: string;
+  readonly targetUrl: string;
 }
 
 const socialCardClassName =
@@ -28,7 +30,9 @@ const errorMessages: Readonly<Record<PreviewErrorCode, string>> = {
   "rate-limited": "Too many tries. Wait a minute and try again.",
 };
 
-export async function CardResult({ targetUrl }: CardResultProps) {
+export async function CardResult({
+  targetUrl,
+}: CardResultProps): Promise<React.JSX.Element | null> {
   const preview = await resolveCardPreview(targetUrl);
 
   if (preview.status === "idle") {
@@ -75,12 +79,14 @@ export async function CardResult({ targetUrl }: CardResultProps) {
   );
 }
 
-async function getTrackedUrl(preview: Extract<CardPreview, { status: "ready" }>) {
+async function getTrackedUrl(preview: Extract<CardPreview, { readonly status: "ready" }>) {
   const targetUrl = canonicalizeCardTarget(preview.targetUrl) ?? preview.targetUrl;
   return `${siteUrl}${await createCardLinkPath(targetUrl)}`;
 }
 
-function getCardMetadata(preview: Extract<CardPreview, { status: "ready" }>): PageMetadata {
+function getCardMetadata(
+  preview: Extract<CardPreview, { readonly status: "ready" }>,
+): PageMetadata {
   return {
     canonicalUrl: preview.targetUrl,
     description: preview.description,

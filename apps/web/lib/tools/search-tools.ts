@@ -9,10 +9,10 @@ export function searchTools(
   query: string,
   directory: Readonly<Record<string, string>>,
 ) {
-  const terms = normalizeSearchText(query).split(/\s+/).filter(Boolean);
+  const terms = normalizeSearchText(query).split(/\s+/u).filter(Boolean);
   if (terms.length === 0) return [];
   const seen = new Set<string>();
-  const scored: { entry: ToolCatalogEntry; score: number }[] = [];
+  const scored: { readonly entry: ToolCatalogEntry; readonly score: number }[] = [];
 
   for (const entry of tools) {
     if (seen.has(entry.slug)) continue;

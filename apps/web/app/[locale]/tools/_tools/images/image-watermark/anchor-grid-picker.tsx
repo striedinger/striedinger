@@ -1,20 +1,25 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
 import { gridAnchors, type GridAnchor } from "../editing-kit/geometry";
 
 interface AnchorGridPickerProps {
-  label: string;
-  labels: Readonly<Record<GridAnchor, string>>;
-  onChange: (anchor: GridAnchor) => void;
-  value: GridAnchor;
+  readonly label: string;
+  readonly labels: Readonly<Record<GridAnchor, string>>;
+  readonly onChange: (anchor: GridAnchor) => void;
+  readonly value: GridAnchor;
 }
 
-export function AnchorGridPicker({ label, labels, onChange, value }: AnchorGridPickerProps) {
+export function AnchorGridPicker({
+  label,
+  labels,
+  onChange,
+  value,
+}: AnchorGridPickerProps): React.JSX.Element {
   return (
-    <div
-      role="group"
+    <fieldset
       aria-label={label}
       className="grid size-28 grid-cols-3 gap-1 rounded-ios-md bg-ios-tertiary-fill p-1"
     >
@@ -41,6 +46,6 @@ export function AnchorGridPicker({ label, labels, onChange, value }: AnchorGridP
           </button>
         );
       })}
-    </div>
+    </fieldset>
   );
 }

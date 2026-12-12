@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -72,10 +74,10 @@ function formatPixels(value: number) {
 }
 
 interface ImageCombineProps {
-  messages: ToolMessages<ImageCombineMessageKey>;
+  readonly messages: ToolMessages<ImageCombineMessageKey>;
 }
 
-export function ImageCombine({ messages }: ImageCombineProps) {
+export function ImageCombine({ messages }: ImageCombineProps): React.JSX.Element {
   const collection = useImageCollection({ bitmapMaxSide: Number.POSITIVE_INFINITY, maxFiles });
   const [options, setOptions] = useState<CombineOptions>({
     alignment: "center",
@@ -195,7 +197,11 @@ export function ImageCombine({ messages }: ImageCombineProps) {
             {`${outputWidth} × ${outputHeight} px`}
           </Text>
           {limitScale < 1 ? (
-            <Text role="status" className="px-5 text-ios-footnote text-ios-orange">
+            <Text
+              aria-live="polite"
+              aria-atomic="true"
+              className="px-5 text-ios-footnote text-ios-orange"
+            >
               {formatMessage(
                 messages[
                   "The result is scaled to {percent}% to stay within this browser's canvas limits."

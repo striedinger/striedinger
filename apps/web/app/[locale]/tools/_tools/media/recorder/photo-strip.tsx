@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Image } from "@workspace/ui/components/image";
 import { useState } from "react";
@@ -10,22 +11,22 @@ import { createZip } from "../../../../../../lib/tools/create-zip";
 import { ListActionRow } from "../shared/list-action-row";
 
 export interface Photo {
-  blob: Blob;
-  id: number;
-  url: string;
+  readonly blob: Blob;
+  readonly id: number;
+  readonly url: string;
 }
 
 interface PhotoStripProps {
-  labels: {
-    clear: string;
-    downloadFailed: string;
-    downloadZip: string;
-    photo: string;
-    photos: string;
-    save: string;
+  readonly labels: {
+    readonly clear: string;
+    readonly downloadFailed: string;
+    readonly downloadZip: string;
+    readonly photo: string;
+    readonly photos: string;
+    readonly save: string;
   };
-  onClear: () => void;
-  photos: readonly Photo[];
+  readonly onClear: () => void;
+  readonly photos: readonly Photo[];
 }
 
 function photoFileName(photo: Photo) {
@@ -41,7 +42,7 @@ async function downloadZip(photos: readonly Photo[]) {
   downloadBlob(zip, "photos.zip");
 }
 
-export function PhotoStrip({ labels, onClear, photos }: PhotoStripProps) {
+export function PhotoStrip({ labels, onClear, photos }: PhotoStripProps): React.JSX.Element {
   const [hasDownloadFailed, setHasDownloadFailed] = useState(false);
   return (
     <IosListSection

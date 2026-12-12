@@ -6,21 +6,21 @@ import stations from "../../app/[locale]/mta/data/stations.json";
 import { hasText } from "../values";
 
 interface StaticStation {
-  id: string;
-  name: string;
-  latitude: number;
-  longitude: number;
-  routes: string[];
+  readonly id: string;
+  readonly name: string;
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly routes: readonly string[];
 }
 
 export interface NearbyStation extends StaticStation {
-  distance: number;
+  readonly distance: number;
   arrivals: Array<{
-    route: string;
-    direction: string;
-    destination: string;
-    minutes: number;
-    arrivalAt: string;
+    readonly route: string;
+    readonly direction: string;
+    readonly destination: string;
+    readonly minutes: number;
+    readonly arrivalAt: string;
   }>;
 }
 
@@ -81,9 +81,9 @@ async function loadNearbyStations({
   longitude,
   selectedRoute,
 }: {
-  latitude: number;
-  longitude: number;
-  selectedRoute: string;
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly selectedRoute: string;
 }): Promise<NearbyStation[]> {
   "use cache";
   cacheLife({ stale: 15, revalidate: 30, expire: 120 });
@@ -105,17 +105,24 @@ async function loadNearbyStations({
         arrivals: [],
       });
     })
-    .toSorted(function sortByDistance(first, second) {
+    .toSorted(function sortByDistance<
+      FirstType extends NearbyStation,
+      SecondType extends NearbyStation,
+    >(first: Readonly<FirstType>, second: Readonly<SecondType>) {
       return first.distance - second.distance;
     })
     .slice(0, 8);
   const nearbyStationById = new Map(
-    nearbyStations.map(function indexStation(station) {
+    nearbyStations.map(function indexStation<StationType extends NearbyStation>(
+      station: Readonly<StationType>,
+    ) {
       return [station.id, station];
     }),
   );
   const feeds = new Set(
-    nearbyStations.flatMap(function collectFeeds(station) {
+    nearbyStations.flatMap(function collectFeeds<StationType extends NearbyStation>(
+      station: Readonly<StationType>,
+    ) {
       return station.routes.flatMap(function findFeed(route) {
         if (route === "S") return ["gtfs", "gtfs-bdfm", "gtfs-ace"];
         return hasText(feedByRoute[route]) ? [feedByRoute[route]] : [];
@@ -132,7 +139,9 @@ async function loadNearbyStations({
   );
   if (
     feeds.size > 0 &&
-    !feedResults.some(function succeeded(result) {
+    !feedResults.some(function succeeded<ResultType extends FeedArrival[]>(
+      result: Readonly<ResultType> | null,
+    ) {
       return result !== null;
     })
   )
@@ -178,10 +187,10 @@ async function loadNearbyStations({
 }
 
 interface FeedArrival {
-  stationId: string;
-  route: string;
-  direction: string;
-  time: number;
+  readonly stationId: string;
+  readonly route: string;
+  readonly direction: string;
+  readonly time: number;
 }
 
 async function loadFeedArrivals(feed: string): Promise<FeedArrival[]> {
@@ -202,7 +211,7 @@ async function loadFeedArrivals(feed: string): Promise<FeedArrival[]> {
   );
   const arrivals: FeedArrival[] = [];
   for (const entity of message.entity) {
-    const route = normalizeRoute(entity.tripUpdate?.trip.routeId?.replace(/X$/, "") ?? "");
+    const route = normalizeRoute(entity.tripUpdate?.trip.routeId?.replace(/X$/u, "") ?? "");
     if (!route) continue;
     for (const update of entity.tripUpdate?.stopTimeUpdate ?? []) {
       const stopId = update.stopId;
@@ -210,7 +219,7 @@ async function loadFeedArrivals(feed: string): Promise<FeedArrival[]> {
       if (!hasText(stopId) || !Number.isFinite(time) || time <= 0 || time > 8_640_000_000_000)
         continue;
       arrivals.push({
-        stationId: stopId.replace(/[NS]$/, ""),
+        stationId: stopId.replace(/[NS]$/u, ""),
         direction: stopId.slice(-1),
         route,
         time,

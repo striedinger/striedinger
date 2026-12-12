@@ -36,8 +36,8 @@ export function placeWatermark(clipTime: number, motion: WatermarkMotion) {
 
 export function positionWatermark(
   corner: WatermarkCorner,
-  frame: { height: number; width: number },
-  mark: { height: number; width: number },
+  frame: { readonly height: number; readonly width: number },
+  mark: { readonly height: number; readonly width: number },
 ) {
   const margin = Math.min(frame.width, frame.height) * watermarkMarginFraction;
   const isLeft = corner.endsWith("left");

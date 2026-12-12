@@ -1,6 +1,6 @@
 "use client";
-
 import type { OpentypeFont } from "opentype.js";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useRef, useState } from "react";
@@ -9,17 +9,22 @@ import { getGlyphBox, getGlyphPathData } from "./glyph-path";
 import { formatCodePoint } from "./inspect-font";
 
 interface GlyphGridProps {
-  font: OpentypeFont;
-  label: string;
-  onSelect: (index: number) => void;
-  selectedIndex: number;
+  readonly font: OpentypeFont;
+  readonly label: string;
+  readonly onSelect: (index: number) => void;
+  readonly selectedIndex: number;
 }
 
 const cellSize = 64;
 const viewportHeight = 384;
 const overscanRows = 2;
 
-export function GlyphGrid({ font, label, onSelect, selectedIndex }: GlyphGridProps) {
+export function GlyphGrid<Props extends GlyphGridProps>({
+  font,
+  label,
+  onSelect,
+  selectedIndex,
+}: Readonly<Props>): React.JSX.Element {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [columns, setColumns] = useState(6);
   const [scrollTop, setScrollTop] = useState(0);
@@ -38,10 +43,12 @@ export function GlyphGrid({ font, label, onSelect, selectedIndex }: GlyphGridPro
     }
   }
 
-  useEffect(function observeWidth() {
+  useEffect(function observeWidth(): (() => void) | undefined {
     const element = scrollRef.current;
     if (!element) return undefined;
-    const observer = new ResizeObserver(function updateColumns(entries) {
+    const observer = new ResizeObserver(function updateColumns<Item extends ResizeObserverEntry>(
+      entries: readonly Readonly<Item>[],
+    ) {
       const width = entries[0]?.contentRect.width ?? cellSize;
       setColumns(Math.max(1, Math.floor(width / cellSize)));
     });
@@ -52,13 +59,15 @@ export function GlyphGrid({ font, label, onSelect, selectedIndex }: GlyphGridPro
   }, []);
 
   return (
-    <div
+    <section
       ref={scrollRef}
-      role="listbox"
+
       aria-label={label}
-      tabIndex={-1}
+
       className="relative h-96 overflow-y-auto overscroll-contain rounded-ios-xl bg-ios-grouped-cell"
-      onScroll={function trackScroll(event) {
+      onScroll={function trackScroll<EventType extends React.UIEvent<HTMLElement>>(
+        event: Readonly<EventType>,
+      ) {
         setScrollTop(event.currentTarget.scrollTop);
       }}
     >
@@ -72,8 +81,8 @@ export function GlyphGrid({ font, label, onSelect, selectedIndex }: GlyphGridPro
             <button
               key={index}
               type="button"
-              role="option"
-              aria-selected={isSelected}
+
+              aria-pressed={isSelected}
               title={codePoint === undefined ? `#${String(index)}` : formatCodePoint(codePoint)}
               aria-label={`${glyph.name ?? `#${String(index)}`}${codePoint === undefined ? "" : ` ${formatCodePoint(codePoint)}`}`}
               className={cn(
@@ -101,6 +110,6 @@ export function GlyphGrid({ font, label, onSelect, selectedIndex }: GlyphGridPro
           );
         })}
       </div>
-    </div>
+    </section>
   );
 }

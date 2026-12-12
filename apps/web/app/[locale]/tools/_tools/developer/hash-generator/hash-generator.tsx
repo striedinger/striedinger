@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -15,7 +16,7 @@ import { HashFilesPanel } from "./hash-files-panel";
 import { HashTextPanel } from "./hash-text-panel";
 
 interface HashGeneratorProps {
-  messages: ToolMessages<HashGeneratorMessageKey>;
+  readonly messages: ToolMessages<HashGeneratorMessageKey>;
 }
 
 const formatLabels = {
@@ -25,12 +26,12 @@ const formatLabels = {
 } as const satisfies Record<DigestFormat, HashGeneratorMessageKey>;
 
 export interface HashSettings {
-  expected: string;
-  format: DigestFormat;
-  hmacKey: string | null;
+  readonly expected: string;
+  readonly format: DigestFormat;
+  readonly hmacKey: string | null;
 }
 
-export function HashGenerator({ messages }: HashGeneratorProps) {
+export function HashGenerator({ messages }: HashGeneratorProps): React.JSX.Element {
   const [mode, setMode] = useState<"text" | "files">("text");
   const [format, setFormat] = useState<DigestFormat>("hex");
   const [isHmac, setIsHmac] = useState(false);

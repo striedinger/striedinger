@@ -1,16 +1,16 @@
 import { createPrintDocument, sanitizeHtml } from "../documents-shared/print-html";
 
 export interface OfficeConversion {
-  html: string;
-  kind: "docx" | "pptx";
-  count: number;
+  readonly html: string;
+  readonly kind: "docx" | "pptx";
+  readonly count: number;
 }
 
 interface DocxPageOptions {
-  language: string;
-  margin: string;
-  size: string;
-  title: string;
+  readonly language: string;
+  readonly margin: string;
+  readonly size: string;
+  readonly title: string;
 }
 
 const docxStylesheet = `
@@ -22,7 +22,7 @@ li > p { margin: 0; }
 export async function convertDocx(file: File, options: DocxPageOptions): Promise<OfficeConversion> {
   const mammoth = await import("mammoth");
   const result = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() });
-  const warnings = result.messages.filter(function isWarning(message) {
+  const warnings = result.messages.filter(function isWarning(message: { readonly type: string }) {
     return message.type === "warning";
   }).length;
   return {
@@ -36,7 +36,7 @@ const maximumUnzippedBytes = 300 * 1024 * 1024;
 
 export async function convertPptx(
   file: File,
-  options: { language: string; title: string },
+  options: { readonly language: string; readonly title: string },
 ): Promise<OfficeConversion> {
   const [{ unzipSync }, { parsePptx }, { renderPptxHtml }] = await Promise.all([
     import("fflate"),
@@ -45,9 +45,9 @@ export async function convertPptx(
   ]);
   let total = 0;
   const files = unzipSync(new Uint8Array(await file.arrayBuffer()), {
-    filter(entry) {
+    filter(entry: { readonly originalSize: number; readonly name: string }) {
       const wanted =
-        /^ppt\/(?:presentation\.xml|_rels\/|slides\/|slideLayouts\/|slideMasters\/|theme\/|media\/)/.test(
+        /^ppt\/(?:presentation\.xml|_rels\/|slides\/|slideLayouts\/|slideMasters\/|theme\/|media\/)/u.test(
           entry.name,
         );
       if (!wanted) return false;

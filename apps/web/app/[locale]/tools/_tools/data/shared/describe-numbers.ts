@@ -12,17 +12,17 @@ export function sortNumbers(values: readonly number[]) {
 }
 
 export interface NumberSummary {
-  count: number;
-  lowerFence: number;
-  max: number;
-  mean: number;
-  median: number;
-  min: number;
-  q1: number;
-  q3: number;
-  standardDeviation: number;
-  sum: number;
-  upperFence: number;
+  readonly count: number;
+  readonly lowerFence: number;
+  readonly max: number;
+  readonly mean: number;
+  readonly median: number;
+  readonly min: number;
+  readonly q1: number;
+  readonly q3: number;
+  readonly standardDeviation: number;
+  readonly sum: number;
+  readonly upperFence: number;
 }
 
 export function summarizeNumbers(values: readonly number[]): NumberSummary {
@@ -60,9 +60,9 @@ export function niceStep(roughStep: number) {
 }
 
 export interface HistogramBin {
-  count: number;
-  end: number;
-  start: number;
+  readonly count: number;
+  readonly end: number;
+  readonly start: number;
 }
 
 export function binValues(values: readonly number[], binCount: number): HistogramBin[] {

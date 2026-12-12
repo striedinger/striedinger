@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { startTransition, useEffect } from "react";
 
 interface ListeningRefresherProps {
-  msUntilTrackEnds: number | null;
+  readonly msUntilTrackEnds: number | null;
 }
 
 const refreshIntervalMs = 15_000;

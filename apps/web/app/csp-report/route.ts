@@ -8,7 +8,7 @@ const maximumBodyBytes = 64 * 1024;
 const maximumRememberedViolations = 500;
 const loggedViolationKeys = new Set<string>();
 
-export async function POST(request: NextRequest) {
+export async function POST<RequestType extends NextRequest>(request: Readonly<RequestType>) {
   const contentType = request.headers.get("content-type") ?? "";
   const declaredLength = Number(request.headers.get("content-length") ?? "0");
   if (declaredLength > maximumBodyBytes) return new Response(null, { status: 413 });
@@ -36,14 +36,16 @@ export async function POST(request: NextRequest) {
     if (loggedViolationKeys.has(key)) continue;
     if (loggedViolationKeys.size >= maximumRememberedViolations) loggedViolationKeys.clear();
     loggedViolationKeys.add(key);
-    // oxlint-disable-next-line no-console
-    console.warn(JSON.stringify({ event: "csp-violation", ...violation }));
+
+    process.stderr.write(`${JSON.stringify({ event: "csp-violation", ...violation })}\n`);
   }
 
   return new Response(null, { status: 204 });
 }
 
-async function readBodyWithinLimit(request: NextRequest): Promise<string | undefined> {
+async function readBodyWithinLimit<RequestType extends NextRequest>(
+  request: Readonly<RequestType>,
+): Promise<string | undefined> {
   if (!request.body) return "";
   const decoder = new TextDecoder();
   let receivedBytes = 0;

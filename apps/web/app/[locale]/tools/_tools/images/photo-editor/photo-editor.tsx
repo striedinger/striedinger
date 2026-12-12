@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -44,10 +45,10 @@ import { PhotoPreview } from "./photo-preview";
 import { renderPhotoExport } from "./render-photo";
 
 interface PhotoEditorProps {
-  messages: ToolMessages<PhotoEditorMessageKey>;
+  readonly messages: ToolMessages<PhotoEditorMessageKey>;
 }
 
-export function PhotoEditor({ messages }: PhotoEditorProps) {
+export function PhotoEditor({ messages }: PhotoEditorProps): React.JSX.Element {
   const image = useSourceImage();
   const { source } = image;
   const [geometry, setGeometry] = useState(initialGeometry);
@@ -80,7 +81,7 @@ export function PhotoEditor({ messages }: PhotoEditorProps) {
     setExportFailed(false);
   }
 
-  function openFiles(files: File[]) {
+  function openFiles(files: readonly File[]) {
     const [file] = files;
     if (!file) return;
     resetEdits();
@@ -137,7 +138,11 @@ export function PhotoEditor({ messages }: PhotoEditorProps) {
           onFiles={openFiles}
         />
         {image.isLoading ? (
-          <Text role="status" className="px-5 text-ios-footnote text-ios-secondary-label">
+          <Text
+            aria-live="polite"
+            aria-atomic="true"
+            className="px-5 text-ios-footnote text-ios-secondary-label"
+          >
             {messages["Processing…"]}
           </Text>
         ) : null}

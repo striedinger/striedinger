@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -18,7 +19,7 @@ import { toSuperscript } from "./superscript";
 const maxDigits = 30;
 const maxFactorDigits = 20;
 
-export function PrimePanel({ messages }: MathPanelProps) {
+export function PrimePanel({ messages }: MathPanelProps): React.JSX.Element {
   const [text, setText] = useState("360");
   const debouncedText = useDebouncedValue(text, 200);
   const value = parseBigInt(debouncedText);

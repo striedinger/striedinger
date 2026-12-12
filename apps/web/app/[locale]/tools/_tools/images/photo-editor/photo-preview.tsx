@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useRef, useState } from "react";
@@ -10,6 +11,7 @@ import type { Annotations, PhotoGeometry, PhotoLook, Stroke } from "./photo-edit
 import type { PhotoEditorMessageKey } from "./photo-editor-messages";
 
 import { ToolPreviewSurface } from "../../../../../../components/tools/tool-preview-surface";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
 import { getContext2d, paintImageData } from "../editing-kit/canvas";
 import { clamp, toLocalPoint } from "../editing-kit/geometry";
@@ -26,23 +28,23 @@ export type PhotoEditorTab = "crop" | "adjust" | "filters" | "markup";
 export type MarkupTool = "draw" | "text";
 
 interface PhotoPreviewProps {
-  annotations: Annotations;
-  brush: Pick<Stroke, "color" | "width">;
-  cropAspect: number | null;
-  geometry: PhotoGeometry;
-  look: PhotoLook;
-  markupTool: MarkupTool;
-  messages: ToolMessages<PhotoEditorMessageKey>;
-  onAddStroke: (stroke: Stroke) => void;
-  onCropChange: (crop: Rect) => void;
-  onMoveText: (id: string, center: Point) => void;
-  onSelectText: (id: string | null) => void;
-  selectedTextId: string | null;
-  source: SourceImage;
-  tab: PhotoEditorTab;
+  readonly annotations: Annotations;
+  readonly brush: Pick<Stroke, "color" | "width">;
+  readonly cropAspect: number | null;
+  readonly geometry: PhotoGeometry;
+  readonly look: PhotoLook;
+  readonly markupTool: MarkupTool;
+  readonly messages: ToolMessages<PhotoEditorMessageKey>;
+  readonly onAddStroke: (stroke: Stroke) => void;
+  readonly onCropChange: (crop: Rect) => void;
+  readonly onMoveText: (id: string, center: Point) => void;
+  readonly onSelectText: (id: string | null) => void;
+  readonly selectedTextId: string | null;
+  readonly source: SourceImage;
+  readonly tab: PhotoEditorTab;
 }
 
-export function PhotoPreview({
+export function PhotoPreview<Props extends PhotoPreviewProps>({
   annotations,
   brush,
   cropAspect,
@@ -57,7 +59,7 @@ export function PhotoPreview({
   selectedTextId,
   source,
   tab,
-}: PhotoPreviewProps) {
+}: Readonly<Props>): React.JSX.Element {
   const photoCanvasRef = useRef<HTMLCanvasElement>(null);
   const markupCanvasRef = useRef<HTMLCanvasElement>(null);
   const [draftStroke, setDraftStroke] = useState<Stroke | null>(null);
@@ -73,7 +75,7 @@ export function PhotoPreview({
   };
 
   useEffect(
-    function renderPhoto() {
+    function renderPhoto(): (() => void) | undefined {
       const canvas = photoCanvasRef.current;
       if (!canvas) return undefined;
       const base = renderGeometry(
@@ -89,15 +91,12 @@ export function PhotoPreview({
         return undefined;
       }
       const controller = new AbortController();
-      void pixelStepsClient
-        .process(pixels, { steps, scale: source.previewScale }, controller.signal)
-        .then(function paintPhoto(image) {
+      void consumeResult(
+        pixelStepsClient.process(pixels, { steps, scale: source.previewScale }, controller.signal),
+        function paintPhoto<ImageType extends ImageData>(image: Readonly<ImageType>) {
           if (!controller.signal.aborted) paintImageData(canvas, image);
-          return undefined;
-        })
-        .catch(function keepPreviousPreview() {
-          return undefined;
-        });
+        },
+      ).catch(function keepPreviousPreview() {});
       return function cancelRender() {
         controller.abort();
       };
@@ -127,12 +126,14 @@ export function PhotoPreview({
         <div className="relative max-w-full">
           <canvas
             ref={photoCanvasRef}
-            role="img"
+
             aria-label={messages["Edited photo preview"]}
             width={outputSize.width}
             height={outputSize.height}
             className="block h-auto max-h-[70vh] w-auto max-w-full"
-          />
+          >
+            {messages["Edited photo preview"]}
+          </canvas>
           <canvas
             ref={markupCanvasRef}
             aria-hidden="true"
@@ -143,7 +144,9 @@ export function PhotoPreview({
             )}
             onPointerDown={
               isDrawing
-                ? function startStroke(event) {
+                ? function startStroke<EventType extends React.PointerEvent<HTMLCanvasElement>>(
+                    event: Readonly<EventType>,
+                  ) {
                     const bounds = event.currentTarget.getBoundingClientRect();
                     function toPoint(client: Point) {
                       const local = toLocalPoint(client, bounds, { width: 1, height: 1 });

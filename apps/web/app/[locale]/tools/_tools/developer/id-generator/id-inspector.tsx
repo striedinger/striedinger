@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -14,8 +15,8 @@ import { getDateTimeFormat } from "../../../../../../lib/intl-cache";
 import { inspectId } from "./generate-ids";
 
 interface IdInspectorProps {
-  locale: string;
-  messages: ToolMessages<IdGeneratorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<IdGeneratorMessageKey>;
 }
 
 const variantLabels = {
@@ -31,7 +32,7 @@ function formatTimestamp(timestamp: number, locale: string) {
   return `${getDateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" }).format(date)}\n${date.toISOString()}`;
 }
 
-export function IdInspector({ locale, messages }: IdInspectorProps) {
+export function IdInspector({ locale, messages }: IdInspectorProps): React.JSX.Element {
   const [input, setInput] = useState("");
   const inspection = input.trim() ? inspectId(input) : null;
 

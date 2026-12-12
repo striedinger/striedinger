@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { ImageResizeMessageKey } from "./image-resize-messages";
@@ -33,10 +34,10 @@ function formatPercent(value: number) {
 }
 
 interface ResizeSettingsSectionProps {
-  messages: ToolMessages<ImageResizeMessageKey>;
-  onChange: (patch: Partial<ResizeSettings>) => void;
-  referenceRatio: number;
-  settings: ResizeSettings;
+  readonly messages: ToolMessages<ImageResizeMessageKey>;
+  readonly onChange: (patch: Partial<ResizeSettings>) => void;
+  readonly referenceRatio: number;
+  readonly settings: ResizeSettings;
 }
 
 export function ResizeSettingsSection({
@@ -44,7 +45,7 @@ export function ResizeSettingsSection({
   onChange,
   referenceRatio,
   settings,
-}: ResizeSettingsSectionProps) {
+}: ResizeSettingsSectionProps): React.JSX.Element {
   const isLockedPixels = settings.mode === "pixels" && settings.lockAspect;
 
   function changeWidth(width: number) {

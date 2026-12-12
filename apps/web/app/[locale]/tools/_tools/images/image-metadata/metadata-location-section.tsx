@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { LocationArrowIcon } from "@workspace/icons/location-arrow-icon";
 import { Text } from "@workspace/ui/components/text";
 
@@ -10,16 +12,16 @@ import { ToolCopyValueRow } from "../../../../../../components/tools/tool-copy-v
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
 
 interface MetadataLocationSectionProps {
-  locale: string;
-  location: GpsCoordinates;
-  messages: ToolMessages<ImageMetadataMessageKey>;
+  readonly locale: string;
+  readonly location: GpsCoordinates;
+  readonly messages: ToolMessages<ImageMetadataMessageKey>;
 }
 
-export function MetadataLocationSection({
+export function MetadataLocationSection<Props extends MetadataLocationSectionProps>({
   locale,
   location,
   messages,
-}: MetadataLocationSectionProps) {
+}: Readonly<Props>): React.JSX.Element {
   const latitude = location.latitude.toFixed(6);
   const longitude = location.longitude.toFixed(6);
   const mapUrl = `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=16/${latitude}/${longitude}`;

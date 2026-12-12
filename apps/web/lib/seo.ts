@@ -23,21 +23,21 @@ const openGraphLocales: Record<Locale, string> = {
 };
 
 interface PageMetadataOptions {
-  description: string;
-  imagePath?: string;
-  locale: Locale;
-  path: SitePath;
-  title: string;
+  readonly description: string;
+  readonly imagePath?: string;
+  readonly locale: Locale;
+  readonly path: SitePath;
+  readonly title: string;
 }
 
 interface WebApplicationStructuredDataOptions {
-  applicationCategory: string;
-  browserRequirements?: string;
-  description: string;
-  featureList?: readonly string[];
-  locale: Locale;
-  name: string;
-  path: Exclude<SitePath, "/">;
+  readonly applicationCategory: string;
+  readonly browserRequirements?: string;
+  readonly description: string;
+  readonly featureList?: readonly string[];
+  readonly locale: Locale;
+  readonly name: string;
+  readonly path: Exclude<SitePath, "/">;
 }
 
 export function createPageMetadata({

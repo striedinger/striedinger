@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { CameraIcon } from "@workspace/icons/camera-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -13,6 +15,7 @@ import { IosSegmentedControl } from "../../../../../../components/ios/ios-segmen
 import { IosSwitchRow } from "../../../../../../components/ios/ios-switch-row";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
+import { processBatch, range } from "../../../../../../lib/batch";
 import { hasText } from "../../../../../../lib/values";
 import { FloatingActionButton } from "../shared/floating-action-button";
 import { capturePhoto } from "./capture-photo";
@@ -25,7 +28,7 @@ import { useMediaDevices } from "./use-media-devices";
 import { useMediaRecorder } from "./use-media-recorder";
 
 interface CameraRecorderProps {
-  messages: ToolMessages<RecorderMessageKey>;
+  readonly messages: ToolMessages<RecorderMessageKey>;
 }
 
 const countdownOptions = ["0", "3", "5", "10"] as const;
@@ -33,7 +36,7 @@ const burstOptions = ["1", "3", "5"] as const;
 const burstIntervalMilliseconds = 350;
 const flashMilliseconds = 180;
 
-function wait(milliseconds: number, signal: AbortSignal) {
+function wait(milliseconds: number, signal: Readonly<AbortSignal>) {
   return new Promise<void>(function waitForTimer(resolve, reject) {
     const timer = setTimeout(resolve, milliseconds);
     signal.addEventListener(
@@ -64,7 +67,7 @@ async function openCamera(cameraId: string, microphoneId: string) {
   }
 }
 
-export function CameraRecorder({ messages }: CameraRecorderProps) {
+export function CameraRecorder({ messages }: CameraRecorderProps): React.JSX.Element {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [cameraId, setCameraId] = useState("");
   const [microphoneId, setMicrophoneId] = useState("");
@@ -133,7 +136,7 @@ export function CameraRecorder({ messages }: CameraRecorderProps) {
   function addPhoto(blob: Blob) {
     const url = URL.createObjectURL(blob);
     photoUrlsRef.current.push(url);
-    setPhotos(function appendPhoto(current) {
+    setPhotos(function appendPhoto<Item extends Photo>(current: readonly Readonly<Item>[]) {
       return [...current, { blob, id: Date.now() + current.length, url }];
     });
   }
@@ -150,22 +153,21 @@ export function CameraRecorder({ messages }: CameraRecorderProps) {
     const controller = new AbortController();
     captureAbortRef.current = controller;
     try {
-      for (let remaining = Number(countdown); remaining > 0; remaining -= 1) {
+      for await (const remaining of processBatch(range(Number(countdown), 0, -1))) {
         setCountdownRemaining(remaining);
-        // oxlint-disable-next-line no-await-in-loop
+
         await wait(1000, controller.signal);
       }
       setCountdownRemaining(null);
-      for (let shot = 0; shot < Number(burst); shot += 1) {
+      for await (const shot of processBatch(range(0, Number(burst)))) {
         if (shot > 0) {
-          // oxlint-disable-next-line no-await-in-loop
           await wait(burstIntervalMilliseconds, controller.signal);
         }
         setIsFlashing(true);
         setTimeout(function endFlash() {
           setIsFlashing(false);
         }, flashMilliseconds);
-        // oxlint-disable-next-line no-await-in-loop
+
         addPhoto(await capturePhoto(video, mirror));
       }
     } catch {

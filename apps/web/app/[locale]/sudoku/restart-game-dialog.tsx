@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { RefreshIcon } from "@workspace/icons/refresh-icon";
 import { useState } from "react";
@@ -6,12 +7,12 @@ import { useState } from "react";
 import { IosAlert } from "../../../components/ios/ios-alert";
 
 interface RestartGameDialogProps {
-  cancelLabel: string;
-  confirmLabel: string;
-  description: string;
-  onConfirm: () => void;
-  title: string;
-  triggerLabel: string;
+  readonly cancelLabel: string;
+  readonly confirmLabel: string;
+  readonly description: string;
+  readonly onConfirm: () => void;
+  readonly title: string;
+  readonly triggerLabel: string;
 }
 
 export function RestartGameDialog({
@@ -21,7 +22,7 @@ export function RestartGameDialog({
   onConfirm,
   title,
   triggerLabel,
-}: RestartGameDialogProps) {
+}: RestartGameDialogProps): React.JSX.Element {
   const [isOpen, setIsOpen] = useState(false);
 
   return (

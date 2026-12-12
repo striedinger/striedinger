@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PlusIcon } from "@workspace/icons/plus-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -6,37 +7,37 @@ import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useEffectEvent, useState } from "react";
 
 interface IosFileDropZoneProps {
-  label: string;
-  onFiles: (files: File[]) => void;
+  readonly label: string;
+  readonly onFiles: (files: readonly File[]) => void;
 }
 
-export function IosFileDropZone({ label, onFiles }: IosFileDropZoneProps) {
+export function IosFileDropZone({ label, onFiles }: IosFileDropZoneProps): React.JSX.Element {
   const [isDragging, setIsDragging] = useState(false);
   const receiveFiles = useEffectEvent(onFiles);
 
   useEffect(function acceptFilesDroppedOnScreen() {
     let dragDepth = 0;
 
-    function handleDragEnter(event: DragEvent) {
+    function handleDragEnter<EventType extends DragEvent>(event: Readonly<EventType>) {
       if (!carriesFiles(event)) return;
       event.preventDefault();
       dragDepth += 1;
       setIsDragging(true);
     }
 
-    function handleDragOver(event: DragEvent) {
+    function handleDragOver<EventType extends DragEvent>(event: Readonly<EventType>) {
       if (!carriesFiles(event)) return;
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
     }
 
-    function handleDragLeave(event: DragEvent) {
+    function handleDragLeave<EventType extends DragEvent>(event: Readonly<EventType>) {
       if (!carriesFiles(event)) return;
       dragDepth = Math.max(0, dragDepth - 1);
       if (dragDepth === 0) setIsDragging(false);
     }
 
-    function handleDrop(event: DragEvent) {
+    function handleDrop<EventType extends DragEvent>(event: Readonly<EventType>) {
       if (!carriesFiles(event)) return;
       event.preventDefault();
       dragDepth = 0;
@@ -74,6 +75,6 @@ export function IosFileDropZone({ label, onFiles }: IosFileDropZoneProps) {
   );
 }
 
-function carriesFiles(event: DragEvent) {
+function carriesFiles<EventType extends DragEvent>(event: Readonly<EventType>) {
   return event.dataTransfer?.types.includes("Files") ?? false;
 }

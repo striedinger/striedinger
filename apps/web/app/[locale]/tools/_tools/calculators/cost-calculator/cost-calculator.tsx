@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -13,13 +14,13 @@ import { ElectricityPanel } from "./electricity-panel";
 import { FuelPanel } from "./fuel-panel";
 
 interface CostCalculatorProps {
-  locale: string;
-  messages: ToolMessages<CostCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<CostCalculatorMessageKey>;
 }
 
 type CostMode = "fuel" | "electricity";
 
-export function CostCalculator({ locale, messages }: CostCalculatorProps) {
+export function CostCalculator({ locale, messages }: CostCalculatorProps): React.JSX.Element {
   const [mode, setMode] = useState<CostMode>("fuel");
   const [currency, setCurrency] = useState(getDefaultCurrency(locale));
   const panelProps = { locale, currency, messages };

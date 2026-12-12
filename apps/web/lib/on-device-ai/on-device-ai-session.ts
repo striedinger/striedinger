@@ -11,14 +11,11 @@ export async function readStreamedText(
   onText: (text: string) => void,
 ) {
   let text = "";
-  const reader = stream.getReader();
-  for (;;) {
-    // oxlint-disable-next-line no-await-in-loop
-    const { done, value } = await reader.read();
-    if (done) return text;
+  for await (const value of stream) {
     text += value;
     onText(text);
   }
+  return text;
 }
 
 export function isAbortError(error: unknown) {

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useId, useState } from "react";
@@ -14,6 +15,7 @@ import { IosSwitchRow } from "../../../../../../components/ios/ios-switch-row";
 import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-button";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
 import { JwtClaims } from "./jwt-claims";
 import { decodeJwt } from "./jwt-codec";
@@ -21,10 +23,10 @@ import { verifyJwt } from "./jwt-sign";
 import { JwtStatusBadge } from "./jwt-status-badge";
 
 interface JwtDecoderProps {
-  input: JwtVerifyInput;
-  locale: string;
-  messages: ToolMessages<JwtMessageKey>;
-  onChange: (input: JwtVerifyInput) => void;
+  readonly input: JwtVerifyInput;
+  readonly locale: string;
+  readonly messages: ToolMessages<JwtMessageKey>;
+  readonly onChange: (input: JwtVerifyInput) => void;
 }
 
 const decodeErrorMessages = {
@@ -37,9 +39,17 @@ const decodeErrorMessages = {
   "signature-base64": "The signature is not valid Base64url.",
 } as const satisfies Record<JwtDecodeError, JwtMessageKey>;
 
-type VerificationState = { request: string; result: JwtVerification | "key-error" };
+type VerificationState = {
+  readonly request: string;
+  readonly result: JwtVerification | "key-error";
+};
 
-export function JwtDecoder({ input, locale, messages, onChange }: JwtDecoderProps) {
+export function JwtDecoder({
+  input,
+  locale,
+  messages,
+  onChange,
+}: JwtDecoderProps): React.JSX.Element {
   const [verification, setVerification] = useState<VerificationState | null>(null);
   const keyInputId = useId();
   const debouncedInput = useDebouncedValue(input, 200);
@@ -57,18 +67,15 @@ export function JwtDecoder({ input, locale, messages, onChange }: JwtDecoderProp
   const payloadJson = decoded?.ok === true ? JSON.stringify(decoded.token.payload, null, 2) : "";
 
   useEffect(
-    function verifySignature() {
+    function verifySignature(): (() => void) | undefined {
       if (!canVerify) return undefined;
       let isCurrent = true;
       const { key, secretIsBase64, token } = debouncedInput;
-      verifyJwt(token, key, secretIsBase64)
-        .then(function showResult(nextResult) {
-          if (isCurrent) setVerification({ request: verificationRequest, result: nextResult });
-          return undefined;
-        })
-        .catch(function showKeyError() {
-          if (isCurrent) setVerification({ request: verificationRequest, result: "key-error" });
-        });
+      consumeResult(verifyJwt(token, key, secretIsBase64), function showResult(nextResult) {
+        if (isCurrent) setVerification({ request: verificationRequest, result: nextResult });
+      }).catch(function showKeyError() {
+        if (isCurrent) setVerification({ request: verificationRequest, result: "key-error" });
+      });
       return function ignoreStaleResult() {
         isCurrent = false;
       };
@@ -162,7 +169,9 @@ export function JwtDecoder({ input, locale, messages, onChange }: JwtDecoderProp
                   messages["Paste the HMAC secret, a PEM public key or certificate, or a JWK"]
                 }
                 className="w-full resize-y bg-transparent font-mono text-ios-subheadline text-ios-label caret-ios-tint outline-none placeholder:text-ios-tertiary-label"
-                onChange={function updateKey(event) {
+                onChange={function updateKey(event: {
+                  readonly currentTarget: { readonly value: string };
+                }) {
                   onChange({ ...input, key: event.currentTarget.value });
                 }}
               />

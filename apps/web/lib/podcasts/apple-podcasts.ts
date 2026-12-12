@@ -30,25 +30,25 @@ const chartResponse = z.object({
 });
 const searchResponse = z.object({ results: z.array(z.record(z.string(), z.unknown())).optional() });
 interface AppleSearchResult {
-  artistName?: unknown;
-  artworkUrl100?: unknown;
-  artworkUrl600?: unknown;
-  collectionId?: unknown;
-  collectionName?: unknown;
-  collectionViewUrl?: unknown;
-  contentAdvisoryRating?: unknown;
-  description?: unknown;
-  episodeContentType?: unknown;
-  episodeUrl?: unknown;
-  kind?: unknown;
-  primaryGenreName?: unknown;
-  releaseDate?: unknown;
-  shortDescription?: unknown;
-  trackId?: unknown;
-  trackCount?: unknown;
-  trackName?: unknown;
-  trackTimeMillis?: unknown;
-  wrapperType?: unknown;
+  readonly artistName?: unknown;
+  readonly artworkUrl100?: unknown;
+  readonly artworkUrl600?: unknown;
+  readonly collectionId?: unknown;
+  readonly collectionName?: unknown;
+  readonly collectionViewUrl?: unknown;
+  readonly contentAdvisoryRating?: unknown;
+  readonly description?: unknown;
+  readonly episodeContentType?: unknown;
+  readonly episodeUrl?: unknown;
+  readonly kind?: unknown;
+  readonly primaryGenreName?: unknown;
+  readonly releaseDate?: unknown;
+  readonly shortDescription?: unknown;
+  readonly trackId?: unknown;
+  readonly trackCount?: unknown;
+  readonly trackName?: unknown;
+  readonly trackTimeMillis?: unknown;
+  readonly wrapperType?: unknown;
 }
 
 export function getPopularPodcasts(): Promise<Podcast[]> {
@@ -67,7 +67,14 @@ async function loadPopularPodcasts(): Promise<Podcast[]> {
       ? { stale: 300, revalidate: 3_600, expire: 86_400 }
       : { stale: 30, revalidate: 60, expire: 300 },
   );
-  return (payload?.feed?.results ?? []).flatMap(function mapChartPodcast(result) {
+  return (payload?.feed?.results ?? []).flatMap(function mapChartPodcast(result: {
+    readonly artistName?: unknown;
+    readonly artworkUrl100?: unknown;
+    readonly url?: unknown;
+    readonly id?: unknown;
+    readonly name?: unknown;
+    readonly genres?: readonly { readonly name?: unknown }[] | undefined;
+  }) {
     const id = stringValue(result.id);
     const title = stringValue(result.name);
     const author = stringValue(result.artistName);
@@ -88,12 +95,12 @@ async function fetchChart(): Promise<z.infer<typeof chartResponse>> {
 }
 
 export function searchPodcastCatalog(query: string): Promise<Podcast[]> {
-  const normalizedQuery = query.trim().replaceAll(/\s+/g, " ").toLocaleLowerCase().slice(0, 80);
+  const normalizedQuery = query.trim().replaceAll(/\s+/gu, " ").toLocaleLowerCase().slice(0, 80);
   if (normalizedQuery.length < 2) return Promise.resolve([]);
   return loadPodcastCatalog({ query: normalizedQuery });
 }
 
-async function loadPodcastCatalog({ query }: { query: string }): Promise<Podcast[]> {
+async function loadPodcastCatalog({ query }: { readonly query: string }): Promise<Podcast[]> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 3_600, expire: 86_400 });
   cacheTag("podcast-search", `podcast-search:${query}`);
@@ -112,7 +119,11 @@ async function loadPodcastCatalog({ query }: { query: string }): Promise<Podcast
   });
   if (!response.ok) throw new Error("Podcast search request failed");
   const payload = searchResponse.parse(await response.json());
-  return (payload.results ?? []).flatMap(mapSearchPodcast);
+  return (payload.results ?? []).flatMap(function flatMapMapSearchPodcast(
+    entryValue: Readonly<Record<string, unknown>>,
+  ) {
+    return mapSearchPodcast(entryValue);
+  });
 }
 
 export function getPodcastShow(podcastId: string): Promise<[Podcast | null, PodcastEpisode[]]> {
@@ -122,7 +133,7 @@ export function getPodcastShow(podcastId: string): Promise<[Podcast | null, Podc
 async function loadPodcastShow({
   podcastId,
 }: {
-  podcastId: string;
+  readonly podcastId: string;
 }): Promise<[Podcast | null, PodcastEpisode[]]> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 900, expire: 3_600 });
@@ -140,7 +151,18 @@ async function loadPodcastShow({
   if (!response.ok) throw new Error("Podcast episode request failed");
   const payload = searchResponse.parse(await response.json());
   const results = payload.results ?? [];
-  return [results.flatMap(mapSearchPodcast)[0] ?? null, results.flatMap(mapEpisode).slice(0, 20)];
+  return [
+    results.flatMap(function flatMapMapSearchPodcast(
+      entryValue: Readonly<Record<string, unknown>>,
+    ) {
+      return mapSearchPodcast(entryValue);
+    })[0] ?? null,
+    results
+      .flatMap(function flatMapMapEpisode(entryValue: Readonly<Record<string, unknown>>) {
+        return mapEpisode(entryValue);
+      })
+      .slice(0, 20),
+  ];
 }
 
 function mapSearchPodcast(result: AppleSearchResult): Podcast[] {
@@ -196,7 +218,7 @@ function mapEpisode(result: AppleSearchResult): PodcastEpisode[] {
 }
 
 function upgradeArtwork(url: string) {
-  return url.replace(/\/\d+x\d+bb\.(jpg|jpeg|png)$/i, "/600x600bb.$1");
+  return url.replace(/\/\d+x\d+bb\.(jpg|jpeg|png)$/iu, "/600x600bb.$1");
 }
 
 function stringValue(value: unknown) {

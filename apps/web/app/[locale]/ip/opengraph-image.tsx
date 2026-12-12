@@ -7,7 +7,7 @@ import { getIpTranslator } from "../../../messages/ip/get-translator";
 import { getRouteLocale } from "../../get-request-locale";
 
 interface OpenGraphImageProps {
-  params: Promise<{ locale: string }>;
+  readonly params: Promise<{ readonly locale: string }>;
 }
 
 export const alt = "IP Address Information";

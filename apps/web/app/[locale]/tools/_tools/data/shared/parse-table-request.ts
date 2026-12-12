@@ -5,15 +5,15 @@ import { parseDelimitedText } from "./delimited-text";
 import { inspectTable } from "./inspect-table";
 
 export interface ParseTableRequest {
-  delimiter: DelimiterChoice;
-  hasHeader: boolean;
-  text: string;
+  readonly delimiter: DelimiterChoice;
+  readonly hasHeader: boolean;
+  readonly text: string;
 }
 
 export interface ParsedTable {
-  delimiter: string;
-  inspection: TableInspection;
-  rows: string[][];
+  readonly delimiter: string;
+  readonly inspection: TableInspection;
+  readonly rows: readonly string[][];
 }
 
 export function parseTableRequest({ delimiter, hasHeader, text }: ParseTableRequest): ParsedTable {

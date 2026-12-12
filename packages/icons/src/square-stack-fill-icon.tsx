@@ -1,6 +1,10 @@
+import type * as React from "react";
+
 import type { IconProps } from "./icon-props";
 
-export function SquareStackFillIcon(props: IconProps) {
+export function SquareStackFillIcon<Props extends IconProps>(
+  props: Readonly<Props>,
+): React.JSX.Element {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" {...props}>
       <rect x="3" y="8.5" width="18" height="12.5" rx="2.2" />

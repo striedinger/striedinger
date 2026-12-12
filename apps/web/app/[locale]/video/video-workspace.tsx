@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { DownloadIcon } from "@workspace/icons/download-icon";
 import { FilmIcon } from "@workspace/icons/film-icon";
@@ -27,6 +28,7 @@ import { iosGlassClassName } from "../../../components/ios/ios-glass";
 import { IosListSection } from "../../../components/ios/ios-list-section";
 import { IosSkeleton } from "../../../components/ios/ios-skeleton";
 import { IosSwitchRow } from "../../../components/ios/ios-switch-row";
+import { consumeResult } from "../../../lib/consume-result";
 import { downloadBlob } from "../../../lib/download-blob";
 import { formatBytes } from "../../../lib/format-bytes";
 import { createCaptionAt, formatClock } from "./captions";
@@ -49,16 +51,16 @@ import { minimumClipSeconds, VideoTrimBar } from "./video-trim-bar";
 import { VideoWatermarkSection } from "./video-watermark-section";
 
 interface VideoWorkspaceProps {
-  aiLabels: OnDeviceAiLabels;
-  file: File;
-  labels: VideoEditorLabels;
-  locale: string;
-  onChooseAnother: () => void;
+  readonly aiLabels: OnDeviceAiLabels;
+  readonly file: File;
+  readonly labels: VideoEditorLabels;
+  readonly locale: string;
+  readonly onChooseAnother: () => void;
 }
 
 interface VideoCover {
-  blob: Blob;
-  time: number;
+  readonly blob: Blob;
+  readonly time: number;
 }
 
 const thumbnailCount = 10;
@@ -71,18 +73,20 @@ export function VideoWorkspace({
   labels,
   locale,
   onChooseAnother,
-}: VideoWorkspaceProps) {
+}: VideoWorkspaceProps): React.JSX.Element {
   const playbackRef = useRef<VideoPlayback | null>(null);
   const filmstripVideoRef = useRef<OpenedVideo | null>(null);
   const [opened, setOpened] = useState<OpenedVideo | null>(null);
   const [hasOpenError, setHasOpenError] = useState(false);
   const [selectedTrim, setTrim] = useState<VideoTrim>({ end: 0, start: 0 });
-  const [keyframes, setKeyframes] = useState<number[] | null>(null);
+  const [keyframes, setKeyframes] = useState<readonly number[] | null>(null);
   const [playhead] = useState(createPlayheadStore);
   const [isPlaying, setIsPlaying] = useState(false);
   const [waveform, setWaveform] = useState<Float32Array | null>(null);
-  const [thumbnails, setThumbnails] = useState<{ time: number; url: string }[]>([]);
-  const [captions, setCaptions] = useState<VideoCaption[]>([]);
+  const [thumbnails, setThumbnails] = useState<{ readonly time: number; readonly url: string }[]>(
+    [],
+  );
+  const [captions, setCaptions] = useState<readonly VideoCaption[]>([]);
   const [captionLanguage, setCaptionLanguage] = useState<string | null>(null);
   const [captionMode, setCaptionMode] = useState<CaptionExportMode>("track");
   const [details, setDetails] = useState<VideoDetails>({
@@ -104,27 +108,24 @@ export function VideoWorkspace({
   const videoExport = useVideoExport();
 
   useEffect(
-    function openSelectedVideo() {
+    function openSelectedVideo(): (() => void) | undefined {
       if (opened) return undefined;
       let isCurrent = true;
-      openVideo(file)
-        .then(function showVideo(video) {
-          if (!isCurrent) {
-            video.dispose();
-            return undefined;
-          }
-          setOpened(video);
-          setTrim({ end: video.info.duration, start: 0 });
-          setDetails({
-            description: video.info.description,
-            removeLocation: true,
-            title: video.info.title,
-          });
-          return undefined;
-        })
-        .catch(function reportOpenError() {
-          if (isCurrent) setHasOpenError(true);
+      consumeResult(openVideo(file), function showVideo(video) {
+        if (!isCurrent) {
+          video.dispose();
+          return;
+        }
+        setOpened(video);
+        setTrim({ end: video.info.duration, start: 0 });
+        setDetails({
+          description: video.info.description,
+          removeLocation: true,
+          title: video.info.title,
         });
+      }).catch(function reportOpenError() {
+        if (isCurrent) setHasOpenError(true);
+      });
       return function ignoreOpening() {
         isCurrent = false;
       };
@@ -133,18 +134,12 @@ export function VideoWorkspace({
   );
 
   useEffect(
-    function readKeyframes() {
+    function readKeyframes(): (() => void) | undefined {
       if (!opened) return undefined;
       let isCurrent = true;
-      opened
-        .readKeyframeTimes()
-        .then(function storeKeyframes(times) {
-          if (isCurrent) setKeyframes(times);
-          return undefined;
-        })
-        .catch(function cutAnywhere() {
-          return undefined;
-        });
+      consumeResult(opened.readKeyframeTimes(), function storeKeyframes(times: readonly number[]) {
+        if (isCurrent) setKeyframes(times);
+      }).catch(function cutAnywhere() {});
       return function stopReadingKeyframes() {
         isCurrent = false;
       };
@@ -153,7 +148,7 @@ export function VideoWorkspace({
   );
 
   useEffect(
-    function renderFilmstrip() {
+    function renderFilmstrip(): (() => void) | undefined {
       if (!opened || filmstripVideoRef.current === opened) return undefined;
       let isCurrent = true;
       const duration = opened.info.duration;
@@ -162,7 +157,7 @@ export function VideoWorkspace({
       });
       async function collectThumbnails() {
         if (!opened) return;
-        const collected: { time: number; url: string }[] = [];
+        const collected: { readonly time: number; readonly url: string }[] = [];
         for await (const thumbnail of opened.renderThumbnails(times, thumbnailHeight)) {
           if (!isCurrent) return;
           collected.push(thumbnail);
@@ -180,26 +175,21 @@ export function VideoWorkspace({
           type: "module",
         });
         waveformWorker = worker;
-        worker.addEventListener(
-          "message",
-          function showWaveform(event: MessageEvent<WaveformReply>) {
-            worker.terminate();
-            if (!isCurrent) return;
-            filmstripVideoRef.current = opened;
-            setWaveform(event.data.peaks);
-          },
-        );
+        worker.addEventListener("message", function showWaveform<
+          EventType extends MessageEvent<WaveformReply>,
+        >(event: Readonly<EventType>) {
+          worker.terminate();
+          if (!isCurrent) return;
+          filmstripVideoRef.current = opened;
+          setWaveform(event.data.peaks);
+        });
         const request: WaveformRequest = { bucketCount: waveformBuckets, duration, file };
         worker.postMessage(request, []);
       }
       collectThumbnails()
-        .catch(function keepEmptyFilmstrip() {
-          return undefined;
-        })
+        .catch(function keepEmptyFilmstrip() {})
         .finally(measureWaveform)
-        .catch(function skipWaveform() {
-          return undefined;
-        });
+        .catch(function skipWaveform() {});
       return function stopFilmstrip() {
         isCurrent = false;
         waveformWorker?.terminate();
@@ -209,7 +199,7 @@ export function VideoWorkspace({
   );
 
   useEffect(
-    function followPlayback() {
+    function followPlayback(): (() => void) | undefined {
       if (!isPlaying) return undefined;
       let frame = 0;
       function readPlayhead() {
@@ -340,12 +330,12 @@ export function VideoWorkspace({
 
   function saveCover() {
     if (!cover) return;
-    const stem = file.name.replace(/\.[^.]+$/, "");
+    const stem = file.name.replace(/\.[^.]+$/u, "");
     downloadBlob(cover.blob, `${stem}-cover.jpg`);
   }
 
   function exportVideo() {
-    const stem = file.name.replace(/\.[^.]+$/, "");
+    const stem = file.name.replace(/\.[^.]+$/u, "");
     videoExport.startExport(
       {
         captionLanguage,
@@ -517,16 +507,17 @@ export function VideoWorkspace({
         {exportState.kind === "exporting" ? (
           <>
             <div
-              role="progressbar"
-              aria-label={labels.export}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(exportState.progress * 100)}
               className={cn(
                 "pointer-events-auto relative flex h-12.5 w-full max-w-xs items-center justify-center overflow-hidden rounded-full",
                 iosGlassClassName,
               )}
             >
+              <progress
+                className="sr-only"
+                aria-label={labels.export}
+                max={100}
+                value={Math.round(exportState.progress * 100)}
+              />
               <span
                 aria-hidden="true"
                 className="absolute inset-y-0 left-0 bg-ios-tint/25 transition-[width] duration-300 motion-reduce:transition-none"

@@ -1,5 +1,4 @@
 "use client";
-
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type {
@@ -7,21 +6,23 @@ import type {
   WorkerRequestMessage,
 } from "../../../../../../lib/tools/worker-protocol";
 
+import { consumeResult } from "../../../../../../lib/consume-result";
+
 interface WorkerComputationOptions<Request, Response> {
-  createWorker: () => Worker;
-  loadFallback: () => Promise<(request: Request) => Response>;
-  request: Request | null;
-  timeoutMilliseconds?: number;
+  readonly createWorker: () => Worker;
+  readonly loadFallback: () => Promise<(request: Request) => Response>;
+  readonly request: Request | null;
+  readonly timeoutMilliseconds?: number;
 }
 
 type WorkerComputationState<Response> =
-  | { key: string; status: "done"; response: Response }
-  | { key: string; status: "failed" };
+  | { readonly key: string; readonly status: "done"; readonly response: Response }
+  | { readonly key: string; readonly status: "failed" };
 
 export interface WorkerComputation<Response> {
-  failed: boolean;
-  isPending: boolean;
-  response: Response | undefined;
+  readonly failed: boolean;
+  readonly isPending: boolean;
+  readonly response: Response | undefined;
 }
 
 let nextRequestId = 0;
@@ -57,7 +58,7 @@ export function useWorkerComputation<Request, Response>({
   }, []);
 
   useEffect(
-    function computeRequest() {
+    function computeRequest(): (() => void) | undefined {
       if (requestKey === null || isAlreadyAnswered(requestKey)) return undefined;
       const key = requestKey;
       const parsedRequest = currentRequest();
@@ -65,15 +66,12 @@ export function useWorkerComputation<Request, Response>({
       let isAnswered = false;
 
       if (typeof Worker === "undefined") {
-        void startFallback()
-          .then(function computeWithoutWorker(compute) {
-            const response = compute(parsedRequest);
-            if (!isAnswered) setState({ key, status: "done", response });
-            return undefined;
-          })
-          .catch(function reportFailure() {
-            if (!isAnswered) setState({ key, status: "failed" });
-          });
+        void consumeResult(startFallback(), function computeWithoutWorker(compute) {
+          const response = compute(parsedRequest);
+          if (!isAnswered) setState({ key, status: "done", response });
+        }).catch(function reportFailure() {
+          if (!isAnswered) setState({ key, status: "failed" });
+        });
         return function ignoreFallback() {
           isAnswered = true;
         };
@@ -84,7 +82,9 @@ export function useWorkerComputation<Request, Response>({
       workerRef.current = worker;
       let timeout: number | undefined;
 
-      function handleReply(event: MessageEvent<WorkerReplyMessage<Response>>) {
+      function handleReply<EventType extends MessageEvent<WorkerReplyMessage<Response>>>(
+        event: Readonly<EventType>,
+      ) {
         if (event.data.id !== id) return;
         isAnswered = true;
         window.clearTimeout(timeout);

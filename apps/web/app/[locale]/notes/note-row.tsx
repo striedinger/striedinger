@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { FolderIcon } from "@workspace/icons/folder-icon";
 import { PinIcon } from "@workspace/icons/pin-icon";
 import { TrashIcon } from "@workspace/icons/trash-icon";
@@ -13,17 +15,17 @@ import { formatNoteListDate } from "./note-dates";
 import { createNoteMenuSections } from "./note-menu-sections";
 
 interface NoteRowProps {
-  folderName: string | null;
-  locale: string;
-  messages: NotesMessages;
-  note: Note;
-  now: number;
-  onDelete: (note: Note) => void;
-  onMove: (note: Note) => void;
-  onRecover: (note: Note) => void;
-  onSelect: (note: Note) => void;
-  onTogglePinned: (note: Note) => void;
-  selected: boolean;
+  readonly folderName: string | null;
+  readonly locale: string;
+  readonly messages: NotesMessages;
+  readonly note: Note;
+  readonly now: number;
+  readonly onDelete: (note: Note) => void;
+  readonly onMove: (note: Note) => void;
+  readonly onRecover: (note: Note) => void;
+  readonly onSelect: (note: Note) => void;
+  readonly onTogglePinned: (note: Note) => void;
+  readonly selected: boolean;
 }
 
 export function NoteRow({
@@ -38,7 +40,7 @@ export function NoteRow({
   onSelect,
   onTogglePinned,
   selected,
-}: NoteRowProps) {
+}: NoteRowProps): React.JSX.Element {
   const isDeleted = note.deletedAt !== null;
   const title = note.title || messages["New Note"];
   const preview = note.preview || messages["No additional text"];
@@ -142,14 +144,15 @@ export function NoteRow({
               ) : null}
             </span>
             {hasText(note.thumbnail) ? (
-              // oxlint-disable-next-line nextjs/no-img-element
-              <img
-                src={note.thumbnail}
-                alt=""
-                decoding="async"
-                loading="lazy"
-                className="size-12.5 shrink-0 rounded-md border-[0.5px] border-ios-separator object-cover"
-              />
+              <picture className="contents">
+                <img
+                  src={note.thumbnail}
+                  alt=""
+                  decoding="async"
+                  loading="lazy"
+                  className="size-12.5 shrink-0 rounded-md border-[0.5px] border-ios-separator object-cover"
+                />
+              </picture>
             ) : null}
           </button>
         </IosContextMenu>

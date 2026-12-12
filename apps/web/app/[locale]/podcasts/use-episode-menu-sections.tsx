@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { ArrowUpRightIcon } from "@workspace/icons/arrow-up-right-icon";
 import { BookmarkIcon } from "@workspace/icons/bookmark-icon";
@@ -21,18 +22,18 @@ import { enqueueEpisode, playEpisode } from "./podcast-player-store";
 import { usePodcasts } from "./podcasts-context";
 
 interface EpisodeMenuSectionsOptions {
-  extraActions?: readonly IosMenuAction[] | undefined;
-  item: PodcastQueueItem;
-  showsGoToShow?: boolean | undefined;
+  readonly extraActions?: readonly IosMenuAction[] | undefined;
+  readonly item: PodcastQueueItem;
+  readonly showsGoToShow?: boolean | undefined;
 }
 
 const noExtraActions: readonly IosMenuAction[] = [];
 
-export function useEpisodeMenuSections({
+export function useEpisodeMenuSections<Props extends EpisodeMenuSectionsOptions>({
   extraActions = noExtraActions,
   item,
   showsGoToShow = true,
-}: EpisodeMenuSectionsOptions): IosMenuSection[] {
+}: Readonly<Props>): IosMenuSection[] {
   const { goToShow, messages, shareEpisode } = usePodcasts();
   const isSaved = useIsEpisodeSaved(item.episode.id);
   const isPlayed = useIsEpisodePlayed(item.episode.id);
@@ -44,7 +45,7 @@ export function useEpisodeMenuSections({
         {
           id: "play",
           label: messages.Play,
-          icon: <PlayFillIcon />,
+          icon: (<PlayFillIcon />) satisfies React.JSX.Element,
           onSelect: function play() {
             playEpisode(item, { fromStart: isPlayed });
           },

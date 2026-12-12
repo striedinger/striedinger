@@ -4,28 +4,28 @@ import { comparePixels } from "./compare-pixels";
 
 export type CompareRequest =
   | {
-      first: Uint8ClampedArray<ArrayBuffer>;
-      height: number;
-      kind: "load";
-      second: Uint8ClampedArray<ArrayBuffer>;
-      width: number;
+      readonly first: Readonly<Uint8ClampedArray<ArrayBuffer>>;
+      readonly height: number;
+      readonly kind: "load";
+      readonly second: Readonly<Uint8ClampedArray<ArrayBuffer>>;
+      readonly width: number;
     }
-  | { amplification: number; kind: "diff"; tolerance: number };
+  | { readonly amplification: number; readonly kind: "diff"; readonly tolerance: number };
 
 export type CompareResponse =
-  | { kind: "load"; similarity: number }
+  | { readonly kind: "load"; readonly similarity: number }
   | {
-      diff: Uint8ClampedArray<ArrayBuffer>;
-      differingPixels: number;
-      kind: "diff";
-      totalPixels: number;
+      readonly diff: Readonly<Uint8ClampedArray<ArrayBuffer>>;
+      readonly differingPixels: number;
+      readonly kind: "diff";
+      readonly totalPixels: number;
     };
 
 let loadedPair: {
-  first: Uint8ClampedArray<ArrayBuffer>;
-  height: number;
-  second: Uint8ClampedArray<ArrayBuffer>;
-  width: number;
+  readonly first: Readonly<Uint8ClampedArray<ArrayBuffer>>;
+  readonly height: number;
+  readonly second: Readonly<Uint8ClampedArray<ArrayBuffer>>;
+  readonly width: number;
 } | null = null;
 
 export function runComparison(request: CompareRequest): Promise<CompareResponse> {

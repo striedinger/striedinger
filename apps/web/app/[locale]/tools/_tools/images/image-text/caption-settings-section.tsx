@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useId } from "react";
@@ -18,9 +19,9 @@ import { formatPercent } from "../editing-kit/format-values";
 import { createFontOptions } from "../editing-kit/text-font-options";
 
 interface CaptionSettingsSectionProps {
-  messages: ToolMessages<ImageTextMessageKey>;
-  onChange: (settings: CaptionSettings) => void;
-  settings: CaptionSettings;
+  readonly messages: ToolMessages<ImageTextMessageKey>;
+  readonly onChange: (settings: CaptionSettings) => void;
+  readonly settings: CaptionSettings;
 }
 
 const segmentRowClassName =
@@ -30,7 +31,7 @@ export function CaptionSettingsSection({
   messages,
   onChange,
   settings,
-}: CaptionSettingsSectionProps) {
+}: CaptionSettingsSectionProps): React.JSX.Element {
   const textId = useId();
 
   return (
@@ -49,7 +50,9 @@ export function CaptionSettingsSection({
             rows={3}
             value={settings.text}
             className="w-full resize-none bg-transparent text-ios-body text-ios-label caret-ios-tint outline-none"
-            onChange={function changeText(event) {
+            onChange={function changeText(event: {
+              readonly currentTarget: { readonly value: string };
+            }) {
               onChange({ ...settings, text: event.currentTarget.value });
             }}
           />

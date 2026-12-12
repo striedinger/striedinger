@@ -44,7 +44,7 @@ const tokenMessages: Record<RegexTokenKind, RegexTesterMessageKey> = {
   "word-boundary": "A word boundary",
 };
 
-function selectMessageKey(token: RegexToken, flags: string): RegexTesterMessageKey {
+function selectMessageKey(token: Readonly<RegexToken>, flags: string): RegexTesterMessageKey {
   if (token.kind === "any" && flags.includes("s")) return "Any character";
   if (token.kind === "start" && flags.includes("m")) return "Start of a line";
   if (token.kind === "end" && flags.includes("m")) return "End of a line";
@@ -52,7 +52,7 @@ function selectMessageKey(token: RegexToken, flags: string): RegexTesterMessageK
 }
 
 export function describeRegexToken(
-  token: RegexToken,
+  token: Readonly<RegexToken>,
   flags: string,
   messages: ToolMessages<RegexTesterMessageKey>,
 ) {

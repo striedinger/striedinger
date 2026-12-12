@@ -1,10 +1,10 @@
 import type { PDFDocument } from "pdf-lib";
 
-export async function replacePageWithImage(
-  document: PDFDocument,
+export async function replacePageWithImage<DocumentType extends PDFDocument>(
+  document: Readonly<DocumentType>,
   pageIndex: number,
-  image: { bytes: Uint8Array; type: "image/png" | "image/jpeg" },
-  size: { height: number; width: number },
+  image: { readonly bytes: Readonly<Uint8Array>; readonly type: "image/png" | "image/jpeg" },
+  size: { readonly height: number; readonly width: number },
 ) {
   const embedded =
     image.type === "image/png"

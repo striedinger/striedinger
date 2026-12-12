@@ -1,3 +1,4 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { Text } from "@workspace/ui/components/text";
@@ -6,20 +7,20 @@ import { ToolFileButton } from "../../../../../../components/tools/tool-file-but
 import { formatBytes } from "../../../../../../lib/format-bytes";
 
 interface MediaFileHeaderProps {
-  accept: string;
-  chooseLabel: string;
-  detail?: ReactNode;
-  file: File;
-  onFiles: (files: File[]) => void;
+  readonly accept: string;
+  readonly chooseLabel: string;
+  readonly detail?: ReactNode;
+  readonly file: File;
+  readonly onFiles: (files: readonly File[]) => void;
 }
 
-export function MediaFileHeader({
+export function MediaFileHeader<Props extends MediaFileHeaderProps>({
   accept,
   chooseLabel,
   detail,
   file,
   onFiles,
-}: MediaFileHeaderProps) {
+}: Readonly<Props>): React.JSX.Element {
   return (
     <div className="flex items-center justify-between gap-3 px-4">
       <div className="flex min-w-0 flex-col">

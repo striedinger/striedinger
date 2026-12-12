@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { LogoPosition, SocialDesign } from "./social-design";
 import type { SocialImageMakerMessageKey } from "./social-image-maker-messages";
@@ -15,11 +17,11 @@ import { ownKeys } from "../../../../../../lib/values";
 import { formatPercent } from "../shared/format-percent";
 
 interface MakerLogoSectionProps {
-  design: SocialDesign;
-  hasLogo: boolean;
-  messages: ToolMessages<SocialImageMakerMessageKey>;
-  onChange: (changes: Partial<SocialDesign>) => void;
-  onLogo: (file: File | null) => void;
+  readonly design: SocialDesign;
+  readonly hasLogo: boolean;
+  readonly messages: ToolMessages<SocialImageMakerMessageKey>;
+  readonly onChange: (changes: Partial<SocialDesign>) => void;
+  readonly onLogo: (file: File | null) => void;
 }
 
 const positionLabelKeys = {
@@ -35,7 +37,7 @@ export function MakerLogoSection({
   messages,
   onChange,
   onLogo,
-}: MakerLogoSectionProps) {
+}: MakerLogoSectionProps): React.JSX.Element {
   return (
     <>
       <IosListSection className="px-0" header={messages.Logo}>

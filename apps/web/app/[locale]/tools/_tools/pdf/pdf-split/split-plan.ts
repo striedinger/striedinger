@@ -1,8 +1,8 @@
 import { expandPageRange, parsePageRanges, type PageRangeParseResult } from "../shared/page-ranges";
 
 export interface SplitPart {
-  pages: number[];
-  title?: string;
+  readonly pages: readonly number[];
+  readonly title?: string;
 }
 
 export function splitEvery(pageCount: number, size: number): SplitPart[] {
@@ -19,7 +19,9 @@ export function splitEvery(pageCount: number, size: number): SplitPart[] {
 export function splitByRanges(
   input: string,
   pageCount: number,
-): { ok: true; parts: SplitPart[] } | Extract<PageRangeParseResult, { ok: false }> {
+):
+  | { readonly ok: true; readonly parts: readonly SplitPart[] }
+  | Extract<PageRangeParseResult, { readonly ok: false }> {
   const result = parsePageRanges(input, pageCount);
   if (!result.ok) return result;
   return {
@@ -32,7 +34,7 @@ export function splitByRanges(
 
 export function splitAtStarts(
   pageCount: number,
-  starts: ReadonlyArray<{ pageNumber: number; title: string }>,
+  starts: ReadonlyArray<{ readonly pageNumber: number; readonly title: string }>,
 ): SplitPart[] {
   const sorted = starts
     .filter(function isInDocument(start) {
@@ -56,8 +58,8 @@ export function splitAtStarts(
 }
 
 export interface PageWeight {
-  contentBytes: number;
-  resources: ReadonlyMap<string, number>;
+  readonly contentBytes: number;
+  readonly resources: ReadonlyMap<string, number>;
 }
 
 const partOverheadBytes = 1_000;

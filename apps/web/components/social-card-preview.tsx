@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Image } from "@workspace/ui/components/image";
 import { Surface } from "@workspace/ui/components/surface";
 import { Text } from "@workspace/ui/components/text";
@@ -5,12 +7,16 @@ import { Text } from "@workspace/ui/components/text";
 import type { PageMetadata } from "../lib/og/types";
 
 interface SocialCardPreviewProps {
-  metadata: PageMetadata;
-  platform: "open-graph" | "twitter";
-  title: string;
+  readonly metadata: PageMetadata;
+  readonly platform: "open-graph" | "twitter";
+  readonly title: string;
 }
 
-export function SocialCardPreview({ metadata, platform, title }: SocialCardPreviewProps) {
+export function SocialCardPreview({
+  metadata,
+  platform,
+  title,
+}: SocialCardPreviewProps): React.JSX.Element {
   const cardTitle = platform === "twitter" ? metadata.twitterTitle : metadata.title;
   const cardDescription =
     platform === "twitter" ? metadata.twitterDescription : metadata.description;

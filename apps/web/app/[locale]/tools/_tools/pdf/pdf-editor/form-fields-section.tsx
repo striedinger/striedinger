@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { FormField, FormValues } from "./form-fields";
@@ -10,13 +11,18 @@ import { ToolSelectRow } from "../../../../../../components/tools/tool-select-ro
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
 
 interface FormFieldsSectionProps {
-  fields: readonly FormField[];
-  messages: ToolMessages<PdfEditorMessageKey>;
-  onChange: (name: string, value: boolean | string) => void;
-  values: FormValues;
+  readonly fields: readonly FormField[];
+  readonly messages: ToolMessages<PdfEditorMessageKey>;
+  readonly onChange: (name: string, value: boolean | string) => void;
+  readonly values: FormValues;
 }
 
-export function FormFieldsSection({ fields, messages, onChange, values }: FormFieldsSectionProps) {
+export function FormFieldsSection({
+  fields,
+  messages,
+  onChange,
+  values,
+}: FormFieldsSectionProps): React.JSX.Element {
   return (
     <IosListSection className="px-0" header={messages["Form Fields"]}>
       {fields.map(function renderField(field) {

@@ -18,31 +18,36 @@ type CronError =
   | "unsupported-macro";
 
 export interface CronSchedule {
-  daysOfMonth: {
-    lastDay: boolean;
-    lastDayOffsets: readonly number[];
-    lastWeekday: boolean;
-    nearestWeekdays: readonly number[];
-    unrestricted: boolean;
-    values: ReadonlySet<number>;
+  readonly daysOfMonth: {
+    readonly lastDay: boolean;
+    readonly lastDayOffsets: readonly number[];
+    readonly lastWeekday: boolean;
+    readonly nearestWeekdays: readonly number[];
+    readonly unrestricted: boolean;
+    readonly values: ReadonlySet<number>;
   };
-  daysOfWeek: {
-    last: readonly number[];
-    nth: readonly (readonly [weekday: number, occurrence: number])[];
-    unrestricted: boolean;
-    values: ReadonlySet<number>;
+  readonly daysOfWeek: {
+    readonly last: readonly number[];
+    readonly nth: readonly (readonly [weekday: number, occurrence: number])[];
+    readonly unrestricted: boolean;
+    readonly values: ReadonlySet<number>;
   };
-  fields: Readonly<Record<CronFieldName, string>>;
-  hasSeconds: boolean;
-  hours: ReadonlySet<number>;
-  minutes: ReadonlySet<number>;
-  months: ReadonlySet<number>;
-  seconds: ReadonlySet<number>;
+  readonly fields: Readonly<Record<CronFieldName, string>>;
+  readonly hasSeconds: boolean;
+  readonly hours: ReadonlySet<number>;
+  readonly minutes: ReadonlySet<number>;
+  readonly months: ReadonlySet<number>;
+  readonly seconds: ReadonlySet<number>;
 }
 
 export type CronParseResult =
-  | { ok: true; schedule: CronSchedule }
-  | { ok: false; error: CronError; field?: CronFieldName; token?: string };
+  | { readonly ok: true; readonly schedule: CronSchedule }
+  | {
+      readonly ok: false;
+      readonly error: CronError;
+      readonly field?: CronFieldName;
+      readonly token?: string;
+    };
 
 const macros: Readonly<Record<string, string>> = {
   "@yearly": "0 0 1 1 *",
@@ -100,7 +105,7 @@ function parseValue(text: string, field: CronFieldName) {
     const index = weekdayNames.indexOf(upper);
     if (index >= 0) return index;
   }
-  if (!/^\d+$/.test(text)) throw new CronFieldError("invalid-value", text);
+  if (!/^\d+$/u.test(text)) throw new CronFieldError("invalid-value", text);
   const value = Number(text);
   const [minimum, maximum] = fieldRanges[field];
   if (value < minimum || value > maximum) throw new CronFieldError("out-of-range", text);
@@ -131,7 +136,7 @@ function parseItem(item: string, field: CronFieldName, values: Set<number>) {
   if (extra !== undefined || rangeText === "") throw new CronFieldError("invalid-value", item);
   let step = 1;
   if (stepText !== undefined) {
-    if (!/^\d+$/.test(stepText) || Number(stepText) === 0) {
+    if (!/^\d+$/u.test(stepText) || Number(stepText) === 0) {
       throw new CronFieldError("invalid-step", item);
     }
     step = Number(stepText);
@@ -159,10 +164,10 @@ function parseItem(item: string, field: CronFieldName, values: Set<number>) {
 
 interface ParsedDayOfMonth {
   lastDay: boolean;
-  lastDayOffsets: number[];
+  readonly lastDayOffsets: number[];
   lastWeekday: boolean;
-  nearestWeekdays: number[];
-  values: Set<number>;
+  readonly nearestWeekdays: number[];
+  readonly values: Set<number>;
 }
 
 function parseDayOfMonth(text: string): ParsedDayOfMonth {
@@ -177,11 +182,11 @@ function parseDayOfMonth(text: string): ParsedDayOfMonth {
     const upper = item.toUpperCase();
     if (upper === "L") parsed.lastDay = true;
     else if (upper === "LW") parsed.lastWeekday = true;
-    else if (/^L-\d+$/.test(upper)) {
+    else if (/^L-\d+$/u.test(upper)) {
       const offset = Number(upper.slice(2));
       if (offset > 30) throw new CronFieldError("out-of-range", item);
       parsed.lastDayOffsets.push(offset);
-    } else if (/^\d+W$/.test(upper)) {
+    } else if (/^\d+W$/u.test(upper)) {
       parsed.nearestWeekdays.push(parseValue(upper.slice(0, -1), "day-of-month"));
     } else {
       parseItem(item, "day-of-month", parsed.values);
@@ -191,29 +196,29 @@ function parseDayOfMonth(text: string): ParsedDayOfMonth {
 }
 
 interface ParsedDayOfWeek {
-  last: number[];
-  nth: [number, number][];
-  values: Set<number>;
+  readonly last: number[];
+  readonly nth: [number, number][];
+  readonly values: Set<number>;
 }
 
 function parseDayOfWeek(text: string): ParsedDayOfWeek {
   const parsed: ParsedDayOfWeek = { last: [], nth: [], values: new Set() };
   for (const item of text.split(",")) {
     const upper = item.toUpperCase();
-    const lastMatch = /^(\w+)L$/.exec(upper);
-    const nthMatch = /^(\w+)#(\d)$/.exec(upper);
+    const lastMatch = /^(\w+)L$/u.exec(upper);
+    const nthMatch = /^(\w+)#(\d)$/u.exec(upper);
     if (upper === "L") {
       parsed.values.add(6);
     } else if (lastMatch?.[1] !== undefined && !weekdayNames.includes(upper)) {
       parsed.last.push(parseValue(lastMatch[1], "day-of-week") % 7);
-    } else if (nthMatch?.[1] !== undefined) {
-      const occurrence = Number(nthMatch[2]);
-      if (occurrence < 1 || occurrence > 5) throw new CronFieldError("out-of-range", item);
-      parsed.nth.push([parseValue(nthMatch[1], "day-of-week") % 7, occurrence]);
-    } else {
+    } else if (nthMatch?.[1] === undefined) {
       const values = new Set<number>();
       parseItem(item, "day-of-week", values);
       for (const value of values) parsed.values.add(value % 7);
+    } else {
+      const occurrence = Number(nthMatch[2]);
+      if (occurrence < 1 || occurrence > 5) throw new CronFieldError("out-of-range", item);
+      parsed.nth.push([parseValue(nthMatch[1], "day-of-week") % 7, occurrence]);
     }
   }
   return parsed;
@@ -232,7 +237,7 @@ export function expandCronMacro(expression: string) {
 export function parseCron(expression: string): CronParseResult {
   const trimmed = expression.trim();
   if (trimmed.toLowerCase() === "@reboot") return { ok: false, error: "unsupported-macro" };
-  const parts = expandCronMacro(trimmed).split(/\s+/).filter(Boolean);
+  const parts = expandCronMacro(trimmed).split(/\s+/u).filter(Boolean);
   if (parts.length !== 5 && parts.length !== 6) return { ok: false, error: "field-count" };
   const hasSeconds = parts.length === 6;
   const [second, minute, hour, dayOfMonth, month, dayOfWeek] = hasSeconds ? parts : ["0", ...parts];
@@ -261,8 +266,8 @@ export function parseCron(expression: string): CronParseResult {
     return {
       ok: true,
       schedule: {
-        daysOfMonth: { ...daysOfMonth, unrestricted: /^[*?]/.test(fields["day-of-month"]) },
-        daysOfWeek: { ...daysOfWeek, unrestricted: /^[*?]/.test(fields["day-of-week"]) },
+        daysOfMonth: { ...daysOfMonth, unrestricted: /^[*?]/u.test(fields["day-of-month"]) },
+        daysOfWeek: { ...daysOfWeek, unrestricted: /^[*?]/u.test(fields["day-of-week"]) },
         fields,
         hasSeconds,
         hours,
@@ -366,9 +371,7 @@ export function getNextCronRuns(
       wall = normalize({ ...wall, hour: wall.hour + 1, minute: 0, second: 0 });
     } else if (!schedule.minutes.has(wall.minute)) {
       wall = normalize({ ...wall, minute: wall.minute + 1, second: 0 });
-    } else if (!schedule.seconds.has(wall.second)) {
-      wall = normalize({ ...wall, second: wall.second + 1 });
-    } else {
+    } else if (schedule.seconds.has(wall.second)) {
       const { epochMilliseconds, exists } = zonedTimeToEpoch(wall, timeZone);
       if (exists && epochMilliseconds >= start && epochMilliseconds > (runs.at(-1) ?? -Infinity)) {
         runs.push(epochMilliseconds);
@@ -378,6 +381,8 @@ export function getNextCronRuns(
           ? { ...wall, second: wall.second + 1 }
           : { ...wall, minute: wall.minute + 1, second: 0 },
       );
+    } else {
+      wall = normalize({ ...wall, second: wall.second + 1 });
     }
   }
   return runs;

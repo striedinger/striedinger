@@ -1,3 +1,4 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { CalculatorIcon } from "@workspace/icons/calculator-icon";
@@ -16,15 +17,15 @@ import { WrenchIcon } from "@workspace/icons/wrench-icon";
 import type { ToolCategoryId } from "./tool-catalog-types";
 
 interface ToolCategoryAppearance {
-  background: string;
-  icon: ReactNode;
-  tint: string;
+  readonly background: string;
+  readonly icon: ReactNode;
+  readonly tint: string;
 }
 
 export const toolCategoryAppearances: Readonly<Record<ToolCategoryId, ToolCategoryAppearance>> = {
   images: {
     background: "bg-[#ff2d55]",
-    icon: <PhotoIcon />,
+    icon: (<PhotoIcon />) satisfies React.JSX.Element,
     tint: "[--ios-tint:#ff2d55] dark:[--ios-tint:#ff375f]",
   },
   pdf: {

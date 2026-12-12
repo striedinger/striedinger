@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useEffect, useRef } from "react";
 
@@ -12,16 +13,16 @@ import { TextLayerOverlay } from "../editing-kit/text-layer-overlay";
 import { renderImageText } from "./render-image-text";
 
 interface ImageTextPreviewProps {
-  label: string;
-  layerLabel: string;
-  onMoveLayer: (id: string, center: Point) => void;
-  onSelectLayer: (id: string | null) => void;
-  selectedLayerId: string | null;
-  source: SourceImage;
-  state: ImageTextState;
+  readonly label: string;
+  readonly layerLabel: string;
+  readonly onMoveLayer: (id: string, center: Point) => void;
+  readonly onSelectLayer: (id: string | null) => void;
+  readonly selectedLayerId: string | null;
+  readonly source: SourceImage;
+  readonly state: ImageTextState;
 }
 
-export function ImageTextPreview({
+export function ImageTextPreview<Props extends ImageTextPreviewProps>({
   label,
   layerLabel,
   onMoveLayer,
@@ -29,7 +30,7 @@ export function ImageTextPreview({
   selectedLayerId,
   source,
   state,
-}: ImageTextPreviewProps) {
+}: Readonly<Props>): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(
@@ -49,10 +50,12 @@ export function ImageTextPreview({
       <div className="relative max-w-full">
         <canvas
           ref={canvasRef}
-          role="img"
+
           aria-label={label}
           className="block h-auto max-h-[70vh] w-auto max-w-full"
-        />
+        >
+          {label}
+        </canvas>
         {state.mode === "free" ? (
           <TextLayerOverlay
             canvasSize={{ width: source.preview.width, height: source.preview.height }}

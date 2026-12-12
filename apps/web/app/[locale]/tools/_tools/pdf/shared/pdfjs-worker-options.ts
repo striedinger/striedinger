@@ -8,25 +8,29 @@ class OffscreenCanvasFactory {
     return { canvas, context: canvas.getContext("2d", { willReadFrequently: true }) };
   }
 
-  reset(canvasAndContext: { canvas: OffscreenCanvas }, width: number, height: number) {
-    canvasAndContext.canvas.width = width;
-    canvasAndContext.canvas.height = height;
+  reset<Canvas extends OffscreenCanvas>(
+    canvasAndContext: Readonly<{ readonly canvas: Readonly<Canvas> }>,
+    width: number,
+    height: number,
+  ) {
+    Object.assign(canvasAndContext.canvas, { width, height });
   }
 
-  destroy(canvasAndContext: { canvas: OffscreenCanvas | null; context: unknown }) {
+  destroy<Surface extends { canvas: OffscreenCanvas | null; context: unknown }>(
+    canvasAndContext: Readonly<Surface>,
+  ) {
     if (canvasAndContext.canvas) {
       canvasAndContext.canvas.width = 0;
       canvasAndContext.canvas.height = 0;
     }
-    canvasAndContext.canvas = null;
-    canvasAndContext.context = null;
+    Object.assign(canvasAndContext, { canvas: null, context: null });
   }
 }
 
 interface BinaryDataUrls {
-  cMapUrl?: string | null;
-  standardFontDataUrl?: string | null;
-  wasmUrl?: string | null;
+  readonly cMapUrl?: string | null;
+  readonly standardFontDataUrl?: string | null;
+  readonly wasmUrl?: string | null;
 }
 
 class WorkerBinaryDataFactory {
@@ -36,7 +40,13 @@ class WorkerBinaryDataFactory {
     this.#urls = urls;
   }
 
-  async fetch({ filename, kind }: { filename: string; kind: keyof BinaryDataUrls }) {
+  async fetch({
+    filename,
+    kind,
+  }: {
+    readonly filename: string;
+    readonly kind: keyof BinaryDataUrls;
+  }) {
     const baseUrl = this.#urls[kind];
     if (!hasText(baseUrl))
       throw new Error(`Ensure that the \`${kind}\` API parameter is provided.`);
@@ -82,7 +92,7 @@ class NoFilterFactory {
 }
 
 declare global {
-  var pdfjsWorker: { WorkerMessageHandler: unknown } | undefined;
+  var pdfjsWorker: { readonly WorkerMessageHandler: unknown } | undefined;
 }
 
 export async function preparePdfjsInWorker(): Promise<Partial<DocumentInitParameters>> {

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
@@ -6,10 +7,10 @@ import { usePdfjsDocument } from "../shared/use-pdfjs-document";
 import { PdfPageView } from "./pdf-page-view";
 
 interface PdfOutputPreviewProps {
-  bytes: Uint8Array;
-  heading: string;
-  pageLabel: (pageNumber: number) => string;
-  maxPages?: number;
+  readonly bytes: Readonly<Uint8Array>;
+  readonly heading: string;
+  readonly pageLabel: (pageNumber: number) => string;
+  readonly maxPages?: number;
 }
 
 export function PdfOutputPreview({
@@ -17,7 +18,7 @@ export function PdfOutputPreview({
   heading,
   maxPages = 6,
   pageLabel,
-}: PdfOutputPreviewProps) {
+}: PdfOutputPreviewProps): React.JSX.Element {
   const document = usePdfjsDocument(bytes).document;
   const pageCount = Math.min(document?.numPages ?? 0, maxPages);
 

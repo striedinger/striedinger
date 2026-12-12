@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -22,6 +23,7 @@ import { ToolSelectRow } from "../../../../../../components/tools/tool-select-ro
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
 import { HtmlPreviewFrame } from "../documents-shared/html-preview-frame";
 import { getCssFontFamily } from "../documents-shared/pdf-css-fonts";
@@ -35,13 +37,13 @@ import { isWinAnsiText } from "../documents-shared/win-ansi";
 type SourceMode = "text" | "markdown" | "html";
 
 interface CreatePdfProps {
-  locale: string;
-  messages: ToolMessages<CreatePdfMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<CreatePdfMessageKey>;
 }
 
 const maximumInputLength = 2_000_000;
 
-export function CreatePdf({ locale, messages }: CreatePdfProps) {
+export function CreatePdf({ locale, messages }: CreatePdfProps): React.JSX.Element {
   const [mode, setMode] = useState<SourceMode>("markdown");
   const [input, setInput] = useState("");
   const [title, setTitle] = useState("");
@@ -55,7 +57,10 @@ export function CreatePdf({ locale, messages }: CreatePdfProps) {
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState("");
   const [output, setOutput] = useState<PdfOutput>();
-  const [printDocument, setPrintDocument] = useState<{ html: string; key: string }>();
+  const [printDocument, setPrintDocument] = useState<{
+    readonly html: string;
+    readonly key: string;
+  }>();
   const debouncedInput = useDebouncedValue(input, 300);
   const marginMillimeters = Number.isFinite(margin) ? Math.min(Math.max(margin, 0), 80) : 20;
   const usesPrintRoute = mode !== "text" || !isWinAnsiText(input);
@@ -73,7 +78,7 @@ export function CreatePdf({ locale, messages }: CreatePdfProps) {
   ].join("|");
 
   useEffect(
-    function buildPrintDocument() {
+    function buildPrintDocument(): (() => void) | undefined {
       if (!usesPrintRoute) return undefined;
       let cancelled = false;
       const key = [
@@ -87,25 +92,23 @@ export function CreatePdf({ locale, messages }: CreatePdfProps) {
         fontSize,
         lineHeight,
       ].join("|");
-      createHtmlDocument({
-        family,
-        fontSize,
-        input: debouncedInput,
-        landscape,
-        lineHeight,
-        locale,
-        marginMillimeters,
-        mode,
-        paper,
-        title: documentTitle,
-      })
-        .then(function keepDocument(html) {
+      consumeResult(
+        createHtmlDocument({
+          family,
+          fontSize,
+          input: debouncedInput,
+          landscape,
+          lineHeight,
+          locale,
+          marginMillimeters,
+          mode,
+          paper,
+          title: documentTitle,
+        }),
+        function keepDocument(html) {
           if (!cancelled) setPrintDocument({ html, key });
-          return undefined;
-        })
-        .catch(function ignoreFailure() {
-          return undefined;
-        });
+        },
+      ).catch(function ignoreFailure() {});
       return function cancel() {
         cancelled = true;
       };
@@ -132,15 +135,15 @@ export function CreatePdf({ locale, messages }: CreatePdfProps) {
     };
   }
 
-  async function openFile(files: File[]) {
+  async function openFile(files: readonly File[]) {
     const [file] = files;
     if (!file) return;
     try {
       const text = await file.text();
       setInput(text.slice(0, maximumInputLength));
-      if (!title) setTitle(file.name.replace(/\.[^.]+$/, ""));
-      if (/\.html?$/i.test(file.name)) setMode("html");
-      else if (/\.(?:md|markdown)$/i.test(file.name)) setMode("markdown");
+      if (!title) setTitle(file.name.replace(/\.[^.]+$/u, ""));
+      if (/\.html?$/iu.test(file.name)) setMode("html");
+      else if (/\.(?:md|markdown)$/iu.test(file.name)) setMode("markdown");
       else setMode("text");
       setOutput(undefined);
       setError("");
@@ -389,16 +392,16 @@ export function CreatePdf({ locale, messages }: CreatePdfProps) {
 }
 
 interface HtmlDocumentParameters {
-  family: StandardFontFamily;
-  fontSize: number;
-  input: string;
-  landscape: boolean;
-  lineHeight: number;
-  locale: string;
-  marginMillimeters: number;
-  mode: SourceMode;
-  paper: PrintPaper;
-  title: string;
+  readonly family: StandardFontFamily;
+  readonly fontSize: number;
+  readonly input: string;
+  readonly landscape: boolean;
+  readonly lineHeight: number;
+  readonly locale: string;
+  readonly marginMillimeters: number;
+  readonly mode: SourceMode;
+  readonly paper: PrintPaper;
+  readonly title: string;
 }
 
 async function createHtmlDocument(parameters: HtmlDocumentParameters) {

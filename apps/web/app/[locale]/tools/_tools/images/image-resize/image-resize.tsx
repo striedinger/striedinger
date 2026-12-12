@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -48,10 +49,10 @@ function createOutputName(image: CollectedImage, result: ResizeResult) {
 }
 
 interface ImageResizeProps {
-  messages: ToolMessages<ImageResizeMessageKey>;
+  readonly messages: ToolMessages<ImageResizeMessageKey>;
 }
 
-export function ImageResize({ messages }: ImageResizeProps) {
+export function ImageResize({ messages }: ImageResizeProps): React.JSX.Element {
   const collection = useImageCollection({ maxFiles });
   const [settings, setSettings] = useState<ResizeSettings>(defaultResizeSettings);
   const [isZipping, setIsZipping] = useState(false);
@@ -73,7 +74,7 @@ export function ImageResize({ messages }: ImageResizeProps) {
     batch.reset();
   }
 
-  function addFiles(files: File[]) {
+  function addFiles(files: readonly File[]) {
     batch.reset();
     void collection.add(files);
   }

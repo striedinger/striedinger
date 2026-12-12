@@ -14,7 +14,7 @@ vi.mock("../../lib/rate-limit", function mockRateLimit() {
 });
 
 let postReport: typeof RouteModule.POST;
-let warn: MockInstance<typeof console.warn>;
+let warn: MockInstance<typeof process.stderr.write>;
 
 function sendReport(contentType: string, body: string) {
   return postReport(
@@ -27,7 +27,7 @@ function sendReport(contentType: string, body: string) {
 }
 
 function readLoggedViolations() {
-  return warn.mock.calls.map(function parseLogLine(call) {
+  return warn.mock.calls.map(function parseLogLine(call: readonly unknown[]) {
     const report: unknown = JSON.parse(String(call[0]));
     if (!isRecord(report)) throw new TypeError("Expected report");
     return report;
@@ -49,7 +49,7 @@ describe("CSP report collector", function () {
   beforeEach(async function loadFreshRoute() {
     vi.resetModules();
     isRateLimited.mockResolvedValue(false);
-    warn = vi.spyOn(console, "warn").mockImplementation(function silenceLog() {});
+    warn = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     ({ POST: postReport } = await import("./route"));
   });
 

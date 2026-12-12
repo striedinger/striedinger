@@ -1,6 +1,6 @@
 "use client";
-
 import type { DrawerRootChangeEventDetails } from "@base-ui/react/drawer";
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -27,16 +27,15 @@ import {
 import { useSearchInput } from "./use-search-input";
 
 interface PodcastsChromeProps {
-  aiLabels: OnDeviceAiLabels;
-  children: ReactNode;
-  locale: string;
-  messages: PodcastMessages;
+  readonly aiLabels: OnDeviceAiLabels;
+  readonly children: ReactNode;
+  readonly locale: string;
+  readonly messages: PodcastMessages;
 }
 
-const NowPlayingSheet = lazy(function importNowPlayingSheet() {
-  return import("./now-playing-sheet").then(function selectNowPlayingSheet(module) {
-    return { default: module.NowPlayingSheet };
-  });
+const NowPlayingSheet = lazy(async function importNowPlayingSheet() {
+  const loaded = await import("./now-playing-sheet");
+  return { default: loaded.NowPlayingSheet };
 });
 
 const openingGracePeriodMilliseconds = 450;
@@ -56,7 +55,12 @@ function readServerTime() {
   return 0;
 }
 
-export function PodcastsChrome({ aiLabels, children, locale, messages }: PodcastsChromeProps) {
+export function PodcastsChrome<Props extends PodcastsChromeProps>({
+  aiLabels,
+  children,
+  locale,
+  messages,
+}: Readonly<Props>): React.JSX.Element {
   const iosRouter = useIosRouter();
   const { currentEpisodeId } = usePlayingEpisode();
   const now = useSyncExternalStore(subscribeToNothing, readAppOpenedAt, readServerTime);
@@ -70,14 +74,14 @@ export function PodcastsChrome({ aiLabels, children, locale, messages }: Podcast
   const searchInput = useSearchInput(urlSearchQuery, search);
   const isNowPlayingVisible = isNowPlayingOpen && currentEpisodeId !== null;
 
-  useEffect(function minimizeTabBarWhileScrolling() {
+  useEffect(function minimizeTabBarWhileScrolling(): (() => void) | undefined {
     const content = contentRef.current;
     if (!content) return undefined;
     const scrollPositions = new WeakMap<HTMLElement, number>();
     let frame = 0;
-    function handleScroll(event: Event) {
+    function handleScroll(event: Readonly<Event>) {
       const target = event.target;
-      if (!(target instanceof HTMLElement) || !target.hasAttribute("data-ios-scroll")) return;
+      if (!(target instanceof HTMLElement) || target.dataset["iosScroll"] === undefined) return;
       const scroller: HTMLElement = target;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(function updateTabBar() {
@@ -101,7 +105,7 @@ export function PodcastsChrome({ aiLabels, children, locale, messages }: Podcast
   }, []);
 
   useEffect(
-    function clearStatusMessage() {
+    function clearStatusMessage(): (() => void) | undefined {
       if (!statusMessage) return undefined;
       const timeout = window.setTimeout(function hideStatusMessage() {
         setStatusMessage("");
@@ -137,7 +141,10 @@ export function PodcastsChrome({ aiLabels, children, locale, messages }: Podcast
     setIsNowPlayingOpen(true);
   }
 
-  function changeNowPlayingOpen(open: boolean, details: DrawerRootChangeEventDetails) {
+  function changeNowPlayingOpen(
+    open: boolean,
+    details: Readonly<Pick<DrawerRootChangeEventDetails, "reason">>,
+  ) {
     const isStrayDismissal =
       !open &&
       (details.reason === "outside-press" || details.reason === "focus-out") &&

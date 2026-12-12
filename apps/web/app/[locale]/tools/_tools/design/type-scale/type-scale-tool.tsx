@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -10,10 +11,10 @@ import { GoldenRatioSplitter } from "./golden-ratio-splitter";
 import { TypeScaleEditor } from "./type-scale-editor";
 
 interface TypeScaleToolProps {
-  messages: ToolMessages<TypeScaleMessageKey>;
+  readonly messages: ToolMessages<TypeScaleMessageKey>;
 }
 
-export function TypeScaleTool({ messages }: TypeScaleToolProps) {
+export function TypeScaleTool({ messages }: TypeScaleToolProps): React.JSX.Element {
   const [mode, setMode] = useState<"scale" | "golden">("scale");
 
   return (

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { DocIcon } from "@workspace/icons/doc-icon";
 import { PlusIcon } from "@workspace/icons/plus-icon";
@@ -27,20 +28,18 @@ import { PdfOptionsSection } from "./pdf-options-section";
 import { PdfStatusSection } from "./pdf-status-section";
 import { getPdfSummaryOptions } from "./pdf-summary-options";
 
-const PdfPreview = lazy(function importPdfPreview() {
-  return import("./pdf-preview").then(function selectPdfPreview(module) {
-    return { default: module.PdfPreview };
-  });
+const PdfPreview = lazy(async function importPdfPreview() {
+  const loaded = await import("./pdf-preview");
+  return { default: loaded.PdfPreview };
 });
 
 function loadPdfSummaryCard() {
   return import("./pdf-summary-card");
 }
 
-const PdfSummaryCard = lazy(function importPdfSummaryCard() {
-  return loadPdfSummaryCard().then(function selectPdfSummaryCard(module) {
-    return { default: module.PdfSummaryCard };
-  });
+const PdfSummaryCard = lazy(async function importPdfSummaryCard() {
+  const loaded = await loadPdfSummaryCard();
+  return { default: loaded.PdfSummaryCard };
 });
 
 function preloadPdfSummaryCard() {
@@ -51,10 +50,9 @@ function loadPdfTranslationCard() {
   return import("./pdf-translation-card");
 }
 
-const PdfTranslationCard = lazy(function importPdfTranslationCard() {
-  return loadPdfTranslationCard().then(function selectPdfTranslationCard(module) {
-    return { default: module.PdfTranslationCard };
-  });
+const PdfTranslationCard = lazy(async function importPdfTranslationCard() {
+  const loaded = await loadPdfTranslationCard();
+  return { default: loaded.PdfTranslationCard };
 });
 
 function preloadPdfTranslationCard() {
@@ -62,19 +60,19 @@ function preloadPdfTranslationCard() {
 }
 
 interface PdfToolProps {
-  aiLabels: OnDeviceAiLabels;
-  labels: PdfToolLabels;
-  locale: string;
+  readonly aiLabels: OnDeviceAiLabels;
+  readonly labels: PdfToolLabels;
+  readonly locale: string;
 }
 
 interface Result {
-  blob: Blob;
-  file: File;
-  name: string;
-  unlocked: boolean;
+  readonly blob: Blob;
+  readonly file: File;
+  readonly name: string;
+  readonly unlocked: boolean;
 }
 
-export function PdfTool({ aiLabels, labels, locale }: PdfToolProps) {
+export function PdfTool({ aiLabels, labels, locale }: PdfToolProps): React.JSX.Element {
   const [file, setFile] = useState<File>();
   const [compressionMode, setCompressionMode] = useState<PdfCompressionMode>("balanced");
   const [quality, setQuality] = useState(70);
@@ -140,7 +138,7 @@ export function PdfTool({ aiLabels, labels, locale }: PdfToolProps) {
               updateProgress,
             );
       const suffix = operation === "unlock" ? "unrestricted" : "optimized";
-      const name = `${file.name.replace(/\.pdf$/i, "")}-${suffix}.pdf`;
+      const name = `${file.name.replace(/\.pdf$/iu, "")}-${suffix}.pdf`;
       setProgress(100);
       setResult({
         blob,
@@ -155,10 +153,10 @@ export function PdfTool({ aiLabels, labels, locale }: PdfToolProps) {
     }
   }
 
-  function selectFiles(files: File[]) {
+  function selectFiles(files: readonly File[]) {
     if (isProcessing) return;
     const pdf = files.find(function findPdf(candidate) {
-      return candidate.type === "application/pdf" || /\.pdf$/i.test(candidate.name);
+      return candidate.type === "application/pdf" || /\.pdf$/iu.test(candidate.name);
     });
     if (pdf) selectFile(pdf);
   }
@@ -345,7 +343,9 @@ export function PdfTool({ aiLabels, labels, locale }: PdfToolProps) {
         accept=".pdf,application/pdf"
         tabIndex={-1}
         aria-hidden="true"
-        onChange={function selectInputFile(event) {
+        onChange={function selectInputFile<EventType extends React.ChangeEvent<HTMLInputElement>>(
+          event: Readonly<EventType>,
+        ) {
           selectFiles(Array.from(event.target.files ?? []));
           event.target.value = "";
         }}

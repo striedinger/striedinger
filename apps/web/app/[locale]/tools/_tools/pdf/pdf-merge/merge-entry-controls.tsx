@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useId } from "react";
@@ -10,18 +11,18 @@ import type { PdfMergeMessageKey } from "./pdf-merge-messages";
 import { PdfPasswordSection } from "../shared/pdf-password-section";
 
 interface MergeEntryControlsProps {
-  entry: MergeEntry;
-  messages: ToolMessages<PdfMergeMessageKey>;
-  onRangeChange: (range: string) => void;
-  onUnlock: (password: string) => void;
+  readonly entry: MergeEntry;
+  readonly messages: ToolMessages<PdfMergeMessageKey>;
+  readonly onRangeChange: (range: string) => void;
+  readonly onUnlock: (password: string) => void;
 }
 
-export function MergeEntryControls({
+export function MergeEntryControls<Props extends MergeEntryControlsProps>({
   entry,
   messages,
   onRangeChange,
   onUnlock,
-}: MergeEntryControlsProps) {
+}: Readonly<Props>): React.JSX.Element | null {
   const inputId = useId();
   const { state } = entry;
 
@@ -65,7 +66,9 @@ export function MergeEntryControls({
         autoComplete="off"
         aria-invalid={entry.rangeError !== "" || undefined}
         className="h-8 w-full max-w-56 rounded-ios-sm bg-ios-tertiary-fill px-2.5 text-ios-subheadline text-ios-label tabular-nums caret-ios-tint outline-none placeholder:text-ios-tertiary-label focus-visible:ring-2 focus-visible:ring-ios-tint/40"
-        onChange={function changeRange(event) {
+        onChange={function changeRange(event: {
+          readonly currentTarget: { readonly value: string };
+        }) {
           onRangeChange(event.currentTarget.value);
         }}
       />

@@ -5,22 +5,22 @@ import type { messages as englishMessages } from "../../../messages/notes/en";
 export type NotesMessages = TranslationCatalog<typeof englishMessages>;
 
 export interface NoteFolder {
-  createdAt: number;
-  id: string;
-  name: string;
+  readonly createdAt: number;
+  readonly id: string;
+  readonly name: string;
 }
 
 export interface Note {
-  createdAt: number;
-  deletedAt: number | null;
-  folderId: string;
-  html: string;
-  id: string;
-  pinned: boolean;
-  preview: string;
-  thumbnail: string | null;
-  title: string;
-  updatedAt: number;
+  readonly createdAt: number;
+  readonly deletedAt: number | null;
+  readonly folderId: string;
+  readonly html: string;
+  readonly id: string;
+  readonly pinned: boolean;
+  readonly preview: string;
+  readonly thumbnail: string | null;
+  readonly title: string;
+  readonly updatedAt: number;
 }
 
 export type NotesSortOrder = "edited" | "created" | "title";
@@ -28,12 +28,12 @@ export type NotesSortOrder = "edited" | "created" | "title";
 type NotesViewMode = "list" | "gallery";
 
 export interface NotesPreferences {
-  groupByDate: boolean;
-  sortOrder: NotesSortOrder;
-  viewMode: NotesViewMode;
+  readonly groupByDate: boolean;
+  readonly sortOrder: NotesSortOrder;
+  readonly viewMode: NotesViewMode;
 }
 
 export interface NotesRoute {
-  folderId: string | null;
-  noteId: string | null;
+  readonly folderId: string | null;
+  readonly noteId: string | null;
 }

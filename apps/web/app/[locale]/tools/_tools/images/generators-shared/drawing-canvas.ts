@@ -1,3 +1,4 @@
+import type { ReadonlyValue } from "../../../../../../lib/values";
 export type DrawingCanvas = OffscreenCanvas | HTMLCanvasElement;
 export type DrawingContext = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 
@@ -11,9 +12,9 @@ export function createDrawingCanvas(width: number, height: number): DrawingCanva
   return canvas;
 }
 
-export function getDrawingContext(
-  canvas: DrawingCanvas,
-  options?: CanvasRenderingContext2DSettings,
+export function getDrawingContext<CanvasType extends DrawingCanvas>(
+  canvas: ReadonlyValue<CanvasType>,
+  options?: Readonly<CanvasRenderingContext2DSettings>,
 ): DrawingContext {
   const context =
     canvas instanceof HTMLCanvasElement

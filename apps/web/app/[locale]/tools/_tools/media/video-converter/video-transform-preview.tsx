@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { RefObject } from "react";
 
 import { useEffect, useRef } from "react";
@@ -7,28 +7,28 @@ import { useEffect, useRef } from "react";
 import type { CropRectangle, Rotation } from "./video-geometry";
 
 interface VideoTransformPreviewProps {
-  crop: CropRectangle | null;
-  flip: boolean;
-  label: string;
-  rotation: Rotation;
-  upright: { height: number; width: number };
-  videoRef: RefObject<HTMLVideoElement | null>;
+  readonly crop: CropRectangle | null;
+  readonly flip: boolean;
+  readonly label: string;
+  readonly rotation: Rotation;
+  readonly upright: { readonly height: number; readonly width: number };
+  readonly videoRef: RefObject<HTMLVideoElement | null>;
 }
 
 const maximumPreviewWidth = 960;
 
-export function VideoTransformPreview({
+export function VideoTransformPreview<Props extends VideoTransformPreviewProps>({
   crop,
   flip,
   label,
   rotation,
   upright,
   videoRef,
-}: VideoTransformPreviewProps) {
+}: Readonly<Props>): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(
-    function drawFrames() {
+    function drawFrames(): (() => void) | undefined {
       const canvas = canvasRef.current;
       const context = canvas?.getContext("2d");
       if (!canvas || !context) return undefined;
@@ -83,9 +83,11 @@ export function VideoTransformPreview({
   return (
     <canvas
       ref={canvasRef}
-      role="img"
+
       aria-label={label}
       className="mx-auto max-h-[60vh] max-w-full rounded-ios-xl bg-black shadow-ios-raised"
-    />
+    >
+      {label}
+    </canvas>
   );
 }

@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { FrequencyScale } from "./spectrogram-scale";
@@ -5,11 +7,11 @@ import type { FrequencyScale } from "./spectrogram-scale";
 import { axisFrequencies, formatFrequencyLabel, frequencyToPosition } from "./spectrogram-scale";
 
 interface FrequencyAxisProps {
-  nyquist: number;
-  scale: FrequencyScale;
+  readonly nyquist: number;
+  readonly scale: FrequencyScale;
 }
 
-export function FrequencyAxis({ nyquist, scale }: FrequencyAxisProps) {
+export function FrequencyAxis({ nyquist, scale }: FrequencyAxisProps): React.JSX.Element {
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0">
       {axisFrequencies(nyquist, scale).map(function renderTick(frequency) {

@@ -12,6 +12,7 @@ import type { PdfImageAsset } from "../documents-shared/read-image-for-pdf";
 import type { EditorObject, PagePoint, TextObject } from "./editor-objects";
 import type { FormValues } from "./form-fields";
 
+import { processBatch } from "../../../../../../lib/batch";
 import { viewRectToPdfRect } from "../documents-shared/page-geometry";
 import {
   createFontCache,
@@ -26,7 +27,7 @@ import { textBaseline, textLineHeight } from "./editor-objects";
 import { fillFormFields, readFormFields } from "./form-fields";
 
 interface SaveOptions {
-  flatten: boolean;
+  readonly flatten: boolean;
 }
 
 export interface SaveReport {
@@ -34,13 +35,13 @@ export interface SaveReport {
   textAsImages: number;
 }
 
-export async function loadFormFields(bytes: Uint8Array) {
+export async function loadFormFields(bytes: Readonly<Uint8Array>) {
   const document = await PDFDocument.load(bytes, { updateMetadata: false });
   return readFormFields(document);
 }
 
 export async function saveEditedPdf(
-  bytes: Uint8Array,
+  bytes: Readonly<Uint8Array>,
   objects: readonly EditorObject[],
   formValues: FormValues,
   options: SaveOptions,
@@ -54,9 +55,8 @@ export async function saveEditedPdf(
   const getFont = createFontCache(document);
   const images = new Map<PdfImageAsset, PDFImage>();
   const textRuns = new Map<TextObject, PreparedTextRun[]>();
-  for (const object of objects) {
+  for await (const object of processBatch(objects)) {
     if (object.kind === "image" && !images.has(object.asset)) {
-      // oxlint-disable-next-line no-await-in-loop
       const image = await (object.asset.type === "image/png"
         ? document.embedPng(object.asset.bytes)
         : document.embedJpg(object.asset.bytes));
@@ -64,8 +64,7 @@ export async function saveEditedPdf(
     }
     if (object.kind === "text") {
       const runs: PreparedTextRun[] = [];
-      for (const line of object.text.split(/\r?\n/)) {
-        // oxlint-disable-next-line no-await-in-loop
+      for await (const line of processBatch(object.text.split(/\r?\n/u))) {
         const run = await prepareTextRun(document, getFont, line, {
           bold: object.bold,
           color: object.color,
@@ -75,7 +74,12 @@ export async function saveEditedPdf(
         });
         runs.push(run);
       }
-      if (runs.some(isImageRun)) report.textAsImages += 1;
+      if (
+        runs.some(function someIsImageRun(entryValue) {
+          return isImageRun(entryValue);
+        })
+      )
+        report.textAsImages += 1;
       textRuns.set(object, runs);
     }
   }
@@ -128,8 +132,8 @@ function colorComponents(hex: string) {
   return [color.red, color.green, color.blue] as const;
 }
 
-function drawObject(
-  page: PDFPage,
+function drawObject<PageType extends PDFPage>(
+  page: Readonly<PageType>,
   pageHeight: number,
   object: EditorObject,
   images: ReadonlyMap<PdfImageAsset, PDFImage>,

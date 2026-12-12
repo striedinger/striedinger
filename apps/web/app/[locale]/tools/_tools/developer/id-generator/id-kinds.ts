@@ -30,13 +30,13 @@ export const nanoIdAlphabets = {
 export type NanoIdAlphabet = keyof typeof nanoIdAlphabets | "custom";
 
 export interface IdSettings {
-  count: number;
-  customAlphabet: string;
-  kind: IdKind;
-  lowercaseUlid: boolean;
-  nanoIdAlphabet: NanoIdAlphabet;
-  nanoIdSize: number;
-  uuidFormat: UuidFormat;
+  readonly count: number;
+  readonly customAlphabet: string;
+  readonly kind: IdKind;
+  readonly lowercaseUlid: boolean;
+  readonly nanoIdAlphabet: NanoIdAlphabet;
+  readonly nanoIdSize: number;
+  readonly uuidFormat: UuidFormat;
 }
 
 export function readAlphabet(settings: IdSettings) {

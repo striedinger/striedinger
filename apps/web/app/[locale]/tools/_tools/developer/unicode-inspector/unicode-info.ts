@@ -1,3 +1,4 @@
+import { utf16Units } from "../../../../../../lib/utf16";
 import { getUnicodeBlock } from "./unicode-blocks";
 
 const generalCategories = [
@@ -175,17 +176,22 @@ export type UnicodeFlag =
   | "surrogate";
 
 export interface CodePointInfo {
-  block: string | null;
-  category: GeneralCategory;
-  character: string;
-  codePoint: number;
-  confusableWith: string | null;
-  escapes: { css: string; html: string; javascript: string; url: string };
-  flags: UnicodeFlag[];
-  notation: string;
-  script: string | null;
-  utf16: number[];
-  utf8: number[];
+  readonly block: string | null;
+  readonly category: GeneralCategory;
+  readonly character: string;
+  readonly codePoint: number;
+  readonly confusableWith: string | null;
+  readonly escapes: {
+    readonly css: string;
+    readonly html: string;
+    readonly javascript: string;
+    readonly url: string;
+  };
+  readonly flags: readonly UnicodeFlag[];
+  readonly notation: string;
+  readonly script: string | null;
+  readonly utf16: readonly number[];
+  readonly utf8: readonly number[];
 }
 
 function hex(value: number, width: number) {
@@ -210,7 +216,7 @@ function getConfusable(character: string) {
   const listed = lookalikes[character];
   if (listed !== undefined) return listed;
   const folded = character.normalize("NFKC");
-  return folded !== character && /^[ -~]+$/.test(folded) ? folded : null;
+  return folded !== character && /^[ -~]+$/u.test(folded) ? folded : null;
 }
 
 function getFlags(character: string, codePoint: number, category: GeneralCategory) {
@@ -245,11 +251,7 @@ function describeCodePoint(character: string): CodePointInfo {
   const codePoint = character.codePointAt(0) ?? 0;
   const category = getCategory(character);
   const isSurrogate = category === "Cs";
-  const utf16: number[] = [];
-  for (let index = 0; index < character.length; index += 1) {
-    // oxlint-disable-next-line unicorn/prefer-code-point
-    utf16.push(character.charCodeAt(index));
-  }
+  const utf16 = utf16Units(codePoint);
   return {
     block: getUnicodeBlock(codePoint),
     category,
@@ -278,8 +280,8 @@ function describeCodePoint(character: string): CodePointInfo {
 }
 
 interface GraphemeInfo {
-  codePoints: CodePointInfo[];
-  text: string;
+  readonly codePoints: readonly CodePointInfo[];
+  readonly text: string;
 }
 
 const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -295,16 +297,21 @@ export function inspectText(text: string, maximumCodePoints: number) {
       break;
     }
     codePointCount += characters.length;
-    graphemes.push({ text: segment, codePoints: characters.map(describeCodePoint) });
+    graphemes.push({
+      text: segment,
+      codePoints: characters.map(function mapDescribeCodePoint(entryValue) {
+        return describeCodePoint(entryValue);
+      }),
+    });
   }
   return { graphemes, truncated };
 }
 
 export interface TextCounts {
-  codePoints: number;
-  graphemes: number;
-  utf16Units: number;
-  utf8Bytes: number;
+  readonly codePoints: number;
+  readonly graphemes: number;
+  readonly utf16Units: number;
+  readonly utf8Bytes: number;
 }
 
 export function countText(text: string): TextCounts {

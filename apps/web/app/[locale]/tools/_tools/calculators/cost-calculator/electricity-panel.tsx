@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -18,7 +19,11 @@ import { DeviceSection, type DeviceItem } from "./device-section";
 
 const maxDevices = 20;
 
-export function ElectricityPanel({ currency, locale, messages }: CostPanelProps) {
+export function ElectricityPanel({
+  currency,
+  locale,
+  messages,
+}: CostPanelProps): React.JSX.Element {
   const [pricePerKwh, setPricePerKwh] = useState(0.25);
   const [devices, setDevices] = useState<readonly DeviceItem[]>([
     { id: 1, name: "", watts: 150, hoursPerDay: 24, daysPerWeek: 7, quantity: 1 },
@@ -43,7 +48,17 @@ export function ElectricityPanel({ currency, locale, messages }: CostPanelProps)
     });
     return { kilowattHours, cost: electricityCost(kilowattHours, price) };
   });
-  const totalKilowattHours = usage.reduce(function addUsage(sum, item) {
+  const totalKilowattHours = usage.reduce(function addUsage(
+    sum,
+    item: {
+      readonly kilowattHours: number;
+      readonly cost: {
+        readonly perDay: number;
+        readonly perMonth: number;
+        readonly perYear: number;
+      };
+    },
+  ) {
     return sum + item.kilowattHours;
   }, 0);
   const total = electricityCost(totalKilowattHours, price);

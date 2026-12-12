@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -21,15 +22,15 @@ import {
 } from "./ipv4";
 
 interface SubnetPanelProps {
-  locale: string;
-  messages: ToolMessages<IpCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<IpCalculatorMessageKey>;
 }
 
 function formatPrefix(prefix: number) {
   return `/${prefix}`;
 }
 
-export function SubnetPanel({ locale, messages }: SubnetPanelProps) {
+export function SubnetPanel({ locale, messages }: SubnetPanelProps): React.JSX.Element {
   const [input, setInput] = useState("192.168.1.10/24");
   const network = parseIpv4Network(input);
   const details = network ? describeIpv4Network(network) : undefined;
@@ -86,7 +87,7 @@ export function SubnetPanel({ locale, messages }: SubnetPanelProps) {
       </IosListSection>
       {details ? (
         <IosListSection className="px-0" label={messages.Network}>
-          {rows.map(function renderRow([label, value]) {
+          {rows.map(function renderRow([label, value]: readonly [string, string]) {
             return (
               <ToolCopyValueRow
                 key={label}

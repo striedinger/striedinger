@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { DownloadIcon } from "@workspace/icons/download-icon";
 import { cn } from "@workspace/ui/lib/utils";
@@ -7,12 +8,16 @@ import { iosChipButtonClassName } from "../../../../../../components/ios/ios-but
 import { downloadCsv } from "./csv";
 
 interface CsvDownloadButtonProps {
-  fileName: string;
-  label: string;
-  rows: () => readonly (readonly (string | number)[])[];
+  readonly fileName: string;
+  readonly label: string;
+  readonly rows: () => readonly (readonly (string | number)[])[];
 }
 
-export function CsvDownloadButton({ fileName, label, rows }: CsvDownloadButtonProps) {
+export function CsvDownloadButton({
+  fileName,
+  label,
+  rows,
+}: CsvDownloadButtonProps): React.JSX.Element {
   return (
     <button
       type="button"

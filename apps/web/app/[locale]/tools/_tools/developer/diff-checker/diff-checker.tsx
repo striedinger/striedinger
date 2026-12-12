@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -22,7 +23,7 @@ import { DiffSideBySide } from "./diff-side-by-side";
 import { DiffUnified } from "./diff-unified";
 
 interface DiffCheckerProps {
-  messages: ToolMessages<DiffCheckerMessageKey>;
+  readonly messages: ToolMessages<DiffCheckerMessageKey>;
 }
 
 type DiffView = "side-by-side" | "unified";
@@ -40,7 +41,7 @@ async function loadDiffFallback() {
   return computeDiff;
 }
 
-export function DiffChecker({ messages }: DiffCheckerProps) {
+export function DiffChecker({ messages }: DiffCheckerProps): React.JSX.Element {
   const [original, setOriginal] = useState(emptyOriginal);
   const [modified, setModified] = useState(emptyModified);
   const [granularity, setGranularity] = useState<DiffGranularity>("word");

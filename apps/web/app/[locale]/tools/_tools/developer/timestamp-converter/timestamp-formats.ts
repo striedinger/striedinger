@@ -17,8 +17,8 @@ export type TimestampUnit = (typeof timestampUnits)[number];
 export type DetectedFormat = Exclude<TimestampUnit, "auto"> | "iso-8601" | "rfc-2822" | "date-text";
 
 export interface ParsedTimestamp {
-  detected: DetectedFormat;
-  epochMilliseconds: number;
+  readonly detected: DetectedFormat;
+  readonly epochMilliseconds: number;
 }
 
 const unitMilliseconds = {
@@ -38,7 +38,7 @@ function detectUnit(integerDigits: number): Exclude<TimestampUnit, "auto"> {
 }
 
 const isoPattern =
-  /^([+-]\d{6}|\d{4})-(\d{2})(?:-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2})(?:[.,](\d{1,9}))?)?)?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$/i;
+  /^([+-]\d{6}|\d{4})-(\d{2})(?:-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2})(?:[.,](\d{1,9}))?)?)?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$/iu;
 
 function parseIso(text: string, timeZone: string): number | null {
   const match = isoPattern.exec(text);
@@ -76,7 +76,7 @@ function parseIso(text: string, timeZone: string): number | null {
 }
 
 const rfc2822Pattern =
-  /^(?:[a-z]{3},\s*)?\d{1,2}\s+[a-z]{3}\s+\d{2,4}\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[+-]\d{4}|ut|utc|gmt|z|[ecmp][sd]t)?$/i;
+  /^(?:[a-z]{3},\s*)?\d{1,2}\s+[a-z]{3}\s+\d{2,4}\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[+-]\d{4}|ut|utc|gmt|z|[ecmp][sd]t)?$/iu;
 
 export function parseTimestamp(
   input: string,
@@ -85,7 +85,7 @@ export function parseTimestamp(
 ): ParsedTimestamp | null {
   const text = input.trim();
   if (!text) return null;
-  const numberMatch = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(text);
+  const numberMatch = /^([+-]?)(\d+)(?:\.(\d+))?$/u.exec(text);
   if (numberMatch) {
     const resolvedUnit = unit === "auto" ? detectUnit(numberMatch[2]?.length ?? 0) : unit;
     const epochMilliseconds = Number(text) * unitMilliseconds[resolvedUnit];
@@ -145,19 +145,19 @@ function getIsoWeekDate(year: number, month: number, day: number) {
 }
 
 export interface TimestampFormats {
-  dayOfYear: number;
-  excelSerial: string;
-  httpDate: string;
-  iso: string;
-  isoUtc: string;
-  isoWeek: string;
-  rfc2822: string;
-  rfc3339: string;
-  sql: string;
-  unixMicroseconds: string;
-  unixMilliseconds: string;
-  unixNanoseconds: string;
-  unixSeconds: string;
+  readonly dayOfYear: number;
+  readonly excelSerial: string;
+  readonly httpDate: string;
+  readonly iso: string;
+  readonly isoUtc: string;
+  readonly isoWeek: string;
+  readonly rfc2822: string;
+  readonly rfc3339: string;
+  readonly sql: string;
+  readonly unixMicroseconds: string;
+  readonly unixMilliseconds: string;
+  readonly unixNanoseconds: string;
+  readonly unixSeconds: string;
 }
 
 export function formatTimestamp(epochMilliseconds: number, timeZone: string): TimestampFormats {

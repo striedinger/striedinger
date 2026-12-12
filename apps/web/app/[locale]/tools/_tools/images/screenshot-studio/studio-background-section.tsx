@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -14,8 +15,8 @@ import { gradientPresets } from "./studio-scene";
 export type BackgroundStyle = "preset" | "solid" | "custom" | "transparent";
 
 export interface CustomGradient {
-  angle: number;
-  colors: readonly [string, string];
+  readonly angle: number;
+  readonly colors: readonly [string, string];
 }
 
 const styleLabelKeys = {
@@ -26,15 +27,15 @@ const styleLabelKeys = {
 } as const satisfies Record<BackgroundStyle, ScreenshotStudioMessageKey>;
 
 interface StudioBackgroundSectionProps {
-  customGradient: CustomGradient;
-  messages: ToolMessages<ScreenshotStudioMessageKey>;
-  onCustomGradientChange: (gradient: CustomGradient) => void;
-  onPresetChange: (presetIndex: number) => void;
-  onSolidColorChange: (color: string) => void;
-  onStyleChange: (style: BackgroundStyle) => void;
-  presetIndex: number;
-  solidColor: string;
-  style: BackgroundStyle;
+  readonly customGradient: CustomGradient;
+  readonly messages: ToolMessages<ScreenshotStudioMessageKey>;
+  readonly onCustomGradientChange: (gradient: CustomGradient) => void;
+  readonly onPresetChange: (presetIndex: number) => void;
+  readonly onSolidColorChange: (color: string) => void;
+  readonly onStyleChange: (style: BackgroundStyle) => void;
+  readonly presetIndex: number;
+  readonly solidColor: string;
+  readonly style: BackgroundStyle;
 }
 
 function formatDegrees(value: number) {
@@ -51,7 +52,7 @@ export function StudioBackgroundSection({
   presetIndex,
   solidColor,
   style,
-}: StudioBackgroundSectionProps) {
+}: StudioBackgroundSectionProps): React.JSX.Element {
   return (
     <IosListSection className="px-0" header={messages.Background}>
       <ToolSelectRow
@@ -66,15 +67,15 @@ export function StudioBackgroundSection({
       />
       {style === "preset" ? (
         <li className="px-4 py-3">
-          <div role="radiogroup" aria-label={messages.Gradient} className="grid grid-cols-8 gap-2">
+          <div aria-label={messages.Gradient} className="grid grid-cols-8 gap-2">
             {gradientPresets.map(function renderPreset(preset, index) {
               const isSelected = index === presetIndex;
               return (
                 <button
                   key={preset.colors.join("-")}
                   type="button"
-                  role="radio"
-                  aria-checked={isSelected}
+
+                  aria-pressed={isSelected}
                   aria-label={`${messages.Gradient} ${index + 1}`}
                   className={cn(
                     "aspect-square rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ios-tint",

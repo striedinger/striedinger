@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { normalizeSearchQuery } from "./podcast-route";
 
 interface InputState {
-  query: string;
-  value: string;
+  readonly query: string;
+  readonly value: string;
 }
 
 const searchDelayMilliseconds = 280;

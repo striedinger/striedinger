@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -33,7 +34,7 @@ import {
 import { RatioPreview } from "./ratio-preview";
 
 interface AspectRatioToolProps {
-  messages: ToolMessages<AspectRatioMessageKey>;
+  readonly messages: ToolMessages<AspectRatioMessageKey>;
 }
 
 type ScaleTarget = "width" | "height";
@@ -52,7 +53,7 @@ function formatInches(inches: number) {
   return `${String(roundTo(inches, 2))} in · ${String(roundTo(inches * 2.54, 1))} cm`;
 }
 
-export function AspectRatioTool({ messages }: AspectRatioToolProps) {
+export function AspectRatioTool({ messages }: AspectRatioToolProps): React.JSX.Element {
   const [width, setWidth] = useState(1920);
   const [height, setHeight] = useState(1080);
   const [scaleTarget, setScaleTarget] = useState<ScaleTarget>("width");
@@ -70,7 +71,7 @@ export function AspectRatioTool({ messages }: AspectRatioToolProps) {
       ? getScreenDensity(width, height, diagonal)
       : undefined;
 
-  function applyRatio(nextRatio: { height: number; width: number }) {
+  function applyRatio(nextRatio: { readonly height: number; readonly width: number }) {
     const baseWidth = isValidSize(width, 1) ? width : 1920;
     setWidth(baseWidth);
     setHeight(scaleToWidth(nextRatio, baseWidth).height);

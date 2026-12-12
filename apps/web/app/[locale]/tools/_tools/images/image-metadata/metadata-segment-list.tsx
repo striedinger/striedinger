@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { ChevronRightIcon } from "@workspace/icons/chevron-right-icon";
 import { Text } from "@workspace/ui/components/text";
 
@@ -10,16 +12,24 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { formatTagValue } from "./describe-metadata";
 
 interface MetadataSegmentListProps {
-  messages: ToolMessages<ImageMetadataMessageKey>;
-  segments: MetadataSegments;
+  readonly messages: ToolMessages<ImageMetadataMessageKey>;
+  readonly segments: MetadataSegments;
 }
 
 const maxTagsPerBlock = 400;
 
-export function MetadataSegmentList({ messages, segments }: MetadataSegmentListProps) {
-  const blocks = Object.entries(segments).flatMap(function selectBlock([name, tags]) {
+export function MetadataSegmentList({
+  messages,
+  segments,
+}: MetadataSegmentListProps): React.JSX.Element {
+  const blocks = Object.entries(segments).flatMap(function selectBlock([name, tags]: readonly [
+    string,
+    Readonly<Record<string, unknown>> | undefined,
+  ]) {
     if (!tags || typeof tags !== "object") return [];
-    const entries = Object.entries(tags).filter(function hasValue(entry) {
+    const entries = Object.entries(tags).filter(function hasValue(
+      entry: readonly [string, unknown],
+    ) {
       return entry[1] !== undefined && entry[1] !== null;
     });
     return entries.length > 0 ? [{ name, entries }] : [];
@@ -39,7 +49,10 @@ export function MetadataSegmentList({ messages, segments }: MetadataSegmentListP
         </Text>
       ) : (
         <div className="flex flex-col overflow-hidden rounded-ios-xl bg-ios-grouped-cell">
-          {blocks.map(function renderBlock(block) {
+          {blocks.map(function renderBlock(block: {
+            readonly name: string;
+            readonly entries: readonly (readonly [string, unknown])[];
+          }) {
             return (
               <details
                 key={block.name}
@@ -64,7 +77,10 @@ export function MetadataSegmentList({ messages, segments }: MetadataSegmentListP
                   />
                 </summary>
                 <ul className="m-0 list-none border-t border-ios-separator p-0">
-                  {block.entries.slice(0, maxTagsPerBlock).map(function renderTag([key, value]) {
+                  {block.entries.slice(0, maxTagsPerBlock).map(function renderTag([
+                    key,
+                    value,
+                  ]: readonly [string, unknown]) {
                     return (
                       <IosValueRow
                         key={key}

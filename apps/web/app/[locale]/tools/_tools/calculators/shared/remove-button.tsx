@@ -1,13 +1,14 @@
 "use client";
+import type * as React from "react";
 
 import { TrashIcon } from "@workspace/icons/trash-icon";
 
 interface RemoveButtonProps {
-  label: string;
-  onClick: () => void;
+  readonly label: string;
+  readonly onClick: () => void;
 }
 
-export function RemoveButton({ label, onClick }: RemoveButtonProps) {
+export function RemoveButton({ label, onClick }: RemoveButtonProps): React.JSX.Element {
   return (
     <button
       type="button"

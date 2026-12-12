@@ -1,15 +1,21 @@
 "use client";
+import type * as React from "react";
 
 import { useEffect, useRef } from "react";
 
 interface CompareCanvasProps {
-  className?: string;
-  image: ImageData;
-  label: string;
-  width: string;
+  readonly className?: string;
+  readonly image: ImageData;
+  readonly label: string;
+  readonly width: string;
 }
 
-export function CompareCanvas({ className, image, label, width }: CompareCanvasProps) {
+export function CompareCanvas<Props extends CompareCanvasProps>({
+  className,
+  image,
+  label,
+  width,
+}: Readonly<Props>): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(
@@ -24,6 +30,8 @@ export function CompareCanvas({ className, image, label, width }: CompareCanvasP
   );
 
   return (
-    <canvas ref={canvasRef} role="img" aria-label={label} className={className} style={{ width }} />
+    <canvas ref={canvasRef} aria-label={label} className={className} style={{ width }}>
+      {label}
+    </canvas>
   );
 }

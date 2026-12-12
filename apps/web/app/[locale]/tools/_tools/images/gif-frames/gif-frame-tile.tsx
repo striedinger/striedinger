@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -6,16 +7,17 @@ import { cn } from "@workspace/ui/lib/utils";
 
 import type { CompositedFrame } from "./composite-gif-frames";
 
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { fitWithin } from "../generators-shared/fit-size";
 
 interface GifFrameTileProps {
-  delayLabel: string;
-  frame: CompositedFrame;
-  height: number;
-  label: string;
-  onToggle: () => void;
-  selected: boolean;
-  width: number;
+  readonly delayLabel: string;
+  readonly frame: CompositedFrame;
+  readonly height: number;
+  readonly label: string;
+  readonly onToggle: () => void;
+  readonly selected: boolean;
+  readonly width: number;
 }
 
 const thumbnailSize = 240;
@@ -28,7 +30,7 @@ export function GifFrameTile({
   onToggle,
   selected,
   width,
-}: GifFrameTileProps) {
+}: GifFrameTileProps): React.JSX.Element {
   const size = fitWithin(width, height, thumbnailSize, thumbnailSize);
 
   return (
@@ -49,20 +51,24 @@ export function GifFrameTile({
             width={size.width}
             height={size.height}
             className="max-h-full max-w-full [image-rendering:pixelated]"
-            ref={function drawThumbnail(canvas) {
+            ref={function drawThumbnail<CanvasType extends HTMLCanvasElement>(
+              canvas: Readonly<CanvasType> | null,
+            ) {
               if (!canvas) return;
               const image = new ImageData(new Uint8ClampedArray(frame.pixels), width, height);
-              void createImageBitmap(image, {
-                resizeWidth: size.width,
-                resizeHeight: size.height,
-                resizeQuality: "medium",
-              }).then(function drawBitmap(bitmap) {
-                const context = canvas.getContext("2d");
-                context?.clearRect(0, 0, size.width, size.height);
-                context?.drawImage(bitmap, 0, 0);
-                bitmap.close();
-                return undefined;
-              });
+              void consumeResult(
+                createImageBitmap(image, {
+                  resizeWidth: size.width,
+                  resizeHeight: size.height,
+                  resizeQuality: "medium",
+                }),
+                function drawBitmap(bitmap) {
+                  const context = canvas.getContext("2d");
+                  context?.clearRect(0, 0, size.width, size.height);
+                  context?.drawImage(bitmap, 0, 0);
+                  bitmap.close();
+                },
+              );
             }}
           />
           <span

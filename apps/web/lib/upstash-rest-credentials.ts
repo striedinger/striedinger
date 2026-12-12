@@ -2,8 +2,8 @@ import { hasText } from "./values";
 import "server-only";
 
 export interface UpstashRestCredentials {
-  token: string;
-  url: string;
+  readonly token: string;
+  readonly url: string;
 }
 
 export function getUpstashRestCredentials(): UpstashRestCredentials | undefined {

@@ -1,3 +1,4 @@
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type {
   BackgroundDesign,
   GradientDesign,
@@ -21,8 +22,8 @@ import {
 } from "./background-css";
 import { createGrainPixels, getGrainSize } from "./grain-noise";
 
-export async function renderBackground(
-  canvas: DrawingCanvas,
+export async function renderBackground<CanvasType extends DrawingCanvas>(
+  canvas: ReadonlyValue<CanvasType>,
   design: BackgroundDesign,
   unit: number,
 ) {
@@ -58,7 +59,12 @@ export async function renderBackground(
   }
 }
 
-function drawMesh(context: DrawingContext, mesh: MeshDesign, width: number, height: number) {
+function drawMesh<Context extends DrawingContext>(
+  context: Context,
+  mesh: MeshDesign,
+  width: number,
+  height: number,
+): Context {
   context.fillStyle = mesh.base;
   context.fillRect(0, 0, width, height);
   for (const point of mesh.points) {
@@ -76,14 +82,16 @@ function drawMesh(context: DrawingContext, mesh: MeshDesign, width: number, heig
     context.fillRect(-x / radiusX, -y / radiusY, width / radiusX, height / radiusY);
     context.restore();
   }
+
+  return context;
 }
 
-function drawGradient(
-  context: DrawingContext,
+function drawGradient<Context extends DrawingContext>(
+  context: Context,
   design: GradientDesign,
   width: number,
   height: number,
-) {
+): Context {
   const stops = design.stops.toSorted(function byPosition(first, second) {
     return first.position - second.position;
   });
@@ -114,15 +122,17 @@ function drawGradient(
   if (design.kind === "radial-ellipse") context.fillRect(-1, -1, 2, 2);
   else context.fillRect(0, 0, width, height);
   context.restore();
+
+  return context;
 }
 
-function drawGrain(
-  context: DrawingContext,
+function drawGrain<Context extends DrawingContext>(
+  context: Context,
   noise: NoiseDesign,
   width: number,
   height: number,
   unit: number,
-) {
+): Context {
   context.fillStyle = noise.base;
   context.fillRect(0, 0, width, height);
   const grain = Math.max(unit, getGrainSize(noise.frequency) * unit);
@@ -137,9 +147,16 @@ function drawGrain(
   context.imageSmoothingEnabled = false;
   context.drawImage(tile, 0, 0, grainWidth * grain, grainHeight * grain);
   context.imageSmoothingEnabled = true;
+
+  return context;
 }
 
-function drawSvg(context: DrawingContext, svg: string, width: number, height: number) {
+function drawSvg<ContextType extends DrawingContext>(
+  context: ReadonlyValue<ContextType>,
+  svg: string,
+  width: number,
+  height: number,
+) {
   return new Promise<void>(function drawImage(resolve, reject) {
     const image = new Image();
     image.addEventListener("load", function paint() {

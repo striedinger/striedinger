@@ -1,4 +1,5 @@
 import type { Viewport } from "next";
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { getAppSwitcherLabels } from "../../components/ios/get-app-switcher-labels";
@@ -16,20 +17,20 @@ export const nativeToolViewport: Viewport = {
 };
 
 interface NativeToolLayoutProps {
-  children: ReactNode;
-  href: string;
-  tintClassName: string;
-  title?: string;
-  contentWidth?: string;
+  readonly children: ReactNode;
+  readonly href: string;
+  readonly tintClassName: string;
+  readonly title?: string;
+  readonly contentWidth?: string;
 }
 
-export async function NativeToolLayout({
+export async function NativeToolLayout<Props extends NativeToolLayoutProps>({
   children,
   contentWidth,
   href,
   tintClassName,
   title,
-}: NativeToolLayoutProps) {
+}: Readonly<Props>): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const appSwitcherLabels = await getAppSwitcherLabels(locale);
 

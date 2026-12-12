@@ -1,34 +1,45 @@
 import type { JsonValue } from "../../../../json/types";
 
+import { isJsonArray } from "../../../../json/types";
 import { countCodePoints } from "../shared/count-code-points";
 
 type Selector =
-  | { type: "filter"; expression: Expression }
-  | { type: "index"; index: number }
-  | { type: "name"; name: string }
-  | { type: "slice"; end: number | undefined; start: number | undefined; step: number | undefined }
-  | { type: "wildcard" };
+  | { readonly type: "filter"; readonly expression: Expression }
+  | { readonly type: "index"; readonly index: number }
+  | { readonly type: "name"; readonly name: string }
+  | {
+      readonly type: "slice";
+      readonly end: number | undefined;
+      readonly start: number | undefined;
+      readonly step: number | undefined;
+    }
+  | { readonly type: "wildcard" };
 
 type Segment =
-  | { type: "child" | "descendant"; selectors: Selector[] }
-  | { type: "function"; name: PathFunctionName };
+  | { readonly type: "child" | "descendant"; readonly selectors: readonly Selector[] }
+  | { readonly type: "function"; readonly name: PathFunctionName };
 
 interface Query {
-  root: "$" | "@";
-  segments: Segment[];
+  readonly root: "$" | "@";
+  readonly segments: readonly Segment[];
 }
 
 const comparisonOperators = ["==", "!=", "<=", ">=", "=~", "<", ">"] as const;
 type ComparisonOperator = (typeof comparisonOperators)[number];
 
 type Expression =
-  | { type: "and" | "or"; left: Expression; right: Expression }
-  | { type: "call"; name: string; args: Expression[] }
-  | { type: "compare"; operator: ComparisonOperator; left: Expression; right: Expression }
-  | { type: "literal"; value: JsonValue }
-  | { type: "not"; operand: Expression }
-  | { type: "query"; query: Query }
-  | { type: "regex"; pattern: string; flags: string };
+  | { readonly type: "and" | "or"; readonly left: Expression; readonly right: Expression }
+  | { readonly type: "call"; readonly name: string; readonly args: readonly Expression[] }
+  | {
+      readonly type: "compare";
+      readonly operator: ComparisonOperator;
+      readonly left: Expression;
+      readonly right: Expression;
+    }
+  | { readonly type: "literal"; readonly value: JsonValue }
+  | { readonly type: "not"; readonly operand: Expression }
+  | { readonly type: "query"; readonly query: Query }
+  | { readonly type: "regex"; readonly pattern: string; readonly flags: string };
 
 const pathFunctionNames = ["length", "min", "max", "avg", "sum", "keys"] as const;
 type PathFunctionName = (typeof pathFunctionNames)[number];
@@ -44,22 +55,28 @@ export class JsonPathSyntaxError extends Error {
 }
 
 interface JsonPathMatch {
-  path: Array<number | string>;
-  value: JsonValue;
+  readonly path: ReadonlyArray<number | string>;
+  readonly value: JsonValue;
 }
 
 export interface JsonPathResult {
-  matches: JsonPathMatch[];
-  truncated: boolean;
+  readonly matches: readonly JsonPathMatch[];
+  readonly truncated: boolean;
 }
 
 const maximumMatches = 10_000;
 
 export function evaluateJsonPath(document: JsonValue, path: string): JsonPathResult {
   const query = new JsonPathParser(path).parseRootQuery();
-  const context = { root: document, truncated: false };
+  let truncated = false;
+  const context = {
+    root: document,
+    truncate() {
+      truncated = true;
+    },
+  };
   const matches = runQuery(query, { value: document, path: [] }, context);
-  return { matches: matches.slice(0, maximumMatches), truncated: context.truncated };
+  return { matches: matches.slice(0, maximumMatches), truncated };
 }
 
 class JsonPathParser {
@@ -90,7 +107,7 @@ class JsonPathParser {
   }
 
   private skipWhitespace() {
-    while (/\s/.test(this.peek()) && this.position < this.source.length) this.position += 1;
+    while (/\s/u.test(this.peek()) && this.position < this.source.length) this.position += 1;
   }
 
   private expect(text: string) {
@@ -147,7 +164,7 @@ class JsonPathParser {
   }
 
   private parseName() {
-    const match = /^[\w$\u0080-￿-]+/.exec(this.source.slice(this.position));
+    const match = /^[\w$\u0080-￿-]+/u.exec(this.source.slice(this.position));
     if (!match) throw new JsonPathSyntaxError(this.position);
     this.position += match[0].length;
     return match[0];
@@ -200,8 +217,8 @@ class JsonPathParser {
     return { type: "slice", start, end, step };
   }
 
-  private parseOptionalInteger() {
-    const match = /^-?\d+/.exec(this.source.slice(this.position));
+  private parseOptionalInteger(): number | undefined {
+    const match = /^-?\d+/u.exec(this.source.slice(this.position));
     if (!match) return undefined;
     this.position += match[0].length;
     return Number(match[0]);
@@ -295,7 +312,7 @@ class JsonPathParser {
     }
     if (index >= this.source.length) throw new JsonPathSyntaxError(start);
     this.position = index + 1;
-    const flags = /^[gimsuy]*/.exec(this.source.slice(this.position))?.[0] ?? "";
+    const flags = /^[gimsuy]*/u.exec(this.source.slice(this.position))?.[0] ?? "";
     this.position += flags.length;
     return { type: "regex", pattern, flags: flags.replace("g", "") };
   }
@@ -314,12 +331,12 @@ class JsonPathParser {
       return { type: "literal", value: this.parseString() };
     if (character === "$" || character === "@") return { type: "query", query: this.parseQuery() };
     const rest = this.source.slice(this.position);
-    const number = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(rest);
+    const number = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/u.exec(rest);
     if (number) {
       this.position += number[0].length;
       return { type: "literal", value: Number(number[0]) };
     }
-    const word = /^[a-z_]\w*/i.exec(rest);
+    const word = /^[a-z_]\w*/iu.exec(rest);
     if (!word) throw new JsonPathSyntaxError(this.position);
     this.position += word[0].length;
     if (word[0] === "true" || word[0] === "false") {
@@ -349,15 +366,21 @@ function isPathFunctionName(name: string): name is PathFunctionName {
 }
 
 interface EvaluationContext {
-  root: JsonValue;
-  truncated: boolean;
+  readonly root: JsonValue;
+  readonly truncate: () => void;
 }
 
-function runQuery(query: Query, start: JsonPathMatch, context: EvaluationContext): JsonPathMatch[] {
+function runQuery<StartType extends JsonPathMatch>(
+  query: Readonly<Query>,
+  start: Readonly<StartType>,
+  context: EvaluationContext,
+): JsonPathMatch[] {
   let nodes: JsonPathMatch[] = [query.root === "$" ? { value: context.root, path: [] } : start];
   for (const segment of query.segments) {
     if (segment.type === "function") {
-      nodes = nodes.flatMap(function applyFunction(node) {
+      nodes = nodes.flatMap(function applyFunction<NodeType extends JsonPathMatch>(
+        node: Readonly<NodeType>,
+      ) {
         const value = applyPathFunction(segment.name, node.value);
         return value === undefined ? [] : [{ value, path: [...node.path, `${segment.name}()`] }];
       });
@@ -370,7 +393,7 @@ function runQuery(query: Query, start: JsonPathMatch, context: EvaluationContext
         for (const selector of segment.selectors) {
           applySelector(selector, target, context, next);
           if (next.length > maximumMatches) {
-            context.truncated = true;
+            context.truncate();
             break;
           }
         }
@@ -381,24 +404,24 @@ function runQuery(query: Query, start: JsonPathMatch, context: EvaluationContext
   return nodes;
 }
 
-function listChildren(node: JsonPathMatch): JsonPathMatch[] {
+function listChildren<NodeType extends JsonPathMatch>(node: Readonly<NodeType>): JsonPathMatch[] {
   const { value } = node;
-  if (Array.isArray(value)) {
+  if (isJsonArray(value)) {
     return value.map(function toMatch(item, index) {
       return { value: item, path: [...node.path, index] };
     });
   }
   if (value !== null && typeof value === "object") {
-    return Object.entries(value).map(function toMatch([key, item]) {
+    return Object.entries(value).map(function toMatch([key, item]: readonly [string, JsonValue]) {
       return { value: item, path: [...node.path, key] };
     });
   }
   return [];
 }
 
-function listDescendants(node: JsonPathMatch) {
+function listDescendants<NodeType extends JsonPathMatch>(node: Readonly<NodeType>) {
   const result: JsonPathMatch[] = [];
-  const pending = [node];
+  const pending: JsonPathMatch[] = [node];
   for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
     result.push(current);
     pending.push(...listChildren(current).toReversed());
@@ -406,11 +429,11 @@ function listDescendants(node: JsonPathMatch) {
   return result;
 }
 
-function applySelector(
-  selector: Selector,
-  node: JsonPathMatch,
-  context: EvaluationContext,
-  output: JsonPathMatch[],
+function applySelector<NodeType extends JsonPathMatch>(
+  selector: Readonly<Selector>,
+  node: Readonly<NodeType>,
+  context: Readonly<EvaluationContext>,
+  output: Readonly<Pick<JsonPathMatch[], "push">>,
 ) {
   const { value } = node;
   switch (selector.type) {
@@ -418,7 +441,7 @@ function applySelector(
       if (
         value !== null &&
         typeof value === "object" &&
-        !Array.isArray(value) &&
+        !isJsonArray(value) &&
         Object.hasOwn(value, selector.name)
       ) {
         output.push({ value: value[selector.name] ?? null, path: [...node.path, selector.name] });
@@ -428,14 +451,14 @@ function applySelector(
       output.push(...listChildren(node));
       return;
     case "index": {
-      if (!Array.isArray(value)) return;
+      if (!isJsonArray(value)) return;
       const index = selector.index < 0 ? value.length + selector.index : selector.index;
       const item = value[index];
       if (item !== undefined) output.push({ value: item, path: [...node.path, index] });
       return;
     }
     case "slice":
-      if (Array.isArray(value)) {
+      if (isJsonArray(value)) {
         for (const index of sliceIndices(value.length, selector)) {
           output.push({ value: value[index] ?? null, path: [...node.path, index] });
         }
@@ -454,7 +477,11 @@ function sliceIndices(
     start,
     end,
     step = 1,
-  }: { end: number | undefined; start: number | undefined; step: number | undefined },
+  }: {
+    readonly end: number | undefined;
+    readonly start: number | undefined;
+    readonly step: number | undefined;
+  },
 ) {
   const indices: number[] = [];
   if (step === 0) return indices;
@@ -475,10 +502,10 @@ function sliceIndices(
 
 type EvaluatedValue = JsonValue | NodeSet | undefined;
 
-function evaluateExpression(
-  expression: Expression,
-  current: JsonPathMatch,
-  context: EvaluationContext,
+function evaluateExpression<CurrentType extends JsonPathMatch>(
+  expression: Readonly<Expression>,
+  current: Readonly<CurrentType>,
+  context: Readonly<EvaluationContext>,
 ): EvaluatedValue {
   switch (expression.type) {
     case "literal":
@@ -521,9 +548,9 @@ function evaluateExpression(
 }
 
 class NodeSet {
-  readonly nodes: JsonPathMatch[];
+  readonly nodes: readonly JsonPathMatch[];
 
-  constructor(nodes: JsonPathMatch[]) {
+  constructor(nodes: readonly Readonly<JsonPathMatch>[]) {
     this.nodes = nodes;
   }
 }
@@ -533,7 +560,7 @@ function toSingleValue(value: EvaluatedValue): JsonValue | undefined {
   return value;
 }
 
-function isTruthy(value: EvaluatedValue): boolean {
+function isTruthy(value: Readonly<EvaluatedValue>): boolean {
   if (value instanceof NodeSet) return value.nodes.length > 0;
   return value !== undefined && value !== false && value !== null;
 }
@@ -542,7 +569,7 @@ function compareValues(
   operator: ComparisonOperator,
   left: JsonValue | undefined,
   rightValue: JsonValue | undefined,
-  regex: { pattern: string; flags: string } | undefined,
+  regex: { readonly pattern: string; readonly flags: string } | undefined,
 ): boolean {
   if (regex)
     return typeof left === "string" && testPattern(regex.pattern, regex.flags, left, false);
@@ -579,18 +606,18 @@ function deepEqual(left: JsonValue | undefined, right: JsonValue | undefined): b
   if (left === null || right === null || typeof left !== "object" || typeof right !== "object") {
     return false;
   }
-  if (Array.isArray(left))
+  if (isJsonArray(left))
     return (
-      Array.isArray(right) &&
+      isJsonArray(right) &&
       left.length === right.length &&
       left.every(function equalElement(item, index) {
         return deepEqual(item, right[index]);
       })
     );
-  if (Array.isArray(right)) return false;
+  if (isJsonArray(right)) return false;
   const leftEntries = Object.entries(left);
   if (leftEntries.length !== Object.keys(right).length) return false;
-  return leftEntries.every(function matchesRight([key, value]) {
+  return leftEntries.every(function matchesRight([key, value]: readonly [string, JsonValue]) {
     return Object.hasOwn(right, key) && deepEqual(value, right[key]);
   });
 }
@@ -603,7 +630,7 @@ function testPattern(pattern: string, flags: string, text: string, whole: boolea
   }
 }
 
-function callFunction(name: string, args: EvaluatedValue[]): EvaluatedValue {
+function callFunction(name: string, args: readonly EvaluatedValue[]): EvaluatedValue {
   const [first, second] = args;
   switch (name) {
     case "length":
@@ -625,9 +652,9 @@ function callFunction(name: string, args: EvaluatedValue[]): EvaluatedValue {
   }
 }
 
-function measureLength(value: JsonValue | undefined) {
+function measureLength(value: JsonValue | undefined): number | undefined {
   if (typeof value === "string") return countCodePoints(value);
-  if (Array.isArray(value)) return value.length;
+  if (isJsonArray(value)) return value.length;
   if (value !== null && typeof value === "object") return Object.keys(value).length;
   return undefined;
 }
@@ -635,11 +662,11 @@ function measureLength(value: JsonValue | undefined) {
 function applyPathFunction(name: PathFunctionName, value: JsonValue): JsonValue | undefined {
   if (name === "length") return measureLength(value);
   if (name === "keys") {
-    return value !== null && typeof value === "object" && !Array.isArray(value)
+    return value !== null && typeof value === "object" && !isJsonArray(value)
       ? Object.keys(value)
       : undefined;
   }
-  if (!Array.isArray(value)) return undefined;
+  if (!isJsonArray(value)) return undefined;
   const numbers = value.filter(function isNumber(item): item is number {
     return typeof item === "number";
   });

@@ -1,36 +1,40 @@
 interface ListeningTrack {
-  title: string;
-  subtitle: string;
-  album: string;
-  artworkUrl: string;
-  spotifyUrl: string;
-  durationMs: number;
+  readonly title: string;
+  readonly subtitle: string;
+  readonly album: string;
+  readonly artworkUrl: string;
+  readonly spotifyUrl: string;
+  readonly durationMs: number;
 }
 
 export type ListeningState =
   | {
-      status: "playing" | "paused";
-      track: ListeningTrack;
-      progressMs: number;
-      observedAt: number;
+      readonly status: "playing" | "paused";
+      readonly track: ListeningTrack;
+      readonly progressMs: number;
+      readonly observedAt: number;
     }
-  | { status: "idle"; track: ListeningTrack | null; playedAt: string | null }
-  | { status: "unavailable" };
+  | {
+      readonly status: "idle";
+      readonly track: ListeningTrack | null;
+      readonly playedAt: string | null;
+    }
+  | { readonly status: "unavailable" };
 
 interface SpotifyImage {
-  url?: unknown;
-  width?: unknown;
+  readonly url?: unknown;
+  readonly width?: unknown;
 }
 
 interface SpotifyItem {
-  type?: unknown;
-  name?: unknown;
-  duration_ms?: unknown;
-  external_urls?: { spotify?: unknown };
-  artists?: Array<{ name?: unknown }>;
-  album?: { name?: unknown; images?: SpotifyImage[] };
-  show?: { name?: unknown; images?: SpotifyImage[] };
-  images?: SpotifyImage[];
+  readonly type?: unknown;
+  readonly name?: unknown;
+  readonly duration_ms?: unknown;
+  readonly external_urls?: { readonly spotify?: unknown };
+  readonly artists?: Array<{ readonly name?: unknown }>;
+  readonly album?: { readonly name?: unknown; readonly images?: readonly SpotifyImage[] };
+  readonly show?: { readonly name?: unknown; readonly images?: readonly SpotifyImage[] };
+  readonly images?: SpotifyImage[];
 }
 
 const artworkHost = "i.scdn.co";
@@ -86,28 +90,34 @@ function parseItem(value: unknown): ListeningTrack | null {
   };
 }
 
-function pickArtwork(images: SpotifyImage[] | undefined) {
+function pickArtwork(images: readonly SpotifyImage[] | undefined) {
   const candidates = readArtwork(images);
   const preferred =
-    candidates.find(function isLargeEnough(image) {
+    candidates.find(function isLargeEnough(image: {
+      readonly url: string;
+      readonly width: number;
+    }) {
       return image.width >= preferredArtworkWidth;
     }) ?? candidates.at(-1);
   return { artworkUrl: preferred?.url ?? "" };
 }
 
-function pickEpisodeImages(item: SpotifyItem) {
+function pickEpisodeImages<ItemType extends SpotifyItem>(item: Readonly<ItemType>) {
   return readArtwork(item.images).length > 0 ? item.images : item.show?.images;
 }
 
-function readArtwork(images: SpotifyImage[] | undefined) {
+function readArtwork(images: readonly SpotifyImage[] | undefined) {
   return (images ?? [])
     .map(function readImage(image) {
       return { url: readHttpsUrl(image.url, artworkHost), width: readNumber(image.width) };
     })
-    .filter(function hasUrl(image) {
+    .filter(function hasUrl(image: { readonly url: string; readonly width: number }) {
       return image.url;
     })
-    .toSorted(function byWidth(first, second) {
+    .toSorted(function byWidth(
+      first: { readonly url: string; readonly width: number },
+      second: { readonly url: string; readonly width: number },
+    ) {
       return first.width - second.width;
     });
 }

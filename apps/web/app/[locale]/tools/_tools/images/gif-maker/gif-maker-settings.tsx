@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { GifMakerMessageKey } from "./gif-maker-messages";
@@ -14,14 +15,18 @@ import { ToolSelectRow } from "../../../../../../components/tools/tool-select-ro
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
 
 interface GifMakerSettingsProps {
-  messages: ToolMessages<GifMakerMessageKey>;
-  onChange: (update: Partial<GifSettings>) => void;
-  settings: GifSettings;
+  readonly messages: ToolMessages<GifMakerMessageKey>;
+  readonly onChange: (update: Partial<GifSettings>) => void;
+  readonly settings: GifSettings;
 }
 
 const playCounts = ["0", "1", "2", "3", "5", "10"] as const;
 
-export function GifMakerSettings({ messages, onChange, settings }: GifMakerSettingsProps) {
+export function GifMakerSettings({
+  messages,
+  onChange,
+  settings,
+}: GifMakerSettingsProps): React.JSX.Element {
   return (
     <>
       <div className="flex flex-col gap-2">

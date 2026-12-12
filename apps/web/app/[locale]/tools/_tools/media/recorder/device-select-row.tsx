@@ -1,13 +1,14 @@
 "use client";
+import type * as React from "react";
 
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 
 interface DeviceSelectRowProps {
-  defaultLabel: string;
-  devices: readonly MediaDeviceInfo[];
-  label: string;
-  onChange: (deviceId: string) => void;
-  value: string;
+  readonly defaultLabel: string;
+  readonly devices: readonly MediaDeviceInfo[];
+  readonly label: string;
+  readonly onChange: (deviceId: string) => void;
+  readonly value: string;
 }
 
 export function DeviceSelectRow({
@@ -16,7 +17,7 @@ export function DeviceSelectRow({
   label,
   onChange,
   value,
-}: DeviceSelectRowProps) {
+}: DeviceSelectRowProps): React.JSX.Element {
   const options = [
     { label: defaultLabel, value: "" },
     ...devices.map(function toOption(device, index) {

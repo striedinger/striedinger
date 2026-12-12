@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -21,15 +22,15 @@ import {
 import { TableExport } from "./table-export";
 
 interface RemConverterProps {
-  messages: ToolMessages<CssUnitsMessageKey>;
-  tableLabels: TableExportLabels;
+  readonly messages: ToolMessages<CssUnitsMessageKey>;
+  readonly tableLabels: TableExportLabels;
 }
 
 function positiveOr(value: number, fallback: number) {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
-export function RemConverter({ messages, tableLabels }: RemConverterProps) {
+export function RemConverter({ messages, tableLabels }: RemConverterProps): React.JSX.Element {
   const [value, setValue] = useState(24);
   const [unit, setUnit] = useState<FontRelativeUnit>("px");
   const [rootSize, setRootSize] = useState(16);

@@ -15,14 +15,14 @@ export type BackgroundMode = "plain" | "color" | "ink" | "chroma";
 export type InkColor = "original" | "black" | "blue";
 
 export interface RemoveBackgroundSettings {
-  backgroundColor: string | null;
-  chromaColor: string;
-  inkColor: InkColor;
-  inkThreshold: number;
-  mode: BackgroundMode;
-  softness: number;
-  spill: number;
-  tolerance: number;
+  readonly backgroundColor: string | null;
+  readonly chromaColor: string;
+  readonly inkColor: InkColor;
+  readonly inkThreshold: number;
+  readonly mode: BackgroundMode;
+  readonly softness: number;
+  readonly spill: number;
+  readonly tolerance: number;
 }
 
 export const chromaPresets = { green: "#00b140", blue: "#0047bb" } as const;
@@ -51,14 +51,14 @@ function getColorDistance(red: number, green: number, blue: number, color: Rgb) 
   );
 }
 
-function median(values: number[]) {
-  values.sort(function compareNumbers(left, right) {
+function median(values: readonly number[]) {
+  const sorted = values.toSorted(function compareNumbers(left, right) {
     return left - right;
   });
-  return values[Math.floor(values.length / 2)] ?? 0;
+  return sorted[Math.floor(sorted.length / 2)] ?? 0;
 }
 
-function estimateEdgeColor(image: PixelImage): Rgb {
+function estimateEdgeColor<ImageType extends PixelImage>(image: Readonly<ImageType>): Rgb {
   const { width, height, data } = image;
   const reds: number[] = [];
   const greens: number[] = [];
@@ -82,7 +82,11 @@ function estimateEdgeColor(image: PixelImage): Rgb {
   return { red: median(reds), green: median(greens), blue: median(blues) };
 }
 
-function floodFillFromEdges(image: PixelImage, color: Rgb, tolerance: number) {
+function floodFillFromEdges<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  color: Rgb,
+  tolerance: number,
+) {
   const { width, height, data } = image;
   const background = new Uint8Array(width * height);
   const queue = new Int32Array(width * height);
@@ -122,7 +126,12 @@ function floodFillFromEdges(image: PixelImage, color: Rgb, tolerance: number) {
   return background;
 }
 
-function featherMask(mask: Float32Array, width: number, height: number, radius: number) {
+function featherMask<BufferType extends Float32Array>(
+  mask: BufferType,
+  width: number,
+  height: number,
+  radius: number,
+): BufferType {
   if (radius < 0.5) return mask;
   blurPlane(mask, width, height, radius);
   for (let pixel = 0; pixel < mask.length; pixel += 1) {
@@ -131,7 +140,10 @@ function featherMask(mask: Float32Array, width: number, height: number, radius: 
   return mask;
 }
 
-function applyMask(image: PixelImage, mask: Float32Array) {
+function applyMask<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  mask: Readonly<Float32Array>,
+) {
   const { data } = image;
   for (let pixel = 0; pixel < mask.length; pixel += 1) {
     const index = pixel * 4 + 3;
@@ -139,8 +151,8 @@ function applyMask(image: PixelImage, mask: Float32Array) {
   }
 }
 
-function removePlainBackground(
-  image: PixelImage,
+function removePlainBackground<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
   settings: RemoveBackgroundSettings,
   scale: number,
 ) {
@@ -154,7 +166,10 @@ function removePlainBackground(
   applyMask(image, featherMask(mask, image.width, image.height, (settings.softness / 10) * scale));
 }
 
-function removeMatchingColor(image: PixelImage, settings: RemoveBackgroundSettings) {
+function removeMatchingColor<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  settings: RemoveBackgroundSettings,
+) {
   const color = parseHexColor(settings.backgroundColor ?? "#ffffff");
   const { data } = image;
   const softRange = 0.5 + (settings.softness / 100) * 30;
@@ -171,7 +186,10 @@ function removeMatchingColor(image: PixelImage, settings: RemoveBackgroundSettin
   }
 }
 
-function extractInk(image: PixelImage, settings: RemoveBackgroundSettings) {
+function extractInk<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  settings: RemoveBackgroundSettings,
+) {
   const { data } = image;
   const softRange = 1 + (settings.softness / 100) * 50;
   const ink = settings.inkColor === "original" ? null : parseHexColor(inkColors[settings.inkColor]);
@@ -196,7 +214,10 @@ function toChroma(red: number, green: number, blue: number) {
   };
 }
 
-function removeChromaKey(image: PixelImage, settings: RemoveBackgroundSettings) {
+function removeChromaKey<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  settings: RemoveBackgroundSettings,
+) {
   const key = parseHexColor(settings.chromaColor);
   const keyChroma = toChroma(key.red, key.green, key.blue);
   const channels = [key.red, key.green, key.blue];
@@ -250,7 +271,10 @@ function removeBackground<Image extends PixelImage>(
   return image;
 }
 
-export function findVisibleBounds(image: PixelImage, minimumAlpha = 8): Rect | null {
+export function findVisibleBounds<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  minimumAlpha = 8,
+): Rect | null {
   const { width, height, data } = image;
   let left = width;
   let top = height;
@@ -270,8 +294,8 @@ export function findVisibleBounds(image: PixelImage, minimumAlpha = 8): Rect | n
 }
 
 export interface RemoveBackgroundRequest {
-  scale: number;
-  settings: RemoveBackgroundSettings;
+  readonly scale: number;
+  readonly settings: RemoveBackgroundSettings;
 }
 
 export function applyRemoveBackgroundRequest<Image extends PixelImage>(

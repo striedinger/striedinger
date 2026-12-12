@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef, useState } from "react";
@@ -34,7 +35,7 @@ import {
 } from "./tone-signals";
 
 interface ToneGeneratorProps {
-  messages: ToolMessages<ToneGeneratorMessageKey>;
+  readonly messages: ToolMessages<ToneGeneratorMessageKey>;
 }
 
 type ToneMode = "tone" | "sweep" | "binaural" | "dtmf";
@@ -51,7 +52,7 @@ const binauralPresets = [
   { beat: 6, label: "Theta · meditation" },
   { beat: 10, label: "Alpha · relaxed focus" },
   { beat: 20, label: "Beta · alertness" },
-] as const satisfies readonly { beat: number; label: ToneGeneratorMessageKey }[];
+] as const satisfies readonly { readonly beat: number; readonly label: ToneGeneratorMessageKey }[];
 
 const exportSampleRate = 48_000;
 
@@ -75,7 +76,7 @@ function clampFrequency(value: number) {
   return Math.min(maximumFrequency, Math.max(minimumFrequency, value));
 }
 
-export function ToneGenerator({ messages }: ToneGeneratorProps) {
+export function ToneGenerator({ messages }: ToneGeneratorProps): React.JSX.Element {
   const engineRef = useRef<ToneEngine | null>(null);
   const finishTimerRef = useRef(0);
   const [mode, setMode] = useState<ToneMode>("tone");
@@ -220,7 +221,7 @@ export function ToneGenerator({ messages }: ToneGeneratorProps) {
           : mode === "binaural"
             ? `binaural-${binauralBase}hz-${binauralBeat}hz`
             : `dtmf-${parseDtmfSequence(phoneNumber).join("") || "tones"}`;
-    downloadBlob(encodeWav(clip, 16), `${name.replaceAll(/[^\w.-]/g, "_")}.wav`);
+    downloadBlob(encodeWav(clip, 16), `${name.replaceAll(/[^\w.-]/gu, "_")}.wav`);
   }
 
   const waveformControl = (

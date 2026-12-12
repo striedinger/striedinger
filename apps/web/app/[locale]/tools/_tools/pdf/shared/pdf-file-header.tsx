@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { DocIcon } from "@workspace/icons/doc-icon";
 import { Text } from "@workspace/ui/components/text";
 
@@ -9,13 +11,18 @@ import { hasText } from "../../../../../../lib/values";
 import { isPdfFile } from "./read-pdf-bytes";
 
 interface PdfFileHeaderProps {
-  chooseLabel: string;
-  detail?: string | undefined;
-  file: File;
-  onFile: (file: File) => void;
+  readonly chooseLabel: string;
+  readonly detail?: string | undefined;
+  readonly file: File;
+  readonly onFile: (file: File) => void;
 }
 
-export function PdfFileHeader({ chooseLabel, detail, file, onFile }: PdfFileHeaderProps) {
+export function PdfFileHeader({
+  chooseLabel,
+  detail,
+  file,
+  onFile,
+}: PdfFileHeaderProps): React.JSX.Element {
   return (
     <IosListSection className="px-0">
       <li className="flex min-h-16 items-center gap-3 px-4 py-2.5">
@@ -42,7 +49,9 @@ export function PdfFileHeader({ chooseLabel, detail, file, onFile }: PdfFileHead
           accept=".pdf,application/pdf"
           label={chooseLabel}
           onFiles={function replaceFile(files) {
-            const pdf = files.find(isPdfFile);
+            const pdf = files.find(function findIsPdfFile(entryValue) {
+              return isPdfFile(entryValue);
+            });
             if (pdf) onFile(pdf);
           }}
         />

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -7,10 +8,10 @@ import { IosFloatingActionBar } from "../../../../../../components/ios/ios-float
 import { iosGlassClassName } from "../../../../../../components/ios/ios-glass";
 
 interface FloatingActionButtonProps {
-  secondary?: { label: string; onClick: () => void } | undefined;
-  disabled?: boolean;
-  label: string;
-  onClick: () => void;
+  readonly secondary?: { readonly label: string; readonly onClick: () => void } | undefined;
+  readonly disabled?: boolean;
+  readonly label: string;
+  readonly onClick: () => void;
 }
 
 export function FloatingActionButton({
@@ -18,7 +19,7 @@ export function FloatingActionButton({
   label,
   onClick,
   secondary,
-}: FloatingActionButtonProps) {
+}: FloatingActionButtonProps): React.JSX.Element {
   return (
     <IosFloatingActionBar className="gap-2">
       <button

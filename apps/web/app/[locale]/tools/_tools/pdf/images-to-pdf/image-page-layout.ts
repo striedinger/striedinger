@@ -19,20 +19,20 @@ export type ImagePageOrientation = "auto" | "portrait" | "landscape";
 export type ImageFit = "fit" | "fill";
 
 export interface ImagePageOptions {
-  fit: ImageFit;
-  margin: number;
-  orientation: ImagePageOrientation;
-  pageSize: ImagePageSize;
+  readonly fit: ImageFit;
+  readonly margin: number;
+  readonly orientation: ImagePageOrientation;
+  readonly pageSize: ImagePageSize;
 }
 
 export interface ImagePageLayout {
-  clip: boolean;
-  height: number;
-  pageHeight: number;
-  pageWidth: number;
-  width: number;
-  x: number;
-  y: number;
+  readonly clip: boolean;
+  readonly height: number;
+  readonly pageHeight: number;
+  readonly pageWidth: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export function pixelsToPoints(pixels: number) {

@@ -1,14 +1,14 @@
 export type CountingMethod = "twitter" | "graphemes" | "code-points" | "mastodon";
 
 interface WeightedUnit {
-  end: number;
-  start: number;
-  weight: number;
+  readonly end: number;
+  readonly start: number;
+  readonly weight: number;
 }
 
 export interface TextMeasure {
-  length: number;
-  overflowIndex: number | null;
+  readonly length: number;
+  readonly overflowIndex: number | null;
 }
 
 const twitterLinkLength = 23;
@@ -28,18 +28,28 @@ const urlPattern = new RegExp(
 const trailingPunctuation = /[.,!?;:)\]}'"…]+$/u;
 const emojiPattern = /\p{Extended_Pictographic}|\p{Regional_Indicator}|⃣/u;
 
-export function findLinks(text: string): { end: number; start: number; url: string }[] {
-  return Array.from(text.matchAll(urlPattern), function trimLink(match) {
+export function findLinks(
+  text: string,
+): { readonly end: number; readonly start: number; readonly url: string }[] {
+  return Array.from(text.matchAll(urlPattern), function trimLink<
+    MatchType extends RegExpExecArray,
+  >(match: Readonly<MatchType>) {
     const url = match[0].replace(trailingPunctuation, "");
     return { start: match.index, end: match.index + url.length, url };
-  }).filter(function isLink(link) {
+  }).filter(function isLink(link: {
+    readonly start: number;
+    readonly end: number;
+    readonly url: string;
+  }) {
     return link.url.length > 0;
   });
 }
 
 let graphemeSegmenter: Intl.Segmenter | null | undefined;
 
-export function splitGraphemes(text: string): { index: number; segment: string }[] {
+export function splitGraphemes(
+  text: string,
+): { readonly index: number; readonly segment: string }[] {
   if (graphemeSegmenter === undefined) {
     graphemeSegmenter =
       typeof Intl.Segmenter === "function"
@@ -47,11 +57,13 @@ export function splitGraphemes(text: string): { index: number; segment: string }
         : null;
   }
   if (graphemeSegmenter) {
-    return Array.from(graphemeSegmenter.segment(text), function toGrapheme(part) {
+    return Array.from(graphemeSegmenter.segment(text), function toGrapheme<
+      PartType extends Intl.SegmentData,
+    >(part: Readonly<PartType>) {
       return { index: part.index, segment: part.segment };
     });
   }
-  const graphemes: { index: number; segment: string }[] = [];
+  const graphemes: { readonly index: number; readonly segment: string }[] = [];
   let index = 0;
   for (const character of text) {
     graphemes.push({ index, segment: character });

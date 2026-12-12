@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -27,10 +28,10 @@ import { WatermarkPreview } from "./watermark-preview";
 import { WatermarkSettingsSections } from "./watermark-settings-sections";
 
 interface ImageWatermarkProps {
-  messages: ToolMessages<ImageWatermarkMessageKey>;
+  readonly messages: ToolMessages<ImageWatermarkMessageKey>;
 }
 
-export function ImageWatermark({ messages }: ImageWatermarkProps) {
+export function ImageWatermark({ messages }: ImageWatermarkProps): React.JSX.Element {
   const batch = useImageBatch();
   const { items, selectedItem, source } = batch;
   const exporter = useBatchExport();

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import { Suspense } from "react";
 
@@ -13,8 +14,8 @@ import { OgPreviewFormSkeleton } from "./og-preview-form-skeleton";
 import { OgPreviewFromUrl } from "./og-preview-from-url";
 
 interface OpenGraphPreviewPageProps {
-  searchParams: Promise<{
-    url?: string | string[];
+  readonly searchParams: Promise<{
+    readonly url?: string | string[];
   }>;
 }
 
@@ -29,7 +30,9 @@ export async function generateMetadata(): Promise<Metadata> {
   return createPageMetadata({ title, description, locale, path: "/og" });
 }
 
-export default async function OpenGraphPreviewPage({ searchParams }: OpenGraphPreviewPageProps) {
+export default async function OpenGraphPreviewPage({
+  searchParams,
+}: OpenGraphPreviewPageProps): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const translate = await getOgTranslator(locale);
 

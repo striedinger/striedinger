@@ -5,29 +5,29 @@ export const fitModes = ["inside", "contain", "cover"] as const;
 export type FitMode = (typeof fitModes)[number];
 
 export interface ResizeOptions {
-  allowUpscale: boolean;
-  fit: FitMode;
-  height: number;
-  lockedSide: "height" | "width";
-  lockAspect: boolean;
-  longestSide: number;
-  mode: ResizeMode;
-  percent: number;
-  width: number;
+  readonly allowUpscale: boolean;
+  readonly fit: FitMode;
+  readonly height: number;
+  readonly lockedSide: "height" | "width";
+  readonly lockAspect: boolean;
+  readonly longestSide: number;
+  readonly mode: ResizeMode;
+  readonly percent: number;
+  readonly width: number;
 }
 
 interface Rectangle {
-  height: number;
-  width: number;
-  x: number;
-  y: number;
+  readonly height: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 interface ResizePlan {
-  height: number;
-  source: Rectangle;
-  target: Rectangle;
-  width: number;
+  readonly height: number;
+  readonly source: Rectangle;
+  readonly target: Rectangle;
+  readonly width: number;
 }
 
 function isPositive(value: number) {

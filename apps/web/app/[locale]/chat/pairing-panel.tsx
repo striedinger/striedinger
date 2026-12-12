@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -17,15 +18,15 @@ type ConnectionPath = "choose" | "join";
 type DeliveryState = "copied" | "idle" | "shared";
 
 export interface PairingPanelProps {
-  connectionError: string;
-  labels: ChatLabels;
-  onAcceptAnswer: (code: string) => Promise<void>;
-  onAcceptInvite: (code: string) => Promise<void>;
-  onCancel: () => void;
-  onCreateInvite: () => Promise<void>;
-  pairingCode: string;
-  pairingState: PairingState;
-  peerCount: number;
+  readonly connectionError: string;
+  readonly labels: ChatLabels;
+  readonly onAcceptAnswer: (code: string) => Promise<void>;
+  readonly onAcceptInvite: (code: string) => Promise<void>;
+  readonly onCancel: () => void;
+  readonly onCreateInvite: () => Promise<void>;
+  readonly pairingCode: string;
+  readonly pairingState: PairingState;
+  readonly peerCount: number;
 }
 
 export function PairingPanel({
@@ -38,7 +39,7 @@ export function PairingPanel({
   pairingCode,
   pairingState,
   peerCount,
-}: PairingPanelProps) {
+}: PairingPanelProps): React.JSX.Element {
   const [answerCode, setAnswerCode] = useState("");
   const [connectionPath, setConnectionPath] = useState<ConnectionPath>("choose");
   const [deliveryState, setDeliveryState] = useState<DeliveryState>("idle");
@@ -73,13 +74,17 @@ export function PairingPanel({
     void deliverCode();
   }
 
-  function handleAcceptInvite(event: SubmitEvent<HTMLFormElement>) {
+  function handleAcceptInvite<EventType extends SubmitEvent<HTMLFormElement>>(
+    event: Readonly<EventType>,
+  ) {
     event.preventDefault();
     setDeliveryState("idle");
     void onAcceptInvite(inviteCode);
   }
 
-  function handleAcceptAnswer(event: SubmitEvent<HTMLFormElement>) {
+  function handleAcceptAnswer<EventType extends SubmitEvent<HTMLFormElement>>(
+    event: Readonly<EventType>,
+  ) {
     event.preventDefault();
     void onAcceptAnswer(answerCode);
   }
@@ -189,7 +194,11 @@ export function PairingPanel({
       ) : null}
 
       {isBusy ? (
-        <div className="flex min-h-24 flex-col items-center justify-center gap-3" role="status">
+        <div
+          className="flex min-h-24 flex-col items-center justify-center gap-3"
+          aria-live="polite"
+          aria-atomic="true"
+        >
           <span
             aria-hidden="true"
             className="size-6 animate-spin rounded-full border-[2.5px] border-ios-fill border-t-ios-secondary-label motion-reduce:animate-none"
@@ -206,11 +215,11 @@ export function PairingPanel({
         </Text>
       ) : null}
 
-      {pairingState !== "idle" ? (
+      {pairingState === "idle" ? null : (
         <PairingButton variant="plain" onClick={handleCancel}>
           {labels.cancelPairing}
         </PairingButton>
-      ) : null}
+      )}
     </div>
   );
 }

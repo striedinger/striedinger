@@ -12,11 +12,11 @@ import {
 import { neutralColorAdjustments, type ColorAdjustments } from "../editing-kit/pixel-ops";
 
 export interface PhotoGeometry {
-  crop: Rect | null;
-  flipX: boolean;
-  flipY: boolean;
-  quarterTurns: number;
-  straighten: number;
+  readonly crop: Rect | null;
+  readonly flipX: boolean;
+  readonly flipY: boolean;
+  readonly quarterTurns: number;
+  readonly straighten: number;
 }
 
 export const photoFilterIds = [
@@ -33,23 +33,23 @@ export const photoFilterIds = [
 type PhotoFilterId = (typeof photoFilterIds)[number];
 
 export interface PhotoLook {
-  adjustments: ColorAdjustments;
-  filter: PhotoFilterId | null;
-  filterIntensity: number;
-  sharpness: number;
-  vignette: number;
+  readonly adjustments: ColorAdjustments;
+  readonly filter: PhotoFilterId | null;
+  readonly filterIntensity: number;
+  readonly sharpness: number;
+  readonly vignette: number;
 }
 
 export interface Stroke {
-  color: string;
-  id: string;
-  points: readonly Point[];
-  width: number;
+  readonly color: string;
+  readonly id: string;
+  readonly points: readonly Point[];
+  readonly width: number;
 }
 
 export interface Annotations {
-  strokes: readonly Stroke[];
-  texts: readonly TextLayer[];
+  readonly strokes: readonly Stroke[];
+  readonly texts: readonly TextLayer[];
 }
 
 export const initialGeometry: PhotoGeometry = {

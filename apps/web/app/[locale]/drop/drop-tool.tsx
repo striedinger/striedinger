@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 import type { DataPayload, MessageAction, Room, RoomErrorCode } from "trystero";
 
 import { ShareUpIcon } from "@workspace/icons/share-up-icon";
@@ -10,7 +11,7 @@ import { IosAppSwitcherButton } from "../../../components/ios/ios-app-switcher-b
 import { IosBarButton } from "../../../components/ios/ios-bar-button";
 import { IosNavigationBar } from "../../../components/ios/ios-navigation-bar";
 import { copyText } from "../../../lib/copy-text";
-import { hasText, isRecord } from "../../../lib/values";
+import { type ReadonlyValue, hasText, isRecord } from "../../../lib/values";
 import { DropRadar } from "./drop-radar";
 import { FileDropZone } from "./file-drop-zone";
 import { LatePeerPrompt } from "./late-peer-prompt";
@@ -25,7 +26,7 @@ import {
 import { TransferList } from "./transfer-list";
 
 interface DropToolProps {
-  labels: DropLabels;
+  readonly labels: DropLabels;
 }
 
 const dropAppId = "co.striedinger.drop.v1";
@@ -34,23 +35,23 @@ const receivedFileType = "application/octet-stream";
 interface DropSessionState {
   abortController: AbortController | null;
   action: MessageAction | null;
-  latePeers: Set<string>;
-  peers: Set<string>;
-  progressFrames: Map<string, ScheduledProgressFrame>;
+  readonly latePeers: Set<string>;
+  readonly peers: Set<string>;
+  readonly progressFrames: Map<string, ScheduledProgressFrame>;
   queue: Promise<void>;
   receivedBytes: number;
   receivedFileCount: number;
-  sessionLimitedPeers: Set<string>;
-  sharedFiles: SharedFile[];
-  withheldFileIds: Map<string, Set<string>>;
+  readonly sessionLimitedPeers: Set<string>;
+  sharedFiles: readonly SharedFile[];
+  readonly withheldFileIds: Map<string, Set<string>>;
 }
 
 interface ScheduledProgressFrame {
   apply: () => void;
-  frameId: number;
+  readonly frameId: number;
 }
 
-export function DropTool({ labels }: DropToolProps) {
+export function DropTool({ labels }: DropToolProps): React.JSX.Element {
   const [roomCode, setRoomCode] = useState<string>();
   const [peerCount, setPeerCount] = useState(0);
   const [transfers, setTransfers] = useState<TransferItem[]>([]);
@@ -104,7 +105,7 @@ export function DropTool({ labels }: DropToolProps) {
   }, []);
 
   useEffect(
-    function connectToRoom() {
+    function connectToRoom(): (() => void) | undefined {
       if (!hasText(roomCode)) return undefined;
       const roomCodeToJoin = roomCode;
 
@@ -133,7 +134,7 @@ export function DropTool({ labels }: DropToolProps) {
             { appId: dropAppId, identity: "none", password: roomCodeToJoin },
             roomId,
           );
-          joinedRoom.onError(function handleJoinError(error) {
+          joinedRoom.onError(function handleJoinError(error: { readonly code: RoomErrorCode }) {
             if (!cancelled && joinErrorCodes.has(error.code)) setConnectionError(true);
           });
           activeRoom = joinedRoom;
@@ -144,6 +145,10 @@ export function DropTool({ labels }: DropToolProps) {
             byteLength,
             metadata: rawMetadata,
             peerId,
+          }: {
+            readonly byteLength: number;
+            readonly metadata?: unknown;
+            readonly peerId: string;
           }) {
             const metadata = readTransferMetadata(rawMetadata);
 
@@ -174,7 +179,10 @@ export function DropTool({ labels }: DropToolProps) {
             activeSession.receivedBytes += byteLength;
             return true;
           });
-          action.onReceiveProgress(function updateIncomingProgress(progress, context) {
+          action.onReceiveProgress(function updateIncomingProgress(
+            progress: number,
+            context: { readonly metadata?: unknown; readonly peerId: string },
+          ) {
             const metadata = readTransferMetadata(context.metadata);
 
             if (!metadata || metadata.size > maximumFileSizeBytes) {
@@ -190,7 +198,10 @@ export function DropTool({ labels }: DropToolProps) {
               },
             );
           });
-          action.onMessage(function receiveFile(data, context) {
+          action.onMessage(function receiveFile<Payload extends DataPayload>(
+            data: ReadonlyValue<Payload>,
+            context: { readonly metadata?: unknown; readonly peerId: string },
+          ) {
             const metadata = readTransferMetadata(context.metadata);
 
             if (!metadata) {
@@ -215,7 +226,7 @@ export function DropTool({ labels }: DropToolProps) {
             }
             upsertIncomingTransfer(setTransfers, transferKey, metadata, 1, blob);
           });
-          joinedRoom.onPeerJoin(function addPeer({ peerId }) {
+          joinedRoom.onPeerJoin(function addPeer({ peerId }: { readonly peerId: string }) {
             activeSession.peers.add(peerId);
             setPeerCount(activeSession.peers.size);
 
@@ -231,7 +242,7 @@ export function DropTool({ labels }: DropToolProps) {
             activeSession.latePeers.add(peerId);
             setLatePeerFileCount(countFilesAwaitingLatePeers(activeSession));
           });
-          joinedRoom.onPeerLeave(function removePeer({ peerId }) {
+          joinedRoom.onPeerLeave(function removePeer({ peerId }: { readonly peerId: string }) {
             activeSession.peers.delete(peerId);
             activeSession.latePeers.delete(peerId);
             activeSession.withheldFileIds.delete(peerId);
@@ -274,7 +285,7 @@ export function DropTool({ labels }: DropToolProps) {
     };
   }, []);
 
-  function handleFiles(files: File[]) {
+  function handleFiles(files: readonly File[]) {
     const acceptedFiles = files.filter(function acceptFile(file) {
       return file.size <= maximumFileSizeBytes;
     });
@@ -287,7 +298,9 @@ export function DropTool({ labels }: DropToolProps) {
     const activeSession = session.current;
     activeSession.sharedFiles = [...activeSession.sharedFiles, ...nextSharedFiles];
 
-    setTransfers(function addOutgoingTransfers(currentTransfers) {
+    setTransfers(function addOutgoingTransfers<Item extends TransferItem>(
+      currentTransfers: readonly Readonly<Item>[],
+    ) {
       return [
         ...rejectedFiles.map<TransferItem>(function createRejectedTransfer(file) {
           return {
@@ -300,7 +313,10 @@ export function DropTool({ labels }: DropToolProps) {
             errorReason: "file-too-large",
           };
         }),
-        ...nextSharedFiles.map<TransferItem>(function createTransfer(sharedFile) {
+        ...nextSharedFiles.map<TransferItem>(function createTransfer(sharedFile: {
+          readonly file: File;
+          readonly id: string;
+        }) {
           return {
             direction: "outgoing",
             id: sharedFile.id,
@@ -512,8 +528,8 @@ function readTransferMetadata(metadata: unknown): TransferMetadata | undefined {
   };
 }
 
-function findIncomingRejection(
-  session: DropSessionState,
+function findIncomingRejection<SessionType extends DropSessionState>(
+  session: Readonly<SessionType>,
   byteLength: number,
   metadata: TransferMetadata,
 ): TransferItem["errorReason"] {
@@ -541,7 +557,9 @@ const joinErrorCodes = new Set<RoomErrorCode>([
   "room-full",
 ]);
 
-function countFilesAwaitingLatePeers(session: DropSessionState) {
+function countFilesAwaitingLatePeers<SessionType extends DropSessionState>(
+  session: Readonly<SessionType>,
+) {
   const fileIds = new Set<string>();
 
   for (const peerId of session.latePeers) {
@@ -550,11 +568,13 @@ function countFilesAwaitingLatePeers(session: DropSessionState) {
   return fileIds.size;
 }
 
-function closePeer(room: Room | undefined, peerId: string) {
+function closePeer(room: Readonly<Room | undefined>, peerId: string) {
   room?.getPeers()[peerId]?.connection?.close();
 }
 
-function createFileBlob(data: DataPayload) {
+function createFileBlob<DataType extends DataPayload>(
+  data: ReadonlyValue<DataType>,
+): Blob | undefined {
   if (data instanceof Blob || data instanceof ArrayBuffer) {
     return new Blob([data], { type: receivedFileType });
   }
@@ -565,7 +585,7 @@ function createFileBlob(data: DataPayload) {
   return undefined;
 }
 
-function resetRoomSession(session: DropSessionState) {
+function resetRoomSession<Session extends DropSessionState>(session: Session): Session {
   session.abortController?.abort();
   session.abortController = null;
   session.action = null;
@@ -579,16 +599,19 @@ function resetRoomSession(session: DropSessionState) {
   session.sessionLimitedPeers.clear();
 
   cancelProgressUpdates(session);
+  return session;
 }
 
-function cancelProgressUpdates(session: DropSessionState) {
+function cancelProgressUpdates<SessionType extends DropSessionState>(
+  session: Readonly<SessionType>,
+) {
   for (const progressFrame of session.progressFrames.values()) {
     window.cancelAnimationFrame(progressFrame.frameId);
   }
   session.progressFrames.clear();
 }
 
-function interruptTransfers(transfers: TransferItem[]) {
+function interruptTransfers(transfers: readonly TransferItem[]) {
   return transfers.flatMap<TransferItem>(function interruptTransfer(transfer) {
     if (transfer.status !== "sending") return [transfer];
     if (transfer.direction === "incoming") return [];
@@ -604,7 +627,9 @@ function upsertIncomingTransfer(
   blob?: Blob,
   errorReason?: TransferItem["errorReason"],
 ) {
-  setTransfers(function updateIncomingTransfers(currentTransfers) {
+  setTransfers(function updateIncomingTransfers<Item extends TransferItem>(
+    currentTransfers: readonly Readonly<Item>[],
+  ) {
     const existingIndex = currentTransfers.findIndex(function findTransfer(transfer) {
       return transfer.direction === "incoming" && transfer.id === transferKey;
     });
@@ -620,18 +645,18 @@ function upsertIncomingTransfer(
     };
 
     if (existingIndex === -1) return [nextTransfer, ...currentTransfers];
-    const nextTransfers = [...currentTransfers];
+    const nextTransfers: TransferItem[] = [...currentTransfers];
     nextTransfers[existingIndex] = { ...nextTransfers[existingIndex], ...nextTransfer };
     return nextTransfers;
   });
 }
 
-async function sendSharedFile(
-  session: DropSessionState,
+async function sendSharedFile<SessionType extends DropSessionState>(
+  session: Readonly<SessionType>,
   sharedFile: SharedFile,
-  peerIds: string[],
-  action: MessageAction,
-  signal: AbortSignal,
+  peerIds: readonly string[],
+  action: Readonly<MessageAction>,
+  signal: Readonly<AbortSignal>,
   setTransfers: React.Dispatch<React.SetStateAction<TransferItem[]>>,
 ) {
   const progressKey = `outgoing-${sharedFile.id}`;
@@ -647,7 +672,7 @@ async function sendSharedFile(
 
   try {
     await action.send(sharedFile.file, {
-      target: peerIds,
+      target: [...peerIds],
       metadata: {
         id: sharedFile.id,
         lastModified: sharedFile.file.lastModified,
@@ -677,24 +702,27 @@ async function sendSharedFile(
   }
 }
 
-function enqueueSharedFile(
-  session: DropSessionState,
+function enqueueSharedFile<Session extends DropSessionState>(
+  session: Session,
   sharedFile: SharedFile,
-  peerIds: string[],
-  action: MessageAction,
-  signal: AbortSignal,
+  peerIds: readonly string[],
+  action: Readonly<MessageAction>,
+  signal: Readonly<AbortSignal>,
   setTransfers: React.Dispatch<React.SetStateAction<TransferItem[]>>,
 ) {
   session.queue = session.queue
-    .catch(function continueAfterFailedTransfer() {
-      return undefined;
-    })
+    .catch(function continueAfterFailedTransfer() {})
     .then(function sendNextFile() {
       return sendSharedFile(session, sharedFile, peerIds, action, signal, setTransfers);
     });
+  return session;
 }
 
-function scheduleProgressUpdate(session: DropSessionState, progressKey: string, apply: () => void) {
+function scheduleProgressUpdate<SessionType extends DropSessionState>(
+  session: Readonly<SessionType>,
+  progressKey: string,
+  apply: () => void,
+) {
   const scheduledFrame = session.progressFrames.get(progressKey);
 
   if (scheduledFrame) {
@@ -712,7 +740,10 @@ function scheduleProgressUpdate(session: DropSessionState, progressKey: string, 
   session.progressFrames.set(progressKey, nextFrame);
 }
 
-function cancelProgressUpdate(session: DropSessionState, progressKey: string) {
+function cancelProgressUpdate<SessionType extends DropSessionState>(
+  session: Readonly<SessionType>,
+  progressKey: string,
+) {
   const scheduledFrame = session.progressFrames.get(progressKey);
 
   if (!scheduledFrame) return;
@@ -725,7 +756,9 @@ function updateOutgoingTransfer(
   transferId: string,
   update: Pick<TransferItem, "progress" | "status"> & Partial<Pick<TransferItem, "errorReason">>,
 ) {
-  setTransfers(function updateTransfers(currentTransfers) {
+  setTransfers(function updateTransfers<Item extends TransferItem>(
+    currentTransfers: readonly Readonly<Item>[],
+  ) {
     return currentTransfers.map(function updateTransfer(transfer) {
       return transfer.direction === "outgoing" && transfer.id === transferId
         ? { ...transfer, ...update }

@@ -1,16 +1,16 @@
 "use client";
-
+import type * as React from "react";
 import type { SubmitEvent } from "react";
 
 import { ArrowUpIcon } from "@workspace/icons/arrow-up-icon";
 import { useState } from "react";
 
 interface IosIntelligencePromptFieldProps {
-  disabled?: boolean;
-  label: string;
-  onSubmit: (request: string) => void;
-  placeholder: string;
-  submitLabel: string;
+  readonly disabled?: boolean;
+  readonly label: string;
+  readonly onSubmit: (request: string) => void;
+  readonly placeholder: string;
+  readonly submitLabel: string;
 }
 
 export function IosIntelligencePromptField({
@@ -19,11 +19,13 @@ export function IosIntelligencePromptField({
   onSubmit,
   placeholder,
   submitLabel,
-}: IosIntelligencePromptFieldProps) {
+}: IosIntelligencePromptFieldProps): React.JSX.Element {
   const [request, setRequest] = useState("");
   const trimmedRequest = request.trim();
 
-  function submitRequest(event: SubmitEvent<HTMLFormElement>) {
+  function submitRequest<EventType extends SubmitEvent<HTMLFormElement>>(
+    event: Readonly<EventType>,
+  ) {
     event.preventDefault();
     if (!trimmedRequest || disabled) return;
     onSubmit(trimmedRequest);
@@ -37,7 +39,9 @@ export function IosIntelligencePromptField({
       <input
         type="text"
         value={request}
-        onChange={function updateRequest(event) {
+        onChange={function updateRequest(event: {
+          readonly currentTarget: { readonly value: string };
+        }) {
           setRequest(event.currentTarget.value);
         }}
         aria-label={label}

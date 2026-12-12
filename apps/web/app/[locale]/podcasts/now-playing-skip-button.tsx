@@ -1,11 +1,13 @@
+import type * as React from "react";
+
 import { GoBackwardIcon } from "@workspace/icons/go-backward-icon";
 import { GoForwardIcon } from "@workspace/icons/go-forward-icon";
 
 interface NowPlayingSkipButtonProps {
-  direction: "backward" | "forward";
-  label: string;
-  onSkip: () => void;
-  seconds: number;
+  readonly direction: "backward" | "forward";
+  readonly label: string;
+  readonly onSkip: () => void;
+  readonly seconds: number;
 }
 
 export function NowPlayingSkipButton({
@@ -13,7 +15,7 @@ export function NowPlayingSkipButton({
   label,
   onSkip,
   seconds,
-}: NowPlayingSkipButtonProps) {
+}: NowPlayingSkipButtonProps): React.JSX.Element {
   return (
     <button
       type="button"

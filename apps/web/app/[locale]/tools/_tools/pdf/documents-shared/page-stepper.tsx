@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { ChevronLeftIcon } from "@workspace/icons/chevron-left-icon";
 import { ChevronRightIcon } from "@workspace/icons/chevron-right-icon";
@@ -8,12 +9,12 @@ import { cn } from "@workspace/ui/lib/utils";
 import { iosChipButtonClassName } from "../../../../../../components/ios/ios-button-styles";
 
 interface PageStepperProps {
-  nextLabel: string;
-  onChange: (pageIndex: number) => void;
-  pageCount: number;
-  pageIndex: number;
-  previousLabel: string;
-  status: string;
+  readonly nextLabel: string;
+  readonly onChange: (pageIndex: number) => void;
+  readonly pageCount: number;
+  readonly pageIndex: number;
+  readonly previousLabel: string;
+  readonly status: string;
 }
 
 export function PageStepper({
@@ -23,7 +24,7 @@ export function PageStepper({
   pageIndex,
   previousLabel,
   status,
-}: PageStepperProps) {
+}: PageStepperProps): React.JSX.Element {
   const buttonClassName = cn(iosChipButtonClassName, "size-9 justify-center px-0 [&_svg]:size-4.5");
   return (
     <div className="flex items-center justify-between gap-3">

@@ -1,22 +1,27 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
 export interface IosSwipeAction {
-  colorClassName: string;
-  icon: ReactNode;
-  id: string;
-  label: string;
-  onSelect: () => void;
+  readonly colorClassName: string;
+  readonly icon: ReactNode;
+  readonly id: string;
+  readonly label: string;
+  readonly onSelect: () => void;
 }
 
 interface IosSwipeActionButtonProps {
-  action: IosSwipeAction;
-  hidden: boolean;
-  onSelect: () => void;
+  readonly action: IosSwipeAction;
+  readonly hidden: boolean;
+  readonly onSelect: () => void;
 }
 
-export function IosSwipeActionButton({ action, hidden, onSelect }: IosSwipeActionButtonProps) {
+export function IosSwipeActionButton<Props extends IosSwipeActionButtonProps>({
+  action,
+  hidden,
+  onSelect,
+}: Readonly<Props>): React.JSX.Element {
   return (
     <button
       type="button"

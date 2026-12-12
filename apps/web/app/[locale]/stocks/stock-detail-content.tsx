@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -19,13 +20,13 @@ import { StockChart } from "./stock-chart";
 import { stockTimeframes } from "./types";
 
 interface StockDetailContentProps {
-  detail: Promise<StockDetail | null> | null;
-  isNavigating: boolean;
-  labels: StocksLabels;
-  locale: string;
-  onSelectTimeframe: (timeframe: StockTimeframe) => void;
-  stock: StockIdentity;
-  timeframe: StockTimeframe;
+  readonly detail: Promise<StockDetail | null> | null;
+  readonly isNavigating: boolean;
+  readonly labels: StocksLabels;
+  readonly locale: string;
+  readonly onSelectTimeframe: (timeframe: StockTimeframe) => void;
+  readonly stock: StockIdentity;
+  readonly timeframe: StockTimeframe;
 }
 
 const timeframeLabels: Partial<Record<StockTimeframe, string>> = { MAX: "ALL" };
@@ -38,7 +39,7 @@ export function StockDetailContent({
   onSelectTimeframe,
   stock,
   timeframe,
-}: StockDetailContentProps) {
+}: StockDetailContentProps): React.JSX.Element {
   const series = getDisplayedSeries(detail ? use(detail) : undefined, stock.symbol, isNavigating);
   const firstPoint = series?.points[0];
   const latestPoint = series?.points.at(-1);
@@ -109,7 +110,7 @@ export function StockDetailContent({
         </div>
       ) : null}
 
-      <div role="group" aria-label={labels.chart} className="flex justify-between">
+      <fieldset aria-label={labels.chart} className="flex justify-between">
         {stockTimeframes.map(function renderTimeframe(option) {
           return (
             <button
@@ -125,10 +126,15 @@ export function StockDetailContent({
             </button>
           );
         })}
-      </div>
+      </fieldset>
 
       {series === undefined ? (
-        <div role="status" aria-label={labels.loading} className="flex flex-col gap-2">
+        <div
+          aria-live="polite"
+          aria-atomic="true"
+          aria-label={labels.loading}
+          className="flex flex-col gap-2"
+        >
           <IosSkeleton className="h-11 w-48" />
           <IosSkeleton className="aspect-[1.6/1] w-full rounded-ios-lg sm:aspect-[2.4/1]" />
         </div>
@@ -168,7 +174,7 @@ export function StockDetailContent({
               labels.volume,
               getNumberFormat(locale, { notation: "compact" }).format(latestPoint.volume),
             ],
-          ].map(function renderStat([label, value]) {
+          ].map(function renderStat([label, value]: readonly string[]) {
             return (
               <div
                 key={label}

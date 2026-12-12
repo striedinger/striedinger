@@ -1,38 +1,38 @@
 export type WifiSecurity = "WPA" | "WEP" | "nopass";
 
 export interface WifiNetwork {
-  hidden: boolean;
-  password: string;
-  security: WifiSecurity;
-  ssid: string;
+  readonly hidden: boolean;
+  readonly password: string;
+  readonly security: WifiSecurity;
+  readonly ssid: string;
 }
 
 export interface ContactCard {
-  city: string;
-  country: string;
-  email: string;
-  firstName: string;
-  lastName: string;
-  mobilePhone: string;
-  organization: string;
-  postalCode: string;
-  region: string;
-  street: string;
-  title: string;
-  url: string;
-  workPhone: string;
+  readonly city: string;
+  readonly country: string;
+  readonly email: string;
+  readonly firstName: string;
+  readonly lastName: string;
+  readonly mobilePhone: string;
+  readonly organization: string;
+  readonly postalCode: string;
+  readonly region: string;
+  readonly street: string;
+  readonly title: string;
+  readonly url: string;
+  readonly workPhone: string;
 }
 
 export interface CalendarEvent {
-  description: string;
-  end: number;
-  location: string;
-  start: number;
-  title: string;
+  readonly description: string;
+  readonly end: number;
+  readonly location: string;
+  readonly start: number;
+  readonly title: string;
 }
 
 function escapeWifiValue(value: string) {
-  return value.replaceAll(/([\\;,:"])/g, "\\$1");
+  return value.replaceAll(/([\\;,:"])/gu, "\\$1");
 }
 
 export function buildWifiPayload({ hidden, password, security, ssid }: WifiNetwork) {
@@ -43,7 +43,7 @@ export function buildWifiPayload({ hidden, password, security, ssid }: WifiNetwo
 function escapeCardText(value: string) {
   return value
     .replaceAll("\\", "\\\\")
-    .replaceAll(/\r?\n/g, "\\n")
+    .replaceAll(/\r?\n/gu, "\\n")
     .replaceAll(",", "\\,")
     .replaceAll(";", "\\;");
 }
@@ -69,7 +69,17 @@ export function buildContactCard(contact: ContactCard) {
     contact.email ? `EMAIL;TYPE=INTERNET:${contact.email.trim()}` : "",
     contact.url ? `URL:${contact.url.trim()}` : "",
     hasAddress
-      ? `ADR;TYPE=WORK:;;${[contact.street, contact.city, contact.region, contact.postalCode, contact.country].map(escapeCardText).join(";")}`
+      ? `ADR;TYPE=WORK:;;${[
+          contact.street,
+          contact.city,
+          contact.region,
+          contact.postalCode,
+          contact.country,
+        ]
+          .map(function mapEscapeCardText(entryValue) {
+            return escapeCardText(entryValue);
+          })
+          .join(";")}`
       : "",
     "END:VCARD",
   ];
@@ -95,10 +105,10 @@ export function buildPhonePayload(phone: string) {
 }
 
 function normalizePhone(phone: string) {
-  return phone.replaceAll(/[^\d+*#]/g, "");
+  return phone.replaceAll(/[^\d+*#]/gu, "");
 }
 
-export function buildGeoPayload(latitude: number, longitude: number) {
+export function buildGeoPayload(latitude: number, longitude: number): string | undefined {
   if (
     !Number.isFinite(latitude) ||
     !Number.isFinite(longitude) ||
@@ -112,15 +122,15 @@ export function buildGeoPayload(latitude: number, longitude: number) {
 
 export function normalizeLink(url: string) {
   const trimmed = url.trim();
-  if (!trimmed || /^[a-z][a-z\d+.-]*:/i.test(trimmed)) return trimmed;
+  if (!trimmed || /^[a-z][a-z\d+.-]*:/iu.test(trimmed)) return trimmed;
   return `https://${trimmed}`;
 }
 
 function formatCalendarTime(epochMilliseconds: number) {
   return new Date(epochMilliseconds)
     .toISOString()
-    .replaceAll(/[-:]/g, "")
-    .replace(/\.\d{3}/, "");
+    .replaceAll(/[-:]/gu, "")
+    .replace(/\.\d{3}/u, "");
 }
 
 export function buildEventPayload(event: CalendarEvent) {

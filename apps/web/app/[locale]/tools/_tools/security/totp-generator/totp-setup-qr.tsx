@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -10,11 +12,11 @@ import { createQrMatrix, renderQrSvg } from "../../utilities/qr-generator/qr-ren
 import { SvgPreview } from "../../utilities/shared/svg-preview";
 
 interface TotpSetupQrProps {
-  messages: ToolMessages<TotpGeneratorMessageKey>;
-  uri: string;
+  readonly messages: ToolMessages<TotpGeneratorMessageKey>;
+  readonly uri: string;
 }
 
-export function TotpSetupQr({ messages, uri }: TotpSetupQrProps) {
+export function TotpSetupQr({ messages, uri }: TotpSetupQrProps): React.JSX.Element {
   const matrix = createQrMatrix(uri, "M", 4);
   const svg = matrix
     ? renderQrSvg(matrix, { foreground: "#000000", background: "#ffffff", shape: "square" })

@@ -30,7 +30,7 @@ export function canRecordMedia() {
   return typeof MediaRecorder === "function" && typeof navigator.mediaDevices === "object";
 }
 
-export function stopStreams(streams: readonly (MediaStream | null)[]) {
+export function stopStreams(streams: readonly Readonly<MediaStream | null>[]) {
   for (const stream of streams) {
     for (const track of stream?.getTracks() ?? []) track.stop();
   }

@@ -1,3 +1,4 @@
+import { processBatch, range } from "../../../../../../lib/batch";
 function shannonEntropy(counts: ArrayLike<number>, total: number) {
   if (total === 0) return 0;
   let entropy = 0;
@@ -18,8 +19,7 @@ export async function estimateEntropy(file: Blob) {
   let total = 0;
   const step =
     file.size <= sampleCount * sampleLength ? sampleLength : Math.floor(file.size / sampleCount);
-  for (let start = 0; start < file.size; start += step) {
-    // oxlint-disable-next-line no-await-in-loop
+  for await (const start of processBatch(range(0, file.size, step))) {
     const sample = new Uint8Array(await file.slice(start, start + sampleLength).arrayBuffer());
     for (const byte of sample) counts[byte] = (counts[byte] ?? 0) + 1;
     total += sample.length;

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -18,18 +19,18 @@ import {
 import { fitWithin } from "../generators-shared/fit-size";
 
 interface ImageEyedropperProps {
-  bitmap: ImageBitmap;
-  messages: ToolMessages<ColorExtractorMessageKey>;
+  readonly bitmap: ImageBitmap;
+  readonly messages: ToolMessages<ColorExtractorMessageKey>;
 }
 
 const maxPreviewSize = 1600;
 
-export function ImageEyedropper({ bitmap, messages }: ImageEyedropperProps) {
+export function ImageEyedropper({ bitmap, messages }: ImageEyedropperProps): React.JSX.Element {
   const [picked, setPicked] = useState<RgbColor>();
   const size = fitWithin(bitmap.width, bitmap.height, maxPreviewSize, maxPreviewSize);
 
-  function pickColor(
-    canvas: HTMLCanvasElement,
+  function pickColor<CanvasType extends HTMLCanvasElement>(
+    canvas: Readonly<CanvasType>,
     clientX: number,
     clientY: number,
     fromKeyboard: boolean,
@@ -57,7 +58,9 @@ export function ImageEyedropper({ bitmap, messages }: ImageEyedropperProps) {
           type="button"
           aria-label={messages["Pick a color from the image"]}
           className="block cursor-crosshair outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/60"
-          onClick={function pickFromImage(event) {
+          onClick={function pickFromImage<EventType extends React.MouseEvent<HTMLButtonElement>>(
+            event: Readonly<EventType>,
+          ) {
             const canvas = event.currentTarget.firstElementChild;
             if (canvas instanceof HTMLCanvasElement) {
               pickColor(canvas, event.clientX, event.clientY, event.detail === 0);
@@ -68,7 +71,9 @@ export function ImageEyedropper({ bitmap, messages }: ImageEyedropperProps) {
             width={size.width}
             height={size.height}
             className="block h-auto max-h-128 w-auto max-w-full"
-            ref={function drawImage(canvas) {
+            ref={function drawImage<CanvasType extends HTMLCanvasElement>(
+              canvas: Readonly<CanvasType> | null,
+            ) {
               canvas
                 ?.getContext("2d", { willReadFrequently: true })
                 ?.drawImage(bitmap, 0, 0, size.width, size.height);

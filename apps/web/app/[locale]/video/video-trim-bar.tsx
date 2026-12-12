@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
 
 import { ChevronLeftIcon } from "@workspace/icons/chevron-left-icon";
@@ -19,24 +19,30 @@ import { VideoTrimPlayhead } from "./video-trim-playhead";
 import { VideoWaveform } from "./video-waveform";
 
 interface VideoTrimBarProps {
-  duration: number;
-  isPlaying: boolean;
-  keyframes: readonly number[] | null;
-  labels: { pause: string; play: string; playhead: string; trimEnd: string; trimStart: string };
-  onSeek: (time: number) => void;
-  onTogglePlayback: () => void;
-  onTrimChange: (trim: VideoTrim) => void;
-  playhead: PlayheadStore;
-  thumbnails: readonly { time: number; url: string }[];
-  trim: VideoTrim;
-  waveform: Float32Array | null;
+  readonly duration: number;
+  readonly isPlaying: boolean;
+  readonly keyframes: readonly number[] | null;
+  readonly labels: {
+    readonly pause: string;
+    readonly play: string;
+    readonly playhead: string;
+    readonly trimEnd: string;
+    readonly trimStart: string;
+  };
+  readonly onSeek: (time: number) => void;
+  readonly onTogglePlayback: () => void;
+  readonly onTrimChange: (trim: VideoTrim) => void;
+  readonly playhead: PlayheadStore;
+  readonly thumbnails: readonly { readonly time: number; readonly url: string }[];
+  readonly trim: VideoTrim;
+  readonly waveform: Float32Array | null;
 }
 
 type DragTarget = "start" | "end" | "playhead";
 
 export const minimumClipSeconds = 0.2;
 
-export function VideoTrimBar({
+export function VideoTrimBar<InputProps extends VideoTrimBarProps>({
   duration,
   isPlaying,
   keyframes,
@@ -48,7 +54,7 @@ export function VideoTrimBar({
   thumbnails,
   trim,
   waveform,
-}: VideoTrimBarProps) {
+}: Readonly<InputProps>): React.JSX.Element {
   const stripRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragTarget | null>(null);
   const safeDuration = duration || 1;
@@ -78,7 +84,10 @@ export function VideoTrimBar({
     }
   }
 
-  function startDrag(target: DragTarget, event: PointerEvent<HTMLElement>) {
+  function startDrag<EventType extends PointerEvent<HTMLElement>>(
+    target: DragTarget,
+    event: Readonly<EventType>,
+  ) {
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -86,7 +95,7 @@ export function VideoTrimBar({
     if (target === "playhead") moveTarget(target, readTime(event.clientX));
   }
 
-  function drag(event: PointerEvent<HTMLElement>) {
+  function drag<EventType extends PointerEvent<HTMLElement>>(event: Readonly<EventType>) {
     if (dragRef.current) moveTarget(dragRef.current, readTime(event.clientX));
   }
 
@@ -94,7 +103,10 @@ export function VideoTrimBar({
     dragRef.current = null;
   }
 
-  function nudge(target: DragTarget, event: KeyboardEvent<HTMLElement>) {
+  function nudge<EventType extends KeyboardEvent<HTMLElement>>(
+    target: DragTarget,
+    event: Readonly<EventType>,
+  ) {
     const direction =
       event.key === "ArrowLeft" || event.key === "ArrowDown"
         ? -1
@@ -116,7 +128,7 @@ export function VideoTrimBar({
   }
 
   const handleClassName =
-    "absolute inset-y-0 z-10 flex w-4 cursor-ew-resize touch-none items-center justify-center bg-ios-yellow text-black/70 outline-none focus-visible:ring-2 focus-visible:ring-ios-tint [&_svg]:size-3.5";
+    "absolute inset-y-0 z-10 flex w-4 cursor-ew-resize touch-none items-center justify-center bg-ios-yellow text-black/70 outline-none focus-within:ring-2 focus-within:ring-ios-tint [&_svg]:size-3.5";
 
   return (
     <div className="flex items-center gap-3">
@@ -134,7 +146,9 @@ export function VideoTrimBar({
       <div
         ref={stripRef}
         className="relative mx-4 h-12 min-w-0 flex-1 touch-none select-none"
-        onPointerDown={function scrub(event) {
+        onPointerDown={function scrub<EventType extends React.PointerEvent<HTMLDivElement>>(
+          event: Readonly<EventType>,
+        ) {
           startDrag("playhead", event);
         }}
         onPointerMove={drag}
@@ -144,14 +158,14 @@ export function VideoTrimBar({
         <div className="relative flex size-full overflow-hidden rounded-ios-sm bg-ios-fill">
           {thumbnails.map(function renderThumbnail(thumbnail) {
             return (
-              // oxlint-disable-next-line nextjs/no-img-element
-              <img
-                key={thumbnail.time}
-                src={thumbnail.url}
-                alt=""
-                className="h-full min-w-0 flex-1 object-cover"
-                draggable={false}
-              />
+              <picture className="contents" key={thumbnail.time}>
+                <img
+                  src={thumbnail.url}
+                  alt=""
+                  className="h-full min-w-0 flex-1 object-cover"
+                  draggable={false}
+                />
+              </picture>
             );
           })}
           {waveform ? <VideoWaveform peaks={waveform} /> : null}
@@ -171,54 +185,85 @@ export function VideoTrimBar({
           style={{ left: `${startPercent}%`, right: `${100 - endPercent}%` }}
         >
           <span
-            role="slider"
-            tabIndex={0}
-            aria-label={labels.trimStart}
-            aria-valuemin={0}
-            aria-valuemax={Math.round(duration * 10) / 10}
-            aria-valuenow={Math.round(trim.start * 10) / 10}
-            aria-valuetext={formatClock(trim.start)}
             className={cn(handleClassName, "-left-4 rounded-l-ios-sm")}
-            onPointerDown={function dragStart(event) {
+            onPointerDown={function dragStart<
+              EventType extends React.PointerEvent<HTMLSpanElement>,
+            >(event: Readonly<EventType>) {
               startDrag("start", event);
             }}
             onPointerMove={drag}
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
-            onKeyDown={function nudgeStart(event) {
-              nudge("start", event);
-            }}
           >
+            <input
+              type="range"
+              step="0.1"
+              aria-label={labels.trimStart}
+              min={0}
+              max={Math.round(duration * 10) / 10}
+              value={Math.round(trim.start * 10) / 10}
+              aria-valuetext={formatClock(trim.start)}
+              onKeyDown={function nudgeStart<
+                EventType extends React.KeyboardEvent<HTMLInputElement>,
+              >(event: Readonly<EventType>) {
+                nudge("start", event);
+              }}
+              onChange={function changeValue(event: {
+                readonly currentTarget: { readonly valueAsNumber: number };
+              }) {
+                const next = event.currentTarget.valueAsNumber;
+                moveTarget("start", next);
+              }}
+              className="sr-only"
+            />
             <ChevronLeftIcon strokeWidth={3.2} />
           </span>
           <span
-            role="slider"
-            tabIndex={0}
-            aria-label={labels.trimEnd}
-            aria-valuemin={0}
-            aria-valuemax={Math.round(duration * 10) / 10}
-            aria-valuenow={Math.round(trim.end * 10) / 10}
-            aria-valuetext={formatClock(trim.end)}
             className={cn(handleClassName, "-right-4 rounded-r-ios-sm")}
-            onPointerDown={function dragEnd(event) {
+            onPointerDown={function dragEnd<EventType extends React.PointerEvent<HTMLSpanElement>>(
+              event: Readonly<EventType>,
+            ) {
               startDrag("end", event);
             }}
             onPointerMove={drag}
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
-            onKeyDown={function nudgeEnd(event) {
-              nudge("end", event);
-            }}
           >
+            <input
+              type="range"
+              step="0.1"
+              aria-label={labels.trimEnd}
+              min={0}
+              max={Math.round(duration * 10) / 10}
+              value={Math.round(trim.end * 10) / 10}
+              aria-valuetext={formatClock(trim.end)}
+              onKeyDown={function nudgeEnd<EventType extends React.KeyboardEvent<HTMLInputElement>>(
+                event: Readonly<EventType>,
+              ) {
+                nudge("end", event);
+              }}
+              onChange={function changeValue(event: {
+                readonly currentTarget: { readonly valueAsNumber: number };
+              }) {
+                const next = event.currentTarget.valueAsNumber;
+                moveTarget("end", next);
+              }}
+              className="sr-only"
+            />
             <ChevronRightIcon strokeWidth={3.2} />
           </span>
         </div>
         <VideoTrimPlayhead
+          onSeek={function seekTo(time) {
+            moveTarget("playhead", time);
+          }}
           duration={duration}
           label={labels.playhead}
           playhead={playhead}
           trim={trim}
-          onKeyDown={function nudgePlayhead(event) {
+          onKeyDown={function nudgePlayhead<EventType extends React.KeyboardEvent<HTMLElement>>(
+            event: Readonly<EventType>,
+          ) {
             nudge("playhead", event);
           }}
         />

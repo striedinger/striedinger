@@ -35,22 +35,22 @@ export const sqlDialects = [
 export type SqlDialect = (typeof sqlDialects)[number];
 
 export interface FormatCodeRequest {
-  action: FormatAction;
-  indent: IndentStyle;
-  keywordCase: KeywordCase;
-  language: CodeLanguage;
-  sqlDialect: SqlDialect;
-  text: string;
+  readonly action: FormatAction;
+  readonly indent: IndentStyle;
+  readonly keywordCase: KeywordCase;
+  readonly language: CodeLanguage;
+  readonly sqlDialect: SqlDialect;
+  readonly text: string;
 }
 
 export type FormatCodeResult =
-  | { status: "ok"; output: string }
+  | { readonly status: "ok"; readonly output: string }
   | {
-      status: "error";
-      column: number | null;
-      detail: string;
-      line: number | null;
-      xmlError: { kind: XmlErrorKind; tagName: string } | null;
+      readonly status: "error";
+      readonly column: number | null;
+      readonly detail: string;
+      readonly line: number | null;
+      readonly xmlError: { readonly kind: XmlErrorKind; readonly tagName: string } | null;
     };
 
 function indentUnit(indent: IndentStyle) {
@@ -64,7 +64,7 @@ function locateOffset(text: string, offset: number) {
 
 function describeJsonError(text: string, error: unknown): FormatCodeResult {
   const message = error instanceof Error ? error.message : String(error);
-  const lineColumn = /line (\d+) column (\d+)/.exec(message);
+  const lineColumn = /line (\d+) column (\d+)/u.exec(message);
   if (lineColumn) {
     return {
       status: "error",
@@ -74,7 +74,7 @@ function describeJsonError(text: string, error: unknown): FormatCodeResult {
       xmlError: null,
     };
   }
-  const position = /position (\d+)/.exec(message);
+  const position = /position (\d+)/u.exec(message);
   if (position) {
     return {
       status: "error",
@@ -110,7 +110,9 @@ async function formatYaml(request: FormatCodeRequest): Promise<FormatCodeResult>
   return {
     status: "ok",
     output: documents
-      .map(function stringifyDocument(document) {
+      .map(function stringifyDocument(document: {
+        readonly toString: (settings: Readonly<typeof options>) => string;
+      }) {
         return document.toString(options).trimEnd();
       })
       .join("\n---\n"),
@@ -162,7 +164,7 @@ function minifyCode(request: FormatCodeRequest) {
   }
 }
 
-async function beautifyCode(request: FormatCodeRequest) {
+function beautifyCode(request: FormatCodeRequest) {
   switch (request.language) {
     case "html":
     case "css":

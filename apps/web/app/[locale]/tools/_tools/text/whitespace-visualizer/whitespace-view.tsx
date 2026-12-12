@@ -1,3 +1,4 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { Text } from "@workspace/ui/components/text";
@@ -6,8 +7,8 @@ import { cn } from "@workspace/ui/lib/utils";
 import type { WhitespaceToken } from "./inspect-whitespace";
 
 interface WhitespaceViewProps {
-  label: string;
-  tokens: readonly WhitespaceToken[];
+  readonly label: string;
+  readonly tokens: readonly WhitespaceToken[];
 }
 
 const lineEndSymbols = { "\n": "¶", "\r": "␍", "\r\n": "␍¶" } as const;
@@ -55,7 +56,7 @@ function renderToken(token: WhitespaceToken, key: number): ReactNode {
   }
 }
 
-export function WhitespaceView({ label, tokens }: WhitespaceViewProps) {
+export function WhitespaceView({ label, tokens }: WhitespaceViewProps): React.JSX.Element {
   const nodes: ReactNode[] = [];
   let offset = 0;
   for (const token of tokens) {
@@ -64,8 +65,7 @@ export function WhitespaceView({ label, tokens }: WhitespaceViewProps) {
   }
 
   return (
-    <div
-      role="region"
+    <section
       aria-label={label}
       className="max-h-128 min-h-32 overflow-auto rounded-ios-xl bg-ios-grouped-cell px-4 py-3.5"
     >
@@ -76,6 +76,6 @@ export function WhitespaceView({ label, tokens }: WhitespaceViewProps) {
       >
         {nodes}
       </Text>
-    </div>
+    </section>
   );
 }

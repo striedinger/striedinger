@@ -3,11 +3,11 @@ export type LoremFormat = "plain" | "html" | "markdown";
 export type LoremWordSet = "classic" | "random";
 
 export interface LoremOptions {
-  count: number;
-  format: LoremFormat;
-  startWithLorem: boolean;
-  unit: LoremUnit;
-  wordSet: LoremWordSet;
+  readonly count: number;
+  readonly format: LoremFormat;
+  readonly startWithLorem: boolean;
+  readonly unit: LoremUnit;
+  readonly wordSet: LoremWordSet;
 }
 
 const openingSentence =
@@ -41,7 +41,7 @@ const latinWords = [
     classicSentences
       .join(" ")
       .toLowerCase()
-      .replaceAll(/[^a-z ]/g, "")
+      .replaceAll(/[^a-z ]/gu, "")
       .split(" ")
       .filter(Boolean),
   ),
@@ -89,7 +89,7 @@ function createSentenceSource(options: LoremOptions, random: () => number) {
 function takeWords(count: number, nextSentence: () => string) {
   const words: string[] = [];
   while (words.length < count) {
-    words.push(...nextSentence().replaceAll(/[.,]/g, "").toLowerCase().split(" "));
+    words.push(...nextSentence().replaceAll(/[.,]/gu, "").toLowerCase().split(" "));
   }
   const text = words.slice(0, count).join(" ");
   return capitalize(text);
@@ -131,7 +131,7 @@ export function generateLorem(options: LoremOptions, random: () => number) {
     }
     case "items": {
       const items = Array.from({ length: count }, function createItem() {
-        return nextSentence().replace(/\.$/, "");
+        return nextSentence().replace(/\.$/u, "");
       });
       if (options.format === "html") {
         return `<ul>\n${items

@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -49,14 +51,16 @@ describe("JsonTool", function () {
     vi.useFakeTimers();
     class JsonWorker extends EventTarget {
       terminate = vi.fn<() => void>();
-      postMessage({ id, input }: { id: number; input: string }) {
+      postMessage({ id, input }: { readonly id: number; readonly input: string }) {
         this.dispatchEvent(
           new MessageEvent("message", { data: { id, input, response: processJson(input) } }),
         );
       }
     }
     vi.stubGlobal("Worker", JsonWorker);
-    render(<JsonTool aiLabels={aiLabels} labels={labels} locale="en" />);
+    render(
+      (<JsonTool aiLabels={aiLabels} labels={labels} locale="en" />) satisfies React.JSX.Element,
+    );
     fireEvent.change(screen.getByRole("textbox", { name: labels.inputLabel }), {
       target: { value: '{"worker":true}' },
     });

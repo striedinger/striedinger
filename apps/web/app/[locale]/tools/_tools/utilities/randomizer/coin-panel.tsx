@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -18,15 +19,15 @@ import { getNumberFormat } from "../../../../../../lib/intl-cache";
 import { randomBelow } from "./secure-random";
 
 interface CoinPanelProps {
-  locale: string;
-  messages: ToolMessages<RandomizerMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<RandomizerMessageKey>;
 }
 
 type CoinSide = "heads" | "tails";
 
 interface CoinFlip {
-  id: string;
-  side: CoinSide;
+  readonly id: string;
+  readonly side: CoinSide;
 }
 
 const maximumFlipsShown = 100;
@@ -40,7 +41,7 @@ function getStreak(flips: readonly CoinFlip[]) {
   return end === -1 ? flips.length : end;
 }
 
-export function CoinPanel({ locale, messages }: CoinPanelProps) {
+export function CoinPanel({ locale, messages }: CoinPanelProps): React.JSX.Element {
   const [flips, setFlips] = useState<CoinFlip[]>([]);
   const [totals, setTotals] = useState({ heads: 0, tails: 0 });
   const numberFormat = getNumberFormat(locale, {});

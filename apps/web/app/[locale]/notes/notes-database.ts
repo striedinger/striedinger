@@ -6,8 +6,8 @@ const noteStoreName = "notes";
 const folderStoreName = "folders";
 
 export interface StoredNotes {
-  folders: NoteFolder[];
-  notes: Note[];
+  readonly folders: NoteFolder[];
+  readonly notes: readonly Note[];
 }
 
 let databasePromise: Promise<IDBDatabase | null> | null = null;
@@ -19,7 +19,7 @@ function openDatabase(): Promise<IDBDatabase | null> {
       return;
     }
     let settled = false;
-    function settle(database: IDBDatabase | null) {
+    function settle<DatabaseType extends IDBDatabase>(database: Readonly<DatabaseType> | null) {
       if (settled) {
         database?.close();
         return;
@@ -55,7 +55,9 @@ function openDatabase(): Promise<IDBDatabase | null> {
   return databasePromise;
 }
 
-function requestToPromise<Result>(request: IDBRequest<Result>): Promise<Result> {
+function requestToPromise<RequestType extends IDBRequest<unknown[]>>(
+  request: Readonly<RequestType>,
+): Promise<unknown[]> {
   return new Promise(function waitForRequest(resolve, reject) {
     request.addEventListener("success", function resolveRequest() {
       resolve(request.result);
@@ -75,7 +77,14 @@ export async function readStoredNotes(): Promise<StoredNotes> {
       requestToPromise(transaction.objectStore(noteStoreName).getAll() as IDBRequest<unknown[]>),
       requestToPromise(transaction.objectStore(folderStoreName).getAll() as IDBRequest<unknown[]>),
     ]);
-    return { folders: folders.filter(isNoteFolder), notes: notes.filter(isNote) };
+    return {
+      folders: folders.filter(function filterIsNoteFolder(entryValue) {
+        return isNoteFolder(entryValue);
+      }),
+      notes: notes.filter(function filterIsNote(entryValue) {
+        return isNote(entryValue);
+      }),
+    };
   } catch {
     return { folders: [], notes: [] };
   }

@@ -1,17 +1,19 @@
+import type * as React from "react";
+
 import { ChevronDownIcon } from "@workspace/icons/chevron-down-icon";
 import { ChevronUpIcon } from "@workspace/icons/chevron-up-icon";
 import { XIcon } from "@workspace/icons/x-icon";
 import { Text } from "@workspace/ui/components/text";
 
 interface JoinerClipRowProps {
-  canMoveDown: boolean;
-  canMoveUp: boolean;
-  detail: string;
-  labels: { moveDown: string; moveUp: string; remove: string };
-  name: string;
-  onMove: (offset: -1 | 1) => void;
-  onRemove: () => void;
-  position: number;
+  readonly canMoveDown: boolean;
+  readonly canMoveUp: boolean;
+  readonly detail: string;
+  readonly labels: { readonly moveDown: string; readonly moveUp: string; readonly remove: string };
+  readonly name: string;
+  readonly onMove: (offset: -1 | 1) => void;
+  readonly onRemove: () => void;
+  readonly position: number;
 }
 
 const iconButtonClassName =
@@ -26,7 +28,7 @@ export function JoinerClipRow({
   onMove,
   onRemove,
   position,
-}: JoinerClipRowProps) {
+}: JoinerClipRowProps): React.JSX.Element {
   return (
     <li className="relative flex min-h-14 items-center gap-3 px-4 py-2 not-last:after:absolute not-last:after:right-0 not-last:after:bottom-0 not-last:after:left-12 not-last:after:h-px not-last:after:scale-y-50 not-last:after:bg-ios-separator">
       <Text

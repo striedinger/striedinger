@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { ScreenshotStudioMessageKey } from "./screenshot-studio-messages";
@@ -45,12 +46,16 @@ function formatPercent(value: number) {
 }
 
 interface StudioSettingsSectionProps {
-  messages: ToolMessages<ScreenshotStudioMessageKey>;
-  onChange: (patch: Partial<StudioScene>) => void;
-  scene: StudioScene;
+  readonly messages: ToolMessages<ScreenshotStudioMessageKey>;
+  readonly onChange: (patch: Partial<StudioScene>) => void;
+  readonly scene: StudioScene;
 }
 
-export function StudioSettingsSection({ messages, onChange, scene }: StudioSettingsSectionProps) {
+export function StudioSettingsSection({
+  messages,
+  onChange,
+  scene,
+}: StudioSettingsSectionProps): React.JSX.Element {
   const hasWindowChrome =
     scene.frame === "browser" || scene.frame === "macos" || scene.frame === "windows";
   const hasOwnCorners = scene.frame === "phone" || scene.frame === "laptop";

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -36,8 +37,8 @@ import { sqlDialects } from "../shared/write-sql";
 import { inputFormats, outputExtensions, outputFormats } from "./convert-formats";
 
 interface DataConverterProps {
-  locale: string;
-  messages: ToolMessages<DataConverterMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<DataConverterMessageKey>;
 }
 
 const sample = `id,name,email,signed_up,plan,active
@@ -92,7 +93,7 @@ async function loadConvertData() {
   return (await import("./convert-data")).convertData;
 }
 
-export function DataConverter({ locale, messages }: DataConverterProps) {
+export function DataConverter({ locale, messages }: DataConverterProps): React.JSX.Element {
   const [input, setInput] = useState("");
   const [fileName, setFileName] = useState("data");
   const [inputFormat, setInputFormat] = useState<InputFormat>("auto");

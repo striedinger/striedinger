@@ -36,17 +36,17 @@ function suggestLineHeight(sizePx: number) {
 }
 
 export interface TypeScaleInput {
-  baseSize: number;
-  ratio: number;
-  stepsDown: number;
-  stepsUp: number;
+  readonly baseSize: number;
+  readonly ratio: number;
+  readonly stepsDown: number;
+  readonly stepsUp: number;
 }
 
 export interface TypeScaleStep {
-  lineHeight: number;
-  name: string;
-  size: number;
-  step: number;
+  readonly lineHeight: number;
+  readonly name: string;
+  readonly size: number;
+  readonly step: number;
 }
 
 export function createTypeScale({ baseSize, ratio, stepsDown, stepsUp }: TypeScaleInput) {
@@ -59,9 +59,13 @@ export function createTypeScale({ baseSize, ratio, stepsDown, stepsUp }: TypeSca
 }
 
 export interface TypeScaleOutputOptions {
-  fluid?: { maxViewport: number; minScale: readonly TypeScaleStep[]; minViewport: number };
-  rootSize: number;
-  unit: FluidUnit;
+  readonly fluid?: {
+    readonly maxViewport: number;
+    readonly minScale: readonly TypeScaleStep[];
+    readonly minViewport: number;
+  };
+  readonly rootSize: number;
+  readonly unit: FluidUnit;
 }
 
 export function formatStepSize(step: TypeScaleStep, options: TypeScaleOutputOptions) {
@@ -113,7 +117,7 @@ export function formatTypeScaleTailwindConfig(
   options: TypeScaleOutputOptions,
 ) {
   const lines = steps.map(function formatStep(step) {
-    const key = /^[a-z]+$/.test(step.name) ? step.name : JSON.stringify(step.name);
+    const key = /^[a-z]+$/u.test(step.name) ? step.name : JSON.stringify(step.name);
     return `        ${key}: ["${formatStepSize(step, options)}", { lineHeight: "${String(step.lineHeight)}" }],`;
   });
   return `export default {\n  theme: {\n    extend: {\n      fontSize: {\n${lines.join("\n")}\n      },\n    },\n  },\n};`;

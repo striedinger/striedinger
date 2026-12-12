@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { useParams } from "next/navigation";
 import { Suspense } from "react";
 
@@ -14,11 +16,11 @@ import { PodcastStackPlaceholder } from "./podcast-stack-placeholder";
 import { PodcastStreamedEpisode } from "./podcast-streamed-episode";
 
 interface PodcastEpisodeScreenProps {
-  show: Promise<PodcastShow | null>;
+  readonly show: Promise<PodcastShow | null>;
 }
 
-export function PodcastEpisodeScreen({ show }: PodcastEpisodeScreenProps) {
-  const params = useParams<{ episode: string; show: string }>();
+export function PodcastEpisodeScreen({ show }: PodcastEpisodeScreenProps): React.JSX.Element {
+  const params = useParams<{ readonly episode: string; readonly show: string }>();
   const podcastId = readSlugSegmentId(params.show);
   const episodeId = readSlugSegmentId(params.episode);
   const libraryItem = useLibraryEpisode(podcastId, episodeId);
@@ -31,7 +33,11 @@ export function PodcastEpisodeScreen({ show }: PodcastEpisodeScreenProps) {
   const knownItem =
     hasText(podcastId) && hasText(episodeId)
       ? (findKnownEpisode(podcastId, episodeId) ??
-        [...(player.current ? [player.current] : []), ...player.queue].find(matchesRoute) ??
+        [...(player.current ? [player.current] : []), ...player.queue].find(
+          function findMatchesRoute(entryValue) {
+            return matchesRoute(entryValue);
+          },
+        ) ??
         libraryItem)
       : undefined;
 

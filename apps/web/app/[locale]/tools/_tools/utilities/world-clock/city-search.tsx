@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PlusIcon } from "@workspace/icons/plus-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -13,9 +14,9 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { cities } from "./cities";
 
 interface CitySearchProps {
-  messages: ToolMessages<WorldClockMessageKey>;
-  onAdd: (id: string) => void;
-  selectedIds: readonly string[];
+  readonly messages: ToolMessages<WorldClockMessageKey>;
+  readonly onAdd: (id: string) => void;
+  readonly selectedIds: readonly string[];
 }
 
 const maximumResults = 8;
@@ -24,7 +25,7 @@ function normalize(text: string) {
   return text.normalize("NFKD").replaceAll(/\p{M}/gu, "").toLowerCase();
 }
 
-export function CitySearch({ messages, onAdd, selectedIds }: CitySearchProps) {
+export function CitySearch({ messages, onAdd, selectedIds }: CitySearchProps): React.JSX.Element {
   const [query, setQuery] = useState("");
   const normalizedQuery = normalize(query.trim());
   const matches = normalizedQuery

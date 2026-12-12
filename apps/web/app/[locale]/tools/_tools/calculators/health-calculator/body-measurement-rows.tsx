@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { HealthCalculatorMessageKey } from "./health-calculator-messages";
@@ -7,11 +8,14 @@ import type { BodyMeasurements } from "./use-body-measurements";
 import { ToolNumberRow } from "../../../../../../components/tools/tool-number-row";
 
 interface BodyMeasurementRowsProps {
-  body: BodyMeasurements;
-  messages: ToolMessages<HealthCalculatorMessageKey>;
+  readonly body: BodyMeasurements;
+  readonly messages: ToolMessages<HealthCalculatorMessageKey>;
 }
 
-export function BodyMeasurementRows({ body, messages }: BodyMeasurementRowsProps) {
+export function BodyMeasurementRows<Props extends BodyMeasurementRowsProps>({
+  body,
+  messages,
+}: Readonly<Props>): React.JSX.Element {
   if (body.unitSystem === "metric") {
     return (
       <>

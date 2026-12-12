@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { useSearchParams, useSelectedLayoutSegments } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -22,14 +24,14 @@ import {
 import { PodcastsTabBar } from "./podcasts-tab-bar";
 
 interface PodcastsBarsProps {
-  isTabBarMinimized: boolean;
-  messages: PodcastMessages;
-  onOpenNowPlaying: () => void;
-  onSearchInputChange: (value: string) => void;
-  onSearchQueryChange: (query: string) => void;
-  onSearchSubmit: () => void;
-  onSelectTab: () => void;
-  searchInput: string;
+  readonly isTabBarMinimized: boolean;
+  readonly messages: PodcastMessages;
+  readonly onOpenNowPlaying: () => void;
+  readonly onSearchInputChange: (value: string) => void;
+  readonly onSearchQueryChange: (query: string) => void;
+  readonly onSearchSubmit: () => void;
+  readonly onSelectTab: () => void;
+  readonly searchInput: string;
 }
 
 type TabHrefs = Partial<Record<PodcastTab, string>>;
@@ -65,7 +67,7 @@ export function PodcastsBars({
   onSearchSubmit,
   onSelectTab,
   searchInput,
-}: PodcastsBarsProps) {
+}: PodcastsBarsProps): React.JSX.Element {
   const iosRouter = useIosRouter();
   const hasAccessory = usePodcastPlayerItems().current !== null;
   const segments = useSelectedLayoutSegments();

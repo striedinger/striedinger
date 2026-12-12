@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { EllipsisIcon } from "@workspace/icons/ellipsis-icon";
 import { PauseFillIcon } from "@workspace/icons/pause-fill-icon";
 import { PlayFillIcon } from "@workspace/icons/play-fill-icon";
@@ -20,20 +22,20 @@ import { useArtworkColor } from "./use-artwork-color";
 import { useEpisodeMenuSections } from "./use-episode-menu-sections";
 
 interface UpNextCardProps {
-  extraActions?: readonly IosMenuAction[] | undefined;
-  isCurrent: boolean;
-  isPlaying: boolean;
-  item: PodcastQueueItem;
-  progress: PodcastProgress | undefined;
+  readonly extraActions?: readonly IosMenuAction[] | undefined;
+  readonly isCurrent: boolean;
+  readonly isPlaying: boolean;
+  readonly item: PodcastQueueItem;
+  readonly progress: PodcastProgress | undefined;
 }
 
-export function UpNextCard({
+export function UpNextCard<Props extends UpNextCardProps>({
   extraActions,
   isCurrent,
   isPlaying,
   item,
   progress,
-}: UpNextCardProps) {
+}: Readonly<Props>): React.JSX.Element {
   const { locale, messages, now } = usePodcasts();
   const artworkColor = useArtworkColor(item.podcast.artworkUrl);
   const durationSeconds = getEpisodeDurationSeconds(item.episode, progress);

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { DownloadIcon } from "@workspace/icons/download-icon";
 import { cn } from "@workspace/ui/lib/utils";
@@ -7,10 +8,10 @@ import { iosChipButtonClassName } from "../../../../../../components/ios/ios-but
 import { downloadBlob } from "../../../../../../lib/download-blob";
 
 interface DownloadTextButtonProps {
-  filename: string;
-  label: string;
-  type?: string;
-  value: string;
+  readonly filename: string;
+  readonly label: string;
+  readonly type?: string;
+  readonly value: string;
 }
 
 export function DownloadTextButton({
@@ -18,7 +19,7 @@ export function DownloadTextButton({
   label,
   type = "text/plain",
   value,
-}: DownloadTextButtonProps) {
+}: DownloadTextButtonProps): React.JSX.Element {
   return (
     <button
       type="button"

@@ -3,23 +3,35 @@ import { base64ToBytes, bytesToBase64 } from "../shared/byte-encoding";
 type EcdsaCurve = "nistp256" | "nistp384" | "nistp521";
 
 export type SshKeyMaterial =
-  | { publicKey: Uint8Array; seed: Uint8Array; type: "ed25519" }
   | {
-      d: Uint8Array;
-      e: Uint8Array;
-      n: Uint8Array;
-      p: Uint8Array;
-      q: Uint8Array;
-      qi: Uint8Array;
-      type: "rsa";
+      readonly publicKey: Readonly<Uint8Array>;
+      readonly seed: Readonly<Uint8Array>;
+      readonly type: "ed25519";
     }
-  | { curve: EcdsaCurve; d: Uint8Array; publicPoint: Uint8Array; type: "ecdsa" };
+  | {
+      readonly d: Readonly<Uint8Array>;
+      readonly e: Readonly<Uint8Array>;
+      readonly n: Readonly<Uint8Array>;
+      readonly p: Readonly<Uint8Array>;
+      readonly q: Readonly<Uint8Array>;
+      readonly qi: Readonly<Uint8Array>;
+      readonly type: "rsa";
+    }
+  | {
+      readonly curve: EcdsaCurve;
+      readonly d: Readonly<Uint8Array>;
+      readonly publicPoint: Readonly<Uint8Array>;
+      readonly type: "ecdsa";
+    };
 
 const textEncoder = new TextEncoder();
 
-function concatBytes(...parts: readonly Uint8Array[]) {
+function concatBytes(...parts: readonly Readonly<Uint8Array>[]) {
   const result = new Uint8Array(
-    parts.reduce(function addLength(total, part) {
+    parts.reduce(function addLength<PartType extends Uint8Array>(
+      total: number,
+      part: Readonly<PartType>,
+    ) {
       return total + part.length;
     }, 0),
   );
@@ -37,12 +49,12 @@ function uint32(value: number) {
   return bytes;
 }
 
-function sshString(value: Uint8Array | string) {
+function sshString(value: Readonly<Uint8Array | string>) {
   const bytes = typeof value === "string" ? textEncoder.encode(value) : value;
   return concatBytes(uint32(bytes.length), bytes);
 }
 
-function sshMpint(bytes: Uint8Array) {
+function sshMpint(bytes: Readonly<Uint8Array>) {
   let start = 0;
   while (start < bytes.length && bytes[start] === 0) start += 1;
   const trimmed = bytes.subarray(start);
@@ -110,7 +122,7 @@ function encodePrivateFields(material: SshKeyMaterial) {
 }
 
 function wrapBase64(base64: string, width: number) {
-  return base64.match(new RegExp(`.{1,${width}}`, "g"))?.join("\n") ?? "";
+  return base64.match(new RegExp(`.{1,${width}}`, "gu"))?.join("\n") ?? "";
 }
 
 export function formatOpenSshPrivateKey(
@@ -147,7 +159,7 @@ export async function getSshFingerprint(material: SshKeyMaterial) {
     "SHA-256",
     new Uint8Array(encodeSshPublicKeyBlob(material)),
   );
-  return `SHA256:${bytesToBase64(new Uint8Array(digest)).replace(/=+$/, "")}`;
+  return `SHA256:${bytesToBase64(new Uint8Array(digest)).replace(/=+$/u, "")}`;
 }
 
 function decodeJwkField(value: string | undefined) {
@@ -162,7 +174,9 @@ const curveNames: Readonly<Record<string, EcdsaCurve>> = {
   "P-521": "nistp521",
 };
 
-export function sshKeyMaterialFromJwk(jwk: JsonWebKey): SshKeyMaterial {
+export function sshKeyMaterialFromJwk<JwkType extends JsonWebKey>(
+  jwk: Readonly<JwkType>,
+): SshKeyMaterial {
   if (jwk.kty === "OKP" && jwk.crv === "Ed25519") {
     return { type: "ed25519", publicKey: decodeJwkField(jwk.x), seed: decodeJwkField(jwk.d) };
   }

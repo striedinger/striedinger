@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { MouseEvent, ReactElement } from "react";
 
 import { cloneElement, lazy, Suspense, useRef, useState } from "react";
@@ -14,10 +14,9 @@ function loadMenuPopup() {
   return import("./ios-menu-popup");
 }
 
-export const IosMenuPopup = lazy(function importMenuPopup() {
-  return loadMenuPopup().then(function selectMenuPopup(module) {
-    return { default: module.IosMenuPopup };
-  });
+export const IosMenuPopup = lazy(async function importMenuPopup() {
+  const loaded = await loadMenuPopup();
+  return { default: loaded.IosMenuPopup };
 });
 
 export function preloadIosMenu() {
@@ -27,20 +26,27 @@ export function preloadIosMenu() {
 export type IosMenuTrigger = IosMenuProps["trigger"];
 
 interface IosMenuProps {
-  align?: "start" | "center" | "end";
-  sections: readonly IosMenuSection[];
-  side?: "top" | "bottom";
-  trigger: ReactElement<{
-    onClick?: (event: MouseEvent<HTMLElement>) => void;
-    onFocus?: () => void;
-    onPointerEnter?: () => void;
-    onTouchStart?: () => void;
+  readonly align?: "start" | "center" | "end";
+  readonly sections: readonly IosMenuSection[];
+  readonly side?: "top" | "bottom";
+  readonly trigger: ReactElement<{
+    readonly onClick?: <InputEvent extends MouseEvent<HTMLElement>>(
+      event: Readonly<InputEvent>,
+    ) => void;
+    readonly onFocus?: () => void;
+    readonly onPointerEnter?: () => void;
+    readonly onTouchStart?: () => void;
   }>;
 }
 
 const reopenGuardMilliseconds = 250;
 
-export function IosMenu({ align = "end", sections, side = "bottom", trigger }: IosMenuProps) {
+export function IosMenu<Props extends IosMenuProps>({
+  align = "end",
+  sections,
+  side = "bottom",
+  trigger,
+}: Readonly<Props>): React.JSX.Element {
   const triggerRef = useRef<HTMLElement>(null);
   const closedAtRef = useRef(0);
   const [isOpen, setIsOpen] = useState(false);
@@ -69,7 +75,9 @@ export function IosMenu({ align = "end", sections, side = "bottom", trigger }: I
           trigger.props.onFocus?.();
           preloadIosMenu();
         },
-        onClick: function toggleMenu(event: MouseEvent<HTMLElement>) {
+        onClick: function toggleMenu<EventType extends MouseEvent<HTMLElement>>(
+          event: Readonly<EventType>,
+        ) {
           trigger.props.onClick?.(event);
           if (event.timeStamp - closedAtRef.current < reopenGuardMilliseconds) return;
           updateOpen(!isOpen, event.timeStamp);

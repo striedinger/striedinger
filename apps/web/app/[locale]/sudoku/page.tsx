@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import { Suspense } from "react";
 
@@ -24,7 +25,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return createPageMetadata({ title, description, locale, path: "/sudoku" });
 }
 
-export default async function SudokuPage() {
+export default async function SudokuPage(): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const translate = await getSudokuTranslator(locale);
   const privacyDescription = translate(

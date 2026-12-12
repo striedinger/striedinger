@@ -23,6 +23,7 @@ impl Prng {
         u32::from_be_bytes(high)
     }
 
+    #[doc = "# Panics\nPanics if the bound is zero."]
     pub fn below(&mut self, bound: u32) -> u32 {
         assert!(bound > 0, "the bound of a random roll must be positive");
         let scaled = u64::from(self.next_u32()) * u64::from(bound);
@@ -30,6 +31,7 @@ impl Prng {
         u32::from_be_bytes(high)
     }
 
+    #[doc = "# Panics\nPanics if the exclusive upper bound is less than or equal to the lower bound."]
     pub fn range(&mut self, min: u32, max_exclusive: u32) -> u32 {
         assert!(min < max_exclusive, "a random range must not be empty");
         min + self.below(max_exclusive - min)

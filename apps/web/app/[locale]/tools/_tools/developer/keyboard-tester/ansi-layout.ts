@@ -1,7 +1,7 @@
 export interface LayoutKey {
-  code: string;
-  label: string;
-  width?: number;
+  readonly code: string;
+  readonly label: string;
+  readonly width?: number;
 }
 
 export function getKeyWidth(key: LayoutKey) {

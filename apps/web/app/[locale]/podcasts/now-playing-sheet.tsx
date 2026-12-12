@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Drawer, type DrawerRootChangeEventDetails } from "@base-ui/react/drawer";
 import { EllipsisIcon } from "@workspace/icons/ellipsis-icon";
 import { ListBulletIcon } from "@workspace/icons/list-bullet-icon";
@@ -40,13 +42,16 @@ import { usePodcasts } from "./podcasts-context";
 import { useArtworkColor } from "./use-artwork-color";
 
 interface NowPlayingSheetProps {
-  onOpenChange: (open: boolean, details: DrawerRootChangeEventDetails) => void;
-  open: boolean;
+  readonly onOpenChange: (
+    open: boolean,
+    details: Readonly<Pick<DrawerRootChangeEventDetails, "reason">>,
+  ) => void;
+  readonly open: boolean;
 }
 
 const sleepTimerMinutes = [5, 10, 15, 30, 45, 60] as const;
 
-export function NowPlayingSheet({ onOpenChange, open }: NowPlayingSheetProps) {
+export function NowPlayingSheet({ onOpenChange, open }: NowPlayingSheetProps): React.JSX.Element {
   const isOpen = useOpenAfterMount(open);
   const { goToShow, locale, messages, now } = usePodcasts();
   const portalContainer = useIosPortalContainer();

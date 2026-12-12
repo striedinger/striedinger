@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { FileUpIcon } from "@workspace/icons/file-up-icon";
 import { cn } from "@workspace/ui/lib/utils";
@@ -13,6 +14,7 @@ import { iosChipButtonClassName } from "../../../../../../components/ios/ios-but
 import { ToolFileButton } from "../../../../../../components/tools/tool-file-button";
 import { ToolFilePicker } from "../../../../../../components/tools/tool-file-picker";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
+import { processBatch } from "../../../../../../lib/batch";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
 import {
   hashAlgorithmLabels,
@@ -24,33 +26,33 @@ import { HashFileCard } from "./hash-file-card";
 import { runHashJob } from "./hash-job";
 
 interface HashFilesPanelProps {
-  messages: ToolMessages<HashGeneratorMessageKey>;
-  settings: HashSettings;
+  readonly messages: ToolMessages<HashGeneratorMessageKey>;
+  readonly settings: HashSettings;
 }
 
 interface ChosenFile {
-  file: File;
-  id: number;
+  readonly file: File;
+  readonly id: number;
 }
 
 export interface FileHashState {
-  bytesHashed: number;
-  digests: HashDigests | null;
-  failed: boolean;
+  readonly bytesHashed: number;
+  readonly digests: HashDigests | null;
+  readonly failed: boolean;
 }
 
 interface HashJob {
-  controller: AbortController;
+  readonly controller: AbortController;
   isSettled: boolean;
-  promise: Promise<HashDigests>;
+  readonly promise: Promise<HashDigests>;
 }
 
 const textEncoder = new TextEncoder();
 let nextFileId = 0;
 
-export function HashFilesPanel({ messages, settings }: HashFilesPanelProps) {
+export function HashFilesPanel({ messages, settings }: HashFilesPanelProps): React.JSX.Element {
   const [files, setFiles] = useState<ChosenFile[]>([]);
-  const [algorithms, setAlgorithms] = useState<HashAlgorithm[]>([
+  const [algorithms, setAlgorithms] = useState<readonly HashAlgorithm[]>([
     "md5",
     "sha1",
     "sha256",
@@ -91,16 +93,21 @@ export function HashFilesPanel({ messages, settings }: HashFilesPanelProps) {
       let isCurrent = true;
       const hmacKey = debouncedKey === null ? null : textEncoder.encode(debouncedKey);
 
-      function updateState(key: string, state: FileHashState) {
-        setStates(function mergeState(current) {
+      function updateState<StateType extends FileHashState>(
+        key: string,
+        state: Readonly<StateType>,
+      ) {
+        setStates(function mergeState<CurrentType extends Record<string, FileHashState>>(
+          current: Readonly<CurrentType>,
+        ) {
           return { ...current, [key]: state };
         });
       }
 
-      function startJob(key: string, file: File) {
+      function startJob(key: string, file: File, selected: readonly HashAlgorithm[]) {
         const controller = new AbortController();
         const promise = runHashJob(
-          { algorithms, file, hmacKey },
+          { algorithms: selected, file, hmacKey },
           function reportProgress(bytesHashed) {
             updateState(key, { bytesHashed, digests: null, failed: false });
           },
@@ -111,13 +118,12 @@ export function HashFilesPanel({ messages, settings }: HashFilesPanelProps) {
         return job;
       }
 
-      async function hashQueue() {
-        for (const { file, id } of files) {
+      async function hashQueue(selected: readonly HashAlgorithm[]) {
+        for await (const { file, id } of processBatch(files)) {
           if (!isCurrent) return;
           const key = `${id}|${settingsKey}`;
-          const job = jobs.get(key) ?? startJob(key, file);
+          const job = jobs.get(key) ?? startJob(key, file, selected);
           try {
-            // oxlint-disable-next-line no-await-in-loop
             const digests = await job.promise;
             job.isSettled = true;
             updateState(key, { bytesHashed: file.size, digests, failed: false });
@@ -130,7 +136,7 @@ export function HashFilesPanel({ messages, settings }: HashFilesPanelProps) {
         }
       }
 
-      void hashQueue();
+      void hashQueue(algorithms);
       return function stopStartingJobs() {
         isCurrent = false;
       };
@@ -138,8 +144,8 @@ export function HashFilesPanel({ messages, settings }: HashFilesPanelProps) {
     [files, algorithms, debouncedKey, settingsKey],
   );
 
-  function addFiles(newFiles: File[]) {
-    setFiles(function appendFiles(current) {
+  function addFiles(newFiles: readonly File[]) {
+    setFiles(function appendFiles<Item extends ChosenFile>(current: readonly Readonly<Item>[]) {
       return [
         ...current,
         ...newFiles.map(function identifyFile(file) {
@@ -157,7 +163,7 @@ export function HashFilesPanel({ messages, settings }: HashFilesPanelProps) {
         jobsRef.current.delete(key);
       }
     }
-    setFiles(function withoutFile(current) {
+    setFiles(function withoutFile<Item extends ChosenFile>(current: readonly Readonly<Item>[]) {
       return current.filter(function keepFile(entry) {
         return entry.id !== id;
       });
@@ -165,7 +171,21 @@ export function HashFilesPanel({ messages, settings }: HashFilesPanelProps) {
   }
 
   function toggleAlgorithm(algorithm: HashAlgorithm) {
-    setAlgorithms(function toggle(current) {
+    setAlgorithms(function toggle(
+      current: readonly (
+        | "md5"
+        | "sha1"
+        | "sha224"
+        | "sha256"
+        | "sha384"
+        | "sha512"
+        | "sha3-256"
+        | "sha3-512"
+        | "blake2b"
+        | "blake3"
+        | "crc32"
+      )[],
+    ) {
       if (current.includes(algorithm)) {
         return current.length > 1
           ? current.filter(function keepOther(other) {

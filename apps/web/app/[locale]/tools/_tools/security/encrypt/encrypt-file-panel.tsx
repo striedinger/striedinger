@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { LockIcon } from "@workspace/icons/lock-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -19,11 +20,11 @@ import { getEncryptionErrorKey } from "./encryption-error-key";
 import { decryptBlob, encryptBlob, maximumFileSize } from "./encryption-format";
 
 interface EncryptFilePanelProps {
-  direction: EncryptDirection;
-  locale: string;
-  messages: ToolMessages<EncryptMessageKey>;
-  password: string;
-  ready: boolean;
+  readonly direction: EncryptDirection;
+  readonly locale: string;
+  readonly messages: ToolMessages<EncryptMessageKey>;
+  readonly password: string;
+  readonly ready: boolean;
 }
 
 const encryptedExtension = ".locked";
@@ -57,7 +58,7 @@ export function EncryptFilePanel({
   messages,
   password,
   ready,
-}: EncryptFilePanelProps) {
+}: EncryptFilePanelProps): React.JSX.Element {
   const [file, setFile] = useState<File | undefined>();
   const [progress, setProgress] = useState<number | undefined>();
   const [error, setError] = useState<EncryptMessageKey | undefined>();

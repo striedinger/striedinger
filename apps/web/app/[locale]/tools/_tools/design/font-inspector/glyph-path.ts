@@ -2,13 +2,19 @@ import type { OpentypeFont, OpentypeGlyph } from "opentype.js";
 
 const pathCache = new WeakMap<OpentypeGlyph, string>();
 
-export function getGlyphBox(font: OpentypeFont, glyph: OpentypeGlyph) {
+export function getGlyphBox<FontType extends OpentypeFont>(
+  font: Readonly<FontType>,
+  glyph: Readonly<OpentypeGlyph>,
+) {
   const width = Math.max(font.unitsPerEm, glyph.advanceWidth ?? 0);
   const height = Math.max(1, font.ascender - font.descender);
   return { width, height, offsetX: (width - (glyph.advanceWidth ?? 0)) / 2 };
 }
 
-export function getGlyphPathData(font: OpentypeFont, glyph: OpentypeGlyph) {
+export function getGlyphPathData<FontType extends OpentypeFont>(
+  font: Readonly<FontType>,
+  glyph: Readonly<OpentypeGlyph>,
+) {
   const cached = pathCache.get(glyph);
   if (cached !== undefined) return cached;
   const { offsetX } = getGlyphBox(font, glyph);

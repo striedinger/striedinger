@@ -35,14 +35,14 @@ export type TextScheme = (typeof textSchemes)[number];
 export type CodecDirection = "encode" | "decode";
 
 export interface TextCodecOptions {
-  base32Padding: boolean;
-  base32Variant: Base32Variant;
-  bytes: ByteFormatOptions;
-  entityAllNonAscii: boolean;
-  entityFormat: EntityFormat;
-  unicodeEscapeAscii: boolean;
-  unicodeFormat: UnicodeEscapeFormat;
-  urlVariant: UrlVariant;
+  readonly base32Padding: boolean;
+  readonly base32Variant: Base32Variant;
+  readonly bytes: ByteFormatOptions;
+  readonly entityAllNonAscii: boolean;
+  readonly entityFormat: EntityFormat;
+  readonly unicodeEscapeAscii: boolean;
+  readonly unicodeFormat: UnicodeEscapeFormat;
+  readonly urlVariant: UrlVariant;
 }
 
 export const defaultTextCodecOptions: TextCodecOptions = {

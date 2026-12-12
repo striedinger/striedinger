@@ -1,12 +1,14 @@
+import type * as React from "react";
+
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
 
 interface ViewerShortcutsProps {
-  heading: string;
-  shortcuts: readonly { action: string; keys: string }[];
+  readonly heading: string;
+  readonly shortcuts: readonly { readonly action: string; readonly keys: string }[];
 }
 
-export function ViewerShortcuts({ heading, shortcuts }: ViewerShortcutsProps) {
+export function ViewerShortcuts({ heading, shortcuts }: ViewerShortcutsProps): React.JSX.Element {
   return (
     <IosListSection className="px-0" header={heading}>
       {shortcuts.map(function renderShortcut(shortcut) {

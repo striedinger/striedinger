@@ -1,40 +1,40 @@
 import type { CanvasLimits } from "../batch-shared/canvas-limits";
 
 export interface ContactSheetOptions {
-  captionLines: number;
-  columns: number;
-  gap: number;
-  hasTitle: boolean;
-  padding: number;
-  perSheet: number;
-  thumbnailSize: number;
+  readonly captionLines: number;
+  readonly columns: number;
+  readonly gap: number;
+  readonly hasTitle: boolean;
+  readonly padding: number;
+  readonly perSheet: number;
+  readonly thumbnailSize: number;
 }
 
 interface SheetMetrics {
-  captionHeight: number;
-  fontSize: number;
-  lineHeight: number;
-  titleFontSize: number;
-  titleHeight: number;
+  readonly captionHeight: number;
+  readonly fontSize: number;
+  readonly lineHeight: number;
+  readonly titleFontSize: number;
+  readonly titleHeight: number;
 }
 
 interface SheetCell {
-  captionY: number;
-  index: number;
-  size: number;
-  x: number;
-  y: number;
+  readonly captionY: number;
+  readonly index: number;
+  readonly size: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export interface SheetPage {
-  cells: SheetCell[];
-  height: number;
-  width: number;
+  readonly cells: readonly SheetCell[];
+  readonly height: number;
+  readonly width: number;
 }
 
 interface Size {
-  height: number;
-  width: number;
+  readonly height: number;
+  readonly width: number;
 }
 
 function wholeNumber(value: number, minimum: number) {

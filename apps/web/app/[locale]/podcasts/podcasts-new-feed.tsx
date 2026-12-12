@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { SquareGridFillIcon } from "@workspace/icons/square-grid-fill-icon";
 import { Suspense, use, type ReactNode } from "react";
@@ -14,11 +15,14 @@ import { usePodcasts } from "./podcasts-context";
 import { PodcastsNewEpisodes } from "./podcasts-new-episodes";
 
 interface PodcastsNewFeedProps {
-  episodes: Promise<NewEpisodes>;
-  skeleton: ReactNode;
+  readonly episodes: Promise<NewEpisodes>;
+  readonly skeleton: ReactNode;
 }
 
-export function PodcastsNewFeed({ episodes, skeleton }: PodcastsNewFeedProps) {
+export function PodcastsNewFeed<Props extends PodcastsNewFeedProps>({
+  episodes,
+  skeleton,
+}: Readonly<Props>): React.JSX.Element {
   use(browser("Followed shows are stored in the browser."));
   const { messages } = usePodcasts();
   const followedIds = normalizeFollowedIds(

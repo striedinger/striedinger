@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -14,13 +15,13 @@ import { ResultHero } from "../shared/result-hero";
 import { splitEvenly, type TipRounding } from "./tip";
 
 interface EvenSplitPanelProps {
-  bill: number;
-  currency: string;
-  locale: string;
-  messages: ToolMessages<TipCalculatorMessageKey>;
-  tax: number;
-  tipOnPreTax: boolean;
-  tipPercent: number;
+  readonly bill: number;
+  readonly currency: string;
+  readonly locale: string;
+  readonly messages: ToolMessages<TipCalculatorMessageKey>;
+  readonly tax: number;
+  readonly tipOnPreTax: boolean;
+  readonly tipPercent: number;
 }
 
 export function EvenSplitPanel({
@@ -31,7 +32,7 @@ export function EvenSplitPanel({
   tax,
   tipOnPreTax,
   tipPercent,
-}: EvenSplitPanelProps) {
+}: EvenSplitPanelProps): React.JSX.Element {
   const [people, setPeople] = useState(2);
   const [rounding, setRounding] = useState<TipRounding>("none");
   const result = splitEvenly({

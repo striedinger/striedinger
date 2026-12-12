@@ -1,10 +1,12 @@
+import type * as React from "react";
+
 import { getOnDeviceAiLabels } from "../../../lib/on-device-ai/get-on-device-ai-labels";
 import { getTranslator } from "../../../messages/get-translator";
 import { loadNotesMessages } from "../../../messages/notes/load-messages";
 import { getRequestLocale } from "../../get-request-locale";
 import { NotesApp } from "./notes-app";
 
-export async function NotesLoader() {
+export async function NotesLoader(): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const [messages, translate] = await Promise.all([
     loadNotesMessages(locale),

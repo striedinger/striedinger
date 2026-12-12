@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -10,11 +11,11 @@ import { ZipBrowser } from "./zip-browser";
 import { ZipCreator } from "./zip-creator";
 
 interface ZipToolProps {
-  locale: string;
-  messages: ToolMessages<ZipToolMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<ZipToolMessageKey>;
 }
 
-export function ZipTool({ locale, messages }: ZipToolProps) {
+export function ZipTool({ locale, messages }: ZipToolProps): React.JSX.Element {
   const [mode, setMode] = useState<"browse" | "create">("browse");
 
   return (

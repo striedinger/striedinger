@@ -1,16 +1,17 @@
+import { processBatch, range } from "../../../../../../lib/batch";
 import { itemAt } from "../../../../../../lib/values";
 interface DuplicateSearchOptions<Item> {
-  hash: (blob: Blob) => Promise<string>;
-  includeEmpty: boolean;
-  isCancelled?: () => boolean;
-  onProgress?: (processedBytes: number, totalBytes: number) => void;
-  toBlob: (item: Item) => Blob;
+  readonly hash: (blob: Blob) => Promise<string>;
+  readonly includeEmpty: boolean;
+  readonly isCancelled?: () => boolean;
+  readonly onProgress?: (processedBytes: number, totalBytes: number) => void;
+  readonly toBlob: (item: Item) => Blob;
 }
 
 export interface DuplicateGroup<Item> {
-  hash: string;
-  items: Item[];
-  size: number;
+  readonly hash: string;
+  readonly items: readonly Item[];
+  readonly size: number;
 }
 
 const prefixLength = 65_536;
@@ -28,21 +29,26 @@ export async function findDuplicateGroups<Item>(
   const bySize = groupBy(items, function sizeOf(item) {
     return String(toBlob(item).size);
   });
-  const sizeGroups = [...bySize.values()].filter(function isCandidate(group) {
+  const sizeGroups = [...bySize.values()].filter(function isCandidate<InputGroup extends Item>(
+    group: readonly Readonly<InputGroup>[],
+  ) {
     return group.length > 1 && (includeEmpty || toBlob(itemAt(group, 0)).size > 0);
   });
-  const totalBytes = sizeGroups.reduce(function addGroup(sum, group) {
+  const totalBytes = sizeGroups.reduce(function addGroup<InputGroup extends Item>(
+    sum: number,
+    group: readonly Readonly<InputGroup>[],
+  ) {
     return sum + group.length * toBlob(itemAt(group, 0)).size;
   }, 0);
   let processedBytes = 0;
   const groups: DuplicateGroup<Item>[] = [];
 
-  for (const sizeGroup of sizeGroups) {
+  for await (const sizeGroup of processBatch(sizeGroups)) {
     const size = toBlob(itemAt(sizeGroup, 0)).size;
     const prefixHashes = new Map<Item, string>();
-    for (const item of sizeGroup) {
+    for await (const item of processBatch(sizeGroup)) {
       if (isCancelled()) return groups;
-      // oxlint-disable-next-line no-await-in-loop
+
       prefixHashes.set(item, await hash(toBlob(item).slice(0, prefixLength)));
       if (size <= prefixLength) {
         processedBytes += size;
@@ -52,7 +58,7 @@ export async function findDuplicateGroups<Item>(
     const byPrefix = groupBy(sizeGroup, function prefixOf(item) {
       return prefixHashes.get(item) ?? "";
     });
-    for (const [prefixHash, prefixGroup] of byPrefix) {
+    for await (const [prefixHash, prefixGroup] of processBatch(byPrefix)) {
       if (prefixGroup.length < 2) {
         if (size > prefixLength) processedBytes += size * prefixGroup.length;
         continue;
@@ -62,9 +68,9 @@ export async function findDuplicateGroups<Item>(
         continue;
       }
       const fullHashes = new Map<Item, string>();
-      for (const item of prefixGroup) {
+      for await (const item of processBatch(prefixGroup)) {
         if (isCancelled()) return groups;
-        // oxlint-disable-next-line no-await-in-loop
+
         fullHashes.set(item, await hash(toBlob(item)));
         processedBytes += size;
         onProgress?.(processedBytes, totalBytes);
@@ -83,7 +89,7 @@ export async function findDuplicateGroups<Item>(
   });
 }
 
-export function wastedBytes(group: { items: readonly unknown[]; size: number }) {
+export function wastedBytes(group: { readonly items: readonly unknown[]; readonly size: number }) {
   return group.size * (group.items.length - 1);
 }
 
@@ -102,7 +108,7 @@ function returnFalse() {
   return false;
 }
 
-function findFirstDifference(left: Uint8Array, right: Uint8Array) {
+function findFirstDifference(left: Readonly<Uint8Array>, right: Readonly<Uint8Array>) {
   const length = Math.min(left.length, right.length);
   for (let index = 0; index < length; index += 1) {
     if (left[index] !== right[index]) return index;
@@ -114,9 +120,9 @@ const compareChunkLength = 4 * 1024 * 1024;
 
 export async function compareBlobs(left: Blob, right: Blob): Promise<number | null> {
   const length = Math.min(left.size, right.size);
-  for (let start = 0; start < length; start += compareChunkLength) {
+  for await (const start of processBatch(range(0, length, compareChunkLength))) {
     const end = Math.min(length, start + compareChunkLength);
-    // oxlint-disable-next-line no-await-in-loop
+
     const [leftChunk, rightChunk] = await Promise.all([
       left.slice(start, end).arrayBuffer(),
       right.slice(start, end).arrayBuffer(),
@@ -130,9 +136,9 @@ export async function compareBlobs(left: Blob, right: Blob): Promise<number | nu
 export async function hashBlob(
   blob: Blob,
   hasher: {
-    init: () => unknown;
-    update: (data: Uint8Array) => unknown;
-    digest: (format: "hex") => string;
+    readonly init: () => unknown;
+    readonly update: (data: Readonly<Uint8Array>) => unknown;
+    readonly digest: (format: "hex") => string;
   },
   isCancelled: () => boolean = returnFalse,
 ) {

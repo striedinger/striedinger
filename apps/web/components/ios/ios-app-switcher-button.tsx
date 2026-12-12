@@ -1,11 +1,12 @@
 "use client";
+import type * as React from "react";
 
 import { SquareGridIcon } from "@workspace/icons/square-grid-icon";
 
 import { useIosAppSwitcher } from "./ios-app-switcher-context";
 import { IosBarButton } from "./ios-bar-button";
 
-export function IosAppSwitcherButton() {
+export function IosAppSwitcherButton(): React.JSX.Element | null {
   const appSwitcher = useIosAppSwitcher();
   if (!appSwitcher) return null;
 

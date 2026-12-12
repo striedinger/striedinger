@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -15,13 +16,13 @@ import { parseNumberList, snapToGrid, type SnapMode } from "./css-units";
 import { TableExport } from "./table-export";
 
 interface GridSnapperProps {
-  messages: ToolMessages<CssUnitsMessageKey>;
-  tableLabels: TableExportLabels;
+  readonly messages: ToolMessages<CssUnitsMessageKey>;
+  readonly tableLabels: TableExportLabels;
 }
 
 const maxValues = 500;
 
-export function GridSnapper({ messages, tableLabels }: GridSnapperProps) {
+export function GridSnapper({ messages, tableLabels }: GridSnapperProps): React.JSX.Element {
   const [grid, setGrid] = useState(8);
   const [mode, setMode] = useState<SnapMode>("round");
   const [text, setText] = useState("5, 13, 22, 30, 47, 61, 90");

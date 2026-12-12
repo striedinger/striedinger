@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -20,12 +21,16 @@ const flagDescriptions: Record<RegexFlag, RegexTesterMessageKey> = {
 };
 
 interface RegexFlagTogglesProps {
-  flags: string;
-  messages: ToolMessages<RegexTesterMessageKey>;
-  onChange: (flags: string) => void;
+  readonly flags: string;
+  readonly messages: ToolMessages<RegexTesterMessageKey>;
+  readonly onChange: (flags: string) => void;
 }
 
-export function RegexFlagToggles({ flags, messages, onChange }: RegexFlagTogglesProps) {
+export function RegexFlagToggles({
+  flags,
+  messages,
+  onChange,
+}: RegexFlagTogglesProps): React.JSX.Element {
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="px-5 pb-2 text-ios-subheadline font-semibold text-ios-secondary-label">

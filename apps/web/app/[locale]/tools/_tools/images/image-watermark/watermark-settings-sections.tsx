@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
@@ -18,16 +19,16 @@ import { createFontOptions } from "../editing-kit/text-font-options";
 import { AnchorGridPicker } from "./anchor-grid-picker";
 
 interface WatermarkSettingsSectionsProps {
-  messages: ToolMessages<ImageWatermarkMessageKey>;
-  onChange: (settings: WatermarkSettings) => void;
-  settings: WatermarkSettings;
+  readonly messages: ToolMessages<ImageWatermarkMessageKey>;
+  readonly onChange: (settings: WatermarkSettings) => void;
+  readonly settings: WatermarkSettings;
 }
 
 export function WatermarkSettingsSections({
   messages,
   onChange,
   settings,
-}: WatermarkSettingsSectionsProps) {
+}: WatermarkSettingsSectionsProps): React.JSX.Element {
   function update(patch: Partial<WatermarkSettings>) {
     onChange({ ...settings, ...patch });
   }

@@ -1,12 +1,12 @@
 export type PrintPermission = "none" | "low" | "full";
 
 export interface PdfPermissions {
-  annotating: boolean;
-  assembly: boolean;
-  copying: boolean;
-  formFilling: boolean;
-  modifying: boolean;
-  printing: PrintPermission;
+  readonly annotating: boolean;
+  readonly assembly: boolean;
+  readonly copying: boolean;
+  readonly formFilling: boolean;
+  readonly modifying: boolean;
+  readonly printing: PrintPermission;
 }
 
 export const allPermissions: PdfPermissions = {
@@ -44,5 +44,5 @@ export function createEncryptionArguments(
 
 export function createRandomPassword() {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
-  return btoa(String.fromCodePoint(...bytes)).replaceAll(/[+/=]/g, "");
+  return btoa(String.fromCodePoint(...bytes)).replaceAll(/[+/=]/gu, "");
 }

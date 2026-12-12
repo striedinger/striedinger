@@ -2,21 +2,26 @@ const waveformStyles = ["bars", "mirror", "line"] as const;
 export type WaveformStyle = (typeof waveformStyles)[number];
 
 export interface WaveformImageOptions {
-  background: string | null;
-  barGap: number;
-  barWidth: number;
-  color: string;
-  height: number;
-  style: WaveformStyle;
-  width: number;
+  readonly background: string | null;
+  readonly barGap: number;
+  readonly barWidth: number;
+  readonly color: string;
+  readonly height: number;
+  readonly style: WaveformStyle;
+  readonly width: number;
 }
 
 interface WaveformShape {
-  bars: { height: number; width: number; x: number; y: number }[];
-  path: string;
+  readonly bars: readonly {
+    readonly height: number;
+    readonly width: number;
+    readonly x: number;
+    readonly y: number;
+  }[];
+  readonly path: string;
 }
 
-function resampleLevels(levels: Float32Array, count: number) {
+function resampleLevels(levels: Readonly<Float32Array>, count: number) {
   const result = new Float32Array(count);
   for (let index = 0; index < count; index += 1) {
     const start = Math.floor((index * levels.length) / count);
@@ -33,7 +38,10 @@ function round(value: number) {
   return Math.round(value * 100) / 100;
 }
 
-function layoutWaveform(levels: Float32Array, options: WaveformImageOptions): WaveformShape {
+function layoutWaveform(
+  levels: Readonly<Float32Array>,
+  options: WaveformImageOptions,
+): WaveformShape {
   const loudest = levels.reduce(function largest(current, value) {
     return Math.max(current, value);
   }, 0);
@@ -66,12 +74,12 @@ function layoutWaveform(levels: Float32Array, options: WaveformImageOptions): Wa
 }
 
 function escapeAttribute(value: string) {
-  return value.replaceAll(/[&"<>]/g, function escape(character) {
+  return value.replaceAll(/[&"<>]/gu, function escape(character) {
     return `&#${character.codePointAt(0) ?? 0};`;
   });
 }
 
-export function createWaveformSvg(levels: Float32Array, options: WaveformImageOptions) {
+export function createWaveformSvg(levels: Readonly<Float32Array>, options: WaveformImageOptions) {
   const shape = layoutWaveform(levels, options);
   const color = escapeAttribute(options.color);
   const parts = [
@@ -97,11 +105,11 @@ export function createWaveformSvg(levels: Float32Array, options: WaveformImageOp
   return parts.join("");
 }
 
-export function drawWaveformImage(
-  context: CanvasRenderingContext2D,
-  levels: Float32Array,
+export function drawWaveformImage<Context extends CanvasRenderingContext2D>(
+  context: Context,
+  levels: Readonly<Float32Array>,
   options: WaveformImageOptions,
-) {
+): Context {
   const shape = layoutWaveform(levels, options);
   context.clearRect(0, 0, options.width, options.height);
   if (options.background !== null) {
@@ -122,8 +130,13 @@ export function drawWaveformImage(
       context.lineJoin = "round";
       context.stroke(path);
     } else {
-      // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type
-      context.fill(path);
+      context.beginPath();
+      context.save();
+      context.clip(path);
+      context.fillRect(0, 0, options.width, options.height);
+      context.restore();
     }
   }
+
+  return context;
 }

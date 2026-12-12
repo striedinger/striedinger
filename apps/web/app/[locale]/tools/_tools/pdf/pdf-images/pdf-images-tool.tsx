@@ -1,6 +1,5 @@
 "use client";
-
-/* oxlint-disable no-await-in-loop */
+import type * as React from "react";
 
 import { DocIcon } from "@workspace/icons/doc-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -20,6 +19,7 @@ import { IosListSection } from "../../../../../../components/ios/ios-list-sectio
 import { IosSwitchRow } from "../../../../../../components/ios/ios-switch-row";
 import { ToolFilePicker } from "../../../../../../components/tools/tool-file-picker";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
+import { processBatch } from "../../../../../../lib/batch";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { formatBytes } from "../../../../../../lib/format-bytes";
 import { createZip } from "../../../../../../lib/tools/create-zip";
@@ -36,23 +36,23 @@ import { PdfImageTile } from "./pdf-image-tile";
 import { readPdfjsPageImages } from "./read-pdfjs-images";
 
 interface PdfImagesToolProps {
-  messages: ToolMessages<PdfImagesMessageKey>;
+  readonly messages: ToolMessages<PdfImagesMessageKey>;
 }
 
 interface Extraction {
-  bytes: Uint8Array;
-  done: boolean;
-  images: ExtractedImage[];
-  progress: string;
+  readonly bytes: Readonly<Uint8Array>;
+  readonly done: boolean;
+  readonly images: readonly ExtractedImage[];
+  readonly progress: string;
 }
 
 const smallImageSize = 32;
 
 async function decodeRemainingImages(
-  bytes: Uint8Array,
-  images: ExtractedImage[],
+  bytes: Readonly<Uint8Array>,
+  images: readonly ExtractedImage[],
   onPage: (pageNumber: number) => void,
-  signal: AbortSignal,
+  signal: Readonly<AbortSignal>,
 ) {
   const pending = images.filter(function needsPdfjs(image) {
     return !image.blob && image.width * image.height > 0;
@@ -68,7 +68,7 @@ async function decodeRemainingImages(
         }),
       ),
     ];
-    for (const pageNumber of pageNumbers) {
+    for await (const pageNumber of processBatch(pageNumbers)) {
       signal.throwIfAborted();
       onPage(pageNumber);
       const pageImages = await readPdfjsPageImages(document, pageNumber).catch(function noImages() {
@@ -93,7 +93,7 @@ async function decodeRemainingImages(
 
 const progressInterval = 150;
 
-export function PdfImagesTool({ messages }: PdfImagesToolProps) {
+export function PdfImagesTool({ messages }: PdfImagesToolProps): React.JSX.Element {
   const [file, setFile] = useState<File>();
   const { pdf, unlock } = useUnlockedPdf(file);
   const bytes = pdf.status === "ready" ? pdf.bytes : undefined;
@@ -105,10 +105,10 @@ export function PdfImagesTool({ messages }: PdfImagesToolProps) {
   const extractedBytesRef = useRef<Uint8Array>(undefined);
 
   useEffect(
-    function extractImages() {
+    function extractImages(): (() => void) | undefined {
       if (!bytes || extractedBytesRef.current === bytes) return undefined;
       const controller = new AbortController();
-      async function extract(source: Uint8Array) {
+      async function extract(source: Readonly<Uint8Array>) {
         const images: ExtractedImage[] = [];
         let lastReportTime = Number.NEGATIVE_INFINITY;
         try {
@@ -163,8 +163,10 @@ export function PdfImagesTool({ messages }: PdfImagesToolProps) {
     [bytes, messages],
   );
 
-  function selectFiles(files: File[]) {
-    const pdfFile = files.find(isPdfFile);
+  function selectFiles(files: readonly File[]) {
+    const pdfFile = files.find(function findIsPdfFile(entryValue) {
+      return isPdfFile(entryValue);
+    });
     if (!pdfFile) return;
     setFile(pdfFile);
     setSelectedIds(new Set());
@@ -204,7 +206,7 @@ export function PdfImagesTool({ messages }: PdfImagesToolProps) {
     return `${baseName}-page-${image.pageNumbers[0] ?? 1}-image-${number}.${extension}`;
   }
 
-  async function save(toSave: ExtractedImage[]) {
+  async function save(toSave: readonly ExtractedImage[]) {
     if (isSaving || toSave.length === 0) return;
     setIsSaving(true);
     setError("");
@@ -252,7 +254,11 @@ export function PdfImagesTool({ messages }: PdfImagesToolProps) {
         onUnlock={unlock}
       />
       {(current?.done ?? false) && allImages.length === 0 ? (
-        <Text role="status" className="px-5 text-ios-subheadline text-ios-secondary-label">
+        <Text
+          aria-live="polite"
+          aria-atomic="true"
+          className="px-5 text-ios-subheadline text-ios-secondary-label"
+        >
           {messages["This PDF has no embedded images. Text and vector drawings are not images."]}
         </Text>
       ) : null}

@@ -37,8 +37,8 @@ const formalDigits: Readonly<Record<string, string>> = {
 };
 
 export function formalYen(value: number) {
-  const withOnes = spellJapanese(value).replaceAll(/(?<![一二三四五六七八九])([十百千])/g, "一$1");
-  return `金${withOnes.replaceAll(/[一二三十万]/g, function formalize(character) {
+  const withOnes = spellJapanese(value).replaceAll(/(?<![一二三四五六七八九])([十百千])/gu, "一$1");
+  return `金${withOnes.replaceAll(/[一二三十万]/gu, function formalize(character) {
     return formalDigits[character] ?? character;
   })}円也`;
 }

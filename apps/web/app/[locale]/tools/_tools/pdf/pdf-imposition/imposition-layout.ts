@@ -24,7 +24,7 @@ export function getGrid(pagesPerSheet: PagesPerSheet, landscape: boolean) {
 }
 
 export function getCellOrder(columns: number, rows: number, order: ReadingOrder) {
-  const cells: { column: number; row: number }[] = [];
+  const cells: { readonly column: number; readonly row: number }[] = [];
   if (order === "z") {
     for (let row = 0; row < rows; row += 1) {
       for (let column = 0; column < columns; column += 1) cells.push({ column, row });
@@ -38,9 +38,9 @@ export function getCellOrder(columns: number, rows: number, order: ReadingOrder)
 }
 
 export interface BookletSide {
-  left: number | null;
-  right: number | null;
-  sheet: number;
+  readonly left: number | null;
+  readonly right: number | null;
+  readonly sheet: number;
 }
 
 export function getBookletSides(pageCount: number): BookletSide[] {

@@ -35,7 +35,10 @@ export const codeTargetLabels: Readonly<Record<CodeTarget, string>> = {
 
 const multipartBoundary = "----LocalToolsFormBoundary7MA4YWxkTrZu0gW";
 
-export function generateCode(request: ResolvedRequest, target: CodeTarget) {
+export function generateCode<RequestType extends ResolvedRequest>(
+  request: Readonly<RequestType>,
+  target: CodeTarget,
+) {
   switch (target) {
     case "curl":
       return generateCurl(request, quoteBash, " \\\n  ");
@@ -64,14 +67,14 @@ function quoteWindows(text: string) {
   const escaped = text
     .replaceAll("\\", "\\\\")
     .replaceAll('"', '\\"')
-    .replaceAll(/[^\w\s\-:=+~'/.,?;()*`]/g, "^$&")
-    .replaceAll(/%(?=\w)/g, "%^")
-    .replaceAll(/\r?\n/g, "^\n\n");
+    .replaceAll(/[^\w\s\-:=+~'/.,?;()*`]/gu, "^$&")
+    .replaceAll(/%(?=\w)/gu, "%^")
+    .replaceAll(/\r?\n/gu, "^\n\n");
   return `^"${escaped}^"`;
 }
 
-function generateCurl(
-  request: ResolvedRequest,
+function generateCurl<RequestType extends ResolvedRequest>(
+  request: Readonly<RequestType>,
   quote: (text: string) => string,
   separator: string,
 ) {
@@ -113,7 +116,7 @@ function indentLines(text: string, indent: string) {
   return text.replaceAll("\n", `\n${indent}`);
 }
 
-function formatJsHeaders(headers: readonly [string, string][], indent: string) {
+function formatJsHeaders(headers: readonly Readonly<[string, string]>[], indent: string) {
   const lines = headers.map(function formatHeader([name, value]) {
     return `${indent}  ${jsString(name)}: ${jsString(value)},`;
   });
@@ -124,7 +127,10 @@ function getPrettyJson(text: string) {
   return JSON.stringify(JSON.parse(text) as unknown, null, 2);
 }
 
-function generateJsBody(request: ResolvedRequest, indent: string) {
+function generateJsBody<RequestType extends ResolvedRequest>(
+  request: Readonly<RequestType>,
+  indent: string,
+) {
   const { body } = request;
   switch (body.type) {
     case "none":
@@ -144,7 +150,7 @@ function generateJsBody(request: ResolvedRequest, indent: string) {
     case "multipart":
       return {
         setup: `const formData = new FormData();\n${body.fields
-          .map(function appendField([name, value]) {
+          .map(function appendField([name, value]: readonly [string, string]) {
             return `formData.append(${jsString(name)}, ${jsString(value)});`;
           })
           .join("\n")}\n\n`,
@@ -155,7 +161,7 @@ function generateJsBody(request: ResolvedRequest, indent: string) {
   }
 }
 
-function generateFetch(request: ResolvedRequest) {
+function generateFetch<RequestType extends ResolvedRequest>(request: Readonly<RequestType>) {
   const headers = getHeadersWithAuth(request);
   const body = generateJsBody(request, "  ");
   const options = [`  method: ${jsString(request.method)},`];
@@ -164,7 +170,7 @@ function generateFetch(request: ResolvedRequest) {
   return `${body.setup}const response = await fetch(${jsString(request.url)}, {\n${options.join("\n")}\n});\n\nconsole.log(response.status);\nconsole.log(await response.text());`;
 }
 
-function generateAxios(request: ResolvedRequest) {
+function generateAxios<RequestType extends ResolvedRequest>(request: Readonly<RequestType>) {
   const headers = getHeadersWithAuth(request);
   const body = generateJsBody(request, "  ");
   const options = [
@@ -199,13 +205,13 @@ function toPythonLiteral(value: unknown, indent = ""): string {
   if (!isRecord(value)) throw new TypeError("Expected a JSON object");
   const entries = Object.entries(value);
   if (entries.length === 0) return "{}";
-  const items = entries.map(function formatEntry([key, item]) {
+  const items = entries.map(function formatEntry([key, item]: readonly [string, unknown]) {
     return `${innerIndent}${JSON.stringify(key)}: ${toPythonLiteral(item, innerIndent)}`;
   });
   return `{\n${items.join(",\n")},\n${indent}}`;
 }
 
-function toPythonPairs(pairs: readonly [string, string][], asTuples: boolean) {
+function toPythonPairs(pairs: readonly Readonly<[string, string]>[], asTuples: boolean) {
   const keys = new Set(
     pairs.map(function readKey([key]) {
       return key;
@@ -221,7 +227,7 @@ function toPythonPairs(pairs: readonly [string, string][], asTuples: boolean) {
     .join("\n")}\n]`;
 }
 
-function generatePython(request: ResolvedRequest) {
+function generatePython<RequestType extends ResolvedRequest>(request: Readonly<RequestType>) {
   const lines = ["import requests", "", `url = ${JSON.stringify(request.url)}`];
   const headers = request.auth?.type === "bearer" ? getHeadersWithAuth(request) : request.headers;
   const callArguments = [JSON.stringify(request.method), "url"];
@@ -242,7 +248,7 @@ function generatePython(request: ResolvedRequest) {
   } else if (body.type === "multipart") {
     lines.push(
       `files = [\n${body.fields
-        .map(function formatField([name, value]) {
+        .map(function formatField([name, value]: readonly [string, string]) {
           return `    (${JSON.stringify(name)}, (None, ${JSON.stringify(value)})),`;
         })
         .join("\n")}\n]`,
@@ -268,7 +274,7 @@ function goString(text: string) {
   return !text.includes("`") && text.includes('"') ? `\`${text}\`` : JSON.stringify(text);
 }
 
-function generateGo(request: ResolvedRequest) {
+function generateGo<RequestType extends ResolvedRequest>(request: Readonly<RequestType>) {
   const imports = new Set(["fmt", "io", "net/http"]);
   const setup: string[] = [];
   let bodyExpression = "nil";
@@ -345,7 +351,7 @@ function phpString(text: string) {
   return `'${text.replaceAll("\\", "\\\\").replaceAll("'", String.raw`\'`)}'`;
 }
 
-function generatePhp(request: ResolvedRequest) {
+function generatePhp<RequestType extends ResolvedRequest>(request: Readonly<RequestType>) {
   const options = [
     `    CURLOPT_URL => ${phpString(request.url)},`,
     "    CURLOPT_RETURNTRANSFER => true,",
@@ -358,7 +364,7 @@ function generatePhp(request: ResolvedRequest) {
   if (headers.length > 0) {
     options.push(
       `    CURLOPT_HTTPHEADER => [\n${headers
-        .map(function formatHeader([name, value]) {
+        .map(function formatHeader([name, value]: readonly [string, string]) {
           return `        ${phpString(`${name}: ${value}`)},`;
         })
         .join("\n")}\n    ],`,
@@ -372,7 +378,7 @@ function generatePhp(request: ResolvedRequest) {
   if (body.type === "multipart") {
     options.push(
       `    CURLOPT_POSTFIELDS => [\n${body.fields
-        .map(function formatField([name, value]) {
+        .map(function formatField([name, value]: readonly [string, string]) {
           return `        ${phpString(name)} => ${phpString(value)},`;
         })
         .join("\n")}\n    ],`,
@@ -401,7 +407,7 @@ function generatePhp(request: ResolvedRequest) {
   ].join("\n");
 }
 
-function generateHttpie(request: ResolvedRequest) {
+function generateHttpie<RequestType extends ResolvedRequest>(request: Readonly<RequestType>) {
   const parts = ["http"];
   const { body } = request;
   if (body.type === "form") parts.push("--form");
@@ -415,7 +421,7 @@ function generateHttpie(request: ResolvedRequest) {
   parts.push(request.method, quoteBash(request.url));
   const headers =
     body.type === "form"
-      ? request.headers.filter(function isNotContentType([name]) {
+      ? request.headers.filter(function isNotContentType([name]: readonly [string, string]) {
           return name.toLowerCase() !== "content-type";
         })
       : request.headers;
@@ -426,7 +432,7 @@ function generateHttpie(request: ResolvedRequest) {
   return parts.join(" \\\n  ");
 }
 
-function buildMultipartBody(fields: readonly [string, string][]) {
+function buildMultipartBody(fields: readonly Readonly<[string, string]>[]) {
   return `${fields
     .map(function formatPart([name, value]) {
       return `--${multipartBoundary}\r\nContent-Disposition: form-data; name="${name.replaceAll('"', "%22")}"\r\n\r\n${value}\r\n`;
@@ -434,7 +440,7 @@ function buildMultipartBody(fields: readonly [string, string][]) {
     .join("")}--${multipartBoundary}--\r\n`;
 }
 
-function generateNode(request: ResolvedRequest) {
+function generateNode<RequestType extends ResolvedRequest>(request: Readonly<RequestType>) {
   const isHttps = !request.url.toLowerCase().startsWith("http:");
   const headers = [...getHeadersWithAuth(request)];
   const { body } = request;
@@ -445,7 +451,7 @@ function generateNode(request: ResolvedRequest) {
     bodyText = buildMultipartBody(body.fields);
     headers.push(["Content-Type", `multipart/form-data; boundary=${multipartBoundary}`]);
   }
-  const headerLines = headers.map(function formatHeader([name, value]) {
+  const headerLines = headers.map(function formatHeader([name, value]: readonly [string, string]) {
     return `    ${jsString(name)}: ${jsString(value)},`;
   });
   if (bodyText !== undefined) headerLines.push('    "Content-Length": Buffer.byteLength(body),');

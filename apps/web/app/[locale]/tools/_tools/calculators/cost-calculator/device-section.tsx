@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -13,16 +14,16 @@ import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-i
 import { RemoveButton } from "../shared/remove-button";
 
 export interface DeviceItem extends ElectricDevice {
-  id: number;
-  name: string;
+  readonly id: number;
+  readonly name: string;
 }
 
 interface DeviceSectionProps {
-  device: DeviceItem;
-  heading: string;
-  messages: ToolMessages<CostCalculatorMessageKey>;
-  onChange: (device: DeviceItem) => void;
-  onRemove?: (() => void) | undefined;
+  readonly device: DeviceItem;
+  readonly heading: string;
+  readonly messages: ToolMessages<CostCalculatorMessageKey>;
+  readonly onChange: (device: DeviceItem) => void;
+  readonly onRemove?: (() => void) | undefined;
 }
 
 export function DeviceSection({
@@ -31,7 +32,7 @@ export function DeviceSection({
   messages,
   onChange,
   onRemove,
-}: DeviceSectionProps) {
+}: DeviceSectionProps): React.JSX.Element {
   return (
     <IosListSection className="px-0" header={heading}>
       <ToolTextInputRow

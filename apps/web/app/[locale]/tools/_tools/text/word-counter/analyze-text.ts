@@ -1,53 +1,53 @@
 import { getStopWords } from "./stop-words";
 
 export interface TextStatistics {
-  averageSentenceLength: number;
-  averageWordLength: number;
-  blankLines: number;
-  bytes: number;
-  characters: number;
-  charactersWithoutSpaces: number;
-  lines: number;
-  longestLine: number;
-  paragraphs: number;
-  sentences: number;
-  words: number;
+  readonly averageSentenceLength: number;
+  readonly averageWordLength: number;
+  readonly blankLines: number;
+  readonly bytes: number;
+  readonly characters: number;
+  readonly charactersWithoutSpaces: number;
+  readonly lines: number;
+  readonly longestLine: number;
+  readonly paragraphs: number;
+  readonly sentences: number;
+  readonly words: number;
 }
 
 interface Readability {
-  gradeLevel: number;
-  readingEase: number;
+  readonly gradeLevel: number;
+  readonly readingEase: number;
 }
 
 interface KeywordFrequency {
-  count: number;
-  density: number;
-  word: string;
+  readonly count: number;
+  readonly density: number;
+  readonly word: string;
 }
 
 interface DoubledWord {
-  index: number;
-  line: number;
-  word: string;
+  readonly index: number;
+  readonly line: number;
+  readonly word: string;
 }
 
 interface RepeatedPhrase {
-  count: number;
-  phrase: string;
-  wordCount: number;
+  readonly count: number;
+  readonly phrase: string;
+  readonly wordCount: number;
 }
 
 export interface TextInsights {
-  doubledWords: DoubledWord[];
-  keywords: KeywordFrequency[];
-  readability: Readability | undefined;
-  repeatedPhrases: RepeatedPhrase[];
+  readonly doubledWords: readonly DoubledWord[];
+  readonly keywords: readonly KeywordFrequency[];
+  readonly readability: Readability | undefined;
+  readonly repeatedPhrases: readonly RepeatedPhrase[];
 }
 
 interface WordToken {
-  index: number;
-  isAdjacent: boolean;
-  word: string;
+  readonly index: number;
+  readonly isAdjacent: boolean;
+  readonly word: string;
 }
 
 const encoder = new TextEncoder();
@@ -66,7 +66,7 @@ function getSegmenter(locale: string, granularity: "grapheme" | "word" | "senten
 }
 
 function graphemeLength(text: string, locale: string) {
-  if (/^[\u0020-\u007E]*$/.test(text)) return text.length;
+  if (/^[\u0020-\u007E]*$/u.test(text)) return text.length;
   const iterator = getSegmenter(locale, "grapheme").segment(text)[Symbol.iterator]();
   let count = 0;
   while (!(iterator.next().done ?? false)) count += 1;
@@ -97,7 +97,7 @@ function countSentences(text: string, locale: string) {
 
 export function countTextStatistics(text: string, locale: string): TextStatistics {
   const words = getWordTokens(text, locale);
-  const lines = text === "" ? [] : text.split(/\r\n|\r|\n/);
+  const lines = text === "" ? [] : text.split(/\r\n|\r|\n/u);
   const sentences = countSentences(text, locale);
   const characters = graphemeLength(text, locale);
   const wordCharacters = words.reduce(function addLength(total, token) {
@@ -120,7 +120,7 @@ export function countTextStatistics(text: string, locale: string): TextStatistic
         return graphemeLength(line, locale);
       }),
     ),
-    paragraphs: text.split(/(?:\r?\n|\r)\s*(?:\r?\n|\r)/).filter(function hasText(paragraph) {
+    paragraphs: text.split(/(?:\r?\n|\r)\s*(?:\r?\n|\r)/u).filter(function hasText(paragraph) {
       return paragraph.trim() !== "";
     }).length,
     sentences,
@@ -129,12 +129,12 @@ export function countTextStatistics(text: string, locale: string): TextStatistic
 }
 
 function countSyllables(word: string) {
-  const letters = word.toLowerCase().replaceAll(/[^a-z]/g, "");
+  const letters = word.toLowerCase().replaceAll(/[^a-z]/gu, "");
   if (letters.length <= 3) return letters ? 1 : 0;
   const trimmed = letters
-    .replace(/(?:[^laeiouy]es|[^laeiouy]ed|[^laeiouy]e)$/, "")
-    .replace(/^y/, "");
-  return Math.max(1, trimmed.match(/[aeiouy]{1,2}/g)?.length ?? 0);
+    .replace(/(?:[^laeiouy]es|[^laeiouy]ed|[^laeiouy]e)$/u, "")
+    .replace(/^y/u, "");
+  return Math.max(1, trimmed.match(/[aeiouy]{1,2}/gu)?.length ?? 0);
 }
 
 function measureReadability(
@@ -142,7 +142,7 @@ function measureReadability(
   sentences: number,
 ): Readability | undefined {
   const latinWords = words.filter(function isLatin(token) {
-    return /^[a-z'’-]+$/i.test(token.word);
+    return /^[a-z'’-]+$/iu.test(token.word);
   });
   if (sentences === 0 || latinWords.length < 3 || latinWords.length < words.length * 0.8)
     return undefined;
@@ -168,14 +168,17 @@ function countKeywords(words: readonly string[], stopWords: ReadonlySet<string>)
     if (isMeaningfulWord(word, stopWords)) counts.set(word, (counts.get(word) ?? 0) + 1);
   }
   return [...counts]
-    .filter(function isRepeated([, count]) {
+    .filter(function isRepeated([, count]: readonly [string, number]) {
       return count > 1;
     })
-    .toSorted(function byCount(first, second) {
+    .toSorted(function byCount(
+      first: readonly [string, number],
+      second: readonly [string, number],
+    ) {
       return second[1] - first[1] || first[0].localeCompare(second[0]);
     })
     .slice(0, 12)
-    .map(function toKeyword([word, count]) {
+    .map(function toKeyword([word, count]: readonly [string, number]) {
       return { count, density: count / words.length, word };
     });
 }

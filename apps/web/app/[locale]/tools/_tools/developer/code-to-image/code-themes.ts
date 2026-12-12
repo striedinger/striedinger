@@ -4,20 +4,20 @@ export const codeThemeIds = ["daylight", "paper", "midnight", "ocean", "ember", 
 export type CodeThemeId = (typeof codeThemeIds)[number];
 
 export interface CodeTheme {
-  attribute: string;
-  background: string;
-  comment: string;
-  foreground: string;
-  function: string;
-  isDark: boolean;
-  keyword: string;
-  lineNumber: string;
-  number: string;
-  string: string;
-  tag: string;
-  title: string;
-  type: string;
-  variable: string;
+  readonly attribute: string;
+  readonly background: string;
+  readonly comment: string;
+  readonly foreground: string;
+  readonly function: string;
+  readonly isDark: boolean;
+  readonly keyword: string;
+  readonly lineNumber: string;
+  readonly number: string;
+  readonly string: string;
+  readonly tag: string;
+  readonly title: string;
+  readonly type: string;
+  readonly variable: string;
 }
 
 export const codeThemes: Readonly<Record<CodeThemeId, CodeTheme>> = {

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { SquareGridIcon } from "@workspace/icons/square-grid-icon";
 import { XIcon } from "@workspace/icons/x-icon";
@@ -7,6 +8,7 @@ import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type { SpriteSheetMessageKey } from "./sprite-sheet-generator-messages";
 
 import { BlobImage } from "../../../../../../components/blob-image";
@@ -27,6 +29,7 @@ import { ToolPreviewSurface } from "../../../../../../components/tools/tool-prev
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
+import { processBatch } from "../../../../../../lib/batch";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { createZip } from "../../../../../../lib/tools/create-zip";
 import { canvasToBlob, loadImageBitmap } from "../../../../../../lib/tools/images";
@@ -41,13 +44,13 @@ import {
 } from "./sprite-sheet-output";
 
 interface SpriteSheetGeneratorProps {
-  messages: ToolMessages<SpriteSheetMessageKey>;
+  readonly messages: ToolMessages<SpriteSheetMessageKey>;
 }
 
 interface Sprite {
-  bitmap: ImageBitmap;
-  file: File;
-  id: string;
+  readonly bitmap: ImageBitmap;
+  readonly file: File;
+  readonly id: string;
 }
 
 const maxSprites = 500;
@@ -63,7 +66,7 @@ const layoutLabelKeys = {
 
 const densities = ["1", "2", "3"] as const;
 
-export function SpriteSheetGenerator({ messages }: SpriteSheetGeneratorProps) {
+export function SpriteSheetGenerator({ messages }: SpriteSheetGeneratorProps): React.JSX.Element {
   const [sprites, setSprites] = useState<Sprite[]>([]);
   const [layoutMode, setLayoutMode] = useState<SpriteLayout>("packed");
   const [padding, setPadding] = useState(2);
@@ -92,26 +95,27 @@ export function SpriteSheetGenerator({ messages }: SpriteSheetGeneratorProps) {
     return sprite.bitmap;
   });
 
-  async function addFiles(files: File[]) {
+  async function addFiles(files: readonly File[]) {
     const loaded: Sprite[] = [];
-    for (const file of files.slice(0, Math.max(0, maxSprites - sprites.length))) {
+    for await (const file of processBatch(
+      files.slice(0, Math.max(0, maxSprites - sprites.length)),
+    )) {
       try {
-        // oxlint-disable-next-line no-await-in-loop
         loaded.push({ bitmap: await loadImageBitmap(file), file, id: crypto.randomUUID() });
       } catch {
         setError(messages["This file could not be read."]);
       }
     }
-    setSprites(function appendSprites(current) {
-      return current.concat(loaded);
+    setSprites(function appendSprites<Item extends Sprite>(current: readonly Readonly<Item>[]) {
+      return [...current, ...loaded];
     });
   }
 
-  function addFileList(files: File[]) {
+  function addFileList(files: readonly File[]) {
     void addFiles(files);
   }
 
-  async function renderSheetBlob() {
+  function renderSheetBlob() {
     const canvas = createDrawingCanvas(layout.width, layout.height);
     renderSpriteSheet(canvas, layout, bitmaps);
     return canvasToBlob(canvas, "image/png");
@@ -191,15 +195,18 @@ export function SpriteSheetGenerator({ messages }: SpriteSheetGeneratorProps) {
           <ToolPreviewSurface className="max-h-128 overflow-auto">
             {isTooLarge ? null : (
               <canvas
-                role="img"
                 aria-label={messages["Sprite sheet preview"]}
                 width={layout.width}
                 height={layout.height}
                 className="h-auto max-h-120 w-auto max-w-full [image-rendering:pixelated]"
-                ref={function drawSheet(canvas) {
+                ref={function drawSheet<CanvasType extends HTMLCanvasElement>(
+                  canvas: ReadonlyValue<CanvasType> | null,
+                ) {
                   if (canvas) renderSpriteSheet(canvas, layout, bitmaps);
                 }}
-              />
+              >
+                {messages["Sprite sheet preview"]}
+              </canvas>
             )}
           </ToolPreviewSurface>
           {isTooLarge ? (

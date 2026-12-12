@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -8,12 +10,16 @@ import { occurrenceKey } from "../../../lib/values";
 import { TrainIcon } from "./train-icon";
 
 interface StationCardProps {
-  labels: MtaLabels;
-  locale: string;
-  station: LiveStation;
+  readonly labels: MtaLabels;
+  readonly locale: string;
+  readonly station: LiveStation;
 }
 
-export function StationCard({ labels, locale, station }: StationCardProps) {
+export function StationCard<Props extends StationCardProps>({
+  labels,
+  locale,
+  station,
+}: Readonly<Props>): React.JSX.Element {
   const walkingMinutes = Math.max(2, Math.round(station.distance * 20));
   const arrivalFormat = getDateTimeFormat(locale, {
     dateStyle: "full",

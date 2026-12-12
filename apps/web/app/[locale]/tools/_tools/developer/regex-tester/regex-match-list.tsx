@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -10,16 +12,22 @@ import { occurrenceKey } from "../../../../../../lib/values";
 import { RegexGroupValue } from "./regex-group-value";
 
 interface RegexMatchListProps {
-  matches: readonly RegexMatch[];
-  messages: ToolMessages<RegexTesterMessageKey>;
+  readonly matches: readonly RegexMatch[];
+  readonly messages: ToolMessages<RegexTesterMessageKey>;
 }
 
 const listedMatchLimit = 200;
 
-export function RegexMatchList({ matches, messages }: RegexMatchListProps) {
+export function RegexMatchList<Props extends RegexMatchListProps>({
+  matches,
+  messages,
+}: Readonly<Props>): React.JSX.Element {
   return (
     <IosListSection className="px-0" header={messages.Matches}>
-      {matches.slice(0, listedMatchLimit).map(function renderMatch(match, position) {
+      {matches.slice(0, listedMatchLimit).map(function renderMatch<MatchType extends RegexMatch>(
+        match: Readonly<MatchType>,
+        position: number,
+      ) {
         const nextKey = occurrenceKey();
         return (
           <li
@@ -62,7 +70,10 @@ export function RegexMatchList({ matches, messages }: RegexMatchListProps) {
                     </div>
                   );
                 })}
-                {match.named.map(function renderNamed([name, value]) {
+                {match.named.map(function renderNamed([name, value]: readonly [
+                  string,
+                  string | null,
+                ]) {
                   return (
                     <div key={name} className="contents">
                       <dt className="font-mono text-ios-secondary-label">{`<${name}>`}</dt>

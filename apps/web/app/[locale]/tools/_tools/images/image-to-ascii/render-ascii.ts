@@ -20,22 +20,25 @@ export function sampleImage(image: ImageBitmap, width: number, height: number) {
 }
 
 interface AsciiImageStyle {
-  background: string;
-  colored: boolean;
-  fontSize: number;
-  foreground: string;
+  readonly background: string;
+  readonly colored: boolean;
+  readonly fontSize: number;
+  readonly foreground: string;
 }
 
 const fontFamily = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace';
 
-export function renderAsciiImage(art: AsciiArt, style: AsciiImageStyle) {
+export function renderAsciiImage<ArtType extends AsciiArt>(
+  art: Readonly<ArtType>,
+  style: AsciiImageStyle,
+) {
   const padding = style.fontSize;
   const measuring = getDrawingContext(createDrawingCanvas(1, 1));
   measuring.font = `${style.fontSize}px ${fontFamily}`;
   const characterWidth = measuring.measureText("M").width;
   const columns = Math.max(
     1,
-    ...art.lines.map(function countColumns(line) {
+    ...art.lines.map(function countColumns(line: readonly unknown[]) {
       return line.length;
     }),
   );

@@ -1,8 +1,8 @@
 import DOMPurify from "dompurify";
 
 export interface PrintPageOptions {
-  margin: string;
-  size: string;
+  readonly margin: string;
+  readonly size: string;
 }
 
 const contentSecurityPolicy =
@@ -30,10 +30,12 @@ hr { border: 0; border-top: 1px solid #c7c7cc; }
 
 export function sanitizeHtml(html: string) {
   const purifier = DOMPurify(window);
-  purifier.addHook("afterSanitizeAttributes", function blockRemoteResources(node) {
+  purifier.addHook("afterSanitizeAttributes", function blockRemoteResources<
+    NodeType extends Element,
+  >(node: Readonly<NodeType>) {
     for (const attribute of ["src", "srcset", "poster"]) {
       const value = node.getAttribute(attribute);
-      if (value !== null && !/^(?:data|blob):/i.test(value.trim())) {
+      if (value !== null && !/^(?:data|blob):/iu.test(value.trim())) {
         node.removeAttribute(attribute);
       }
     }
@@ -70,7 +72,11 @@ export function escapeText(text: string) {
 
 export function createPrintDocument(
   bodyHtml: string,
-  options: PrintPageOptions & { extraCss?: string; language: string; title: string },
+  options: PrintPageOptions & {
+    readonly extraCss?: string;
+    readonly language: string;
+    readonly title: string;
+  },
 ) {
   return `<!doctype html><html lang="${escapeHtml(options.language)}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy}"><title>${escapeHtml(options.title)}</title><style>@page { size: ${options.size}; margin: ${options.margin}; }${baseStylesheet}${options.extraCss ?? ""}</style></head><body>${bodyHtml}</body></html>`;
 }

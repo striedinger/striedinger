@@ -1,10 +1,11 @@
 "use client";
-
+import type * as React from "react";
 import type { ComponentPropsWithRef } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useState } from "react";
 
+import type { ReadonlyValue } from "../../lib/values";
 import type { IosAppSwitcherLabels } from "./ios-app-switcher-context";
 
 import { IosAppSwitcher } from "./ios-app-switcher";
@@ -45,10 +46,13 @@ const systemColorClasses = [
 ].join(" ");
 
 type IosAppFrameProps = Omit<ComponentPropsWithRef<"main">, "ref"> & {
-  appSwitcher?: { currentHref: string; labels: IosAppSwitcherLabels };
+  readonly appSwitcher?: { readonly currentHref: string; readonly labels: IosAppSwitcherLabels };
 };
 
-export function IosAppFrame({ appSwitcher, children, className, ...props }: IosAppFrameProps) {
+export function IosAppFrame<InputProps extends IosAppFrameProps>(
+  input: ReadonlyValue<InputProps>,
+): React.JSX.Element {
+  const { appSwitcher, children, className, ...props }: IosAppFrameProps = input;
   const [frameElement, setFrameElement] = useState<HTMLElement | null>(null);
   useKeyboardInset(frameElement);
 

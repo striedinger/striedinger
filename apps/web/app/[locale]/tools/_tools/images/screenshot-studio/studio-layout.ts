@@ -5,44 +5,44 @@ export const studioAspects = ["auto", "16:9", "1:1", "4:5", "og"] as const;
 export type StudioAspect = (typeof studioAspects)[number];
 
 export interface Rectangle {
-  height: number;
-  width: number;
-  x: number;
-  y: number;
+  readonly height: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 interface Size {
-  height: number;
-  width: number;
+  readonly height: number;
+  readonly width: number;
 }
 
 interface FrameGeometry {
-  base: Rectangle | null;
-  body: Rectangle;
-  bodyRadius: number;
-  height: number;
-  screen: Rectangle;
-  screenRadius: { bottom: number; top: number };
-  titleBarHeight: number;
-  width: number;
+  readonly base: Rectangle | null;
+  readonly body: Rectangle;
+  readonly bodyRadius: number;
+  readonly height: number;
+  readonly screen: Rectangle;
+  readonly screenRadius: { readonly bottom: number; readonly top: number };
+  readonly titleBarHeight: number;
+  readonly width: number;
 }
 
 export interface StudioLayoutOptions {
-  aspect: StudioAspect;
-  cornerRadius: number;
-  frame: StudioFrame;
-  padding: number;
-  scale: number;
+  readonly aspect: StudioAspect;
+  readonly cornerRadius: number;
+  readonly frame: StudioFrame;
+  readonly padding: number;
+  readonly scale: number;
 }
 
 export interface StudioLayout {
-  frame: FrameGeometry;
-  frameX: number;
-  frameY: number;
-  height: number;
-  outputScale: number;
-  unit: number;
-  width: number;
+  readonly frame: FrameGeometry;
+  readonly frameX: number;
+  readonly frameY: number;
+  readonly height: number;
+  readonly outputScale: number;
+  readonly unit: number;
+  readonly width: number;
 }
 
 function getStudioUnit(screenshotWidth: number) {

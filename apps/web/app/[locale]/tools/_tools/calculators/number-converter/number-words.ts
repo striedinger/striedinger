@@ -29,20 +29,20 @@ const languages: Readonly<Record<WordsLanguage, NumberWordsLanguage>> = {
 const maxWordsValue = 999_999_999_999_999;
 
 export type NumberWordsResult =
-  | { ok: true; words: string }
-  | { ok: false; error: "invalid" | "too-large" | "ordinal-unsupported" };
+  | { readonly ok: true; readonly words: string }
+  | { readonly ok: false; readonly error: "invalid" | "too-large" | "ordinal-unsupported" };
 
 interface ParsedNumber {
-  decimals: string;
-  integer: number;
-  negative: boolean;
+  readonly decimals: string;
+  readonly integer: number;
+  readonly negative: boolean;
 }
 
 function parseNumber(text: string): ParsedNumber | "invalid" | "too-large" {
-  const match = /^([+\-−]?)([\d\s,_']*)(?:\.(\d*))?$/.exec(text.trim());
-  const integerDigits = match?.[2]?.replaceAll(/[\s,_']/g, "") ?? "";
+  const match = /^([+\-−]?)([\d\s,_']*)(?:\.(\d*))?$/u.exec(text.trim());
+  const integerDigits = match?.[2]?.replaceAll(/[\s,_']/gu, "") ?? "";
   if (!match || (!integerDigits && !hasText(match[3]))) return "invalid";
-  const normalized = integerDigits.replace(/^0+(?=\d)/, "") || "0";
+  const normalized = integerDigits.replace(/^0+(?=\d)/u, "") || "0";
   if (normalized.length > 15) return "too-large";
   return {
     negative: match[1] === "-" || match[1] === "−",
@@ -75,7 +75,7 @@ export function numberToWords(
     });
     words += `${separator}${spelling.point}${separator}${decimalWords.join(separator)}`;
   }
-  const isZero = parsed.integer === 0 && /^0*$/.test(parsed.decimals);
+  const isZero = parsed.integer === 0 && /^0*$/u.test(parsed.decimals);
   if (parsed.negative && !isZero) words = `${spelling.minus}${separator}${words}`;
   return { ok: true, words };
 }
@@ -112,7 +112,9 @@ function currencyName(language: WordsLanguage, currency: string, amount: number)
       maximumFractionDigits: 0,
     })
       .formatToParts(amount)
-      .find(function isCurrencyPart(part) {
+      .find(function isCurrencyPart<PartType extends Intl.NumberFormatPart>(
+        part: Readonly<PartType>,
+      ) {
         return part.type === "currency";
       })?.value ?? currency
   );

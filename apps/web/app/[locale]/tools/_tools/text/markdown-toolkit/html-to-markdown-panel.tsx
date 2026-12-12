@@ -1,9 +1,11 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
+import type * as ConvertHtmlToMarkdownModule from "./convert-html-to-markdown";
 import type { HtmlToMarkdownOptions } from "./convert-html-to-markdown";
 import type { MarkdownToolkitMessageKey } from "./markdown-toolkit-messages";
 
@@ -13,18 +15,24 @@ import { IosSwitchRow } from "../../../../../../components/ios/ios-switch-row";
 import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-button";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
 
 interface HtmlToMarkdownPanelProps {
-  messages: ToolMessages<MarkdownToolkitMessageKey>;
-  onUseMarkdown: (markdown: string) => void;
+  readonly messages: ToolMessages<MarkdownToolkitMessageKey>;
+  readonly onUseMarkdown: (markdown: string) => void;
 }
 
-type ConversionState = { input: string; markdown: string } | { error: true; input: string };
+type ConversionState =
+  | { readonly input: string; readonly markdown: string }
+  | { readonly error: true; readonly input: string };
 
 const maximumInputCharacters = 1_000_000;
 
-export function HtmlToMarkdownPanel({ messages, onUseMarkdown }: HtmlToMarkdownPanelProps) {
+export function HtmlToMarkdownPanel({
+  messages,
+  onUseMarkdown,
+}: HtmlToMarkdownPanelProps): React.JSX.Element {
   const [html, setHtml] = useState("");
   const [options, setOptions] = useState<HtmlToMarkdownOptions>({
     bullet: "-",
@@ -35,22 +43,22 @@ export function HtmlToMarkdownPanel({ messages, onUseMarkdown }: HtmlToMarkdownP
   const debouncedHtml = useDebouncedValue(html, 300);
 
   useEffect(
-    function convertAfterTyping() {
+    function convertAfterTyping(): (() => void) | undefined {
       if (!debouncedHtml.trim()) return undefined;
       let isCurrent = true;
-      void import("./convert-html-to-markdown")
-        .then(function convert({ convertHtmlToMarkdown }) {
+      void consumeResult(
+        import("./convert-html-to-markdown").then(function convert<
+          InputProps extends typeof ConvertHtmlToMarkdownModule,
+        >({ convertHtmlToMarkdown }: Readonly<InputProps>) {
           return convertHtmlToMarkdown(debouncedHtml, options);
-        })
-        .then(
-          function showMarkdown(markdown) {
-            if (isCurrent) setConversion({ input: debouncedHtml, markdown });
-            return undefined;
-          },
-          function showError() {
-            if (isCurrent) setConversion({ error: true, input: debouncedHtml });
-          },
-        );
+        }),
+        function showMarkdown(markdown) {
+          if (isCurrent) setConversion({ input: debouncedHtml, markdown });
+        },
+        function showError() {
+          if (isCurrent) setConversion({ error: true, input: debouncedHtml });
+        },
+      );
       return function cancelConversion() {
         isCurrent = false;
       };

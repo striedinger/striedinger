@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -13,7 +14,7 @@ import { gcdAndLcm, parseBigIntList } from "./big-integers";
 
 const maxNumbers = 100;
 
-export function GcdLcmPanel({ messages }: MathPanelProps) {
+export function GcdLcmPanel({ messages }: MathPanelProps): React.JSX.Element {
   const [text, setText] = useState("12, 18, 24");
   const values = parseBigIntList(text);
   const isValid = values !== null && values.length > 0 && values.length <= maxNumbers;

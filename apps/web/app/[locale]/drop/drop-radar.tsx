@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { LockIcon } from "@workspace/icons/lock-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -5,14 +7,18 @@ import { cn } from "@workspace/ui/lib/utils";
 import type { DropLabels } from "./types";
 
 interface DropRadarProps {
-  connectionError: boolean;
-  labels: DropLabels;
-  peerCount: number;
+  readonly connectionError: boolean;
+  readonly labels: DropLabels;
+  readonly peerCount: number;
 }
 
 const rings = ["[animation-delay:0ms]", "[animation-delay:800ms]", "[animation-delay:1600ms]"];
 
-export function DropRadar({ connectionError, labels, peerCount }: DropRadarProps) {
+export function DropRadar({
+  connectionError,
+  labels,
+  peerCount,
+}: DropRadarProps): React.JSX.Element {
   const isConnected = peerCount > 0;
   const status =
     peerCount === 0
@@ -55,7 +61,7 @@ export function DropRadar({ connectionError, labels, peerCount }: DropRadarProps
           <LockIcon />
         </span>
       </div>
-      <div className="flex flex-col gap-1" role="status" aria-live="polite" aria-atomic="true">
+      <div className="flex flex-col gap-1" aria-live="polite" aria-atomic="true">
         <Text className="text-ios-title3 font-semibold text-ios-label">{status}</Text>
         <Text className="text-ios-subheadline text-ios-secondary-label">{labels.encrypted}</Text>
       </div>

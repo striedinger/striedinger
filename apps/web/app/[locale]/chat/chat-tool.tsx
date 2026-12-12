@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { UsersIcon } from "@workspace/icons/users-icon";
 import { lazy, Suspense, useState } from "react";
@@ -19,21 +20,20 @@ import { PairingPanel } from "./pairing-panel";
 import { useNearbyChat } from "./use-nearby-chat";
 
 interface ChatToolProps {
-  labels: ChatLabels;
-  locale: string;
+  readonly labels: ChatLabels;
+  readonly locale: string;
 }
 
-const DeviceDrawer = lazy(function importDeviceDrawer() {
-  return import("./device-drawer").then(function selectDeviceDrawer(module) {
-    return { default: module.DeviceDrawer };
-  });
+const DeviceDrawer = lazy(async function importDeviceDrawer() {
+  const loaded = await import("./device-drawer");
+  return { default: loaded.DeviceDrawer };
 });
 
 function preloadDeviceDrawer() {
   void import("./device-drawer");
 }
 
-export function ChatTool({ labels, locale }: ChatToolProps) {
+export function ChatTool({ labels, locale }: ChatToolProps): React.JSX.Element {
   const chat = useNearbyChat(labels);
   const [isDeviceDrawerOpen, setIsDeviceDrawerOpen] = useState(false);
   const showsConversation = chat.peerCount > 0 || chat.messages.length > 0;

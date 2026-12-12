@@ -1,3 +1,5 @@
+import type { ReadonlyValue } from "@workspace/ui/lib/utils";
+import type * as React from "react";
 import type { ComponentPropsWithRef, ElementType } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
@@ -59,29 +61,33 @@ const numberOfLinesClasses: Readonly<Record<TextNumberOfLines, string>> = {
 };
 
 type TextOwnProps<Element extends ElementType> = {
-  align?: TextAlign;
-  as?: Element;
-  family?: TextFamily | undefined;
-  numberOfLines?: TextNumberOfLines | undefined;
-  size?: TextSize;
-  tone?: TextTone;
-  weight?: TextWeight;
+  readonly align?: TextAlign;
+  readonly as?: Element;
+  readonly family?: TextFamily | undefined;
+  readonly numberOfLines?: TextNumberOfLines | undefined;
+  readonly size?: TextSize;
+  readonly tone?: TextTone;
+  readonly weight?: TextWeight;
 };
 
 type TextProps<Element extends ElementType = "p"> = TextOwnProps<Element> &
   Omit<ComponentPropsWithRef<Element>, keyof TextOwnProps<Element>>;
 
-function Text<Element extends ElementType = "p">({
-  align,
-  as,
-  className,
-  family,
-  numberOfLines,
-  size = "base",
-  tone = "default",
-  weight = "normal",
-  ...props
-}: TextProps<Element>) {
+function Text<
+  Element extends ElementType = "p",
+  InputProps extends TextProps<Element> = TextProps<Element>,
+>(input: ReadonlyValue<InputProps> & { readonly as?: Element }): React.JSX.Element {
+  const {
+    align,
+    as,
+    className,
+    family,
+    numberOfLines,
+    size = "base",
+    tone = "default",
+    weight = "normal",
+    ...props
+  }: TextProps<Element> = input;
   const Component = as ?? "p";
 
   return (

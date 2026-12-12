@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { HttpRequestMessageKey } from "./http-request-messages";
@@ -9,12 +10,16 @@ import { ToolSelectRow } from "../../../../../../components/tools/tool-select-ro
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
 
 interface RequestAuthSectionProps {
-  draft: RequestDraft;
-  messages: ToolMessages<HttpRequestMessageKey>;
-  onChange: (change: Partial<RequestDraft>) => void;
+  readonly draft: RequestDraft;
+  readonly messages: ToolMessages<HttpRequestMessageKey>;
+  readonly onChange: (change: Partial<RequestDraft>) => void;
 }
 
-export function RequestAuthSection({ draft, messages, onChange }: RequestAuthSectionProps) {
+export function RequestAuthSection({
+  draft,
+  messages,
+  onChange,
+}: RequestAuthSectionProps): React.JSX.Element {
   const authLabels: Readonly<Record<AuthType, string>> = {
     none: messages.None,
     basic: messages.Basic,

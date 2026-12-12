@@ -16,53 +16,54 @@ import {
 export type SheetSize = "A4" | "Letter" | "A3" | "auto";
 
 export interface ImpositionOptions {
-  borders: boolean;
-  creep: number;
-  gutter: number;
-  landscape: boolean;
-  margin: number;
-  mode: "n-up" | "booklet";
-  order: ReadingOrder;
-  pagesPerSheet: PagesPerSheet;
-  sheetSize: SheetSize;
+  readonly borders: boolean;
+  readonly creep: number;
+  readonly gutter: number;
+  readonly landscape: boolean;
+  readonly margin: number;
+  readonly mode: "n-up" | "booklet";
+  readonly order: ReadingOrder;
+  readonly pagesPerSheet: PagesPerSheet;
+  readonly sheetSize: SheetSize;
 }
 
 interface SourcePage {
-  displayHeight: number;
-  displayWidth: number;
-  embedded: PDFEmbeddedPage;
-  rotation: ReturnType<typeof normalizeRotation>;
+  readonly displayHeight: number;
+  readonly displayWidth: number;
+  readonly embedded: PDFEmbeddedPage;
+  readonly rotation: ReturnType<typeof normalizeRotation>;
 }
 
-export async function imposePdf(bytes: Uint8Array, options: ImpositionOptions) {
+export async function imposePdf(bytes: Readonly<Uint8Array>, options: ImpositionOptions) {
   const source = await PDFDocument.load(bytes, { updateMetadata: false });
   const output = await PDFDocument.create();
   const pages = source.getPages();
   const embeddedPages = await output.embedPages(
     pages,
-    pages.map(function getCropBox(page) {
+    pages.map(function getCropBox<PageType extends PDFPage>(page: Readonly<PageType>) {
       const box = page.getCropBox();
       return { bottom: box.y, left: box.x, right: box.x + box.width, top: box.y + box.height };
     }),
   );
-  const sourcePages = embeddedPages.map(function describePage(embedded, index): SourcePage {
+  const sourcePages: SourcePage[] = [];
+  for (const [index, embedded] of embeddedPages.entries()) {
     const rotation = normalizeRotation(pages[index]?.getRotation().angle ?? 0);
     const isQuarterTurned = rotation === 90 || rotation === 270;
-    return {
+    sourcePages.push({
       displayHeight: isQuarterTurned ? embedded.width : embedded.height,
       displayWidth: isQuarterTurned ? embedded.height : embedded.width,
       embedded,
       rotation,
-    };
-  });
+    });
+  }
   if (options.mode === "booklet") imposeBooklet(output, sourcePages, options);
   else imposeNUp(output, sourcePages, options);
   return output.save();
 }
 
-function getSheetSize(
+function getSheetSize<FirstType extends SourcePage>(
   options: ImpositionOptions,
-  first: SourcePage,
+  first: Readonly<FirstType>,
   autoColumns: number,
   autoRows: number,
   landscape: boolean,
@@ -82,10 +83,10 @@ function getSheetSize(
     : { height: paper.height, width: paper.width };
 }
 
-function placePage(
-  sheet: PDFPage,
-  page: SourcePage,
-  cell: { height: number; width: number; x: number; y: number },
+function placePage<SheetType extends PDFPage, PageType extends SourcePage>(
+  sheet: Readonly<SheetType>,
+  page: Readonly<PageType>,
+  cell: { readonly height: number; readonly width: number; readonly x: number; readonly y: number },
   borders: boolean,
   shiftX = 0,
 ) {
@@ -119,7 +120,11 @@ function placePage(
   }
 }
 
-function imposeNUp(output: PDFDocument, pages: readonly SourcePage[], options: ImpositionOptions) {
+function imposeNUp<OutputType extends PDFDocument, Item extends SourcePage>(
+  output: Readonly<OutputType>,
+  pages: readonly Readonly<Item>[],
+  options: ImpositionOptions,
+) {
   const [first] = pages;
   if (!first) return;
   const autoLandscape = first.displayWidth <= first.displayHeight;
@@ -151,9 +156,9 @@ function imposeNUp(output: PDFDocument, pages: readonly SourcePage[], options: I
   }
 }
 
-function imposeBooklet(
-  output: PDFDocument,
-  pages: readonly SourcePage[],
+function imposeBooklet<OutputType extends PDFDocument, Item extends SourcePage>(
+  output: Readonly<OutputType>,
+  pages: readonly Readonly<Item>[],
   options: ImpositionOptions,
 ) {
   const [first] = pages;

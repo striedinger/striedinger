@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import type { InitialMtaState, LiveStation, MtaLabels } from "./types";
 
 import { getNearbyStations } from "../../../lib/mta/live-arrivals";
@@ -6,16 +8,16 @@ import { MtaDashboard } from "./mta-dashboard";
 import { getInitialState } from "./mta-page-state";
 
 interface MtaDashboardLoaderProps {
-  labels: MtaLabels;
-  locale: string;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  readonly labels: MtaLabels;
+  readonly locale: string;
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export async function MtaDashboardLoader({
   labels,
   locale,
   searchParams,
-}: MtaDashboardLoaderProps) {
+}: MtaDashboardLoaderProps): Promise<React.JSX.Element> {
   const { initialState, locationQuery } = getInitialState(await searchParams);
   const { searchFailed, state: resolvedState } = await resolveInitialState(
     initialState,

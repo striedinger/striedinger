@@ -7,29 +7,29 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import { clampPan, zoomAround, type PanZoomState } from "./pan-zoom-math";
 
 interface Size {
-  height: number;
-  width: number;
+  readonly height: number;
+  readonly width: number;
 }
 
 interface UsePanZoomOptions {
-  canSwipe?: boolean;
-  content: Size;
-  limits: { max: number; min: number };
-  onChange: (state: PanZoomState) => void;
-  onSwipe?: (direction: -1 | 1) => void;
-  state: PanZoomState;
+  readonly canSwipe?: boolean;
+  readonly content: Size;
+  readonly limits: { readonly max: number; readonly min: number };
+  readonly onChange: (state: PanZoomState) => void;
+  readonly onSwipe?: (direction: -1 | 1) => void;
+  readonly state: PanZoomState;
 }
 
 interface PointerPosition {
-  x: number;
-  y: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 interface Gesture {
   distance: number;
   midpoint: PointerPosition;
-  startedAt: number;
-  startPoint: PointerPosition;
+  readonly startedAt: number;
+  readonly startPoint: PointerPosition;
 }
 
 function getMidpoint(points: readonly PointerPosition[]) {
@@ -51,7 +51,7 @@ export function usePanZoom({
   onSwipe,
   state,
 }: UsePanZoomOptions) {
-  const viewportRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLFieldSetElement>(null);
   const pointersRef = useRef(new Map<number, PointerPosition>());
   const gestureRef = useRef<Gesture | null>(null);
   const stateRef = useRef(state);
@@ -91,13 +91,15 @@ export function usePanZoom({
     );
   }
 
-  const handleWheel = useEffectEvent(function handleWheel(event: WheelEvent) {
+  const handleWheel = useEffectEvent(function handleWheel<EventType extends WheelEvent>(
+    event: Readonly<EventType>,
+  ) {
     event.preventDefault();
     const speed = event.ctrlKey ? 0.01 : 0.0015;
     zoomBy(Math.exp(-event.deltaY * speed), toLocalPoint(event.clientX, event.clientY));
   });
 
-  useEffect(function listenToWheel() {
+  useEffect(function listenToWheel(): (() => void) | undefined {
     const viewport = viewportRef.current;
     if (!viewport) return undefined;
     viewport.addEventListener("wheel", handleWheel, { passive: false });
@@ -117,14 +119,18 @@ export function usePanZoom({
     };
   }
 
-  function handlePointerDown(event: ReactPointerEvent<HTMLElement>) {
+  function handlePointerDown<EventType extends ReactPointerEvent<HTMLElement>>(
+    event: Readonly<EventType>,
+  ) {
     if (event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     pointersRef.current.set(event.pointerId, toLocalPoint(event.clientX, event.clientY));
     startGesture();
   }
 
-  function handlePointerMove(event: ReactPointerEvent<HTMLElement>) {
+  function handlePointerMove<EventType extends ReactPointerEvent<HTMLElement>>(
+    event: Readonly<EventType>,
+  ) {
     if (!pointersRef.current.has(event.pointerId)) return;
     pointersRef.current.set(event.pointerId, toLocalPoint(event.clientX, event.clientY));
     const gesture = gestureRef.current;
@@ -145,7 +151,9 @@ export function usePanZoom({
     commit(next);
   }
 
-  function handlePointerEnd(event: ReactPointerEvent<HTMLElement>) {
+  function handlePointerEnd<EventType extends ReactPointerEvent<HTMLElement>>(
+    event: Readonly<EventType>,
+  ) {
     if (!pointersRef.current.has(event.pointerId)) return;
     const gesture = gestureRef.current;
     const endPoint = pointersRef.current.get(event.pointerId);

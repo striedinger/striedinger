@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { HashGeneratorMessageKey } from "./hash-generator-messages";
 import type { HashDigests } from "./hash-stream";
@@ -11,14 +13,19 @@ import {
 } from "./hash-algorithms";
 
 interface HashDigestRowsProps {
-  digests: HashDigests;
-  format: DigestFormat;
-  isHmac: boolean;
-  messages: ToolMessages<HashGeneratorMessageKey>;
+  readonly digests: HashDigests;
+  readonly format: DigestFormat;
+  readonly isHmac: boolean;
+  readonly messages: ToolMessages<HashGeneratorMessageKey>;
 }
 
-export function HashDigestRows({ digests, format, isHmac, messages }: HashDigestRowsProps) {
-  return hashAlgorithms.map(function renderDigest(algorithm) {
+export function HashDigestRows<Props extends HashDigestRowsProps>({
+  digests,
+  format,
+  isHmac,
+  messages,
+}: Readonly<Props>) {
+  return hashAlgorithms.map(function renderDigest(algorithm): React.JSX.Element | null {
     const digest = digests[algorithm];
     if (!digest) return null;
     const label = hashAlgorithmLabels[algorithm];

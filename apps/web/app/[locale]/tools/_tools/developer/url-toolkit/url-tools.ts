@@ -1,5 +1,5 @@
 import { hasText } from "../../../../../../lib/values";
-export function readUrl(text: string) {
+export function readUrl(text: string): URL | undefined {
   const trimmed = text.trim();
   if (!trimmed) return undefined;
   for (const candidate of [trimmed, `https://${trimmed}`]) {
@@ -39,7 +39,7 @@ function adaptBias(delta: number, pointCount: number, isFirst: boolean) {
   return bias + Math.floor((36 * scaledDelta) / (scaledDelta + 38));
 }
 
-function decodePunycode(input: string) {
+function decodePunycode(input: string): string | undefined {
   const output: number[] = [];
   const basicEnd = input.lastIndexOf("-");
   for (let index = 0; index < Math.max(basicEnd, 0); index += 1) {
@@ -84,22 +84,22 @@ function toUnicodeHostname(hostname: string) {
 }
 
 export interface UrlDetails {
-  hash: string;
-  host: string;
-  hostname: string;
-  href: string;
-  origin: string;
-  params: [string, string][];
-  password: string;
-  pathname: string;
-  port: string;
-  protocol: string;
-  segments: string[];
-  unicodeHostname: string;
-  username: string;
+  readonly hash: string;
+  readonly host: string;
+  readonly hostname: string;
+  readonly href: string;
+  readonly origin: string;
+  readonly params: readonly [string, string][];
+  readonly password: string;
+  readonly pathname: string;
+  readonly port: string;
+  readonly protocol: string;
+  readonly segments: readonly string[];
+  readonly unicodeHostname: string;
+  readonly username: string;
 }
 
-export function getUrlDetails(url: URL): UrlDetails {
+export function getUrlDetails(url: Readonly<URL>): UrlDetails {
   return {
     hash: safeDecode(url.hash.slice(1)),
     host: url.host,
@@ -110,8 +110,13 @@ export function getUrlDetails(url: URL): UrlDetails {
     password: safeDecode(url.password),
     pathname: url.pathname,
     port: url.port,
-    protocol: url.protocol.replace(/:$/, ""),
-    segments: url.pathname.split("/").filter(Boolean).map(safeDecode),
+    protocol: url.protocol.replace(/:$/u, ""),
+    segments: url.pathname
+      .split("/")
+      .filter(Boolean)
+      .map(function mapSafeDecode(entryValue) {
+        return safeDecode(entryValue);
+      }),
     unicodeHostname: toUnicodeHostname(url.hostname),
     username: safeDecode(url.username),
   };
@@ -137,7 +142,13 @@ export function buildQueryString(
     if (values.length === 1 || arrayStyle === "repeat") {
       for (const value of values) parts.push(`${encode(key)}=${encode(value)}`);
     } else if (arrayStyle === "comma") {
-      parts.push(`${encode(key)}=${values.map(encode).join(",")}`);
+      parts.push(
+        `${encode(key)}=${values
+          .map(function mapEncode(entryValue) {
+            return encode(entryValue);
+          })
+          .join(",")}`,
+      );
     } else {
       for (const [index, value] of values.entries()) {
         const suffix = arrayStyle === "brackets" ? "[]" : `[${index}]`;
@@ -153,7 +164,7 @@ export function joinUrlAndQuery(base: string, query: string) {
   const hashIndex = base.indexOf("#");
   const beforeHash = hashIndex === -1 ? base : base.slice(0, hashIndex);
   const fragment = hashIndex === -1 ? "" : base.slice(hashIndex);
-  const separator = !beforeHash ? "" : beforeHash.includes("?") ? "&" : "?";
+  const separator = beforeHash ? (beforeHash.includes("?") ? "&" : "?") : "";
   return `${beforeHash}${separator}${query}${fragment}`;
 }
 
@@ -163,7 +174,7 @@ export type UtmField = (typeof utmFields)[number];
 
 export type UtmValues = Readonly<Record<UtmField, string>>;
 
-export function buildUtmUrl(base: string, values: UtmValues) {
+export function buildUtmUrl(base: string, values: UtmValues): string | undefined {
   const url = readUrl(base);
   if (!url) return undefined;
   for (const field of utmFields) {
@@ -225,7 +236,7 @@ export const trackingParameters = [
 
 export function parseParameterList(text: string) {
   return text
-    .split(/[\s,]+/)
+    .split(/[\s,]+/u)
     .map(function trimName(name) {
       return name.trim();
     })
@@ -240,7 +251,10 @@ function matchesPattern(name: string, pattern: string) {
     : lowerName === lowerPattern;
 }
 
-export function cleanUrl(text: string, patterns: readonly string[]) {
+export function cleanUrl(
+  text: string,
+  patterns: readonly string[],
+): { readonly url: string; readonly removed: readonly string[] } | undefined {
   const url = readUrl(text);
   if (!url) return undefined;
   const removed: string[] = [];
@@ -254,27 +268,32 @@ export function cleanUrl(text: string, patterns: readonly string[]) {
       url.searchParams.delete(name);
     }
   }
-  if (/^[?&]*$/.test(url.search)) url.search = "";
+  if (/^[?&]*$/u.test(url.search)) url.search = "";
   return { url: url.href, removed };
 }
 
 export interface GithubLocation {
-  kind: "repository" | "tree" | "blob";
-  owner: string;
-  path: string;
-  ref: string;
-  repo: string;
+  readonly kind: "repository" | "tree" | "blob";
+  readonly owner: string;
+  readonly path: string;
+  readonly ref: string;
+  readonly repo: string;
 }
 
 export function parseGithubUrl(text: string): GithubLocation | undefined {
   const trimmed = text.trim();
-  const ssh = /^(?:ssh:\/\/)?git@github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?\/?$/i.exec(trimmed);
+  const ssh = /^(?:ssh:\/\/)?git@github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?\/?$/iu.exec(trimmed);
   if (hasText(ssh?.[1]) && hasText(ssh[2]))
     return { kind: "repository", owner: ssh[1], repo: ssh[2], ref: "", path: "" };
   const url = readUrl(trimmed);
   if (!url) return undefined;
-  const segments = url.pathname.split("/").filter(Boolean).map(safeDecode);
-  const host = url.hostname.toLowerCase().replace(/^www\./, "");
+  const segments = url.pathname
+    .split("/")
+    .filter(Boolean)
+    .map(function mapSafeDecode(entryValue) {
+      return safeDecode(entryValue);
+    });
+  const host = url.hostname.toLowerCase().replace(/^www\./u, "");
   if (host === "raw.githubusercontent.com") {
     const [owner, repo, ...rest] = segments;
     if (!hasText(owner) || !hasText(repo) || rest.length < 2) return undefined;
@@ -285,7 +304,7 @@ export function parseGithubUrl(text: string): GithubLocation | undefined {
   if (host !== "github.com") return undefined;
   const [owner, repoSegment, kind, ref, ...pathSegments] = segments;
   if (!hasText(owner) || !hasText(repoSegment)) return undefined;
-  const repo = repoSegment.replace(/\.git$/i, "");
+  const repo = repoSegment.replace(/\.git$/iu, "");
   if ((kind === "tree" || kind === "blob") && hasText(ref)) {
     return { kind, owner, repo, ref, path: pathSegments.join("/") };
   }
@@ -294,7 +313,12 @@ export function parseGithubUrl(text: string): GithubLocation | undefined {
 }
 
 function encodePath(path: string) {
-  return path.split("/").map(encodeURIComponent).join("/");
+  return path
+    .split("/")
+    .map(function mapEncodeURIComponent(entryValue) {
+      return encodeURIComponent(entryValue);
+    })
+    .join("/");
 }
 
 export function getGithubLinks(location: GithubLocation) {

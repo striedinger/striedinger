@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { SquareGridFillIcon } from "@workspace/icons/square-grid-fill-icon";
 import { use, useEffect } from "react";
@@ -13,11 +14,14 @@ import { getNewEpisodesHref } from "./podcast-route";
 import { usePodcasts } from "./podcasts-context";
 
 interface PodcastsNewEpisodesProps {
-  episodes: Promise<NewEpisodes>;
-  followedIds: readonly string[];
+  readonly episodes: Promise<NewEpisodes>;
+  readonly followedIds: readonly string[];
 }
 
-export function PodcastsNewEpisodes({ episodes, followedIds }: PodcastsNewEpisodesProps) {
+export function PodcastsNewEpisodes({
+  episodes,
+  followedIds,
+}: PodcastsNewEpisodesProps): React.JSX.Element {
   const { messages } = usePodcasts();
   const iosRouter = useIosRouter();
   const { items, showIds } = use(episodes);

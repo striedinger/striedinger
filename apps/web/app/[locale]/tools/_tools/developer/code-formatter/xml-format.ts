@@ -1,8 +1,13 @@
 type XmlToken =
-  | { kind: "text"; value: string }
-  | { kind: "comment" | "cdata" | "declaration" | "doctype"; value: string }
-  | { kind: "open"; name: string; value: string; selfClosing: boolean }
-  | { kind: "close"; name: string; value: string };
+  | { readonly kind: "text"; readonly value: string }
+  | { readonly kind: "comment" | "cdata" | "declaration" | "doctype"; readonly value: string }
+  | {
+      readonly kind: "open";
+      readonly name: string;
+      readonly value: string;
+      readonly selfClosing: boolean;
+    }
+  | { readonly kind: "close"; readonly name: string; readonly value: string };
 
 export type XmlErrorKind = "mismatched-tag" | "unclosed-tag" | "unexpected-close" | "unterminated";
 
@@ -49,23 +54,26 @@ function readTag(text: string, start: number) {
     else if (character === ">") return text.slice(start, index + 1);
     index += 1;
   }
-  return fail(text, start, "unterminated", /^<\/?([^\s/>]*)/.exec(text.slice(start))?.[1] ?? "");
+  return fail(text, start, "unterminated", /^<\/?([^\s/>]*)/u.exec(text.slice(start))?.[1] ?? "");
 }
 
 function normalizeTag(tag: string) {
   return tag
-    .replaceAll(/("[^"]*"|'[^']*')|\s*=\s*/g, function keepQuoted(_match: string, quoted?: string) {
-      return quoted ?? "=";
-    })
-    .replaceAll(/("[^"]*"|'[^']*')|\s+/g, function collapseSpace(_match: string, quoted?: string) {
+    .replaceAll(
+      /("[^"]*"|'[^']*')|\s*=\s*/gu,
+      function keepQuoted(_match: string, quoted?: string) {
+        return quoted ?? "=";
+      },
+    )
+    .replaceAll(/("[^"]*"|'[^']*')|\s+/gu, function collapseSpace(_match: string, quoted?: string) {
       return quoted ?? " ";
     })
-    .replace(/\s+(\/?>)$/, "$1");
+    .replace(/\s+(\/?>)$/u, "$1");
 }
 
 function tokenizeXml(text: string) {
   const tokens: XmlToken[] = [];
-  const openElements: { name: string; offset: number }[] = [];
+  const openElements: { readonly name: string; readonly offset: number }[] = [];
   let index = 0;
 
   while (index < text.length) {
@@ -91,7 +99,7 @@ function tokenizeXml(text: string) {
       tokens.push({ kind: "doctype", value: normalizeTag(raw) });
     } else {
       raw = readTag(text, index);
-      const name = /^<\/?([^\s/>]+)/.exec(raw)?.[1] ?? "";
+      const name = /^<\/?([^\s/>]+)/u.exec(raw)?.[1] ?? "";
       if (raw.startsWith("</")) {
         const open = openElements.pop();
         if (!open) fail(text, index, "unexpected-close", name);

@@ -1,3 +1,4 @@
+import { downloadBlob } from "../../../../../../lib/download-blob";
 const inlinedProperties = [
   "fill",
   "fill-opacity",
@@ -13,7 +14,10 @@ const inlinedProperties = [
   "dominant-baseline",
 ] as const;
 
-export function serializeChartSvg(svg: SVGSVGElement, background: string) {
+function serializeChartSvg<SvgType extends SVGSVGElement>(
+  svg: Readonly<SvgType>,
+  background: string,
+) {
   const clone = svg.cloneNode(true);
   if (!(clone instanceof SVGSVGElement)) throw new TypeError("Expected an SVG element");
   const sources = [svg, ...svg.querySelectorAll("*")];
@@ -41,7 +45,7 @@ export function serializeChartSvg(svg: SVGSVGElement, background: string) {
   return { height, svg: new XMLSerializer().serializeToString(clone), width };
 }
 
-export async function renderSvgToPng(svg: string, width: number, height: number) {
+async function renderSvgToPng(svg: string, width: number, height: number) {
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   try {
     const image = new Image();
@@ -61,4 +65,19 @@ export async function renderSvgToPng(svg: string, width: number, height: number)
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+export async function downloadChart<SvgType extends SVGSVGElement>(
+  svg: Readonly<SvgType>,
+  background: string,
+  format: "png" | "svg",
+  fileName: string,
+) {
+  const serialized = serializeChartSvg(svg, background);
+  if (format === "svg") {
+    downloadBlob(new Blob([serialized.svg], { type: "image/svg+xml" }), `${fileName}.svg`);
+    return;
+  }
+  const png = await renderSvgToPng(serialized.svg, serialized.width, serialized.height);
+  if (png) downloadBlob(png, `${fileName}.png`);
 }

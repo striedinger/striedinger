@@ -6,9 +6,9 @@ import { hasText } from "../../../lib/values";
 import { rasterizePdf } from "./rasterize-pdf";
 
 interface ProcessPdfOptions {
-  compressionMode: PdfCompressionMode;
-  password?: string | undefined;
-  quality: number;
+  readonly compressionMode: PdfCompressionMode;
+  readonly password?: string | undefined;
+  readonly quality: number;
 }
 
 type ProgressCallback = (progress: number, stage: PdfOperationStage) => void;
@@ -79,7 +79,7 @@ async function optimizePdfStructure(
 
 async function runQpdf(
   file: File,
-  arguments_: string[],
+  arguments_: readonly string[],
   onProgress?: ProgressCallback,
 ): Promise<Uint8Array> {
   onProgress?.(18, "decoding");
@@ -90,7 +90,7 @@ async function runQpdf(
       input: new Uint8Array(await file.arrayBuffer()),
       inputName: "input.pdf",
       outputName: "output.pdf",
-      args: arguments_,
+      args: [...arguments_],
     });
     onProgress?.(92, "compressing");
     return bytes;
@@ -129,6 +129,6 @@ function createPasswordArguments(password?: string) {
   return hasText(password) ? [`--password=${password}`] : [];
 }
 
-function createPdfBlob(bytes: Uint8Array) {
+function createPdfBlob(bytes: Readonly<Uint8Array>) {
   return new Blob([new Uint8Array(bytes).buffer], { type: "application/pdf" });
 }

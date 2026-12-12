@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { TextFormatIcon } from "@workspace/icons/text-format-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -22,13 +23,13 @@ import { formatCodePoint } from "./inspect-font";
 import { loadFontFile } from "./load-font-file";
 
 interface FontInspectorProps {
-  messages: ToolMessages<FontInspectorMessageKey>;
+  readonly messages: ToolMessages<FontInspectorMessageKey>;
 }
 
 const fontAccept = ".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2";
 const specimenSizes = [12, 16, 24, 32, 48, 72, 96] as const;
 
-export function FontInspector({ messages }: FontInspectorProps) {
+export function FontInspector({ messages }: FontInspectorProps): React.JSX.Element {
   const [loaded, setLoaded] = useState<LoadedFont | undefined>();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(false);
@@ -39,7 +40,7 @@ export function FontInspector({ messages }: FontInspectorProps) {
   const [selectedGlyph, setSelectedGlyph] = useState(0);
 
   useEffect(
-    function registerFace() {
+    function registerFace(): (() => void) | undefined {
       if (!loaded) return undefined;
       document.fonts.add(loaded.face);
       return function unregisterFace() {
@@ -70,7 +71,7 @@ export function FontInspector({ messages }: FontInspectorProps) {
     }
   }
 
-  function openFirst(files: File[]) {
+  function openFirst(files: readonly File[]) {
     const [file] = files;
     if (file) void openFile(file);
   }
@@ -111,7 +112,7 @@ export function FontInspector({ messages }: FontInspectorProps) {
 
   const { metadata, font } = loaded;
   const variationSettings = Object.entries(axisValues)
-    .map(function formatAxis([tag, value]) {
+    .map(function formatAxis([tag, value]: readonly [string, number]) {
       return `"${tag}" ${String(value)}`;
     })
     .join(", ");

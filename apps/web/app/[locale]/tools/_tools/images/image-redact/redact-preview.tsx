@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useRef, useState } from "react";
@@ -10,6 +11,7 @@ import type { SourceImage } from "../editing-kit/use-source-image";
 import type { RedactRegion, RedactShape } from "./redact-regions";
 
 import { ToolPreviewSurface } from "../../../../../../components/tools/tool-preview-surface";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
 import { createCanvas, getContext2d } from "../editing-kit/canvas";
 import { clamp, rectFromPoints, toLocalPoint } from "../editing-kit/geometry";
@@ -22,18 +24,18 @@ import { burnRedactions } from "./render-redactions";
 export type RedactTool = "rect" | "brush";
 
 interface RedactPreviewProps {
-  brushSize: number;
-  getRegionLabel: (index: number) => string;
-  label: string;
-  messages: ToolMessages<ResizableRectMessageKey>;
-  onChangeRegion: (id: string, shape: RedactShape) => void;
-  onCreateRegion: (shape: RedactShape) => void;
-  onDeleteRegion: (id: string) => void;
-  onSelectRegion: (id: string | null) => void;
-  regions: readonly RedactRegion[];
-  selectedId: string | null;
-  source: SourceImage;
-  tool: RedactTool;
+  readonly brushSize: number;
+  readonly getRegionLabel: (index: number) => string;
+  readonly label: string;
+  readonly messages: ToolMessages<ResizableRectMessageKey>;
+  readonly onChangeRegion: (id: string, shape: RedactShape) => void;
+  readonly onCreateRegion: (shape: RedactShape) => void;
+  readonly onDeleteRegion: (id: string) => void;
+  readonly onSelectRegion: (id: string | null) => void;
+  readonly regions: readonly RedactRegion[];
+  readonly selectedId: string | null;
+  readonly source: SourceImage;
+  readonly tool: RedactTool;
 }
 
 function toPolylinePoints(points: readonly Point[]) {
@@ -44,7 +46,7 @@ function toPolylinePoints(points: readonly Point[]) {
     .join(" ");
 }
 
-export function RedactPreview({
+export function RedactPreview<Props extends RedactPreviewProps>({
   brushSize,
   getRegionLabel,
   label,
@@ -57,7 +59,7 @@ export function RedactPreview({
   selectedId,
   source,
   tool,
-}: RedactPreviewProps) {
+}: Readonly<Props>): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [draft, setDraft] = useState<RedactShape | null>(null);
   const settledRegions = useDebouncedValue(regions, 50);
@@ -71,16 +73,14 @@ export function RedactPreview({
       let isCurrent = true;
       const working = createCanvas(source.preview.width, source.preview.height);
       getContext2d(working).drawImage(source.preview, 0, 0);
-      void burnRedactions(working, settledRegions, source.bitmap, source.previewScale)
-        .then(function paintPreview() {
+      void consumeResult(
+        burnRedactions(working, settledRegions, source.bitmap, source.previewScale),
+        function paintPreview() {
           const canvas = canvasRef.current;
-          if (!isCurrent || !canvas) return undefined;
+          if (!isCurrent || !canvas) return;
           getContext2d(canvas).drawImage(working, 0, 0);
-          return undefined;
-        })
-        .catch(function keepPreviousPreview() {
-          return undefined;
-        });
+        },
+      ).catch(function keepPreviousPreview() {});
       return function cancelRender() {
         isCurrent = false;
       };
@@ -94,15 +94,19 @@ export function RedactPreview({
         <div className="relative max-w-full">
           <canvas
             ref={canvasRef}
-            role="img"
+
             aria-label={label}
             width={source.preview.width}
             height={source.preview.height}
             className="block h-auto max-h-[70vh] w-auto max-w-full"
-          />
+          >
+            {label}
+          </canvas>
           <div
             className="absolute inset-0 cursor-crosshair touch-none"
-            onPointerDown={function startShape(event) {
+            onPointerDown={function startShape<
+              EventType extends React.PointerEvent<HTMLDivElement>,
+            >(event: Readonly<EventType>) {
               if (event.target !== event.currentTarget) return;
               onSelectRegion(null);
               const bounds = event.currentTarget.getBoundingClientRect();

@@ -5,16 +5,16 @@ import { preparePdfjsInWorker } from "../shared/pdfjs-worker-options";
 import { renderPageImages } from "./render-page-images";
 
 export interface PdfToImagesWorkerRequest {
-  bytes: Uint8Array;
-  request: PageImageRequest;
+  readonly bytes: Readonly<Uint8Array>;
+  readonly request: PageImageRequest;
 }
 
 export const pdfToImagesMessageSource = "pdf-to-images";
 
-export type PdfToImagesWorkerReply = { source: typeof pdfToImagesMessageSource } & (
-  | ({ type: "image" } & RenderedPageImage)
-  | { type: "done" }
-  | { type: "error" }
+export type PdfToImagesWorkerReply = { readonly source: typeof pdfToImagesMessageSource } & (
+  | ({ readonly type: "image" } & RenderedPageImage)
+  | { readonly type: "done" }
+  | { readonly type: "error" }
 );
 
 function reply(message: DistributiveOmit<PdfToImagesWorkerReply, "source">) {
@@ -43,7 +43,7 @@ async function renderInWorker({ bytes, request }: PdfToImagesWorkerRequest) {
 
 self.addEventListener(
   "message",
-  function handleRenderRequest(event: MessageEvent<PdfToImagesWorkerRequest>) {
+  function handleRenderRequest(event: { readonly data: PdfToImagesWorkerRequest }) {
     void renderInWorker(event.data);
   },
 );

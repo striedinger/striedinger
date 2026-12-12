@@ -5,15 +5,19 @@ import { useIosNavigation } from "../../../components/ios/use-ios-navigation";
 import { hasText } from "../../../lib/values";
 
 interface RouteLocation {
-  pathname: string;
+  readonly pathname: string;
 }
 
-const routeParameterPattern = /^[\w-]{1,64}$/;
+const routeParameterPattern = /^[\w-]{1,64}$/u;
 const stackedLayoutQuery = "(max-width: 767px)";
 
 function parseNotesPath({ pathname }: RouteLocation): NotesRoute {
   const segments = pathname.split("/").filter(Boolean);
-  const [folderId, noteId] = segments.slice(segments.indexOf("notes") + 1).map(decodeURIComponent);
+  const [folderId, noteId] = segments
+    .slice(segments.indexOf("notes") + 1)
+    .map(function mapDecodeURIComponent(entryValue) {
+      return decodeURIComponent(entryValue);
+    });
   const validFolderId = hasText(folderId) && routeParameterPattern.test(folderId) ? folderId : null;
   return {
     folderId: validFolderId,
@@ -40,7 +44,12 @@ function createNotesHref(route: NotesRoute, currentPathname: string) {
       return segment !== null;
     },
   );
-  return [basePath, ...routeSegments.map(encodeURIComponent)].join("/");
+  return [
+    basePath,
+    ...routeSegments.map(function mapEncodeURIComponent(entryValue) {
+      return encodeURIComponent(entryValue);
+    }),
+  ].join("/");
 }
 
 function createRouteHref(route: NotesRoute) {

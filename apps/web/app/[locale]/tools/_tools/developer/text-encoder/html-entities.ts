@@ -260,7 +260,7 @@ const namedEntities: ReadonlyMap<number, string> = new Map([
 ]);
 
 const codePointsByName = new Map(
-  Array.from(namedEntities, function invertEntry([codePoint, name]) {
+  Array.from(namedEntities, function invertEntry([codePoint, name]: readonly [number, string]) {
     return [name, codePoint] as const;
   }),
 );
@@ -286,7 +286,7 @@ export function encodeHtmlEntities(text: string, format: EntityFormat, allNonAsc
 export function decodeHtmlEntities(text: string): CodecResult {
   let invalid: string | undefined;
   const output = text.replaceAll(
-    /&(?:#x([\da-f]{1,6})|#(\d{1,7})|([a-z][\da-z]{1,31}));?/gi,
+    /&(?:#x([\da-f]{1,6})|#(\d{1,7})|([a-z][\da-z]{1,31}));?/giu,
     function decodeEntity(
       match,
       hexDigits: string | undefined,

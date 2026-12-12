@@ -19,59 +19,59 @@ import { hasEncryptionDictionary } from "../shared/read-pdf-bytes";
 import { decodePdfPermissions, describePdfEncryption, type PdfPermissions } from "./pdf-encryption";
 
 export interface PdfBox {
-  height: number;
-  width: number;
-  x: number;
-  y: number;
+  readonly height: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export interface PdfPageInfo {
-  artBox: PdfBox | undefined;
-  bleedBox: PdfBox | undefined;
-  cropBox: PdfBox | undefined;
-  mediaBox: PdfBox;
-  number: number;
-  rotation: number;
-  trimBox: PdfBox | undefined;
+  readonly artBox: PdfBox | undefined;
+  readonly bleedBox: PdfBox | undefined;
+  readonly cropBox: PdfBox | undefined;
+  readonly mediaBox: PdfBox;
+  readonly number: number;
+  readonly rotation: number;
+  readonly trimBox: PdfBox | undefined;
 }
 
 export interface PdfFontInfo {
-  embedded: boolean;
-  id: string;
-  encoding: string | undefined;
-  name: string;
-  pages: number[];
-  subset: boolean;
-  type: string;
+  readonly embedded: boolean;
+  readonly id: string;
+  readonly encoding: string | undefined;
+  readonly name: string;
+  readonly pages: number[];
+  readonly subset: boolean;
+  readonly type: string;
 }
 
 export interface PdfImageInfo {
-  bitsPerComponent: number | undefined;
-  bytes: number;
-  colorSpace: string;
-  filters: string[];
-  height: number;
-  id: string;
-  pages: number[];
-  width: number;
+  readonly bitsPerComponent: number | undefined;
+  readonly bytes: number;
+  readonly colorSpace: string;
+  readonly filters: readonly string[];
+  readonly height: number;
+  readonly id: string;
+  readonly pages: number[];
+  readonly width: number;
 }
 
 interface PdfAttachmentInfo {
-  description: string | undefined;
-  id: string;
-  mimeType: string | undefined;
-  name: string;
-  size: number | undefined;
+  readonly description: string | undefined;
+  readonly id: string;
+  readonly mimeType: string | undefined;
+  readonly name: string;
+  readonly size: number | undefined;
 }
 
 export interface PdfCount {
-  count: number;
-  name: string;
+  readonly count: number;
+  readonly name: string;
 }
 
 interface PdfEncryptionInfo {
-  method: string;
-  permissions: PdfPermissions;
+  readonly method: string;
+  readonly permissions: PdfPermissions;
 }
 
 export interface PdfSizeBreakdown {
@@ -84,37 +84,37 @@ export interface PdfSizeBreakdown {
 }
 
 export interface PdfInspection {
-  annotations: PdfCount[];
-  attachments: PdfAttachmentInfo[];
-  colorSpaces: PdfCount[];
-  document: {
-    author: string | undefined;
-    creationDate: Date | undefined;
-    creator: string | undefined;
-    encryption: PdfEncryptionInfo | undefined;
-    formFieldCount: number;
-    hasOutline: boolean;
-    hasXfa: boolean;
-    javaScriptActionCount: number;
-    linearized: boolean;
-    modificationDate: Date | undefined;
-    pageCount: number;
-    producer: string | undefined;
-    tagged: boolean;
-    title: string | undefined;
-    version: string;
+  readonly annotations: readonly PdfCount[];
+  readonly attachments: readonly PdfAttachmentInfo[];
+  readonly colorSpaces: readonly PdfCount[];
+  readonly document: {
+    readonly author: string | undefined;
+    readonly creationDate: Date | undefined;
+    readonly creator: string | undefined;
+    readonly encryption: PdfEncryptionInfo | undefined;
+    readonly formFieldCount: number;
+    readonly hasOutline: boolean;
+    readonly hasXfa: boolean;
+    readonly javaScriptActionCount: number;
+    readonly linearized: boolean;
+    readonly modificationDate: Date | undefined;
+    readonly pageCount: number;
+    readonly producer: string | undefined;
+    readonly tagged: boolean;
+    readonly title: string | undefined;
+    readonly version: string;
   };
-  fonts: PdfFontInfo[];
-  images: PdfImageInfo[];
-  pages: PdfPageInfo[];
-  size: PdfSizeBreakdown;
+  readonly fonts: readonly PdfFontInfo[];
+  readonly images: readonly PdfImageInfo[];
+  readonly pages: readonly PdfPageInfo[];
+  readonly size: PdfSizeBreakdown;
 }
 
 const maximumWalkDepth = 12;
 
 export async function inspectPdf(
-  bytes: Uint8Array,
-  originalBytes: Uint8Array,
+  bytes: Readonly<Uint8Array>,
+  originalBytes: Readonly<Uint8Array>,
 ): Promise<PdfInspection> {
   const document = await PdfLibDocument.load(bytes, {
     ignoreEncryption: true,
@@ -171,22 +171,27 @@ export async function inspectPdf(
     },
     fonts: [...fonts.values()],
     images: [...images.values()],
-    pages: pages.map(readPageInfo),
+    pages: pages.map(function mapReadPageInfo<EntryValueType extends PDFPage>(
+      entryValue: Readonly<EntryValueType>,
+      position: number,
+    ) {
+      return readPageInfo(entryValue, position);
+    }),
     size: measureSize(context, { contentStreams, fontFileStreams }),
   };
 }
 
 interface ResourceCollections {
-  colorSpaces: Map<string, number>;
-  fontFileStreams: Set<PDFObject>;
-  fonts: Map<PDFObject, PdfFontInfo>;
-  images: Map<PDFObject, PdfImageInfo>;
-  visited: Set<PDFObject>;
+  readonly colorSpaces: Map<string, number>;
+  readonly fontFileStreams: Set<PDFObject>;
+  readonly fonts: Map<PDFObject, PdfFontInfo>;
+  readonly images: Map<PDFObject, PdfImageInfo>;
+  readonly visited: Set<PDFObject>;
 }
 
-function walkResources(
-  context: PDFContext,
-  resources: PDFDict | undefined,
+function walkResources<ContextType extends PDFContext, ResourcesType extends PDFDict>(
+  context: Readonly<ContextType>,
+  resources: Readonly<ResourcesType> | undefined,
   pageNumber: number,
   collections: ResourceCollections,
   depth = 0,
@@ -243,9 +248,9 @@ function walkResources(
   }
 }
 
-function readFont(
-  context: PDFContext,
-  font: PDFDict,
+function readFont<ContextType extends PDFContext, FontType extends PDFDict>(
+  context: Readonly<ContextType>,
+  font: Readonly<FontType>,
   pageNumber: number,
   collections: ResourceCollections,
 ): Omit<PdfFontInfo, "id"> {
@@ -274,16 +279,16 @@ function readFont(
   return {
     embedded: fontFiles.length > 0 || subtype === "Type3",
     encoding: nameOf(font.get(PDFName.of("Encoding"))),
-    name: fontName.replace(/^[A-Z]{6}\+/, ""),
+    name: fontName.replace(/^[A-Z]{6}\+/u, ""),
     pages: [pageNumber],
-    subset: /^[A-Z]{6}\+/.test(fontName),
+    subset: /^[A-Z]{6}\+/u.test(fontName),
     type: hasText(descendantType) ? `${subtype} (${descendantType})` : subtype,
   };
 }
 
-function readImage(
-  context: PDFContext,
-  image: PDFStream,
+function readImage<ContextType extends PDFContext, ImageType extends PDFStream>(
+  context: Readonly<ContextType>,
+  image: Readonly<ImageType>,
   pageNumber: number,
 ): Omit<PdfImageInfo, "id"> {
   const { dict } = image;
@@ -313,7 +318,10 @@ function readImage(
   };
 }
 
-function describeColorSpace(context: PDFContext, colorSpace: PDFObject | undefined): string {
+function describeColorSpace<ContextType extends PDFContext>(
+  context: Readonly<ContextType>,
+  colorSpace: PDFObject | undefined,
+): string {
   const resolved = colorSpace ? context.lookup(colorSpace) : undefined;
   if (!resolved) return "DeviceGray";
   const name = nameOf(resolved);
@@ -338,7 +346,10 @@ function describeColorSpace(context: PDFContext, colorSpace: PDFObject | undefin
   return family;
 }
 
-function readPageInfo(page: PDFPage, index: number): PdfPageInfo {
+function readPageInfo<PageType extends PDFPage>(
+  page: Readonly<PageType>,
+  index: number,
+): PdfPageInfo {
   const { node } = page;
   return {
     artBox: node.ArtBox() ? page.getArtBox() : undefined,
@@ -351,7 +362,10 @@ function readPageInfo(page: PDFPage, index: number): PdfPageInfo {
   };
 }
 
-function collectContentStreams(page: PDFPage, contentStreams: Set<PDFObject>) {
+function collectContentStreams<PageType extends PDFPage>(
+  page: Readonly<PageType>,
+  contentStreams: Set<PDFObject>,
+) {
   const contents = page.node.get(PDFName.of("Contents"));
   if (contents instanceof PDFRef) {
     const resolved = page.doc.context.lookup(contents);
@@ -365,12 +379,12 @@ function collectContentStreams(page: PDFPage, contentStreams: Set<PDFObject>) {
   }
 }
 
-function measureSize(
-  context: PDFContext,
+function measureSize<ContextType extends PDFContext>(
+  context: Readonly<ContextType>,
   {
     contentStreams,
     fontFileStreams,
-  }: { contentStreams: Set<PDFObject>; fontFileStreams: Set<PDFObject> },
+  }: { readonly contentStreams: Set<PDFObject>; readonly fontFileStreams: Set<PDFObject> },
 ): PdfSizeBreakdown {
   const size: PdfSizeBreakdown = {
     attachments: 0,
@@ -399,8 +413,13 @@ function measureSize(
   return size;
 }
 
-function readAttachments(document: PDFDocument): PdfAttachmentInfo[] {
-  return listAttachmentSpecs(document).map(function readAttachment({ name, spec }, index) {
+function readAttachments<DocumentType extends PDFDocument>(
+  document: Readonly<DocumentType>,
+): PdfAttachmentInfo[] {
+  return listAttachmentSpecs(document).map(function readAttachment<Spec extends PDFDict>(
+    { name, spec }: { readonly name: string; readonly spec: Readonly<Spec> },
+    index: number,
+  ) {
     const stream = spec.lookupMaybe(PDFName.of("EF"), PDFDict)?.lookup(PDFName.of("F"));
     const parameters =
       stream instanceof PDFStream
@@ -418,13 +437,13 @@ function readAttachments(document: PDFDocument): PdfAttachmentInfo[] {
   });
 }
 
-function listAttachmentSpecs(document: PDFDocument) {
+function listAttachmentSpecs<DocumentType extends PDFDocument>(document: Readonly<DocumentType>) {
   const names = document.catalog.lookupMaybe(PDFName.of("Names"), PDFDict);
   const tree = names?.lookupMaybe(PDFName.of("EmbeddedFiles"), PDFDict);
-  const specs: Array<{ name: string; spec: PDFDict }> = [];
-  const visited = new Set<PDFDict>();
+  const specs: Array<{ readonly name: string; readonly spec: PDFDict }> = [];
+  const visited = new Set<Readonly<PDFDict>>();
 
-  function walk(node: PDFDict | undefined, depth: number) {
+  function walk<NodeType extends PDFDict>(node: Readonly<NodeType> | undefined, depth: number) {
     if (!node || depth > maximumWalkDepth || visited.has(node)) return;
     visited.add(node);
     const entries = node.lookupMaybe(PDFName.of("Names"), PDFArray)?.asArray() ?? [];
@@ -448,7 +467,7 @@ function listAttachmentSpecs(document: PDFDocument) {
   return specs;
 }
 
-function countFormFields(document: PDFDocument) {
+function countFormFields<DocumentType extends PDFDocument>(document: Readonly<DocumentType>) {
   const form = document.catalog.lookupMaybe(PDFName.of("AcroForm"), PDFDict);
   const visited = new Set<PDFObject>();
   function count(fields: PDFArray | undefined, depth: number): number {
@@ -471,7 +490,7 @@ function countFormFields(document: PDFDocument) {
   return count(form?.lookupMaybe(PDFName.of("Fields"), PDFArray), 0);
 }
 
-function countJavaScriptActions(context: PDFContext) {
+function countJavaScriptActions<ContextType extends PDFContext>(context: Readonly<ContextType>) {
   let count = 0;
   const javaScript = PDFName.of("JavaScript");
   const actionType = PDFName.of("S");
@@ -489,7 +508,7 @@ function countJavaScriptActions(context: PDFContext) {
   return count;
 }
 
-function isTagged(document: PDFDocument) {
+function isTagged<DocumentType extends PDFDocument>(document: Readonly<DocumentType>) {
   const markInfo = document.catalog.lookupMaybe(PDFName.of("MarkInfo"), PDFDict);
   const marked = markInfo?.lookup(PDFName.of("Marked"));
   return (
@@ -500,18 +519,23 @@ function isTagged(document: PDFDocument) {
 
 const headerDecoder = new TextDecoder("latin1");
 
-function readVersion(originalBytes: Uint8Array, document: PDFDocument) {
+function readVersion<DocumentType extends PDFDocument>(
+  originalBytes: Readonly<Uint8Array>,
+  document: Readonly<DocumentType>,
+) {
   const header = headerDecoder.decode(originalBytes.subarray(0, 1024));
-  const headerVersion = /%PDF-(\d\.\d)/.exec(header)?.[1] ?? "";
+  const headerVersion = /%PDF-(\d\.\d)/u.exec(header)?.[1] ?? "";
   const catalogVersion = nameOf(document.catalog.get(PDFName.of("Version")));
   return hasText(catalogVersion) && catalogVersion > headerVersion ? catalogVersion : headerVersion;
 }
 
-function isLinearized(originalBytes: Uint8Array) {
+function isLinearized(originalBytes: Readonly<Uint8Array>) {
   return headerDecoder.decode(originalBytes.subarray(0, 1024)).includes("/Linearized");
 }
 
-async function readEncryption(originalBytes: Uint8Array) {
+async function readEncryption(
+  originalBytes: Readonly<Uint8Array>,
+): Promise<{ readonly method: string; readonly permissions: PdfPermissions } | undefined> {
   if (!hasEncryptionDictionary(originalBytes)) return undefined;
   const original = await PdfLibDocument.load(originalBytes, {
     ignoreEncryption: true,
@@ -535,10 +559,10 @@ async function readEncryption(originalBytes: Uint8Array) {
   };
 }
 
-function readInfo(
-  document: PDFDocument,
+function readInfo<DocumentType extends PDFDocument>(
+  document: Readonly<DocumentType>,
   getter: "getAuthor" | "getCreator" | "getProducer" | "getTitle",
-) {
+): string | undefined {
   if (document.context.trailerInfo.Info === undefined) return undefined;
   try {
     const value = document[getter]();
@@ -548,7 +572,10 @@ function readInfo(
   }
 }
 
-function readInfoDate(document: PDFDocument, getter: "getCreationDate" | "getModificationDate") {
+function readInfoDate<DocumentType extends PDFDocument>(
+  document: Readonly<DocumentType>,
+  getter: "getCreationDate" | "getModificationDate",
+): Date | undefined {
   if (document.context.trailerInfo.Info === undefined) return undefined;
   try {
     return document[getter]();
@@ -571,7 +598,7 @@ function textOf(object: PDFObject | undefined) {
     : undefined;
 }
 
-function addPage(pages: number[], pageNumber: number) {
+function addPage(pages: Readonly<Pick<number[], "push" | "at">>, pageNumber: number) {
   if (pages.at(-1) !== pageNumber) pages.push(pageNumber);
 }
 
@@ -581,15 +608,18 @@ function increment(counts: Map<string, number>, name: string) {
 
 function toCounts(counts: Map<string, number>): PdfCount[] {
   return [...counts]
-    .map(function toCount([name, count]) {
+    .map(function toCount([name, count]: readonly [string, number]) {
       return { count, name };
     })
-    .toSorted(function byCount(first, second) {
+    .toSorted(function byCount(
+      first: { readonly count: number; readonly name: string },
+      second: { readonly count: number; readonly name: string },
+    ) {
       return second.count - first.count || first.name.localeCompare(second.name);
     });
 }
 
-export async function extractPdfAttachment(bytes: Uint8Array, index: number) {
+export async function extractPdfAttachment(bytes: Readonly<Uint8Array>, index: number) {
   const { decodePDFRawStream } = await import("pdf-lib");
   const document = await PdfLibDocument.load(bytes, {
     ignoreEncryption: true,

@@ -2,13 +2,12 @@ import type { DocumentInitParameters } from "pdfjs-dist/types/src/display/api";
 
 import type { PdfOperationStage } from "./types";
 
+import { processBatch, range } from "../../../lib/batch";
 import { openPdfDocument } from "./open-pdf-document";
 
-/* oxlint-disable no-await-in-loop */
-
 export interface RasterizePdfOptions {
-  password?: string | undefined;
-  quality: number;
+  readonly password?: string | undefined;
+  readonly quality: number;
 }
 
 export type RasterizeProgressCallback = (progress: number, stage: PdfOperationStage) => void;
@@ -16,15 +15,18 @@ export type RasterizeProgressCallback = (progress: number, stage: PdfOperationSt
 type PageCanvas = HTMLCanvasElement | OffscreenCanvas;
 
 export interface RasterizeEnvironment<Canvas extends PageCanvas> {
-  createCanvas: (width: number, height: number) => Canvas;
-  documentOptions?: Partial<DocumentInitParameters>;
-  encodeJpeg: (canvas: Canvas, quality: number) => Promise<Blob>;
+  readonly createCanvas: (width: number, height: number) => Canvas;
+  readonly documentOptions?: Partial<DocumentInitParameters>;
+  readonly encodeJpeg: (canvas: Canvas, quality: number) => Promise<Blob>;
 }
 
-export async function rasterizePdfDocument<Canvas extends PageCanvas>(
-  data: Uint8Array,
+export async function rasterizePdfDocument<
+  Canvas extends PageCanvas,
+  Environment extends RasterizeEnvironment<Canvas> = RasterizeEnvironment<Canvas>,
+>(
+  data: Readonly<Uint8Array>,
   options: RasterizePdfOptions,
-  environment: RasterizeEnvironment<Canvas>,
+  environment: Readonly<Environment>,
   onProgress?: RasterizeProgressCallback,
 ): Promise<ArrayBuffer> {
   onProgress?.(8, "preparing");
@@ -42,7 +44,7 @@ export async function rasterizePdfDocument<Canvas extends PageCanvas>(
     const targetDpi = Math.round(84 + options.quality * 72);
     onProgress?.(20, "decoding");
 
-    for (let pageNumber = 1; pageNumber <= input.numPages; pageNumber += 1) {
+    for await (const pageNumber of processBatch(range(1, input.numPages + 1))) {
       const page = await input.getPage(pageNumber);
       const naturalViewport = page.getViewport({ scale: 1 });
       const viewport = page.getViewport({ scale: targetDpi / 72 });

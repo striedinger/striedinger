@@ -10,11 +10,11 @@ import {
 import { setOwnProperty } from "../shared/own-property";
 
 export interface SchemaInferenceOptions {
-  closedObjects: boolean;
-  detectEnums: boolean;
-  detectFormats: boolean;
-  includeExamples: boolean;
-  title: string;
+  readonly closedObjects: boolean;
+  readonly detectEnums: boolean;
+  readonly detectFormats: boolean;
+  readonly includeExamples: boolean;
+  readonly title: string;
 }
 
 const maximumEnumValues = 8;
@@ -41,8 +41,8 @@ export function inferJsonSchema(
   return { ...schema, ...describeShape(shape, options) };
 }
 
-function describeShape(
-  shape: JsonShape,
+function describeShape<Shape extends JsonShape>(
+  shape: Readonly<Shape>,
   options: SchemaInferenceOptions,
 ): Record<string, JsonValue> {
   const kinds = new Set(shape.kinds);

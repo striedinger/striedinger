@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
@@ -8,17 +9,17 @@ import { IosListSection } from "../../../components/ios/ios-list-section";
 import { IosSegmentedControl } from "../../../components/ios/ios-segmented-control";
 
 interface OptimizerSettingsProps {
-  autoSavingsTarget: number;
-  compressionMode: CompressionMode;
-  labels: ImageOptimizerLabels;
-  maxDimension: number;
-  onCompressionModeChange: (compressionMode: CompressionMode) => void;
-  onMaxDimensionChange: (maxDimension: number) => void;
-  onOutputFormatChange: (outputFormat: OutputFormat) => void;
-  onQualityChange: (quality: number) => void;
-  onQualitySettle: () => void;
-  outputFormat: OutputFormat;
-  quality: number;
+  readonly autoSavingsTarget: number;
+  readonly compressionMode: CompressionMode;
+  readonly labels: ImageOptimizerLabels;
+  readonly maxDimension: number;
+  readonly onCompressionModeChange: (compressionMode: CompressionMode) => void;
+  readonly onMaxDimensionChange: (maxDimension: number) => void;
+  readonly onOutputFormatChange: (outputFormat: OutputFormat) => void;
+  readonly onQualityChange: (quality: number) => void;
+  readonly onQualitySettle: () => void;
+  readonly outputFormat: OutputFormat;
+  readonly quality: number;
 }
 
 const maxDimensionValues = ["1280", "1920", "2560", "3840"] as const;
@@ -35,9 +36,9 @@ export function OptimizerSettings({
   onQualitySettle,
   outputFormat,
   quality,
-}: OptimizerSettingsProps) {
+}: OptimizerSettingsProps): React.JSX.Element {
   const isLossless = compressionMode === "lossless";
-  const formatOptions: { label: string; value: OutputFormat }[] = [
+  const formatOptions: { readonly label: string; readonly value: OutputFormat }[] = [
     { label: labels.autoFormat, value: "auto" },
     { label: labels.avif, value: "image/avif" },
     { label: labels.webp, value: "image/webp" },
@@ -71,7 +72,9 @@ export function OptimizerSettings({
               value={quality}
               aria-label={labels.quality}
               aria-valuetext={`${quality}%`}
-              onChange={function changeQuality(event) {
+              onChange={function changeQuality(event: {
+                readonly target: { readonly value: string };
+              }) {
                 onQualityChange(Number(event.target.value));
               }}
               onPointerUp={onQualitySettle}

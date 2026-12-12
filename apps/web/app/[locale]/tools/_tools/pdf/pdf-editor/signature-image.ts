@@ -1,3 +1,4 @@
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type { PdfImageAsset } from "../documents-shared/read-image-for-pdf";
 import type { PagePoint } from "./editor-objects";
 
@@ -7,7 +8,9 @@ import { getStrokePath } from "./editor-geometry";
 export const signatureFontFamily =
   '"Snell Roundhand", "Segoe Script", "Brush Script MT", "Apple Chancery", "Lucida Handwriting", cursive';
 
-async function toAsset(canvas: HTMLCanvasElement): Promise<PdfImageAsset> {
+async function toAsset<CanvasType extends HTMLCanvasElement>(
+  canvas: ReadonlyValue<CanvasType>,
+): Promise<PdfImageAsset> {
   const blob = await canvasToBlob(canvas, "image/png");
   return {
     bytes: new Uint8Array(await blob.arrayBuffer()),
@@ -18,7 +21,7 @@ async function toAsset(canvas: HTMLCanvasElement): Promise<PdfImageAsset> {
   };
 }
 
-export async function strokesToImage(
+export function strokesToImage(
   strokes: readonly (readonly PagePoint[])[],
   lineWidth: number,
   color: string,
@@ -49,7 +52,7 @@ export async function strokesToImage(
   return toAsset(canvas);
 }
 
-export async function typedSignatureToImage(name: string, color: string) {
+export function typedSignatureToImage(name: string, color: string) {
   const fontSize = 120;
   const font = `${fontSize}px ${signatureFontFamily}`;
   const canvas = document.createElement("canvas");

@@ -1,6 +1,9 @@
 import { canvasToBlob } from "../../../../../../lib/tools/images";
 
-export function capturePhoto(video: HTMLVideoElement, mirror: boolean) {
+export function capturePhoto<VideoType extends HTMLVideoElement>(
+  video: Readonly<VideoType>,
+  mirror: boolean,
+) {
   const canvas = document.createElement("canvas");
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;

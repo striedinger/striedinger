@@ -12,7 +12,13 @@ if (
 
 const stationById = new Map<
   string,
-  { id: string; name: string; latitude: number; longitude: number; routes: Set<string> }
+  {
+    readonly id: string;
+    readonly name: string;
+    readonly latitude: number;
+    readonly longitude: number;
+    readonly routes: Set<string>;
+  }
 >();
 for (const line of readFileSync(`${sourceDirectory}/stops.txt`, "utf8")
   .trim()
@@ -50,10 +56,10 @@ for (const line of readFileSync(`${sourceDirectory}/stop_times.txt`, "utf8")
     directionalStopId === ""
   )
     continue;
-  const stationId = directionalStopId.replace(/[NS]$/, "");
+  const stationId = directionalStopId.replace(/[NS]$/u, "");
   const station = stationById.get(stationId);
   const route = routeByTrip.get(tripId);
-  if (station && route !== undefined && route !== "") station.routes.add(route.replace(/X$/, ""));
+  if (station && route !== undefined && route !== "") station.routes.add(route.replace(/X$/u, ""));
 }
 
 const stations = [...stationById.values()].map(function serializeStation(station) {

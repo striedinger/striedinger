@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { LockIcon } from "@workspace/icons/lock-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -27,13 +28,13 @@ import {
 import { RemoveMetadataRow, type CleanItem } from "./remove-metadata-row";
 
 interface RemoveMetadataProps {
-  messages: ToolMessages<RemoveMetadataMessageKey>;
+  readonly messages: ToolMessages<RemoveMetadataMessageKey>;
 }
 
 const maxFiles = 100;
 const acceptedTypes = "image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp";
 
-export function RemoveMetadata({ messages }: RemoveMetadataProps) {
+export function RemoveMetadata({ messages }: RemoveMetadataProps): React.JSX.Element {
   const [items, setItems] = useState<CleanItem[]>([]);
   const [options, setOptions] = useState<CleanImageOptions>({
     keepColorProfile: true,
@@ -77,14 +78,14 @@ export function RemoveMetadata({ messages }: RemoveMetadataProps) {
 
   function updateItem(run: number, id: string, update: Partial<CleanItem>) {
     if (run !== runRef.current) return;
-    setItems(function applyUpdate(current) {
+    setItems(function applyUpdate<Item extends CleanItem>(current: readonly Readonly<Item>[]) {
       return current.map(function updateMatching(item) {
         return item.id === id ? { ...item, ...update } : item;
       });
     });
   }
 
-  function addFiles(files: File[]) {
+  function addFiles(files: readonly File[]) {
     const added = files
       .slice(0, Math.max(0, maxFiles - items.length))
       .map(function createItem(file): CleanItem {

@@ -7,11 +7,11 @@ import { hasText } from "../../../lib/values";
 import { getPodcastTranslator } from "../../../messages/podcasts/get-translator";
 
 interface PodcastsMetadataOptions {
-  description?: string | undefined;
-  indexable?: boolean;
-  locale: Locale;
-  path: SitePath;
-  title?: string | undefined;
+  readonly description?: string | undefined;
+  readonly indexable?: boolean;
+  readonly locale: Locale;
+  readonly path: SitePath;
+  readonly title?: string | undefined;
 }
 
 export async function createPodcastsMetadata({

@@ -1,6 +1,6 @@
 "use client";
-
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { useRef, useState, type PointerEvent } from "react";
@@ -21,50 +21,50 @@ import {
 import { EditorObjectView } from "./editor-object-view";
 
 export interface PageGesture {
-  end: PagePoint;
-  points: PagePoint[];
-  start: PagePoint;
+  readonly end: PagePoint;
+  readonly points: readonly PagePoint[];
+  readonly start: PagePoint;
 }
 
 interface EditorPageProps {
-  document: PDFDocumentProxy;
-  freehand: boolean;
-  label: string;
-  objects: readonly EditorObject[];
-  onGesture: (gesture: PageGesture) => void;
-  onRectChange: (id: string, rect: ViewRect, handle: ResizeHandle | undefined) => void;
-  onSelect: (id: string | undefined) => void;
-  pageNumber: number;
-  selectedId: string | undefined;
-  selecting: boolean;
-  size: DisplaySize;
+  readonly document: PDFDocumentProxy;
+  readonly freehand: boolean;
+  readonly label: string;
+  readonly objects: readonly EditorObject[];
+  readonly onGesture: (gesture: PageGesture) => void;
+  readonly onRectChange: (id: string, rect: ViewRect, handle: ResizeHandle | undefined) => void;
+  readonly onSelect: (id?: string) => void;
+  readonly pageNumber: number;
+  readonly selectedId: string | undefined;
+  readonly selecting: boolean;
+  readonly size: DisplaySize;
 }
 
 type Drag =
-  | { kind: "create"; points: PagePoint[]; start: PagePoint }
+  | { readonly kind: "create"; readonly points: PagePoint[]; readonly start: PagePoint }
   | {
-      handle: ResizeHandle | undefined;
-      id: string;
-      kind: "edit";
-      origin: ViewRect;
-      start: PagePoint;
+      readonly handle: ResizeHandle | undefined;
+      readonly id: string;
+      readonly kind: "edit";
+      readonly origin: ViewRect;
+      readonly start: PagePoint;
     };
 
 const keepsAspect = new Set<EditorObject["kind"]>(["image", "text"]);
 
 function findTarget(target: EventTarget) {
   if (!(target instanceof Element)) return { handle: undefined, id: undefined };
-  const handleElement = target.closest("[data-handle]");
-  const objectElement = target.closest("[data-object-id]");
+  const handleElement = target.closest<SVGElement>("[data-handle]");
+  const objectElement = target.closest<SVGElement>("[data-object-id]");
   return {
     handle: resizeHandles.find(function matches(handle) {
-      return handle === handleElement?.getAttribute("data-handle");
+      return handle === handleElement?.dataset["handle"];
     }),
-    id: objectElement?.getAttribute("data-object-id") ?? undefined,
+    id: objectElement?.dataset["objectId"],
   };
 }
 
-export function EditorPage({
+export function EditorPage<Props extends EditorPageProps>({
   document,
   freehand,
   label,
@@ -76,14 +76,20 @@ export function EditorPage({
   selectedId,
   selecting,
   size,
-}: EditorPageProps) {
+}: Readonly<Props>): React.JSX.Element {
   const overlayRef = useRef<SVGSVGElement>(null);
   const dragRef = useRef<Drag | undefined>(undefined);
-  const [draft, setDraft] = useState<{ points: PagePoint[]; rect: ViewRect }>();
-  const [livePlacement, setLivePlacement] = useState<{ id: string; rect: ViewRect }>();
+  const [draft, setDraft] = useState<{
+    readonly points: readonly PagePoint[];
+    readonly rect: ViewRect;
+  }>();
+  const [livePlacement, setLivePlacement] = useState<{
+    readonly id: string;
+    readonly rect: ViewRect;
+  }>();
   const handleSize = Math.max(6, size.width / 70);
 
-  function toPagePoint(event: PointerEvent): PagePoint {
+  function toPagePoint<EventType extends PointerEvent>(event: Readonly<EventType>): PagePoint {
     const bounds = overlayRef.current?.getBoundingClientRect();
     if (!bounds || bounds.width === 0 || bounds.height === 0) return [0, 0];
     return [
@@ -98,7 +104,7 @@ export function EditorPage({
     ];
   }
 
-  function getEditedRect(drag: Extract<Drag, { kind: "edit" }>, point: PagePoint) {
+  function getEditedRect(drag: Extract<Drag, { readonly kind: "edit" }>, point: PagePoint) {
     const deltaX = point[0] - drag.start[0];
     const deltaY = point[1] - drag.start[1];
     if (!drag.handle) return moveRect(drag.origin, deltaX, deltaY, size);
@@ -133,7 +139,9 @@ export function EditorPage({
           "size-full touch-none select-none",
           selecting ? "cursor-default" : "cursor-crosshair",
         )}
-        onPointerDown={function startDrag(event) {
+        onPointerDown={function startDrag<EventType extends React.PointerEvent<SVGSVGElement>>(
+          event: Readonly<EventType>,
+        ) {
           if (event.button !== 0) return;
           const point = toPagePoint(event);
           const target = findTarget(event.target);
@@ -153,13 +161,15 @@ export function EditorPage({
             return;
           }
           if (selecting) {
-            onSelect(undefined);
+            onSelect();
             return;
           }
           event.currentTarget.setPointerCapture(event.pointerId);
           dragRef.current = { kind: "create", points: [point], start: point };
         }}
-        onPointerMove={function continueDrag(event) {
+        onPointerMove={function continueDrag<EventType extends React.PointerEvent<SVGSVGElement>>(
+          event: Readonly<EventType>,
+        ) {
           const drag = dragRef.current;
           if (!drag) return;
           const point = toPagePoint(event);
@@ -170,7 +180,9 @@ export function EditorPage({
           drag.points.push(point);
           setDraft({ points: [...drag.points], rect: rectFromPoints(drag.start, point) });
         }}
-        onPointerUp={function finishDrag(event) {
+        onPointerUp={function finishDrag<EventType extends React.PointerEvent<SVGSVGElement>>(
+          event: Readonly<EventType>,
+        ) {
           const drag = dragRef.current;
           dragRef.current = undefined;
           setDraft(undefined);

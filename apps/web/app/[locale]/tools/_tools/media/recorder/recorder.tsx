@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -11,7 +12,7 @@ import { ScreenRecorder } from "./screen-recorder";
 import { VoiceRecorder } from "./voice-recorder";
 
 interface RecorderProps {
-  messages: ToolMessages<RecorderMessageKey>;
+  readonly messages: ToolMessages<RecorderMessageKey>;
 }
 
 const recorderModes = ["screen", "camera", "voice"] as const;
@@ -22,7 +23,7 @@ const modeLabelKeys = {
   voice: "Voice",
 } as const satisfies Record<(typeof recorderModes)[number], RecorderMessageKey>;
 
-export function Recorder({ messages }: RecorderProps) {
+export function Recorder({ messages }: RecorderProps): React.JSX.Element {
   const [mode, setMode] = useState<(typeof recorderModes)[number]>("screen");
   return (
     <div className="flex flex-col gap-6">

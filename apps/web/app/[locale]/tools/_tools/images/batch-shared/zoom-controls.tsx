@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -7,25 +8,31 @@ import type { FitMode } from "./pan-zoom-viewport";
 import { iosChipButtonClassName } from "../../../../../../components/ios/ios-button-styles";
 
 export interface ZoomControlsLabels {
-  actualSize: string;
-  fill: string;
-  fit: string;
-  zoomIn: string;
-  zoomOut: string;
+  readonly actualSize: string;
+  readonly fill: string;
+  readonly fit: string;
+  readonly zoomIn: string;
+  readonly zoomOut: string;
 }
 
 interface ZoomControlsProps {
-  className?: string | undefined;
-  labels: ZoomControlsLabels;
-  onFitTo: (mode: FitMode) => void;
-  onZoomBy: (factor: number) => void;
-  scale: number;
+  readonly className?: string | undefined;
+  readonly labels: ZoomControlsLabels;
+  readonly onFitTo: (mode: FitMode) => void;
+  readonly onZoomBy: (factor: number) => void;
+  readonly scale: number;
 }
 
 const zoomStep = 1.25;
 
-export function ZoomControls({ className, labels, onFitTo, onZoomBy, scale }: ZoomControlsProps) {
-  const fitButtons: readonly { label: string; mode: FitMode }[] = [
+export function ZoomControls({
+  className,
+  labels,
+  onFitTo,
+  onZoomBy,
+  scale,
+}: ZoomControlsProps): React.JSX.Element {
+  const fitButtons: readonly { readonly label: string; readonly mode: FitMode }[] = [
     { label: labels.fit, mode: "fit" },
     { label: labels.fill, mode: "fill" },
     { label: "1:1", mode: "actual" },

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { PdfToTextMessageKey } from "./pdf-to-text-messages";
@@ -10,9 +11,9 @@ import { getNumberFormat } from "../../../../../../lib/intl-cache";
 import { countWords, estimateReadingMinutes } from "./reconstruct-text";
 
 interface PdfTextStatisticsProps {
-  locale: string;
-  messages: ToolMessages<PdfToTextMessageKey>;
-  pageTexts: readonly string[];
+  readonly locale: string;
+  readonly messages: ToolMessages<PdfToTextMessageKey>;
+  readonly pageTexts: readonly string[];
 }
 
 const maximumTableRows = 500;
@@ -25,17 +26,32 @@ function countCharacters(text: string) {
   return count;
 }
 
-export function PdfTextStatistics({ locale, messages, pageTexts }: PdfTextStatisticsProps) {
+export function PdfTextStatistics({
+  locale,
+  messages,
+  pageTexts,
+}: PdfTextStatisticsProps): React.JSX.Element {
   const numberFormat = getNumberFormat(locale, {});
   const pages = pageTexts.map(function measurePage(text) {
     return {
       characters: countCharacters(text),
-      charactersWithoutSpaces: countCharacters(text.replaceAll(/\s/g, "")),
+      charactersWithoutSpaces: countCharacters(text.replaceAll(/\s/gu, "")),
       words: countWords(text),
     };
   });
   const totals = pages.reduce(
-    function addPage(total, page) {
+    function addPage(
+      total: {
+        readonly characters: number;
+        readonly charactersWithoutSpaces: number;
+        readonly words: number;
+      },
+      page: {
+        readonly characters: number;
+        readonly charactersWithoutSpaces: number;
+        readonly words: number;
+      },
+    ) {
       return {
         characters: total.characters + page.characters,
         charactersWithoutSpaces: total.charactersWithoutSpaces + page.charactersWithoutSpaces,
@@ -82,7 +98,14 @@ export function PdfTextStatistics({ locale, messages, pageTexts }: PdfTextStatis
               </tr>
             </thead>
             <tbody className="text-ios-label">
-              {pages.slice(0, maximumTableRows).map(function renderPage(page, index) {
+              {pages.slice(0, maximumTableRows).map(function renderPage(
+                page: {
+                  readonly characters: number;
+                  readonly charactersWithoutSpaces: number;
+                  readonly words: number;
+                },
+                index,
+              ) {
                 const pageNumber = index + 1;
                 return (
                   <tr key={pageNumber} className="border-t border-ios-separator">

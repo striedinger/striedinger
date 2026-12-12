@@ -4,8 +4,8 @@ export const cornerNames = ["topLeft", "topRight", "bottomRight", "bottomLeft"] 
 export type CornerName = (typeof cornerNames)[number];
 
 interface CornerRadius {
-  x: number;
-  y: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export type CornerRadii = Readonly<Record<CornerName, CornerRadius>>;
@@ -67,8 +67,8 @@ export function createBlobRadii(random: () => number, complexity: number): Corne
 }
 
 export interface Point {
-  x: number;
-  y: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export function createBlobPoints(

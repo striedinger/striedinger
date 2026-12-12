@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -15,9 +16,9 @@ import { StopwatchDisplay } from "./stopwatch-display";
 import { findLapExtremes, formatStopwatch } from "./timer-math";
 
 interface StopwatchPanelProps {
-  isActive: boolean;
-  locale: string;
-  messages: ToolMessages<TimersMessageKey>;
+  readonly isActive: boolean;
+  readonly locale: string;
+  readonly messages: ToolMessages<TimersMessageKey>;
 }
 
 const secondaryButtonClassName =
@@ -29,7 +30,7 @@ function describeLaps(laps: readonly number[]) {
   let split = 0;
   return laps.map(function describeLap(lap, index) {
     split += lap;
-    const previous = index > 0 ? laps[index - 1] : undefined;
+    const previous = laps[index - 1];
     return {
       number: index + 1,
       lap,
@@ -39,7 +40,11 @@ function describeLaps(laps: readonly number[]) {
   });
 }
 
-export function StopwatchPanel({ isActive, locale, messages }: StopwatchPanelProps) {
+export function StopwatchPanel({
+  isActive,
+  locale,
+  messages,
+}: StopwatchPanelProps): React.JSX.Element {
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [accumulated, setAccumulated] = useState(0);
   const [laps, setLaps] = useState<readonly number[]>([]);
@@ -100,7 +105,12 @@ export function StopwatchPanel({ isActive, locale, messages }: StopwatchPanelPro
       </div>
       {lapRows.length > 0 ? (
         <IosListSection className="px-0" header={messages.Laps}>
-          {lapRows.toReversed().map(function renderLap(row) {
+          {lapRows.toReversed().map(function renderLap(row: {
+            readonly number: number;
+            readonly lap: number;
+            readonly split: number;
+            readonly delta: number | undefined;
+          }) {
             const isFastest = row.number - 1 === extremes.best;
             const isSlowest = row.number - 1 === extremes.worst;
             return (

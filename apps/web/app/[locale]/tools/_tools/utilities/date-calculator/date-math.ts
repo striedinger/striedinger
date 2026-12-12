@@ -1,14 +1,14 @@
 export interface CalendarDate {
-  day: number;
-  month: number;
-  year: number;
+  readonly day: number;
+  readonly month: number;
+  readonly year: number;
 }
 
 const millisecondsPerDay = 86_400_000;
 const maximumBusinessDaySteps = 1_000_000;
 
 export function parseIsoDate(value: string): CalendarDate | undefined {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(value.trim());
   if (!match) return undefined;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -58,11 +58,11 @@ function addMonths(date: CalendarDate, months: number): CalendarDate {
 }
 
 export interface CalendarDifference {
-  days: number;
-  months: number;
-  sign: 1 | -1;
-  totalDays: number;
-  years: number;
+  readonly days: number;
+  readonly months: number;
+  readonly sign: 1 | -1;
+  readonly totalDays: number;
+  readonly years: number;
 }
 
 export function differenceBetween(
@@ -90,8 +90,8 @@ export function differenceBetween(
 }
 
 export interface WorkweekOptions {
-  holidays: ReadonlySet<number>;
-  weekendDays: ReadonlySet<number>;
+  readonly holidays: ReadonlySet<number>;
+  readonly weekendDays: ReadonlySet<number>;
 }
 
 function isBusinessDay(dayNumber: number, options: WorkweekOptions) {
@@ -99,10 +99,10 @@ function isBusinessDay(dayNumber: number, options: WorkweekOptions) {
 }
 
 export interface BusinessDayCount {
-  businessDays: number;
-  calendarDays: number;
-  holidays: number;
-  weekendDays: number;
+  readonly businessDays: number;
+  readonly calendarDays: number;
+  readonly holidays: number;
+  readonly weekendDays: number;
 }
 
 export function countBusinessDays(
@@ -147,7 +147,11 @@ export function addToDate(
   }
 }
 
-function addBusinessDays(date: CalendarDate, amount: number, options: WorkweekOptions) {
+function addBusinessDays(
+  date: CalendarDate,
+  amount: number,
+  options: WorkweekOptions,
+): CalendarDate | undefined {
   if (options.weekendDays.size >= 7) return undefined;
   const step = amount < 0 ? -1 : 1;
   let dayNumber = toDayNumber(date);
@@ -163,11 +167,11 @@ function addBusinessDays(date: CalendarDate, amount: number, options: WorkweekOp
 }
 
 export interface AgeDetails {
-  daysUntilNextBirthday: number;
-  difference: CalendarDifference;
-  nextAge: number;
-  nextBirthday: number;
-  totalMonths: number;
+  readonly daysUntilNextBirthday: number;
+  readonly difference: CalendarDifference;
+  readonly nextAge: number;
+  readonly nextBirthday: number;
+  readonly totalMonths: number;
 }
 
 export function calculateAge(birth: CalendarDate, onDate: CalendarDate): AgeDetails | undefined {
@@ -190,15 +194,15 @@ export function calculateAge(birth: CalendarDate, onDate: CalendarDate): AgeDeta
 }
 
 export interface WeekDetails {
-  dayOfYear: number;
-  daysInYear: number;
-  isoWeekday: number;
-  quarter: number;
-  week: number;
-  weekEnd: number;
-  weeksInWeekYear: number;
-  weekStart: number;
-  weekYear: number;
+  readonly dayOfYear: number;
+  readonly daysInYear: number;
+  readonly isoWeekday: number;
+  readonly quarter: number;
+  readonly week: number;
+  readonly weekEnd: number;
+  readonly weeksInWeekYear: number;
+  readonly weekStart: number;
+  readonly weekYear: number;
 }
 
 export function getWeekDetails(date: CalendarDate): WeekDetails {
@@ -229,7 +233,7 @@ function getIsoWeek(dayNumber: number) {
 export function parseDateList(text: string) {
   const dayNumbers = new Set<number>();
   const invalid: string[] = [];
-  for (const entry of text.split(/[\n,;]+/)) {
+  for (const entry of text.split(/[\n,;]+/u)) {
     const trimmed = entry.trim();
     if (!trimmed) continue;
     const date = parseIsoDate(trimmed);

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { LockIcon } from "@workspace/icons/lock-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -8,26 +9,30 @@ import { iosChipButtonClassName } from "../../../../../../components/ios/ios-but
 import { toolRowInputClassName } from "../../../../../../components/tools/tool-row-styles";
 
 export interface PdfPasswordLabels {
-  description: string;
-  incorrect: string;
-  password: string;
-  unlock: string;
+  readonly description: string;
+  readonly incorrect: string;
+  readonly password: string;
+  readonly unlock: string;
 }
 
 interface PdfPasswordSectionProps {
-  incorrect: boolean;
-  labels: PdfPasswordLabels;
-  onUnlock: (password: string) => void;
+  readonly incorrect: boolean;
+  readonly labels: PdfPasswordLabels;
+  readonly onUnlock: (password: string) => void;
 }
 
-export function PdfPasswordSection({ incorrect, labels, onUnlock }: PdfPasswordSectionProps) {
+export function PdfPasswordSection({
+  incorrect,
+  labels,
+  onUnlock,
+}: PdfPasswordSectionProps): React.JSX.Element {
   const [password, setPassword] = useState("");
   const inputId = useId();
 
   return (
     <form
       className="flex flex-col"
-      onSubmit={function submitPassword(event) {
+      onSubmit={function submitPassword(event: { readonly preventDefault: () => void }) {
         event.preventDefault();
         onUnlock(password);
       }}
@@ -52,7 +57,9 @@ export function PdfPasswordSection({ incorrect, labels, onUnlock }: PdfPasswordS
               placeholder={labels.password}
               autoComplete="off"
               className={`${toolRowInputClassName} h-9 rounded-ios-sm bg-ios-tertiary-fill px-3 text-left`}
-              onChange={function updatePassword(event) {
+              onChange={function updatePassword(event: {
+                readonly currentTarget: { readonly value: string };
+              }) {
                 setPassword(event.currentTarget.value);
               }}
             />

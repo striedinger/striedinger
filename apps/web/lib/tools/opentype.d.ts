@@ -4,7 +4,7 @@ declare module "opentype.js" {
   }
 
   interface OpentypePath {
-    toPathData: (options?: number | { decimalPlaces?: number }) => string;
+    toPathData: (options?: Readonly<number | { decimalPlaces?: number }>) => string;
   }
 
   interface OpentypeGlyph {
@@ -47,6 +47,9 @@ declare module "opentype.js" {
     readonly unitsPerEm: number;
   }
 
-  export function parse(buffer: ArrayBuffer, options?: { lowMemory?: boolean }): OpentypeFont;
+  export function parse(
+    buffer: ArrayBuffer,
+    options?: Readonly<{ lowMemory?: boolean }>,
+  ): OpentypeFont;
   export type { OpentypeAxis, OpentypeFont, OpentypeGlyph };
 }

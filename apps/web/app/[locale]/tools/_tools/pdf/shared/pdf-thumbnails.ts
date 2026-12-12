@@ -10,11 +10,11 @@ const cachedThumbnails = new WeakMap<PDFDocumentProxy, Map<string, string>>();
 const waitingRenders: Array<() => void> = [];
 let activeRenders = 0;
 
-export async function getPdfPageThumbnail(
-  document: PDFDocumentProxy,
+export async function getPdfPageThumbnail<DocumentType extends PDFDocumentProxy>(
+  document: Readonly<DocumentType>,
   pageNumber: number,
   width: number,
-  signal: AbortSignal,
+  signal: Readonly<AbortSignal>,
 ): Promise<string> {
   const key = `${pageNumber}:${width}`;
   const cached = cachedThumbnails.get(document)?.get(key);
@@ -43,12 +43,14 @@ export async function getPdfPageThumbnail(
   }
 }
 
-export function releasePdfThumbnails(document: PDFDocumentProxy) {
+export function releasePdfThumbnails<DocumentType extends PDFDocumentProxy>(
+  document: Readonly<DocumentType>,
+) {
   for (const url of cachedThumbnails.get(document)?.values() ?? []) URL.revokeObjectURL(url);
   cachedThumbnails.delete(document);
 }
 
-function waitForRenderSlot(signal: AbortSignal) {
+function waitForRenderSlot(signal: Readonly<AbortSignal>) {
   return new Promise<void>(function acquireSlot(resolve, reject) {
     function start() {
       signal.removeEventListener("abort", cancel);

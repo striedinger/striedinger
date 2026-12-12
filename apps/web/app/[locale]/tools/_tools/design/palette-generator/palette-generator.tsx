@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { RefreshIcon } from "@workspace/icons/refresh-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -44,7 +46,7 @@ import { PaletteSwatch } from "./palette-swatch";
 import { renderSvgPng } from "./render-svg-png";
 
 interface PaletteGeneratorProps {
-  messages: ToolMessages<PaletteGeneratorMessageKey>;
+  readonly messages: ToolMessages<PaletteGeneratorMessageKey>;
 }
 
 const harmonyLabels = {
@@ -72,7 +74,7 @@ const initialRandomPalette: readonly Rgba[] = [
   { l: 0.78, c: 0.1, h: 190 },
   { l: 0.9, c: 0.06, h: 160 },
   { l: 0.7, c: 0.16, h: 40 },
-].map(function createColor(color) {
+].map(function createColor(color: { readonly l: number; readonly c: number; readonly h: number }) {
   return oklchToRgbInGamut({ ...color, alpha: 1 });
 });
 
@@ -86,7 +88,7 @@ function numberEntries(colors: readonly Rgba[]): PaletteEntry[] {
   });
 }
 
-export function PaletteGenerator({ messages }: PaletteGeneratorProps) {
+export function PaletteGenerator({ messages }: PaletteGeneratorProps): React.JSX.Element {
   const [baseHex, setBaseHex] = useState("#007aff");
   const [harmony, setHarmony] = useState<HarmonyType>("analogous");
   const [anchorBase, setAnchorBase] = useState(true);
@@ -121,7 +123,7 @@ export function PaletteGenerator({ messages }: PaletteGeneratorProps) {
     }
   }
 
-  function renderSwatches(colors: readonly { color: Rgba; label: string }[]) {
+  function renderSwatches(colors: readonly { readonly color: Rgba; readonly label: string }[]) {
     return colors.map(function renderSwatch(entry, index) {
       const hex = formatHex(entry.color);
       return (
@@ -217,13 +219,17 @@ export function PaletteGenerator({ messages }: PaletteGeneratorProps) {
         <SwatchStrip
           label={messages.Tints}
           selectLabel={messages.Use}
-          colors={tints.map(formatHex)}
+          colors={tints.map(function mapFormatHex(entryValue) {
+            return formatHex(entryValue);
+          })}
           onSelect={setBaseHex}
         />
         <SwatchStrip
           label={messages.Shades}
           selectLabel={messages.Use}
-          colors={shades.map(formatHex)}
+          colors={shades.map(function mapFormatHex(entryValue) {
+            return formatHex(entryValue);
+          })}
           onSelect={setBaseHex}
         />
       </div>

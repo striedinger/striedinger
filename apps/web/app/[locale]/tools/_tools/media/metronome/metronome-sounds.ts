@@ -16,16 +16,21 @@ const levelByKind = {
   subdivision: 0.4,
 } as const satisfies Record<TickKind, number>;
 
-export function createNoiseBurst(context: BaseAudioContext) {
+export function createNoiseBurst<ContextType extends BaseAudioContext>(
+  context: Readonly<ContextType>,
+) {
   const buffer = context.createBuffer(1, Math.round(context.sampleRate * 0.08), context.sampleRate);
   const data = buffer.getChannelData(0);
   for (let index = 0; index < data.length; index += 1) data[index] = Math.random() * 2 - 1;
   return buffer;
 }
 
-export function scheduleSound(
-  context: BaseAudioContext,
-  destination: AudioNode,
+export function scheduleSound<
+  ContextType extends BaseAudioContext,
+  DestinationType extends AudioNode,
+>(
+  context: Readonly<ContextType>,
+  destination: Readonly<DestinationType>,
   sound: MetronomeSound,
   kind: TickKind,
   time: number,

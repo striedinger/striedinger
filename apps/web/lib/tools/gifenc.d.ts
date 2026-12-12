@@ -1,5 +1,5 @@
 declare module "gifenc" {
-  export type GifPalette = number[][];
+  export type GifPalette = readonly (readonly number[])[];
 
   export interface QuantizeOptions {
     clearAlpha?: boolean;
@@ -20,24 +20,31 @@ declare module "gifenc" {
   }
 
   export interface GifEncoderStream {
-    bytes(): Uint8Array;
-    bytesView(): Uint8Array;
+    bytes(): Uint8Array<ArrayBuffer>;
+    bytesView(): Uint8Array<ArrayBuffer>;
     finish(): void;
-    writeFrame(index: Uint8Array, width: number, height: number, options?: WriteFrameOptions): void;
+    writeFrame<OptionsType extends WriteFrameOptions>(
+      index: Readonly<Uint8Array>,
+      width: number,
+      height: number,
+      options?: Readonly<OptionsType>,
+    ): void;
   }
 
-  export function GIFEncoder(options?: {
-    auto?: boolean;
-    initialCapacity?: number;
-  }): GifEncoderStream;
+  export function GIFEncoder(
+    options?: Readonly<{
+      auto?: boolean;
+      initialCapacity?: number;
+    }>,
+  ): GifEncoderStream;
   export function quantize(
-    rgba: Uint8Array | Uint8ClampedArray,
+    rgba: Readonly<Uint8Array | Uint8ClampedArray>,
     maxColors: number,
-    options?: QuantizeOptions,
+    options?: Readonly<QuantizeOptions>,
   ): GifPalette;
-  export function applyPalette(
-    rgba: Uint8Array | Uint8ClampedArray,
-    palette: GifPalette,
+  export function applyPalette<PaletteType extends GifPalette>(
+    rgba: Readonly<Uint8Array | Uint8ClampedArray>,
+    palette: Readonly<PaletteType>,
     format?: "rgb565" | "rgb444" | "rgba4444",
   ): Uint8Array;
 }

@@ -1,4 +1,4 @@
-export function fft(real: Float64Array, imaginary: Float64Array) {
+export function fft<BufferType extends Float64Array>(real: BufferType, imaginary: BufferType) {
   const size = real.length;
   if (size !== imaginary.length || size === 0 || (size & (size - 1)) !== 0) {
     throw new RangeError("FFT size must be a power of two");

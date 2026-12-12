@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -23,10 +24,10 @@ import { FrameSettingsSections } from "./frame-settings-sections";
 import { renderFrame } from "./render-frame";
 
 interface ImageBorderProps {
-  messages: ToolMessages<ImageBorderMessageKey>;
+  readonly messages: ToolMessages<ImageBorderMessageKey>;
 }
 
-export function ImageBorder({ messages }: ImageBorderProps) {
+export function ImageBorder({ messages }: ImageBorderProps): React.JSX.Element {
   const batch = useImageBatch();
   const { items, selectedItem, source } = batch;
   const exporter = useBatchExport();

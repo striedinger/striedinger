@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 import type { PointerEvent, Ref } from "react";
 
 import { useState } from "react";
@@ -10,24 +11,28 @@ import { chartSurfaceColor, getSeriesColor } from "./chart-palette";
 import { ChartTooltip } from "./chart-tooltip";
 
 interface ScatterSeries {
-  colorIndex: number;
-  name: string;
-  points: ReadonlyArray<{ label: string; x: number; y: number }>;
+  readonly colorIndex: number;
+  readonly name: string;
+  readonly points: ReadonlyArray<{
+    readonly label: string;
+    readonly x: number;
+    readonly y: number;
+  }>;
 }
 
 interface ScatterChartProps {
-  formatX: (value: number) => string;
-  formatY: (value: number) => string;
-  label: string;
-  series: readonly ScatterSeries[];
-  svgRef: Ref<SVGSVGElement>;
-  width: number;
-  xName: string;
+  readonly formatX: (value: number) => string;
+  readonly formatY: (value: number) => string;
+  readonly label: string;
+  readonly series: readonly ScatterSeries[];
+  readonly svgRef: Ref<SVGSVGElement>;
+  readonly width: number;
+  readonly xName: string;
 }
 
 interface ActivePoint {
-  pointIndex: number;
-  seriesIndex: number;
+  readonly pointIndex: number;
+  readonly seriesIndex: number;
 }
 
 const height = 360;
@@ -44,7 +49,7 @@ function getExtent(values: readonly number[]): [number, number] {
   return Number.isFinite(minimum) ? [minimum, maximum] : [0, 1];
 }
 
-export function ScatterChart({
+export function ScatterChart<Props extends ScatterChartProps>({
   formatX,
   formatY,
   label,
@@ -52,8 +57,8 @@ export function ScatterChart({
   svgRef,
   width,
   xName,
-}: ScatterChartProps) {
-  const [active, setActive] = useState<ActivePoint | undefined>(undefined);
+}: Readonly<Props>): React.JSX.Element {
+  const [active, setActive] = useState<ActivePoint | undefined>();
   const plotLeft = margin.left;
   const plotRight = width - margin.right;
   const plotTop = margin.top;
@@ -81,7 +86,7 @@ export function ScatterChart({
   const xScale = scaleLinear([xTicks[0] ?? 0, xTicks.at(-1) ?? 1], [plotLeft, plotRight]);
   const yScale = scaleLinear([yTicks[0] ?? 0, yTicks.at(-1) ?? 1], [plotBottom, plotTop]);
 
-  function findNearest(event: PointerEvent<SVGSVGElement>) {
+  function findNearest<EventType extends PointerEvent<SVGSVGElement>>(event: Readonly<EventType>) {
     const bounds = event.currentTarget.getBoundingClientRect();
     const pointerX = event.clientX - bounds.left;
     const pointerY = event.clientY - bounds.top;

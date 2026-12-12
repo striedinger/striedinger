@@ -1,20 +1,22 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
 interface SizeBar {
-  colorClassName: string;
-  detail: string;
-  key: string;
-  label: string;
-  size: number;
+  readonly colorClassName: string;
+  readonly detail: string;
+  readonly key: string;
+  readonly label: string;
+  readonly size: number;
 }
 
 interface SizeBarListProps {
-  bars: readonly SizeBar[];
-  formatSize: (size: number) => string;
+  readonly bars: readonly SizeBar[];
+  readonly formatSize: (size: number) => string;
 }
 
-export function SizeBarList({ bars, formatSize }: SizeBarListProps) {
+export function SizeBarList({ bars, formatSize }: SizeBarListProps): React.JSX.Element {
   const largest = Math.max(
     1,
     ...bars.map(function selectSize(bar) {

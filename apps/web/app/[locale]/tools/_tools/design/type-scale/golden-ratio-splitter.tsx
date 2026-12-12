@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -12,14 +13,14 @@ import { roundTo } from "../shared/color";
 import { goldenRatio, splitGoldenRatio } from "./type-scale";
 
 interface GoldenRatioSplitterProps {
-  messages: ToolMessages<TypeScaleMessageKey>;
+  readonly messages: ToolMessages<TypeScaleMessageKey>;
 }
 
 const rectangleWidth = 323.6;
 const rectangleHeight = 200;
 
 function createGoldenSquares() {
-  const squares: { size: number; x: number; y: number }[] = [];
+  const squares: { readonly size: number; readonly x: number; readonly y: number }[] = [];
   let x = 0;
   let y = 0;
   let width = rectangleWidth;
@@ -52,7 +53,7 @@ function formatPixels(value: number) {
   return `${String(roundTo(value, 2))}px`;
 }
 
-export function GoldenRatioSplitter({ messages }: GoldenRatioSplitterProps) {
+export function GoldenRatioSplitter({ messages }: GoldenRatioSplitterProps): React.JSX.Element {
   const [size, setSize] = useState(100);
   const validSize = Number.isFinite(size) && size > 0 ? size : 0;
   const split = splitGoldenRatio(validSize);
@@ -89,7 +90,10 @@ export function GoldenRatioSplitter({ messages }: GoldenRatioSplitterProps) {
           />
         </IosListSection>
         <IosListSection className="px-0" header={messages["Golden sequence"]}>
-          {split.sequence.map(function renderTerm(term) {
+          {split.sequence.map(function renderTerm(term: {
+            readonly power: number;
+            readonly value: number;
+          }) {
             return (
               <ToolCopyValueRow
                 key={term.power}

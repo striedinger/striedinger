@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -14,13 +15,13 @@ import { SplitPanel } from "./split-panel";
 import { SubnetPanel } from "./subnet-panel";
 
 interface IpCalculatorProps {
-  locale: string;
-  messages: ToolMessages<IpCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<IpCalculatorMessageKey>;
 }
 
 type IpMode = "subnet" | "split" | "range" | "ipv6" | "convert";
 
-export function IpCalculator({ locale, messages }: IpCalculatorProps) {
+export function IpCalculator({ locale, messages }: IpCalculatorProps): React.JSX.Element {
   const [mode, setMode] = useState<IpMode>("subnet");
 
   return (

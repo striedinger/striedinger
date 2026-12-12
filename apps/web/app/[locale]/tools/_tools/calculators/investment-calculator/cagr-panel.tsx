@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -11,7 +12,7 @@ import { ResultHero } from "../shared/result-hero";
 import { ResultRows } from "../shared/result-rows";
 import { compoundAnnualGrowthRate } from "./investment";
 
-export function CagrPanel({ currency, locale, messages }: InvestmentPanelProps) {
+export function CagrPanel({ currency, locale, messages }: InvestmentPanelProps): React.JSX.Element {
   const [startValue, setStartValue] = useState(10_000);
   const [endValue, setEndValue] = useState(18_000);
   const [years, setYears] = useState(5);

@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { ImageResponse } from "next/og";
 import { connection } from "next/server";
 import sharp from "sharp";
@@ -11,7 +13,7 @@ import { loadArtwork, loadListeningImageFonts } from "./load-listening-image-ass
 import { SpotifyLogo } from "./spotify-logo";
 
 interface OpenGraphImageProps {
-  params: Promise<{ locale: string }>;
+  readonly params: Promise<{ readonly locale: string }>;
 }
 
 export const alt = "Press play to see what Hugo is listening to on Spotify";
@@ -58,13 +60,15 @@ export default async function OpenGraphImage({ params }: OpenGraphImageProps) {
       }}
     >
       {hasText(backdrop) ? (
-        // oxlint-disable-next-line nextjs/no-img-element
-        <img
-          src={backdrop}
-          alt=""
-          width={listeningImageSize.width}
-          height={listeningImageSize.height}
-          style={{ inset: 0, position: "absolute" }}
+        <div
+          style={{
+            backgroundImage: `url(${backdrop})`,
+            backgroundSize: "cover",
+            inset: 0,
+            position: "absolute",
+            width: listeningImageSize.width,
+            height: listeningImageSize.height,
+          }}
         />
       ) : null}
       <div
@@ -88,7 +92,7 @@ export default async function OpenGraphImage({ params }: OpenGraphImageProps) {
       >
         <div style={chipStyle}>
           <div style={{ alignItems: "flex-end", display: "flex", gap: 4, height: 26 }}>
-            {equalizerBarHeights.map(function renderBar(height) {
+            {equalizerBarHeights.map(function renderBar(height): React.JSX.Element {
               return (
                 <div
                   key={height}
@@ -122,8 +126,14 @@ export default async function OpenGraphImage({ params }: OpenGraphImageProps) {
         }}
       >
         {hasText(cover) ? (
-          // oxlint-disable-next-line nextjs/no-img-element
-          <img src={cover} alt="" width={coverSize} height={coverSize} />
+          <div
+            style={{
+              backgroundImage: `url(${cover})`,
+              backgroundSize: "cover",
+              width: coverSize,
+              height: coverSize,
+            }}
+          />
         ) : (
           <SpotifyLogo width={120} height={120} fill={spotifyGreen} />
         )}

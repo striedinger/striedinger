@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PlusIcon } from "@workspace/icons/plus-icon";
 import { TrashIcon } from "@workspace/icons/trash-icon";
@@ -8,19 +9,19 @@ import { IosGroupedPane } from "../../../../../../components/ios/ios-grouped-pan
 import { createKeyValueRow, type KeyValueRow } from "./key-value-row";
 
 interface KeyValueRowsLabels {
-  add: string;
-  enabled: string;
-  key: string;
-  remove: string;
-  value: string;
+  readonly add: string;
+  readonly enabled: string;
+  readonly key: string;
+  readonly remove: string;
+  readonly value: string;
 }
 
 interface KeyValueRowsEditorProps {
-  footer?: string;
-  heading: string;
-  labels: KeyValueRowsLabels;
-  onChange: (rows: KeyValueRow[]) => void;
-  rows: readonly KeyValueRow[];
+  readonly footer?: string;
+  readonly heading: string;
+  readonly labels: KeyValueRowsLabels;
+  readonly onChange: (rows: readonly KeyValueRow[]) => void;
+  readonly rows: readonly KeyValueRow[];
 }
 
 const fieldClassName =
@@ -32,7 +33,7 @@ export function KeyValueRowsEditor({
   labels,
   onChange,
   rows,
-}: KeyValueRowsEditorProps) {
+}: KeyValueRowsEditorProps): React.JSX.Element {
   const headingId = useId();
 
   function updateRow(id: string, change: Partial<KeyValueRow>) {
@@ -57,7 +58,9 @@ export function KeyValueRowsEditor({
                 checked={row.enabled}
                 aria-label={`${labels.enabled} ${index + 1}`}
                 className="size-4.5 shrink-0 accent-ios-tint"
-                onChange={function toggleRow(event) {
+                onChange={function toggleRow<EventType extends React.ChangeEvent<HTMLInputElement>>(
+                  event: Readonly<EventType>,
+                ) {
                   updateRow(row.id, { enabled: event.currentTarget.checked });
                 }}
               />
@@ -72,7 +75,9 @@ export function KeyValueRowsEditor({
                   autoCorrect="off"
                   spellCheck={false}
                   className={fieldClassName}
-                  onChange={function updateKey(event) {
+                  onChange={function updateKey(event: {
+                    readonly currentTarget: { readonly value: string };
+                  }) {
                     updateRow(row.id, { key: event.currentTarget.value });
                   }}
                 />
@@ -86,7 +91,9 @@ export function KeyValueRowsEditor({
                   autoCorrect="off"
                   spellCheck={false}
                   className={fieldClassName}
-                  onChange={function updateValue(event) {
+                  onChange={function updateValue(event: {
+                    readonly currentTarget: { readonly value: string };
+                  }) {
                     updateRow(row.id, { value: event.currentTarget.value });
                   }}
                 />

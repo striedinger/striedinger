@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -29,9 +31,9 @@ import {
 } from "./health";
 
 interface CaloriePanelProps {
-  body: BodyMeasurements;
-  locale: string;
-  messages: ToolMessages<HealthCalculatorMessageKey>;
+  readonly body: BodyMeasurements;
+  readonly locale: string;
+  readonly messages: ToolMessages<HealthCalculatorMessageKey>;
 }
 
 const activityLabelKeys = {
@@ -52,7 +54,11 @@ const splitLabelKeys = {
 const metricRates = [0.25, 0.5, 1] as const;
 const imperialRates = [0.5, 1, 2] as const;
 
-export function CaloriePanel({ body, locale, messages }: CaloriePanelProps) {
+export function CaloriePanel<Props extends CaloriePanelProps>({
+  body,
+  locale,
+  messages,
+}: Readonly<Props>): React.JSX.Element {
   const [sex, setSex] = useState<Sex>("female");
   const [age, setAge] = useState(30);
   const [activity, setActivity] = useState<ActivityLevel>("moderate");
@@ -153,7 +159,10 @@ export function CaloriePanel({ body, locale, messages }: CaloriePanelProps) {
           <CalculatorTable
             heading={messages.Goal}
             columns={[messages.Goal, messages["Calories per day"]]}
-            rows={goals.map(function describeGoal(goal) {
+            rows={goals.map(function describeGoal(goal: {
+              readonly label: string;
+              readonly kilogramsPerWeek: number;
+            }) {
               return [goal.label, kcal(caloriesForGoal(maintenance, goal.kilogramsPerWeek))];
             })}
             footer={
@@ -171,7 +180,10 @@ export function CaloriePanel({ body, locale, messages }: CaloriePanelProps) {
             <ToolSelectRow
               label={messages.Goal}
               value={goalIndex}
-              options={goals.map(function createGoalOption(goal, index) {
+              options={goals.map(function createGoalOption(
+                goal: { readonly label: string; readonly kilogramsPerWeek: number },
+                index,
+              ) {
                 return { value: String(index), label: goal.label };
               })}
               onChange={setGoalIndex}

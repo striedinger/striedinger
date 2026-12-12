@@ -1,26 +1,26 @@
 export interface IpDiagnosticRow {
-  label: string;
-  value: string;
+  readonly label: string;
+  readonly value: string;
 }
 
 export interface RequestDiagnostics {
-  headers: ReadonlyArray<IpDiagnosticRow>;
-  ipAddress: string;
-  ipVersion: string;
-  location: ReadonlyArray<IpDiagnosticRow>;
-  request: ReadonlyArray<IpDiagnosticRow>;
+  readonly headers: ReadonlyArray<IpDiagnosticRow>;
+  readonly ipAddress: string;
+  readonly ipVersion: string;
+  readonly location: ReadonlyArray<IpDiagnosticRow>;
+  readonly request: ReadonlyArray<IpDiagnosticRow>;
 }
 
 export interface WebRtcLabels {
-  address: string;
-  candidates: string;
-  candidateType: string;
-  description: string;
-  failed: string;
-  heading: string;
-  noCandidates: string;
-  notSupported: string;
-  protocol: string;
-  runTest: string;
-  testing: string;
+  readonly address: string;
+  readonly candidates: string;
+  readonly candidateType: string;
+  readonly description: string;
+  readonly failed: string;
+  readonly heading: string;
+  readonly noCandidates: string;
+  readonly notSupported: string;
+  readonly protocol: string;
+  readonly runTest: string;
+  readonly testing: string;
 }

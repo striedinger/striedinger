@@ -1,19 +1,20 @@
 interface WorkerTaskOptions<Progress> {
-  onProgress?: (progress: Progress) => void;
-  signal?: AbortSignal;
-  transfer?: Transferable[];
+  readonly onProgress?: (progress: Progress) => void;
+  readonly signal?: AbortSignal;
+  readonly transfer?: readonly Transferable[];
 }
 
 export type WorkerTaskMessage<Result, Progress = never> =
-  | { kind: "progress"; progress: Progress }
-  | { kind: "result"; result: Result }
-  | { kind: "error"; message: string };
+  | { readonly kind: "progress"; readonly progress: Progress }
+  | { readonly kind: "result"; readonly result: Result }
+  | { readonly kind: "error"; readonly message: string };
 
-export function runWorkerTask<Result, Progress = never>(
-  createWorker: () => Worker,
-  request: unknown,
-  { onProgress, signal, transfer = [] }: WorkerTaskOptions<Progress> = {},
-): Promise<Result> {
+export function runWorkerTask<
+  Result,
+  Progress = never,
+  Options extends WorkerTaskOptions<Progress> = WorkerTaskOptions<Progress>,
+>(createWorker: () => Worker, request: unknown, options?: Readonly<Options>): Promise<Result> {
+  const { onProgress, signal, transfer = [] } = options ?? {};
   return new Promise(function runTask(resolve, reject) {
     if (signal?.aborted ?? false) {
       reject(new DOMException("Aborted", "AbortError"));
@@ -31,7 +32,7 @@ export function runWorkerTask<Result, Progress = never>(
     signal?.addEventListener("abort", abort);
     worker.addEventListener(
       "message",
-      function receiveMessage(event: MessageEvent<WorkerTaskMessage<Result, Progress>>) {
+      function receiveMessage(event: { readonly data: WorkerTaskMessage<Result, Progress> }) {
         const message = event.data;
         if (message.kind === "progress") {
           onProgress?.(message.progress);
@@ -42,11 +43,13 @@ export function runWorkerTask<Result, Progress = never>(
         else reject(new Error(message.message));
       },
     );
-    worker.addEventListener("error", function failTask(event) {
+    worker.addEventListener("error", function failTask<
+      EventType extends ErrorEvent,
+    >(event: Readonly<EventType>) {
       finish();
       reject(new Error(event.message || "The worker failed."));
     });
-    worker.postMessage(request, transfer);
+    worker.postMessage(request, [...transfer]);
   });
 }
 

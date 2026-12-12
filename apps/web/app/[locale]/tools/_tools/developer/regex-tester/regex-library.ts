@@ -1,10 +1,10 @@
 import type { RegexTesterMessageKey } from "./regex-tester-messages";
 
 export interface RegexLibraryEntry {
-  flags: string;
-  label: RegexTesterMessageKey;
-  pattern: string;
-  sample: string;
+  readonly flags: string;
+  readonly label: RegexTesterMessageKey;
+  readonly pattern: string;
+  readonly sample: string;
 }
 
 export const regexLibrary: readonly RegexLibraryEntry[] = [

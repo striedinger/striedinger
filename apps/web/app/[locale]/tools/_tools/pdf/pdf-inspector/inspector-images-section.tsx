@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
@@ -13,20 +14,20 @@ import { getNumberFormat } from "../../../../../../lib/intl-cache";
 import { formatPageRanges } from "../shared/page-ranges";
 
 interface InspectorImagesSectionProps {
-  colorSpaces: readonly PdfCount[];
-  images: readonly PdfImageInfo[];
-  locale: string;
-  messages: ToolMessages<PdfInspectorMessageKey>;
+  readonly colorSpaces: readonly PdfCount[];
+  readonly images: readonly PdfImageInfo[];
+  readonly locale: string;
+  readonly messages: ToolMessages<PdfInspectorMessageKey>;
 }
 
 const maximumImageRows = 300;
 
-export function InspectorImagesSection({
+export function InspectorImagesSection<Props extends InspectorImagesSectionProps>({
   colorSpaces,
   images,
   locale,
   messages,
-}: InspectorImagesSectionProps) {
+}: Readonly<Props>): React.JSX.Element {
   const integerFormat = getNumberFormat(locale, { maximumFractionDigits: 0 });
 
   return (
@@ -81,7 +82,9 @@ export function InspectorImagesSection({
                 </tr>
               </thead>
               <tbody className="text-ios-label">
-                {images.slice(0, maximumImageRows).map(function renderImage(image) {
+                {images.slice(0, maximumImageRows).map(function renderImage<
+                  ImageType extends PdfImageInfo,
+                >(image: Readonly<ImageType>) {
                   return (
                     <tr key={image.id} className="border-t border-ios-separator">
                       <td className="px-3 py-2">

@@ -36,7 +36,9 @@ const standardFontNames = {
   ],
 } as const;
 
-export function createFontCache(document: PDFDocument) {
+export function createFontCache<DocumentType extends PDFDocument>(
+  document: Readonly<DocumentType>,
+) {
   const fonts = new Map<string, Promise<PDFFont>>();
   return function getFont(family: StandardFontFamily, bold = false, italic = false) {
     const variant = (bold ? 1 : 0) + (italic ? 2 : 0);
@@ -50,11 +52,15 @@ export function createFontCache(document: PDFDocument) {
   };
 }
 
-export function getPageGeometry(page: PDFPage): PageGeometry {
+export function getPageGeometry<PageType extends PDFPage>(page: Readonly<PageType>): PageGeometry {
   return createPageGeometry(page.getCropBox(), page.getRotation().angle);
 }
 
-export function drawInDisplaySpace(page: PDFPage, geometry: PageGeometry, draw: () => void) {
+export function drawInDisplaySpace<PageType extends PDFPage>(
+  page: Readonly<PageType>,
+  geometry: PageGeometry,
+  draw: () => void,
+) {
   page.pushOperators(
     pushGraphicsState(),
     concatTransformationMatrix(...getDisplayToPdfMatrix(geometry)),
@@ -69,29 +75,32 @@ export function hexToRgb(hex: string) {
 }
 
 interface TextRunOptions {
-  bold?: boolean;
-  color: string;
-  family: StandardFontFamily;
-  italic?: boolean;
-  size: number;
+  readonly bold?: boolean;
+  readonly color: string;
+  readonly family: StandardFontFamily;
+  readonly italic?: boolean;
+  readonly size: number;
 }
 
 interface DrawTextRunOptions {
-  opacity?: number;
-  rotate?: number;
-  x: number;
-  y: number;
+  readonly opacity?: number;
+  readonly rotate?: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export interface PreparedTextRun {
-  asImage: boolean;
-  draw: (page: PDFPage, options: DrawTextRunOptions) => void;
-  height: number;
-  width: number;
+  readonly asImage: boolean;
+  readonly draw: <InputPage extends PDFPage>(
+    page: Readonly<InputPage>,
+    options: DrawTextRunOptions,
+  ) => void;
+  readonly height: number;
+  readonly width: number;
 }
 
-export async function prepareTextRun(
-  document: PDFDocument,
+export async function prepareTextRun<DocumentType extends PDFDocument>(
+  document: Readonly<DocumentType>,
   getFont: ReturnType<typeof createFontCache>,
   text: string,
   options: TextRunOptions,

@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import type { ToolPageProps } from "../../tool-page-types";
 
 import { pickMessages } from "../../../../../../components/tools/tool-messages";
@@ -5,7 +7,7 @@ import { getPdfToolsTranslator } from "../../../../../../messages/tools/pdf/get-
 import { LazyPdfToTextTool } from "./lazy-pdf-to-text-tool";
 import { pdfToTextMessageKeys } from "./pdf-to-text-messages";
 
-export default async function PdfToTextPage({ locale }: ToolPageProps) {
+export default async function PdfToTextPage({ locale }: ToolPageProps): Promise<React.JSX.Element> {
   const translate = await getPdfToolsTranslator(locale);
   return (
     <LazyPdfToTextTool locale={locale} messages={pickMessages(translate, pdfToTextMessageKeys)} />

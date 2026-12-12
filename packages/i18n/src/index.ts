@@ -37,7 +37,7 @@ export function resolveLocale(languageTags: readonly string[]): Locale {
   let preferred: Locale = "en";
   let highestWeight = 0;
   for (const languageTag of languageTags) {
-    const match = /^([a-z]+)(?:-[a-z0-9]+)*(?:\s*;\s*q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?$/i.exec(
+    const match = /^([a-z]+)(?:-[a-z0-9]+)*(?:\s*;\s*q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?$/iu.exec(
       languageTag.trim(),
     );
     const locale = match?.[1]?.toLowerCase();

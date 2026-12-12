@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -15,15 +16,15 @@ import { describeSvgWithModel, editSvgWithModel } from "./svg-intelligence";
 const maximumAiSourceCharacters = 12_000;
 
 interface SvgIntelligencePanelProps {
-  aiLabels: OnDeviceAiLabels;
-  canDescribe: boolean;
-  dimensions: { height: number | null; width: number | null };
-  isSourceValid: boolean;
-  labels: SvgEditorLabels;
-  locale: string;
-  onClose: () => void;
-  onReplaceSource: (expectedSource: string, nextSource: string) => void;
-  source: string;
+  readonly aiLabels: OnDeviceAiLabels;
+  readonly canDescribe: boolean;
+  readonly dimensions: { readonly height: number | null; readonly width: number | null };
+  readonly isSourceValid: boolean;
+  readonly labels: SvgEditorLabels;
+  readonly locale: string;
+  readonly onClose: () => void;
+  readonly onReplaceSource: (expectedSource: string, nextSource: string) => void;
+  readonly source: string;
 }
 
 export function SvgIntelligencePanel({
@@ -36,9 +37,12 @@ export function SvgIntelligencePanel({
   onClose,
   onReplaceSource,
   source,
-}: SvgIntelligencePanelProps) {
+}: SvgIntelligencePanelProps): React.JSX.Element {
   const task = useOnDeviceAiTask();
-  const [undoChange, setUndoChange] = useState<{ applied: string; previous: string } | null>(null);
+  const [undoChange, setUndoChange] = useState<{
+    readonly applied: string;
+    readonly previous: string;
+  } | null>(null);
   const isTooLarge = source.length > maximumAiSourceCharacters;
   const isBusy = task.status.kind === "working" || task.status.kind === "downloading";
 

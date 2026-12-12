@@ -21,43 +21,47 @@ export const outputFormats = [
 export type OutputFormat = (typeof outputFormats)[number];
 
 interface ConvertOptions {
-  batchSize: number;
-  flattenNested: boolean;
-  hasHeader: boolean;
-  includeCreateTable: boolean;
-  inferTypes: boolean;
-  inputDelimiter: DelimiterChoice;
-  inputFormat: InputFormat;
-  jsonShape: "arrays" | "objects";
-  lineEnding: "\n" | "\r\n";
-  outputDelimiter: string;
-  outputFormat: OutputFormat;
-  prettyJson: boolean;
-  quoteStyle: QuoteStyle;
-  sqlDialect: SqlDialect;
-  tableName: string;
-  writeHeader: boolean;
+  readonly batchSize: number;
+  readonly flattenNested: boolean;
+  readonly hasHeader: boolean;
+  readonly includeCreateTable: boolean;
+  readonly inferTypes: boolean;
+  readonly inputDelimiter: DelimiterChoice;
+  readonly inputFormat: InputFormat;
+  readonly jsonShape: "arrays" | "objects";
+  readonly lineEnding: "\n" | "\r\n";
+  readonly outputDelimiter: string;
+  readonly outputFormat: OutputFormat;
+  readonly prettyJson: boolean;
+  readonly quoteStyle: QuoteStyle;
+  readonly sqlDialect: SqlDialect;
+  readonly tableName: string;
+  readonly writeHeader: boolean;
 }
 
 export interface ConvertRequest extends ConvertOptions {
-  input: string;
+  readonly input: string;
 }
 
 export type ConvertError =
-  | { kind: "json"; error: JsonSyntaxError }
-  | { kind: "ndjson"; line: number }
-  | { kind: "xml"; line: number }
-  | { kind: "yaml"; line: number; column: number };
+  | { readonly kind: "json"; readonly error: JsonSyntaxError }
+  | { readonly kind: "ndjson"; readonly line: number }
+  | { readonly kind: "xml"; readonly line: number }
+  | { readonly kind: "yaml"; readonly line: number; readonly column: number };
 
 export type ConvertResponse =
-  | { status: "empty" }
-  | { status: "invalid"; detectedFormat: DetectedFormat; error: ConvertError }
+  | { readonly status: "empty" }
   | {
-      status: "valid";
-      columnCount: number;
-      detectedFormat: DetectedFormat;
-      output: string;
-      rowCount: number;
+      readonly status: "invalid";
+      readonly detectedFormat: DetectedFormat;
+      readonly error: ConvertError;
+    }
+  | {
+      readonly status: "valid";
+      readonly columnCount: number;
+      readonly detectedFormat: DetectedFormat;
+      readonly output: string;
+      readonly rowCount: number;
     };
 
 export const outputExtensions: Readonly<Record<OutputFormat, string>> = {

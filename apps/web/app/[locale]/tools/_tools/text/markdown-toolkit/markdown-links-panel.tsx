@@ -1,8 +1,10 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type { MarkdownLinkKind } from "./markdown-links";
 import type { MarkdownToolkitMessageKey } from "./markdown-toolkit-messages";
 
@@ -17,10 +19,10 @@ import { MarkdownLinkRow } from "./markdown-link-row";
 import { extractMarkdownLinks, toCsv } from "./markdown-links";
 
 interface MarkdownLinksPanelProps {
-  locale: string;
-  markdown: string;
-  messages: ToolMessages<MarkdownToolkitMessageKey>;
-  onMarkdownChange: (markdown: string) => void;
+  readonly locale: string;
+  readonly markdown: string;
+  readonly messages: ToolMessages<MarkdownToolkitMessageKey>;
+  readonly onMarkdownChange: (markdown: string) => void;
 }
 
 const kindLabelKeys = {
@@ -38,18 +40,22 @@ export function MarkdownLinksPanel({
   markdown,
   messages,
   onMarkdownChange,
-}: MarkdownLinksPanelProps) {
+}: MarkdownLinksPanelProps): React.JSX.Element {
   const debouncedMarkdown = useDebouncedValue(markdown, 200);
   const entries = extractMarkdownLinks(debouncedMarkdown);
   const integer = getNumberFormat(locale, {});
-  const brokenCount = entries.filter(function isBroken(entry) {
+  const brokenCount = entries.filter(function isBroken<EntryType extends (typeof entries)[number]>(
+    entry: ReadonlyValue<EntryType>,
+  ) {
     return entry.isBroken;
   }).length;
-  const duplicateCount = entries.filter(function isDuplicate(entry) {
+  const duplicateCount = entries.filter(function isDuplicate<
+    EntryType extends (typeof entries)[number],
+  >(entry: ReadonlyValue<EntryType>) {
     return entry.isDuplicate;
   }).length;
 
-  function getStatus(entry: (typeof entries)[number]) {
+  function getStatus(entry: Readonly<(typeof entries)[number]>) {
     if (entry.isBroken) return messages["Broken reference"];
     if (entry.isDuplicate) return messages["Duplicate URL"];
     return "";
@@ -59,7 +65,9 @@ export function MarkdownLinksPanel({
     entries.length > 0
       ? toCsv([
           [messages.Type, messages.Text, messages.URL, messages.Line, messages.Status],
-          ...entries.map(function toRow(entry) {
+          ...entries.map(function toRow<EntryType extends (typeof entries)[number]>(
+            entry: ReadonlyValue<EntryType>,
+          ) {
             return [
               messages[kindLabelKeys[entry.kind]],
               entry.text,
@@ -73,10 +81,14 @@ export function MarkdownLinksPanel({
   const urls = [
     ...new Set(
       entries
-        .filter(function hasUrl(entry) {
+        .filter(function hasUrl<EntryType extends (typeof entries)[number]>(
+          entry: ReadonlyValue<EntryType>,
+        ) {
           return entry.url !== "" && entry.kind !== "definition";
         })
-        .map(function getUrl(entry) {
+        .map(function getUrl<EntryType extends (typeof entries)[number]>(
+          entry: ReadonlyValue<EntryType>,
+        ) {
           return entry.url;
         }),
     ),
@@ -134,7 +146,9 @@ export function MarkdownLinksPanel({
                 : undefined
             }
           >
-            {entries.slice(0, maximumListedLinks).map(function renderEntry(entry) {
+            {entries.slice(0, maximumListedLinks).map(function renderEntry<
+              EntryType extends (typeof entries)[number],
+            >(entry: ReadonlyValue<EntryType>) {
               return (
                 <MarkdownLinkRow
                   key={entry.id}

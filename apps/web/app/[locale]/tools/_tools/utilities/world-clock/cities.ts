@@ -1,8 +1,8 @@
 export interface City {
-  id: string;
-  name: string;
-  region: string;
-  timeZone: string;
+  readonly id: string;
+  readonly name: string;
+  readonly region: string;
+  readonly timeZone: string;
 }
 
 const cityRows = [
@@ -167,7 +167,7 @@ const cityRows = [
 
 export const cities: readonly City[] = cityRows.map(function createCity([name, timeZone, region]) {
   return {
-    id: name.toLowerCase().replaceAll(/[^a-z]+/g, "-"),
+    id: name.toLowerCase().replaceAll(/[^a-z]+/gu, "-"),
     name,
     timeZone,
     region,

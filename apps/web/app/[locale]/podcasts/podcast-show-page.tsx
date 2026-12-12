@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { ChevronLeftIcon } from "@workspace/icons/chevron-left-icon";
@@ -27,11 +28,11 @@ import { podcastsScreenClassName } from "./podcasts-screen";
 import { usePodcastMenuSections } from "./use-podcast-menu-sections";
 
 interface PodcastShowPageProps {
-  podcast: Podcast;
-  show: Promise<PodcastShow | null>;
+  readonly podcast: Podcast;
+  readonly show: Promise<PodcastShow | null>;
 }
 
-export function PodcastShowPage({ podcast, show }: PodcastShowPageProps) {
+export function PodcastShowPage({ podcast, show }: PodcastShowPageProps): React.JSX.Element {
   const { messages } = usePodcasts();
   const iosRouter = useIosRouter();
   const menuSections = usePodcastMenuSections(podcast);

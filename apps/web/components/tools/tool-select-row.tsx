@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { ChevronDownIcon } from "@workspace/icons/chevron-down-icon";
 import { ChevronUpIcon } from "@workspace/icons/chevron-up-icon";
@@ -8,15 +9,15 @@ import { useId } from "react";
 import { toolRowClassName } from "./tool-row-styles";
 
 interface ToolSelectOption<Value extends string> {
-  label: string;
-  value: Value;
+  readonly label: string;
+  readonly value: Value;
 }
 
 interface ToolSelectRowProps<Value extends string> {
-  label: string;
-  onChange: (value: Value) => void;
-  options: readonly ToolSelectOption<Value>[];
-  value: Value;
+  readonly label: string;
+  readonly onChange: (value: Value) => void;
+  readonly options: readonly ToolSelectOption<Value>[];
+  readonly value: Value;
 }
 
 export function ToolSelectRow<Value extends string>({
@@ -24,7 +25,7 @@ export function ToolSelectRow<Value extends string>({
   onChange,
   options,
   value,
-}: ToolSelectRowProps<Value>) {
+}: ToolSelectRowProps<Value>): React.JSX.Element {
   const selectId = useId();
 
   return (
@@ -37,7 +38,9 @@ export function ToolSelectRow<Value extends string>({
           id={selectId}
           value={value}
           className="min-w-0 cursor-pointer appearance-none truncate bg-transparent pr-4 text-right text-ios-body text-ios-secondary-label outline-none focus-visible:text-ios-tint"
-          onChange={function selectValue(event) {
+          onChange={function selectValue(event: {
+            readonly currentTarget: { readonly value: string };
+          }) {
             const selected = options.find(function matchesValue(option) {
               return option.value === event.currentTarget.value;
             });

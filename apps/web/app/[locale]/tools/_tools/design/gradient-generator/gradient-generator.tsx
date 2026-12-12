@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
@@ -46,7 +48,7 @@ import { GradientStopBar } from "./gradient-stop-bar";
 import { renderGradientPng } from "./render-gradient-png";
 
 interface GradientGeneratorProps {
-  messages: ToolMessages<GradientGeneratorMessageKey>;
+  readonly messages: ToolMessages<GradientGeneratorMessageKey>;
 }
 
 const typeLabels = {
@@ -117,7 +119,7 @@ function formatPercent(value: number) {
   return `${String(value)}%`;
 }
 
-export function GradientGenerator({ messages }: GradientGeneratorProps) {
+export function GradientGenerator({ messages }: GradientGeneratorProps): React.JSX.Element {
   const [gradient, setGradient] = useState<Gradient>(initialGradient);
   const [selectedId, setSelectedId] = useState("stop-1");
   const [exportWidth, setExportWidth] = useState(1920);
@@ -135,7 +137,10 @@ export function GradientGenerator({ messages }: GradientGeneratorProps) {
     setGradient({ ...gradient, ...changes });
   }
 
-  function updateStop(id: string, changes: { color?: string; position?: number }) {
+  function updateStop(
+    id: string,
+    changes: { readonly color?: string; readonly position?: number },
+  ) {
     update({
       stops: gradient.stops.map(function changeStop(stop) {
         return stop.id === id ? { ...stop, ...changes } : stop;
@@ -145,10 +150,18 @@ export function GradientGenerator({ messages }: GradientGeneratorProps) {
 
   function addStop(position: number) {
     const sorted = sortStops(gradient.stops);
-    const after = sorted.find(function isAfter(stop) {
+    const after = sorted.find(function isAfter(stop: {
+      readonly id: string;
+      readonly color: string;
+      readonly position: number;
+    }) {
       return stop.position >= position;
     });
-    const before = sorted.findLast(function isBefore(stop) {
+    const before = sorted.findLast(function isBefore(stop: {
+      readonly id: string;
+      readonly color: string;
+      readonly position: number;
+    }) {
       return stop.position <= position;
     });
     const fallback = parseColor("#ffffff") ?? { r: 1, g: 1, b: 1, alpha: 1 };
@@ -191,8 +204,7 @@ export function GradientGenerator({ messages }: GradientGeneratorProps) {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <div className="flex flex-col gap-6">
-        <div
-          role="img"
+        <figure
           aria-label={messages.Preview}
           className="aspect-video w-full rounded-ios-xl shadow-ios-raised"
           style={{ backgroundImage: formatGradient(gradient) }}

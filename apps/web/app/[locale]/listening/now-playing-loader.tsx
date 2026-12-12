@@ -1,4 +1,5 @@
 import type { Locale } from "@workspace/i18n";
+import type * as React from "react";
 
 import { connection } from "next/server";
 import { cache } from "react";
@@ -20,10 +21,12 @@ const requestTime = cache(Date.now);
 type Translate = Awaited<ReturnType<typeof getListeningTranslator>>;
 
 interface NowPlayingLoaderProps {
-  locale: Locale;
+  readonly locale: Locale;
 }
 
-export async function NowPlayingLoader({ locale }: NowPlayingLoaderProps) {
+export async function NowPlayingLoader({
+  locale,
+}: NowPlayingLoaderProps): Promise<React.JSX.Element> {
   await connection();
   const [state, translate] = await Promise.all([
     getListeningState(),

@@ -1,14 +1,14 @@
 import { mixColors, parseColor, roundTo, type Rgba } from "../shared/color";
 
 export interface ShadowLayer {
-  blur: number;
-  color: string;
-  id: string;
-  inset: boolean;
-  opacity: number;
-  spread: number;
-  x: number;
-  y: number;
+  readonly blur: number;
+  readonly color: string;
+  readonly id: string;
+  readonly inset: boolean;
+  readonly opacity: number;
+  readonly spread: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 function formatLength(value: number) {
@@ -146,7 +146,7 @@ export function createTextShadowPreset(preset: TextShadowPreset, accent: string)
         [0, 1],
         [-1, 0],
         [1, 0],
-      ].map(function createEdge([x = 0, y = 0]) {
+      ].map(function createEdge([x = 0, y = 0]: readonly number[]) {
         return presetLayer(`outline-${String(x)}-${String(y)}`, {
           x,
           y,

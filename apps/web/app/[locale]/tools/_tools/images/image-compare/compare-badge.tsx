@@ -1,12 +1,14 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
 interface CompareBadgeProps {
-  label: string;
-  side: "left" | "right";
+  readonly label: string;
+  readonly side: "left" | "right";
 }
 
-export function CompareBadge({ label, side }: CompareBadgeProps) {
+export function CompareBadge({ label, side }: CompareBadgeProps): React.JSX.Element {
   return (
     <Text
       as="span"

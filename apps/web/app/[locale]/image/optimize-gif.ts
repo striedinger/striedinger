@@ -2,9 +2,9 @@ import type { ProgressCallback } from "./optimize-image";
 import type { CompressionMode } from "./types";
 
 interface OptimizeGifOptions {
-  compressionMode: CompressionMode;
-  maxDimension: number;
-  quality: number;
+  readonly compressionMode: CompressionMode;
+  readonly maxDimension: number;
+  readonly quality: number;
 }
 
 export async function optimizeGif(

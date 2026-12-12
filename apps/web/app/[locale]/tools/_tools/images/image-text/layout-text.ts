@@ -19,8 +19,8 @@ function breakLongWord(word: string, maxWidth: number, measure: MeasureText, siz
 
 export function wrapText(text: string, maxWidth: number, measure: MeasureText, size: number) {
   const lines: string[] = [];
-  for (const paragraph of text.split(/\r?\n/)) {
-    const words = paragraph.split(/\s+/).filter(Boolean);
+  for (const paragraph of text.split(/\r?\n/u)) {
+    const words = paragraph.split(/\s+/u).filter(Boolean);
     if (words.length === 0) {
       lines.push("");
       continue;
@@ -52,9 +52,9 @@ export function getTextBlockHeight(lineCount: number, size: number) {
 
 export function fitTextToBox(
   text: string,
-  box: { height: number; width: number },
+  box: { readonly height: number; readonly width: number },
   measure: MeasureText,
-  limits: { max: number; min: number },
+  limits: { readonly max: number; readonly min: number },
 ) {
   function fits(size: number) {
     const lines = wrapText(text, box.width, measure, size);

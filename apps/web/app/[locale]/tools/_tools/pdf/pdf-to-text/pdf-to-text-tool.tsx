@@ -1,6 +1,6 @@
 "use client";
-
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import type * as React from "react";
 
 import { DocIcon } from "@workspace/icons/doc-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -33,19 +33,19 @@ import { PdfTextStatistics } from "./pdf-text-statistics";
 import { toHtml, toPlainText } from "./reconstruct-text";
 
 interface PdfToTextToolProps {
-  locale: string;
-  messages: ToolMessages<PdfToTextMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<PdfToTextMessageKey>;
 }
 
 interface Extraction {
-  document: PDFDocumentProxy;
-  pages?: TextBlock[][];
-  progress: number;
+  readonly document: PDFDocumentProxy;
+  readonly pages?: readonly TextBlock[][];
+  readonly progress: number;
 }
 
 const maximumShownCharacters = 400_000;
 
-export function PdfToTextTool({ locale, messages }: PdfToTextToolProps) {
+export function PdfToTextTool({ locale, messages }: PdfToTextToolProps): React.JSX.Element {
   const [file, setFile] = useState<File>();
   const { pdf, unlock } = useUnlockedPdf(file);
   const bytes = pdf.status === "ready" ? pdf.bytes : undefined;
@@ -58,10 +58,12 @@ export function PdfToTextTool({ locale, messages }: PdfToTextToolProps) {
   const extractedDocumentRef = useRef<PDFDocumentProxy>(undefined);
 
   useEffect(
-    function extractText() {
+    function extractText(): (() => void) | undefined {
       if (!document || extractedDocumentRef.current === document) return undefined;
       const controller = new AbortController();
-      async function extract(openedDocument: PDFDocumentProxy) {
+      async function extract<OpenedDocumentType extends PDFDocumentProxy>(
+        openedDocument: Readonly<OpenedDocumentType>,
+      ) {
         try {
           const pages = await extractTextBlocks(
             openedDocument,
@@ -84,8 +86,10 @@ export function PdfToTextTool({ locale, messages }: PdfToTextToolProps) {
     [document, messages],
   );
 
-  function selectFiles(files: File[]) {
-    const pdfFile = files.find(isPdfFile);
+  function selectFiles(files: readonly File[]) {
+    const pdfFile = files.find(function findIsPdfFile(entryValue) {
+      return isPdfFile(entryValue);
+    });
     if (!pdfFile) return;
     setFile(pdfFile);
     setError("");
@@ -117,7 +121,7 @@ export function PdfToTextTool({ locale, messages }: PdfToTextToolProps) {
         })
     : "";
   const pageTexts =
-    pages?.map(function pageText(blocks) {
+    pages?.map(function pageText<Item extends TextBlock>(blocks: readonly Readonly<Item>[]) {
       return toPlainText([blocks], { pageSeparator: undefined, reflow: true });
     }) ?? [];
   const hasText = pageTexts.some(function containsText(text) {
@@ -143,7 +147,11 @@ export function PdfToTextTool({ locale, messages }: PdfToTextToolProps) {
         onUnlock={unlock}
       />
       {pages && !hasText ? (
-        <Text role="status" className="px-5 text-ios-subheadline text-ios-secondary-label">
+        <Text
+          aria-live="polite"
+          aria-atomic="true"
+          className="px-5 text-ios-subheadline text-ios-secondary-label"
+        >
           {
             messages[
               "This PDF has no text layer. It may be a scan, and text in images cannot be extracted here."

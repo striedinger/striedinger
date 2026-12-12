@@ -1,9 +1,10 @@
+import type * as React from "react";
 interface ScrubberPlayheadProps {
-  duration: number;
-  time: number;
+  readonly duration: number;
+  readonly time: number;
 }
 
-export function ScrubberPlayhead({ duration, time }: ScrubberPlayheadProps) {
+export function ScrubberPlayhead({ duration, time }: ScrubberPlayheadProps): React.JSX.Element {
   const safeDuration = Math.max(duration, 0.001);
   return (
     <div

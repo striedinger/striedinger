@@ -8,11 +8,11 @@ import {
 import { createTileName, type Tile, type TileOrder } from "./split-geometry";
 
 interface SplitExportOptions {
-  baseName: string;
-  format: BatchOutputFormat;
-  order: TileOrder;
-  quality: number;
-  sourceType: string;
+  readonly baseName: string;
+  readonly format: BatchOutputFormat;
+  readonly order: TileOrder;
+  readonly quality: number;
+  readonly sourceType: string;
 }
 
 export async function exportTiles(
@@ -23,7 +23,7 @@ export async function exportTiles(
 ) {
   const type = resolveOutputType(options.format, options.sourceType);
   const extension = getImageExtension(type);
-  const files: { data: Blob; name: string }[] = [];
+  const files: { readonly data: Blob; readonly name: string }[] = [];
 
   async function encodeFrom(index: number): Promise<void> {
     const tile = tiles[index];

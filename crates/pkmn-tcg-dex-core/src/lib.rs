@@ -21,6 +21,7 @@ pub struct Card {
 }
 
 impl Card {
+    #[doc = "# Errors\nReturns an error if any required card identity field is blank."]
     pub fn validate(&self) -> Result<()> {
         for value in [
             &self.provider,
@@ -50,6 +51,7 @@ pub struct OwnedCopy {
 }
 
 impl OwnedCopy {
+    #[doc = "# Errors\nReturns an error if the card or its copy metadata fails validation."]
     pub fn new(
         card: Card,
         variant: String,
@@ -69,6 +71,7 @@ impl OwnedCopy {
         Ok(copy)
     }
 
+    #[doc = "# Errors\nReturns an error for invalid card identity or missing variant, language, condition or folder text."]
     pub fn validate(&self) -> Result<()> {
         self.card.validate()?;
         ensure!(!self.variant.trim().is_empty(), "Variant cannot be empty");
@@ -90,7 +93,9 @@ impl OwnedCopy {
 
 pub trait Catalog {
     fn provider(&self) -> &str;
+    #[doc = "# Errors\nReturns an error if the provider cannot resolve the requested card."]
     fn lookup(&self, language: &str, id: &str) -> Result<Card>;
+    #[doc = "# Errors\nReturns an error if the provider cannot search the catalog or does not support identification."]
     fn find(
         &self,
         _language: &str,
@@ -101,9 +106,13 @@ pub trait Catalog {
 }
 
 pub trait CollectionStore {
+    #[doc = "# Errors\nReturns an error if the card cannot be persisted in the cache."]
     fn cache(&mut self, card: &Card) -> Result<()>;
+    #[doc = "# Errors\nReturns an error if the cache cannot be queried or the stored card is invalid."]
     fn cached(&self, provider: &str, language: &str, id: &str) -> Result<Option<Card>>;
+    #[doc = "# Errors\nReturns an error if cached cards cannot be read or decoded."]
     fn cached_cards(&self, provider: &str, language: &str) -> Result<Vec<Card>>;
+    #[doc = "# Errors\nReturns an error if the local identification search fails."]
     fn find_cached(
         &self,
         provider: &str,
@@ -113,12 +122,17 @@ pub trait CollectionStore {
         let cards = self.cached_cards(provider, language)?;
         query.select_page(cards.into_iter().map(|card| Ok(card.into())))
     }
+    #[doc = "# Errors\nReturns an error if the copy cannot be stored."]
     fn add(&mut self, copy: &OwnedCopy) -> Result<()>;
+    #[doc = "# Errors\nReturns an error if the collection cannot be read or decoded."]
     fn copies(&self) -> Result<Vec<OwnedCopy>>;
+    #[doc = "# Errors\nReturns an error if the copy cannot be moved to the requested folder."]
     fn move_copy(&mut self, id: &str, folder: Option<&str>) -> Result<()>;
+    #[doc = "# Errors\nReturns an error if the specified copy cannot be removed."]
     fn remove(&mut self, id: &str) -> Result<()>;
 }
 
+#[doc = "# Errors\nReturns an error if the cache lookup fails, an offline card is missing or the provider cannot supply the card."]
 pub fn preview(
     catalog: &impl Catalog,
     store: &mut impl CollectionStore,
@@ -133,6 +147,7 @@ pub fn preview(
     refresh(catalog, store, language, id)
 }
 
+#[doc = "# Errors\nReturns an error if fetching, validating or caching the provider response fails."]
 pub fn refresh(
     catalog: &impl Catalog,
     store: &mut impl CollectionStore,
@@ -203,6 +218,7 @@ pub fn search(mut copies: Vec<OwnedCopy>, query: &Query) -> Vec<OwnedCopy> {
     copies
 }
 
+#[doc = "# Errors\nReturns an error if the provider response lacks required card fields or has invalid identity data."]
 pub fn normalize_tcgdex(language: &str, raw: &serde_json::Value) -> Result<Card> {
     let required = |value: &serde_json::Value| {
         value

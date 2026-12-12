@@ -1,7 +1,7 @@
 "use client";
-
 import type { Change } from "diff";
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { CompareView } from "./compare-viewer";
 import type { PdfCompareMessageKey } from "./pdf-compare-messages";
+import type * as RenderComparisonModule from "./render-comparison";
 import type { RenderedPair } from "./render-comparison";
 
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
@@ -17,6 +18,8 @@ import { IosSegmentedControl } from "../../../../../../components/ios/ios-segmen
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolNumberRow } from "../../../../../../components/tools/tool-number-row";
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
+import { processBatch } from "../../../../../../lib/batch";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
 import { PdfSourceSection } from "../documents-shared/pdf-source-section";
 import { usePdfSource } from "../documents-shared/use-pdf-source";
@@ -26,25 +29,25 @@ import { alignPages, diffPixels, highlightDifferences, overlayPixels } from "./p
 import { TextDiffView } from "./text-diff-view";
 
 interface PdfCompareProps {
-  locale: string;
-  messages: ToolMessages<PdfCompareMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<PdfCompareMessageKey>;
 }
 
 interface PairView {
-  difference: ImageData;
-  key: string;
-  overlay: ImageData;
-  pair: RenderedPair;
+  readonly difference: ImageData;
+  readonly key: string;
+  readonly overlay: ImageData;
+  readonly pair: RenderedPair;
 }
 
 const viewWidth = 1000;
 const maximumScoredPairs = 300;
 
-function toImageData(pixels: Uint8ClampedArray, width: number, height: number) {
+function toImageData(pixels: Readonly<Uint8ClampedArray>, width: number, height: number) {
   return new ImageData(new Uint8ClampedArray(pixels), width, height);
 }
 
-export function PdfCompare({ locale, messages }: PdfCompareProps) {
+export function PdfCompare({ locale, messages }: PdfCompareProps): React.JSX.Element {
   const firstPdf = usePdfSource();
   const secondPdf = usePdfSource();
   const firstDocument = usePdfjsDocument(firstPdf.source?.bytes).document;
@@ -53,9 +56,15 @@ export function PdfCompare({ locale, messages }: PdfCompareProps) {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [view, setView] = useState<CompareView>("side-by-side");
   const [zoom, setZoom] = useState(100);
-  const [scores, setScores] = useState<{ key: string; values: (number | undefined)[] }>();
+  const [scores, setScores] = useState<{
+    readonly key: string;
+    readonly values: readonly (number | undefined)[];
+  }>();
   const [pairView, setPairView] = useState<PairView>();
-  const [textDiff, setTextDiff] = useState<{ changes: Change[]; key: string }>();
+  const [textDiff, setTextDiff] = useState<{
+    readonly changes: readonly Change[];
+    readonly key: string;
+  }>();
   const safeOffset = Number.isFinite(offset) ? Math.round(offset) : 0;
   const pairs =
     firstDocument && secondDocument
@@ -70,7 +79,7 @@ export function PdfCompare({ locale, messages }: PdfCompareProps) {
   const percentFormat = getNumberFormat(locale, { maximumFractionDigits: 1, style: "percent" });
 
   useEffect(
-    function scorePages() {
+    function scorePages(): (() => void) | undefined {
       if (!firstDocument || !secondDocument) return undefined;
       let cancelled = false;
       function isCancelled() {
@@ -83,19 +92,20 @@ export function PdfCompare({ locale, messages }: PdfCompareProps) {
         pageOffset,
       ).slice(0, maximumScoredPairs);
       const key = `${alignPages(firstDocument.numPages, secondDocument.numPages, pageOffset).length}|${pageOffset}`;
-      async function scoreAll(first: PDFDocumentProxy, second: PDFDocumentProxy) {
+      async function scoreAll<
+        FirstType extends PDFDocumentProxy,
+        SecondType extends PDFDocumentProxy,
+      >(first: Readonly<FirstType>, second: Readonly<SecondType>) {
         const values: (number | undefined)[] = [];
         const { scorePair } = await import("./render-comparison");
-        for (const pair of alignedPairs) {
+        for await (const pair of processBatch(alignedPairs)) {
           if (isCancelled()) return;
-          // oxlint-disable-next-line no-await-in-loop
+
           values.push(await scorePair(first, pair.first, second, pair.second));
           if (!isCancelled()) setScores({ key, values: [...values] });
         }
       }
-      scoreAll(firstDocument, secondDocument).catch(function ignoreFailure() {
-        return undefined;
-      });
+      scoreAll(firstDocument, secondDocument).catch(function ignoreFailure() {});
       return function cancel() {
         cancelled = true;
       };
@@ -104,54 +114,54 @@ export function PdfCompare({ locale, messages }: PdfCompareProps) {
   );
 
   useEffect(
-    function renderSelectedPair() {
+    function renderSelectedPair(): (() => void) | undefined {
       if (!firstDocument || !secondDocument || !selected) return undefined;
       let cancelled = false;
       function isCancelled() {
         return cancelled;
       }
       const key = pairKey;
-      import("./render-comparison")
-        .then(async function render(module) {
-          const pair = await module.renderPair(
-            firstDocument,
-            selected.first,
-            secondDocument,
-            selected.second,
-            viewWidth,
-          );
-          if (isCancelled()) return undefined;
-          const { mask } = diffPixels(pair.first.data, pair.second.data);
-          setPairView({
-            difference: toImageData(
-              highlightDifferences(pair.first.data, mask),
-              pair.width,
-              pair.height,
-            ),
-            key,
-            overlay: toImageData(
-              overlayPixels(pair.first.data, pair.second.data),
-              pair.width,
-              pair.height,
-            ),
-            pair,
-          });
-          const [firstText, secondText, { diffWords }] = await Promise.all([
-            module.readPageText(firstDocument, selected.first),
-            module.readPageText(secondDocument, selected.second),
-            import("diff"),
-          ]);
-          if (isCancelled()) return undefined;
-          const changes = diffWords(firstText.slice(0, 50_000), secondText.slice(0, 50_000));
-          const hasChanges = changes.some(function isChange(change) {
-            return change.added || change.removed;
-          });
-          setTextDiff({ changes: hasChanges ? changes : [], key });
-          return undefined;
-        })
-        .catch(function ignoreFailure() {
-          return undefined;
+      consumeResult(import("./render-comparison"), async function render<
+        ModuleType extends typeof RenderComparisonModule,
+      >(module: Readonly<ModuleType>) {
+        const pair = await module.renderPair(
+          firstDocument,
+          selected.first,
+          secondDocument,
+          selected.second,
+          viewWidth,
+        );
+        if (isCancelled()) return;
+        const { mask } = diffPixels(pair.first.data, pair.second.data);
+        setPairView({
+          difference: toImageData(
+            highlightDifferences(pair.first.data, mask),
+            pair.width,
+            pair.height,
+          ),
+          key,
+          overlay: toImageData(
+            overlayPixels(pair.first.data, pair.second.data),
+            pair.width,
+            pair.height,
+          ),
+          pair,
         });
+        const [firstText, secondText, { diffWords }] = await Promise.all([
+          module.readPageText(firstDocument, selected.first),
+          module.readPageText(secondDocument, selected.second),
+          import("diff"),
+        ]);
+        if (isCancelled()) return;
+        const changes = diffWords(firstText.slice(0, 50_000), secondText.slice(0, 50_000));
+        const hasChanges = changes.some(function isChange(change: {
+          readonly added: boolean;
+          readonly removed: boolean;
+        }) {
+          return change.added || change.removed;
+        });
+        setTextDiff({ changes: hasChanges ? changes : [], key });
+      }).catch(function ignoreFailure() {});
       return function cancel() {
         cancelled = true;
       };
@@ -159,7 +169,7 @@ export function PdfCompare({ locale, messages }: PdfCompareProps) {
     [firstDocument, secondDocument, selected, pairKey],
   );
 
-  function describePair(pair: { first: number | null; second: number | null }) {
+  function describePair(pair: { readonly first: number | null; readonly second: number | null }) {
     if (pair.first === null) {
       return `${formatMessage(messages["Page {number}"], { number: (pair.second ?? 0) + 1 })} · ${messages["Only in the revised version"]}`;
     }

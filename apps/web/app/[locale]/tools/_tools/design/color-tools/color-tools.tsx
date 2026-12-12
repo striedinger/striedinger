@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { RefreshIcon } from "@workspace/icons/refresh-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -34,11 +35,11 @@ import { addRecentColor, createRandomColor } from "./random-color";
 import { SaturationValueArea } from "./saturation-value-area";
 
 interface ColorToolsProps {
-  messages: ToolMessages<ColorToolsMessageKey>;
+  readonly messages: ToolMessages<ColorToolsMessageKey>;
 }
 
 interface EyeDropperConstructor {
-  new (): { open: () => Promise<{ sRGBHex: string }> };
+  new (): { readonly open: () => Promise<{ readonly sRGBHex: string }> };
 }
 
 const formatLabels = {
@@ -73,7 +74,7 @@ function hasNoEyeDropper() {
   return false;
 }
 
-export function ColorTools({ messages }: ColorToolsProps) {
+export function ColorTools({ messages }: ColorToolsProps): React.JSX.Element {
   const [color, setColor] = useState<Hsva>({ h: 211, s: 1, v: 1, alpha: 1 });
   const [recentColors, setRecentColors] = useState<readonly string[]>([]);
   const [lockHue, setLockHue] = useState(false);
@@ -261,13 +262,17 @@ export function ColorTools({ messages }: ColorToolsProps) {
           <SwatchStrip
             label={messages.Tints}
             selectLabel={messages.Use}
-            colors={tints.map(formatHex)}
+            colors={tints.map(function mapFormatHex(entryValue) {
+              return formatHex(entryValue);
+            })}
             onSelect={applyHex}
           />
           <SwatchStrip
             label={messages.Shades}
             selectLabel={messages.Use}
-            colors={shades.map(formatHex)}
+            colors={shades.map(function mapFormatHex(entryValue) {
+              return formatHex(entryValue);
+            })}
             onSelect={applyHex}
           />
         </div>
@@ -302,6 +307,6 @@ export function ColorTools({ messages }: ColorToolsProps) {
 
 declare global {
   interface Window {
-    EyeDropper?: EyeDropperConstructor;
+    readonly EyeDropper?: EyeDropperConstructor;
   }
 }

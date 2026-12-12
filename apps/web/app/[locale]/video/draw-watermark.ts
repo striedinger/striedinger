@@ -10,37 +10,37 @@ import {
 } from "./watermark-layout";
 
 export interface WatermarkSettings {
-  logo: ImageBitmap | null;
-  motion: WatermarkMotion;
-  opacity: number;
-  size: WatermarkSize;
-  text: string;
+  readonly logo: ImageBitmap | null;
+  readonly motion: WatermarkMotion;
+  readonly opacity: number;
+  readonly size: WatermarkSize;
+  readonly text: string;
 }
 
 interface RenderedMark {
-  frameHeight: number;
-  frameWidth: number;
-  height: number;
-  image: OffscreenCanvas;
-  padding: number;
-  width: number;
+  readonly frameHeight: number;
+  readonly frameWidth: number;
+  readonly height: number;
+  readonly image: OffscreenCanvas;
+  readonly padding: number;
+  readonly width: number;
 }
 
 export function createWatermarkPainter(settings: WatermarkSettings) {
   let mark: RenderedMark | null = null;
 
-  return function paintWatermark(
-    context: OffscreenCanvasRenderingContext2D,
+  return function paintWatermark<Context extends OffscreenCanvasRenderingContext2D>(
+    context: Context,
     clipTime: number,
     frameWidth: number,
     frameHeight: number,
-  ) {
+  ): Context {
     const { corner, visibility } = placeWatermark(clipTime, settings.motion);
-    if (visibility <= 0) return;
+    if (visibility <= 0) return context;
     if (!mark || mark.frameWidth !== frameWidth || mark.frameHeight !== frameHeight) {
       mark = renderMark(settings, frameWidth, frameHeight);
     }
-    if (!mark) return;
+    if (!mark) return context;
     const { x, y } = positionWatermark(
       corner,
       { height: frameHeight, width: frameWidth },
@@ -49,6 +49,8 @@ export function createWatermarkPainter(settings: WatermarkSettings) {
     context.globalAlpha = settings.opacity * visibility;
     context.drawImage(mark.image, x - mark.padding, y - mark.padding);
     context.globalAlpha = 1;
+
+    return context;
   };
 }
 

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -12,6 +13,7 @@ import { IosFileDropZone } from "../../../../../../components/ios/ios-file-drop-
 import { ToolFileButton } from "../../../../../../components/tools/tool-file-button";
 import { ToolFilePicker } from "../../../../../../components/tools/tool-file-picker";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { getBaseName } from "../../../../../../lib/tools/file-names";
 import { canvasToBlob, loadImageBitmap } from "../../../../../../lib/tools/images";
@@ -23,14 +25,14 @@ import { SimulationTile } from "./simulation-tile";
 import { visionTypeLabels } from "./vision-type-labels";
 
 interface ImageSimulationProps {
-  messages: ToolMessages<ColorBlindnessMessageKey>;
-  severity: number;
+  readonly messages: ToolMessages<ColorBlindnessMessageKey>;
+  readonly severity: number;
 }
 
 interface LoadedImage {
-  bitmap: ImageBitmap;
-  name: string;
-  preview: ImageData;
+  readonly bitmap: ImageBitmap;
+  readonly name: string;
+  readonly preview: ImageData;
 }
 
 const previewSize = 560;
@@ -49,10 +51,10 @@ function readPixels(bitmap: ImageBitmap, maxSize: number) {
 }
 
 function simulate(
-  pixels: Uint8ClampedArray,
+  pixels: Readonly<Uint8ClampedArray>,
   types: readonly VisionType[],
   severity: number,
-  signal?: AbortSignal,
+  signal?: Readonly<AbortSignal>,
 ) {
   return runWorkerTask<Uint8ClampedArray[]>(
     createColorVisionWorker,
@@ -61,23 +63,25 @@ function simulate(
   );
 }
 
-export function ImageSimulation({ messages, severity }: ImageSimulationProps) {
+export function ImageSimulation({ messages, severity }: ImageSimulationProps): React.JSX.Element {
   const [image, setImage] = useState<LoadedImage>();
-  const [simulations, setSimulations] = useState<Uint8ClampedArray[]>([]);
+  const [simulations, setSimulations] = useState<readonly Uint8ClampedArray[]>([]);
   const [error, setError] = useState("");
 
   useEffect(
-    function simulatePreview() {
+    function simulatePreview(): (() => void) | undefined {
       if (!image) return undefined;
       const controller = new AbortController();
-      void simulate(image.preview.data, visionTypes, severity, controller.signal)
-        .then(function storeSimulations(results) {
+      void consumeResult(
+        simulate(image.preview.data, visionTypes, severity, controller.signal),
+        function storeSimulations<Item extends Uint8ClampedArray>(
+          results: readonly Readonly<Item>[],
+        ) {
           setSimulations(results);
-          return undefined;
-        })
-        .catch(function reportError(taskError: unknown) {
-          if (!isAbortError(taskError)) setError(messages["Something went wrong. Try again."]);
-        });
+        },
+      ).catch(function reportError(taskError: unknown) {
+        if (!isAbortError(taskError)) setError(messages["Something went wrong. Try again."]);
+      });
       return function cancelSimulation() {
         controller.abort();
       };
@@ -97,7 +101,7 @@ export function ImageSimulation({ messages, severity }: ImageSimulationProps) {
     }
   }
 
-  function openFirstFile(files: File[]) {
+  function openFirstFile(files: readonly File[]) {
     const [file] = files;
     if (file) void openFile(file);
   }

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -30,7 +31,7 @@ import {
 import { PermissionGrid } from "./permission-grid";
 
 interface ChmodCalculatorProps {
-  messages: ToolMessages<ChmodCalculatorMessageKey>;
+  readonly messages: ToolMessages<ChmodCalculatorMessageKey>;
 }
 
 const presets = [
@@ -51,14 +52,19 @@ const presets = [
     descriptionKey: "Owner and group read and write; others read. For shared project files.",
   },
   { mode: 0o777, descriptionKey: "Everyone can read, write, and run. Avoid this." },
-] as const satisfies readonly { descriptionKey: ChmodCalculatorMessageKey; mode: number }[];
+] as const satisfies readonly {
+  readonly descriptionKey: ChmodCalculatorMessageKey;
+  readonly mode: number;
+}[];
 
 type EditedField = "octal" | "symbolic" | "umask";
 
-export function ChmodCalculator({ messages }: ChmodCalculatorProps) {
+export function ChmodCalculator({ messages }: ChmodCalculatorProps): React.JSX.Element {
   const [mode, setMode] = useState(0o644);
   const [umask, setUmask] = useState(0o022);
-  const [editing, setEditing] = useState<{ field: EditedField; text: string } | undefined>();
+  const [editing, setEditing] = useState<
+    { readonly field: EditedField; readonly text: string } | undefined
+  >();
   const [path, setPath] = useState("file.txt");
   const [isRecursive, setIsRecursive] = useState(false);
 

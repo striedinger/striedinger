@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { SquareStackFillIcon } from "@workspace/icons/square-stack-fill-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -29,18 +30,18 @@ import { toCsv } from "../shared/to-csv";
 import { findDuplicateGroups, hashBlob, wastedBytes } from "./find-duplicates";
 
 interface DuplicateFinderProps {
-  locale: string;
-  messages: ToolMessages<DuplicateFilesMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<DuplicateFilesMessageKey>;
 }
 
 type ScanState =
-  | { status: "scanning"; progress: number }
-  | { status: "done"; groups: DuplicateGroup<PickedFile>[] }
-  | { status: "error" };
+  | { readonly status: "scanning"; readonly progress: number }
+  | { readonly status: "done"; readonly groups: readonly DuplicateGroup<PickedFile>[] }
+  | { readonly status: "error" };
 
 const groupLimit = 200;
 
-export function DuplicateFinder({ locale, messages }: DuplicateFinderProps) {
+export function DuplicateFinder({ locale, messages }: DuplicateFinderProps): React.JSX.Element {
   const [files, setFiles] = useState<PickedFile[]>([]);
   const [includeEmpty, setIncludeEmpty] = useState(false);
   const [scan, setScan] = useState<ScanState | null>(null);
@@ -48,7 +49,7 @@ export function DuplicateFinder({ locale, messages }: DuplicateFinderProps) {
   const scanIdRef = useRef(0);
 
   useEffect(
-    function scanFiles() {
+    function scanFiles(): (() => void) | undefined {
       if (files.length === 0) return undefined;
       const scanId = scanIdRef.current + 1;
       scanIdRef.current = scanId;
@@ -74,7 +75,13 @@ export function DuplicateFinder({ locale, messages }: DuplicateFinderProps) {
           toBlob: selectFile,
         });
         if (isCancelled()) return;
-        setKept(new Set(groups.map(selectDefaultKeep)));
+        setKept(
+          new Set(
+            groups.map(function mapSelectDefaultKeep(entryValue) {
+              return selectDefaultKeep(entryValue);
+            }),
+          ),
+        );
         setScan({ status: "done", groups });
       }
       queueMicrotask(function startScan() {
@@ -90,18 +97,19 @@ export function DuplicateFinder({ locale, messages }: DuplicateFinderProps) {
     [files, includeEmpty],
   );
 
-  function addTree(tree: PickedTree) {
-    setFiles(function appendFiles(current) {
+  function addTree<TreeType extends PickedTree>(tree: Readonly<TreeType>) {
+    setFiles(function appendFiles<Item extends PickedFile>(current: readonly Readonly<Item>[]) {
       const known = new Set(
         current.map(function selectPath(item) {
           return item.path;
         }),
       );
-      return current.concat(
-        tree.files.filter(function isNew(item) {
+      return [
+        ...current,
+        ...tree.files.filter(function isNew(item) {
           return !known.has(item.path);
         }),
-      );
+      ];
     });
   }
 
@@ -205,8 +213,8 @@ export function DuplicateFinder({ locale, messages }: DuplicateFinderProps) {
       </IosListSection>
       <Text
         as="p"
-        role="status"
         aria-live="polite"
+        aria-atomic="true"
         className={cn(
           "px-5 text-ios-footnote",
           scan?.status === "error" ? "text-ios-red" : "text-ios-secondary-label",

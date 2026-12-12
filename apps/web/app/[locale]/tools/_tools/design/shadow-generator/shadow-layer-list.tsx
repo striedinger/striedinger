@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { PlusIcon } from "@workspace/icons/plus-icon";
@@ -11,15 +12,15 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { formatShadowColor, type ShadowLayer } from "./shadow";
 
 interface ShadowLayerListProps {
-  addLabel: string;
-  heading: string;
-  layerLabel: string;
-  layers: readonly ShadowLayer[];
-  onAdd: () => void;
-  onRemove: (id: string) => void;
-  onSelect: (id: string) => void;
-  removeLabel: string;
-  selectedId: string;
+  readonly addLabel: string;
+  readonly heading: string;
+  readonly layerLabel: string;
+  readonly layers: readonly ShadowLayer[];
+  readonly onAdd: () => void;
+  readonly onRemove: (id: string) => void;
+  readonly onSelect: (id: string) => void;
+  readonly removeLabel: string;
+  readonly selectedId: string;
 }
 
 export function ShadowLayerList({
@@ -32,7 +33,7 @@ export function ShadowLayerList({
   onSelect,
   removeLabel,
   selectedId,
-}: ShadowLayerListProps) {
+}: ShadowLayerListProps): React.JSX.Element {
   return (
     <IosListSection
       className="px-0"

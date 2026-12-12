@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { ChevronDownIcon } from "@workspace/icons/chevron-down-icon";
@@ -9,32 +9,32 @@ import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
 interface OrderedFileLabels {
-  moveDown: string;
-  moveUp: string;
-  remove: string;
+  readonly moveDown: string;
+  readonly moveUp: string;
+  readonly remove: string;
 }
 
 interface OrderedFileRowProps {
-  children?: ReactNode;
-  detail: string;
-  isDropTarget: boolean;
-  isFirst: boolean;
-  isLast: boolean;
-  labels: OrderedFileLabels;
-  leading: ReactNode;
-  name: string;
-  onDragStart: () => void;
-  onDragTarget: () => void;
-  onDrop: () => void;
-  onMove: (direction: -1 | 1) => void;
-  onRemove: () => void;
-  position: number;
+  readonly children?: ReactNode;
+  readonly detail: string;
+  readonly isDropTarget: boolean;
+  readonly isFirst: boolean;
+  readonly isLast: boolean;
+  readonly labels: OrderedFileLabels;
+  readonly leading: ReactNode;
+  readonly name: string;
+  readonly onDragStart: () => void;
+  readonly onDragTarget: () => void;
+  readonly onDrop: () => void;
+  readonly onMove: (direction: -1 | 1) => void;
+  readonly onRemove: () => void;
+  readonly position: number;
 }
 
 const iconButtonClassName =
   "flex size-8 items-center justify-center rounded-full text-ios-tint outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:bg-ios-fill disabled:text-ios-tertiary-label [&_svg]:size-4";
 
-export function OrderedFileRow({
+export function OrderedFileRow<InputProps extends OrderedFileRowProps>({
   children,
   detail,
   isDropTarget,
@@ -49,7 +49,7 @@ export function OrderedFileRow({
   onMove,
   onRemove,
   position,
-}: OrderedFileRowProps) {
+}: Readonly<InputProps>): React.JSX.Element {
   return (
     <li className="relative not-last:after:absolute not-last:after:right-0 not-last:after:bottom-0 not-last:after:left-4 not-last:after:h-px not-last:after:scale-y-50 not-last:after:bg-ios-separator">
       {isDropTarget ? (
@@ -64,16 +64,18 @@ export function OrderedFileRow({
           draggable
           aria-label={`${position}. ${name}`}
           className="flex shrink-0 cursor-grab items-center gap-2 outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:cursor-grabbing"
-          onDragStart={function startDrag(event) {
+          onDragStart={function startDrag<EventType extends React.DragEvent<HTMLButtonElement>>(
+            event: Readonly<EventType>,
+          ) {
             event.dataTransfer.effectAllowed = "move";
             event.dataTransfer.setData("text/plain", name);
             onDragStart();
           }}
-          onDragOver={function dragOver(event) {
+          onDragOver={function dragOver(event: { readonly preventDefault: () => void }) {
             event.preventDefault();
             onDragTarget();
           }}
-          onDrop={function drop(event) {
+          onDrop={function drop(event: { readonly preventDefault: () => void }) {
             event.preventDefault();
             onDrop();
           }}

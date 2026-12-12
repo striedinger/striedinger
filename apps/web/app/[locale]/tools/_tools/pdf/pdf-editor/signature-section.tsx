@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -19,29 +20,29 @@ import { SignaturePad } from "./signature-pad";
 type SignatureMode = "draw" | "type" | "upload";
 
 interface SignatureLabels {
-  add: string;
-  clear: string;
-  color: string;
-  draw: string;
-  failed: string;
-  heading: string;
-  name: string;
-  note: string;
-  pad: string;
-  type: string;
-  upload: string;
-  uploadButton: string;
-  uploadHint: string;
+  readonly add: string;
+  readonly clear: string;
+  readonly color: string;
+  readonly draw: string;
+  readonly failed: string;
+  readonly heading: string;
+  readonly name: string;
+  readonly note: string;
+  readonly pad: string;
+  readonly type: string;
+  readonly upload: string;
+  readonly uploadButton: string;
+  readonly uploadHint: string;
 }
 
 interface SignatureSectionProps {
-  labels: SignatureLabels;
-  onAdd: (asset: PdfImageAsset) => void;
+  readonly labels: SignatureLabels;
+  readonly onAdd: (asset: PdfImageAsset) => void;
 }
 
-export function SignatureSection({ labels, onAdd }: SignatureSectionProps) {
+export function SignatureSection({ labels, onAdd }: SignatureSectionProps): React.JSX.Element {
   const [mode, setMode] = useState<SignatureMode>("draw");
-  const [strokes, setStrokes] = useState<PagePoint[][]>([]);
+  const [strokes, setStrokes] = useState<readonly (readonly PagePoint[])[]>([]);
   const [name, setName] = useState("");
   const [color, setColor] = useState("#1c2a5a");
   const [error, setError] = useState("");

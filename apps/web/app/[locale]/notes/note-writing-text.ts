@@ -1,19 +1,23 @@
+import { insertPlainText } from "./note-commands";
 interface TextSegment {
-  node: Text;
-  text: string;
-  textStart: number;
-  nodeStart: number;
-  nodeEnd: number;
+  readonly node: Text;
+  readonly text: string;
+  readonly textStart: number;
+  readonly nodeStart: number;
+  readonly nodeEnd: number;
 }
 
 export interface NoteTextSnapshot {
-  segments: TextSegment[];
-  text: string;
+  readonly segments: readonly TextSegment[];
+  readonly text: string;
 }
 
 const blockSelector = "p, h1, h2, h3, pre, li, blockquote, div, ul, ol";
 
-export function readNoteText(editor: HTMLElement, range: Range | null): NoteTextSnapshot {
+export function readNoteText<EditorType extends HTMLElement, RangeType extends Range>(
+  editor: Readonly<EditorType>,
+  range: Readonly<RangeType> | null,
+): NoteTextSnapshot {
   const segments: TextSegment[] = [];
   let text = "";
   const walker = document.createTreeWalker(editor, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
@@ -35,8 +39,14 @@ export function readNoteText(editor: HTMLElement, range: Range | null): NoteText
   return { segments, text: text.trim() === "" ? "" : text };
 }
 
-function findPosition(segments: TextSegment[], index: number, isEnd: boolean) {
-  return segments.find(function containsIndex(segment) {
+function findPosition<SegmentsType extends TextSegment>(
+  segments: readonly Readonly<SegmentsType>[],
+  index: number,
+  isEnd: boolean,
+) {
+  return segments.find(function containsIndex<SegmentType extends TextSegment>(
+    segment: Readonly<SegmentType>,
+  ) {
     const length = segment.nodeEnd - segment.nodeStart;
     return isEnd
       ? index > segment.textStart && index <= segment.textStart + length
@@ -44,18 +54,21 @@ function findPosition(segments: TextSegment[], index: number, isEnd: boolean) {
   });
 }
 
-function insertTextAt(range: Range, text: string) {
+function insertTextAt<RangeType extends Range>(range: Readonly<RangeType>, text: string) {
   const selection = window.getSelection();
   selection?.removeAllRanges();
   selection?.addRange(range);
-  // oxlint-disable-next-line typescript/no-deprecated
-  document.execCommand("insertText", false, text);
+
+  insertPlainText(text);
 }
 
-export function applyNoteCorrections(
-  editor: HTMLElement,
-  snapshot: NoteTextSnapshot,
-  corrections: readonly ProofreadCorrection[],
+export function applyNoteCorrections<
+  EditorType extends HTMLElement,
+  SnapshotType extends NoteTextSnapshot,
+>(
+  editor: Readonly<EditorType>,
+  snapshot: Readonly<SnapshotType>,
+  corrections: readonly Readonly<ProofreadCorrection>[],
 ) {
   editor.focus({ preventScroll: true });
   let applied = 0;
@@ -78,21 +91,28 @@ export function applyNoteCorrections(
   return applied;
 }
 
-function isUnchanged(segment: TextSegment) {
+function isUnchanged<SegmentType extends TextSegment>(segment: Readonly<SegmentType>) {
   return (
     segment.node.isConnected &&
     segment.node.data.slice(segment.nodeStart, segment.nodeEnd) === segment.text
   );
 }
 
-export function replaceNoteText(editor: HTMLElement, range: Range | null, text: string) {
+export function replaceNoteText<EditorType extends HTMLElement, RangeType extends Range>(
+  editor: Readonly<EditorType>,
+  range: Readonly<RangeType> | null,
+  text: string,
+) {
   editor.focus({ preventScroll: true });
   const target = range?.cloneRange() ?? document.createRange();
   if (!range) target.selectNodeContents(editor);
   insertTextAt(target, text);
 }
 
-export function canReplaceNoteText(editor: HTMLElement, range: Range | null) {
+export function canReplaceNoteText<EditorType extends HTMLElement, RangeType extends Range>(
+  editor: Readonly<EditorType>,
+  range: Readonly<RangeType> | null,
+) {
   const content = range ? range.cloneContents() : editor;
   return !content.querySelector("img, [data-type='checklist'], li[data-checked]");
 }

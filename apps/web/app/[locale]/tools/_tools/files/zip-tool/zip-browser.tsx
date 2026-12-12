@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { SquareStackFillIcon } from "@workspace/icons/square-stack-fill-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -17,6 +19,7 @@ import { IosListSection } from "../../../../../../components/ios/ios-list-sectio
 import { ToolFileButton } from "../../../../../../components/tools/tool-file-button";
 import { ToolFilePicker } from "../../../../../../components/tools/tool-file-picker";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
+import { processBatch } from "../../../../../../lib/batch";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { getDateTimeFormat } from "../../../../../../lib/intl-cache";
 import { getBaseName } from "../../../../../../lib/tools/file-names";
@@ -29,19 +32,19 @@ import { ZipPreview } from "./zip-preview";
 import { buildZipTree, getPathName, listFilesBelow } from "./zip-tree";
 
 interface ZipBrowserProps {
-  locale: string;
-  messages: ToolMessages<ZipToolMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<ZipToolMessageKey>;
 }
 
 interface OpenArchive {
-  entries: ZipEntry[];
-  file: File;
+  readonly entries: readonly ZipEntry[];
+  readonly file: File;
 }
 
 const rowLimit = 500;
 const individualDownloadLimit = 20;
 
-export function ZipBrowser({ locale, messages }: ZipBrowserProps) {
+export function ZipBrowser({ locale, messages }: ZipBrowserProps): React.JSX.Element {
   const [archive, setArchive] = useState<OpenArchive | null>(null);
   const [failed, setFailed] = useState(false);
   const [folderPath, setFolderPath] = useState("");
@@ -50,7 +53,7 @@ export function ZipBrowser({ locale, messages }: ZipBrowserProps) {
   const [progress, setProgress] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  async function openArchive(files: File[]) {
+  async function openArchive(files: readonly File[]) {
     const [file] = files;
     if (!file) return;
     setFailed(false);
@@ -99,7 +102,9 @@ export function ZipBrowser({ locale, messages }: ZipBrowserProps) {
   const { entries, file } = archive;
   const tree = buildZipTree(entries);
   const folder = tree.get(folderPath) ?? tree.get("");
-  const extractable = entries.filter(canExtract);
+  const extractable = entries.filter(function filterCanExtract(entryValue) {
+    return canExtract(entryValue);
+  });
   const unsafeCount = entries.filter(function isUnsafe(entry) {
     return entry.unsafe;
   }).length;
@@ -118,7 +123,7 @@ export function ZipBrowser({ locale, messages }: ZipBrowserProps) {
   const breadcrumbs = folderPath
     .split("/")
     .filter(Boolean)
-    .map(function createCrumb(segment, index, segments) {
+    .map(function createCrumb(segment, index, segments: readonly string[]) {
       return { name: segment, path: `${segments.slice(0, index + 1).join("/")}/` };
     });
   const folderRows = folder?.folders ?? [];
@@ -127,9 +132,13 @@ export function ZipBrowser({ locale, messages }: ZipBrowserProps) {
   const shownFiles = fileRows.slice(0, Math.max(0, rowLimit - shownFolders.length));
 
   function toggleEntries(targets: readonly ZipEntry[]) {
-    const paths = targets.filter(canExtract).map(function selectPath(entry) {
-      return entry.path;
-    });
+    const paths = targets
+      .filter(function filterCanExtract(entryValue) {
+        return canExtract(entryValue);
+      })
+      .map(function selectPath(entry) {
+        return entry.path;
+      });
     setSelectedPaths(function updateSelection(current) {
       const next = new Set(current);
       const allSelected = paths.every(function isSelected(path) {
@@ -144,7 +153,9 @@ export function ZipBrowser({ locale, messages }: ZipBrowserProps) {
   }
 
   function checkedState(targets: readonly ZipEntry[]): boolean | "mixed" {
-    const candidates = targets.filter(canExtract);
+    const candidates = targets.filter(function filterCanExtract(entryValue) {
+      return canExtract(entryValue);
+    });
     const count = candidates.filter(function isSelected(entry) {
       return selectedPaths.has(entry.path);
     }).length;
@@ -160,11 +171,10 @@ export function ZipBrowser({ locale, messages }: ZipBrowserProps) {
     setNotice(null);
     setProgress(0);
     try {
-      for (const [index, entry] of selectedEntries.entries()) {
-        // oxlint-disable-next-line no-await-in-loop
+      for await (const [index, entry] of processBatch(selectedEntries.entries())) {
         downloadBlob(await extractZipEntry(file, entry), getPathName(entry.path));
         setProgress((index + 1) / selectedEntries.length);
-        // oxlint-disable-next-line no-await-in-loop
+
         await new Promise(function waitBetweenDownloads(resolve) {
           window.setTimeout(resolve, 250);
         });
@@ -182,9 +192,8 @@ export function ZipBrowser({ locale, messages }: ZipBrowserProps) {
     try {
       const sources = [];
       const prefix = folderPath;
-      for (const [index, entry] of selectedEntries.entries()) {
+      for await (const [index, entry] of processBatch(selectedEntries.entries())) {
         sources.push({
-          // oxlint-disable-next-line no-await-in-loop
           data: await extractZipEntry(file, entry),
           lastModified: entry.lastModified,
           path: entry.path.startsWith(prefix) ? entry.path.slice(prefix.length) : entry.path,
@@ -265,33 +274,35 @@ export function ZipBrowser({ locale, messages }: ZipBrowserProps) {
             aria-label={messages["All Files"]}
             className="flex min-w-0 flex-wrap items-center gap-1 text-ios-subheadline"
           >
-            {[{ name: messages["All Files"], path: "" }, ...breadcrumbs].map(
-              function renderCrumb(crumb, index, crumbs) {
-                const isCurrent = index === crumbs.length - 1;
-                return (
-                  <span key={crumb.path} className="flex items-center gap-1">
-                    {index > 0 ? (
-                      <span aria-hidden="true" className="text-ios-tertiary-label">
-                        /
-                      </span>
-                    ) : null}
-                    <button
-                      type="button"
-                      aria-current={isCurrent ? "location" : undefined}
-                      className={cn(
-                        "rounded-ios-xs px-1 outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50",
-                        isCurrent ? "font-semibold text-ios-label" : "text-ios-tint",
-                      )}
-                      onClick={function openCrumb() {
-                        setFolderPath(crumb.path);
-                      }}
-                    >
-                      {crumb.name}
-                    </button>
-                  </span>
-                );
-              },
-            )}
+            {[{ name: messages["All Files"], path: "" }, ...breadcrumbs].map(function renderCrumb(
+              crumb: { readonly name: string; readonly path: string },
+              index,
+              crumbs: readonly { readonly name: string; readonly path: string }[],
+            ) {
+              const isCurrent = index === crumbs.length - 1;
+              return (
+                <span key={crumb.path} className="flex items-center gap-1">
+                  {index > 0 ? (
+                    <span aria-hidden="true" className="text-ios-tertiary-label">
+                      /
+                    </span>
+                  ) : null}
+                  <button
+                    type="button"
+                    aria-current={isCurrent ? "location" : undefined}
+                    className={cn(
+                      "rounded-ios-xs px-1 outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50",
+                      isCurrent ? "font-semibold text-ios-label" : "text-ios-tint",
+                    )}
+                    onClick={function openCrumb() {
+                      setFolderPath(crumb.path);
+                    }}
+                  >
+                    {crumb.name}
+                  </button>
+                </span>
+              );
+            })}
           </nav>
           <button
             type="button"
@@ -329,7 +340,9 @@ export function ZipBrowser({ locale, messages }: ZipBrowserProps) {
                 name={name}
                 detail={`${formatMessage(messages["{count} items"], { count: child?.fileCount ?? 0 })} · ${formatFileSize(child?.size ?? 0, locale)}`}
                 checked={checkedState(below)}
-                selectable={below.some(canExtract)}
+                selectable={below.some(function someCanExtract(entryValue) {
+                  return canExtract(entryValue);
+                })}
                 selectLabel={formatMessage(messages["Select {name}"], { name })}
                 openLabel={formatMessage(messages["Open {name}"], { name })}
                 onToggle={function toggleFolder() {

@@ -11,32 +11,36 @@ export const channelModes = ["mono", "stereo", "swap", "left", "right"] as const
 export type ChannelMode = (typeof channelModes)[number];
 
 export type AudioOperation =
-  | { kind: "trim" }
-  | { kind: "cut" }
-  | { decibels: number; kind: "gain" }
-  | { curve: FadeCurve; kind: "fade-in"; seconds: number }
-  | { curve: FadeCurve; kind: "fade-out"; seconds: number }
-  | { kind: "normalize"; peakDecibels: number }
-  | { kind: "reverse" }
-  | { factor: number; kind: "speed" }
-  | { factor: number; kind: "tempo" }
-  | { kind: "pitch"; semitones: number }
+  | { readonly kind: "trim" }
+  | { readonly kind: "cut" }
+  | { readonly decibels: number; readonly kind: "gain" }
+  | { readonly curve: FadeCurve; readonly kind: "fade-in"; readonly seconds: number }
+  | { readonly curve: FadeCurve; readonly kind: "fade-out"; readonly seconds: number }
+  | { readonly kind: "normalize"; readonly peakDecibels: number }
+  | { readonly kind: "reverse" }
+  | { readonly factor: number; readonly kind: "speed" }
+  | { readonly factor: number; readonly kind: "tempo" }
+  | { readonly kind: "pitch"; readonly semitones: number }
   | {
-      kind: "remove-silence";
-      minimumSeconds: number;
-      paddingSeconds: number;
-      thresholdDecibels: number;
+      readonly kind: "remove-silence";
+      readonly minimumSeconds: number;
+      readonly paddingSeconds: number;
+      readonly thresholdDecibels: number;
     }
-  | { kind: "channels"; mode: ChannelMode };
+  | { readonly kind: "channels"; readonly mode: ChannelMode };
 
 export type AudioOperationKind = AudioOperation["kind"];
 
 export interface FrameRange {
-  end: number;
-  start: number;
+  readonly end: number;
+  readonly start: number;
 }
 
-export function applyAudioOperation(clip: AudioClip, operation: AudioOperation, range: FrameRange) {
+export function applyAudioOperation<ClipType extends AudioClip>(
+  clip: Readonly<ClipType>,
+  operation: AudioOperation,
+  range: FrameRange,
+) {
   const length = clip.channels[0]?.length ?? 0;
   const start = Math.max(0, Math.min(length, Math.round(range.start)));
   const end = Math.max(start, Math.min(length, Math.round(range.end)));
@@ -45,13 +49,17 @@ export function applyAudioOperation(clip: AudioClip, operation: AudioOperation, 
   }
   if (operation.kind === "trim") {
     return {
-      channels: clip.channels.map(function keepRange(channel) {
+      channels: clip.channels.map(function keepRange<ChannelType extends Float32Array>(
+        channel: Readonly<ChannelType>,
+      ) {
         return channel.slice(start, end);
       }),
       sampleRate: clip.sampleRate,
     };
   }
-  const segments = clip.channels.map(function sliceRange(channel) {
+  const segments = clip.channels.map(function sliceRange<ChannelType extends Float32Array>(
+    channel: Readonly<ChannelType>,
+  ) {
     return channel.slice(start, end);
   });
   const processed =
@@ -61,7 +69,10 @@ export function applyAudioOperation(clip: AudioClip, operation: AudioOperation, 
         })
       : processSegments(segments, operation, clip.sampleRate);
   return {
-    channels: clip.channels.map(function splice(channel, index) {
+    channels: clip.channels.map(function splice<ChannelType extends Float32Array>(
+      channel: Readonly<ChannelType>,
+      index: number,
+    ) {
       const middle = processed[index] ?? new Float32Array(0);
       const result = new Float32Array(start + middle.length + (length - end));
       result.set(channel.subarray(0, start), 0);
@@ -74,10 +85,10 @@ export function applyAudioOperation(clip: AudioClip, operation: AudioOperation, 
 }
 
 function processSegments(
-  segments: Float32Array[],
-  operation: Exclude<AudioOperation, { kind: "channels" | "trim" | "cut" }>,
+  segments: readonly Readonly<Float32Array>[],
+  operation: Exclude<AudioOperation, { readonly kind: "channels" | "trim" | "cut" }>,
   sampleRate: number,
-): Float32Array[] {
+): readonly Float32Array[] {
   switch (operation.kind) {
     case "gain":
       return scale(segments, decibelsToGain(operation.decibels));
@@ -94,7 +105,9 @@ function processSegments(
         operation.curve,
       );
     case "reverse":
-      return segments.map(function reverseChannel(channel) {
+      return segments.map(function reverseChannel<ChannelType extends Float32Array>(
+        channel: Readonly<ChannelType>,
+      ) {
         return channel.toReversed();
       });
     case "speed":
@@ -105,7 +118,9 @@ function processSegments(
       const ratio = 2 ** (operation.semitones / 12);
       const stretched = timeStretch(segments, 1 / ratio, sampleRate);
       const length = segments[0]?.length ?? 0;
-      return resampleChannels(stretched, 1 / ratio).map(function matchLength(channel) {
+      return resampleChannels(stretched, 1 / ratio).map(function matchLength<
+        ChannelType extends Float32Array<ArrayBuffer>,
+      >(channel: Readonly<ChannelType>) {
         if (channel.length === length) return channel;
         const exact = new Float32Array(length);
         exact.set(channel.subarray(0, length));
@@ -119,17 +134,19 @@ function processSegments(
   }
 }
 
-function scale(segments: Float32Array[], gain: number) {
-  for (const channel of segments) {
+function scale(segments: readonly Readonly<Float32Array>[], gain: number) {
+  for (const segment of segments) {
+    const channel = segment.subarray();
     for (let index = 0; index < channel.length; index += 1)
       channel[index] = (channel[index] ?? 0) * gain;
   }
   return segments;
 }
 
-function findPeak(segments: readonly Float32Array[]) {
+function findPeak(segments: readonly Readonly<Float32Array>[]) {
   let peak = 0;
-  for (const channel of segments) {
+  for (const segment of segments) {
+    const channel = segment.subarray();
     for (const value of channel) peak = Math.max(peak, Math.abs(value));
   }
   return peak;
@@ -151,8 +168,14 @@ function fadeGain(progress: number, curve: FadeCurve) {
   }
 }
 
-function fade(segments: Float32Array[], fadesIn: boolean, frames: number, curve: FadeCurve) {
-  for (const channel of segments) {
+function fade(
+  segments: readonly Readonly<Float32Array>[],
+  fadesIn: boolean,
+  frames: number,
+  curve: FadeCurve,
+) {
+  for (const segment of segments) {
+    const channel = segment.subarray();
     const fadeLength = Math.min(channel.length, Math.max(1, Math.round(frames)));
     for (let step = 0; step < fadeLength; step += 1) {
       const gain = fadeGain(step / fadeLength, curve);
@@ -166,13 +189,17 @@ function fade(segments: Float32Array[], fadesIn: boolean, frames: number, curve:
 const silenceWindowSeconds = 0.01;
 
 function removeSilence(
-  segments: Float32Array[],
+  segments: readonly Readonly<Float32Array>[],
   sampleRate: number,
   {
     minimumSeconds,
     paddingSeconds,
     thresholdDecibels,
-  }: { minimumSeconds: number; paddingSeconds: number; thresholdDecibels: number },
+  }: {
+    readonly minimumSeconds: number;
+    readonly paddingSeconds: number;
+    readonly thresholdDecibels: number;
+  },
 ) {
   const mono = mixToMono(segments);
   const windowLength = Math.max(1, Math.round(silenceWindowSeconds * sampleRate));
@@ -208,7 +235,9 @@ function removeSilence(
   const removedFrames = removed.reduce(function sumRemoved(total, cut) {
     return total + cut.end - cut.start;
   }, 0);
-  return segments.map(function keepSound(channel) {
+  return segments.map(function keepSound<ChannelType extends Float32Array>(
+    channel: Readonly<ChannelType>,
+  ) {
     const result = new Float32Array(channel.length - removedFrames);
     let readFrom = 0;
     let writeAt = 0;
@@ -222,21 +251,34 @@ function removeSilence(
   });
 }
 
-function copyChannel(channel: Float32Array) {
+function copyChannel(channel: Readonly<Float32Array>) {
   return channel.slice();
 }
 
-function remixChannels(channels: readonly Float32Array[], mode: ChannelMode): Float32Array[] {
+function remixChannels(
+  channels: readonly Readonly<Float32Array>[],
+  mode: ChannelMode,
+): readonly Float32Array[] {
   const left = channels[0] ?? new Float32Array(0);
   const right = channels[1] ?? left;
   switch (mode) {
     case "mono":
       return [mixToMono(channels).slice()];
     case "stereo":
-      return channels.length >= 2 ? channels.map(copyChannel) : [left.slice(), left.slice()];
+      return channels.length >= 2
+        ? channels.map(function mapCopyChannel(entryValue) {
+            return copyChannel(entryValue);
+          })
+        : [left.slice(), left.slice()];
     case "swap":
       return channels.length >= 2
-        ? [right.slice(), left.slice(), ...channels.slice(2).map(copyChannel)]
+        ? [
+            right.slice(),
+            left.slice(),
+            ...channels.slice(2).map(function mapCopyChannel(entryValue) {
+              return copyChannel(entryValue);
+            }),
+          ]
         : [left.slice()];
     case "left":
       return [left.slice()];

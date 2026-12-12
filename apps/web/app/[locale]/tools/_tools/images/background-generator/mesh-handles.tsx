@@ -1,15 +1,16 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
 import type { MeshPoint } from "./background-design";
 
 interface MeshHandlesProps {
-  labelForPoint: (index: number) => string;
-  onMove: (id: string, x: number, y: number) => void;
-  onSelect: (id: string) => void;
-  points: readonly MeshPoint[];
-  selectedId: string | undefined;
+  readonly labelForPoint: (index: number) => string;
+  readonly onMove: (id: string, x: number, y: number) => void;
+  readonly onSelect: (id: string) => void;
+  readonly points: readonly MeshPoint[];
+  readonly selectedId: string | undefined;
 }
 
 function clampPercent(value: number) {
@@ -22,7 +23,7 @@ export function MeshHandles({
   onSelect,
   points,
   selectedId,
-}: MeshHandlesProps) {
+}: MeshHandlesProps): React.JSX.Element {
   return (
     <div className="absolute inset-0">
       {points.map(function renderHandle(point, index) {
@@ -37,11 +38,15 @@ export function MeshHandles({
               point.id === selectedId && "ring-4 ring-white/60",
             )}
             style={{ left: `${point.x}%`, top: `${point.y}%`, backgroundColor: point.color }}
-            onPointerDown={function startDrag(event) {
+            onPointerDown={function startDrag<
+              EventType extends React.PointerEvent<HTMLButtonElement>,
+            >(event: Readonly<EventType>) {
               event.currentTarget.setPointerCapture(event.pointerId);
               onSelect(point.id);
             }}
-            onPointerMove={function drag(event) {
+            onPointerMove={function drag<EventType extends React.PointerEvent<HTMLButtonElement>>(
+              event: Readonly<EventType>,
+            ) {
               if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
               const area = event.currentTarget.parentElement?.getBoundingClientRect();
               if (!area) return;
@@ -51,7 +56,9 @@ export function MeshHandles({
                 clampPercent(((event.clientY - area.top) / area.height) * 100),
               );
             }}
-            onKeyDown={function nudge(event) {
+            onKeyDown={function nudge<EventType extends React.KeyboardEvent<HTMLButtonElement>>(
+              event: Readonly<EventType>,
+            ) {
               const step = event.shiftKey ? 10 : 1;
               const offsets: Readonly<Record<string, readonly [number, number]>> = {
                 ArrowLeft: [-step, 0],

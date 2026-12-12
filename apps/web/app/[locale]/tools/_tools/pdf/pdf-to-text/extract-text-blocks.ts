@@ -1,5 +1,8 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 
+import type { ReadonlyValue } from "../../../../../../lib/values";
+
+import { processBatch, range } from "../../../../../../lib/batch";
 import {
   groupLines,
   groupParagraphs,
@@ -7,20 +10,22 @@ import {
   type TextBlock,
 } from "./reconstruct-text";
 
-export async function extractTextBlocks(
-  document: PDFDocumentProxy,
+export async function extractTextBlocks<DocumentType extends PDFDocumentProxy>(
+  document: Readonly<DocumentType>,
   onPage: (pageNumber: number) => void,
-  signal: AbortSignal,
+  signal: Readonly<AbortSignal>,
 ): Promise<TextBlock[][]> {
   const pages: TextBlock[][] = [];
-  for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+  for await (const pageNumber of processBatch(range(1, document.numPages + 1))) {
     signal.throwIfAborted();
     onPage(pageNumber);
-    // oxlint-disable-next-line no-await-in-loop
+
     const page = await document.getPage(pageNumber);
-    // oxlint-disable-next-line no-await-in-loop
+
     const content = await page.getTextContent();
-    const items = content.items.flatMap(function toPositionedText(item): PositionedText[] {
+    const items = content.items.flatMap(function toPositionedText<
+      ItemType extends (typeof content.items)[number],
+    >(item: ReadonlyValue<ItemType>): PositionedText[] {
       if (!("str" in item)) return [];
       const [, , skew = 0, scale = 0, x = 0, y = 0] = item.transform.filter(function isNumeric(
         value: unknown,

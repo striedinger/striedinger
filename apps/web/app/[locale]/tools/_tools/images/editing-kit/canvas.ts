@@ -1,3 +1,5 @@
+import type { ReadonlyValue } from "../../../../../../lib/values";
+
 import { loadImageBitmap } from "../../../../../../lib/tools/images";
 import { fitWithin, limitPixelCount, type Size } from "./geometry";
 
@@ -10,7 +12,7 @@ export function createCanvas(width: number, height: number) {
   return canvas;
 }
 
-export function getContext2d(canvas: HTMLCanvasElement) {
+export function getContext2d<CanvasType extends HTMLCanvasElement>(canvas: Readonly<CanvasType>) {
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) throw new Error("Canvas is unavailable in this browser.");
   return context;
@@ -34,7 +36,10 @@ export function getPreviewMaxSide() {
   return Math.round(1000 * density);
 }
 
-export function drawScaled(source: CanvasImageSource & Size, maxSide: number) {
+export function drawScaled<SourceType extends CanvasImageSource & Size>(
+  source: ReadonlyValue<SourceType>,
+  maxSide: number,
+) {
   const size = fitWithin(source, maxSide);
   const canvas = createCanvas(size.width, size.height);
   const context = getContext2d(canvas);
@@ -43,8 +48,13 @@ export function drawScaled(source: CanvasImageSource & Size, maxSide: number) {
   return canvas;
 }
 
-export function paintImageData(canvas: HTMLCanvasElement, image: ImageData) {
+export function paintImageData<ImageType extends ImageData, Canvas extends HTMLCanvasElement>(
+  canvas: Canvas,
+  image: Readonly<ImageType>,
+): Canvas {
   if (canvas.width !== image.width) canvas.width = image.width;
   if (canvas.height !== image.height) canvas.height = image.height;
   getContext2d(canvas).putImageData(image, 0, 0);
+
+  return canvas;
 }

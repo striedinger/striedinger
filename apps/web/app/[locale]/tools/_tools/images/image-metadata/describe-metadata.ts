@@ -5,30 +5,30 @@ export type MetadataSegments = Readonly<
 
 export interface GpsCoordinates {
   altitude?: number;
-  latitude: number;
-  longitude: number;
+  readonly latitude: number;
+  readonly longitude: number;
 }
 
 export interface MetadataSummary {
-  aperture?: number | undefined;
-  artist?: string | undefined;
-  camera?: string | undefined;
-  colorProfile?: string | undefined;
-  copyright?: string | undefined;
-  exposureBias?: number | undefined;
-  exposureTime?: number | undefined;
-  flashFired?: boolean | undefined;
-  focalLength?: number | undefined;
-  focalLength35?: number | undefined;
-  iso?: number | undefined;
-  lens?: string | undefined;
-  location?: GpsCoordinates | undefined;
-  orientation?: number | undefined;
-  software?: string | undefined;
-  takenAt?: Date | string | undefined;
+  readonly aperture?: number | undefined;
+  readonly artist?: string | undefined;
+  readonly camera?: string | undefined;
+  readonly colorProfile?: string | undefined;
+  readonly copyright?: string | undefined;
+  readonly exposureBias?: number | undefined;
+  readonly exposureTime?: number | undefined;
+  readonly flashFired?: boolean | undefined;
+  readonly focalLength?: number | undefined;
+  readonly focalLength35?: number | undefined;
+  readonly iso?: number | undefined;
+  readonly lens?: string | undefined;
+  readonly location?: GpsCoordinates | undefined;
+  readonly orientation?: number | undefined;
+  readonly software?: string | undefined;
+  readonly takenAt?: Date | string | undefined;
 }
 
-function findValue(segments: MetadataSegments, key: string, names: readonly string[]) {
+function findValue(segments: MetadataSegments, key: string, names: readonly string[]): unknown {
   for (const name of names) {
     const value = segments[name]?.[key];
     if (value !== undefined && value !== null && value !== "") return value;
@@ -36,11 +36,20 @@ function findValue(segments: MetadataSegments, key: string, names: readonly stri
   return undefined;
 }
 
-function findString(segments: MetadataSegments, key: string, names: readonly string[]) {
+function findString(
+  segments: MetadataSegments,
+  key: string,
+  names: readonly string[],
+): string | undefined {
   const value = findValue(segments, key, names);
   if (typeof value === "string") return value.trim() || undefined;
   if (Array.isArray(value) && typeof value[0] === "string") return value.join(", ");
-  if (value && typeof value === "object" && "value" in value && typeof value.value === "string") {
+  if (
+    value !== null &&
+    typeof value === "object" &&
+    "value" in value &&
+    typeof value.value === "string"
+  ) {
     return value.value;
   }
   return undefined;
@@ -89,7 +98,7 @@ export function summarizeMetadata(segments: MetadataSegments): MetadataSummary {
     location: readGpsCoordinates(segments["gps"]),
   };
   return Object.fromEntries(
-    Object.entries(summary).filter(function isDefined(entry) {
+    Object.entries(summary).filter(function isDefined(entry: readonly [string, unknown]) {
       return entry[1] !== undefined;
     }),
   ) as MetadataSummary;
@@ -98,11 +107,13 @@ export function summarizeMetadata(segments: MetadataSegments): MetadataSummary {
 function joinMakeAndModel(make: string | undefined, model: string | undefined) {
   if (!hasText(make)) return model;
   if (!hasText(model)) return make;
-  const brand = make.split(/\s/)[0] ?? make;
+  const brand = make.split(/\s/u)[0] ?? make;
   return model.toLowerCase().startsWith(brand.toLowerCase()) ? model : `${make} ${model}`;
 }
 
-function readGpsCoordinates(gps: Readonly<Record<string, unknown>> | undefined) {
+function readGpsCoordinates(
+  gps: Readonly<Record<string, unknown>> | undefined,
+): GpsCoordinates | undefined {
   if (!gps) return undefined;
   const latitude = toDecimalDegrees(gps["GPSLatitude"], gps["GPSLatitudeRef"], "S");
   const longitude = toDecimalDegrees(gps["GPSLongitude"], gps["GPSLongitudeRef"], "W");
@@ -116,9 +127,19 @@ function readGpsCoordinates(gps: Readonly<Record<string, unknown>> | undefined) 
   return coordinates;
 }
 
-function toDecimalDegrees(value: unknown, reference: unknown, negativeReference: string) {
+function toDecimalDegrees(
+  value: unknown,
+  reference: unknown,
+  negativeReference: string,
+): number | undefined {
   const parts = Array.isArray(value) ? value.map(Number) : [Number(value)];
-  if (parts.length === 0 || parts.some(Number.isNaN)) return undefined;
+  if (
+    parts.length === 0 ||
+    parts.some(function someIsNaN(entryValue) {
+      return Number.isNaN(entryValue);
+    })
+  )
+    return undefined;
   const [degrees = 0, minutes = 0, seconds = 0] = parts;
   const decimal = degrees + minutes / 60 + seconds / 3600;
   return typeof reference === "string" && reference.toUpperCase().startsWith(negativeReference)
@@ -171,10 +192,13 @@ export function toJsonSafe(value: unknown): unknown {
     const array = value instanceof Uint8Array ? value : new Uint8Array(value.buffer);
     return array.length <= 32 ? Array.from(array) : `[${array.length} bytes]`;
   }
-  if (Array.isArray(value)) return value.map(toJsonSafe);
+  if (Array.isArray(value))
+    return value.map(function mapToJsonSafe(entryValue) {
+      return toJsonSafe(entryValue);
+    });
   if (typeof value === "object" && value !== null) {
     return Object.fromEntries(
-      Object.entries(value).map(function convertEntry([key, entry]) {
+      Object.entries(value).map(function convertEntry([key, entry]: readonly [string, unknown]) {
         return [key, toJsonSafe(entry)];
       }),
     );
@@ -190,7 +214,12 @@ export function formatTagValue(value: unknown): string {
       ? Array.from(new Uint8Array(value.buffer, value.byteOffset, length)).join(" ")
       : `${length} bytes`;
   }
-  if (Array.isArray(value)) return value.map(formatTagValue).join(", ");
+  if (Array.isArray(value))
+    return value
+      .map(function mapFormatTagValue(entryValue) {
+        return formatTagValue(entryValue);
+      })
+      .join(", ");
   if (typeof value === "number") return String(Number(value.toPrecision(8)));
   if (typeof value === "object" && value !== null) return JSON.stringify(toJsonSafe(value));
   if (

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { LinkIcon } from "@workspace/icons/link-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -12,6 +13,7 @@ import { iosChipButtonClassName } from "../../../../../../components/ios/ios-but
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { copyText } from "../../../../../../lib/copy-text";
 import { useLocalTimeZone } from "../shared/use-today";
 import {
@@ -22,12 +24,16 @@ import {
 import { CountdownTiles } from "./countdown-tiles";
 
 interface CountdownPanelProps {
-  locale: string;
-  messages: ToolMessages<TimersMessageKey>;
-  sharedTarget: string;
+  readonly locale: string;
+  readonly messages: ToolMessages<TimersMessageKey>;
+  readonly sharedTarget: string;
 }
 
-export function CountdownPanel({ locale, messages, sharedTarget }: CountdownPanelProps) {
+export function CountdownPanel({
+  locale,
+  messages,
+  sharedTarget,
+}: CountdownPanelProps): React.JSX.Element {
   const localTimeZone = useLocalTimeZone();
   const [zoneChoice, setZoneChoice] = useState<string | null>(null);
   const [targetText, setTargetText] = useState<string | null>(null);
@@ -44,9 +50,8 @@ export function CountdownPanel({ locale, messages, sharedTarget }: CountdownPane
     const url = new URL(window.location.href);
     url.search = new URLSearchParams({ to: new Date(target).toISOString() }).toString();
     window.history.replaceState(window.history.state, "", url);
-    void copyText(url.href).then(function confirmCopy(copied) {
+    void consumeResult(copyText(url.href), function confirmCopy(copied) {
       if (copied) setCopiedAt(Date.now());
-      return undefined;
     });
   }
 

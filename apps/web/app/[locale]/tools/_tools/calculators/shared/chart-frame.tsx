@@ -1,3 +1,4 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { Text } from "@workspace/ui/components/text";
@@ -5,16 +6,16 @@ import { Text } from "@workspace/ui/components/text";
 import { chartTones, type ChartTone } from "./chart-tones";
 
 interface ChartFrameProps {
-  categories: readonly string[];
-  children: ReactNode;
-  heading: string;
-  legend: readonly { label: string; tone: ChartTone }[];
-  maxLabel: string;
-  midLabel: string;
-  minLabel: string;
+  readonly categories: readonly string[];
+  readonly children: ReactNode;
+  readonly heading: string;
+  readonly legend: readonly { readonly label: string; readonly tone: ChartTone }[];
+  readonly maxLabel: string;
+  readonly midLabel: string;
+  readonly minLabel: string;
 }
 
-export function ChartFrame({
+export function ChartFrame<Props extends ChartFrameProps>({
   categories,
   children,
   heading,
@@ -22,7 +23,7 @@ export function ChartFrame({
   maxLabel,
   midLabel,
   minLabel,
-}: ChartFrameProps) {
+}: Readonly<Props>): React.JSX.Element {
   const middleCategory = categories[Math.floor((categories.length - 1) / 2)];
   const lastCategory = categories.at(-1);
 

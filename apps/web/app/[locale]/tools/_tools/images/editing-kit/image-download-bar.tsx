@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { DownloadIcon } from "@workspace/icons/download-icon";
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -9,17 +11,17 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { hasText } from "../../../../../../lib/values";
 
 interface ImageDownloadBarProps {
-  disabled?: boolean;
-  isBusy: boolean;
-  labels: {
-    download: string;
-    downloadZip?: string;
-    processing: string;
-    processingCount?: string;
+  readonly disabled?: boolean;
+  readonly isBusy: boolean;
+  readonly labels: {
+    readonly download: string;
+    readonly downloadZip?: string;
+    readonly processing: string;
+    readonly processingCount?: string;
   };
-  onDownload: () => void;
-  onDownloadZip?: (() => void) | undefined;
-  progress?: { done: number; total: number } | null;
+  readonly onDownload: () => void;
+  readonly onDownloadZip?: (() => void) | undefined;
+  readonly progress?: { readonly done: number; readonly total: number } | null;
 }
 
 export function ImageDownloadBar({
@@ -29,7 +31,7 @@ export function ImageDownloadBar({
   onDownload,
   onDownloadZip,
   progress,
-}: ImageDownloadBarProps) {
+}: ImageDownloadBarProps): React.JSX.Element {
   const processingLabel =
     progress && progress.total > 1 && hasText(labels.processingCount)
       ? formatMessage(labels.processingCount, progress)

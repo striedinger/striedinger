@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -16,16 +18,20 @@ import { comparisonUnits, compareUnitPrices, type ComparisonUnit } from "./prici
 import { UnitPriceProductSection, type UnitPriceProductItem } from "./unit-price-product-section";
 
 interface UnitPricePanelProps {
-  currency: string;
-  locale: string;
-  messages: ToolMessages<PriceCalculatorMessageKey>;
+  readonly currency: string;
+  readonly locale: string;
+  readonly messages: ToolMessages<PriceCalculatorMessageKey>;
 }
 
 const comparisonUnitIds = ownKeys(comparisonUnits);
 const maxProducts = 6;
 const minProducts = 2;
 
-export function UnitPricePanel({ currency, locale, messages }: UnitPricePanelProps) {
+export function UnitPricePanel({
+  currency,
+  locale,
+  messages,
+}: UnitPricePanelProps): React.JSX.Element {
   const [products, setProducts] = useState<readonly UnitPriceProductItem[]>([
     { id: 1, name: "", price: 3.5, quantity: 500, unit: "g" },
     { id: 2, name: "", price: 6, quantity: 1, unit: "kg" },

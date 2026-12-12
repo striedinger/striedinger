@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -15,7 +16,7 @@ import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-val
 import { applyFancyStyle, fancyStyleIds, toPlainText, type FancyStyleId } from "./fancy-styles";
 
 interface FancyTextProps {
-  messages: ToolMessages<FancyTextMessageKey>;
+  readonly messages: ToolMessages<FancyTextMessageKey>;
 }
 
 type FancyTextMode = "styles" | "plain";
@@ -54,7 +55,7 @@ const styleLabelKeys = {
 
 const maximumInputCharacters = 5_000;
 
-export function FancyText({ messages }: FancyTextProps) {
+export function FancyText({ messages }: FancyTextProps): React.JSX.Element {
   const [mode, setMode] = useState<FancyTextMode>("styles");
   const [input, setInput] = useState("");
   const debouncedInput = useDebouncedValue(input, 80);

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useEffect, useRef } from "react";
 
@@ -7,21 +8,27 @@ import type { PagePoint } from "./editor-objects";
 import { getStrokePath, smoothStroke } from "./editor-geometry";
 
 interface SignaturePadProps {
-  color: string;
-  label: string;
-  lineWidth: number;
-  onChange: (strokes: PagePoint[][]) => void;
-  strokes: readonly (readonly PagePoint[])[];
+  readonly color: string;
+  readonly label: string;
+  readonly lineWidth: number;
+  readonly onChange: (strokes: readonly (readonly PagePoint[])[]) => void;
+  readonly strokes: readonly (readonly PagePoint[])[];
 }
 
 const padWidth = 600;
 const padHeight = 200;
 
-export function SignaturePad({ color, label, lineWidth, onChange, strokes }: SignaturePadProps) {
+export function SignaturePad({
+  color,
+  label,
+  lineWidth,
+  onChange,
+  strokes,
+}: SignaturePadProps): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const activeStrokeRef = useRef<PagePoint[] | undefined>(undefined);
 
-  function paint(activeStroke: readonly PagePoint[] | undefined) {
+  function paint(activeStroke?: readonly PagePoint[]) {
     const canvas = canvasRef.current;
     const context = canvas?.getContext("2d");
     if (!canvas || !context) return;
@@ -43,22 +50,26 @@ export function SignaturePad({ color, label, lineWidth, onChange, strokes }: Sig
     const density = Math.min(window.devicePixelRatio || 1, 3);
     canvas.width = padWidth * density;
     canvas.height = padHeight * density;
-    paint(undefined);
+    paint();
   });
 
   return (
     <div className="relative mx-4 overflow-hidden rounded-ios-lg bg-white shadow-ios-raised">
       <canvas
         ref={canvasRef}
-        role="img"
+
         aria-label={label}
         className="block aspect-3/1 w-full cursor-crosshair touch-none"
-        onPointerDown={function startStroke(event) {
+        onPointerDown={function startStroke<
+          EventType extends React.PointerEvent<HTMLCanvasElement>,
+        >(event: Readonly<EventType>) {
           event.currentTarget.setPointerCapture(event.pointerId);
           activeStrokeRef.current = [toPadPoint(event.currentTarget, event.clientX, event.clientY)];
           paint(activeStrokeRef.current);
         }}
-        onPointerMove={function extendStroke(event) {
+        onPointerMove={function extendStroke<
+          EventType extends React.PointerEvent<HTMLCanvasElement>,
+        >(event: Readonly<EventType>) {
           const stroke = activeStrokeRef.current;
           if (!stroke) return;
           stroke.push(toPadPoint(event.currentTarget, event.clientX, event.clientY));
@@ -67,13 +78,21 @@ export function SignaturePad({ color, label, lineWidth, onChange, strokes }: Sig
         onPointerUp={function finishStroke() {
           const stroke = activeStrokeRef.current;
           activeStrokeRef.current = undefined;
-          if (stroke) onChange([...strokes.map(copyStroke), smoothStroke(stroke, 3)]);
+          if (stroke)
+            onChange([
+              ...strokes.map(function mapCopyStroke(entryValue) {
+                return copyStroke(entryValue);
+              }),
+              smoothStroke(stroke, 3),
+            ]);
         }}
         onPointerCancel={function cancelStroke() {
           activeStrokeRef.current = undefined;
-          paint(undefined);
+          paint();
         }}
-      />
+      >
+        {label}
+      </canvas>
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-8 bottom-10 h-px bg-black/20"
@@ -86,7 +105,11 @@ function copyStroke(stroke: readonly PagePoint[]) {
   return [...stroke];
 }
 
-function toPadPoint(canvas: HTMLCanvasElement, clientX: number, clientY: number): PagePoint {
+function toPadPoint<CanvasType extends HTMLCanvasElement>(
+  canvas: Readonly<CanvasType>,
+  clientX: number,
+  clientY: number,
+): PagePoint {
   const bounds = canvas.getBoundingClientRect();
   return [
     ((clientX - bounds.left) / bounds.width) * padWidth,

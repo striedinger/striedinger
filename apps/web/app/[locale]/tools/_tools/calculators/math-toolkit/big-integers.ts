@@ -3,15 +3,15 @@ import { bigOne, bigTwo, bigZero } from "./big-constants";
 export function parseBigInt(text: string): bigint | null {
   const normalized = text
     .trim()
-    .replaceAll(/[\s,_']/g, "")
-    .replace(/^\+/, "")
-    .replace(/^−/, "-");
-  if (!/^-?\d+$/.test(normalized)) return null;
+    .replaceAll(/[\s,_']/gu, "")
+    .replace(/^\+/u, "")
+    .replace(/^−/u, "-");
+  if (!/^-?\d+$/u.test(normalized)) return null;
   return BigInt(normalized);
 }
 
 export function parseBigIntList(text: string): bigint[] | null {
-  const parts = text.split(/[\s,;]+/).filter(Boolean);
+  const parts = text.split(/[\s,;]+/u).filter(Boolean);
   const values: bigint[] = [];
   for (const part of parts) {
     const value = parseBigInt(part);
@@ -71,6 +71,6 @@ function productOfRange(start: bigint, end: bigint, step: bigint): bigint {
 }
 
 export function countTrailingZeros(digits: string) {
-  const match = /0+$/.exec(digits);
+  const match = /0+$/u.exec(digits);
   return match ? match[0].length : 0;
 }

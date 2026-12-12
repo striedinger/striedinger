@@ -1,15 +1,16 @@
 "use client";
+import type * as React from "react";
 
 import { CloseIcon } from "@workspace/icons/close-icon";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useRef } from "react";
 
 interface ImageFileThumbnailProps {
-  file: File;
-  isSelected: boolean;
-  onRemove: () => void;
-  onSelect: () => void;
-  removeLabel: string;
+  readonly file: File;
+  readonly isSelected: boolean;
+  readonly onRemove: () => void;
+  readonly onSelect: () => void;
+  readonly removeLabel: string;
 }
 
 export function ImageFileThumbnail({
@@ -18,11 +19,11 @@ export function ImageFileThumbnail({
   onRemove,
   onSelect,
   removeLabel,
-}: ImageFileThumbnailProps) {
+}: ImageFileThumbnailProps): React.JSX.Element {
   const thumbnailRef = useRef<HTMLButtonElement>(null);
 
   useEffect(
-    function showThumbnail() {
+    function showThumbnail(): (() => void) | undefined {
       const thumbnail = thumbnailRef.current;
       if (!thumbnail) return undefined;
       const objectUrl = URL.createObjectURL(file);

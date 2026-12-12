@@ -9,25 +9,25 @@ import {
 } from "./markdown-lines";
 
 export interface MarkdownFormatOptions {
-  alignTables: boolean;
-  atxHeadings: boolean;
-  blankLinesAroundBlocks: boolean;
-  bullet: "-" | "*" | "+";
-  collapseBlankLines: boolean;
-  emphasis: "*" | "_";
-  renumberLists: boolean;
-  trimTrailingSpaces: boolean;
+  readonly alignTables: boolean;
+  readonly atxHeadings: boolean;
+  readonly blankLinesAroundBlocks: boolean;
+  readonly bullet: "-" | "*" | "+";
+  readonly collapseBlankLines: boolean;
+  readonly emphasis: "*" | "_";
+  readonly renumberLists: boolean;
+  readonly trimTrailingSpaces: boolean;
 }
 
 type BlockKind = "blank" | "code" | "heading" | "list" | "quote" | "rule" | "table" | "text";
 
 interface FormattedLine {
-  block: number;
-  kind: BlockKind;
-  text: string;
+  readonly block: number;
+  readonly kind: BlockKind;
+  readonly text: string;
 }
 
-const tableDelimiterPattern = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+const tableDelimiterPattern = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/u;
 
 function isTableRow(line: string) {
   return line.includes("|") && line.trim() !== "";
@@ -36,9 +36,9 @@ function isTableRow(line: string) {
 function splitTableCells(line: string) {
   const trimmed = line
     .trim()
-    .replace(/^\|/, "")
-    .replace(/(?<!\\)\|$/, "");
-  return trimmed.split(/(?<!\\)\|/).map(function trimCell(cell) {
+    .replace(/^\|/u, "")
+    .replace(/(?<!\\)\|$/u, "");
+  return trimmed.split(/(?<!\\)\|/u).map(function trimCell(cell) {
     return cell.trim();
   });
 }
@@ -77,22 +77,26 @@ function padCell(text: string, width: number, alignment: ColumnAlignment) {
 }
 
 function formatTable(rows: readonly string[]) {
-  const cells = rows.map(splitTableCells);
-  const alignments = (cells[1] ?? []).map(getAlignment);
+  const cells = rows.map(function mapSplitTableCells(entryValue) {
+    return splitTableCells(entryValue);
+  });
+  const alignments = (cells[1] ?? []).map(function mapGetAlignment(entryValue) {
+    return getAlignment(entryValue);
+  });
   const columnCount = Math.max(
-    ...cells.map(function countColumns(row) {
+    ...cells.map(function countColumns(row: readonly string[]) {
       return row.length;
     }),
   );
   const widths = Array.from({ length: columnCount }, function measureColumn(_, column) {
     return Math.max(
       3,
-      ...cells.map(function measureCell(row, rowIndex) {
+      ...cells.map(function measureCell(row: readonly string[], rowIndex) {
         return rowIndex === 1 ? 0 : displayWidth(row[column] ?? "");
       }),
     );
   });
-  return cells.map(function formatRow(row, rowIndex) {
+  return cells.map(function formatRow(row: readonly string[], rowIndex) {
     const formattedCells = widths.map(function formatCell(width, column) {
       const alignment = alignments[column] ?? "none";
       if (rowIndex === 1) {
@@ -112,13 +116,13 @@ function formatTable(rows: readonly string[]) {
 
 function normalizeEmphasis(line: string, marker: "*" | "_") {
   return line
-    .split(/(`+[^`]*`+)/)
+    .split(/(`+[^`]*`+)/u)
     .map(function formatSegment(segment, index) {
       if (index % 2 === 1) return segment;
       return segment
-        .replaceAll(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, `${marker}${marker}$2${marker}${marker}`)
+        .replaceAll(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/gu, `${marker}${marker}$2${marker}${marker}`)
         .replaceAll(
-          /(?<![\w*\\])([*_])(?=[^\s*_])(.+?)(?<=[^\s*_\\])\1(?![\w*])/g,
+          /(?<![\w*\\])([*_])(?=[^\s*_])(.+?)(?<=[^\s*_\\])\1(?![\w*])/gu,
           `${marker}$2${marker}`,
         );
     })
@@ -126,7 +130,7 @@ function normalizeEmphasis(line: string, marker: "*" | "_") {
 }
 
 function formatTrailingSpaces(line: string, nextLine: string | undefined) {
-  const isHardBreak = / {2,}$/.test(line) && line.trim() !== "" && Boolean(nextLine?.trim());
+  const isHardBreak = / {2,}$/u.test(line) && line.trim() !== "" && Boolean(nextLine?.trim());
   return isHardBreak ? `${line.trimEnd()}  ` : line.trimEnd();
 }
 
@@ -222,7 +226,7 @@ export function formatMarkdown(markdown: string, options: MarkdownFormatOptions)
         if (counterIndent > indent) listCounters.delete(counterIndent);
       }
       let marker = listItem[2] ?? "-";
-      if (/^\d/.test(marker)) {
+      if (/^\d/u.test(marker)) {
         const number = Number(marker.slice(0, -1));
         const previous = listCounters.get(indent);
         const value = options.renumberLists && previous !== undefined ? previous + 1 : number;
@@ -236,18 +240,24 @@ export function formatMarkdown(markdown: string, options: MarkdownFormatOptions)
       push(
         "list",
         `${listItem[1]}${marker}${listItem[3] ?? ""}${content}`,
-        output.findLast(isNotBlank)?.kind === "list",
+        output.findLast(function findLastIsNotBlank(entryValue) {
+          return isNotBlank(entryValue);
+        })?.kind === "list",
       );
       continue;
     }
 
-    const isIndented = /^(?: {2,}|\t)/.test(line);
+    const isIndented = /^(?: {2,}|\t)/u.test(line);
     const continuesList =
-      previousKind === "list" || (isIndented && output.findLast(isNotBlank)?.kind === "list");
+      previousKind === "list" ||
+      (isIndented &&
+        output.findLast(function findLastIsNotBlank(entryValue) {
+          return isNotBlank(entryValue);
+        })?.kind === "list");
     if (!continuesList) listCounters.clear();
     let kind: BlockKind = "text";
     if (continuesList) kind = "list";
-    else if (/^ {0,3}>/.test(line)) kind = "quote";
+    else if (/^ {0,3}>/u.test(line)) kind = "quote";
     push(kind, normalizeEmphasis(line, options.emphasis), continuesList || previousKind === kind);
   }
 

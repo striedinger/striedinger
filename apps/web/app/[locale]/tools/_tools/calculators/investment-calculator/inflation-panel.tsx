@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -12,7 +13,11 @@ import { ResultHero } from "../shared/result-hero";
 import { ResultRows } from "../shared/result-rows";
 import { inflationImpact } from "./investment";
 
-export function InflationPanel({ currency, locale, messages }: InvestmentPanelProps) {
+export function InflationPanel({
+  currency,
+  locale,
+  messages,
+}: InvestmentPanelProps): React.JSX.Element {
   const [amount, setAmount] = useState(1000);
   const [ratePercent, setRatePercent] = useState(3);
   const [years, setYears] = useState(10);

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PlusIcon } from "@workspace/icons/plus-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -11,28 +12,36 @@ import { iosFilledButtonClassName } from "../../../components/ios/ios-button-sty
 import { IosFloatingActionBar } from "../../../components/ios/ios-floating-action-bar";
 
 interface FileDropZoneProps {
-  children: ReactNode;
-  labels: DropLabels;
-  onFiles: (files: File[]) => void;
+  readonly children: ReactNode;
+  readonly labels: DropLabels;
+  readonly onFiles: (files: readonly File[]) => void;
 }
 
-export function FileDropZone({ children, labels, onFiles }: FileDropZoneProps) {
+export function FileDropZone<Props extends FileDropZoneProps>({
+  children,
+  labels,
+  onFiles,
+}: Readonly<Props>): React.JSX.Element {
   const [isDragging, setIsDragging] = useState(false);
   const dragDepth = useRef(0);
 
-  function handleDragEnter(event: DragEvent<HTMLDivElement>) {
+  function handleDragEnter<EventType extends DragEvent<HTMLDivElement>>(
+    event: Readonly<EventType>,
+  ) {
     event.preventDefault();
     dragDepth.current += 1;
     setIsDragging(true);
   }
 
-  function handleDragLeave(event: DragEvent<HTMLDivElement>) {
+  function handleDragLeave<EventType extends DragEvent<HTMLDivElement>>(
+    event: Readonly<EventType>,
+  ) {
     event.preventDefault();
     dragDepth.current -= 1;
     if (dragDepth.current === 0) setIsDragging(false);
   }
 
-  function handleDrop(event: DragEvent<HTMLDivElement>) {
+  function handleDrop<EventType extends DragEvent<HTMLDivElement>>(event: Readonly<EventType>) {
     event.preventDefault();
     dragDepth.current = 0;
     setIsDragging(false);
@@ -40,7 +49,9 @@ export function FileDropZone({ children, labels, onFiles }: FileDropZoneProps) {
     if (files.length > 0) onFiles(files);
   }
 
-  function handleFileSelection(event: ChangeEvent<HTMLInputElement>) {
+  function handleFileSelection<EventType extends ChangeEvent<HTMLInputElement>>(
+    event: Readonly<EventType>,
+  ) {
     const files = Array.from(event.currentTarget.files ?? []);
     if (files.length > 0) onFiles(files);
     event.currentTarget.value = "";
@@ -94,7 +105,7 @@ export function FileDropZone({ children, labels, onFiles }: FileDropZoneProps) {
   );
 }
 
-function handleDragOver(event: DragEvent<HTMLDivElement>) {
+function handleDragOver<EventType extends DragEvent<HTMLDivElement>>(event: Readonly<EventType>) {
   event.preventDefault();
   event.dataTransfer.dropEffect = "copy";
 }

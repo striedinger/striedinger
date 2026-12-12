@@ -6,11 +6,11 @@ import { createColormapTable } from "./colormaps";
 import { frequencyToPosition, positionToFrequency } from "./spectrogram-scale";
 
 export interface SpectrogramView {
-  colormap: Colormap;
-  maximumDecibels: number;
-  minimumDecibels: number;
-  scale: FrequencyScale;
-  showPitch: boolean;
+  readonly colormap: Colormap;
+  readonly maximumDecibels: number;
+  readonly minimumDecibels: number;
+  readonly scale: FrequencyScale;
+  readonly showPitch: boolean;
 }
 
 export const spectrogramHeight = 512;
@@ -26,17 +26,17 @@ function createRowBins(binCount: number, nyquist: number, scale: FrequencyScale,
   });
 }
 
-export function drawSpectrogram(
-  canvas: HTMLCanvasElement,
+export function drawSpectrogram<Canvas extends HTMLCanvasElement>(
+  canvas: Canvas,
   spectrogram: Spectrogram,
   view: SpectrogramView,
-) {
+): Canvas {
   const width = spectrogram.columnCount;
   const height = spectrogramHeight;
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d");
-  if (!context) return;
+  if (!context) return canvas;
   const image = context.createImageData(width, height);
   const table = createColormapTable(view.colormap);
   const nyquist = spectrogram.sampleRate / 2;
@@ -61,7 +61,7 @@ export function drawSpectrogram(
     }
   }
   context.putImageData(image, 0, 0);
-  if (!view.showPitch) return;
+  if (!view.showPitch) return canvas;
   context.fillStyle = "white";
   for (let column = 0; column < width; column += 1) {
     const pitch = spectrogram.pitches[column] ?? 0;
@@ -69,4 +69,6 @@ export function drawSpectrogram(
     const y = (1 - frequencyToPosition(pitch, nyquist, view.scale)) * height;
     context.fillRect(column, y - 1, Math.max(1, width / 600), 3);
   }
+
+  return canvas;
 }

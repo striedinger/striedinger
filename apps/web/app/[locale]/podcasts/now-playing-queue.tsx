@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CloseIcon } from "@workspace/icons/close-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -9,11 +10,11 @@ import { PodcastArtwork } from "./podcast-artwork";
 import { playEpisode, removeFromQueue } from "./podcast-player-store";
 
 interface NowPlayingQueueProps {
-  messages: PodcastMessages;
-  queue: readonly PodcastQueueItem[];
+  readonly messages: PodcastMessages;
+  readonly queue: readonly PodcastQueueItem[];
 }
 
-export function NowPlayingQueue({ messages, queue }: NowPlayingQueueProps) {
+export function NowPlayingQueue({ messages, queue }: NowPlayingQueueProps): React.JSX.Element {
   return (
     <section aria-label={messages["Up Next"]} className="flex min-h-0 flex-1 flex-col gap-2">
       <Text as="h3" className="text-ios-body font-semibold text-white">

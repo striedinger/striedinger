@@ -10,7 +10,10 @@ export const cronFieldLabels = {
   "day-of-week": "Day of week",
 } as const satisfies Record<CronFieldName, CronHelperMessageKey>;
 
-export const cronPresets: readonly { expression: string; label: CronHelperMessageKey }[] = [
+export const cronPresets: readonly {
+  readonly expression: string;
+  readonly label: CronHelperMessageKey;
+}[] = [
   { expression: "* * * * *", label: "Every minute" },
   { expression: "*/5 * * * *", label: "Every 5 minutes" },
   { expression: "*/15 * * * *", label: "Every 15 minutes" },

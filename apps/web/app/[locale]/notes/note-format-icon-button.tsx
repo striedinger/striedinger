@@ -1,20 +1,21 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 interface NoteFormatIconButtonProps {
-  children: ReactNode;
-  disabled?: boolean;
-  label: string;
-  onClick: () => void;
-  pressed?: boolean;
+  readonly children: ReactNode;
+  readonly disabled?: boolean;
+  readonly label: string;
+  readonly onClick: () => void;
+  readonly pressed?: boolean;
 }
 
-export function NoteFormatIconButton({
+export function NoteFormatIconButton<Props extends NoteFormatIconButtonProps>({
   children,
   disabled = false,
   label,
   onClick,
   pressed,
-}: NoteFormatIconButtonProps) {
+}: Readonly<Props>): React.JSX.Element {
   return (
     <button
       type="button"

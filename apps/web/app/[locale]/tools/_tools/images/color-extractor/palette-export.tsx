@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { DownloadIcon } from "@workspace/icons/download-icon";
 import { useState } from "react";
@@ -11,13 +12,14 @@ import { iosChipButtonClassName } from "../../../../../../components/ios/ios-but
 import { IosSegmentedControl } from "../../../../../../components/ios/ios-segmented-control";
 import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-button";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { formatPalette, paletteExportFormats, type PaletteExportFormat } from "./format-palette";
 import { renderPaletteStrip } from "./render-palette-strip";
 
 interface PaletteExportProps {
-  messages: ToolMessages<ColorExtractorMessageKey>;
-  palette: readonly PaletteColor[];
+  readonly messages: ToolMessages<ColorExtractorMessageKey>;
+  readonly palette: readonly PaletteColor[];
 }
 
 const formatLabels: Readonly<Record<PaletteExportFormat, string>> = {
@@ -27,7 +29,7 @@ const formatLabels: Readonly<Record<PaletteExportFormat, string>> = {
   json: "JSON",
 };
 
-export function PaletteExport({ messages, palette }: PaletteExportProps) {
+export function PaletteExport({ messages, palette }: PaletteExportProps): React.JSX.Element {
   const [format, setFormat] = useState<PaletteExportFormat>("css");
   const code = palette.length > 0 ? formatPalette(palette, format) : "";
 
@@ -53,9 +55,8 @@ export function PaletteExport({ messages, palette }: PaletteExportProps) {
               disabled={palette.length === 0}
               className={`${iosChipButtonClassName} gap-1.5 [&_svg]:size-4`}
               onClick={function downloadStrip() {
-                void renderPaletteStrip(palette).then(function saveStrip(blob) {
+                void consumeResult(renderPaletteStrip(palette), function saveStrip(blob) {
                   downloadBlob(blob, "palette.png");
-                  return undefined;
                 });
               }}
             >

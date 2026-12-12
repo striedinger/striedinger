@@ -1,6 +1,6 @@
 export interface CanvasLimits {
-  maxArea: number;
-  maxSide: number;
+  readonly maxArea: number;
+  readonly maxSide: number;
 }
 
 const desktopCanvasLimits: CanvasLimits = { maxArea: 16_384 * 8_192, maxSide: 16_384 };
@@ -9,7 +9,7 @@ const appleMobileCanvasLimits: CanvasLimits = { maxArea: 16_777_216, maxSide: 16
 export function getCanvasLimits(): CanvasLimits {
   if (typeof navigator === "undefined") return desktopCanvasLimits;
   const isAppleMobile =
-    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    /iPhone|iPad|iPod/u.test(navigator.userAgent) ||
     (navigator.userAgent.includes("Macintosh") && navigator.maxTouchPoints > 1);
   return isAppleMobile ? appleMobileCanvasLimits : desktopCanvasLimits;
 }

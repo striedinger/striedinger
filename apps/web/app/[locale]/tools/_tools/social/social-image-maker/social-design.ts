@@ -13,10 +13,10 @@ export const fontStacks: Readonly<Record<FontId, string>> = {
 };
 
 export interface GradientPreset {
-  angle: number;
-  glow: string | null;
-  id: string;
-  stops: readonly string[];
+  readonly angle: number;
+  readonly glow: string | null;
+  readonly id: string;
+  readonly stops: readonly string[];
 }
 
 export const gradientPresets: readonly GradientPreset[] = [
@@ -58,30 +58,30 @@ export type VerticalPosition = "top" | "middle" | "bottom";
 export type LogoPosition = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 
 export interface SocialDesign {
-  align: TextAlign;
-  autoFit: boolean;
-  backgroundColor: string;
-  backgroundKind: BackgroundKind;
-  badge: string;
-  badgeColor: string;
-  badgeTextColor: string;
-  font: FontId;
-  gradientId: string;
-  headline: string;
-  imageBlur: number;
-  imageDim: number;
-  imageFit: "cover" | "contain";
-  imageFocusX: number;
-  imageFocusY: number;
-  logoPosition: LogoPosition;
-  logoScale: number;
-  logoShape: "square" | "circle";
-  shadow: boolean;
-  subtitle: string;
-  textColor: string;
-  textScale: number;
-  vertical: VerticalPosition;
-  weight: number;
+  readonly align: TextAlign;
+  readonly autoFit: boolean;
+  readonly backgroundColor: string;
+  readonly backgroundKind: BackgroundKind;
+  readonly badge: string;
+  readonly badgeColor: string;
+  readonly badgeTextColor: string;
+  readonly font: FontId;
+  readonly gradientId: string;
+  readonly headline: string;
+  readonly imageBlur: number;
+  readonly imageDim: number;
+  readonly imageFit: "cover" | "contain";
+  readonly imageFocusX: number;
+  readonly imageFocusY: number;
+  readonly logoPosition: LogoPosition;
+  readonly logoScale: number;
+  readonly logoShape: "square" | "circle";
+  readonly shadow: boolean;
+  readonly subtitle: string;
+  readonly textColor: string;
+  readonly textScale: number;
+  readonly vertical: VerticalPosition;
+  readonly weight: number;
 }
 
 export const defaultDesign: SocialDesign = {

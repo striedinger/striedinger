@@ -1,17 +1,17 @@
 import type { FileCategory } from "../shared/file-categories";
 
 interface Signature {
-  bytes: readonly (number | null)[];
-  offset: number;
+  readonly bytes: readonly (number | null)[];
+  readonly offset: number;
 }
 
 export interface FileFormat {
-  category: FileCategory;
-  extensions: readonly string[];
-  id: string;
-  mime: string;
-  name: string;
-  signatures: readonly Signature[];
+  readonly category: FileCategory;
+  readonly extensions: readonly string[];
+  readonly id: string;
+  readonly mime: string;
+  readonly name: string;
+  readonly signatures: readonly Signature[];
 }
 
 function hex(pattern: string, offset = 0): Signature {
@@ -32,7 +32,7 @@ function ascii(text: string, offset = 0): Signature {
   };
 }
 
-function ftyp(...brands: string[]): Signature[] {
+function ftyp(...brands: readonly string[]): Signature[] {
   return brands.map(function brandSignature(brand) {
     return ascii(`ftyp${brand.padEnd(4, " ")}`, 4);
   });

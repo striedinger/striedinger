@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
 
@@ -18,9 +20,9 @@ import { hasText } from "../../../../../../lib/values";
 import { prettifyBody } from "./send-request";
 
 interface ResponsePanelProps {
-  locale: string;
-  messages: ToolMessages<HttpRequestMessageKey>;
-  response: HttpResponseResult;
+  readonly locale: string;
+  readonly messages: ToolMessages<HttpRequestMessageKey>;
+  readonly response: HttpResponseResult;
 }
 
 type BodyView = "pretty" | "raw";
@@ -31,7 +33,11 @@ function getStatusTone(status: number) {
   return "negative";
 }
 
-export function ResponsePanel({ locale, messages, response }: ResponsePanelProps) {
+export function ResponsePanel<Props extends ResponsePanelProps>({
+  locale,
+  messages,
+  response,
+}: Readonly<Props>): React.JSX.Element {
   const [bodyView, setBodyView] = useState<BodyView>("pretty");
   const sizeFormat = new Intl.NumberFormat(locale, {
     maximumFractionDigits: 1,
@@ -117,7 +123,7 @@ export function ResponsePanel({ locale, messages, response }: ResponsePanelProps
       ) : null}
       {response.headers.length > 0 ? (
         <IosListSection className="px-0" header={messages.Headers}>
-          {response.headers.map(function renderHeader([name, value]) {
+          {response.headers.map(function renderHeader([name, value]: readonly [string, string]) {
             return (
               <IosValueRow key={name} label={name} value={value} monospaceLabel monospaceValue />
             );

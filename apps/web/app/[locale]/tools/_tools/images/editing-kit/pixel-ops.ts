@@ -5,21 +5,21 @@ export interface PixelImage {
 }
 
 export interface Rgb {
-  blue: number;
-  green: number;
-  red: number;
+  readonly blue: number;
+  readonly green: number;
+  readonly red: number;
 }
 
 export interface ColorAdjustments {
-  brightness: number;
-  contrast: number;
-  exposure: number;
-  highlights: number;
-  saturation: number;
-  shadows: number;
-  tint: number;
-  vibrance: number;
-  warmth: number;
+  readonly brightness: number;
+  readonly contrast: number;
+  readonly exposure: number;
+  readonly highlights: number;
+  readonly saturation: number;
+  readonly shadows: number;
+  readonly tint: number;
+  readonly vibrance: number;
+  readonly warmth: number;
 }
 
 export const neutralColorAdjustments: ColorAdjustments = {
@@ -35,7 +35,7 @@ export const neutralColorAdjustments: ColorAdjustments = {
 };
 
 export function parseHexColor(hex: string): Rgb {
-  const digits = hex.replace(/^#/, "");
+  const digits = hex.replace(/^#/u, "");
   const expanded =
     digits.length === 3
       ? digits
@@ -66,21 +66,31 @@ export function getLuminance(red: number, green: number, blue: number) {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 
-function forEachPixel(
-  image: PixelImage,
-  transform: (red: number, green: number, blue: number, output: Float64Array) => void,
+function forEachPixel<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  transform: (
+    red: number,
+    green: number,
+    blue: number,
+    write: (red: number, green: number, blue: number) => void,
+  ) => void,
 ) {
   const { data } = image;
-  const output = new Float64Array(3);
-  for (let index = 0; index < data.length; index += 4) {
-    transform(data[index] ?? 0, data[index + 1] ?? 0, data[index + 2] ?? 0, output);
-    data[index] = output[0] ?? 0;
-    data[index + 1] = output[1] ?? 0;
-    data[index + 2] = output[2] ?? 0;
+  let index = 0;
+  function write(red: number, green: number, blue: number) {
+    data[index] = red;
+    data[index + 1] = green;
+    data[index + 2] = blue;
+  }
+  for (; index < data.length; index += 4) {
+    transform(data[index] ?? 0, data[index + 1] ?? 0, data[index + 2] ?? 0, write);
   }
 }
 
-export function applyColorAdjustments(image: PixelImage, adjustments: ColorAdjustments) {
+export function applyColorAdjustments<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  adjustments: ColorAdjustments,
+) {
   const exposureFactor = 2 ** (adjustments.exposure / 50);
   const brightnessOffset = adjustments.brightness * 1.28;
   const contrastFactor =
@@ -92,7 +102,7 @@ export function applyColorAdjustments(image: PixelImage, adjustments: ColorAdjus
   const saturationFactor = 1 + adjustments.saturation / 100;
   const vibranceAmount = adjustments.vibrance / 100;
 
-  forEachPixel(image, function adjustPixel(red, green, blue, output) {
+  forEachPixel(image, function adjustPixel(red, green, blue, write) {
     let r = red * exposureFactor + brightnessOffset;
     let g = green * exposureFactor + brightnessOffset;
     let b = blue * exposureFactor + brightnessOffset;
@@ -110,73 +120,93 @@ export function applyColorAdjustments(image: PixelImage, adjustments: ColorAdjus
       (Math.max(r, g, b) - Math.min(r, g, b)) / Math.max(1, Math.max(r, g, b));
     const colorFactor =
       saturationFactor * (1 + vibranceAmount * (1 - Math.min(1, currentSaturation)));
-    output[0] = luminance + (r - luminance) * colorFactor;
-    output[1] = luminance + (g - luminance) * colorFactor;
-    output[2] = luminance + (b - luminance) * colorFactor;
+    write(
+      luminance + (r - luminance) * colorFactor,
+      luminance + (g - luminance) * colorFactor,
+      luminance + (b - luminance) * colorFactor,
+    );
   });
 }
 
-export function applyGrayscale(image: PixelImage) {
-  forEachPixel(image, function grayPixel(red, green, blue, output) {
+export function applyGrayscale<ImageType extends PixelImage>(image: Readonly<ImageType>) {
+  forEachPixel(image, function grayPixel(red, green, blue, write) {
     const luminance = getLuminance(red, green, blue);
-    output[0] = luminance;
-    output[1] = luminance;
-    output[2] = luminance;
+    write(luminance, luminance, luminance);
   });
 }
 
-export function applySepia(image: PixelImage) {
-  forEachPixel(image, function sepiaPixel(red, green, blue, output) {
-    output[0] = 0.393 * red + 0.769 * green + 0.189 * blue;
-    output[1] = 0.349 * red + 0.686 * green + 0.168 * blue;
-    output[2] = 0.272 * red + 0.534 * green + 0.131 * blue;
+export function applySepia<ImageType extends PixelImage>(image: Readonly<ImageType>) {
+  forEachPixel(image, function sepiaPixel(red, green, blue, write) {
+    write(
+      0.393 * red + 0.769 * green + 0.189 * blue,
+      0.349 * red + 0.686 * green + 0.168 * blue,
+      0.272 * red + 0.534 * green + 0.131 * blue,
+    );
   });
 }
 
-export function applyInvert(image: PixelImage) {
-  forEachPixel(image, function invertPixel(red, green, blue, output) {
-    output[0] = 255 - red;
-    output[1] = 255 - green;
-    output[2] = 255 - blue;
+export function applyInvert<ImageType extends PixelImage>(image: Readonly<ImageType>) {
+  forEachPixel(image, function invertPixel(red, green, blue, write) {
+    write(255 - red, 255 - green, 255 - blue);
   });
 }
 
-export function applyDuotone(image: PixelImage, dark: Rgb, light: Rgb) {
-  forEachPixel(image, function duotonePixel(red, green, blue, output) {
+export function applyDuotone<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  dark: Rgb,
+  light: Rgb,
+) {
+  forEachPixel(image, function duotonePixel(red, green, blue, write) {
     const amount = getLuminance(red, green, blue) / 255;
-    output[0] = dark.red + (light.red - dark.red) * amount;
-    output[1] = dark.green + (light.green - dark.green) * amount;
-    output[2] = dark.blue + (light.blue - dark.blue) * amount;
+    write(
+      dark.red + (light.red - dark.red) * amount,
+      dark.green + (light.green - dark.green) * amount,
+      dark.blue + (light.blue - dark.blue) * amount,
+    );
   });
 }
 
-export function applyPosterize(image: PixelImage, levels: number) {
+export function applyPosterize<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  levels: number,
+) {
   const steps = Math.max(1, Math.round(levels) - 1);
-  forEachPixel(image, function posterizePixel(red, green, blue, output) {
-    output[0] = (Math.round((red / 255) * steps) / steps) * 255;
-    output[1] = (Math.round((green / 255) * steps) / steps) * 255;
-    output[2] = (Math.round((blue / 255) * steps) / steps) * 255;
+  forEachPixel(image, function posterizePixel(red, green, blue, write) {
+    write(
+      (Math.round((red / 255) * steps) / steps) * 255,
+      (Math.round((green / 255) * steps) / steps) * 255,
+      (Math.round((blue / 255) * steps) / steps) * 255,
+    );
   });
 }
 
-export function applyThreshold(image: PixelImage, cutoff: number) {
-  forEachPixel(image, function thresholdPixel(red, green, blue, output) {
+export function applyThreshold<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  cutoff: number,
+) {
+  forEachPixel(image, function thresholdPixel(red, green, blue, write) {
     const value = getLuminance(red, green, blue) >= cutoff ? 255 : 0;
-    output[0] = value;
-    output[1] = value;
-    output[2] = value;
+    write(value, value, value);
   });
 }
 
-export function applySolarize(image: PixelImage, threshold: number) {
-  forEachPixel(image, function solarizePixel(red, green, blue, output) {
-    output[0] = red > threshold ? 255 - red : red;
-    output[1] = green > threshold ? 255 - green : green;
-    output[2] = blue > threshold ? 255 - blue : blue;
+export function applySolarize<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  threshold: number,
+) {
+  forEachPixel(image, function solarizePixel(red, green, blue, write) {
+    write(
+      red > threshold ? 255 - red : red,
+      green > threshold ? 255 - green : green,
+      blue > threshold ? 255 - blue : blue,
+    );
   });
 }
 
-export function applyGamma(image: PixelImage, gamma: number) {
+export function applyGamma<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  gamma: number,
+) {
   const table = new Uint8ClampedArray(256);
   for (let value = 0; value < 256; value += 1) {
     table[value] = 255 * (value / 255) ** (1 / Math.max(0.01, gamma));
@@ -189,7 +219,10 @@ export function applyGamma(image: PixelImage, gamma: number) {
   }
 }
 
-export function applyHueShift(image: PixelImage, degrees: number) {
+export function applyHueShift<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  degrees: number,
+) {
   const radians = (degrees * Math.PI) / 180;
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
@@ -204,16 +237,21 @@ export function applyHueShift(image: PixelImage, degrees: number) {
     0.715 - cos * 0.715 + sin * 0.715,
     0.072 + cos * 0.928 + sin * 0.072,
   ] as const;
-  forEachPixel(image, function rotatePixelHue(red, green, blue, output) {
-    output[0] = matrix[0] * red + matrix[1] * green + matrix[2] * blue;
-    output[1] = matrix[3] * red + matrix[4] * green + matrix[5] * blue;
-    output[2] = matrix[6] * red + matrix[7] * green + matrix[8] * blue;
+  forEachPixel(image, function rotatePixelHue(red, green, blue, write) {
+    write(
+      matrix[0] * red + matrix[1] * green + matrix[2] * blue,
+      matrix[3] * red + matrix[4] * green + matrix[5] * blue,
+      matrix[6] * red + matrix[7] * green + matrix[8] * blue,
+    );
   });
 }
 
-export function applyColorize(image: PixelImage, color: Rgb) {
+export function applyColorize<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  color: Rgb,
+) {
   const colorLuminance = getLuminance(color.red, color.green, color.blue);
-  forEachPixel(image, function colorizePixel(red, green, blue, output) {
+  forEachPixel(image, function colorizePixel(red, green, blue, write) {
     const offset = getLuminance(red, green, blue) - colorLuminance;
     let r = color.red + offset;
     let g = color.green + offset;
@@ -232,30 +270,29 @@ export function applyColorize(image: PixelImage, color: Rgb) {
       g = luminance + (g - luminance) * scale;
       b = luminance + (b - luminance) * scale;
     }
-    output[0] = r;
-    output[1] = g;
-    output[2] = b;
+    write(r, g, b);
   });
 }
 
-export function applyFade(image: PixelImage, amount: number) {
+export function applyFade<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  amount: number,
+) {
   const lift = (amount / 100) * 70;
   const range = (255 - lift - (amount / 100) * 20) / 255;
-  forEachPixel(image, function fadePixel(red, green, blue, output) {
-    output[0] = lift + red * range;
-    output[1] = lift + green * range;
-    output[2] = lift + blue * range;
+  forEachPixel(image, function fadePixel(red, green, blue, write) {
+    write(lift + red * range, lift + green * range, lift + blue * range);
   });
 }
 
-function blurChannelPass(
-  source: Float32Array,
-  target: Float32Array,
+function blurChannelPass<BufferType extends Float32Array>(
+  source: Readonly<Float32Array>,
+  target: BufferType,
   width: number,
   height: number,
   radius: number,
   horizontal: boolean,
-) {
+): BufferType {
   const length = horizontal ? width : height;
   const lines = horizontal ? height : width;
   const stride = horizontal ? 1 : width;
@@ -275,9 +312,16 @@ function blurChannelPass(
       sum += (source[start + entering * stride] ?? 0) - (source[start + leaving * stride] ?? 0);
     }
   }
+
+  return target;
 }
 
-export function blurPlane(plane: Float32Array, width: number, height: number, radius: number) {
+export function blurPlane(
+  plane: Readonly<Float32Array>,
+  width: number,
+  height: number,
+  radius: number,
+) {
   const boxRadius = Math.max(0, Math.round(radius / 1.5));
   if (boxRadius === 0 || width === 0 || height === 0) return;
   const scratch = new Float32Array(plane.length);
@@ -287,7 +331,7 @@ export function blurPlane(plane: Float32Array, width: number, height: number, ra
   }
 }
 
-function extractPlane(image: PixelImage, channel: number) {
+function extractPlane<ImageType extends PixelImage>(image: Readonly<ImageType>, channel: number) {
   const plane = new Float32Array(image.width * image.height);
   for (let pixel = 0; pixel < plane.length; pixel += 1) {
     plane[pixel] = image.data[pixel * 4 + channel] ?? 0;
@@ -295,13 +339,20 @@ function extractPlane(image: PixelImage, channel: number) {
   return plane;
 }
 
-function writePlane(image: PixelImage, channel: number, plane: Float32Array) {
+function writePlane<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  channel: number,
+  plane: Readonly<Float32Array>,
+) {
   for (let pixel = 0; pixel < plane.length; pixel += 1) {
     image.data[pixel * 4 + channel] = plane[pixel] ?? 0;
   }
 }
 
-export function applyBlur(image: PixelImage, radius: number) {
+export function applyBlur<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  radius: number,
+) {
   if (radius < 1) return;
   const alpha = extractPlane(image, 3);
   const premultiplied = [0, 1, 2].map(function premultiplyChannel(channel) {
@@ -323,7 +374,11 @@ export function applyBlur(image: PixelImage, radius: number) {
   writePlane(image, 3, alpha);
 }
 
-export function applySharpen(image: PixelImage, amount: number, radius = 1.5) {
+export function applySharpen<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  amount: number,
+  radius = 1.5,
+) {
   if (amount <= 0) return;
   for (let channel = 0; channel < 3; channel += 1) {
     const original = extractPlane(image, channel);
@@ -337,7 +392,7 @@ export function applySharpen(image: PixelImage, amount: number, radius = 1.5) {
   }
 }
 
-function luminancePlane(image: PixelImage) {
+function luminancePlane<ImageType extends PixelImage>(image: Readonly<ImageType>) {
   const plane = new Float32Array(image.width * image.height);
   const { data } = image;
   for (let pixel = 0; pixel < plane.length; pixel += 1) {
@@ -347,7 +402,10 @@ function luminancePlane(image: PixelImage) {
   return plane;
 }
 
-function writeGray(image: PixelImage, plane: Float32Array) {
+function writeGray<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  plane: Readonly<Float32Array>,
+) {
   const { data } = image;
   for (let pixel = 0; pixel < plane.length; pixel += 1) {
     const value = plane[pixel] ?? 0;
@@ -358,13 +416,22 @@ function writeGray(image: PixelImage, plane: Float32Array) {
   }
 }
 
-function samplePlane(plane: Float32Array, width: number, height: number, x: number, y: number) {
+function samplePlane(
+  plane: Readonly<Float32Array>,
+  width: number,
+  height: number,
+  x: number,
+  y: number,
+) {
   const clampedX = x < 0 ? 0 : x >= width ? width - 1 : x;
   const clampedY = y < 0 ? 0 : y >= height ? height - 1 : y;
   return plane[clampedY * width + clampedX] ?? 0;
 }
 
-export function applyEmboss(image: PixelImage, strength: number) {
+export function applyEmboss<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  strength: number,
+) {
   const { width, height } = image;
   const source = luminancePlane(image);
   const output = new Float32Array(source.length);
@@ -383,7 +450,11 @@ export function applyEmboss(image: PixelImage, strength: number) {
   writeGray(image, output);
 }
 
-export function applyEdgeDetection(image: PixelImage, strength: number, invert: boolean) {
+export function applyEdgeDetection<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  strength: number,
+  invert: boolean,
+) {
   const { width, height } = image;
   const source = luminancePlane(image);
   const output = new Float32Array(source.length);
@@ -406,7 +477,10 @@ export function applyEdgeDetection(image: PixelImage, strength: number, invert: 
   writeGray(image, output);
 }
 
-export function applySketch(image: PixelImage, radius: number) {
+export function applySketch<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  radius: number,
+) {
   const gray = luminancePlane(image);
   const negative = gray.map(function invertValue(value) {
     return 255 - value;
@@ -421,8 +495,8 @@ export function applySketch(image: PixelImage, radius: number) {
   writeGray(image, output);
 }
 
-export function applyHalftone(
-  image: PixelImage,
+export function applyHalftone<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
   dotSize: number,
   angleDegrees: number,
   ink: Rgb,
@@ -456,7 +530,10 @@ export function applyHalftone(
   }
 }
 
-export function applyPixelate(image: PixelImage, blockSize: number) {
+export function applyPixelate<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  blockSize: number,
+) {
   const size = Math.max(1, Math.round(blockSize));
   if (size === 1) return;
   const { width, height, data } = image;
@@ -497,7 +574,10 @@ export function applyPixelate(image: PixelImage, blockSize: number) {
   }
 }
 
-export function applyVignette(image: PixelImage, amount: number) {
+export function applyVignette<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  amount: number,
+) {
   const { width, height, data } = image;
   const strength = amount / 100;
   const centerX = width / 2;
@@ -517,7 +597,11 @@ export function applyVignette(image: PixelImage, amount: number) {
   }
 }
 
-export function applyGrain(image: PixelImage, amount: number, seed = 1) {
+export function applyGrain<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  amount: number,
+  seed = 1,
+) {
   const random = createRandom(seed);
   const strength = (amount / 100) * 90;
   const { data } = image;
@@ -529,7 +613,11 @@ export function applyGrain(image: PixelImage, amount: number, seed = 1) {
   }
 }
 
-export function mixWithOriginal(image: PixelImage, original: Uint8ClampedArray, amount: number) {
+export function mixWithOriginal<ImageType extends PixelImage>(
+  image: Readonly<ImageType>,
+  original: Readonly<Uint8ClampedArray>,
+  amount: number,
+) {
   if (amount >= 1) return;
   const { data } = image;
   for (let index = 0; index < data.length; index += 1) {

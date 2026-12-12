@@ -1,6 +1,6 @@
 "use client";
-
 import type { Locale } from "@workspace/i18n";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -14,6 +14,7 @@ import { iosChipButtonClassName } from "../../../../../../components/ios/ios-but
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-button";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
 import { parseCron } from "./cron-expression";
 import { CronFieldRows } from "./cron-field-rows";
@@ -22,12 +23,12 @@ import { CronNextRuns } from "./cron-next-runs";
 import { describeCron } from "./describe-cron";
 
 interface CronHelperProps {
-  locale: Locale;
-  messages: ToolMessages<CronHelperMessageKey>;
+  readonly locale: Locale;
+  readonly messages: ToolMessages<CronHelperMessageKey>;
 }
 
 function describeError(
-  result: Exclude<CronParseResult, { ok: true }>,
+  result: Exclude<CronParseResult, { readonly ok: true }>,
   messages: ToolMessages<CronHelperMessageKey>,
 ) {
   const values = {
@@ -50,9 +51,12 @@ function describeError(
   }
 }
 
-export function CronHelper({ locale, messages }: CronHelperProps) {
+export function CronHelper({ locale, messages }: CronHelperProps): React.JSX.Element {
   const [expression, setExpression] = useState("0 9 * * 1-5");
-  const [description, setDescription] = useState<{ expression: string; text: string } | null>(null);
+  const [description, setDescription] = useState<{
+    readonly expression: string;
+    readonly text: string;
+  } | null>(null);
   const inputId = useId();
   const debouncedExpression = useDebouncedValue(expression.trim(), 150);
   const parsed = parseCron(debouncedExpression);
@@ -61,17 +65,14 @@ export function CronHelper({ locale, messages }: CronHelperProps) {
     isValid && description?.expression === debouncedExpression ? description.text : "";
 
   useEffect(
-    function describeExpression() {
+    function describeExpression(): (() => void) | undefined {
       if (!isValid) return undefined;
       let isCurrent = true;
-      describeCron(debouncedExpression, locale)
-        .then(function showDescription(text) {
-          if (isCurrent) setDescription({ expression: debouncedExpression, text });
-          return undefined;
-        })
-        .catch(function clearDescription() {
-          if (isCurrent) setDescription({ expression: debouncedExpression, text: "" });
-        });
+      consumeResult(describeCron(debouncedExpression, locale), function showDescription(text) {
+        if (isCurrent) setDescription({ expression: debouncedExpression, text });
+      }).catch(function clearDescription() {
+        if (isCurrent) setDescription({ expression: debouncedExpression, text: "" });
+      });
       return function ignoreStaleDescription() {
         isCurrent = false;
       };
@@ -111,7 +112,9 @@ export function CronHelper({ locale, messages }: CronHelperProps) {
               "min-w-0 flex-1 bg-transparent font-mono text-ios-title3 caret-ios-tint outline-none",
               parsed.ok ? "text-ios-label" : "text-ios-red",
             )}
-            onChange={function updateExpression(event) {
+            onChange={function updateExpression(event: {
+              readonly currentTarget: { readonly value: string };
+            }) {
               setExpression(event.currentTarget.value);
             }}
           />

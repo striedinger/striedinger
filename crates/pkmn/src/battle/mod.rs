@@ -34,18 +34,22 @@ pub struct Battle {
 }
 
 impl Battle {
+    #[doc = "# Errors\nReturns an error if either singles team fails validation."]
     pub fn new(dex: Arc<Dex>, teams: [&[PokemonSet]; 2], seed: u64) -> Result<Self, TeamError> {
         Self::start(dex, &teams, seed, GameType::Singles)
     }
 
+    #[doc = "# Errors\nReturns an error if either doubles team fails validation."]
     pub fn doubles(dex: Arc<Dex>, teams: [&[PokemonSet]; 2], seed: u64) -> Result<Self, TeamError> {
         Self::start(dex, &teams, seed, GameType::Doubles)
     }
 
+    #[doc = "# Errors\nReturns an error if either triples team fails validation."]
     pub fn triples(dex: Arc<Dex>, teams: [&[PokemonSet]; 2], seed: u64) -> Result<Self, TeamError> {
         Self::start(dex, &teams, seed, GameType::Triples)
     }
 
+    #[doc = "# Errors\nReturns an error if a free-for-all team fails validation."]
     pub fn free_for_all(
         dex: Arc<Dex>,
         teams: [&[PokemonSet]; MAX_SIDES],
@@ -83,6 +87,7 @@ impl Battle {
         Ok(battle)
     }
 
+    #[doc = "# Errors\nReturns an error if the saved state violates battle invariants or references missing dex entries."]
     pub fn from_state(dex: Arc<Dex>, mut state: BattleState) -> Result<Self, InvalidStateError> {
         validate_state(&dex, &state)?;
         for pokemon in state.sides.iter_mut().flat_map(|side| side.team.iter_mut()) {
@@ -129,6 +134,7 @@ impl Battle {
         request::choices(&self.dex, &self.state, position.into())
     }
 
+    #[doc = "# Errors\nReturns an error if the supplied choice is illegal in the current battle state."]
     pub fn validate(
         &self,
         position: impl Into<Position>,
@@ -137,6 +143,7 @@ impl Battle {
         request::validate(&self.dex, &self.state, position.into(), choice)
     }
 
+    #[doc = "# Errors\nReturns an error if the submitted singles choices are illegal."]
     pub fn submit(&mut self, choices: [Choice; 2]) -> Result<&[Event], ChoiceError> {
         if self.state.game_type != GameType::Singles {
             return self.submit_all(&choices.map(|choice| [choice, Choice::Pass, Choice::Pass]));
@@ -153,10 +160,12 @@ impl Battle {
         Ok(&self.events)
     }
 
+    #[doc = "# Errors\nReturns an error if the submitted doubles choices are illegal."]
     pub fn submit_doubles(&mut self, choices: [[Choice; 2]; 2]) -> Result<&[Event], ChoiceError> {
         self.submit_all(&choices.map(|[first, second]| [first, second, Choice::Pass]))
     }
 
+    #[doc = "# Errors\nReturns an error if any free-for-all choice is illegal."]
     pub fn submit_free_for_all(
         &mut self,
         choices: [Choice; MAX_SIDES],
@@ -164,6 +173,7 @@ impl Battle {
         self.submit_all(&choices.map(|choice| [choice, Choice::Pass, Choice::Pass]))
     }
 
+    #[doc = "# Errors\nReturns an error if the supplied choices do not match the required actions for this turn."]
     pub fn submit_all(
         &mut self,
         choices: &[[Choice; MAX_ACTIVE]],

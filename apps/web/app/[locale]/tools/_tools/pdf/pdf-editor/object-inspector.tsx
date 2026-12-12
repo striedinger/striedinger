@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -17,17 +18,22 @@ import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane"
 import { isWinAnsiText } from "../documents-shared/win-ansi";
 
 interface ObjectInspectorProps {
-  messages: ToolMessages<PdfEditorMessageKey>;
-  object: EditorObject;
-  onChange: (object: EditorObject) => void;
-  onDelete: () => void;
+  readonly messages: ToolMessages<PdfEditorMessageKey>;
+  readonly object: EditorObject;
+  readonly onChange: (object: EditorObject) => void;
+  readonly onDelete: () => void;
 }
 
 function formatPoints(value: number) {
   return `${value} pt`;
 }
 
-export function ObjectInspector({ messages, object, onChange, onDelete }: ObjectInspectorProps) {
+export function ObjectInspector({
+  messages,
+  object,
+  onChange,
+  onDelete,
+}: ObjectInspectorProps): React.JSX.Element {
   return (
     <section className="flex flex-col gap-3" aria-label={messages["Selected Item"]}>
       {object.kind === "text" ? (

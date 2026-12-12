@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -75,7 +77,7 @@ const labels: ImageOptimizerLabels = {
   webp: "webp",
 };
 
-function dropFiles(files: File[]) {
+function dropFiles(files: readonly File[]) {
   fireEvent.drop(window, { dataTransfer: { files, types: ["Files"] } });
 }
 
@@ -83,7 +85,11 @@ describe("ImageOptimizer", function () {
   afterEach(cleanup);
 
   it("queues images dropped anywhere on the screen", function () {
-    render(<ImageOptimizer aiLabels={aiLabels} labels={labels} locale="en" />);
+    render(
+      (
+        <ImageOptimizer aiLabels={aiLabels} labels={labels} locale="en" />
+      ) satisfies React.JSX.Element,
+    );
 
     dropFiles([new File(["png"], "photo.png", { type: "image/png" })]);
 

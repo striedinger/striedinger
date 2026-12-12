@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { RefObject } from "react";
 
 import { PauseFillIcon } from "@workspace/icons/pause-fill-icon";
@@ -16,20 +16,20 @@ import { VideoCaptionOverlay } from "./video-caption-overlay";
 import { VideoWatermarkOverlay } from "./video-watermark-overlay";
 
 interface VideoPreviewProps {
-  aspectRatio: number;
-  captions: readonly VideoCaption[];
-  isPlaying: boolean;
-  labels: { pause: string; play: string };
-  onPlayingChange: (isPlaying: boolean) => void;
-  onTogglePlayback: () => void;
-  opened: OpenedVideo;
-  playbackRef: RefObject<VideoPlayback | null>;
-  playhead: PlayheadStore;
-  trimStart: number;
-  watermark: VideoWatermark | null;
+  readonly aspectRatio: number;
+  readonly captions: readonly VideoCaption[];
+  readonly isPlaying: boolean;
+  readonly labels: { readonly pause: string; readonly play: string };
+  readonly onPlayingChange: (isPlaying: boolean) => void;
+  readonly onTogglePlayback: () => void;
+  readonly opened: OpenedVideo;
+  readonly playbackRef: RefObject<VideoPlayback | null>;
+  readonly playhead: PlayheadStore;
+  readonly trimStart: number;
+  readonly watermark: VideoWatermark | null;
 }
 
-export function VideoPreview({
+export function VideoPreview<Props extends VideoPreviewProps>({
   aspectRatio,
   captions,
   isPlaying,
@@ -41,14 +41,16 @@ export function VideoPreview({
   playhead,
   trimStart,
   watermark,
-}: VideoPreviewProps) {
+}: Readonly<Props>): React.JSX.Element {
   return (
     <div
       className="relative mx-auto flex max-h-[min(60dvh,36rem)] w-full items-center justify-center overflow-hidden rounded-ios-2xl bg-black"
       style={{ aspectRatio, containerType: "size" }}
     >
       <canvas
-        ref={function attachPlayback(canvas: HTMLCanvasElement | null) {
+        ref={function attachPlayback<CanvasType extends HTMLCanvasElement>(
+          canvas: Readonly<CanvasType> | null,
+        ): (() => void) | undefined {
           if (!canvas) return undefined;
           const playback = opened.createPlayback(canvas, function reportPaused(paused) {
             onPlayingChange(!paused);

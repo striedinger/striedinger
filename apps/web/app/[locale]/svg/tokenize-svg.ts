@@ -9,13 +9,13 @@ export type SvgTokenKind =
   | "value";
 
 export interface SvgToken {
-  kind: SvgTokenKind;
-  start: number;
+  readonly kind: SvgTokenKind;
+  readonly start: number;
   text: string;
 }
 
-const tagPattern = /^(<\/?)([^\s/>]*)/;
-const insideTagPattern = /^(?:(\s+)|(\/?>)|(=)|("[^"]*"?|'[^']*'?)|([^\s=/>"']+)|([\s\S]))/;
+const tagPattern = /^(<\/?)([^\s/>]*)/u;
+const insideTagPattern = /^(?:(\s+)|(\/?>)|(=)|("[^"]*"?|'[^']*'?)|([^\s=/>"']+)|([\s\S]))/u;
 
 export function tokenizeSvg(source: string): SvgToken[] {
   const tokens: SvgToken[] = [];
@@ -80,7 +80,7 @@ function tokenizeInsideTag(
   return index;
 }
 
-export function encodeSvgTokenLines(tokens: readonly SvgToken[]) {
+export function encodeSvgTokenLines(tokens: readonly Readonly<SvgToken>[]) {
   const lines: string[] = [];
   let line: string[] = [];
   for (const token of tokens) {

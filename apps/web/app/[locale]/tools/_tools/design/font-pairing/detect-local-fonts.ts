@@ -13,7 +13,9 @@ function detectFamilies() {
     context.font = `72px ${family}`;
     return context.measureText(sampleText).width;
   }
-  const baseWidths = genericFamilies.map(measure);
+  const baseWidths = genericFamilies.map(function mapMeasure(entryValue) {
+    return measure(entryValue);
+  });
   return commonFontFamilies.filter(function isInstalled(family) {
     return genericFamilies.some(function differsFromFallback(generic, index) {
       return measure(`"${family}", ${generic}`) !== baseWidths[index];

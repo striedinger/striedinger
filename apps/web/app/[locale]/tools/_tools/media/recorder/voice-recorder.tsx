@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef, useState } from "react";
 
@@ -21,10 +23,10 @@ import { useMediaDevices } from "./use-media-devices";
 import { useMediaRecorder } from "./use-media-recorder";
 
 interface VoiceRecorderProps {
-  messages: ToolMessages<RecorderMessageKey>;
+  readonly messages: ToolMessages<RecorderMessageKey>;
 }
 
-export function VoiceRecorder({ messages }: VoiceRecorderProps) {
+export function VoiceRecorder({ messages }: VoiceRecorderProps): React.JSX.Element {
   const [microphoneId, setMicrophoneId] = useState("");
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [error, setError] = useState<string | null>(null);

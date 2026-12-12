@@ -40,11 +40,11 @@ export type RegexTokenKind =
 
 export interface RegexToken {
   depth: number;
-  kind: RegexTokenKind;
+  readonly kind: RegexTokenKind;
   lazy: boolean;
   source: string;
-  value: string;
-  maximum: string;
+  readonly value: string;
+  readonly maximum: string;
   start: number;
 }
 
@@ -87,7 +87,7 @@ function readEscape(pattern: string, start: number, depth: number): RegexToken {
   const simpleKind = simpleEscapes[next];
   if (simpleKind) return token(simpleKind, `\\${next}`, depth);
   const control = controlEscapes[next];
-  if (hasText(control) && !(next === "0" && /\d/.test(pattern[start + 2] ?? ""))) {
+  if (hasText(control) && !(next === "0" && /\d/u.test(pattern[start + 2] ?? ""))) {
     return token("control", `\\${next}`, depth, control);
   }
   if (next === "c") {
@@ -95,12 +95,12 @@ function readEscape(pattern: string, start: number, depth: number): RegexToken {
     return token("control", `\\c${letter}`, depth, `Ctrl+${letter.toUpperCase()}`);
   }
   if (next === "x") {
-    const hex = /^[\dA-Fa-f]{2}/.exec(pattern.slice(start + 2))?.[0];
+    const hex = /^[\dA-Fa-f]{2}/u.exec(pattern.slice(start + 2))?.[0];
     if (hasText(hex))
       return token("unicode", `\\x${hex}`, depth, formatCodePoint(Number.parseInt(hex, 16)));
   }
   if (next === "u") {
-    const braced = /^\{([\dA-Fa-f]+)\}/.exec(pattern.slice(start + 2));
+    const braced = /^\{([\dA-Fa-f]+)\}/u.exec(pattern.slice(start + 2));
     if (hasText(braced?.[1])) {
       return token(
         "unicode",
@@ -109,12 +109,12 @@ function readEscape(pattern: string, start: number, depth: number): RegexToken {
         formatCodePoint(Number.parseInt(braced[1], 16)),
       );
     }
-    const hex = /^[\dA-Fa-f]{4}/.exec(pattern.slice(start + 2))?.[0];
+    const hex = /^[\dA-Fa-f]{4}/u.exec(pattern.slice(start + 2))?.[0];
     if (hasText(hex))
       return token("unicode", `\\u${hex}`, depth, formatCodePoint(Number.parseInt(hex, 16)));
   }
   if (next === "p" || next === "P") {
-    const property = /^\{([^}]*)\}/.exec(pattern.slice(start + 2));
+    const property = /^\{([^}]*)\}/u.exec(pattern.slice(start + 2));
     if (property) {
       return token(
         next === "p" ? "property" : "property-negated",
@@ -125,10 +125,10 @@ function readEscape(pattern: string, start: number, depth: number): RegexToken {
     }
   }
   if (next === "k") {
-    const name = /^<([^>]*)>/.exec(pattern.slice(start + 2));
+    const name = /^<([^>]*)>/u.exec(pattern.slice(start + 2));
     if (name) return token("named-backreference", `\\k${name[0]}`, depth, name[1] ?? "");
   }
-  const reference = /^[1-9]\d*/.exec(pattern.slice(start + 1))?.[0];
+  const reference = /^[1-9]\d*/u.exec(pattern.slice(start + 1))?.[0];
   if (hasText(reference)) return token("backreference", `\\${reference}`, depth, reference);
   return token("escaped", `\\${next}`, depth, next);
 }
@@ -148,7 +148,7 @@ function readClass(pattern: string, start: number) {
 
 function readGroupOpening(pattern: string, start: number, groupNumber: number, depth: number) {
   const rest = pattern.slice(start);
-  const named = /^\(\?<([^=!>][^>]*)>/.exec(rest);
+  const named = /^\(\?<([^=!>][^>]*)>/u.exec(rest);
   if (named) return token("group-named", named[0], depth, named[1] ?? "", String(groupNumber));
   const openings: [string, RegexTokenKind][] = [
     ["(?:", "group-non-capturing"],
@@ -160,7 +160,7 @@ function readGroupOpening(pattern: string, start: number, groupNumber: number, d
   for (const [opening, kind] of openings) {
     if (rest.startsWith(opening)) return token(kind, opening, depth);
   }
-  const modifiers = /^\(\?([ims]*(?:-[ims]+)?):/.exec(rest);
+  const modifiers = /^\(\?([ims]*(?:-[ims]+)?):/u.exec(rest);
   if (modifiers) return token("group-modifiers", modifiers[0], depth, modifiers[1] ?? "");
   return token("group-capture", "(", depth, String(groupNumber));
 }
@@ -170,7 +170,7 @@ function readQuantifier(pattern: string, start: number, depth: number): RegexTok
   if (character === "*") return token("quantifier-star", "*", depth);
   if (character === "+") return token("quantifier-plus", "+", depth);
   if (character === "?") return token("quantifier-optional", "?", depth);
-  const braces = /^\{(\d+)(,(\d*))?\}/.exec(pattern.slice(start));
+  const braces = /^\{(\d+)(,(\d*))?\}/u.exec(pattern.slice(start));
   if (!braces) return null;
   const [source, minimum = "", comma, maximum = ""] = braces;
   if (!hasText(comma)) return token("quantifier-exact", source, depth, minimum);
@@ -200,7 +200,7 @@ export function explainRegex(pattern: string): RegexToken[] {
       );
     } else if (character === "(") {
       const isCapturing =
-        !pattern.startsWith("(?", index) || /^\(\?<[^=!]/.test(pattern.slice(index));
+        !pattern.startsWith("(?", index) || /^\(\?<[^=!]/u.test(pattern.slice(index));
       if (isCapturing) groupCount += 1;
       current = readGroupOpening(pattern, index, groupCount, depth);
       depth += 1;

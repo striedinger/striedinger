@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -14,13 +15,13 @@ import { TaxPanel } from "./tax-panel";
 import { UnitPricePanel } from "./unit-price-panel";
 
 interface PriceCalculatorProps {
-  locale: string;
-  messages: ToolMessages<PriceCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<PriceCalculatorMessageKey>;
 }
 
 type PriceMode = "discount" | "tax" | "unit-price";
 
-export function PriceCalculator({ locale, messages }: PriceCalculatorProps) {
+export function PriceCalculator({ locale, messages }: PriceCalculatorProps): React.JSX.Element {
   const [mode, setMode] = useState<PriceMode>("discount");
   const [currency, setCurrency] = useState(getDefaultCurrency(locale));
 

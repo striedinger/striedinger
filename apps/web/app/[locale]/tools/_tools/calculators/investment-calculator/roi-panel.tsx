@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -11,7 +12,7 @@ import { ResultHero } from "../shared/result-hero";
 import { ResultRows } from "../shared/result-rows";
 import { returnOnInvestment } from "./investment";
 
-export function RoiPanel({ currency, locale, messages }: InvestmentPanelProps) {
+export function RoiPanel({ currency, locale, messages }: InvestmentPanelProps): React.JSX.Element {
   const [cost, setCost] = useState(5000);
   const [finalValue, setFinalValue] = useState(6500);
   const [years, setYears] = useState(2);

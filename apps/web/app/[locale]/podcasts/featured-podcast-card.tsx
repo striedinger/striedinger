@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { Podcast } from "./types";
@@ -9,11 +11,14 @@ import { PodcastLink } from "./podcast-link";
 import { useArtworkColor } from "./use-artwork-color";
 
 interface FeaturedPodcastCardProps {
-  podcast: Podcast;
-  loadsEagerly: boolean;
+  readonly podcast: Podcast;
+  readonly loadsEagerly: boolean;
 }
 
-export function FeaturedPodcastCard({ loadsEagerly, podcast }: FeaturedPodcastCardProps) {
+export function FeaturedPodcastCard({
+  loadsEagerly,
+  podcast,
+}: FeaturedPodcastCardProps): React.JSX.Element {
   const artworkColor = useArtworkColor(podcast.artworkUrl);
   return (
     <li className="w-[min(86vw,420px)] shrink-0 snap-start">

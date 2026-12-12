@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { Point, Size } from "./geometry";
 import type { TextLayer } from "./text-layers";
@@ -7,12 +8,12 @@ import { TextLayerBox } from "./text-layer-box";
 import { measureTextLayerBox } from "./text-layers";
 
 interface TextLayerOverlayProps {
-  canvasSize: Size;
-  layerLabel: string;
-  layers: readonly TextLayer[];
-  onMove: (id: string, center: Point) => void;
-  onSelect: (id: string | null) => void;
-  selectedId: string | null;
+  readonly canvasSize: Size;
+  readonly layerLabel: string;
+  readonly layers: readonly TextLayer[];
+  readonly onMove: (id: string, center: Point) => void;
+  readonly onSelect: (id: string | null) => void;
+  readonly selectedId: string | null;
 }
 
 export function TextLayerOverlay({
@@ -22,11 +23,13 @@ export function TextLayerOverlay({
   onMove,
   onSelect,
   selectedId,
-}: TextLayerOverlayProps) {
+}: TextLayerOverlayProps): React.JSX.Element {
   return (
     <div
       className="absolute inset-0"
-      onPointerDown={function clearSelection(event) {
+      onPointerDown={function clearSelection<EventType extends React.PointerEvent<HTMLDivElement>>(
+        event: Readonly<EventType>,
+      ) {
         if (event.target === event.currentTarget) onSelect(null);
       }}
     >

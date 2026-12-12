@@ -7,8 +7,8 @@ import type { StockDetail, StockIdentity } from "./types";
 import { resolveDetailStock } from "./resolve-detail-stock";
 
 interface StockDetailNameProps {
-  detail: Promise<StockDetail | null> | null;
-  stock: StockIdentity;
+  readonly detail: Promise<StockDetail | null> | null;
+  readonly stock: StockIdentity;
 }
 
 export function StockDetailName({ detail, stock }: StockDetailNameProps) {

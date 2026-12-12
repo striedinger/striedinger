@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -10,9 +12,9 @@ import { formatUnit } from "../../utilities/shared/format-units";
 import { describeCrackTime, estimateCrackSeconds, getStrengthLevel } from "./password-strength";
 
 interface StrengthMeterProps {
-  entropy: number;
-  locale: string;
-  messages: ToolMessages<PasswordGeneratorMessageKey>;
+  readonly entropy: number;
+  readonly locale: string;
+  readonly messages: ToolMessages<PasswordGeneratorMessageKey>;
 }
 
 const levelLabelKeys = ["Very weak", "Weak", "Fair", "Strong", "Very strong"] as const;
@@ -25,7 +27,11 @@ const levelColorClassNames = [
 ];
 const segmentIndexes = [0, 1, 2, 3, 4] as const;
 
-export function StrengthMeter({ entropy, locale, messages }: StrengthMeterProps) {
+export function StrengthMeter({
+  entropy,
+  locale,
+  messages,
+}: StrengthMeterProps): React.JSX.Element {
   const level = getStrengthLevel(entropy);
   const crackTime = describeCrackTime(estimateCrackSeconds(entropy));
   let crackLabel: string;
@@ -35,15 +41,15 @@ export function StrengthMeter({ entropy, locale, messages }: StrengthMeterProps)
 
   return (
     <div className="flex flex-col gap-2">
-      <div
-        role="meter"
-        aria-label={messages.Strength}
-        aria-valuemin={0}
-        aria-valuemax={4}
-        aria-valuenow={level}
-        aria-valuetext={messages[levelLabelKeys[level]]}
-        className="grid grid-cols-5 gap-1"
-      >
+      <div className="grid grid-cols-5 gap-1">
+        <meter
+          className="sr-only"
+          aria-label={messages.Strength}
+          aria-valuetext={messages[levelLabelKeys[level]]}
+          min={0}
+          max={4}
+          value={level}
+        />
         {segmentIndexes.map(function renderSegment(segment) {
           return (
             <span

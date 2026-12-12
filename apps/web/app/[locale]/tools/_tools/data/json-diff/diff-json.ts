@@ -1,31 +1,37 @@
 import type { JsonValue } from "../../../../json/types";
 
+import { isJsonArray } from "../../../../json/types";
+
 export type JsonPathSegment = number | string;
 
 export type JsonDifference =
-  | { kind: "added"; path: JsonPathSegment[]; after: JsonValue }
+  | { readonly kind: "added"; readonly path: readonly JsonPathSegment[]; readonly after: JsonValue }
   | {
-      kind: "changed";
-      path: JsonPathSegment[];
-      beforePath: JsonPathSegment[];
-      before: JsonValue;
-      after: JsonValue;
+      readonly kind: "changed";
+      readonly path: readonly JsonPathSegment[];
+      readonly beforePath: readonly JsonPathSegment[];
+      readonly before: JsonValue;
+      readonly after: JsonValue;
     }
-  | { kind: "removed"; path: JsonPathSegment[]; before: JsonValue };
+  | {
+      readonly kind: "removed";
+      readonly path: readonly JsonPathSegment[];
+      readonly before: JsonValue;
+    };
 
 type JsonPatchOperation =
-  | { op: "add"; path: string; value: JsonValue }
-  | { op: "remove"; path: string }
-  | { op: "replace"; path: string; value: JsonValue };
+  | { readonly op: "add"; readonly path: string; readonly value: JsonValue }
+  | { readonly op: "remove"; readonly path: string }
+  | { readonly op: "replace"; readonly path: string; readonly value: JsonValue };
 
 export interface JsonDiffOptions {
-  ignoreArrayOrder: boolean;
-  numericTolerance: number;
+  readonly ignoreArrayOrder: boolean;
+  readonly numericTolerance: number;
 }
 
 export interface JsonDiffResult {
-  differences: JsonDifference[];
-  patch: JsonPatchOperation[];
+  readonly differences: readonly JsonDifference[];
+  readonly patch: readonly JsonPatchOperation[];
 }
 
 const maximumLcsCells = 4_000_000;
@@ -45,9 +51,8 @@ export function diffJson(
     if (left === null || right === null || typeof left !== "object" || typeof right !== "object") {
       return left === right;
     }
-    if (Array.isArray(left) || Array.isArray(right)) {
-      if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length)
-        return false;
+    if (isJsonArray(left) || isJsonArray(right)) {
+      if (!isJsonArray(left) || !isJsonArray(right) || left.length !== right.length) return false;
       if (options.ignoreArrayOrder) return matchUnordered(left, right).unmatchedLeft.length === 0;
       return left.every(function matchesItem(item, index) {
         const other = right[index];
@@ -86,14 +91,14 @@ export function diffJson(
   function compare(
     left: JsonValue,
     right: JsonValue,
-    beforePath: JsonPathSegment[],
-    afterPath: JsonPathSegment[],
+    beforePath: readonly JsonPathSegment[],
+    afterPath: readonly JsonPathSegment[],
   ) {
     if (isPlainObject(left) && isPlainObject(right)) {
       compareObjects(left, right, beforePath, afterPath);
       return;
     }
-    if (Array.isArray(left) && Array.isArray(right)) {
+    if (isJsonArray(left) && isJsonArray(right)) {
       compareArrays(left, right, beforePath, afterPath);
       return;
     }
@@ -112,8 +117,8 @@ export function diffJson(
   function compareObjects(
     left: Readonly<Record<string, JsonValue>>,
     right: Readonly<Record<string, JsonValue>>,
-    beforePath: JsonPathSegment[],
-    afterPath: JsonPathSegment[],
+    beforePath: readonly JsonPathSegment[],
+    afterPath: readonly JsonPathSegment[],
   ) {
     for (const [key, leftValue] of Object.entries(left)) {
       if (!Object.hasOwn(right, key)) {
@@ -136,8 +141,8 @@ export function diffJson(
   function compareArrays(
     left: readonly JsonValue[],
     right: readonly JsonValue[],
-    beforePath: JsonPathSegment[],
-    afterPath: JsonPathSegment[],
+    beforePath: readonly JsonPathSegment[],
+    afterPath: readonly JsonPathSegment[],
   ) {
     if (options.ignoreArrayOrder) {
       const { unmatchedLeft, unmatchedRight } = matchUnordered(left, right);
@@ -221,10 +226,10 @@ export function diffJson(
 }
 
 type AlignmentStep =
-  | { kind: "added"; rightIndex: number }
-  | { kind: "paired"; leftIndex: number; rightIndex: number }
-  | { kind: "removed"; leftIndex: number }
-  | { kind: "same"; leftIndex: number; rightIndex: number };
+  | { readonly kind: "added"; readonly rightIndex: number }
+  | { readonly kind: "paired"; readonly leftIndex: number; readonly rightIndex: number }
+  | { readonly kind: "removed"; readonly leftIndex: number }
+  | { readonly kind: "same"; readonly leftIndex: number; readonly rightIndex: number };
 
 function alignArrays(
   left: readonly JsonValue[],
@@ -294,7 +299,7 @@ function alignArrays(
 }
 
 function isPlainObject(value: JsonValue): value is Record<string, JsonValue> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
+  return value !== null && typeof value === "object" && !isJsonArray(value);
 }
 
 export function toPointer(path: readonly JsonPathSegment[]) {

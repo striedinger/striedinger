@@ -11,54 +11,54 @@ export type MarkupKind = (typeof markupKinds)[number];
 export type ShapeKind = (typeof shapeKinds)[number];
 
 interface PlacedObject {
-  id: string;
-  pageIndex: number;
-  rect: ViewRect;
+  readonly id: string;
+  readonly pageIndex: number;
+  readonly rect: ViewRect;
 }
 
 export interface TextObject extends PlacedObject {
-  bold: boolean;
-  color: string;
-  family: StandardFontFamily;
-  italic: boolean;
-  kind: "text";
-  size: number;
-  text: string;
+  readonly bold: boolean;
+  readonly color: string;
+  readonly family: StandardFontFamily;
+  readonly italic: boolean;
+  readonly kind: "text";
+  readonly size: number;
+  readonly text: string;
 }
 
 interface ImageObject extends PlacedObject {
-  asset: PdfImageAsset;
-  kind: "image";
+  readonly asset: PdfImageAsset;
+  readonly kind: "image";
 }
 
 interface MarkupObject extends PlacedObject {
-  color: string;
-  kind: MarkupKind;
+  readonly color: string;
+  readonly kind: MarkupKind;
 }
 
 interface InkObject extends PlacedObject {
-  color: string;
-  kind: "ink";
-  lineWidth: number;
-  points: PagePoint[];
+  readonly color: string;
+  readonly kind: "ink";
+  readonly lineWidth: number;
+  readonly points: readonly PagePoint[];
 }
 
 interface ShapeObject extends PlacedObject {
-  color: string;
-  from: PagePoint;
-  kind: ShapeKind;
-  lineWidth: number;
-  to: PagePoint;
+  readonly color: string;
+  readonly from: PagePoint;
+  readonly kind: ShapeKind;
+  readonly lineWidth: number;
+  readonly to: PagePoint;
 }
 
 interface NoteObject extends PlacedObject {
-  color: string;
-  kind: "note";
-  text: string;
+  readonly color: string;
+  readonly kind: "note";
+  readonly text: string;
 }
 
 interface WhiteoutObject extends PlacedObject {
-  kind: "whiteout";
+  readonly kind: "whiteout";
 }
 
 export type EditorObject =

@@ -5,26 +5,26 @@ import { parseJsonDocument } from "../shared/parse-json-document";
 import { evaluateJsonPath, JsonPathSyntaxError } from "./evaluate-json-path";
 
 export interface JsonPathRequest {
-  input: string;
-  query: string;
+  readonly input: string;
+  readonly query: string;
 }
 
 interface JsonPathResultRow {
-  id: number;
-  path: string;
-  preview: string;
+  readonly id: number;
+  readonly path: string;
+  readonly preview: string;
 }
 
 export type JsonPathResponse =
-  | { status: "empty" }
-  | { status: "invalid-json"; error: JsonSyntaxError }
-  | { status: "invalid-query"; position: number }
+  | { readonly status: "empty" }
+  | { readonly status: "invalid-json"; readonly error: JsonSyntaxError }
+  | { readonly status: "invalid-query"; readonly position: number }
   | {
-      status: "valid";
-      json: string;
-      rows: JsonPathResultRow[];
-      total: number;
-      truncated: boolean;
+      readonly status: "valid";
+      readonly json: string;
+      readonly rows: readonly JsonPathResultRow[];
+      readonly total: number;
+      readonly truncated: boolean;
     };
 
 const maximumRows = 500;

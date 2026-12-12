@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { LockIcon } from "@workspace/icons/lock-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -15,19 +16,24 @@ import { getEncryptionErrorKey } from "./encryption-error-key";
 import { decryptText, encryptText, isEncryptedText } from "./encryption-format";
 
 interface EncryptTextPanelProps {
-  direction: EncryptDirection;
-  messages: ToolMessages<EncryptMessageKey>;
-  password: string;
-  ready: boolean;
+  readonly direction: EncryptDirection;
+  readonly messages: ToolMessages<EncryptMessageKey>;
+  readonly password: string;
+  readonly ready: boolean;
 }
 
 interface TextOutcome {
-  error?: EncryptMessageKey;
-  output: string;
-  requestKey: string;
+  readonly error?: EncryptMessageKey;
+  readonly output: string;
+  readonly requestKey: string;
 }
 
-export function EncryptTextPanel({ direction, messages, password, ready }: EncryptTextPanelProps) {
+export function EncryptTextPanel({
+  direction,
+  messages,
+  password,
+  ready,
+}: EncryptTextPanelProps): React.JSX.Element {
   const [input, setInput] = useState("");
   const [outcome, setOutcome] = useState<TextOutcome | undefined>();
   const [isWorking, setIsWorking] = useState(false);

@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
@@ -29,16 +31,16 @@ import { usePdfSource } from "../documents-shared/use-pdf-source";
 import { pagesPerSheetOptions } from "./imposition-layout";
 
 interface PdfImpositionProps {
-  messages: ToolMessages<PdfImpositionMessageKey>;
+  readonly messages: ToolMessages<PdfImpositionMessageKey>;
 }
 
 interface ImpositionResult {
-  output: PdfOutput;
-  sheetCount: number;
-  source: PdfSource;
+  readonly output: PdfOutput;
+  readonly sheetCount: number;
+  readonly source: PdfSource;
 }
 
-export function PdfImposition({ messages }: PdfImpositionProps) {
+export function PdfImposition({ messages }: PdfImpositionProps): React.JSX.Element {
   const pdf = usePdfSource();
   const source = pdf.source;
   const [mode, setMode] = useState<ImpositionOptions["mode"]>("n-up");

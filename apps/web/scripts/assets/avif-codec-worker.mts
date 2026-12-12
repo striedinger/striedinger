@@ -3,16 +3,16 @@ import { defaultOptions } from "@jsquash/avif/meta.js";
 import { initEmscriptenModule } from "@jsquash/avif/utils.js";
 
 interface EncodeMessage {
-  data: ArrayBuffer;
-  width: number;
-  height: number;
-  id: number;
-  options: Partial<typeof defaultOptions>;
+  readonly data: ArrayBuffer;
+  readonly width: number;
+  readonly height: number;
+  readonly id: number;
+  readonly options: Partial<typeof defaultOptions>;
 }
 declare const self: Pick<Worker, "postMessage" | "addEventListener">;
 let encoderPromise: ReturnType<typeof createAvifEncoder> | undefined;
 
-self.addEventListener("message", function receiveMessage(event: MessageEvent<EncodeMessage>) {
+self.addEventListener("message", function receiveMessage(event: { readonly data: EncodeMessage }) {
   void encodeMessage(event.data);
 });
 

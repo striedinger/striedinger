@@ -18,14 +18,14 @@ export const toolCategoryIds = [
 export type ToolCategoryId = (typeof toolCategoryIds)[number];
 
 export interface ToolCatalogEntry {
-  alsoIn?: readonly ToolCategoryId[];
-  category: ToolCategoryId;
-  description: string;
-  href?: SitePath;
-  keywords: readonly string[];
-  name: string;
-  slug: string;
-  width?: "regular" | "wide";
+  readonly alsoIn?: readonly ToolCategoryId[];
+  readonly category: ToolCategoryId;
+  readonly description: string;
+  readonly href?: SitePath;
+  readonly keywords: readonly string[];
+  readonly name: string;
+  readonly slug: string;
+  readonly width?: "regular" | "wide";
 }
 
 export function getToolHref(entry: ToolCatalogEntry): SitePath {

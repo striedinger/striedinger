@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { FolderIcon } from "@workspace/icons/folder-icon";
@@ -14,19 +14,19 @@ import { FolderDropZone } from "./folder-drop-zone";
 import { toPickedFiles } from "./picked-file";
 
 interface FolderPickerLabels {
-  chooseFiles: string;
-  chooseFolder: string;
-  description: string;
-  drop: string;
-  note: string;
-  title: string;
+  readonly chooseFiles: string;
+  readonly chooseFolder: string;
+  readonly description: string;
+  readonly drop: string;
+  readonly note: string;
+  readonly title: string;
 }
 
 interface FolderPickerProps {
-  icon: ReactNode;
-  labels: FolderPickerLabels;
-  onPick: (tree: PickedTree) => void;
-  primary?: "files" | "folder";
+  readonly icon: ReactNode;
+  readonly labels: FolderPickerLabels;
+  readonly onPick: <TreeType extends PickedTree>(tree: Readonly<TreeType>) => void;
+  readonly primary?: "files" | "folder";
 }
 
 const primaryButtonClassName =
@@ -35,13 +35,18 @@ const primaryButtonClassName =
 const secondaryButtonClassName =
   "flex h-11 items-center gap-1.5 rounded-full px-5 text-ios-body font-semibold text-ios-tint outline-none select-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:opacity-60 [&_svg]:size-4.5";
 
-export function FolderPicker({ icon, labels, onPick, primary = "files" }: FolderPickerProps) {
+export function FolderPicker<Props extends FolderPickerProps>({
+  icon,
+  labels,
+  onPick,
+  primary = "files",
+}: Readonly<Props>): React.JSX.Element {
   const filesInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
-  function pickFromInput(input: HTMLInputElement) {
+  function pickFromInput<Input extends HTMLInputElement>(input: Readonly<Input>) {
     const files = Array.from(input.files ?? []);
-    input.value = "";
+    Object.assign(input, { value: "" });
     if (files.length > 0) onPick({ emptyFolders: [], files: toPickedFiles(files) });
   }
 
@@ -94,7 +99,9 @@ export function FolderPicker({ icon, labels, onPick, primary = "files" }: Folder
         multiple
         tabIndex={-1}
         aria-hidden="true"
-        onChange={function selectFiles(event) {
+        onChange={function selectFiles<EventType extends React.ChangeEvent<HTMLInputElement>>(
+          event: Readonly<EventType>,
+        ) {
           pickFromInput(event.currentTarget);
         }}
       />
@@ -106,7 +113,9 @@ export function FolderPicker({ icon, labels, onPick, primary = "files" }: Folder
         tabIndex={-1}
         aria-hidden="true"
         {...{ webkitdirectory: "" }}
-        onChange={function selectFolder(event) {
+        onChange={function selectFolder<EventType extends React.ChangeEvent<HTMLInputElement>>(
+          event: Readonly<EventType>,
+        ) {
           pickFromInput(event.currentTarget);
         }}
       />

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -26,8 +27,8 @@ import { MockFieldEditor } from "./mock-field-editor";
 import { createMockField, createPresetFields, mockPresets } from "./mock-presets";
 
 interface MockDataGeneratorProps {
-  locale: string;
-  messages: ToolMessages<MockDataGeneratorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<MockDataGeneratorMessageKey>;
 }
 
 const presetLabelKeys = {
@@ -89,7 +90,7 @@ function createSeed() {
   return Math.floor(Math.random() * 1_000_000);
 }
 
-export function MockDataGenerator({ locale, messages }: MockDataGeneratorProps) {
+export function MockDataGenerator({ locale, messages }: MockDataGeneratorProps): React.JSX.Element {
   const [fields, setFields] = useState<MockField[]>(initialFields);
   const [nextId, setNextId] = useState(initialFields.length);
   const [rowCount, setRowCount] = useState(25);
@@ -105,7 +106,9 @@ export function MockDataGenerator({ locale, messages }: MockDataGeneratorProps) 
   const debouncedRequest = useDebouncedValue<MockDataRequest | null>(
     fields.length > 0
       ? {
-          fields: fields.map(sanitizeField),
+          fields: fields.map(function mapSanitizeField(entryValue) {
+            return sanitizeField(entryValue);
+          }),
           format,
           rowCount: boundedRowCount,
           seed: Math.floor(toFiniteNumber(seed, 0)),

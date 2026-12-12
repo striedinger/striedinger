@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { FilmIcon } from "@workspace/icons/film-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -27,11 +28,11 @@ import { GifFrameTile } from "./gif-frame-tile";
 import { gifTooLargeMessage } from "./gif-too-large";
 
 interface GifFrameExtractorProps {
-  messages: ToolMessages<GifFramesMessageKey>;
+  readonly messages: ToolMessages<GifFramesMessageKey>;
 }
 
 interface OpenedGif extends DecodedGif {
-  name: string;
+  readonly name: string;
 }
 
 const maxTiles = 300;
@@ -40,7 +41,7 @@ function createGifFramesWorker() {
   return new Worker(new URL("./gif-frames-worker.ts", import.meta.url), { type: "module" });
 }
 
-export function GifFrameExtractor({ messages }: GifFrameExtractorProps) {
+export function GifFrameExtractor({ messages }: GifFrameExtractorProps): React.JSX.Element {
   const [gif, setGif] = useState<OpenedGif>();
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
   const [columns, setColumns] = useState(Number.NaN);
@@ -74,7 +75,7 @@ export function GifFrameExtractor({ messages }: GifFrameExtractorProps) {
     }
   }
 
-  function openFirstFile(files: File[]) {
+  function openFirstFile(files: readonly File[]) {
     const [file] = files;
     if (file) void openFile(file);
   }

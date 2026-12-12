@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { CircleXFillIcon } from "@workspace/icons/circle-x-fill-icon";
@@ -13,12 +14,12 @@ import type { StockIdentity, StocksLabels } from "./types";
 import { iosGlassClassName } from "../../../components/ios/ios-glass";
 
 interface StockSearchProps {
-  getSearchHref: (query: string) => string;
-  initialQuery: string;
-  labels: StocksLabels;
-  onSelectStock: (stock: StockIdentity) => void;
-  searchResults: Promise<StockIdentity[]>;
-  watchlist: readonly StockIdentity[];
+  readonly getSearchHref: (query: string) => string;
+  readonly initialQuery: string;
+  readonly labels: StocksLabels;
+  readonly onSelectStock: (stock: StockIdentity) => void;
+  readonly searchResults: Promise<readonly StockIdentity[]>;
+  readonly watchlist: readonly StockIdentity[];
 }
 
 const searchDelayMilliseconds = 180;
@@ -30,7 +31,7 @@ export function StockSearch({
   onSelectStock,
   searchResults: searchResultsPromise,
   watchlist,
-}: StockSearchProps) {
+}: StockSearchProps): React.JSX.Element {
   const searchResults = use(searchResultsPromise);
   const router = useRouter();
   const [query, setQuery] = useState(initialQuery);
@@ -89,7 +90,9 @@ export function StockSearch({
     onSelectStock(stock);
   }
 
-  function handleSearchKeys(event: KeyboardEvent<HTMLInputElement>) {
+  function handleSearchKeys<EventType extends KeyboardEvent<HTMLInputElement>>(
+    event: Readonly<EventType>,
+  ) {
     if (event.key === "ArrowDown" && showSuggestions) {
       event.preventDefault();
       setHighlightedIndex(activeIndex >= searchResults.length - 1 ? 0 : activeIndex + 1);
@@ -116,7 +119,7 @@ export function StockSearch({
   }
 
   return (
-    <div className="relative z-20" role="search">
+    <search className="relative z-20">
       <label htmlFor="stock-search" className="sr-only">
         {labels.search}
       </label>
@@ -131,6 +134,7 @@ export function StockSearch({
           name="q"
           type="text"
           role="combobox"
+          aria-haspopup="grid"
           tabIndex={0}
           inputMode="search"
           enterKeyHint="search"
@@ -149,7 +153,9 @@ export function StockSearch({
           onFocus={function openSuggestions() {
             setIsOpen(true);
           }}
-          onChange={function updateQuery(event) {
+          onChange={function updateQuery(event: {
+            readonly currentTarget: { readonly value: string };
+          }) {
             const nextQuery = event.currentTarget.value;
             setQuery(nextQuery);
             setIsOpen(true);
@@ -187,63 +193,76 @@ export function StockSearch({
       {showSuggestions ? (
         <div
           id="stock-suggestions"
-          role="listbox"
+          role="grid"
+          aria-label={labels.search}
           className={cn(
-            "absolute top-[calc(100%+0.5rem)] right-0 left-0 max-h-80 overflow-y-auto rounded-ios-xl p-1.5",
+            "absolute top-[calc(100%+0.5rem)] right-0 left-0 block max-h-80 w-full overflow-y-auto rounded-ios-xl p-1.5",
             "bg-ios-grouped-cell shadow-ios-floating",
           )}
         >
-          {searchResults.map(function renderSuggestion(stock, index) {
-            const isAdded = watchlist.some(function hasSymbol(item) {
-              return item.symbol === stock.symbol;
-            });
-            const isHighlighted = index === activeIndex;
-            return (
-              <div key={`${stock.symbol}-${stock.exchange}`} role="none">
-                <button
-                  id={`stock-suggestion-${index}`}
-                  type="button"
-                  role="option"
-                  aria-selected={isHighlighted}
-                  className="flex w-full items-center justify-between gap-3 rounded-ios-lg px-3 py-2.5 text-left outline-none aria-selected:bg-ios-fill"
-                  onPointerEnter={function highlightSuggestion() {
-                    setHighlightedIndex(index);
-                  }}
-                  onClick={function chooseSuggestion() {
-                    chooseStock(stock);
-                  }}
-                >
-                  <span className="min-w-0">
-                    <Text as="span" className="block text-ios-body font-semibold text-ios-label">
-                      {stock.symbol}
-                    </Text>
-                    <Text
-                      as="span"
-                      numberOfLines={1}
-                      className="block text-ios-footnote text-ios-secondary-label"
+          <table className="block">
+            <tbody className="block">
+              {searchResults.map(function renderSuggestion(stock, index) {
+                const isAdded = watchlist.some(function hasSymbol(item) {
+                  return item.symbol === stock.symbol;
+                });
+                const isHighlighted = index === activeIndex;
+                return (
+                  <tr key={`${stock.symbol}-${stock.exchange}`} className="block">
+                    <td
+                      className="block"
+                      aria-selected={isHighlighted}
+                      id={`stock-suggestion-${index}`}
                     >
-                      {stock.name} · {stock.exchange}
-                    </Text>
-                  </span>
-                  {isAdded ? (
-                    <CheckIcon
-                      aria-hidden={false}
-                      aria-label={labels.added}
-                      role="img"
-                      className="size-4.5 shrink-0 text-ios-tint"
-                      strokeWidth={2.6}
-                    />
-                  ) : null}
-                </button>
-              </div>
-            );
-          })}
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        data-highlighted={isHighlighted || undefined}
+                        className="flex w-full items-center justify-between gap-3 rounded-ios-lg px-3 py-2.5 text-left outline-none data-highlighted:bg-ios-fill"
+                        onPointerEnter={function highlightSuggestion() {
+                          setHighlightedIndex(index);
+                        }}
+                        onClick={function chooseSuggestion() {
+                          chooseStock(stock);
+                        }}
+                      >
+                        <span className="min-w-0">
+                          <Text
+                            as="span"
+                            className="block text-ios-body font-semibold text-ios-label"
+                          >
+                            {stock.symbol}
+                          </Text>
+                          <Text
+                            as="span"
+                            numberOfLines={1}
+                            className="block text-ios-footnote text-ios-secondary-label"
+                          >
+                            {stock.name} · {stock.exchange}
+                          </Text>
+                        </span>
+                        {isAdded ? (
+                          <CheckIcon
+                            aria-hidden={false}
+                            aria-label={labels.added}
+
+                            className="size-4.5 shrink-0 text-ios-tint"
+                            strokeWidth={2.6}
+                          />
+                        ) : null}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       ) : null}
-    </div>
+    </search>
   );
 }
 
 function normalizeSearchQuery(query: string) {
-  return query.trim().replaceAll(/\s+/g, " ").slice(0, 40);
+  return query.trim().replaceAll(/\s+/gu, " ").slice(0, 40);
 }

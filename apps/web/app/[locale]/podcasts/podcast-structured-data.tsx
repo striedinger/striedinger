@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import type { PodcastShow } from "./types";
 
 import { JsonLd } from "../../../components/json-ld";
@@ -7,11 +9,14 @@ import { getRequestLocale } from "../../get-request-locale";
 import { getEpisodeHref, getShowHref, readSlugSegmentId } from "./podcast-route";
 
 interface PodcastStructuredDataProps {
-  episodeSegment?: Promise<string>;
-  show: Promise<PodcastShow | null>;
+  readonly episodeSegment?: Promise<string>;
+  readonly show: Promise<PodcastShow | null>;
 }
 
-export async function PodcastStructuredData({ episodeSegment, show }: PodcastStructuredDataProps) {
+export async function PodcastStructuredData({
+  episodeSegment,
+  show,
+}: PodcastStructuredDataProps): Promise<React.JSX.Element | null> {
   const [resolvedShow, locale, resolvedEpisodeSegment] = await Promise.all([
     show,
     getRequestLocale(),

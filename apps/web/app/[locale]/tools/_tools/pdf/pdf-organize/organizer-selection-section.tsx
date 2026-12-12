@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useId, useState } from "react";
@@ -10,14 +11,14 @@ import { iosChipButtonClassName } from "../../../../../../components/ios/ios-but
 import { toolRowInputClassName } from "../../../../../../components/tools/tool-row-styles";
 
 interface OrganizerSelectionSectionProps {
-  isFindingBlankPages: boolean;
-  messages: ToolMessages<PdfOrganizeMessageKey>;
-  notice: string;
-  onSelectAll: () => void;
-  onSelectBlankPages: () => void;
-  onSelectNone: () => void;
-  onSelectParity: (parity: "odd" | "even") => void;
-  onSelectRanges: (input: string) => string | undefined;
+  readonly isFindingBlankPages: boolean;
+  readonly messages: ToolMessages<PdfOrganizeMessageKey>;
+  readonly notice: string;
+  readonly onSelectAll: () => void;
+  readonly onSelectBlankPages: () => void;
+  readonly onSelectNone: () => void;
+  readonly onSelectParity: (parity: "odd" | "even") => void;
+  readonly onSelectRanges: (input: string) => string | undefined;
 }
 
 export function OrganizerSelectionSection({
@@ -29,7 +30,7 @@ export function OrganizerSelectionSection({
   onSelectNone,
   onSelectParity,
   onSelectRanges,
-}: OrganizerSelectionSectionProps) {
+}: OrganizerSelectionSectionProps): React.JSX.Element {
   const [rangeInput, setRangeInput] = useState("");
   const [rangeError, setRangeError] = useState("");
   const inputId = useId();
@@ -72,7 +73,7 @@ export function OrganizerSelectionSection({
       </div>
       <form
         className="flex items-center gap-2"
-        onSubmit={function selectRanges(event) {
+        onSubmit={function selectRanges(event: { readonly preventDefault: () => void }) {
           event.preventDefault();
           setRangeError(onSelectRanges(rangeInput) ?? "");
         }}
@@ -88,7 +89,9 @@ export function OrganizerSelectionSection({
           autoComplete="off"
           aria-invalid={rangeError !== "" || undefined}
           className={`${toolRowInputClassName} h-9 rounded-ios-md bg-ios-grouped-cell px-3 text-left`}
-          onChange={function updateRange(event) {
+          onChange={function updateRange(event: {
+            readonly currentTarget: { readonly value: string };
+          }) {
             setRangeInput(event.currentTarget.value);
             setRangeError("");
           }}

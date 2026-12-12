@@ -16,6 +16,7 @@ const PRELUDE: &str = r"
 (define-fun maximum ((left V) (right V)) V (N (ite (or (fp.isNaN (num left)) (fp.isNaN (num right))) nan (ite (and (fp.isZero (num left)) (fp.isZero (num right))) (ite (and (fp.isNegative (num left)) (fp.isNegative (num right))) (_ -zero 11 53) zero) (ite (fp.gt (num left) (num right)) (num left) (num right))))))
 ";
 
+#[doc = "# Errors\nReturns an error if the functions or input domains cannot be encoded in the selected model."]
 pub fn obligation(
     left: &Function,
     right: &Function,

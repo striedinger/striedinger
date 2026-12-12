@@ -1,10 +1,16 @@
+import type * as React from "react";
 import type { ComponentPropsWithRef } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
+import type { ReadonlyValue } from "../../../lib/values";
+
 type PodcastPageBarButtonProps = Omit<ComponentPropsWithRef<"button">, "type">;
 
-export function PodcastPageBarButton({ className, ...props }: PodcastPageBarButtonProps) {
+export function PodcastPageBarButton<InputProps extends PodcastPageBarButtonProps>(
+  input: ReadonlyValue<InputProps>,
+): React.JSX.Element {
+  const { className, ...props }: PodcastPageBarButtonProps = input;
   return (
     <button
       type="button"

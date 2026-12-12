@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { CleaningOperationId, CleaningOptions } from "./clean-text";
@@ -8,11 +9,11 @@ import { iosChipButtonClassName } from "../../../../../../components/ios/ios-but
 import { LabelledSegmentedControl } from "../shared/labelled-segmented-control";
 
 interface CleaningStepOptionsProps {
-  messages: ToolMessages<TextCleanerMessageKey>;
-  onChange: (options: CleaningOptions) => void;
-  onReshuffle: () => void;
-  operation: CleaningOperationId;
-  options: CleaningOptions;
+  readonly messages: ToolMessages<TextCleanerMessageKey>;
+  readonly onChange: (options: CleaningOptions) => void;
+  readonly onReshuffle: () => void;
+  readonly operation: CleaningOperationId;
+  readonly options: CleaningOptions;
 }
 
 export function CleaningStepOptions({
@@ -21,7 +22,7 @@ export function CleaningStepOptions({
   onReshuffle,
   operation,
   options,
-}: CleaningStepOptionsProps) {
+}: CleaningStepOptionsProps): React.JSX.Element | null {
   function update(changes: Partial<CleaningOptions>) {
     onChange({ ...options, ...changes });
   }

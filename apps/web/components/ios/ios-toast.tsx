@@ -1,12 +1,14 @@
+import type * as React from "react";
+
 import { cn } from "@workspace/ui/lib/utils";
 
 import { iosStrongGlassClassName } from "./ios-glass";
 
 interface IosToastProps {
-  message: string;
+  readonly message: string;
 }
 
-export function IosToast({ message }: IosToastProps) {
+export function IosToast({ message }: IosToastProps): React.JSX.Element {
   return (
     <div
       aria-live="polite"

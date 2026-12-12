@@ -5,8 +5,8 @@ const basePrefixes: Readonly<Partial<Record<number, string>>> = { 2: "0b", 8: "0
 
 const maximumDigits = 4_096;
 
-export function parseInBase(text: string, base: number) {
-  let digits = text.trim().replaceAll(/[\s_]/g, "").toLowerCase();
+export function parseInBase(text: string, base: number): bigint | undefined {
+  let digits = text.trim().replaceAll(/[\s_]/gu, "").toLowerCase();
   let isNegative = false;
   if (digits.startsWith("-")) {
     isNegative = true;
@@ -48,13 +48,23 @@ export const twosComplementWidths = [8, 16, 32, 64] as const;
 export type TwosComplementWidth = (typeof twosComplementWidths)[number];
 
 interface TwosComplementView {
-  binary: string;
-  hex: string;
-  signed: bigint;
-  unsigned: bigint;
+  readonly binary: string;
+  readonly hex: string;
+  readonly signed: bigint;
+  readonly unsigned: bigint;
 }
 
-export function toTwosComplement(value: bigint, bits: TwosComplementWidth) {
+export function toTwosComplement(
+  value: bigint,
+  bits: TwosComplementWidth,
+):
+  | {
+      readonly binary: string;
+      readonly hex: string;
+      readonly signed: bigint;
+      readonly unsigned: bigint;
+    }
+  | undefined {
   const width = BigInt(bits);
   const modulus = BigInt(1) << width;
   const minimum = -(modulus >> BigInt(1));

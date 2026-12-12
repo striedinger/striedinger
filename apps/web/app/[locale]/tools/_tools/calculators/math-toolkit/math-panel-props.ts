@@ -2,6 +2,6 @@ import type { ToolMessages } from "../../../../../../components/tools/tool-messa
 import type { MathToolkitMessageKey } from "./math-toolkit-messages";
 
 export interface MathPanelProps {
-  locale: string;
-  messages: ToolMessages<MathToolkitMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<MathToolkitMessageKey>;
 }

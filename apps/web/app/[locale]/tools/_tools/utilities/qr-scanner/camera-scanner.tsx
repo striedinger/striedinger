@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -11,18 +12,22 @@ import { iosChipButtonClassName } from "../../../../../../components/ios/ios-but
 import { detectCodes, type DetectedCode } from "./decode-codes";
 
 interface CameraScannerProps {
-  messages: ToolMessages<QrScannerMessageKey>;
-  onCodes: (codes: readonly DetectedCode[]) => void;
-  onError: (message: string) => void;
+  readonly messages: ToolMessages<QrScannerMessageKey>;
+  readonly onCodes: (codes: readonly DetectedCode[]) => void;
+  readonly onError: (message: string) => void;
 }
 
 const scanIntervalMilliseconds = 250;
 
 interface TorchCapabilities extends MediaTrackCapabilities {
-  torch?: boolean;
+  readonly torch?: boolean;
 }
 
-export function CameraScanner({ messages, onCodes, onError }: CameraScannerProps) {
+export function CameraScanner({
+  messages,
+  onCodes,
+  onError,
+}: CameraScannerProps): React.JSX.Element {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [track, setTrack] = useState<MediaStreamTrack | null>(null);
   const [isTorchOn, setIsTorchOn] = useState(false);
@@ -93,9 +98,7 @@ export function CameraScanner({ messages, onCodes, onError }: CameraScannerProps
         const video = videoRef.current;
         if (!video) return;
         video.srcObject = stream;
-        await video.play().catch(function ignoreAutoplay() {
-          return undefined;
-        });
+        await video.play().catch(function ignoreAutoplay() {});
         setTrack(stream.getVideoTracks()[0] ?? null);
         void scanFrame();
       }
@@ -150,6 +153,6 @@ export function CameraScanner({ messages, onCodes, onError }: CameraScannerProps
 
 declare global {
   interface MediaTrackConstraintSet {
-    torch?: ConstrainBoolean;
+    readonly torch?: ConstrainBoolean;
   }
 }

@@ -1,3 +1,5 @@
+import type { ReadonlyValue } from "../../../../../../lib/values";
+
 import { addFileNameSuffix, replaceExtension } from "../../../../../../lib/tools/file-names";
 import {
   canvasToBlob,
@@ -7,8 +9,8 @@ import {
 import { createCanvas, getContext2d } from "./canvas";
 
 export interface ImageExportSettings {
-  format: CanvasImageType;
-  quality: number;
+  readonly format: CanvasImageType;
+  readonly quality: number;
 }
 
 export const defaultExportSettings: ImageExportSettings = { format: "image/png", quality: 92 };
@@ -17,11 +19,14 @@ export const exportFormatOptions = [
   { value: "image/png", label: "PNG" },
   { value: "image/jpeg", label: "JPEG" },
   { value: "image/webp", label: "WebP" },
-] as const satisfies readonly { label: string; value: CanvasImageType }[];
+] as const satisfies readonly { readonly label: string; readonly value: CanvasImageType }[];
 
-export function encodeCanvas(canvas: HTMLCanvasElement, settings: ImageExportSettings) {
+export function encodeCanvas<CanvasType extends HTMLCanvasElement>(
+  canvas: ReadonlyValue<CanvasType>,
+  settings: ImageExportSettings,
+) {
   if (settings.format === "image/png") return canvasToBlob(canvas, "image/png");
-  let source = canvas;
+  let source: HTMLCanvasElement = canvas;
   if (settings.format === "image/jpeg") {
     source = createCanvas(canvas.width, canvas.height);
     const context = getContext2d(source);

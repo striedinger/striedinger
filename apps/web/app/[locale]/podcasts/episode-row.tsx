@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { EllipsisIcon } from "@workspace/icons/ellipsis-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -16,22 +17,22 @@ import { usePodcasts } from "./podcasts-context";
 import { useEpisodeMenuSections } from "./use-episode-menu-sections";
 
 interface EpisodeRowProps {
-  extraActions?: readonly IosMenuAction[] | undefined;
-  isCurrent: boolean;
-  isPlaying: boolean;
-  item: PodcastQueueItem;
-  showsGoToShow?: boolean | undefined;
-  showsPodcastTitle?: boolean;
+  readonly extraActions?: readonly IosMenuAction[] | undefined;
+  readonly isCurrent: boolean;
+  readonly isPlaying: boolean;
+  readonly item: PodcastQueueItem;
+  readonly showsGoToShow?: boolean | undefined;
+  readonly showsPodcastTitle?: boolean;
 }
 
-export function EpisodeRow({
+export function EpisodeRow<Props extends EpisodeRowProps>({
   extraActions,
   isCurrent,
   isPlaying,
   item,
   showsGoToShow,
   showsPodcastTitle = false,
-}: EpisodeRowProps) {
+}: Readonly<Props>): React.JSX.Element {
   const { locale, messages, now } = usePodcasts();
   const menuSections = useEpisodeMenuSections({ extraActions, item, showsGoToShow });
   const isPlayed = useIsEpisodePlayed(item.episode.id);

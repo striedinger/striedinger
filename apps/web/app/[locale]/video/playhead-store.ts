@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "react";
 
 export interface PlayheadStore {
-  get: () => number;
-  set: (time: number) => void;
-  subscribe: (listener: () => void) => () => void;
+  readonly get: () => number;
+  readonly set: (time: number) => void;
+  readonly subscribe: (listener: () => void) => () => void;
 }
 
 export function createPlayheadStore(): PlayheadStore {

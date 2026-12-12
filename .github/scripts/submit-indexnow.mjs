@@ -9,11 +9,10 @@ if (!sitemapResponse.ok) {
 }
 
 const sitemap = await sitemapResponse.text();
-const urlList = Array.from(sitemap.matchAll(/<loc>([^<]+)<\/loc>/g), function selectUrl(match) {
-  return match[1] ?? "";
-}).filter(function isSiteUrl(url) {
-  return url.startsWith(siteUrl);
-});
+const urlList = [];
+for (const [, url] of sitemap.matchAll(/<loc>([^<]+)<\/loc>/gu)) {
+  if (url?.startsWith(`${siteUrl}/`) === true || url === siteUrl) urlList.push(url);
+}
 
 if (urlList.length === 0) {
   throw new Error("The sitemap did not contain any site URLs.");

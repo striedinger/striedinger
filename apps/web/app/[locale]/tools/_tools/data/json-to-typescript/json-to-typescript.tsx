@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -24,8 +25,8 @@ import { TextInputPane } from "../shared/text-input-pane";
 import { useWorkerComputation } from "../shared/use-worker-computation";
 
 interface JsonToTypeScriptProps {
-  locale: string;
-  messages: ToolMessages<JsonToTypeScriptMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<JsonToTypeScriptMessageKey>;
 }
 
 const sample = `{
@@ -48,7 +49,7 @@ async function loadProcessTypeScript() {
   return (await import("./process-typescript")).processTypeScript;
 }
 
-export function JsonToTypeScript({ locale, messages }: JsonToTypeScriptProps) {
+export function JsonToTypeScript({ locale, messages }: JsonToTypeScriptProps): React.JSX.Element {
   const [input, setInput] = useState("");
   const [rootName, setRootName] = useState("Root");
   const [output, setOutput] = useState<TypeScriptOptions["output"]>("typescript");

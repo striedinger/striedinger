@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -25,8 +26,8 @@ import { jsonPathExamples, jsonPathSample } from "./json-path-examples";
 import { JsonPathSyntax } from "./json-path-syntax";
 
 interface JsonPathTesterProps {
-  locale: string;
-  messages: ToolMessages<JsonPathMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<JsonPathMessageKey>;
 }
 
 function createJsonPathWorker() {
@@ -37,7 +38,7 @@ async function loadQueryJson() {
   return (await import("./query-json")).queryJson;
 }
 
-export function JsonPathTester({ locale, messages }: JsonPathTesterProps) {
+export function JsonPathTester({ locale, messages }: JsonPathTesterProps): React.JSX.Element {
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("$..book[?(@.price < 10)].title");
   const debouncedInput = useDebouncedValue(input, 300);

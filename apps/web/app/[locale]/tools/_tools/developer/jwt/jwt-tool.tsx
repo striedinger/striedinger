@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -10,17 +11,17 @@ import { JwtDecoder } from "./jwt-decoder";
 import { JwtSigner } from "./jwt-signer";
 
 interface JwtToolProps {
-  locale: string;
-  messages: ToolMessages<JwtMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<JwtMessageKey>;
 }
 
 export interface JwtVerifyInput {
-  key: string;
-  secretIsBase64: boolean;
-  token: string;
+  readonly key: string;
+  readonly secretIsBase64: boolean;
+  readonly token: string;
 }
 
-export function JwtTool({ locale, messages }: JwtToolProps) {
+export function JwtTool({ locale, messages }: JwtToolProps): React.JSX.Element {
   const [mode, setMode] = useState<"decode" | "sign">("decode");
   const [verifyInput, setVerifyInput] = useState<JwtVerifyInput>({
     key: "",

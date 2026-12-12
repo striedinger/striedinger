@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { DevReferenceMessageKey } from "./dev-reference-messages";
 
@@ -5,13 +7,13 @@ import { asciiTable } from "./ascii-table";
 import { matchesQuery } from "./reference-search";
 
 interface AsciiSectionProps {
-  messages: ToolMessages<DevReferenceMessageKey>;
-  query: string;
+  readonly messages: ToolMessages<DevReferenceMessageKey>;
+  readonly query: string;
 }
 
 const cellClassName = "px-3 py-2 text-left whitespace-nowrap";
 
-export function AsciiSection({ messages, query }: AsciiSectionProps) {
+export function AsciiSection({ messages, query }: AsciiSectionProps): React.JSX.Element | null {
   const trimmedQuery = query.trim();
   const entries = asciiTable.filter(function matchesEntry(entry) {
     if (trimmedQuery.length === 1)

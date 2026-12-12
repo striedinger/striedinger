@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { ComposeIcon } from "@workspace/icons/compose-icon";
 import { FolderIcon } from "@workspace/icons/folder-icon";
@@ -23,30 +24,30 @@ import { NotesToolbar } from "./notes-toolbar";
 import { allNotesFolderId, defaultFolderId, recentlyDeletedFolderId } from "./use-notes-store";
 
 interface FoldersPaneProps {
-  className?: string;
-  deletedCount: number;
-  folderCounts: ReadonlyMap<string, number>;
-  folderNames: ReadonlyMap<string, string>;
-  folders: readonly NoteFolder[];
-  locale: string;
-  messages: NotesMessages;
-  now: number;
-  onCreateFolder: () => void;
-  onCreateNote: () => void;
-  onDeleteFolder: (folder: NoteFolder) => void;
-  onDeleteNote: (note: Note) => void;
-  onMoveNote: (note: Note) => void;
-  onRecoverNote: (note: Note) => void;
-  onRenameFolder: (folder: NoteFolder) => void;
-  onSearchQueryChange: (query: string) => void;
-  onSelectFolder: (folderId: string) => void;
-  onSelectNote: (note: Note) => void;
-  onTogglePinned: (note: Note) => void;
-  searchQuery: string;
-  searchResults: readonly Note[];
-  selectedFolderId: string | null;
-  selectedNoteId: string | null;
-  totalCount: number;
+  readonly className?: string;
+  readonly deletedCount: number;
+  readonly folderCounts: ReadonlyMap<string, number>;
+  readonly folderNames: ReadonlyMap<string, string>;
+  readonly folders: readonly NoteFolder[];
+  readonly locale: string;
+  readonly messages: NotesMessages;
+  readonly now: number;
+  readonly onCreateFolder: () => void;
+  readonly onCreateNote: () => void;
+  readonly onDeleteFolder: (folder: NoteFolder) => void;
+  readonly onDeleteNote: (note: Note) => void;
+  readonly onMoveNote: (note: Note) => void;
+  readonly onRecoverNote: (note: Note) => void;
+  readonly onRenameFolder: (folder: NoteFolder) => void;
+  readonly onSearchQueryChange: (query: string) => void;
+  readonly onSelectFolder: (folderId: string) => void;
+  readonly onSelectNote: (note: Note) => void;
+  readonly onTogglePinned: (note: Note) => void;
+  readonly searchQuery: string;
+  readonly searchResults: readonly Note[];
+  readonly selectedFolderId: string | null;
+  readonly selectedNoteId: string | null;
+  readonly totalCount: number;
 }
 
 export function FoldersPane({
@@ -74,7 +75,7 @@ export function FoldersPane({
   selectedFolderId,
   selectedNoteId,
   totalCount,
-}: FoldersPaneProps) {
+}: FoldersPaneProps): React.JSX.Element {
   const isSearching = searchQuery.trim().length > 0;
 
   return (

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { ImageTransformMessageKey } from "./image-transform-messages";
@@ -44,9 +45,9 @@ function formatPixels(value: number) {
 }
 
 interface TransformSettingsSectionProps {
-  messages: ToolMessages<ImageTransformMessageKey>;
-  onChange: (patch: Partial<TransformSettings>) => void;
-  settings: TransformSettings;
+  readonly messages: ToolMessages<ImageTransformMessageKey>;
+  readonly onChange: (patch: Partial<TransformSettings>) => void;
+  readonly settings: TransformSettings;
 }
 
 function getRatioLabel(ratio: CropRatio, messages: ToolMessages<ImageTransformMessageKey>) {
@@ -59,7 +60,7 @@ export function TransformSettingsSection({
   messages,
   onChange,
   settings,
-}: TransformSettingsSectionProps) {
+}: TransformSettingsSectionProps): React.JSX.Element {
   const hasRatio = settings.ratio !== "original";
   const usesFill = settings.border > 0 || (hasRatio && settings.ratioFit === "pad");
 

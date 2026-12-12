@@ -6,7 +6,7 @@ import {
   type Gradient,
 } from "./gradient";
 
-export async function renderGradientPng(gradient: Gradient, width: number, height: number) {
+export function renderGradientPng(gradient: Gradient, width: number, height: number) {
   const canvas = new OffscreenCanvas(width, height);
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Canvas is unavailable.");

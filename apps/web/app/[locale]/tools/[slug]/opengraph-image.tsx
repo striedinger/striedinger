@@ -10,7 +10,7 @@ import { getToolDirectory } from "../../../../messages/tools/get-tool-directory"
 import { getRouteLocale } from "../../../get-request-locale";
 
 interface OpenGraphImageProps {
-  params: Promise<{ locale: string; slug: string }>;
+  readonly params: Promise<{ readonly locale: string; readonly slug: string }>;
 }
 
 export const alt = "Hugo Striedinger Tools";

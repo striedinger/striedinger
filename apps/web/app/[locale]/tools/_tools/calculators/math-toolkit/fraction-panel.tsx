@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { useState } from "react";
 
 import type { MathPanelProps } from "./math-panel-props";
@@ -34,7 +36,7 @@ const operations: Readonly<
   "÷": divideFractions,
 };
 
-export function FractionPanel({ messages }: MathPanelProps) {
+export function FractionPanel({ messages }: MathPanelProps): React.JSX.Element {
   const [firstText, setFirstText] = useState("3/4");
   const [secondText, setSecondText] = useState("1 1/2");
   const [operation, setOperation] = useState<FractionOperation>("+");

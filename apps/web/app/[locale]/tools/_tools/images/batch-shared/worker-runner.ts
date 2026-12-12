@@ -1,15 +1,16 @@
+import { consumeResult } from "../../../../../../lib/consume-result";
 interface WorkerRequestEnvelope<Request> {
-  id: number;
-  request: Request;
+  readonly id: number;
+  readonly request: Request;
 }
 
 type WorkerReplyEnvelope<Response> =
-  | { error: string; id: number }
-  | { id: number; response: Response };
+  | { readonly error: string; readonly id: number }
+  | { readonly id: number; readonly response: Response };
 
 export interface WorkerRunner<Request, Response> {
-  dispose: () => void;
-  run: (request: Request) => Promise<Response>;
+  readonly dispose: () => void;
+  readonly run: (request: Request) => Promise<Response>;
 }
 
 export function createWorkerRunner<Request, Response>(
@@ -20,21 +21,23 @@ export function createWorkerRunner<Request, Response>(
   let nextId = 1;
   const pending = new Map<
     number,
-    { reject: (error: Error) => void; resolve: (response: Response) => void }
+    {
+      readonly reject: (error: Readonly<Error>) => void;
+      readonly resolve: (response: Response) => void;
+    }
   >();
 
   function startWorker() {
     const started = createWorker();
-    started.addEventListener(
-      "message",
-      function receiveReply(event: MessageEvent<WorkerReplyEnvelope<Response>>) {
-        const handlers = pending.get(event.data.id);
-        if (!handlers) return;
-        pending.delete(event.data.id);
-        if ("error" in event.data) handlers.reject(new Error(event.data.error));
-        else handlers.resolve(event.data.response);
-      },
-    );
+    started.addEventListener("message", function receiveReply<
+      EventType extends MessageEvent<WorkerReplyEnvelope<Response>>,
+    >(event: Readonly<EventType>) {
+      const handlers = pending.get(event.data.id);
+      if (!handlers) return;
+      pending.delete(event.data.id);
+      if ("error" in event.data) handlers.reject(new Error(event.data.error));
+      else handlers.resolve(event.data.response);
+    });
     started.addEventListener("error", function failPending() {
       for (const handlers of pending.values()) handlers.reject(new Error("The worker failed."));
       pending.clear();
@@ -78,21 +81,18 @@ export function serveWorkerRequests<Response>(
 ) {
   self.addEventListener(
     "message",
-    function answerRequest(event: MessageEvent<WorkerRequestEnvelope<never>>) {
+    function answerRequest(event: { readonly data: WorkerRequestEnvelope<never> }) {
       const { id, request } = event.data;
-      handle(request)
-        .then(function postResponse(response) {
-          const reply: WorkerReplyEnvelope<Response> = { id, response };
-          self.postMessage(reply, { transfer: getTransfer(response) });
-          return undefined;
-        })
-        .catch(function postError(error: unknown) {
-          const reply: WorkerReplyEnvelope<Response> = {
-            error: error instanceof Error ? error.message : String(error),
-            id,
-          };
-          self.postMessage(reply, []);
-        });
+      consumeResult(handle(request), function postResponse(response) {
+        const reply: WorkerReplyEnvelope<Response> = { id, response };
+        self.postMessage(reply, { transfer: getTransfer(response) });
+      }).catch(function postError(error: unknown) {
+        const reply: WorkerReplyEnvelope<Response> = {
+          error: error instanceof Error ? error.message : String(error),
+          id,
+        };
+        self.postMessage(reply, []);
+      });
     },
   );
 }

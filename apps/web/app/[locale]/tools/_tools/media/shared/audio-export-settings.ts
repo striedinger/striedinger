@@ -8,9 +8,9 @@ import { encodeWav } from "./wav";
 export type AudioExportFormat = "wav" | CompressedAudioFormat;
 
 export interface AudioExportSettings {
-  bitDepth: WavBitDepth;
-  format: AudioExportFormat;
-  sampleRate: number | null;
+  readonly bitDepth: WavBitDepth;
+  readonly format: AudioExportFormat;
+  readonly sampleRate: number | null;
 }
 
 export const exportSampleRates = [
@@ -23,7 +23,10 @@ export const defaultAudioExportSettings: AudioExportSettings = {
   sampleRate: null,
 };
 
-async function convertSampleRate(clip: AudioClip, sampleRate: number): Promise<AudioClip> {
+async function convertSampleRate<ClipType extends AudioClip>(
+  clip: Readonly<ClipType>,
+  sampleRate: number,
+): Promise<AudioClip> {
   if (sampleRate === clip.sampleRate) return clip;
   const length = clip.channels[0]?.length ?? 0;
   const channelCount = Math.max(1, clip.channels.length);
@@ -49,7 +52,10 @@ async function convertSampleRate(clip: AudioClip, sampleRate: number): Promise<A
   };
 }
 
-export async function exportAudioClip(clip: AudioClip, settings: AudioExportSettings) {
+export async function exportAudioClip<ClipType extends AudioClip>(
+  clip: Readonly<ClipType>,
+  settings: AudioExportSettings,
+) {
   if (settings.format !== "wav") {
     const { encodeCompressedAudio } = await import("./encode-compressed-audio");
     const prepared =

@@ -1,11 +1,12 @@
 "use client";
+import type * as React from "react";
 
 import { useState, useSyncExternalStore } from "react";
 
 import { IosSwitchRow } from "../../../../../../components/ios/ios-switch-row";
 
 interface NotificationSwitchProps {
-  label: string;
+  readonly label: string;
 }
 
 function subscribeToNothing() {
@@ -20,7 +21,7 @@ function getServerPermission(): NotificationPermission | "unsupported" {
   return "unsupported";
 }
 
-export function NotificationSwitch({ label }: NotificationSwitchProps) {
+export function NotificationSwitch({ label }: NotificationSwitchProps): React.JSX.Element | null {
   const browserPermission = useSyncExternalStore(
     subscribeToNothing,
     getPermission,

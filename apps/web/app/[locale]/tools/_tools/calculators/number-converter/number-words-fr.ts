@@ -78,8 +78,8 @@ function cardinal(value: number) {
 function ordinal(value: number) {
   if (value < 1) return null;
   if (value === 1) return "premier";
-  return cardinal(value).replace(/[a-zéè]+$/, function ordinalWord(word) {
-    const singular = /^(?:cents|vingts|millions|milliards|billions)$/.test(word)
+  return cardinal(value).replace(/[a-zéè]+$/u, function ordinalWord(word) {
+    const singular = /^(?:cents|vingts|millions|milliards|billions)$/u.test(word)
       ? word.slice(0, -1)
       : word;
     if (singular === "cinq") return "cinquième";

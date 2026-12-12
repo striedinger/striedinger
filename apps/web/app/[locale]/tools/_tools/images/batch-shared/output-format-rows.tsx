@@ -1,22 +1,23 @@
 "use client";
+import type * as React from "react";
 
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
 import { exportFormatLabels, type BatchOutputFormat } from "./output-format";
 
 interface OutputFormatRowsLabels {
-  format: string;
-  keep?: string;
-  quality: string;
+  readonly format: string;
+  readonly keep?: string;
+  readonly quality: string;
 }
 
 interface OutputFormatRowsProps<Format extends BatchOutputFormat> {
-  formats: readonly Format[];
-  labels: OutputFormatRowsLabels;
-  onFormatChange: (format: Format) => void;
-  onQualityChange: (quality: number) => void;
-  quality: number;
-  value: Format;
+  readonly formats: readonly Format[];
+  readonly labels: OutputFormatRowsLabels;
+  readonly onFormatChange: (format: Format) => void;
+  readonly onQualityChange: (quality: number) => void;
+  readonly quality: number;
+  readonly value: Format;
 }
 
 function formatPercent(value: number) {
@@ -30,7 +31,7 @@ export function OutputFormatRows<Format extends BatchOutputFormat>({
   onQualityChange,
   quality,
   value,
-}: OutputFormatRowsProps<Format>) {
+}: OutputFormatRowsProps<Format>): React.JSX.Element {
   return (
     <>
       <ToolSelectRow

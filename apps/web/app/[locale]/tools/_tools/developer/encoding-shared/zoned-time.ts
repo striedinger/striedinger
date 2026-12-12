@@ -1,14 +1,14 @@
 export interface ZonedDateTime {
-  year: number;
-  month: number;
-  day: number;
-  hour: number;
-  minute: number;
-  second: number;
+  readonly year: number;
+  readonly month: number;
+  readonly day: number;
+  readonly hour: number;
+  readonly minute: number;
+  readonly second: number;
 }
 
 interface ZonedParts extends ZonedDateTime {
-  weekday: number;
+  readonly weekday: number;
 }
 
 const partFormatters = new Map<string, Intl.DateTimeFormat>();

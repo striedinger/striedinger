@@ -1,3 +1,4 @@
+import { utf16Units } from "../../../../../../lib/utf16";
 import { fail, succeed, type CodecResult } from "./codec-result";
 
 export const unicodeEscapeFormats = ["js", "es6", "hex", "css", "html", "python"] as const;
@@ -10,11 +11,9 @@ function hex(value: number, width: number) {
 function escapeCodePoint(codePoint: number, format: UnicodeEscapeFormat): string {
   switch (format) {
     case "js": {
-      const character = String.fromCodePoint(codePoint);
       let escaped = "";
-      for (let index = 0; index < character.length; index += 1) {
-        // oxlint-disable-next-line unicorn/prefer-code-point
-        escaped += `\\u${hex(character.charCodeAt(index), 4)}`;
+      for (const unit of utf16Units(codePoint)) {
+        escaped += `\\u${hex(unit, 4)}`;
       }
       return escaped;
     }
@@ -47,7 +46,7 @@ export function escapeUnicode(text: string, format: UnicodeEscapeFormat, escapeA
 }
 
 const escapePattern =
-  /\\u\{([\da-f]{1,6})\}|\\u([\da-f]{4})|\\U([\da-f]{8})|\\x([\da-f]{2})|&#x([\da-f]{1,6});|&#(\d{1,7});|\\([\da-f]{1,6}) ?|\\(.)/gi;
+  /\\u\{([\da-f]{1,6})\}|\\u([\da-f]{4})|\\U([\da-f]{8})|\\x([\da-f]{2})|&#x([\da-f]{1,6});|&#(\d{1,7});|\\([\da-f]{1,6}) ?|\\(.)/giu;
 
 export function unescapeUnicode(text: string): CodecResult {
   const units: number[] = [];
@@ -114,11 +113,11 @@ export function toCodePoints(text: string) {
 }
 
 export function fromCodePoints(text: string): CodecResult {
-  const tokens = text.split(/[\s,;]+/).filter(Boolean);
+  const tokens = text.split(/[\s,;]+/u).filter(Boolean);
   let output = "";
   for (const token of tokens) {
-    const digits = token.replace(/^(?:U\+|0x|\\u)/i, "");
-    if (!/^[\da-f]{1,6}$/i.test(digits)) return fail("invalid-code-point", token);
+    const digits = token.replace(/^(?:U\+|0x|\\u)/iu, "");
+    if (!/^[\da-f]{1,6}$/iu.test(digits)) return fail("invalid-code-point", token);
     const codePoint = Number.parseInt(digits, 16);
     if (codePoint > 0x10_ff_ff) return fail("invalid-code-point", token);
     output += String.fromCodePoint(codePoint);

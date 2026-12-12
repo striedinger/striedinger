@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -12,7 +13,11 @@ import { ResultHero } from "../shared/result-hero";
 import { ResultRows } from "../shared/result-rows";
 import { simpleInterest } from "./investment";
 
-export function SimpleInterestPanel({ currency, locale, messages }: InvestmentPanelProps) {
+export function SimpleInterestPanel({
+  currency,
+  locale,
+  messages,
+}: InvestmentPanelProps): React.JSX.Element {
   const [principal, setPrincipal] = useState(10_000);
   const [ratePercent, setRatePercent] = useState(5);
   const [years, setYears] = useState(3);

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -33,21 +34,21 @@ import { createSearchPattern } from "./redaction-geometry";
 import { RedactionPage } from "./redaction-page";
 
 interface PdfRedactProps {
-  messages: ToolMessages<PdfRedactMessageKey>;
+  readonly messages: ToolMessages<PdfRedactMessageKey>;
 }
 
 interface RedactionState {
-  patterns: RegExp[];
-  redactions: Redaction[];
-  searchCount: number;
-  source: PdfSource;
+  readonly patterns: readonly RegExp[];
+  readonly redactions: readonly Redaction[];
+  readonly searchCount: number;
+  readonly source: PdfSource;
 }
 
 const presetPatterns = [
   { label: "Email Addresses", pattern: String.raw`[\w.+-]+@[\w-]+(?:\.[\w-]+)+` },
   { label: "Phone Numbers", pattern: String.raw`\+?\d[\d\s().-]{6,}\d` },
   { label: "Numbers", pattern: String.raw`\d[\d\s-]{2,}\d` },
-] as const satisfies readonly { label: PdfRedactMessageKey; pattern: string }[];
+] as const satisfies readonly { readonly label: PdfRedactMessageKey; readonly pattern: string }[];
 
 const visibleReviewRows = 100;
 
@@ -63,7 +64,7 @@ function getRedactionKey(redaction: Redaction) {
     .join(";")}`;
 }
 
-export function PdfRedact({ messages }: PdfRedactProps) {
+export function PdfRedact({ messages }: PdfRedactProps): React.JSX.Element {
   const pdf = usePdfSource();
   const source = pdf.source;
   const document = usePdfjsDocument(source?.bytes).document;
@@ -72,7 +73,10 @@ export function PdfRedact({ messages }: PdfRedactProps) {
   const [isRegex, setIsRegex] = useState(false);
   const [matchCase, setMatchCase] = useState(false);
   const [state, setState] = useState<RedactionState>();
-  const [searchStatus, setSearchStatus] = useState<{ source: PdfSource; text: string }>();
+  const [searchStatus, setSearchStatus] = useState<{
+    readonly source: PdfSource;
+    readonly text: string;
+  }>();
   const [isSearching, setIsSearching] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
   const [dpi, setDpi] = useState(200);
@@ -81,10 +85,10 @@ export function PdfRedact({ messages }: PdfRedactProps) {
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState<{
-    output: PdfOutput;
-    remaining: number;
-    searched: boolean;
-    source: PdfSource;
+    readonly output: PdfOutput;
+    readonly remaining: number;
+    readonly searched: boolean;
+    readonly source: PdfSource;
   }>();
   const current = source && state?.source === source ? state : undefined;
   const redactions = current?.redactions ?? [];
@@ -97,11 +101,17 @@ export function PdfRedact({ messages }: PdfRedactProps) {
     return redaction.include;
   });
 
-  function update(change: (previous: RedactionState) => RedactionState) {
+  function update(
+    change: <PreviousType extends RedactionState>(
+      previous: Readonly<PreviousType>,
+    ) => RedactionState,
+  ) {
     if (!source) return;
     setResult(undefined);
-    setState(function applyChange(previous) {
-      const base =
+    setState(function applyChange<PreviousType extends RedactionState>(
+      previous: Readonly<PreviousType> | undefined,
+    ) {
+      const base: RedactionState =
         previous?.source === source
           ? previous
           : { patterns: [], redactions: [], searchCount: 0, source };
@@ -109,7 +119,7 @@ export function PdfRedact({ messages }: PdfRedactProps) {
     });
   }
 
-  async function search(pattern: RegExp) {
+  async function search(pattern: Readonly<RegExp>) {
     if (!document || !source || isSearching) return;
     setIsSearching(true);
     try {
@@ -122,7 +132,9 @@ export function PdfRedact({ messages }: PdfRedactProps) {
             ? messages["No matches found."]
             : formatMessage(messages["Found {count} matches."], { count: found.length }),
       });
-      update(function addMatches(previous) {
+      update(function addMatches<PreviousType extends RedactionState>(
+        previous: Readonly<PreviousType>,
+      ) {
         const known = new Set(previous.redactions.map(getRedactionKey));
         const added = found.filter(function isNew(redaction) {
           return !known.has(getRedactionKey(redaction));
@@ -159,7 +171,7 @@ export function PdfRedact({ messages }: PdfRedactProps) {
   }
 
   function addDrawnBox(rect: ViewRect) {
-    update(function addBox(previous) {
+    update(function addBox<PreviousType extends RedactionState>(previous: Readonly<PreviousType>) {
       return {
         ...previous,
         redactions: [
@@ -177,7 +189,7 @@ export function PdfRedact({ messages }: PdfRedactProps) {
   }
 
   function setIncluded(id: string, include: boolean) {
-    update(function toggle(previous) {
+    update(function toggle<PreviousType extends RedactionState>(previous: Readonly<PreviousType>) {
       return {
         ...previous,
         redactions: previous.redactions.map(function toggleOne(redaction) {
@@ -188,7 +200,7 @@ export function PdfRedact({ messages }: PdfRedactProps) {
   }
 
   function removeRedaction(id: string) {
-    update(function remove(previous) {
+    update(function remove<PreviousType extends RedactionState>(previous: Readonly<PreviousType>) {
       return {
         ...previous,
         redactions: previous.redactions.filter(function keep(redaction) {
@@ -248,7 +260,7 @@ export function PdfRedact({ messages }: PdfRedactProps) {
         <>
           <form
             className="flex flex-col gap-3"
-            onSubmit={function submitSearch(event) {
+            onSubmit={function submitSearch(event: { readonly preventDefault: () => void }) {
               event.preventDefault();
               runSearch(query, isRegex, matchCase);
             }}
@@ -352,7 +364,9 @@ export function PdfRedact({ messages }: PdfRedactProps) {
                     checked={redaction.include}
                     aria-label={redaction.text || messages["Drawn area"]}
                     className="size-5 shrink-0 accent-ios-tint"
-                    onChange={function toggleRedaction(event) {
+                    onChange={function toggleRedaction<
+                      EventType extends React.ChangeEvent<HTMLInputElement>,
+                    >(event: Readonly<EventType>) {
                       setIncluded(redaction.id, event.currentTarget.checked);
                     }}
                   />
@@ -398,7 +412,9 @@ export function PdfRedact({ messages }: PdfRedactProps) {
                 type="button"
                 className={iosChipButtonClassName}
                 onClick={function removeAll() {
-                  update(function clearRedactions(previous) {
+                  update(function clearRedactions<PreviousType extends RedactionState>(
+                    previous: Readonly<PreviousType>,
+                  ) {
                     return { ...previous, patterns: [], redactions: [] };
                   });
                 }}

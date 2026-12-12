@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -15,11 +16,11 @@ import { formatDayRange } from "./date-formatting";
 import { getWeekDetails, parseIsoDate } from "./date-math";
 
 interface WeekNumberPanelProps {
-  locale: string;
-  messages: ToolMessages<DateCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<DateCalculatorMessageKey>;
 }
 
-export function WeekNumberPanel({ locale, messages }: WeekNumberPanelProps) {
+export function WeekNumberPanel({ locale, messages }: WeekNumberPanelProps): React.JSX.Element {
   const todayIso = useTodayIso();
   const [dateText, setDateText] = useState<string | null>(null);
   const dateValue = dateText ?? todayIso;

@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -16,13 +18,13 @@ import { verifyAgainstList } from "./hash-algorithms";
 import { HashDigestRows } from "./hash-digest-rows";
 
 interface HashFileCardProps {
-  file: File;
-  isHmac: boolean;
-  listEntries: readonly ChecksumListEntry[] | null;
-  messages: ToolMessages<HashGeneratorMessageKey>;
-  onRemove: () => void;
-  settings: HashSettings;
-  state: FileHashState | null;
+  readonly file: File;
+  readonly isHmac: boolean;
+  readonly listEntries: readonly ChecksumListEntry[] | null;
+  readonly messages: ToolMessages<HashGeneratorMessageKey>;
+  readonly onRemove: () => void;
+  readonly settings: HashSettings;
+  readonly state: FileHashState | null;
 }
 
 const listStatusLabels = {
@@ -32,7 +34,7 @@ const listStatusLabels = {
   "not-computed": "The checksum list uses an algorithm that is not selected",
 } as const satisfies Record<ReturnType<typeof verifyAgainstList>, HashGeneratorMessageKey>;
 
-export function HashFileCard({
+export function HashFileCard<Props extends HashFileCardProps>({
   file,
   isHmac,
   listEntries,
@@ -40,7 +42,7 @@ export function HashFileCard({
   onRemove,
   settings,
   state,
-}: HashFileCardProps) {
+}: Readonly<Props>): React.JSX.Element {
   const digests = state?.digests ?? null;
   const expectedStatus = digests
     ? describeChecksumMatch(settings.expected, digests, messages)

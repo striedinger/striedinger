@@ -1,3 +1,4 @@
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type { IconFile } from "./favicon-files";
 
 import {
@@ -11,22 +12,22 @@ export type IconShape = "square" | "rounded" | "circle";
 export type IconFont = "system" | "serif" | "rounded" | "mono";
 
 export interface IconDesign {
-  background: string;
-  bold: boolean;
-  font: IconFont;
-  padding: number;
-  shape: IconShape;
-  source: "image" | "text";
-  text: string;
-  textColor: string;
-  transparent: boolean;
+  readonly background: string;
+  readonly bold: boolean;
+  readonly font: IconFont;
+  readonly padding: number;
+  readonly shape: IconShape;
+  readonly source: "image" | "text";
+  readonly text: string;
+  readonly textColor: string;
+  readonly transparent: boolean;
 }
 
 export interface IconImage {
-  height: number;
-  image: CanvasImageSource;
-  svg?: Blob;
-  width: number;
+  readonly height: number;
+  readonly image: CanvasImageSource;
+  readonly svg?: Blob;
+  readonly width: number;
 }
 
 const emojiFonts = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"';
@@ -38,18 +39,22 @@ const fontStacks: Readonly<Record<IconFont, string>> = {
   mono: `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace, ${emojiFonts}`,
 };
 
-function traceShape(context: DrawingContext, size: number, shape: IconShape) {
+function traceShape<ContextType extends DrawingContext>(
+  context: ReadonlyValue<ContextType>,
+  size: number,
+  shape: IconShape,
+) {
   context.beginPath();
   if (shape === "circle") context.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
   else if (shape === "rounded") context.roundRect(0, 0, size, size, size * 0.22);
   else context.rect(0, 0, size, size);
 }
 
-export function drawIcon(
-  canvas: DrawingCanvas,
+export function drawIcon<ImageType extends IconImage, CanvasType extends DrawingCanvas>(
+  canvas: ReadonlyValue<CanvasType>,
   size: number,
   design: IconDesign,
-  image: IconImage | undefined,
+  image: Readonly<ImageType> | undefined,
   kind: IconFile["kind"],
 ) {
   const context = getDrawingContext(canvas);
@@ -77,7 +82,12 @@ export function drawIcon(
   context.restore();
 }
 
-function drawText(context: DrawingContext, size: number, box: number, design: IconDesign) {
+function drawText<Context extends DrawingContext>(
+  context: Context,
+  size: number,
+  box: number,
+  design: IconDesign,
+): Context {
   const text = design.text.trim();
   const weight = design.bold ? 700 : 500;
   const family = fontStacks[design.font];
@@ -95,4 +105,6 @@ function drawText(context: DrawingContext, size: number, box: number, design: Ic
   const ascent = fitted.actualBoundingBoxAscent;
   const descent = fitted.actualBoundingBoxDescent;
   context.fillText(text, size / 2, size / 2 + (ascent - descent) / 2);
+
+  return context;
 }

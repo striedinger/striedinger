@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import { JsonLd } from "../../../components/json-ld";
 import { createPageMetadata, createWebApplicationStructuredData } from "../../../lib/seo";
@@ -19,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
   });
 }
 
-export default async function NotesPage() {
+export default async function NotesPage(): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const messages = await loadNotesMessages(locale);
   const structuredData = createWebApplicationStructuredData({

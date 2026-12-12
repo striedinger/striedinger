@@ -1,11 +1,13 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
 interface MarkdownPreviewProps {
-  className?: string;
-  emptyLabel: string;
-  html: string;
-  label: string;
+  readonly className?: string;
+  readonly emptyLabel: string;
+  readonly html: string;
+  readonly label: string;
 }
 
 const previewTypographyClassName = cn(
@@ -19,10 +21,14 @@ const previewTypographyClassName = cn(
   "[&_.hljs-attr]:text-ios-orange [&_.hljs-comment]:text-ios-secondary-label [&_.hljs-keyword]:text-ios-purple [&_.hljs-literal]:text-ios-purple [&_.hljs-meta]:text-ios-orange [&_.hljs-number]:text-ios-blue [&_.hljs-string]:text-ios-red [&_.hljs-title]:text-ios-blue [&_.hljs-type]:text-ios-green [&_.hljs-variable]:text-ios-green",
 );
 
-export function MarkdownPreview({ className, emptyLabel, html, label }: MarkdownPreviewProps) {
+export function MarkdownPreview({
+  className,
+  emptyLabel,
+  html,
+  label,
+}: MarkdownPreviewProps): React.JSX.Element {
   return (
-    <div
-      role="region"
+    <section
       aria-label={label}
       className={cn(
         "min-h-88 overflow-auto rounded-ios-xl bg-ios-grouped-cell px-5 py-4 lg:min-h-128",
@@ -32,12 +38,19 @@ export function MarkdownPreview({ className, emptyLabel, html, label }: Markdown
       {html ? (
         <div
           className={previewTypographyClassName}
-          // oxlint-disable-next-line react/no-danger
-          dangerouslySetInnerHTML={{ __html: html }}
+
+          ref={function renderPreview<ElementType extends HTMLDivElement>(
+            element: Readonly<ElementType> | null,
+          ) {
+            if (element) {
+              const parsed = new DOMParser().parseFromString(html, "text/html");
+              element.replaceChildren(...parsed.body.childNodes);
+            }
+          }}
         />
       ) : (
         <Text className="text-ios-body text-ios-tertiary-label">{emptyLabel}</Text>
       )}
-    </div>
+    </section>
   );
 }

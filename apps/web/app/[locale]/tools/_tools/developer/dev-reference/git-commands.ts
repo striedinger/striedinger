@@ -1,6 +1,6 @@
 interface GitCommandGroup {
-  commands: readonly { command: string; description: string }[];
-  title: string;
+  readonly commands: readonly { readonly command: string; readonly description: string }[];
+  readonly title: string;
 }
 
 export const gitCommandGroups = [

@@ -7,29 +7,31 @@ import type {
 
 import { AudioBufferSink, CanvasSink } from "mediabunny";
 
+import { consumeResult } from "../../../lib/consume-result";
+
 const previewLongEdge = 1280;
 const audioLookahead = 1;
 
 export interface VideoPlayback {
   readonly currentTime: number;
   readonly paused: boolean;
-  dispose: () => void;
-  pause: () => void;
-  play: () => void;
-  seek: (time: number) => void;
+  readonly dispose: () => void;
+  readonly pause: () => void;
+  readonly play: () => void;
+  readonly seek: (time: number) => void;
 }
 
 interface VideoPlaybackOptions {
-  audioTrack: InputAudioTrack | null;
-  canvas: HTMLCanvasElement;
-  duration: number;
-  height: number;
-  onPausedChange: (paused: boolean) => void;
-  videoTrack: InputVideoTrack;
-  width: number;
+  readonly audioTrack: InputAudioTrack | null;
+  readonly canvas: HTMLCanvasElement;
+  readonly duration: number;
+  readonly height: number;
+  readonly onPausedChange: (paused: boolean) => void;
+  readonly videoTrack: InputVideoTrack;
+  readonly width: number;
 }
 
-export function createVideoPlayback({
+export function createVideoPlayback<Props extends VideoPlaybackOptions>({
   audioTrack,
   canvas,
   duration,
@@ -37,7 +39,7 @@ export function createVideoPlayback({
   onPausedChange,
   videoTrack,
   width,
-}: VideoPlaybackOptions): VideoPlayback {
+}: Readonly<Props>): VideoPlayback {
   const scale = Math.min(1, previewLongEdge / Math.max(width, height));
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
@@ -59,8 +61,8 @@ export function createVideoPlayback({
   let generation = 0;
   let animationFrame = 0;
   let nextFrame: WrappedCanvas | null = null;
-  let videoFrames: AsyncGenerator<WrappedCanvas> | null = null;
-  let audioBuffers: AsyncGenerator<WrappedAudioBuffer> | null = null;
+  let videoFrames: AsyncGenerator<WrappedCanvas, void> | null = null;
+  let audioBuffers: AsyncGenerator<WrappedAudioBuffer, void> | null = null;
   let decodersClosed: Promise<unknown> = Promise.resolve();
   let isFetchingStill = false;
   let pendingStillTime: number | null = null;
@@ -70,7 +72,7 @@ export function createVideoPlayback({
     return Math.min(duration, startTime + audioContext.currentTime - contextStartTime);
   }
 
-  function draw(frame: WrappedCanvas) {
+  function draw<FrameType extends WrappedCanvas>(frame: Readonly<FrameType>) {
     context?.drawImage(frame.canvas, 0, 0);
   }
 
@@ -83,8 +85,8 @@ export function createVideoPlayback({
     scheduledAudio.clear();
     decodersClosed = Promise.allSettled([
       decodersClosed,
-      videoFrames?.return(undefined),
-      audioBuffers?.return(undefined),
+      videoFrames?.return(),
+      audioBuffers?.return(),
     ]);
     videoFrames = null;
     audioBuffers = null;
@@ -125,7 +127,10 @@ export function createVideoPlayback({
     await advanceFrame(run);
   }
 
-  async function playAudio(run: number, clock: AudioContext) {
+  async function playAudio<ClockType extends AudioContext>(
+    run: number,
+    clock: Readonly<ClockType>,
+  ) {
     if (!audioSink) return;
     const buffers = audioSink.buffers(startTime);
     audioBuffers = buffers;
@@ -181,14 +186,13 @@ export function createVideoPlayback({
 
   function startPlayback() {
     const run = generation;
-    void decodersClosed.then(function beginPlayback() {
-      if (run !== generation || !audioContext) return undefined;
+    void consumeResult(decodersClosed, function beginPlayback() {
+      if (run !== generation || !audioContext) return;
       isClockRunning = true;
       contextStartTime = audioContext.currentTime;
       void playVideo(run).catch(ignoreDecodeError);
       void playAudio(run, audioContext).catch(ignoreDecodeError);
       animationFrame = requestAnimationFrame(render);
-      return undefined;
     });
   }
 
@@ -245,12 +249,10 @@ export function createVideoPlayback({
   };
 }
 
-function ignoreDecodeError() {
-  return undefined;
-}
+function ignoreDecodeError() {}
 
 declare global {
   interface Navigator {
-    audioSession?: { type: string };
+    readonly audioSession?: { type: string };
   }
 }

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -27,21 +28,21 @@ import {
 import { FontRoleSection, type FontRoleLabels } from "./font-role-section";
 
 interface FontPairingToolProps {
-  messages: ToolMessages<FontPairingMessageKey>;
+  readonly messages: ToolMessages<FontPairingMessageKey>;
 }
 
 interface LocalFontData {
-  family: string;
+  readonly family: string;
 }
 
 type QueryLocalFonts = () => Promise<readonly LocalFontData[]>;
 
 interface UploadedFont {
-  face: FontFace;
-  family: string;
-  fileName: string;
-  id: string;
-  name: string;
+  readonly face: FontFace;
+  readonly family: string;
+  readonly fileName: string;
+  readonly id: string;
+  readonly name: string;
 }
 
 const pairingLabels = {
@@ -71,7 +72,7 @@ function cannotQueryLocalFonts() {
   return false;
 }
 
-export function FontPairingTool({ messages }: FontPairingToolProps) {
+export function FontPairingTool({ messages }: FontPairingToolProps): React.JSX.Element {
   const [pairingId, setPairingId] = useState<FontPairingId>("editorial");
   const [headingValue, setHeadingValue] = useState("stack:didone");
   const [bodyValue, setBodyValue] = useState("stack:transitional");
@@ -108,7 +109,9 @@ export function FontPairingTool({ messages }: FontPairingToolProps) {
     const key = value.slice(separator + 1);
     if (kind === "local") return { kind: "local", family: key };
     if (kind === "upload") {
-      const upload = uploads.find(function isUpload(entry) {
+      const upload = uploads.find(function isUpload<EntryType extends UploadedFont>(
+        entry: Readonly<EntryType>,
+      ) {
         return entry.id === key;
       });
       if (upload)
@@ -183,7 +186,9 @@ export function FontPairingTool({ messages }: FontPairingToolProps) {
     ...localFamilies.map(function createLocalOption(family) {
       return { value: `local:${family}`, label: `${family} · ${messages["On this device"]}` };
     }),
-    ...uploads.map(function createUploadOption(upload) {
+    ...uploads.map(function createUploadOption<UploadType extends UploadedFont>(
+      upload: Readonly<UploadType>,
+    ) {
       return { value: `upload:${upload.id}`, label: `${upload.name} · ${messages["Your fonts"]}` };
     }),
   ];
@@ -324,8 +329,6 @@ export function FontPairingTool({ messages }: FontPairingToolProps) {
               }}
             >
               <h2
-                contentEditable
-                suppressContentEditableWarning
                 className="outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/40"
                 style={{
                   fontFamily: headingFamily,
@@ -334,11 +337,17 @@ export function FontPairingTool({ messages }: FontPairingToolProps) {
                   lineHeight: headingStyle.lineHeight,
                 }}
               >
-                {messages["The art of pairing typefaces"]}
+                <span
+                  contentEditable="plaintext-only"
+                  ref={function initializeSample<ElementType extends HTMLSpanElement>(
+                    element: Readonly<ElementType> | null,
+                  ) {
+                    if (element && !element.hasChildNodes())
+                      element.replaceChildren(messages["The art of pairing typefaces"]);
+                  }}
+                />
               </h2>
               <h3
-                contentEditable
-                suppressContentEditableWarning
                 className="text-ios-secondary-label outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/40"
                 style={{
                   fontFamily: headingFamily,
@@ -347,30 +356,50 @@ export function FontPairingTool({ messages }: FontPairingToolProps) {
                   lineHeight: 1.3,
                 }}
               >
-                {messages["A heading sets the tone, and the body carries the story."]}
+                <span
+                  contentEditable="plaintext-only"
+                  ref={function initializeSample<ElementType extends HTMLSpanElement>(
+                    element: Readonly<ElementType> | null,
+                  ) {
+                    if (element && !element.hasChildNodes())
+                      element.replaceChildren(
+                        messages["A heading sets the tone, and the body carries the story."],
+                      );
+                  }}
+                />
               </h3>
-              <p
-                contentEditable
-                suppressContentEditableWarning
-                className="outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/40"
-              >
-                {
-                  messages[
-                    "Good pairings contrast in structure but share proportions. A sturdy serif heading over a clean sans-serif body, or a geometric display face over a humanist text face, keeps a page lively without feeling noisy. Set body text between 16 and 20 pixels with generous line height."
-                  ]
-                }
+              <p className="outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/40">
+                <span
+                  contentEditable="plaintext-only"
+                  ref={function initializeSample<ElementType extends HTMLSpanElement>(
+                    element: Readonly<ElementType> | null,
+                  ) {
+                    if (element && !element.hasChildNodes())
+                      element.replaceChildren(
+                        messages[
+                          "Good pairings contrast in structure but share proportions. A sturdy serif heading over a clean sans-serif body, or a geometric display face over a humanist text face, keeps a page lively without feeling noisy. Set body text between 16 and 20 pixels with generous line height."
+                        ],
+                      );
+                  }}
+                />
               </p>
               <blockquote
-                contentEditable
-                suppressContentEditableWarning
                 className="border-l-4 border-ios-tint pl-4 italic outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/40"
                 style={{ fontFamily: headingFamily, fontSize: Math.round(bodyStyle.size * 1.25) }}
               >
-                {
-                  messages[
-                    "Typography is the craft of endowing human language with a durable visual form."
-                  ]
-                }
+                <span
+                  contentEditable="plaintext-only"
+                  ref={function initializeSample<ElementType extends HTMLSpanElement>(
+                    element: Readonly<ElementType> | null,
+                  ) {
+                    if (element && !element.hasChildNodes())
+                      element.replaceChildren(
+                        messages[
+                          "Typography is the craft of endowing human language with a durable visual form."
+                        ],
+                      );
+                  }}
+                />
               </blockquote>
             </article>
             <Text className="px-5 text-ios-footnote text-ios-secondary-label">
@@ -393,6 +422,6 @@ export function FontPairingTool({ messages }: FontPairingToolProps) {
 
 declare global {
   interface Window {
-    queryLocalFonts?: QueryLocalFonts;
+    readonly queryLocalFonts?: QueryLocalFonts;
   }
 }

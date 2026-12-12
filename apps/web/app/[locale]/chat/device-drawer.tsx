@@ -1,14 +1,19 @@
 "use client";
+import type * as React from "react";
 
 import { IosSheet } from "../../../components/ios/ios-sheet";
 import { PairingPanel, type PairingPanelProps } from "./pairing-panel";
 
 interface DeviceDrawerProps extends PairingPanelProps {
-  onOpenChange: (open: boolean) => void;
-  open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly open: boolean;
 }
 
-export function DeviceDrawer({ onOpenChange, open, ...pairingProps }: DeviceDrawerProps) {
+export function DeviceDrawer({
+  onOpenChange,
+  open,
+  ...pairingProps
+}: DeviceDrawerProps): React.JSX.Element {
   const { labels } = pairingProps;
 
   return (

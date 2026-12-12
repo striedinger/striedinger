@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -30,8 +32,8 @@ import {
 } from "./id-kinds";
 
 interface IdGeneratorProps {
-  locale: string;
-  messages: ToolMessages<IdGeneratorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<IdGeneratorMessageKey>;
 }
 
 const alphabetLabels = {
@@ -56,7 +58,7 @@ const defaultSettings: IdSettings = {
   uuidFormat: { braces: false, hyphens: true, uppercase: false },
 };
 
-export function IdGenerator({ locale, messages }: IdGeneratorProps) {
+export function IdGenerator({ locale, messages }: IdGeneratorProps): React.JSX.Element {
   const [settings, setSettings] = useState(defaultSettings);
   const [ids, setIds] = useState<string[]>([]);
   const output = ids.join("\n");

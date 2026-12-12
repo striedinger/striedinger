@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { lazy, Suspense, useEffect, useRef, type ReactNode, type UIEvent } from "react";
@@ -10,27 +11,26 @@ import { useOnDeviceAi } from "../../../lib/on-device-ai/use-on-device-ai";
 import { getMessagePlacement } from "./message-grouping";
 import { MessageRow } from "./message-row";
 
-const MessageTranslation = lazy(function importMessageTranslation() {
-  return import("./message-translation").then(function selectTranslation(module) {
-    return { default: module.MessageTranslation };
-  });
+const MessageTranslation = lazy(async function importMessageTranslation() {
+  const loaded = await import("./message-translation");
+  return { default: loaded.MessageTranslation };
 });
 
 interface MessageListProps {
-  emptyDescription: string;
-  header: ReactNode;
-  labels: ChatLabels;
-  locale: string;
-  messages: VisibleChatMessage[];
+  readonly emptyDescription: string;
+  readonly header: ReactNode;
+  readonly labels: ChatLabels;
+  readonly locale: string;
+  readonly messages: readonly VisibleChatMessage[];
 }
 
-export function MessageList({
+export function MessageList<Props extends MessageListProps>({
   emptyDescription,
   header,
   labels,
   locale,
   messages,
-}: MessageListProps) {
+}: Readonly<Props>): React.JSX.Element {
   const scrollRef = useRef<HTMLDivElement>(null);
   const shouldFollowMessages = useRef(true);
   const canTranslate = useOnDeviceAi(translationProbe);
@@ -45,7 +45,7 @@ export function MessageList({
     [messages],
   );
 
-  useEffect(function followLatestMessageWhenResized() {
+  useEffect(function followLatestMessageWhenResized(): (() => void) | undefined {
     const scroller = scrollRef.current;
     if (!scroller || typeof ResizeObserver === "undefined") return undefined;
     const observer = new ResizeObserver(function revealLatestMessageAfterResize() {
@@ -57,7 +57,9 @@ export function MessageList({
     };
   }, []);
 
-  function updateFollowPreference(event: UIEvent<HTMLDivElement>) {
+  function updateFollowPreference<EventType extends UIEvent<HTMLDivElement>>(
+    event: Readonly<EventType>,
+  ) {
     const scroller = event.currentTarget;
     shouldFollowMessages.current =
       scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;

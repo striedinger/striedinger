@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { InkColor, RemoveBackgroundSettings } from "./background-removal";
@@ -14,13 +15,13 @@ import { formatPercent } from "../editing-kit/format-values";
 import { chromaPresets } from "./background-removal";
 
 interface BackgroundSettingsSectionProps {
-  isPicking: boolean;
-  messages: ToolMessages<RemoveBackgroundMessageKey>;
-  onChange: (settings: RemoveBackgroundSettings) => void;
-  onPickingChange: (isPicking: boolean) => void;
-  onTrimChange: (trim: boolean) => void;
-  settings: RemoveBackgroundSettings;
-  trim: boolean;
+  readonly isPicking: boolean;
+  readonly messages: ToolMessages<RemoveBackgroundMessageKey>;
+  readonly onChange: (settings: RemoveBackgroundSettings) => void;
+  readonly onPickingChange: (isPicking: boolean) => void;
+  readonly onTrimChange: (trim: boolean) => void;
+  readonly settings: RemoveBackgroundSettings;
+  readonly trim: boolean;
 }
 
 type ScreenColor = "green" | "blue" | "custom";
@@ -39,7 +40,7 @@ export function BackgroundSettingsSection({
   onTrimChange,
   settings,
   trim,
-}: BackgroundSettingsSectionProps) {
+}: BackgroundSettingsSectionProps): React.JSX.Element {
   function update(patch: Partial<RemoveBackgroundSettings>) {
     onChange({ ...settings, ...patch });
   }
@@ -111,8 +112,8 @@ export function BackgroundSettingsSection({
               { value: "custom", label: messages.Custom },
             ]}
             onChange={function changeScreen(screen) {
-              if (screen !== "custom") update({ chromaColor: chromaPresets[screen] });
-              else onPickingChange(true);
+              if (screen === "custom") onPickingChange(true);
+              else update({ chromaColor: chromaPresets[screen] });
             }}
           />
           <ToolColorRow

@@ -10,7 +10,7 @@ const descriptionKey =
   "Play a fresh daily Sudoku puzzle with easy, medium, and hard levels. Track your time and share your result as an image." as const;
 
 interface OpenGraphImageProps {
-  params: Promise<{ locale: string }>;
+  readonly params: Promise<{ readonly locale: string }>;
 }
 
 export const alt = "Daily Sudoku";

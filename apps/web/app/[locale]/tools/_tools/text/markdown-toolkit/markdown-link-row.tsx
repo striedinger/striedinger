@@ -1,17 +1,25 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
 import { hasText } from "../../../../../../lib/values";
 
 interface MarkdownLinkRowProps {
-  detail: string;
-  issue: string | undefined;
-  tone: "error" | "warning";
-  title: string;
-  url: string;
+  readonly detail: string;
+  readonly issue: string | undefined;
+  readonly tone: "error" | "warning";
+  readonly title: string;
+  readonly url: string;
 }
 
-export function MarkdownLinkRow({ detail, issue, tone, title, url }: MarkdownLinkRowProps) {
+export function MarkdownLinkRow({
+  detail,
+  issue,
+  tone,
+  title,
+  url,
+}: MarkdownLinkRowProps): React.JSX.Element {
   return (
     <li className="relative flex flex-col gap-0.5 px-4 py-2.5 not-last:after:absolute not-last:after:right-0 not-last:after:bottom-0 not-last:after:left-4 not-last:after:h-px not-last:after:scale-y-50 not-last:after:bg-ios-separator">
       <span className="flex items-baseline justify-between gap-3">

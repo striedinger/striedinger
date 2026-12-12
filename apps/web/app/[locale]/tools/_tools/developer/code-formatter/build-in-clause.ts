@@ -1,20 +1,20 @@
 export type InClauseQuoting = "auto" | "double" | "none" | "single";
 
 export interface InClauseOptions {
-  column: string;
-  chunkSize: number;
-  dedupe: boolean;
-  quoting: InClauseQuoting;
+  readonly column: string;
+  readonly chunkSize: number;
+  readonly dedupe: boolean;
+  readonly quoting: InClauseQuoting;
 }
 
-const numberPattern = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
+const numberPattern = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/iu;
 
 function splitInClauseValues(text: string) {
   return text
-    .split(/[\n\r\t,;]+/)
+    .split(/[\n\r\t,;]+/u)
     .map(function trimValue(value) {
       const trimmed = value.trim();
-      const quoted = /^(["'`])(.*)\1$/.exec(trimmed);
+      const quoted = /^(["'`])(.*)\1$/u.exec(trimmed);
       return quoted ? (quoted[2] ?? "") : trimmed;
     })
     .filter(function isPresent(value) {

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -11,11 +12,11 @@ import { DurationResults } from "./duration-results";
 import { parseClockTime, timeBetween } from "./time-math";
 
 interface TimeSpanPanelProps {
-  locale: string;
-  messages: ToolMessages<TimeCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<TimeCalculatorMessageKey>;
 }
 
-export function TimeSpanPanel({ locale, messages }: TimeSpanPanelProps) {
+export function TimeSpanPanel({ locale, messages }: TimeSpanPanelProps): React.JSX.Element {
   const [startText, setStartText] = useState("09:00");
   const [endText, setEndText] = useState("17:30");
   const start = parseClockTime(startText);

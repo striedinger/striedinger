@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useId, useState } from "react";
@@ -15,6 +17,7 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { useDebouncedRequest } from "../../../../../../lib/tools/use-debounced-value";
 import { isRecord } from "../../../../../../lib/values";
 import { getKeyFamily, jwtAlgorithms, type JwtAlgorithm } from "./jwt-algorithms";
@@ -22,22 +25,22 @@ import { generateKeyPair, generateSecret } from "./jwt-keys";
 import { signJwt } from "./jwt-sign";
 
 interface JwtSignerProps {
-  messages: ToolMessages<JwtMessageKey>;
-  onVerify: (input: JwtVerifyInput) => void;
+  readonly messages: ToolMessages<JwtMessageKey>;
+  readonly onVerify: (input: JwtVerifyInput) => void;
 }
 
 interface SignRequest {
-  algorithm: JwtAlgorithm;
-  key: string;
-  keyId: string;
-  payload: string;
-  secretIsBase64: boolean;
-  type: string;
+  readonly algorithm: JwtAlgorithm;
+  readonly key: string;
+  readonly keyId: string;
+  readonly payload: string;
+  readonly secretIsBase64: boolean;
+  readonly type: string;
 }
 
 type SignState =
-  | { request: string; status: "signed"; token: string }
-  | { request: string; status: "invalid-payload" | "key-error" };
+  | { readonly request: string; readonly status: "signed"; readonly token: string }
+  | { readonly request: string; readonly status: "invalid-payload" | "key-error" };
 
 const defaultPayload = JSON.stringify(
   { sub: "1234567890", name: "Ada Lovelace", admin: true, iat: 1_767_225_600 },
@@ -54,7 +57,7 @@ function readPayload(text: string) {
   }
 }
 
-export function JwtSigner({ messages, onVerify }: JwtSignerProps) {
+export function JwtSigner({ messages, onVerify }: JwtSignerProps): React.JSX.Element {
   const [algorithm, setAlgorithm] = useState<JwtAlgorithm>("HS256");
   const [payload, setPayload] = useState(defaultPayload);
   const [keyId, setKeyId] = useState("");
@@ -76,7 +79,7 @@ export function JwtSigner({ messages, onVerify }: JwtSignerProps) {
   const hasKey = key.trim() !== "";
 
   useEffect(
-    function signToken() {
+    function signToken(): (() => void) | undefined {
       if (!parsedRequest.key.trim()) return undefined;
       let isCurrent = true;
       const parsedPayload = readPayload(parsedRequest.payload);
@@ -92,19 +95,15 @@ export function JwtSigner({ messages, onVerify }: JwtSignerProps) {
             secretIsBase64: parsedRequest.secretIsBase64,
           })
         : Promise.reject(new SyntaxError("Invalid payload"));
-      signing
-        .then(function showToken(signedToken) {
-          if (isCurrent)
-            setSignState({ request: requestKey, status: "signed", token: signedToken });
-          return undefined;
-        })
-        .catch(function showError(error: unknown) {
-          if (!isCurrent) return;
-          setSignState({
-            request: requestKey,
-            status: error instanceof SyntaxError ? "invalid-payload" : "key-error",
-          });
+      consumeResult(signing, function showToken(signedToken) {
+        if (isCurrent) setSignState({ request: requestKey, status: "signed", token: signedToken });
+      }).catch(function showError(error: unknown) {
+        if (!isCurrent) return;
+        setSignState({
+          request: requestKey,
+          status: error instanceof SyntaxError ? "invalid-payload" : "key-error",
         });
+      });
       return function ignoreStaleToken() {
         isCurrent = false;
       };
@@ -112,11 +111,10 @@ export function JwtSigner({ messages, onVerify }: JwtSignerProps) {
     [parsedRequest, requestKey],
   );
 
-  function updatePayloadClaims(update: (claims: Record<string, unknown>) => void) {
+  function updatePayloadClaims(updates: Readonly<Record<string, unknown>>) {
     const claims = readPayload(payload);
     if (!claims) return;
-    update(claims);
-    setPayload(JSON.stringify(claims, null, 2));
+    setPayload(JSON.stringify({ ...claims, ...updates }, null, 2));
   }
 
   function selectAlgorithm(nextAlgorithm: JwtAlgorithm) {
@@ -174,9 +172,7 @@ export function JwtSigner({ messages, onVerify }: JwtSignerProps) {
               type="button"
               className={iosChipButtonClassName}
               onClick={function setIssuedAt() {
-                updatePayloadClaims(function addIssuedAt(claims) {
-                  claims["iat"] = Math.floor(Date.now() / 1_000);
-                });
+                updatePayloadClaims({ iat: Math.floor(Date.now() / 1_000) });
               }}
             >
               {messages["Set iat to Now"]}
@@ -185,9 +181,7 @@ export function JwtSigner({ messages, onVerify }: JwtSignerProps) {
               type="button"
               className={iosChipButtonClassName}
               onClick={function setExpiry() {
-                updatePayloadClaims(function addExpiry(claims) {
-                  claims["exp"] = Math.floor(Date.now() / 1_000) + 3_600;
-                });
+                updatePayloadClaims({ exp: Math.floor(Date.now() / 1_000) + 3_600 });
               }}
             >
               {messages["Expire in 1 Hour"]}
@@ -196,9 +190,7 @@ export function JwtSigner({ messages, onVerify }: JwtSignerProps) {
               type="button"
               className={iosChipButtonClassName}
               onClick={function setTokenId() {
-                updatePayloadClaims(function addTokenId(claims) {
-                  claims["jti"] = crypto.randomUUID();
-                });
+                updatePayloadClaims({ jti: crypto.randomUUID() });
               }}
             >
               {messages["Add jti"]}
@@ -224,7 +216,9 @@ export function JwtSigner({ messages, onVerify }: JwtSignerProps) {
             autoCorrect="off"
             placeholder={isHmac ? "" : messages["Paste a PKCS #8 or PKCS #1 PEM, or a private JWK"]}
             className="w-full resize-y bg-transparent font-mono text-ios-subheadline text-ios-label caret-ios-tint outline-none placeholder:text-ios-tertiary-label"
-            onChange={function updateKey(event) {
+            onChange={function updateKey(event: {
+              readonly currentTarget: { readonly value: string };
+            }) {
               if (isHmac) setSecret(event.currentTarget.value);
               else {
                 setPrivateKey(event.currentTarget.value);

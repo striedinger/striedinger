@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -18,9 +19,9 @@ import { ListActionRow } from "../shared/list-action-row";
 import { channelModes, fadeCurves } from "./audio-operations";
 
 interface AudioEffectSectionProps {
-  disabled: boolean;
-  messages: ToolMessages<AudioEditorMessageKey>;
-  onApply: (operation: AudioOperation, label: string) => void;
+  readonly disabled: boolean;
+  readonly messages: ToolMessages<AudioEditorMessageKey>;
+  readonly onApply: (operation: AudioOperation, label: string) => void;
 }
 
 const effectKinds = [
@@ -92,7 +93,11 @@ function formatThreshold(value: number) {
   return `${value} dB`;
 }
 
-export function AudioEffectSection({ disabled, messages, onApply }: AudioEffectSectionProps) {
+export function AudioEffectSection({
+  disabled,
+  messages,
+  onApply,
+}: AudioEffectSectionProps): React.JSX.Element {
   const [kind, setKind] = useState<AudioOperationKind>("gain");
   const [gain, setGain] = useState(3);
   const [fadeSeconds, setFadeSeconds] = useState(1);

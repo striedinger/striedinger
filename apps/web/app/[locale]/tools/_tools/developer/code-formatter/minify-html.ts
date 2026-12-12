@@ -63,24 +63,27 @@ const blockElements = new Set([
 ]);
 
 interface HtmlTag {
-  name: string;
-  isClosing: boolean;
+  readonly name: string;
+  readonly isClosing: boolean;
 }
 
 function readTagName(tag: string): HtmlTag {
-  const match = /^<(\/?)([^\s/>]+)/.exec(tag);
+  const match = /^<(\/?)([^\s/>]+)/u.exec(tag);
   return { isClosing: match?.[1] === "/", name: (match?.[2] ?? "").toLowerCase() };
 }
 
 function compactTag(tag: string) {
   return tag
-    .replaceAll(/("[^"]*"|'[^']*')|\s*=\s*/g, function keepQuoted(_match: string, quoted?: string) {
-      return quoted ?? "=";
-    })
-    .replaceAll(/("[^"]*"|'[^']*')|\s+/g, function collapseSpace(_match: string, quoted?: string) {
+    .replaceAll(
+      /("[^"]*"|'[^']*')|\s*=\s*/gu,
+      function keepQuoted(_match: string, quoted?: string) {
+        return quoted ?? "=";
+      },
+    )
+    .replaceAll(/("[^"]*"|'[^']*')|\s+/gu, function collapseSpace(_match: string, quoted?: string) {
       return quoted ?? " ";
     })
-    .replace(/\s+>$/, ">");
+    .replace(/\s+>$/u, ">");
 }
 
 function readTag(html: string, start: number) {
@@ -116,14 +119,14 @@ export function minifyHtml(html: string) {
       index = stop;
       continue;
     }
-    if (html[index] === "<" && /[!/a-z]/i.test(html[index + 1] ?? "")) {
+    if (html[index] === "<" && /[!/a-z]/iu.test(html[index + 1] ?? "")) {
       const tag = readTag(html, index);
       const { name, isClosing } = readTagName(tag);
       pieces.push(compactTag(tag));
       index += tag.length;
       previousTag = tag;
       if (!isClosing && rawTextElements.has(name) && !tag.endsWith("/>")) {
-        const closing = new RegExp(`</${name}\\s*>`, "i");
+        const closing = new RegExp(`</${name}\\s*>`, "iu");
         const match = closing.exec(html.slice(index));
         const contentEnd = match ? index + match.index : html.length;
         const content = html.slice(index, contentEnd);
@@ -143,7 +146,7 @@ export function minifyHtml(html: string) {
         pieces.push(" ");
       continue;
     }
-    let collapsed = text.replaceAll(/\s+/g, " ");
+    let collapsed = text.replaceAll(/\s+/gu, " ");
     if (isBlockBoundary(previousTag)) collapsed = collapsed.trimStart();
     if (isBlockBoundary(followingTag)) collapsed = collapsed.trimEnd();
     pieces.push(collapsed);

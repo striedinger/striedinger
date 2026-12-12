@@ -8,22 +8,22 @@ const ramps: Readonly<Record<Exclude<AsciiCharset, "braille">, string>> = {
 };
 
 export interface AsciiOptions {
-  brightness: number;
-  charset: AsciiCharset;
-  columns: number;
-  contrast: number;
-  dither: boolean;
-  invert: boolean;
+  readonly brightness: number;
+  readonly charset: AsciiCharset;
+  readonly columns: number;
+  readonly contrast: number;
+  readonly dither: boolean;
+  readonly invert: boolean;
 }
 
 interface AsciiCell {
-  character: string;
-  color: string;
+  readonly character: string;
+  readonly color: string;
 }
 
 export interface AsciiArt {
-  lines: AsciiCell[][];
-  text: string;
+  readonly lines: readonly AsciiCell[][];
+  readonly text: string;
 }
 
 const cellAspect = 0.5;
@@ -53,13 +53,17 @@ function adjustLuminance(luminance: number, brightness: number, contrast: number
 }
 
 interface Sample {
-  blue: number;
-  green: number;
-  luminance: number;
-  red: number;
+  readonly blue: number;
+  readonly green: number;
+  readonly luminance: number;
+  readonly red: number;
 }
 
-function readSample(pixels: Uint8ClampedArray, offset: number, options: AsciiOptions): Sample {
+function readSample(
+  pixels: Readonly<Uint8ClampedArray>,
+  offset: number,
+  options: AsciiOptions,
+): Sample {
   const alpha = (pixels[offset + 3] ?? 255) / 255;
   const red = (pixels[offset] ?? 0) * alpha + 255 * (1 - alpha);
   const green = (pixels[offset + 1] ?? 0) * alpha + 255 * (1 - alpha);
@@ -100,7 +104,7 @@ const bayerMatrix = [
 ] as const;
 
 function convertBrailleCell(
-  pixels: Uint8ClampedArray,
+  pixels: Readonly<Uint8ClampedArray>,
   sampleWidth: number,
   column: number,
   row: number,
@@ -131,7 +135,7 @@ function convertBrailleCell(
 }
 
 export function convertToAscii(
-  pixels: Uint8ClampedArray,
+  pixels: Readonly<Uint8ClampedArray>,
   sampleWidth: number,
   sampleHeight: number,
   options: AsciiOptions,
@@ -152,7 +156,7 @@ export function convertToAscii(
     });
   });
   const text = lines
-    .map(function joinLine(line) {
+    .map(function joinLine<Item extends AsciiCell>(line: readonly Readonly<Item>[]) {
       return line
         .map(function readCharacter(cell) {
           return cell.character;
@@ -165,7 +169,7 @@ export function convertToAscii(
 }
 
 export function groupColorRuns(line: readonly AsciiCell[]) {
-  const runs: { color: string; text: string }[] = [];
+  const runs: { readonly color: string; text: string }[] = [];
   for (const cell of line) {
     const last = runs.at(-1);
     if (last?.color === cell.color || (last && cell.character.trim() === ""))
@@ -184,12 +188,16 @@ function escapeHtml(text: string) {
     .replaceAll("'", "&#39;");
 }
 
-export function createColoredHtml(art: AsciiArt, background: string, title: string) {
-  const safeBackground = /^#[\da-f]{6}$/i.test(background) ? background : "#000000";
+export function createColoredHtml<ArtType extends AsciiArt>(
+  art: Readonly<ArtType>,
+  background: string,
+  title: string,
+) {
+  const safeBackground = /^#[\da-f]{6}$/iu.test(background) ? background : "#000000";
   const body = art.lines
-    .map(function renderLine(line) {
+    .map(function renderLine<Item extends AsciiCell>(line: readonly Readonly<Item>[]) {
       return groupColorRuns(line)
-        .map(function renderRun(run) {
+        .map(function renderRun(run: { readonly color: string; readonly text: string }) {
           return `<span style="color:${run.color}">${escapeHtml(run.text)}</span>`;
         })
         .join("");

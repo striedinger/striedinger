@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { CloseIcon } from "@workspace/icons/close-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -17,11 +19,11 @@ import { hasText } from "../../../../../../lib/values";
 import { EditableValueRow } from "../web-shared/editable-value-row";
 
 interface RangeSectionProps {
-  includePrerelease: boolean;
-  isLoose: boolean;
-  locale: string;
-  messages: ToolMessages<SemverCalculatorMessageKey>;
-  tools: SemverTools;
+  readonly includePrerelease: boolean;
+  readonly isLoose: boolean;
+  readonly locale: string;
+  readonly messages: ToolMessages<SemverCalculatorMessageKey>;
+  readonly tools: SemverTools;
 }
 
 const operatorKeys = {
@@ -33,13 +35,13 @@ const operatorKeys = {
   "<=": "at most {version}",
 } as const satisfies Record<ComparatorOperator, SemverCalculatorMessageKey>;
 
-export function RangeSection({
+export function RangeSection<Props extends RangeSectionProps>({
   includePrerelease,
   isLoose,
   locale,
   messages,
   tools,
-}: RangeSectionProps) {
+}: Readonly<Props>): React.JSX.Element {
   const [range, setRange] = useState("^1.2.0 || ~2.3");
   const [versions, setVersions] = useState("1.2.0\n1.9.4\n2.0.0\n2.3.5\n2.4.0\n1.5.0-beta.1");
   const explanation = tools.explainRange(range, isLoose, includePrerelease);
@@ -50,7 +52,9 @@ export function RangeSection({
   const disjunction = new Intl.ListFormat(locale, { type: "disjunction" });
   const meaning = explanation
     ? disjunction.format(
-        explanation.comparatorSets.map(function describeSet(comparators) {
+        explanation.comparatorSets.map(function describeSet(
+          comparators: Readonly<(typeof explanation.comparatorSets)[number]>,
+        ) {
           return conjunction.format(
             comparators.map(function describeComparator(comparator) {
               return comparator.version
@@ -123,7 +127,14 @@ export function RangeSection({
                 : messages["No version matches."]}
             </Text>
             <ul className="m-0 list-none overflow-hidden rounded-ios-xl bg-ios-grouped-cell p-0">
-              {check.results.slice(0, 200).map(function renderResult(result, index) {
+              {check.results.slice(0, 200).map(function renderResult(
+                result: {
+                  readonly version: string;
+                  readonly valid: boolean;
+                  readonly satisfies: boolean;
+                },
+                index,
+              ) {
                 return (
                   <li
                     key={`${result.version}-${String(index)}`}

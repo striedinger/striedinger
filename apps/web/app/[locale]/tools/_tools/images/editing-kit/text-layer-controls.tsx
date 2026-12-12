@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useId } from "react";
@@ -18,11 +19,11 @@ import { formatDegrees, formatPercent } from "./format-values";
 import { createFontOptions } from "./text-font-options";
 
 interface TextLayerControlsProps {
-  header: string;
-  layer: TextLayer;
-  messages: ToolMessages<TextLayerMessageKey>;
-  onChange: (patch: Partial<TextLayer>) => void;
-  onDelete: () => void;
+  readonly header: string;
+  readonly layer: TextLayer;
+  readonly messages: ToolMessages<TextLayerMessageKey>;
+  readonly onChange: (patch: Partial<TextLayer>) => void;
+  readonly onDelete: () => void;
 }
 
 export function TextLayerControls({
@@ -31,7 +32,7 @@ export function TextLayerControls({
   messages,
   onChange,
   onDelete,
-}: TextLayerControlsProps) {
+}: TextLayerControlsProps): React.JSX.Element {
   const textId = useId();
 
   return (
@@ -45,7 +46,9 @@ export function TextLayerControls({
           rows={2}
           value={layer.text}
           className="w-full resize-none bg-transparent text-ios-body text-ios-label caret-ios-tint outline-none"
-          onChange={function changeText(event) {
+          onChange={function changeText(event: {
+            readonly currentTarget: { readonly value: string };
+          }) {
             onChange({ text: event.currentTarget.value });
           }}
         />

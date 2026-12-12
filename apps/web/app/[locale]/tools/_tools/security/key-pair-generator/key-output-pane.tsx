@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { DownloadIcon } from "@workspace/icons/download-icon";
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -7,12 +9,12 @@ import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane"
 import { downloadBlob } from "../../../../../../lib/download-blob";
 
 interface KeyOutputPaneProps {
-  copiedLabel: string;
-  copyLabel: string;
-  downloadLabel: string;
-  fileName: string;
-  heading: string;
-  value: string;
+  readonly copiedLabel: string;
+  readonly copyLabel: string;
+  readonly downloadLabel: string;
+  readonly fileName: string;
+  readonly heading: string;
+  readonly value: string;
 }
 
 export function KeyOutputPane({
@@ -22,7 +24,7 @@ export function KeyOutputPane({
   fileName,
   heading,
   value,
-}: KeyOutputPaneProps) {
+}: KeyOutputPaneProps): React.JSX.Element {
   return (
     <ToolTextPane
       heading={heading}

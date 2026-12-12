@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -25,9 +26,9 @@ import {
 } from "./time-zone-math";
 
 interface ZoneConverterProps {
-  cities: readonly City[];
-  locale: string;
-  messages: ToolMessages<WorldClockMessageKey>;
+  readonly cities: readonly City[];
+  readonly locale: string;
+  readonly messages: ToolMessages<WorldClockMessageKey>;
 }
 
 const hoursOfDay = Array.from({ length: 24 }, function hourAt(_, hour) {
@@ -46,7 +47,7 @@ function formatMinutesOfDay(minutes: number) {
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
-export function ZoneConverter({ cities, locale, messages }: ZoneConverterProps) {
+export function ZoneConverter({ cities, locale, messages }: ZoneConverterProps): React.JSX.Element {
   const localTimeZone = useLocalTimeZone();
   const now = useNow(60_000);
   const [sourceZoneChoice, setSourceZoneChoice] = useState<string | null>(null);
@@ -55,7 +56,7 @@ export function ZoneConverter({ cities, locale, messages }: ZoneConverterProps) 
   const defaultValue = now ? toLocalDateTimeValue(sourceZone, now - (now % 3_600_000)) : "";
   const value = dateTimeText ?? defaultValue;
   const datePart = value.slice(0, 10);
-  const timeMatch = /T(\d{2}):(\d{2})/.exec(value);
+  const timeMatch = /T(\d{2}):(\d{2})/u.exec(value);
   const minutesOfDay = timeMatch ? Number(timeMatch[1]) * 60 + Number(timeMatch[2]) : 0;
   const instant = value ? zonedDateTimeToEpoch(value, sourceZone) : undefined;
   const dayStart = value ? zonedDateTimeToEpoch(`${datePart}T00:00`, sourceZone) : undefined;
@@ -67,7 +68,11 @@ export function ZoneConverter({ cities, locale, messages }: ZoneConverterProps) 
   ];
   const everyoneWorking =
     instant !== undefined &&
-    zones.every(function isWorking(zone) {
+    zones.every(function isWorking(zone: {
+      readonly id: string;
+      readonly name: string;
+      readonly timeZone: string;
+    }) {
       return isWorkingHour(getZonedParts(zone.timeZone, instant).hour);
     });
 
@@ -111,7 +116,11 @@ export function ZoneConverter({ cities, locale, messages }: ZoneConverterProps) 
                 : messages["Someone is outside working hours at this time."]
           }
         >
-          {zones.map(function renderZone(zone) {
+          {zones.map(function renderZone(zone: {
+            readonly id: string;
+            readonly name: string;
+            readonly timeZone: string;
+          }) {
             return (
               <li
                 key={zone.id}

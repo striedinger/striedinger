@@ -9,7 +9,7 @@ function wrapText(
   const lines: string[] = [];
   for (const paragraph of text.split("\n")) {
     let line = "";
-    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+    for (const word of paragraph.split(/\s+/u).filter(Boolean)) {
       const candidate = line === "" ? word : `${line} ${word}`;
       if (measure(candidate, fontSize) <= maxWidth) {
         line = candidate;
@@ -35,27 +35,27 @@ function wrapText(
 }
 
 interface TextBlockOptions {
-  autoFit: boolean;
-  headline: string;
-  lineHeight: number;
-  maxHeight: number;
-  maxSize: number;
-  maxWidth: number;
-  measureHeadline: MeasureWidth;
-  measureSubtitle: MeasureWidth;
-  minSize: number;
-  subtitle: string;
-  subtitleLineHeight: number;
-  subtitleRatio: number;
+  readonly autoFit: boolean;
+  readonly headline: string;
+  readonly lineHeight: number;
+  readonly maxHeight: number;
+  readonly maxSize: number;
+  readonly maxWidth: number;
+  readonly measureHeadline: MeasureWidth;
+  readonly measureSubtitle: MeasureWidth;
+  readonly minSize: number;
+  readonly subtitle: string;
+  readonly subtitleLineHeight: number;
+  readonly subtitleRatio: number;
 }
 
 export interface TextBlock {
-  gap: number;
-  headlineLines: string[];
-  headlineSize: number;
-  height: number;
-  subtitleLines: string[];
-  subtitleSize: number;
+  readonly gap: number;
+  readonly headlineLines: readonly string[];
+  readonly headlineSize: number;
+  readonly height: number;
+  readonly subtitleLines: readonly string[];
+  readonly subtitleSize: number;
 }
 
 function layoutBlock(size: number, options: TextBlockOptions): TextBlock {

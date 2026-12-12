@@ -44,14 +44,14 @@ const namedEntities: Readonly<Record<number, string>> = {
 };
 
 export interface AsciiEntry {
-  binary: string;
-  character: string;
-  decimal: number;
-  hex: string;
-  html: string;
-  isControl: boolean;
-  name: AsciiName | undefined;
-  octal: string;
+  readonly binary: string;
+  readonly character: string;
+  readonly decimal: number;
+  readonly hex: string;
+  readonly html: string;
+  readonly isControl: boolean;
+  readonly name: AsciiName | undefined;
+  readonly octal: string;
 }
 
 function describeCode(code: number): AsciiEntry {

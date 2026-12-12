@@ -2,28 +2,28 @@ export const spriteLayouts = ["packed", "grid", "row", "column"] as const;
 export type SpriteLayout = (typeof spriteLayouts)[number];
 
 export interface SpriteSize {
-  height: number;
-  width: number;
+  readonly height: number;
+  readonly width: number;
 }
 
 export interface PlacedSprite {
-  height: number;
-  index: number;
-  width: number;
-  x: number;
-  y: number;
+  readonly height: number;
+  readonly index: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export interface SpriteSheetLayout {
-  height: number;
-  sprites: PlacedSprite[];
-  width: number;
+  readonly height: number;
+  readonly sprites: readonly PlacedSprite[];
+  readonly width: number;
 }
 
 export interface PackOptions {
-  layout: SpriteLayout;
-  padding: number;
-  powerOfTwo: boolean;
+  readonly layout: SpriteLayout;
+  readonly padding: number;
+  readonly powerOfTwo: boolean;
 }
 
 export function packSprites(sizes: readonly SpriteSize[], options: PackOptions): SpriteSheetLayout {
@@ -76,8 +76,16 @@ function arrangeLine(sizes: readonly SpriteSize[], padding: number, direction: "
 }
 
 function arrangeGrid(sizes: readonly SpriteSize[], padding: number): SpriteSheetLayout {
-  const cellWidth = Math.max(...sizes.map(selectWidth));
-  const cellHeight = Math.max(...sizes.map(selectHeight));
+  const cellWidth = Math.max(
+    ...sizes.map(function mapSelectWidth(entryValue) {
+      return selectWidth(entryValue);
+    }),
+  );
+  const cellHeight = Math.max(
+    ...sizes.map(function mapSelectHeight(entryValue) {
+      return selectHeight(entryValue);
+    }),
+  );
   const columns = Math.ceil(Math.sqrt(sizes.length));
   const rows = Math.ceil(sizes.length / columns);
   const sprites = sizes.map(function placeSprite(size, index): PlacedSprite {
@@ -108,8 +116,8 @@ function selectHeight(size: SpriteSize) {
 
 interface SkylineSegment {
   width: number;
-  x: number;
-  y: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 function packSkyline(sizes: readonly SpriteSize[], padding: number): SpriteSheetLayout {
@@ -117,13 +125,21 @@ function packSkyline(sizes: readonly SpriteSize[], padding: number): SpriteSheet
     .map(function withIndex(size, index) {
       return { ...size, index };
     })
-    .toSorted(function byHeight(first, second) {
+    .toSorted(function byHeight(
+      first: { readonly index: number; readonly height: number; readonly width: number },
+      second: { readonly index: number; readonly height: number; readonly width: number },
+    ) {
       return second.height - first.height || second.width - first.width;
     });
   const totalArea = sizes.reduce(function sumArea(total, size) {
     return total + (size.width + padding) * (size.height + padding);
   }, 0);
-  const widest = Math.max(...sizes.map(selectWidth)) + padding;
+  const widest =
+    Math.max(
+      ...sizes.map(function mapSelectWidth(entryValue) {
+        return selectWidth(entryValue);
+      }),
+    ) + padding;
   const idealWidth = Math.ceil(Math.sqrt(totalArea));
   let best: SpriteSheetLayout | undefined;
   for (const factor of [0.8, 0.9, 1, 1.1, 1.25, 1.5, 2]) {
@@ -139,7 +155,7 @@ function score(layout: SpriteSheetLayout) {
 }
 
 function packIntoWidth(
-  order: readonly (SpriteSize & { index: number })[],
+  order: readonly (SpriteSize & { readonly index: number })[],
   binWidth: number,
   padding: number,
 ): SpriteSheetLayout {
@@ -161,7 +177,13 @@ function packIntoWidth(
     }
     if (!Number.isFinite(bestY)) {
       bestX = 0;
-      bestY = Math.max(...skyline.map(selectTop));
+      bestY = Math.max(
+        ...skyline.map(function mapSelectTop<EntryValueType extends SkylineSegment>(
+          entryValue: Readonly<EntryValueType>,
+        ) {
+          return selectTop(entryValue);
+        }),
+      );
     }
     sprites.push({
       index: sprite.index,
@@ -183,16 +205,16 @@ function packIntoWidth(
   };
 }
 
-function selectTop(segment: SkylineSegment) {
+function selectTop(segment: Readonly<SkylineSegment>) {
   return segment.y;
 }
 
 function findRestingHeight(
-  skyline: readonly SkylineSegment[],
+  skyline: readonly Readonly<SkylineSegment>[],
   x: number,
   width: number,
   binWidth: number,
-) {
+): number | undefined {
   if (x + width > binWidth) return undefined;
   let y = 0;
   for (const segment of skyline) {
@@ -202,7 +224,12 @@ function findRestingHeight(
   return y;
 }
 
-function raiseSkyline(skyline: readonly SkylineSegment[], x: number, width: number, top: number) {
+function raiseSkyline(
+  skyline: readonly Readonly<SkylineSegment>[],
+  x: number,
+  width: number,
+  top: number,
+) {
   const end = x + width;
   const next: SkylineSegment[] = [];
   for (const segment of skyline) {
@@ -215,7 +242,10 @@ function raiseSkyline(skyline: readonly SkylineSegment[], x: number, width: numb
     if (segmentEnd > end) next.push({ x: end, y: segment.y, width: segmentEnd - end });
   }
   next.push({ x, y: top, width });
-  next.sort(function byX(first, second) {
+  next.sort(function byX<FirstType extends SkylineSegment, SecondType extends SkylineSegment>(
+    first: Readonly<FirstType>,
+    second: Readonly<SecondType>,
+  ) {
     return first.x - second.x;
   });
   const merged: SkylineSegment[] = [];

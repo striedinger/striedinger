@@ -7,8 +7,8 @@ const financialSmallUnits = ["", "拾", "佰", "仟"];
 const groupUnits = ["", "万", "亿", "万亿"];
 
 interface ChineseNumerals {
-  digits: string;
-  smallUnits: readonly string[];
+  readonly digits: string;
+  readonly smallUnits: readonly string[];
 }
 
 function spellGroup(value: number, numerals: ChineseNumerals) {
@@ -50,7 +50,7 @@ export function spellChinese(value: number, isFinancial = false) {
     needsZero = false;
     text += spellGroup(group, numerals) + (groupUnits[index] ?? "");
   }
-  return isFinancial ? text : text.replace(/^一十/, "十");
+  return isFinancial ? text : text.replace(/^一十/u, "十");
 }
 
 export const chineseNumberWords: NumberWordsLanguage = {

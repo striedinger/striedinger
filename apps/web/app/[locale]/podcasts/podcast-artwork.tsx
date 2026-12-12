@@ -1,15 +1,16 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import Image from "next/image";
 import { useState } from "react";
 
 interface PodcastArtworkProps {
-  alt?: string;
-  className?: string;
-  loadsEagerly?: boolean | undefined;
-  sizes: string;
-  src: string;
+  readonly alt?: string;
+  readonly className?: string;
+  readonly loadsEagerly?: boolean | undefined;
+  readonly sizes: string;
+  readonly src: string;
 }
 
 export function PodcastArtwork({
@@ -18,7 +19,7 @@ export function PodcastArtwork({
   loadsEagerly = false,
   sizes,
   src,
-}: PodcastArtworkProps) {
+}: PodcastArtworkProps): React.JSX.Element {
   const [loadedSource, setLoadedSource] = useState<string | null>(null);
   const isLoaded = loadsEagerly || loadedSource === src;
 

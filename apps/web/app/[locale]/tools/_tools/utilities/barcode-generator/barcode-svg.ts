@@ -1,12 +1,12 @@
 import type { EncodedBarcode } from "./barcode-encoders";
 
 export interface BarcodeStyle {
-  background: string;
-  barHeight: number;
-  foreground: string;
-  margin: number;
-  moduleWidth: number;
-  showText: boolean;
+  readonly background: string;
+  readonly barHeight: number;
+  readonly foreground: string;
+  readonly margin: number;
+  readonly moduleWidth: number;
+  readonly showText: boolean;
 }
 
 function escapeText(value: string) {

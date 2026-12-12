@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { DownloadIcon } from "@workspace/icons/download-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -19,7 +20,6 @@ import { IosSwitchRow } from "../../../../../../components/ios/ios-switch-row";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolNumberRow } from "../../../../../../components/tools/tool-number-row";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
-import { downloadBlob } from "../../../../../../lib/download-blob";
 import { formatBytes } from "../../../../../../lib/format-bytes";
 import { getDateTimeFormat, getNumberFormat } from "../../../../../../lib/intl-cache";
 import { getBaseName } from "../../../../../../lib/tools/file-names";
@@ -42,14 +42,14 @@ import { CategoricalChart } from "./categorical-chart";
 import { ChartDataTable } from "./chart-data-table";
 import { ChartLegend } from "./chart-legend";
 import { chartPaletteClassName, getSeriesColor, otherSliceColor } from "./chart-palette";
-import { renderSvgToPng, serializeChartSvg } from "./export-chart";
+import { downloadChart } from "./export-chart";
 import { PieChart } from "./pie-chart";
 import { ScatterChart } from "./scatter-chart";
 import { useElementWidth } from "./use-element-width";
 
 interface CsvChartProps {
-  locale: string;
-  messages: ToolMessages<CsvChartMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<CsvChartMessageKey>;
 }
 
 type BarLayout = "grouped" | "horizontal" | "stacked";
@@ -107,7 +107,7 @@ function getSeriesLimit(type: ChartType) {
   return type === "scatter" ? maximumScatterSeries : maximumSeries;
 }
 
-export function CsvChart({ locale, messages }: CsvChartProps) {
+export function CsvChart({ locale, messages }: CsvChartProps): React.JSX.Element {
   const [text, setText] = useState("");
   const [fileName, setFileName] = useState("chart");
   const [delimiter, setDelimiter] = useState<DelimiterChoice>("auto");
@@ -117,8 +117,8 @@ export function CsvChart({ locale, messages }: CsvChartProps) {
   const [isDonut, setIsDonut] = useState(false);
   const [aggregation, setAggregation] = useState<Aggregation>("sum");
   const [binCount, setBinCount] = useState(12);
-  const [xChoice, setXChoice] = useState<number | undefined>(undefined);
-  const [yChoices, setYChoices] = useState<number[] | undefined>(undefined);
+  const [xChoice, setXChoice] = useState<number | undefined>();
+  const [yChoices, setYChoices] = useState<number[] | undefined>();
   const svgRef = useRef<SVGSVGElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const { elementRef, width } = useElementWidth<HTMLDivElement>(640);
@@ -133,7 +133,7 @@ export function CsvChart({ locale, messages }: CsvChartProps) {
   const dateFormat = getDateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
 
   const allRows = response?.rows ?? [];
-  const columnCount = allRows.reduce(function widest(max, row) {
+  const columnCount = allRows.reduce(function widest(max, row: readonly string[]) {
     return Math.max(max, row.length);
   }, 0);
   const [headerRow = []] = allRows;
@@ -185,7 +185,15 @@ export function CsvChart({ locale, messages }: CsvChartProps) {
 
   const xIsDate =
     data.kind === "scatter" &&
-    data.series.some(function hasDatePoint(item) {
+    data.series.some(function hasDatePoint(item: {
+      readonly colorIndex: number;
+      readonly name: string;
+      readonly points: ReadonlyArray<{
+        readonly x: number;
+        readonly y: number;
+        readonly label: string;
+      }>;
+    }) {
       const [first] = item.points;
       return first !== undefined && classifyCell(first.label) === "date";
     });
@@ -242,24 +250,29 @@ export function CsvChart({ locale, messages }: CsvChartProps) {
     type === "pie"
       ? pieSlices
       : data.kind === "categorical" || data.kind === "scatter"
-        ? data.series.map(function toLegendItem(item) {
+        ? data.series.map(function toLegendItem(item: {
+            readonly colorIndex: number;
+            readonly name: string;
+          }) {
             return { name: item.name, color: getSeriesColor(item.colorIndex) };
           })
         : [];
 
-  function getTable(): { columns: string[]; rows: string[][] } {
+  function getTable(): { readonly columns: readonly string[]; readonly rows: readonly string[][] } {
     if (data.kind === "categorical") {
       return {
         columns: [
           messages.Category,
-          ...data.series.map(function readName(item) {
+          ...data.series.map(function readName(item: { readonly name: string }) {
             return item.name;
           }),
         ],
         rows: data.categories.map(function toRow(category, index) {
           return [
             nameCategory(category),
-            ...data.series.map(function readValue(item) {
+            ...data.series.map(function readValue(item: {
+              readonly values: readonly (number | null)[];
+            }) {
               return formatValue(item.values[index] ?? 0);
             }),
           ];
@@ -278,7 +291,15 @@ export function CsvChart({ locale, messages }: CsvChartProps) {
       return {
         columns: [messages.Series, headers[xColumn] ?? "", messages.Values],
         rows: data.series
-          .flatMap(function toRows(item) {
+          .flatMap(function toRows(item: {
+            readonly colorIndex: number;
+            readonly name: string;
+            readonly points: ReadonlyArray<{
+              readonly x: number;
+              readonly y: number;
+              readonly label: string;
+            }>;
+          }) {
             return item.points.map(function toRow(point) {
               return [item.name, point.label, formatValue(point.y)];
             });
@@ -293,15 +314,8 @@ export function CsvChart({ locale, messages }: CsvChartProps) {
     const svg = svgRef.current;
     const surface = surfaceRef.current;
     if (!svg || !surface) return;
-    const serialized = serializeChartSvg(svg, getComputedStyle(surface).backgroundColor);
-    if (format === "svg") {
-      downloadBlob(new Blob([serialized.svg], { type: "image/svg+xml" }), `${fileName}.svg`);
-      return;
-    }
-    const png = await renderSvgToPng(serialized.svg, serialized.width, serialized.height);
-    if (png) downloadBlob(png, `${fileName}.png`);
+    await downloadChart(svg, getComputedStyle(surface).backgroundColor, format, fileName);
   }
-
   function toggleY(index: number, isOn: boolean) {
     if (seriesLimit === 1) {
       setYChoices([index]);

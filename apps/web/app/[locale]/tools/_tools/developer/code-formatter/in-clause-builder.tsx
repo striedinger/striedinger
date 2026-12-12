@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -16,13 +17,13 @@ import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane"
 import { buildInClause } from "./build-in-clause";
 
 interface InClauseBuilderProps {
-  messages: ToolMessages<CodeFormatterMessageKey>;
+  readonly messages: ToolMessages<CodeFormatterMessageKey>;
 }
 
 const chunkSizes = ["0", "100", "500", "1000"] as const;
 type ChunkSize = (typeof chunkSizes)[number];
 
-export function InClauseBuilder({ messages }: InClauseBuilderProps) {
+export function InClauseBuilder({ messages }: InClauseBuilderProps): React.JSX.Element {
   const [values, setValues] = useState("");
   const [column, setColumn] = useState("");
   const [quoting, setQuoting] = useState<InClauseQuoting>("auto");

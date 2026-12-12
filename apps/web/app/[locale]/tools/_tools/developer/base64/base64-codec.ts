@@ -4,8 +4,8 @@ const urlSafeAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 const asciiDecoder = new TextDecoder();
 
 export interface Base64Options {
-  padding: boolean;
-  urlSafe: boolean;
+  readonly padding: boolean;
+  readonly urlSafe: boolean;
 }
 
 function alphabetCodes(alphabet: string) {
@@ -18,7 +18,7 @@ const standardCodes = alphabetCodes(standardAlphabet);
 const urlSafeCodes = alphabetCodes(urlSafeAlphabet);
 const paddingCode = 61;
 
-export function encodeBase64(bytes: Uint8Array, { padding, urlSafe }: Base64Options) {
+export function encodeBase64(bytes: Readonly<Uint8Array>, { padding, urlSafe }: Base64Options) {
   const codes = urlSafe ? urlSafeCodes : standardCodes;
   const output = new Uint8Array(Math.ceil(bytes.length / 3) * 4);
   let outputIndex = 0;
@@ -63,16 +63,20 @@ decodeTable[45] = 62;
 decodeTable[95] = 63;
 
 export type Base64DecodeResult =
-  | { ok: true; bytes: Uint8Array }
-  | { ok: false; reason: "invalid-character"; character: string; position: number }
-  | { ok: false; reason: "invalid-length" };
+  | { readonly ok: true; readonly bytes: Readonly<Uint8Array> }
+  | {
+      readonly ok: false;
+      readonly reason: "invalid-character";
+      readonly character: string;
+      readonly position: number;
+    }
+  | { readonly ok: false; readonly reason: "invalid-length" };
 
 export function decodeBase64(text: string): Base64DecodeResult {
   const values: number[] = [];
   let paddingSeen = false;
   for (let index = 0; index < text.length; index += 1) {
-    // oxlint-disable-next-line unicorn/prefer-code-point
-    const code = text.charCodeAt(index);
+    const code = text.codePointAt(index) ?? -1;
     if (code === 32 || code === 9 || code === 10 || code === 13) continue;
     if (code === paddingCode) {
       paddingSeen = true;
@@ -108,12 +112,12 @@ export function decodeBase64(text: string): Base64DecodeResult {
 }
 
 export interface ParsedDataUrl {
-  base64: string;
-  mimeType: string;
+  readonly base64: string;
+  readonly mimeType: string;
 }
 
 export function parseDataUrl(text: string): ParsedDataUrl | null {
-  const match = /^\s*data:([^,;]*)((?:;[^,;]*)*?);base64,/i.exec(text);
+  const match = /^\s*data:([^,;]*)((?:;[^,;]*)*?);base64,/iu.exec(text);
   if (!match) return null;
   return {
     mimeType: hasText(match[1]?.trim()) ? match[1] : "application/octet-stream",

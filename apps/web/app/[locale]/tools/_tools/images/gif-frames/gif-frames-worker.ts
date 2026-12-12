@@ -3,7 +3,7 @@ import type { WorkerTaskMessage } from "../generators-shared/run-worker-task";
 import { decodeGif, type DecodedGif } from "./decode-gif";
 import { GifTooLargeError, gifTooLargeMessage } from "./gif-too-large";
 
-self.addEventListener("message", function decodeFrames(event: MessageEvent<ArrayBuffer>) {
+self.addEventListener("message", function decodeFrames(event: { readonly data: ArrayBuffer }) {
   try {
     const decoded = decodeGif(event.data);
     const reply: WorkerTaskMessage<DecodedGif> = { kind: "result", result: decoded };

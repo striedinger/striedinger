@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useState } from "react";
@@ -11,20 +12,28 @@ import { monitorDownload } from "../../../lib/on-device-ai/on-device-ai-session"
 import { retainTranslators, translateMessage } from "./message-translation-service";
 
 interface MessageTranslationProps {
-  labels: ChatLabels;
-  locale: string;
-  text: string;
+  readonly labels: ChatLabels;
+  readonly locale: string;
+  readonly text: string;
 }
 
 const minimumDetectableCharacters = 12;
 
 type TranslationState =
-  | { kind: "none" }
-  | { kind: "offer"; sourceLanguage: string }
-  | { kind: "translating"; progress: number | null; sourceLanguage: string }
-  | { kind: "translated"; sourceLanguage: string; text: string };
+  | { readonly kind: "none" }
+  | { readonly kind: "offer"; readonly sourceLanguage: string }
+  | {
+      readonly kind: "translating";
+      readonly progress: number | null;
+      readonly sourceLanguage: string;
+    }
+  | { readonly kind: "translated"; readonly sourceLanguage: string; readonly text: string };
 
-export function MessageTranslation({ labels, locale, text }: MessageTranslationProps) {
+export function MessageTranslation({
+  labels,
+  locale,
+  text,
+}: MessageTranslationProps): React.JSX.Element | null {
   const [state, setState] = useState<TranslationState>({ kind: "none" });
 
   useEffect(function holdTranslators() {

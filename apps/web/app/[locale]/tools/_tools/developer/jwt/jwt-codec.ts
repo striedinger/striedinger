@@ -1,15 +1,15 @@
 const textEncoder = new TextEncoder();
 const strictDecoder = new TextDecoder("utf-8", { fatal: true });
 
-export function encodeBase64Url(bytes: Uint8Array) {
+export function encodeBase64Url(bytes: Readonly<Uint8Array>) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCodePoint(byte);
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
 }
 
 function decodeBase64Url(text: string) {
-  if (!/^[\w+/-]*={0,2}$/.test(text) || text.length % 4 === 1) return null;
-  const standard = text.replaceAll("-", "+").replaceAll("_", "/").replace(/=+$/, "");
+  if (!/^[\w+/-]*={0,2}$/u.test(text) || text.length % 4 === 1) return null;
+  const standard = text.replaceAll("-", "+").replaceAll("_", "/").replace(/=+$/u, "");
   try {
     return Uint8Array.from(
       atob(standard.padEnd(Math.ceil(standard.length / 4) * 4, "=")),
@@ -36,15 +36,15 @@ export type JwtDecodeError =
   | "signature-base64";
 
 interface DecodedJwt {
-  header: Record<string, unknown>;
-  payload: unknown;
-  signature: Uint8Array;
-  signingInput: string;
+  readonly header: Record<string, unknown>;
+  readonly payload: unknown;
+  readonly signature: Readonly<Uint8Array>;
+  readonly signingInput: string;
 }
 
 export type JwtDecodeResult =
-  | { ok: true; token: DecodedJwt }
-  | { ok: false; error: JwtDecodeError };
+  | { readonly ok: true; readonly token: DecodedJwt }
+  | { readonly ok: false; readonly error: JwtDecodeError };
 
 function parseJsonPart(part: string) {
   const bytes = decodeBase64Url(part);
@@ -63,7 +63,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function decodeJwt(token: string): JwtDecodeResult {
   const parts = token
     .trim()
-    .replace(/^Bearer\s+/i, "")
+    .replace(/^Bearer\s+/iu, "")
     .split(".");
   if (parts.length === 5) return { ok: false, error: "encrypted" };
   const [headerPart, payloadPart, signaturePart] = parts;

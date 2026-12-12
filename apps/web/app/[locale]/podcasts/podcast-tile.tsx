@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -11,14 +12,20 @@ import { PodcastLink } from "./podcast-link";
 import { usePodcastMenuSections } from "./use-podcast-menu-sections";
 
 interface PodcastTileProps {
-  className?: string;
-  detail?: string;
-  podcast: Podcast;
-  loadsEagerly?: boolean;
-  sizes: string;
+  readonly className?: string;
+  readonly detail?: string;
+  readonly podcast: Podcast;
+  readonly loadsEagerly?: boolean;
+  readonly sizes: string;
 }
 
-export function PodcastTile({ className, detail, loadsEagerly, podcast, sizes }: PodcastTileProps) {
+export function PodcastTile({
+  className,
+  detail,
+  loadsEagerly,
+  podcast,
+  sizes,
+}: PodcastTileProps): React.JSX.Element {
   const menuSections = usePodcastMenuSections(podcast);
 
   return (

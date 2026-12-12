@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -17,15 +18,15 @@ import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane"
 import { shuffle, splitIntoGroups } from "./secure-random";
 
 interface PickerPanelProps {
-  messages: ToolMessages<RandomizerMessageKey>;
+  readonly messages: ToolMessages<RandomizerMessageKey>;
 }
 
 type PickerMode = "pick" | "shuffle" | "teams";
 
 interface PickerGroup {
-  id: string;
-  items: string[];
-  title: string;
+  readonly id: string;
+  readonly items: readonly string[];
+  readonly title: string;
 }
 
 function readItems(text: string) {
@@ -42,7 +43,7 @@ function clampCount(value: number, maximum: number) {
   return Math.min(Math.max(1, maximum), Math.max(1, Math.trunc(value)));
 }
 
-export function PickerPanel({ messages }: PickerPanelProps) {
+export function PickerPanel({ messages }: PickerPanelProps): React.JSX.Element {
   const [text, setText] = useState("");
   const [mode, setMode] = useState<PickerMode>("pick");
   const [pickCount, setPickCount] = useState(1);
@@ -67,15 +68,16 @@ export function PickerPanel({ messages }: PickerPanelProps) {
       setGroups([{ id: crypto.randomUUID(), title: messages.Shuffle, items: shuffle(items) }]);
     } else {
       setGroups(
-        splitIntoGroups(items, clampCount(teamCount, items.length)).map(
-          function createTeam(team, index) {
-            return {
-              id: crypto.randomUUID(),
-              title: formatMessage(messages["Team {number}"], { number: index + 1 }),
-              items: team,
-            };
-          },
-        ),
+        splitIntoGroups(items, clampCount(teamCount, items.length)).map(function createTeam(
+          team: readonly string[],
+          index,
+        ) {
+          return {
+            id: crypto.randomUUID(),
+            title: formatMessage(messages["Team {number}"], { number: index + 1 }),
+            items: team,
+          };
+        }),
       );
     }
   }

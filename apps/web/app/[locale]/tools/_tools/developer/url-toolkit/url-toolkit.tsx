@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -14,12 +15,12 @@ import { UrlParsePanel } from "./url-parse-panel";
 import { UtmBuilderPanel } from "./utm-builder-panel";
 
 interface UrlToolkitProps {
-  messages: ToolMessages<UrlToolkitMessageKey>;
+  readonly messages: ToolMessages<UrlToolkitMessageKey>;
 }
 
 type UrlMode = "parse" | "build" | "utm" | "clean" | "github";
 
-export function UrlToolkit({ messages }: UrlToolkitProps) {
+export function UrlToolkit({ messages }: UrlToolkitProps): React.JSX.Element {
   const [mode, setMode] = useState<UrlMode>("parse");
 
   return (

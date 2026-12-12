@@ -2,7 +2,7 @@ import type { ToolMessages } from "../../../../../../components/tools/tool-messa
 import type { InvestmentCalculatorMessageKey } from "./investment-calculator-messages";
 
 export interface InvestmentPanelProps {
-  currency: string;
-  locale: string;
-  messages: ToolMessages<InvestmentCalculatorMessageKey>;
+  readonly currency: string;
+  readonly locale: string;
+  readonly messages: ToolMessages<InvestmentCalculatorMessageKey>;
 }

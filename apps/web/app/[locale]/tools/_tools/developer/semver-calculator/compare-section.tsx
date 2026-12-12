@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -13,16 +14,20 @@ import { EditableValueRow } from "../web-shared/editable-value-row";
 import { bumpLabelKeys } from "./semver-labels";
 
 interface CompareSectionProps {
-  isLoose: boolean;
-  messages: ToolMessages<SemverCalculatorMessageKey>;
-  tools: SemverTools;
+  readonly isLoose: boolean;
+  readonly messages: ToolMessages<SemverCalculatorMessageKey>;
+  readonly tools: SemverTools;
 }
 
 function isBumpType(value: string): value is keyof typeof bumpLabelKeys {
   return Object.hasOwn(bumpLabelKeys, value);
 }
 
-export function CompareSection({ isLoose, messages, tools }: CompareSectionProps) {
+export function CompareSection<Props extends CompareSectionProps>({
+  isLoose,
+  messages,
+  tools,
+}: Readonly<Props>): React.JSX.Element {
   const [first, setFirst] = useState("2.0.0-rc.1");
   const [second, setSecond] = useState("2.0.0");
   const comparison = tools.compareVersions(first, second, isLoose);

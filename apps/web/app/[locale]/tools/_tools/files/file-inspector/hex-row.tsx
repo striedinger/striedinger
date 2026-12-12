@@ -1,22 +1,24 @@
+import type * as React from "react";
+
 import { cn } from "@workspace/ui/lib/utils";
 
 import { formatOffset, toAsciiCharacter, toHexByte } from "./hex-format";
 
 interface HexRowProps {
-  bytes: Uint8Array | null;
-  focus: number;
-  length: number;
-  offsetDigits: number;
-  rowStart: number;
-  selectionEnd: number;
-  selectionStart: number;
+  readonly bytes: Uint8Array | null;
+  readonly focus: number;
+  readonly length: number;
+  readonly offsetDigits: number;
+  readonly rowStart: number;
+  readonly selectionEnd: number;
+  readonly selectionStart: number;
 }
 
 const columns = Array.from({ length: 16 }, function createColumn(_, index) {
   return index;
 });
 
-export function HexRow({
+export function HexRow<Props extends HexRowProps>({
   bytes,
   focus,
   length,
@@ -24,7 +26,7 @@ export function HexRow({
   rowStart,
   selectionEnd,
   selectionStart,
-}: HexRowProps) {
+}: Readonly<Props>): React.JSX.Element {
   function cellClassName(offset: number) {
     if (offset === focus) return "rounded-ios-xs bg-ios-tint text-white";
     if (offset >= selectionStart && offset <= selectionEnd) return "bg-ios-tint/20 text-ios-label";
@@ -32,33 +34,30 @@ export function HexRow({
   }
 
   return (
-    <div role="row" className="flex h-6 items-center gap-4 px-3 leading-6 whitespace-pre">
-      <span role="rowheader" className="text-ios-tertiary-label">
+    <tr className="flex h-6 items-center px-3 leading-6 whitespace-pre">
+      <th scope="row" className="mr-4 font-normal text-ios-tertiary-label">
         {formatOffset(rowStart, offsetDigits)}
-      </span>
-      <span className="flex">
-        {columns.map(function renderHexCell(column) {
-          const offset = rowStart + column;
-          const byte = bytes?.[column];
-          const isPresent = column < length;
-          return (
-            <span
-              key={column}
-              role="gridcell"
-              aria-selected={isPresent && offset >= selectionStart && offset <= selectionEnd}
-              data-offset={isPresent ? offset : undefined}
-              className={cn(
-                "w-6 cursor-default text-center",
-                column === 8 && "ml-2",
-                isPresent && cellClassName(offset),
-              )}
-            >
-              {isPresent && byte !== undefined ? toHexByte(byte) : "  "}
-            </span>
-          );
-        })}
-      </span>
-      <span aria-hidden="true" className="flex">
+      </th>
+      {columns.map(function renderHexCell(column) {
+        const offset = rowStart + column;
+        const byte = bytes?.[column];
+        const isPresent = column < length;
+        return (
+          <td
+            key={column}
+            aria-selected={isPresent && offset >= selectionStart && offset <= selectionEnd}
+            data-offset={isPresent ? offset : undefined}
+            className={cn(
+              "w-6 cursor-default text-center",
+              column === 8 && "ml-2",
+              isPresent && cellClassName(offset),
+            )}
+          >
+            {isPresent && byte !== undefined ? toHexByte(byte) : "  "}
+          </td>
+        );
+      })}
+      <td aria-hidden="true" className="ml-4 flex">
         {columns.map(function renderAsciiCell(column) {
           const offset = rowStart + column;
           const byte = bytes?.[column];
@@ -80,7 +79,7 @@ export function HexRow({
             </span>
           );
         })}
-      </span>
-    </div>
+      </td>
+    </tr>
   );
 }

@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
@@ -10,17 +10,17 @@ import type { IosMenuSection, IosMenuVirtualAnchor } from "./ios-menu-types";
 import { IosMenuPopup, preloadIosMenu } from "./ios-menu";
 
 interface IosContextMenuProps {
-  children: ReactNode;
-  className?: string;
-  sections: readonly IosMenuSection[];
-  style?: CSSProperties | undefined;
+  readonly children: ReactNode;
+  readonly className?: string;
+  readonly sections: readonly IosMenuSection[];
+  readonly style?: CSSProperties | undefined;
 }
 
 interface PressState {
-  pointerId: number;
-  startX: number;
-  startY: number;
-  timeout: number;
+  readonly pointerId: number;
+  readonly startX: number;
+  readonly startY: number;
+  readonly timeout: number;
 }
 
 const longPressMilliseconds = 480;
@@ -34,7 +34,12 @@ function createPointAnchor(x: number, y: number): IosMenuVirtualAnchor {
   };
 }
 
-export function IosContextMenu({ children, className, sections, style }: IosContextMenuProps) {
+export function IosContextMenu<Props extends IosContextMenuProps>({
+  children,
+  className,
+  sections,
+  style,
+}: Readonly<Props>): React.JSX.Element {
   const pressRef = useRef<PressState | null>(null);
   const suppressClickRef = useRef(false);
   const [anchor, setAnchor] = useState<IosMenuVirtualAnchor | null>(null);
@@ -61,7 +66,7 @@ export function IosContextMenu({ children, className, sections, style }: IosCont
     pressRef.current = null;
   }
 
-  function startPress(event: PointerEvent<HTMLDivElement>) {
+  function startPress<EventType extends PointerEvent<HTMLDivElement>>(event: Readonly<EventType>) {
     suppressClickRef.current = false;
     if (event.pointerType === "mouse" || event.button !== 0) return;
     preloadIosMenu();
@@ -80,7 +85,7 @@ export function IosContextMenu({ children, className, sections, style }: IosCont
     };
   }
 
-  function trackPress(event: PointerEvent<HTMLDivElement>) {
+  function trackPress<EventType extends PointerEvent<HTMLDivElement>>(event: Readonly<EventType>) {
     const press = pressRef.current;
     if (!press || press.pointerId !== event.pointerId) return;
     if (
@@ -91,7 +96,9 @@ export function IosContextMenu({ children, className, sections, style }: IosCont
     }
   }
 
-  function openFromKeyboard(event: KeyboardEvent<HTMLDivElement>) {
+  function openFromKeyboard<EventType extends KeyboardEvent<HTMLDivElement>>(
+    event: Readonly<EventType>,
+  ) {
     if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
     event.preventDefault();
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -99,8 +106,8 @@ export function IosContextMenu({ children, className, sections, style }: IosCont
   }
 
   return (
-    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
+      role="presentation"
       data-open={isOpen || undefined}
       style={style}
       className={cn(
@@ -112,12 +119,16 @@ export function IosContextMenu({ children, className, sections, style }: IosCont
       onPointerUp={cancelPress}
       onPointerCancel={cancelPress}
       onKeyDown={openFromKeyboard}
-      onContextMenu={function openFromSecondaryClick(event) {
+      onContextMenu={function openFromSecondaryClick<
+        EventType extends React.MouseEvent<HTMLDivElement>,
+      >(event: Readonly<EventType>) {
         event.preventDefault();
         if (isOpen || suppressClickRef.current) return;
         openAt(event.clientX, event.clientY);
       }}
-      onClickCapture={function suppressClickAfterLongPress(event) {
+      onClickCapture={function suppressClickAfterLongPress<
+        EventType extends React.MouseEvent<HTMLDivElement>,
+      >(event: Readonly<EventType>) {
         if (!suppressClickRef.current) return;
         event.preventDefault();
         event.stopPropagation();

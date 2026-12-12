@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { HealthCalculatorMessageKey } from "./health-calculator-messages";
@@ -19,9 +20,9 @@ import {
 } from "./health";
 
 interface BmiPanelProps {
-  body: BodyMeasurements;
-  locale: string;
-  messages: ToolMessages<HealthCalculatorMessageKey>;
+  readonly body: BodyMeasurements;
+  readonly locale: string;
+  readonly messages: ToolMessages<HealthCalculatorMessageKey>;
 }
 
 const categoryLabelKeys = {
@@ -33,7 +34,11 @@ const categoryLabelKeys = {
   "obesity-3": "Obesity class III",
 } as const satisfies Record<BmiCategory, HealthCalculatorMessageKey>;
 
-export function BmiPanel({ body, locale, messages }: BmiPanelProps) {
+export function BmiPanel<Props extends BmiPanelProps>({
+  body,
+  locale,
+  messages,
+}: Readonly<Props>): React.JSX.Element {
   const bmi = bodyMassIndex(body.weightKg, body.heightCm);
   const range = healthyWeightRange(body.heightCm);
   const isImperial = body.unitSystem === "imperial";

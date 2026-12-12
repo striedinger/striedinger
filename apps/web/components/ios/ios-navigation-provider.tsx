@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { useRouter } from "next/navigation";
@@ -14,10 +15,10 @@ import {
 import { iosNavigationTypes, type IosNavigationDirection } from "./ios-navigation-transition";
 
 interface IosNavigationProviderProps {
-  children: ReactNode;
-  getDepth: (pathname: string) => number;
-  getScope?: (pathname: string) => string | null;
-  shouldAnimate?: () => boolean;
+  readonly children: ReactNode;
+  readonly getDepth: (pathname: string) => number;
+  readonly getScope?: (pathname: string) => string | null;
+  readonly shouldAnimate?: () => boolean;
 }
 
 interface HistoryRecord {
@@ -52,12 +53,12 @@ function noScope() {
   return null;
 }
 
-export function IosNavigationProvider({
+export function IosNavigationProvider<Props extends IosNavigationProviderProps>({
   children,
   getDepth,
   getScope = noScope,
   shouldAnimate = alwaysAnimate,
-}: IosNavigationProviderProps) {
+}: Readonly<Props>): React.JSX.Element {
   const router = useRouter();
   const historyRef = useRef<HistoryRecord | null>(null);
   const readDepth = useEffectEvent(getDepth);
@@ -128,7 +129,7 @@ export function IosNavigationProvider({
           : direction;
       }
 
-      function replayTraversal(event: PopStateEvent) {
+      function replayTraversal(event: Readonly<PopStateEvent>) {
         const href = readCurrentHref();
         const direction = readTraversalDirection(href);
         const isRouterEntry = isRouterHistoryState(event.state);

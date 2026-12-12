@@ -1,6 +1,8 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
+import type { KeyValueRow } from "../web-shared/key-value-row";
 import type { HttpRequestMessageKey } from "./http-request-messages";
 import type { BodyType, RequestDraft } from "./request-model";
 
@@ -11,10 +13,10 @@ import { KeyValueRowsEditor } from "../web-shared/key-value-rows-editor";
 import { bodyTypes } from "./request-model";
 
 interface RequestBodySectionProps {
-  draft: RequestDraft;
-  isJsonValid: boolean;
-  messages: ToolMessages<HttpRequestMessageKey>;
-  onChange: (change: Partial<RequestDraft>) => void;
+  readonly draft: RequestDraft;
+  readonly isJsonValid: boolean;
+  readonly messages: ToolMessages<HttpRequestMessageKey>;
+  readonly onChange: (change: Partial<RequestDraft>) => void;
 }
 
 const maximumBodyLength = 1_000_000;
@@ -24,7 +26,7 @@ export function RequestBodySection({
   isJsonValid,
   messages,
   onChange,
-}: RequestBodySectionProps) {
+}: RequestBodySectionProps): React.JSX.Element {
   const bodyLabels: Readonly<Record<BodyType, string>> = {
     none: messages.None,
     json: messages.JSON,
@@ -79,7 +81,7 @@ export function RequestBodySection({
             remove: messages.Remove,
             value: messages.Value,
           }}
-          onChange={function updateFormFields(formFields) {
+          onChange={function updateFormFields(formFields: readonly KeyValueRow[]) {
             onChange({ formFields });
           }}
         />

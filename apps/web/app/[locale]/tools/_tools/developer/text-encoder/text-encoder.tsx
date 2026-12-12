@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -26,7 +27,7 @@ import {
 } from "./text-schemes";
 
 interface TextEncoderToolProps {
-  messages: ToolMessages<TextEncoderMessageKey>;
+  readonly messages: ToolMessages<TextEncoderMessageKey>;
 }
 
 const schemeLabels: Readonly<Record<TextScheme, TextEncoderMessageKey | null>> = {
@@ -72,7 +73,7 @@ function isSymmetric(scheme: TextScheme) {
   return scheme === "rot13" || scheme === "rot47";
 }
 
-export function TextEncoderTool({ messages }: TextEncoderToolProps) {
+export function TextEncoderTool({ messages }: TextEncoderToolProps): React.JSX.Element {
   const [input, setInput] = useState("");
   const [scheme, setScheme] = useState<TextScheme>("url");
   const [direction, setDirection] = useState<CodecDirection>("encode");

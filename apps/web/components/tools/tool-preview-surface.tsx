@@ -1,8 +1,14 @@
+import type * as React from "react";
 import type { ComponentPropsWithRef } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
-export function ToolPreviewSurface({ className, ...props }: ComponentPropsWithRef<"div">) {
+import type { ReadonlyValue } from "../../lib/values";
+
+export function ToolPreviewSurface<InputProps extends ComponentPropsWithRef<"div">>(
+  input: ReadonlyValue<InputProps>,
+): React.JSX.Element {
+  const { className, ...props }: ComponentPropsWithRef<"div"> = input;
   return (
     <div
       className={cn(

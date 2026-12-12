@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useState } from "react";
@@ -6,6 +8,7 @@ import { useEffect, useState } from "react";
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { PdfOutput } from "../documents-shared/pdf-output";
 import type { PdfSource } from "../documents-shared/read-pdf-source";
+import type * as FlattenPdfModule from "./flatten-pdf";
 import type { FieldKind, FlattenInventory, FlattenReport } from "./flatten-pdf";
 import type { PdfFlattenMessageKey } from "./pdf-flatten-messages";
 
@@ -15,6 +18,7 @@ import { IosListSection } from "../../../../../../components/ios/ios-list-sectio
 import { IosSwitchRow } from "../../../../../../components/ios/ios-switch-row";
 import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { canvasToBlob } from "../../../../../../lib/tools/images";
 import { ownKeys } from "../../../../../../lib/values";
 import { createPdfOutput, downloadPdfOutput } from "../documents-shared/pdf-output";
@@ -23,7 +27,7 @@ import { PdfSourceSection } from "../documents-shared/pdf-source-section";
 import { usePdfSource } from "../documents-shared/use-pdf-source";
 
 interface PdfFlattenProps {
-  messages: ToolMessages<PdfFlattenMessageKey>;
+  readonly messages: ToolMessages<PdfFlattenMessageKey>;
 }
 
 const fieldKindLabels = {
@@ -53,10 +57,13 @@ const annotationLabels: Readonly<Record<string, PdfFlattenMessageKey>> = {
   Underline: "Underlines",
 };
 
-export function PdfFlatten({ messages }: PdfFlattenProps) {
+export function PdfFlatten({ messages }: PdfFlattenProps): React.JSX.Element {
   const pdf = usePdfSource();
   const source = pdf.source;
-  const [inventory, setInventory] = useState<{ inventory: FlattenInventory; source: PdfSource }>();
+  const [inventory, setInventory] = useState<{
+    readonly inventory: FlattenInventory;
+    readonly source: PdfSource;
+  }>();
   const [flattenForms, setFlattenForms] = useState(true);
   const [flattenAnnotations, setFlattenAnnotations] = useState(true);
   const [rasterize, setRasterize] = useState(false);
@@ -65,28 +72,27 @@ export function PdfFlatten({ messages }: PdfFlattenProps) {
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState<{
-    output: PdfOutput;
-    report: FlattenReport;
-    source: PdfSource;
+    readonly output: PdfOutput;
+    readonly report: FlattenReport;
+    readonly source: PdfSource;
   }>();
   const output = result && result.source === source ? result : undefined;
   const contents = inventory && inventory.source === source ? inventory.inventory : undefined;
 
   useEffect(
-    function readInventory() {
+    function readInventory(): (() => void) | undefined {
       if (!source) return undefined;
       let cancelled = false;
-      import("./flatten-pdf")
-        .then(function readModule(module) {
+      consumeResult(
+        import("./flatten-pdf").then(function readModule<
+          ModuleType extends typeof FlattenPdfModule,
+        >(module: Readonly<ModuleType>) {
           return module.inventoryPdf(source.bytes);
-        })
-        .then(function keepInventory(nextInventory) {
+        }),
+        function keepInventory(nextInventory) {
           if (!cancelled) setInventory({ inventory: nextInventory, source });
-          return undefined;
-        })
-        .catch(function ignoreFailure() {
-          return undefined;
-        });
+        },
+      ).catch(function ignoreFailure() {});
       return function cancel() {
         cancelled = true;
       };
@@ -281,7 +287,7 @@ function describeContents(
   contents: FlattenInventory,
   messages: ToolMessages<PdfFlattenMessageKey>,
 ) {
-  const rows: { count: number; label: string }[] = [];
+  const rows: { readonly count: number; readonly label: string }[] = [];
   for (const kind of ownKeys(fieldKindLabels)) {
     const label = fieldKindLabels[kind];
     const count = contents.fields[kind];

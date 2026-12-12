@@ -1,50 +1,50 @@
 import type { BrowserDiagnosticsLabels, DiagnosticRow, DiagnosticSection } from "./types";
 
 interface NavigatorUaData {
-  brands: ReadonlyArray<{ brand: string; version: string }>;
+  readonly brands: ReadonlyArray<{ readonly brand: string; readonly version: string }>;
   getHighEntropyValues(hints: ReadonlyArray<string>): Promise<Record<string, unknown>>;
-  mobile: boolean;
-  platform: string;
+  readonly mobile: boolean;
+  readonly platform: string;
 }
 
 interface BatteryManagerLike {
-  charging: boolean;
-  chargingTime: number;
-  dischargingTime: number;
-  level: number;
+  readonly charging: boolean;
+  readonly chargingTime: number;
+  readonly dischargingTime: number;
+  readonly level: number;
 }
 
 interface NetworkInformationLike {
-  downlink?: number;
-  downlinkMax?: number;
-  effectiveType?: string;
-  rtt?: number;
-  saveData?: boolean;
-  type?: string;
+  readonly downlink?: number;
+  readonly downlinkMax?: number;
+  readonly effectiveType?: string;
+  readonly rtt?: number;
+  readonly saveData?: boolean;
+  readonly type?: string;
 }
 
 type NavigatorExtensions = Omit<Navigator, "mediaDevices" | "storage"> & {
-  bluetooth?: { getAvailability?: () => Promise<boolean> };
-  connection?: NetworkInformationLike;
-  deviceMemory?: number;
-  getBattery?: () => Promise<BatteryManagerLike>;
-  globalPrivacyControl?: boolean;
-  mediaDevices?: Partial<Pick<MediaDevices, "enumerateDevices">>;
-  storage?: Partial<Pick<StorageManager, "estimate">>;
-  userAgentData?: NavigatorUaData;
+  readonly bluetooth?: { readonly getAvailability?: () => Promise<boolean> };
+  readonly connection?: NetworkInformationLike;
+  readonly deviceMemory?: number;
+  readonly getBattery?: () => Promise<BatteryManagerLike>;
+  readonly globalPrivacyControl?: boolean;
+  readonly mediaDevices?: Partial<Pick<MediaDevices, "enumerateDevices">>;
+  readonly storage?: Partial<Pick<StorageManager, "estimate">>;
+  readonly userAgentData?: NavigatorUaData;
 };
 
 interface WindowExtensions {
-  AudioContext?: typeof AudioContext;
-  speechSynthesis?: SpeechSynthesis;
-  webkitAudioContext?: typeof AudioContext;
+  readonly AudioContext?: typeof AudioContext;
+  readonly speechSynthesis?: SpeechSynthesis;
+  readonly webkitAudioContext?: typeof AudioContext;
 }
 
 type ScreenExtensions = Omit<Screen, "orientation"> & {
-  availLeft?: number;
-  availTop?: number;
-  isExtended?: boolean;
-  orientation?: ScreenOrientation;
+  readonly availLeft?: number;
+  readonly availTop?: number;
+  readonly isExtended?: boolean;
+  readonly orientation?: ScreenOrientation;
 };
 
 const unavailableValueLength = 2_048;
@@ -74,14 +74,18 @@ export async function collectBrowserDiagnostics(
         row("document.fullscreenEnabled", document.fullscreenEnabled, labels.unavailable),
         row(
           "document.inlineScripts",
-          scripts.some(function isInlineScript(script) {
+          scripts.some(function isInlineScript<ScriptType extends HTMLScriptElement>(
+            script: Readonly<ScriptType>,
+          ) {
             return !script.src;
           }),
           labels.unavailable,
         ),
         row(
           "document.sameOriginScripts",
-          scripts.some(function isSameOriginScript(script) {
+          scripts.some(function isSameOriginScript<ScriptType extends HTMLScriptElement>(
+            script: Readonly<ScriptType>,
+          ) {
             return (
               Boolean(script.src) &&
               new URL(script.src, window.location.href).origin === window.location.origin
@@ -91,7 +95,9 @@ export async function collectBrowserDiagnostics(
         ),
         row(
           "document.thirdPartyScripts",
-          scripts.some(function isThirdPartyScript(script) {
+          scripts.some(function isThirdPartyScript<ScriptType extends HTMLScriptElement>(
+            script: Readonly<ScriptType>,
+          ) {
             return (
               Boolean(script.src) &&
               new URL(script.src, window.location.href).origin !== window.location.origin
@@ -227,8 +233,8 @@ function collectScreenAndWindow(labels: BrowserDiagnosticsLabels): ReadonlyArray
   ];
 }
 
-function collectNavigator(
-  extendedNavigator: NavigatorExtensions,
+function collectNavigator<ExtendedNavigatorType extends NavigatorExtensions>(
+  extendedNavigator: Readonly<ExtendedNavigatorType>,
   labels: BrowserDiagnosticsLabels,
 ): ReadonlyArray<DiagnosticRow> {
   return [
@@ -259,8 +265,8 @@ function collectNavigator(
   ];
 }
 
-async function collectClientHints(
-  extendedNavigator: NavigatorExtensions,
+async function collectClientHints<ExtendedNavigatorType extends NavigatorExtensions>(
+  extendedNavigator: Readonly<ExtendedNavigatorType>,
   labels: BrowserDiagnosticsLabels,
 ): Promise<ReadonlyArray<DiagnosticRow>> {
   const userAgentData = extendedNavigator.userAgentData;
@@ -289,23 +295,38 @@ async function collectClientHints(
     row("brands", userAgentData.brands, labels.unavailable),
     row("mobile", userAgentData.mobile, labels.unavailable),
     row("platform", userAgentData.platform, labels.unavailable),
-    ...Object.entries(highEntropyValues).map(function createHintRow([key, value]) {
+    ...Object.entries(highEntropyValues).map(function createHintRow([key, value]: readonly [
+      string,
+      unknown,
+    ]) {
       return row(key, value, labels.unavailable);
     }),
   ];
 }
 
+function diagnosticText(entry: object, property: string, fallback: string) {
+  try {
+    const value: unknown = Reflect.get(entry, property);
+    if (typeof value === "string" && value.length > 0) return value;
+  } catch {}
+  return fallback;
+}
+
 function collectPluginsAndMimeTypes(
   labels: BrowserDiagnosticsLabels,
 ): ReadonlyArray<DiagnosticRow> {
-  // oxlint-disable typescript/no-deprecated
-  const plugins = Array.from(navigator.plugins, function formatPlugin(plugin) {
-    return `${plugin.name} (${plugin.filename === "" ? labels.unavailable : plugin.filename})`;
+  const plugins = Array.from(navigator.plugins, function formatPlugin<
+    PluginType extends { readonly name: string; readonly filename: string },
+  >(plugin: Readonly<PluginType>) {
+    return `${diagnosticText(plugin, "name", labels.unavailable)} (${diagnosticText(plugin, "filename", labels.unavailable)})`;
   });
-  const mimeTypes = Array.from(navigator.mimeTypes, function formatMimeType(mimeType) {
-    return `${mimeType.type}${mimeType.description === "" ? "" : ` — ${mimeType.description}`}`;
+  const mimeTypes = Array.from(navigator.mimeTypes, function formatMimeType<
+    MimeTypeType extends { readonly type: string; readonly description: string },
+  >(mimeType: Readonly<MimeTypeType>) {
+    const description = diagnosticText(mimeType, "description", "");
+    const type = diagnosticText(mimeType, "type", labels.unavailable);
+    return description ? `${type} — ${description}` : type;
   });
-  // oxlint-enable typescript/no-deprecated
 
   return [
     row("navigator.plugins", plugins, labels.unavailable),
@@ -313,8 +334,8 @@ function collectPluginsAndMimeTypes(
   ];
 }
 
-async function collectBatteryAndNetwork(
-  extendedNavigator: NavigatorExtensions,
+async function collectBatteryAndNetwork<ExtendedNavigatorType extends NavigatorExtensions>(
+  extendedNavigator: Readonly<ExtendedNavigatorType>,
   labels: BrowserDiagnosticsLabels,
 ): Promise<ReadonlyArray<DiagnosticRow>> {
   const rows: DiagnosticRow[] = [];
@@ -355,8 +376,8 @@ async function collectBatteryAndNetwork(
   return rows;
 }
 
-async function collectMediaAndDeviceApis(
-  extendedNavigator: NavigatorExtensions,
+async function collectMediaAndDeviceApis<ExtendedNavigatorType extends NavigatorExtensions>(
+  extendedNavigator: Readonly<ExtendedNavigatorType>,
   labels: BrowserDiagnosticsLabels,
 ): Promise<ReadonlyArray<DiagnosticRow>> {
   const rows: DiagnosticRow[] = [];

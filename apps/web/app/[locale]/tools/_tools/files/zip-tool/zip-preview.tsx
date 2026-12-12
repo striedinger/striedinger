@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useState } from "react";
@@ -11,30 +12,31 @@ import { BlobImage } from "../../../../../../components/blob-image";
 import { iosChipButtonClassName } from "../../../../../../components/ios/ios-button-styles";
 import { IosGroupedPane } from "../../../../../../components/ios/ios-grouped-pane";
 import { ToolPreviewSurface } from "../../../../../../components/tools/tool-preview-surface";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { getExtension } from "../shared/file-categories";
 import { extractZipEntry } from "./read-zip-directory";
 import { getPathName } from "./zip-tree";
 
 interface ZipPreviewProps {
-  archive: Blob;
-  entry: ZipEntry;
-  messages: ToolMessages<ZipToolMessageKey>;
-  onClose: () => void;
+  readonly archive: Blob;
+  readonly entry: ZipEntry;
+  readonly messages: ToolMessages<ZipToolMessageKey>;
+  readonly onClose: () => void;
 }
 
 type PreviewContent =
-  | { kind: "loading" }
-  | { kind: "image"; image: Blob }
-  | { kind: "text"; text: string }
-  | { kind: "unsupported" }
-  | { kind: "too-large" }
-  | { kind: "error" };
+  | { readonly kind: "loading" }
+  | { readonly kind: "image"; readonly image: Blob }
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "unsupported" }
+  | { readonly kind: "too-large" }
+  | { readonly kind: "error" };
 
 interface LoadedPreview {
-  archive: Blob;
-  content: PreviewContent;
-  entry: ZipEntry;
+  readonly archive: Blob;
+  readonly content: PreviewContent;
+  readonly entry: ZipEntry;
 }
 
 const previewLimit = 20_000_000;
@@ -42,7 +44,12 @@ const textPreviewLength = 200_000;
 const imageExtensions = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "svg"]);
 const imageTypes: Readonly<Record<string, string>> = { svg: "image/svg+xml" };
 
-export function ZipPreview({ archive, entry, messages, onClose }: ZipPreviewProps) {
+export function ZipPreview({
+  archive,
+  entry,
+  messages,
+  onClose,
+}: ZipPreviewProps): React.JSX.Element {
   const [loaded, setLoaded] = useState<LoadedPreview>();
   const isLoaded = loaded?.archive === archive && loaded.entry === entry;
   const content: PreviewContent = isLoaded ? loaded.content : { kind: "loading" };
@@ -50,7 +57,7 @@ export function ZipPreview({ archive, entry, messages, onClose }: ZipPreviewProp
   const headingId = `zip-preview-${entry.localHeaderOffset}`;
 
   useEffect(
-    function loadPreview() {
+    function loadPreview(): (() => void) | undefined {
       if (isLoaded) return undefined;
       let isCurrent = true;
       async function load(): Promise<PreviewContent> {
@@ -67,14 +74,11 @@ export function ZipPreview({ archive, entry, messages, onClose }: ZipPreviewProp
         if (head.includes(0)) return { kind: "unsupported" };
         return { kind: "text", text: new TextDecoder().decode(head) };
       }
-      load()
-        .then(function showPreview(preview) {
-          if (isCurrent) setLoaded({ archive, content: preview, entry });
-          return undefined;
-        })
-        .catch(function showError() {
-          if (isCurrent) setLoaded({ archive, content: { kind: "error" }, entry });
-        });
+      consumeResult(load(), function showPreview(preview) {
+        if (isCurrent) setLoaded({ archive, content: preview, entry });
+      }).catch(function showError() {
+        if (isCurrent) setLoaded({ archive, content: { kind: "error" }, entry });
+      });
       return function ignorePreview() {
         isCurrent = false;
       };

@@ -7,7 +7,10 @@ export const wavBitDepths = [16, 24, 32] as const satisfies readonly WavBitDepth
 const pcmFormat = 1;
 const floatFormat = 3;
 
-export function encodeWav(clip: AudioClip, bitDepth: WavBitDepth = 16) {
+export function encodeWav<ClipType extends AudioClip>(
+  clip: Readonly<ClipType>,
+  bitDepth: WavBitDepth = 16,
+) {
   const channelCount = Math.max(1, clip.channels.length);
   const frameCount = clip.channels[0]?.length ?? 0;
   const bytesPerSample = bitDepth / 8;

@@ -1,19 +1,19 @@
 import type { UnitConverterMessageKey } from "./unit-converter-messages";
 
 export interface UnitDefinition {
-  fromBase: (value: number) => number;
-  id: string;
-  name?: UnitConverterMessageKey;
-  symbol: string;
-  toBase: (value: number) => number;
+  readonly fromBase: (value: number) => number;
+  readonly id: string;
+  readonly name?: UnitConverterMessageKey;
+  readonly symbol: string;
+  readonly toBase: (value: number) => number;
 }
 
 export interface UnitCategory {
-  defaultFrom: string;
-  defaultTo: string;
-  id: string;
-  name: UnitConverterMessageKey;
-  units: readonly [UnitDefinition, ...UnitDefinition[]];
+  readonly defaultFrom: string;
+  readonly defaultTo: string;
+  readonly id: string;
+  readonly name: UnitConverterMessageKey;
+  readonly units: readonly [UnitDefinition, ...UnitDefinition[]];
 }
 
 function linear(

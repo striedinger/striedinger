@@ -15,11 +15,11 @@ import { hasText } from "../values";
 import { getLatestTradingDayPoints } from "./stock-series";
 
 const twelveDataBaseUrl = "https://api.twelvedata.com";
-const supportedSymbolPattern = /^[A-Z0-9.:-]{1,20}$/;
+const supportedSymbolPattern = /^[A-Z0-9.:-]{1,20}$/u;
 
 const timeframeRequests: Record<
   StockTimeframe,
-  { interval: string; outputsize: number; demoPoints: number }
+  { readonly interval: string; readonly outputsize: number; readonly demoPoints: number }
 > = {
   "1D": { interval: "5min", outputsize: 78, demoPoints: 78 },
   "1W": { interval: "30min", outputsize: 70, demoPoints: 70 },
@@ -85,7 +85,7 @@ export function searchStockSymbols(query: string): Promise<StockIdentity[]> {
 async function loadStockSymbols({
   query: normalizedQuery,
 }: {
-  query: string;
+  readonly query: string;
 }): Promise<StockIdentity[]> {
   "use cache";
   cacheLife({ stale: 3_600, revalidate: 86_400, expire: 604_800 });
@@ -128,7 +128,7 @@ async function loadStockSymbols({
   }
 }
 
-function fallBackToLocalMatches(localMatches: StockIdentity[]) {
+function fallBackToLocalMatches(localMatches: readonly StockIdentity[]) {
   cacheLife({ stale: 30, revalidate: 60, expire: 300 });
   return localMatches.slice(0, 8);
 }
@@ -158,10 +158,10 @@ async function loadStockSeries(
   symbol: string,
   timeframe: StockTimeframe,
 ): Promise<{
-  currency?: string | undefined;
-  exchange?: string | undefined;
-  isDemo: boolean;
-  points: StockPoint[];
+  readonly currency?: string | undefined;
+  readonly exchange?: string | undefined;
+  readonly isDemo: boolean;
+  readonly points: readonly StockPoint[];
 }> {
   "use cache";
   const freshnessSeconds = stockTimeframeFreshnessSeconds[timeframe];
@@ -188,7 +188,9 @@ async function loadStockSeries(
   const response = await fetchTwelveData(url, apiKey, 6_000);
   if (!response.ok) throw new Error("Market data request failed");
   const payload = seriesResponse.parse(await response.json());
-  const parsedPoints = (payload.values ?? []).flatMap(parsePoint);
+  const parsedPoints = (payload.values ?? []).flatMap(function flatMapParsePoint(entryValue) {
+    return parsePoint(entryValue);
+  });
   const points = timeframe === "1D" ? getLatestTradingDayPoints(parsedPoints) : parsedPoints;
   if (points.length === 0) throw new Error(payload.message ?? "Market data unavailable");
 
@@ -200,7 +202,7 @@ async function loadStockSeries(
   };
 }
 
-function fetchTwelveData(url: URL, apiKey: string, timeoutMilliseconds: number) {
+function fetchTwelveData(url: Readonly<URL>, apiKey: string, timeoutMilliseconds: number) {
   return fetch(url, {
     headers: { Authorization: `apikey ${apiKey}` },
     signal: AbortSignal.timeout(timeoutMilliseconds),
@@ -241,7 +243,7 @@ function textOrFallback(value: string | undefined, fallback: string): string {
   return value === undefined || value === "" ? fallback : value;
 }
 
-function uniqueStocks(stocks: StockIdentity[]) {
+function uniqueStocks(stocks: readonly StockIdentity[]) {
   const seen = new Set<string>();
   return stocks.filter(function keepFirstSymbol(stock) {
     if (seen.has(stock.symbol)) return false;

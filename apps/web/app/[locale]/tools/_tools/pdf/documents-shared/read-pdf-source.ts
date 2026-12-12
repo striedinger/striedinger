@@ -1,10 +1,10 @@
 import { runQpdf } from "./run-qpdf";
 
 export interface PdfSource {
-  bytes: Uint8Array;
-  file: File;
-  pageCount: number;
-  wasEncrypted: boolean;
+  readonly bytes: Readonly<Uint8Array>;
+  readonly file: File;
+  readonly pageCount: number;
+  readonly wasEncrypted: boolean;
 }
 
 export const maximumPdfBytes = 300 * 1024 * 1024;

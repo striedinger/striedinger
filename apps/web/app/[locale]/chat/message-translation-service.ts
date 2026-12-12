@@ -1,3 +1,4 @@
+import { consumeResult } from "../../../lib/consume-result";
 const translatorPromises = new Map<string, Promise<TranslatorSession>>();
 let retainCount = 0;
 
@@ -9,14 +10,9 @@ export function retainTranslators() {
     const sessions = [...translatorPromises.values()];
     translatorPromises.clear();
     for (const session of sessions) {
-      session
-        .then(function destroySession(translator) {
-          translator.destroy();
-          return undefined;
-        })
-        .catch(function ignoreFailedSession() {
-          return undefined;
-        });
+      consumeResult(session, function destroySession(translator) {
+        translator.destroy();
+      }).catch(function ignoreFailedSession() {});
     }
   };
 }
@@ -30,9 +26,11 @@ export async function translateMessage(
   const key = `${sourceLanguage}:${targetLanguage}`;
   let translatorPromise = translatorPromises.get(key);
   if (!translatorPromise) {
-    translatorPromise = Translator.create(
-      monitor ? { sourceLanguage, targetLanguage, monitor } : { sourceLanguage, targetLanguage },
-    );
+    translatorPromise = Translator.create({
+      sourceLanguage,
+      targetLanguage,
+      ...(monitor ? { monitor } : {}),
+    });
     translatorPromises.set(key, translatorPromise);
     translatorPromise.catch(function forgetFailedTranslator() {
       translatorPromises.delete(key);

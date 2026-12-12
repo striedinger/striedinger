@@ -23,6 +23,7 @@ import {
 
 import type { PdfMatrix } from "../documents-shared/page-geometry";
 
+import { processBatch, range } from "../../../../../../lib/batch";
 import { replacePageWithImage } from "../documents-shared/replace-page-with-image";
 import { getAppearanceTransform } from "./appearance-transform";
 
@@ -39,30 +40,30 @@ const fieldKinds = [
 export type FieldKind = (typeof fieldKinds)[number];
 
 export interface FlattenInventory {
-  annotations: Readonly<Record<string, number>>;
-  fields: Readonly<Record<FieldKind, number>>;
+  readonly annotations: Readonly<Record<string, number>>;
+  readonly fields: Readonly<Record<FieldKind, number>>;
 }
 
 export interface FlattenOptions {
-  annotations: boolean;
-  forms: boolean;
+  readonly annotations: boolean;
+  readonly forms: boolean;
 }
 
 export interface FlattenReport extends FlattenInventory {
-  keptAnnotations: number;
-  rasterizedPages: number;
+  readonly keptAnnotations: number;
+  readonly rasterizedPages: number;
 }
 
 export interface RasterizedPage {
-  bytes: Uint8Array;
-  height: number;
-  width: number;
+  readonly bytes: Readonly<Uint8Array>;
+  readonly height: number;
+  readonly width: number;
 }
 
 const keptSubtypes = new Set(["Link", "Widget", "Popup"]);
 const hiddenFlags = 2 | 32;
 
-export async function inventoryPdf(bytes: Uint8Array): Promise<FlattenInventory> {
+export async function inventoryPdf(bytes: Readonly<Uint8Array>): Promise<FlattenInventory> {
   const document = await PDFDocument.load(bytes, { updateMetadata: false });
   return {
     annotations: countAnnotations(document),
@@ -71,10 +72,10 @@ export async function inventoryPdf(bytes: Uint8Array): Promise<FlattenInventory>
 }
 
 export async function flattenPdf(
-  bytes: Uint8Array,
+  bytes: Readonly<Uint8Array>,
   options: FlattenOptions,
   renderPage?: (pageIndex: number) => Promise<RasterizedPage>,
-): Promise<{ bytes: Uint8Array; report: FlattenReport }> {
+): Promise<{ readonly bytes: Readonly<Uint8Array>; readonly report: FlattenReport }> {
   const document = await PDFDocument.load(bytes, { updateMetadata: false });
   const form = document.getForm();
   const fields = countFields(form.getFields());
@@ -83,10 +84,9 @@ export async function flattenPdf(
 
   if (renderPage) {
     const pageCount = document.getPageCount();
-    for (let pageIndex = 0; pageIndex < pageCount; pageIndex += 1) {
-      // oxlint-disable-next-line no-await-in-loop
+    for await (const pageIndex of processBatch(range(0, pageCount))) {
       const page = await renderPage(pageIndex);
-      // oxlint-disable-next-line no-await-in-loop
+
       await replacePageWithImage(
         document,
         pageIndex,
@@ -126,7 +126,9 @@ export async function flattenPdf(
   };
 }
 
-function countFields(fields: readonly PDFField[]): Record<FieldKind, number> {
+function countFields<FieldsType extends PDFField>(
+  fields: readonly Readonly<FieldsType>[],
+): Record<FieldKind, number> {
   const counts: Record<FieldKind, number> = {
     button: 0,
     checkbox: 0,
@@ -140,7 +142,7 @@ function countFields(fields: readonly PDFField[]): Record<FieldKind, number> {
   return counts;
 }
 
-function getFieldKind(field: PDFField): FieldKind {
+function getFieldKind<FieldType extends PDFField>(field: Readonly<FieldType>): FieldKind {
   if (field instanceof PDFTextField) return "text";
   if (field instanceof PDFCheckBox) return "checkbox";
   if (field instanceof PDFRadioGroup) return "radio";
@@ -151,7 +153,7 @@ function getFieldKind(field: PDFField): FieldKind {
   return "text";
 }
 
-function countAnnotations(document: PDFDocument) {
+function countAnnotations<DocumentType extends PDFDocument>(document: Readonly<DocumentType>) {
   const counts: Record<string, number> = {};
   for (const page of document.getPages()) {
     for (const annotation of getAnnotations(page)) {
@@ -163,10 +165,10 @@ function countAnnotations(document: PDFDocument) {
   return counts;
 }
 
-function getAnnotations(page: PDFPage) {
+function getAnnotations<PageType extends PDFPage>(page: Readonly<PageType>) {
   const annots = page.node.Annots();
   if (!annots) return [];
-  const annotations: { dict: PDFDict; entry: ReturnType<PDFArray["get"]> }[] = [];
+  const annotations: { readonly dict: PDFDict; readonly entry: ReturnType<PDFArray["get"]> }[] = [];
   for (let index = 0; index < annots.size(); index += 1) {
     const dict = annots.lookupMaybe(index, PDFDict);
     if (dict) annotations.push({ dict, entry: annots.get(index) });
@@ -174,11 +176,11 @@ function getAnnotations(page: PDFPage) {
   return annotations;
 }
 
-function getSubtype(annotation: PDFDict) {
+function getSubtype<AnnotationType extends PDFDict>(annotation: Readonly<AnnotationType>) {
   return annotation.lookupMaybe(PDFName.of("Subtype"), PDFName)?.decodeText() ?? "Unknown";
 }
 
-function flattenAnnotations(document: PDFDocument) {
+function flattenAnnotations<DocumentType extends PDFDocument>(document: Readonly<DocumentType>) {
   const flattened: Record<string, number> = {};
   let kept = 0;
   let nameIndex = 0;
@@ -238,7 +240,10 @@ function flattenAnnotations(document: PDFDocument) {
   return { flattened, kept };
 }
 
-function getNormalAppearance(document: PDFDocument, annotation: PDFDict) {
+function getNormalAppearance<DocumentType extends PDFDocument, AnnotationType extends PDFDict>(
+  document: Readonly<DocumentType>,
+  annotation: Readonly<AnnotationType>,
+): { readonly ref: PDFRef; readonly stream: PDFStream } | undefined {
   const appearances = annotation.lookupMaybe(PDFName.of("AP"), PDFDict);
   const normal = appearances?.get(PDFName.of("N"));
   if (!normal) return undefined;
@@ -271,6 +276,6 @@ function readNumbers(array: PDFArray | undefined, length: number): readonly numb
   return numbers;
 }
 
-function removeForm(document: PDFDocument) {
+function removeForm<DocumentType extends PDFDocument>(document: Readonly<DocumentType>) {
   document.catalog.delete(PDFName.of("AcroForm"));
 }

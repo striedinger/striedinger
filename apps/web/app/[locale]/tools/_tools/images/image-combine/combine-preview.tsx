@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useEffect, useRef } from "react";
 
@@ -9,16 +10,21 @@ import { scaleLayout } from "./combine-layout";
 import { renderCombined } from "./render-combined";
 
 interface CombinePreviewProps {
-  background: string | null;
-  images: readonly ImageBitmap[];
-  label: string;
-  layout: CombineLayout;
+  readonly background: string | null;
+  readonly images: readonly ImageBitmap[];
+  readonly label: string;
+  readonly layout: CombineLayout;
 }
 
 const maxPreviewWidth = 1200;
 const maxPreviewHeight = 6000;
 
-export function CombinePreview({ background, images, label, layout }: CombinePreviewProps) {
+export function CombinePreview({
+  background,
+  images,
+  label,
+  layout,
+}: CombinePreviewProps): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(
@@ -38,10 +44,12 @@ export function CombinePreview({ background, images, label, layout }: CombinePre
     <ToolPreviewSurface className="max-h-[70vh] items-start overflow-auto">
       <canvas
         ref={canvasRef}
-        role="img"
+
         aria-label={label}
         className="h-auto max-w-full shadow-ios-raised"
-      />
+      >
+        {label}
+      </canvas>
     </ToolPreviewSurface>
   );
 }

@@ -10,22 +10,22 @@ export const maximumBpm = 260;
 export type TickKind = "accent" | "secondary" | "beat" | "subdivision";
 
 export interface MetronomeSettings {
-  accentFirstBeat: boolean;
-  bpm: number;
-  subdivision: Subdivision;
-  timeSignature: TimeSignature;
+  readonly accentFirstBeat: boolean;
+  readonly bpm: number;
+  readonly subdivision: Subdivision;
+  readonly timeSignature: TimeSignature;
 }
 
 export interface MetronomeTick {
-  beat: number;
-  kind: TickKind;
-  part: number;
-  time: number;
+  readonly beat: number;
+  readonly kind: TickKind;
+  readonly part: number;
+  readonly time: number;
 }
 
 export interface SchedulerPosition {
-  index: number;
-  time: number;
+  readonly index: number;
+  readonly time: number;
 }
 
 function beatsPerBar(timeSignature: TimeSignature) {
@@ -47,7 +47,7 @@ export function scheduleTicks(
   settings: MetronomeSettings,
   position: SchedulerPosition,
   until: number,
-): { position: SchedulerPosition; ticks: MetronomeTick[] } {
+): { readonly position: SchedulerPosition; readonly ticks: readonly MetronomeTick[] } {
   const interval = 60 / settings.bpm / settings.subdivision;
   const accents = beatAccents(settings.timeSignature, settings.accentFirstBeat);
   const ticksPerBar = accents.length * settings.subdivision;

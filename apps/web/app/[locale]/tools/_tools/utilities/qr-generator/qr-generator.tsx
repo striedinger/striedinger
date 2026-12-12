@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
 
@@ -21,7 +23,7 @@ import { createQrMatrix, renderQrSvg, type QrStyleSettings } from "./qr-render";
 import { QrStyleSection } from "./qr-style-section";
 
 interface QrGeneratorProps {
-  messages: ToolMessages<QrGeneratorMessageKey>;
+  readonly messages: ToolMessages<QrGeneratorMessageKey>;
 }
 
 const contentLabelKeys = {
@@ -36,7 +38,7 @@ const contentLabelKeys = {
   event: "Event",
 } as const satisfies Record<QrContentType, QrGeneratorMessageKey>;
 
-export function QrGenerator({ messages }: QrGeneratorProps) {
+export function QrGenerator({ messages }: QrGeneratorProps): React.JSX.Element {
   const [type, setType] = useState<QrContentType>("url");
   const [fields, setFields] = useState(initialQrFields);
   const [style, setStyle] = useState<QrStyleSettings>({
@@ -97,7 +99,8 @@ export function QrGenerator({ messages }: QrGeneratorProps) {
             <SvgPreview svg={svg} label={messages["QR code"]} className="size-full" />
           ) : (
             <Text
-              role="status"
+              aria-live="polite"
+              aria-atomic="true"
               className="max-w-xs text-center text-ios-subheadline text-ios-secondary-label"
             >
               {status}

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { ArrowUpDownIcon } from "@workspace/icons/arrow-up-down-icon";
 import { ChevronLeftIcon } from "@workspace/icons/chevron-left-icon";
@@ -10,30 +11,30 @@ import { iosChipButtonClassName } from "../../../../../../components/ios/ios-but
 import { ViewerIconButton } from "./viewer-icon-button";
 
 interface ViewerToolbarLabels {
-  enterFullScreen: string;
-  exitFullScreen: string;
-  flipHorizontal: string;
-  flipVertical: string;
-  info: string;
-  next: string;
-  previous: string;
-  rotateLeft: string;
-  rotateRight: string;
-  shortcuts: string;
+  readonly enterFullScreen: string;
+  readonly exitFullScreen: string;
+  readonly flipHorizontal: string;
+  readonly flipVertical: string;
+  readonly info: string;
+  readonly next: string;
+  readonly previous: string;
+  readonly rotateLeft: string;
+  readonly rotateRight: string;
+  readonly shortcuts: string;
 }
 
 interface ViewerToolbarProps {
-  counter: string;
-  isFullScreen: boolean;
-  labels: ViewerToolbarLabels;
-  onFlip: (axis: "horizontal" | "vertical") => void;
-  onRotate: (direction: -1 | 1) => void;
-  onStep: (delta: -1 | 1) => void;
-  onToggleFullScreen: () => void;
-  onToggleInfo: () => void;
-  onToggleShortcuts: () => void;
-  showsInfo: boolean;
-  showsShortcuts: boolean;
+  readonly counter: string;
+  readonly isFullScreen: boolean;
+  readonly labels: ViewerToolbarLabels;
+  readonly onFlip: (axis: "horizontal" | "vertical") => void;
+  readonly onRotate: (direction: -1 | 1) => void;
+  readonly onStep: (delta: -1 | 1) => void;
+  readonly onToggleFullScreen: () => void;
+  readonly onToggleInfo: () => void;
+  readonly onToggleShortcuts: () => void;
+  readonly showsInfo: boolean;
+  readonly showsShortcuts: boolean;
 }
 
 export function ViewerToolbar({
@@ -48,7 +49,7 @@ export function ViewerToolbar({
   onToggleShortcuts,
   showsInfo,
   showsShortcuts,
-}: ViewerToolbarProps) {
+}: ViewerToolbarProps): React.JSX.Element {
   return (
     <div className="flex flex-wrap items-center justify-center gap-2">
       <ViewerIconButton

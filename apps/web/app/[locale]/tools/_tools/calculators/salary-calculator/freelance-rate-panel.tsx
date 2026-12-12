@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -14,12 +15,16 @@ import { ResultRows } from "../shared/result-rows";
 import { freelanceRate } from "./salary";
 
 interface FreelanceRatePanelProps {
-  currency: string;
-  locale: string;
-  messages: ToolMessages<SalaryCalculatorMessageKey>;
+  readonly currency: string;
+  readonly locale: string;
+  readonly messages: ToolMessages<SalaryCalculatorMessageKey>;
 }
 
-export function FreelanceRatePanel({ currency, locale, messages }: FreelanceRatePanelProps) {
+export function FreelanceRatePanel({
+  currency,
+  locale,
+  messages,
+}: FreelanceRatePanelProps): React.JSX.Element {
   const [netIncome, setNetIncome] = useState(60_000);
   const [expenses, setExpenses] = useState(6000);
   const [taxRate, setTaxRate] = useState(25);

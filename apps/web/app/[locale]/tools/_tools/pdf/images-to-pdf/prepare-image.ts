@@ -1,8 +1,8 @@
 import { canvasToBlob, loadImageBitmap } from "../../../../../../lib/tools/images";
 
 export interface PreparedImage {
-  bytes: Uint8Array;
-  format: "jpeg" | "png";
+  readonly bytes: Readonly<Uint8Array>;
+  readonly format: "jpeg" | "png";
 }
 
 const maximumPixels = 40_000_000;
@@ -11,21 +11,21 @@ export const acceptedImageTypes =
   "image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif,.heic,.heif,.avif";
 
 function isJpeg(file: File) {
-  return file.type === "image/jpeg" || /\.jpe?g$/i.test(file.name);
+  return file.type === "image/jpeg" || /\.jpe?g$/iu.test(file.name);
 }
 
 function isPng(file: File) {
-  return file.type === "image/png" || /\.png$/i.test(file.name);
+  return file.type === "image/png" || /\.png$/iu.test(file.name);
 }
 
 function isHeic(file: File) {
   return (
-    file.type === "image/heic" || file.type === "image/heif" || /\.(?:heic|heif)$/i.test(file.name)
+    file.type === "image/heic" || file.type === "image/heif" || /\.(?:heic|heif)$/iu.test(file.name)
   );
 }
 
 export function isSupportedImage(file: File) {
-  return file.type.startsWith("image/") || /\.(?:heic|heif|avif)$/i.test(file.name);
+  return file.type.startsWith("image/") || /\.(?:heic|heif|avif)$/iu.test(file.name);
 }
 
 async function isUpright(file: File) {
@@ -46,10 +46,7 @@ async function decodeImage(file: File): Promise<ImageBitmap> {
   return loadImageBitmap(file);
 }
 
-export async function prepareImage(
-  file: File,
-  jpegQuality: number | undefined,
-): Promise<PreparedImage> {
+export async function prepareImage(file: File, jpegQuality?: number): Promise<PreparedImage> {
   if (jpegQuality === undefined) {
     if (isJpeg(file) && (await isUpright(file))) {
       return { bytes: new Uint8Array(await file.arrayBuffer()), format: "jpeg" };

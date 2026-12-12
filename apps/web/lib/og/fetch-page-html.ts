@@ -5,19 +5,19 @@ import "server-only";
 import { request as requestHttps } from "node:https";
 import { StringDecoder } from "node:string_decoder";
 
-import { hasText } from "../values";
+import { type ReadonlyValue, hasText } from "../values";
 import { PreviewError } from "./preview-error";
 import { validatePublicUrl } from "./validate-public-url";
 
 const maximumRedirects = 3;
 const maximumResponseBytes = 1_000_000;
 const requestTimeoutMilliseconds = 8_000;
-const headEndPattern = /<\/head\s{0,64}>/i;
+const headEndPattern = /<\/head\s{0,64}>/iu;
 const headEndSearchOverlap = 80;
 
 export interface PageHtmlResponse {
-  html: string;
-  url: URL;
+  readonly html: string;
+  readonly url: URL;
 }
 
 export async function fetchPageHtml(value: string): Promise<PageHtmlResponse> {
@@ -35,7 +35,7 @@ export async function fetchPageHtml(value: string): Promise<PageHtmlResponse> {
 async function requestPage(
   value: string,
   redirectCount: number,
-  signal: AbortSignal,
+  signal: Readonly<AbortSignal>,
 ): Promise<PageHtmlResponse> {
   const validatedUrl = await validatePublicUrl(value, signal);
   const requestFunction = validatedUrl.url.protocol === "https:" ? requestHttps : requestHttp;
@@ -47,7 +47,7 @@ async function requestPage(
         "Accept-Encoding": "identity",
         "User-Agent": "StriedingerMetadataPreview/1.0 (+https://striedinger.co/og)",
       },
-      lookup(_hostname, lookupOptions, callback) {
+      lookup(_hostname, lookupOptions: { readonly all?: boolean | undefined }, callback) {
         if (lookupOptions.all ?? false) {
           callback(null, [
             {
@@ -64,25 +64,29 @@ async function requestPage(
       signal,
     };
 
-    const request = requestFunction(validatedUrl.url, options, function handleResponse(response) {
+    const request = requestFunction(validatedUrl.url, options, function handleResponse<
+      ResponseType extends IncomingMessage,
+    >(response: ReadonlyValue<ResponseType>) {
       void processResponse(response, validatedUrl.url, redirectCount, signal).then(resolve, reject);
     });
 
     request.setTimeout(requestTimeoutMilliseconds, function handleTimeout() {
       request.destroy(new PreviewError("unreachable"));
     });
-    request.on("error", function handleRequestError(error) {
+    request.on("error", function handleRequestError<
+      ErrorType extends Error,
+    >(error: Readonly<ErrorType>) {
       reject(error instanceof PreviewError ? error : new PreviewError("unreachable"));
     });
     request.end();
   });
 }
 
-async function processResponse(
-  response: IncomingMessage,
-  requestedUrl: URL,
+async function processResponse<ResponseType extends IncomingMessage>(
+  response: Readonly<ResponseType>,
+  requestedUrl: Readonly<URL>,
   redirectCount: number,
-  signal: AbortSignal,
+  signal: Readonly<AbortSignal>,
 ): Promise<PageHtmlResponse> {
   const statusCode = response.statusCode ?? 0;
   const location = response.headers.location;

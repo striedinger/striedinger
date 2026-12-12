@@ -2,18 +2,18 @@ import { isOneOf } from "../../../../../../lib/values";
 export type AngleUnit = "deg" | "rad";
 
 export type EvaluationResult =
-  | { ok: true; value: number }
-  | { ok: false; error: "syntax" | "math" };
+  | { readonly ok: true; readonly value: number }
+  | { readonly ok: false; readonly error: "syntax" | "math" };
 
 interface EvaluationContext {
-  angleUnit: AngleUnit;
-  answer: number;
+  readonly angleUnit: AngleUnit;
+  readonly answer: number;
 }
 
 type Token =
-  | { kind: "number"; value: number }
-  | { kind: "name"; name: string }
-  | { kind: "operator"; operator: string };
+  | { readonly kind: "number"; readonly value: number }
+  | { readonly kind: "name"; readonly name: string }
+  | { readonly kind: "operator"; readonly operator: string };
 
 class ExpressionError extends Error {
   readonly reason: "syntax" | "math";
@@ -66,7 +66,7 @@ const operatorAliases: Readonly<Record<string, string>> = {
   "–": "-",
 };
 
-const numberPattern = /^(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?/;
+const numberPattern = /^(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?/u;
 
 function tokenize(expression: string) {
   const tokens: Token[] = [];
@@ -74,7 +74,7 @@ function tokenize(expression: string) {
   while (index < expression.length) {
     const rest = expression.slice(index);
     const character = rest.charAt(0);
-    if (/\s/.test(character)) {
+    if (/\s/u.test(character)) {
       index += 1;
       continue;
     }
@@ -94,7 +94,7 @@ function tokenize(expression: string) {
       index += 1;
       continue;
     }
-    if (/[a-z]/i.test(character)) {
+    if (/[a-z]/iu.test(character)) {
       const name = knownNames.find(function matchesAtIndex(candidate) {
         return rest.startsWith(candidate);
       });
@@ -203,8 +203,8 @@ function applyFunction(name: FunctionName, argument: number, angleUnit: AngleUni
 }
 
 interface Term {
-  percent?: number;
-  value: number;
+  readonly percent?: number;
+  readonly value: number;
 }
 
 class Parser {

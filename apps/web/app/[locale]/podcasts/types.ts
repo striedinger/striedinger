@@ -5,53 +5,53 @@ import type { messages as englishMessages } from "../../../messages/podcasts/en"
 export type PodcastMessages = TranslationCatalog<typeof englishMessages>;
 
 export interface Podcast {
-  author: string;
-  artworkUrl: string;
-  episodeCount?: number | undefined;
-  explicit?: boolean;
-  genre: string;
-  id: string;
-  latestReleaseAt?: string | undefined;
-  title: string;
-  url: string;
+  readonly author: string;
+  readonly artworkUrl: string;
+  readonly episodeCount?: number | undefined;
+  readonly explicit?: boolean;
+  readonly genre: string;
+  readonly id: string;
+  readonly latestReleaseAt?: string | undefined;
+  readonly title: string;
+  readonly url: string;
 }
 
 export interface PodcastEpisode {
-  audioUrl: string;
-  description: string;
-  durationMilliseconds: number;
-  id: string;
-  publishedAt: string;
-  title: string;
+  readonly audioUrl: string;
+  readonly description: string;
+  readonly durationMilliseconds: number;
+  readonly id: string;
+  readonly publishedAt: string;
+  readonly title: string;
 }
 
 export interface PodcastProgress {
-  durationSeconds: number;
-  episode: PodcastEpisode;
-  podcast: Podcast;
-  positionSeconds: number;
-  updatedAt: string;
+  readonly durationSeconds: number;
+  readonly episode: PodcastEpisode;
+  readonly podcast: Podcast;
+  readonly positionSeconds: number;
+  readonly updatedAt: string;
 }
 
 export interface PodcastQueueItem {
-  episode: PodcastEpisode;
-  podcast: Podcast;
+  readonly episode: PodcastEpisode;
+  readonly podcast: Podcast;
 }
 
 export interface PodcastShow {
-  episodes: PodcastEpisode[];
-  podcast: Podcast;
+  readonly episodes: readonly PodcastEpisode[];
+  readonly podcast: Podcast;
 }
 
 export type PodcastTab = "home" | "new" | "library" | "search";
 
 export interface NewEpisodes {
-  items: PodcastQueueItem[];
-  showIds: readonly string[];
+  readonly items: readonly PodcastQueueItem[];
+  readonly showIds: readonly string[];
 }
 
 export interface PodcastSearchResults {
-  failed: boolean;
-  query: string;
-  results: Podcast[];
+  readonly failed: boolean;
+  readonly query: string;
+  readonly results: readonly Podcast[];
 }

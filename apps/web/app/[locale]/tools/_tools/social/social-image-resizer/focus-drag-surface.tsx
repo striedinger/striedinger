@@ -1,13 +1,13 @@
 "use client";
-
+import type * as React from "react";
 import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 
 interface FocusDragSurfaceProps {
-  children: ReactNode;
-  focusX: number;
-  focusY: number;
-  label: string;
-  onFocus: (focusX: number, focusY: number) => void;
+  readonly children: ReactNode;
+  readonly focusX: number;
+  readonly focusY: number;
+  readonly label: string;
+  readonly onFocus: (focusX: number, focusY: number) => void;
 }
 
 function clampFraction(value: number) {
@@ -16,18 +16,22 @@ function clampFraction(value: number) {
 
 const keyboardStep = 0.05;
 
-function capturePointer(event: PointerEvent<HTMLDivElement>) {
+function capturePointer<EventType extends PointerEvent<HTMLDivElement>>(
+  event: Readonly<EventType>,
+) {
   event.currentTarget.setPointerCapture(event.pointerId);
 }
 
-export function FocusDragSurface({
+export function FocusDragSurface<Props extends FocusDragSurfaceProps>({
   children,
   focusX,
   focusY,
   label,
   onFocus,
-}: FocusDragSurfaceProps) {
-  function moveWithPointer(event: PointerEvent<HTMLDivElement>) {
+}: Readonly<Props>): React.JSX.Element {
+  function moveWithPointer<EventType extends PointerEvent<HTMLDivElement>>(
+    event: Readonly<EventType>,
+  ) {
     if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
     const bounds = event.currentTarget.getBoundingClientRect();
     onFocus(
@@ -36,7 +40,9 @@ export function FocusDragSurface({
     );
   }
 
-  function moveWithKeyboard(event: KeyboardEvent<HTMLDivElement>) {
+  function moveWithKeyboard<EventType extends KeyboardEvent<HTMLInputElement>>(
+    event: Readonly<EventType>,
+  ) {
     const moves: Partial<Record<string, readonly [number, number]>> = {
       ArrowLeft: [-keyboardStep, 0],
       ArrowRight: [keyboardStep, 0],
@@ -51,18 +57,27 @@ export function FocusDragSurface({
 
   return (
     <div
-      role="slider"
-      tabIndex={0}
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(focusX * 100)}
-      aria-valuetext={`${Math.round(focusX * 100)}%, ${Math.round(focusY * 100)}%`}
-      className="relative size-full cursor-grab touch-none outline-none select-none focus-visible:ring-2 focus-visible:ring-ios-tint/60 active:cursor-grabbing"
+      className="relative size-full cursor-grab touch-none outline-none select-none focus-within:ring-2 focus-within:ring-ios-tint/60 active:cursor-grabbing"
       onPointerDown={capturePointer}
       onPointerMove={moveWithPointer}
-      onKeyDown={moveWithKeyboard}
     >
+      <input
+        type="range"
+        step="1"
+        aria-label={label}
+        min={0}
+        max={100}
+        value={Math.round(focusX * 100)}
+        aria-valuetext={`${Math.round(focusX * 100)}%, ${Math.round(focusY * 100)}%`}
+        onKeyDown={moveWithKeyboard}
+        onChange={function changeValue(event: {
+          readonly currentTarget: { readonly valueAsNumber: number };
+        }) {
+          const next = event.currentTarget.valueAsNumber;
+          onFocus(next / 100, focusY);
+        }}
+        className="sr-only"
+      />
       {children}
     </div>
   );

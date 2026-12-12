@@ -4,6 +4,7 @@ import type { StandardFontFamily } from "../documents-shared/pdf-css-fonts";
 import type { PreparedTextRun } from "../documents-shared/pdf-lib-drawing";
 import type { StampContext, StampSettings } from "./stamp-layout";
 
+import { processBatch } from "../../../../../../lib/batch";
 import {
   createFontCache,
   drawInDisplaySpace,
@@ -13,18 +14,20 @@ import {
 import { layoutStamps } from "./stamp-layout";
 
 export interface StampFont {
-  bold: boolean;
-  color: string;
-  family: StandardFontFamily;
+  readonly bold: boolean;
+  readonly color: string;
+  readonly family: StandardFontFamily;
 }
 
 export async function stampPdf(
-  bytes: Uint8Array,
+  bytes: Readonly<Uint8Array>,
   settings: StampSettings,
   pageIndexes: readonly number[],
   context: StampContext,
   font: StampFont,
-  watermarkImage: { bytes: Uint8Array; type: "image/png" | "image/jpeg" } | undefined,
+  watermarkImage:
+    | { readonly bytes: Readonly<Uint8Array>; readonly type: "image/png" | "image/jpeg" }
+    | undefined,
 ) {
   const document = await PDFDocument.load(bytes, { updateMetadata: false });
   const getFont = createFontCache(document);
@@ -38,7 +41,7 @@ export async function stampPdf(
         : await document.embedJpg(watermarkImage.bytes);
   }
 
-  for (const [ordinal, pageIndex] of pageIndexes.entries()) {
+  for await (const [ordinal, pageIndex] of processBatch(pageIndexes.entries())) {
     const page = pages[pageIndex];
     if (!page) continue;
     const geometry = getPageGeometry(page);
@@ -52,9 +55,9 @@ export async function stampPdf(
       { pageCount: pages.length, stampedCount: pageIndexes.length },
       context,
     );
-    for (const stamp of stamps) {
+    for await (const stamp of processBatch(stamps)) {
       if (stamp.kind !== "text" || runs.has(`${stamp.size}|${stamp.text}`)) continue;
-      // oxlint-disable-next-line no-await-in-loop
+
       const run = await prepareTextRun(document, getFont, stamp.text, {
         bold: font.bold,
         color: font.color,

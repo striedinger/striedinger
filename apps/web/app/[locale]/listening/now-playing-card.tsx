@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import Image from "next/image";
@@ -19,22 +21,22 @@ import { PlaybackProgress } from "./playback-progress";
 import { SpotifyLogo } from "./spotify-logo";
 
 export interface NowPlayingLabels {
-  title: string;
-  nothingPlaying: string;
-  checkBack: string;
-  openInSpotify: string;
-  openSpotify: string;
-  cover: string;
-  playbackPosition: string;
-  progressValue: string;
+  readonly title: string;
+  readonly nothingPlaying: string;
+  readonly checkBack: string;
+  readonly openInSpotify: string;
+  readonly openSpotify: string;
+  readonly cover: string;
+  readonly playbackPosition: string;
+  readonly progressValue: string;
 }
 
 interface NowPlayingCardProps {
-  backdropUrl: string | null;
-  elapsedMs: number | null;
-  labels: NowPlayingLabels;
-  state: ListeningState;
-  statusLabel: string;
+  readonly backdropUrl: string | null;
+  readonly elapsedMs: number | null;
+  readonly labels: NowPlayingLabels;
+  readonly state: ListeningState;
+  readonly statusLabel: string;
 }
 
 const artworkSizes = "(max-width: 40rem) 30vw, 17.5rem";
@@ -46,7 +48,7 @@ export function NowPlayingCard({
   labels,
   state,
   statusLabel,
-}: NowPlayingCardProps) {
+}: NowPlayingCardProps): React.JSX.Element {
   const track = state.status === "unavailable" ? null : state.track;
   const isPlaying = state.status === "playing";
 
@@ -142,7 +144,11 @@ export function NowPlayingCard({
   );
 }
 
-function describeTrack(track: { album: string; subtitle: string; title: string }) {
+function describeTrack(track: {
+  readonly album: string;
+  readonly subtitle: string;
+  readonly title: string;
+}) {
   const album = track.album === track.title ? "" : track.album;
   return [track.subtitle, album].filter(Boolean).join(" · ");
 }

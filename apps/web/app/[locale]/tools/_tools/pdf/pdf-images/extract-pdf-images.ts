@@ -1,9 +1,9 @@
 import type * as PdfLibModule from "pdf-lib";
 import type { PDFContext, PDFDict, PDFObject, PDFRawStream, PDFRef } from "pdf-lib";
-/* oxlint-disable no-await-in-loop */
 
 import type { BitsPerComponent, ImageSamples, SampleColorSpace } from "./decode-image-samples";
 
+import { processBatch } from "../../../../../../lib/batch";
 import { hasText } from "../../../../../../lib/values";
 import {
   getComponentCount,
@@ -15,15 +15,15 @@ import {
 import { encodePixelsAsPng } from "./encode-pixels";
 
 export interface ExtractedImage {
-  blob: Blob | undefined;
-  colorSpace: string;
-  encodedSize: number;
-  filters: string[];
-  height: number;
-  id: string;
-  isOriginalJpeg: boolean;
-  pageNumbers: number[];
-  width: number;
+  readonly blob: Blob | undefined;
+  readonly colorSpace: string;
+  readonly encodedSize: number;
+  readonly filters: readonly string[];
+  readonly height: number;
+  readonly id: string;
+  readonly isOriginalJpeg: boolean;
+  readonly pageNumbers: readonly number[];
+  readonly width: number;
 }
 
 type PdfLib = typeof PdfLibModule;
@@ -38,15 +38,18 @@ const decodableFilters = new Set([
 const maximumWalkDepth = 12;
 const maximumPixels = 60_000_000;
 
-function nameOf(pdf: PdfLib, object: PDFObject | undefined) {
+function nameOf<PdfType extends PdfLib>(pdf: Readonly<PdfType>, object: PDFObject | undefined) {
   return object instanceof pdf.PDFName ? object.decodeText() : undefined;
 }
 
-function numberOf(pdf: PdfLib, object: PDFObject | undefined) {
+function numberOf<PdfType extends PdfLib>(pdf: Readonly<PdfType>, object: PDFObject | undefined) {
   return object instanceof pdf.PDFNumber ? object.asNumber() : undefined;
 }
 
-function readFilters(pdf: PdfLib, dict: PDFDict) {
+function readFilters<PdfType extends PdfLib, DictType extends PDFDict>(
+  pdf: Readonly<PdfType>,
+  dict: Readonly<DictType>,
+) {
   const filter = dict.lookup(pdf.PDFName.of("Filter"));
   if (filter instanceof pdf.PDFArray) {
     return filter.asArray().flatMap(function filterName(entry) {
@@ -58,9 +61,9 @@ function readFilters(pdf: PdfLib, dict: PDFDict) {
   return hasText(name) ? [name] : [];
 }
 
-function describeColorSpace(
-  pdf: PdfLib,
-  context: PDFContext,
+function describeColorSpace<PdfType extends PdfLib, ContextType extends PDFContext>(
+  pdf: Readonly<PdfType>,
+  context: Readonly<ContextType>,
   object: PDFObject | undefined,
 ): string {
   const resolved = object ? context.lookup(object) : undefined;
@@ -80,16 +83,19 @@ function describeColorSpace(
   return family;
 }
 
-function readStringBytes(pdf: PdfLib, object: PDFObject | undefined) {
+function readStringBytes<PdfType extends PdfLib>(
+  pdf: Readonly<PdfType>,
+  object: PDFObject | undefined,
+): Uint8Array | undefined {
   if (object instanceof pdf.PDFString || object instanceof pdf.PDFHexString)
     return object.asBytes();
   if (object instanceof pdf.PDFRawStream) return pdf.decodePDFRawStream(object).decode();
   return undefined;
 }
 
-function resolveBaseSpace(
-  pdf: PdfLib,
-  context: PDFContext,
+function resolveBaseSpace<PdfType extends PdfLib, ContextType extends PDFContext>(
+  pdf: Readonly<PdfType>,
+  context: Readonly<ContextType>,
   object: PDFObject | undefined,
 ): "gray" | "rgb" | "cmyk" | undefined {
   const resolved = object ? context.lookup(object) : undefined;
@@ -115,9 +121,9 @@ function resolveBaseSpace(
   return undefined;
 }
 
-function resolveColorSpace(
-  pdf: PdfLib,
-  context: PDFContext,
+function resolveColorSpace<PdfType extends PdfLib, ContextType extends PDFContext>(
+  pdf: Readonly<PdfType>,
+  context: Readonly<ContextType>,
   object: PDFObject | undefined,
 ): SampleColorSpace | undefined {
   const base = resolveBaseSpace(pdf, context, object);
@@ -133,7 +139,12 @@ function resolveColorSpace(
   return { base: indexedBase, highest, kind: "indexed", lookup };
 }
 
-function decodeStreamData(pdf: PdfLib, stream: PDFRawStream, colors: number, bits: number) {
+function decodeStreamData<PdfType extends PdfLib, StreamType extends PDFRawStream>(
+  pdf: Readonly<PdfType>,
+  stream: Readonly<StreamType>,
+  colors: number,
+  bits: number,
+): Uint8Array | undefined {
   const filters = readFilters(pdf, stream.dict);
   if (!filters.every((filter) => decodableFilters.has(filter))) return undefined;
   let data = filters.length === 0 ? stream.contents : pdf.decodePDFRawStream(stream).decode();
@@ -155,7 +166,10 @@ function decodeStreamData(pdf: PdfLib, stream: PDFRawStream, colors: number, bit
   return data;
 }
 
-function readNumbers(pdf: PdfLib, object: PDFObject | undefined) {
+function readNumbers<PdfType extends PdfLib>(
+  pdf: Readonly<PdfType>,
+  object: PDFObject | undefined,
+): number[] | undefined {
   if (!(object instanceof pdf.PDFArray)) return undefined;
   return object.asArray().map(function toNumber(entry) {
     return numberOf(pdf, entry) ?? 0;
@@ -166,7 +180,12 @@ function isBitsPerComponent(bits: number): bits is BitsPerComponent {
   return bits === 1 || bits === 2 || bits === 4 || bits === 8 || bits === 16;
 }
 
-function readSoftMask(pdf: PdfLib, image: PDFDict, width: number, height: number) {
+function readSoftMask<PdfType extends PdfLib, ImageType extends PDFDict>(
+  pdf: Readonly<PdfType>,
+  image: Readonly<ImageType>,
+  width: number,
+  height: number,
+): Uint8Array | undefined {
   const mask = image.lookup(pdf.PDFName.of("SMask"));
   if (!(mask instanceof pdf.PDFRawStream)) return undefined;
   const maskWidth = numberOf(pdf, mask.dict.lookup(pdf.PDFName.of("Width"))) ?? 0;
@@ -188,7 +207,15 @@ function readSoftMask(pdf: PdfLib, image: PDFDict, width: number, height: number
   return resampleChannel(channel, { height: maskHeight, width: maskWidth }, { height, width });
 }
 
-async function decodeImage(pdf: PdfLib, context: PDFContext, stream: PDFRawStream) {
+function decodeImage<
+  PdfType extends PdfLib,
+  ContextType extends PDFContext,
+  StreamType extends PDFRawStream,
+>(
+  pdf: Readonly<PdfType>,
+  context: Readonly<ContextType>,
+  stream: Readonly<StreamType>,
+): Promise<Blob> | undefined {
   const { dict } = stream;
   const width = numberOf(pdf, dict.lookup(pdf.PDFName.of("Width"))) ?? 0;
   const height = numberOf(pdf, dict.lookup(pdf.PDFName.of("Height"))) ?? 0;
@@ -210,13 +237,17 @@ async function decodeImage(pdf: PdfLib, context: PDFContext, stream: PDFRawStrea
   return encodePixelsAsPng(samplesToRgba(samples, alpha), width, height);
 }
 
-function collectPageImages(
-  pdf: PdfLib,
-  context: PDFContext,
-  resources: PDFDict | undefined,
+function collectPageImages<
+  PdfType extends PdfLib,
+  ContextType extends PDFContext,
+  ResourcesType extends PDFDict,
+>(
+  pdf: Readonly<PdfType>,
+  context: Readonly<ContextType>,
+  resources: Readonly<ResourcesType> | undefined,
   found: Map<PDFRef, Set<number>>,
   pageNumber: number,
-  visited: Set<PDFDict>,
+  visited: Set<Readonly<PDFDict>>,
   depth: number,
 ) {
   if (!resources || depth > maximumWalkDepth || visited.has(resources)) return;
@@ -245,9 +276,9 @@ function collectPageImages(
 }
 
 export async function extractPdfImages(
-  bytes: Uint8Array,
+  bytes: Readonly<Uint8Array>,
   onImage: (image: ExtractedImage, index: number, total: number) => void,
-  signal: AbortSignal,
+  signal: Readonly<AbortSignal>,
 ) {
   const pdf = await import("pdf-lib");
   const document = await pdf.PDFDocument.load(bytes, {
@@ -261,7 +292,7 @@ export async function extractPdfImages(
     collectPageImages(pdf, context, page.node.Resources(), found, index + 1, new Set(), 0);
   }
   const entries = [...found.entries()];
-  for (const [index, [reference, pages]] of entries.entries()) {
+  for await (const [index, [reference, pages]] of processBatch(entries.entries())) {
     signal.throwIfAborted();
     const stream = context.lookup(reference);
     if (!(stream instanceof pdf.PDFRawStream)) continue;

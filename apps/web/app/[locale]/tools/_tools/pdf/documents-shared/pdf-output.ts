@@ -2,14 +2,18 @@ import { downloadBlob } from "../../../../../../lib/download-blob";
 import { addFileNameSuffix } from "../../../../../../lib/tools/file-names";
 
 export interface PdfOutput {
-  blob: Blob;
-  bytes: Uint8Array;
-  name: string;
+  readonly blob: Blob;
+  readonly bytes: Readonly<Uint8Array>;
+  readonly name: string;
 }
 
-export function createPdfOutput(bytes: Uint8Array, sourceName: string, suffix: string): PdfOutput {
+export function createPdfOutput(
+  bytes: Readonly<Uint8Array>,
+  sourceName: string,
+  suffix: string,
+): PdfOutput {
   const name = addFileNameSuffix(
-    /\.pdf$/i.test(sourceName) ? sourceName : `${sourceName}.pdf`,
+    /\.pdf$/iu.test(sourceName) ? sourceName : `${sourceName}.pdf`,
     suffix,
   );
   return { blob: new Blob([new Uint8Array(bytes)], { type: "application/pdf" }), bytes, name };

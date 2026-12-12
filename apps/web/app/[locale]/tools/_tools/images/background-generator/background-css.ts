@@ -50,9 +50,9 @@ export function getLinearGradientLine(angle: number, width: number, height: numb
 }
 
 interface PatternTile {
-  content: string;
-  height: number;
-  width: number;
+  readonly content: string;
+  readonly height: number;
+  readonly width: number;
 }
 
 function createPatternTile(pattern: PatternDesign, unit: number): PatternTile {
@@ -133,7 +133,7 @@ function createPatternTile(pattern: PatternDesign, unit: number): PatternTile {
 
 export function createPatternSvg(
   pattern: PatternDesign,
-  size?: { height: number; unit: number; width: number },
+  size?: { readonly height: number; readonly unit: number; readonly width: number },
 ) {
   const tile = createPatternTile(pattern, size?.unit ?? 1);
   const rotation = pattern.rotation + (pattern.type === "diagonal" ? 45 : 0);

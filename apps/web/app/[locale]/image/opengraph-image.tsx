@@ -7,7 +7,7 @@ import { getImageTranslator } from "../../../messages/image/get-translator";
 import { getRouteLocale } from "../../get-request-locale";
 
 interface OpenGraphImageProps {
-  params: Promise<{ locale: string }>;
+  readonly params: Promise<{ readonly locale: string }>;
 }
 
 export const alt = "Image Optimizer";

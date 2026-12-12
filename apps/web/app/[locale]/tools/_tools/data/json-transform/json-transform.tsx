@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -29,8 +30,8 @@ import { useWorkerComputation } from "../shared/use-worker-computation";
 import { jsonOperations } from "./transform-json";
 
 interface JsonTransformProps {
-  locale: string;
-  messages: ToolMessages<JsonTransformMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<JsonTransformMessageKey>;
 }
 
 const operationLabelKeys = {
@@ -57,7 +58,7 @@ async function loadTransform() {
   return (await import("./transform-json")).transformJson;
 }
 
-export function JsonTransform({ locale, messages }: JsonTransformProps) {
+export function JsonTransform({ locale, messages }: JsonTransformProps): React.JSX.Element {
   const [input, setInput] = useState("");
   const [operation, setOperation] = useState<JsonOperation>("format");
   const [indent, setIndent] = useState<JsonIndent>("2");

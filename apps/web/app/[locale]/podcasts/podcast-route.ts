@@ -5,10 +5,10 @@ import { hasText } from "../../../lib/values";
 export type LibraryView = "shows" | "saved" | "recent";
 
 export interface PodcastRoute {
-  episodeId: string | null;
-  libraryView: LibraryView | null;
-  podcastId: string | null;
-  tab: PodcastTab | null;
+  readonly episodeId: string | null;
+  readonly libraryView: LibraryView | null;
+  readonly podcastId: string | null;
+  readonly tab: PodcastTab | null;
 }
 
 export const libraryViews: readonly LibraryView[] = ["shows", "saved", "recent"];
@@ -23,7 +23,7 @@ const tabRoots: Record<Exclude<PodcastTab, "new">, string> = {
 
 export function normalizePodcastId(value: string | null | undefined) {
   const normalizedValue = value?.trim() ?? "";
-  return /^\d{1,20}$/.test(normalizedValue) ? normalizedValue : null;
+  return /^\d{1,20}$/u.test(normalizedValue) ? normalizedValue : null;
 }
 
 export function isLibraryView(value: string | null | undefined): value is LibraryView {
@@ -41,12 +41,12 @@ export function normalizeFollowedIds(ids: readonly string[]) {
 }
 
 export function normalizeSearchQuery(value: string | null | undefined) {
-  const normalizedValue = value?.trim().replaceAll(/\s+/g, " ").slice(0, 80) ?? "";
+  const normalizedValue = value?.trim().replaceAll(/\s+/gu, " ").slice(0, 80) ?? "";
   return normalizedValue.length >= 2 ? normalizedValue : "";
 }
 
-export function readSearchParameter(value: string | string[] | undefined) {
-  return (Array.isArray(value) ? value[0] : value) ?? null;
+export function readSearchParameter(value: string | readonly string[] | undefined) {
+  return (typeof value === "string" ? value : value?.[0]) ?? null;
 }
 
 export function getTabHref(tab: Exclude<PodcastTab, "new">) {
@@ -72,16 +72,16 @@ export function getSearchHref(query: string) {
 function createSlugSegment(title: string, id: string) {
   const slug = title
     .normalize("NFKD")
-    .replaceAll(/[\u0300-\u036F]/g, "")
+    .replaceAll(/[\u0300-\u036F]/gu, "")
     .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/g, "-")
+    .replaceAll(/[^a-z0-9]+/gu, "-")
     .slice(0, 60)
-    .replaceAll(/^-+|-+$/g, "");
+    .replaceAll(/^-+|-+$/gu, "");
   return slug ? `${slug}-${id}` : id;
 }
 
 export function readSlugSegmentId(segment: string | null | undefined) {
-  return normalizePodcastId(/(?:^|-)(\d{1,20})$/.exec(segment ?? "")?.[1]);
+  return normalizePodcastId(/(?:^|-)(\d{1,20})$/u.exec(segment ?? "")?.[1]);
 }
 
 export function getShowHref(podcast: Pick<Podcast, "id" | "title">): `/${string}` {
@@ -89,8 +89,8 @@ export function getShowHref(podcast: Pick<Podcast, "id" | "title">): `/${string}
 }
 
 export function getEpisodeHref(item: {
-  episode: Pick<PodcastEpisode, "id" | "title">;
-  podcast: Pick<Podcast, "id" | "title">;
+  readonly episode: Pick<PodcastEpisode, "id" | "title">;
+  readonly podcast: Pick<Podcast, "id" | "title">;
 }): `/${string}` {
   return `${getShowHref(item.podcast)}/${createSlugSegment(item.episode.title, item.episode.id)}`;
 }

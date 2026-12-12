@@ -1,20 +1,25 @@
 "use client";
+import type * as React from "react";
 
 import { useEffect, useRef } from "react";
 
 import { formatStopwatch } from "./timer-math";
 
 interface StopwatchDisplayProps {
-  accumulated: number;
-  isVisible: boolean;
-  startedAt: number | null;
+  readonly accumulated: number;
+  readonly isVisible: boolean;
+  readonly startedAt: number | null;
 }
 
-export function StopwatchDisplay({ accumulated, isVisible, startedAt }: StopwatchDisplayProps) {
+export function StopwatchDisplay({
+  accumulated,
+  isVisible,
+  startedAt,
+}: StopwatchDisplayProps): React.JSX.Element {
   const displayRef = useRef<HTMLSpanElement>(null);
 
   useEffect(
-    function paintElapsedTime() {
+    function paintElapsedTime(): (() => void) | undefined {
       const display = displayRef.current;
       if (!display) return undefined;
       if (startedAt === null || !isVisible) {

@@ -213,7 +213,10 @@ const toSrgb = Uint8ClampedArray.from({ length: encodeSteps + 1 }, function enco
   return Math.round(linearToSrgb(index / encodeSteps) * 255);
 });
 
-export function simulatePixels(pixels: Uint8ClampedArray, matrix: Matrix) {
+export function simulatePixels<BufferType extends Uint8ClampedArray>(
+  pixels: BufferType,
+  matrix: Matrix,
+): BufferType {
   const [m0 = 1, m1 = 0, m2 = 0, m3 = 0, m4 = 1, m5 = 0, m6 = 0, m7 = 0, m8 = 1] = matrix;
   for (let index = 0; index < pixels.length; index += 4) {
     const red = toLinear[pixels[index] ?? 0] ?? 0;
@@ -232,9 +235,9 @@ function encodeLinear(value: number) {
 }
 
 export interface ConfusablePair {
-  difference: number;
-  first: number;
-  second: number;
+  readonly difference: number;
+  readonly first: number;
+  readonly second: number;
 }
 
 export function findConfusablePairs(
@@ -244,7 +247,9 @@ export function findConfusablePairs(
   threshold = 10,
 ): ConfusablePair[] {
   const matrix = getVisionMatrix(type, severity);
-  const original = colors.map(rgbToLab);
+  const original = colors.map(function mapRgbToLab(entryValue) {
+    return rgbToLab(entryValue);
+  });
   const simulated = colors.map(function simulateLab(color) {
     return rgbToLab(simulateColor(color, matrix));
   });

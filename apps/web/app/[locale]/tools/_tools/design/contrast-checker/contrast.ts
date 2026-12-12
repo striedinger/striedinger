@@ -70,7 +70,7 @@ export function suggestPassingColor(
   function colorAt(lightness: number) {
     return oklchToRgbInGamut({ ...origin, l: lightness });
   }
-  let best: { color: Rgba; distance: number } | undefined;
+  let best: { readonly color: Rgba; readonly distance: number } | undefined;
   for (const end of [0, 1]) {
     if (ratioFor(colorAt(end)) < target) continue;
     let near = origin.l;

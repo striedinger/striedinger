@@ -1,15 +1,15 @@
 export interface ViewerPageBox {
-  rotate: number;
-  view: readonly [number, number, number, number];
+  readonly rotate: number;
+  readonly view: readonly [number, number, number, number];
 }
 
 export type ZoomMode = "fit-width" | "fit-page" | number;
 
 export interface PixelRectangle {
-  height: number;
-  width: number;
-  x: number;
-  y: number;
+  readonly height: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export const cssPixelsPerPoint = 96 / 72;
@@ -32,8 +32,8 @@ export function getPageSize({ rotate, view }: ViewerPageBox) {
 
 export function resolveZoomScale(
   mode: ZoomMode,
-  referenceSize: { height: number; width: number },
-  available: { height: number; width: number },
+  referenceSize: { readonly height: number; readonly width: number },
+  available: { readonly height: number; readonly width: number },
 ) {
   if (typeof mode === "number") return (mode / 100) * cssPixelsPerPoint;
   const widthScale = available.width / referenceSize.width;
@@ -55,7 +55,7 @@ export function stepZoomPercent(scale: number, direction: 1 | -1) {
 }
 
 export function layoutPages(
-  sizes: ReadonlyArray<{ height: number; width: number }>,
+  sizes: ReadonlyArray<{ readonly height: number; readonly width: number }>,
   scale: number,
   gap: number,
 ) {
@@ -85,7 +85,7 @@ export function findPageIndexAt(tops: readonly number[], y: number) {
 }
 
 export function getVisiblePageRange(
-  layout: { heights: readonly number[]; tops: readonly number[] },
+  layout: { readonly heights: readonly number[]; readonly tops: readonly number[] },
   start: number,
   end: number,
 ) {

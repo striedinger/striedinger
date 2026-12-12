@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { RefreshIcon } from "@workspace/icons/refresh-icon";
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -19,8 +21,8 @@ import { RandomHistory } from "./random-history";
 import { randomInteger, uniqueIntegers } from "./secure-random";
 
 interface NumberPanelProps {
-  locale: string;
-  messages: ToolMessages<RandomizerMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<RandomizerMessageKey>;
 }
 
 const largestValue = 1_000_000_000_000;
@@ -31,7 +33,7 @@ function clampInteger(value: number, minimum: number, maximum: number) {
   return Math.min(maximum, Math.max(minimum, Math.trunc(value)));
 }
 
-export function NumberPanel({ locale, messages }: NumberPanelProps) {
+export function NumberPanel({ locale, messages }: NumberPanelProps): React.JSX.Element {
   const [minimum, setMinimum] = useState(1);
   const [maximum, setMaximum] = useState(100);
   const [count, setCount] = useState(1);

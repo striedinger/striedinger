@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { TextEncoderMessageKey } from "./text-encoder-messages";
@@ -13,11 +14,11 @@ import { unicodeEscapeFormats, type UnicodeEscapeFormat } from "./unicode-escape
 import { urlVariants, type UrlVariant } from "./url-codec";
 
 interface TextCodecOptionRowsProps {
-  direction: CodecDirection;
-  messages: ToolMessages<TextEncoderMessageKey>;
-  onChange: (options: TextCodecOptions) => void;
-  options: TextCodecOptions;
-  scheme: TextScheme;
+  readonly direction: CodecDirection;
+  readonly messages: ToolMessages<TextEncoderMessageKey>;
+  readonly onChange: (options: TextCodecOptions) => void;
+  readonly options: TextCodecOptions;
+  readonly scheme: TextScheme;
 }
 
 const urlVariantLabels = {
@@ -61,7 +62,7 @@ export function TextCodecOptionRows({
   onChange,
   options,
   scheme,
-}: TextCodecOptionRowsProps) {
+}: TextCodecOptionRowsProps): React.JSX.Element | null {
   const isEncoding = direction === "encode";
 
   switch (scheme) {

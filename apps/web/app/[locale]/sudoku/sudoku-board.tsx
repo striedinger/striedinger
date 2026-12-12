@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useRef, type KeyboardEventHandler } from "react";
@@ -5,15 +7,15 @@ import { useEffect, useRef, type KeyboardEventHandler } from "react";
 import { hasConflict } from "./sudoku";
 
 interface SudokuBoardProps {
-  active: boolean;
-  cellEmptyLabel: string;
-  cellValueLabel: string;
-  fixedValues: readonly number[];
-  label: string;
-  onSelect: (cellIndex: number) => void;
-  onKeyDown: KeyboardEventHandler<HTMLDivElement>;
-  selectedCell: number;
-  values: readonly number[];
+  readonly active: boolean;
+  readonly cellEmptyLabel: string;
+  readonly cellValueLabel: string;
+  readonly fixedValues: readonly number[];
+  readonly label: string;
+  readonly onSelect: (cellIndex: number) => void;
+  readonly onKeyDown: KeyboardEventHandler<HTMLButtonElement>;
+  readonly selectedCell: number;
+  readonly values: readonly number[];
 }
 
 export function SudokuBoard({
@@ -26,7 +28,7 @@ export function SudokuBoard({
   onKeyDown,
   selectedCell,
   values,
-}: SudokuBoardProps) {
+}: SudokuBoardProps): React.JSX.Element {
   const cellElements = useRef<Array<HTMLButtonElement | null>>([]);
   const selectedRow = Math.floor(selectedCell / 9);
   const selectedColumn = selectedCell % 9;
@@ -41,11 +43,10 @@ export function SudokuBoard({
   );
 
   return (
-    <div
-      role="grid"
+    <fieldset
       tabIndex={-1}
       aria-label={label}
-      onKeyDown={onKeyDown}
+
       className="grid size-full grid-cols-9 grid-rows-9 overflow-hidden rounded-ios-xl bg-ios-grouped-cell shadow-ios-raised"
     >
       {values.map(function renderCell(value, cellIndex) {
@@ -65,15 +66,17 @@ export function SudokuBoard({
         return (
           <button
             key={`${row}:${column}`}
-            ref={function storeCellElement(cellElement) {
+            ref={function storeCellElement<CellElementType extends HTMLButtonElement>(
+              cellElement: Readonly<CellElementType> | null,
+            ) {
               cellElements.current[cellIndex] = cellElement;
             }}
             type="button"
-            role="gridcell"
             tabIndex={active && isSelected ? 0 : -1}
-            aria-label={cellLabel}
-            aria-selected={isSelected}
-            aria-invalid={isConflicting || undefined}
+            aria-label={isConflicting ? `⚠ ${cellLabel}` : cellLabel}
+            aria-pressed={isSelected}
+            onKeyDown={onKeyDown}
+
             onClick={function selectCell() {
               onSelect(cellIndex);
             }}
@@ -111,6 +114,6 @@ export function SudokuBoard({
           </button>
         );
       })}
-    </div>
+    </fieldset>
   );
 }

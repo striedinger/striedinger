@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -8,11 +9,13 @@ import type { ToolMessages } from "../../../../../../components/tools/tool-messa
 import type { CodeImageSettings } from "./code-image-settings";
 import type { CodeToImageMessageKey } from "./code-to-image-messages";
 import type { CodeToken } from "./code-tokens";
+import type * as HighlightCodeModule from "./highlight-code";
 import type { CodeLanguage } from "./highlight-code";
 
 import { iosChipButtonClassName } from "../../../../../../components/ios/ios-button-styles";
 import { ToolPreviewSurface } from "../../../../../../components/tools/tool-preview-surface";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
 import { CodeImageOptions } from "./code-image-options";
@@ -31,14 +34,14 @@ import {
 } from "./render-code-image";
 
 interface CodeToImageProps {
-  messages: ToolMessages<CodeToImageMessageKey>;
+  readonly messages: ToolMessages<CodeToImageMessageKey>;
 }
 
 interface HighlightedCode {
-  code: string;
-  language: CodeLanguage | "";
-  lines: CodeToken[][];
-  requestedLanguage: CodeLanguage | "auto";
+  readonly code: string;
+  readonly language: CodeLanguage | "";
+  readonly lines: readonly CodeToken[][];
+  readonly requestedLanguage: CodeLanguage | "auto";
 }
 
 type CopyState = "idle" | "copied" | "failed";
@@ -60,7 +63,7 @@ function clampWidth(width: number) {
     : minimumImageWidth;
 }
 
-function createLayout(lines: readonly CodeToken[][], settings: CodeImageSettings) {
+function createLayout(lines: readonly Readonly<CodeToken[]>[], settings: CodeImageSettings) {
   const context = document.createElement("canvas").getContext("2d");
   const font = `${settings.fontSize}px ${codeFontFamily}`;
   if (context) context.font = font;
@@ -85,7 +88,7 @@ function createLayout(lines: readonly CodeToken[][], settings: CodeImageSettings
   );
 }
 
-function canvasToPng(canvas: HTMLCanvasElement) {
+function canvasToPng<CanvasType extends HTMLCanvasElement>(canvas: Readonly<CanvasType>) {
   return new Promise<Blob>(function waitForBlob(resolve, reject) {
     canvas.toBlob(function receiveBlob(blob) {
       if (blob) resolve(blob);
@@ -94,7 +97,7 @@ function canvasToPng(canvas: HTMLCanvasElement) {
   });
 }
 
-export function CodeToImage({ messages }: CodeToImageProps) {
+export function CodeToImage({ messages }: CodeToImageProps): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [code, setCode] = useState(sampleCode);
   const [settings, setSettings] = useState<CodeImageSettings>(defaultCodeImageSettings);
@@ -109,14 +112,18 @@ export function CodeToImage({ messages }: CodeToImageProps) {
     function highlight() {
       let isLatest = true;
       const requestedLanguage = settings.language;
-      void import("./highlight-code")
-        .then(function runHighlighter({ highlightCode }) {
+      void consumeResult(
+        import("./highlight-code").then(function runHighlighter<
+          InputProps extends typeof HighlightCodeModule,
+        >({ highlightCode }: Readonly<InputProps>) {
           return highlightCode(debouncedCode, requestedLanguage);
-        })
-        .then(function storeHighlight(result) {
+        }),
+        function storeHighlight<Result extends Pick<HighlightedCode, "language" | "lines">>(
+          result: Readonly<Result>,
+        ) {
           if (isLatest) setHighlighted({ ...result, code: debouncedCode, requestedLanguage });
-          return undefined;
-        });
+        },
+      );
       return function ignoreStale() {
         isLatest = false;
       };
@@ -134,7 +141,7 @@ export function CodeToImage({ messages }: CodeToImageProps) {
   );
 
   useEffect(
-    function resetCopyState() {
+    function resetCopyState(): (() => void) | undefined {
       if (copyState === "idle") return undefined;
       const timeoutId = window.setTimeout(function clearCopyState() {
         setCopyState("idle");
@@ -184,10 +191,12 @@ export function CodeToImage({ messages }: CodeToImageProps) {
           <ToolPreviewSurface className="min-h-56 overflow-auto">
             <canvas
               ref={canvasRef}
-              role="img"
+
               aria-label={messages["Image of the code"]}
               className="h-auto max-w-full"
-            />
+            >
+              {messages["Image of the code"]}
+            </canvas>
           </ToolPreviewSurface>
           <div className="flex flex-wrap items-center gap-2 px-1">
             <button
@@ -218,12 +227,11 @@ export function CodeToImage({ messages }: CodeToImageProps) {
             >
               {copyState === "copied" ? messages.Copied : messages["Copy image"]}
             </button>
-            <span
-              role="status"
+            <output
               className={cn("text-ios-footnote text-ios-red", copyState !== "failed" && "sr-only")}
             >
               {copyState === "failed" ? messages["Could not copy the image."] : ""}
-            </span>
+            </output>
           </div>
         </div>
       </div>

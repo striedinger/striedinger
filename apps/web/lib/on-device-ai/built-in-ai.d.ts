@@ -5,21 +5,21 @@ interface AIDownloadProgressEvent extends Event {
 }
 
 interface AICreateMonitor extends EventTarget {
-  addEventListener(
+  addEventListener<Options extends AddEventListenerOptions>(
     type: "downloadprogress",
-    listener: (event: AIDownloadProgressEvent) => void,
-    options?: boolean | AddEventListenerOptions,
+    listener: (event: Readonly<AIDownloadProgressEvent>) => void,
+    options?: boolean | Readonly<Options>,
   ): void;
-  addEventListener(
+  addEventListener<Options extends AddEventListenerOptions>(
     type: string,
     callback: EventListenerOrEventListenerObject | null,
-    options?: boolean | AddEventListenerOptions,
+    options?: boolean | Readonly<Options>,
   ): void;
 }
 
 interface AICreateOptions {
-  monitor?: (monitor: AICreateMonitor) => void;
-  signal?: AbortSignal;
+  readonly monitor?: (monitor: AICreateMonitor) => void;
+  readonly signal?: AbortSignal;
 }
 
 interface AIDestroyable {
@@ -27,148 +27,185 @@ interface AIDestroyable {
 }
 
 interface AIRequestOptions {
-  signal?: AbortSignal;
+  readonly signal?: AbortSignal;
 }
 
-type LanguageModelExpected = { type: "text" | "image" | "audio"; languages?: string[] };
+type LanguageModelExpected = {
+  readonly type: "text" | "image" | "audio";
+  readonly languages?: readonly string[];
+};
 
 interface LanguageModelMessage {
-  role: "system" | "user" | "assistant";
-  content: string | { type: "text" | "image" | "audio"; value: unknown }[];
+  readonly role: "system" | "user" | "assistant";
+  readonly content:
+    | string
+    | readonly { readonly type: "text" | "image" | "audio"; readonly value: unknown }[];
 }
 
 interface LanguageModelOptions {
-  expectedInputs?: LanguageModelExpected[];
-  expectedOutputs?: LanguageModelExpected[];
+  readonly expectedInputs?: readonly LanguageModelExpected[];
+  readonly expectedOutputs?: readonly LanguageModelExpected[];
 }
 
 interface LanguageModelCreateOptions extends AICreateOptions, LanguageModelOptions {
-  initialPrompts?: LanguageModelMessage[];
+  readonly initialPrompts?: readonly LanguageModelMessage[];
 }
 
 interface LanguageModelPromptOptions extends AIRequestOptions {
-  responseConstraint?: object;
-  omitResponseConstraintInput?: boolean;
+  readonly responseConstraint?: object;
+  readonly omitResponseConstraintInput?: boolean;
 }
 
 interface LanguageModelSession extends AIDestroyable {
   readonly inputQuota: number;
   readonly inputUsage: number;
-  prompt(
-    input: string | LanguageModelMessage[],
-    options?: LanguageModelPromptOptions,
+  prompt<OptionsType extends LanguageModelPromptOptions>(
+    input: Readonly<string | readonly LanguageModelMessage[]>,
+    options?: Readonly<OptionsType>,
   ): Promise<string>;
-  promptStreaming(
-    input: string | LanguageModelMessage[],
-    options?: LanguageModelPromptOptions,
+  promptStreaming<OptionsType extends LanguageModelPromptOptions>(
+    input: Readonly<string | readonly LanguageModelMessage[]>,
+    options?: Readonly<OptionsType>,
   ): ReadableStream<string>;
 }
 
 declare const LanguageModel: {
-  availability(options?: LanguageModelOptions): Promise<AIAvailability>;
-  create(options?: LanguageModelCreateOptions): Promise<LanguageModelSession>;
+  availability<OptionsType extends LanguageModelOptions>(
+    options?: Readonly<OptionsType>,
+  ): Promise<AIAvailability>;
+  create<OptionsType extends LanguageModelCreateOptions>(
+    options?: Readonly<OptionsType>,
+  ): Promise<LanguageModelSession>;
 };
 
 interface AILanguageOptions {
-  expectedInputLanguages?: string[];
-  expectedContextLanguages?: string[];
-  outputLanguage?: string;
+  readonly expectedInputLanguages?: readonly string[];
+  readonly expectedContextLanguages?: readonly string[];
+  readonly outputLanguage?: string;
 }
 
 interface SummarizerOptions extends AILanguageOptions {
-  format?: "markdown" | "plain-text";
-  length?: "short" | "medium" | "long";
-  type?: "key-points" | "tldr" | "teaser" | "headline";
+  readonly format?: "markdown" | "plain-text";
+  readonly length?: "short" | "medium" | "long";
+  readonly type?: "key-points" | "tldr" | "teaser" | "headline";
 }
 
 interface SummarizerCreateOptions extends AICreateOptions, SummarizerOptions {
-  sharedContext?: string;
+  readonly sharedContext?: string;
 }
 
 interface SummarizerSession extends AIDestroyable {
   readonly inputQuota: number;
   measureInputUsage(input: string): Promise<number>;
-  summarize(input: string, options?: AIRequestOptions & { context?: string }): Promise<string>;
-  summarizeStreaming(
+  summarize<Options extends AIRequestOptions & { readonly context?: string }>(
     input: string,
-    options?: AIRequestOptions & { context?: string },
+    options?: Readonly<Options>,
+  ): Promise<string>;
+  summarizeStreaming<Options extends AIRequestOptions & { readonly context?: string }>(
+    input: string,
+    options?: Readonly<Options>,
   ): ReadableStream<string>;
 }
 
 declare const Summarizer: {
-  availability(options?: SummarizerOptions): Promise<AIAvailability>;
-  create(options?: SummarizerCreateOptions): Promise<SummarizerSession>;
+  availability<OptionsType extends SummarizerOptions>(
+    options?: Readonly<OptionsType>,
+  ): Promise<AIAvailability>;
+  create<OptionsType extends SummarizerCreateOptions>(
+    options?: Readonly<OptionsType>,
+  ): Promise<SummarizerSession>;
 };
 
 interface RewriterOptions extends AILanguageOptions {
-  format?: "as-is" | "markdown" | "plain-text";
-  length?: "as-is" | "shorter" | "longer";
-  tone?: "as-is" | "more-formal" | "more-casual";
+  readonly format?: "as-is" | "markdown" | "plain-text";
+  readonly length?: "as-is" | "shorter" | "longer";
+  readonly tone?: "as-is" | "more-formal" | "more-casual";
 }
 
 interface RewriterCreateOptions extends AICreateOptions, RewriterOptions {
-  sharedContext?: string;
+  readonly sharedContext?: string;
 }
 
 interface RewriterSession extends AIDestroyable {
-  rewrite(input: string, options?: AIRequestOptions & { context?: string }): Promise<string>;
-  rewriteStreaming(
+  rewrite<Options extends AIRequestOptions & { readonly context?: string }>(
     input: string,
-    options?: AIRequestOptions & { context?: string },
+    options?: Readonly<Options>,
+  ): Promise<string>;
+  rewriteStreaming<Options extends AIRequestOptions & { readonly context?: string }>(
+    input: string,
+    options?: Readonly<Options>,
   ): ReadableStream<string>;
 }
 
 declare const Rewriter: {
-  availability(options?: RewriterOptions): Promise<AIAvailability>;
-  create(options?: RewriterCreateOptions): Promise<RewriterSession>;
+  availability<OptionsType extends RewriterOptions>(
+    options?: Readonly<OptionsType>,
+  ): Promise<AIAvailability>;
+  create<OptionsType extends RewriterCreateOptions>(
+    options?: Readonly<OptionsType>,
+  ): Promise<RewriterSession>;
 };
 
 interface ProofreaderOptions {
-  expectedInputLanguages?: string[];
+  readonly expectedInputLanguages?: readonly string[];
 }
 
 interface ProofreadCorrection {
-  correction: string;
-  endIndex: number;
-  startIndex: number;
+  readonly correction: string;
+  readonly endIndex: number;
+  readonly startIndex: number;
 }
 
 interface ProofreaderSession extends AIDestroyable {
-  proofread(
+  proofread<OptionsType extends AIRequestOptions>(
     input: string,
-    options?: AIRequestOptions,
-  ): Promise<{ correctedInput: string; corrections: ProofreadCorrection[] }>;
+    options?: Readonly<OptionsType>,
+  ): Promise<{
+    readonly correctedInput: string;
+    readonly corrections: readonly ProofreadCorrection[];
+  }>;
 }
 
 declare const Proofreader: {
-  availability(options?: ProofreaderOptions): Promise<AIAvailability>;
-  create(options?: AICreateOptions & ProofreaderOptions): Promise<ProofreaderSession>;
+  availability<OptionsType extends ProofreaderOptions>(
+    options?: Readonly<OptionsType>,
+  ): Promise<AIAvailability>;
+  create<Options extends AICreateOptions & ProofreaderOptions>(
+    options?: Readonly<Options>,
+  ): Promise<ProofreaderSession>;
 };
 
 interface TranslatorOptions {
-  sourceLanguage: string;
-  targetLanguage: string;
+  readonly sourceLanguage: string;
+  readonly targetLanguage: string;
 }
 
 interface TranslatorSession extends AIDestroyable {
-  translate(input: string, options?: AIRequestOptions): Promise<string>;
+  translate<OptionsType extends AIRequestOptions>(
+    input: string,
+    options?: Readonly<OptionsType>,
+  ): Promise<string>;
 }
 
 declare const Translator: {
-  availability(options: TranslatorOptions): Promise<AIAvailability>;
-  create(options: AICreateOptions & TranslatorOptions): Promise<TranslatorSession>;
+  availability(options: Readonly<TranslatorOptions>): Promise<AIAvailability>;
+  create<Options extends AICreateOptions & TranslatorOptions>(
+    options: Readonly<Options>,
+  ): Promise<TranslatorSession>;
 };
 
 interface LanguageDetectorSession extends AIDestroyable {
-  detect(
+  detect<OptionsType extends AIRequestOptions>(
     input: string,
-    options?: AIRequestOptions,
-  ): Promise<{ confidence: number; detectedLanguage: string }[]>;
+    options?: Readonly<OptionsType>,
+  ): Promise<{ readonly confidence: number; readonly detectedLanguage: string }[]>;
 }
 
 declare const LanguageDetector: {
-  availability(options?: { expectedInputLanguages?: string[] }): Promise<AIAvailability>;
-  create(
-    options?: AICreateOptions & { expectedInputLanguages?: string[] },
+  availability(
+    options?: Readonly<{ readonly expectedInputLanguages?: readonly string[] }>,
+  ): Promise<AIAvailability>;
+  create<Options extends AICreateOptions & { readonly expectedInputLanguages?: readonly string[] }>(
+    options?: Readonly<Options>,
   ): Promise<LanguageDetectorSession>;
 };

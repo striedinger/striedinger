@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -17,10 +18,10 @@ import { PodcastsSearchResultList } from "./podcasts-search-result-list";
 import { PodcastsSearchResultsPlaceholder } from "./podcasts-search-results-placeholder";
 
 interface PodcastsSearchScreenProps {
-  results: Promise<PodcastSearchResults>;
+  readonly results: Promise<PodcastSearchResults>;
 }
 
-export function PodcastsSearchScreen({ results }: PodcastsSearchScreenProps) {
+export function PodcastsSearchScreen({ results }: PodcastsSearchScreenProps): React.JSX.Element {
   const { messages } = usePodcasts();
   const { inputValue, searchNow } = usePodcastsSearch();
   const categories = getPodcastCategories(messages);

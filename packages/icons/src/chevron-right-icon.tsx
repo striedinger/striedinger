@@ -1,6 +1,10 @@
+import type * as React from "react";
+
 import type { IconProps } from "./icon-props";
 
-export function ChevronRightIcon(props: IconProps) {
+export function ChevronRightIcon<Props extends IconProps>(
+  props: Readonly<Props>,
+): React.JSX.Element {
   return (
     <svg
       viewBox="0 0 24 24"

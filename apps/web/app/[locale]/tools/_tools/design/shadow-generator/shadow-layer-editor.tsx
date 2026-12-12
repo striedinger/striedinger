@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ShadowLayer } from "./shadow";
 
@@ -8,21 +9,21 @@ import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-ro
 import { ColorFieldRow } from "../shared/color-field-row";
 
 export interface ShadowLayerEditorLabels {
-  blur: string;
-  color: string;
-  inset: string;
-  offsetX: string;
-  offsetY: string;
-  opacity: string;
-  spread: string;
+  readonly blur: string;
+  readonly color: string;
+  readonly inset: string;
+  readonly offsetX: string;
+  readonly offsetY: string;
+  readonly opacity: string;
+  readonly spread: string;
 }
 
 interface ShadowLayerEditorProps {
-  heading: string;
-  labels: ShadowLayerEditorLabels;
-  layer: ShadowLayer;
-  onChange: (changes: Partial<ShadowLayer>) => void;
-  variant: "box" | "text";
+  readonly heading: string;
+  readonly labels: ShadowLayerEditorLabels;
+  readonly layer: ShadowLayer;
+  readonly onChange: (changes: Partial<ShadowLayer>) => void;
+  readonly variant: "box" | "text";
 }
 
 function formatPixels(value: number) {
@@ -39,7 +40,7 @@ export function ShadowLayerEditor({
   layer,
   onChange,
   variant,
-}: ShadowLayerEditorProps) {
+}: ShadowLayerEditorProps): React.JSX.Element {
   return (
     <IosListSection className="px-0" header={heading}>
       <ToolSliderRow

@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { InitialMtaState, LiveStation, MtaLabels } from "./types";
@@ -37,24 +39,26 @@ const subwayRoutes = [
 ] as const;
 
 interface MtaDashboardProps {
-  initialState: InitialMtaState;
-  initialStations: LiveStation[];
-  initialSearchFailed: boolean;
-  initialUpdatedAt: string;
-  labels: MtaLabels;
-  locale: string;
+  readonly initialState: InitialMtaState;
+  readonly initialStations: readonly LiveStation[];
+  readonly initialSearchFailed: boolean;
+  readonly initialUpdatedAt: string;
+  readonly labels: MtaLabels;
+  readonly locale: string;
 }
 
-export function MtaDashboard({
+export function MtaDashboard<Props extends MtaDashboardProps>({
   initialState,
   initialStations,
   initialSearchFailed,
   initialUpdatedAt,
   labels,
   locale,
-}: MtaDashboardProps) {
+}: Readonly<Props>): React.JSX.Element {
   const { coordinates, locationName, selectedRoute } = initialState;
-  const displayedStations = initialStations.flatMap(function filterStation(station) {
+  const displayedStations = initialStations.flatMap(function filterStation<
+    StationType extends LiveStation,
+  >(station: Readonly<StationType>) {
     if (hasText(selectedRoute) && !station.routes.includes(selectedRoute)) return [];
     const arrivals = hasText(selectedRoute)
       ? station.arrivals

@@ -1,12 +1,16 @@
 import type { HLJSApi } from "highlight.js";
+import type * as CommonModule from "highlight.js/lib/common";
 
-type RenderMarkdown = (markdown: string, highlighter: HLJSApi | undefined) => string;
+type RenderMarkdown = <HighlighterType extends HLJSApi>(
+  markdown: string,
+  highlighter: Readonly<HighlighterType> | undefined,
+) => string;
 
 let rendererPromise: Promise<RenderMarkdown> | undefined;
 let highlighterPromise: Promise<HLJSApi> | undefined;
 
-const safeImageSource = /^(?:https:|blob:|data:image\/(?:png|jpe?g|gif|webp|avif|svg\+xml);)/i;
-const fencedCodePattern = /^ {0,3}(?:`{3,}|~{3,})/m;
+const safeImageSource = /^(?:https:|blob:|data:image\/(?:png|jpe?g|gif|webp|avif|svg\+xml);)/iu;
+const fencedCodePattern = /^ {0,3}(?:`{3,}|~{3,})/mu;
 const maximumHighlightCharacters = 20_000;
 
 function escapeHtml(text: string) {
@@ -26,10 +30,10 @@ async function createRenderer(): Promise<RenderMarkdown> {
   const marked = new Marked({
     gfm: true,
     renderer: {
-      code({ lang, text }) {
+      code({ lang, text }: { readonly lang?: string | undefined; readonly text: string }) {
         const highlighter = activeHighlighter;
         if (!highlighter || text.length > maximumHighlightCharacters) return false;
-        const language = /^\S*/.exec(lang ?? "")?.[0] ?? "";
+        const language = /^\S*/u.exec(lang ?? "")?.[0] ?? "";
         if (!language || !highlighter.getLanguage(language)) return false;
         const highlighted = highlighter.highlight(text, { ignoreIllegals: true, language }).value;
         return `<pre><code class="hljs language-${escapeHtml(language)}">${highlighted}</code></pre>\n`;
@@ -37,7 +41,9 @@ async function createRenderer(): Promise<RenderMarkdown> {
     },
   });
 
-  DOMPurify.addHook("afterSanitizeAttributes", function restrictResources(node) {
+  DOMPurify.addHook("afterSanitizeAttributes", function restrictResources<
+    NodeType extends Element,
+  >(node: Readonly<NodeType>) {
     if (node.tagName === "IMG") {
       const source = node.getAttribute("src") ?? "";
       if (!safeImageSource.test(source)) node.removeAttribute("src");
@@ -45,7 +51,7 @@ async function createRenderer(): Promise<RenderMarkdown> {
       node.setAttribute("decoding", "async");
       node.setAttribute("referrerpolicy", "no-referrer");
     }
-    if (node.tagName === "A" && /^https?:/i.test(node.getAttribute("href") ?? "")) {
+    if (node.tagName === "A" && /^https?:/iu.test(node.getAttribute("href") ?? "")) {
       node.setAttribute("target", "_blank");
       node.setAttribute("rel", "noopener noreferrer nofollow");
     }
@@ -62,7 +68,9 @@ async function createRenderer(): Promise<RenderMarkdown> {
 }
 
 function loadHighlighter() {
-  highlighterPromise ??= import("highlight.js/lib/common").then(function selectHighlighter(module) {
+  highlighterPromise ??= import("highlight.js/lib/common").then(function selectHighlighter<
+    ModuleType extends typeof CommonModule,
+  >(module: Readonly<ModuleType>) {
     return module.default;
   });
   return highlighterPromise;

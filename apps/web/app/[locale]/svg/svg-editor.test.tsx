@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -74,7 +76,11 @@ function getCode() {
 
 describe("SvgEditor", function () {
   it("keeps the last valid drawing on screen while the markup is broken", function () {
-    render(<SvgEditor aiLabels={aiLabels} labels={labels} locale="en-US" />);
+    render(
+      (
+        <SvgEditor aiLabels={aiLabels} labels={labels} locale="en-US" />
+      ) satisfies React.JSX.Element,
+    );
     fireEvent.change(getCode(), { target: { value: square } });
     expect(screen.getByText(labels.valid)).toBeInTheDocument();
     expect(screen.getByText("10 × 10")).toBeInTheDocument();
@@ -82,7 +88,7 @@ describe("SvgEditor", function () {
 
     fireEvent.change(getCode(), { target: { value: "<svg" } });
 
-    expect(screen.getByText(/^Invalid SVG:/)).toBeInTheDocument();
+    expect(screen.getByText(/^Invalid SVG:/u)).toBeInTheDocument();
     expect(screen.getByRole("img", { name: labels.preview })).toHaveAttribute("src", previewSource);
     expect(screen.getByRole("button", { name: labels.optimize })).toBeDisabled();
   });

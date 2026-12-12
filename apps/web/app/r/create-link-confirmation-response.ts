@@ -45,7 +45,7 @@ a { color: #0a66d6; overflow-wrap: anywhere; }
 }
 
 function escapeHtml(value: string): string {
-  return value.replaceAll(/["&'<>]/g, function escapeCharacter(character) {
+  return value.replaceAll(/["&'<>]/gu, function escapeCharacter(character) {
     return htmlEscapes[character] ?? character;
   });
 }

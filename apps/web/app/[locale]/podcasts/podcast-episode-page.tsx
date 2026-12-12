@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { ChevronLeftIcon } from "@workspace/icons/chevron-left-icon";
 import { EllipsisIcon } from "@workspace/icons/ellipsis-icon";
@@ -27,17 +28,16 @@ import { getShowHref } from "./podcast-route";
 import { usePodcasts } from "./podcasts-context";
 import { podcastsScreenClassName } from "./podcasts-screen";
 
-const EpisodeIntelligence = lazy(function importEpisodeIntelligence() {
-  return import("./episode-intelligence").then(function selectEpisodeIntelligence(module) {
-    return { default: module.EpisodeIntelligence };
-  });
+const EpisodeIntelligence = lazy(async function importEpisodeIntelligence() {
+  const loaded = await import("./episode-intelligence");
+  return { default: loaded.EpisodeIntelligence };
 });
 
 interface PodcastEpisodePageProps {
-  item: PodcastQueueItem;
+  readonly item: PodcastQueueItem;
 }
 
-export function PodcastEpisodePage({ item }: PodcastEpisodePageProps) {
+export function PodcastEpisodePage({ item }: PodcastEpisodePageProps): React.JSX.Element {
   const { aiLabels, locale, messages, now } = usePodcasts();
   const canSummarize = useOnDeviceAi(
     defineOnDeviceAiProbe("Summarizer", `podcast-episode:${locale}`, function checkSummaries() {

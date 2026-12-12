@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
@@ -21,9 +22,9 @@ import { RemainingTime } from "./remaining-time";
 import { useCountdown } from "./use-countdown";
 
 interface TimerPanelProps {
-  isActive: boolean;
-  locale: string;
-  messages: ToolMessages<TimersMessageKey>;
+  readonly isActive: boolean;
+  readonly locale: string;
+  readonly messages: ToolMessages<TimersMessageKey>;
 }
 
 const presetMinutes = [1, 3, 5, 10, 15, 30, 60] as const;
@@ -32,7 +33,7 @@ function clampField(value: number, maximum: number) {
   return Number.isFinite(value) ? Math.min(maximum, Math.max(0, Math.trunc(value))) : 0;
 }
 
-export function TimerPanel({ isActive, locale, messages }: TimerPanelProps) {
+export function TimerPanel({ isActive, locale, messages }: TimerPanelProps): React.JSX.Element {
   const [hours, setHours] = useState(0);
   const [minutes, setMinutes] = useState(5);
   const [seconds, setSeconds] = useState(0);

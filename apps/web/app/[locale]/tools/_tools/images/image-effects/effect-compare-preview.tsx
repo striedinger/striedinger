@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef, useState } from "react";
@@ -7,23 +8,29 @@ import type { EffectValues, ImageEffectId } from "../editing-kit/image-effect-ca
 import type { SourceImage } from "../editing-kit/use-source-image";
 
 import { ToolPreviewSurface } from "../../../../../../components/tools/tool-preview-surface";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
 import { getContext2d, paintImageData } from "../editing-kit/canvas";
 import { pixelStepsClient } from "../editing-kit/pixel-steps-client";
 
 interface EffectComparePreviewProps {
-  effect: ImageEffectId;
-  labels: { after: string; before: string; compare: string; preview: string };
-  source: SourceImage;
-  values: EffectValues;
+  readonly effect: ImageEffectId;
+  readonly labels: {
+    readonly after: string;
+    readonly before: string;
+    readonly compare: string;
+    readonly preview: string;
+  };
+  readonly source: SourceImage;
+  readonly values: EffectValues;
 }
 
-export function EffectComparePreview({
+export function EffectComparePreview<Props extends EffectComparePreviewProps>({
   effect,
   labels,
   source,
   values,
-}: EffectComparePreviewProps) {
+}: Readonly<Props>): React.JSX.Element {
   const afterCanvasRef = useRef<HTMLCanvasElement>(null);
   const beforeCanvasRef = useRef<HTMLCanvasElement>(null);
   const [split, setSplit] = useState(50);
@@ -41,7 +48,7 @@ export function EffectComparePreview({
   );
 
   useEffect(
-    function renderEffect() {
+    function renderEffect(): (() => void) | undefined {
       const canvas = afterCanvasRef.current;
       if (!canvas) return undefined;
       const controller = new AbortController();
@@ -51,22 +58,19 @@ export function EffectComparePreview({
         source.preview.width,
         source.preview.height,
       );
-      void pixelStepsClient
-        .process(
+      void consumeResult(
+        pixelStepsClient.process(
           pixels,
           {
             steps: [{ kind: "effect", effect, values: settledValues }],
             scale: source.previewScale,
           },
           controller.signal,
-        )
-        .then(function paintEffect(image) {
+        ),
+        function paintEffect<ImageType extends ImageData>(image: Readonly<ImageType>) {
           if (!controller.signal.aborted) paintImageData(canvas, image);
-          return undefined;
-        })
-        .catch(function keepPreviousPreview() {
-          return undefined;
-        });
+        },
+      ).catch(function keepPreviousPreview() {});
       return function cancelEffect() {
         controller.abort();
       };
@@ -80,12 +84,14 @@ export function EffectComparePreview({
         <div className="relative max-w-full">
           <canvas
             ref={afterCanvasRef}
-            role="img"
+
             aria-label={labels.preview}
             width={source.preview.width}
             height={source.preview.height}
             className="block h-auto max-h-[65vh] w-auto max-w-full"
-          />
+          >
+            {labels.preview}
+          </canvas>
           <canvas
             ref={beforeCanvasRef}
             aria-hidden="true"
@@ -120,7 +126,9 @@ export function EffectComparePreview({
         value={split}
         aria-label={labels.compare}
         className="h-7 w-full cursor-pointer accent-ios-tint"
-        onChange={function changeSplit(event) {
+        onChange={function changeSplit(event: {
+          readonly currentTarget: { readonly valueAsNumber: number };
+        }) {
           setSplit(event.currentTarget.valueAsNumber);
         }}
       />

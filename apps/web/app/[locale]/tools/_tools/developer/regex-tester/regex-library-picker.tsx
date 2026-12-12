@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
@@ -10,11 +11,14 @@ import { iosChipButtonClassName } from "../../../../../../components/ios/ios-but
 import { regexLibrary } from "./regex-library";
 
 interface RegexLibraryPickerProps {
-  messages: ToolMessages<RegexTesterMessageKey>;
-  onPick: (entry: RegexLibraryEntry) => void;
+  readonly messages: ToolMessages<RegexTesterMessageKey>;
+  readonly onPick: (entry: RegexLibraryEntry) => void;
 }
 
-export function RegexLibraryPicker({ messages, onPick }: RegexLibraryPickerProps) {
+export function RegexLibraryPicker({
+  messages,
+  onPick,
+}: RegexLibraryPickerProps): React.JSX.Element {
   return (
     <section aria-label={messages["Pattern library"]} className="flex flex-col gap-2">
       <Text as="h2" className="px-5 text-ios-subheadline font-semibold text-ios-secondary-label">

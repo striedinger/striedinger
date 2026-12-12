@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
@@ -9,14 +10,20 @@ import { formatBytes } from "../../../../../../lib/format-bytes";
 import { ImageThumbnail } from "../batch-shared/image-thumbnail";
 
 interface CompareSlotProps {
-  chooseLabel: string;
-  emptyLabel: string;
-  image: CollectedImage | undefined;
-  label: string;
-  onFiles: (files: File[]) => void;
+  readonly chooseLabel: string;
+  readonly emptyLabel: string;
+  readonly image: CollectedImage | undefined;
+  readonly label: string;
+  readonly onFiles: (files: readonly File[]) => void;
 }
 
-export function CompareSlot({ chooseLabel, emptyLabel, image, label, onFiles }: CompareSlotProps) {
+export function CompareSlot({
+  chooseLabel,
+  emptyLabel,
+  image,
+  label,
+  onFiles,
+}: CompareSlotProps): React.JSX.Element {
   return (
     <section
       aria-label={label}

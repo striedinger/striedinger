@@ -6,7 +6,11 @@ export function createImageCanvas(width: number, height: number) {
     : Object.assign(document.createElement("canvas"), { height, width });
 }
 
-export async function encodePixelsAsPng(pixels: Uint8ClampedArray, width: number, height: number) {
+export async function encodePixelsAsPng(
+  pixels: Readonly<Uint8ClampedArray>,
+  width: number,
+  height: number,
+) {
   const canvas = createImageCanvas(width, height);
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Canvas is unavailable in this browser.");

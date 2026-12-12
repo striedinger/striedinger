@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -12,12 +13,12 @@ import { CommitPanel } from "./commit-panel";
 import { GitignorePanel } from "./gitignore-panel";
 
 interface GitToolkitProps {
-  messages: ToolMessages<GitToolkitMessageKey>;
+  readonly messages: ToolMessages<GitToolkitMessageKey>;
 }
 
 type GitMode = "gitignore" | "commit" | "branch";
 
-export function GitToolkit({ messages }: GitToolkitProps) {
+export function GitToolkit({ messages }: GitToolkitProps): React.JSX.Element {
   const [mode, setMode] = useState<GitMode>("commit");
 
   return (

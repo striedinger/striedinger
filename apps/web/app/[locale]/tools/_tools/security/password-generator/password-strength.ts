@@ -11,9 +11,9 @@ export type PasswordWarning =
   | "singleClass";
 
 export interface PasswordAnalysis {
-  entropy: number;
-  level: StrengthLevel;
-  warnings: PasswordWarning[];
+  readonly entropy: number;
+  readonly level: StrengthLevel;
+  readonly warnings: readonly PasswordWarning[];
 }
 
 export function getStrengthLevel(entropy: number): StrengthLevel {
@@ -31,12 +31,12 @@ export function estimateCrackSeconds(entropy: number, guessesPerSecond = offline
 }
 
 export type CrackTime =
-  | { kind: "instant" }
-  | { kind: "centuries" }
+  | { readonly kind: "instant" }
+  | { readonly kind: "centuries" }
   | {
-      kind: "duration";
-      unit: "second" | "minute" | "hour" | "day" | "month" | "year";
-      value: number;
+      readonly kind: "duration";
+      readonly unit: "second" | "minute" | "hour" | "day" | "month" | "year";
+      readonly value: number;
     };
 
 export function describeCrackTime(seconds: number): CrackTime {
@@ -255,7 +255,7 @@ const commonWords = new Set(
     "winter",
     "spring",
   ].filter(function isLongEnough(word) {
-    return word.length >= 3 && /^[a-z]+$/.test(word);
+    return word.length >= 3 && /^[a-z]+$/u.test(word);
   }),
 );
 
@@ -291,22 +291,26 @@ const leetSubstitutions: Readonly<Record<string, string>> = {
 };
 
 interface PatternMatch {
-  cost: number;
-  end: number;
-  start: number;
-  warning: PasswordWarning;
+  readonly cost: number;
+  readonly end: number;
+  readonly start: number;
+  readonly warning: PasswordWarning;
 }
 
 function getCharacterPoolSize(password: string) {
   let size = 0;
-  if (/[a-z]/.test(password)) size += 26;
-  if (/[A-Z]/.test(password)) size += 26;
-  if (/\d/.test(password)) size += 10;
-  if (/[^a-zA-Z\d]/.test(password)) size += 33;
+  if (/[a-z]/u.test(password)) size += 26;
+  if (/[A-Z]/u.test(password)) size += 26;
+  if (/\d/u.test(password)) size += 10;
+  if (/[^a-zA-Z\d]/u.test(password)) size += 33;
   return Math.max(size, 10);
 }
 
-function findRepeats(password: string, matches: PatternMatch[], baseCost: number) {
+function findRepeats(
+  password: string,
+  matches: Readonly<Pick<PatternMatch[], "push">>,
+  baseCost: number,
+) {
   for (const match of password.matchAll(/(.+?)\1{2,}|(.{2,})\2+/gu)) {
     const unit = match[1] ?? match[2] ?? "";
     const length = match[0].length;
@@ -323,13 +327,13 @@ function codeAt(text: string, index: number) {
   return text.codePointAt(index) ?? 0;
 }
 
-function findSequences(lower: string, matches: PatternMatch[]) {
+function findSequences(lower: string, matches: Readonly<Pick<PatternMatch[], "push">>) {
   let start = 0;
   for (let index = 1; index <= lower.length; index += 1) {
     const step = index < lower.length ? codeAt(lower, index) - codeAt(lower, index - 1) : 0;
     const runStep = index - start >= 2 ? codeAt(lower, start + 1) - codeAt(lower, start) : step;
     if (Math.abs(step) === 1 && step === runStep) continue;
-    if (index - start >= 3 && /^[a-z\d]+$/.test(lower.slice(start, index))) {
+    if (index - start >= 3 && /^[a-z\d]+$/u.test(lower.slice(start, index))) {
       matches.push({
         start,
         end: index,
@@ -341,7 +345,7 @@ function findSequences(lower: string, matches: PatternMatch[]) {
   }
 }
 
-function findKeyboardRuns(lower: string, matches: PatternMatch[]) {
+function findKeyboardRuns(lower: string, matches: Readonly<Pick<PatternMatch[], "push">>) {
   for (const row of keyboardRows) {
     for (const line of [row, Array.from(row).toReversed().join("")]) {
       for (let length = line.length; length >= 4; length -= 1) {
@@ -363,7 +367,11 @@ function findKeyboardRuns(lower: string, matches: PatternMatch[]) {
   }
 }
 
-function findWords(normalized: string, matches: PatternMatch[], password: string) {
+function findWords(
+  normalized: string,
+  matches: Readonly<Pick<PatternMatch[], "push">>,
+  password: string,
+) {
   for (let start = 0; start < normalized.length; start += 1) {
     for (
       let end = Math.min(normalized.length, start + longestCommonWordLength);
@@ -372,7 +380,7 @@ function findWords(normalized: string, matches: PatternMatch[], password: string
     ) {
       const candidate = normalized.slice(start, end);
       if (!commonWords.has(candidate)) continue;
-      const hasCapitals = /[A-Z]/.test(password.slice(start, end));
+      const hasCapitals = /[A-Z]/u.test(password.slice(start, end));
       const rank = commonPasswordRanks.get(candidate) ?? commonWords.size;
       matches.push({
         start,
@@ -388,8 +396,8 @@ function findWords(normalized: string, matches: PatternMatch[], password: string
   }
 }
 
-function findYears(password: string, matches: PatternMatch[]) {
-  for (const match of password.matchAll(/(?:19|20)\d\d/g)) {
+function findYears(password: string, matches: Readonly<Pick<PatternMatch[], "push">>) {
+  for (const match of password.matchAll(/(?:19|20)\d\d/gu)) {
     matches.push({
       start: match.index,
       end: match.index + 4,
@@ -456,7 +464,9 @@ export function analyzePassword(password: string): PasswordAnalysis {
     }).length * baseCost;
 
   if (characters.length < 12) warnings.add("short");
-  const classCount = [/[a-z]/, /[A-Z]/, /\d/, /[^a-zA-Z\d]/].filter(function hasClass(pattern) {
+  const classCount = [/[a-z]/u, /[A-Z]/u, /\d/u, /[^a-zA-Z\d]/u].filter(function hasClass<
+    PatternType extends RegExp,
+  >(pattern: Readonly<PatternType>) {
     return pattern.test(password);
   }).length;
   if (classCount === 1 && characters.length < 16) warnings.add("singleClass");

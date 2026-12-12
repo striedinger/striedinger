@@ -4,14 +4,14 @@ export const paletteMethods = ["kmeans", "median-cut"] as const;
 export type PaletteMethod = (typeof paletteMethods)[number];
 
 export interface PaletteColor {
-  color: RgbColor;
-  share: number;
+  readonly color: RgbColor;
+  readonly share: number;
 }
 
 const maxIterations = 16;
 
 export function extractPalette(
-  pixels: Uint8ClampedArray,
+  pixels: Readonly<Uint8ClampedArray>,
   colorCount: number,
   method: PaletteMethod,
 ): PaletteColor[] {
@@ -24,7 +24,7 @@ export function extractPalette(
   });
 }
 
-function collectOpaquePixels(pixels: Uint8ClampedArray) {
+function collectOpaquePixels(pixels: Readonly<Uint8ClampedArray>) {
   const opaque: number[] = [];
   for (let index = 0; index + 3 < pixels.length; index += 4) {
     if ((pixels[index + 3] ?? 0) >= 128) {
@@ -46,9 +46,9 @@ function createRandom(seed: number) {
 }
 
 function distanceSquared(
-  points: Float32Array,
+  points: Readonly<Float32Array>,
   index: number,
-  centers: Float64Array,
+  centers: Readonly<Float64Array>,
   center: number,
 ) {
   const red = (points[index] ?? 0) - (centers[center] ?? 0);
@@ -57,7 +57,7 @@ function distanceSquared(
   return red * red + green * green + blue * blue;
 }
 
-function clusterKMeans(points: Float32Array, requestedCount: number): PaletteColor[] {
+function clusterKMeans(points: Readonly<Float32Array>, requestedCount: number): PaletteColor[] {
   const pointCount = points.length / 3;
   const count = Math.min(requestedCount, pointCount);
   const random = createRandom(pointCount * 31 + requestedCount);
@@ -137,10 +137,10 @@ function clusterKMeans(points: Float32Array, requestedCount: number): PaletteCol
 }
 
 interface ColorBox {
-  indices: Uint32Array;
+  readonly indices: Readonly<Uint32Array>;
 }
 
-function cutMedian(points: Float32Array, count: number): PaletteColor[] {
+function cutMedian(points: Readonly<Float32Array>, count: number): PaletteColor[] {
   const pointCount = points.length / 3;
   const boxes: ColorBox[] = [
     {
@@ -194,7 +194,11 @@ function cutMedian(points: Float32Array, count: number): PaletteColor[] {
   });
 }
 
-function findSplitIndex(points: Float32Array, sorted: Uint32Array, channel: number) {
+function findSplitIndex(
+  points: Readonly<Float32Array>,
+  sorted: Readonly<Uint32Array>,
+  channel: number,
+) {
   const median = Math.floor(sorted.length / 2);
   for (let distance = 0; distance < sorted.length; distance += 1) {
     for (const index of [median - distance, median + distance]) {
@@ -207,7 +211,10 @@ function findSplitIndex(points: Float32Array, sorted: Uint32Array, channel: numb
   return median;
 }
 
-function findWidestChannel(points: Float32Array, indices: Uint32Array): [number, number] {
+function findWidestChannel(
+  points: Readonly<Float32Array>,
+  indices: Readonly<Uint32Array>,
+): [number, number] {
   const minimum = [255, 255, 255];
   const maximum = [0, 0, 0];
   for (const index of indices) {

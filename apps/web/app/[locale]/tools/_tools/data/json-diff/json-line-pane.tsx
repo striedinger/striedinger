@@ -1,11 +1,13 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
 import type { JsonLine, JsonLineMark } from "./json-lines";
 
 interface JsonLinePaneProps {
-  heading: string;
-  lines: readonly JsonLine[];
+  readonly heading: string;
+  readonly lines: readonly JsonLine[];
 }
 
 const markClassNames: Readonly<Record<JsonLineMark, string>> = {
@@ -20,7 +22,7 @@ const markSymbols: Readonly<Record<JsonLineMark, string>> = {
   changed: "~",
 };
 
-export function JsonLinePane({ heading, lines }: JsonLinePaneProps) {
+export function JsonLinePane({ heading, lines }: JsonLinePaneProps): React.JSX.Element {
   return (
     <section aria-label={heading} className="flex min-w-0 flex-col">
       <Text

@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { CSSProperties } from "react";
 
 import type { PlayheadStore } from "./playhead-store";
@@ -17,16 +17,16 @@ import {
 } from "./watermark-layout";
 
 interface VideoWatermarkOverlayProps {
-  playhead: PlayheadStore;
-  trimStart: number;
-  watermark: VideoWatermark;
+  readonly playhead: PlayheadStore;
+  readonly trimStart: number;
+  readonly watermark: VideoWatermark;
 }
 
 export function VideoWatermarkOverlay({
   playhead,
   trimStart,
   watermark,
-}: VideoWatermarkOverlayProps) {
+}: VideoWatermarkOverlayProps): React.JSX.Element {
   const { corner, visibility } = placeWatermark(
     usePlayheadTime(playhead) - trimStart,
     watermark.motion,

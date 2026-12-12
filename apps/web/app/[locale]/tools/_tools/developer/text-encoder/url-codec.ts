@@ -14,7 +14,7 @@ export function encodeUrl(text: string, variant: UrlVariant): CodecResult {
         return succeed(
           encodeURIComponent(text)
             .replaceAll("%20", "+")
-            .replaceAll(/[!'()~]/g, function escapeReserved(character) {
+            .replaceAll(/[!'()~]/gu, function escapeReserved(character) {
               return `%${(character.codePointAt(0) ?? 0).toString(16).toUpperCase()}`;
             }),
         );

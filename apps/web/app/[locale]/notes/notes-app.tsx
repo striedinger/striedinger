@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { cn } from "@workspace/ui/lib/utils";
 import {
   lazy,
@@ -34,24 +36,28 @@ import {
 } from "./use-notes-store";
 
 interface NotesAppProps {
-  aiLabels: OnDeviceAiLabels;
-  locale: string;
-  messages: NotesMessages;
-  welcomeNoteHtml: string;
+  readonly aiLabels: OnDeviceAiLabels;
+  readonly locale: string;
+  readonly messages: NotesMessages;
+  readonly welcomeNoteHtml: string;
 }
 
 interface FolderNameDialog {
-  folderId: string | null;
-  name: string;
+  readonly folderId: string | null;
+  readonly name: string;
 }
 
-const NoteMoveSheet = lazy(function importNoteMoveSheet() {
-  return import("./note-move-sheet").then(function selectNoteMoveSheet(module) {
-    return { default: module.NoteMoveSheet };
-  });
+const NoteMoveSheet = lazy(async function importNoteMoveSheet() {
+  const loaded = await import("./note-move-sheet");
+  return { default: loaded.NoteMoveSheet };
 });
 
-export function NotesApp({ aiLabels, locale, messages, welcomeNoteHtml }: NotesAppProps) {
+export function NotesApp({
+  aiLabels,
+  locale,
+  messages,
+  welcomeNoteHtml,
+}: NotesAppProps): React.JSX.Element {
   const store = useNotesStore({ welcomeNoteHtml });
   const { goBack, navigate, route } = useNotesRoute();
   const keyboardWarmupRef = useRef<HTMLInputElement>(null);
@@ -210,7 +216,7 @@ export function NotesApp({ aiLabels, locale, messages, welcomeNoteHtml }: NotesA
     const isTaken = Array.from(folderNames.entries()).some(function matchesName([
       folderId,
       folderName,
-    ]) {
+    ]: readonly [string, string]) {
       return (
         folderId !== folderNameDialog.folderId &&
         folderName.toLocaleLowerCase(locale) === normalizedName

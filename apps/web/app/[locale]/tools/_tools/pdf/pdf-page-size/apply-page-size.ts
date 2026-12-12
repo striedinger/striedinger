@@ -18,21 +18,21 @@ import { getResizeTransform, growBox, mirrorMargins, shrinkBox, toUserMargins } 
 
 export type PageSizeOperation =
   | {
-      kind: "crop";
-      marginsForPage: (pageIndex: number) => DisplayMargins | undefined;
+      readonly kind: "crop";
+      readonly marginsForPage: (pageIndex: number) => DisplayMargins | undefined;
     }
-  | { kind: "margins"; margins: DisplayMargins; mirror: boolean }
+  | { readonly kind: "margins"; readonly margins: DisplayMargins; readonly mirror: boolean }
   | {
-      kind: "resize";
-      matchOrientation: boolean;
-      scaling: "fit" | "fill";
-      target: { height: number; width: number };
+      readonly kind: "resize";
+      readonly matchOrientation: boolean;
+      readonly scaling: "fit" | "fill";
+      readonly target: { readonly height: number; readonly width: number };
     };
 
 const extraBoxes = ["BleedBox", "TrimBox", "ArtBox"] as const;
 
 export async function applyPageSize(
-  bytes: Uint8Array,
+  bytes: Readonly<Uint8Array>,
   pageIndexes: readonly number[],
   operation: PageSizeOperation,
 ) {
@@ -66,17 +66,21 @@ export async function applyPageSize(
   return document.save();
 }
 
-function setVisibleBox(page: PDFPage, box: PdfBox, includeMediaBox: boolean) {
+function setVisibleBox<PageType extends PDFPage>(
+  page: Readonly<PageType>,
+  box: PdfBox,
+  includeMediaBox: boolean,
+) {
   if (includeMediaBox) page.setMediaBox(box.x, box.y, box.width, box.height);
   page.setCropBox(box.x, box.y, box.width, box.height);
   for (const name of extraBoxes) page.node.delete(PDFName.of(name));
 }
 
-function resizePage(
-  document: PDFDocument,
-  page: PDFPage,
+function resizePage<DocumentType extends PDFDocument, PageType extends PDFPage>(
+  document: Readonly<DocumentType>,
+  page: Readonly<PageType>,
   box: PdfBox,
-  operation: Extract<PageSizeOperation, { kind: "resize" }>,
+  operation: Extract<PageSizeOperation, { readonly kind: "resize" }>,
 ) {
   const transform = getResizeTransform(
     box,
@@ -105,8 +109,8 @@ function resizePage(
   transformAnnotations(page, transform.scale, transform.translateX, transform.translateY);
 }
 
-function transformAnnotations(
-  page: PDFPage,
+function transformAnnotations<PageType extends PDFPage>(
+  page: Readonly<PageType>,
   scale: number,
   translateX: number,
   translateY: number,

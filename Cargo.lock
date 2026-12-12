@@ -1992,6 +1992,7 @@ dependencies = [
 name = "parity-core"
 version = "0.1.0"
 dependencies = [
+ "num-traits",
  "oxc_allocator",
  "oxc_ast",
  "oxc_parser",

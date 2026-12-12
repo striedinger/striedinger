@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useEffect, useSyncExternalStore } from "react";
 
@@ -7,13 +8,13 @@ import { useIosAppSwitcher } from "../../../components/ios/ios-app-switcher-cont
 
 const idleFallbackDelayMs = 1_500;
 
-export function ListeningAppSwitcherButton() {
+export function ListeningAppSwitcherButton(): React.JSX.Element | null {
   const isTopLevel = useSyncExternalStore(subscribeToNothing, isTopLevelWindow, isNotKnownYet);
   const appSwitcher = useIosAppSwitcher();
   const prepareAppSwitcher = appSwitcher?.prepareAppSwitcher;
 
   useEffect(
-    function prepareSheetWhenIdle() {
+    function prepareSheetWhenIdle(): (() => void) | undefined {
       if (!isTopLevel || !prepareAppSwitcher) return undefined;
       if (typeof window.requestIdleCallback === "function") {
         const idleCallback = window.requestIdleCallback(prepareAppSwitcher);

@@ -38,15 +38,15 @@ const unitAliases: Readonly<Record<string, string>> = {
 };
 
 const isoDurationPattern =
-  /^P(?:(\d+(?:[.,]\d+)?)W)?(?:(\d+(?:[.,]\d+)?)D)?(?:T(?:(\d+(?:[.,]\d+)?)H)?(?:(\d+(?:[.,]\d+)?)M)?(?:(\d+(?:[.,]\d+)?)S)?)?$/i;
+  /^P(?:(\d+(?:[.,]\d+)?)W)?(?:(\d+(?:[.,]\d+)?)D)?(?:T(?:(\d+(?:[.,]\d+)?)H)?(?:(\d+(?:[.,]\d+)?)M)?(?:(\d+(?:[.,]\d+)?)S)?)?$/iu;
 
-const clockDurationPattern = /^(\d+):([0-5]?\d)(?::([0-5]?\d(?:\.\d+)?))?$/;
+const clockDurationPattern = /^(\d+):([0-5]?\d)(?::([0-5]?\d(?:\.\d+)?))?$/u;
 
 export function parseDuration(text: string): number | undefined {
   const trimmed = text.trim();
   if (!trimmed) return undefined;
   const sign = trimmed.startsWith("-") ? -1 : 1;
-  const body = trimmed.replace(/^[+-]\s*/, "");
+  const body = trimmed.replace(/^[+-]\s*/u, "");
   const seconds = parseIsoDuration(body) ?? parseClockDuration(body) ?? parseUnitDuration(body);
   return seconds === undefined ? undefined : roundToMilliseconds(sign * seconds);
 }
@@ -55,7 +55,7 @@ function parseNumber(value: string | undefined) {
   return hasText(value) ? Number(value.replace(",", ".")) : 0;
 }
 
-function parseIsoDuration(text: string) {
+function parseIsoDuration(text: string): number | undefined {
   const match = isoDurationPattern.exec(text);
   if (!match || text.toUpperCase() === "P" || text.toUpperCase().endsWith("T")) return undefined;
   return (
@@ -67,15 +67,15 @@ function parseIsoDuration(text: string) {
   );
 }
 
-function parseClockDuration(text: string) {
+function parseClockDuration(text: string): number | undefined {
   const match = clockDurationPattern.exec(text);
   if (!match) return undefined;
   return parseNumber(match[1]) * 3_600 + parseNumber(match[2]) * 60 + parseNumber(match[3]);
 }
 
-function parseUnitDuration(text: string) {
-  if (/^\d+(?:[.,]\d+)?$/.test(text)) return parseNumber(text) * 60;
-  const tokenPattern = /\s*(\d+(?:[.,]\d+)?)\s*([a-z]+)\s*,?/giy;
+function parseUnitDuration(text: string): number | undefined {
+  if (/^\d+(?:[.,]\d+)?$/u.test(text)) return parseNumber(text) * 60;
+  const tokenPattern = /\s*(\d+(?:[.,]\d+)?)\s*([a-z]+)\s*,?/giuy;
   let total = 0;
   let consumed = 0;
   let match = tokenPattern.exec(text);
@@ -121,7 +121,7 @@ export function formatIsoDuration(totalSeconds: number) {
 }
 
 export function parseClockTime(value: string): number | undefined {
-  const match = /^([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/.exec(value.trim());
+  const match = /^([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/u.exec(value.trim());
   if (!match) return undefined;
   return Number(match[1]) * 3_600 + Number(match[2]) * 60 + Number(match[3] ?? 0);
 }

@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -66,7 +68,9 @@ describe("PdfTool", function () {
   afterEach(cleanup);
 
   it("opens the first PDF dropped on the screen and offers to compress it", function () {
-    render(<PdfTool aiLabels={aiLabels} labels={labels} locale="en" />);
+    render(
+      (<PdfTool aiLabels={aiLabels} labels={labels} locale="en" />) satisfies React.JSX.Element,
+    );
     expect(screen.getByRole("button", { name: "chooseFile" })).toBeTruthy();
 
     fireEvent.drop(window, {

@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -6,8 +8,8 @@ import type { JsonDiffMessageKey } from "./json-diff-messages";
 import type { JsonDiffRow } from "./process-json-diff";
 
 interface JsonDiffChangeListProps {
-  messages: ToolMessages<JsonDiffMessageKey>;
-  rows: readonly JsonDiffRow[];
+  readonly messages: ToolMessages<JsonDiffMessageKey>;
+  readonly rows: readonly JsonDiffRow[];
 }
 
 const kindLabelKeys = {
@@ -22,7 +24,7 @@ const kindClassNames: Readonly<Record<JsonDiffRow["kind"], string>> = {
   changed: "bg-ios-orange",
 };
 
-export function JsonDiffChangeList({ messages, rows }: JsonDiffChangeListProps) {
+export function JsonDiffChangeList({ messages, rows }: JsonDiffChangeListProps): React.JSX.Element {
   return (
     <ul className="m-0 flex list-none flex-col overflow-hidden rounded-ios-xl bg-ios-grouped-cell p-0">
       {rows.map(function renderRow(row) {

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { LockIcon } from "@workspace/icons/lock-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -9,17 +10,17 @@ import { IosListSection } from "../../../components/ios/ios-list-section";
 import { IosSegmentedControl } from "../../../components/ios/ios-segmented-control";
 
 interface PdfOptionsSectionProps {
-  canRemoveRestrictions: boolean;
-  compressionMode: PdfCompressionMode;
-  labels: PdfToolLabels;
-  onCompressionModeChange: (compressionMode: PdfCompressionMode) => void;
-  onPasswordInputChange: (passwordInput: string) => void;
-  onPasswordSubmit: () => void;
-  onQualityChange: (quality: number) => void;
-  onRemoveRestrictions: () => void;
-  passwordInput: string;
-  quality: number;
-  requiresPassword: boolean;
+  readonly canRemoveRestrictions: boolean;
+  readonly compressionMode: PdfCompressionMode;
+  readonly labels: PdfToolLabels;
+  readonly onCompressionModeChange: (compressionMode: PdfCompressionMode) => void;
+  readonly onPasswordInputChange: (passwordInput: string) => void;
+  readonly onPasswordSubmit: () => void;
+  readonly onQualityChange: (quality: number) => void;
+  readonly onRemoveRestrictions: () => void;
+  readonly passwordInput: string;
+  readonly quality: number;
+  readonly requiresPassword: boolean;
 }
 
 export function PdfOptionsSection({
@@ -34,12 +35,12 @@ export function PdfOptionsSection({
   passwordInput,
   quality,
   requiresPassword,
-}: PdfOptionsSectionProps) {
+}: PdfOptionsSectionProps): React.JSX.Element {
   return (
     <>
       {requiresPassword ? (
         <form
-          onSubmit={function submitPassword(event) {
+          onSubmit={function submitPassword(event: { readonly preventDefault: () => void }) {
             event.preventDefault();
             onPasswordSubmit();
           }}
@@ -55,7 +56,9 @@ export function PdfOptionsSection({
                 value={passwordInput}
                 autoComplete="off"
                 placeholder={labels.password}
-                onChange={function changePassword(event) {
+                onChange={function changePassword<
+                  EventType extends React.ChangeEvent<HTMLInputElement>,
+                >(event: Readonly<EventType>) {
                   onPasswordInputChange(event.target.value);
                 }}
                 className="min-w-0 flex-1 bg-transparent py-3 text-ios-body text-ios-label outline-none placeholder:text-ios-tertiary-label"
@@ -96,7 +99,9 @@ export function PdfOptionsSection({
               value={quality}
               aria-label={labels.quality}
               aria-valuetext={`${quality}%`}
-              onChange={function changeQuality(event) {
+              onChange={function changeQuality<
+                EventType extends React.ChangeEvent<HTMLInputElement>,
+              >(event: Readonly<EventType>) {
                 onQualityChange(Number(event.target.value));
               }}
               className="h-7 min-w-0 flex-1 cursor-pointer accent-ios-tint"

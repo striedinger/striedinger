@@ -25,7 +25,7 @@ function clampByte(value: number) {
 }
 
 export function ditherToPalette(
-  rgba: Uint8Array | Uint8ClampedArray,
+  rgba: Readonly<Uint8Array | Uint8ClampedArray>,
   width: number,
   height: number,
   palette: Palette,

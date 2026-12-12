@@ -6,27 +6,27 @@ export type QrErrorCorrection = "L" | "M" | "Q" | "H";
 export type QrModuleShape = "square" | "rounded" | "dots";
 
 export interface QrMatrix {
-  modules: readonly (readonly boolean[])[];
-  quietZone: number;
-  size: number;
+  readonly modules: readonly (readonly boolean[])[];
+  readonly quietZone: number;
+  readonly size: number;
 }
 
 export interface QrStyle {
-  background: string;
-  foreground: string;
-  logoHref?: string | undefined;
-  logoScale?: number;
-  shape: QrModuleShape;
+  readonly background: string;
+  readonly foreground: string;
+  readonly logoHref?: string | undefined;
+  readonly logoScale?: number;
+  readonly shape: QrModuleShape;
 }
 
 export interface QrStyleSettings {
-  background: string;
-  errorCorrection: QrErrorCorrection;
-  foreground: string;
-  logoHref: string | undefined;
-  logoScale: number;
-  quietZone: number;
-  shape: QrModuleShape;
+  readonly background: string;
+  readonly errorCorrection: QrErrorCorrection;
+  readonly foreground: string;
+  readonly logoHref: string | undefined;
+  readonly logoScale: number;
+  readonly quietZone: number;
+  readonly shape: QrModuleShape;
 }
 
 export const maximumLogoScale = 0.24;

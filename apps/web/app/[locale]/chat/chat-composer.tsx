@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { ArrowUpIcon } from "@workspace/icons/arrow-up-icon";
 import { cn } from "@workspace/ui/lib/utils";
@@ -10,18 +11,20 @@ import { iosGlassClassName } from "../../../components/ios/ios-glass";
 import { iosBottomScrollEdgeClassName } from "../../../components/ios/ios-scroll-edge";
 
 interface ChatComposerProps {
-  disabled: boolean;
-  labels: ChatLabels;
-  onSend: (text: string) => Promise<boolean>;
+  readonly disabled: boolean;
+  readonly labels: ChatLabels;
+  readonly onSend: (text: string) => Promise<boolean>;
 }
 
 const maximumMessageLength = 2_000;
 
-export function ChatComposer({ disabled, labels, onSend }: ChatComposerProps) {
+export function ChatComposer({ disabled, labels, onSend }: ChatComposerProps): React.JSX.Element {
   const [draft, setDraft] = useState("");
   const canSend = !disabled && draft.trim().length > 0;
 
-  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+  function handleSubmit<EventType extends SubmitEvent<HTMLFormElement>>(
+    event: Readonly<EventType>,
+  ) {
     event.preventDefault();
     if (!canSend) return;
     void sendDraft();
@@ -54,7 +57,9 @@ export function ChatComposer({ disabled, labels, onSend }: ChatComposerProps) {
           id="chat-message"
           rows={1}
           value={draft}
-          onChange={function updateDraft(event) {
+          onChange={function updateDraft<EventType extends React.ChangeEvent<HTMLTextAreaElement>>(
+            event: Readonly<EventType>,
+          ) {
             setDraft(event.currentTarget.value.slice(0, maximumMessageLength));
           }}
           onKeyDown={sendOnEnter}
@@ -79,12 +84,16 @@ export function ChatComposer({ disabled, labels, onSend }: ChatComposerProps) {
   );
 }
 
-function sendOnEnter(event: KeyboardEvent<HTMLTextAreaElement>) {
+function sendOnEnter<EventType extends KeyboardEvent<HTMLTextAreaElement>>(
+  event: Readonly<EventType>,
+) {
   if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
   event.preventDefault();
   event.currentTarget.form?.requestSubmit();
 }
 
-function keepFieldFocused(event: PointerEvent<HTMLButtonElement>) {
+function keepFieldFocused<EventType extends PointerEvent<HTMLButtonElement>>(
+  event: Readonly<EventType>,
+) {
   event.preventDefault();
 }

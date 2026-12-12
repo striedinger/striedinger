@@ -34,9 +34,9 @@ export const fancyStyleIds = [
 export type FancyStyleId = (typeof fancyStyleIds)[number];
 
 interface AlphanumericBlock {
-  digits?: number;
-  exceptions?: Readonly<Record<string, string>>;
-  upper: number;
+  readonly digits?: number;
+  readonly exceptions?: Readonly<Record<string, string>>;
+  readonly upper: number;
 }
 
 const mathBlocks: Partial<Record<FancyStyleId, AlphanumericBlock>> = {
@@ -152,14 +152,14 @@ function styleWithOffsets(
 
 function addMark(text: string, mark: string) {
   return mapCharacters(text, function markCharacter(character) {
-    return /\s/.test(character) ? character : character + mark;
+    return /\s/u.test(character) ? character : character + mark;
   });
 }
 
 function toZalgo(text: string) {
   let position = 0;
   return mapCharacters(text, function decorate(character) {
-    if (/\s/.test(character)) return character;
+    if (/\s/u.test(character)) return character;
     position += 1;
     const first = zalgoMarks[(position * 7) % zalgoMarks.length] ?? "";
     const second = zalgoMarks[(position * 11 + 3) % zalgoMarks.length] ?? "";

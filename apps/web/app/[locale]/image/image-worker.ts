@@ -2,24 +2,24 @@ import avifPackage from "@jsquash/avif/package.json" with { type: "json" };
 
 import type { CompressionMode } from "./types";
 
-import { hasText } from "../../../lib/values";
+import { type ReadonlyValue, hasText } from "../../../lib/values";
 import { targetRatioForMode } from "./optimization-settings";
 
 interface OptimizeImageMessage {
-  bitmap?: ImageBitmap;
-  buffer?: ArrayBuffer;
-  compressionMode: CompressionMode;
-  id: string;
-  maxDimension: number;
-  originalSize: number;
-  outputFormat: "auto" | "image/avif" | "image/jpeg" | "image/png" | "image/webp";
-  quality: number;
-  type: string;
+  readonly bitmap?: ImageBitmap;
+  readonly buffer?: ArrayBuffer;
+  readonly compressionMode: CompressionMode;
+  readonly id: string;
+  readonly maxDimension: number;
+  readonly originalSize: number;
+  readonly outputFormat: "auto" | "image/avif" | "image/jpeg" | "image/png" | "image/webp";
+  readonly quality: number;
+  readonly type: string;
 }
 
 interface EncodedCandidate {
-  blob: Blob;
-  type: string;
+  readonly blob: Blob;
+  readonly type: string;
 }
 
 const worker = self;
@@ -27,12 +27,15 @@ let avifWorker: Worker | undefined;
 let avifRequestNumber = 0;
 const pendingAvifRequests = new Map<
   number,
-  { reject: (error: Error) => void; resolve: (buffer: ArrayBuffer) => void }
+  {
+    readonly reject: (error: Readonly<Error>) => void;
+    readonly resolve: (buffer: ArrayBuffer) => void;
+  }
 >();
 
 worker.addEventListener(
   "message",
-  function handleOptimizeRequest(event: MessageEvent<OptimizeImageMessage>) {
+  function handleOptimizeRequest(event: { readonly data: OptimizeImageMessage }) {
     void optimizeImage(event.data);
   },
 );
@@ -99,8 +102,8 @@ async function optimizeImage(request: OptimizeImageMessage) {
   }
 }
 
-async function encodeSmallestCandidate(
-  imageData: ImageData,
+async function encodeSmallestCandidate<ImageDataType extends ImageData>(
+  imageData: Readonly<ImageDataType>,
   originalSize: number,
   outputFormat: OptimizeImageMessage["outputFormat"],
   quality: number,
@@ -179,9 +182,9 @@ async function encodeSmallestCandidate(
   return smallest;
 }
 
-async function encodeLosslessCandidate(
+async function encodeLosslessCandidate<ImageDataType extends ImageData>(
   source: Blob,
-  imageData: ImageData,
+  imageData: Readonly<ImageDataType>,
   outputFormat: OptimizeImageMessage["outputFormat"],
 ) {
   const candidates: EncodedCandidate[] = [{ blob: source, type: source.type }];
@@ -235,7 +238,10 @@ async function stripJpegMetadata(source: Blob): Promise<EncodedCandidate> {
   }
 
   if (offset < bytes.length) return { blob: source, type: source.type };
-  const totalLength = chunks.reduce(function addLength(total, chunk) {
+  const totalLength = chunks.reduce(function addLength<ChunkType extends Uint8Array>(
+    total: number,
+    chunk: Readonly<ChunkType>,
+  ) {
     return total + chunk.byteLength;
   }, 0);
   const stripped = new Uint8Array(totalLength);
@@ -247,7 +253,7 @@ async function stripJpegMetadata(source: Blob): Promise<EncodedCandidate> {
   return { blob: new Blob([stripped.buffer], { type: "image/jpeg" }), type: "image/jpeg" };
 }
 
-function isXmpSegment(bytes: Uint8Array, offset: number) {
+function isXmpSegment(bytes: Readonly<Uint8Array>, offset: number) {
   const xmpSignature = "http://ns.adobe.com/xap/1.0/";
   if (offset + xmpSignature.length > bytes.length) return false;
   for (let index = 0; index < xmpSignature.length; index += 1) {
@@ -256,16 +262,18 @@ function isXmpSegment(bytes: Uint8Array, offset: number) {
   return true;
 }
 
-async function collectSuccessfulCandidates(encoders: Promise<EncodedCandidate>[]) {
+async function collectSuccessfulCandidates(encoders: readonly Promise<EncodedCandidate>[]) {
   const results = await Promise.allSettled(encoders);
-  const candidates = results.flatMap(function collectCandidate(result) {
+  const candidates = results.flatMap(function collectCandidate<
+    ResultType extends PromiseSettledResult<EncodedCandidate>,
+  >(result: ReadonlyValue<ResultType>) {
     return result.status === "fulfilled" ? [result.value] : [];
   });
   if (candidates.length === 0) throw new Error("No compatible image encoder was available.");
   return candidates;
 }
 
-function chooseSmallest(candidates: EncodedCandidate[]) {
+function chooseSmallest(candidates: readonly EncodedCandidate[]) {
   const first = candidates[0];
   if (!first) throw new Error("No compatible image encoder was available.");
   return candidates.reduce(function chooseSmaller(smallest, candidate) {
@@ -281,7 +289,10 @@ function mapWebpQuality(quality: number) {
   return Math.max(30, quality - 8);
 }
 
-async function encodeAvif(imageData: ImageData, quality: number): Promise<EncodedCandidate> {
+async function encodeAvif<ImageDataType extends ImageData>(
+  imageData: Readonly<ImageDataType>,
+  quality: number,
+): Promise<EncodedCandidate> {
   const buffer = await encodeAvifImage(imageData, {
     enableSharpYUV: true,
     quality,
@@ -291,7 +302,9 @@ async function encodeAvif(imageData: ImageData, quality: number): Promise<Encode
   return { blob: new Blob([buffer], { type: "image/avif" }), type: "image/avif" };
 }
 
-async function encodeLosslessAvif(imageData: ImageData): Promise<EncodedCandidate> {
+async function encodeLosslessAvif<ImageDataType extends ImageData>(
+  imageData: Readonly<ImageDataType>,
+): Promise<EncodedCandidate> {
   const buffer = await encodeAvifImage(imageData, {
     bitDepth: 8,
     lossless: true,
@@ -303,24 +316,34 @@ async function encodeLosslessAvif(imageData: ImageData): Promise<EncodedCandidat
   return { blob: new Blob([buffer], { type: "image/avif" }), type: "image/avif" };
 }
 
-async function encodeJpeg(imageData: ImageData, quality: number): Promise<EncodedCandidate> {
+function encodeJpeg<ImageDataType extends ImageData>(
+  imageData: Readonly<ImageDataType>,
+  quality: number,
+): Promise<EncodedCandidate> {
   return encodeWithCanvas(imageData, "image/jpeg", quality / 100);
 }
 
-async function encodeWebp(imageData: ImageData, quality: number): Promise<EncodedCandidate> {
+function encodeWebp<ImageDataType extends ImageData>(
+  imageData: Readonly<ImageDataType>,
+  quality: number,
+): Promise<EncodedCandidate> {
   return encodeWithCanvas(imageData, "image/webp", quality / 100);
 }
 
-async function encodeLosslessWebp(imageData: ImageData): Promise<EncodedCandidate> {
+function encodeLosslessWebp<ImageDataType extends ImageData>(
+  imageData: Readonly<ImageDataType>,
+): Promise<EncodedCandidate> {
   return encodeWithCanvas(imageData, "image/webp", 1);
 }
 
-async function encodePng(imageData: ImageData): Promise<EncodedCandidate> {
+function encodePng<ImageDataType extends ImageData>(
+  imageData: Readonly<ImageDataType>,
+): Promise<EncodedCandidate> {
   return encodeWithCanvas(imageData, "image/png");
 }
 
-async function encodeWithCanvas(
-  imageData: ImageData,
+async function encodeWithCanvas<ImageDataType extends ImageData>(
+  imageData: Readonly<ImageDataType>,
   type: "image/jpeg" | "image/png" | "image/webp",
   quality?: number,
 ): Promise<EncodedCandidate> {
@@ -333,7 +356,10 @@ async function encodeWithCanvas(
   return { blob, type };
 }
 
-function encodeAvifImage(imageData: ImageData, options: Record<string, boolean | number>) {
+function encodeAvifImage<ImageDataType extends ImageData>(
+  imageData: Readonly<ImageDataType>,
+  options: Readonly<Record<string, boolean | number>>,
+) {
   const codecWorker = getAvifWorker();
   const id = ++avifRequestNumber;
   const pixels = imageData.data.slice().buffer;
@@ -352,20 +378,21 @@ function getAvifWorker() {
   avifWorker = new Worker(`/vendor/jsquash-avif/${avifPackage.version}/worker.js`, {
     type: "module",
   });
-  avifWorker.addEventListener(
-    "message",
-    function receiveAvifResult(
-      event: MessageEvent<{ buffer?: ArrayBuffer; error?: string; id: number }>,
-    ) {
-      const result = event.data;
-      const pending = pendingAvifRequests.get(result.id);
-      if (!pending) return;
-      pendingAvifRequests.delete(result.id);
-      if (hasText(result.error)) pending.reject(new Error(result.error));
-      else if (result.buffer) pending.resolve(result.buffer);
-      else pending.reject(new Error("AVIF encoding failed."));
-    },
-  );
+  avifWorker.addEventListener("message", function receiveAvifResult<
+    EventType extends MessageEvent<{
+      readonly buffer?: ArrayBuffer;
+      readonly error?: string;
+      readonly id: number;
+    }>,
+  >(event: Readonly<EventType>) {
+    const result = event.data;
+    const pending = pendingAvifRequests.get(result.id);
+    if (!pending) return;
+    pendingAvifRequests.delete(result.id);
+    if (hasText(result.error)) pending.reject(new Error(result.error));
+    else if (result.buffer) pending.resolve(result.buffer);
+    else pending.reject(new Error("AVIF encoding failed."));
+  });
   avifWorker.addEventListener("error", function rejectAvifRequests() {
     for (const pending of pendingAvifRequests.values()) {
       pending.reject(new Error("AVIF encoding is unavailable in this browser."));
@@ -377,9 +404,9 @@ function getAvifWorker() {
   return avifWorker;
 }
 
-async function filterByPerceptualQuality(
-  source: ImageData,
-  candidates: EncodedCandidate[],
+async function filterByPerceptualQuality<SourceType extends ImageData>(
+  source: Readonly<SourceType>,
+  candidates: readonly EncodedCandidate[],
   quality: number,
 ) {
   const { ssim } = await import("ssim.js");
@@ -410,7 +437,7 @@ function reportProgress(
   worker.postMessage({ id, progress, stage }, []);
 }
 
-function sampleImageData(imageData: ImageData) {
+function sampleImageData<ImageDataType extends ImageData>(imageData: Readonly<ImageDataType>) {
   const scale = Math.min(1, 384 / Math.max(imageData.width, imageData.height));
   const width = Math.max(1, Math.round(imageData.width * scale));
   const height = Math.max(1, Math.round(imageData.height * scale));
@@ -442,7 +469,7 @@ async function sampleBlob(blob: Blob, width: number, height: number) {
   return context.getImageData(0, 0, width, height);
 }
 
-function classifyImage(imageData: ImageData) {
+function classifyImage<ImageDataType extends ImageData>(imageData: Readonly<ImageDataType>) {
   const colors = new Set<number>();
   const pixelCount = imageData.width * imageData.height;
   const stride = Math.max(4, Math.floor(pixelCount / 8_192) * 4);

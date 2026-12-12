@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { DownloadIcon } from "@workspace/icons/download-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -6,16 +7,16 @@ import { Text } from "@workspace/ui/components/text";
 import { IosSkeleton } from "../../../../../../components/ios/ios-skeleton";
 
 interface SimulationTileProps {
-  description: string;
-  downloadLabel?: string;
-  height: number;
-  name: string;
-  onDownload?: () => void;
-  pixels: Uint8ClampedArray | undefined;
-  width: number;
+  readonly description: string;
+  readonly downloadLabel?: string;
+  readonly height: number;
+  readonly name: string;
+  readonly onDownload?: () => void;
+  readonly pixels: Uint8ClampedArray | undefined;
+  readonly width: number;
 }
 
-export function SimulationTile({
+export function SimulationTile<Props extends SimulationTileProps>({
   description,
   downloadLabel,
   height,
@@ -23,22 +24,25 @@ export function SimulationTile({
   onDownload,
   pixels,
   width,
-}: SimulationTileProps) {
+}: Readonly<Props>): React.JSX.Element {
   return (
     <li className="flex min-w-0 flex-col overflow-hidden rounded-ios-xl bg-ios-grouped-cell">
       {pixels ? (
         <canvas
-          role="img"
           aria-label={name}
           width={width}
           height={height}
           className="block aspect-auto h-auto w-full"
-          ref={function drawPixels(canvas) {
+          ref={function drawPixels<CanvasType extends HTMLCanvasElement>(
+            canvas: Readonly<CanvasType> | null,
+          ) {
             canvas
               ?.getContext("2d")
               ?.putImageData(new ImageData(new Uint8ClampedArray(pixels), width, height), 0, 0);
           }}
-        />
+        >
+          {name}
+        </canvas>
       ) : (
         <span className="block w-full" style={{ aspectRatio: `${width} / ${height}` }}>
           <IosSkeleton className="size-full rounded-none" />

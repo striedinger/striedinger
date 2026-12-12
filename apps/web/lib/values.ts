@@ -46,3 +46,5 @@ export function occurrenceKey() {
     return `${identity}:${count}`;
   };
 }
+
+export type ReadonlyValue<T> = T extends object ? Readonly<T> : T;

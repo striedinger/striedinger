@@ -1,16 +1,22 @@
+import type * as React from "react";
+
 import { cn } from "@workspace/ui/lib/utils";
 
 interface SvgPreviewProps {
-  aspectRatio?: number;
-  className?: string;
-  label: string;
-  svg: string;
+  readonly aspectRatio?: number;
+  readonly className?: string;
+  readonly label: string;
+  readonly svg: string;
 }
 
-export function SvgPreview({ aspectRatio, className, label, svg }: SvgPreviewProps) {
+export function SvgPreview({
+  aspectRatio,
+  className,
+  label,
+  svg,
+}: SvgPreviewProps): React.JSX.Element {
   return (
-    <div
-      role="img"
+    <figure
       aria-label={label}
       className={cn("bg-contain bg-center bg-no-repeat", className)}
       style={{

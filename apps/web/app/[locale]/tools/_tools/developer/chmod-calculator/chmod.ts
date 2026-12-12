@@ -42,9 +42,9 @@ export function toOctal(mode: FileMode) {
   return mode > 0o777 ? mode.toString(8).padStart(4, "0") : mode.toString(8).padStart(3, "0");
 }
 
-export function parseOctal(text: string) {
-  const digits = text.trim().replace(/^0o/i, "");
-  if (!/^[0-7]{1,4}$/.test(digits)) return undefined;
+export function parseOctal(text: string): number | undefined {
+  const digits = text.trim().replace(/^0o/iu, "");
+  if (!/^[0-7]{1,4}$/u.test(digits)) return undefined;
   return Number.parseInt(digits, 8);
 }
 
@@ -75,18 +75,18 @@ function getClassSpecialBit(permissionClass: PermissionClass): SpecialBit {
   return "sticky";
 }
 
-export function parseSymbolic(text: string) {
+export function parseSymbolic(text: string): number | undefined {
   let symbols = text.trim();
   if (symbols.length === 10) symbols = symbols.slice(1);
-  if (!/^[r-][w-][xsS-][r-][w-][xsS-][r-][w-][xtT-]$/.test(symbols)) return undefined;
+  if (!/^[r-][w-][xsS-][r-][w-][xsS-][r-][w-][xtT-]$/u.test(symbols)) return undefined;
   let mode = 0;
   for (const [classIndex, permissionClass] of permissionClasses.entries()) {
     const triplet = symbols.slice(classIndex * 3, classIndex * 3 + 3);
     if (triplet[0] === "r") mode |= getPermissionMask(permissionClass, "read");
     if (triplet[1] === "w") mode |= getPermissionMask(permissionClass, "write");
     const execute = triplet[2] ?? "-";
-    if (/[xst]/.test(execute)) mode |= getPermissionMask(permissionClass, "execute");
-    if (/[sStT]/.test(execute)) mode |= specialValues[getClassSpecialBit(permissionClass)];
+    if (/[xst]/u.test(execute)) mode |= getPermissionMask(permissionClass, "execute");
+    if (/[sStT]/u.test(execute)) mode |= specialValues[getClassSpecialBit(permissionClass)];
   }
   return mode;
 }
@@ -111,7 +111,7 @@ export function toSymbolicClauses(mode: FileMode) {
 }
 
 export function quoteShellPath(path: string) {
-  if (/^[\w./-]+$/.test(path)) return path;
+  if (/^[\w./-]+$/u.test(path)) return path;
   return `'${path.replaceAll("'", String.raw`'\''`)}'`;
 }
 

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { LockIcon } from "@workspace/icons/lock-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -18,7 +19,7 @@ import { generateKeyPair, isKeyAlgorithmSupported, keyAlgorithms } from "./gener
 import { KeyOutputPane } from "./key-output-pane";
 
 interface KeyPairGeneratorProps {
-  messages: ToolMessages<KeyPairGeneratorMessageKey>;
+  readonly messages: ToolMessages<KeyPairGeneratorMessageKey>;
 }
 
 type KeyFormat = "openssh" | "pem" | "jwk";
@@ -78,7 +79,7 @@ function getKeyTexts(pair: GeneratedKeyPair, format: KeyFormat) {
   }
 }
 
-export function KeyPairGenerator({ messages }: KeyPairGeneratorProps) {
+export function KeyPairGenerator({ messages }: KeyPairGeneratorProps): React.JSX.Element {
   const [algorithm, setAlgorithm] = useState<KeyAlgorithm>("ed25519");
   const [comment, setComment] = useState("");
   const [format, setFormat] = useState<KeyFormat>("openssh");

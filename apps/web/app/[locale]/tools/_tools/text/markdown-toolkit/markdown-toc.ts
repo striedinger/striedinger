@@ -7,31 +7,31 @@ import {
 } from "./markdown-lines";
 
 interface MarkdownHeading {
-  anchor: string;
-  level: number;
-  line: number;
-  text: string;
+  readonly anchor: string;
+  readonly level: number;
+  readonly line: number;
+  readonly text: string;
 }
 
 export type TocStyle = "bullet" | "numbered";
 
 export interface TocOptions {
-  includeTitle: boolean;
-  maxDepth: number;
-  style: TocStyle;
+  readonly includeTitle: boolean;
+  readonly maxDepth: number;
+  readonly style: TocStyle;
 }
 
 function unwrapLinks(text: string) {
   return text
-    .replaceAll(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replaceAll(/!?\[([^\]]*)\]\[[^\]]*\]/g, "$1");
+    .replaceAll(/!?\[([^\]]*)\]\([^)]*\)/gu, "$1")
+    .replaceAll(/!?\[([^\]]*)\]\[[^\]]*\]/gu, "$1");
 }
 
 function toPlainHeadingText(text: string) {
   return unwrapLinks(text)
-    .replaceAll(/<[^>]+>/g, "")
-    .replaceAll(/`+([^`]*)`+/g, "$1")
-    .replaceAll(/(\*{1,3}|_{1,3}|~~)(?=\S)(.*?\S)\1/g, "$2");
+    .replaceAll(/<[^>]+>/gu, "")
+    .replaceAll(/`+([^`]*)`+/gu, "$1")
+    .replaceAll(/(\*{1,3}|_{1,3}|~~)(?=\S)(.*?\S)\1/gu, "$2");
 }
 
 function createGithubAnchor(text: string, occurrences: Map<string, number>) {
@@ -101,7 +101,7 @@ export function buildTableOfContents(markdown: string, options: TocOptions) {
       counters.length = depth + 1;
       counters[depth] = (counters[depth] ?? 0) + 1;
       const marker = options.style === "numbered" ? `${counters[depth]}.` : "-";
-      const label = unwrapLinks(heading.text).replaceAll(/([[\]])/g, "\\$1");
+      const label = unwrapLinks(heading.text).replaceAll(/([[\]])/gu, "\\$1");
       return `${" ".repeat(depth * indentWidth)}${marker} [${label}](#${heading.anchor})`;
     })
     .join("\n");
@@ -116,6 +116,6 @@ export function insertTableOfContents(markdown: string, tableOfContents: string)
     while (literal[0] !== 0 && literal[frontMatterEnd] === literal[0]) frontMatterEnd += 1;
   }
   const before = lines.slice(0, frontMatterEnd);
-  const after = lines.slice(frontMatterEnd).join("\n").replace(/^\n+/, "");
+  const after = lines.slice(frontMatterEnd).join("\n").replace(/^\n+/u, "");
   return [...before, ...(before.length > 0 ? [""] : []), tableOfContents, "", after].join("\n");
 }

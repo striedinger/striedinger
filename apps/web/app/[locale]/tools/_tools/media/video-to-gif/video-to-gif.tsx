@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { FilmIcon } from "@workspace/icons/film-icon";
 import { Image } from "@workspace/ui/components/image";
 import { Text } from "@workspace/ui/components/text";
@@ -30,18 +32,18 @@ import { TrimPlaybackBar } from "../shared/trim-playback-bar";
 import { estimateGifSize, gifHeightFor, planGifFrames } from "./gif-plan";
 
 interface VideoToGifProps {
-  messages: ToolMessages<VideoToGifMessageKey>;
+  readonly messages: ToolMessages<VideoToGifMessageKey>;
 }
 
 interface OpenedVideo {
-  file: File;
-  info: VideoInfo;
-  url: string;
+  readonly file: File;
+  readonly info: VideoInfo;
+  readonly url: string;
 }
 
 interface CreatedGif {
-  blob: Blob;
-  url: string;
+  readonly blob: Blob;
+  readonly url: string;
 }
 
 const acceptedFiles = "video/*,.mkv,.mov,.webm";
@@ -58,7 +60,7 @@ function releaseUrl(url: string | undefined) {
   if (hasText(url)) URL.revokeObjectURL(url);
 }
 
-export function VideoToGif({ messages }: VideoToGifProps) {
+export function VideoToGif({ messages }: VideoToGifProps): React.JSX.Element {
   const [opened, setOpened] = useState<OpenedVideo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [trim, setTrim] = useState<TimeRange>({ end: 0, start: 0 });
@@ -85,7 +87,7 @@ export function VideoToGif({ messages }: VideoToGifProps) {
     };
   }, []);
 
-  async function openFile(files: File[]) {
+  async function openFile(files: readonly File[]) {
     const [file] = files;
     if (!file) return;
     setError(null);
@@ -169,7 +171,7 @@ export function VideoToGif({ messages }: VideoToGifProps) {
       type: "module",
     });
     const worker = workerRef.current;
-    function handleReply(event: MessageEvent<GifReply>) {
+    function handleReply(event: { readonly data: GifReply }) {
       const message = event.data;
       if (message.id !== id) return;
       if (message.kind === "progress") {
@@ -236,7 +238,9 @@ export function VideoToGif({ messages }: VideoToGifProps) {
         onPause={function markPaused() {
           setIsPlaying(false);
         }}
-        onTimeUpdate={function followPlayhead(event) {
+        onTimeUpdate={function followPlayhead<
+          EventType extends React.SyntheticEvent<HTMLVideoElement>,
+        >(event: Readonly<EventType>) {
           const time = event.currentTarget.currentTime;
           setPlayhead(time);
           if (time >= trim.end) {

@@ -1,11 +1,11 @@
 const addressCount = 2 ** 32;
 
-export function parseIpv4(text: string) {
+export function parseIpv4(text: string): number | undefined {
   const parts = text.trim().split(".");
   if (parts.length !== 4) return undefined;
   let value = 0;
   for (const part of parts) {
-    if (!/^\d{1,3}$/.test(part)) return undefined;
+    if (!/^\d{1,3}$/u.test(part)) return undefined;
     const octet = Number(part);
     if (octet > 255) return undefined;
     value = value * 256 + octet;
@@ -31,7 +31,7 @@ function prefixToMask(prefix: number) {
   return prefix === 0 ? 0 : addressCount - 2 ** (32 - prefix);
 }
 
-function maskToPrefix(mask: number) {
+function maskToPrefix(mask: number): number | undefined {
   for (let prefix = 0; prefix <= 32; prefix += 1) {
     if (prefixToMask(prefix) === mask) return prefix;
   }
@@ -39,17 +39,17 @@ function maskToPrefix(mask: number) {
 }
 
 export interface Ipv4Network {
-  address: number;
-  prefix: number;
+  readonly address: number;
+  readonly prefix: number;
 }
 
 export function parseIpv4Network(text: string): Ipv4Network | undefined {
-  const [addressText = "", prefixText, ...rest] = text.trim().split(/\s*\/\s*|\s+/);
+  const [addressText = "", prefixText, ...rest] = text.trim().split(/\s*\/\s*|\s+/u);
   if (rest.length > 0) return undefined;
   const address = parseIpv4(addressText);
   if (address === undefined) return undefined;
   if (prefixText === undefined) return { address, prefix: 32 };
-  if (/^\d{1,2}$/.test(prefixText)) {
+  if (/^\d{1,2}$/u.test(prefixText)) {
     const prefix = Number(prefixText);
     return prefix <= 32 ? { address, prefix } : undefined;
   }
@@ -122,16 +122,16 @@ export function toDottedBinary(value: number) {
 }
 
 export interface Ipv4NetworkDetails {
-  address: number;
-  broadcast: number;
-  firstHost: number;
-  hostCount: number;
-  lastHost: number;
-  mask: number;
-  network: number;
-  prefix: number;
-  totalAddresses: number;
-  wildcard: number;
+  readonly address: number;
+  readonly broadcast: number;
+  readonly firstHost: number;
+  readonly hostCount: number;
+  readonly lastHost: number;
+  readonly mask: number;
+  readonly network: number;
+  readonly prefix: number;
+  readonly totalAddresses: number;
+  readonly wildcard: number;
 }
 
 export function describeIpv4Network({ address, prefix }: Ipv4Network): Ipv4NetworkDetails {
@@ -156,7 +156,10 @@ export function describeIpv4Network({ address, prefix }: Ipv4Network): Ipv4Netwo
 
 export const maximumListedSubnets = 1_024;
 
-export function splitIpv4Network(network: Ipv4Network, newPrefix: number) {
+export function splitIpv4Network(
+  network: Ipv4Network,
+  newPrefix: number,
+): { readonly subnets: readonly Ipv4Network[]; readonly total: number } | undefined {
   if (newPrefix < network.prefix || newPrefix > 32) return undefined;
   const { network: start } = describeIpv4Network(network);
   const total = 2 ** (newPrefix - network.prefix);
@@ -199,22 +202,22 @@ export function formatIpv4Network({ address, prefix }: Ipv4Network) {
   return `${formatIpv4(address)}/${prefix}`;
 }
 
-export function parseIpv4AnyFormat(text: string) {
+export function parseIpv4AnyFormat(text: string): number | undefined {
   const trimmed = text.trim().toLowerCase();
   const dotted = parseIpv4(trimmed);
   if (dotted !== undefined) return dotted;
   const octets = trimmed.split(".");
   if (octets.length === 4) {
     const radix = octets.every(function isBinaryOctet(octet) {
-      return /^[01]{8}$/.test(octet);
+      return /^[01]{8}$/u.test(octet);
     })
       ? 2
       : octets.every(function isOctalOctet(octet) {
-            return /^0[0-7]{1,3}$/.test(octet);
+            return /^0[0-7]{1,3}$/u.test(octet);
           })
         ? 8
         : octets.every(function isHexOctet(octet) {
-              return /^0x[\da-f]{1,2}$/.test(octet);
+              return /^0x[\da-f]{1,2}$/u.test(octet);
             })
           ? 16
           : undefined;
@@ -233,12 +236,12 @@ export function parseIpv4AnyFormat(text: string) {
       return total * 256 + octet;
     }, 0);
   }
-  const compact = trimmed.replaceAll(/[\s_]/g, "");
+  const compact = trimmed.replaceAll(/[\s_]/gu, "");
   const patterns: readonly (readonly [RegExp, number])[] = [
-    [/^0x([\da-f]{1,8})$/, 16],
-    [/^0b([01]{1,32})$/, 2],
-    [/^0o([0-7]{1,11})$/, 8],
-    [/^(\d{1,10})$/, 10],
+    [/^0x([\da-f]{1,8})$/u, 16],
+    [/^0b([01]{1,32})$/u, 2],
+    [/^0o([0-7]{1,11})$/u, 8],
+    [/^(\d{1,10})$/u, 10],
   ];
   for (const [pattern, radix] of patterns) {
     const digits = pattern.exec(compact)?.[1];

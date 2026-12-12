@@ -1,28 +1,33 @@
+import type { ReadonlyValue } from "../../../../../../lib/values";
+
 import { drawBlurredImage, placeImage } from "../shared/image-placement";
 
 type FrameFit = "cover" | "contain";
 type ContainFill = "blur" | "color";
 
 export interface FrameSettings {
-  fill: ContainFill;
-  fillColor: string;
-  fit: FrameFit;
-  focusX: number;
-  focusY: number;
-  zoom: number;
+  readonly fill: ContainFill;
+  readonly fillColor: string;
+  readonly fit: FrameFit;
+  readonly focusX: number;
+  readonly focusY: number;
+  readonly zoom: number;
 }
 
 export interface ImageSize {
-  height: number;
-  width: number;
+  readonly height: number;
+  readonly width: number;
 }
 
-export function drawFramedImage(
-  context: CanvasRenderingContext2D,
-  image: CanvasImageSource & ImageSize,
+export function drawFramedImage<
+  ImageType extends CanvasImageSource & ImageSize,
+  Context extends CanvasRenderingContext2D,
+>(
+  context: Context,
+  image: ReadonlyValue<ImageType>,
   frame: ImageSize,
   settings: FrameSettings,
-) {
+): Context {
   context.clearRect(0, 0, frame.width, frame.height);
   context.imageSmoothingQuality = "high";
   if (settings.fit === "contain") {
@@ -44,24 +49,26 @@ export function drawFramedImage(
     settings.zoom,
   );
   context.drawImage(image, placement.x, placement.y, placement.width, placement.height);
+
+  return context;
 }
 
 export interface ProfileSettings {
-  backgroundColor: string;
-  focusX: number;
-  focusY: number;
-  ringColor: string;
-  ringWidth: number;
-  shape: "circle" | "square";
-  transparent: boolean;
-  zoom: number;
+  readonly backgroundColor: string;
+  readonly focusX: number;
+  readonly focusY: number;
+  readonly ringColor: string;
+  readonly ringWidth: number;
+  readonly shape: "circle" | "square";
+  readonly transparent: boolean;
+  readonly zoom: number;
 }
 
 interface ProfileLayout {
-  center: number;
-  photoRadius: number;
-  ringRadius: number;
-  ringThickness: number;
+  readonly center: number;
+  readonly photoRadius: number;
+  readonly ringRadius: number;
+  readonly ringThickness: number;
 }
 
 function getProfileLayout(size: number, ringWidth: number): ProfileLayout {
@@ -75,12 +82,15 @@ function getProfileLayout(size: number, ringWidth: number): ProfileLayout {
   };
 }
 
-export function drawProfilePicture(
-  context: CanvasRenderingContext2D,
-  image: CanvasImageSource & ImageSize,
+export function drawProfilePicture<
+  ImageType extends CanvasImageSource & ImageSize,
+  Context extends CanvasRenderingContext2D,
+>(
+  context: Context,
+  image: ReadonlyValue<ImageType>,
   size: number,
   settings: ProfileSettings,
-) {
+): Context {
   const layout = getProfileLayout(size, settings.ringWidth);
   const isCircle = settings.shape === "circle";
   context.clearRect(0, 0, size, size);
@@ -132,4 +142,6 @@ export function drawProfilePicture(
     }
     context.stroke();
   }
+
+  return context;
 }

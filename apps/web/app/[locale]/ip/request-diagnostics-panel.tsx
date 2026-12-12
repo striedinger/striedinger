@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { headers } from "next/headers";
 
@@ -7,34 +9,36 @@ import { IosValueRow } from "../../../components/ios/ios-value-row";
 import { collectRequestDiagnostics } from "./request-diagnostics";
 
 interface RequestDiagnosticsPanelLabels {
-  city: string;
-  copied: string;
-  copyIpAddress: string;
-  country: string;
-  forwardedAddresses: string;
-  headersDescription: string;
-  headersHeading: string;
-  host: string;
-  ipAddress: string;
-  ipVersion: string;
-  latitude: string;
-  locationDescription: string;
-  locationHeading: string;
-  longitude: string;
-  observedIpAddress: string;
-  privacy: string;
-  protocol: string;
-  region: string;
-  requestHeading: string;
-  timeZone: string;
-  unavailable: string;
+  readonly city: string;
+  readonly copied: string;
+  readonly copyIpAddress: string;
+  readonly country: string;
+  readonly forwardedAddresses: string;
+  readonly headersDescription: string;
+  readonly headersHeading: string;
+  readonly host: string;
+  readonly ipAddress: string;
+  readonly ipVersion: string;
+  readonly latitude: string;
+  readonly locationDescription: string;
+  readonly locationHeading: string;
+  readonly longitude: string;
+  readonly observedIpAddress: string;
+  readonly privacy: string;
+  readonly protocol: string;
+  readonly region: string;
+  readonly requestHeading: string;
+  readonly timeZone: string;
+  readonly unavailable: string;
 }
 
 interface RequestDiagnosticsPanelProps {
-  labels: RequestDiagnosticsPanelLabels;
+  readonly labels: RequestDiagnosticsPanelLabels;
 }
 
-export async function RequestDiagnosticsPanel({ labels }: RequestDiagnosticsPanelProps) {
+export async function RequestDiagnosticsPanel({
+  labels,
+}: RequestDiagnosticsPanelProps): Promise<React.JSX.Element> {
   const requestHeaders = await headers();
   const diagnostics = collectRequestDiagnostics(requestHeaders, {
     city: labels.city,

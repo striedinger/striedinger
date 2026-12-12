@@ -18,7 +18,7 @@ const regexKeywords = new Set([
 const regexPrecedingPunctuation = new Set("(,=:[!&|?{};+-*%<>~^");
 
 function isWordCharacter(character: string) {
-  return /[\w$\\]/.test(character) || character > "\u007F";
+  return /[\w$\\]/u.test(character) || character > "\u007F";
 }
 
 function readQuoted(source: string, start: number) {
@@ -43,7 +43,7 @@ function readRegex(source: string, start: number) {
     index += 1;
   }
   index += 1;
-  while (index < source.length && /[a-z]/i.test(source[index] ?? "")) index += 1;
+  while (index < source.length && /[a-z]/iu.test(source[index] ?? "")) index += 1;
   return source.slice(start, index);
 }
 
@@ -52,7 +52,7 @@ function startsRegex(output: string) {
   const previous = trimmed.at(-1);
   if (previous === undefined) return true;
   if (regexPrecedingPunctuation.has(previous)) return true;
-  const word = /[\w$]+$/.exec(trimmed)?.[0];
+  const word = /[\w$]+$/u.exec(trimmed)?.[0];
   return word !== undefined && regexKeywords.has(word);
 }
 
@@ -60,7 +60,7 @@ function needsSpace(previous: string, next: string) {
   if (isWordCharacter(previous) && isWordCharacter(next)) return true;
   if ((previous === "+" || previous === "-") && (next === "+" || next === "-")) return true;
   if (previous === "/" && (next === "/" || next === "*")) return true;
-  return /\d/.test(previous) && next === ".";
+  return /\d/u.test(previous) && next === ".";
 }
 
 export function minifyJavaScript(source: string) {
@@ -122,7 +122,7 @@ export function minifyJavaScript(source: string) {
     } else if (character === "\n") {
       pendingNewline = output !== "";
       index += 1;
-    } else if (/\s/.test(character)) {
+    } else if (/\s/u.test(character)) {
       pendingSpace = true;
       index += 1;
     } else if (character === '"' || character === "'") {

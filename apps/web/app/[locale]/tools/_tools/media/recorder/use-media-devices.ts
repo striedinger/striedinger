@@ -14,7 +14,7 @@ export function useMediaDevices(kind: MediaDeviceKind) {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
 
   useEffect(
-    function watchDevices() {
+    function watchDevices(): (() => void) | undefined {
       const mediaDevices = typeof navigator === "object" ? navigator.mediaDevices : undefined;
       if (!mediaDevices) return undefined;
       let isCurrent = true;

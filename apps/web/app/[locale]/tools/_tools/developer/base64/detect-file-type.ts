@@ -1,13 +1,13 @@
 import { hasText } from "../../../../../../lib/values";
 export interface DetectedFileType {
-  extension: string;
-  mimeType: string;
+  readonly extension: string;
+  readonly mimeType: string;
 }
 
 interface Signature {
-  bytes: readonly (number | null)[];
-  offset?: number;
-  type: DetectedFileType;
+  readonly bytes: readonly (number | null)[];
+  readonly offset?: number;
+  readonly type: DetectedFileType;
 }
 
 const signatures: readonly Signature[] = [
@@ -63,7 +63,7 @@ const signatures: readonly Signature[] = [
 
 const textDecoder = new TextDecoder("utf-8", { fatal: true });
 
-function matchesSignature(bytes: Uint8Array, signature: Signature) {
+function matchesSignature(bytes: Readonly<Uint8Array>, signature: Signature) {
   const offset = signature.offset ?? 0;
   if (bytes.length < offset + signature.bytes.length) return false;
   return signature.bytes.every(function matchesByte(expected, index) {
@@ -80,7 +80,7 @@ function hasBinaryControlCharacters(text: string) {
   return false;
 }
 
-export function readAsText(bytes: Uint8Array) {
+export function readAsText(bytes: Readonly<Uint8Array>) {
   try {
     const text = textDecoder.decode(bytes);
     return hasBinaryControlCharacters(text) ? null : text;
@@ -89,7 +89,7 @@ export function readAsText(bytes: Uint8Array) {
   }
 }
 
-export function detectFileType(bytes: Uint8Array): DetectedFileType {
+export function detectFileType(bytes: Readonly<Uint8Array>): DetectedFileType {
   for (const signature of signatures) {
     if (matchesSignature(bytes, signature)) return signature.type;
   }
@@ -122,6 +122,6 @@ const extensionsByMimeType: Readonly<Record<string, string>> = {
 export function getExtensionForMimeType(mimeType: string) {
   const known = extensionsByMimeType[mimeType.toLowerCase()];
   if (hasText(known)) return known;
-  const subtype = mimeType.split("/")[1]?.split("+")[0]?.replace(/^x-/, "");
-  return hasText(subtype) && /^[\da-z.-]{1,10}$/i.test(subtype) ? subtype : "bin";
+  const subtype = mimeType.split("/")[1]?.split("+")[0]?.replace(/^x-/u, "");
+  return hasText(subtype) && /^[\da-z.-]{1,10}$/iu.test(subtype) ? subtype : "bin";
 }

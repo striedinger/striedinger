@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { DownloadIcon } from "@workspace/icons/download-icon";
 import { cn } from "@workspace/ui/lib/utils";
@@ -34,7 +35,7 @@ import { MakerTextSection } from "./maker-text-section";
 import { defaultDesign, templateIds, templates } from "./social-design";
 
 interface SocialImageMakerProps {
-  messages: ToolMessages<SocialImageMakerMessageKey>;
+  readonly messages: ToolMessages<SocialImageMakerMessageKey>;
 }
 
 const templateLabelKeys = {
@@ -54,7 +55,7 @@ function useClosingBitmap() {
   return [bitmap, setBitmap] as const;
 }
 
-export function SocialImageMaker({ messages }: SocialImageMakerProps) {
+export function SocialImageMaker({ messages }: SocialImageMakerProps): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [sizeId, setSizeId] = useState("instagram-square");
   const [design, setDesign] = useState<SocialDesign>(defaultDesign);
@@ -68,7 +69,7 @@ export function SocialImageMaker({ messages }: SocialImageMakerProps) {
   const size = findSocialSize(sizeId);
 
   useEffect(
-    function drawPreview() {
+    function drawPreview(): (() => void) | undefined {
       const context = canvasRef.current?.getContext("2d");
       if (!context) return undefined;
       const frame = requestAnimationFrame(function paint() {
@@ -127,10 +128,12 @@ export function SocialImageMaker({ messages }: SocialImageMakerProps) {
               ref={canvasRef}
               width={size.width}
               height={size.height}
-              role="img"
+
               aria-label={messages.Preview}
               className="block size-full"
-            />
+            >
+              {messages.Preview}
+            </canvas>
             {showSafeAreas && size.zones.length > 0 ? (
               <SafeZoneOverlay
                 width={size.width}

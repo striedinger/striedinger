@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
 
@@ -25,7 +27,7 @@ import {
 } from "./base-convert";
 
 interface NumberBaseConverterProps {
-  messages: ToolMessages<NumberBaseConverterMessageKey>;
+  readonly messages: ToolMessages<NumberBaseConverterMessageKey>;
 }
 
 type FieldId = "binary" | "octal" | "decimal" | "hex" | "custom" | "text";
@@ -36,14 +38,14 @@ const fixedFields = [
   { id: "decimal", base: 10, labelKey: "Decimal", groupSize: 3 },
   { id: "hex", base: 16, labelKey: "Hexadecimal", groupSize: 2 },
 ] as const satisfies readonly {
-  base: number;
-  groupSize: number;
-  id: FieldId;
-  labelKey: NumberBaseConverterMessageKey;
+  readonly base: number;
+  readonly groupSize: number;
+  readonly id: FieldId;
+  readonly labelKey: NumberBaseConverterMessageKey;
 }[];
 
-export function NumberBaseConverter({ messages }: NumberBaseConverterProps) {
-  const [source, setSource] = useState<{ field: FieldId; text: string }>({
+export function NumberBaseConverter({ messages }: NumberBaseConverterProps): React.JSX.Element {
+  const [source, setSource] = useState<{ readonly field: FieldId; readonly text: string }>({
     field: "decimal",
     text: "255",
   });

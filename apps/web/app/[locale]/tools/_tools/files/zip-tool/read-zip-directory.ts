@@ -1,15 +1,15 @@
 import { isUnsafeArchivePath } from "../shared/archive-paths";
 
 export interface ZipEntry {
-  compressedSize: number;
-  encrypted: boolean;
-  isDirectory: boolean;
-  lastModified: number;
-  localHeaderOffset: number;
-  method: number;
-  path: string;
-  size: number;
-  unsafe: boolean;
+  readonly compressedSize: number;
+  readonly encrypted: boolean;
+  readonly isDirectory: boolean;
+  readonly lastModified: number;
+  readonly localHeaderOffset: number;
+  readonly method: number;
+  readonly path: string;
+  readonly size: number;
+  readonly unsafe: boolean;
 }
 
 class ZipFormatError extends Error {}
@@ -126,7 +126,7 @@ function findSignatureBackwards(view: DataView, signature: number, minimumLength
   return -1;
 }
 
-function decodeName(bytes: Uint8Array, isUtf8: boolean) {
+function decodeName(bytes: Readonly<Uint8Array>, isUtf8: boolean) {
   if (isUtf8) return new TextDecoder().decode(bytes);
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -157,7 +157,7 @@ export function canExtract(entry: ZipEntry) {
 function limitByteCount(maximumBytes: number) {
   let byteCount = 0;
   return new TransformStream<Uint8Array, Uint8Array>({
-    transform(chunk, controller) {
+    transform(chunk: Readonly<Uint8Array>, controller) {
       byteCount += chunk.byteLength;
       if (byteCount > maximumBytes) {
         throw new ZipFormatError("The entry is larger than the archive says.");

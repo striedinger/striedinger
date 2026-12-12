@@ -1,6 +1,6 @@
 "use client";
-
 import type { Locale } from "@workspace/i18n";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -18,14 +18,14 @@ import { getRelativeTime } from "../timestamp-converter/timestamp-formats";
 import { getNextCronRuns } from "./cron-expression";
 
 interface CronNextRunsProps {
-  locale: Locale;
-  messages: ToolMessages<CronHelperMessageKey>;
-  schedule: CronSchedule;
+  readonly locale: Locale;
+  readonly messages: ToolMessages<CronHelperMessageKey>;
+  readonly schedule: CronSchedule;
 }
 
 const runCounts = ["5", "10", "20", "50"] as const;
 
-export function CronNextRuns({ locale, messages, schedule }: CronNextRunsProps) {
+export function CronNextRuns({ locale, messages, schedule }: CronNextRunsProps): React.JSX.Element {
   const [count, setCount] = useState<(typeof runCounts)[number]>("5");
   const [selectedTimeZone, setSelectedTimeZone] = useState<string | null>(null);
   const localTimeZone = useLocalTimeZone();

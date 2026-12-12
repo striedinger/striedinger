@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { NoiseDesign } from "./background-design";
@@ -13,12 +14,12 @@ import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-ro
 import { formatPercent } from "../generators-shared/format-units";
 
 interface NoiseEditorProps {
-  messages: ToolMessages<BackgroundGeneratorMessageKey>;
-  noise: NoiseDesign;
-  onChange: (noise: NoiseDesign) => void;
+  readonly messages: ToolMessages<BackgroundGeneratorMessageKey>;
+  readonly noise: NoiseDesign;
+  readonly onChange: (noise: NoiseDesign) => void;
 }
 
-export function NoiseEditor({ messages, noise, onChange }: NoiseEditorProps) {
+export function NoiseEditor({ messages, noise, onChange }: NoiseEditorProps): React.JSX.Element {
   return (
     <>
       <IosSegmentedControl<NoiseDesign["kind"]>

@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import { iosChipButtonClassName } from "../../../../../../components/ios/ios-button-styles";
@@ -7,18 +9,18 @@ import { ToolFileButton } from "../../../../../../components/tools/tool-file-but
 import { hasText } from "../../../../../../lib/values";
 
 interface ImageCollectionHeaderLabels {
-  add: string;
-  clear: string;
-  drop: string;
-  summary: string;
+  readonly add: string;
+  readonly clear: string;
+  readonly drop: string;
+  readonly summary: string;
 }
 
 interface ImageCollectionHeaderProps {
-  allowFolder?: boolean;
-  folderLabel?: string;
-  labels: ImageCollectionHeaderLabels;
-  onClear: () => void;
-  onFiles: (files: File[]) => void;
+  readonly allowFolder?: boolean;
+  readonly folderLabel?: string;
+  readonly labels: ImageCollectionHeaderLabels;
+  readonly onClear: () => void;
+  readonly onFiles: (files: readonly File[]) => void;
 }
 
 export function ImageCollectionHeader({
@@ -27,7 +29,7 @@ export function ImageCollectionHeader({
   labels,
   onClear,
   onFiles,
-}: ImageCollectionHeaderProps) {
+}: ImageCollectionHeaderProps): React.JSX.Element {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 px-1">
       <Text

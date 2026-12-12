@@ -1,17 +1,23 @@
 "use client";
+import type * as React from "react";
 
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { getDisplayNames } from "../../../../../../lib/intl-cache";
 import { currencyCodes } from "./calculator-format";
 
 interface CurrencySelectRowProps {
-  label: string;
-  locale: string;
-  onChange: (currency: string) => void;
-  value: string;
+  readonly label: string;
+  readonly locale: string;
+  readonly onChange: (currency: string) => void;
+  readonly value: string;
 }
 
-export function CurrencySelectRow({ label, locale, onChange, value }: CurrencySelectRowProps) {
+export function CurrencySelectRow({
+  label,
+  locale,
+  onChange,
+  value,
+}: CurrencySelectRowProps): React.JSX.Element {
   const currencyNames = getDisplayNames(locale, { type: "currency" });
 
   return (

@@ -1,12 +1,18 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 interface CaptionPreviewProps {
-  caption: string;
-  firstComment: string;
-  username: string;
+  readonly caption: string;
+  readonly firstComment: string;
+  readonly username: string;
 }
 
-export function CaptionPreview({ caption, firstComment, username }: CaptionPreviewProps) {
+export function CaptionPreview({
+  caption,
+  firstComment,
+  username,
+}: CaptionPreviewProps): React.JSX.Element {
   return (
     <div className="flex flex-col gap-3 rounded-ios-xl bg-ios-grouped-cell p-4">
       <div className="flex items-center gap-2.5">

@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type {
   FocusEvent as ReactFocusEvent,
   KeyboardEvent as ReactKeyboardEvent,
@@ -13,20 +13,20 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { IosSwipeActionButton, type IosSwipeAction } from "./ios-swipe-action-button";
 
 interface IosSwipeActionsProps {
-  children: ReactNode;
-  className?: string;
-  leadingActions?: readonly IosSwipeAction[];
-  trailingActions?: readonly IosSwipeAction[];
+  readonly children: ReactNode;
+  readonly className?: string;
+  readonly leadingActions?: readonly IosSwipeAction[];
+  readonly trailingActions?: readonly IosSwipeAction[];
 }
 
 type OpenSide = "leading" | "trailing" | null;
 
 interface DragState {
   axis: "horizontal" | "vertical" | null;
-  pointerId: number;
-  startOffset: number;
-  startX: number;
-  startY: number;
+  readonly pointerId: number;
+  readonly startOffset: number;
+  readonly startX: number;
+  readonly startY: number;
 }
 
 const noActions: readonly IosSwipeAction[] = [];
@@ -36,12 +36,12 @@ const fullSwipeRatio = 0.62;
 const focusableSelector = "button, [href], [tabindex]:not([tabindex='-1'])";
 const settleTransition = "transform 380ms cubic-bezier(0.32, 0.72, 0, 1)";
 
-export function IosSwipeActions({
+export function IosSwipeActions<Props extends IosSwipeActionsProps>({
   children,
   className,
   leadingActions = noActions,
   trailingActions = noActions,
-}: IosSwipeActionsProps) {
+}: Readonly<Props>): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const leadingPanelRef = useRef<HTMLDivElement>(null);
@@ -108,9 +108,9 @@ export function IosSwipeActions({
   });
 
   useEffect(
-    function closeWhenInteractingElsewhere() {
+    function closeWhenInteractingElsewhere(): (() => void) | undefined {
       if (!openSide) return undefined;
-      function closeOnOutsidePointer(event: PointerEvent) {
+      function closeOnOutsidePointer<EventType extends PointerEvent>(event: Readonly<EventType>) {
         if (event.target instanceof Node && (containerRef.current?.contains(event.target) ?? false))
           return;
         closeFromOutside();
@@ -140,7 +140,10 @@ export function IosSwipeActions({
     [openSide],
   );
 
-  function revealFromKeyboard(side: "leading" | "trailing", origin: HTMLElement) {
+  function revealFromKeyboard<OriginType extends HTMLElement>(
+    side: "leading" | "trailing",
+    origin: Readonly<OriginType>,
+  ) {
     keyboardOriginRef.current = origin;
     if (openSide === side) {
       focusNearestAction(side === "leading" ? leadingPanelRef.current : trailingPanelRef.current);
@@ -163,12 +166,14 @@ export function IosSwipeActions({
     else contentRef.current?.querySelector<HTMLElement>(focusableSelector)?.focus();
   }
 
-  function selectAction(action: IosSwipeAction) {
+  function selectAction<ActionType extends IosSwipeAction>(action: Readonly<ActionType>) {
     closeAndRefocusRow();
     action.onSelect();
   }
 
-  function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+  function handleKeyDown<EventType extends ReactKeyboardEvent<HTMLDivElement>>(
+    event: Readonly<EventType>,
+  ) {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
     if (
@@ -202,7 +207,9 @@ export function IosSwipeActions({
     }
   }
 
-  function closeWhenFocusLeaves(event: ReactFocusEvent<HTMLDivElement>) {
+  function closeWhenFocusLeaves<EventType extends ReactFocusEvent<HTMLDivElement>>(
+    event: Readonly<EventType>,
+  ) {
     if (!openSide) return;
     const nextFocus = event.relatedTarget;
     if (!(nextFocus instanceof Node) || event.currentTarget.contains(nextFocus)) return;
@@ -210,7 +217,9 @@ export function IosSwipeActions({
     settle(null);
   }
 
-  function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+  function handlePointerDown<EventType extends ReactPointerEvent<HTMLDivElement>>(
+    event: Readonly<EventType>,
+  ) {
     if (event.button !== 0) return;
     suppressClickRef.current = false;
     dragRef.current = {
@@ -222,7 +231,9 @@ export function IosSwipeActions({
     };
   }
 
-  function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+  function handlePointerMove<EventType extends ReactPointerEvent<HTMLDivElement>>(
+    event: Readonly<EventType>,
+  ) {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     const deltaX = event.clientX - drag.startX;
@@ -237,7 +248,9 @@ export function IosSwipeActions({
     applyOffset(clampOffset(drag.startOffset + deltaX), false);
   }
 
-  function handlePointerEnd(event: ReactPointerEvent<HTMLDivElement>) {
+  function handlePointerEnd<EventType extends ReactPointerEvent<HTMLDivElement>>(
+    event: Readonly<EventType>,
+  ) {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     dragRef.current = null;
@@ -245,13 +258,15 @@ export function IosSwipeActions({
   }
 
   return (
-    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
+      role="presentation"
       ref={containerRef}
       className={cn("relative overflow-hidden", className)}
       onBlur={closeWhenFocusLeaves}
       onKeyDown={handleKeyDown}
-      onWheel={function swipeWithTrackpad(event) {
+      onWheel={function swipeWithTrackpad<EventType extends React.WheelEvent<HTMLDivElement>>(
+        event: Readonly<EventType>,
+      ) {
         if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
         applyOffset(clampOffset(offsetRef.current - event.deltaX), false);
         if (wheelTimeoutRef.current !== null) window.clearTimeout(wheelTimeoutRef.current);
@@ -263,7 +278,9 @@ export function IosSwipeActions({
     >
       {leadingActions.length > 0 ? (
         <div ref={leadingPanelRef} className="absolute inset-y-0 left-0 flex w-0 overflow-hidden">
-          {leadingActions.map(function renderLeadingAction(action) {
+          {leadingActions.map(function renderLeadingAction<ActionType extends IosSwipeAction>(
+            action: Readonly<ActionType>,
+          ) {
             return (
               <IosSwipeActionButton
                 key={action.id}
@@ -282,7 +299,9 @@ export function IosSwipeActions({
           ref={trailingPanelRef}
           className="absolute inset-y-0 right-0 flex w-0 flex-row-reverse overflow-hidden"
         >
-          {trailingActions.map(function renderTrailingAction(action) {
+          {trailingActions.map(function renderTrailingAction<ActionType extends IosSwipeAction>(
+            action: Readonly<ActionType>,
+          ) {
             return (
               <IosSwipeActionButton
                 key={action.id}
@@ -303,7 +322,9 @@ export function IosSwipeActions({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
-        onClickCapture={function suppressClickAfterSwipe(event) {
+        onClickCapture={function suppressClickAfterSwipe<
+          EventType extends React.MouseEvent<HTMLDivElement>,
+        >(event: Readonly<EventType>) {
           if (suppressClickRef.current || offsetRef.current !== 0) {
             event.preventDefault();
             event.stopPropagation();
@@ -318,7 +339,7 @@ export function IosSwipeActions({
   );
 }
 
-function focusNearestAction(panel: HTMLElement | null) {
+function focusNearestAction<PanelType extends HTMLElement>(panel: Readonly<PanelType> | null) {
   const nearestAction = panel?.lastElementChild;
   if (nearestAction instanceof HTMLElement) nearestAction.focus();
 }

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -33,6 +34,7 @@ import { ToolNumberRow } from "../../../../../../components/tools/tool-number-ro
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { getDateTimeFormat } from "../../../../../../lib/intl-cache";
 import { parsePageRange } from "../documents-shared/page-range";
 import { getCssFontFamily } from "../documents-shared/pdf-css-fonts";
@@ -51,8 +53,8 @@ type StampMode = StampSettings["mode"];
 type DateStyle = "short" | "medium" | "long" | "full";
 
 interface PdfStampProps {
-  locale: string;
-  messages: ToolMessages<PdfStampMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<PdfStampMessageKey>;
 }
 
 const positionLabels = {
@@ -78,173 +80,59 @@ function formatDateValue(locale: string, value: string, dateStyle: DateStyle) {
     : getDateTimeFormat(locale, { dateStyle }).format(date);
 }
 
-export function PdfStamp({ locale, messages }: PdfStampProps) {
-  const pdf = usePdfSource();
-  const source = pdf.source;
-  const document = usePdfjsDocument(source?.bytes).document;
-  const pageSizes = usePdfPageSizes(document);
-  const [mode, setMode] = useState<StampMode>("watermark");
-  const [range, setRange] = useState("");
-  const [fontFamily, setFontFamily] = useState<StandardFontFamily>("helvetica");
-  const [bold, setBold] = useState(true);
-  const [color, setColor] = useState("#d70015");
-  const [watermarkFontSize, setWatermarkFontSize] = useState(64);
-  const [edgeFontSize, setEdgeFontSize] = useState(10);
-  const [marginMillimeters, setMarginMillimeters] = useState(12);
-  const [watermark, setWatermark] = useState<StampSettings["watermark"]>({
-    imageAspect: undefined,
-    imageScale: 0.4,
-    kind: "text",
-    opacity: 0.25,
-    position: "center",
-    rotation: 45,
-    text: messages.DRAFT,
-    tiled: false,
-  });
-  const [watermarkImage, setWatermarkImage] = useState<PdfImageAsset>();
-  const [numbers, setNumbers] = useState<StampSettings["numbers"]>({
-    format: "page-of-total",
-    position: "bottom-center",
-    skipFirst: false,
-    start: 1,
-  });
-  const [headerFooter, setHeaderFooter] = useState<Record<StampPosition, string>>({
-    "bottom-center": "{page} / {pages}",
-    "bottom-left": "",
-    "bottom-right": "",
-    "top-center": "",
-    "top-left": "{title}",
-    "top-right": "{date}",
-  });
-  const [dateValue, setDateValue] = useState(todayInputValue);
-  const [dateStyle, setDateStyle] = useState<DateStyle>("long");
-  const [datePosition, setDatePosition] = useState<StampPosition>("top-right");
-  const [bates, setBates] = useState<StampSettings["bates"]>({
-    digits: 6,
-    position: "bottom-right",
-    prefix: "",
-    start: 1,
-    suffix: "",
-  });
-  const [title, setTitle] = useState<{ document: unknown; title: string }>();
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [error, setError] = useState("");
-  const [result, setResult] = useState<{ output: PdfOutput; source: PdfSource }>();
-  const output = result && result.source === source ? result.output : undefined;
-
-  useEffect(
-    function readTitle() {
-      if (!document) return undefined;
-      let cancelled = false;
-      document
-        .getMetadata()
-        .then(function keepTitle(metadata) {
-          const info = metadata.info as { Title?: unknown };
-          if (!cancelled) {
-            setTitle({ document, title: typeof info.Title === "string" ? info.Title : "" });
-          }
-          return undefined;
-        })
-        .catch(function ignoreFailure() {
-          return undefined;
-        });
-      return function cancel() {
-        cancelled = true;
-      };
-    },
-    [document],
-  );
-
-  const pageCount = source?.pageCount ?? 0;
-  const pageIndexes = parsePageRange(range, pageCount);
-  const isWatermark = mode === "watermark";
-  const dateText = formatDateValue(locale, dateValue, dateStyle);
-  const settings: StampSettings = {
-    bates,
-    date: { position: datePosition, text: dateText },
-    fontSize: isWatermark ? watermarkFontSize : edgeFontSize,
-    headerFooter,
-    margin: millimetersToPoints(Number.isFinite(marginMillimeters) ? marginMillimeters : 0),
+export function PdfStamp({ locale, messages }: PdfStampProps): React.JSX.Element {
+  const {
     mode,
+    range,
+    fontFamily,
+    bold,
+    color,
+    watermarkFontSize,
+    edgeFontSize,
+    marginMillimeters,
+    watermark,
+    watermarkImage,
     numbers,
-    watermark: {
-      ...watermark,
-      imageAspect: watermarkImage ? watermarkImage.width / watermarkImage.height : undefined,
-    },
-  };
-  const context: StampContext = {
-    date: formatDateValue(locale, dateValue, "medium"),
-    fileName: source?.file.name ?? "",
-    pageOfTotalTemplate: messages["Page {page} of {pages}"],
-    title:
-      (title && title.document === document ? title.title : "") ||
-      (source?.file.name.replace(/\.pdf$/i, "") ?? ""),
-  };
-  const previewIndexes = (pageIndexes ?? []).slice(0, previewPageLimit);
-  const stampedTexts = previewIndexes.flatMap(function collectTexts(pageIndex, ordinal) {
-    const size = pageSizes?.[pageIndex];
-    if (!size) return [];
-    return layoutStamps(
-      settings,
-      { index: pageIndex, ordinal, size },
-      { pageCount, stampedCount: pageIndexes?.length ?? 0 },
-      context,
-    ).flatMap(function readText(stamp) {
-      return stamp.kind === "text" ? [stamp.text] : [];
-    });
-  });
-  const usesImageText = stampedTexts.some(function needsImage(text) {
-    return !isWinAnsiText(text);
-  });
-
-  function changed<Value>(update: (value: Value) => void) {
-    return function applyChange(value: Value) {
-      update(value);
-      setResult(undefined);
-    };
-  }
-
-  function updateWatermark(patch: Partial<StampSettings["watermark"]>) {
-    setWatermark(function applyPatch(previous) {
-      return { ...previous, ...patch };
-    });
-    setResult(undefined);
-  }
-
-  async function chooseWatermarkImage(files: File[]) {
-    const [file] = files;
-    if (!file) return;
-    try {
-      const { readImageForPdf } = await import("../documents-shared/read-image-for-pdf");
-      setWatermarkImage(await readImageForPdf(file));
-      updateWatermark({ kind: "image" });
-    } catch {
-      setError(messages["This file could not be read."]);
-    }
-  }
-
-  async function applyStamps() {
-    if (!source || !pageIndexes || isProcessing) return;
-    setIsProcessing(true);
-    setError("");
-    try {
-      const { stampPdf } = await import("./stamp-pdf");
-      const bytes = await stampPdf(
-        source.bytes,
-        settings,
-        pageIndexes,
-        context,
-        { bold, color, family: fontFamily },
-        watermarkImage,
-      );
-      setResult({ output: createPdfOutput(bytes, source.file.name, "stamped"), source });
-    } catch {
-      setError(messages["Something went wrong. Try again."]);
-    } finally {
-      setIsProcessing(false);
-    }
-  }
-
+    headerFooter,
+    dateValue,
+    dateStyle,
+    datePosition,
+    bates,
+    pdf,
+    source,
+    document,
+    pageSizes,
+    isProcessing,
+    error,
+    setResult,
+    output,
+    pageCount,
+    pageIndexes,
+    isWatermark,
+    dateText,
+    settings,
+    context,
+    previewIndexes,
+    usesImageText,
+    setMode,
+    setRange,
+    setFontFamily,
+    setBold,
+    setColor,
+    setWatermarkFontSize,
+    setEdgeFontSize,
+    setMarginMillimeters,
+    setNumbers,
+    setHeaderFooter,
+    setDateValue,
+    setDateStyle,
+    setDatePosition,
+    setBates,
+    changed,
+    applyStamps,
+    updateWatermark,
+    chooseWatermarkImage,
+  } = useStampPreview(locale, messages);
   const positionOptions = stampPositions.map(function createOption(position) {
     return { value: position, label: messages[positionLabels[position]] };
   });
@@ -681,4 +569,225 @@ function getFormatLabel(format: PageNumberFormat, messages: ToolMessages<PdfStam
     default:
       throw new RangeError("Unexpected format");
   }
+}
+
+function useStampPreview(locale: string, messages: ToolMessages<PdfStampMessageKey>) {
+  const pdf = usePdfSource();
+  const source = pdf.source;
+  const document = usePdfjsDocument(source?.bytes).document;
+  const pageSizes = usePdfPageSizes(document);
+  const [mode, setMode] = useState<StampMode>("watermark");
+  const [range, setRange] = useState("");
+  const [fontFamily, setFontFamily] = useState<StandardFontFamily>("helvetica");
+  const [bold, setBold] = useState(true);
+  const [color, setColor] = useState("#d70015");
+  const [watermarkFontSize, setWatermarkFontSize] = useState(64);
+  const [edgeFontSize, setEdgeFontSize] = useState(10);
+  const [marginMillimeters, setMarginMillimeters] = useState(12);
+  const [watermark, setWatermark] = useState<StampSettings["watermark"]>({
+    imageAspect: undefined,
+    imageScale: 0.4,
+    kind: "text",
+    opacity: 0.25,
+    position: "center",
+    rotation: 45,
+    text: messages.DRAFT,
+    tiled: false,
+  });
+  const [watermarkImage, setWatermarkImage] = useState<PdfImageAsset>();
+  const [numbers, setNumbers] = useState<StampSettings["numbers"]>({
+    format: "page-of-total",
+    position: "bottom-center",
+    skipFirst: false,
+    start: 1,
+  });
+  const [headerFooter, setHeaderFooter] = useState<Record<StampPosition, string>>({
+    "bottom-center": "{page} / {pages}",
+    "bottom-left": "",
+    "bottom-right": "",
+    "top-center": "",
+    "top-left": "{title}",
+    "top-right": "{date}",
+  });
+  const [dateValue, setDateValue] = useState(todayInputValue);
+  const [dateStyle, setDateStyle] = useState<DateStyle>("long");
+  const [datePosition, setDatePosition] = useState<StampPosition>("top-right");
+  const [bates, setBates] = useState<StampSettings["bates"]>({
+    digits: 6,
+    position: "bottom-right",
+    prefix: "",
+    start: 1,
+    suffix: "",
+  });
+  const [title, setTitle] = useState<{ readonly document: unknown; readonly title: string }>();
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<{
+    readonly output: PdfOutput;
+    readonly source: PdfSource;
+  }>();
+  const output = result && result.source === source ? result.output : undefined;
+
+  useEffect(
+    function readTitle(): (() => void) | undefined {
+      if (!document) return undefined;
+      let cancelled = false;
+      consumeResult(
+        document.getMetadata(),
+        function keepTitle(metadata: { readonly info: object }) {
+          const info = metadata.info as { readonly Title?: unknown };
+          if (!cancelled) {
+            setTitle({ document, title: typeof info.Title === "string" ? info.Title : "" });
+          }
+        },
+      ).catch(function ignoreFailure() {});
+      return function cancel() {
+        cancelled = true;
+      };
+    },
+    [document],
+  );
+
+  const pageCount = source?.pageCount ?? 0;
+  const pageIndexes = parsePageRange(range, pageCount);
+  const isWatermark = mode === "watermark";
+  const dateText = formatDateValue(locale, dateValue, dateStyle);
+  const settings: StampSettings = {
+    bates,
+    date: { position: datePosition, text: dateText },
+    fontSize: isWatermark ? watermarkFontSize : edgeFontSize,
+    headerFooter,
+    margin: millimetersToPoints(Number.isFinite(marginMillimeters) ? marginMillimeters : 0),
+    mode,
+    numbers,
+    watermark: {
+      ...watermark,
+      imageAspect: watermarkImage ? watermarkImage.width / watermarkImage.height : undefined,
+    },
+  };
+  const context: StampContext = {
+    date: formatDateValue(locale, dateValue, "medium"),
+    fileName: source?.file.name ?? "",
+    pageOfTotalTemplate: messages["Page {page} of {pages}"],
+    title:
+      (title && title.document === document ? title.title : "") ||
+      (source?.file.name.replace(/\.pdf$/iu, "") ?? ""),
+  };
+  const previewIndexes = (pageIndexes ?? []).slice(0, previewPageLimit);
+  const stampedTexts = previewIndexes.flatMap(function collectTexts(pageIndex, ordinal) {
+    const size = pageSizes?.[pageIndex];
+    if (!size) return [];
+    return layoutStamps(
+      settings,
+      { index: pageIndex, ordinal, size },
+      { pageCount, stampedCount: pageIndexes?.length ?? 0 },
+      context,
+    ).flatMap(function readText(stamp) {
+      return stamp.kind === "text" ? [stamp.text] : [];
+    });
+  });
+  const usesImageText = stampedTexts.some(function needsImage(text) {
+    return !isWinAnsiText(text);
+  });
+
+  function changed<Value>(update: (value: Value) => void) {
+    return function applyChange(value: Value) {
+      update(value);
+      setResult(undefined);
+    };
+  }
+
+  function updateWatermark(patch: Partial<StampSettings["watermark"]>) {
+    setWatermark(function applyPatch(previous) {
+      return { ...previous, ...patch };
+    });
+    setResult(undefined);
+  }
+
+  async function chooseWatermarkImage(files: readonly File[]) {
+    const [file] = files;
+    if (!file) return;
+    try {
+      const { readImageForPdf } = await import("../documents-shared/read-image-for-pdf");
+      setWatermarkImage(await readImageForPdf(file));
+      updateWatermark({ kind: "image" });
+    } catch {
+      setError(messages["This file could not be read."]);
+    }
+  }
+
+  async function applyStamps() {
+    if (!source || !pageIndexes || isProcessing) return;
+    setIsProcessing(true);
+    setError("");
+    try {
+      const { stampPdf } = await import("./stamp-pdf");
+      const bytes = await stampPdf(
+        source.bytes,
+        settings,
+        pageIndexes,
+        context,
+        { bold, color, family: fontFamily },
+        watermarkImage,
+      );
+      setResult({ output: createPdfOutput(bytes, source.file.name, "stamped"), source });
+    } catch {
+      setError(messages["Something went wrong. Try again."]);
+    } finally {
+      setIsProcessing(false);
+    }
+  }
+
+  return {
+    mode,
+    range,
+    fontFamily,
+    bold,
+    color,
+    watermarkFontSize,
+    edgeFontSize,
+    marginMillimeters,
+    watermark,
+    watermarkImage,
+    numbers,
+    headerFooter,
+    dateValue,
+    dateStyle,
+    datePosition,
+    bates,
+    pdf,
+    source,
+    document,
+    pageSizes,
+    isProcessing,
+    error,
+    setResult,
+    output,
+    pageCount,
+    pageIndexes,
+    isWatermark,
+    dateText,
+    settings,
+    context,
+    previewIndexes,
+    usesImageText,
+    setMode,
+    setRange,
+    setFontFamily,
+    setBold,
+    setColor,
+    setWatermarkFontSize,
+    setEdgeFontSize,
+    setMarginMillimeters,
+    setNumbers,
+    setHeaderFooter,
+    setDateValue,
+    setDateStyle,
+    setDatePosition,
+    setBates,
+    changed,
+    applyStamps,
+    updateWatermark,
+    chooseWatermarkImage,
+  };
 }

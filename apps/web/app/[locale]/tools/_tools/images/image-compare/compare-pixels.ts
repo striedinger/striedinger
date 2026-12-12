@@ -1,12 +1,12 @@
 interface PixelDifference {
-  diff: Uint8ClampedArray<ArrayBuffer>;
-  differingPixels: number;
-  totalPixels: number;
+  readonly diff: Readonly<Uint8ClampedArray<ArrayBuffer>>;
+  readonly differingPixels: number;
+  readonly totalPixels: number;
 }
 
 export function comparePixels(
-  first: Uint8ClampedArray,
-  second: Uint8ClampedArray,
+  first: Readonly<Uint8ClampedArray>,
+  second: Readonly<Uint8ClampedArray>,
   tolerance: number,
   amplification: number,
 ): PixelDifference {

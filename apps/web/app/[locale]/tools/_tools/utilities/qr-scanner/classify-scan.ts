@@ -1,24 +1,40 @@
 import { hasText } from "../../../../../../lib/values";
 interface ContactDetails {
-  addresses: string[];
-  emails: string[];
+  readonly addresses: string[];
+  readonly emails: string[];
   name: string;
   organization: string;
-  phones: string[];
+  readonly phones: string[];
   title: string;
-  urls: string[];
+  readonly urls: string[];
 }
 
 export type ScanContent =
-  | { kind: "url"; host: string; url: string }
-  | { hidden: boolean; kind: "wifi"; password: string; security: string; ssid: string }
-  | { contact: ContactDetails; kind: "contact" }
-  | { address: string; body: string; kind: "email"; subject: string }
-  | { kind: "phone"; number: string }
-  | { kind: "sms"; message: string; number: string }
-  | { kind: "geo"; latitude: number; longitude: number }
-  | { kind: "event"; location: string; start: string; summary: string }
-  | { kind: "text" };
+  | { readonly kind: "url"; readonly host: string; readonly url: string }
+  | {
+      readonly hidden: boolean;
+      readonly kind: "wifi";
+      readonly password: string;
+      readonly security: string;
+      readonly ssid: string;
+    }
+  | { readonly contact: ContactDetails; readonly kind: "contact" }
+  | {
+      readonly address: string;
+      readonly body: string;
+      readonly kind: "email";
+      readonly subject: string;
+    }
+  | { readonly kind: "phone"; readonly number: string }
+  | { readonly kind: "sms"; readonly message: string; readonly number: string }
+  | { readonly kind: "geo"; readonly latitude: number; readonly longitude: number }
+  | {
+      readonly kind: "event";
+      readonly location: string;
+      readonly start: string;
+      readonly summary: string;
+    }
+  | { readonly kind: "text" };
 
 export function classifyScan(text: string): ScanContent {
   const trimmed = text.trim();
@@ -33,12 +49,12 @@ export function classifyScan(text: string): ScanContent {
   if (lower.startsWith("tel:")) return { kind: "phone", number: trimmed.slice(4) };
   if (lower.startsWith("smsto:") || lower.startsWith("sms:")) return parseSms(trimmed);
   if (lower.startsWith("geo:")) {
-    const [latitude, longitude] = trimmed.slice(4).split(/[,;?]/).map(Number);
+    const [latitude, longitude] = trimmed.slice(4).split(/[,;?]/u).map(Number);
     if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
       return { kind: "geo", latitude: latitude ?? 0, longitude: longitude ?? 0 };
     }
   }
-  if (/^https?:\/\/\S+$/i.test(trimmed)) {
+  if (/^https?:\/\/\S+$/iu.test(trimmed)) {
     try {
       const url = new URL(trimmed);
       return { kind: "url", url: url.href, host: url.host };
@@ -86,15 +102,15 @@ function parseWifi(text: string): ScanContent {
 }
 
 function unescapeCardText(value: string) {
-  return value.replaceAll(/\\([nN,;\\])/g, function unescape(_match, character: string) {
+  return value.replaceAll(/\\([nN,;\\])/gu, function unescape(_match, character: string) {
     return character.toLowerCase() === "n" ? "\n" : character;
   });
 }
 
 function readCardLines(text: string) {
   return text
-    .replaceAll(/\r?\n[ \t]/g, "")
-    .split(/\r?\n/)
+    .replaceAll(/\r?\n[ \t]/gu, "")
+    .split(/\r?\n/u)
     .map(function splitLine(line) {
       const separatorIndex = line.indexOf(":");
       const name = line.slice(0, Math.max(0, separatorIndex)).split(";")[0]?.toUpperCase() ?? "";
@@ -188,7 +204,7 @@ function parseEvent(text: string): ScanContent {
 }
 
 function formatCalendarStamp(value: string) {
-  const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z?))?$/.exec(value);
+  const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z?))?$/u.exec(value);
   if (!match) return value;
   const date = `${match[1]}-${match[2]}-${match[3]}`;
   return hasText(match[4])
@@ -209,7 +225,7 @@ function parseEmail(text: string): ScanContent {
 
 function parseSms(text: string): ScanContent {
   const body = text.slice(text.indexOf(":") + 1);
-  const separatorIndex = body.search(/[:?]/);
+  const separatorIndex = body.search(/[:?]/u);
   if (separatorIndex === -1) return { kind: "sms", number: body, message: "" };
   const rest = body.slice(separatorIndex + 1);
   const message =

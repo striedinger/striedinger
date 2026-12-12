@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import type { VideoDetails, VideoEditorLabels, VideoInfo } from "./types";
 
 import { IosListSection } from "../../../components/ios/ios-list-section";
@@ -8,11 +10,11 @@ import { formatClock } from "./captions";
 import { fieldClassName, fieldRowClassName } from "./video-field-styles";
 
 interface VideoDetailsSectionProps {
-  details: VideoDetails;
-  fileSize: number;
-  info: VideoInfo;
-  labels: VideoEditorLabels;
-  onDetailsChange: (details: VideoDetails) => void;
+  readonly details: VideoDetails;
+  readonly fileSize: number;
+  readonly info: VideoInfo;
+  readonly labels: VideoEditorLabels;
+  readonly onDetailsChange: (details: VideoDetails) => void;
 }
 
 export function VideoDetailsSection({
@@ -21,7 +23,7 @@ export function VideoDetailsSection({
   info,
   labels,
   onDetailsChange,
-}: VideoDetailsSectionProps) {
+}: VideoDetailsSectionProps): React.JSX.Element {
   const format = [info.videoCodec, info.audioCodec]
     .filter(Boolean)
     .map(function toUpperCase(codec) {
@@ -44,7 +46,9 @@ export function VideoDetailsSection({
             placeholder={labels.videoTitle}
             maxLength={200}
             className={fieldClassName}
-            onChange={function editTitle(event) {
+            onChange={function editTitle(event: {
+              readonly currentTarget: { readonly value: string };
+            }) {
               onDetailsChange({ ...details, title: event.currentTarget.value });
             }}
           />
@@ -57,7 +61,9 @@ export function VideoDetailsSection({
             placeholder={labels.videoDescription}
             maxLength={2_000}
             className={fieldClassName}
-            onChange={function editDescription(event) {
+            onChange={function editDescription(event: {
+              readonly currentTarget: { readonly value: string };
+            }) {
               onDetailsChange({ ...details, description: event.currentTarget.value });
             }}
           />

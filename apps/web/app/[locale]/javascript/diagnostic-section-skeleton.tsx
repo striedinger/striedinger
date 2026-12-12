@@ -1,12 +1,17 @@
+import type * as React from "react";
+
 import { IosListSection } from "../../../components/ios/ios-list-section";
 import { IosSkeleton } from "../../../components/ios/ios-skeleton";
 
 interface DiagnosticSectionSkeletonProps {
-  rowCount: number;
-  title: string;
+  readonly rowCount: number;
+  readonly title: string;
 }
 
-export function DiagnosticSectionSkeleton({ rowCount, title }: DiagnosticSectionSkeletonProps) {
+export function DiagnosticSectionSkeleton({
+  rowCount,
+  title,
+}: DiagnosticSectionSkeletonProps): React.JSX.Element {
   return (
     <IosListSection className="px-0" header={title}>
       {Array.from({ length: rowCount }, function renderRow(_, index) {

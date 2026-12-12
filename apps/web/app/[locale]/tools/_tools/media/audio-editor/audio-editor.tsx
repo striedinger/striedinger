@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { MusicNoteIcon } from "@workspace/icons/music-note-icon";
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef, useState } from "react";
@@ -31,13 +33,13 @@ import { WaveformCanvas } from "../shared/waveform-canvas";
 import { AudioEffectSection } from "./audio-effect-section";
 
 interface AudioEditorProps {
-  messages: ToolMessages<AudioEditorMessageKey>;
+  readonly messages: ToolMessages<AudioEditorMessageKey>;
 }
 
 interface HistoryEntry {
-  clip: AudioClip;
-  id: number;
-  label: string;
+  readonly clip: AudioClip;
+  readonly id: number;
+  readonly label: string;
 }
 
 type EditorStatus = "idle" | "decoding" | "applying" | "exporting";
@@ -45,7 +47,7 @@ type EditorStatus = "idle" | "decoding" | "applying" | "exporting";
 const acceptedFiles = "audio/*,video/*,.mkv,.flac,.opus,.ogg";
 const maximumUndoSteps = 6;
 
-export function AudioEditor({ messages }: AudioEditorProps) {
+export function AudioEditor({ messages }: AudioEditorProps): React.JSX.Element {
   const [file, setFile] = useState<File | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [range, setRange] = useState<TimeRange>({ end: 0, start: 0 });
@@ -72,7 +74,7 @@ export function AudioEditor({ messages }: AudioEditorProps) {
     };
   }, []);
 
-  async function openFile(files: File[]) {
+  async function openFile(files: readonly File[]) {
     const [nextFile] = files;
     if (!nextFile) return;
     player.stop();
@@ -126,7 +128,9 @@ export function AudioEditor({ messages }: AudioEditorProps) {
         ? { end: Number.MAX_SAFE_INTEGER, start: 0 }
         : { end: range.end * clip.sampleRate, start: range.start * clip.sampleRate },
     };
-    function handleReply(event: MessageEvent<AudioEditReply>) {
+    function handleReply<EventType extends MessageEvent<AudioEditReply>>(
+      event: Readonly<EventType>,
+    ) {
       if (event.data.id !== id) return;
       worker.removeEventListener("message", handleReply);
       if (id !== requestIdRef.current) return;
@@ -136,7 +140,7 @@ export function AudioEditor({ messages }: AudioEditorProps) {
         return;
       }
       const edited = event.data.clip;
-      setHistory(function addEntry(current) {
+      setHistory(function addEntry<Item extends HistoryEntry>(current: readonly Readonly<Item>[]) {
         const next = [...current, { clip: edited, id, label }];
         const [original] = next;
         return original && next.length > maximumUndoSteps + 1
@@ -197,7 +201,11 @@ export function AudioEditor({ messages }: AudioEditorProps) {
         }}
       />
       {status === "decoding" ? (
-        <Text role="status" className="px-4 text-ios-body text-ios-secondary-label">
+        <Text
+          aria-live="polite"
+          aria-atomic="true"
+          className="px-4 text-ios-body text-ios-secondary-label"
+        >
           {messages["Decoding audio…"]}
         </Text>
       ) : null}
@@ -257,7 +265,9 @@ export function AudioEditor({ messages }: AudioEditorProps) {
             <div className="flex flex-col gap-6">
               <AudioEffectSection disabled={isBusy} messages={messages} onApply={applyOperation} />
               <IosListSection className="px-0" header={messages.History}>
-                {history.map(function renderEntry(entry) {
+                {history.map(function renderEntry<EntryType extends HistoryEntry>(
+                  entry: Readonly<EntryType>,
+                ) {
                   return (
                     <IosValueRow
                       key={entry.id}
@@ -307,7 +317,11 @@ export function AudioEditor({ messages }: AudioEditorProps) {
             </div>
           </div>
           {status === "applying" ? (
-            <Text role="status" className="px-4 text-ios-footnote text-ios-secondary-label">
+            <Text
+              aria-live="polite"
+              aria-atomic="true"
+              className="px-4 text-ios-footnote text-ios-secondary-label"
+            >
               {messages["Applying…"]}
             </Text>
           ) : null}

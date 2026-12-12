@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { Text } from "@workspace/ui/components/text";
@@ -7,17 +8,17 @@ import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane"
 import { hasText } from "../../../../../../lib/values";
 
 interface TextInputPaneProps {
-  action?: ReactNode;
-  error?: string | undefined;
-  footer?: string | undefined;
-  heading: string;
-  onChange: (value: string) => void;
-  placeholder: string;
-  size?: "lg" | "md" | "sm";
-  value: string;
+  readonly action?: ReactNode;
+  readonly error?: string | undefined;
+  readonly footer?: string | undefined;
+  readonly heading: string;
+  readonly onChange: (value: string) => void;
+  readonly placeholder: string;
+  readonly size?: "lg" | "md" | "sm";
+  readonly value: string;
 }
 
-export function TextInputPane({
+export function TextInputPane<Props extends TextInputPaneProps>({
   action,
   error,
   footer,
@@ -26,7 +27,7 @@ export function TextInputPane({
   placeholder,
   size = "md",
   value,
-}: TextInputPaneProps) {
+}: Readonly<Props>): React.JSX.Element {
   return (
     <ToolTextPane
       heading={heading}

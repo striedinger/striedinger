@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { MetadataSummary } from "./describe-metadata";
 import type { ImageMetadataMessageKey } from "./image-metadata-messages";
@@ -10,9 +12,9 @@ import { hasText } from "../../../../../../lib/values";
 import { formatExposureTime } from "./describe-metadata";
 
 interface MetadataCameraSectionProps {
-  locale: string;
-  messages: ToolMessages<ImageMetadataMessageKey>;
-  summary: MetadataSummary;
+  readonly locale: string;
+  readonly messages: ToolMessages<ImageMetadataMessageKey>;
+  readonly summary: MetadataSummary;
 }
 
 const orientationLabels: Readonly<Record<number, ImageMetadataMessageKey>> = {
@@ -27,11 +29,15 @@ const orientationLabels: Readonly<Record<number, ImageMetadataMessageKey>> = {
 };
 
 interface Detail {
-  label: string;
-  value: string;
+  readonly label: string;
+  readonly value: string;
 }
 
-export function MetadataCameraSection({ locale, messages, summary }: MetadataCameraSectionProps) {
+export function MetadataCameraSection<Props extends MetadataCameraSectionProps>({
+  locale,
+  messages,
+  summary,
+}: Readonly<Props>): React.JSX.Element | null {
   const details: Detail[] = [];
   function add(label: string, value: string | undefined) {
     if (hasText(value)) details.push({ label, value });

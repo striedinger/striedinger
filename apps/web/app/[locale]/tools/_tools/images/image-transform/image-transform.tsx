@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -48,10 +49,10 @@ function getFill(settings: TransformSettings) {
 }
 
 interface ImageTransformProps {
-  messages: ToolMessages<ImageTransformMessageKey>;
+  readonly messages: ToolMessages<ImageTransformMessageKey>;
 }
 
-export function ImageTransform({ messages }: ImageTransformProps) {
+export function ImageTransform({ messages }: ImageTransformProps): React.JSX.Element {
   const collection = useImageCollection({ bitmapMaxSide: thumbnailSide, maxFiles });
   const [settings, setSettings] = useState<TransformSettings>(defaultTransformSettings);
   const [isZipping, setIsZipping] = useState(false);
@@ -75,7 +76,7 @@ export function ImageTransform({ messages }: ImageTransformProps) {
     batch.reset();
   }
 
-  function addFiles(files: File[]) {
+  function addFiles(files: readonly File[]) {
     batch.reset();
     void collection.add(files);
   }

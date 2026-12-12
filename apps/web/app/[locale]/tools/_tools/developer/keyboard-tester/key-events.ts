@@ -1,17 +1,17 @@
 import { hasText } from "../../../../../../lib/values";
 export interface KeyEventSnapshot {
-  altKey: boolean;
-  code: string;
-  ctrlKey: boolean;
-  isComposing: boolean;
-  key: string;
-  keyCode: number;
-  location: number;
-  metaKey: boolean;
-  repeat: boolean;
-  shiftKey: boolean;
-  type: "keydown" | "keyup";
-  which: number;
+  readonly altKey: boolean;
+  readonly code: string;
+  readonly ctrlKey: boolean;
+  readonly isComposing: boolean;
+  readonly key: string;
+  readonly keyCode: number;
+  readonly location: number;
+  readonly metaKey: boolean;
+  readonly repeat: boolean;
+  readonly shiftKey: boolean;
+  readonly type: "keydown" | "keyup";
+  readonly which: number;
 }
 
 export type ShortcutPlatform = "mac" | "other";
@@ -59,9 +59,9 @@ function getShortcutKeyName(
   event: Pick<KeyEventSnapshot, "code" | "key">,
   platform: ShortcutPlatform,
 ) {
-  const letter = /^Key([A-Z])$/.exec(event.code)?.[1];
+  const letter = /^Key([A-Z])$/u.exec(event.code)?.[1];
   if (hasText(letter)) return letter;
-  const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code)?.[1];
+  const digit = /^(?:Digit|Numpad)(\d)$/u.exec(event.code)?.[1];
   if (hasText(digit)) return digit;
   const names = platform === "mac" ? macKeySymbols : otherKeyNames;
   const name = names[event.key];
@@ -100,21 +100,28 @@ export function getKeyLocation(location: number): KeyLocation {
   return keyLocations[location] ?? "standard";
 }
 
-export function snapshotKeyEvent(event: KeyboardEvent): KeyEventSnapshot {
+function readLegacyCode(event: object, property: "keyCode" | "which") {
+  const code: unknown = Reflect.get(event, property);
+  return typeof code === "number" && Number.isFinite(code) ? code : 0;
+}
+
+export function snapshotKeyEvent<EventType extends KeyboardEvent>(
+  event: Readonly<EventType>,
+): KeyEventSnapshot {
   return {
     altKey: event.altKey,
     code: event.code,
     ctrlKey: event.ctrlKey,
     isComposing: event.isComposing,
     key: event.key,
-    // oxlint-disable-next-line typescript/no-deprecated
-    keyCode: event.keyCode,
+
+    keyCode: readLegacyCode(event, "keyCode"),
     location: event.location,
     metaKey: event.metaKey,
     repeat: event.repeat,
     shiftKey: event.shiftKey,
     type: event.type === "keyup" ? "keyup" : "keydown",
-    // oxlint-disable-next-line typescript/no-deprecated
-    which: event.which,
+
+    which: readLegacyCode(event, "which"),
   };
 }

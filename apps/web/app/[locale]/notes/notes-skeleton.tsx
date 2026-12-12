@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import { iosGlassClassName } from "../../../components/ios/ios-glass";
@@ -5,10 +7,10 @@ import { IosSkeleton } from "../../../components/ios/ios-skeleton";
 import { hasText } from "../../../lib/values";
 
 interface NotesSkeletonProps {
-  title?: string;
+  readonly title?: string;
 }
 
-export function NotesSkeleton({ title }: NotesSkeletonProps) {
+export function NotesSkeleton({ title }: NotesSkeletonProps): React.JSX.Element {
   return (
     <div
       aria-busy="true"

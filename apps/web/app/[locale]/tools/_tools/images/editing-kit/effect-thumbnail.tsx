@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -6,27 +7,28 @@ import { useEffect, useRef } from "react";
 
 import type { ImageEffectId } from "./image-effect-catalog";
 
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { paintImageData } from "./canvas";
 import { getDefaultEffectValues } from "./image-effect-catalog";
 import { pixelStepsClient } from "./pixel-steps-client";
 
 interface EffectThumbnailProps {
-  base: ImageData;
-  effect: ImageEffectId | null;
-  isSelected: boolean;
-  label: string;
-  onSelect: () => void;
-  scale: number;
+  readonly base: ImageData;
+  readonly effect: ImageEffectId | null;
+  readonly isSelected: boolean;
+  readonly label: string;
+  readonly onSelect: () => void;
+  readonly scale: number;
 }
 
-export function EffectThumbnail({
+export function EffectThumbnail<Props extends EffectThumbnailProps>({
   base,
   effect,
   isSelected,
   label,
   onSelect,
   scale,
-}: EffectThumbnailProps) {
+}: Readonly<Props>): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(
@@ -35,16 +37,13 @@ export function EffectThumbnail({
       const steps = effect
         ? [{ kind: "effect" as const, effect, values: getDefaultEffectValues(effect) }]
         : [];
-      void pixelStepsClient
-        .process(base, { steps, scale }, controller.signal)
-        .then(function paintThumbnail(image) {
+      void consumeResult(
+        pixelStepsClient.process(base, { steps, scale }, controller.signal),
+        function paintThumbnail<ImageType extends ImageData>(image: Readonly<ImageType>) {
           if (!controller.signal.aborted && canvasRef.current)
             paintImageData(canvasRef.current, image);
-          return undefined;
-        })
-        .catch(function ignoreThumbnailError() {
-          return undefined;
-        });
+        },
+      ).catch(function ignoreThumbnailError() {});
       return function cancelThumbnail() {
         controller.abort();
       };

@@ -1,12 +1,18 @@
+import type * as React from "react";
 const placeholders = [0, 1, 2, 3];
 
 interface EpisodeListSkeletonProps {
-  label: string;
+  readonly label: string;
 }
 
-export function EpisodeListSkeleton({ label }: EpisodeListSkeletonProps) {
+export function EpisodeListSkeleton({ label }: EpisodeListSkeletonProps): React.JSX.Element {
   return (
-    <div role="status" aria-label={label} className="flex flex-col gap-6 px-4 pt-4">
+    <div
+      aria-live="polite"
+      aria-atomic="true"
+      aria-label={label}
+      className="flex flex-col gap-6 px-4 pt-4"
+    >
       {placeholders.map(function renderPlaceholder(placeholder) {
         return (
           <div

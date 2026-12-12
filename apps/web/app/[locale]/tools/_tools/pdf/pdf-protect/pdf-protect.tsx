@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -26,7 +27,7 @@ import { allPermissions } from "./encryption-arguments";
 type ProtectMode = "protect" | "change" | "restrict";
 
 interface PdfProtectProps {
-  messages: ToolMessages<PdfProtectMessageKey>;
+  readonly messages: ToolMessages<PdfProtectMessageKey>;
 }
 
 type PermissionSwitch = Exclude<keyof PdfPermissions, "printing">;
@@ -39,7 +40,7 @@ const permissionSwitches = [
   ["assembly", "Insert, Rotate, and Delete Pages"],
 ] as const satisfies readonly (readonly [PermissionSwitch, PdfProtectMessageKey])[];
 
-export function PdfProtect({ messages }: PdfProtectProps) {
+export function PdfProtect({ messages }: PdfProtectProps): React.JSX.Element {
   const pdf = usePdfSource();
   const [mode, setMode] = useState<ProtectMode>("protect");
   const [userPassword, setUserPassword] = useState("");
@@ -48,24 +49,27 @@ export function PdfProtect({ messages }: PdfProtectProps) {
   const [permissions, setPermissions] = useState<PdfPermissions>(allPermissions);
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<{ output: PdfOutput; source: PdfSource }>();
+  const [result, setResult] = useState<{
+    readonly output: PdfOutput;
+    readonly source: PdfSource;
+  }>();
   const source = pdf.source;
   const output = result && result.source === source ? result.output : undefined;
 
   const needsUserPassword = mode !== "restrict";
   const validationError = needsUserPassword
-    ? !userPassword
-      ? messages["Enter a password."]
-      : userPassword !== confirmation
-        ? messages["The passwords do not match."]
-        : ownerPassword && ownerPassword === userPassword
+    ? userPassword
+      ? userPassword === confirmation
+        ? ownerPassword && ownerPassword === userPassword
           ? messages["Use an owner password that differs from the open password."]
           : ""
-    : !ownerPassword
-      ? messages["Enter a password."]
-      : ownerPassword !== confirmation
-        ? messages["The passwords do not match."]
-        : "";
+        : messages["The passwords do not match."]
+      : messages["Enter a password."]
+    : ownerPassword
+      ? ownerPassword === confirmation
+        ? ""
+        : messages["The passwords do not match."]
+      : messages["Enter a password."];
   const hasTypedConfirmation = confirmation.length > 0;
 
   function changeMode(nextMode: ProtectMode) {

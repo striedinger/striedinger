@@ -36,13 +36,13 @@ export function resolveExportBitrate(
 }
 
 interface ExportEstimateInput {
-  audioBitrate: number | null;
-  clipDuration: number;
-  duration: number;
-  fileSize: number;
-  frameRate: number | null;
-  hasAudio: boolean;
-  resolution: ExportResolution;
+  readonly audioBitrate: number | null;
+  readonly clipDuration: number;
+  readonly duration: number;
+  readonly fileSize: number;
+  readonly frameRate: number | null;
+  readonly hasAudio: boolean;
+  readonly resolution: ExportResolution;
 }
 
 export function estimateExportBytes({

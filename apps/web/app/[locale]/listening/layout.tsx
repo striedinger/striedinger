@@ -1,4 +1,5 @@
 import type { Viewport } from "next";
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { getAppSwitcherLabels } from "../../../components/ios/get-app-switcher-labels";
@@ -14,7 +15,9 @@ export const viewport: Viewport = {
 
 const listeningFrameClassName = "[--ios-tint:#1db954] dark:[--ios-tint:#1ed760]";
 
-export default async function ListeningLayout({ children }: Readonly<{ children: ReactNode }>) {
+export default async function ListeningLayout<Props extends { readonly children: ReactNode }>({
+  children,
+}: Readonly<Props>): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const appSwitcherLabels = await getAppSwitcherLabels(locale);
 

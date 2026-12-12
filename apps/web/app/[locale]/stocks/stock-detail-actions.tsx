@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PlusIcon } from "@workspace/icons/plus-icon";
 import { ShareUpIcon } from "@workspace/icons/share-up-icon";
@@ -11,12 +12,12 @@ import { playStockHaptic } from "./haptics";
 import { resolveDetailStock } from "./resolve-detail-stock";
 
 interface StockDetailActionsProps {
-  detail: Promise<StockDetail | null> | null;
-  isInWatchlist: boolean;
-  labels: StocksLabels;
-  onAdd: (stock: StockIdentity) => void;
-  stock: StockIdentity;
-  timeframe: StockTimeframe;
+  readonly detail: Promise<StockDetail | null> | null;
+  readonly isInWatchlist: boolean;
+  readonly labels: StocksLabels;
+  readonly onAdd: (stock: StockIdentity) => void;
+  readonly stock: StockIdentity;
+  readonly timeframe: StockTimeframe;
 }
 
 export function StockDetailActions({
@@ -26,7 +27,7 @@ export function StockDetailActions({
   onAdd,
   stock,
   timeframe,
-}: StockDetailActionsProps) {
+}: StockDetailActionsProps): React.JSX.Element {
   const resolvedStock = resolveDetailStock(detail ? use(detail) : undefined, stock);
   const [copiedSymbol, setCopiedSymbol] = useState<string | null>(null);
 

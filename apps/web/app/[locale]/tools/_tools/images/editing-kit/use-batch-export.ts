@@ -6,11 +6,11 @@ import { downloadBlob } from "../../../../../../lib/download-blob";
 import { exportImagesAsZip, type ImageFileItem } from "./batch-export";
 
 export interface BatchProgress {
-  done: number;
-  total: number;
+  readonly done: number;
+  readonly total: number;
 }
 
-type RenderImage = (item: ImageFileItem) => Promise<{ blob: Blob; name: string }>;
+type RenderImage = (item: ImageFileItem) => Promise<{ readonly blob: Blob; readonly name: string }>;
 
 export function useBatchExport() {
   const [progress, setProgress] = useState<BatchProgress | null>(null);

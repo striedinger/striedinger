@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ImageFileItem } from "./batch-export";
 
@@ -7,13 +8,13 @@ import { maxBatchImages } from "./batch-export";
 import { ImageFileThumbnail } from "./image-file-thumbnail";
 
 interface ImageFileStripProps {
-  items: readonly ImageFileItem[];
-  labels: { addMore: string; clear: string; remove: string };
-  onAdd: (files: File[]) => void;
-  onClear: () => void;
-  onRemove: (id: string) => void;
-  onSelect: (id: string) => void;
-  selectedId: string | undefined;
+  readonly items: readonly ImageFileItem[];
+  readonly labels: { readonly addMore: string; readonly clear: string; readonly remove: string };
+  readonly onAdd: (files: readonly File[]) => void;
+  readonly onClear: () => void;
+  readonly onRemove: (id: string) => void;
+  readonly onSelect: (id: string) => void;
+  readonly selectedId: string | undefined;
 }
 
 export function ImageFileStrip({
@@ -24,7 +25,7 @@ export function ImageFileStrip({
   onRemove,
   onSelect,
   selectedId,
-}: ImageFileStripProps) {
+}: ImageFileStripProps): React.JSX.Element {
   return (
     <div className="flex flex-col gap-2">
       <ul className="m-0 flex list-none gap-3 overflow-x-auto px-1 pt-2 pb-1">

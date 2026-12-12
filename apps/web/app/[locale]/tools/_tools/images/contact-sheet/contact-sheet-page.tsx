@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import type { ToolPageProps } from "../../tool-page-types";
 
 import { pickMessages } from "../../../../../../components/tools/tool-messages";
@@ -5,7 +7,9 @@ import { getImagesToolsTranslator } from "../../../../../../messages/tools/image
 import { contactSheetMessageKeys } from "./contact-sheet-messages";
 import { LazyContactSheet } from "./lazy-contact-sheet";
 
-export default async function ContactSheetPage({ locale }: ToolPageProps) {
+export default async function ContactSheetPage({
+  locale,
+}: ToolPageProps): Promise<React.JSX.Element> {
   const translate = await getImagesToolsTranslator(locale);
   return <LazyContactSheet messages={pickMessages(translate, contactSheetMessageKeys)} />;
 }

@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -51,10 +53,10 @@ function formatPercent(value: number) {
 }
 
 interface ContactSheetProps {
-  messages: ToolMessages<ContactSheetMessageKey>;
+  readonly messages: ToolMessages<ContactSheetMessageKey>;
 }
 
-export function ContactSheet({ messages }: ContactSheetProps) {
+export function ContactSheet({ messages }: ContactSheetProps): React.JSX.Element {
   const collection = useImageCollection({ bitmapMaxSide: 400, maxFiles });
   const [columns, setColumns] = useState(4);
   const [thumbnailSize, setThumbnailSize] = useState(240);

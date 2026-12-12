@@ -1,14 +1,14 @@
 export interface FileHashes {
-  CRC32: string;
-  MD5: string;
-  "SHA-1": string;
-  "SHA-256": string;
+  readonly CRC32: string;
+  readonly MD5: string;
+  readonly "SHA-1": string;
+  readonly "SHA-256": string;
 }
 
 export async function hashFile(
   file: Blob,
   onProgress: (progress: number) => void,
-  signal?: AbortSignal,
+  signal?: Readonly<AbortSignal>,
 ): Promise<FileHashes> {
   const { createCRC32, createMD5, createSHA1, createSHA256 } = await import("hash-wasm");
   const hashers = await Promise.all([createCRC32(), createMD5(), createSHA1(), createSHA256()]);
@@ -26,7 +26,9 @@ export async function hashFile(
       onProgress(file.size === 0 ? 1 : processed / file.size);
     }
   }
-  const [crc32, md5, sha1, sha256] = hashers.map(function digest(hasher) {
+  const [crc32, md5, sha1, sha256] = hashers.map(function digest(hasher: {
+    readonly digest: (encoding: "hex") => string;
+  }) {
     return hasher.digest("hex");
   });
   return { CRC32: crc32 ?? "", MD5: md5 ?? "", "SHA-1": sha1 ?? "", "SHA-256": sha256 ?? "" };

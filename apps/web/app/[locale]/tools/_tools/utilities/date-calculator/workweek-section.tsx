@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -12,22 +13,29 @@ import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane"
 import { formatWeekday } from "./date-formatting";
 
 export interface Workweek {
-  holidays: { dayNumbers: ReadonlySet<number>; invalid: readonly string[] };
-  holidaysText: string;
-  onHolidaysTextChange: (text: string) => void;
-  onWeekendDaysChange: (days: ReadonlySet<number>) => void;
-  weekendDays: ReadonlySet<number>;
+  readonly holidays: {
+    readonly dayNumbers: ReadonlySet<number>;
+    readonly invalid: readonly string[];
+  };
+  readonly holidaysText: string;
+  readonly onHolidaysTextChange: (text: string) => void;
+  readonly onWeekendDaysChange: (days: ReadonlySet<number>) => void;
+  readonly weekendDays: ReadonlySet<number>;
 }
 
 interface WorkweekSectionProps {
-  locale: string;
-  messages: ToolMessages<DateCalculatorMessageKey>;
-  workweek: Workweek;
+  readonly locale: string;
+  readonly messages: ToolMessages<DateCalculatorMessageKey>;
+  readonly workweek: Workweek;
 }
 
 const mondayFirstWeekdays = [1, 2, 3, 4, 5, 6, 0] as const;
 
-export function WorkweekSection({ locale, messages, workweek }: WorkweekSectionProps) {
+export function WorkweekSection({
+  locale,
+  messages,
+  workweek,
+}: WorkweekSectionProps): React.JSX.Element {
   const { holidays, weekendDays } = workweek;
 
   return (

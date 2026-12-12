@@ -3,36 +3,40 @@ import { createTwoFilesPatch, diffArrays, diffChars, diffWordsWithSpace } from "
 export type DiffGranularity = "character" | "line" | "word";
 
 export interface DiffRequest {
-  granularity: DiffGranularity;
-  ignoreCase: boolean;
-  ignoreWhitespace: boolean;
-  modified: string;
-  modifiedName: string;
-  original: string;
-  originalName: string;
+  readonly granularity: DiffGranularity;
+  readonly ignoreCase: boolean;
+  readonly ignoreWhitespace: boolean;
+  readonly modified: string;
+  readonly modifiedName: string;
+  readonly original: string;
+  readonly originalName: string;
 }
 
 export interface DiffSegment {
-  changed: boolean;
-  text: string;
+  readonly changed: boolean;
+  readonly text: string;
 }
 
 export interface DiffSide {
-  number: number;
-  segments: DiffSegment[];
+  readonly number: number;
+  readonly segments: readonly DiffSegment[];
 }
 
 export type DiffRow =
-  | { kind: "equal"; original: DiffSide; modified: DiffSide }
-  | { kind: "change"; original: DiffSide | null; modified: DiffSide | null };
+  | { readonly kind: "equal"; readonly original: DiffSide; readonly modified: DiffSide }
+  | {
+      readonly kind: "change";
+      readonly original: DiffSide | null;
+      readonly modified: DiffSide | null;
+    };
 
 export interface DiffResult {
-  added: number;
-  identical: boolean;
-  patch: string;
-  removed: number;
-  rows: DiffRow[];
-  unchanged: number;
+  readonly added: number;
+  readonly identical: boolean;
+  readonly patch: string;
+  readonly removed: number;
+  readonly rows: readonly DiffRow[];
+  readonly unchanged: number;
 }
 
 const intraLineLimit = 2_000;
@@ -47,7 +51,7 @@ function splitLines(text: string) {
 }
 
 function comparisonKey(line: string, request: DiffRequest) {
-  let key = request.ignoreWhitespace ? line.replaceAll(/\s+/g, "") : line;
+  let key = request.ignoreWhitespace ? line.replaceAll(/\s+/gu, "") : line;
   if (request.ignoreCase) key = key.toLowerCase();
   return key;
 }
@@ -177,8 +181,8 @@ export function computeDiff(request: DiffRequest): DiffResult {
 }
 
 export type DiffDisplayItem =
-  | { kind: "row"; row: DiffRow }
-  | { kind: "skip"; count: number; firstIndex: number };
+  | { readonly kind: "row"; readonly row: DiffRow }
+  | { readonly kind: "skip"; readonly count: number; readonly firstIndex: number };
 
 export function collapseUnchangedRows(
   rows: readonly DiffRow[],

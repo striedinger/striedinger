@@ -1,19 +1,19 @@
 export interface PageMetadata {
-  canonicalUrl: string;
-  description: string;
-  image: string;
-  siteName: string;
-  title: string;
-  twitterCard: string;
-  twitterDescription: string;
-  twitterImage: string;
-  twitterTitle: string;
-  tags: ReadonlyArray<MetadataTag>;
+  readonly canonicalUrl: string;
+  readonly description: string;
+  readonly image: string;
+  readonly siteName: string;
+  readonly title: string;
+  readonly twitterCard: string;
+  readonly twitterDescription: string;
+  readonly twitterImage: string;
+  readonly twitterTitle: string;
+  readonly tags: ReadonlyArray<MetadataTag>;
 }
 
 export interface MetadataTag {
-  name: string;
-  value: string;
+  readonly name: string;
+  readonly value: string;
 }
 
 export type PreviewErrorCode =
@@ -26,11 +26,11 @@ export type PreviewErrorCode =
   | "rate-limited";
 
 export type PreviewState =
-  | { status: "idle"; url: string }
-  | { status: "error"; url: string; error: PreviewErrorCode }
+  | { readonly status: "idle"; readonly url: string }
+  | { readonly status: "error"; readonly url: string; readonly error: PreviewErrorCode }
   | {
-      status: "success";
-      url: string;
-      durationMilliseconds: number;
-      metadata: PageMetadata;
+      readonly status: "success";
+      readonly url: string;
+      readonly durationMilliseconds: number;
+      readonly metadata: PageMetadata;
     };

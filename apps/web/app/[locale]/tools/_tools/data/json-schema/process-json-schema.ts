@@ -8,14 +8,18 @@ import { inferJsonSchema } from "./infer-json-schema";
 import { validateJsonSchema } from "./validate-json-schema";
 
 export type JsonSchemaRequest =
-  | { mode: "infer"; input: string; options: SchemaInferenceOptions }
-  | { mode: "validate"; input: string; schema: string };
+  | { readonly mode: "infer"; readonly input: string; readonly options: SchemaInferenceOptions }
+  | { readonly mode: "validate"; readonly input: string; readonly schema: string };
 
 export type JsonSchemaResponse =
-  | { status: "empty" }
-  | { status: "invalid"; source: "document" | "schema"; error: JsonSyntaxError }
-  | { status: "inferred"; schema: string; sampleCount: number }
-  | { status: "validated"; errors: SchemaError[] };
+  | { readonly status: "empty" }
+  | {
+      readonly status: "invalid";
+      readonly source: "document" | "schema";
+      readonly error: JsonSyntaxError;
+    }
+  | { readonly status: "inferred"; readonly schema: string; readonly sampleCount: number }
+  | { readonly status: "validated"; readonly errors: readonly SchemaError[] };
 
 export function processJsonSchema(request: JsonSchemaRequest): JsonSchemaResponse {
   if (request.mode === "infer") {

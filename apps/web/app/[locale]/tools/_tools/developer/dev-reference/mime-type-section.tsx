@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -8,13 +10,16 @@ import { mimeTypes, searchMimeTypes } from "./mime-types";
 import { ReferenceGroup } from "./reference-group";
 
 interface MimeTypeSectionProps {
-  messages: ToolMessages<DevReferenceMessageKey>;
-  query: string;
+  readonly messages: ToolMessages<DevReferenceMessageKey>;
+  readonly query: string;
 }
 
 const maximumShownTypes = 200;
 
-export function MimeTypeSection({ messages, query }: MimeTypeSectionProps) {
+export function MimeTypeSection({
+  messages,
+  query,
+}: MimeTypeSectionProps): React.JSX.Element | null {
   const matches = query.trim() ? searchMimeTypes(query) : mimeTypes;
   if (matches.length === 0) return null;
   return (

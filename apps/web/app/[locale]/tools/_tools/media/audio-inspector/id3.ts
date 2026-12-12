@@ -1,7 +1,7 @@
 interface Id3Picture {
-  data: Uint8Array;
-  description: string;
-  mimeType: string;
+  readonly data: Readonly<Uint8Array>;
+  readonly description: string;
+  readonly mimeType: string;
 }
 
 export interface Id3Tags {
@@ -12,7 +12,7 @@ export interface Id3Tags {
   picture?: Id3Picture;
   title?: string;
   track?: string;
-  version: string;
+  readonly version: string;
   year?: string;
 }
 
@@ -117,7 +117,7 @@ const id3v1Genres = [
   "Hard Rock",
 ] as const;
 
-function readSynchsafe(bytes: Uint8Array, offset: number) {
+function readSynchsafe(bytes: Readonly<Uint8Array>, offset: number) {
   return (
     (((bytes[offset] ?? 0) & 0x7f) << 21) |
     (((bytes[offset + 1] ?? 0) & 0x7f) << 14) |
@@ -126,18 +126,18 @@ function readSynchsafe(bytes: Uint8Array, offset: number) {
   );
 }
 
-function readUint(bytes: Uint8Array, offset: number, length: number) {
+function readUint(bytes: Readonly<Uint8Array>, offset: number, length: number) {
   let value = 0;
   for (let index = 0; index < length; index += 1)
     value = value * 256 + (bytes[offset + index] ?? 0);
   return value;
 }
 
-function readAscii(bytes: Uint8Array, start: number, end: number) {
+function readAscii(bytes: Readonly<Uint8Array>, start: number, end: number) {
   return String.fromCodePoint(...bytes.subarray(start, end));
 }
 
-function resynchronize(bytes: Uint8Array) {
+function resynchronize(bytes: Readonly<Uint8Array>) {
   const output: number[] = [];
   for (let index = 0; index < bytes.length; index += 1) {
     const value = bytes[index] ?? 0;
@@ -161,7 +161,7 @@ function terminatorLength(encoding: number) {
   return encoding === 1 || encoding === 2 ? 2 : 1;
 }
 
-function findTerminator(bytes: Uint8Array, start: number, encoding: number) {
+function findTerminator(bytes: Readonly<Uint8Array>, start: number, encoding: number) {
   const step = terminatorLength(encoding);
   for (let index = start; index + step <= bytes.length; index += step) {
     if (bytes[index] === 0 && (step === 1 || bytes[index + 1] === 0)) return index;
@@ -169,20 +169,20 @@ function findTerminator(bytes: Uint8Array, start: number, encoding: number) {
   return bytes.length;
 }
 
-function decodeText(bytes: Uint8Array, encoding: number) {
+function decodeText(bytes: Readonly<Uint8Array>, encoding: number) {
   return new TextDecoder(encodingLabel(encoding)).decode(bytes).replaceAll("\0", " ").trim();
 }
 
 function normalizeGenre(genre: string) {
   return genre.replace(
-    /^\((\d+)\)$|^(\d+)$/,
+    /^\((\d+)\)$|^(\d+)$/u,
     function genreName(match, inParentheses?: string, bare?: string) {
       return id3v1Genres[Number(inParentheses ?? bare)] ?? match;
     },
   );
 }
 
-function parseId3v2(bytes: Uint8Array): Id3Tags | null {
+function parseId3v2(bytes: Readonly<Uint8Array>): Id3Tags | null {
   if (readAscii(bytes, 0, 3) !== "ID3") return null;
   const major = bytes[3] ?? 0;
   if (major < 2 || major > 4) return null;
@@ -199,7 +199,7 @@ function parseId3v2(bytes: Uint8Array): Id3Tags | null {
   const tags: Id3Tags = { version: `ID3v2.${major}` };
   while (offset + headerLength <= body.length) {
     const id = readAscii(body, offset, offset + idLength);
-    if (!/^[A-Z0-9]+$/.test(id)) break;
+    if (!/^[A-Z0-9]+$/u.test(id)) break;
     const frameSize =
       major === 2
         ? readUint(body, offset + 3, 3)
@@ -247,7 +247,7 @@ function parseId3v2(bytes: Uint8Array): Id3Tags | null {
   return tags;
 }
 
-function parseId3v1(tail: Uint8Array): Id3Tags | null {
+function parseId3v1(tail: Readonly<Uint8Array>): Id3Tags | null {
   if (tail.length < 128) return null;
   const tag = tail.subarray(tail.length - 128);
   if (readAscii(tag, 0, 3) !== "TAG") return null;
@@ -272,11 +272,14 @@ function parseId3v1(tail: Uint8Array): Id3Tags | null {
   return tags;
 }
 
-export function parseId3(head: Uint8Array, tail: Uint8Array = new Uint8Array(0)): Id3Tags | null {
+export function parseId3(
+  head: Readonly<Uint8Array>,
+  tail: Readonly<Uint8Array> = new Uint8Array(0),
+): Id3Tags | null {
   return parseId3v2(head) ?? parseId3v1(tail);
 }
 
-export function id3v2Length(header: Uint8Array) {
+export function id3v2Length(header: Readonly<Uint8Array>) {
   if (readAscii(header, 0, 3) !== "ID3") return 0;
-  return 10 + readSynchsafe(header, 6) + (((header[5] ?? 0) & 0x10) !== 0 ? 10 : 0);
+  return 10 + readSynchsafe(header, 6) + (((header[5] ?? 0) & 0x10) === 0 ? 0 : 10);
 }

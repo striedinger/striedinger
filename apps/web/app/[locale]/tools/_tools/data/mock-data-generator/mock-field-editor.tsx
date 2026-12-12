@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { MockField, MockFieldType } from "./generate-mock-data";
@@ -12,11 +13,11 @@ import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-i
 import { mockFieldTypes } from "./generate-mock-data";
 
 interface MockFieldEditorProps {
-  field: MockField;
-  heading: string;
-  messages: ToolMessages<MockDataGeneratorMessageKey>;
-  onChange: (field: MockField) => void;
-  onRemove: () => void;
+  readonly field: MockField;
+  readonly heading: string;
+  readonly messages: ToolMessages<MockDataGeneratorMessageKey>;
+  readonly onChange: (field: MockField) => void;
+  readonly onRemove: () => void;
 }
 
 const fieldTypeLabelKeys = {
@@ -57,7 +58,7 @@ export function MockFieldEditor({
   messages,
   onChange,
   onRemove,
-}: MockFieldEditorProps) {
+}: MockFieldEditorProps): React.JSX.Element {
   function update(changes: Partial<MockField>) {
     onChange({ ...field, ...changes });
   }

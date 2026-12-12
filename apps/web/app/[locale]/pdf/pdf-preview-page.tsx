@@ -1,29 +1,37 @@
 "use client";
-
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef, useState } from "react";
 
 interface PdfPreviewPageProps {
-  document: PDFDocumentProxy;
-  estimatedSize: { height: number; width: number };
-  pageNumber: number;
+  readonly document: PDFDocumentProxy;
+  readonly estimatedSize: { readonly height: number; readonly width: number };
+  readonly pageNumber: number;
 }
 
-export function PdfPreviewPage({ document, estimatedSize, pageNumber }: PdfPreviewPageProps) {
+export function PdfPreviewPage<Props extends PdfPreviewPageProps>({
+  document,
+  estimatedSize,
+  pageNumber,
+}: Readonly<Props>): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const drawnRef = useRef<{ document: PDFDocumentProxy; pageNumber: number }>(undefined);
+  const drawnRef = useRef<{ readonly document: PDFDocumentProxy; readonly pageNumber: number }>(
+    undefined,
+  );
   const [isNearViewport, setIsNearViewport] = useState(false);
-  const [size, setSize] = useState(estimatedSize);
+  const [size, setSize] = useState<PdfPreviewPageProps["estimatedSize"]>(estimatedSize);
   const [status, setStatus] = useState<"idle" | "loading" | "ready">("idle");
 
-  useEffect(function watchVisibility() {
+  useEffect(function watchVisibility(): (() => void) | undefined {
     const container = containerRef.current;
     if (!container) return undefined;
     const observer = new IntersectionObserver(
-      function handleIntersection(entries) {
+      function handleIntersection<Item extends IntersectionObserverEntry>(
+        entries: readonly Readonly<Item>[],
+      ) {
         const entry = entries.at(-1);
         if (entry) setIsNearViewport(entry.isIntersecting);
       },
@@ -36,7 +44,7 @@ export function PdfPreviewPage({ document, estimatedSize, pageNumber }: PdfPrevi
   }, []);
 
   useEffect(
-    function renderPage() {
+    function renderPage(): (() => void) | undefined {
       const canvas = canvasRef.current;
       if (!isNearViewport) {
         drawnRef.current = undefined;

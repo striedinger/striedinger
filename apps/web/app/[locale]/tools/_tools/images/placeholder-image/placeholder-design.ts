@@ -1,10 +1,10 @@
 export interface PlaceholderDesign {
-  background: string;
-  fontSize: number;
-  height: number;
-  text: string;
-  textColor: string;
-  width: number;
+  readonly background: string;
+  readonly fontSize: number;
+  readonly height: number;
+  readonly text: string;
+  readonly textColor: string;
+  readonly width: number;
 }
 
 export const maxPlaceholderSize = 8000;
@@ -41,8 +41,8 @@ export function createPlaceholderSvg(design: PlaceholderDesign) {
 }
 
 export function parseSizeList(text: string) {
-  const sizes: { height: number; width: number }[] = [];
-  for (const match of text.matchAll(/(\d{1,5})\s*[x×*]\s*(\d{1,5})/gi)) {
+  const sizes: { readonly height: number; readonly width: number }[] = [];
+  for (const match of text.matchAll(/(\d{1,5})\s*[x×*]\s*(\d{1,5})/giu)) {
     const width = Number(match[1]);
     const height = Number(match[2]);
     if (width > 0 && height > 0 && width <= maxPlaceholderSize && height <= maxPlaceholderSize) {

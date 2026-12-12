@@ -1,12 +1,12 @@
 const base32Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
-export function bytesToHex(bytes: Uint8Array) {
+export function bytesToHex(bytes: Readonly<Uint8Array>) {
   let hex = "";
   for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
   return hex;
 }
 
-export function bytesToBase64(bytes: Uint8Array) {
+export function bytesToBase64(bytes: Readonly<Uint8Array>) {
   let binary = "";
   for (let index = 0; index < bytes.length; index += 0x80_00) {
     binary += String.fromCodePoint(...bytes.subarray(index, index + 0x80_00));
@@ -14,13 +14,13 @@ export function bytesToBase64(bytes: Uint8Array) {
   return btoa(binary);
 }
 
-export function bytesToBase64Url(bytes: Uint8Array) {
-  return bytesToBase64(bytes).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+export function bytesToBase64Url(bytes: Readonly<Uint8Array>) {
+  return bytesToBase64(bytes).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
 }
 
 export function base64ToBytes(text: string): Uint8Array<ArrayBuffer> | undefined {
-  const normalized = text.replaceAll(/\s+/g, "").replaceAll("-", "+").replaceAll("_", "/");
-  if (!/^[A-Za-z\d+/]*={0,2}$/.test(normalized) || normalized.length % 4 === 1) return undefined;
+  const normalized = text.replaceAll(/\s+/gu, "").replaceAll("-", "+").replaceAll("_", "/");
+  if (!/^[A-Za-z\d+/]*={0,2}$/u.test(normalized) || normalized.length % 4 === 1) return undefined;
   try {
     const binary = atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "="));
     const bytes = new Uint8Array(binary.length);
@@ -32,7 +32,7 @@ export function base64ToBytes(text: string): Uint8Array<ArrayBuffer> | undefined
   }
 }
 
-export function bytesToBase32(bytes: Uint8Array, padding = false) {
+export function bytesToBase32(bytes: Readonly<Uint8Array>, padding = false) {
   let output = "";
   let buffer = 0;
   let bitCount = 0;
@@ -52,8 +52,8 @@ export function bytesToBase32(bytes: Uint8Array, padding = false) {
 export function base32ToBytes(text: string): Uint8Array<ArrayBuffer> | undefined {
   const normalized = text
     .toUpperCase()
-    .replaceAll(/[\s-]+/g, "")
-    .replace(/=+$/, "");
+    .replaceAll(/[\s-]+/gu, "")
+    .replace(/=+$/u, "");
   if (!normalized) return undefined;
   const bytes: number[] = [];
   let buffer = 0;

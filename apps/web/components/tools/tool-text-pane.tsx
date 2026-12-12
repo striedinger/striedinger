@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
@@ -14,19 +14,19 @@ const heightClassNames = {
 } as const;
 
 interface ToolTextPaneProps {
-  action?: ReactNode;
-  footer?: ReactNode;
-  heading: string;
-  invalid?: boolean;
-  maxLength?: number;
-  monospace?: boolean;
-  onChange?: (value: string) => void;
-  placeholder?: string;
-  size?: keyof typeof heightClassNames;
-  value: string;
+  readonly action?: ReactNode;
+  readonly footer?: ReactNode;
+  readonly heading: string;
+  readonly invalid?: boolean;
+  readonly maxLength?: number;
+  readonly monospace?: boolean;
+  readonly onChange?: (value: string) => void;
+  readonly placeholder?: string;
+  readonly size?: keyof typeof heightClassNames;
+  readonly value: string;
 }
 
-export function ToolTextPane({
+export function ToolTextPane<InputProps extends ToolTextPaneProps>({
   action,
   footer,
   heading,
@@ -37,7 +37,7 @@ export function ToolTextPane({
   placeholder,
   size = "md",
   value,
-}: ToolTextPaneProps) {
+}: Readonly<InputProps>): React.JSX.Element {
   const headingId = useId();
 
   return (
@@ -60,7 +60,9 @@ export function ToolTextPane({
           )}
           onChange={
             onChange
-              ? function updateValue(event) {
+              ? function updateValue(event: {
+                  readonly currentTarget: { readonly value: string };
+                }) {
                   onChange(event.currentTarget.value);
                 }
               : undefined

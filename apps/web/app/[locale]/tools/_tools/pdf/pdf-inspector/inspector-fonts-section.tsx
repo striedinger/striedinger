@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -11,11 +12,14 @@ import { IosListSection } from "../../../../../../components/ios/ios-list-sectio
 import { formatPageRanges } from "../shared/page-ranges";
 
 interface InspectorFontsSectionProps {
-  fonts: readonly PdfFontInfo[];
-  messages: ToolMessages<PdfInspectorMessageKey>;
+  readonly fonts: readonly PdfFontInfo[];
+  readonly messages: ToolMessages<PdfInspectorMessageKey>;
 }
 
-export function InspectorFontsSection({ fonts, messages }: InspectorFontsSectionProps) {
+export function InspectorFontsSection<Props extends InspectorFontsSectionProps>({
+  fonts,
+  messages,
+}: Readonly<Props>): React.JSX.Element {
   if (fonts.length === 0) {
     return (
       <Text className="px-5 text-ios-subheadline text-ios-secondary-label">
@@ -23,7 +27,9 @@ export function InspectorFontsSection({ fonts, messages }: InspectorFontsSection
       </Text>
     );
   }
-  const hasMissingFonts = fonts.some(function isNotEmbedded(font) {
+  const hasMissingFonts = fonts.some(function isNotEmbedded<FontType extends PdfFontInfo>(
+    font: Readonly<FontType>,
+  ) {
     return !font.embedded;
   });
 
@@ -37,7 +43,7 @@ export function InspectorFontsSection({ fonts, messages }: InspectorFontsSection
           : undefined
       }
     >
-      {fonts.map(function renderFont(font) {
+      {fonts.map(function renderFont<FontType extends PdfFontInfo>(font: Readonly<FontType>) {
         const details = [
           font.type,
           font.encoding,

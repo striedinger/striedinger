@@ -5,7 +5,7 @@ import type { Base64MessageKey } from "./base64-messages";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 
 export function describeBase64Error(
-  result: Exclude<Base64DecodeResult, { ok: true }>,
+  result: Exclude<Base64DecodeResult, { readonly ok: true }>,
   messages: ToolMessages<Base64MessageKey>,
 ) {
   return result.reason === "invalid-length"

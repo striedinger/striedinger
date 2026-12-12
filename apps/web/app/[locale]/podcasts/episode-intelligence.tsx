@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { SparklesIcon } from "@workspace/icons/sparkles-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -9,6 +10,7 @@ import type { PodcastMessages } from "./types";
 
 import { iosChipButtonClassName } from "../../../components/ios/ios-button-styles";
 import { IosIntelligenceCard } from "../../../components/ios/ios-intelligence-card";
+import { consumeResult } from "../../../lib/consume-result";
 import { findTranslatableLanguage } from "../../../lib/on-device-ai/find-translatable-language";
 import { readStreamedText } from "../../../lib/on-device-ai/on-device-ai-session";
 import { useOnDeviceAiTask } from "../../../lib/on-device-ai/use-on-device-ai-task";
@@ -18,15 +20,15 @@ import {
 } from "./episode-intelligence-options";
 
 interface EpisodeIntelligenceProps {
-  aiLabels: OnDeviceAiLabels;
-  canSummarize: boolean;
-  canTranslate: boolean;
-  description: string;
-  locale: string;
-  messages: PodcastMessages;
+  readonly aiLabels: OnDeviceAiLabels;
+  readonly canSummarize: boolean;
+  readonly canTranslate: boolean;
+  readonly description: string;
+  readonly locale: string;
+  readonly messages: PodcastMessages;
 }
 
-type EpisodeResult = { kind: "key-points" | "translation"; text: string };
+type EpisodeResult = { readonly kind: "key-points" | "translation"; readonly text: string };
 
 export function EpisodeIntelligence({
   aiLabels,
@@ -35,7 +37,7 @@ export function EpisodeIntelligence({
   description,
   locale,
   messages,
-}: EpisodeIntelligenceProps) {
+}: EpisodeIntelligenceProps): React.JSX.Element | null {
   const task = useOnDeviceAiTask();
   const [result, setResult] = useState<EpisodeResult | null>(null);
   const [sourceLanguage, setSourceLanguage] = useState<string | null>(null);
@@ -43,17 +45,15 @@ export function EpisodeIntelligence({
   const canShowKeyPoints = canSummarize && description.length >= minimumSummarizedCharacters;
 
   useEffect(
-    function detectForeignDescription() {
+    function detectForeignDescription(): (() => void) | undefined {
       if (!canTranslate) return undefined;
       let isCurrent = true;
-      findTranslatableLanguage(description, locale)
-        .then(function offerTranslation(language) {
+      consumeResult(
+        findTranslatableLanguage(description, locale),
+        function offerTranslation(language) {
           if (isCurrent && language) setSourceLanguage(language.sourceLanguage);
-          return undefined;
-        })
-        .catch(function leaveUntranslated() {
-          return undefined;
-        });
+        },
+      ).catch(function leaveUntranslated() {});
       return function ignoreStaleDetection() {
         isCurrent = false;
       };
@@ -123,7 +123,7 @@ export function EpisodeIntelligence({
             {messages["Key Points"]}
           </button>
         ) : null}
-        {sourceLanguage !== null ? (
+        {sourceLanguage === null ? null : (
           <button
             type="button"
             disabled={isBusy}
@@ -135,7 +135,7 @@ export function EpisodeIntelligence({
             <SparklesIcon aria-hidden="true" />
             {messages["Translate from {language}"].replace("{language}", languageName)}
           </button>
-        ) : null}
+        )}
       </div>
       {result ? (
         <IosIntelligenceCard

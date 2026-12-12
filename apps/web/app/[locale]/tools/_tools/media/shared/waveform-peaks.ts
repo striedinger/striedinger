@@ -1,10 +1,10 @@
 export interface WaveformPeaks {
-  maximum: Float32Array;
-  minimum: Float32Array;
+  readonly maximum: Readonly<Float32Array>;
+  readonly minimum: Readonly<Float32Array>;
 }
 
 export function computeWaveformPeaks(
-  channels: readonly Float32Array[],
+  channels: readonly Readonly<Float32Array>[],
   bucketCount: number,
   start = 0,
   end = channels[0]?.length ?? 0,

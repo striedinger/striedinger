@@ -1,12 +1,12 @@
 export interface PdfPermissions {
-  annotate: boolean;
-  assemble: boolean;
-  copy: boolean;
-  copyForAccessibility: boolean;
-  fillForms: boolean;
-  modify: boolean;
-  print: boolean;
-  printHighQuality: boolean;
+  readonly annotate: boolean;
+  readonly assemble: boolean;
+  readonly copy: boolean;
+  readonly copyForAccessibility: boolean;
+  readonly fillForms: boolean;
+  readonly modify: boolean;
+  readonly print: boolean;
+  readonly printHighQuality: boolean;
 }
 
 function hasBit(permissions: number, bit: number) {
@@ -43,10 +43,10 @@ export function decodePdfPermissions(permissions: number, revision: number): Pdf
 }
 
 interface PdfEncryptionDictionary {
-  cryptFilterMethod: string | undefined;
-  filter: string;
-  keyLength: number | undefined;
-  version: number;
+  readonly cryptFilterMethod: string | undefined;
+  readonly filter: string;
+  readonly keyLength: number | undefined;
+  readonly version: number;
 }
 
 export function describePdfEncryption({

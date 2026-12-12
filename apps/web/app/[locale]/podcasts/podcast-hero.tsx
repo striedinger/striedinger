@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { hasText } from "../../../lib/values";
@@ -6,11 +7,14 @@ import { PodcastArtwork } from "./podcast-artwork";
 import { useArtworkColor } from "./use-artwork-color";
 
 interface PodcastHeroProps {
-  artworkUrl: string;
-  children: ReactNode;
+  readonly artworkUrl: string;
+  readonly children: ReactNode;
 }
 
-export function PodcastHero({ artworkUrl, children }: PodcastHeroProps) {
+export function PodcastHero<Props extends PodcastHeroProps>({
+  artworkUrl,
+  children,
+}: Readonly<Props>): React.JSX.Element {
   const artworkColor = useArtworkColor(artworkUrl);
 
   return (

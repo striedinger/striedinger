@@ -1,15 +1,21 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
 interface SwatchStripProps {
-  colors: readonly string[];
-  label: string;
-  onSelect: (hex: string) => void;
-  selectLabel: string;
+  readonly colors: readonly string[];
+  readonly label: string;
+  readonly onSelect: (hex: string) => void;
+  readonly selectLabel: string;
 }
 
-export function SwatchStrip({ colors, label, onSelect, selectLabel }: SwatchStripProps) {
+export function SwatchStrip({
+  colors,
+  label,
+  onSelect,
+  selectLabel,
+}: SwatchStripProps): React.JSX.Element {
   return (
     <div className="flex flex-col gap-1.5">
       <Text as="h3" className="px-1 text-ios-footnote text-ios-secondary-label">

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -15,7 +16,7 @@ import { ScopedStyle } from "./scoped-style";
 import { usePreviewClass } from "./use-preview-class";
 
 interface NeoBrutalEditorProps {
-  messages: ToolMessages<CssStyleGeneratorMessageKey>;
+  readonly messages: ToolMessages<CssStyleGeneratorMessageKey>;
 }
 
 function opaque(hex: string) {
@@ -26,7 +27,7 @@ function formatPixels(value: number) {
   return `${String(value)}px`;
 }
 
-export function NeoBrutalEditor({ messages }: NeoBrutalEditorProps) {
+export function NeoBrutalEditor({ messages }: NeoBrutalEditorProps): React.JSX.Element {
   const [options, setOptions] = useState<NeoBrutalOptions>({
     borderColor: "#000000",
     borderWidth: 3,

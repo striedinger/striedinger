@@ -1,8 +1,8 @@
 import type { StockPoint } from "./types";
 
 export interface ChartSelection {
-  first: number;
-  second: number | null;
+  readonly first: number;
+  readonly second: number | null;
 }
 
 export function getPointIndex(ratio: number, pointCount: number) {

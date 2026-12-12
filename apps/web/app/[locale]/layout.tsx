@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { isLocale, supportedLocales } from "@workspace/i18n";
@@ -85,8 +86,8 @@ function createVerificationMetadata(): Metadata["verification"] | undefined {
 }
 
 interface LocaleRootLayoutProps {
-  children: ReactNode;
-  params: Promise<{ locale: string }>;
+  readonly children: ReactNode;
+  readonly params: Promise<{ readonly locale: string }>;
 }
 
 export function generateStaticParams() {
@@ -95,7 +96,10 @@ export function generateStaticParams() {
   });
 }
 
-export default async function LocaleRootLayout({ children, params }: LocaleRootLayoutProps) {
+export default async function LocaleRootLayout<Props extends LocaleRootLayoutProps>({
+  children,
+  params,
+}: Readonly<Props>): Promise<React.JSX.Element> {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
 

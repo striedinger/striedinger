@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { DownloadIcon } from "@workspace/icons/download-icon";
 import { cn } from "@workspace/ui/lib/utils";
@@ -23,9 +24,9 @@ import { drawProfilePicture } from "./draw-resized-image";
 import { FocusDragSurface } from "./focus-drag-surface";
 
 interface ProfilePictureMakerProps {
-  baseName: string;
-  messages: ToolMessages<SocialImageResizerMessageKey>;
-  photo: ImageBitmap;
+  readonly baseName: string;
+  readonly messages: ToolMessages<SocialImageResizerMessageKey>;
+  readonly photo: ImageBitmap;
 }
 
 const outputSizes = ["400", "800", "1024"] as const;
@@ -49,7 +50,11 @@ function formatZoom(value: number) {
   return `${value.toFixed(2)}×`;
 }
 
-export function ProfilePictureMaker({ baseName, messages, photo }: ProfilePictureMakerProps) {
+export function ProfilePictureMaker({
+  baseName,
+  messages,
+  photo,
+}: ProfilePictureMakerProps): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [settings, setSettings] = useState<ProfileSettings>(defaultProfileSettings);
   const [outputSize, setOutputSize] = useState<OutputSize>("800");
@@ -57,7 +62,7 @@ export function ProfilePictureMaker({ baseName, messages, photo }: ProfilePictur
   const [error, setError] = useState<string | null>(null);
 
   useEffect(
-    function drawPreview() {
+    function drawPreview(): (() => void) | undefined {
       const context = canvasRef.current?.getContext("2d");
       if (!context) return undefined;
       const frame = requestAnimationFrame(function paint() {
@@ -112,10 +117,12 @@ export function ProfilePictureMaker({ baseName, messages, photo }: ProfilePictur
                 ref={canvasRef}
                 width={previewSize}
                 height={previewSize}
-                role="img"
+
                 aria-label={messages.Preview}
                 className="block size-full"
-              />
+              >
+                {messages.Preview}
+              </canvas>
             </FocusDragSurface>
           </div>
         </ToolPreviewSurface>

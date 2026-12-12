@@ -18,13 +18,13 @@ import {
 import { drawIcon } from "./icon-design";
 
 export interface FaviconPackageOptions extends ManifestOptions {
-  includeAndroid: boolean;
-  includeIos: boolean;
+  readonly includeAndroid: boolean;
+  readonly includeIos: boolean;
 }
 
-async function renderIcon(
+function renderIcon<ImageType extends IconImage>(
   design: IconDesign,
-  image: IconImage | undefined,
+  image: Readonly<ImageType> | undefined,
   file: Pick<IconFile, "kind" | "size">,
 ) {
   const canvas = createDrawingCanvas(file.size, file.size);
@@ -32,9 +32,9 @@ async function renderIcon(
   return canvasToBlob(canvas, "image/png");
 }
 
-export async function buildFaviconPackage(
+export async function buildFaviconPackage<ImageType extends IconImage>(
   design: IconDesign,
-  image: IconImage | undefined,
+  image: Readonly<ImageType> | undefined,
   options: FaviconPackageOptions,
 ) {
   const files = [
@@ -42,7 +42,7 @@ export async function buildFaviconPackage(
     ...(options.includeIos ? iosIconFiles : []),
     ...(options.includeAndroid ? androidIconFiles : []),
   ];
-  const entries: { data: Blob | Uint8Array; name: string }[] = await Promise.all(
+  const entries: { readonly data: Blob | Uint8Array; readonly name: string }[] = await Promise.all(
     files.map(async function renderFile(file) {
       return { name: file.path, data: await renderIcon(design, image, file) };
     }),

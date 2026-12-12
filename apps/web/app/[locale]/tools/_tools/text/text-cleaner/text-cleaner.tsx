@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -25,8 +26,8 @@ import { CleaningStepOptions } from "./cleaning-step-options";
 import { CleaningStepRow } from "./cleaning-step-row";
 
 interface TextCleanerProps {
-  locale: string;
-  messages: ToolMessages<TextCleanerMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<TextCleanerMessageKey>;
 }
 
 const operationLabelKeys = {
@@ -59,7 +60,7 @@ function stripHtmlTags(html: string) {
   return new DOMParser().parseFromString(html, "text/html").body.textContent;
 }
 
-export function TextCleaner({ locale, messages }: TextCleanerProps) {
+export function TextCleaner({ locale, messages }: TextCleanerProps): React.JSX.Element {
   const [input, setInput] = useState("");
   const [steps, setSteps] = useState<CleaningStep[]>(function createSteps() {
     return cleaningOperationIds.map(function createStep(id) {
@@ -76,7 +77,7 @@ export function TextCleaner({ locale, messages }: TextCleanerProps) {
   });
 
   function updateStep(index: number, enabled: boolean) {
-    setSteps(function toggleStep(current) {
+    setSteps(function toggleStep<Item extends CleaningStep>(current: readonly Readonly<Item>[]) {
       return current.map(function updateEnabled(step, stepIndex) {
         return stepIndex === index ? { ...step, enabled } : step;
       });
@@ -89,7 +90,7 @@ export function TextCleaner({ locale, messages }: TextCleanerProps) {
   }
 
   function moveStep(index: number, offset: number) {
-    setSteps(function reorder(current) {
+    setSteps(function reorder<Item extends CleaningStep>(current: readonly Readonly<Item>[]) {
       const next = [...current];
       const [moved] = next.splice(index, 1);
       if (moved) next.splice(index + offset, 0, moved);

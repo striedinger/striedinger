@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { ArrowUpDownIcon } from "@workspace/icons/arrow-up-down-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -26,7 +28,7 @@ import {
 import { ContrastSuggestionRow } from "./contrast-suggestion-row";
 
 interface ContrastCheckerProps {
-  messages: ToolMessages<ContrastCheckerMessageKey>;
+  readonly messages: ToolMessages<ContrastCheckerMessageKey>;
 }
 
 const criterionLabels = {
@@ -58,7 +60,7 @@ type Target = keyof typeof targets;
 const black: Rgba = { r: 0, g: 0, b: 0, alpha: 1 };
 const white: Rgba = { r: 1, g: 1, b: 1, alpha: 1 };
 
-export function ContrastChecker({ messages }: ContrastCheckerProps) {
+export function ContrastChecker({ messages }: ContrastCheckerProps): React.JSX.Element {
   const [textHex, setTextHex] = useState("#5b6b7f");
   const [backgroundHex, setBackgroundHex] = useState("#f2f4f7");
   const [target, setTarget] = useState<Target>("4.5");
@@ -164,7 +166,11 @@ export function ContrastChecker({ messages }: ContrastCheckerProps) {
             ]
           }
         >
-          {result.criteria.map(function renderCriterion(criterion) {
+          {result.criteria.map(function renderCriterion(criterion: {
+            readonly id: "normal-aa" | "normal-aaa" | "large-aa" | "large-aaa" | "ui-aa";
+            readonly minimum: 3 | 7 | 4.5;
+            readonly passes: boolean;
+          }) {
             const [subject, level] = criterionLabels[criterion.id];
             return (
               <IosValueRow

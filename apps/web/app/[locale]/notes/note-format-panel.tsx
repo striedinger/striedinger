@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { ReactNode, RefObject } from "react";
 
 import { CloseIcon } from "@workspace/icons/close-icon";
@@ -13,6 +13,7 @@ import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useState } from "react";
 
+import type { ReadonlyValue } from "../../../lib/values";
 import type { NotesMessages } from "./types";
 
 import { iosStrongGlassClassName } from "../../../components/ios/ios-glass";
@@ -32,34 +33,45 @@ import {
 import { NoteFormatIconButton } from "./note-format-icon-button";
 
 interface NoteFormatPanelProps {
-  editorRef: RefObject<HTMLDivElement | null>;
-  focusEditor: () => HTMLDivElement | null;
-  messages: NotesMessages;
-  onClose: () => void;
+  readonly editorRef: RefObject<HTMLDivElement | null>;
+  readonly focusEditor: () => HTMLDivElement | null;
+  readonly messages: NotesMessages;
+  readonly onClose: () => void;
 }
 
-export function NoteFormatPanel({
+export function NoteFormatPanel<Props extends NoteFormatPanelProps>({
   editorRef,
   focusEditor,
   messages,
   onClose,
-}: NoteFormatPanelProps) {
+}: Readonly<Props>): React.JSX.Element {
   const [formatState, setFormatState] = useState<NoteFormatState>(emptyFormatState);
-  const blockStyles: ReadonlyArray<{ className: string; label: string; style: NoteBlockStyle }> = [
+  const blockStyles: ReadonlyArray<{
+    readonly className: string;
+    readonly label: string;
+    readonly style: NoteBlockStyle;
+  }> = [
     { style: "h1", label: messages.Title, className: "text-ios-title2 font-bold" },
     { style: "h2", label: messages.Heading, className: "text-[18px] font-bold" },
     { style: "h3", label: messages.Subheading, className: "text-ios-callout font-semibold" },
     { style: "p", label: messages.Body, className: "text-ios-subheadline" },
     { style: "pre", label: messages.Monostyled, className: "font-mono text-[14px]" },
   ];
-  const inlineStyles: ReadonlyArray<{ className: string; label: string; style: NoteInlineStyle }> =
-    [
-      { style: "bold", label: messages.Bold, className: "font-bold" },
-      { style: "italic", label: messages.Italic, className: "italic font-serif" },
-      { style: "underline", label: messages.Underline, className: "underline underline-offset-2" },
-      { style: "strikeThrough", label: messages.Strikethrough, className: "line-through" },
-    ];
-  const listStyles: ReadonlyArray<{ icon: ReactNode; label: string; style: NoteListStyle }> = [
+  const inlineStyles: ReadonlyArray<{
+    readonly className: string;
+    readonly label: string;
+    readonly style: NoteInlineStyle;
+  }> = [
+    { style: "bold", label: messages.Bold, className: "font-bold" },
+    { style: "italic", label: messages.Italic, className: "italic font-serif" },
+    { style: "underline", label: messages.Underline, className: "underline underline-offset-2" },
+    { style: "strikeThrough", label: messages.Strikethrough, className: "line-through" },
+  ];
+  const listStyles: ReadonlyArray<{
+    readonly icon: ReactNode;
+    readonly label: string;
+    readonly style: NoteListStyle;
+  }> = [
     { style: "bulleted", label: messages["Bulleted List"], icon: <ListBulletIcon /> },
     { style: "dashed", label: messages["Dashed List"], icon: <ListDashIcon /> },
     { style: "numbered", label: messages["Numbered List"], icon: <ListNumberIcon /> },
@@ -85,7 +97,9 @@ export function NoteFormatPanel({
     [editorRef],
   );
 
-  function runFormatCommand(command: (editor: HTMLDivElement) => void) {
+  function runFormatCommand(
+    command: <InputEditor extends HTMLDivElement>(editor: Readonly<InputEditor>) => void,
+  ) {
     const editor = focusEditor();
     if (!editor) return;
     command(editor);
@@ -126,7 +140,9 @@ export function NoteFormatPanel({
                 blockStyle.className,
               )}
               onClick={function selectBlockStyle() {
-                runFormatCommand(function applySelectedBlockStyle(editor) {
+                runFormatCommand(function applySelectedBlockStyle<
+                  EditorType extends HTMLDivElement,
+                >(editor: Readonly<EditorType>) {
                   applyBlockStyle(editor, blockStyle.style);
                 });
               }}
@@ -161,14 +177,18 @@ export function NoteFormatPanel({
       </div>
       <div className="flex gap-2">
         <div className="grid flex-3 grid-cols-3 overflow-hidden rounded-ios-lg bg-ios-fill/60">
-          {listStyles.map(function renderListStyle(listStyle) {
+          {listStyles.map(function renderListStyle<
+            ListStyleType extends (typeof listStyles)[number],
+          >(listStyle: ReadonlyValue<ListStyleType>) {
             return (
               <NoteFormatIconButton
                 key={listStyle.style}
                 label={listStyle.label}
                 pressed={formatState.listStyle === listStyle.style}
                 onClick={function toggleSelectedList() {
-                  runFormatCommand(function applyListStyle(editor) {
+                  runFormatCommand(function applyListStyle<EditorType extends HTMLDivElement>(
+                    editor: Readonly<EditorType>,
+                  ) {
                     toggleList(editor, listStyle.style);
                   });
                 }}
@@ -183,7 +203,9 @@ export function NoteFormatPanel({
             label={messages["Decrease Indent"]}
             disabled={!formatState.inList}
             onClick={function decreaseIndent() {
-              runFormatCommand(function applyDecreaseIndent(editor) {
+              runFormatCommand(function applyDecreaseIndent<EditorType extends HTMLDivElement>(
+                editor: Readonly<EditorType>,
+              ) {
                 changeIndent(editor, "decrease");
               });
             }}
@@ -194,7 +216,9 @@ export function NoteFormatPanel({
             label={messages["Increase Indent"]}
             disabled={!formatState.inList}
             onClick={function increaseIndent() {
-              runFormatCommand(function applyIncreaseIndent(editor) {
+              runFormatCommand(function applyIncreaseIndent<EditorType extends HTMLDivElement>(
+                editor: Readonly<EditorType>,
+              ) {
                 changeIndent(editor, "increase");
               });
             }}

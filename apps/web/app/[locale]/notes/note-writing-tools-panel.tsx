@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { RefObject } from "react";
 
 import { CheckCircleIcon } from "@workspace/icons/check-circle-icon";
@@ -25,30 +25,35 @@ import {
 import { proofreadNote, rewriteNote, summarizeNote } from "./note-writing-tools";
 
 export interface NoteWritingToolsAvailability {
-  proofread: boolean;
-  rewrite: boolean;
-  summarize: boolean;
+  readonly proofread: boolean;
+  readonly rewrite: boolean;
+  readonly summarize: boolean;
 }
 
 interface NoteWritingToolsPanelProps {
-  aiLabels: OnDeviceAiLabels;
-  availability: NoteWritingToolsAvailability;
-  editorRef: RefObject<HTMLDivElement | null>;
-  getSelectionRange: () => Range | null;
-  locale: string;
-  messages: NotesMessages;
-  onClose: () => void;
+  readonly aiLabels: OnDeviceAiLabels;
+  readonly availability: NoteWritingToolsAvailability;
+  readonly editorRef: RefObject<HTMLDivElement | null>;
+  readonly getSelectionRange: () => Range | null;
+  readonly locale: string;
+  readonly messages: NotesMessages;
+  readonly onClose: () => void;
 }
 
 type WritingResult =
   | {
-      kind: "proofread";
-      corrections: readonly ProofreadCorrection[];
-      snapshot: NoteTextSnapshot;
-      text: string;
+      readonly kind: "proofread";
+      readonly corrections: readonly ProofreadCorrection[];
+      readonly snapshot: NoteTextSnapshot;
+      readonly text: string;
     }
-  | { kind: "rewrite"; canReplace: boolean; range: Range | null; text: string }
-  | { kind: "summary"; text: string };
+  | {
+      readonly kind: "rewrite";
+      readonly canReplace: boolean;
+      readonly range: Range | null;
+      readonly text: string;
+    }
+  | { readonly kind: "summary"; readonly text: string };
 
 const toolButtonClassName =
   "flex h-16 flex-col items-center justify-center gap-1 rounded-ios-lg bg-ios-grouped-background text-ios-subheadline font-semibold text-ios-label outline-none select-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:bg-ios-fill [&_svg]:size-5 [&_svg]:text-ios-tint";
@@ -56,7 +61,7 @@ const groupClassName = "flex flex-col overflow-hidden rounded-ios-lg bg-ios-grou
 const rowClassName =
   "relative flex min-h-11 items-center px-4 text-left text-ios-body text-ios-label outline-none select-none not-last:after:absolute not-last:after:right-0 not-last:after:bottom-0 not-last:after:left-4 not-last:after:h-px not-last:after:scale-y-50 not-last:after:bg-ios-separator focus-visible:bg-ios-fill active:bg-ios-fill disabled:text-ios-tertiary-label";
 
-export function NoteWritingToolsPanel({
+export function NoteWritingToolsPanel<Props extends NoteWritingToolsPanelProps>({
   aiLabels,
   availability,
   editorRef,
@@ -64,7 +69,7 @@ export function NoteWritingToolsPanel({
   locale,
   messages,
   onClose,
-}: NoteWritingToolsPanelProps) {
+}: Readonly<Props>): React.JSX.Element {
   const task = useOnDeviceAiTask();
   const [result, setResult] = useState<WritingResult | null>(null);
   const [isCopied, setIsCopied] = useState(false);
@@ -156,12 +161,12 @@ export function NoteWritingToolsPanel({
     result !== null &&
     ((result.kind === "proofread" && result.corrections.length > 0) ||
       (result.kind === "rewrite" && result.canReplace && result.text.trim() !== ""));
-  const rewriteStyles: readonly { label: string; style: NoteRewriteStyle }[] = [
+  const rewriteStyles: readonly { readonly label: string; readonly style: NoteRewriteStyle }[] = [
     { label: messages.Friendly, style: "friendly" },
     { label: messages.Professional, style: "professional" },
     { label: messages.Concise, style: "concise" },
   ];
-  const summaryStyles: readonly { label: string; style: NoteSummaryStyle }[] = [
+  const summaryStyles: readonly { readonly label: string; readonly style: NoteSummaryStyle }[] = [
     { label: messages.Summary, style: "summary" },
     { label: messages["Key Points"], style: "key-points" },
   ];

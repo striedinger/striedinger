@@ -8,8 +8,8 @@ import { findContentBounds } from "./page-boxes";
 const detectionScale = 0.75;
 const padding = 4;
 
-export async function detectWhiteSpace(
-  document: PDFDocumentProxy,
+export async function detectWhiteSpace<DocumentType extends PDFDocumentProxy>(
+  document: Readonly<DocumentType>,
   pageNumber: number,
 ): Promise<DisplayMargins | undefined> {
   const rendered = await renderPdfPage(document, pageNumber, detectionScale);

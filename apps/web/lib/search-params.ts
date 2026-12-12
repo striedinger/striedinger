@@ -1,3 +1,3 @@
-export function singleSearchParam(value: string | string[] | undefined) {
-  return Array.isArray(value) ? value[0] : value;
+export function singleSearchParam(value: string | readonly string[] | undefined) {
+  return typeof value === "string" ? value : value?.[0];
 }

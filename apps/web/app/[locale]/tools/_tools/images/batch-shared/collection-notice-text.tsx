@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { ImageCollectionNotice } from "./use-image-collection";
@@ -5,15 +7,19 @@ import type { ImageCollectionNotice } from "./use-image-collection";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 
 interface CollectionNoticeTextProps {
-  labels: {
-    rejected: string;
-    skipped: string;
+  readonly labels: {
+    readonly rejected: string;
+    readonly skipped: string;
   };
-  maxFiles: number;
-  notice: ImageCollectionNotice | null;
+  readonly maxFiles: number;
+  readonly notice: ImageCollectionNotice | null;
 }
 
-export function CollectionNoticeText({ labels, maxFiles, notice }: CollectionNoticeTextProps) {
+export function CollectionNoticeText({
+  labels,
+  maxFiles,
+  notice,
+}: CollectionNoticeTextProps): React.JSX.Element | null {
   if (!notice) return null;
   const parts = [
     notice.rejected > 0 ? formatMessage(labels.rejected, { count: notice.rejected }) : "",

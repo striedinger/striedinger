@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useState } from "react";
@@ -6,15 +7,15 @@ import { useEffect, useState } from "react";
 import { formatElapsedTime } from "./sudoku";
 
 interface SudokuTimerProps {
-  completedSeconds?: number | undefined;
-  startedAt?: number | undefined;
+  readonly completedSeconds?: number | undefined;
+  readonly startedAt?: number | undefined;
 }
 
-export function SudokuTimer({ completedSeconds, startedAt }: SudokuTimerProps) {
+export function SudokuTimer({ completedSeconds, startedAt }: SudokuTimerProps): React.JSX.Element {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   useEffect(
-    function updateTimer() {
+    function updateTimer(): (() => void) | undefined {
       if (completedSeconds !== undefined || startedAt === undefined) {
         return undefined;
       }

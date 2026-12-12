@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -13,10 +14,10 @@ import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-i
 import { branchPrefixes, buildBranchName, type BranchDraft } from "./git-text";
 
 interface BranchPanelProps {
-  messages: ToolMessages<GitToolkitMessageKey>;
+  readonly messages: ToolMessages<GitToolkitMessageKey>;
 }
 
-export function BranchPanel({ messages }: BranchPanelProps) {
+export function BranchPanel({ messages }: BranchPanelProps): React.JSX.Element {
   const [draft, setDraft] = useState<BranchDraft>({
     description: "Add OAuth login",
     maxLength: 50,

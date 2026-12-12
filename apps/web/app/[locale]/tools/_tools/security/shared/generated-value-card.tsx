@@ -1,3 +1,4 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { RefreshIcon } from "@workspace/icons/refresh-icon";
@@ -8,17 +9,17 @@ import { iosChipButtonClassName } from "../../../../../../components/ios/ios-but
 import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-button";
 
 interface GeneratedValueCardProps {
-  children?: ReactNode;
-  copiedLabel: string;
-  copyLabel: string;
-  generateLabel: string;
-  onGenerate: () => void;
-  placeholder: string;
-  regenerateLabel: string;
-  value: string;
+  readonly children?: ReactNode;
+  readonly copiedLabel: string;
+  readonly copyLabel: string;
+  readonly generateLabel: string;
+  readonly onGenerate: () => void;
+  readonly placeholder: string;
+  readonly regenerateLabel: string;
+  readonly value: string;
 }
 
-export function GeneratedValueCard({
+export function GeneratedValueCard<Props extends GeneratedValueCardProps>({
   children,
   copiedLabel,
   copyLabel,
@@ -27,7 +28,7 @@ export function GeneratedValueCard({
   placeholder,
   regenerateLabel,
   value,
-}: GeneratedValueCardProps) {
+}: Readonly<Props>): React.JSX.Element {
   return (
     <div className="flex flex-col gap-4 rounded-ios-xl bg-ios-grouped-cell p-5">
       <output

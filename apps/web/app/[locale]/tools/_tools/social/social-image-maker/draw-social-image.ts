@@ -6,23 +6,23 @@ import { fitTextBlock } from "./fit-text";
 import { fontStacks, gradientPresets, type SocialDesign } from "./social-design";
 
 export interface DesignImages {
-  background: ImageBitmap | null;
-  logo: ImageBitmap | null;
+  readonly background: ImageBitmap | null;
+  readonly logo: ImageBitmap | null;
 }
 
 interface Box {
-  height: number;
-  width: number;
-  x: number;
-  y: number;
+  readonly height: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
-export function drawSocialImage(
-  context: CanvasRenderingContext2D,
+export function drawSocialImage<Context extends CanvasRenderingContext2D>(
+  context: Context,
   size: SocialSize,
   design: SocialDesign,
   images: DesignImages,
-) {
+): Context {
   const { width, height } = size;
   const base = Math.min(width, height);
   context.clearRect(0, 0, width, height);
@@ -113,6 +113,8 @@ export function drawSocialImage(
     y += block.subtitleSize * 1.3;
   }
   context.restore();
+
+  return context;
 }
 
 function findContentBox(size: SocialSize): Box {
@@ -137,13 +139,13 @@ function findContentBox(size: SocialSize): Box {
   return { x: 0, y: top * size.height, width: size.width, height: (bottom - top) * size.height };
 }
 
-function drawBackground(
-  context: CanvasRenderingContext2D,
+function drawBackground<Context extends CanvasRenderingContext2D>(
+  context: Context,
   width: number,
   height: number,
   design: SocialDesign,
   image: ImageBitmap | null,
-) {
+): Context {
   context.fillStyle = design.backgroundColor;
   context.fillRect(0, 0, width, height);
   if (design.backgroundKind === "gradient") {
@@ -151,7 +153,7 @@ function drawBackground(
       gradientPresets.find(function isPreset(candidate) {
         return candidate.id === design.gradientId;
       }) ?? gradientPresets[0];
-    if (!preset) return;
+    if (!preset) return context;
     const radians = ((preset.angle - 90) * Math.PI) / 180;
     const half = (Math.abs(width * Math.cos(radians)) + Math.abs(height * Math.sin(radians))) / 2;
     const centerX = width / 2;
@@ -184,7 +186,7 @@ function drawBackground(
       context.fillStyle = glow;
       context.fillRect(0, 0, width, height);
     }
-    return;
+    return context;
   }
   if (design.backgroundKind === "image" && image) {
     const placement = placeImage(
@@ -213,10 +215,12 @@ function drawBackground(
       context.fillRect(0, 0, width, height);
     }
   }
+
+  return context;
 }
 
-function drawLogo(
-  context: CanvasRenderingContext2D,
+function drawLogo<ContextType extends CanvasRenderingContext2D>(
+  context: Readonly<ContextType>,
   logo: ImageBitmap,
   inner: Box,
   logoSize: number,
@@ -241,15 +245,15 @@ function drawLogo(
   context.restore();
 }
 
-function drawBadge(
-  context: CanvasRenderingContext2D,
+function drawBadge<Context extends CanvasRenderingContext2D>(
+  context: Context,
   design: SocialDesign,
   font: string,
   badgeSize: number,
   badgeHeight: number,
   anchorX: number,
   y: number,
-) {
+): Context {
   const text = design.badge.trim().toLocaleUpperCase();
   context.save();
   context.font = `700 ${badgeSize}px ${font}`;
@@ -270,4 +274,6 @@ function drawBadge(
   context.textBaseline = "middle";
   context.fillText(text, x + badgeWidth / 2, y + badgeHeight / 2 + badgeSize * 0.04);
   context.restore();
+
+  return context;
 }

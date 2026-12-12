@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CloseIcon } from "@workspace/icons/close-icon";
 import { DownloadIcon } from "@workspace/icons/download-icon";
@@ -16,13 +17,13 @@ import { renderTransform } from "./render-transform";
 import { planTransform, type TransformOptions } from "./transform-geometry";
 
 interface TransformThumbnailProps {
-  fill: string | null;
-  image: CollectedImage;
-  labels: { download: string; remove: string };
-  onDownload: () => void;
-  onRemove: () => void;
-  options: TransformOptions;
-  outcome: BatchOutcome<TransformResult> | undefined;
+  readonly fill: string | null;
+  readonly image: CollectedImage;
+  readonly labels: { readonly download: string; readonly remove: string };
+  readonly onDownload: () => void;
+  readonly onRemove: () => void;
+  readonly options: TransformOptions;
+  readonly outcome: BatchOutcome<TransformResult> | undefined;
 }
 
 export function TransformThumbnail({
@@ -33,7 +34,7 @@ export function TransformThumbnail({
   onRemove,
   options,
   outcome,
-}: TransformThumbnailProps) {
+}: TransformThumbnailProps): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const plan = planTransform(image.width, image.height, options);
 
@@ -55,10 +56,12 @@ export function TransformThumbnail({
       <ToolPreviewSurface className="relative aspect-square p-2">
         <canvas
           ref={canvasRef}
-          role="img"
+
           aria-label={image.file.name}
           className="max-h-full max-w-full rounded-ios-xs object-contain shadow-ios-raised"
-        />
+        >
+          {image.file.name}
+        </canvas>
         <span className="absolute top-1.5 right-1.5 flex gap-1.5">
           {outcome?.status === "done" ? (
             <button

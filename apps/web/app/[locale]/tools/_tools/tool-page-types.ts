@@ -2,11 +2,11 @@ import type { Locale } from "@workspace/i18n";
 import type { ReactNode } from "react";
 
 export interface ToolPageProps {
-  locale: Locale;
+  readonly locale: Locale;
 }
 
 type ToolPageComponent = (props: ToolPageProps) => Promise<ReactNode> | ReactNode;
 
 export type ToolPageLoaders = Readonly<
-  Record<string, () => Promise<{ default: ToolPageComponent }>>
+  Record<string, () => Promise<{ readonly default: ToolPageComponent }>>
 >;

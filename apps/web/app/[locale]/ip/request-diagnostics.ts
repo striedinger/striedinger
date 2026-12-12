@@ -5,18 +5,18 @@ import type { IpDiagnosticRow, RequestDiagnostics } from "./types";
 import { hasText } from "../../../lib/values";
 
 interface RequestDiagnosticLabels {
-  city: string;
-  country: string;
-  forwardedAddresses: string;
-  host: string;
-  ipVersionFour: string;
-  ipVersionSix: string;
-  latitude: string;
-  longitude: string;
-  protocol: string;
-  region: string;
-  timeZone: string;
-  unavailable: string;
+  readonly city: string;
+  readonly country: string;
+  readonly forwardedAddresses: string;
+  readonly host: string;
+  readonly ipVersionFour: string;
+  readonly ipVersionSix: string;
+  readonly latitude: string;
+  readonly longitude: string;
+  readonly protocol: string;
+  readonly region: string;
+  readonly timeZone: string;
+  readonly unavailable: string;
 }
 
 interface HeadersLike {

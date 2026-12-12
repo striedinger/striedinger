@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
@@ -21,12 +23,12 @@ import { describeBase64Error } from "./describe-base64-error";
 import { detectFileType, getExtensionForMimeType, readAsText } from "./detect-file-type";
 
 interface Base64FileDecoderProps {
-  messages: ToolMessages<Base64MessageKey>;
+  readonly messages: ToolMessages<Base64MessageKey>;
 }
 
 const textPreviewLength = 2_000;
 
-export function Base64FileDecoder({ messages }: Base64FileDecoderProps) {
+export function Base64FileDecoder({ messages }: Base64FileDecoderProps): React.JSX.Element {
   const [input, setInput] = useState("");
   const [fileName, setFileName] = useState("");
   const debouncedInput = useDebouncedValue(input, 200);
@@ -76,12 +78,13 @@ export function Base64FileDecoder({ messages }: Base64FileDecoderProps) {
         <>
           {hasText(imageSource) ? (
             <ToolPreviewSurface className="h-56" aria-label={messages.Preview}>
-              {/* oxlint-disable-next-line nextjs/no-img-element */}
-              <img
-                src={imageSource}
-                alt={messages.Preview}
-                className="max-h-full max-w-full object-contain"
-              />
+              <picture className="contents">
+                <img
+                  src={imageSource}
+                  alt={messages.Preview}
+                  className="max-h-full max-w-full object-contain"
+                />
+              </picture>
             </ToolPreviewSurface>
           ) : null}
           {textPreview === null ? null : (

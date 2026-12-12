@@ -1,5 +1,6 @@
 import { parseAllDocuments, stringify } from "yaml";
 
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type { JsonValue } from "../../../../json/types";
 import type {
   ConvertError,
@@ -9,6 +10,7 @@ import type {
 } from "./convert-formats";
 
 import { parseJsonValue } from "../../../../json/json-value";
+import { isJsonArray } from "../../../../json/types";
 import { parseDelimitedText, writeDelimitedText } from "../shared/delimited-text";
 import { flattenJson } from "../shared/flatten-json";
 import { inferCellValue } from "../shared/infer-cell-value";
@@ -18,11 +20,13 @@ import { writeSql } from "../shared/write-sql";
 import { jsonToXml, XmlSyntaxError, xmlToJson } from "./xml";
 
 interface Table {
-  columns: string[];
-  rows: JsonValue[][];
+  readonly columns: string[];
+  readonly rows: JsonValue[][];
 }
 
-type DataModel = { kind: "table"; table: Table } | { kind: "tree"; value: JsonValue };
+type DataModel =
+  | { readonly kind: "table"; readonly table: Table }
+  | { readonly kind: "tree"; readonly value: JsonValue };
 
 class ConvertFailure extends Error {
   readonly detail: ConvertError;
@@ -39,7 +43,7 @@ function detectFormat(text: string): DetectedFormat {
   if (trimmed.startsWith("<")) return "xml";
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
     if (parseJsonDocument(trimmed).status === "valid") return "json";
-    const lines = trimmed.split(/\r?\n/).filter(function hasContent(line) {
+    const lines = trimmed.split(/\r?\n/u).filter(function hasContent(line) {
       return line.trim() !== "";
     });
     if (
@@ -52,12 +56,12 @@ function detectFormat(text: string): DetectedFormat {
     }
     return "json";
   }
-  const firstLine = trimmed.split(/\r?\n/, 1)[0] ?? "";
+  const firstLine = trimmed.split(/\r?\n/u, 1)[0] ?? "";
   const tabs = firstLine.split("\t").length - 1;
   const commas = firstLine.split(",").length - 1;
   if (tabs > 0 && tabs >= commas) return "tsv";
-  if (/^(?:---|%YAML)/.test(firstLine) || firstLine.startsWith("- ")) return "yaml";
-  if (/^[^,;\t|"]+:(?:\s|$)/.test(firstLine) && commas === 0) return "yaml";
+  if (/^(?:---|%YAML)/u.test(firstLine) || firstLine.startsWith("- ")) return "yaml";
+  if (/^[^,;\t|"]+:(?:\s|$)/u.test(firstLine) && commas === 0) return "yaml";
   return "csv";
 }
 
@@ -67,7 +71,7 @@ function readInput(request: ConvertRequest, format: DetectedFormat): DataModel {
     case "csv":
     case "tsv": {
       const parsed = parseDelimitedText(input, format === "tsv" ? "\t" : request.inputDelimiter);
-      const width = parsed.rows.reduce(function widest(max, row) {
+      const width = parsed.rows.reduce(function widest(max, row: readonly string[]) {
         return Math.max(max, row.length);
       }, 0);
       const [firstRow = []] = parsed.rows;
@@ -75,14 +79,14 @@ function readInput(request: ConvertRequest, format: DetectedFormat): DataModel {
         const header = request.hasHeader ? firstRow[index]?.trim() : undefined;
         return header === undefined || header === "" ? `column${index + 1}` : header;
       });
-      const rows = (request.hasHeader ? parsed.rows.slice(1) : parsed.rows).map(
-        function readRow(row) {
-          return columns.map(function readCell(_, index) {
-            const cell = row[index] ?? "";
-            return request.inferTypes ? inferCellValue(cell) : cell;
-          });
-        },
-      );
+      const rows = (request.hasHeader ? parsed.rows.slice(1) : parsed.rows).map(function readRow(
+        row: readonly string[],
+      ) {
+        return columns.map(function readCell(_, index) {
+          const cell = row[index] ?? "";
+          return request.inferTypes ? inferCellValue(cell) : cell;
+        });
+      });
       return { kind: "table", table: { columns, rows } };
     }
     case "json": {
@@ -93,7 +97,7 @@ function readInput(request: ConvertRequest, format: DetectedFormat): DataModel {
     }
     case "ndjson": {
       const values: JsonValue[] = [];
-      for (const [index, line] of input.split(/\r?\n/).entries()) {
+      for (const [index, line] of input.split(/\r?\n/u).entries()) {
         if (!line.trim()) continue;
         try {
           values.push(parseJsonValue(line));
@@ -117,7 +121,7 @@ function readInput(request: ConvertRequest, format: DetectedFormat): DataModel {
           });
         }
       }
-      const values = list.map(function toJson(document) {
+      const values = list.map(function toJson(document: { readonly toJS: () => unknown }) {
         return toJsonValue(document.toJS());
       });
       return { kind: "tree", value: values.length === 1 ? (values[0] ?? null) : values };
@@ -148,10 +152,10 @@ function toJsonValue(value: unknown): JsonValue {
   return typeof serialized === "string" ? parseJsonValue(serialized) : null;
 }
 
-function findRecords(value: JsonValue): JsonValue[] {
+function findRecords(value: JsonValue): readonly JsonValue[] {
   let current = value;
   for (let depth = 0; depth < 8; depth += 1) {
-    if (Array.isArray(current)) return current;
+    if (isJsonArray(current)) return current;
     if (current === null || typeof current !== "object") return [current];
     const entries = Object.entries(current);
     const [onlyEntry] = entries;
@@ -167,8 +171,8 @@ function treeToTable(value: JsonValue, flatten: boolean): Table {
   const columns: string[] = [];
   const columnIndexes = new Map<string, number>();
   const records = findRecords(value).map(function toRecord(record): Record<string, JsonValue> {
-    if (record === null || typeof record !== "object" || Array.isArray(record)) {
-      if (Array.isArray(record) && flatten) return flattenJson(record, "dot", ".");
+    if (record === null || typeof record !== "object" || isJsonArray(record)) {
+      if (isJsonArray(record) && flatten) return flattenJson(record, "dot", ".");
       return { value: record };
     }
     return flatten ? flattenJson(record, "dot", ".") : record;
@@ -182,7 +186,9 @@ function treeToTable(value: JsonValue, flatten: boolean): Table {
     }
   }
   const keys = [...columnIndexes.keys()];
-  const rows = records.map(function toRow(record) {
+  const rows = records.map(function toRow<RecordType extends Record<string, JsonValue>>(
+    record: Readonly<RecordType>,
+  ) {
     return keys.map(function readCell(key) {
       const cell = getOwnProperty(record, key);
       if (cell === undefined) return null;
@@ -192,8 +198,8 @@ function treeToTable(value: JsonValue, flatten: boolean): Table {
   return { columns, rows };
 }
 
-function tableToObjects(table: Table): JsonValue[] {
-  return table.rows.map(function toObject(row) {
+function tableToObjects<TableType extends Table>(table: Readonly<TableType>): JsonValue[] {
+  return table.rows.map(function toObject(row: readonly JsonValue[]) {
     return Object.fromEntries(
       table.columns.map(function toEntry(column, index) {
         return [column, row[index] ?? null];
@@ -216,23 +222,23 @@ function escapeHtml(text: string) {
 }
 
 function escapeMarkdownCell(text: string) {
-  return text.replaceAll("\\", "\\\\").replaceAll("|", "\\|").replaceAll(/\r?\n/g, "<br>");
+  return text.replaceAll("\\", "\\\\").replaceAll("|", "\\|").replaceAll(/\r?\n/gu, "<br>");
 }
 
-function writeMarkdownTable(table: Table) {
+function writeMarkdownTable<TableType extends Table>(table: Readonly<TableType>) {
   const header = `| ${table.columns.map(escapeMarkdownCell).join(" | ")} |`;
   const divider = `| ${table.columns
     .map(function alignColumn(_, index) {
       const isNumeric =
         table.rows.length > 0 &&
-        table.rows.every(function isNumber(row) {
+        table.rows.every(function isNumber(row: readonly JsonValue[]) {
           const cell = row[index];
           return typeof cell === "number" || cell === null;
         });
       return isNumeric ? "---:" : "---";
     })
     .join(" | ")} |`;
-  const body = table.rows.map(function writeRow(row) {
+  const body = table.rows.map(function writeRow(row: readonly JsonValue[]) {
     return `| ${table.columns
       .map(function writeCell(_, index) {
         return escapeMarkdownCell(cellText(row[index] ?? null));
@@ -242,11 +248,11 @@ function writeMarkdownTable(table: Table) {
   return [header, divider, ...body].join("\n");
 }
 
-function writeHtmlTable(table: Table) {
+function writeHtmlTable<TableType extends Table>(table: Readonly<TableType>) {
   const headerCells = table.columns.map(function writeHeader(column) {
     return `      <th>${escapeHtml(column)}</th>`;
   });
-  const bodyRows = table.rows.map(function writeRow(row) {
+  const bodyRows = table.rows.map(function writeRow(row: readonly JsonValue[]) {
     const cells = table.columns.map(function writeCell(_, index) {
       return `      <td>${escapeHtml(cellText(row[index] ?? null))}</td>`;
     });
@@ -266,7 +272,10 @@ function writeHtmlTable(table: Table) {
   ].join("\n");
 }
 
-function writeOutput(model: DataModel, request: ConvertRequest): string {
+function writeOutput<ModelType extends DataModel>(
+  model: ReadonlyValue<ModelType>,
+  request: ConvertRequest,
+): string {
   const { outputFormat } = request;
   function getTable() {
     return model.kind === "table" ? model.table : treeToTable(model.value, request.flattenNested);
@@ -283,7 +292,7 @@ function writeOutput(model: DataModel, request: ConvertRequest): string {
       return JSON.stringify(getTree(), null, request.prettyJson ? 2 : undefined);
     case "ndjson": {
       const tree = getTree();
-      return (Array.isArray(tree) ? tree : [tree])
+      return (isJsonArray(tree) ? tree : [tree])
         .map(function writeLine(item) {
           return JSON.stringify(item);
         })
@@ -310,8 +319,10 @@ function writeOutput(model: DataModel, request: ConvertRequest): string {
     case "tsv":
     case "delimited": {
       const table = getTable();
-      const rows = table.rows.map(function writeRow(row) {
-        return row.map(cellText);
+      const rows = table.rows.map(function writeRow(row: readonly JsonValue[]) {
+        return row.map(function mapCellText(entryValue) {
+          return cellText(entryValue);
+        });
       });
       const delimiter =
         outputFormat === "csv"

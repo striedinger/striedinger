@@ -3,15 +3,15 @@ import type { JsonValue } from "../../../../json/types";
 import { parseJsonValue } from "../../../../json/json-value";
 
 export interface JsonSyntaxError {
-  column: number;
-  found: string;
-  line: number;
+  readonly column: number;
+  readonly found: string;
+  readonly line: number;
 }
 
 export type JsonDocumentResult =
-  | { status: "empty" }
-  | { status: "invalid"; error: JsonSyntaxError }
-  | { status: "valid"; value: JsonValue };
+  | { readonly status: "empty" }
+  | { readonly status: "invalid"; readonly error: JsonSyntaxError }
+  | { readonly status: "valid"; readonly value: JsonValue };
 
 export function parseJsonDocument(text: string): JsonDocumentResult {
   if (!text.trim()) return { status: "empty" };
@@ -43,7 +43,7 @@ function findJsonErrorOffset(text: string): number {
       if (character === "\\") {
         const escaped = text.charAt(index + 1);
         if (escaped === "u") {
-          if (!/^[\da-f]{4}$/i.test(text.slice(index + 2, index + 6))) {
+          if (!/^[\da-f]{4}$/iu.test(text.slice(index + 2, index + 6))) {
             index += 2;
             return false;
           }
@@ -70,7 +70,7 @@ function findJsonErrorOffset(text: string): number {
         return true;
       }
     }
-    const match = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(
+    const match = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/u.exec(
       text.slice(index, index + 400),
     );
     if (!match) return false;

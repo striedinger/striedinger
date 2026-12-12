@@ -15,13 +15,13 @@ export const commitTypes = [
 export type CommitType = (typeof commitTypes)[number];
 
 export interface CommitDraft {
-  body: string;
-  breaking: boolean;
-  breakingDescription: string;
-  description: string;
-  issues: string;
-  scope: string;
-  type: CommitType;
+  readonly body: string;
+  readonly breaking: boolean;
+  readonly breakingDescription: string;
+  readonly description: string;
+  readonly issues: string;
+  readonly scope: string;
+  readonly type: CommitType;
 }
 
 export function buildCommitMessage(draft: CommitDraft) {
@@ -41,10 +41,10 @@ export function buildCommitMessage(draft: CommitDraft) {
 
 function parseIssues(text: string) {
   return text
-    .split(/[\s,]+/)
+    .split(/[\s,]+/u)
     .filter(Boolean)
     .map(function formatIssue(issue) {
-      return /^\d+$/.test(issue) ? `#${issue}` : issue;
+      return /^\d+$/u.test(issue) ? `#${issue}` : issue;
     });
 }
 
@@ -53,8 +53,8 @@ function wrapText(text: string, width: number) {
     .split("\n")
     .map(function wrapLine(line) {
       if (line.length <= width) return line;
-      const indent = /^(\s*(?:[-*]|\d+\.)?\s*)/.exec(line)?.[1] ?? "";
-      const words = line.slice(indent.length).split(/\s+/);
+      const indent = /^(\s*(?:[-*]|\d+\.)?\s*)/u.exec(line)?.[1] ?? "";
+      const words = line.slice(indent.length).split(/\s+/u);
       const lines: string[] = [];
       let current = indent;
       for (const word of words) {
@@ -80,10 +80,10 @@ export type CommitIssue =
   | "invalid-scope";
 
 const pastTenseVerbs =
-  /^(added|fixed|updated|removed|changed|improved|refactored|renamed|deleted|created|implemented|moved|bumped|upgraded|merged)\b/i;
+  /^(added|fixed|updated|removed|changed|improved|refactored|renamed|deleted|created|implemented|moved|bumped|upgraded|merged)\b/iu;
 
 const thirdPersonVerbs =
-  /^(adds|fixes|updates|removes|changes|improves|refactors|renames|deletes|creates|implements|moves|bumps|upgrades|merges)\b/i;
+  /^(adds|fixes|updates|removes|changes|improves|refactors|renames|deletes|creates|implements|moves|bumps|upgrades|merges)\b/iu;
 
 export function validateCommit(draft: CommitDraft) {
   const issues: CommitIssue[] = [];
@@ -94,13 +94,13 @@ export function validateCommit(draft: CommitDraft) {
   if (
     pastTenseVerbs.test(description) ||
     thirdPersonVerbs.test(description) ||
-    /^\w+ing\b/i.test(description)
+    /^\w+ing\b/iu.test(description)
   ) {
     issues.push("not-imperative");
   }
   if (/^\p{Lu}\p{Ll}/u.test(description)) issues.push("capitalized");
   if (description.endsWith(".")) issues.push("trailing-period");
-  if (draft.scope.trim() && !/^[\w./-]+$/.test(draft.scope.trim())) issues.push("invalid-scope");
+  if (draft.scope.trim() && !/^[\w./-]+$/u.test(draft.scope.trim())) issues.push("invalid-scope");
   return { header, issues };
 }
 
@@ -117,11 +117,11 @@ export const branchPrefixes = [
 ] as const;
 
 export interface BranchDraft {
-  description: string;
-  maxLength: number;
-  prefix: string;
-  separator: "-" | "_";
-  ticket: string;
+  readonly description: string;
+  readonly maxLength: number;
+  readonly prefix: string;
+  readonly separator: "-" | "_";
+  readonly ticket: string;
 }
 
 export function buildBranchName({
@@ -133,14 +133,14 @@ export function buildBranchName({
 }: BranchDraft) {
   const ticketPart = ticket
     .trim()
-    .replaceAll(/[^\w-]+/g, separator)
-    .replaceAll(/^[-_]+|[-_]+$/g, "");
+    .replaceAll(/[^\w-]+/gu, separator)
+    .replaceAll(/^[-_]+|[-_]+$/gu, "");
   const words =
     description
       .normalize("NFKD")
       .replaceAll(/\p{M}/gu, "")
       .toLowerCase()
-      .match(/[a-z\d]+/g) ?? [];
+      .match(/[a-z\d]+/gu) ?? [];
   const head = `${prefix}${ticketPart}`;
   let name = head;
   for (const word of words) {
@@ -148,5 +148,5 @@ export function buildBranchName({
     if (next.length > maxLength && name !== head) break;
     name = next;
   }
-  return name.slice(0, Math.max(maxLength, head.length)).replace(/[-_./]+$/, "");
+  return name.slice(0, Math.max(maxLength, head.length)).replace(/[-_./]+$/u, "");
 }

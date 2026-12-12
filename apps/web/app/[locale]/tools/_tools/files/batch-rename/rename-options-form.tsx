@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { BatchRenameMessageKey } from "./batch-rename-messages";
@@ -19,10 +20,10 @@ import {
 } from "./rename-files";
 
 interface RenameOptionsFormProps {
-  messages: ToolMessages<BatchRenameMessageKey>;
-  onChange: (options: RenameOptions) => void;
-  options: RenameOptions;
-  regexError: boolean;
+  readonly messages: ToolMessages<BatchRenameMessageKey>;
+  readonly onChange: (options: RenameOptions) => void;
+  readonly options: RenameOptions;
+  readonly regexError: boolean;
 }
 
 const tokens = ["{name}", "{ext}", "{n}", "{date}", "{time}", "{size}", "{parent}"] as const;
@@ -49,7 +50,7 @@ export function RenameOptionsForm({
   onChange,
   options,
   regexError,
-}: RenameOptionsFormProps) {
+}: RenameOptionsFormProps): React.JSX.Element {
   function update<Key extends keyof RenameOptions>(key: Key, value: RenameOptions[Key]) {
     onChange({ ...options, [key]: value });
   }

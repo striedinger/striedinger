@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useEffect, useRef, useState } from "react";
 
@@ -12,11 +13,11 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { hashFile, type FileHashes } from "./hash-file";
 
 interface FileHashSectionProps {
-  file: File;
-  messages: ToolMessages<FileInspectorMessageKey>;
+  readonly file: File;
+  readonly messages: ToolMessages<FileInspectorMessageKey>;
 }
 
-export function FileHashSection({ file, messages }: FileHashSectionProps) {
+export function FileHashSection({ file, messages }: FileHashSectionProps): React.JSX.Element {
   const [hashes, setHashes] = useState<FileHashes | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);

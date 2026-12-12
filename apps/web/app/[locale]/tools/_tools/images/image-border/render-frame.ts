@@ -1,3 +1,4 @@
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type { Rect, Size } from "../editing-kit/geometry";
 import type { FrameSettings } from "./frame-layout";
 
@@ -5,7 +6,11 @@ import { createCanvas, getContext2d } from "../editing-kit/canvas";
 import { parseHexColor } from "../editing-kit/pixel-ops";
 import { layoutFrame } from "./frame-layout";
 
-function traceRoundedRect(context: CanvasRenderingContext2D, rect: Rect, radius: number) {
+function traceRoundedRect<ContextType extends CanvasRenderingContext2D>(
+  context: Readonly<ContextType>,
+  rect: Rect,
+  radius: number,
+) {
   context.beginPath();
   context.roundRect(
     rect.x,
@@ -16,8 +21,8 @@ function traceRoundedRect(context: CanvasRenderingContext2D, rect: Rect, radius:
   );
 }
 
-export function renderFrame(
-  image: CanvasImageSource & Size,
+export function renderFrame<ImageType extends CanvasImageSource & Size>(
+  image: ReadonlyValue<ImageType>,
   source: Size,
   settings: FrameSettings,
   scale: number,

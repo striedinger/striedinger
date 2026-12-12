@@ -4,8 +4,8 @@ import { getJsonQuestionOptions } from "./json-intelligence-options";
 const maximumJsonCharacters = 12_000;
 
 interface JsonRequestContext {
-  monitor: (monitor: AICreateMonitor) => void;
-  signal: AbortSignal;
+  readonly monitor: (monitor: AICreateMonitor) => void;
+  readonly signal: AbortSignal;
 }
 
 function describeDocument(json: string) {
@@ -14,10 +14,10 @@ function describeDocument(json: string) {
     : json;
 }
 
-function createSession(
+function createSession<Props extends JsonRequestContext>(
   locale: string,
   instructions: string,
-  { monitor, signal }: JsonRequestContext,
+  { monitor, signal }: Readonly<Props>,
 ) {
   return LanguageModel.create({
     ...getJsonQuestionOptions(locale),
@@ -27,12 +27,12 @@ function createSession(
   });
 }
 
-export async function askAboutJson(
+export async function askAboutJson<ContextType extends JsonRequestContext>(
   json: string,
   question: string,
   locale: string,
   onText: (text: string) => void,
-  context: JsonRequestContext,
+  context: Readonly<ContextType>,
 ) {
   const language = new Intl.DisplayNames(["en"], { type: "language" }).of(locale) ?? "English";
   const session = await createSession(
@@ -55,10 +55,10 @@ export async function askAboutJson(
   }
 }
 
-export async function generateJsonSchema(
+export async function generateJsonSchema<ContextType extends JsonRequestContext>(
   json: string,
   locale: string,
-  context: JsonRequestContext,
+  context: Readonly<ContextType>,
 ) {
   const session = await createSession(
     locale,

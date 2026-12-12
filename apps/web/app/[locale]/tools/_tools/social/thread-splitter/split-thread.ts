@@ -5,7 +5,10 @@ export const threadPlatforms = ["x", "threads", "bluesky", "mastodon"] as const;
 export type ThreadPlatform = (typeof threadPlatforms)[number];
 
 export const threadPlatformRules: Readonly<
-  Record<ThreadPlatform, { limit: number; method: CountingMethod; name: string }>
+  Record<
+    ThreadPlatform,
+    { readonly limit: number; readonly method: CountingMethod; readonly name: string }
+  >
 > = {
   x: { limit: 280, method: "twitter", name: "X" },
   threads: { limit: 500, method: "code-points", name: "Threads" },
@@ -18,16 +21,16 @@ export const numberingStyles = ["slash", "parentheses", "brackets", "thread", "n
 export type NumberingStyle = (typeof numberingStyles)[number];
 
 export interface SplitOptions {
-  numbering: NumberingStyle;
-  platform: ThreadPlatform;
-  position: "start" | "end";
+  readonly numbering: NumberingStyle;
+  readonly platform: ThreadPlatform;
+  readonly position: "start" | "end";
 }
 
 interface Atom {
-  before: string;
-  startsParagraph: boolean;
-  startsSentence: boolean;
-  text: string;
+  readonly before: string;
+  readonly startsParagraph: boolean;
+  readonly startsSentence: boolean;
+  readonly text: string;
 }
 
 export function formatNumbering(style: NumberingStyle, index: number, total: number) {
@@ -48,12 +51,12 @@ export function formatNumbering(style: NumberingStyle, index: number, total: num
   }
 }
 
-const manualBreak = /^\s*(?:-{3,}|={3,})\s*$/m;
+const manualBreak = /^\s*(?:-{3,}|={3,})\s*$/mu;
 
 export function splitThread(text: string, options: SplitOptions): string[] {
   const { limit, method } = threadPlatformRules[options.platform];
   const sections = text
-    .replaceAll(/\r\n?/g, "\n")
+    .replaceAll(/\r\n?/gu, "\n")
     .split(manualBreak)
     .map(function trimSection(section) {
       return section.trim();
@@ -111,7 +114,7 @@ function findSentenceStarts(paragraph: string) {
 
 function tokenize(section: string): Atom[] {
   const atoms: Atom[] = [];
-  const paragraphs = section.split(/\n[ \t]*\n\s*/);
+  const paragraphs = section.split(/\n[ \t]*\n\s*/u);
   for (const [paragraphIndex, paragraph] of paragraphs.entries()) {
     const sentenceStarts = findSentenceStarts(paragraph);
     let isFirstInParagraph = true;

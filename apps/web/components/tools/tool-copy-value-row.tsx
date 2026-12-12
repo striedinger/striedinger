@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { CopyIcon } from "@workspace/icons/copy-icon";
@@ -6,14 +7,15 @@ import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useState } from "react";
 
+import { consumeResult } from "../../lib/consume-result";
 import { copyText } from "../../lib/copy-text";
 
 interface ToolCopyValueRowProps {
-  copiedLabel: string;
-  copyLabel: string;
-  label: string;
-  monospace?: boolean;
-  value: string;
+  readonly copiedLabel: string;
+  readonly copyLabel: string;
+  readonly label: string;
+  readonly monospace?: boolean;
+  readonly value: string;
 }
 
 export function ToolCopyValueRow({
@@ -22,11 +24,11 @@ export function ToolCopyValueRow({
   label,
   monospace = false,
   value,
-}: ToolCopyValueRowProps) {
+}: ToolCopyValueRowProps): React.JSX.Element {
   const [copiedAt, setCopiedAt] = useState(0);
 
   useEffect(
-    function clearConfirmation() {
+    function clearConfirmation(): (() => void) | undefined {
       if (!copiedAt) return undefined;
       const timeoutId = window.setTimeout(function resetCopied() {
         setCopiedAt(0);
@@ -46,9 +48,8 @@ export function ToolCopyValueRow({
         aria-label={`${copyLabel} ${label}`}
         className="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left outline-none select-none focus-visible:bg-ios-fill active:bg-ios-grouped-cell-pressed"
         onClick={function copyValue() {
-          void copyText(value).then(function confirmCopy(copied) {
+          void consumeResult(copyText(value), function confirmCopy(copied) {
             if (copied) setCopiedAt(Date.now());
-            return undefined;
           });
         }}
       >

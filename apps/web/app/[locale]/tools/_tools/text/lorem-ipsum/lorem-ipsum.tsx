@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { RefreshIcon } from "@workspace/icons/refresh-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -24,7 +25,7 @@ import {
 } from "./generate-lorem";
 
 interface LoremIpsumProps {
-  messages: ToolMessages<LoremIpsumMessageKey>;
+  readonly messages: ToolMessages<LoremIpsumMessageKey>;
 }
 
 const maximumCounts: Readonly<Record<LoremUnit, number>> = {
@@ -34,7 +35,7 @@ const maximumCounts: Readonly<Record<LoremUnit, number>> = {
   words: 500,
 };
 
-export function LoremIpsum({ messages }: LoremIpsumProps) {
+export function LoremIpsum({ messages }: LoremIpsumProps): React.JSX.Element {
   const [unit, setUnit] = useState<LoremUnit>("paragraphs");
   const [count, setCount] = useState(3);
   const [format, setFormat] = useState<LoremFormat>("plain");

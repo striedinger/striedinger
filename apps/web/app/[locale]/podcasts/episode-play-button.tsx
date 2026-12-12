@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { PauseFillIcon } from "@workspace/icons/pause-fill-icon";
@@ -12,14 +13,14 @@ import { playEpisode, togglePlayback } from "./podcast-player-store";
 import { getEpisodeDurationSeconds } from "./podcast-progress";
 
 interface EpisodePlayButtonProps {
-  className?: string;
-  isCurrent: boolean;
-  isPlayed: boolean;
-  isPlaying: boolean;
-  item: PodcastQueueItem;
-  locale: string;
-  messages: PodcastMessages;
-  progress: PodcastProgress | undefined;
+  readonly className?: string;
+  readonly isCurrent: boolean;
+  readonly isPlayed: boolean;
+  readonly isPlaying: boolean;
+  readonly item: PodcastQueueItem;
+  readonly locale: string;
+  readonly messages: PodcastMessages;
+  readonly progress: PodcastProgress | undefined;
 }
 
 export function EpisodePlayButton({
@@ -31,7 +32,7 @@ export function EpisodePlayButton({
   locale,
   messages,
   progress,
-}: EpisodePlayButtonProps) {
+}: EpisodePlayButtonProps): React.JSX.Element {
   const durationSeconds = getEpisodeDurationSeconds(item.episode, progress);
   const remainingSeconds = progress ? Math.max(0, durationSeconds - progress.positionSeconds) : 0;
   const progressRatio =

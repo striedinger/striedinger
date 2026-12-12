@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CloseIcon } from "@workspace/icons/close-icon";
 import { PlusIcon } from "@workspace/icons/plus-icon";
@@ -24,10 +25,9 @@ function loadCaptionGenerator() {
   return import("./caption-generator");
 }
 
-const CaptionGenerator = lazy(function importCaptionGenerator() {
-  return loadCaptionGenerator().then(function selectCaptionGenerator(module) {
-    return { default: module.CaptionGenerator };
-  });
+const CaptionGenerator = lazy(async function importCaptionGenerator() {
+  const loaded = await loadCaptionGenerator();
+  return { default: loaded.CaptionGenerator };
 });
 
 function preloadCaptionGenerator() {
@@ -35,20 +35,20 @@ function preloadCaptionGenerator() {
 }
 
 interface VideoCaptionsSectionProps {
-  aiLabels: OnDeviceAiLabels;
-  canGenerate: boolean;
-  captionMode: CaptionExportMode;
-  captions: readonly VideoCaption[];
-  file: File;
-  labels: VideoEditorLabels;
-  locale: string;
-  onAddCaption: () => void;
-  onCaptionModeChange: (mode: CaptionExportMode) => void;
-  onCaptionsChange: (captions: VideoCaption[]) => void;
-  onLanguageDetected: (language: string | null) => void;
-  onSeek: (time: number) => void;
-  playhead: PlayheadStore;
-  trim: VideoTrim;
+  readonly aiLabels: OnDeviceAiLabels;
+  readonly canGenerate: boolean;
+  readonly captionMode: CaptionExportMode;
+  readonly captions: readonly VideoCaption[];
+  readonly file: File;
+  readonly labels: VideoEditorLabels;
+  readonly locale: string;
+  readonly onAddCaption: () => void;
+  readonly onCaptionModeChange: (mode: CaptionExportMode) => void;
+  readonly onCaptionsChange: (captions: readonly VideoCaption[]) => void;
+  readonly onLanguageDetected: (language: string | null) => void;
+  readonly onSeek: (time: number) => void;
+  readonly playhead: PlayheadStore;
+  readonly trim: VideoTrim;
 }
 
 const rowClassName =
@@ -69,7 +69,7 @@ export function VideoCaptionsSection({
   onSeek,
   playhead,
   trim,
-}: VideoCaptionsSectionProps) {
+}: VideoCaptionsSectionProps): React.JSX.Element {
   const [isGenerating, setIsGenerating] = useState(false);
   const sortedCaptions = sortCaptions(captions);
   const showingCaptionId = usePlayheadSelection(playhead, function findShowingCaption(time) {
@@ -95,7 +95,7 @@ export function VideoCaptionsSection({
     );
   }
 
-  function replaceWithGenerated(generated: VideoCaption[], language: string | null) {
+  function replaceWithGenerated(generated: readonly VideoCaption[], language: string | null) {
     onLanguageDetected(language);
     onCaptionsChange([
       ...captions.filter(function isOutsideRange(caption) {
@@ -106,7 +106,7 @@ export function VideoCaptionsSection({
   }
 
   function downloadCaptions() {
-    const stem = file.name.replace(/\.[^.]+$/, "");
+    const stem = file.name.replace(/\.[^.]+$/u, "");
     downloadBlob(new Blob([captionsToWebVtt(captions, trim)], { type: "text/vtt" }), `${stem}.vtt`);
   }
 
@@ -146,7 +146,9 @@ export function VideoCaptionsSection({
                 placeholder={labels.captionText}
                 maxLength={200}
                 className="field-sizing-content min-w-0 flex-1 resize-none bg-transparent py-2.5 text-ios-body text-ios-label caret-ios-tint outline-none placeholder:text-ios-tertiary-label"
-                onChange={function editText(event) {
+                onChange={function editText(event: {
+                  readonly currentTarget: { readonly value: string };
+                }) {
                   updateText(caption.id, event.currentTarget.value);
                 }}
               />

@@ -1,6 +1,5 @@
 "use client";
-
-/* oxlint-disable no-await-in-loop */
+import type * as React from "react";
 
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -19,6 +18,7 @@ import { IosListSection } from "../../../../../../components/ios/ios-list-sectio
 import { ToolFileButton } from "../../../../../../components/tools/tool-file-button";
 import { ToolFilePicker } from "../../../../../../components/tools/tool-file-picker";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
+import { processBatch } from "../../../../../../lib/batch";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { formatBytes } from "../../../../../../lib/format-bytes";
 import { createPdfBlob } from "../shared/assemble-pdf";
@@ -33,12 +33,12 @@ import {
 import { acceptedImageTypes, isSupportedImage, prepareImage } from "./prepare-image";
 
 interface ImagesToPdfToolProps {
-  messages: ToolMessages<ImagesToPdfMessageKey>;
+  readonly messages: ToolMessages<ImagesToPdfMessageKey>;
 }
 
 interface ImageItem {
-  file: File;
-  id: string;
+  readonly file: File;
+  readonly id: string;
 }
 
 const defaultSettings: ImagesToPdfSettings = {
@@ -51,11 +51,13 @@ const defaultSettings: ImagesToPdfSettings = {
   quality: 80,
 };
 
-function hideBrokenPreview(event: SyntheticEvent<HTMLImageElement>) {
+function hideBrokenPreview<EventType extends SyntheticEvent<HTMLImageElement>>(
+  event: Readonly<EventType>,
+) {
   event.currentTarget.hidden = true;
 }
 
-export function ImagesToPdfTool({ messages }: ImagesToPdfToolProps) {
+export function ImagesToPdfTool({ messages }: ImagesToPdfToolProps): React.JSX.Element {
   const [items, setItems] = useState<ImageItem[]>([]);
   const [settings, setSettings] = useState(defaultSettings);
   const [draggedIndex, setDraggedIndex] = useState<number>();
@@ -63,11 +65,13 @@ export function ImagesToPdfTool({ messages }: ImagesToPdfToolProps) {
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
 
-  function addFiles(files: File[]) {
-    const images = files.filter(isSupportedImage);
+  function addFiles(files: readonly File[]) {
+    const images = files.filter(function filterIsSupportedImage(entryValue) {
+      return isSupportedImage(entryValue);
+    });
     if (images.length === 0) return;
     setError("");
-    setItems(function append(current) {
+    setItems(function append<Item extends ImageItem>(current: readonly Readonly<Item>[]) {
       return [
         ...current,
         ...images.map(function createItem(file) {
@@ -78,7 +82,7 @@ export function ImagesToPdfTool({ messages }: ImagesToPdfToolProps) {
   }
 
   function removeItem(item: ImageItem) {
-    setItems(function remove(current) {
+    setItems(function remove<Item extends ImageItem>(current: readonly Readonly<Item>[]) {
       return current.filter(function keep(candidate) {
         return candidate.id !== item.id;
       });
@@ -90,7 +94,7 @@ export function ImagesToPdfTool({ messages }: ImagesToPdfToolProps) {
     setError("");
     const prepared: PreparedImage[] = [];
     try {
-      for (const [index, item] of items.entries()) {
+      for await (const [index, item] of processBatch(items.entries())) {
         setProgress(
           formatMessage(messages["Preparing image {current} of {total}…"], {
             current: index + 1,
@@ -115,7 +119,7 @@ export function ImagesToPdfTool({ messages }: ImagesToPdfToolProps) {
         orientation: settings.orientation,
         pageSize: settings.pageSize,
       });
-      const baseName = settings.fileName.trim().replace(/\.pdf$/i, "") || "images";
+      const baseName = settings.fileName.trim().replace(/\.pdf$/iu, "") || "images";
       downloadBlob(createPdfBlob(bytes), `${baseName}.pdf`);
     } catch {
       setError(messages["Something went wrong. Try again."]);

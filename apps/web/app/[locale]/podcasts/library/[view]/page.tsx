@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import { notFound } from "next/navigation";
 
@@ -8,7 +9,7 @@ import { PodcastsLibraryScreen } from "../../podcasts-library-screen";
 import { createPodcastsMetadata } from "../../podcasts-metadata";
 
 interface PodcastsLibraryViewPageProps {
-  params: Promise<{ view: string }>;
+  readonly params: Promise<{ readonly view: string }>;
 }
 
 export function generateStaticParams() {
@@ -28,7 +29,9 @@ export async function generateMetadata({
   });
 }
 
-export default async function PodcastsLibraryViewPage({ params }: PodcastsLibraryViewPageProps) {
+export default async function PodcastsLibraryViewPage({
+  params,
+}: PodcastsLibraryViewPageProps): Promise<React.JSX.Element> {
   const { view } = await params;
   if (!isLibraryView(view)) notFound();
   return <PodcastsLibraryScreen view={view} />;

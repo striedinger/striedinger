@@ -2,8 +2,10 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 
 import { PDFDict, PDFDocument, PDFName, PDFRef } from "pdf-lib";
 
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type { ViewRect } from "./redaction-geometry";
 
+import { processBatch, range } from "../../../../../../lib/batch";
 import { canvasToBlob } from "../../../../../../lib/tools/images";
 import { releaseCanvas, renderPdfPage } from "../documents-shared/render-pdf-page";
 import { replacePageWithImage } from "../documents-shared/replace-page-with-image";
@@ -11,13 +13,13 @@ import { openPdfjsDocument } from "../shared/pdfjs-document";
 import { findTextMatches, toCanvasRect } from "./redaction-geometry";
 
 export interface RedactionOptions {
-  dpi: number;
-  stripMetadata: boolean;
+  readonly dpi: number;
+  readonly stripMetadata: boolean;
 }
 
-export async function applyRedactions(
-  bytes: Uint8Array,
-  source: PDFDocumentProxy,
+export async function applyRedactions<SourceType extends PDFDocumentProxy>(
+  bytes: Readonly<Uint8Array>,
+  source: Readonly<SourceType>,
   boxesByPage: ReadonlyMap<number, readonly ViewRect[]>,
   options: RedactionOptions,
   onProgress?: (done: number, total: number) => void,
@@ -28,8 +30,7 @@ export async function applyRedactions(
   });
   removeFieldsOnPages(document, pageIndexes);
   const scale = options.dpi / 72;
-  for (const [done, pageIndex] of pageIndexes.entries()) {
-    // oxlint-disable-next-line no-await-in-loop
+  for await (const [done, pageIndex] of processBatch(pageIndexes.entries())) {
     const rendered = await renderPdfPage(source, pageIndex + 1, scale);
     try {
       rendered.context.fillStyle = "#000000";
@@ -37,11 +38,11 @@ export async function applyRedactions(
         const rect = toCanvasRect(box, scale, rendered.canvas.width, rendered.canvas.height);
         rendered.context.fillRect(rect.left, rect.top, rect.width, rect.height);
       }
-      // oxlint-disable-next-line no-await-in-loop
+
       const image = await canvasToBlob(rendered.canvas, "image/jpeg", 0.92);
-      // oxlint-disable-next-line no-await-in-loop
+
       const imageBytes = new Uint8Array(await image.arrayBuffer());
-      // oxlint-disable-next-line no-await-in-loop
+
       await replacePageWithImage(
         document,
         pageIndex,
@@ -57,7 +58,10 @@ export async function applyRedactions(
   return document.save();
 }
 
-function removeFieldsOnPages(document: PDFDocument, pageIndexes: readonly number[]) {
+function removeFieldsOnPages<DocumentType extends PDFDocument>(
+  document: Readonly<DocumentType>,
+  pageIndexes: readonly number[],
+) {
   const pages = document.getPages();
   const widgetRefs = new Set<string>();
   for (const pageIndex of pageIndexes) {
@@ -71,7 +75,9 @@ function removeFieldsOnPages(document: PDFDocument, pageIndexes: readonly number
   if (widgetRefs.size === 0) return;
   const form = document.getForm();
   for (const field of form.getFields()) {
-    const onRedactedPage = field.acroField.getWidgets().some(function isOnRedactedPage(widget) {
+    const onRedactedPage = field.acroField.getWidgets().some(function isOnRedactedPage<
+      WidgetType extends ReturnType<typeof field.acroField.getWidgets>[number],
+    >(widget: ReadonlyValue<WidgetType>) {
       const reference = document.context.getObjectRef(widget.dict);
       return reference ? widgetRefs.has(reference.toString()) : false;
     });
@@ -79,7 +85,7 @@ function removeFieldsOnPages(document: PDFDocument, pageIndexes: readonly number
   }
 }
 
-function stripMetadata(document: PDFDocument) {
+function stripMetadata<DocumentType extends PDFDocument>(document: Readonly<DocumentType>) {
   document.setTitle("");
   document.setAuthor("");
   document.setSubject("");
@@ -93,19 +99,20 @@ function stripMetadata(document: PDFDocument) {
   }
 }
 
-export async function countRemainingMatches(bytes: Uint8Array, patterns: readonly RegExp[]) {
+export async function countRemainingMatches(
+  bytes: Readonly<Uint8Array>,
+  patterns: readonly Readonly<RegExp>[],
+) {
   if (patterns.length === 0) return 0;
   const document = await openPdfjsDocument(bytes);
   try {
     let remaining = 0;
-    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
-      // oxlint-disable-next-line no-await-in-loop
+    for await (const pageNumber of processBatch(range(1, document.numPages + 1))) {
       const page = await document.getPage(pageNumber);
-      // oxlint-disable-next-line no-await-in-loop
+
       const content = await page.getTextContent();
-      const items = content.items.flatMap(function keepText(item) {
-        return "str" in item ? [item] : [];
-      });
+      const items = [];
+      for (const item of content.items) if ("str" in item) items.push(item);
       for (const pattern of patterns) remaining += findTextMatches(items, pattern).length;
       page.cleanup();
     }

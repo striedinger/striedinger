@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { BookmarkIcon } from "@workspace/icons/bookmark-icon";
 import { GoBackwardIcon } from "@workspace/icons/go-backward-icon";
@@ -18,12 +19,12 @@ import { PodcastTile } from "./podcast-tile";
 import { usePodcasts } from "./podcasts-context";
 
 interface PodcastsLibraryContentProps {
-  view: LibraryView | null;
+  readonly view: LibraryView | null;
 }
 
 const gridSizes = "(min-width: 1280px) 200px, (min-width: 768px) 25vw, 45vw";
 
-export function PodcastsLibraryContent({ view }: PodcastsLibraryContentProps) {
+export function PodcastsLibraryContent({ view }: PodcastsLibraryContentProps): React.JSX.Element {
   use(browser("The podcast library is stored in the browser."));
   const { messages } = usePodcasts();
   const library = usePodcastLibrary();

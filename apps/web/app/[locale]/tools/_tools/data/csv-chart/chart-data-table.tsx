@@ -1,14 +1,16 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import { occurrenceKey } from "../../../../../../lib/values";
 
 interface ChartDataTableProps {
-  columns: readonly string[];
-  heading: string;
-  rows: ReadonlyArray<readonly string[]>;
+  readonly columns: readonly string[];
+  readonly heading: string;
+  readonly rows: ReadonlyArray<readonly string[]>;
 }
 
-export function ChartDataTable({ columns, heading, rows }: ChartDataTableProps) {
+export function ChartDataTable({ columns, heading, rows }: ChartDataTableProps): React.JSX.Element {
   const columnKey = occurrenceKey();
   const rowKey = occurrenceKey();
   const columnKeys = columns.map(function keyForColumn(name) {

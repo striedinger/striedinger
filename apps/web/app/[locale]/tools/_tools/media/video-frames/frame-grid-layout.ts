@@ -1,17 +1,17 @@
 interface GridLayoutOptions {
-  columns: number;
-  frameHeight: number;
-  frameWidth: number;
-  headerHeight: number;
-  rows: number;
-  width: number;
+  readonly columns: number;
+  readonly frameHeight: number;
+  readonly frameWidth: number;
+  readonly headerHeight: number;
+  readonly rows: number;
+  readonly width: number;
 }
 
 interface GridCell {
-  height: number;
-  width: number;
-  x: number;
-  y: number;
+  readonly height: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export function layoutFrameGrid(options: GridLayoutOptions) {

@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { CheckCircleIcon } from "@workspace/icons/check-circle-icon";
 import { Text } from "@workspace/ui/components/text";
 
@@ -11,20 +13,24 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
 
 interface TableInspectionListProps {
-  inspection: TableInspection;
-  locale: string;
-  messages: ToolMessages<TableInspectionMessageKey>;
+  readonly inspection: TableInspection;
+  readonly locale: string;
+  readonly messages: ToolMessages<TableInspectionMessageKey>;
 }
 
 interface InspectionProblem {
-  description: string;
-  id: string;
-  line: number;
+  readonly description: string;
+  readonly id: string;
+  readonly line: number;
 }
 
 const maximumListedProblems = 200;
 
-export function TableInspectionList({ inspection, locale, messages }: TableInspectionListProps) {
+export function TableInspectionList<Props extends TableInspectionListProps>({
+  inspection,
+  locale,
+  messages,
+}: Readonly<Props>): React.JSX.Element {
   const numberFormat = getNumberFormat(locale, {});
   const headerProblems = [
     ...inspection.duplicateHeaders.map(function describeDuplicate(name) {
@@ -61,7 +67,10 @@ export function TableInspectionList({ inspection, locale, messages }: TableInspe
         }),
       };
     }),
-  ].toSorted(function byLine(left, right) {
+  ].toSorted(function byLine(
+    left: { readonly id: string; readonly line: number; readonly description: string },
+    right: { readonly id: string; readonly line: number; readonly description: string },
+  ) {
     return left.line - right.line;
   });
   const isTruncated =

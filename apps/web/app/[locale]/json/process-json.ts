@@ -1,24 +1,25 @@
 import type { JsonParseResult, JsonValue } from "./types";
 
 import { parseJson } from "./parse-json";
+import { isJsonArray } from "./types";
 
 const maximumPreviewNodes = 10_000;
 const maximumPreviewDepth = 100;
 
 export interface JsonWorkerRequest {
-  id: number;
-  input: string;
+  readonly id: number;
+  readonly input: string;
 }
 
 export interface JsonWorkerReply {
-  id: number;
-  input: string;
-  response: JsonWorkerResponse;
+  readonly id: number;
+  readonly input: string;
+  readonly response: JsonWorkerResponse;
 }
 
 export interface JsonWorkerResponse {
-  formattedInput?: string | undefined;
-  result: JsonParseResult;
+  readonly formattedInput?: string | undefined;
+  readonly result: JsonParseResult;
 }
 
 export function processJson(input: string): JsonWorkerResponse {
@@ -37,7 +38,9 @@ export function processJson(input: string): JsonWorkerResponse {
 }
 
 function canPreviewJson(value: JsonValue): boolean {
-  const pendingValues: Array<{ depth: number; value: JsonValue }> = [{ depth: 0, value }];
+  const pendingValues: Array<{ readonly depth: number; readonly value: JsonValue }> = [
+    { depth: 0, value },
+  ];
   let nodeCount = 0;
 
   for (
@@ -50,7 +53,7 @@ function canPreviewJson(value: JsonValue): boolean {
     if (nodeCount > maximumPreviewNodes || currentNode.depth > maximumPreviewDepth) return false;
 
     const childDepth = currentNode.depth + 1;
-    const childValues = Array.isArray(currentNode.value)
+    const childValues = isJsonArray(currentNode.value)
       ? currentNode.value
       : typeof currentNode.value === "object" && currentNode.value !== null
         ? Object.values(currentNode.value)

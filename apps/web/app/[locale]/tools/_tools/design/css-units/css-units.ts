@@ -4,8 +4,8 @@ export const fontRelativeUnits = ["px", "rem", "em", "%", "pt"] as const;
 export type FontRelativeUnit = (typeof fontRelativeUnits)[number];
 
 export interface FontContext {
-  parentSize: number;
-  rootSize: number;
+  readonly parentSize: number;
+  readonly rootSize: number;
 }
 
 export function fontUnitToPixels(value: number, unit: FontRelativeUnit, context: FontContext) {
@@ -45,10 +45,10 @@ export const viewportUnits = [
 export type ViewportUnit = (typeof viewportUnits)[number];
 
 export interface ViewportContext {
-  dynamicToolbarHeight: number;
-  height: number;
-  toolbarsVisible: boolean;
-  width: number;
+  readonly dynamicToolbarHeight: number;
+  readonly height: number;
+  readonly toolbarsVisible: boolean;
+  readonly width: number;
 }
 
 function viewportUnitSize(unit: ViewportUnit, context: ViewportContext) {
@@ -122,11 +122,13 @@ export function snapToGrid(value: number, grid: number, mode: SnapMode) {
 
 export function parseNumberList(text: string) {
   return text
-    .split(/[\s,;]+/)
+    .split(/[\s,;]+/u)
     .map(function toNumber(part) {
-      return part ? Number(part.replace(/px$/i, "")) : Number.NaN;
+      return part ? Number(part.replace(/px$/iu, "")) : Number.NaN;
     })
-    .filter(Number.isFinite);
+    .filter(function filterIsFinite(entryValue) {
+      return Number.isFinite(entryValue);
+    });
 }
 
 export type SpacingNaming = "numeric" | "t-shirt";
@@ -150,8 +152,8 @@ const tShirtNames = [
 ];
 
 export interface SpacingToken {
-  name: string;
-  pixels: number;
+  readonly name: string;
+  readonly pixels: number;
 }
 
 export function createSpacingScale(
@@ -220,7 +222,7 @@ export function formatSpacingTailwindConfig(
 export type TableFormat = "csv" | "markdown";
 
 function escapeCsv(cell: string) {
-  return /[",\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
+  return /[",\n]/u.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 }
 
 function formatMarkdownRow(row: readonly string[]) {
@@ -239,7 +241,11 @@ export function formatTable(
   if (format === "csv") {
     return [header, ...rows]
       .map(function formatCsvRow(row) {
-        return row.map(escapeCsv).join(",");
+        return row
+          .map(function mapEscapeCsv(entryValue) {
+            return escapeCsv(entryValue);
+          })
+          .join(",");
       })
       .join("\n");
   }
@@ -250,7 +256,9 @@ export function formatTable(
         return "---";
       }),
     ),
-    ...rows.map(formatMarkdownRow),
+    ...rows.map(function mapFormatMarkdownRow(entryValue) {
+      return formatMarkdownRow(entryValue);
+    }),
   ].join("\n");
 }
 

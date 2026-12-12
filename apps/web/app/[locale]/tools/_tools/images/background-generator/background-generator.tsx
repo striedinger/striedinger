@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -42,7 +43,7 @@ import { PatternEditor } from "./pattern-editor";
 import { createGrainCss, renderBackground } from "./render-background";
 
 interface BackgroundGeneratorProps {
-  messages: ToolMessages<BackgroundGeneratorMessageKey>;
+  readonly messages: ToolMessages<BackgroundGeneratorMessageKey>;
 }
 
 const sizePresets = [
@@ -83,7 +84,7 @@ function clampSize(value: number) {
   return Number.isNaN(value) ? value : Math.min(maxSize, Math.max(16, Math.round(value)));
 }
 
-export function BackgroundGenerator({ messages }: BackgroundGeneratorProps) {
+export function BackgroundGenerator({ messages }: BackgroundGeneratorProps): React.JSX.Element {
   const [design, setDesign] = useState(defaultBackgroundDesign);
   const [width, setWidth] = useState(1920);
   const [height, setHeight] = useState(1080);

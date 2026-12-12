@@ -2,11 +2,11 @@ import type { PDFContext, PDFObject } from "pdf-lib";
 
 import type { PageWeight } from "./split-plan";
 
-import { hasText } from "../../../../../../lib/values";
+import { type ReadonlyValue, hasText } from "../../../../../../lib/values";
 
 const maximumDepth = 8;
 
-export async function measurePageWeights(bytes: Uint8Array): Promise<PageWeight[]> {
+export async function measurePageWeights(bytes: Readonly<Uint8Array>): Promise<PageWeight[]> {
   const { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef, PDFStream } =
     await import("pdf-lib");
   const document = await PDFDocument.load(bytes, {
@@ -25,8 +25,8 @@ export async function measurePageWeights(bytes: Uint8Array): Promise<PageWeight[
     return object instanceof PDFRef ? object.toString() : undefined;
   }
 
-  function collect(
-    resourceContext: PDFContext,
+  function collect<ResourceContextType extends PDFContext>(
+    resourceContext: Readonly<ResourceContextType>,
     resources: PDFObject | undefined,
     found: Map<string, number>,
     depth: number,
@@ -58,7 +58,9 @@ export async function measurePageWeights(bytes: Uint8Array): Promise<PageWeight[
     }
   }
 
-  return document.getPages().map(function measurePage(page) {
+  return document.getPages().map(function measurePage<
+    PageType extends ReturnType<typeof document.getPages>[number],
+  >(page: ReadonlyValue<PageType>) {
     const contents = page.node.get(PDFName.of("Contents"));
     const resolvedContents = contents ? context.lookup(contents) : undefined;
     const contentBytes =

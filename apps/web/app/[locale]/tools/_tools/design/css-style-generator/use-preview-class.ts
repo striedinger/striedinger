@@ -3,5 +3,5 @@
 import { useId } from "react";
 
 export function usePreviewClass(prefix: string) {
-  return `${prefix}-${useId().replaceAll(/[^\w-]/g, "")}`;
+  return `${prefix}-${useId().replaceAll(/[^\w-]/gu, "")}`;
 }

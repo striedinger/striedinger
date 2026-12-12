@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { ChevronDownIcon } from "@workspace/icons/chevron-down-icon";
 import { ChevronUpIcon } from "@workspace/icons/chevron-up-icon";
@@ -24,14 +25,18 @@ import { MatchHighlighter } from "./match-highlighter";
 import { maximumListedMatches, replaceMatches, runFindReplace } from "./search-text";
 
 interface FindReplaceProps {
-  locale: string;
-  messages: ToolMessages<FindReplaceMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<FindReplaceMessageKey>;
 }
 
 type RegexSearchState =
-  | { status: "idle" }
-  | { request: FindReplaceRequest; status: "timeout" }
-  | { reply: FindReplaceReply; request: FindReplaceRequest; status: "done" };
+  | { readonly status: "idle" }
+  | { readonly request: FindReplaceRequest; readonly status: "timeout" }
+  | {
+      readonly reply: FindReplaceReply;
+      readonly request: FindReplaceRequest;
+      readonly status: "done";
+    };
 
 function isSameSearch(
   first: Omit<FindReplaceRequest, "id">,
@@ -51,7 +56,7 @@ const maximumInputCharacters = 2_000_000;
 const navigationButtonClassName =
   "flex size-8 items-center justify-center rounded-full bg-ios-fill text-ios-tint outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:opacity-60 disabled:text-ios-tertiary-label [&_svg]:size-4";
 
-export function FindReplace({ locale, messages }: FindReplaceProps) {
+export function FindReplace({ locale, messages }: FindReplaceProps): React.JSX.Element {
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
   const [replacement, setReplacement] = useState("");
@@ -123,7 +128,7 @@ export function FindReplace({ locale, messages }: FindReplaceProps) {
   });
 
   useEffect(
-    function searchWithRegexInWorker() {
+    function searchWithRegexInWorker(): (() => void) | undefined {
       if (!options.useRegex || !searchQuery) return undefined;
       const nextSearch = {
         options,
@@ -146,7 +151,7 @@ export function FindReplace({ locale, messages }: FindReplaceProps) {
         });
         worker.addEventListener(
           "message",
-          function handleReply(event: MessageEvent<FindReplaceReply>) {
+          function handleReply(event: { readonly data: FindReplaceReply }) {
             applyReply(event.data);
           },
         );

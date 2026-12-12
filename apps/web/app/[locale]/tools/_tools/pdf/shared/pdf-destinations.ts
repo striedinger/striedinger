@@ -1,6 +1,9 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 
-export async function findDestinationPageIndex(document: PDFDocumentProxy, destination: unknown) {
+export async function findDestinationPageIndex<DocumentType extends PDFDocumentProxy>(
+  document: Readonly<DocumentType>,
+  destination: unknown,
+): Promise<number | undefined> {
   const resolved: unknown =
     typeof destination === "string" ? await document.getDestination(destination) : destination;
   if (!Array.isArray(resolved)) return undefined;

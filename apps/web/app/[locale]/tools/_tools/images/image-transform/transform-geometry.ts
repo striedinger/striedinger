@@ -29,30 +29,30 @@ export const anchors = [
 export type Anchor = (typeof anchors)[number];
 
 export interface TransformOptions {
-  anchor: Anchor;
-  border: number;
-  customRatioHeight: number;
-  customRatioWidth: number;
-  flipHorizontal: boolean;
-  flipVertical: boolean;
-  ratio: CropRatio;
-  ratioFit: RatioFit;
-  rotation: Rotation;
+  readonly anchor: Anchor;
+  readonly border: number;
+  readonly customRatioHeight: number;
+  readonly customRatioWidth: number;
+  readonly flipHorizontal: boolean;
+  readonly flipVertical: boolean;
+  readonly ratio: CropRatio;
+  readonly ratioFit: RatioFit;
+  readonly rotation: Rotation;
 }
 
 interface Rectangle {
-  height: number;
-  width: number;
-  x: number;
-  y: number;
+  readonly height: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 interface TransformPlan {
-  height: number;
-  oriented: { height: number; width: number };
-  source: Rectangle;
-  target: Rectangle;
-  width: number;
+  readonly height: number;
+  readonly oriented: { readonly height: number; readonly width: number };
+  readonly source: Rectangle;
+  readonly target: Rectangle;
+  readonly width: number;
 }
 
 function resolveRatio(options: TransformOptions) {

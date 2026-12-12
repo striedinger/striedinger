@@ -1,10 +1,12 @@
 "use client";
+import type * as React from "react";
 
 import { ChevronRightIcon } from "@workspace/icons/chevron-right-icon";
 import { Text } from "@workspace/ui/components/text";
 import { useDeferredValue, useState } from "react";
 
 import type { ToolCategoryId } from "../../../lib/tools/tool-catalog-types";
+import type { ReadonlyValue } from "../../../lib/values";
 
 import { IosAppIcon } from "../../../components/ios/ios-app-icon";
 import { IosIntentPrefetchLink } from "../../../components/ios/ios-intent-prefetch-link";
@@ -12,34 +14,42 @@ import { IosSearchField } from "../../../components/ios/ios-search-field";
 import { toolCategoryAppearances } from "../../../lib/tools/tool-categories";
 
 interface DirectoryTool {
-  category: ToolCategoryId;
-  description: string;
-  href: string;
-  keywords: string;
-  name: string;
-  slug: string;
+  readonly category: ToolCategoryId;
+  readonly description: string;
+  readonly href: string;
+  readonly keywords: string;
+  readonly name: string;
+  readonly slug: string;
 }
 
 interface ToolsDirectoryProps {
-  description: string;
-  labels: {
-    cancelSearch: string;
-    clearSearch: string;
-    noResults: string;
-    noResultsDescription: string;
-    searchTools: string;
+  readonly description: string;
+  readonly labels: {
+    readonly cancelSearch: string;
+    readonly clearSearch: string;
+    readonly noResults: string;
+    readonly noResultsDescription: string;
+    readonly searchTools: string;
   };
-  sections: readonly { category: ToolCategoryId; name: string; tools: readonly DirectoryTool[] }[];
+  readonly sections: readonly {
+    readonly category: ToolCategoryId;
+    readonly name: string;
+    readonly tools: readonly DirectoryTool[];
+  }[];
 }
 
 function normalize(text: string) {
   return text.normalize("NFKD").replaceAll(/\p{M}/gu, "").toLocaleLowerCase();
 }
 
-export function ToolsDirectory({ description, labels, sections }: ToolsDirectoryProps) {
+export function ToolsDirectory({
+  description,
+  labels,
+  sections,
+}: ToolsDirectoryProps): React.JSX.Element {
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
-  const terms = normalize(deferredQuery).split(/\s+/).filter(Boolean);
+  const terms = normalize(deferredQuery).split(/\s+/u).filter(Boolean);
   const searchTextBySlug = new Map(
     sections.flatMap(function indexSection(section) {
       return section.tools.map(function indexTool(tool) {
@@ -62,7 +72,7 @@ export function ToolsDirectory({ description, labels, sections }: ToolsDirectory
               }),
       };
     })
-    .filter(function hasTools(section) {
+    .filter(function hasTools(section: { readonly tools: readonly unknown[] }) {
       return section.tools.length > 0;
     });
 
@@ -85,7 +95,9 @@ export function ToolsDirectory({ description, labels, sections }: ToolsDirectory
           </Text>
         </div>
       ) : null}
-      {visibleSections.map(function renderSection(section) {
+      {visibleSections.map(function renderSection<
+        SectionType extends (typeof visibleSections)[number],
+      >(section: ReadonlyValue<SectionType>) {
         const headingId = `tools-${section.category}`;
         return (
           <section key={section.category} aria-labelledby={headingId} className="flex flex-col">

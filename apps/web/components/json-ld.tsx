@@ -1,15 +1,10 @@
+import type * as React from "react";
 interface JsonLdProps {
-  value: object;
+  readonly value: object;
 }
 
-export function JsonLd({ value }: JsonLdProps) {
+export function JsonLd({ value }: JsonLdProps): React.JSX.Element {
   return (
-    <script
-      type="application/ld+json"
-      // oxlint-disable-next-line react/no-danger
-      dangerouslySetInnerHTML={{
-        __html: JSON.stringify(value).replaceAll("<", "\\u003c"),
-      }}
-    />
+    <script type="application/ld+json">{JSON.stringify(value).replaceAll("<", "\\u003c")}</script>
   );
 }

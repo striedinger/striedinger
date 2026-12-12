@@ -6,27 +6,30 @@ import { indexFrame } from "./dither-frame";
 import { toRepeatValue } from "./gif-timing";
 
 export interface GifFrameInput {
-  delay: number;
-  pixels: Uint8ClampedArray;
+  readonly delay: number;
+  readonly pixels: Readonly<Uint8ClampedArray>;
 }
 
 export interface GifEncodeRequest {
-  colors: number;
-  dither: boolean;
-  frames: GifFrameInput[];
-  height: number;
-  paletteMode: "global" | "frame";
-  playCount: number;
-  transparent: boolean;
-  width: number;
+  readonly colors: number;
+  readonly dither: boolean;
+  readonly frames: readonly GifFrameInput[];
+  readonly height: number;
+  readonly paletteMode: "global" | "frame";
+  readonly playCount: number;
+  readonly transparent: boolean;
+  readonly width: number;
 }
 
 type GifEncodeMessage = WorkerTaskMessage<Uint8Array, number>;
 
 const globalSampleLimit = 600_000;
 
-function post(message: GifEncodeMessage, transfer: Transferable[] = []) {
-  self.postMessage(message, transfer);
+function post<MessageType extends GifEncodeMessage>(
+  message: Readonly<MessageType>,
+  buffer?: Readonly<ArrayBuffer>,
+) {
+  self.postMessage(message, buffer ? [buffer] : []);
 }
 
 function samplePixels(frames: readonly GifFrameInput[]) {
@@ -50,7 +53,7 @@ function samplePixels(frames: readonly GifFrameInput[]) {
 }
 
 function createPalette(
-  pixels: Uint8ClampedArray,
+  pixels: Readonly<Uint8ClampedArray>,
   colors: number,
   transparent: boolean,
 ): GifPalette {
@@ -59,14 +62,17 @@ function createPalette(
     : quantize(pixels, colors);
 }
 
-function findTransparentIndex(palette: GifPalette, transparent: boolean) {
+function findTransparentIndex<PaletteType extends GifPalette>(
+  palette: Readonly<PaletteType>,
+  transparent: boolean,
+) {
   if (!transparent) return -1;
-  return palette.findIndex(function isClear(color) {
+  return palette.findIndex(function isClear(color: readonly number[]) {
     return color[3] === 0;
   });
 }
 
-self.addEventListener("message", function encodeGif(event: MessageEvent<GifEncodeRequest>) {
+self.addEventListener("message", function encodeGif(event: { readonly data: GifEncodeRequest }) {
   const request = event.data;
   try {
     const encoder = GIFEncoder();
@@ -92,7 +98,7 @@ self.addEventListener("message", function encodeGif(event: MessageEvent<GifEncod
     }
     encoder.finish();
     const bytes = encoder.bytes();
-    post({ kind: "result", result: bytes }, [bytes.buffer]);
+    post({ kind: "result", result: bytes }, bytes.buffer);
   } catch (error) {
     post({ kind: "error", message: error instanceof Error ? error.message : String(error) });
   }

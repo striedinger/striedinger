@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { DiffCheckerMessageKey } from "./diff-checker-messages";
 import type { DiffDisplayItem } from "./diff-run";
@@ -6,8 +8,8 @@ import { DiffLineCells } from "./diff-line-cells";
 import { describeSkippedLines } from "./diff-skip-label";
 
 interface DiffSideBySideProps {
-  items: readonly DiffDisplayItem[];
-  messages: ToolMessages<DiffCheckerMessageKey>;
+  readonly items: readonly DiffDisplayItem[];
+  readonly messages: ToolMessages<DiffCheckerMessageKey>;
 }
 
 function readItemKey(item: DiffDisplayItem) {
@@ -15,7 +17,7 @@ function readItemKey(item: DiffDisplayItem) {
   return `${item.row.original?.number ?? "-"}:${item.row.modified?.number ?? "-"}`;
 }
 
-export function DiffSideBySide({ items, messages }: DiffSideBySideProps) {
+export function DiffSideBySide({ items, messages }: DiffSideBySideProps): React.JSX.Element {
   return (
     <div className="overflow-x-auto rounded-ios-xl bg-ios-grouped-cell">
       <table className="w-full min-w-xl table-fixed border-collapse font-mono text-ios-footnote text-ios-label">

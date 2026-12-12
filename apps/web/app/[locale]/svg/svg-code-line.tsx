@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { memo } from "react";
 
 import type { SvgTokenKind } from "./tokenize-svg";
@@ -5,7 +7,7 @@ import type { SvgTokenKind } from "./tokenize-svg";
 import { hasKey, occurrenceKey } from "../../../lib/values";
 
 interface SvgCodeLineProps {
-  encodedTokens: string;
+  readonly encodedTokens: string;
 }
 
 const tokenClassNames: Readonly<Record<SvgTokenKind, string>> = {
@@ -21,7 +23,7 @@ const tokenClassNames: Readonly<Record<SvgTokenKind, string>> = {
 export const SvgCodeLine = memo(function SvgCodeLine({ encodedTokens }: SvgCodeLineProps) {
   if (!encodedTokens) return null;
   const nextKey = occurrenceKey();
-  return encodedTokens.split("\u0002").map(function renderToken(pair) {
+  return encodedTokens.split("\u0002").map(function renderToken(pair): React.JSX.Element {
     const separator = pair.indexOf("\u0001");
     const token = pair.slice(0, separator);
     const kind = hasKey(tokenClassNames, token) ? token : "text";

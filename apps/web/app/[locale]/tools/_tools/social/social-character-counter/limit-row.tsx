@@ -1,13 +1,15 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
 interface LimitRowProps {
-  details: readonly { isOver: boolean; text: string }[];
-  label: string;
-  length: number;
-  limit: number;
-  progressLabel: string;
-  remainingLabel: string;
+  readonly details: readonly { readonly isOver: boolean; readonly text: string }[];
+  readonly label: string;
+  readonly length: number;
+  readonly limit: number;
+  readonly progressLabel: string;
+  readonly remainingLabel: string;
 }
 
 export function LimitRow({
@@ -17,7 +19,7 @@ export function LimitRow({
   limit,
   progressLabel,
   remainingLabel,
-}: LimitRowProps) {
+}: LimitRowProps): React.JSX.Element {
   const ratio = limit === 0 ? 0 : length / limit;
   const tone = ratio > 1 ? "red" : ratio > 0.9 ? "orange" : "green";
 
@@ -37,15 +39,15 @@ export function LimitRow({
           {progressLabel} · {remainingLabel}
         </Text>
       </span>
-      <span
-        role="meter"
-        aria-label={label}
-        aria-valuemin={0}
-        aria-valuemax={limit}
-        aria-valuenow={Math.min(length, limit)}
-        aria-valuetext={`${progressLabel}, ${remainingLabel}`}
-        className="h-1.5 overflow-hidden rounded-full bg-ios-fill"
-      >
+      <span className="h-1.5 overflow-hidden rounded-full bg-ios-fill">
+        <meter
+          className="sr-only"
+          aria-label={label}
+          aria-valuetext={`${progressLabel}, ${remainingLabel}`}
+          min={0}
+          max={limit}
+          value={Math.min(length, limit)}
+        />
         <span
           className={cn(
             "block h-full rounded-full transition-[width] duration-200 motion-reduce:transition-none",

@@ -7,7 +7,9 @@ function parseRatio(text: string) {
     return term.trim();
   });
   if (terms.length < 2) return null;
-  const fractions = terms.map(parseDecimal);
+  const fractions = terms.map(function mapParseDecimal(entryValue) {
+    return parseDecimal(entryValue);
+  });
   if (
     fractions.some(function isInvalid(term) {
       return term === null || term.numerator < bigZero;

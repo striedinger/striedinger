@@ -1,17 +1,17 @@
 export type PageRotation = 0 | 90 | 180 | 270;
 
 export interface PdfBox {
-  height: number;
-  width: number;
-  x: number;
-  y: number;
+  readonly height: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export interface PageGeometry {
-  box: PdfBox;
-  displayHeight: number;
-  displayWidth: number;
-  rotation: PageRotation;
+  readonly box: PdfBox;
+  readonly displayHeight: number;
+  readonly displayWidth: number;
+  readonly rotation: PageRotation;
 }
 
 export type PdfMatrix = readonly [number, number, number, number, number, number];
@@ -58,7 +58,12 @@ export function applyMatrix(matrix: PdfMatrix, x: number, y: number) {
 
 export function viewRectToPdfRect(
   geometry: PageGeometry,
-  rect: { height: number; left: number; top: number; width: number },
+  rect: {
+    readonly height: number;
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+  },
 ): [number, number, number, number] {
   const matrix = getDisplayToPdfMatrix(geometry);
   const bottomInDisplay = geometry.displayHeight - rect.top - rect.height;

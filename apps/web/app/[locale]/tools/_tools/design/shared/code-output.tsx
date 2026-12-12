@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -7,18 +8,18 @@ import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-but
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
 
 interface CodeOutputOption {
-  id: string;
-  label: string;
-  value: string;
+  readonly id: string;
+  readonly label: string;
+  readonly value: string;
 }
 
 interface CodeOutputProps {
-  copiedLabel: string;
-  copyLabel: string;
-  formatLabel: string;
-  heading: string;
-  options: readonly CodeOutputOption[];
-  size?: "sm" | "md" | "lg";
+  readonly copiedLabel: string;
+  readonly copyLabel: string;
+  readonly formatLabel: string;
+  readonly heading: string;
+  readonly options: readonly CodeOutputOption[];
+  readonly size?: "sm" | "md" | "lg";
 }
 
 export function CodeOutput({
@@ -28,7 +29,7 @@ export function CodeOutput({
   heading,
   options,
   size = "sm",
-}: CodeOutputProps) {
+}: CodeOutputProps): React.JSX.Element {
   const [selectedId, setSelectedId] = useState(options[0]?.id ?? "");
   const selected =
     options.find(function isSelected(option) {

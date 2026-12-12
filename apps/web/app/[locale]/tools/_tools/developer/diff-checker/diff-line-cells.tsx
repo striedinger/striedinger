@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { cn } from "@workspace/ui/lib/utils";
 
 import type { DiffSide } from "./diff-run";
@@ -5,8 +7,8 @@ import type { DiffSide } from "./diff-run";
 import { DiffSegments } from "./diff-segments";
 
 interface DiffLineCellsProps {
-  side: DiffSide | null;
-  tone: "added" | "equal" | "removed";
+  readonly side: DiffSide | null;
+  readonly tone: "added" | "equal" | "removed";
 }
 
 const toneClassNames = {
@@ -15,7 +17,7 @@ const toneClassNames = {
   removed: "bg-ios-red/10",
 } as const;
 
-export function DiffLineCells({ side, tone }: DiffLineCellsProps) {
+export function DiffLineCells({ side, tone }: DiffLineCellsProps): React.JSX.Element {
   if (!side) {
     return (
       <td colSpan={2} className="bg-ios-fill/40">

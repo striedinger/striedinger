@@ -18,8 +18,8 @@ export const cleaningOperationIds = [
 export type CleaningOperationId = (typeof cleaningOperationIds)[number];
 
 export interface CleaningStep {
-  enabled: boolean;
-  id: CleaningOperationId;
+  readonly enabled: boolean;
+  readonly id: CleaningOperationId;
 }
 
 type SortMethod = "alphabetical" | "natural" | "length";
@@ -30,19 +30,19 @@ type LineNumberAction = "add" | "remove";
 type LineNumberFormat = "dot" | "tab" | "padded";
 
 export interface CleaningOptions {
-  dedupeIgnoreCase: boolean;
-  joinSeparator: JoinSeparator;
-  lineNumberAction: LineNumberAction;
-  lineNumberFormat: LineNumberFormat;
-  quoteStyle: QuoteStyle;
-  sortDirection: SortDirection;
-  sortMethod: SortMethod;
+  readonly dedupeIgnoreCase: boolean;
+  readonly joinSeparator: JoinSeparator;
+  readonly lineNumberAction: LineNumberAction;
+  readonly lineNumberFormat: LineNumberFormat;
+  readonly quoteStyle: QuoteStyle;
+  readonly sortDirection: SortDirection;
+  readonly sortMethod: SortMethod;
 }
 
 export interface CleaningContext {
-  locale: string;
-  random: () => number;
-  stripHtml: (html: string) => string;
+  readonly locale: string;
+  readonly random: () => number;
+  readonly stripHtml: (html: string) => string;
 }
 
 export const defaultCleaningOptions: CleaningOptions = {
@@ -56,9 +56,9 @@ export const defaultCleaningOptions: CleaningOptions = {
 };
 
 const invisibleCharacterPattern =
-  /[\u00AD\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
-const horizontalSpacePattern = /[ \t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]+/g;
-const lineNumberPrefixPattern = /^\s*\d+(?:[.):]\s*|\t|\s+)/;
+  /[\u00AD\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/gu;
+const horizontalSpacePattern = /[ \t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]+/gu;
+const lineNumberPrefixPattern = /^\s*\d+(?:[.):]\s*|\t|\s+)/u;
 const joinSeparators: Readonly<Record<JoinSeparator, string>> = {
   comma: ", ",
   none: "",
@@ -66,7 +66,7 @@ const joinSeparators: Readonly<Record<JoinSeparator, string>> = {
 };
 
 export function splitLines(text: string) {
-  return text === "" ? [] : text.split(/\r\n|\r|\n/);
+  return text === "" ? [] : text.split(/\r\n|\r|\n/u);
 }
 
 export function cleanText(
@@ -119,7 +119,7 @@ function applyOperation(
 }
 
 function transformLines(
-  lines: string[],
+  lines: readonly string[],
   operation: CleaningOperationId,
   options: CleaningOptions,
   context: CleaningContext,
@@ -218,9 +218,9 @@ function numberLines(lines: readonly string[], format: LineNumberFormat) {
 
 function straightenPunctuation(text: string) {
   return text
-    .replaceAll(/[‘’‚‛′`]/g, "'")
-    .replaceAll(/[“”„‟″«»]/g, '"')
-    .replaceAll(/[–—―−]/g, "-")
+    .replaceAll(/[‘’‚‛′`]/gu, "'")
+    .replaceAll(/[“”„‟″«»]/gu, '"')
+    .replaceAll(/[–—―−]/gu, "-")
     .replaceAll("…", "...");
 }
 

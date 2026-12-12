@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { SparklesIcon } from "@workspace/icons/sparkles-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -32,12 +33,12 @@ import { EffectParamRows } from "./effect-param-rows";
 import { renderEffectFile } from "./render-effect-file";
 
 interface ImageEffectsProps {
-  messages: ToolMessages<ImageEffectsMessageKey>;
+  readonly messages: ToolMessages<ImageEffectsMessageKey>;
 }
 
 const thumbnailSide = 160;
 
-export function ImageEffects({ messages }: ImageEffectsProps) {
+export function ImageEffects({ messages }: ImageEffectsProps): React.JSX.Element {
   const batch = useImageBatch();
   const { items, selectedItem, source } = batch;
   const exporter = useBatchExport();
@@ -143,7 +144,8 @@ export function ImageEffects({ messages }: ImageEffectsProps) {
               </ul>
             ) : (
               <Text
-                role="status"
+                aria-live="polite"
+                aria-atomic="true"
                 className="py-8 text-center text-ios-footnote text-ios-secondary-label"
               >
                 {messages["Processing…"]}

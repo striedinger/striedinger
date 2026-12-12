@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -14,11 +15,14 @@ import { useTodayIso } from "../shared/use-today";
 import { differenceBetween, parseIsoDate } from "./date-math";
 
 interface DateDifferencePanelProps {
-  locale: string;
-  messages: ToolMessages<DateCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<DateCalculatorMessageKey>;
 }
 
-export function DateDifferencePanel({ locale, messages }: DateDifferencePanelProps) {
+export function DateDifferencePanel({
+  locale,
+  messages,
+}: DateDifferencePanelProps): React.JSX.Element {
   const todayIso = useTodayIso();
   const [startText, setStartText] = useState<string | null>(null);
   const [endText, setEndText] = useState<string | null>(null);

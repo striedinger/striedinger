@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { useParams } from "next/navigation";
 import { Suspense } from "react";
 
@@ -13,11 +15,11 @@ import { PodcastStackPlaceholder } from "./podcast-stack-placeholder";
 import { PodcastStreamedShow } from "./podcast-streamed-show";
 
 interface PodcastShowScreenProps {
-  show: Promise<PodcastShow | null>;
+  readonly show: Promise<PodcastShow | null>;
 }
 
-export function PodcastShowScreen({ show }: PodcastShowScreenProps) {
-  const podcastId = readSlugSegmentId(useParams<{ show: string }>().show);
+export function PodcastShowScreen({ show }: PodcastShowScreenProps): React.JSX.Element {
+  const podcastId = readSlugSegmentId(useParams<{ readonly show: string }>().show);
   const followedPodcasts = useFollowedPodcasts();
   const knownPodcast = hasText(podcastId)
     ? (findKnownPodcast(podcastId) ??

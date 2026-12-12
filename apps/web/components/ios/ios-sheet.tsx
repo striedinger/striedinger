@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { Drawer } from "@base-ui/react/drawer";
@@ -12,22 +12,22 @@ import { IosBarButton } from "./ios-bar-button";
 import { useIosPortalContainer } from "./ios-portal-container";
 
 interface IosSheetProps {
-  children: ReactNode;
-  closeLabel: string;
-  contentClassName?: string;
-  description?: ReactNode;
-  detent?: "medium" | "large";
-  followsKeyboard?: boolean;
-  onOpenChange: (open: boolean) => void;
-  onOpenChangeComplete?: (open: boolean) => void;
-  open: boolean;
-  subtitle?: ReactNode;
-  title: ReactNode;
-  titleAlignment?: "center" | "leading";
-  trailing?: ReactNode;
+  readonly children: ReactNode;
+  readonly closeLabel: string;
+  readonly contentClassName?: string;
+  readonly description?: ReactNode;
+  readonly detent?: "medium" | "large";
+  readonly followsKeyboard?: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly onOpenChangeComplete?: (open: boolean) => void;
+  readonly open: boolean;
+  readonly subtitle?: ReactNode;
+  readonly title: ReactNode;
+  readonly titleAlignment?: "center" | "leading";
+  readonly trailing?: ReactNode;
 }
 
-export function IosSheet({
+export function IosSheet<Props extends IosSheetProps>({
   children,
   closeLabel,
   contentClassName = "px-4 pt-2 pb-6",
@@ -41,7 +41,7 @@ export function IosSheet({
   title,
   titleAlignment = "center",
   trailing,
-}: IosSheetProps) {
+}: Readonly<Props>): React.JSX.Element {
   const portalContainer = useIosPortalContainer();
   const isOpen = useOpenAfterMount(open);
 

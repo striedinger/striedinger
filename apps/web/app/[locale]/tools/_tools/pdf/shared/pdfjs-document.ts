@@ -3,9 +3,9 @@ import type { DocumentInitParameters } from "pdfjs-dist/types/src/display/api";
 
 import { openPdfDocument } from "../../../../pdf/open-pdf-document";
 
-export async function openPdfjsDocument(
-  bytes: Uint8Array,
-  options: Partial<DocumentInitParameters> = {},
+export async function openPdfjsDocument<Options extends Partial<DocumentInitParameters>>(
+  bytes: Readonly<Uint8Array>,
+  options?: Readonly<Options>,
 ): Promise<PDFDocumentProxy> {
   const loadingTask = await openPdfDocument({ ...options, data: bytes.slice() });
   try {
@@ -19,15 +19,18 @@ export async function openPdfjsDocument(
 type PageCanvas = HTMLCanvasElement | OffscreenCanvas;
 
 export interface RenderPdfPageOptions {
-  background?: string;
-  rotation?: number;
-  scale: number;
-  signal?: AbortSignal | undefined;
+  readonly background?: string;
+  readonly rotation?: number;
+  readonly scale: number;
+  readonly signal?: AbortSignal | undefined;
 }
 
-export async function renderPdfPage(
-  page: PDFPageProxy,
-  { background = "#ffffff", rotation = 0, scale, signal }: RenderPdfPageOptions,
+export async function renderPdfPage<
+  PageType extends PDFPageProxy,
+  Props extends RenderPdfPageOptions,
+>(
+  page: Readonly<PageType>,
+  { background = "#ffffff", rotation = 0, scale, signal }: Readonly<Props>,
 ): Promise<PageCanvas> {
   signal?.throwIfAborted();
   const viewport = page.getViewport({ scale, rotation: (page.rotate + rotation) % 360 });

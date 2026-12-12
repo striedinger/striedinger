@@ -48,18 +48,18 @@ export function renderTransform(
 }
 
 export interface TransformRequest {
-  file: File;
-  fill: string | null;
-  format: BatchOutputFormat;
-  limits: CanvasLimits;
-  options: TransformOptions;
-  quality: number;
+  readonly file: File;
+  readonly fill: string | null;
+  readonly format: BatchOutputFormat;
+  readonly limits: CanvasLimits;
+  readonly options: TransformOptions;
+  readonly quality: number;
 }
 
 export interface TransformResult {
-  blob: Blob;
-  height: number;
-  width: number;
+  readonly blob: Blob;
+  readonly height: number;
+  readonly width: number;
 }
 
 export async function transformImage(request: TransformRequest): Promise<TransformResult> {

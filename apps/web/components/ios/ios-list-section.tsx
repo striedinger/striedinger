@@ -1,3 +1,4 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { Text } from "@workspace/ui/components/text";
@@ -8,16 +9,16 @@ import { hasContent } from "./has-content";
 type IosListSectionHeaderVariant = "default" | "prominent";
 
 interface IosListSectionProps {
-  children: ReactNode;
-  className?: string;
-  footer?: ReactNode;
-  header?: ReactNode;
-  headerVariant?: IosListSectionHeaderVariant;
-  label?: string;
-  listClassName?: string;
+  readonly children: ReactNode;
+  readonly className?: string;
+  readonly footer?: ReactNode;
+  readonly header?: ReactNode;
+  readonly headerVariant?: IosListSectionHeaderVariant;
+  readonly label?: string;
+  readonly listClassName?: string;
 }
 
-export function IosListSection({
+export function IosListSection<Props extends IosListSectionProps>({
   children,
   className,
   footer,
@@ -25,7 +26,7 @@ export function IosListSection({
   headerVariant = "default",
   label,
   listClassName,
-}: IosListSectionProps) {
+}: Readonly<Props>): React.JSX.Element {
   return (
     <section aria-label={label} className={cn("flex flex-col px-4", className)}>
       {hasContent(header) ? (

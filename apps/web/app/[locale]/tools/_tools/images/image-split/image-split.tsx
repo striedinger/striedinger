@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -57,10 +59,10 @@ const orderLabelKeys = {
 } as const satisfies Record<TileOrder, ImageSplitMessageKey>;
 
 interface ImageSplitProps {
-  messages: ToolMessages<ImageSplitMessageKey>;
+  readonly messages: ToolMessages<ImageSplitMessageKey>;
 }
 
-export function ImageSplit({ messages }: ImageSplitProps) {
+export function ImageSplit({ messages }: ImageSplitProps): React.JSX.Element {
   const collection = useImageCollection({ bitmapMaxSide: Number.POSITIVE_INFINITY, maxFiles: 1 });
   const [options, setOptions] = useState<SplitOptions>({
     columns: 3,
@@ -89,7 +91,7 @@ export function ImageSplit({ messages }: ImageSplitProps) {
     });
   }
 
-  function replaceImage(files: File[]) {
+  function replaceImage(files: readonly File[]) {
     setError(null);
     void collection.add(files.slice(0, 1), true);
   }
@@ -188,7 +190,7 @@ export function ImageSplit({ messages }: ImageSplitProps) {
           }}
         />
         {options.mode === "grid" ? (
-          <div className="flex flex-wrap gap-2 px-1" role="group" aria-label={messages.Presets}>
+          <fieldset className="flex flex-wrap gap-2 px-1" aria-label={messages.Presets}>
             {gridPresets.map(function renderPreset(preset) {
               const isActive = preset.columns === options.columns && preset.rows === options.rows;
               return (
@@ -205,7 +207,7 @@ export function ImageSplit({ messages }: ImageSplitProps) {
                 </button>
               );
             })}
-          </div>
+          </fieldset>
         ) : null}
         <IosListSection className="px-0" label={messages["Split by"]}>
           {options.mode === "grid" ? (

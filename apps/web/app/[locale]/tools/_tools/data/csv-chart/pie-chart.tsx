@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { Ref } from "react";
 
 import { useState } from "react";
@@ -8,19 +8,19 @@ import { chartSurfaceColor } from "./chart-palette";
 import { ChartTooltip } from "./chart-tooltip";
 
 export interface PieSlice {
-  color: string;
-  name: string;
-  value: number;
+  readonly color: string;
+  readonly name: string;
+  readonly value: number;
 }
 
 interface PieChartProps {
-  formatPercent: (share: number) => string;
-  formatValue: (value: number) => string;
-  isDonut: boolean;
-  label: string;
-  slices: readonly PieSlice[];
-  svgRef: Ref<SVGSVGElement>;
-  width: number;
+  readonly formatPercent: (share: number) => string;
+  readonly formatValue: (value: number) => string;
+  readonly isDonut: boolean;
+  readonly label: string;
+  readonly slices: readonly PieSlice[];
+  readonly svgRef: Ref<SVGSVGElement>;
+  readonly width: number;
 }
 
 const height = 320;
@@ -60,7 +60,7 @@ function describeArcs(slices: readonly PieSlice[], total: number) {
   });
 }
 
-export function PieChart({
+export function PieChart<Props extends PieChartProps>({
   formatPercent,
   formatValue,
   isDonut,
@@ -68,8 +68,8 @@ export function PieChart({
   slices,
   svgRef,
   width,
-}: PieChartProps) {
-  const [activeIndex, setActiveIndex] = useState<number | undefined>(undefined);
+}: Readonly<Props>): React.JSX.Element {
+  const [activeIndex, setActiveIndex] = useState<number | undefined>();
 
   function clearActive() {
     setActiveIndex(undefined);
@@ -94,12 +94,20 @@ export function PieChart({
         width={width}
         height={height}
         viewBox={`0 0 ${width} ${height}`}
-        role="group"
+
         aria-label={label}
         className="block"
         onPointerLeave={clearActive}
       >
-        {arcs.map(function renderSlice(arc, index) {
+        {arcs.map(function renderSlice(
+          arc: {
+            readonly slice: PieSlice;
+            readonly share: number;
+            readonly start: number;
+            readonly end: number;
+          },
+          index,
+        ) {
           return (
             <path
               key={arc.slice.name}
@@ -110,7 +118,7 @@ export function PieChart({
               strokeLinejoin="round"
               opacity={activeIndex === undefined || activeIndex === index ? 1 : 0.55}
               tabIndex={0}
-              role="img"
+
               aria-label={`${arc.slice.name}: ${formatValue(arc.slice.value)} (${formatPercent(arc.share)})`}
               className="outline-none"
               onPointerEnter={function activate() {

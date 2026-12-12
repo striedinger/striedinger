@@ -5,14 +5,14 @@ import { rasterizeMessageSource } from "./rasterize-message-source";
 import { rasterizePdfDocument, type RasterizePdfOptions } from "./rasterize-pdf-document";
 
 export interface RasterizeWorkerRequest {
-  data: ArrayBuffer;
-  options: RasterizePdfOptions;
+  readonly data: ArrayBuffer;
+  readonly options: RasterizePdfOptions;
 }
 
-export type RasterizeWorkerMessage = { source: typeof rasterizeMessageSource } & (
-  | { type: "progress"; progress: number; stage: PdfOperationStage }
-  | { type: "done"; bytes: ArrayBuffer }
-  | { type: "error"; message: string }
+export type RasterizeWorkerMessage = { readonly source: typeof rasterizeMessageSource } & (
+  | { readonly type: "progress"; readonly progress: number; readonly stage: PdfOperationStage }
+  | { readonly type: "done"; readonly bytes: ArrayBuffer }
+  | { readonly type: "error"; readonly message: string }
 );
 
 class OffscreenCanvasFactory {
@@ -21,25 +21,29 @@ class OffscreenCanvasFactory {
     return { canvas, context: canvas.getContext("2d", { willReadFrequently: true }) };
   }
 
-  reset(canvasAndContext: { canvas: OffscreenCanvas }, width: number, height: number) {
-    canvasAndContext.canvas.width = width;
-    canvasAndContext.canvas.height = height;
+  reset<Canvas extends OffscreenCanvas>(
+    canvasAndContext: Readonly<{ readonly canvas: Readonly<Canvas> }>,
+    width: number,
+    height: number,
+  ) {
+    Object.assign(canvasAndContext.canvas, { width, height });
   }
 
-  destroy(canvasAndContext: { canvas: OffscreenCanvas | null; context: unknown }) {
+  destroy<Surface extends { canvas: OffscreenCanvas | null; context: unknown }>(
+    canvasAndContext: Readonly<Surface>,
+  ) {
     if (canvasAndContext.canvas) {
       canvasAndContext.canvas.width = 0;
       canvasAndContext.canvas.height = 0;
     }
-    canvasAndContext.canvas = null;
-    canvasAndContext.context = null;
+    Object.assign(canvasAndContext, { canvas: null, context: null });
   }
 }
 
 interface BinaryDataUrls {
-  cMapUrl?: string | null;
-  standardFontDataUrl?: string | null;
-  wasmUrl?: string | null;
+  readonly cMapUrl?: string | null;
+  readonly standardFontDataUrl?: string | null;
+  readonly wasmUrl?: string | null;
 }
 
 class WorkerBinaryDataFactory {
@@ -49,7 +53,13 @@ class WorkerBinaryDataFactory {
     this.#urls = urls;
   }
 
-  async fetch({ filename, kind }: { filename: string; kind: keyof BinaryDataUrls }) {
+  async fetch({
+    filename,
+    kind,
+  }: {
+    readonly filename: string;
+    readonly kind: keyof BinaryDataUrls;
+  }) {
     const baseUrl = this.#urls[kind];
     if (!hasText(baseUrl))
       throw new Error(`Ensure that the \`${kind}\` API parameter is provided.`);
@@ -96,9 +106,9 @@ class NoFilterFactory {
 
 function post(
   message: DistributiveOmit<RasterizeWorkerMessage, "source">,
-  transfer: Transferable[] = [],
+  buffer?: Readonly<ArrayBuffer>,
 ) {
-  self.postMessage({ ...message, source: rasterizeMessageSource }, transfer);
+  self.postMessage({ ...message, source: rasterizeMessageSource }, buffer ? [buffer] : []);
 }
 
 type DistributiveOmit<Value, Key extends PropertyKey> = Value extends unknown
@@ -106,12 +116,12 @@ type DistributiveOmit<Value, Key extends PropertyKey> = Value extends unknown
   : never;
 
 declare global {
-  var pdfjsWorker: { WorkerMessageHandler: unknown } | undefined;
+  var pdfjsWorker: { readonly WorkerMessageHandler: unknown } | undefined;
 }
 
 self.addEventListener(
   "message",
-  function handleRasterizeRequest(event: MessageEvent<RasterizeWorkerRequest>) {
+  function handleRasterizeRequest(event: { readonly data: RasterizeWorkerRequest }) {
     void rasterizeInWorker(event.data);
   },
 );
@@ -119,7 +129,7 @@ self.addEventListener(
 async function rasterizeInWorker(request: RasterizeWorkerRequest) {
   try {
     globalThis.pdfjsWorker ??= await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs");
-    const bytes = await rasterizePdfDocument(
+    const bytes = await rasterizePdfDocument<OffscreenCanvas>(
       new Uint8Array(request.data),
       request.options,
       {
@@ -134,7 +144,10 @@ async function rasterizeInWorker(request: RasterizeWorkerRequest) {
           isOffscreenCanvasSupported: true,
           useSystemFonts: false,
         },
-        encodeJpeg(canvas, quality) {
+        encodeJpeg<CanvasType extends OffscreenCanvas>(
+          canvas: Readonly<CanvasType>,
+          quality: number,
+        ) {
           return canvas.convertToBlob({ type: "image/jpeg", quality });
         },
       },
@@ -142,7 +155,7 @@ async function rasterizeInWorker(request: RasterizeWorkerRequest) {
         post({ type: "progress", progress, stage });
       },
     );
-    post({ type: "done", bytes }, [bytes]);
+    post({ type: "done", bytes }, bytes);
   } catch (error) {
     post({
       type: "error",

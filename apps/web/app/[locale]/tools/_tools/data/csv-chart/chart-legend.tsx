@@ -1,10 +1,12 @@
+import type * as React from "react";
+
 import type { ChartTooltipRow } from "./chart-tooltip";
 
 interface ChartLegendProps {
-  items: ReadonlyArray<Pick<ChartTooltipRow, "color" | "name">>;
+  readonly items: ReadonlyArray<Pick<ChartTooltipRow, "color" | "name">>;
 }
 
-export function ChartLegend({ items }: ChartLegendProps) {
+export function ChartLegend({ items }: ChartLegendProps): React.JSX.Element {
   return (
     <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
       {items.map(function renderItem(item) {

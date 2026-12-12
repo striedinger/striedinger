@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
@@ -8,11 +9,15 @@ import { formatBytes } from "../../../lib/format-bytes";
 import { VideoSegmentedSetting } from "./video-segmented-setting";
 
 interface VideoExportSizeSectionProps {
-  estimatedBytes: number;
-  labels: { about: string; exportSize: string; original: string };
-  onResolutionChange: (resolution: ExportResolution) => void;
-  resolution: ExportResolution;
-  resolutions: readonly ExportResolution[];
+  readonly estimatedBytes: number;
+  readonly labels: {
+    readonly about: string;
+    readonly exportSize: string;
+    readonly original: string;
+  };
+  readonly onResolutionChange: (resolution: ExportResolution) => void;
+  readonly resolution: ExportResolution;
+  readonly resolutions: readonly ExportResolution[];
 }
 
 export function VideoExportSizeSection({
@@ -21,7 +26,7 @@ export function VideoExportSizeSection({
   onResolutionChange,
   resolution,
   resolutions,
-}: VideoExportSizeSectionProps) {
+}: VideoExportSizeSectionProps): React.JSX.Element {
   const estimate = labels.about.replace("{size}", formatBytes(estimatedBytes));
   return (
     <div className="flex flex-col gap-2 px-1">

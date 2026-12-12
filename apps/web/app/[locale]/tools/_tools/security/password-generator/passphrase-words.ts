@@ -165,4 +165,4 @@ export const passphraseWords: readonly string[] = `
   yellow yogurt you young youth zebra zephyr zero zigzag zinc zipper zone zoo
 `
   .trim()
-  .split(/\s+/);
+  .split(/\s+/u);

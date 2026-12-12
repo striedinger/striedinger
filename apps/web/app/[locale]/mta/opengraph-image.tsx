@@ -7,7 +7,7 @@ import { getMtaTranslator } from "../../../messages/mta/get-translator";
 import { getRouteLocale } from "../../get-request-locale";
 
 interface OpenGraphImageProps {
-  params: Promise<{ locale: string }>;
+  readonly params: Promise<{ readonly locale: string }>;
 }
 
 export const alt = "Trains near you - Live NYC subway arrivals";

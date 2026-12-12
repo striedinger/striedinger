@@ -7,7 +7,7 @@ import { getStocksTranslator } from "../../../messages/stocks/get-translator";
 import { getRouteLocale } from "../../get-request-locale";
 
 interface OpenGraphImageProps {
-  params: Promise<{ locale: string }>;
+  readonly params: Promise<{ readonly locale: string }>;
 }
 
 export const alt = "Stock watchlist";

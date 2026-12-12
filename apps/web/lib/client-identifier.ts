@@ -19,13 +19,16 @@ export function getClientIdentifierFromHeaders(requestHeaders: Headers): string 
 }
 
 function normalizeClientAddress(address: string): string {
-  const unbracketedAddress = address.replace(/^\[(.*)\]$/, "$1").replace(/%.*$/, "");
+  const unbracketedAddress = address.replace(/^\[(.*)\]$/u, "$1").replace(/%.*$/u, "");
 
   if (isIPv4(unbracketedAddress)) return unbracketedAddress;
   if (!isIPv6(unbracketedAddress)) return address.slice(0, maximumUnparsedIdentifierLength);
 
   const groups = expandIpv6Groups(unbracketedAddress.toLowerCase());
-  const isIpv4Mapped = groups.slice(0, 5).every(isZeroGroup) && groups[5] === 0xff_ff;
+  const isIpv4Mapped =
+    groups.slice(0, 5).every(function everyIsZeroGroup(entryValue) {
+      return isZeroGroup(entryValue);
+    }) && groups[5] === 0xff_ff;
 
   if (isIpv4Mapped) {
     const [high = 0, low = 0] = groups.slice(6);
@@ -41,7 +44,7 @@ function normalizeClientAddress(address: string): string {
 }
 
 function expandIpv6Groups(address: string): number[] {
-  const embeddedIpv4 = address.match(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  const embeddedIpv4 = address.match(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/u);
   const hexAddress = embeddedIpv4
     ? address.slice(0, embeddedIpv4.index) + formatEmbeddedIpv4(embeddedIpv4.slice(1))
     : address;
@@ -55,7 +58,7 @@ function expandIpv6Groups(address: string): number[] {
   return [...leadingGroups, ...zeroGroups, ...trailingGroups];
 }
 
-function formatEmbeddedIpv4(octets: string[]): string {
+function formatEmbeddedIpv4(octets: readonly string[]): string {
   const [first = 0, second = 0, third = 0, fourth = 0] = octets.map(Number);
   return `${((first << 8) | second).toString(16)}:${((third << 8) | fourth).toString(16)}`;
 }

@@ -1,3 +1,4 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { Text } from "@workspace/ui/components/text";
@@ -6,13 +7,18 @@ import { cn } from "@workspace/ui/lib/utils";
 import { hasContent } from "../../../../../../components/ios/has-content";
 
 interface ResultHeroProps {
-  detail?: ReactNode;
-  isError?: boolean;
-  label: string;
-  value: string;
+  readonly detail?: ReactNode;
+  readonly isError?: boolean;
+  readonly label: string;
+  readonly value: string;
 }
 
-export function ResultHero({ detail, isError = false, label, value }: ResultHeroProps) {
+export function ResultHero<Props extends ResultHeroProps>({
+  detail,
+  isError = false,
+  label,
+  value,
+}: Readonly<Props>): React.JSX.Element {
   return (
     <section
       aria-live="polite"

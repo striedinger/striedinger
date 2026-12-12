@@ -6,8 +6,8 @@ export type ResizeHandle = "nw" | "ne" | "sw" | "se";
 export const resizeHandles: readonly ResizeHandle[] = ["nw", "ne", "sw", "se"];
 
 interface PageBounds {
-  height: number;
-  width: number;
+  readonly height: number;
+  readonly width: number;
 }
 
 export function rectFromPoints(start: PagePoint, end: PagePoint): ViewRect {

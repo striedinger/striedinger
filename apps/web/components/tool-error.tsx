@@ -1,20 +1,25 @@
 "use client";
+import type * as React from "react";
+
+import { default as Link } from "next/link";
 import { useEffect } from "react";
 
 import { hasText } from "../lib/values";
 import { useErrorMessages } from "./use-error-messages";
 
 interface ToolErrorProps {
-  error: Error & { digest?: string };
-  retry: () => void;
+  readonly error: Error & { readonly digest?: string };
+  readonly retry: () => void;
 }
 
-export function ToolError({ error, retry }: ToolErrorProps) {
+export function ToolError<Props extends ToolErrorProps>({
+  error,
+  retry,
+}: Readonly<Props>): React.JSX.Element {
   const messages = useErrorMessages();
   useEffect(
     function reportUnexpectedError() {
-      // oxlint-disable-next-line no-console
-      console.error(error);
+      globalThis.reportError(error);
     },
     [error],
   );
@@ -48,13 +53,13 @@ export function ToolError({ error, retry }: ToolErrorProps) {
           >
             {messages.retry}
           </button>
-          {/* oxlint-disable-next-line nextjs/no-html-link-for-pages */}
-          <a
+
+          <Link
             href="/"
             className="inline-flex h-9 items-center rounded-md border border-input bg-card px-4 text-sm font-medium text-foreground transition-colors duration-150 outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/35 motion-reduce:transition-none"
           >
             {messages.home}
-          </a>
+          </Link>
         </div>
       </section>
     </main>

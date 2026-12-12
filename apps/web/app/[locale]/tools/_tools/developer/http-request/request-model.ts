@@ -11,35 +11,35 @@ const authTypes = ["none", "basic", "bearer"] as const;
 export type AuthType = (typeof authTypes)[number];
 
 export interface RequestDraft {
-  authType: AuthType;
-  body: string;
-  bodyType: BodyType;
-  formFields: KeyValueRow[];
-  headers: KeyValueRow[];
-  method: string;
-  params: KeyValueRow[];
-  password: string;
-  token: string;
-  url: string;
-  username: string;
+  readonly authType: AuthType;
+  readonly body: string;
+  readonly bodyType: BodyType;
+  readonly formFields: readonly KeyValueRow[];
+  readonly headers: readonly KeyValueRow[];
+  readonly method: string;
+  readonly params: readonly KeyValueRow[];
+  readonly password: string;
+  readonly token: string;
+  readonly url: string;
+  readonly username: string;
 }
 
 type ResolvedBody =
-  | { type: "none" }
-  | { type: "text"; text: string; isJson: boolean }
-  | { type: "form"; fields: [string, string][] }
-  | { type: "multipart"; fields: [string, string][] };
+  | { readonly type: "none" }
+  | { readonly type: "text"; readonly text: string; readonly isJson: boolean }
+  | { readonly type: "form"; readonly fields: [string, string][] }
+  | { readonly type: "multipart"; readonly fields: readonly [string, string][] };
 
 export type ResolvedAuth =
-  | { type: "basic"; username: string; password: string }
-  | { type: "bearer"; token: string };
+  | { readonly type: "basic"; readonly username: string; readonly password: string }
+  | { readonly type: "bearer"; readonly token: string };
 
 export interface ResolvedRequest {
-  auth: ResolvedAuth | undefined;
-  body: ResolvedBody;
-  headers: [string, string][];
-  method: string;
-  url: string;
+  readonly auth: ResolvedAuth | undefined;
+  readonly body: ResolvedBody;
+  readonly headers: readonly [string, string][];
+  readonly method: string;
+  readonly url: string;
 }
 
 export function createEmptyDraft(): RequestDraft {
@@ -76,8 +76,10 @@ function appendQuery(url: string, pairs: readonly (readonly [string, string])[])
   return `${base}${separator}${query}${fragment}`;
 }
 
-export function encodeFormFields(fields: [string, string][]) {
-  return new URLSearchParams(fields).toString();
+export function encodeFormFields(fields: readonly (readonly [string, string])[]) {
+  const params = new URLSearchParams();
+  for (const [key, value] of fields) params.append(key, value);
+  return params.toString();
 }
 
 function hasHeader(headers: readonly (readonly [string, string])[], name: string) {
@@ -153,7 +155,9 @@ export function getAuthorizationHeader(auth: ResolvedAuth) {
     : `Bearer ${auth.token}`;
 }
 
-export function getHeadersWithAuth(request: ResolvedRequest): [string, string][] {
+export function getHeadersWithAuth<RequestType extends ResolvedRequest>(
+  request: Readonly<RequestType>,
+): readonly [string, string][] {
   if (!request.auth || hasHeader(request.headers, "authorization")) return request.headers;
   return [...request.headers, ["Authorization", getAuthorizationHeader(request.auth)]];
 }

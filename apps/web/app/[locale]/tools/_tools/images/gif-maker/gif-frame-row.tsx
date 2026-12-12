@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { ChevronDownIcon } from "@workspace/icons/chevron-down-icon";
 import { ChevronUpIcon } from "@workspace/icons/chevron-up-icon";
@@ -12,22 +13,22 @@ import { BlobImage } from "../../../../../../components/blob-image";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 
 export interface GifFrame {
-  bitmap: ImageBitmap;
-  delay?: number | undefined;
-  file: File;
-  id: string;
+  readonly bitmap: ImageBitmap;
+  readonly delay?: number | undefined;
+  readonly file: File;
+  readonly id: string;
 }
 
 interface GifFrameRowProps {
-  defaultDelay: number;
-  frame: GifFrame;
-  index: number;
-  isFirst: boolean;
-  isLast: boolean;
-  messages: ToolMessages<GifMakerMessageKey>;
-  onDelayChange: (delay: number | undefined) => void;
-  onMove: (offset: -1 | 1) => void;
-  onRemove: () => void;
+  readonly defaultDelay: number;
+  readonly frame: GifFrame;
+  readonly index: number;
+  readonly isFirst: boolean;
+  readonly isLast: boolean;
+  readonly messages: ToolMessages<GifMakerMessageKey>;
+  readonly onDelayChange: (delay: number | undefined) => void;
+  readonly onMove: (offset: -1 | 1) => void;
+  readonly onRemove: () => void;
 }
 
 const iconButtonClassName =
@@ -43,7 +44,7 @@ export function GifFrameRow({
   onDelayChange,
   onMove,
   onRemove,
-}: GifFrameRowProps) {
+}: GifFrameRowProps): React.JSX.Element {
   const label = formatMessage(messages["Frame {number}"], { number: index + 1 });
 
   return (
@@ -71,7 +72,9 @@ export function GifFrameRow({
           placeholder={String(defaultDelay)}
           value={frame.delay ?? ""}
           className="w-14 bg-transparent text-right text-ios-subheadline text-ios-label tabular-nums outline-none placeholder:text-ios-tertiary-label"
-          onChange={function changeDelay(event) {
+          onChange={function changeDelay(event: {
+            readonly currentTarget: { readonly valueAsNumber: number };
+          }) {
             const value = event.currentTarget.valueAsNumber;
             onDelayChange(Number.isNaN(value) ? undefined : value);
           }}

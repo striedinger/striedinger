@@ -7,33 +7,33 @@ import { fitTextToBox, getTextBlockHeight, wrapText } from "./layout-text";
 export type ImageTextMode = "meme" | "caption" | "free";
 
 export interface MemeSettings {
-  autoSize: boolean;
-  bottom: string;
-  color: string;
-  fontId: TextFontId;
-  outlineColor: string;
-  size: number;
-  top: string;
-  uppercase: boolean;
+  readonly autoSize: boolean;
+  readonly bottom: string;
+  readonly color: string;
+  readonly fontId: TextFontId;
+  readonly outlineColor: string;
+  readonly size: number;
+  readonly top: string;
+  readonly uppercase: boolean;
 }
 
 export interface CaptionSettings {
-  align: TextAlignment;
-  barColor: string;
-  bold: boolean;
-  color: string;
-  fontId: TextFontId;
-  padding: number;
-  position: "top" | "bottom";
-  size: number;
-  text: string;
+  readonly align: TextAlignment;
+  readonly barColor: string;
+  readonly bold: boolean;
+  readonly color: string;
+  readonly fontId: TextFontId;
+  readonly padding: number;
+  readonly position: "top" | "bottom";
+  readonly size: number;
+  readonly text: string;
 }
 
 export interface ImageTextState {
-  caption: CaptionSettings;
-  layers: readonly TextLayer[];
-  meme: MemeSettings;
-  mode: ImageTextMode;
+  readonly caption: CaptionSettings;
+  readonly layers: readonly TextLayer[];
+  readonly meme: MemeSettings;
+  readonly mode: ImageTextMode;
 }
 
 export const defaultMemeSettings: MemeSettings = {

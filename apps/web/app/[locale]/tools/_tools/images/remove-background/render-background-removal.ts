@@ -1,3 +1,4 @@
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type { Size } from "../editing-kit/geometry";
 import type { RemoveBackgroundSettings } from "./background-removal";
 
@@ -5,13 +6,13 @@ import { createCanvas, getContext2d } from "../editing-kit/canvas";
 import { findVisibleBounds } from "./background-removal";
 import { removeBackgroundClient } from "./remove-background-client";
 
-export async function renderBackgroundRemoval(
-  image: CanvasImageSource,
+export async function renderBackgroundRemoval<ImageType extends CanvasImageSource>(
+  image: ReadonlyValue<ImageType>,
   source: Size,
   settings: RemoveBackgroundSettings,
   scale: number,
   trim: boolean,
-  signal?: AbortSignal,
+  signal?: Readonly<AbortSignal>,
 ) {
   const canvas = createCanvas(source.width * scale, source.height * scale);
   const context = getContext2d(canvas);

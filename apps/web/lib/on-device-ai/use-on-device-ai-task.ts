@@ -7,8 +7,8 @@ import type { IosIntelligenceStatus } from "../../components/ios/ios-intelligenc
 import { isAbortError, monitorDownload } from "./on-device-ai-session";
 
 interface OnDeviceAiTaskContext {
-  monitor: (monitor: AICreateMonitor) => void;
-  signal: AbortSignal;
+  readonly monitor: (monitor: AICreateMonitor) => void;
+  readonly signal: AbortSignal;
 }
 
 export function useOnDeviceAiTask() {
@@ -30,7 +30,7 @@ export function useOnDeviceAiTask() {
   }, []);
 
   async function run<Result>(
-    task: (context: OnDeviceAiTaskContext) => Promise<Result>,
+    task: <Context extends OnDeviceAiTaskContext>(context: Readonly<Context>) => Promise<Result>,
   ): Promise<Result | undefined> {
     controllerRef.current?.abort();
     const controller = new AbortController();

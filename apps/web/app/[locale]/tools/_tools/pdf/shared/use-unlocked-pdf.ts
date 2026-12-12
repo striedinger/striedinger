@@ -5,21 +5,21 @@ import { useEffect, useState } from "react";
 import { PdfPasswordError, readPdfBytes } from "./read-pdf-bytes";
 
 export type UnlockedPdf =
-  | { status: "empty" }
-  | { status: "reading" }
-  | { status: "locked"; incorrect: boolean }
-  | { status: "ready"; bytes: Uint8Array }
-  | { status: "error" };
+  | { readonly status: "empty" }
+  | { readonly status: "reading" }
+  | { readonly status: "locked"; readonly incorrect: boolean }
+  | { readonly status: "ready"; readonly bytes: Readonly<Uint8Array> }
+  | { readonly status: "error" };
 
 interface PasswordAttempt {
-  file: File;
-  password: string;
+  readonly file: File;
+  readonly password: string;
 }
 
 interface ReadResult {
-  file: File;
-  password: string;
-  pdf: UnlockedPdf;
+  readonly file: File;
+  readonly password: string;
+  readonly pdf: UnlockedPdf;
 }
 
 export function useUnlockedPdf(file: File | undefined) {
@@ -28,7 +28,7 @@ export function useUnlockedPdf(file: File | undefined) {
   const password = attempt && attempt.file === file ? attempt.password : "";
 
   useEffect(
-    function readChosenPdf() {
+    function readChosenPdf(): (() => void) | undefined {
       if (!file) return undefined;
       let cancelled = false;
       async function read(chosenFile: File) {
@@ -56,11 +56,11 @@ export function useUnlockedPdf(file: File | undefined) {
     [file, password],
   );
 
-  const pdf: UnlockedPdf = !file
-    ? { status: "empty" }
-    : result?.file === file && result.password === password
+  const pdf: UnlockedPdf = file
+    ? result?.file === file && result.password === password
       ? result.pdf
-      : { status: "reading" };
+      : { status: "reading" }
+    : { status: "empty" };
 
   function unlock(nextPassword: string) {
     if (file) setAttempt({ file, password: nextPassword });

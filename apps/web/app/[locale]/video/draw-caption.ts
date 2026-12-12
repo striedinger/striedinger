@@ -1,11 +1,11 @@
 export const burnedInFontFamily = `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
 
-export function drawCaption(
-  context: OffscreenCanvasRenderingContext2D,
+export function drawCaption<Context extends OffscreenCanvasRenderingContext2D>(
+  context: Context,
   text: string,
   width: number,
   height: number,
-) {
+): Context {
   const fontSize = Math.round(Math.max(14, Math.min(width, height) * 0.05));
   const lineHeight = Math.round(fontSize * 1.3);
   const padding = Math.round(fontSize * 0.45);
@@ -17,7 +17,7 @@ export function drawCaption(
   const lines: string[] = [];
   for (const paragraph of text.split("\n")) {
     let line = "";
-    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+    for (const word of paragraph.split(/\s+/u).filter(Boolean)) {
       const candidate = line ? `${line} ${word}` : word;
       if (line && context.measureText(candidate).width > maxTextWidth) {
         lines.push(line);
@@ -28,7 +28,7 @@ export function drawCaption(
     }
     if (line) lines.push(line);
   }
-  if (lines.length === 0) return;
+  if (lines.length === 0) return context;
 
   const boxWidth =
     Math.min(
@@ -56,4 +56,6 @@ export function drawCaption(
       maxTextWidth,
     );
   });
+
+  return context;
 }

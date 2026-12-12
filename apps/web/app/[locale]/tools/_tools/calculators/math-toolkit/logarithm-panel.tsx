@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -11,7 +12,7 @@ import { ResultHero } from "../shared/result-hero";
 import { ResultRows } from "../shared/result-rows";
 import { logarithm } from "./algebra";
 
-export function LogarithmPanel({ locale, messages }: MathPanelProps) {
+export function LogarithmPanel({ locale, messages }: MathPanelProps): React.JSX.Element {
   const [value, setValue] = useState(1000);
   const [base, setBase] = useState(10);
   const result = logarithm(value, base);
@@ -58,7 +59,7 @@ export function LogarithmPanel({ locale, messages }: MathPanelProps) {
 const subscriptDigits = "₀₁₂₃₄₅₆₇₈₉";
 
 function toSubscriptBase(text: string) {
-  return text.replaceAll(/\d/g, function toSubscriptDigit(digit) {
+  return text.replaceAll(/\d/gu, function toSubscriptDigit(digit) {
     return subscriptDigits[Number(digit)] ?? digit;
   });
 }

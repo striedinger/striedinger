@@ -1,8 +1,8 @@
 export type RecordingKind = "audio" | "video";
 
 interface RecordingFormat {
-  extension: string;
-  mimeType: string;
+  readonly extension: string;
+  readonly mimeType: string;
 }
 
 const candidateFormats: Readonly<Record<RecordingKind, readonly RecordingFormat[]>> = {

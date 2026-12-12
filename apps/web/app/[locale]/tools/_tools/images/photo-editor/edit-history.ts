@@ -1,8 +1,8 @@
 interface EditHistory<Value> {
-  future: readonly Value[];
-  lastKey: string | null;
-  past: readonly Value[];
-  present: Value;
+  readonly future: readonly Value[];
+  readonly lastKey: string | null;
+  readonly past: readonly Value[];
+  readonly present: Value;
 }
 
 const historyLimit = 100;

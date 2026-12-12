@@ -1,3 +1,4 @@
+import type { ReadonlyValue } from "../../../../../../lib/values";
 import type { Size } from "../editing-kit/geometry";
 import type { TextStyle } from "../editing-kit/text-layers";
 import type { ImageTextState } from "./image-text-state";
@@ -6,18 +7,18 @@ import { createCanvas, getContext2d } from "../editing-kit/canvas";
 import { buildFont, drawTextLayer, drawTextLines } from "../editing-kit/text-layers";
 import { layoutCaptionBar, layoutMemeText, memeOutlineWidth } from "./image-text-state";
 
-function createMeasure(
-  context: CanvasRenderingContext2D,
+function createMeasure<Context extends CanvasRenderingContext2D>(
+  context: Readonly<Context>,
   style: Pick<TextStyle, "bold" | "fontId">,
 ) {
   return function measure(text: string, size: number) {
-    context.font = buildFont(style, size);
+    Object.assign(context, { font: buildFont(style, size) });
     return context.measureText(text).width;
   };
 }
 
-export function renderImageText(
-  image: CanvasImageSource,
+export function renderImageText<ImageType extends CanvasImageSource>(
+  image: ReadonlyValue<ImageType>,
   source: Size,
   state: ImageTextState,
   scale: number,

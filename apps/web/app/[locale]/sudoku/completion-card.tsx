@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { ShareUpIcon } from "@workspace/icons/share-up-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -11,14 +12,14 @@ import type { SudokuDifficulty, SudokuLabels } from "./types";
 import { iosFilledButtonClassName } from "../../../components/ios/ios-button-styles";
 
 interface CompletionCardProps {
-  date: string;
-  difficulty: SudokuDifficulty;
-  elapsedTime: string;
-  inputCount: number;
-  labels: SudokuLabels;
-  localizedDate: string;
-  minimumInputCount: number;
-  score: number;
+  readonly date: string;
+  readonly difficulty: SudokuDifficulty;
+  readonly elapsedTime: string;
+  readonly inputCount: number;
+  readonly labels: SudokuLabels;
+  readonly localizedDate: string;
+  readonly minimumInputCount: number;
+  readonly score: number;
 }
 
 type ShareState = "idle" | "sharing" | ShareOutcome | "error";
@@ -32,7 +33,7 @@ export function CompletionCard({
   localizedDate,
   minimumInputCount,
   score,
-}: CompletionCardProps) {
+}: CompletionCardProps): React.JSX.Element {
   const [shareState, setShareState] = useState<ShareState>("idle");
 
   async function shareResult() {

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -7,13 +8,13 @@ import { useId } from "react";
 import { CopyIconButton } from "./copy-icon-button";
 
 interface EditableValueRowProps {
-  copiedLabel: string;
-  copyLabel: string;
-  invalid?: boolean;
-  label: string;
-  onChange: (value: string) => void;
-  placeholder?: string;
-  value: string;
+  readonly copiedLabel: string;
+  readonly copyLabel: string;
+  readonly invalid?: boolean;
+  readonly label: string;
+  readonly onChange: (value: string) => void;
+  readonly placeholder?: string;
+  readonly value: string;
 }
 
 export function EditableValueRow({
@@ -24,7 +25,7 @@ export function EditableValueRow({
   onChange,
   placeholder,
   value,
-}: EditableValueRowProps) {
+}: EditableValueRowProps): React.JSX.Element {
   const inputId = useId();
 
   return (
@@ -47,7 +48,9 @@ export function EditableValueRow({
             "min-w-0 bg-transparent font-mono text-ios-subheadline text-ios-label caret-ios-tint outline-none placeholder:text-ios-tertiary-label",
             invalid && "text-ios-red",
           )}
-          onChange={function updateValue(event) {
+          onChange={function updateValue(event: {
+            readonly currentTarget: { readonly value: string };
+          }) {
             onChange(event.currentTarget.value);
           }}
         />

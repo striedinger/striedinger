@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { DocIcon } from "@workspace/icons/doc-icon";
 import { useEffect, useState } from "react";
 
@@ -23,18 +25,18 @@ import { InspectorPagesSection } from "./inspector-pages-section";
 import { InspectorSizeSection } from "./inspector-size-section";
 
 interface PdfInspectorToolProps {
-  locale: string;
-  messages: ToolMessages<PdfInspectorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<PdfInspectorMessageKey>;
 }
 
 type InspectorTab = "document" | "pages" | "fonts" | "images" | "size";
 
 interface InspectionResult {
-  bytes: Uint8Array;
-  inspection?: PdfInspection;
+  readonly bytes: Readonly<Uint8Array>;
+  readonly inspection?: PdfInspection;
 }
 
-export function PdfInspectorTool({ locale, messages }: PdfInspectorToolProps) {
+export function PdfInspectorTool({ locale, messages }: PdfInspectorToolProps): React.JSX.Element {
   const [file, setFile] = useState<File>();
   const { pdf, unlock } = useUnlockedPdf(file);
   const bytes = pdf.status === "ready" ? pdf.bytes : undefined;
@@ -42,27 +44,26 @@ export function PdfInspectorTool({ locale, messages }: PdfInspectorToolProps) {
   const [tab, setTab] = useState<InspectorTab>("document");
 
   useEffect(
-    function inspectDocument() {
+    function inspectDocument(): (() => void) | undefined {
       if (!bytes || !file) return undefined;
       let cancelled = false;
       const worker = new Worker(new URL("./pdf-inspector-worker.ts", import.meta.url), {
         type: "module",
       });
-      worker.addEventListener(
-        "message",
-        function receiveInspection(event: MessageEvent<PdfInspectorReply>) {
-          worker.terminate();
-          if (cancelled) return;
-          setResult(
-            "inspection" in event.data ? { bytes, inspection: event.data.inspection } : { bytes },
-          );
-        },
-      );
+      worker.addEventListener("message", function receiveInspection<
+        EventType extends MessageEvent<PdfInspectorReply>,
+      >(event: Readonly<EventType>) {
+        worker.terminate();
+        if (cancelled) return;
+        setResult(
+          "inspection" in event.data ? { bytes, inspection: event.data.inspection } : { bytes },
+        );
+      });
       worker.addEventListener("error", function handleWorkerError() {
         worker.terminate();
         if (!cancelled) setResult({ bytes });
       });
-      async function sendRequest(chosenFile: File, decryptedBytes: Uint8Array) {
+      async function sendRequest(chosenFile: File, decryptedBytes: Readonly<Uint8Array>) {
         const originalBytes = new Uint8Array(await chosenFile.arrayBuffer());
         if (cancelled) return;
         worker.postMessage(
@@ -79,8 +80,10 @@ export function PdfInspectorTool({ locale, messages }: PdfInspectorToolProps) {
     [bytes, file],
   );
 
-  function selectFiles(files: File[]) {
-    const pdfFile = files.find(isPdfFile);
+  function selectFiles(files: readonly File[]) {
+    const pdfFile = files.find(function findIsPdfFile(entryValue) {
+      return isPdfFile(entryValue);
+    });
     if (pdfFile) setFile(pdfFile);
   }
 

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
@@ -11,10 +12,10 @@ import { formatBytes } from "../../../../../../lib/format-bytes";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
 
 interface InspectorSizeSectionProps {
-  fileSize: number;
-  locale: string;
-  messages: ToolMessages<PdfInspectorMessageKey>;
-  size: PdfSizeBreakdown;
+  readonly fileSize: number;
+  readonly locale: string;
+  readonly messages: ToolMessages<PdfInspectorMessageKey>;
+  readonly size: PdfSizeBreakdown;
 }
 
 const categories = [
@@ -28,12 +29,12 @@ const categories = [
   readonly [keyof PdfSizeBreakdown, PdfInspectorMessageKey, string]
 >;
 
-export function InspectorSizeSection({
+export function InspectorSizeSection<Props extends InspectorSizeSectionProps>({
   fileSize,
   locale,
   messages,
   size,
-}: InspectorSizeSectionProps) {
+}: Readonly<Props>): React.JSX.Element {
   const percentFormat = getNumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
   const measured = categories.reduce(function sum(total, [key]) {
     return total + size[key];

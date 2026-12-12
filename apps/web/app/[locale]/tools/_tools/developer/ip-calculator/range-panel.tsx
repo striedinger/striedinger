@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -13,10 +14,10 @@ import { EditableValueRow } from "../web-shared/editable-value-row";
 import { formatIpv4Network, ipv4RangeToCidrs, parseIpv4 } from "./ipv4";
 
 interface RangePanelProps {
-  messages: ToolMessages<IpCalculatorMessageKey>;
+  readonly messages: ToolMessages<IpCalculatorMessageKey>;
 }
 
-export function RangePanel({ messages }: RangePanelProps) {
+export function RangePanel({ messages }: RangePanelProps): React.JSX.Element {
   const [start, setStart] = useState("192.168.0.1");
   const [end, setEnd] = useState("192.168.0.100");
   const startAddress = parseIpv4(start);
@@ -24,7 +25,11 @@ export function RangePanel({ messages }: RangePanelProps) {
   const isValid =
     startAddress !== undefined && endAddress !== undefined && startAddress <= endAddress;
   const blocks = isValid ? ipv4RangeToCidrs(startAddress, endAddress) : [];
-  const output = blocks.map(formatIpv4Network).join("\n");
+  const output = blocks
+    .map(function mapFormatIpv4Network(entryValue) {
+      return formatIpv4Network(entryValue);
+    })
+    .join("\n");
 
   return (
     <>

@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { FileInspectorMessageKey } from "./file-inspector-messages";
 
@@ -7,12 +9,12 @@ import { decodeUtf8Character, formatBinary, readNumericValues } from "./byte-val
 import { formatOffset } from "./hex-format";
 
 interface ByteInspectorProps {
-  bytes: Uint8Array;
-  messages: ToolMessages<FileInspectorMessageKey>;
-  offset: number;
+  readonly bytes: Readonly<Uint8Array>;
+  readonly messages: ToolMessages<FileInspectorMessageKey>;
+  readonly offset: number;
 }
 
-export function ByteInspector({ bytes, messages, offset }: ByteInspectorProps) {
+export function ByteInspector({ bytes, messages, offset }: ByteInspectorProps): React.JSX.Element {
   const first = bytes[0];
   const character = decodeUtf8Character(bytes);
 

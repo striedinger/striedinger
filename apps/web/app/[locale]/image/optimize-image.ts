@@ -1,22 +1,22 @@
 import type { CompressionMode, OptimizationStage, OutputFormat } from "./types";
 
 interface OptimizeImageOptions {
-  compressionMode: CompressionMode;
-  maxDimension: number;
-  outputFormat: OutputFormat;
-  quality: number;
+  readonly compressionMode: CompressionMode;
+  readonly maxDimension: number;
+  readonly outputFormat: OutputFormat;
+  readonly quality: number;
 }
 
 interface PendingOptimization {
-  onProgress?: ProgressCallback | undefined;
-  reject: (error: Error) => void;
-  resolve: (blob: Blob) => void;
+  readonly onProgress?: ProgressCallback | undefined;
+  readonly reject: (error: Readonly<Error>) => void;
+  readonly resolve: (blob: Blob) => void;
 }
 
 type ImageWorkerReply =
-  | { id: string; progress: number; stage: OptimizationStage }
-  | { blob: Blob; id: string; type: string }
-  | { error: string; id: string };
+  | { readonly id: string; readonly progress: number; readonly stage: OptimizationStage }
+  | { readonly blob: Blob; readonly id: string; readonly type: string }
+  | { readonly error: string; readonly id: string };
 
 export type ProgressCallback = (progress: number, stage: OptimizationStage) => void;
 
@@ -75,7 +75,7 @@ async function decodeHeic(file: File, onProgress?: ProgressCallback) {
 
 function isHeicFile(file: File) {
   return (
-    file.type === "image/heic" || file.type === "image/heif" || /\.(?:heic|heif)$/i.test(file.name)
+    file.type === "image/heic" || file.type === "image/heif" || /\.(?:heic|heif)$/iu.test(file.name)
   );
 }
 
@@ -85,7 +85,7 @@ function getWorker() {
   sharedWorker = new Worker(new URL("./image-worker.ts", import.meta.url), { type: "module" });
   sharedWorker.addEventListener(
     "message",
-    function receiveResult(event: MessageEvent<ImageWorkerReply>) {
+    function receiveResult(event: { readonly data: ImageWorkerReply }) {
       const reply = event.data;
       const pending = pendingOptimizations.get(reply.id);
       if (!pending) return;

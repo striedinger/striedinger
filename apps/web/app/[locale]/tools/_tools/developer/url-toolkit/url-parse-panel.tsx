@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
 
@@ -13,7 +15,7 @@ import { EditableValueRow } from "../web-shared/editable-value-row";
 import { getUrlDetails, readUrl } from "./url-tools";
 
 interface UrlParsePanelProps {
-  messages: ToolMessages<UrlToolkitMessageKey>;
+  readonly messages: ToolMessages<UrlToolkitMessageKey>;
 }
 
 const defaultPorts: Readonly<Record<string, string>> = {
@@ -24,7 +26,7 @@ const defaultPorts: Readonly<Record<string, string>> = {
   ftp: "21",
 };
 
-export function UrlParsePanel({ messages }: UrlParsePanelProps) {
+export function UrlParsePanel({ messages }: UrlParsePanelProps): React.JSX.Element {
   const [input, setInput] = useState(
     "https://user:secret@xn--mnchen-3ya.example:8443/docs/getting%20started/?lang=de&tag=a&tag=b#install",
   );
@@ -81,10 +83,10 @@ export function UrlParsePanel({ messages }: UrlParsePanelProps) {
         <>
           <IosListSection className="px-0" label={messages.URL}>
             {rows
-              .filter(function hasValue([, value]) {
+              .filter(function hasValue([, value]: readonly [string, string]) {
                 return value !== "";
               })
-              .map(function renderRow([label, value]) {
+              .map(function renderRow([label, value]: readonly [string, string]) {
                 return (
                   <ToolCopyValueRow
                     key={label}
@@ -126,7 +128,10 @@ export function UrlParsePanel({ messages }: UrlParsePanelProps) {
                 </Text>
               </li>
             ) : (
-              details.params.map(function renderParam([key, value], index) {
+              details.params.map(function renderParam(
+                [key, value]: readonly [string, string],
+                index,
+              ) {
                 return (
                   <ToolCopyValueRow
                     key={`${String(index)}-${key}`}

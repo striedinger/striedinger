@@ -2,13 +2,13 @@ import { formatIpv4, parseIpv4, parseIpv4AnyFormat } from "./ipv4";
 
 const allBits = (BigInt(1) << BigInt(128)) - BigInt(1);
 
-function parseIpv6(text: string) {
+function parseIpv6(text: string): bigint | undefined {
   const address = text
     .trim()
-    .replace(/^\[(.*)\]$/, "$1")
-    .replace(/%.*$/, "")
+    .replace(/^\[(.*)\]$/u, "$1")
+    .replace(/%.*$/u, "")
     .toLowerCase();
-  if (!address || /[^\d.:a-f]/.test(address)) return undefined;
+  if (!address || /[^\d.:a-f]/u.test(address)) return undefined;
   const halves = address.split("::");
   if (halves.length > 2) return undefined;
   const head = parseGroups(halves[0] ?? "");
@@ -26,7 +26,7 @@ function getZero() {
   return 0;
 }
 
-function parseGroups(text: string) {
+function parseGroups(text: string): number[] | undefined {
   if (!text) return [];
   const parts = text.split(":");
   const groups: number[] = [];
@@ -35,7 +35,7 @@ function parseGroups(text: string) {
       const ipv4 = index === parts.length - 1 ? parseIpv4(part) : undefined;
       if (ipv4 === undefined) return undefined;
       groups.push(Math.floor(ipv4 / 65_536), ipv4 % 65_536);
-    } else if (/^[\da-f]{1,4}$/.test(part)) {
+    } else if (/^[\da-f]{1,4}$/u.test(part)) {
       groups.push(Number.parseInt(part, 16));
     } else {
       return undefined;
@@ -82,8 +82,8 @@ export function compressIpv6(value: bigint) {
 }
 
 export interface Ipv6Network {
-  address: bigint;
-  prefix: number;
+  readonly address: bigint;
+  readonly prefix: number;
 }
 
 export function parseIpv6Network(text: string): Ipv6Network | undefined {
@@ -92,7 +92,7 @@ export function parseIpv6Network(text: string): Ipv6Network | undefined {
   const address = parseIpv6(addressText);
   if (address === undefined) return undefined;
   if (prefixText === undefined) return { address, prefix: 128 };
-  if (!/^\d{1,3}$/.test(prefixText.trim())) return undefined;
+  if (!/^\d{1,3}$/u.test(prefixText.trim())) return undefined;
   const prefix = Number(prefixText);
   return prefix <= 128 ? { address, prefix } : undefined;
 }
@@ -153,7 +153,7 @@ export function getIpv6Type(address: bigint): Ipv6Type {
   return "reserved";
 }
 
-export function getEmbeddedIpv4(address: bigint) {
+export function getEmbeddedIpv4(address: bigint): string | undefined {
   const type = getIpv6Type(address);
   if (type !== "ipv4-mapped" && type !== "ipv4-translated") return undefined;
   return formatIpv4(Number(address & BigInt(0xff_ff_ff_ff)));
@@ -163,7 +163,7 @@ export function toIpv6ReverseDns(address: bigint) {
   return `${expandIpv6(address).replaceAll(":", "").split("").toReversed().join(".")}.ip6.arpa`;
 }
 
-export function parseIpv4OrMapped(text: string) {
+export function parseIpv4OrMapped(text: string): number | undefined {
   const direct = parseIpv4AnyFormat(text);
   if (direct !== undefined) return direct;
   const ipv6 = parseIpv6(text);

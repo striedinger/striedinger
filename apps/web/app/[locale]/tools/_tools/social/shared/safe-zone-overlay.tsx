@@ -1,13 +1,20 @@
+import type * as React from "react";
+
 import type { SafeZone, ZoneLabelKey } from "./social-sizes";
 
 interface SafeZoneOverlayProps {
-  height: number;
-  labels: Readonly<Record<ZoneLabelKey, string>>;
-  width: number;
-  zones: readonly SafeZone[];
+  readonly height: number;
+  readonly labels: Readonly<Record<ZoneLabelKey, string>>;
+  readonly width: number;
+  readonly zones: readonly SafeZone[];
 }
 
-export function SafeZoneOverlay({ height, labels, width, zones }: SafeZoneOverlayProps) {
+export function SafeZoneOverlay({
+  height,
+  labels,
+  width,
+  zones,
+}: SafeZoneOverlayProps): React.JSX.Element {
   const fontSize = Math.round(Math.min(width, height) * 0.035);
   const strokeWidth = Math.max(2, Math.round(Math.min(width, height) * 0.004));
 

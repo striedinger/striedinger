@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { FontId, SocialDesign, TextAlign, VerticalPosition } from "./social-design";
@@ -14,9 +15,9 @@ import { formatPercent } from "../shared/format-percent";
 import { fontIds } from "./social-design";
 
 interface MakerTextSectionProps {
-  design: SocialDesign;
-  messages: ToolMessages<SocialImageMakerMessageKey>;
-  onChange: (changes: Partial<SocialDesign>) => void;
+  readonly design: SocialDesign;
+  readonly messages: ToolMessages<SocialImageMakerMessageKey>;
+  readonly onChange: (changes: Partial<SocialDesign>) => void;
 }
 
 const fontLabelKeys = {
@@ -39,7 +40,11 @@ const weights = [
 const fieldClassName =
   "block w-full resize-none bg-transparent px-4 py-3 text-ios-body text-ios-label caret-ios-tint outline-none placeholder:text-ios-tertiary-label";
 
-export function MakerTextSection({ design, messages, onChange }: MakerTextSectionProps) {
+export function MakerTextSection({
+  design,
+  messages,
+  onChange,
+}: MakerTextSectionProps): React.JSX.Element {
   return (
     <IosListSection className="px-0" header={messages.Text}>
       <li className="relative after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:scale-y-50 after:bg-ios-separator">
@@ -49,7 +54,9 @@ export function MakerTextSection({ design, messages, onChange }: MakerTextSectio
           value={design.headline}
           placeholder={messages["Your headline here"]}
           className={`${fieldClassName} font-semibold`}
-          onChange={function updateHeadline(event) {
+          onChange={function updateHeadline(event: {
+            readonly currentTarget: { readonly value: string };
+          }) {
             onChange({ headline: event.currentTarget.value });
           }}
         />
@@ -61,7 +68,9 @@ export function MakerTextSection({ design, messages, onChange }: MakerTextSectio
           value={design.subtitle}
           placeholder={messages["Add a short supporting line"]}
           className={fieldClassName}
-          onChange={function updateSubtitle(event) {
+          onChange={function updateSubtitle(event: {
+            readonly currentTarget: { readonly value: string };
+          }) {
             onChange({ subtitle: event.currentTarget.value });
           }}
         />
@@ -120,7 +129,7 @@ export function MakerTextSection({ design, messages, onChange }: MakerTextSectio
               { value: "left", label: messages.Left },
               { value: "center", label: messages.Center },
               { value: "right", label: messages.Right },
-            ] satisfies { value: TextAlign; label: string }[]
+            ] satisfies { readonly value: TextAlign; readonly label: string }[]
           }
           onChange={function updateAlign(align) {
             onChange({ align });
@@ -134,7 +143,7 @@ export function MakerTextSection({ design, messages, onChange }: MakerTextSectio
               { value: "top", label: messages.Top },
               { value: "middle", label: messages.Middle },
               { value: "bottom", label: messages.Bottom },
-            ] satisfies { value: VerticalPosition; label: string }[]
+            ] satisfies { readonly value: VerticalPosition; readonly label: string }[]
           }
           onChange={function updateVertical(vertical) {
             onChange({ vertical });

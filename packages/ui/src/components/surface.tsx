@@ -1,19 +1,21 @@
+import type { ReadonlyValue } from "@workspace/ui/lib/utils";
+import type * as React from "react";
 import type { ComponentPropsWithRef, ElementType } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
 type SurfaceOwnProps<Element extends ElementType> = {
-  as?: Element;
+  readonly as?: Element;
 };
 
 type SurfaceProps<Element extends ElementType = "div"> = SurfaceOwnProps<Element> &
   Omit<ComponentPropsWithRef<Element>, keyof SurfaceOwnProps<Element>>;
 
-function Surface<Element extends ElementType = "div">({
-  as,
-  className,
-  ...props
-}: SurfaceProps<Element>) {
+function Surface<
+  Element extends ElementType = "div",
+  InputProps extends SurfaceProps<Element> = SurfaceProps<Element>,
+>(input: ReadonlyValue<InputProps> & { readonly as?: Element }): React.JSX.Element {
+  const { as, className, ...props }: SurfaceProps<Element> = input;
   const Component = as ?? "div";
 
   return (

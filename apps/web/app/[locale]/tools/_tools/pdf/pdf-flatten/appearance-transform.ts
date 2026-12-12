@@ -14,10 +14,10 @@ export function getAppearanceTransform(
     applyMatrix(appearanceMatrix, right, top),
     applyMatrix(appearanceMatrix, left, top),
   ];
-  const xs = corners.map(function getX(corner) {
+  const xs = corners.map(function getX(corner: { readonly x: number; readonly y: number }) {
     return corner.x;
   });
-  const ys = corners.map(function getY(corner) {
+  const ys = corners.map(function getY(corner: { readonly x: number; readonly y: number }) {
     return corner.y;
   });
   const boxLeft = Math.min(...xs);

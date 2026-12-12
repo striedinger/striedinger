@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { ImageTextMessageKey } from "./image-text-messages";
@@ -14,12 +15,16 @@ import { formatPercent } from "../editing-kit/format-values";
 import { createFontOptions } from "../editing-kit/text-font-options";
 
 interface MemeSettingsSectionProps {
-  messages: ToolMessages<ImageTextMessageKey>;
-  onChange: (settings: MemeSettings) => void;
-  settings: MemeSettings;
+  readonly messages: ToolMessages<ImageTextMessageKey>;
+  readonly onChange: (settings: MemeSettings) => void;
+  readonly settings: MemeSettings;
 }
 
-export function MemeSettingsSection({ messages, onChange, settings }: MemeSettingsSectionProps) {
+export function MemeSettingsSection({
+  messages,
+  onChange,
+  settings,
+}: MemeSettingsSectionProps): React.JSX.Element {
   return (
     <>
       <IosListSection className="px-0" header={messages.Text}>

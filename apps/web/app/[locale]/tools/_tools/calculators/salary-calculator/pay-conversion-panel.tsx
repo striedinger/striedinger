@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -15,9 +16,9 @@ import { ResultRows } from "../shared/result-rows";
 import { convertPay, payPeriods, type PayPeriod } from "./salary";
 
 interface PayConversionPanelProps {
-  currency: string;
-  locale: string;
-  messages: ToolMessages<SalaryCalculatorMessageKey>;
+  readonly currency: string;
+  readonly locale: string;
+  readonly messages: ToolMessages<SalaryCalculatorMessageKey>;
 }
 
 const periodLabelKeys = {
@@ -30,7 +31,11 @@ const periodLabelKeys = {
   yearly: "Yearly",
 } as const satisfies Record<PayPeriod, SalaryCalculatorMessageKey>;
 
-export function PayConversionPanel({ currency, locale, messages }: PayConversionPanelProps) {
+export function PayConversionPanel({
+  currency,
+  locale,
+  messages,
+}: PayConversionPanelProps): React.JSX.Element {
   const [amount, setAmount] = useState(25);
   const [period, setPeriod] = useState<PayPeriod>("hourly");
   const [hoursPerWeek, setHoursPerWeek] = useState(40);

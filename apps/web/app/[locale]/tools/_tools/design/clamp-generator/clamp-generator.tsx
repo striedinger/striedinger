@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PlusIcon } from "@workspace/icons/plus-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -29,14 +30,14 @@ import {
 import { checkFluidAccessibility } from "./fluid-accessibility";
 
 interface ClampGeneratorProps {
-  messages: ToolMessages<ClampGeneratorMessageKey>;
+  readonly messages: ToolMessages<ClampGeneratorMessageKey>;
 }
 
 interface FluidRow {
-  id: string;
-  maxSize: number;
-  minSize: number;
-  name: string;
+  readonly id: string;
+  readonly maxSize: number;
+  readonly minSize: number;
+  readonly name: string;
 }
 
 function formatPixels(value: number) {
@@ -56,12 +57,12 @@ function toTokenName(name: string, index: number) {
     name
       .trim()
       .toLowerCase()
-      .replaceAll(/[^a-z\d]+/g, "-")
-      .replaceAll(/^-+|-+$/g, "") || `size-${String(index + 1)}`
+      .replaceAll(/[^a-z\d]+/gu, "-")
+      .replaceAll(/^-+|-+$/gu, "") || `size-${String(index + 1)}`
   );
 }
 
-export function ClampGenerator({ messages }: ClampGeneratorProps) {
+export function ClampGenerator({ messages }: ClampGeneratorProps): React.JSX.Element {
   const [unit, setUnit] = useState<FluidUnit>("rem");
   const [rootSize, setRootSize] = useState(16);
   const [minViewport, setMinViewport] = useState(360);

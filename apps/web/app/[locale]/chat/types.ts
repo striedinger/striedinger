@@ -1,92 +1,92 @@
 export interface ChatMessage {
-  author: string;
-  id: string;
-  relayed?: true;
-  sentAt: number;
-  text: string;
+  readonly author: string;
+  readonly id: string;
+  readonly relayed?: true;
+  readonly sentAt: number;
+  readonly text: string;
 }
 
 export interface VisibleChatMessage {
-  author: string;
-  id: string;
-  isOwn: boolean;
-  relayedBy?: string;
-  senderId: string;
-  sentAt: number;
-  text: string;
+  readonly author: string;
+  readonly id: string;
+  readonly isOwn: boolean;
+  readonly relayedBy?: string;
+  readonly senderId: string;
+  readonly sentAt: number;
+  readonly text: string;
 }
 
 export interface EncryptedEnvelope {
-  ciphertext: string;
-  iv: string;
-  type: "encrypted";
+  readonly ciphertext: string;
+  readonly iv: string;
+  readonly type: "encrypted";
 }
 
 export interface PairingBundle {
-  alias?: string;
-  description: RTCSessionDescriptionInit;
-  key?: string;
-  version: 1;
+  readonly alias?: string;
+  readonly description: RTCSessionDescriptionInit;
+  readonly key?: string;
+  readonly version: 1;
 }
 
 export interface PeerIdentity {
-  alias: string;
-  id: string;
+  readonly alias: string;
+  readonly id: string;
 }
 
 export interface PeerSession extends PeerIdentity {
-  channel: RTCDataChannel;
-  connection: RTCPeerConnection;
-  key: CryptoKey;
+  readonly channel: RTCDataChannel;
+  readonly connection: RTCPeerConnection;
+  readonly key: CryptoKey;
 }
 
 export type PairingState = "idle" | "creating" | "share" | "answer" | "connecting";
 
 export interface ChatLabels {
-  anonymousAlias: string;
-  back: string;
-  cancelPairing: string;
-  closeDevices: string;
-  connect: string;
-  connecting: string;
-  connectionFailed: string;
-  connectToChat: string;
-  connectToJoin: string;
-  continue: string;
-  copied: string;
-  devicesConnected: string;
-  downloadingTranslation: string;
-  invalidAnswer: string;
-  invalidInvite: string;
-  inviteFailed: string;
-  inviteSomeone: string;
-  joinWithInvite: string;
-  keepPageOpen: string;
-  localOnly: string;
-  message: string;
-  messageNearby: string;
-  messages: string;
-  nearbyDevices: string;
-  noMessages: string;
-  oneDeviceConnected: string;
-  pairingCode: string;
-  pasteInvite: string;
-  pasteReply: string;
-  preparingConnection: string;
-  privacyIntro: string;
-  readyToConnect: string;
-  relayedVia: string;
-  send: string;
-  sendInvite: string;
-  sendInviteInstruction: string;
-  sendReply: string;
-  sendReplyInstruction: string;
-  shared: string;
-  showCode: string;
-  title: string;
-  translatedFrom: string;
-  translateFrom: string;
-  translating: string;
-  you: string;
-  youAre: string;
+  readonly anonymousAlias: string;
+  readonly back: string;
+  readonly cancelPairing: string;
+  readonly closeDevices: string;
+  readonly connect: string;
+  readonly connecting: string;
+  readonly connectionFailed: string;
+  readonly connectToChat: string;
+  readonly connectToJoin: string;
+  readonly continue: string;
+  readonly copied: string;
+  readonly devicesConnected: string;
+  readonly downloadingTranslation: string;
+  readonly invalidAnswer: string;
+  readonly invalidInvite: string;
+  readonly inviteFailed: string;
+  readonly inviteSomeone: string;
+  readonly joinWithInvite: string;
+  readonly keepPageOpen: string;
+  readonly localOnly: string;
+  readonly message: string;
+  readonly messageNearby: string;
+  readonly messages: string;
+  readonly nearbyDevices: string;
+  readonly noMessages: string;
+  readonly oneDeviceConnected: string;
+  readonly pairingCode: string;
+  readonly pasteInvite: string;
+  readonly pasteReply: string;
+  readonly preparingConnection: string;
+  readonly privacyIntro: string;
+  readonly readyToConnect: string;
+  readonly relayedVia: string;
+  readonly send: string;
+  readonly sendInvite: string;
+  readonly sendInviteInstruction: string;
+  readonly sendReply: string;
+  readonly sendReplyInstruction: string;
+  readonly shared: string;
+  readonly showCode: string;
+  readonly title: string;
+  readonly translatedFrom: string;
+  readonly translateFrom: string;
+  readonly translating: string;
+  readonly you: string;
+  readonly youAre: string;
 }

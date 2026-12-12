@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -15,13 +17,13 @@ import { hasText } from "../../../lib/values";
 import { toLanguageTag } from "./caption-language";
 
 interface CaptionGeneratorProps {
-  aiLabels: OnDeviceAiLabels;
-  file: File;
-  labels: VideoEditorLabels;
-  locale: string;
-  onCaptions: (captions: VideoCaption[], language: string | null) => void;
-  onClose: () => void;
-  trim: VideoTrim;
+  readonly aiLabels: OnDeviceAiLabels;
+  readonly file: File;
+  readonly labels: VideoEditorLabels;
+  readonly locale: string;
+  readonly onCaptions: (captions: readonly VideoCaption[], language: string | null) => void;
+  readonly onClose: () => void;
+  readonly trim: VideoTrim;
 }
 
 function describeLanguage(whisperCode: string, locale: string) {
@@ -51,7 +53,7 @@ export function CaptionGenerator({
   onCaptions,
   onClose,
   trim,
-}: CaptionGeneratorProps) {
+}: CaptionGeneratorProps): React.JSX.Element {
   const [status, setStatus] = useState<IosIntelligenceStatus>({ kind: "working" });
   const [message, setMessage] = useState<string | null>(null);
   const hasFinishedRef = useRef(false);
@@ -62,7 +64,9 @@ export function CaptionGenerator({
     function send(command: TranscriptionCommand) {
       worker.postMessage(command, []);
     }
-    function handleReply(event: MessageEvent<TranscriptionReply>) {
+    function handleReply<EventType extends { readonly data: TranscriptionReply }>(
+      event: Readonly<EventType>,
+    ) {
       const reply = event.data;
       if (reply.id !== id) return;
       if (reply.kind === "download") {
@@ -126,7 +130,7 @@ export function CaptionGenerator({
     };
   });
 
-  useEffect(function transcribeUntilFinished() {
+  useEffect(function transcribeUntilFinished(): (() => void) | undefined {
     if (hasFinishedRef.current) return undefined;
     return startTranscription();
   }, []);

@@ -1,6 +1,9 @@
 import type { ChatMessage, EncryptedEnvelope } from "./types";
 
-export async function createMessageKey(): Promise<{ exported: string; key: CryptoKey }> {
+export async function createMessageKey(): Promise<{
+  readonly exported: string;
+  readonly key: CryptoKey;
+}> {
   const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, [
     "encrypt",
     "decrypt",
@@ -9,14 +12,17 @@ export async function createMessageKey(): Promise<{ exported: string; key: Crypt
   return { exported: encodeBase64Url(rawKey), key };
 }
 
-export async function importMessageKey(exported: string): Promise<CryptoKey> {
+export function importMessageKey(exported: string): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", decodeBase64Url(exported), "AES-GCM", false, [
     "encrypt",
     "decrypt",
   ]);
 }
 
-export async function encryptMessage(key: CryptoKey, message: ChatMessage): Promise<string> {
+export async function encryptMessage<KeyType extends CryptoKey>(
+  key: Readonly<KeyType>,
+  message: ChatMessage,
+): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const plaintext = new TextEncoder().encode(JSON.stringify(message));
   const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plaintext);
@@ -28,7 +34,10 @@ export async function encryptMessage(key: CryptoKey, message: ChatMessage): Prom
   return JSON.stringify(envelope);
 }
 
-export async function decryptMessage(key: CryptoKey, payload: string): Promise<ChatMessage> {
+export async function decryptMessage<KeyType extends CryptoKey>(
+  key: Readonly<KeyType>,
+  payload: string,
+): Promise<ChatMessage> {
   const parsed: unknown = JSON.parse(payload);
   if (!isEncryptedEnvelope(parsed)) throw new Error("Invalid encrypted message");
   const plaintext = await crypto.subtle.decrypt(
@@ -76,7 +85,7 @@ function isChatMessage(value: unknown): value is ChatMessage {
   );
 }
 
-function encodeBase64Url(bytes: Uint8Array): string {
+function encodeBase64Url(bytes: Readonly<Uint8Array>): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCodePoint(byte);
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");

@@ -3,17 +3,21 @@ import type { LoudnessStats } from "./loudness";
 import { measureLoudness } from "./loudness";
 
 export interface InspectorRequest {
-  channels: Float32Array[];
-  id: number;
-  levelCount: number;
-  sampleRate: number;
+  readonly channels: readonly Float32Array[];
+  readonly id: number;
+  readonly levelCount: number;
+  readonly sampleRate: number;
 }
 
 export type InspectorReply =
-  | { id: number; levels: Float32Array; loudness: LoudnessStats }
-  | { error: true; id: number };
+  | {
+      readonly id: number;
+      readonly levels: Readonly<Float32Array>;
+      readonly loudness: LoudnessStats;
+    }
+  | { readonly error: true; readonly id: number };
 
-function measureLevels(channels: readonly Float32Array[], count: number) {
+function measureLevels(channels: readonly Readonly<Float32Array>[], count: number) {
   const length = channels[0]?.length ?? 0;
   const levels = new Float32Array(count);
   for (let bucket = 0; bucket < count; bucket += 1) {
@@ -30,7 +34,9 @@ function measureLevels(channels: readonly Float32Array[], count: number) {
   return levels;
 }
 
-self.addEventListener("message", function handleRequest(event: MessageEvent<InspectorRequest>) {
+self.addEventListener("message", function handleRequest<
+  EventType extends { readonly data: InspectorRequest },
+>(event: Readonly<EventType>) {
   const { channels, id, levelCount, sampleRate } = event.data;
   try {
     const levels = measureLevels(channels, levelCount);

@@ -1,3 +1,4 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { Text } from "@workspace/ui/components/text";
@@ -5,14 +6,18 @@ import { Text } from "@workspace/ui/components/text";
 import type { RegexMatch } from "./regex-run";
 
 interface RegexHighlightedTextProps {
-  heading: string;
-  matches: readonly RegexMatch[];
-  text: string;
+  readonly heading: string;
+  readonly matches: readonly RegexMatch[];
+  readonly text: string;
 }
 
 const highlightClassNames = ["bg-ios-yellow/40", "bg-ios-blue/25"] as const;
 
-export function RegexHighlightedText({ heading, matches, text }: RegexHighlightedTextProps) {
+export function RegexHighlightedText<Props extends RegexHighlightedTextProps>({
+  heading,
+  matches,
+  text,
+}: Readonly<Props>): React.JSX.Element {
   const pieces: ReactNode[] = [];
   let cursor = 0;
   for (const [position, match] of matches.entries()) {

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -10,11 +11,11 @@ import { DuplicateFinder } from "./duplicate-finder";
 import { FileComparer } from "./file-comparer";
 
 interface DuplicateFilesProps {
-  locale: string;
-  messages: ToolMessages<DuplicateFilesMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<DuplicateFilesMessageKey>;
 }
 
-export function DuplicateFiles({ locale, messages }: DuplicateFilesProps) {
+export function DuplicateFiles({ locale, messages }: DuplicateFilesProps): React.JSX.Element {
   const [mode, setMode] = useState<"find" | "compare">("find");
 
   return (

@@ -53,9 +53,9 @@ function envelopeAt(index: number, length: number, rampLength: number) {
 }
 
 interface RenderOptions {
-  sampleRate: number;
-  seconds: number;
-  volume: number;
+  readonly sampleRate: number;
+  readonly seconds: number;
+  readonly volume: number;
 }
 
 function renderChannel(
@@ -78,7 +78,7 @@ function renderChannel(
   return samples;
 }
 
-function placeInChannels(samples: Float32Array, channel: ToneChannel) {
+function placeInChannels(samples: Readonly<Float32Array>, channel: ToneChannel) {
   const silent = new Float32Array(samples.length);
   if (channel === "left") return [samples, silent];
   if (channel === "right") return [silent, samples];
@@ -86,7 +86,11 @@ function placeInChannels(samples: Float32Array, channel: ToneChannel) {
 }
 
 export function renderTone(
-  options: RenderOptions & { channel: ToneChannel; frequency: number; waveform: ToneWaveform },
+  options: RenderOptions & {
+    readonly channel: ToneChannel;
+    readonly frequency: number;
+    readonly waveform: ToneWaveform;
+  },
 ): AudioClip {
   const samples = renderChannel(options, options.waveform, function constantFrequency() {
     return options.frequency;
@@ -96,11 +100,11 @@ export function renderTone(
 
 export function renderSweep(
   options: RenderOptions & {
-    channel: ToneChannel;
-    end: number;
-    scale: SweepScale;
-    start: number;
-    waveform: ToneWaveform;
+    readonly channel: ToneChannel;
+    readonly end: number;
+    readonly scale: SweepScale;
+    readonly start: number;
+    readonly waveform: ToneWaveform;
   },
 ): AudioClip {
   const samples = renderChannel(options, options.waveform, function sweptFrequency(time) {
@@ -113,7 +117,9 @@ export function binauralFrequencies(base: number, beat: number) {
   return { left: base, right: base + beat };
 }
 
-export function renderBinaural(options: RenderOptions & { base: number; beat: number }): AudioClip {
+export function renderBinaural(
+  options: RenderOptions & { readonly base: number; readonly beat: number },
+): AudioClip {
   const { left, right } = binauralFrequencies(options.base, options.beat);
   return {
     channels: [
@@ -169,11 +175,11 @@ export function renderDtmf({
   toneSeconds,
   volume,
 }: {
-  gapSeconds: number;
-  keys: readonly DtmfKey[];
-  sampleRate: number;
-  toneSeconds: number;
-  volume: number;
+  readonly gapSeconds: number;
+  readonly keys: readonly DtmfKey[];
+  readonly sampleRate: number;
+  readonly toneSeconds: number;
+  readonly volume: number;
 }): AudioClip {
   const toneLength = Math.max(1, Math.round(toneSeconds * sampleRate));
   const gapLength = Math.max(0, Math.round(gapSeconds * sampleRate));

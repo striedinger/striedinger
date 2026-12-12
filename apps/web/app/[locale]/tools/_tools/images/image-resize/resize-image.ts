@@ -14,18 +14,18 @@ import {
 import { planResize, type ResizeOptions } from "./resize-geometry";
 
 export interface ResizeRequest {
-  background: string | null;
-  file: File;
-  format: BatchOutputFormat;
-  limits: CanvasLimits;
-  options: ResizeOptions;
-  quality: number;
+  readonly background: string | null;
+  readonly file: File;
+  readonly format: BatchOutputFormat;
+  readonly limits: CanvasLimits;
+  readonly options: ResizeOptions;
+  readonly quality: number;
 }
 
 export interface ResizeResult {
-  blob: Blob;
-  height: number;
-  width: number;
+  readonly blob: Blob;
+  readonly height: number;
+  readonly width: number;
 }
 
 export async function resizeImage(request: ResizeRequest): Promise<ResizeResult> {

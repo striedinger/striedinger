@@ -8,10 +8,10 @@ import { PdfPasswordError } from "./run-qpdf";
 type PdfSourceProblem = "password" | "wrong-password" | "too-large" | "unreadable";
 
 export interface PdfSourceState {
-  file: File | undefined;
-  isLoading: boolean;
-  problem: PdfSourceProblem | undefined;
-  source: PdfSource | undefined;
+  readonly file: File | undefined;
+  readonly isLoading: boolean;
+  readonly problem: PdfSourceProblem | undefined;
+  readonly source: PdfSource | undefined;
 }
 
 const emptyState: PdfSourceState = {
@@ -22,7 +22,7 @@ const emptyState: PdfSourceState = {
 };
 
 function isPdfFile(file: File) {
-  return file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+  return file.type === "application/pdf" || /\.pdf$/iu.test(file.name);
 }
 
 export function usePdfSource() {
@@ -61,7 +61,9 @@ export function usePdfSource() {
   }
 
   function selectFiles(files: readonly File[]) {
-    const pdf = files.find(isPdfFile);
+    const pdf = files.find(function findIsPdfFile(entryValue) {
+      return isPdfFile(entryValue);
+    });
     if (pdf) void open(pdf, "");
   }
 

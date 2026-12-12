@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useState } from "react";
@@ -9,22 +10,23 @@ import type { TotpGeneratorMessageKey } from "./totp-generator-messages";
 
 import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-button";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
 import { useNow } from "../../utilities/shared/use-now";
 import { base32ToBytes } from "../shared/byte-encoding";
 import { generateHotp, getTimeStep } from "./totp";
 
 interface TotpCodeDisplayProps {
-  locale: string;
-  messages: ToolMessages<TotpGeneratorMessageKey>;
-  secret: string;
-  settings: OtpSettings;
+  readonly locale: string;
+  readonly messages: ToolMessages<TotpGeneratorMessageKey>;
+  readonly secret: string;
+  readonly settings: OtpSettings;
 }
 
 interface ComputedCodes {
-  current: string;
-  key: string;
-  next: string;
+  readonly current: string;
+  readonly key: string;
+  readonly next: string;
 }
 
 const ringRadius = 26;
@@ -35,7 +37,12 @@ function groupDigits(code: string) {
   return `${code.slice(0, middle)} ${code.slice(middle)}`;
 }
 
-export function TotpCodeDisplay({ locale, messages, secret, settings }: TotpCodeDisplayProps) {
+export function TotpCodeDisplay({
+  locale,
+  messages,
+  secret,
+  settings,
+}: TotpCodeDisplayProps): React.JSX.Element {
   const now = useNow(1_000);
   const [codes, setCodes] = useState<ComputedCodes | undefined>();
   const { algorithm, digits, period } = settings;
@@ -46,17 +53,19 @@ export function TotpCodeDisplay({ locale, messages, secret, settings }: TotpCode
   const visibleCodes = codes?.key === requestKey ? codes : undefined;
 
   useEffect(
-    function computeCodes() {
+    function computeCodes(): (() => void) | undefined {
       const bytes = base32ToBytes(secret);
       if (!bytes || step < 0) return undefined;
       let cancelled = false;
-      void Promise.all([
-        generateHotp(bytes, step, digits, algorithm),
-        generateHotp(bytes, step + 1, digits, algorithm),
-      ]).then(function storeCodes([current, next]) {
-        if (!cancelled) setCodes({ key: requestKey, current, next });
-        return undefined;
-      });
+      void consumeResult(
+        Promise.all([
+          generateHotp(bytes, step, digits, algorithm),
+          generateHotp(bytes, step + 1, digits, algorithm),
+        ]),
+        function storeCodes([current, next]: readonly [string, string]) {
+          if (!cancelled) setCodes({ key: requestKey, current, next });
+        },
+      );
       return function cancelCodes() {
         cancelled = true;
       };

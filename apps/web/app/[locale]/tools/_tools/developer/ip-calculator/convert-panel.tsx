@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -12,10 +13,10 @@ import { getIpv4Formats } from "./ipv4";
 import { parseIpv4OrMapped } from "./ipv6";
 
 interface ConvertPanelProps {
-  messages: ToolMessages<IpCalculatorMessageKey>;
+  readonly messages: ToolMessages<IpCalculatorMessageKey>;
 }
 
-export function ConvertPanel({ messages }: ConvertPanelProps) {
+export function ConvertPanel({ messages }: ConvertPanelProps): React.JSX.Element {
   const [input, setInput] = useState("192.168.1.1");
   const address = parseIpv4OrMapped(input);
   const formats = address === undefined ? undefined : getIpv4Formats(address);
@@ -61,7 +62,7 @@ export function ConvertPanel({ messages }: ConvertPanelProps) {
       </IosListSection>
       {formats ? (
         <IosListSection className="px-0" label={messages.Convert}>
-          {rows.map(function renderRow([label, value]) {
+          {rows.map(function renderRow([label, value]: readonly [string, string]) {
             return (
               <ToolCopyValueRow
                 key={label}

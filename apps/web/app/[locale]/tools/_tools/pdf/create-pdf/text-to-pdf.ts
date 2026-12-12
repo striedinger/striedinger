@@ -6,14 +6,14 @@ import { createFontCache } from "../documents-shared/pdf-lib-drawing";
 import { paginateLines, wrapText } from "./layout-text";
 
 export interface TextPdfOptions {
-  family: StandardFontFamily;
-  fontSize: number;
-  lineHeight: number;
-  margin: number;
-  pageHeight: number;
-  pageNumbers: boolean;
-  pageWidth: number;
-  title: string;
+  readonly family: StandardFontFamily;
+  readonly fontSize: number;
+  readonly lineHeight: number;
+  readonly margin: number;
+  readonly pageHeight: number;
+  readonly pageNumbers: boolean;
+  readonly pageWidth: number;
+  readonly title: string;
 }
 
 export async function textToPdf(text: string, options: TextPdfOptions) {

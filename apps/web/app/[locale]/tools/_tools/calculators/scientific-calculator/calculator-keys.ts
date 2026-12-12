@@ -15,13 +15,13 @@ export type CalculatorAction =
 export type CalculatorKeyTone = "digit" | "operator" | "function" | "control" | "accent";
 
 export interface CalculatorKey {
-  action?: CalculatorAction;
-  ariaLabel?: ScientificCalculatorMessageKey;
-  id: string;
-  insert?: string;
-  label: string;
-  tone: CalculatorKeyTone;
-  wide?: boolean;
+  readonly action?: CalculatorAction;
+  readonly ariaLabel?: ScientificCalculatorMessageKey;
+  readonly id: string;
+  readonly insert?: string;
+  readonly label: string;
+  readonly tone: CalculatorKeyTone;
+  readonly wide?: boolean;
 }
 
 function insertKey(

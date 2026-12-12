@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -12,12 +13,16 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
 
 interface SortSectionProps {
-  isLoose: boolean;
-  messages: ToolMessages<SemverCalculatorMessageKey>;
-  tools: SemverTools;
+  readonly isLoose: boolean;
+  readonly messages: ToolMessages<SemverCalculatorMessageKey>;
+  readonly tools: SemverTools;
 }
 
-export function SortSection({ isLoose, messages, tools }: SortSectionProps) {
+export function SortSection<Props extends SortSectionProps>({
+  isLoose,
+  messages,
+  tools,
+}: Readonly<Props>): React.JSX.Element {
   const [input, setInput] = useState("1.10.0\n1.2.0\n1.2.0-rc.1\n0.9.12\n2.0.0-alpha\n1.2.10");
   const [order, setOrder] = useState<"ascending" | "descending">("ascending");
   const { sorted, invalid } = tools.sortVersions(

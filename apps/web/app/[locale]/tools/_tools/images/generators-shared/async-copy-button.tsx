@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { CopyIcon } from "@workspace/icons/copy-icon";
@@ -9,12 +10,12 @@ import { iosChipButtonClassName } from "../../../../../../components/ios/ios-but
 import { copyText } from "../../../../../../lib/copy-text";
 
 interface AsyncCopyButtonProps {
-  className?: string;
-  copiedLabel: string;
-  disabled?: boolean;
-  getValue: () => Promise<string>;
-  label: string;
-  onError?: () => void;
+  readonly className?: string;
+  readonly copiedLabel: string;
+  readonly disabled?: boolean;
+  readonly getValue: () => Promise<string>;
+  readonly label: string;
+  readonly onError?: () => void;
 }
 
 export function AsyncCopyButton({
@@ -24,12 +25,12 @@ export function AsyncCopyButton({
   getValue,
   label,
   onError,
-}: AsyncCopyButtonProps) {
+}: AsyncCopyButtonProps): React.JSX.Element {
   const [copiedAt, setCopiedAt] = useState(0);
   const [isWorking, setIsWorking] = useState(false);
 
   useEffect(
-    function clearConfirmation() {
+    function clearConfirmation(): (() => void) | undefined {
       if (!copiedAt) return undefined;
       const timeoutId = window.setTimeout(function resetCopied() {
         setCopiedAt(0);

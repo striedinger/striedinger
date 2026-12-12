@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CameraIcon } from "@workspace/icons/camera-icon";
 import { CheckIcon } from "@workspace/icons/check-icon";
@@ -50,10 +51,9 @@ function loadFormatPanel() {
   return import("./note-format-panel");
 }
 
-const NoteFormatPanel = lazy(function importFormatPanel() {
-  return loadFormatPanel().then(function selectPanel(module) {
-    return { default: module.NoteFormatPanel };
-  });
+const NoteFormatPanel = lazy(async function importFormatPanel() {
+  const loaded = await loadFormatPanel();
+  return { default: loaded.NoteFormatPanel };
 });
 
 function preloadFormatPanel() {
@@ -64,10 +64,9 @@ function loadWritingToolsPanel() {
   return import("./note-writing-tools-panel");
 }
 
-const NoteWritingToolsPanel = lazy(function importWritingToolsPanel() {
-  return loadWritingToolsPanel().then(function selectPanel(module) {
-    return { default: module.NoteWritingToolsPanel };
-  });
+const NoteWritingToolsPanel = lazy(async function importWritingToolsPanel() {
+  const loaded = await loadWritingToolsPanel();
+  return { default: loaded.NoteWritingToolsPanel };
 });
 
 function preloadWritingToolsPanel() {
@@ -75,21 +74,21 @@ function preloadWritingToolsPanel() {
 }
 
 interface NoteEditorPaneProps {
-  aiLabels: OnDeviceAiLabels;
-  focusOnOpen: boolean;
-  backLabel: string;
-  className?: string;
-  locale: string;
-  messages: NotesMessages;
-  note: Note | null;
-  onBack: () => void;
-  onCreateNote: () => void;
-  onDeleteNote: (note: Note) => void;
-  onHtmlChange: (noteId: string, html: string) => void;
-  onMoveNote: (note: Note) => void;
-  onRecoverNote: (note: Note) => void;
-  onTogglePinned: (note: Note) => void;
-  backButtonClassName?: string;
+  readonly aiLabels: OnDeviceAiLabels;
+  readonly focusOnOpen: boolean;
+  readonly backLabel: string;
+  readonly className?: string;
+  readonly locale: string;
+  readonly messages: NotesMessages;
+  readonly note: Note | null;
+  readonly onBack: () => void;
+  readonly onCreateNote: () => void;
+  readonly onDeleteNote: (note: Note) => void;
+  readonly onHtmlChange: (noteId: string, html: string) => void;
+  readonly onMoveNote: (note: Note) => void;
+  readonly onRecoverNote: (note: Note) => void;
+  readonly onTogglePinned: (note: Note) => void;
+  readonly backButtonClassName?: string;
 }
 
 export function NoteEditorPane({
@@ -108,7 +107,7 @@ export function NoteEditorPane({
   onRecoverNote,
   onTogglePinned,
   backButtonClassName,
-}: NoteEditorPaneProps) {
+}: NoteEditorPaneProps): React.JSX.Element {
   const editorRef = useRef<HTMLDivElement>(null);
   const lastRangeRef = useRef<Range | null>(null);
   const editingControlPressedAtRef = useRef(Number.NEGATIVE_INFINITY);
@@ -157,7 +156,7 @@ export function NoteEditorPane({
   }, []);
 
   useEffect(
-    function clearStatusMessage() {
+    function clearStatusMessage(): (() => void) | undefined {
       if (!statusMessage) return undefined;
       const timeout = window.setTimeout(function hideStatusMessage() {
         setStatusMessage("");
@@ -184,7 +183,9 @@ export function NoteEditorPane({
     return editor;
   }
 
-  function rememberEditingControlPress(event: PointerEvent<HTMLElement>) {
+  function rememberEditingControlPress<EventType extends PointerEvent<HTMLElement>>(
+    event: Readonly<EventType>,
+  ) {
     editingControlPressedAtRef.current = event.timeStamp;
   }
 
@@ -230,7 +231,7 @@ export function NoteEditorPane({
     if (editor) toggleChecklist(editor);
   }
 
-  async function insertPhotos(files: FileList | null) {
+  async function insertPhotos(files: Readonly<FileList | null>) {
     if (!files || files.length === 0) return;
     const targetNoteId = editorRef.current?.dataset["noteId"];
     const preparedImages = await Promise.all(Array.from(files, prepareNoteImageOrSkip));
@@ -513,7 +514,9 @@ export function NoteEditorPane({
         accept="image/*"
         multiple
         hidden
-        onChange={function choosePhotos(event) {
+        onChange={function choosePhotos<EventType extends React.ChangeEvent<HTMLInputElement>>(
+          event: Readonly<EventType>,
+        ) {
           const input = event.currentTarget;
           void insertPhotos(input.files).finally(function resetInput() {
             input.value = "";
@@ -526,7 +529,9 @@ export function NoteEditorPane({
         accept="image/*"
         capture="environment"
         hidden
-        onChange={function capturePhoto(event) {
+        onChange={function capturePhoto<EventType extends React.ChangeEvent<HTMLInputElement>>(
+          event: Readonly<EventType>,
+        ) {
           const input = event.currentTarget;
           void insertPhotos(input.files).finally(function resetInput() {
             input.value = "";
@@ -568,6 +573,6 @@ export function NoteEditorPane({
 
 const editingControlGracePeriod = 800;
 
-function keepEditorFocus(event: MouseEvent<HTMLElement>) {
+function keepEditorFocus<EventType extends MouseEvent<HTMLElement>>(event: Readonly<EventType>) {
   event.preventDefault();
 }

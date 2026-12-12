@@ -5,19 +5,19 @@ import { binauralFrequencies, dtmfFrequencies } from "./tone-signals";
 const fadeSeconds = 0.04;
 
 interface ToneSettings {
-  channel: ToneChannel;
-  frequency: number;
-  waveform: ToneWaveform;
+  readonly channel: ToneChannel;
+  readonly frequency: number;
+  readonly waveform: ToneWaveform;
 }
 
 interface SweepSettings {
-  channel: ToneChannel;
-  end: number;
-  loop: boolean;
-  scale: SweepScale;
-  seconds: number;
-  start: number;
-  waveform: ToneWaveform;
+  readonly channel: ToneChannel;
+  readonly end: number;
+  readonly loop: boolean;
+  readonly scale: SweepScale;
+  readonly seconds: number;
+  readonly start: number;
+  readonly waveform: ToneWaveform;
 }
 
 export function volumeToGain(volume: number) {

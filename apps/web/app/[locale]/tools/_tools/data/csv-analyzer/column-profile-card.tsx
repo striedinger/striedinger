@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -10,11 +12,11 @@ import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
 import { getDateTimeFormat, getNumberFormat } from "../../../../../../lib/intl-cache";
 
 interface ColumnProfileCardProps {
-  locale: string;
-  messages: ToolMessages<CsvAnalyzerMessageKey>;
-  name: string;
-  profile: ColumnProfile;
-  rowCount: number;
+  readonly locale: string;
+  readonly messages: ToolMessages<CsvAnalyzerMessageKey>;
+  readonly name: string;
+  readonly profile: ColumnProfile;
+  readonly rowCount: number;
 }
 
 const kindLabelKeys = {
@@ -26,13 +28,13 @@ const kindLabelKeys = {
   string: "Text",
 } as const satisfies Record<CellKind, CsvAnalyzerMessageKey>;
 
-export function ColumnProfileCard({
+export function ColumnProfileCard<Props extends ColumnProfileCardProps>({
   locale,
   messages,
   name,
   profile,
   rowCount,
-}: ColumnProfileCardProps) {
+}: Readonly<Props>): React.JSX.Element {
   const numberFormat = getNumberFormat(locale, { maximumFractionDigits: 4 });
   const percentFormat = getNumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
   const dateFormat = getDateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });

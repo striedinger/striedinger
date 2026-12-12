@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useState } from "react";
@@ -19,18 +20,22 @@ import { estimateEntropy } from "./entropy";
 import { toHexByte } from "./hex-format";
 
 interface FileSummarySectionProps {
-  file: File;
-  locale: string;
-  messages: ToolMessages<FileInspectorMessageKey>;
+  readonly file: File;
+  readonly locale: string;
+  readonly messages: ToolMessages<FileInspectorMessageKey>;
 }
 
 interface FileAnalysis {
-  detected: DetectedType | null;
-  entropy: number;
-  firstBytes: string;
+  readonly detected: DetectedType | null;
+  readonly entropy: number;
+  readonly firstBytes: string;
 }
 
-export function FileSummarySection({ file, locale, messages }: FileSummarySectionProps) {
+export function FileSummarySection({
+  file,
+  locale,
+  messages,
+}: FileSummarySectionProps): React.JSX.Element {
   const [analysis, setAnalysis] = useState<FileAnalysis | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -89,7 +94,7 @@ export function FileSummarySection({ file, locale, messages }: FileSummarySectio
         failed ? (
           <span className="text-ios-red">{messages["This file could not be read."]}</span>
         ) : warnings.length > 0 ? (
-          <span role="status" className="flex flex-col gap-1 text-ios-orange">
+          <output className="flex flex-col gap-1 text-ios-orange">
             {warnings.map(function renderWarning(warning) {
               return (
                 <Text as="span" key={warning}>
@@ -97,7 +102,7 @@ export function FileSummarySection({ file, locale, messages }: FileSummarySectio
                 </Text>
               );
             })}
-          </span>
+          </output>
         ) : null
       }
     >

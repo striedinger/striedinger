@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+num-traits = "0.2"
 oxc_allocator = "=0.161.0"
 oxc_ast = "=0.161.0"
 oxc_parser = "=0.161.0"

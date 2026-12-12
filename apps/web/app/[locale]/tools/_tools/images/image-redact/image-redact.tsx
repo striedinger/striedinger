@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -30,10 +31,10 @@ import { RedactSettingsSection } from "./redact-settings-section";
 import { burnRedactions } from "./render-redactions";
 
 interface ImageRedactProps {
-  messages: ToolMessages<ImageRedactMessageKey>;
+  readonly messages: ToolMessages<ImageRedactMessageKey>;
 }
 
-export function ImageRedact({ messages }: ImageRedactProps) {
+export function ImageRedact({ messages }: ImageRedactProps): React.JSX.Element {
   const image = useSourceImage();
   const { source } = image;
   const [regions, setRegions] = useState<RedactRegion[]>([]);
@@ -48,7 +49,7 @@ export function ImageRedact({ messages }: ImageRedactProps) {
     return region.id === selectedId;
   });
 
-  function openFiles(files: File[]) {
+  function openFiles(files: readonly File[]) {
     const [file] = files;
     if (!file) return;
     setRegions([]);
@@ -58,7 +59,7 @@ export function ImageRedact({ messages }: ImageRedactProps) {
   }
 
   function updateRegion(id: string, patch: Partial<RedactRegion>) {
-    setRegions(function applyPatch(current) {
+    setRegions(function applyPatch<Item extends RedactRegion>(current: readonly Readonly<Item>[]) {
       return current.map(function patchRegion(region) {
         return region.id === id ? { ...region, ...patch } : region;
       });
@@ -104,7 +105,11 @@ export function ImageRedact({ messages }: ImageRedactProps) {
           onFiles={openFiles}
         />
         {image.isLoading ? (
-          <Text role="status" className="px-5 text-ios-footnote text-ios-secondary-label">
+          <Text
+            aria-live="polite"
+            aria-atomic="true"
+            className="px-5 text-ios-footnote text-ios-secondary-label"
+          >
             {messages["Processing…"]}
           </Text>
         ) : null}

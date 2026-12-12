@@ -65,7 +65,7 @@ function belowThousand(value: number) {
 
 function cardinal(value: number) {
   if (value === 0) return "zero";
-  const groups: { scale: number; value: number }[] = [];
+  const groups: { readonly scale: number; readonly value: number }[] = [];
   let remaining = value;
   for (let scale = 0; remaining > 0; scale += 1) {
     if (remaining % 1000) groups.unshift({ scale, value: remaining % 1000 });

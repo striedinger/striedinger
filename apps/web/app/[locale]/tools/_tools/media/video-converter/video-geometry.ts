@@ -7,15 +7,15 @@ export const rotations = [0, 90, 180, 270] as const;
 export const resizeOptions = ["original", "scale", "1080", "720", "480", "360"] as const;
 
 export interface CropRectangle {
-  height: number;
-  left: number;
-  top: number;
-  width: number;
+  readonly height: number;
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
 }
 
 interface Size {
-  height: number;
-  width: number;
+  readonly height: number;
+  readonly width: number;
 }
 
 function roundToEven(value: number) {

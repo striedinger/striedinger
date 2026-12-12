@@ -1,12 +1,14 @@
+import type * as React from "react";
+
 import { DeleteLeftIcon } from "@workspace/icons/delete-left-icon";
 import { Text } from "@workspace/ui/components/text";
 
 interface NumberPadProps {
-  disabled: boolean;
-  disabledValues: ReadonlySet<number>;
-  eraseLabel: string;
-  label: string;
-  onSelect: (value: number) => void;
+  readonly disabled: boolean;
+  readonly disabledValues: ReadonlySet<number>;
+  readonly eraseLabel: string;
+  readonly label: string;
+  readonly onSelect: (value: number) => void;
 }
 
 const digits = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
@@ -19,9 +21,9 @@ export function NumberPad({
   eraseLabel,
   label,
   onSelect,
-}: NumberPadProps) {
+}: NumberPadProps): React.JSX.Element {
   return (
-    <div role="group" aria-label={label} className="grid shrink-0 grid-cols-5 gap-2">
+    <fieldset aria-label={label} className="grid shrink-0 grid-cols-5 gap-2">
       {digits.map(function renderNumber(value) {
         return (
           <button
@@ -54,6 +56,6 @@ export function NumberPad({
       >
         <DeleteLeftIcon />
       </button>
-    </div>
+    </fieldset>
   );
 }

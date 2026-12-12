@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -26,7 +27,7 @@ import { FaviconSourceSettings } from "./favicon-source-settings";
 import { loadIconSource } from "./load-icon-source";
 
 interface FaviconGeneratorProps {
-  messages: ToolMessages<FaviconGeneratorMessageKey>;
+  readonly messages: ToolMessages<FaviconGeneratorMessageKey>;
 }
 
 const defaultDesign: IconDesign = {
@@ -41,7 +42,7 @@ const defaultDesign: IconDesign = {
   transparent: false,
 };
 
-export function FaviconGenerator({ messages }: FaviconGeneratorProps) {
+export function FaviconGenerator({ messages }: FaviconGeneratorProps): React.JSX.Element {
   const [design, setDesign] = useState(defaultDesign);
   const [image, setImage] = useState<IconImage>();
   const [fileName, setFileName] = useState<string>();
@@ -77,7 +78,7 @@ export function FaviconGenerator({ messages }: FaviconGeneratorProps) {
     }
   }
 
-  function openFirstFile(files: File[]) {
+  function openFirstFile(files: readonly File[]) {
     const [file] = files;
     if (file) void openFile(file);
   }

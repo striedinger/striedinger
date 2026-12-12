@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -12,12 +13,12 @@ import { StockSparkline } from "./stock-sparkline";
 export type StockChangeDisplay = "percent" | "price";
 
 interface StockQuoteSummaryProps {
-  changeDisplay: StockChangeDisplay;
-  labels: StocksLabels;
-  locale: string;
-  onToggleChange: () => void;
-  quotes: Promise<Record<string, StockQuote>> | null;
-  symbol: string;
+  readonly changeDisplay: StockChangeDisplay;
+  readonly labels: StocksLabels;
+  readonly locale: string;
+  readonly onToggleChange: () => void;
+  readonly quotes: Promise<Record<string, StockQuote>> | null;
+  readonly symbol: string;
 }
 
 export function StockQuoteSummary({
@@ -27,7 +28,7 @@ export function StockQuoteSummary({
   onToggleChange,
   quotes,
   symbol,
-}: StockQuoteSummaryProps) {
+}: StockQuoteSummaryProps): React.JSX.Element {
   const quote = quotes ? (use(quotes)[symbol] ?? null) : undefined;
   if (quote === undefined) {
     return (
@@ -80,7 +81,7 @@ export function StockQuoteSummary({
           disabled={!quote}
           className={cn(
             "pointer-events-auto relative min-w-18 rounded-ios-sm px-1.5 py-0.5 text-right text-ios-subheadline font-semibold text-white tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:opacity-70",
-            !quote ? "bg-ios-fill text-ios-secondary-label" : isUp ? "bg-ios-green" : "bg-ios-red",
+            quote ? (isUp ? "bg-ios-green" : "bg-ios-red") : "bg-ios-fill text-ios-secondary-label",
           )}
           onClick={onToggleChange}
         >

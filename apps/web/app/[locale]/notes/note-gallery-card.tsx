@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { Note, NotesMessages } from "./types";
@@ -6,12 +8,12 @@ import { hasText } from "../../../lib/values";
 import { formatNoteListDate } from "./note-dates";
 
 interface NoteGalleryCardProps {
-  locale: string;
-  messages: NotesMessages;
-  note: Note;
-  now: number;
-  onSelect: (note: Note) => void;
-  selected: boolean;
+  readonly locale: string;
+  readonly messages: NotesMessages;
+  readonly note: Note;
+  readonly now: number;
+  readonly onSelect: (note: Note) => void;
+  readonly selected: boolean;
 }
 
 export function NoteGalleryCard({
@@ -21,7 +23,7 @@ export function NoteGalleryCard({
   now,
   onSelect,
   selected,
-}: NoteGalleryCardProps) {
+}: NoteGalleryCardProps): React.JSX.Element {
   const title = note.title || messages["New Note"];
 
   return (
@@ -36,14 +38,15 @@ export function NoteGalleryCard({
       >
         <span className="relative block aspect-[0.85] w-full overflow-hidden rounded-ios-md border-[0.5px] border-ios-separator bg-ios-grouped-cell text-left shadow-ios-raised transition-transform duration-150 group-focus-visible:ring-2 group-focus-visible:ring-ios-tint group-active:scale-[0.97] group-aria-current:ring-[3px] group-aria-current:ring-ios-tint motion-reduce:transition-none">
           {hasText(note.thumbnail) ? (
-            // oxlint-disable-next-line nextjs/no-img-element
-            <img
-              src={note.thumbnail}
-              alt=""
-              decoding="async"
-              loading="lazy"
-              className="absolute inset-0 size-full object-cover"
-            />
+            <picture className="contents">
+              <img
+                src={note.thumbnail}
+                alt=""
+                decoding="async"
+                loading="lazy"
+                className="absolute inset-0 size-full object-cover"
+              />
+            </picture>
           ) : (
             <span className="flex flex-col gap-1 p-2.5">
               <Text

@@ -1,6 +1,6 @@
 "use client";
-
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import type * as React from "react";
 
 import { ChevronLeftIcon } from "@workspace/icons/chevron-left-icon";
 import { ChevronRightIcon } from "@workspace/icons/chevron-right-icon";
@@ -21,24 +21,28 @@ import { getSafeScale } from "./render-page-images";
 import { renderPageRegion } from "./render-page-region";
 
 interface RegionCaptureSectionProps {
-  baseName: string;
-  document: PDFDocumentProxy;
-  messages: ToolMessages<PdfToImagesMessageKey>;
-  settings: ImageExportSettings;
+  readonly baseName: string;
+  readonly document: PDFDocumentProxy;
+  readonly messages: ToolMessages<PdfToImagesMessageKey>;
+  readonly settings: ImageExportSettings;
 }
 
 const navigationButtonClassName =
   "flex size-9 items-center justify-center rounded-full bg-ios-fill text-ios-tint outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 disabled:text-ios-tertiary-label [&_svg]:size-4";
 
-export function RegionCaptureSection({
+export function RegionCaptureSection<Props extends RegionCaptureSectionProps>({
   baseName,
   document,
   messages,
   settings,
-}: RegionCaptureSectionProps) {
+}: Readonly<Props>): React.JSX.Element {
   const [pageNumber, setPageNumber] = useState(1);
   const [region, setRegion] = useState<PageRegion>();
-  const [pageSize, setPageSize] = useState<{ height: number; pageNumber: number; width: number }>();
+  const [pageSize, setPageSize] = useState<{
+    readonly height: number;
+    readonly pageNumber: number;
+    readonly width: number;
+  }>();
   const [status, setStatus] = useState<"idle" | "working" | "copied" | "error" | "unsupported">(
     "idle",
   );
@@ -60,7 +64,9 @@ export function RegionCaptureSection({
     [document, pageNumber],
   );
 
-  async function renderRegion(asPng: boolean) {
+  async function renderRegion(
+    asPng: boolean,
+  ): Promise<{ readonly blob: Blob; readonly height: number; readonly width: number } | undefined> {
     if (!region) return undefined;
     const page = await document.getPage(pageNumber);
     try {
@@ -113,7 +119,7 @@ export function RegionCaptureSection({
     setStatus("idle");
   }
 
-  let outputSize: { height: number; width: number } | undefined;
+  let outputSize: { readonly height: number; readonly width: number } | undefined;
   if (region && pageSize?.pageNumber === pageNumber) {
     const width = pageSize.width * region.width;
     const height = pageSize.height * region.height;

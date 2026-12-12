@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -13,8 +14,8 @@ import { analyzePassword } from "./password-strength";
 import { StrengthMeter } from "./strength-meter";
 
 interface StrengthCheckPanelProps {
-  locale: string;
-  messages: ToolMessages<PasswordGeneratorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<PasswordGeneratorMessageKey>;
 }
 
 const warningKeys = {
@@ -28,7 +29,10 @@ const warningKeys = {
   singleClass: "It uses only one type of character.",
 } as const satisfies Record<PasswordWarning, PasswordGeneratorMessageKey>;
 
-export function StrengthCheckPanel({ locale, messages }: StrengthCheckPanelProps) {
+export function StrengthCheckPanel({
+  locale,
+  messages,
+}: StrengthCheckPanelProps): React.JSX.Element {
   const [password, setPassword] = useState("");
   const analysis = password ? analyzePassword(password) : undefined;
 

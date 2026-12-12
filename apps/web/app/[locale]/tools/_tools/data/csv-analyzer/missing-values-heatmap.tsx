@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -8,18 +10,22 @@ import { getNumberFormat } from "../../../../../../lib/intl-cache";
 import { occurrenceKey } from "../../../../../../lib/values";
 
 interface HeatmapColumn {
-  missingByBin: readonly number[];
-  missingShare: number;
-  name: string;
+  readonly missingByBin: readonly number[];
+  readonly missingShare: number;
+  readonly name: string;
 }
 
 interface MissingValuesHeatmapProps {
-  columns: readonly HeatmapColumn[];
-  locale: string;
-  messages: ToolMessages<CsvAnalyzerMessageKey>;
+  readonly columns: readonly HeatmapColumn[];
+  readonly locale: string;
+  readonly messages: ToolMessages<CsvAnalyzerMessageKey>;
 }
 
-export function MissingValuesHeatmap({ columns, locale, messages }: MissingValuesHeatmapProps) {
+export function MissingValuesHeatmap({
+  columns,
+  locale,
+  messages,
+}: MissingValuesHeatmapProps): React.JSX.Element {
   const percentFormat = getNumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
 
   const columnKey = occurrenceKey();
@@ -46,12 +52,7 @@ export function MissingValuesHeatmap({ columns, locale, messages }: MissingValue
               <Text as="span" className="truncate text-ios-footnote text-ios-label">
                 {column.name}
               </Text>
-              <span
-                role="img"
-                aria-label={description}
-                title={description}
-                className="flex h-4 gap-px"
-              >
+              <figure aria-label={description} title={description} className="flex h-4 gap-px">
                 {column.missingByBin.map(function renderBin(share) {
                   return (
                     <span
@@ -65,7 +66,7 @@ export function MissingValuesHeatmap({ columns, locale, messages }: MissingValue
                     />
                   );
                 })}
-              </span>
+              </figure>
               <Text
                 as="span"
                 aria-hidden="true"

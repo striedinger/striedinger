@@ -1,5 +1,6 @@
 "use client";
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useRef, useState } from "react";
@@ -8,32 +9,34 @@ import { hasText } from "../../../../../../lib/values";
 import { getPdfPageThumbnail } from "./pdf-thumbnails";
 
 interface PdfPageThumbnailProps {
-  alt: string;
-  className?: string;
-  document: PDFDocumentProxy;
-  pageNumber: number;
-  rotation?: number;
-  width?: number;
+  readonly alt: string;
+  readonly className?: string;
+  readonly document: PDFDocumentProxy;
+  readonly pageNumber: number;
+  readonly rotation?: number;
+  readonly width?: number;
 }
 
-export function PdfPageThumbnail({
+export function PdfPageThumbnail<Props extends PdfPageThumbnailProps>({
   alt,
   className,
   document,
   pageNumber,
   rotation = 0,
   width = 240,
-}: PdfPageThumbnailProps) {
+}: Readonly<Props>): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null);
   const [isNearViewport, setIsNearViewport] = useState(false);
-  const [thumbnail, setThumbnail] = useState<{ key: string; url: string }>();
+  const [thumbnail, setThumbnail] = useState<{ readonly key: string; readonly url: string }>();
   const key = `${pageNumber}:${width}`;
 
-  useEffect(function watchVisibility() {
+  useEffect(function watchVisibility(): (() => void) | undefined {
     const container = containerRef.current;
     if (!container) return undefined;
     const observer = new IntersectionObserver(
-      function handleIntersection(entries) {
+      function handleIntersection<Item extends IntersectionObserverEntry>(
+        entries: readonly Readonly<Item>[],
+      ) {
         const entry = entries.at(-1);
         if (entry) setIsNearViewport(entry.isIntersecting);
       },
@@ -46,7 +49,7 @@ export function PdfPageThumbnail({
   }, []);
 
   useEffect(
-    function renderThumbnail() {
+    function renderThumbnail(): (() => void) | undefined {
       if (!isNearViewport) return undefined;
       const controller = new AbortController();
       async function render() {
@@ -71,17 +74,17 @@ export function PdfPageThumbnail({
       className={cn("relative flex aspect-square items-center justify-center", className)}
     >
       {hasText(url) ? (
-        // oxlint-disable-next-line nextjs/no-img-element
-        <img
-          src={url}
-          alt={alt}
-          draggable={false}
-          className="max-h-full max-w-full bg-white object-contain shadow-ios-raised transition-transform duration-200 ease-ios motion-reduce:transition-none"
-          style={rotation ? { transform: `rotate(${rotation}deg)` } : undefined}
-        />
+        <picture className="contents">
+          <img
+            src={url}
+            alt={alt}
+            draggable={false}
+            className="max-h-full max-w-full bg-white object-contain shadow-ios-raised transition-transform duration-200 ease-ios motion-reduce:transition-none"
+            style={rotation ? { transform: `rotate(${rotation}deg)` } : undefined}
+          />
+        </picture>
       ) : (
-        <span
-          role="img"
+        <figure
           aria-label={alt}
           className="aspect-3/4 h-full max-h-full animate-pulse bg-white/80 shadow-ios-raised motion-reduce:animate-none"
         />

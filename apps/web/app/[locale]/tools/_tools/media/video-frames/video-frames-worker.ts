@@ -2,41 +2,57 @@ import type { InputVideoTrack } from "mediabunny";
 
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from "mediabunny";
 
+import type { ReadonlyValue } from "../../../../../../lib/values";
+
 import { layoutFrameGrid } from "./frame-grid-layout";
 import { formatFrameTime } from "./frame-timestamps";
 
 export type FrameImageType = "image/png" | "image/jpeg" | "image/webp";
 
 interface ImageSettings {
-  quality: number;
-  type: FrameImageType;
+  readonly quality: number;
+  readonly type: FrameImageType;
 }
 
 export type FramesRequest =
-  | (ImageSettings & { file: File; id: number; kind: "frames"; timestamps: number[] })
   | (ImageSettings & {
-      columns: number;
-      file: File;
-      header: string[];
-      id: number;
-      kind: "grid";
-      rows: number;
-      showTimestamps: boolean;
-      timestamps: number[];
-      width: number;
+      readonly file: File;
+      readonly id: number;
+      readonly kind: "frames";
+      readonly timestamps: readonly number[];
+    })
+  | (ImageSettings & {
+      readonly columns: number;
+      readonly file: File;
+      readonly header: readonly string[];
+      readonly id: number;
+      readonly kind: "grid";
+      readonly rows: number;
+      readonly showTimestamps: boolean;
+      readonly timestamps: readonly number[];
+      readonly width: number;
     });
 
 export type FramesReply =
-  | { done: number; id: number; kind: "progress"; total: number }
-  | { frames: { blob: Blob; time: number }[]; id: number; kind: "frames" }
-  | { blob: Blob; id: number; kind: "grid" }
-  | { id: number; kind: "error" };
+  | {
+      readonly done: number;
+      readonly id: number;
+      readonly kind: "progress";
+      readonly total: number;
+    }
+  | {
+      readonly frames: readonly { readonly blob: Blob; readonly time: number }[];
+      readonly id: number;
+      readonly kind: "frames";
+    }
+  | { readonly blob: Blob; readonly id: number; readonly kind: "grid" }
+  | { readonly id: number; readonly kind: "error" };
 
 function reply(message: FramesReply) {
   self.postMessage(message, []);
 }
 
-function encode(canvas: OffscreenCanvas, settings: ImageSettings) {
+function encode(canvas: Readonly<OffscreenCanvas>, settings: ImageSettings) {
   return canvas.convertToBlob(
     settings.type === "image/png"
       ? { type: settings.type }
@@ -44,17 +60,19 @@ function encode(canvas: OffscreenCanvas, settings: ImageSettings) {
   );
 }
 
-function asOffscreen(canvas: HTMLCanvasElement | OffscreenCanvas) {
+function asOffscreen<CanvasType extends HTMLCanvasElement | OffscreenCanvas>(
+  canvas: ReadonlyValue<CanvasType>,
+) {
   if (canvas instanceof OffscreenCanvas) return canvas;
   throw new TypeError("Expected an OffscreenCanvas in a worker");
 }
 
-async function exportFrames(
-  track: InputVideoTrack,
-  request: Extract<FramesRequest, { kind: "frames" }>,
+async function exportFrames<TrackType extends InputVideoTrack>(
+  track: Readonly<TrackType>,
+  request: Extract<FramesRequest, { readonly kind: "frames" }>,
 ) {
   const sink = new CanvasSink(track, { alpha: false });
-  const frames: { blob: Blob; time: number }[] = [];
+  const frames: { readonly blob: Blob; readonly time: number }[] = [];
   let index = 0;
   for await (const wrapped of sink.canvasesAtTimestamps(request.timestamps)) {
     const time = request.timestamps[index] ?? 0;
@@ -65,9 +83,9 @@ async function exportFrames(
   reply({ frames, id: request.id, kind: "frames" });
 }
 
-async function exportGrid(
-  track: InputVideoTrack,
-  request: Extract<FramesRequest, { kind: "grid" }>,
+async function exportGrid<TrackType extends InputVideoTrack>(
+  track: Readonly<TrackType>,
+  request: Extract<FramesRequest, { readonly kind: "grid" }>,
 ) {
   const [frameWidth, frameHeight] = await Promise.all([
     track.getDisplayWidth(),
@@ -151,7 +169,7 @@ async function handleRequest(request: FramesRequest) {
   }
 }
 
-self.addEventListener("message", function handleMessage(event: MessageEvent<FramesRequest>) {
+self.addEventListener("message", function handleMessage(event: { readonly data: FramesRequest }) {
   void handleRequest(event.data);
 });
 

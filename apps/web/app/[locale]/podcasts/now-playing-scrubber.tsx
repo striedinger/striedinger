@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -11,11 +12,14 @@ import { seekTo, usePlaybackTime } from "./podcast-player-store";
 import { PodcastSlider } from "./podcast-slider";
 
 interface NowPlayingScrubberProps {
-  duration: number;
-  messages: PodcastMessages;
+  readonly duration: number;
+  readonly messages: PodcastMessages;
 }
 
-export function NowPlayingScrubber({ duration, messages }: NowPlayingScrubberProps) {
+export function NowPlayingScrubber({
+  duration,
+  messages,
+}: NowPlayingScrubberProps): React.JSX.Element {
   const playbackTime = usePlaybackTime();
   const [scrubTime, setScrubTime] = useState<number | null>(null);
   const displayedTime = scrubTime ?? playbackTime;

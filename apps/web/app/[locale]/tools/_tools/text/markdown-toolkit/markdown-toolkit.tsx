@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -12,13 +13,13 @@ import { MarkdownLinksPanel } from "./markdown-links-panel";
 import { MarkdownTocPanel } from "./markdown-toc-panel";
 
 interface MarkdownToolkitProps {
-  locale: string;
-  messages: ToolMessages<MarkdownToolkitMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<MarkdownToolkitMessageKey>;
 }
 
 type ToolkitMode = "html" | "toc" | "links" | "format";
 
-export function MarkdownToolkit({ locale, messages }: MarkdownToolkitProps) {
+export function MarkdownToolkit({ locale, messages }: MarkdownToolkitProps): React.JSX.Element {
   const [mode, setMode] = useState<ToolkitMode>("toc");
   const [markdown, setMarkdown] = useState("");
 

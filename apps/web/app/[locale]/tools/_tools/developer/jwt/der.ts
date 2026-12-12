@@ -7,8 +7,11 @@ function encodeLength(length: number) {
   return [0x80 | bytes.length, ...bytes];
 }
 
-export function encodeDer(tag: number, ...contents: readonly Uint8Array[]) {
-  const length = contents.reduce(function sumLength(total, part) {
+export function encodeDer(tag: number, ...contents: readonly Readonly<Uint8Array>[]) {
+  const length = contents.reduce(function sumLength<PartType extends Uint8Array>(
+    total: number,
+    part: Readonly<PartType>,
+  ) {
     return total + part.length;
   }, 0);
   const output = new Uint8Array([tag, ...encodeLength(length)].length + length);
@@ -29,12 +32,12 @@ export const derTags = {
 } as const;
 
 export interface DerElement {
-  tag: number;
-  bytes: Uint8Array;
-  contents: Uint8Array;
+  readonly tag: number;
+  readonly bytes: Readonly<Uint8Array>;
+  readonly contents: Readonly<Uint8Array>;
 }
 
-export function readDer(bytes: Uint8Array, offset = 0): DerElement | null {
+export function readDer(bytes: Readonly<Uint8Array>, offset = 0): DerElement | null {
   const tag = bytes[offset];
   const firstLength = bytes[offset + 1];
   if (tag === undefined || firstLength === undefined) return null;
@@ -60,7 +63,7 @@ export function readDer(bytes: Uint8Array, offset = 0): DerElement | null {
   };
 }
 
-export function readDerChildren(contents: Uint8Array) {
+export function readDerChildren(contents: Readonly<Uint8Array>) {
   const children: DerElement[] = [];
   let offset = 0;
   while (offset < contents.length) {

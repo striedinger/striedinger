@@ -3,18 +3,18 @@ import type { CodeLanguage } from "./highlight-code";
 import type { BackgroundMode } from "./render-code-image";
 
 export interface CodeImageSettings {
-  backgroundMode: BackgroundMode;
-  backgroundPreset: BackgroundPresetId;
-  fixedWidth: number;
-  fontSize: number;
-  isFixedWidth: boolean;
-  language: CodeLanguage | "auto";
-  lineNumbers: boolean;
-  padding: number;
-  showsWindowControls: boolean;
-  solidColor: string;
-  themeId: CodeThemeId;
-  title: string;
+  readonly backgroundMode: BackgroundMode;
+  readonly backgroundPreset: BackgroundPresetId;
+  readonly fixedWidth: number;
+  readonly fontSize: number;
+  readonly isFixedWidth: boolean;
+  readonly language: CodeLanguage | "auto";
+  readonly lineNumbers: boolean;
+  readonly padding: number;
+  readonly showsWindowControls: boolean;
+  readonly solidColor: string;
+  readonly themeId: CodeThemeId;
+  readonly title: string;
 }
 
 export const defaultCodeImageSettings: CodeImageSettings = {

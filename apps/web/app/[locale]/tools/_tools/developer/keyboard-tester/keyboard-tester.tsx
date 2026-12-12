@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import { Text } from "@workspace/ui/components/text";
@@ -19,13 +19,13 @@ import { AnsiKeyboard } from "./ansi-keyboard";
 import { describeKeyValue, formatShortcut, getKeyLocation, snapshotKeyEvent } from "./key-events";
 
 interface KeyboardTesterProps {
-  messages: ToolMessages<KeyboardTesterMessageKey>;
+  readonly messages: ToolMessages<KeyboardTesterMessageKey>;
 }
 
 interface LoggedKeyEvent {
-  id: number;
-  shortcut: string;
-  snapshot: KeyEventSnapshot;
+  readonly id: number;
+  readonly shortcut: string;
+  readonly snapshot: KeyEventSnapshot;
 }
 
 const maximumLogEntries = 40;
@@ -38,7 +38,7 @@ const locationKeys: Readonly<Record<KeyLocation, KeyboardTesterMessageKey>> = {
 };
 
 function getShortcutPlatform(): ShortcutPlatform {
-  return /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent) ? "mac" : "other";
+  return /Mac|iPhone|iPad|iPod/u.test(navigator.platform || navigator.userAgent) ? "mac" : "other";
 }
 
 function getModifierNames(snapshot: KeyEventSnapshot) {
@@ -56,19 +56,21 @@ function withoutCode(codes: readonly string[], code: string) {
   });
 }
 
-export function KeyboardTester({ messages }: KeyboardTesterProps) {
+export function KeyboardTester({ messages }: KeyboardTesterProps): React.JSX.Element {
   const logHeadingId = useId();
   const [log, setLog] = useState<LoggedKeyEvent[]>([]);
   const nextEntryIdRef = useRef(0);
-  const [pressedCodes, setPressedCodes] = useState<string[]>([]);
-  const [seenCodes, setSeenCodes] = useState<string[]>([]);
+  const [pressedCodes, setPressedCodes] = useState<readonly string[]>([]);
+  const [seenCodes, setSeenCodes] = useState<readonly string[]>([]);
   const latest = log[0];
 
   function yesOrNo(value: boolean) {
     return value ? messages.Yes : messages.No;
   }
 
-  function recordEvent(event: ReactKeyboardEvent<HTMLDivElement>) {
+  function recordEvent<EventType extends ReactKeyboardEvent<HTMLButtonElement>>(
+    event: Readonly<EventType>,
+  ) {
     const isFocusMove = event.key === "Tab" && !event.ctrlKey && !event.altKey && !event.metaKey;
     if (!isFocusMove) event.preventDefault();
     const snapshot = snapshotKeyEvent(event.nativeEvent);
@@ -78,19 +80,19 @@ export function KeyboardTester({ messages }: KeyboardTesterProps) {
       snapshot,
     };
     nextEntryIdRef.current += 1;
-    setLog(function addEntry(current) {
+    setLog(function addEntry<Item extends LoggedKeyEvent>(current: readonly Readonly<Item>[]) {
       return [entry, ...current].slice(0, maximumLogEntries);
     });
     if (!snapshot.code) return;
     if (snapshot.type === "keydown") {
-      setPressedCodes(function addPressed(current) {
+      setPressedCodes(function addPressed(current: readonly string[]) {
         return current.includes(snapshot.code) ? current : [...current, snapshot.code];
       });
-      setSeenCodes(function addSeen(current) {
+      setSeenCodes(function addSeen(current: readonly string[]) {
         return current.includes(snapshot.code) ? current : [...current, snapshot.code];
       });
     } else {
-      setPressedCodes(function removePressed(current) {
+      setPressedCodes(function removePressed(current: readonly string[]) {
         return withoutCode(current, snapshot.code);
       });
     }
@@ -99,12 +101,12 @@ export function KeyboardTester({ messages }: KeyboardTesterProps) {
   return (
     <>
       <div className="flex flex-col gap-1.5">
-        <div
-          role="textbox"
-          aria-readonly="true"
+        <button
+          type="button"
+
           aria-label={messages["Keyboard capture area"]}
           aria-describedby={`${logHeadingId}-hint`}
-          tabIndex={0}
+
           className="flex min-h-36 cursor-text flex-col items-center justify-center gap-2 rounded-ios-xl bg-ios-grouped-cell p-6 text-center outline-none focus:ring-2 focus:ring-ios-tint/40 focus-visible:ring-2 focus-visible:ring-ios-tint/50"
           onKeyDown={recordEvent}
           onKeyUp={recordEvent}
@@ -126,7 +128,7 @@ export function KeyboardTester({ messages }: KeyboardTesterProps) {
           <Text className="text-ios-subheadline text-ios-secondary-label">
             {messages["Click here, then press keys."]}
           </Text>
-        </div>
+        </button>
         <Text
           id={`${logHeadingId}-hint`}
           className="px-5 text-ios-footnote text-ios-secondary-label"

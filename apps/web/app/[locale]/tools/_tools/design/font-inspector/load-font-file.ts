@@ -11,14 +11,14 @@ import {
 } from "./inspect-font";
 
 export interface LoadedFont {
-  coverage: BlockCoverage[];
-  face: FontFace;
-  family: string;
-  fileName: string;
-  fileSize: number;
-  font: OpentypeFont | undefined;
-  format: Exclude<FontFileFormat, "unknown">;
-  metadata: FontMetadata | undefined;
+  readonly coverage: readonly BlockCoverage[];
+  readonly face: FontFace;
+  readonly family: string;
+  readonly fileName: string;
+  readonly fileSize: number;
+  readonly font: OpentypeFont | undefined;
+  readonly format: Exclude<FontFileFormat, "unknown">;
+  readonly metadata: FontMetadata | undefined;
 }
 
 const maxFontBytes = 50 * 1024 * 1024;

@@ -1,10 +1,12 @@
 "use client";
+import type * as React from "react";
+
 import { useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { DelimiterChoice } from "../shared/delimited-text";
 import type { CsvAnalyzerMessageKey } from "./csv-analyzer-messages";
-import type { ProfileRequest, TableProfile } from "./profile-table";
+import type { ColumnProfile, ProfileRequest, TableProfile } from "./profile-table";
 
 import { iosChipButtonClassName } from "../../../../../../components/ios/ios-button-styles";
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
@@ -15,7 +17,7 @@ import { ToolSelectRow } from "../../../../../../components/tools/tool-select-ro
 import { formatBytes } from "../../../../../../lib/format-bytes";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
-import { occurrenceKey } from "../../../../../../lib/values";
+import { type ReadonlyValue, occurrenceKey } from "../../../../../../lib/values";
 import { getDelimiterOptions } from "../shared/delimiter-messages";
 import { maximumFileBytes, maximumTextCharacters } from "../shared/limits";
 import { TableInspectionList } from "../shared/table-inspection-list";
@@ -26,8 +28,8 @@ import { ColumnProfileCard } from "./column-profile-card";
 import { MissingValuesHeatmap } from "./missing-values-heatmap";
 
 interface CsvAnalyzerProps {
-  locale: string;
-  messages: ToolMessages<CsvAnalyzerMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<CsvAnalyzerMessageKey>;
 }
 
 const sample = `city,country,population,area_km2,founded,mayor_email,metro
@@ -51,7 +53,7 @@ async function loadProfileTable() {
   return (await import("./profile-table")).profileTable;
 }
 
-export function CsvAnalyzer({ locale, messages }: CsvAnalyzerProps) {
+export function CsvAnalyzer({ locale, messages }: CsvAnalyzerProps): React.JSX.Element {
   const [text, setText] = useState("");
   const [delimiter, setDelimiter] = useState<DelimiterChoice>("auto");
   const [hasHeader, setHasHeader] = useState(true);
@@ -72,7 +74,10 @@ export function CsvAnalyzer({ locale, messages }: CsvAnalyzerProps) {
   const numberFormat = getNumberFormat(locale, {});
   const percentFormat = getNumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
   const columns =
-    profile?.columns.map(function nameColumn(column, index) {
+    profile?.columns.map(function nameColumn<ColumnType extends ColumnProfile>(
+      column: ReadonlyValue<ColumnType>,
+      index: number,
+    ) {
       return {
         profile: column,
         name:
@@ -158,7 +163,9 @@ export function CsvAnalyzer({ locale, messages }: CsvAnalyzerProps) {
           />
           {columns.length > 0 && profile.rowCount > 0 ? (
             <MissingValuesHeatmap
-              columns={shownColumns.map(function toHeatmapColumn(column) {
+              columns={shownColumns.map(function toHeatmapColumn<
+                ColumnType extends (typeof shownColumns)[number],
+              >(column: Readonly<ColumnType>) {
                 return {
                   name: column.name,
                   missingShare: column.missingShare,
@@ -170,7 +177,9 @@ export function CsvAnalyzer({ locale, messages }: CsvAnalyzerProps) {
             />
           ) : null}
           <div className="grid items-start gap-6 md:grid-cols-2 md:gap-5 xl:grid-cols-3">
-            {shownColumns.map(function renderColumn(column) {
+            {shownColumns.map(function renderColumn<
+              ColumnType extends (typeof shownColumns)[number],
+            >(column: Readonly<ColumnType>) {
               return (
                 <ColumnProfileCard
                   key={nextKey(column.name)}

@@ -16,54 +16,54 @@ export const patternTypes = [
 export type PatternType = (typeof patternTypes)[number];
 
 export interface MeshPoint {
-  color: string;
-  id: string;
-  x: number;
-  y: number;
+  readonly color: string;
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
 }
 
 export interface MeshDesign {
-  base: string;
-  points: MeshPoint[];
-  spread: number;
+  readonly base: string;
+  readonly points: readonly MeshPoint[];
+  readonly spread: number;
 }
 
 interface GradientStop {
-  color: string;
-  id: string;
-  position: number;
+  readonly color: string;
+  readonly id: string;
+  readonly position: number;
 }
 
 export interface GradientDesign {
-  angle: number;
-  kind: "linear" | "radial-circle" | "radial-ellipse";
-  stops: GradientStop[];
+  readonly angle: number;
+  readonly kind: "linear" | "radial-circle" | "radial-ellipse";
+  readonly stops: readonly GradientStop[];
 }
 
 export interface PatternDesign {
-  background: string;
-  foreground: string;
-  rotation: number;
-  scale: number;
-  thickness: number;
-  type: PatternType;
+  readonly background: string;
+  readonly foreground: string;
+  readonly rotation: number;
+  readonly scale: number;
+  readonly thickness: number;
+  readonly type: PatternType;
 }
 
 export interface NoiseDesign {
-  base: string;
-  colored: boolean;
-  frequency: number;
-  kind: "grain" | "turbulence";
-  opacity: number;
-  seed: number;
+  readonly base: string;
+  readonly colored: boolean;
+  readonly frequency: number;
+  readonly kind: "grain" | "turbulence";
+  readonly opacity: number;
+  readonly seed: number;
 }
 
 export interface BackgroundDesign {
-  gradient: GradientDesign;
-  mesh: MeshDesign;
-  mode: BackgroundMode;
-  noise: NoiseDesign;
-  pattern: PatternDesign;
+  readonly gradient: GradientDesign;
+  readonly mesh: MeshDesign;
+  readonly mode: BackgroundMode;
+  readonly noise: NoiseDesign;
+  readonly pattern: PatternDesign;
 }
 
 export const defaultBackgroundDesign: BackgroundDesign = {

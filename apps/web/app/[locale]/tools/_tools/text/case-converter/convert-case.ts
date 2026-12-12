@@ -91,7 +91,11 @@ function joinWords(
   separator: string,
   transform: (word: string, index: number) => string,
 ) {
-  return words.map(transform).join(separator);
+  return words
+    .map(function mapTransform(entryValue, position) {
+      return transform(entryValue, position);
+    })
+    .join(separator);
 }
 
 function capitalize(word: string) {
@@ -133,5 +137,5 @@ function toSlug(line: string) {
     .replaceAll(/\p{M}/gu, "")
     .toLocaleLowerCase()
     .replaceAll(/[^\p{L}\p{N}]+/gu, "-")
-    .replaceAll(/^-+|-+$/g, "");
+    .replaceAll(/^-+|-+$/gu, "");
 }

@@ -1,27 +1,28 @@
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 
+import { processBatch } from "../../../../../../lib/batch";
 import { canvasToBlob } from "../../../../../../lib/tools/images";
 import { isRecord } from "../../../../../../lib/values";
 import { createImageCanvas } from "./encode-pixels";
 
 interface PdfjsPageImage {
-  blob: Blob;
-  height: number;
-  width: number;
+  readonly blob: Blob;
+  readonly height: number;
+  readonly width: number;
 }
 
 interface PdfjsImageObject {
-  bitmap?: ImageBitmap;
-  data?: Uint8ClampedArray;
-  height: number;
-  kind?: number;
-  width: number;
+  readonly bitmap?: ImageBitmap;
+  readonly data?: Readonly<Uint8ClampedArray>;
+  readonly height: number;
+  readonly kind?: number;
+  readonly width: number;
 }
 
 const grayscaleOneBit = 1;
 const rgb24 = 2;
 
-function getImageObject(page: PDFPageProxy, objectId: string) {
+function getImageObject<PageType extends PDFPageProxy>(page: Readonly<PageType>, objectId: string) {
   const store = objectId.startsWith("g_") ? page.commonObjs : page.objs;
   return new Promise<PdfjsImageObject | undefined>(function waitForObject(resolve) {
     store.get(objectId, function receiveObject(value: unknown) {
@@ -30,7 +31,12 @@ function getImageObject(page: PDFPageProxy, objectId: string) {
   });
 }
 
-function toRgba({ data, height, kind, width }: PdfjsImageObject & { data: Uint8ClampedArray }) {
+function toRgba({
+  data,
+  height,
+  kind,
+  width,
+}: PdfjsImageObject & { readonly data: Readonly<Uint8ClampedArray> }) {
   if (kind === undefined || kind === 3) return data;
   const pixels = new Uint8ClampedArray(width * height * 4);
   if (kind === rgb24) {
@@ -56,7 +62,7 @@ function toRgba({ data, height, kind, width }: PdfjsImageObject & { data: Uint8C
   return pixels;
 }
 
-async function encodeImageObject(image: PdfjsImageObject) {
+async function encodeImageObject(image: PdfjsImageObject): Promise<Blob | undefined> {
   const canvas = createImageCanvas(image.width, image.height);
   const context = canvas.getContext("2d");
   if (!context) return undefined;
@@ -80,7 +86,10 @@ async function encodeImageObject(image: PdfjsImageObject) {
   }
 }
 
-export async function readPdfjsPageImages(document: PDFDocumentProxy, pageNumber: number) {
+export async function readPdfjsPageImages<DocumentType extends PDFDocumentProxy>(
+  document: Readonly<DocumentType>,
+  pageNumber: number,
+) {
   const { OPS } = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const page = await document.getPage(pageNumber);
   try {
@@ -94,10 +103,9 @@ export async function readPdfjsPageImages(document: PDFDocumentProxy, pageNumber
       if (typeof objectId === "string") objectIds.add(objectId);
     }
     const images: PdfjsPageImage[] = [];
-    for (const objectId of objectIds) {
-      // oxlint-disable-next-line no-await-in-loop
+    for await (const objectId of processBatch(objectIds)) {
       const image = await getImageObject(page, objectId);
-      // oxlint-disable-next-line no-await-in-loop
+
       const blob = image ? await encodeImageObject(image) : undefined;
       if (image && blob) images.push({ blob, height: image.height, width: image.width });
     }

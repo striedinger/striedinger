@@ -50,8 +50,8 @@ function listCategoryTools(category: ToolCategoryId) {
 }
 
 export const toolCategoriesWithTools: readonly {
-  category: ToolCategoryId;
-  tools: readonly ToolCatalogEntry[];
+  readonly category: ToolCategoryId;
+  readonly tools: readonly ToolCatalogEntry[];
 }[] = toolCategoryIds.map(function listCategory(category) {
   return { category, tools: listCategoryTools(category) };
 });

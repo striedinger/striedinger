@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { useRef, useState } from "react";
@@ -16,20 +17,25 @@ import { createMetadataJson } from "./metadata-json";
 import { readImageMetadata } from "./read-image-metadata";
 
 interface ImageMetadataViewerProps {
-  locale: string;
-  messages: ToolMessages<ImageMetadataMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<ImageMetadataMessageKey>;
 }
 
 const maxFiles = 50;
 const acceptedTypes = "image/*,.heic,.heif,.avif,.tif,.tiff";
 
-export function ImageMetadataViewer({ locale, messages }: ImageMetadataViewerProps) {
+export function ImageMetadataViewer({
+  locale,
+  messages,
+}: ImageMetadataViewerProps): React.JSX.Element {
   const [items, setItems] = useState<MetadataItem[]>([]);
   const generationRef = useRef(0);
   const allJson =
     items.length > 1
       ? JSON.stringify(
-          items.flatMap(function selectJson(item) {
+          items.flatMap(function selectJson<ItemType extends MetadataItem>(
+            item: Readonly<ItemType>,
+          ) {
             return item.metadata ? [createMetadataJson(item.file, item.metadata)] : [];
           }),
           null,
@@ -37,7 +43,7 @@ export function ImageMetadataViewer({ locale, messages }: ImageMetadataViewerPro
         )
       : "";
 
-  function addFiles(files: File[]) {
+  function addFiles(files: readonly File[]) {
     const generation = generationRef.current;
     const added = files
       .slice(0, Math.max(0, maxFiles - items.length))
@@ -45,7 +51,9 @@ export function ImageMetadataViewer({ locale, messages }: ImageMetadataViewerPro
         return { file, id: crypto.randomUUID() };
       });
     setItems(items.concat(added));
-    void forEachWithConcurrency(added, 3, async function readItem(item) {
+    void forEachWithConcurrency(added, 3, async function readItem<
+      ItemType extends MetadataItem,
+    >(item: Readonly<ItemType>) {
       if (generation !== generationRef.current) return;
       try {
         const metadata = await readImageMetadata(item.file);
@@ -56,9 +64,14 @@ export function ImageMetadataViewer({ locale, messages }: ImageMetadataViewerPro
     });
   }
 
-  function updateItem(id: string, update: Partial<MetadataItem>) {
-    setItems(function applyUpdate(current) {
-      return current.map(function updateMatching(item) {
+  function updateItem<UpdateType extends Partial<MetadataItem>>(
+    id: string,
+    update: Readonly<UpdateType>,
+  ) {
+    setItems(function applyUpdate<Item extends MetadataItem>(current: readonly Readonly<Item>[]) {
+      return current.map(function updateMatching<ItemType extends MetadataItem>(
+        item: Readonly<ItemType>,
+      ) {
         return item.id === id ? { ...item, ...update } : item;
       });
     });
@@ -112,7 +125,7 @@ export function ImageMetadataViewer({ locale, messages }: ImageMetadataViewerPro
           {messages.Clear}
         </button>
       </div>
-      {items.map(function renderItem(item) {
+      {items.map(function renderItem<ItemType extends MetadataItem>(item: Readonly<ItemType>) {
         return (
           <ImageMetadataCard
             key={item.id}
@@ -121,7 +134,9 @@ export function ImageMetadataViewer({ locale, messages }: ImageMetadataViewerPro
             messages={messages}
             onRemove={function removeItem() {
               setItems(
-                items.filter(function keepOthers(other) {
+                items.filter(function keepOthers<OtherType extends MetadataItem>(
+                  other: Readonly<OtherType>,
+                ) {
                   return other.id !== item.id;
                 }),
               );

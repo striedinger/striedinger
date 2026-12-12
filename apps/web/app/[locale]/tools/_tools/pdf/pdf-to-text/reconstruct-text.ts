@@ -1,20 +1,20 @@
 export interface PositionedText {
-  fontSize: number;
-  text: string;
-  width: number;
-  x: number;
-  y: number;
+  readonly fontSize: number;
+  readonly text: string;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export interface TextLine {
   fontSize: number;
   text: string;
-  y: number;
+  readonly y: number;
 }
 
 export interface TextBlock {
-  fontSize: number;
-  lines: string[];
+  readonly fontSize: number;
+  readonly lines: readonly string[];
 }
 
 export function groupLines(items: readonly PositionedText[]): TextLine[] {
@@ -36,7 +36,7 @@ export function groupLines(items: readonly PositionedText[]): TextLine[] {
       continue;
     }
     const gap = item.x - line.end;
-    const needsSpace = gap > fontSize * 0.15 && !/\s$/.test(line.text) && !/^\s/.test(item.text);
+    const needsSpace = gap > fontSize * 0.15 && !/\s$/u.test(line.text) && !/^\s/u.test(item.text);
     line.text += (needsSpace ? " " : "") + item.text;
     line.fontSize =
       (line.fontSize * line.characters + fontSize * item.text.length) /
@@ -44,20 +44,20 @@ export function groupLines(items: readonly PositionedText[]): TextLine[] {
     line.characters += item.text.length;
     line.end = Math.max(line.end, item.x + item.width);
   }
-  return lines.flatMap(function cleanLine({ fontSize, text, y }) {
-    const cleaned = text.replaceAll(/\s+/g, " ").trim();
+  return lines.flatMap(function cleanLine({ fontSize, text, y }: Readonly<TextLine>) {
+    const cleaned = text.replaceAll(/\s+/gu, " ").trim();
     return cleaned === "" ? [] : [{ fontSize, text: cleaned, y }];
   });
 }
 
-export function groupParagraphs(lines: readonly TextLine[]): TextBlock[] {
+export function groupParagraphs(lines: readonly Readonly<TextLine>[]): TextBlock[] {
   const gaps = lines.slice(1).flatMap(function measureGap(line, index) {
     const previous = lines[index];
     const gap = previous ? previous.y - line.y : 0;
     return gap > 0 ? [gap] : [];
   });
   const usualGap = lowerQuartile(gaps);
-  const blocks: TextBlock[] = [];
+  const blocks: { readonly fontSize: number; readonly lines: string[] }[] = [];
   let previous: TextLine | undefined;
   for (const line of lines) {
     const block = blocks.at(-1);
@@ -95,15 +95,18 @@ function reflowLines(lines: readonly string[]) {
 }
 
 export interface PlainTextOptions {
-  pageSeparator: string | undefined;
-  reflow: boolean;
+  readonly pageSeparator: string | undefined;
+  readonly reflow: boolean;
 }
 
 export function toPlainText(pages: readonly (readonly TextBlock[])[], options: PlainTextOptions) {
   return pages
-    .map(function writePage(blocks, index) {
+    .map(function writePage<Item extends TextBlock>(
+      blocks: readonly Readonly<Item>[],
+      index: number,
+    ) {
       const body = blocks
-        .map(function writeBlock(block) {
+        .map(function writeBlock<BlockType extends TextBlock>(block: Readonly<BlockType>) {
           return options.reflow ? reflowLines(block.lines) : block.lines.join("\n");
         })
         .join("\n\n");
@@ -144,7 +147,10 @@ function findBodyFontSize(pages: readonly (readonly TextBlock[])[]) {
   return bodySize;
 }
 
-function guessHeadingLevel(block: TextBlock, bodyFontSize: number) {
+function guessHeadingLevel<BlockType extends TextBlock>(
+  block: Readonly<BlockType>,
+  bodyFontSize: number,
+): 2 | 1 | 3 | undefined {
   const text = block.lines.join(" ");
   if (bodyFontSize <= 0 || text.length > 160 || block.lines.length > 3) return undefined;
   const ratio = block.fontSize / bodyFontSize;
@@ -155,15 +161,18 @@ function guessHeadingLevel(block: TextBlock, bodyFontSize: number) {
 }
 
 export interface HtmlOptions {
-  pageLabel: string | undefined;
-  title: string;
+  readonly pageLabel: string | undefined;
+  readonly title: string;
 }
 
 export function toHtml(pages: readonly (readonly TextBlock[])[], options: HtmlOptions) {
   const bodyFontSize = findBodyFontSize(pages);
-  const sections = pages.map(function writePage(blocks, index) {
+  const sections = pages.map(function writePage<Item extends TextBlock>(
+    blocks: readonly Readonly<Item>[],
+    index: number,
+  ) {
     const content = blocks
-      .map(function writeBlock(block) {
+      .map(function writeBlock<BlockType extends TextBlock>(block: Readonly<BlockType>) {
         const level = guessHeadingLevel(block, bodyFontSize);
         const text = escapeHtml(reflowLines(block.lines));
         return level ? `<h${level}>${text}</h${level}>` : `<p>${text}</p>`;

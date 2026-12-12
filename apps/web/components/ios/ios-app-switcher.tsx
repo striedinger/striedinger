@@ -1,9 +1,10 @@
 "use client";
-
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { lazy, startTransition, Suspense, useState } from "react";
 
+import { consumeResult } from "../../lib/consume-result";
 import { getToolDirectoryPromise } from "../../lib/tools/tool-directory-client";
 import { useHasOpened } from "../use-has-opened";
 import { importAppSwitcherSheet } from "./import-app-switcher-sheet";
@@ -11,18 +12,21 @@ import { IosAppSwitcherContext, type IosAppSwitcherLabels } from "./ios-app-swit
 import { IosErrorBoundary } from "./ios-error-boundary";
 
 interface IosAppSwitcherProps {
-  children: ReactNode;
-  currentHref: string;
-  labels: IosAppSwitcherLabels;
+  readonly children: ReactNode;
+  readonly currentHref: string;
+  readonly labels: IosAppSwitcherLabels;
 }
 
-const IosAppSwitcherSheet = lazy(function loadAppSwitcherSheet() {
-  return importAppSwitcherSheet().then(function selectSheet(module) {
-    return { default: module.IosAppSwitcherSheet };
-  });
+const IosAppSwitcherSheet = lazy(async function loadAppSwitcherSheet() {
+  const loaded = await importAppSwitcherSheet();
+  return { default: loaded.IosAppSwitcherSheet };
 });
 
-export function IosAppSwitcher({ children, currentHref, labels }: IosAppSwitcherProps) {
+export function IosAppSwitcher<Props extends IosAppSwitcherProps>({
+  children,
+  currentHref,
+  labels,
+}: Readonly<Props>): React.JSX.Element {
   const [isOpen, setIsOpen] = useState(false);
   const [isPrepared, setIsPrepared] = useState(false);
   const hasOpened = useHasOpened(isOpen);
@@ -37,16 +41,14 @@ export function IosAppSwitcher({ children, currentHref, labels }: IosAppSwitcher
         prepareAppSwitcher: function prepareAppSwitcher() {
           void getToolDirectoryPromise(labels.locale);
           if (isPrepared) return;
-          importAppSwitcherSheet().then(
+          void consumeResult(
+            importAppSwitcherSheet(),
             function renderClosedSheetAhead() {
               startTransition(function markPrepared() {
                 setIsPrepared(true);
               });
-              return undefined;
             },
-            function leaveSheetUnprepared() {
-              return undefined;
-            },
+            function leaveSheetUnprepared() {},
           );
         },
       }}

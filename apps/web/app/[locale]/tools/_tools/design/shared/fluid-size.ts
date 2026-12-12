@@ -3,12 +3,12 @@ import { roundTo } from "./color";
 export type FluidUnit = "rem" | "px";
 
 export interface FluidSizeInput {
-  maxSize: number;
-  maxViewport: number;
-  minSize: number;
-  minViewport: number;
-  rootSize: number;
-  unit: FluidUnit;
+  readonly maxSize: number;
+  readonly maxViewport: number;
+  readonly minSize: number;
+  readonly minViewport: number;
+  readonly rootSize: number;
+  readonly unit: FluidUnit;
 }
 
 export function getFluidLine({ maxSize, maxViewport, minSize, minViewport }: FluidSizeInput) {

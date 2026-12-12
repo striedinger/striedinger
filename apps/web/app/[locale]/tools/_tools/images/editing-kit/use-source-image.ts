@@ -5,10 +5,10 @@ import { useEffect, useRef, useState } from "react";
 import { drawScaled, getPreviewMaxSide, loadSourceImage } from "./canvas";
 
 export interface SourceImage {
-  bitmap: ImageBitmap;
-  name: string;
-  preview: HTMLCanvasElement;
-  previewScale: number;
+  readonly bitmap: ImageBitmap;
+  readonly name: string;
+  readonly preview: HTMLCanvasElement;
+  readonly previewScale: number;
 }
 
 export function useSourceImage() {

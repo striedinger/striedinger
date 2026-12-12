@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
 
@@ -16,13 +18,13 @@ import { hasText } from "../../../../../../lib/values";
 import { createFindPattern } from "./table-operations";
 
 interface CsvOperationsProps {
-  canUndo: boolean;
-  columns: readonly StudioColumn[];
-  isApplying: boolean;
-  messages: ToolMessages<CsvStudioMessageKey>;
-  onApply: (operation: TableOperation) => void;
-  onUndo: () => void;
-  status: string | undefined;
+  readonly canUndo: boolean;
+  readonly columns: readonly StudioColumn[];
+  readonly isApplying: boolean;
+  readonly messages: ToolMessages<CsvStudioMessageKey>;
+  readonly onApply: (operation: TableOperation) => void;
+  readonly onUndo: () => void;
+  readonly status: string | undefined;
 }
 
 const operationKinds = [
@@ -95,7 +97,7 @@ export function CsvOperations({
   onApply,
   onUndo,
   status,
-}: CsvOperationsProps) {
+}: CsvOperationsProps): React.JSX.Element {
   const [kind, setKind] = useState<OperationKind>("trim");
   const [target, setTarget] = useState("all");
   const [chosenColumn, setChosenColumn] = useState("");
@@ -103,10 +105,10 @@ export function CsvOperations({
   const [newName, setNewName] = useState("");
   const [splitDelimiter, setSplitDelimiter] = useState(",");
   const [parts, setParts] = useState(2);
-  const [mergeIds, setMergeIds] = useState<number[]>([]);
+  const [mergeIds, setMergeIds] = useState<readonly number[]>([]);
   const [separator, setSeparator] = useState(" ");
   const [mergedName, setMergedName] = useState("");
-  const [keyIds, setKeyIds] = useState<number[]>([]);
+  const [keyIds, setKeyIds] = useState<readonly number[]>([]);
   const [find, setFind] = useState("");
   const [replacement, setReplacement] = useState("");
   const [matchCase, setMatchCase] = useState(false);
@@ -194,7 +196,10 @@ export function CsvOperations({
 
   const operation = hasText(problem) ? undefined : buildOperation();
 
-  function renderColumnSwitches(ids: readonly number[], onChange: (ids: number[]) => void) {
+  function renderColumnSwitches(
+    ids: readonly number[],
+    onChange: (ids: readonly number[]) => void,
+  ) {
     return columns.slice(0, maximumColumnSwitches).map(function renderSwitch(column) {
       return (
         <IosSwitchRow

@@ -1,19 +1,25 @@
 "use client";
+import type * as React from "react";
 
 import { LockIcon } from "@workspace/icons/lock-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useState } from "react";
 
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { copyText } from "../../../../../../lib/copy-text";
 
 interface PaletteSwatchProps {
-  copiedLabel: string;
-  copyLabel: string;
-  hex: string;
-  label: string;
-  lock?: { isLocked: boolean; label: string; onToggle: () => void };
-  textColor: string;
+  readonly copiedLabel: string;
+  readonly copyLabel: string;
+  readonly hex: string;
+  readonly label: string;
+  readonly lock?: {
+    readonly isLocked: boolean;
+    readonly label: string;
+    readonly onToggle: () => void;
+  };
+  readonly textColor: string;
 }
 
 export function PaletteSwatch({
@@ -23,11 +29,11 @@ export function PaletteSwatch({
   label,
   lock,
   textColor,
-}: PaletteSwatchProps) {
+}: PaletteSwatchProps): React.JSX.Element {
   const [copiedAt, setCopiedAt] = useState(0);
 
   useEffect(
-    function clearConfirmation() {
+    function clearConfirmation(): (() => void) | undefined {
       if (!copiedAt) return undefined;
       const timeoutId = window.setTimeout(function resetCopied() {
         setCopiedAt(0);
@@ -47,9 +53,8 @@ export function PaletteSwatch({
         className="flex h-20 items-end p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ios-tint focus-visible:ring-inset active:opacity-80"
         style={{ backgroundColor: hex, color: textColor }}
         onClick={function copyHex() {
-          void copyText(hex).then(function confirmCopy(copied) {
+          void consumeResult(copyText(hex), function confirmCopy(copied) {
             if (copied) setCopiedAt(Date.now());
-            return undefined;
           });
         }}
       >

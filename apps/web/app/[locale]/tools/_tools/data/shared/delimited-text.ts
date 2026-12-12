@@ -3,15 +3,15 @@ import Papa from "papaparse";
 export type DelimiterChoice = "auto" | "," | ";" | "\t" | "|";
 
 interface DelimitedParseIssue {
-  line: number;
-  kind: "malformed-quotes" | "unterminated-quote";
+  readonly line: number;
+  readonly kind: "malformed-quotes" | "unterminated-quote";
 }
 
 export interface DelimitedParseResult {
-  delimiter: string;
-  issues: DelimitedParseIssue[];
-  lines: number[];
-  rows: string[][];
+  readonly delimiter: string;
+  readonly issues: readonly DelimitedParseIssue[];
+  readonly lines: readonly number[];
+  readonly rows: readonly string[][];
 }
 
 const delimitersToGuess = [",", ";", "\t", "|"];
@@ -36,7 +36,9 @@ export function parseDelimitedText(text: string, delimiter: DelimiterChoice): De
     delimiter: delimiter === "auto" ? "" : delimiter,
     delimitersToGuess,
     skipEmptyLines: false,
-    step: function collectRow(result) {
+    step: function collectRow<ResultType extends Papa.ParseStepResult<string[]>>(
+      result: Readonly<ResultType>,
+    ) {
       const rowLine = line;
       advanceLineTo(result.meta.cursor);
       const row = result.data;
@@ -59,9 +61,9 @@ export function parseDelimitedText(text: string, delimiter: DelimiterChoice): De
 export type QuoteStyle = "all" | "minimal";
 
 export interface DelimitedWriteOptions {
-  delimiter: string;
-  lineEnding: "\n" | "\r\n";
-  quoteStyle: QuoteStyle;
+  readonly delimiter: string;
+  readonly lineEnding: "\n" | "\r\n";
+  readonly quoteStyle: QuoteStyle;
 }
 
 export function writeDelimitedText(

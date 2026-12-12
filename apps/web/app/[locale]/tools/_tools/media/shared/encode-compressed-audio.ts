@@ -5,6 +5,8 @@ import type {
 
 import type { AudioClip } from "./audio-clip";
 
+import { processBatch, range } from "../../../../../../lib/batch";
+
 export type CompressedAudioFormat = "m4a" | "webm";
 
 const formatCodecs = { m4a: "aac", webm: "opus" } as const;
@@ -29,14 +31,20 @@ export async function getCompressedAudioFormats(channelCount: number) {
 
 const chunkFrames = 48_000;
 
-export async function addClipSamples(
+export async function addClipSamples<ClipType extends AudioClip>(
   source: MediabunnyAudioSampleSource,
-  clip: AudioClip,
-  AudioSample: typeof MediabunnyAudioSample,
+  clip: Readonly<ClipType>,
+  AudioSample: new (options: {
+    readonly data: Readonly<Float32Array<ArrayBuffer>>;
+    readonly format: "f32-planar";
+    readonly numberOfChannels: number;
+    readonly sampleRate: number;
+    readonly timestamp: number;
+  }) => MediabunnyAudioSample,
 ) {
   const channelCount = Math.min(2, clip.channels.length);
   const length = clip.channels[0]?.length ?? 0;
-  for (let start = 0; start < length; start += chunkFrames) {
+  for await (const start of processBatch(range(0, length, chunkFrames))) {
     const frames = Math.min(chunkFrames, length - start);
     const data = new Float32Array(frames * channelCount);
     for (let channelIndex = 0; channelIndex < channelCount; channelIndex += 1) {
@@ -50,13 +58,16 @@ export async function addClipSamples(
       sampleRate: clip.sampleRate,
       timestamp: start / clip.sampleRate,
     });
-    // oxlint-disable-next-line no-await-in-loop
+
     await source.add(sample);
     sample.close();
   }
 }
 
-export async function encodeCompressedAudio(clip: AudioClip, format: CompressedAudioFormat) {
+export async function encodeCompressedAudio<ClipType extends AudioClip>(
+  clip: Readonly<ClipType>,
+  format: CompressedAudioFormat,
+) {
   const {
     AudioSample,
     AudioSampleSource,

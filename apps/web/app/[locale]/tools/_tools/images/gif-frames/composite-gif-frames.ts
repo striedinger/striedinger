@@ -1,14 +1,19 @@
 export interface GifPatchFrame {
-  delay: number;
-  dims: { height: number; left: number; top: number; width: number };
-  disposalType: number;
-  patch: Uint8ClampedArray;
+  readonly delay: number;
+  readonly dims: {
+    readonly height: number;
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+  };
+  readonly disposalType: number;
+  readonly patch: Readonly<Uint8ClampedArray>;
 }
 
 export interface CompositedFrame {
-  frameNumber: number;
-  delay: number;
-  pixels: Uint8ClampedArray;
+  readonly frameNumber: number;
+  readonly delay: number;
+  readonly pixels: Readonly<Uint8ClampedArray>;
 }
 
 export function compositeGifFrames(
@@ -32,7 +37,12 @@ export function compositeGifFrames(
   return composited;
 }
 
-function drawPatch(canvas: Uint8ClampedArray, width: number, height: number, frame: GifPatchFrame) {
+function drawPatch(
+  canvas: Readonly<Uint8ClampedArray>,
+  width: number,
+  height: number,
+  frame: GifPatchFrame,
+) {
   const { left, top, width: patchWidth, height: patchHeight } = frame.dims;
   for (let y = 0; y < patchHeight; y += 1) {
     const canvasY = top + y;
@@ -48,7 +58,7 @@ function drawPatch(canvas: Uint8ClampedArray, width: number, height: number, fra
 }
 
 function clearRect(
-  canvas: Uint8ClampedArray,
+  canvas: Readonly<Uint8ClampedArray>,
   width: number,
   height: number,
   dims: GifPatchFrame["dims"],

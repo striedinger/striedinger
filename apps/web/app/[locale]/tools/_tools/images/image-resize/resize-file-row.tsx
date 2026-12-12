@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CloseIcon } from "@workspace/icons/close-icon";
 import { DownloadIcon } from "@workspace/icons/download-icon";
@@ -17,12 +18,12 @@ import {
 import { ImageThumbnail } from "../batch-shared/image-thumbnail";
 
 interface ResizeFileRowProps {
-  image: CollectedImage;
-  labels: { download: string; remove: string };
-  onDownload: () => void;
-  onRemove: () => void;
-  outcome: BatchOutcome<ResizeResult> | undefined;
-  plannedSize: { height: number; width: number };
+  readonly image: CollectedImage;
+  readonly labels: { readonly download: string; readonly remove: string };
+  readonly onDownload: () => void;
+  readonly onRemove: () => void;
+  readonly outcome: BatchOutcome<ResizeResult> | undefined;
+  readonly plannedSize: { readonly height: number; readonly width: number };
 }
 
 export function ResizeFileRow({
@@ -32,7 +33,7 @@ export function ResizeFileRow({
   onRemove,
   outcome,
   plannedSize,
-}: ResizeFileRowProps) {
+}: ResizeFileRowProps): React.JSX.Element {
   return (
     <li className={batchThumbnailRowClassName}>
       <ImageThumbnail src={image.url} alt="" />

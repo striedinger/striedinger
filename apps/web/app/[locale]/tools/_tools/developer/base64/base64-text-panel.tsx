@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -17,13 +18,13 @@ import { decodeBase64, encodeBase64, parseDataUrl, wrapLines } from "./base64-co
 import { describeBase64Error } from "./describe-base64-error";
 
 interface Base64TextPanelProps {
-  messages: ToolMessages<Base64MessageKey>;
+  readonly messages: ToolMessages<Base64MessageKey>;
 }
 
 const textEncoder = new TextEncoder();
 const strictDecoder = new TextDecoder("utf-8", { fatal: true });
 
-export function Base64TextPanel({ messages }: Base64TextPanelProps) {
+export function Base64TextPanel({ messages }: Base64TextPanelProps): React.JSX.Element {
   const [input, setInput] = useState("");
   const [isEncoding, setIsEncoding] = useState(true);
   const [urlSafe, setUrlSafe] = useState(false);
@@ -32,7 +33,7 @@ export function Base64TextPanel({ messages }: Base64TextPanelProps) {
   const debouncedInput = useDebouncedValue(input, 120);
   const { output, error } = convert();
 
-  function convert(): { output: string; error: string | null } {
+  function convert(): { readonly output: string; readonly error: string | null } {
     if (isEncoding) {
       const encoded = encodeBase64(textEncoder.encode(debouncedInput), { padding, urlSafe });
       return { output: wrap ? wrapLines(encoded, 76) : encoded, error: null };

@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { EmailIcon } from "@workspace/icons/email-icon";
 import { InstagramIcon } from "@workspace/icons/instagram-icon";
 import { XIcon } from "@workspace/icons/x-icon";
@@ -11,7 +13,7 @@ import { personId, siteUrl, websiteId } from "../../../lib/seo";
 import { getTranslator } from "../../../messages/get-translator";
 import { getRequestLocale } from "../../get-request-locale";
 
-export default async function Page() {
+export default async function Page(): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const translate = await getTranslator(locale);
   const localizedHomePath = localizePath("/", locale);

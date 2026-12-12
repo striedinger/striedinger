@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef, useState } from "react";
 
@@ -8,6 +10,7 @@ import type { SpectrogramSettings } from "./spectrogram-settings";
 
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
+import { consumeResult } from "../../../../../../lib/consume-result";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { canvasToBlob } from "../../../../../../lib/tools/images";
 import { hasText } from "../../../../../../lib/values";
@@ -21,26 +24,26 @@ import { dominantFrequency } from "./spectrogram-analysis";
 import { positionToFrequency } from "./spectrogram-scale";
 
 interface LiveSpectrogramProps {
-  messages: ToolMessages<AudioSpectrogramMessageKey>;
-  settings: SpectrogramSettings;
+  readonly messages: ToolMessages<AudioSpectrogramMessageKey>;
+  readonly settings: SpectrogramSettings;
 }
 
 interface LiveInput {
-  analyser: AnalyserNode;
-  context: AudioContext;
-  stream: MediaStream;
+  readonly analyser: AnalyserNode;
+  readonly context: AudioContext;
+  readonly stream: MediaStream;
 }
 
 const liveWidth = 600;
 const pitchUpdateMilliseconds = 100;
 
-function releaseInput(input: LiveInput | null) {
+function releaseInput<InputType extends LiveInput>(input: Readonly<InputType> | null) {
   if (!input) return;
   for (const track of input.stream.getTracks()) track.stop();
   void input.context.close();
 }
 
-export function LiveSpectrogram({ messages, settings }: LiveSpectrogramProps) {
+export function LiveSpectrogram({ messages, settings }: LiveSpectrogramProps): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const inputRef = useRef<LiveInput | null>(null);
   const [isListening, setIsListening] = useState(false);
@@ -57,7 +60,7 @@ export function LiveSpectrogram({ messages, settings }: LiveSpectrogramProps) {
   }, []);
 
   useEffect(
-    function drawWhileListening() {
+    function drawWhileListening(): (() => void) | undefined {
       const input = inputRef.current;
       const canvas = canvasRef.current;
       const context = canvas?.getContext("2d");
@@ -160,9 +163,11 @@ export function LiveSpectrogram({ messages, settings }: LiveSpectrogramProps) {
           width={liveWidth}
           height={spectrogramHeight}
           aria-label={messages.Spectrogram}
-          role="img"
+
           className="block h-72 w-full [image-rendering:pixelated]"
-        />
+        >
+          {messages.Spectrogram}
+        </canvas>
         <FrequencyAxis nyquist={sampleRate / 2} scale={settings.scale} />
       </div>
       {hasText(error) ? (
@@ -191,9 +196,8 @@ export function LiveSpectrogram({ messages, settings }: LiveSpectrogramProps) {
           onClick={function savePng() {
             const canvas = canvasRef.current;
             if (!canvas) return;
-            void canvasToBlob(canvas, "image/png").then(function save(blob) {
+            void consumeResult(canvasToBlob(canvas, "image/png"), function save(blob) {
               downloadBlob(blob, "live-spectrogram.png");
-              return undefined;
             });
           }}
         />

@@ -6,9 +6,9 @@ import { parseSync } from "oxc-parser";
 type Language = "script" | "rust" | "swift" | "css" | "hash";
 
 interface Comment {
-  start: number;
-  end: number;
-  text: string;
+  readonly start: number;
+  readonly end: number;
+  readonly text: string;
 }
 
 const scriptExtensions = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
@@ -38,7 +38,7 @@ function languageOf(path: string): Language | null {
 
 function scriptComments(path: string, source: string): Comment[] {
   const { comments } = parseSync(basename(path), source);
-  return comments.map(function toComment(comment) {
+  return comments.map(function toComment(comment: Readonly<Pick<Comment, "start" | "end">>) {
     return {
       start: comment.start,
       end: comment.end,
@@ -78,7 +78,7 @@ function lineEnd(source: string, index: number): number {
   return end === -1 ? source.length : end;
 }
 
-const rawStringStart = /^(?:br|r|cr)#*"/;
+const rawStringStart = /^(?:br|r|cr)#*"/u;
 
 function rustComments(source: string): Comment[] {
   const comments: Comment[] = [];
@@ -86,7 +86,7 @@ function rustComments(source: string): Comment[] {
   while (index < source.length) {
     const character = source[index];
     const previous = source.charAt(index - 1);
-    const isIdentifierBoundary = !/\w/.test(previous);
+    const isIdentifierBoundary = !/\w/u.test(previous);
     if (source.startsWith("//", index)) {
       const end = lineEnd(source, index);
       comments.push({ start: index, end, text: source.slice(index, end) });
@@ -97,7 +97,7 @@ function rustComments(source: string): Comment[] {
       index = end;
     } else if (isIdentifierBoundary && rawStringStart.test(source.slice(index, index + 260))) {
       const opening = rawStringStart.exec(source.slice(index, index + 260))?.[0] ?? "";
-      const closing = `"${opening.replaceAll(/^[a-z]+|"$/g, "")}`;
+      const closing = `"${opening.replaceAll(/^[a-z]+|"$/gu, "")}`;
       const end = source.indexOf(closing, index + opening.length);
       index = end === -1 ? source.length : end + closing.length;
     } else if (character === '"') {
@@ -120,7 +120,7 @@ function rustComments(source: string): Comment[] {
 function swiftComments(source: string): Comment[] {
   const comments: Comment[] = [];
   function skipString(start: number): number {
-    const hashes = /^#*/.exec(source.slice(start))?.[0] ?? "";
+    const hashes = /^#*/u.exec(source.slice(start))?.[0] ?? "";
     let position = start + hashes.length;
     const isMultiline = source.startsWith('"""', position);
     const delimiter = (isMultiline ? '"""' : '"') + hashes;
@@ -152,7 +152,7 @@ function swiftComments(source: string): Comment[] {
         const end = skipNestedBlock(source, position);
         comments.push({ start: position, end, text: source.slice(position, end) });
         position = end;
-      } else if (character === '"' || /^#+"/.test(source.slice(position, position + 8))) {
+      } else if (character === '"' || /^#+"/u.test(source.slice(position, position + 8))) {
         position = skipString(position);
       } else if (character === "(") {
         depth += 1;
@@ -196,9 +196,7 @@ function hashComments(source: string): Comment[] {
   while (lineStart < source.length) {
     const end = lineEnd(source, lineStart);
     const line = source.slice(lineStart, end);
-    if (heredocTerminator !== null) {
-      if (line.trim() === heredocTerminator) heredocTerminator = null;
-    } else {
+    if (heredocTerminator === null) {
       let quote: string | null = null;
       for (let column = 0; column < line.length; column += 1) {
         const character = line[column];
@@ -206,19 +204,24 @@ function hashComments(source: string): Comment[] {
         if (quote !== null) {
           if (character === "\\" && quote === '"') column += 1;
           else if (character === quote) quote = null;
-        } else if (character === "#" && /\s/.test(previous ?? " ")) {
+        } else if (character === "#" && /\s/u.test(previous ?? " ")) {
           comments.push({
             start: lineStart + column,
             end,
             text: line.slice(column),
           });
           break;
-        } else if ((character === '"' || character === "'") && /[\s=:([,{]/.test(previous ?? " ")) {
+        } else if (
+          (character === '"' || character === "'") &&
+          /[\s=:([,{]/u.test(previous ?? " ")
+        ) {
           quote = character;
         }
       }
-      const heredoc = /<<-?\s*['"]?(\w+)['"]?/.exec(line);
+      const heredoc = /<<-?\s*['"]?(\w+)['"]?/u.exec(line);
       if (heredoc?.[1] !== undefined) heredocTerminator = heredoc[1];
+    } else if (line.trim() === heredocTerminator) {
+      heredocTerminator = null;
     }
     lineStart = end + 1;
   }
@@ -243,11 +246,10 @@ function findComments(path: string, language: Language, source: string): Comment
 }
 
 const noticePattern =
-  /SPDX-License-Identifier|@license|Copyright (?:\(c\)|©|\d{4})|Licensed under/i;
+  /SPDX-License-Identifier|@license|Copyright (?:\(c\)|©|\d{4})|Licensed under/iu;
 const scriptDirectivePattern =
-  /^(?:\/\/|\/\*)\s*(?:oxlint-(?:disable|enable)|@ts-check|@vitest-environment|@jsxImportSource|prettier-ignore|oxfmt-ignore|webpackIgnore|turbopackIgnore|@vite-ignore|[#@]__PURE__)/;
-const hashDirectivePattern =
-  /^#\s*(?:shellcheck\s|noqa|type:|pragma|yaml-language-server:|syntax=)|^#:schema/;
+  /^(?:\/\/|\/\*)\s*(?:@ts-check|@vitest-environment|@jsxImportSource|[#@]__PURE__)/u;
+const hashDirectivePattern = /^#\s*(?:yaml-language-server:|syntax=)|^#:schema/u;
 function isAllowed(language: Language, comment: Comment): boolean {
   const { text } = comment;
   if (noticePattern.test(text)) return true;
@@ -255,11 +257,10 @@ function isAllowed(language: Language, comment: Comment): boolean {
     case "script":
       return text.startsWith("/// <reference") || scriptDirectivePattern.test(text);
     case "rust":
+    case "css":
       return false;
     case "swift":
-      return /^\/\/\s*(?:swift-tools-version|swiftlint:)/.test(text);
-    case "css":
-      return /^\/\*\s*(?:prettier-ignore|oxfmt-ignore)/.test(text);
+      return /^\/\/\s*swift-tools-version/u.test(text);
     case "hash":
       return (comment.start === 0 && text.startsWith("#!")) || hashDirectivePattern.test(text);
     default:
@@ -277,8 +278,8 @@ function removeOne(source: string, comment: Comment): string {
   let currentLineEnd = lineEnd(source, end);
   let before = source.slice(lineStart, start);
   let after = source.slice(end, currentLineEnd);
-  const jsxOpen = /\{\s*$/.exec(before);
-  const jsxClose = /^\s*\}/.exec(after);
+  const jsxOpen = /\{\s*$/u.exec(before);
+  const jsxClose = /^\s*\}/u.exec(after);
   if (jsxOpen && jsxClose) {
     start -= jsxOpen[0].length;
     end += jsxClose[0].length;
@@ -301,12 +302,14 @@ function removeOne(source: string, comment: Comment): string {
   return source.slice(0, start) + source.slice(joined);
 }
 
-function removeComments(source: string, comments: Comment[]): string {
+function removeComments(source: string, comments: readonly Comment[]): string {
   return [...comments]
     .toSorted(function lastFirst(left, right) {
       return right.start - left.start;
     })
-    .reduce(removeOne, source);
+    .reduce(function reduceRemoveOne(first, second) {
+      return removeOne(first, second);
+    }, source);
 }
 
 function disallowedComments(path: string, source: string): Comment[] {

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -19,7 +20,11 @@ import { monthlySavingNeeded, monthsToReachGoal } from "./investment";
 
 type GoalUnknown = "monthly" | "time";
 
-export function SavingsGoalPanel({ currency, locale, messages }: InvestmentPanelProps) {
+export function SavingsGoalPanel({
+  currency,
+  locale,
+  messages,
+}: InvestmentPanelProps): React.JSX.Element {
   const [unknown, setUnknown] = useState<GoalUnknown>("monthly");
   const [target, setTarget] = useState(20_000);
   const [current, setCurrent] = useState(2000);

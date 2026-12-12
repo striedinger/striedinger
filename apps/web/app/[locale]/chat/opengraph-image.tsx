@@ -10,7 +10,7 @@ const descriptionKey =
   "Chat privately with nearby devices over a fast, encrypted, serverless peer-to-peer mesh.";
 
 interface OpenGraphImageProps {
-  params: Promise<{ locale: string }>;
+  readonly params: Promise<{ readonly locale: string }>;
 }
 
 export const alt = "Nearby Chat - Private local messaging";

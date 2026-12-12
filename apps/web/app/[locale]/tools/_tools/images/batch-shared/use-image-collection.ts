@@ -6,22 +6,22 @@ import { loadImageBitmap } from "../../../../../../lib/tools/images";
 import { isImageFile } from "./is-image-file";
 
 export interface CollectedImage {
-  bitmap: ImageBitmap | null;
-  file: File;
-  height: number;
-  id: string;
-  url: string;
-  width: number;
+  readonly bitmap: ImageBitmap | null;
+  readonly file: File;
+  readonly height: number;
+  readonly id: string;
+  readonly url: string;
+  readonly width: number;
 }
 
 interface ImageCollectionOptions {
-  bitmapMaxSide?: number;
-  maxFiles: number;
+  readonly bitmapMaxSide?: number;
+  readonly maxFiles: number;
 }
 
 export interface ImageCollectionNotice {
-  rejected: number;
-  skippedOverLimit: number;
+  readonly rejected: number;
+  readonly skippedOverLimit: number;
 }
 
 async function decodeImage(file: File, bitmapMaxSide: number | undefined) {
@@ -48,12 +48,14 @@ function releaseImage(image: CollectedImage) {
 }
 
 export function useImageCollection({ bitmapMaxSide, maxFiles }: ImageCollectionOptions) {
-  const [images, setImages] = useState<CollectedImage[]>([]);
+  const [images, setImages] = useState<readonly CollectedImage[]>([]);
   const [notice, setNotice] = useState<ImageCollectionNotice | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
 
   async function add(files: readonly File[], replace = false) {
-    const candidates = files.filter(isImageFile);
+    const candidates = files.filter(function filterIsImageFile(entryValue) {
+      return isImageFile(entryValue);
+    });
     let rejected = files.length - candidates.length;
     const room = replace ? maxFiles : Math.max(0, maxFiles - images.length);
     const accepted = candidates.slice(0, room);
@@ -85,20 +87,24 @@ export function useImageCollection({ bitmapMaxSide, maxFiles }: ImageCollectionO
 
     await decodeFrom(0);
     setNotice(rejected > 0 || skippedOverLimit > 0 ? { rejected, skippedOverLimit } : null);
-    setImages(function appendImages(current) {
+    setImages(function appendImages<Item extends CollectedImage>(
+      current: readonly Readonly<Item>[],
+    ) {
       if (replace) {
         for (const image of current) releaseImage(image);
         return decoded;
       }
       const remaining = Math.max(0, maxFiles - current.length);
       for (const image of decoded.slice(remaining)) releaseImage(image);
-      return current.concat(decoded.slice(0, remaining));
+      return [...current, ...decoded.slice(0, remaining)];
     });
     return decoded;
   }
 
   function remove(id: string) {
-    setImages(function removeImage(current) {
+    setImages(function removeImage<Item extends CollectedImage>(
+      current: readonly Readonly<Item>[],
+    ) {
       const removed = current.find(function matches(image) {
         return image.id === id;
       });
@@ -110,7 +116,7 @@ export function useImageCollection({ bitmapMaxSide, maxFiles }: ImageCollectionO
   }
 
   function move(fromIndex: number, toIndex: number) {
-    setImages(function reorder(current) {
+    setImages(function reorder<Item extends CollectedImage>(current: readonly Readonly<Item>[]) {
       if (
         fromIndex === toIndex ||
         fromIndex < 0 ||
@@ -128,7 +134,9 @@ export function useImageCollection({ bitmapMaxSide, maxFiles }: ImageCollectionO
   }
 
   function clear() {
-    setImages(function releaseCurrent(current) {
+    setImages(function releaseCurrent<Item extends CollectedImage>(
+      current: readonly Readonly<Item>[],
+    ) {
       for (const image of current) releaseImage(image);
       return [];
     });

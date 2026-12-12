@@ -1,10 +1,12 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useRef, useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
+import type { KeyValueRow } from "../web-shared/key-value-row";
 import type { HttpRequestMessageKey } from "./http-request-messages";
 import type { RequestDraft } from "./request-model";
 import type { HttpResponseResult } from "./send-request";
@@ -24,17 +26,17 @@ import { ResponsePanel } from "./response-panel";
 import { sendRequest } from "./send-request";
 
 interface HttpRequestProps {
-  locale: string;
-  messages: ToolMessages<HttpRequestMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<HttpRequestMessageKey>;
 }
 
 type RequestTab = "params" | "headers" | "auth" | "body";
 
 type SendState =
-  | { status: "idle" }
-  | { status: "sending" }
-  | { status: "done"; response: HttpResponseResult }
-  | { status: "failed"; reason: "network" | "aborted" };
+  | { readonly status: "idle" }
+  | { readonly status: "sending" }
+  | { readonly status: "done"; readonly response: HttpResponseResult }
+  | { readonly status: "failed"; readonly reason: "network" | "aborted" };
 
 function isHttpUrl(url: string) {
   try {
@@ -51,7 +53,7 @@ function isAbortError(error: unknown) {
   );
 }
 
-export function HttpRequest({ locale, messages }: HttpRequestProps) {
+export function HttpRequest({ locale, messages }: HttpRequestProps): React.JSX.Element {
   const [draft, setDraft] = useState<RequestDraft>(createEmptyDraft);
   const [tab, setTab] = useState<RequestTab>("params");
   const [sendState, setSendState] = useState<SendState>({ status: "idle" });
@@ -165,7 +167,7 @@ export function HttpRequest({ locale, messages }: HttpRequestProps) {
           heading={messages["Query parameters"]}
           rows={draft.params}
           labels={{ ...rowLabels, add: messages["Add parameter"] }}
-          onChange={function updateParams(params) {
+          onChange={function updateParams(params: readonly KeyValueRow[]) {
             updateDraft({ params });
           }}
         />
@@ -180,7 +182,7 @@ export function HttpRequest({ locale, messages }: HttpRequestProps) {
             ]
           }
           labels={{ ...rowLabels, add: messages["Add header"] }}
-          onChange={function updateHeaders(headers) {
+          onChange={function updateHeaders(headers: readonly KeyValueRow[]) {
             updateDraft({ headers });
           }}
         />

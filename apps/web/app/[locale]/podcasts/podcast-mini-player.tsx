@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { GoForwardIcon } from "@workspace/icons/go-forward-icon";
 import { PauseFillIcon } from "@workspace/icons/pause-fill-icon";
@@ -19,12 +20,16 @@ import {
 } from "./podcast-player-store";
 
 interface PodcastMiniPlayerProps {
-  isTabBarMinimized: boolean;
-  messages: PodcastMessages;
-  onOpen: () => void;
+  readonly isTabBarMinimized: boolean;
+  readonly messages: PodcastMessages;
+  readonly onOpen: () => void;
 }
 
-export function PodcastMiniPlayer({ isTabBarMinimized, messages, onOpen }: PodcastMiniPlayerProps) {
+export function PodcastMiniPlayer({
+  isTabBarMinimized,
+  messages,
+  onOpen,
+}: PodcastMiniPlayerProps): React.JSX.Element | null {
   const { current: item } = usePodcastPlayerItems();
   const { isPlaying } = usePlayingEpisode();
   if (!item) return null;

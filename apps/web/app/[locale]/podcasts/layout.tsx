@@ -1,4 +1,5 @@
 import type { Viewport } from "next";
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { getAppSwitcherLabels } from "../../../components/ios/get-app-switcher-labels";
@@ -19,10 +20,12 @@ export const viewport: Viewport = {
 };
 
 interface PodcastsLayoutProps {
-  children: ReactNode;
+  readonly children: ReactNode;
 }
 
-export default async function PodcastsLayout({ children }: PodcastsLayoutProps) {
+export default async function PodcastsLayout<Props extends PodcastsLayoutProps>({
+  children,
+}: Readonly<Props>): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const [messages, appSwitcherLabels, translate] = await Promise.all([
     loadPodcastMessages(locale),

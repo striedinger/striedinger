@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useEffect, useRef } from "react";
 
@@ -10,12 +11,16 @@ import { getContext2d } from "../editing-kit/canvas";
 import { renderWatermark } from "./render-watermark";
 
 interface WatermarkPreviewProps {
-  label: string;
-  settings: WatermarkSettings;
-  source: SourceImage;
+  readonly label: string;
+  readonly settings: WatermarkSettings;
+  readonly source: SourceImage;
 }
 
-export function WatermarkPreview({ label, settings, source }: WatermarkPreviewProps) {
+export function WatermarkPreview<Props extends WatermarkPreviewProps>({
+  label,
+  settings,
+  source,
+}: Readonly<Props>): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(
@@ -34,10 +39,12 @@ export function WatermarkPreview({ label, settings, source }: WatermarkPreviewPr
     <ToolPreviewSurface className="min-h-64">
       <canvas
         ref={canvasRef}
-        role="img"
+
         aria-label={label}
         className="block h-auto max-h-[60vh] w-auto max-w-full"
-      />
+      >
+        {label}
+      </canvas>
     </ToolPreviewSurface>
   );
 }

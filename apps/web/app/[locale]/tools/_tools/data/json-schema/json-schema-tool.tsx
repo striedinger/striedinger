@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CheckCircleIcon } from "@workspace/icons/check-circle-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -27,8 +28,8 @@ import { useWorkerComputation } from "../shared/use-worker-computation";
 import { describeSchemaViolation } from "./describe-schema-violation";
 
 interface JsonSchemaToolProps {
-  locale: string;
-  messages: ToolMessages<JsonSchemaMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<JsonSchemaMessageKey>;
 }
 
 type SchemaMode = "infer" | "validate";
@@ -49,7 +50,7 @@ async function loadProcessSchema() {
   return (await import("./process-json-schema")).processJsonSchema;
 }
 
-export function JsonSchemaTool({ locale, messages }: JsonSchemaToolProps) {
+export function JsonSchemaTool({ locale, messages }: JsonSchemaToolProps): React.JSX.Element {
   const [mode, setMode] = useState<SchemaMode>("infer");
   const [samples, setSamples] = useState("");
   const [schema, setSchema] = useState("");
@@ -105,7 +106,7 @@ export function JsonSchemaTool({ locale, messages }: JsonSchemaToolProps) {
     : undefined;
   const failureMessage = failed ? messages["Something went wrong. Try again."] : undefined;
 
-  function describeInputError(source: "document" | "schema") {
+  function describeInputError(source: "document" | "schema"): string | undefined {
     if (result?.status !== "invalid" || result.source !== source) return undefined;
     return describeJsonSyntaxError(result.error, messages);
   }

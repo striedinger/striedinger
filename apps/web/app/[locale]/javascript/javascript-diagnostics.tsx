@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { RefreshIcon } from "@workspace/icons/refresh-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -10,14 +11,15 @@ import { IosBarButton } from "../../../components/ios/ios-bar-button";
 import { IosListSection } from "../../../components/ios/ios-list-section";
 import { IosToolActions } from "../../../components/ios/ios-tool-actions";
 import { IosValueRow, type IosValueStatus } from "../../../components/ios/ios-value-row";
+import { consumeResult } from "../../../lib/consume-result";
 import { collectBrowserDiagnostics } from "./browser-diagnostics";
 import { DiagnosticSectionSkeleton } from "./diagnostic-section-skeleton";
 
 interface JavaScriptDiagnosticsProps {
-  labels: BrowserDiagnosticsLabels;
+  readonly labels: BrowserDiagnosticsLabels;
 }
 
-export function JavaScriptDiagnostics({ labels }: JavaScriptDiagnosticsProps) {
+export function JavaScriptDiagnostics({ labels }: JavaScriptDiagnosticsProps): React.JSX.Element {
   const [sections, setSections] = useState<ReadonlyArray<DiagnosticSection> | null>(null);
   const [refreshCount, setRefreshCount] = useState(0);
   const [completedRefresh, setCompletedRefresh] = useState(0);
@@ -39,13 +41,11 @@ export function JavaScriptDiagnostics({ labels }: JavaScriptDiagnosticsProps) {
     function collectDetails() {
       let cancelled = false;
 
-      void collectBrowserDiagnostics(labels).then(function updateSections(nextSections) {
+      void consumeResult(collectBrowserDiagnostics(labels), function updateSections(nextSections) {
         if (!cancelled) {
           setSections(nextSections);
           setCompletedRefresh(refreshCount);
         }
-
-        return undefined;
       });
 
       return function cancelCollection() {
@@ -113,7 +113,10 @@ export function JavaScriptDiagnostics({ labels }: JavaScriptDiagnosticsProps) {
         ) : (
           <>
             <Text className="sr-only">{labels.collecting}</Text>
-            {placeholderSections.map(function renderPlaceholder(placeholder) {
+            {placeholderSections.map(function renderPlaceholder(placeholder: {
+              readonly title: string;
+              readonly rowCount: number;
+            }) {
               return (
                 <DiagnosticSectionSkeleton
                   key={placeholder.title}

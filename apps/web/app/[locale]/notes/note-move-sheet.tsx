@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { FolderIcon } from "@workspace/icons/folder-icon";
@@ -8,12 +9,12 @@ import type { NoteFolder, NotesMessages } from "./types";
 import { IosSheet } from "../../../components/ios/ios-sheet";
 
 interface NoteMoveSheetProps {
-  currentFolderId: string | null;
-  folders: readonly NoteFolder[];
-  messages: NotesMessages;
-  onMove: (folderId: string) => void;
-  onOpenChange: (open: boolean) => void;
-  open: boolean;
+  readonly currentFolderId: string | null;
+  readonly folders: readonly NoteFolder[];
+  readonly messages: NotesMessages;
+  readonly onMove: (folderId: string) => void;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly open: boolean;
 }
 
 export function NoteMoveSheet({
@@ -23,7 +24,7 @@ export function NoteMoveSheet({
   onMove,
   onOpenChange,
   open,
-}: NoteMoveSheetProps) {
+}: NoteMoveSheetProps): React.JSX.Element {
   return (
     <IosSheet
       open={open}

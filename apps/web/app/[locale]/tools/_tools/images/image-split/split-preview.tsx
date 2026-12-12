@@ -1,17 +1,25 @@
+import type * as React from "react";
+
 import type { CollectedImage } from "../batch-shared/use-image-collection";
 
 import { ToolPreviewSurface } from "../../../../../../components/tools/tool-preview-surface";
 import { getSplitRegion, type SplitOptions, type Tile, type TileOrder } from "./split-geometry";
 
 interface SplitPreviewProps {
-  image: CollectedImage;
-  label: string;
-  options: SplitOptions;
-  order: TileOrder;
-  tiles: readonly Tile[];
+  readonly image: CollectedImage;
+  readonly label: string;
+  readonly options: SplitOptions;
+  readonly order: TileOrder;
+  readonly tiles: readonly Tile[];
 }
 
-export function SplitPreview({ image, label, options, order, tiles }: SplitPreviewProps) {
+export function SplitPreview({
+  image,
+  label,
+  options,
+  order,
+  tiles,
+}: SplitPreviewProps): React.JSX.Element {
   const region = getSplitRegion(image.width, image.height, options);
   const fontSize = Math.max(
     12,
@@ -26,13 +34,14 @@ export function SplitPreview({ image, label, options, order, tiles }: SplitPrevi
   return (
     <ToolPreviewSurface className="p-4">
       <div className="relative">
-        {/* oxlint-disable-next-line nextjs/no-img-element */}
-        <img
-          src={image.url}
-          alt={label}
-          draggable={false}
-          className="block max-h-[min(60vh,36rem)] w-auto max-w-full"
-        />
+        <picture className="contents">
+          <img
+            src={image.url}
+            alt={label}
+            draggable={false}
+            className="block max-h-[min(60vh,36rem)] w-auto max-w-full"
+          />
+        </picture>
         <svg
           aria-hidden="true"
           viewBox={`0 0 ${image.width} ${image.height}`}

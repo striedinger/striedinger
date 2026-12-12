@@ -6,7 +6,7 @@ export interface TiffSummary {
 const orientationTag = 0x01_12;
 const gpsPointerTag = 0x88_25;
 
-export function readTiffSummary(tiff: Uint8Array): TiffSummary {
+export function readTiffSummary(tiff: Readonly<Uint8Array>): TiffSummary {
   const summary: TiffSummary = { hasLocation: false, orientation: 1 };
   if (tiff.length < 8) return summary;
   const view = new DataView(tiff.buffer, tiff.byteOffset, tiff.byteLength);

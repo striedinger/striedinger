@@ -1,8 +1,9 @@
+import type { ReadonlyValue } from "../../../../../../lib/values";
 export interface Placement {
-  height: number;
-  width: number;
-  x: number;
-  y: number;
+  readonly height: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export function placeImage(
@@ -34,22 +35,20 @@ function clamp01(value: number) {
   return Math.min(1, Math.max(0, value));
 }
 
-export function drawBlurredImage(
-  context: CanvasRenderingContext2D,
-  image: CanvasImageSource,
-  placement: Placement,
-  blur: number,
-) {
+export function drawBlurredImage<
+  ImageType extends CanvasImageSource,
+  Context extends CanvasRenderingContext2D,
+>(context: Context, image: ReadonlyValue<ImageType>, placement: Placement, blur: number): Context {
   if (blur <= 0) {
     context.drawImage(image, placement.x, placement.y, placement.width, placement.height);
-    return;
+    return context;
   }
   const factor = Math.max(1, blur / 2);
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(placement.width / factor));
   canvas.height = Math.max(1, Math.round(placement.height / factor));
   const small = canvas.getContext("2d");
-  if (!small) return;
+  if (!small) return context;
   small.imageSmoothingQuality = "high";
   small.drawImage(image, 0, 0, canvas.width, canvas.height);
   context.save();
@@ -57,4 +56,6 @@ export function drawBlurredImage(
   context.imageSmoothingQuality = "high";
   context.drawImage(canvas, placement.x, placement.y, placement.width, placement.height);
   context.restore();
+
+  return context;
 }

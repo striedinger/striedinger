@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { RefreshIcon } from "@workspace/icons/refresh-icon";
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -28,19 +30,19 @@ import {
 } from "./secret-formats";
 
 interface SecretGeneratorProps {
-  locale: string;
-  messages: ToolMessages<SecretGeneratorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<SecretGeneratorMessageKey>;
 }
 
 interface SecretSettings {
-  alphabet: string;
-  alphabetPreset: AlphabetPreset | "custom";
-  byteLength: number;
-  count: number;
-  environmentName: string;
-  format: SecretFormat;
-  length: number;
-  asEnvironment: boolean;
+  readonly alphabet: string;
+  readonly alphabetPreset: AlphabetPreset | "custom";
+  readonly byteLength: number;
+  readonly count: number;
+  readonly environmentName: string;
+  readonly format: SecretFormat;
+  readonly length: number;
+  readonly asEnvironment: boolean;
 }
 
 const formatLabelKeys = {
@@ -83,7 +85,7 @@ function generateSecrets(settings: SecretSettings) {
   }).join("\n");
 }
 
-export function SecretGenerator({ locale, messages }: SecretGeneratorProps) {
+export function SecretGenerator({ locale, messages }: SecretGeneratorProps): React.JSX.Element {
   const [settings, setSettings] = useState<SecretSettings>({
     format: "hex",
     byteLength: 32,

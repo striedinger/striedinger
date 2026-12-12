@@ -37,9 +37,9 @@ export async function getListeningState(): Promise<ListeningState> {
 }
 
 interface SpotifyCredentials {
-  clientId: string;
-  clientSecret: string;
-  refreshToken: string;
+  readonly clientId: string;
+  readonly clientSecret: string;
+  readonly refreshToken: string;
 }
 
 function readCredentials(): SpotifyCredentials | null {
@@ -65,7 +65,7 @@ function fetchWithToken(accessToken: string, path: string) {
   });
 }
 
-let cachedAccessToken: { value: string; expiresAt: number } | null = null;
+let cachedAccessToken: { readonly value: string; readonly expiresAt: number } | null = null;
 
 async function getAccessToken({ clientId, clientSecret, refreshToken }: SpotifyCredentials) {
   if (cachedAccessToken && cachedAccessToken.expiresAt > Date.now()) {

@@ -4,10 +4,10 @@ import { hasText } from "../../../lib/values";
 import { defaultStockTimeframe } from "./stock-page-state";
 
 export interface StocksUrlState {
-  list: string | null;
-  query: string;
-  symbol: string | null;
-  timeframe: StockTimeframe;
+  readonly list: string | null;
+  readonly query: string;
+  readonly symbol: string | null;
+  readonly timeframe: StockTimeframe;
 }
 
 export function createStocksHref(pathname: string, state: StocksUrlState) {

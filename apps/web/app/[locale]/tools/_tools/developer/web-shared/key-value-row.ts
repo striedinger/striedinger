@@ -1,8 +1,8 @@
 export interface KeyValueRow {
-  enabled: boolean;
-  id: string;
-  key: string;
-  value: string;
+  readonly enabled: boolean;
+  readonly id: string;
+  readonly key: string;
+  readonly value: string;
 }
 
 let rowCount = 0;

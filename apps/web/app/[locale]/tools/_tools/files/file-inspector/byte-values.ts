@@ -1,6 +1,6 @@
 export interface ByteValue {
-  label: string;
-  value: string;
+  readonly label: string;
+  readonly value: string;
 }
 
 const numericReaders = [
@@ -135,12 +135,12 @@ const numericReaders = [
 function formatFloat(value: number) {
   return Number.isInteger(value)
     ? String(value)
-    : value.toPrecision(9).replace(/\.?0+(?:e|$)/, function trimZeros(match) {
+    : value.toPrecision(9).replace(/\.?0+(?:e|$)/u, function trimZeros(match) {
         return match.endsWith("e") ? "e" : "";
       });
 }
 
-export function readNumericValues(bytes: Uint8Array): ByteValue[] {
+export function readNumericValues(bytes: Readonly<Uint8Array>): ByteValue[] {
   return numericReaders.flatMap(function readValue([label, width, read]) {
     if (bytes.length < width) return [];
     const view = new DataView(bytes.buffer, bytes.byteOffset, width);
@@ -153,7 +153,7 @@ export function formatBinary(byte: number) {
   return `${digits.slice(0, 4)} ${digits.slice(4)}`;
 }
 
-export function decodeUtf8Character(bytes: Uint8Array): string | null {
+export function decodeUtf8Character(bytes: Readonly<Uint8Array>): string | null {
   const first = bytes[0];
   if (first === undefined) return null;
   const length =

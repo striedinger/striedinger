@@ -11,8 +11,8 @@ import { enforcePreviewRateLimit } from "../../../lib/og/rate-limit";
 import { sanitizePageMetadata } from "../../../lib/og/sanitize-page-metadata";
 
 type FetchedPreview =
-  | { status: "success"; metadata: PageMetadata }
-  | { status: "error"; error: PreviewErrorCode };
+  | { readonly status: "success"; readonly metadata: PageMetadata }
+  | { readonly status: "error"; readonly error: PreviewErrorCode };
 
 export async function loadPreviewMetadata(url: string): Promise<PreviewState> {
   const requestStartedAt = performance.now();

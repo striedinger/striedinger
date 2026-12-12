@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -12,11 +13,14 @@ import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-i
 import { escapeRegex } from "./regex-run";
 
 interface RegexEscapeHelperProps {
-  messages: ToolMessages<RegexTesterMessageKey>;
-  onInsert: (escaped: string) => void;
+  readonly messages: ToolMessages<RegexTesterMessageKey>;
+  readonly onInsert: (escaped: string) => void;
 }
 
-export function RegexEscapeHelper({ messages, onInsert }: RegexEscapeHelperProps) {
+export function RegexEscapeHelper({
+  messages,
+  onInsert,
+}: RegexEscapeHelperProps): React.JSX.Element {
   const [text, setText] = useState("");
   const escaped = escapeRegex(text);
 

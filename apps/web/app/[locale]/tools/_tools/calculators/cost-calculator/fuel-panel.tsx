@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -20,7 +21,7 @@ const volumeSymbols: Readonly<Record<VolumeUnit, string>> = {
   "uk-gal": "gal (UK)",
 };
 
-export function FuelPanel({ currency, locale, messages }: CostPanelProps) {
+export function FuelPanel({ currency, locale, messages }: CostPanelProps): React.JSX.Element {
   const prefersMiles = locale === "en";
   const [distance, setDistance] = useState(prefersMiles ? 250 : 400);
   const [distanceUnit, setDistanceUnit] = useState<DistanceUnit>(prefersMiles ? "mi" : "km");

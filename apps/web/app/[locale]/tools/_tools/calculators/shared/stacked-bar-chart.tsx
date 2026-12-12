@@ -1,17 +1,19 @@
+import type * as React from "react";
+
 import { ChartFrame } from "./chart-frame";
 import { chartTones, type ChartTone } from "./chart-tones";
 
 interface StackedBarSeries {
-  label: string;
-  tone: ChartTone;
-  values: readonly number[];
+  readonly label: string;
+  readonly tone: ChartTone;
+  readonly values: readonly number[];
 }
 
 interface StackedBarChartProps {
-  categories: readonly string[];
-  formatValue: (value: number) => string;
-  heading: string;
-  series: readonly StackedBarSeries[];
+  readonly categories: readonly string[];
+  readonly formatValue: (value: number) => string;
+  readonly heading: string;
+  readonly series: readonly StackedBarSeries[];
 }
 
 const slotWidth = 10;
@@ -21,7 +23,7 @@ export function StackedBarChart({
   formatValue,
   heading,
   series,
-}: StackedBarChartProps) {
+}: StackedBarChartProps): React.JSX.Element {
   const totals = categories.map(function sumCategory(_category, index) {
     return series.reduce(function addValue(sum, item) {
       return sum + Math.max(0, item.values[index] ?? 0);

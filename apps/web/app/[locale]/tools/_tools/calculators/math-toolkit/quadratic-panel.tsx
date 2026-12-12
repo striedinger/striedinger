@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -12,7 +13,7 @@ import { ResultHero } from "../shared/result-hero";
 import { ResultRows } from "../shared/result-rows";
 import { solveQuadratic } from "./algebra";
 
-export function QuadraticPanel({ locale, messages }: MathPanelProps) {
+export function QuadraticPanel({ locale, messages }: MathPanelProps): React.JSX.Element {
   const [a, setA] = useState(1);
   const [b, setB] = useState(-3);
   const [c, setC] = useState(2);
@@ -33,7 +34,11 @@ export function QuadraticPanel({ locale, messages }: MathPanelProps) {
   const equation = `${number(finiteOrZero(a))}x² ${signed(finiteOrZero(b))}x ${signed(finiteOrZero(c))} = 0`;
   const leading = finiteOrZero(a) === 1 ? "" : number(finiteOrZero(a));
 
-  function describe(): { label: string; value: string; rows: (readonly [string, string])[] } {
+  function describe(): {
+    readonly label: string;
+    readonly value: string;
+    readonly rows: readonly (readonly [string, string])[];
+  } {
     switch (solution.kind) {
       case "all":
         return { label: messages.Roots, value: messages["Every number is a solution"], rows: [] };

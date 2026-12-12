@@ -1,8 +1,8 @@
 interface GifPlanOptions {
-  end: number;
-  frameRate: number;
-  speed: number;
-  start: number;
+  readonly end: number;
+  readonly frameRate: number;
+  readonly speed: number;
+  readonly start: number;
 }
 
 const maximumGifFrames = 600;

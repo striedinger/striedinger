@@ -1,24 +1,28 @@
+import type { ReadonlyValue } from "../../../../../../lib/values";
+
 import { loadImageBitmap } from "../../../../../../lib/tools/images";
 
 export interface DetectedCode {
-  format: string;
-  rawValue: string;
+  readonly format: string;
+  readonly rawValue: string;
 }
 
 interface BarcodeDetectorInstance {
-  detect: (source: ImageBitmapSource) => Promise<DetectedCode[]>;
+  readonly detect: <SourceType extends ImageBitmapSource>(
+    source: ReadonlyValue<SourceType>,
+  ) => Promise<DetectedCode[]>;
 }
 
 interface BarcodeDetectorConstructor {
-  getSupportedFormats: () => Promise<string[]>;
-  new (options?: { formats?: string[] }): BarcodeDetectorInstance;
+  readonly getSupportedFormats: () => Promise<string[]>;
+  new (options?: { readonly formats?: readonly string[] }): BarcodeDetectorInstance;
 }
 
 const maximumDecodeSide = 1_280;
 
 let detectorPromise: Promise<BarcodeDetectorInstance | undefined> | undefined;
 
-async function createDetector() {
+async function createDetector(): Promise<BarcodeDetectorInstance | undefined> {
   const Detector = window.BarcodeDetector;
   if (!Detector) return undefined;
   try {
@@ -34,13 +38,17 @@ function getDetector() {
   return detectorPromise;
 }
 
-function getSourceSize(source: ImageBitmap | HTMLVideoElement) {
+function getSourceSize<InputSourceType extends ImageBitmap | HTMLVideoElement>(
+  source: ReadonlyValue<InputSourceType>,
+) {
   return source instanceof HTMLVideoElement
     ? { width: source.videoWidth, height: source.videoHeight }
     : { width: source.width, height: source.height };
 }
 
-async function decodeWithJsQr(source: ImageBitmap | HTMLVideoElement): Promise<DetectedCode[]> {
+async function decodeWithJsQr<InputSourceType extends ImageBitmap | HTMLVideoElement>(
+  source: ReadonlyValue<InputSourceType>,
+): Promise<DetectedCode[]> {
   const { default: jsQR } = await import("jsqr");
   const { width, height } = getSourceSize(source);
   if (width === 0 || height === 0) return [];
@@ -54,7 +62,9 @@ async function decodeWithJsQr(source: ImageBitmap | HTMLVideoElement): Promise<D
   return result ? [{ format: "qr_code", rawValue: result.data }] : [];
 }
 
-export async function detectCodes(source: ImageBitmap | HTMLVideoElement) {
+export async function detectCodes<InputSourceType extends ImageBitmap | HTMLVideoElement>(
+  source: ReadonlyValue<InputSourceType>,
+) {
   const detector = await getDetector();
   if (detector) {
     try {
@@ -100,6 +110,6 @@ export function formatBarcodeName(format: string) {
 
 declare global {
   interface Window {
-    BarcodeDetector?: BarcodeDetectorConstructor;
+    readonly BarcodeDetector?: BarcodeDetectorConstructor;
   }
 }

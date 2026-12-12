@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import type { DropLabels } from "./types";
 
@@ -19,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return createPageMetadata({ title, description, locale, path: "/drop" });
 }
 
-export default async function DropPage() {
+export default async function DropPage(): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const translate = await getDropTranslator(locale);
   const description = translate(

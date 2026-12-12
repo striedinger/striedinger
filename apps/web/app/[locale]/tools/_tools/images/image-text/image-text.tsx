@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { TextFormatIcon } from "@workspace/icons/text-format-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -33,10 +34,10 @@ import { MemeSettingsSection } from "./meme-settings-section";
 import { renderImageText } from "./render-image-text";
 
 interface ImageTextProps {
-  messages: ToolMessages<ImageTextMessageKey>;
+  readonly messages: ToolMessages<ImageTextMessageKey>;
 }
 
-export function ImageText({ messages }: ImageTextProps) {
+export function ImageText({ messages }: ImageTextProps): React.JSX.Element {
   const image = useSourceImage();
   const { source } = image;
   const [state, setState] = useState<ImageTextState>({
@@ -56,7 +57,7 @@ export function ImageText({ messages }: ImageTextProps) {
     return layer.id === selectedLayerId;
   });
 
-  function openFiles(files: File[]) {
+  function openFiles(files: readonly File[]) {
     const [file] = files;
     if (!file) return;
     setExportFailed(false);

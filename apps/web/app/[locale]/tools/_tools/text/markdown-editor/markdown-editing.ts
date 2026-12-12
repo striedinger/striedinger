@@ -10,9 +10,9 @@ export type MarkdownFormat =
   | "table";
 
 export interface TextSelection {
-  selectionEnd: number;
-  selectionStart: number;
-  text: string;
+  readonly selectionEnd: number;
+  readonly selectionStart: number;
+  readonly text: string;
 }
 
 function wrapSelection(selection: TextSelection, before: string, after = before): TextSelection {
@@ -40,7 +40,7 @@ function wrapSelection(selection: TextSelection, before: string, after = before)
 
 function transformSelectedLines(
   selection: TextSelection,
-  transform: (lines: string[]) => string[],
+  transform: (lines: readonly string[]) => string[],
 ): TextSelection {
   const { selectionEnd, selectionStart, text } = selection;
   const lineStart = text.lastIndexOf("\n", selectionStart - 1) + 1;
@@ -59,7 +59,7 @@ function transformSelectedLines(
 
 function togglePrefix(
   selection: TextSelection,
-  pattern: RegExp,
+  pattern: Readonly<RegExp>,
   prefix: (index: number) => string,
 ) {
   return transformSelectedLines(selection, function toggleLines(lines) {
@@ -84,8 +84,8 @@ function togglePrefix(
 function cycleHeading(selection: TextSelection) {
   return transformSelectedLines(selection, function cycleLines(lines) {
     return lines.map(function cycleLine(line) {
-      const level = /^(#{1,6}) /.exec(line)?.[1]?.length ?? 0;
-      const content = line.replace(/^#{1,6} /, "");
+      const level = /^(#{1,6}) /u.exec(line)?.[1]?.length ?? 0;
+      const content = line.replace(/^#{1,6} /u, "");
       return level >= 3 ? content : `${"#".repeat(level + 1)} ${content}`;
     });
   });
@@ -94,7 +94,7 @@ function cycleHeading(selection: TextSelection) {
 function insertLink(selection: TextSelection): TextSelection {
   const { selectionEnd, selectionStart, text } = selection;
   const selected = text.slice(selectionStart, selectionEnd);
-  if (/^(?:https?:\/\/|mailto:)\S+$/i.test(selected)) {
+  if (/^(?:https?:\/\/|mailto:)\S+$/iu.test(selected)) {
     return {
       selectionEnd: selectionStart + 1,
       selectionStart: selectionStart + 1,
@@ -143,15 +143,15 @@ export function applyMarkdownFormat(
     case "link":
       return insertLink(selection);
     case "bulletList":
-      return togglePrefix(selection, /^(?:[-*+]) /, function bullet() {
+      return togglePrefix(selection, /^(?:[-*+]) /u, function bullet() {
         return "- ";
       });
     case "numberedList":
-      return togglePrefix(selection, /^\d+\. /, function numbered(index) {
+      return togglePrefix(selection, /^\d+\. /u, function numbered(index) {
         return `${index}. `;
       });
     case "quote":
-      return togglePrefix(selection, /^> ?/, function quote() {
+      return togglePrefix(selection, /^> ?/u, function quote() {
         return "> ";
       });
     case "table": {
@@ -165,9 +165,9 @@ export function applyMarkdownFormat(
 
 export function countMarkdownWords(markdown: string, locale: string) {
   const readable = markdown
-    .replaceAll(/\]\([^)]*\)/g, "]")
-    .replaceAll(/^ {0,3}\[[^\]]+\]:.*$/gm, "")
-    .replaceAll(/<[^>]+>/g, " ");
+    .replaceAll(/\]\([^)]*\)/gu, "]")
+    .replaceAll(/^ {0,3}\[[^\]]+\]:.*$/gmu, "")
+    .replaceAll(/<[^>]+>/gu, " ");
   let words = 0;
   for (const segment of new Intl.Segmenter(locale, { granularity: "word" }).segment(readable)) {
     if (segment.isWordLike ?? false) words += 1;
@@ -210,6 +210,6 @@ ${bodyHtml}
 }
 
 export function getDocumentTitle(markdown: string) {
-  const heading = /^ {0,3}#{1,6}[ \t]+(.+?)[ \t#]*$/m.exec(markdown)?.[1];
-  return heading?.replaceAll(/[*_`[\]]|\]\([^)]*\)/g, "").trim();
+  const heading = /^ {0,3}#{1,6}[ \t]+(.+?)[ \t#]*$/mu.exec(markdown)?.[1];
+  return heading?.replaceAll(/[*_`[\]]|\]\([^)]*\)/gu, "").trim();
 }

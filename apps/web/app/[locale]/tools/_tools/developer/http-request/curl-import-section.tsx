@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
@@ -13,15 +14,20 @@ import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane"
 import { parseCurlCommand } from "./parse-curl";
 
 interface CurlImportSectionProps {
-  messages: ToolMessages<HttpRequestMessageKey>;
-  onImport: (draft: RequestDraft) => void;
+  readonly messages: ToolMessages<HttpRequestMessageKey>;
+  readonly onImport: (draft: RequestDraft) => void;
 }
 
 const maximumCommandLength = 100_000;
 
-export function CurlImportSection({ messages, onImport }: CurlImportSectionProps) {
+export function CurlImportSection({
+  messages,
+  onImport,
+}: CurlImportSectionProps): React.JSX.Element {
   const [command, setCommand] = useState("");
-  const [status, setStatus] = useState<{ error: boolean; text: string } | undefined>();
+  const [status, setStatus] = useState<
+    { readonly error: boolean; readonly text: string } | undefined
+  >();
 
   function importCommand() {
     try {
@@ -59,9 +65,7 @@ export function CurlImportSection({ messages, onImport }: CurlImportSectionProps
       }
       footer={
         status ? (
-          <span role="status" className={cn(status.error && "text-ios-red")}>
-            {status.text}
-          </span>
+          <output className={cn(status.error && "text-ios-red")}>{status.text}</output>
         ) : undefined
       }
       onChange={function updateCommand(value) {

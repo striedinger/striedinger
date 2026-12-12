@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 import type { RefObject } from "react";
 
 import { Menu } from "@base-ui/react/menu";
@@ -7,22 +8,22 @@ import { cn } from "@workspace/ui/lib/utils";
 
 import type { IosMenuSection, IosMenuVirtualAnchor } from "./ios-menu-types";
 
-import { hasText } from "../../lib/values";
+import { type ReadonlyValue, hasText } from "../../lib/values";
 import { useOpenAfterMount } from "../use-open-after-mount";
 import { iosStrongGlassClassName } from "./ios-glass";
 import { useIosPortalContainer } from "./ios-portal-container";
 
 interface IosMenuPopupProps {
-  align: "start" | "center" | "end";
-  anchor: RefObject<HTMLElement | null> | IosMenuVirtualAnchor | null;
-  finalFocus: RefObject<HTMLElement | null> | false;
-  onOpenChange: (open: boolean, timeStamp: number) => void;
-  open: boolean;
-  sections: readonly IosMenuSection[];
-  side: "top" | "bottom";
+  readonly align: "start" | "center" | "end";
+  readonly anchor: RefObject<HTMLElement | null> | IosMenuVirtualAnchor | null;
+  readonly finalFocus: RefObject<HTMLElement | null> | false;
+  readonly onOpenChange: (open: boolean, timeStamp: number) => void;
+  readonly open: boolean;
+  readonly sections: readonly IosMenuSection[];
+  readonly side: "top" | "bottom";
 }
 
-export function IosMenuPopup({
+export function IosMenuPopup<Props extends IosMenuPopupProps>({
   align,
   anchor,
   finalFocus,
@@ -30,14 +31,20 @@ export function IosMenuPopup({
   open,
   sections,
   side,
-}: IosMenuPopupProps) {
+}: Readonly<Props>): React.JSX.Element {
   const portalContainer = useIosPortalContainer();
   const isOpen = useOpenAfterMount(open);
-  const visibleSections = sections.filter(function hasActions(section) {
+  const visibleSections = sections.filter(function hasActions<SectionType extends IosMenuSection>(
+    section: Readonly<SectionType>,
+  ) {
     return section.actions.length > 0;
   });
-  const hasCheckableActions = visibleSections.some(function containsCheckable(section) {
-    return section.actions.some(function isCheckable(action) {
+  const hasCheckableActions = visibleSections.some(function containsCheckable<
+    SectionType extends IosMenuSection,
+  >(section: Readonly<SectionType>) {
+    return section.actions.some(function isCheckable<
+      ActionType extends IosMenuSection["actions"][number],
+    >(action: ReadonlyValue<ActionType>) {
       return action.checked !== undefined;
     });
   });
@@ -45,7 +52,10 @@ export function IosMenuPopup({
   return (
     <Menu.Root
       open={isOpen}
-      onOpenChange={function updateOpen(nextOpen, eventDetails) {
+      onOpenChange={function updateOpen(
+        nextOpen,
+        eventDetails: { readonly event: { readonly timeStamp: number } },
+      ) {
         onOpenChange(nextOpen, eventDetails.event.timeStamp);
       }}
     >
@@ -65,7 +75,10 @@ export function IosMenuPopup({
               iosStrongGlassClassName,
             )}
           >
-            {visibleSections.map(function renderSection(section, sectionIndex) {
+            {visibleSections.map(function renderSection<SectionType extends IosMenuSection>(
+              section: Readonly<SectionType>,
+              sectionIndex: number,
+            ) {
               return (
                 <Menu.Group
                   key={section.id}
@@ -79,7 +92,9 @@ export function IosMenuPopup({
                       {section.title}
                     </Menu.GroupLabel>
                   ) : null}
-                  {section.actions.map(function renderAction(action) {
+                  {section.actions.map(function renderAction<
+                    ActionType extends IosMenuSection["actions"][number],
+                  >(action: ReadonlyValue<ActionType>) {
                     return (
                       <Menu.Item
                         key={action.id}

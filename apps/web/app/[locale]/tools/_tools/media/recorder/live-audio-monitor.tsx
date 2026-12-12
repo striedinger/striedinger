@@ -1,18 +1,22 @@
 "use client";
+import type * as React from "react";
 
 import { useEffect, useRef } from "react";
 
 interface LiveAudioMonitorProps {
-  labels: { level: string; waveform: string };
-  stream: MediaStream;
+  readonly labels: { readonly level: string; readonly waveform: string };
+  readonly stream: MediaStream;
 }
 
-export function LiveAudioMonitor({ labels, stream }: LiveAudioMonitorProps) {
+export function LiveAudioMonitor<Props extends LiveAudioMonitorProps>({
+  labels,
+  stream,
+}: Readonly<Props>): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const meterRef = useRef<HTMLDivElement>(null);
 
   useEffect(
-    function monitorStream() {
+    function monitorStream(): (() => void) | undefined {
       const canvas = canvasRef.current;
       const meter = meterRef.current;
       const context = canvas?.getContext("2d");
@@ -69,18 +73,14 @@ export function LiveAudioMonitor({ labels, stream }: LiveAudioMonitorProps) {
     <div className="mx-4 flex flex-col gap-3 rounded-ios-xl bg-ios-grouped-cell p-4">
       <canvas
         ref={canvasRef}
-        role="img"
+
         aria-label={labels.waveform}
         className="h-24 w-full text-ios-tint"
-      />
-      <div
-        role="meter"
-        aria-label={labels.level}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={0}
-        className="h-2 overflow-hidden rounded-full bg-ios-fill"
       >
+        {labels.waveform}
+      </canvas>
+      <div className="h-2 overflow-hidden rounded-full bg-ios-fill">
+        <meter className="sr-only" aria-label={labels.level} min={0} max={100} value={0} />
         <div
           ref={meterRef}
           className="h-full origin-left scale-x-0 rounded-full bg-linear-to-r from-ios-green via-ios-yellow to-ios-red"

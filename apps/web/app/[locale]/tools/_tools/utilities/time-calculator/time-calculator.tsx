@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -13,11 +14,11 @@ import { TimeSpanPanel } from "./time-span-panel";
 type TimeMode = "durations" | "between" | "add";
 
 interface TimeCalculatorProps {
-  locale: string;
-  messages: ToolMessages<TimeCalculatorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<TimeCalculatorMessageKey>;
 }
 
-export function TimeCalculator({ locale, messages }: TimeCalculatorProps) {
+export function TimeCalculator({ locale, messages }: TimeCalculatorProps): React.JSX.Element {
   const [mode, setMode] = useState<TimeMode>("durations");
 
   return (

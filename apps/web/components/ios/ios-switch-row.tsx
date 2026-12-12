@@ -1,13 +1,14 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
 interface IosSwitchRowProps {
-  checked: boolean;
-  disabled?: boolean;
-  label: string;
-  onCheckedChange: (checked: boolean) => void;
+  readonly checked: boolean;
+  readonly disabled?: boolean;
+  readonly label: string;
+  readonly onCheckedChange: (checked: boolean) => void;
 }
 
 export function IosSwitchRow({
@@ -15,7 +16,7 @@ export function IosSwitchRow({
   disabled = false,
   label,
   onCheckedChange,
-}: IosSwitchRowProps) {
+}: IosSwitchRowProps): React.JSX.Element {
   return (
     <li className="relative not-last:after:absolute not-last:after:right-0 not-last:after:bottom-0 not-last:after:left-4 not-last:after:h-px not-last:after:scale-y-50 not-last:after:bg-ios-separator">
       <button

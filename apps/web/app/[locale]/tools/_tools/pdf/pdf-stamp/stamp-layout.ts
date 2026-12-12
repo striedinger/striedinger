@@ -27,55 +27,61 @@ type TextAlign = "start" | "middle" | "end";
 
 export type Stamp =
   | {
-      align: TextAlign;
-      kind: "text";
-      opacity: number;
-      rotate: number;
-      size: number;
-      text: string;
-      x: number;
-      y: number;
+      readonly align: TextAlign;
+      readonly kind: "text";
+      readonly opacity: number;
+      readonly rotate: number;
+      readonly size: number;
+      readonly text: string;
+      readonly x: number;
+      readonly y: number;
     }
   | {
-      centerX: number;
-      centerY: number;
-      height: number;
-      kind: "image";
-      opacity: number;
-      rotate: number;
-      width: number;
+      readonly centerX: number;
+      readonly centerY: number;
+      readonly height: number;
+      readonly kind: "image";
+      readonly opacity: number;
+      readonly rotate: number;
+      readonly width: number;
     };
 
 export interface StampSettings {
-  bates: { digits: number; position: StampPosition; prefix: string; start: number; suffix: string };
-  date: { position: StampPosition; text: string };
-  fontSize: number;
-  headerFooter: Readonly<Record<StampPosition, string>>;
-  margin: number;
-  mode: "watermark" | "numbers" | "header-footer" | "date" | "bates";
-  numbers: {
-    format: PageNumberFormat;
-    position: StampPosition;
-    skipFirst: boolean;
-    start: number;
+  readonly bates: {
+    readonly digits: number;
+    readonly position: StampPosition;
+    readonly prefix: string;
+    readonly start: number;
+    readonly suffix: string;
   };
-  watermark: {
-    imageAspect: number | undefined;
-    imageScale: number;
-    kind: "text" | "image";
-    opacity: number;
-    position: WatermarkPosition;
-    rotation: number;
-    text: string;
-    tiled: boolean;
+  readonly date: { readonly position: StampPosition; readonly text: string };
+  readonly fontSize: number;
+  readonly headerFooter: Readonly<Record<StampPosition, string>>;
+  readonly margin: number;
+  readonly mode: "watermark" | "numbers" | "header-footer" | "date" | "bates";
+  readonly numbers: {
+    readonly format: PageNumberFormat;
+    readonly position: StampPosition;
+    readonly skipFirst: boolean;
+    readonly start: number;
+  };
+  readonly watermark: {
+    readonly imageAspect: number | undefined;
+    readonly imageScale: number;
+    readonly kind: "text" | "image";
+    readonly opacity: number;
+    readonly position: WatermarkPosition;
+    readonly rotation: number;
+    readonly text: string;
+    readonly tiled: boolean;
   };
 }
 
 export interface StampContext {
-  date: string;
-  fileName: string;
-  pageOfTotalTemplate: string;
-  title: string;
+  readonly date: string;
+  readonly fileName: string;
+  readonly pageOfTotalTemplate: string;
+  readonly title: string;
 }
 
 const romanNumerals = [
@@ -134,7 +140,7 @@ function formatBatesNumber(prefix: string, value: number, digits: number, suffix
 }
 
 function fillTokens(template: string, values: Readonly<Record<string, string>>) {
-  return template.replaceAll(/\{(\w+)\}/g, function replaceToken(match, name: string) {
+  return template.replaceAll(/\{(\w+)\}/gu, function replaceToken(match, name: string) {
     return values[name] ?? match;
   });
 }
@@ -184,7 +190,7 @@ function getWatermarkCenter(
 }
 
 function getTileCenters(size: DisplaySize, stepX: number, stepY: number) {
-  const centers: { x: number; y: number }[] = [];
+  const centers: { readonly x: number; readonly y: number }[] = [];
   const safeStepX = Math.max(stepX, 24);
   const safeStepY = Math.max(stepY, 24);
   let row = 0;
@@ -241,8 +247,8 @@ function watermarkStamps(size: DisplaySize, settings: StampSettings): Stamp[] {
 
 export function layoutStamps(
   settings: StampSettings,
-  page: { index: number; ordinal: number; size: DisplaySize },
-  counts: { pageCount: number; stampedCount: number },
+  page: { readonly index: number; readonly ordinal: number; readonly size: DisplaySize },
+  counts: { readonly pageCount: number; readonly stampedCount: number },
   context: StampContext,
 ): Stamp[] {
   switch (settings.mode) {

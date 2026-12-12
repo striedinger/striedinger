@@ -2,7 +2,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { z } from "zod";
 import "server-only";
 
-import { hasText } from "../values";
+import { type ReadonlyValue, hasText } from "../values";
 
 const geoResponse = z.object({
   features: z
@@ -15,16 +15,16 @@ const geoResponse = z.object({
     .optional(),
 });
 export interface LocationSuggestion {
-  label: string;
-  latitude: number;
-  longitude: number;
+  readonly label: string;
+  readonly latitude: number;
+  readonly longitude: number;
 }
 
 export function searchLocations(
   text: string,
   mode: "autocomplete" | "search",
 ): Promise<LocationSuggestion[]> {
-  const normalizedText = text.trim().replaceAll(/\s+/g, " ").slice(0, 160);
+  const normalizedText = text.trim().replaceAll(/\s+/gu, " ").slice(0, 160);
   if (normalizedText.length < 2) return Promise.resolve([]);
   return loadLocations({ mode, text: normalizedText });
 }
@@ -33,8 +33,8 @@ async function loadLocations({
   mode,
   text: normalizedText,
 }: {
-  mode: "autocomplete" | "search";
-  text: string;
+  readonly mode: "autocomplete" | "search";
+  readonly text: string;
 }): Promise<LocationSuggestion[]> {
   "use cache";
   cacheLife({ stale: 86_400, revalidate: 86_400, expire: 604_800 });
@@ -52,7 +52,9 @@ async function loadLocations({
   if (!response.ok) throw new Error("Location search failed");
 
   const result = geoResponse.parse(await response.json());
-  return (result.features ?? []).flatMap(function normalizeFeature(feature) {
+  return (result.features ?? []).flatMap(function normalizeFeature<
+    FeatureType extends NonNullable<typeof result.features>[number],
+  >(feature: ReadonlyValue<FeatureType>) {
     const coordinates = feature.geometry?.coordinates;
     const label = feature.properties?.label ?? feature.properties?.name;
     if (

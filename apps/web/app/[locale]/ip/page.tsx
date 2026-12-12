@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import { Suspense } from "react";
 
@@ -23,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return createPageMetadata({ title, description, locale, path: "/ip" });
 }
 
-export default async function IpAddressInformationPage() {
+export default async function IpAddressInformationPage(): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const translate = await getIpTranslator(locale);
   const title = translate("IP Address Information");

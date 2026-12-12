@@ -1,6 +1,7 @@
 "use client";
-
 import { useSyncExternalStore } from "react";
+
+import { consumeResult } from "../consume-result";
 
 export type OnDeviceAiApi =
   | "LanguageDetector"
@@ -11,9 +12,9 @@ export type OnDeviceAiApi =
   | "Translator";
 
 export interface OnDeviceAiProbe {
-  api: OnDeviceAiApi;
-  check: () => Promise<AIAvailability>;
-  key: string;
+  readonly api: OnDeviceAiApi;
+  readonly check: () => Promise<AIAvailability>;
+  readonly key: string;
 }
 
 const probes = new Map<string, OnDeviceAiProbe>();
@@ -46,25 +47,21 @@ function notifyListeners() {
 function startProbe(probe: OnDeviceAiProbe) {
   if (results.has(probe.key) || pendingKeys.has(probe.key) || !hasOnDeviceAi(probe.api)) return;
   pendingKeys.add(probe.key);
-  probe
-    .check()
-    .then(
+  consumeResult(
+    probe.check().then(
       function isUsable(availability) {
         return availability !== "unavailable";
       },
       function treatErrorAsUnavailable() {
         return false;
       },
-    )
-    .then(function storeResult(isAvailable) {
+    ),
+    function storeResult(isAvailable) {
       pendingKeys.delete(probe.key);
       results.set(probe.key, isAvailable);
       notifyListeners();
-      return undefined;
-    })
-    .catch(function ignoreListenerErrors() {
-      return undefined;
-    });
+    },
+  ).catch(function ignoreListenerErrors() {});
 }
 
 export function useOnDeviceAi(probe: OnDeviceAiProbe | null) {

@@ -1,10 +1,10 @@
 export interface HtmlToMarkdownOptions {
-  bullet: "-" | "*" | "+";
-  gfmTables: boolean;
-  headingStyle: "atx" | "setext";
+  readonly bullet: "-" | "*" | "+";
+  readonly gfmTables: boolean;
+  readonly headingStyle: "atx" | "setext";
 }
 
-function getCellAlignment(cell: HTMLTableCellElement) {
+function getCellAlignment<CellType extends HTMLTableCellElement>(cell: Readonly<CellType>) {
   const alignment = (cell.getAttribute("align") ?? cell.style.textAlign).toLowerCase();
   if (alignment === "center") return ":---:";
   if (alignment === "right") return "---:";
@@ -33,10 +33,10 @@ export async function convertHtmlToMarkdown(html: string, options: HtmlToMarkdow
     },
   });
   service.addRule("taskListItem", {
-    filter(node) {
+    filter<NodeType extends HTMLElement>(node: Readonly<NodeType>) {
       return node instanceof HTMLInputElement && node.type === "checkbox";
     },
-    replacement(_content, node) {
+    replacement<NodeType extends HTMLElement>(_content: string, node: Readonly<NodeType>) {
       return node instanceof HTMLInputElement && node.checked ? "[x] " : "[ ] ";
     },
   });
@@ -44,19 +44,23 @@ export async function convertHtmlToMarkdown(html: string, options: HtmlToMarkdow
   if (options.gfmTables) {
     service.addRule("table", {
       filter: "table",
-      replacement(_content, node) {
+      replacement<NodeType extends HTMLElement>(_content: string, node: Readonly<NodeType>) {
         if (!(node instanceof HTMLTableElement)) return "";
-        const rows = [...node.rows].map(function convertRow(row) {
-          return [...row.cells].map(function convertCell(cell) {
+        const rows = [...node.rows].map(function convertRow<RowType extends HTMLTableRowElement>(
+          row: Readonly<RowType>,
+        ) {
+          return [...row.cells].map(function convertCell<CellType extends HTMLTableCellElement>(
+            cell: Readonly<CellType>,
+          ) {
             return service
               .turndown(cell.innerHTML)
-              .replaceAll(/\s*\n+\s*/g, " ")
+              .replaceAll(/\s*\n+\s*/gu, " ")
               .replaceAll("|", String.raw`\|`);
           });
         });
         const header = rows[0] ?? [];
         const columnCount = Math.max(
-          ...rows.map(function countCells(row) {
+          ...rows.map(function countCells(row: readonly string[]) {
             return row.length;
           }),
         );
@@ -65,7 +69,9 @@ export async function convertHtmlToMarkdown(html: string, options: HtmlToMarkdow
           const cell = firstRowCells[column];
           return cell ? getCellAlignment(cell) : "---";
         });
-        const lines = [header, delimiter, ...rows.slice(1)].map(function formatRow(row) {
+        const lines = [header, delimiter, ...rows.slice(1)].map(function formatRow(
+          row: readonly string[],
+        ) {
           const cells = Array.from({ length: columnCount }, function fillCell(_, column) {
             return row[column] ?? "";
           });

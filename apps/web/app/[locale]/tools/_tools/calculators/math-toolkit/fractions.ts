@@ -2,8 +2,8 @@ import { bigOne, bigTen, bigZero } from "./big-constants";
 import { absBigInt, gcd } from "./big-integers";
 
 export interface Fraction {
-  denominator: bigint;
-  numerator: bigint;
+  readonly denominator: bigint;
+  readonly numerator: bigint;
 }
 
 function createFraction(numerator: bigint, denominator: bigint): Fraction | null {
@@ -14,7 +14,7 @@ function createFraction(numerator: bigint, denominator: bigint): Fraction | null
 }
 
 export function parseDecimal(text: string): Fraction | null {
-  const match = /^([+-]?)(\d*)(?:\.(\d*)(?:\((\d+)\))?)?$/.exec(text.trim().replace(/^−/, "-"));
+  const match = /^([+-]?)(\d*)(?:\.(\d*)(?:\((\d+)\))?)?$/u.exec(text.trim().replace(/^−/u, "-"));
   if (!match) return null;
   const [, sign = "", whole = "", decimals = "", repeating = ""] = match;
   if (!whole && !decimals && !repeating) return null;
@@ -28,8 +28,8 @@ export function parseDecimal(text: string): Fraction | null {
 }
 
 export function parseFraction(text: string): Fraction | null {
-  const trimmed = text.trim().replace(/^−/, "-");
-  const mixed = /^([+-]?)(\d+)\s+(\d+)\s*\/\s*(\d+)$/.exec(trimmed);
+  const trimmed = text.trim().replace(/^−/u, "-");
+  const mixed = /^([+-]?)(\d+)\s+(\d+)\s*\/\s*(\d+)$/u.exec(trimmed);
   if (mixed) {
     const [, sign, whole = "0", numerator = "0", denominator = "1"] = mixed;
     const base = createFraction(
@@ -39,7 +39,7 @@ export function parseFraction(text: string): Fraction | null {
     if (!base) return null;
     return sign === "-" ? { ...base, numerator: -base.numerator } : base;
   }
-  const simple = /^(.+?)\s*\/\s*(.+)$/.exec(trimmed);
+  const simple = /^(.+?)\s*\/\s*(.+)$/u.exec(trimmed);
   if (simple) {
     const numerator = parseDecimal(simple[1] ?? "");
     const denominator = parseDecimal(simple[2] ?? "");

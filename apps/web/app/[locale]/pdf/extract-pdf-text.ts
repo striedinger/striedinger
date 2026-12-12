@@ -1,10 +1,9 @@
-/* oxlint-disable no-await-in-loop */
-
+import { processBatch, range } from "../../../lib/batch";
 import { openPdfDocument } from "./open-pdf-document";
 
 const maximumCharacters = 16_000;
 
-export async function extractPdfText(file: File, password: string, signal: AbortSignal) {
+export async function extractPdfText(file: File, password: string, signal: Readonly<AbortSignal>) {
   const loadingTask = await openPdfDocument({
     data: new Uint8Array(await file.arrayBuffer()),
     password: password || undefined,
@@ -12,7 +11,7 @@ export async function extractPdfText(file: File, password: string, signal: Abort
   try {
     const document = await loadingTask.promise;
     let text = "";
-    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+    for await (const pageNumber of processBatch(range(1, document.numPages + 1))) {
       signal.throwIfAborted();
       const page = await document.getPage(pageNumber);
       const content = await page.getTextContent();
@@ -24,8 +23,8 @@ export async function extractPdfText(file: File, password: string, signal: Abort
       if (text.length >= maximumCharacters) break;
     }
     return text
-      .replaceAll(/[ \t]+/g, " ")
-      .replaceAll(/\n{3,}/g, "\n\n")
+      .replaceAll(/[ \t]+/gu, " ")
+      .replaceAll(/\n{3,}/gu, "\n\n")
       .trim()
       .slice(0, maximumCharacters);
   } finally {

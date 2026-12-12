@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -19,9 +20,9 @@ import {
 } from "../generators-shared/color-math";
 
 interface PaletteSwatchListProps {
-  locale: string;
-  messages: ToolMessages<ColorExtractorMessageKey>;
-  palette: readonly PaletteColor[];
+  readonly locale: string;
+  readonly messages: ToolMessages<ColorExtractorMessageKey>;
+  readonly palette: readonly PaletteColor[];
 }
 
 const colorNotations = ["hex", "rgb", "hsl"] as const;
@@ -33,7 +34,11 @@ const formatters: Readonly<Record<ColorNotation, (color: RgbColor) => string>> =
   hsl: formatHslColor,
 };
 
-export function PaletteSwatchList({ locale, messages, palette }: PaletteSwatchListProps) {
+export function PaletteSwatchList({
+  locale,
+  messages,
+  palette,
+}: PaletteSwatchListProps): React.JSX.Element {
   const [notation, setNotation] = useState<ColorNotation>("hex");
   const percentFormat = getNumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
 

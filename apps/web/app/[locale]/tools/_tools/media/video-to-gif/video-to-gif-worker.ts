@@ -6,23 +6,28 @@ import { ditherToPalette } from "./dither";
 import { planGifFrames } from "./gif-plan";
 
 export interface GifRequest {
-  dither: boolean;
-  file: File;
-  frameRate: number;
-  height: number;
-  id: number;
-  loop: boolean;
-  maximumBytes: number | null;
-  speed: number;
-  trim: { end: number; start: number };
-  width: number;
+  readonly dither: boolean;
+  readonly file: File;
+  readonly frameRate: number;
+  readonly height: number;
+  readonly id: number;
+  readonly loop: boolean;
+  readonly maximumBytes: number | null;
+  readonly speed: number;
+  readonly trim: { readonly end: number; readonly start: number };
+  readonly width: number;
 }
 
 export type GifReply =
-  | { done: number; id: number; kind: "progress"; total: number }
-  | { blob: Blob; id: number; kind: "done" }
-  | { id: number; kind: "too-large" }
-  | { id: number; kind: "error" };
+  | {
+      readonly done: number;
+      readonly id: number;
+      readonly kind: "progress";
+      readonly total: number;
+    }
+  | { readonly blob: Blob; readonly id: number; readonly kind: "done" }
+  | { readonly id: number; readonly kind: "too-large" }
+  | { readonly id: number; readonly kind: "error" };
 
 function reply(message: GifReply) {
   self.postMessage(message, []);
@@ -82,7 +87,7 @@ async function encodeGif(request: GifRequest) {
   }
 }
 
-self.addEventListener("message", function handleRequest(event: MessageEvent<GifRequest>) {
+self.addEventListener("message", function handleRequest(event: { readonly data: GifRequest }) {
   void encodeGif(event.data);
 });
 

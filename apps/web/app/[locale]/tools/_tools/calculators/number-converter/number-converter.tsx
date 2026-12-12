@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -24,8 +25,8 @@ import {
 import { RomanNumeralsPanel } from "./roman-numerals-panel";
 
 interface NumberConverterProps {
-  locale: string;
-  messages: ToolMessages<NumberConverterMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<NumberConverterMessageKey>;
 }
 
 type ConverterMode = "words" | "cheque" | "roman";
@@ -51,7 +52,7 @@ function isWordsLanguage(locale: string): locale is WordsLanguage {
   return (wordsLanguages as readonly string[]).includes(locale);
 }
 
-export function NumberConverter({ locale, messages }: NumberConverterProps) {
+export function NumberConverter({ locale, messages }: NumberConverterProps): React.JSX.Element {
   const [mode, setMode] = useState<ConverterMode>("words");
   const [language, setLanguage] = useState<WordsLanguage>(isWordsLanguage(locale) ? locale : "en");
   const [numberText, setNumberText] = useState("1234.56");

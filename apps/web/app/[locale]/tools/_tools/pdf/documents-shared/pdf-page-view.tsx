@@ -1,5 +1,6 @@
 "use client";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
@@ -8,20 +9,20 @@ import { useEffect, useRef, useState } from "react";
 import { hasText } from "../../../../../../lib/values";
 
 interface PdfPageViewProps {
-  children?: ReactNode;
-  className?: string;
-  document: PDFDocumentProxy;
-  label?: string;
-  pageNumber: number;
+  readonly children?: ReactNode;
+  readonly className?: string;
+  readonly document: PDFDocumentProxy;
+  readonly label?: string;
+  readonly pageNumber: number;
 }
 
-export function PdfPageView({
+export function PdfPageView<Props extends PdfPageViewProps>({
   children,
   className,
   document,
   label,
   pageNumber,
-}: PdfPageViewProps) {
+}: Readonly<Props>): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isNearViewport, setIsNearViewport] = useState(false);
@@ -29,17 +30,21 @@ export function PdfPageView({
   const [aspectRatio, setAspectRatio] = useState(1 / Math.SQRT2);
   const [isReady, setIsReady] = useState(false);
 
-  useEffect(function watchContainer() {
+  useEffect(function watchContainer(): (() => void) | undefined {
     const container = containerRef.current;
     if (!container) return undefined;
     const intersectionObserver = new IntersectionObserver(
-      function handleIntersection(entries) {
+      function handleIntersection<Item extends IntersectionObserverEntry>(
+        entries: readonly Readonly<Item>[],
+      ) {
         const entry = entries.at(-1);
         if (entry) setIsNearViewport(entry.isIntersecting);
       },
       { rootMargin: "600px 0px" },
     );
-    const resizeObserver = new ResizeObserver(function handleResize(entries) {
+    const resizeObserver = new ResizeObserver(function handleResize<
+      Item extends ResizeObserverEntry,
+    >(entries: readonly Readonly<Item>[]) {
       const width = entries.at(-1)?.contentRect.width ?? 0;
       setRenderWidth(Math.ceil(width / 32) * 32);
     });
@@ -61,7 +66,7 @@ export function PdfPageView({
   }, []);
 
   useEffect(
-    function renderPage() {
+    function renderPage(): (() => void) | undefined {
       const canvas = canvasRef.current;
       if (!canvas) return undefined;
       if (!isNearViewport || renderWidth === 0) {
@@ -76,7 +81,7 @@ export function PdfPageView({
         return cancelled;
       }
 
-      async function render(target: HTMLCanvasElement) {
+      async function render<Target extends HTMLCanvasElement>(target: Readonly<Target>) {
         let page: PDFPageProxy | undefined;
         try {
           page = await document.getPage(pageNumber);
@@ -87,8 +92,10 @@ export function PdfPageView({
           const viewport = page.getViewport({
             scale: (renderWidth * outputScale) / naturalViewport.width,
           });
-          target.width = Math.floor(viewport.width);
-          target.height = Math.floor(viewport.height);
+          Object.assign(target, {
+            width: Math.floor(viewport.width),
+            height: Math.floor(viewport.height),
+          });
           const context = target.getContext("2d", { alpha: false });
           if (!context) return;
           const renderTask = page.render({ canvas: target, canvasContext: context, viewport });

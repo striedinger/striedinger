@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { PlusIcon } from "@workspace/icons/plus-icon";
@@ -11,28 +11,28 @@ import { IosContentUnavailable } from "../ios/ios-content-unavailable";
 import { IosFileDropZone } from "../ios/ios-file-drop-zone";
 
 export interface ToolFilePickerLabels {
-  choose: string;
-  description: string;
-  drop: string;
-  note: string;
-  title: string;
+  readonly choose: string;
+  readonly description: string;
+  readonly drop: string;
+  readonly note: string;
+  readonly title: string;
 }
 
 interface ToolFilePickerProps {
-  accept: string;
-  icon: ReactNode;
-  labels: ToolFilePickerLabels;
-  multiple?: boolean;
-  onFiles: (files: File[]) => void;
+  readonly accept: string;
+  readonly icon: ReactNode;
+  readonly labels: ToolFilePickerLabels;
+  readonly multiple?: boolean;
+  readonly onFiles: (files: readonly File[]) => void;
 }
 
-export function ToolFilePicker({
+export function ToolFilePicker<Props extends ToolFilePickerProps>({
   accept,
   icon,
   labels,
   multiple = false,
   onFiles,
-}: ToolFilePickerProps) {
+}: Readonly<Props>): React.JSX.Element {
   const inputRef = useRef<HTMLInputElement>(null);
 
   return (
@@ -71,7 +71,9 @@ export function ToolFilePicker({
         multiple={multiple}
         tabIndex={-1}
         aria-hidden="true"
-        onChange={function selectInputFiles(event) {
+        onChange={function selectInputFiles<EventType extends React.ChangeEvent<HTMLInputElement>>(
+          event: Readonly<EventType>,
+        ) {
           const files = Array.from(event.currentTarget.files ?? []);
           event.currentTarget.value = "";
           if (files.length > 0) onFiles(files);

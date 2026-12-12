@@ -1,5 +1,5 @@
 "use client";
-
+import type * as React from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
@@ -12,14 +12,14 @@ import { ToolPreviewSurface } from "../../../../../../components/tools/tool-prev
 import { renderStudio } from "./render-studio";
 
 interface StudioCanvasProps {
-  annotationColor: string;
-  annotationText: string;
-  label: string;
-  layout: StudioLayout;
-  onAnnotate: (annotation: Annotation) => void;
-  scene: StudioScene;
-  screenshot: ImageBitmap;
-  tool: AnnotationTool | "none";
+  readonly annotationColor: string;
+  readonly annotationText: string;
+  readonly label: string;
+  readonly layout: StudioLayout;
+  readonly onAnnotate: (annotation: Annotation) => void;
+  readonly scene: StudioScene;
+  readonly screenshot: ImageBitmap;
+  readonly tool: AnnotationTool | "none";
 }
 
 const maxPreviewWidth = 1600;
@@ -34,7 +34,7 @@ export function StudioCanvas({
   scene,
   screenshot,
   tool,
-}: StudioCanvasProps) {
+}: StudioCanvasProps): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [draft, setDraft] = useState<Annotation | null>(null);
 
@@ -58,7 +58,9 @@ export function StudioCanvas({
     [draft, layout, scene, screenshot],
   );
 
-  function toScreenFraction(event: ReactPointerEvent<HTMLCanvasElement>) {
+  function toScreenFraction<EventType extends ReactPointerEvent<HTMLCanvasElement>>(
+    event: Readonly<EventType>,
+  ) {
     const rect = event.currentTarget.getBoundingClientRect();
     const sceneX = ((event.clientX - rect.left) / rect.width) * layout.width;
     const sceneY = ((event.clientY - rect.top) / rect.height) * layout.height;
@@ -73,13 +75,15 @@ export function StudioCanvas({
     <ToolPreviewSurface className="p-2">
       <canvas
         ref={canvasRef}
-        role="img"
+
         aria-label={label}
         className={cn(
           "block h-auto max-h-[70vh] max-w-full object-contain",
           tool !== "none" && "cursor-crosshair touch-none",
         )}
-        onPointerDown={function startAnnotation(event) {
+        onPointerDown={function startAnnotation<
+          EventType extends React.PointerEvent<HTMLCanvasElement>,
+        >(event: Readonly<EventType>) {
           if (tool === "none") return;
           const point = toScreenFraction(event);
           const id = crypto.randomUUID();
@@ -106,7 +110,9 @@ export function StudioCanvas({
             y2: point.y,
           });
         }}
-        onPointerMove={function extendAnnotation(event) {
+        onPointerMove={function extendAnnotation<
+          EventType extends React.PointerEvent<HTMLCanvasElement>,
+        >(event: Readonly<EventType>) {
           if (!draft || draft.kind === "text") return;
           const point = toScreenFraction(event);
           setDraft({ ...draft, x2: point.x, y2: point.y });
@@ -121,7 +127,9 @@ export function StudioCanvas({
         onPointerCancel={function cancelAnnotation() {
           setDraft(null);
         }}
-      />
+      >
+        {label}
+      </canvas>
     </ToolPreviewSurface>
   );
 }

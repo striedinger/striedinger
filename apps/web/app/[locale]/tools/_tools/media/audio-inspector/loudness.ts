@@ -1,17 +1,17 @@
 import { gainToDecibels } from "../shared/audio-clip";
 
 export interface LoudnessStats {
-  integratedLufs: number;
-  peakDecibels: number;
-  rmsDecibels: number;
+  readonly integratedLufs: number;
+  readonly peakDecibels: number;
+  readonly rmsDecibels: number;
 }
 
 interface Biquad {
-  a1: number;
-  a2: number;
-  b0: number;
-  b1: number;
-  b2: number;
+  readonly a1: number;
+  readonly a2: number;
+  readonly b0: number;
+  readonly b1: number;
+  readonly b2: number;
 }
 
 function createKWeightingFilters(sampleRate: number): [Biquad, Biquad] {
@@ -41,7 +41,7 @@ function createKWeightingFilters(sampleRate: number): [Biquad, Biquad] {
   ];
 }
 
-function filterChannel(input: Float32Array, filters: readonly Biquad[]) {
+function filterChannel(input: Readonly<Float32Array>, filters: readonly Biquad[]) {
   let signal = Float64Array.from(input);
   for (const { a1, a2, b0, b1, b2 } of filters) {
     const output = new Float64Array(signal.length);
@@ -71,7 +71,7 @@ function blockLoudness(energy: number) {
 }
 
 export function measureLoudness(
-  channels: readonly Float32Array[],
+  channels: readonly Readonly<Float32Array>[],
   sampleRate: number,
 ): LoudnessStats {
   let peak = 0;

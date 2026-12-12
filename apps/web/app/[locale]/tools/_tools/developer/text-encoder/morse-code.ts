@@ -58,7 +58,7 @@ const morseByCharacter: ReadonlyMap<string, string> = new Map([
 ]);
 
 const characterByMorse = new Map(
-  Array.from(morseByCharacter, function invertEntry([character, code]) {
+  Array.from(morseByCharacter, function invertEntry([character, code]: readonly [string, string]) {
     return [code, character] as const;
   }),
 );
@@ -69,7 +69,7 @@ export function encodeMorse(text: string): CodecResult {
     .normalize("NFKD")
     .replaceAll(/\p{M}/gu, "")
     .toUpperCase()
-    .split(/\s+/)
+    .split(/\s+/u)
     .filter(Boolean)
     .map(function encodeWord(word) {
       return Array.from(word, function encodeCharacter(character) {
@@ -86,14 +86,14 @@ export function encodeMorse(text: string): CodecResult {
 
 export function decodeMorse(text: string): CodecResult {
   const unknown = new Set<string>();
-  const normalized = text.replaceAll(/[•·∙]/g, ".").replaceAll(/[_−–—]/g, "-");
+  const normalized = text.replaceAll(/[•·∙]/gu, ".").replaceAll(/[_−–—]/gu, "-");
   const output = normalized
     .trim()
-    .split(/\s*[/|]\s*|\s{3,}|\n+/)
+    .split(/\s*[/|]\s*|\s{3,}|\n+/u)
     .filter(Boolean)
     .map(function decodeWord(word) {
       return word
-        .split(/\s+/)
+        .split(/\s+/u)
         .filter(Boolean)
         .map(function decodeLetter(code) {
           const character = characterByMorse.get(code);
@@ -108,8 +108,8 @@ export function decodeMorse(text: string): CodecResult {
 }
 
 interface MorseTone {
-  start: number;
-  duration: number;
+  readonly start: number;
+  readonly duration: number;
 }
 
 export function scheduleMorseTones(morse: string, wordsPerMinute: number) {
@@ -118,11 +118,11 @@ export function scheduleMorseTones(morse: string, wordsPerMinute: number) {
   let time = 0;
   const words = morse
     .trim()
-    .split(/\s*\/\s*/)
+    .split(/\s*\/\s*/u)
     .filter(Boolean);
   for (const [wordIndex, word] of words.entries()) {
     if (wordIndex > 0) time += 6 * unit;
-    for (const [letterIndex, letter] of word.split(/\s+/).entries()) {
+    for (const [letterIndex, letter] of word.split(/\s+/u).entries()) {
       if (letterIndex > 0) time += 2 * unit;
       for (const symbol of letter) {
         const duration = symbol === "-" ? 3 * unit : unit;

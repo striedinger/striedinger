@@ -31,22 +31,22 @@ const textFontStacks: Readonly<Record<TextFontId, string>> = {
 export type TextAlignment = "left" | "center" | "right";
 
 export interface TextStyle {
-  align: TextAlignment;
-  bold: boolean;
-  color: string;
-  fontId: TextFontId;
-  outlineColor: string;
-  outlineWidth: number;
-  shadow: boolean;
+  readonly align: TextAlignment;
+  readonly bold: boolean;
+  readonly color: string;
+  readonly fontId: TextFontId;
+  readonly outlineColor: string;
+  readonly outlineWidth: number;
+  readonly shadow: boolean;
 }
 
 export interface TextLayer extends TextStyle {
-  id: string;
-  rotation: number;
-  size: number;
-  text: string;
-  x: number;
-  y: number;
+  readonly id: string;
+  readonly rotation: number;
+  readonly size: number;
+  readonly text: string;
+  readonly x: number;
+  readonly y: number;
 }
 
 const lineHeight = 1.15;
@@ -76,13 +76,13 @@ export function buildFont(style: Pick<TextStyle, "bold" | "fontId">, sizePixels:
 
 type Context2d = CanvasRenderingContext2D;
 
-export function measureTextLines(
-  context: Context2d,
+export function measureTextLines<Context extends Context2d>(
+  context: Readonly<Context>,
   lines: readonly string[],
   style: TextStyle,
   sizePixels: number,
 ): Size {
-  context.font = buildFont(style, sizePixels);
+  Object.assign(context, { font: buildFont(style, sizePixels) });
   const widest = Math.max(
     0,
     ...lines.map(function measureLine(line) {
@@ -96,15 +96,15 @@ export function measureTextLines(
   };
 }
 
-export function drawTextLines(
-  context: Context2d,
+export function drawTextLines<Context extends Context2d>(
+  context: Context,
   lines: readonly string[],
   center: Point,
   style: TextStyle,
   sizePixels: number,
   rotationDegrees = 0,
-) {
-  if (sizePixels <= 0) return;
+): Context {
+  if (sizePixels <= 0) return context;
   context.save();
   context.translate(center.x, center.y);
   context.rotate((rotationDegrees * Math.PI) / 180);
@@ -139,13 +139,19 @@ export function drawTextLines(
     context.shadowColor = "transparent";
   }
   context.restore();
+
+  return context;
 }
 
 export function splitTextLines(text: string) {
-  return text.split(/\r?\n/);
+  return text.split(/\r?\n/u);
 }
 
-export function drawTextLayer(context: Context2d, layer: TextLayer, canvasSize: Size) {
+export function drawTextLayer<ContextType extends Context2d>(
+  context: Readonly<ContextType>,
+  layer: TextLayer,
+  canvasSize: Size,
+) {
   if (!layer.text.trim()) return;
   drawTextLines(
     context,

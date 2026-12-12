@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -19,21 +20,21 @@ function dateKeyOf(date: Date | null) {
 }
 
 interface AmortizationSectionProps {
-  currency: string;
-  formatDate: (date: Date | null) => string;
-  getDate: (period: number) => Date | null;
-  locale: string;
-  messages: ToolMessages<LoanCalculatorMessageKey>;
-  rows: readonly AmortizationRow[];
-  showPmi: boolean;
-  years: readonly YearlyAmortizationRow[];
+  readonly currency: string;
+  readonly formatDate: (date: Date | null) => string;
+  readonly getDate: (period: number) => Date | null;
+  readonly locale: string;
+  readonly messages: ToolMessages<LoanCalculatorMessageKey>;
+  readonly rows: readonly AmortizationRow[];
+  readonly showPmi: boolean;
+  readonly years: readonly YearlyAmortizationRow[];
 }
 
 type ScheduleView = "payments" | "yearly";
 
 const maxRenderedPayments = 360;
 
-export function AmortizationSection({
+export function AmortizationSection<Props extends AmortizationSectionProps>({
   currency,
   formatDate,
   getDate,
@@ -42,7 +43,7 @@ export function AmortizationSection({
   rows,
   showPmi,
   years,
-}: AmortizationSectionProps) {
+}: Readonly<Props>): React.JSX.Element {
   const [view, setView] = useState<ScheduleView>("yearly");
 
   function money(value: number) {
@@ -87,7 +88,9 @@ export function AmortizationSection({
   function yearlyCsvRows() {
     return [
       yearlyColumns,
-      ...years.map(function toCsvRow(row) {
+      ...years.map(function toCsvRow<RowType extends YearlyAmortizationRow>(
+        row: Readonly<RowType>,
+      ) {
         return [
           row.year,
           roundForCsv(row.principal),
@@ -121,7 +124,9 @@ export function AmortizationSection({
             />
           }
           columns={yearlyColumns}
-          rows={years.map(function describeYear(row) {
+          rows={years.map(function describeYear<RowType extends YearlyAmortizationRow>(
+            row: Readonly<RowType>,
+          ) {
             return [
               String(row.year),
               money(row.principal),

@@ -1,16 +1,16 @@
 export interface VideoInfo {
-  audioChannels: number | null;
-  audioCodec: string | null;
-  audioSampleRate: number | null;
-  bitrate: number | null;
-  container: string;
-  displayHeight: number;
-  displayWidth: number;
-  duration: number;
-  frameRate: number | null;
-  mimeType: string;
-  rotation: number;
-  videoCodec: string | null;
+  readonly audioChannels: number | null;
+  readonly audioCodec: string | null;
+  readonly audioSampleRate: number | null;
+  readonly bitrate: number | null;
+  readonly container: string;
+  readonly displayHeight: number;
+  readonly displayWidth: number;
+  readonly duration: number;
+  readonly frameRate: number | null;
+  readonly mimeType: string;
+  readonly rotation: number;
+  readonly videoCodec: string | null;
 }
 
 class NoVideoError extends Error {}

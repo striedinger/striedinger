@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { useSyncExternalStore } from "react";
 
@@ -17,7 +19,7 @@ function getNoDate() {
   return null;
 }
 
-export function StocksDateline({ locale }: { locale: string }) {
+export function StocksDateline({ locale }: { readonly locale: string }): React.JSX.Element {
   const today = useSyncExternalStore(subscribeToNothing, getToday, getNoDate);
   return (
     <Text className="h-8.5 px-4 text-ios-title1 font-bold text-ios-secondary-label">

@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -17,7 +18,7 @@ import { ScopedStyle } from "./scoped-style";
 import { usePreviewClass } from "./use-preview-class";
 
 interface GlassEditorProps {
-  messages: ToolMessages<CssStyleGeneratorMessageKey>;
+  readonly messages: ToolMessages<CssStyleGeneratorMessageKey>;
 }
 
 const backdrops = {
@@ -43,7 +44,7 @@ function formatSaturation(value: number) {
   return `${String(value)}%`;
 }
 
-export function GlassEditor({ messages }: GlassEditorProps) {
+export function GlassEditor({ messages }: GlassEditorProps): React.JSX.Element {
   const [options, setOptions] = useState<GlassOptions>({
     blur: 16,
     border: true,

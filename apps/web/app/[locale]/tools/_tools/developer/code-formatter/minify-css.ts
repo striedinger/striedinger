@@ -15,7 +15,7 @@ function readQuoted(text: string, start: number) {
 }
 
 function endsDeclaration(css: string, index: number) {
-  const delimiter = /[;{}]/g;
+  const delimiter = /[;{}]/gu;
   delimiter.lastIndex = index;
   return delimiter.exec(css)?.[0] !== "{";
 }
@@ -63,7 +63,7 @@ export function minifyCss(css: string) {
       const quoted = readQuoted(css, index);
       emit(quoted);
       index += quoted.length;
-    } else if (/\s/.test(character)) {
+    } else if (/\s/u.test(character)) {
       pendingSpace = true;
       index += 1;
     } else {

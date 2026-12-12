@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -23,7 +24,7 @@ import {
 } from "./css-styles";
 
 interface SoftUiEditorProps {
-  messages: ToolMessages<CssStyleGeneratorMessageKey>;
+  readonly messages: ToolMessages<CssStyleGeneratorMessageKey>;
 }
 
 const shapeLabels = {
@@ -48,7 +49,7 @@ function formatIntensity(value: number) {
   return value.toFixed(2);
 }
 
-export function SoftUiEditor({ messages }: SoftUiEditorProps) {
+export function SoftUiEditor({ messages }: SoftUiEditorProps): React.JSX.Element {
   const [options, setOptions] = useState<SoftUiOptions>({
     blur: 40,
     color: "#e0e5ec",
@@ -68,14 +69,13 @@ export function SoftUiEditor({ messages }: SoftUiEditorProps) {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <div className="flex flex-col gap-6">
-        <div
-          role="img"
+        <figure
           aria-label={messages.Preview}
           className="flex min-h-80 items-center justify-center overflow-hidden rounded-ios-xl p-10"
           style={{ backgroundColor: options.color }}
         >
           <div style={{ width: size, height: size, ...declarations }} />
-        </div>
+        </figure>
         <CodeOutput
           heading="CSS"
           formatLabel={messages.Format}

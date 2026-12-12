@@ -1,54 +1,58 @@
 export interface SvgEditorLabels {
-  aiClose: string;
-  aiDescribe: string;
-  aiPlaceholder: string;
-  aiSubmit: string;
-  aiTitle: string;
-  aiTooLarge: string;
-  aiUndo: string;
-  background: string;
-  copied: string;
-  copy: string;
-  darkBackground: string;
-  details: string;
-  description: string;
-  dimensions: string;
-  downloadSvg: string;
-  elements: string;
-  emptyPreview: string;
-  exportFailed: string;
-  exportPng: string;
-  fileSize: string;
-  gridBackground: string;
-  inputLabel: string;
-  invalid: string;
-  lightBackground: string;
-  notSvg: string;
-  open: string;
-  openFailed: string;
-  optimize: string;
-  optimizeFailed: string;
-  optimized: string;
-  alreadyOptimized: string;
-  placeholder: string;
-  preview: string;
-  privacy: string;
-  share: string;
-  actions: string;
-  title: string;
-  tooLarge: string;
-  valid: string;
+  readonly aiClose: string;
+  readonly aiDescribe: string;
+  readonly aiPlaceholder: string;
+  readonly aiSubmit: string;
+  readonly aiTitle: string;
+  readonly aiTooLarge: string;
+  readonly aiUndo: string;
+  readonly background: string;
+  readonly copied: string;
+  readonly copy: string;
+  readonly darkBackground: string;
+  readonly details: string;
+  readonly description: string;
+  readonly dimensions: string;
+  readonly downloadSvg: string;
+  readonly elements: string;
+  readonly emptyPreview: string;
+  readonly exportFailed: string;
+  readonly exportPng: string;
+  readonly fileSize: string;
+  readonly gridBackground: string;
+  readonly inputLabel: string;
+  readonly invalid: string;
+  readonly lightBackground: string;
+  readonly notSvg: string;
+  readonly open: string;
+  readonly openFailed: string;
+  readonly optimize: string;
+  readonly optimizeFailed: string;
+  readonly optimized: string;
+  readonly alreadyOptimized: string;
+  readonly placeholder: string;
+  readonly preview: string;
+  readonly privacy: string;
+  readonly share: string;
+  readonly actions: string;
+  readonly title: string;
+  readonly tooLarge: string;
+  readonly valid: string;
 }
 
 export type SvgPreviewBackground = "grid" | "light" | "dark";
 
 export type SvgInspection =
-  | { status: "empty" }
-  | { status: "invalid"; error: string; reason: "syntax" | "not-svg" | "too-large" }
+  | { readonly status: "empty" }
   | {
-      status: "valid";
-      byteLength: number;
-      elementCount: number;
-      height: number | null;
-      width: number | null;
+      readonly status: "invalid";
+      readonly error: string;
+      readonly reason: "syntax" | "not-svg" | "too-large";
+    }
+  | {
+      readonly status: "valid";
+      readonly byteLength: number;
+      readonly elementCount: number;
+      readonly height: number | null;
+      readonly width: number | null;
     };

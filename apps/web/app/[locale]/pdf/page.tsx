@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type * as React from "react";
 
 import type { PdfToolLabels } from "./types";
 
@@ -20,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return createPageMetadata({ title, description, locale, path: "/pdf" });
 }
 
-export default async function PdfPage() {
+export default async function PdfPage(): Promise<React.JSX.Element> {
   const locale = await getRequestLocale();
   const translate = await getPdfTranslator(locale);
   const labels: PdfToolLabels = {

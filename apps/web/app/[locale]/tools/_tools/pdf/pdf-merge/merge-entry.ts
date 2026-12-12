@@ -1,12 +1,16 @@
 export interface MergeEntry {
-  file: File;
-  id: string;
-  kind: "pdf" | "image";
-  range: string;
-  rangeError: string;
-  state:
-    | { status: "reading" }
-    | { status: "locked"; incorrect: boolean }
-    | { status: "ready"; bytes: Uint8Array | undefined; pageCount: number }
-    | { status: "error" };
+  readonly file: File;
+  readonly id: string;
+  readonly kind: "pdf" | "image";
+  readonly range: string;
+  readonly rangeError: string;
+  readonly state:
+    | { readonly status: "reading" }
+    | { readonly status: "locked"; readonly incorrect: boolean }
+    | {
+        readonly status: "ready";
+        readonly bytes: Uint8Array | undefined;
+        readonly pageCount: number;
+      }
+    | { readonly status: "error" };
 }

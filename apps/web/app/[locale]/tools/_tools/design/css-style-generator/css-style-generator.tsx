@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -12,12 +13,12 @@ import { NeoBrutalEditor } from "./neo-brutal-editor";
 import { SoftUiEditor } from "./soft-ui-editor";
 
 interface CssStyleGeneratorProps {
-  messages: ToolMessages<CssStyleGeneratorMessageKey>;
+  readonly messages: ToolMessages<CssStyleGeneratorMessageKey>;
 }
 
 type StyleMode = "glass" | "soft" | "brutal" | "button";
 
-export function CssStyleGenerator({ messages }: CssStyleGeneratorProps) {
+export function CssStyleGenerator({ messages }: CssStyleGeneratorProps): React.JSX.Element {
   const [mode, setMode] = useState<StyleMode>("glass");
 
   return (

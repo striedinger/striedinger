@@ -1,12 +1,12 @@
 import { getDateTimeFormat } from "../../../../../../lib/intl-cache";
 
 export interface ZonedParts {
-  day: number;
-  hour: number;
-  minute: number;
-  month: number;
-  second: number;
-  year: number;
+  readonly day: number;
+  readonly hour: number;
+  readonly minute: number;
+  readonly month: number;
+  readonly second: number;
+  readonly year: number;
 }
 
 export function getZonedParts(timeZone: string, epochMilliseconds: number): ZonedParts {
@@ -48,8 +48,8 @@ export function getZoneOffsetMinutes(timeZone: string, epochMilliseconds: number
   return Math.round((wallClock - wholeSeconds) / 60_000);
 }
 
-export function zonedDateTimeToEpoch(localDateTime: string, timeZone: string) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(localDateTime);
+export function zonedDateTimeToEpoch(localDateTime: string, timeZone: string): number | undefined {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/u.exec(localDateTime);
   if (!match) return undefined;
   const wallClock = Date.UTC(
     Number(match[1]),

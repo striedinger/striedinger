@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { useState } from "react";
 
@@ -13,11 +14,11 @@ import { generatePin } from "./generate-password";
 import { StrengthMeter } from "./strength-meter";
 
 interface PinPanelProps {
-  locale: string;
-  messages: ToolMessages<PasswordGeneratorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<PasswordGeneratorMessageKey>;
 }
 
-export function PinPanel({ locale, messages }: PinPanelProps) {
+export function PinPanel({ locale, messages }: PinPanelProps): React.JSX.Element {
   const [length, setLength] = useState(6);
   const [avoidWeak, setAvoidWeak] = useState(true);
   const [pin, setPin] = useState("");

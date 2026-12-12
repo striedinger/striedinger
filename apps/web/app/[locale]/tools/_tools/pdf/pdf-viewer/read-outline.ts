@@ -3,17 +3,17 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { findDestinationPageIndex } from "../shared/pdf-destinations";
 
 export interface OutlineEntry {
-  children: OutlineEntry[];
-  id: string;
-  pageNumber: number | undefined;
-  title: string;
+  readonly children: readonly OutlineEntry[];
+  readonly id: string;
+  readonly pageNumber: number | undefined;
+  readonly title: string;
 }
 
 type OutlineItem = Awaited<ReturnType<PDFDocumentProxy["getOutline"]>>[number];
 
-async function resolveEntries(
-  document: PDFDocumentProxy,
-  items: readonly OutlineItem[],
+function resolveEntries<DocumentType extends PDFDocumentProxy, ItemsType extends OutlineItem>(
+  document: Readonly<DocumentType>,
+  items: readonly Readonly<ItemsType>[],
   parentId: string,
 ): Promise<OutlineEntry[]> {
   return Promise.all(
@@ -35,7 +35,9 @@ async function resolveEntries(
   );
 }
 
-export async function readOutline(document: PDFDocumentProxy) {
+export async function readOutline<DocumentType extends PDFDocumentProxy>(
+  document: Readonly<DocumentType>,
+) {
   const outline = (await document.getOutline()) as OutlineItem[] | null;
   return resolveEntries(document, outline ?? [], "outline");
 }

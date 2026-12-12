@@ -9,8 +9,8 @@ export type NoteRewriteStyle = "rewrite" | "friendly" | "professional" | "concis
 export type NoteSummaryStyle = "summary" | "key-points";
 
 interface WritingToolContext {
-  monitor: (monitor: AICreateMonitor) => void;
-  signal: AbortSignal;
+  readonly monitor: (monitor: AICreateMonitor) => void;
+  readonly signal: AbortSignal;
 }
 
 const rewriteOptions: Readonly<Record<NoteRewriteStyle, RewriterOptions>> = {
@@ -20,7 +20,11 @@ const rewriteOptions: Readonly<Record<NoteRewriteStyle, RewriterOptions>> = {
   rewrite: { length: "as-is", tone: "as-is" },
 };
 
-export async function proofreadNote(text: string, locale: string, context: WritingToolContext) {
+export async function proofreadNote<ContextType extends WritingToolContext>(
+  text: string,
+  locale: string,
+  context: Readonly<ContextType>,
+) {
   const proofreader = await Proofreader.create({ ...getProofreaderOptions(locale), ...context });
   try {
     return await proofreader.proofread(text, { signal: context.signal });
@@ -29,12 +33,12 @@ export async function proofreadNote(text: string, locale: string, context: Writi
   }
 }
 
-export async function rewriteNote(
+export async function rewriteNote<ContextType extends WritingToolContext>(
   text: string,
   style: NoteRewriteStyle,
   locale: string,
   onText: (text: string) => void,
-  context: WritingToolContext,
+  context: Readonly<ContextType>,
 ) {
   const rewriter = await Rewriter.create({
     ...getRewriterOptions(locale),
@@ -52,12 +56,12 @@ export async function rewriteNote(
   }
 }
 
-export async function summarizeNote(
+export async function summarizeNote<ContextType extends WritingToolContext>(
   text: string,
   style: NoteSummaryStyle,
   locale: string,
   onText: (text: string) => void,
-  context: WritingToolContext,
+  context: Readonly<ContextType>,
 ) {
   const summarizer = await Summarizer.create({
     ...getSummarizerOptions(locale),

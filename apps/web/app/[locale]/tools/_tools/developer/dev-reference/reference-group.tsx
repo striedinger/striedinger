@@ -1,3 +1,4 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 
 import { useId } from "react";
@@ -5,11 +6,14 @@ import { useId } from "react";
 import { IosGroupedPane } from "../../../../../../components/ios/ios-grouped-pane";
 
 interface ReferenceGroupProps {
-  children: ReactNode;
-  heading: string;
+  readonly children: ReactNode;
+  readonly heading: string;
 }
 
-export function ReferenceGroup({ children, heading }: ReferenceGroupProps) {
+export function ReferenceGroup<Props extends ReferenceGroupProps>({
+  children,
+  heading,
+}: Readonly<Props>): React.JSX.Element {
   const headingId = useId();
 
   return (

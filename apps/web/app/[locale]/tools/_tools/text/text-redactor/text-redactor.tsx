@@ -1,4 +1,6 @@
 "use client";
+import type * as React from "react";
+
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
 
@@ -28,8 +30,8 @@ import {
 } from "./redact-text";
 
 interface TextRedactorProps {
-  locale: string;
-  messages: ToolMessages<TextRedactorMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<TextRedactorMessageKey>;
 }
 
 const typeLabelKeys = {
@@ -58,7 +60,7 @@ async function loadDetectionFallback() {
   return runDetection;
 }
 
-export function TextRedactor({ locale, messages }: TextRedactorProps) {
+export function TextRedactor({ locale, messages }: TextRedactorProps): React.JSX.Element {
   const [input, setInput] = useState("");
   const [enabledTypes, setEnabledTypes] = useState<ReadonlySet<SensitiveDataType>>(
     new Set(

@@ -1,19 +1,20 @@
 import type { PDFDocument, PDFPage } from "pdf-lib";
 
 import { localBytes } from "../../../../../../lib/array-buffers";
+import { processBatch } from "../../../../../../lib/batch";
 import { hasText } from "../../../../../../lib/values";
 
 export type AssemblyPage =
   | {
-      kind: "pdf";
-      documentId: string;
-      pageNumber: number;
-      rotation?: number;
+      readonly kind: "pdf";
+      readonly documentId: string;
+      readonly pageNumber: number;
+      readonly rotation?: number;
     }
-  | { kind: "blank"; height: number; width: number };
+  | { readonly kind: "blank"; readonly height: number; readonly width: number };
 
 export interface AssemblePdfOptions {
-  metadataFrom?: string | undefined;
+  readonly metadataFrom?: string | undefined;
 }
 
 export async function assemblePdf(
@@ -47,10 +48,9 @@ export async function assemblePdf(
   }
 
   const copiedPages = new Map<string, PDFPage[]>();
-  for (const [documentId, indexes] of requestedIndexes) {
-    // oxlint-disable-next-line no-await-in-loop
+  for await (const [documentId, indexes] of processBatch(requestedIndexes)) {
     const source = await loadSource(documentId);
-    // oxlint-disable-next-line no-await-in-loop
+
     copiedPages.set(documentId, await output.copyPages(source, indexes));
   }
 
@@ -75,7 +75,10 @@ export async function assemblePdf(
   return output.save();
 }
 
-function copyMetadata(source: PDFDocument, output: PDFDocument) {
+function copyMetadata<SourceType extends PDFDocument, OutputType extends PDFDocument>(
+  source: Readonly<SourceType>,
+  output: Readonly<OutputType>,
+) {
   if (source.context.trailerInfo.Info === undefined) return;
   try {
     const title = source.getTitle();
@@ -91,6 +94,6 @@ function copyMetadata(source: PDFDocument, output: PDFDocument) {
   } catch {}
 }
 
-export function createPdfBlob(bytes: Uint8Array) {
+export function createPdfBlob(bytes: Readonly<Uint8Array>) {
   return new Blob([localBytes(bytes)], { type: "application/pdf" });
 }

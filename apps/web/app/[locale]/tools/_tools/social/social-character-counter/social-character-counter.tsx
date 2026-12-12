@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -21,8 +22,8 @@ import { LimitRow } from "./limit-row";
 import { estimatePixelWidth, findHashtags, findMentions, platformLimits } from "./platform-limits";
 
 interface SocialCharacterCounterProps {
-  locale: string;
-  messages: ToolMessages<SocialCharacterCounterMessageKey>;
+  readonly locale: string;
+  readonly messages: ToolMessages<SocialCharacterCounterMessageKey>;
 }
 
 let wordSegmenter: Intl.Segmenter | null | undefined;
@@ -34,7 +35,7 @@ function countWords(text: string) {
         ? new Intl.Segmenter(undefined, { granularity: "word" })
         : null;
   }
-  if (!wordSegmenter) return text.split(/\s+/).filter(Boolean).length;
+  if (!wordSegmenter) return text.split(/\s+/u).filter(Boolean).length;
   let count = 0;
   for (const segment of wordSegmenter.segment(text)) {
     if (segment.isWordLike === true) count += 1;
@@ -42,7 +43,10 @@ function countWords(text: string) {
   return count;
 }
 
-export function SocialCharacterCounter({ locale, messages }: SocialCharacterCounterProps) {
+export function SocialCharacterCounter({
+  locale,
+  messages,
+}: SocialCharacterCounterProps): React.JSX.Element {
   const [text, setText] = useState("");
   const [overflowPlatform, setOverflowPlatform] = useState("x");
   const measuredText = useDebouncedValue(text, 80).normalize("NFC");
@@ -144,7 +148,12 @@ export function SocialCharacterCounter({ locale, messages }: SocialCharacterCoun
                     }),
                   };
                 })(entry.pixelLimit),
-          ].filter(function isDetail(detail): detail is { isOver: boolean; text: string } {
+          ].filter(function isDetail(
+            detail: { readonly isOver: boolean; readonly text: string } | null,
+          ): detail is {
+            readonly isOver: boolean;
+            readonly text: string;
+          } {
             return detail !== null;
           });
           return (

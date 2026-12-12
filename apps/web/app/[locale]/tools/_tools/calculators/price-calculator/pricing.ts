@@ -1,8 +1,8 @@
 export type DiscountKind = "percent" | "amount";
 
 export interface Discount {
-  kind: DiscountKind;
-  value: number;
+  readonly kind: DiscountKind;
+  readonly value: number;
 }
 
 export function applyDiscounts(price: number, discounts: readonly Discount[]) {
@@ -57,9 +57,9 @@ export const comparisonUnits = {
 export type ComparisonUnit = keyof typeof comparisonUnits;
 
 export interface UnitPriceProduct {
-  price: number;
-  quantity: number;
-  unit: QuantityUnit;
+  readonly price: number;
+  readonly quantity: number;
+  readonly unit: QuantityUnit;
 }
 
 export function compareUnitPrices(
