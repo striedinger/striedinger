@@ -1,4 +1,5 @@
 import importlib.util
+import json
 from pathlib import Path
 import unittest
 import sys
@@ -74,6 +75,14 @@ class AffectedTests(unittest.TestCase):
         for path in (".node-version", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"):
             selected = module.affected_packages([path], crates, dependencies)
             self.assertTrue({"parity-core", "parity-cli"}.issubset(selected))
+
+    def test_live_application_declarations_select_parity_cli(self):
+        root = Path(__file__).parents[2]
+        crates, dependencies = module.workspace_crates(root)
+        modules = json.loads((root / "crates/parity-cli/applications/modules.json").read_text())
+        for path in modules:
+            with self.subTest(path=path):
+                self.assertEqual(module.affected_packages([path], crates, dependencies), ["parity-cli"])
 
     def test_workspace_discovery_excludes_murmur(self):
         crates, dependencies = module.workspace_crates(Path(__file__).parents[2])

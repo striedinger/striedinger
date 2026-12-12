@@ -1,0 +1,55 @@
+export function readNumber(input: unknown) {
+  if (!Number.isFinite(input)) return 0;
+  return input;
+}
+
+export function readLine(input: unknown) {
+  if (typeof input === "number" && input >= 0) {
+    return Number.isSafeInteger(input) ? input : null;
+  }
+  return null;
+}
+
+export function positiveInteger(input: unknown) {
+  if (typeof input === "number" && Number.isSafeInteger(input)) {
+    if (input < 0) return;
+    return input;
+  }
+  return undefined;
+}
+
+export function isValidSize(w: number, h: number) {
+  if (w <= 0 || h <= 0) return false;
+  return Number.isFinite(w) && Number.isFinite(h);
+}
+
+export function getApcaLevel(contrast: number) {
+  const m = Math.abs(contrast);
+  if (m >= 60) {
+    return m >= 90 ? "body-preferred" : m >= 75 ? "body" : "large";
+  }
+  if (m >= 30) return m >= 45 ? "headline" : "non-text";
+  return m >= 15 ? "minimum" : "fail";
+}
+
+export function bmiCategory(value: number) {
+  if (value < 30) {
+    if (value < 18.5) return "underweight";
+    return value < 25 ? "healthy" : "overweight";
+  } else {
+    return value < 35 ? "obesity-1" : value < 40 ? "obesity-2" : "obesity-3";
+  }
+}
+
+export function percentChange(start: number, end: number) {
+  if (start !== 0) {
+    const delta = end - start;
+    return (delta / Math.abs(start)) * 100;
+  }
+  return NaN;
+}
+
+export function percentDifference(a: number, b: number) {
+  const mean = (Math.abs(a) + Math.abs(b)) / 2;
+  return mean === 0 ? (a === b ? 0 : NaN) : (Math.abs(a - b) / mean) * 100;
+}

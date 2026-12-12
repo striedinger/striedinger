@@ -1,14 +1,14 @@
 use crate::{BinaryOp, Expr, Function, UnaryOp, Value};
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
-    ArrowFunctionBody, BindingPattern, Expression, FormalParameters, FunctionBody, Statement,
-    VariableDeclarationKind,
+    ArrowFunctionBody, BindingPattern, CallExpression, Declaration, Expression, FormalParameters,
+    Statement, VariableDeclarationKind,
 };
 use oxc_parser::Parser;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::{GetSpan, SourceType};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, rc::Rc};
 
 /// Source grammar, independent of the strict-module execution mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,13 +41,61 @@ struct Binding {
     nodes: usize,
     depth: usize,
 }
-type Env = BTreeMap<String, Binding>;
+type Env = BTreeMap<String, Rc<Binding>>;
+
+/// Explicit ambient assumptions for isolated declarations.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Intrinsics {
+    /// No property reads or calls.
+    None,
+    /// Only pristine Math.max.
+    MathMax,
+    /// Pristine Math.max, Math.abs, Number.NaN, Number.isFinite and Number.isSafeInteger.
+    Numeric,
+}
+
+impl Intrinsics {
+    fn reserved(self) -> &'static [&'static str] {
+        match self {
+            Self::Numeric => &["Math", "Number", "undefined", "NaN", "Infinity"],
+            Self::None | Self::MathMax => &["Math", "undefined", "NaN", "Infinity"],
+        }
+    }
+}
+
+/// An isolated declaration with a half-open byte range in the parsed module.
+pub struct Lowered {
+    /// Validated positional semantics.
+    pub function: Function,
+    /// Declaration start, excluding the export keyword.
+    pub start: u32,
+    /// Byte after the declaration.
+    pub end: u32,
+}
 
 /// Parse a single isolated function. Reject every construct outside the semantic model.
 ///
 /// # Errors
 /// Reports unsupported syntax with a byte span, or parsing diagnostics.
 pub fn lower(source: &str, language: Language, assume_math_max: bool) -> Result<Function, String> {
+    let intrinsics = if assume_math_max {
+        Intrinsics::MathMax
+    } else {
+        Intrinsics::None
+    };
+    Ok(lower_module(source, language, None, intrinsics)?.function)
+}
+
+/// Select a single top-level declaration by its local name, without evaluating the module.
+///
+/// # Errors
+/// Rejects ambiguous selections, captures, unsupported control flow and over-budget input.
+pub fn lower_module(
+    source: &str,
+    language: Language,
+    name: Option<&str>,
+    intrinsics: Intrinsics,
+) -> Result<Lowered, String> {
     if source.len() > 65536 {
         return Err("source exceeds 64 KiB budget".into());
     }
@@ -55,7 +103,7 @@ pub fn lower(source: &str, language: Language, assume_math_max: bool) -> Result<
     if cost > SYNTAX_BUDGET {
         return Err("source exceeds pre-parser syntax budget".into());
     }
-    let parse = || parse_module(source, language, assume_math_max);
+    let parse = || parse_module(source, language, name, intrinsics);
     if cost <= 96 {
         return parse();
     }
@@ -72,8 +120,9 @@ pub fn lower(source: &str, language: Language, assume_math_max: bool) -> Result<
 fn parse_module(
     source: &str,
     language: Language,
-    assume_math_max: bool,
-) -> Result<Function, String> {
+    name: Option<&str>,
+    intrinsics: Intrinsics,
+) -> Result<Lowered, String> {
     let grammar = match language {
         Language::JavaScript => SourceType::mjs(),
         Language::TypeScript => SourceType::ts().with_module(true),
@@ -90,31 +139,78 @@ fn parse_module(
             semantic.diagnostics
         ));
     }
-    if parsed
-        .program
-        .directives
-        .iter()
-        .any(|directive| directive.directive != "use strict")
-        || parsed.program.body.len() != 1
-    {
-        return Err("expected exactly one isolated function declaration".into());
+    let declaration = if let Some(name) = name {
+        let scoping = semantic.semantic.scoping();
+        for &reserved in intrinsics.reserved() {
+            if scoping.get_root_binding(reserved.into()).is_some() {
+                return Err(format!("module shadows reserved name {reserved}"));
+            }
+        }
+        select(&parsed.program.body, name)?
+    } else {
+        if parsed
+            .program
+            .directives
+            .iter()
+            .any(|d| d.directive != "use strict")
+            || parsed.program.body.len() != 1
+        {
+            return Err("expected exactly one isolated function declaration".into());
+        }
+        parsed.program.body[0]
+            .as_declaration()
+            .ok_or("expected an isolated declaration")?
+    };
+    lower_declaration(declaration, intrinsics)
+}
+
+fn select<'a>(body: &'a [Statement<'a>], name: &str) -> Result<&'a Declaration<'a>, String> {
+    let mut selected = None;
+    for statement in body {
+        let declaration = if let Statement::ExportDeclaration(export) = statement {
+            &export.declaration
+        } else {
+            let Some(declaration) = statement.as_declaration() else {
+                continue;
+            };
+            declaration
+        };
+        let found = match declaration {
+            Declaration::FunctionDeclaration(f) => f.id.as_ref().is_some_and(|id| id.name == name),
+            Declaration::VariableDeclaration(v) => v
+                .declarations
+                .iter()
+                .any(|d| matches!(&d.id, BindingPattern::BindingIdentifier(id) if id.name == name)),
+            _ => false,
+        };
+        if found && selected.replace(declaration).is_some() {
+            return Err(format!("ambiguous top-level declaration {name}"));
+        }
     }
-    let (params, body, expression) = match &parsed.program.body[0] {
-        Statement::FunctionDeclaration(f) if !f.r#async && !f.generator && !f.declare => {
-            if f.id.as_ref().is_some_and(|id| {
-                matches!(id.name.as_str(), "Math" | "undefined" | "NaN" | "Infinity")
-            }) {
+    selected.ok_or_else(|| format!("no top-level function or variable named {name}"))
+}
+
+fn lower_declaration(
+    declaration: &Declaration<'_>,
+    intrinsics: Intrinsics,
+) -> Result<Lowered, String> {
+    let (params, body, expression) = match declaration {
+        Declaration::FunctionDeclaration(f) if !f.r#async && !f.generator && !f.declare => {
+            if f.id
+                .as_ref()
+                .is_some_and(|id| intrinsics.reserved().contains(&id.name.as_str()))
+            {
                 return Err("reserved function name".into());
             }
             (&f.params, f.body.as_deref(), None)
         }
-        Statement::VariableDeclaration(v)
+        Declaration::VariableDeclaration(v)
             if v.kind == VariableDeclarationKind::Const
                 && !v.declare
                 && v.declarations.len() == 1 =>
         {
             let decl = &v.declarations[0];
-            if !matches!(&decl.id,BindingPattern::BindingIdentifier(id) if !matches!(id.name.as_str(),"Math"|"undefined"|"NaN"|"Infinity"))
+            if !matches!(&decl.id,BindingPattern::BindingIdentifier(id) if !intrinsics.reserved().contains(&id.name.as_str()))
             {
                 return Err("function binding must be an identifier".into());
             }
@@ -128,22 +224,32 @@ fn parse_module(
         }
         s => return Err(format!("unsupported top-level syntax at {:?}", s.span())),
     };
-    let mut env = parameters(params)?;
+    let env = parameters(params, intrinsics)?;
     let result = if let Some(expression) = expression {
-        expr(expression, &env, assume_math_max, 0, &mut 0)?
+        expr(expression, &env, intrinsics, 0, &mut 0)?
     } else {
-        statements(
-            body.ok_or("missing function body")?,
-            &mut env,
-            assume_math_max,
-        )?
+        let body = body.ok_or("missing function body")?;
+        if !body.directives.is_empty() {
+            return Err("directives unsupported".into());
+        }
+        Control {
+            intrinsics,
+            nodes: 0,
+            retained: env.len(),
+            arity: env.len(),
+        }
+        .block(&body.statements, env, 0)?
     };
-    Ok(Function {
-        arity: params.items.len(),
-        result,
+    let arity = params.items.len();
+    result.validate(arity, 1, &mut 4096, true)?;
+    let span = declaration.span();
+    Ok(Lowered {
+        function: Function { arity, result },
+        start: span.start,
+        end: span.end,
     })
 }
-fn parameters(params: &FormalParameters<'_>) -> Result<Env, String> {
+fn parameters(params: &FormalParameters<'_>, intrinsics: Intrinsics) -> Result<Env, String> {
     if params.rest.is_some() || params.items.len() > 4 {
         return Err("rest parameters or more than four inputs unsupported".into());
     }
@@ -154,15 +260,15 @@ fn parameters(params: &FormalParameters<'_>) -> Result<Env, String> {
         };
         if p.initializer.is_some()
             || !p.decorators.is_empty()
-            || matches!(id.name.as_str(), "Math" | "undefined" | "NaN" | "Infinity")
+            || intrinsics.reserved().contains(&id.name.as_str())
             || env
                 .insert(
                     id.name.to_string(),
-                    Binding {
+                    Rc::new(Binding {
                         expression: Expr::Input(i),
                         nodes: 1,
                         depth: 1,
-                    },
+                    }),
                 )
                 .is_some()
         {
@@ -171,65 +277,104 @@ fn parameters(params: &FormalParameters<'_>) -> Result<Env, String> {
     }
     Ok(env)
 }
-fn statements(body: &FunctionBody<'_>, env: &mut Env, math: bool) -> Result<Expr, String> {
-    if !body.directives.is_empty() {
-        return Err("directives unsupported".into());
+struct Control {
+    arity: usize,
+    intrinsics: Intrinsics,
+    nodes: usize,
+    retained: usize,
+}
+
+impl Control {
+    fn arm(&mut self, statement: &Statement<'_>, env: Env, depth: usize) -> Result<Expr, String> {
+        let statements = match statement {
+            Statement::BlockStatement(block) => &block.body[..],
+            _ => std::slice::from_ref(statement),
+        };
+        self.block(statements, env, depth)
     }
-    let mut retained_nodes: usize = env.values().map(|binding| binding.nodes).sum();
-    for (i, s) in body.statements.iter().enumerate() {
-        match s {
-            Statement::VariableDeclaration(v)
-                if v.kind == VariableDeclarationKind::Const && !v.declare =>
-            {
-                for d in &v.declarations {
-                    let BindingPattern::BindingIdentifier(id) = &d.id else {
-                        return Err("binding pattern unsupported".into());
-                    };
-                    let value = expr(
-                        d.init.as_ref().ok_or("missing initializer")?,
-                        env,
-                        math,
-                        0,
-                        &mut 0,
-                    )?;
-                    let (nodes, depth) = metrics(&value);
-                    if retained_nodes + nodes > 16_384 {
-                        return Err("retained local IR exceeds 16384 nodes".into());
-                    }
-                    retained_nodes += nodes;
-                    if matches!(id.name.as_str(), "Math" | "undefined" | "NaN" | "Infinity")
-                        || env
-                            .insert(
-                                id.name.to_string(),
-                                Binding {
-                                    expression: value,
-                                    nodes,
-                                    depth,
-                                },
-                            )
-                            .is_some()
-                    {
-                        return Err("shadowing or duplicate local unsupported".into());
+
+    fn block(
+        &mut self,
+        statements: &[Statement<'_>],
+        mut env: Env,
+        depth: usize,
+    ) -> Result<Expr, String> {
+        if depth >= 128 {
+            return Err("control flow depth exceeds 128".into());
+        }
+        for (i, statement) in statements.iter().enumerate() {
+            let rest = &statements[i + 1..];
+            match statement {
+                Statement::VariableDeclaration(v)
+                    if v.kind == VariableDeclarationKind::Const && !v.declare =>
+                {
+                    for d in &v.declarations {
+                        let BindingPattern::BindingIdentifier(id) = &d.id else {
+                            return Err("binding pattern unsupported".into());
+                        };
+                        if self.intrinsics.reserved().contains(&id.name.as_str())
+                            || env.contains_key(id.name.as_str())
+                        {
+                            return Err("shadowing or duplicate local unsupported".into());
+                        }
+                        let value = expr(
+                            d.init.as_ref().ok_or("missing initializer")?,
+                            &env,
+                            self.intrinsics,
+                            0,
+                            &mut 0,
+                        )?;
+                        value.validate(self.arity, 1, &mut 4096, false)?;
+                        let (nodes, depth) = metrics(&value);
+                        self.retained += nodes;
+                        if self.retained > 16_384 {
+                            return Err("retained local IR exceeds 16384 nodes".into());
+                        }
+                        env.insert(
+                            id.name.to_string(),
+                            Rc::new(Binding {
+                                expression: value,
+                                nodes,
+                                depth,
+                            }),
+                        );
                     }
                 }
+                Statement::ReturnStatement(r) if rest.is_empty() => {
+                    if let Some(expression) = &r.argument {
+                        return expr(expression, &env, self.intrinsics, depth, &mut self.nodes);
+                    }
+                    self.nodes += 1;
+                    return Ok(Expr::Literal(Value::Undefined));
+                }
+                Statement::IfStatement(branch) if branch.alternate.is_none() || rest.is_empty() => {
+                    self.nodes += 1;
+                    let test = expr(
+                        &branch.test,
+                        &env,
+                        self.intrinsics,
+                        depth + 1,
+                        &mut self.nodes,
+                    )?;
+                    let yes = self.arm(&branch.consequent, env.clone(), depth + 1)?;
+                    let no = if let Some(other) = &branch.alternate {
+                        self.arm(other, env, depth + 1)?
+                    } else {
+                        self.block(rest, env, depth + 1)?
+                    };
+                    return Ok(Expr::Select(Box::new(test), Box::new(yes), Box::new(no)));
+                }
+                _ => return Err(format!("unsupported statement at {:?}", statement.span())),
             }
-            Statement::ReturnStatement(r) if i + 1 == body.statements.len() => {
-                return r
-                    .argument
-                    .as_ref()
-                    .map_or(Ok(Expr::Literal(Value::Undefined)), |expression| {
-                        expr(expression, env, math, 0, &mut 0)
-                    });
-            }
-            _ => return Err(format!("unsupported statement at {:?}", s.span())),
         }
+        Err("explicit return required on every path".into())
     }
-    Err("explicit final return required".into())
 }
+
 fn expr(
     expression: &Expression<'_>,
     env: &Env,
-    math: bool,
+    intrinsics: Intrinsics,
     depth: usize,
     nodes: &mut usize,
 ) -> Result<Expr, String> {
@@ -237,7 +382,7 @@ fn expr(
         return Err("expression depth exceeds 128".into());
     }
     if let Expression::ParenthesizedExpression(group) = expression {
-        return expr(&group.expression, env, math, depth + 1, nodes);
+        return expr(&group.expression, env, intrinsics, depth + 1, nodes);
     }
     let binding = if let Expression::Identifier(identifier) = expression {
         env.get(identifier.name.as_str())
@@ -252,10 +397,25 @@ fn expr(
         return Err("expanded IR depth exceeds 128".into());
     }
     *nodes += added_nodes;
-    let mut child = |expression| expr(expression, env, math, depth + 1, nodes).map(Box::new);
+    let mut child = |expression| expr(expression, env, intrinsics, depth + 1, nodes).map(Box::new);
     let result = match expression {
         Expression::NumericLiteral(n) => Expr::Literal(Value::Number(n.value.to_bits())),
         Expression::BooleanLiteral(right) => Expr::Literal(Value::Boolean(right.value)),
+        Expression::StringLiteral(literal) => {
+            let text = literal
+                .value
+                .as_str()
+                .ok_or("unpaired surrogate in label")?;
+            Expr::Literal(Value::String(text.to_owned().try_into()?))
+        }
+        Expression::StaticMemberExpression(member)
+            if intrinsics == Intrinsics::Numeric
+                && !member.optional
+                && member.property.name == "NaN"
+                && matches!(&member.object, Expression::Identifier(id) if id.name == "Number") =>
+        {
+            Expr::Literal(Value::number(f64::NAN))
+        }
         Expression::NullLiteral(_) => Expr::Literal(Value::Null),
         Expression::Identifier(id) => match env.get(id.name.as_str()) {
             Some(binding) => binding.expression.clone(),
@@ -268,6 +428,14 @@ fn expr(
         },
         Expression::UnaryExpression(u) => {
             Expr::Unary(UnaryOp::parse(u.operator.as_str())?, child(&u.argument)?)
+        }
+        Expression::BinaryExpression(binary)
+            if binary.operator.as_str() == "==="
+                && let Expression::UnaryExpression(test) = &binary.left
+                && test.operator.as_str() == "typeof"
+                && matches!(&binary.right, Expression::StringLiteral(kind) if kind.value.as_str() == Some("number")) =>
+        {
+            Expr::Unary(UnaryOp::IsNumber, child(&test.argument)?)
         }
         Expression::BinaryExpression(right) => Expr::Binary(
             BinaryOp::parse(right.operator.as_str())?,
@@ -285,32 +453,58 @@ fn expr(
             child(&call.alternate)?,
         ),
         Expression::CallExpression(call)
-            if math
+            if intrinsics != Intrinsics::None
                 && !call.optional
-                && call.type_arguments.is_none()
-                && call.arguments.len() == 2 =>
+                && call.type_arguments.is_none() =>
         {
-            let Expression::StaticMemberExpression(member) = &call.callee else {
-                return Err("calls unsupported".into());
-            };
-            if member.optional
-                || member.property.name != "max"
-                || !matches!(&member.object,Expression::Identifier(id) if id.name=="Math")
-            {
-                return Err("only assumed pristine Math.max supported".into());
-            }
-            let left = call.arguments[0]
-                .as_expression()
-                .ok_or("spread unsupported")?;
-            let right = call.arguments[1]
-                .as_expression()
-                .ok_or("spread unsupported")?;
-            Expr::Binary(BinaryOp::Max, child(left)?, child(right)?)
+            intrinsic(call, intrinsics, child)?
         }
         _ => return Err(format!("unsupported expression at {:?}", expression.span())),
     };
     Ok(result)
 }
+fn intrinsic<'a>(
+    call: &'a CallExpression<'a>,
+    intrinsics: Intrinsics,
+    mut child: impl FnMut(&'a Expression<'a>) -> Result<Box<Expr>, String>,
+) -> Result<Expr, String> {
+    let Expression::StaticMemberExpression(member) = &call.callee else {
+        return Err("calls unsupported".into());
+    };
+    let Expression::Identifier(id) = &member.object else {
+        return Err("unsupported callee".into());
+    };
+    if member.optional {
+        return Err("optional access unsupported".into());
+    }
+    let mut arg = |i: usize| {
+        child(
+            call.arguments[i]
+                .as_expression()
+                .ok_or("spread unsupported")?,
+        )
+    };
+    Ok(
+        match (
+            id.name.as_str(),
+            member.property.name.as_str(),
+            call.arguments.len(),
+        ) {
+            ("Math", "max", 2) => Expr::Binary(BinaryOp::Max, arg(0)?, arg(1)?),
+            ("Math", "abs", 1) if intrinsics == Intrinsics::Numeric => {
+                Expr::Unary(UnaryOp::Absolute, arg(0)?)
+            }
+            ("Number", "isSafeInteger", 1) if intrinsics == Intrinsics::Numeric => {
+                Expr::Unary(UnaryOp::IsSafeInteger, arg(0)?)
+            }
+            ("Number", "isFinite", 1) if intrinsics == Intrinsics::Numeric => {
+                Expr::Unary(UnaryOp::IsFinite, arg(0)?)
+            }
+            _ => return Err("unsupported intrinsic or argument count".into()),
+        },
+    )
+}
+
 fn metrics(expression: &Expr) -> (usize, usize) {
     match expression {
         Expr::Literal(_) | Expr::Input(_) => (1, 1),

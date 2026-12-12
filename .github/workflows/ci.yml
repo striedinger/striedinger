@@ -190,6 +190,7 @@ jobs:
         run: |
           python3 crates/parity-core/conformance/check-typescript.py
           /tmp/parity-solver/bin/python crates/parity-cli/check-schema.py
+          /tmp/parity-solver/bin/python crates/parity-cli/applications/check.py
       - name: Save Rust dependencies and build artifacts
         if: steps.affected.outputs.run == 'true' && env.SAVE_CACHE == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
