@@ -1,0 +1,7 @@
+import { discounted, withTax } from "./pricing.js";
+
+export function quote(price: number, discount: number, rate: number, exempt: boolean) {
+  const subtotal = discounted(price, discount);
+  const total = withTax(subtotal, rate, exempt);
+  return { subtotal, total, payable: total > 0 };
+}

@@ -1,6 +1,6 @@
 # Parity
 
-Parity compares isolated pure JavaScript/TypeScript functions using a Rust/Oxc frontend, a primitive semantic IR, deterministic counterexample search, and real Z3 refutation queries. Optional Lean certificates check bitwise transformations, boolean control flow and guarded numeric swaps directly from source snapshots. This is a working first vertical slice, not yet a whole-codebase verification engine.
+Parity compares pure JavaScript/TypeScript functions and closed ESM applications using a Rust/Oxc frontend, a primitive semantic IR, deterministic counterexample search, and real Z3 refutation queries. Optional Lean certificates check bitwise transformations, boolean control flow and guarded numeric swaps directly from source snapshots.
 
 ## Run
 
@@ -18,6 +18,15 @@ The first comparison returns `SOLVER_VERIFIED`. The second returns `NOT_EQUIVALE
 The scalar result protocol is [parity.result.v2](../parity-cli/result.schema.json). Consumers should check `evidence_kind`, `semantic_model`, `source_languages`, `input_domain`, assumptions and scope. Successful solver, replay, raw theorem and source-bound checks have distinct evidence kinds. Regenerate pre-v4 certificates from the intended files. Require `translation_validation` and the correct evidence kind for the selected model. Recheck prior JavaScript comparisons, especially those made with the Math assumption or repeated flags. The review found that interpreting JavaScript comparisons as TypeScript type arguments could previously yield false equivalence.
 
 Use `--proof` with one to four `boolean` domains to check short-circuit and conditional rewrites. For a boolean flag followed by numeric arguments, see [checked numeric selections](docs/guarded-numbers.md). `parity verify-batch --bind-sources` rechecks up to eight certificates against current files in one Lean process. See [the mixed JS/TS example and batch contract](docs/boolean-and-batch.md).
+
+## Checking an application
+
+```sh
+target/release/parity check --against main --root apps/web
+target/release/parity app original-dir candidate-dir
+```
+
+[Application checks](docs/application.md) inventory the whole selected tree, follow supported local ESM imports and compare all exported operations. A change in a library can affect an unchanged caller. Read the per-file coverage and diagnostics. The web app includes JSX and effects and currently exits 2. The complete checkout example verifies under its stated input and numeric contracts.
 
 ## Checking a build or module
 
@@ -129,6 +138,6 @@ The compiler check needs the root PNPM dependencies. The schema check uses Pytho
 1. Compose checked numeric branch swaps with per-arm bitwise rules and extend the grammar to compound boolean guards. Prove rounding and signed-zero behavior before certifying floating-point arithmetic. Keep default solver verification separate from checked proofs.
 2. Expand randomized frontend/encoder differential tests, solver protocol failure injection and fuzzing. Audit floating-point and budget semantics independently before widening support.
 3. Add exact ToInt32 SMT refinements; then extend returning branches to shared continuations with SSA blocks.
-4. Expose a TypeScript SDK and schema-backed capability queries. Add named-function dependency slicing, exports and git-baseline comparison only with dependency/ambient-binding validation.
+4. Expose a TypeScript SDK and schema-backed capability queries. Extend the Git comparison with validated build resolution and immutable module constants.
 5. Profile batched generation before persistent solver workers, bounded parallelism and content-addressed caching. Cache keys must include source, dependencies, domain, assumptions, semantic model, lowering version, solver and proof toolchains, proof rules and budgets. There is currently no persisted proof reuse, so stale-cache acceptance is impossible.
 6. Extend immutable inputs to outputs and state relations only after effect and identity observations are defined. Keep AI rewriting, CEGIS and equality saturation behind a verification policy; no agent can currently submit transformations or weaken a stored baseline because neither mechanism exists yet.

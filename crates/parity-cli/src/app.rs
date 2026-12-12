@@ -1,0 +1,246 @@
+mod snapshot;
+
+use self::snapshot::{File, Snapshot};
+use super::{CompareOptions, modules, options};
+use parity_core::{Application, Comparison, lower_comparison, sha256};
+use serde_json::{Value as Json, json};
+use std::{collections::BTreeSet, time::Instant};
+
+pub(super) fn against(args: &[String], r: &mut Json) -> Result<(), String> {
+    let revision = args
+        .get(2)
+        .ok_or("expected --against REV [--root directory]")?;
+    let mut root = None;
+    let mut flags = args[..3].to_vec();
+    let mut args = args[3..].iter();
+    while let Some(option) = args.next() {
+        if option == "--root" {
+            let path = args
+                .next()
+                .filter(|s| !s.is_empty() && !s.starts_with("--"))
+                .ok_or("expected application root")?;
+            if root.replace(path.as_str()).is_some() {
+                return Err("duplicate --root".into());
+            }
+        } else {
+            flags.push(option.clone());
+        }
+    }
+    let root = root.unwrap_or(".");
+    let opts = options(&flags, r)?;
+    policy(&opts)?;
+    let (id, left) = Snapshot::revision(root, revision)?;
+    let right = Snapshot::worktree(root)?;
+    compare(
+        [&left, &right],
+        &json!({"kind":"git","root":root,"commit":id,"candidate":"working tree including non-ignored untracked files"}),
+        &opts,
+        r,
+    )
+}
+
+pub(super) fn directories(
+    roots: [&str; 2],
+    opts: &CompareOptions<'_>,
+    r: &mut Json,
+) -> Result<(), String> {
+    policy(opts)?;
+    let [a, b] = roots.map(Snapshot::directory);
+    compare(
+        [&a?, &b?],
+        &json!({"kind":"directories","roots":roots}),
+        opts,
+        r,
+    )
+}
+
+fn policy(opts: &CompareOptions<'_>) -> Result<(), String> {
+    if opts.name.is_some()
+        || opts.proof_path.is_some()
+        || opts.emit.is_some()
+        || opts.domains.is_some()
+    {
+        return Err("application checks allow assumption flags and JSON format only".into());
+    }
+    Ok(())
+}
+
+fn identity(tree: &Snapshot) -> String {
+    let manifest: Vec<_> = tree
+        .files
+        .iter()
+        .map(|(key, file)| (key, &file.path, &file.digest))
+        .collect();
+    sha256(&serde_json::to_vec(&manifest).expect("snapshot serialization"))
+}
+
+struct Run<'a> {
+    apps: [Application<'a>; 2],
+    remaining: usize,
+    started: Instant,
+}
+
+impl Run<'_> {
+    fn check(
+        &mut self,
+        key: &str,
+        files: [&File; 2],
+        opts: &CompareOptions<'_>,
+        template: &Json,
+    ) -> Result<Json, String> {
+        let start = Instant::now();
+        let [left, right] = files.map(File::source);
+        let sources = [left?, right?];
+        let languages = sources.map(|s| s.language);
+        let texts = sources.map(|s| s.text);
+        let [a, b] = &mut self.apps;
+        let (comparison, issue) = match a.compare(b, key, opts.records) {
+            Ok(result) => (result, None),
+            Err(reason) => {
+                let isolated =
+                    lower_comparison(texts, languages, None, opts.intrinsics, opts.records)
+                        .map_err(|_| reason.clone())?;
+                (isolated, Some(reason))
+            }
+        };
+        let Comparison::Exports(entries) = &comparison else {
+            return Err("no matching runtime exports".into());
+        };
+        let count = entries
+            .values()
+            .flatten()
+            .map(|e| e.components.len())
+            .sum::<usize>();
+        if count > self.remaining {
+            return Err("application observation budget exceeded".into());
+        }
+        self.remaining -= count;
+        let mut report = template.clone();
+        report["sources"] = json!(files.map(|file| &file.path));
+        report["source_languages"] = json!(languages);
+        report["parsing_lowering_ms"] = json!(start.elapsed().as_secs_f64() * 1000.0);
+        modules::compare(&mut report, &texts, comparison, opts)?;
+        report["duration_ms"] = json!(start.elapsed().as_secs_f64() * 1000.0);
+        Ok(if let Some(reason) = issue {
+            json!({"status":"UNSUPPORTED","diagnostic":reason,"isolated":report})
+        } else {
+            json!({"status":report["status"],"module":report,"imports":[a.imports(key),b.imports(key)]})
+        })
+    }
+
+    fn file(
+        &mut self,
+        key: &str,
+        files: [Option<&File>; 2],
+        opts: &CompareOptions<'_>,
+        template: &Json,
+    ) -> Json {
+        let mut report = match files {
+            [None, _] => json!({"status":"UNSUPPORTED","diagnostic":"candidate-only file"}),
+            [_, None] => json!({"status":"UNSUPPORTED","diagnostic":"missing candidate file"}),
+            [Some(a), Some(b)] => {
+                if self.started.elapsed().as_secs() >= 120 {
+                    json!({"status":"TIMEOUT","diagnostic":"application scheduling deadline exceeded"})
+                } else {
+                    self.check(key, [a, b], opts, template)
+                        .unwrap_or_else(|e| json!({"status":"UNSUPPORTED","diagnostic":e}))
+                }
+            }
+        };
+        report["path"] = json!(key);
+        report["snapshots"] =
+            json!(files.map(|file| file.map(|f| json!({"path":f.path,"sha256":f.digest}))));
+        report
+    }
+}
+
+fn compare(
+    trees: [&Snapshot; 2],
+    origin: &Json,
+    opts: &CompareOptions<'_>,
+    r: &mut Json,
+) -> Result<(), String> {
+    let keys: BTreeSet<_> = trees.iter().flat_map(|tree| tree.files.keys()).collect();
+    if keys.is_empty() {
+        return Err("empty application".into());
+    }
+    let started = Instant::now();
+    let apps = trees.map(|tree| {
+        Application::new(
+            tree.files
+                .iter()
+                .filter_map(|(key, file)| file.source().ok().map(|source| (key.clone(), source)))
+                .collect(),
+            opts.intrinsics,
+        )
+    });
+    let mut run = Run {
+        apps,
+        remaining: 2048,
+        started,
+    };
+    let files: Vec<_> = keys
+        .into_iter()
+        .map(|key| run.file(key, trees.map(|t| t.files.get(key)), opts, r))
+        .collect();
+    let count = |status: &str| files.iter().filter(|file| file["status"] == status).count();
+    let verified = count("SOLVER_VERIFIED");
+    let different = count("NOT_EQUIVALENT");
+    let unresolved = files.len() - verified - different;
+    let changed = files
+        .iter()
+        .filter(|file| file["snapshots"][0] != file["snapshots"][1])
+        .count();
+    let observations = observation_counts(&files);
+    let status = if unresolved == 0 {
+        modules::aggregate(&files)
+    } else if count("TIMEOUT") > 0 {
+        "TIMEOUT"
+    } else if count("INCONCLUSIVE") > 0 {
+        "INCONCLUSIVE"
+    } else {
+        "UNSUPPORTED"
+    };
+    *r = json!({
+        "schema_version":"parity.application.v1","status":status,"origin":origin,
+        "snapshot_sha256":trees.map(identity),
+        "scope":"All files must form closed acyclic pure ESM graphs. Compare every exported operation by runtime path and name at exact arity under its reported contract. Excludes UI, bundlers, external effects, reflection and identity.",
+        "observable_equivalence":"Effect-free module initialization followed by any finite sequence of independent calls on valid inputs. Same shape and Object.is per result component.",
+        "trusted_computing_base":["Snapshot inventory, Git when selected, Oxc parsing and binding resolution, Parity linking and IR substitution, and each observation's reported trusted components"],
+        "assumptions":["Stable snapshots and exact case-sensitive ESM resolution after type erasure. No host transforms, external modules or caller reflection.", "Inputs to each operation must satisfy its reported domain. Isolated results are diagnostic only."],
+        "resource_budget":{"files_per_tree":20000,"bytes_per_tree":134_217_728,"file_bytes":8_388_608,"observations":2048,"schedule_seconds":120,"import_depth":32,"imports_per_module":32,"imported_ir_nodes_per_tree":1_000_000},
+        "coverage":{"total":files.len(),"verified":verified,"different":different,"unresolved":unresolved,"observations":2048-run.remaining},
+        "changed_files":changed,"observation_coverage":observations,
+        "files":files
+    });
+    Ok(())
+}
+
+fn observation_counts(files: &[Json]) -> Json {
+    let mut verified = 0;
+    let mut different = 0;
+    let mut unresolved = 0;
+    let mut isolated = 0;
+    for file in files {
+        let linked = file["module"].is_object();
+        let module = if linked {
+            &file["module"]
+        } else {
+            &file["isolated"]
+        };
+        for entry in module["entries"].as_array().into_iter().flatten() {
+            for result in entry["observations"].as_array().into_iter().flatten() {
+                if !linked {
+                    isolated += 1;
+                    continue;
+                }
+                match result["status"].as_str() {
+                    Some("SOLVER_VERIFIED") => verified += 1,
+                    Some("NOT_EQUIVALENT") => different += 1,
+                    _ => unresolved += 1,
+                }
+            }
+        }
+    }
+    json!({"verified":verified,"different":different,"unresolved":unresolved,"isolated":isolated})
+}

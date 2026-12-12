@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:parity:application:v1",
+  "title": "Parity closed ESM application analysis",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "status",
+    "origin",
+    "snapshot_sha256",
+    "scope",
+    "observable_equivalence",
+    "trusted_computing_base",
+    "assumptions",
+    "resource_budget",
+    "coverage",
+    "files",
+    "duration_ms",
+    "changed_files",
+    "observation_coverage"
+  ],
+  "properties": {
+    "schema_version": { "const": "parity.application.v1" },
+    "status": { "$ref": "urn:parity:module:v1#/$defs/status" },
+    "origin": {
+      "type": "object",
+      "oneOf": [
+        {
+          "required": ["kind", "root", "commit", "candidate"],
+          "properties": {
+            "kind": { "const": "git" },
+            "root": { "type": "string" },
+            "commit": { "type": "string", "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$" },
+            "candidate": { "type": "string" }
+          }
+        },
+        {
+          "required": ["kind", "roots"],
+          "properties": {
+            "kind": { "const": "directories" },
+            "roots": { "$ref": "urn:parity:module:v1#/$defs/pair", "items": { "type": "string" } }
+          }
+        }
+      ]
+    },
+    "snapshot_sha256": {
+      "$ref": "urn:parity:module:v1#/$defs/pair",
+      "items": { "$ref": "#/$defs/hash" }
+    },
+    "scope": { "type": "string", "minLength": 1 },
+    "observable_equivalence": { "type": "string", "minLength": 1 },
+    "trusted_computing_base": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "assumptions": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "resource_budget": {
+      "type": "object",
+      "required": [
+        "files_per_tree",
+        "observations",
+        "schedule_seconds",
+        "import_depth",
+        "imports_per_module",
+        "imported_ir_nodes_per_tree",
+        "file_bytes",
+        "bytes_per_tree"
+      ],
+      "additionalProperties": { "type": "integer", "minimum": 1 }
+    },
+    "duration_ms": { "type": "number", "minimum": 0 },
+    "coverage": {
+      "type": "object",
+      "required": ["total", "verified", "different", "unresolved", "observations"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 1, "maximum": 40000 },
+        "observations": { "type": "integer", "minimum": 0, "maximum": 2048 }
+      },
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 40000,
+      "items": { "$ref": "#/$defs/file" }
+    },
+    "changed_files": { "type": "integer", "minimum": 0, "maximum": 40000 },
+    "observation_coverage": {
+      "type": "object",
+      "required": ["verified", "different", "unresolved", "isolated"],
+      "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 2048 }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "file": {
+      "type": "object",
+      "required": ["path", "status", "snapshots"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "status": { "$ref": "urn:parity:module:v1#/$defs/status" },
+        "snapshots": {
+          "$ref": "urn:parity:module:v1#/$defs/pair",
+          "items": {
+            "type": ["null", "object"],
+            "required": ["path", "sha256"],
+            "properties": { "path": { "type": "string" }, "sha256": { "$ref": "#/$defs/hash" } }
+          }
+        },
+        "imports": {
+          "$ref": "urn:parity:module:v1#/$defs/pair",
+          "items": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "object",
+              "required": ["module", "local", "export"],
+              "additionalProperties": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "diagnostic": { "type": "string", "minLength": 1 },
+        "module": {
+          "$ref": "urn:parity:module:v1",
+          "properties": { "selection": { "const": "exports" } }
+        },
+        "isolated": {
+          "$ref": "urn:parity:module:v1",
+          "properties": { "selection": { "const": "exports" } }
+        }
+      },
+      "oneOf": [
+        {
+          "required": ["diagnostic"],
+          "properties": {
+            "status": { "enum": ["TIMEOUT", "UNSUPPORTED", "INCONCLUSIVE"] },
+            "module": false,
+            "imports": false
+          }
+        },
+        {
+          "required": ["module", "imports"],
+          "properties": {
+            "diagnostic": false,
+            "isolated": false,
+            "snapshots": { "items": { "type": "object" } }
+          }
+        }
+      ],
+      "allOf": [
+        {
+          "if": { "$ref": "urn:parity:module:v1#/$defs/pass" },
+          "then": { "properties": { "module": { "$ref": "urn:parity:module:v1#/$defs/pass" } } }
+        },
+        {
+          "if": { "$ref": "urn:parity:module:v1#/$defs/fail" },
+          "then": { "properties": { "module": { "$ref": "urn:parity:module:v1#/$defs/fail" } } }
+        }
+      ],
+      "additionalProperties": false
+    }
+  },
+  "allOf": [
+    {
+      "if": { "$ref": "urn:parity:module:v1#/$defs/pass" },
+      "then": {
+        "properties": {
+          "coverage": {
+            "properties": {
+              "verified": { "minimum": 1 },
+              "different": { "const": 0 },
+              "unresolved": { "const": 0 },
+              "observations": { "minimum": 1 }
+            }
+          },
+          "files": { "items": { "$ref": "urn:parity:module:v1#/$defs/pass" } },
+          "observation_coverage": {
+            "properties": {
+              "verified": { "minimum": 1 },
+              "different": { "const": 0 },
+              "unresolved": { "const": 0 },
+              "isolated": { "const": 0 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "$ref": "urn:parity:module:v1#/$defs/fail" },
+      "then": {
+        "properties": {
+          "coverage": {
+            "properties": { "different": { "minimum": 1 }, "unresolved": { "const": 0 } }
+          },
+          "files": {
+            "contains": { "$ref": "urn:parity:module:v1#/$defs/fail" },
+            "items": {
+              "properties": { "status": { "enum": ["SOLVER_VERIFIED", "NOT_EQUIVALENT"] } }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

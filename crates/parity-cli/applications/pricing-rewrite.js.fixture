@@ -1,0 +1,10 @@
+import { percentOf } from "./percentage.js";
+
+export const discounted = (price, discount) => {
+  const saved = percentOf(discount, price);
+  return price - saved;
+};
+
+export function withTax(amount, rate, exempt) {
+  return !exempt ? amount + percentOf(rate, amount) : amount;
+}

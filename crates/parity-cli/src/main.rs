@@ -12,6 +12,7 @@ use std::{
     time::Instant,
 };
 
+mod app;
 mod build;
 mod modules;
 mod proof;
@@ -95,10 +96,16 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
     if args.first().is_some_and(|s| s == "verify-proof") {
         return proof::verify(args, r);
     }
-    if args.len() < 3 || !matches!(args[0].as_str(), "compare" | "check") {
-        return Err("usage: parity check source-dir emitted-dir [assumptions]; parity compare original.ts candidate.ts [--domain number,number] [--function name] [--assume-immutable-records] [--assume-math-max | --assume-numeric-intrinsics] [--emit-smt path] [--proof certificate.json]; parity verify-proof <certificate.json|Bitwise.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]; parity verify-batch [--bind-sources] [--emit-lean fresh.lean] cert.json ...".into());
+    if args.first().is_some_and(|s| s == "check") && args.get(1).is_some_and(|s| s == "--against") {
+        return app::against(args, r);
+    }
+    if args.len() < 3 || !matches!(args[0].as_str(), "compare" | "check" | "app") {
+        return Err("usage: parity app original-dir candidate-dir [assumptions]; parity check --against REV [--root path] [assumptions]; parity check source-dir emitted-dir [assumptions]; parity compare original.ts candidate.ts [--domain number,number] [--function name] [--assume-immutable-records] [--assume-math-max | --assume-numeric-intrinsics] [--emit-smt path] [--proof certificate.json]; parity verify-proof <certificate.json|Bitwise.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]; parity verify-batch [--bind-sources] [--emit-lean fresh.lean] cert.json ...".into());
     }
     let options = options(args, r)?;
+    if args[0] == "app" {
+        return app::directories([&args[1], &args[2]], &options, r);
+    }
     if args[0] == "check" {
         return build::check([&args[1], &args[2]], &options, r);
     }
@@ -118,8 +125,9 @@ fn compare_files(
     let parse_start = Instant::now();
     r["sources"] = json!(paths);
     let sources = [read_source(paths[0], r)?, read_source(paths[1], r)?];
+    let sources = sources.each_ref().map(String::as_str);
     let comparison = lower_comparison(
-        [&sources[0], &sources[1]],
+        sources,
         languages,
         options.name,
         options.intrinsics,
@@ -158,7 +166,7 @@ fn compare_files(
         );
         let query = prepare(r, &entry.components[0], &domains, options.emit)?;
         if let Some(path) = options.proof_path {
-            return proof::create(&sources[0], &sources[1], languages, &domains, path, r);
+            return proof::create(sources[0], sources[1], languages, &domains, path, r);
         }
         return verify(
             r,
@@ -242,7 +250,7 @@ fn read_source(path: &str, r: &mut Json) -> Result<String, String> {
     Ok(source)
 }
 
-fn describe(r: &mut Json, functions: &[Lowered; 2], sources: &[String; 2]) {
+fn describe(r: &mut Json, functions: &[Lowered; 2], sources: &[&str; 2]) {
     let declarations:Vec<_>=functions.iter().zip(sources).map(|(f,source)|json!({
         "sha256":sha256(source.as_bytes()),"start_byte":f.start,"end_byte":f.end,"helpers":f.helpers
     })).collect();

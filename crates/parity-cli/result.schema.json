@@ -31,7 +31,8 @@
         "primitive-boolean-v1",
         "guarded-binary64-v1",
         "primitive-inputs-v1",
-        "immutable-records-v1"
+        "immutable-records-v1",
+        "string-predicate-v1"
       ]
     },
     "status": {
@@ -61,7 +62,8 @@
           "record",
           "record-undefined",
           "array",
-          "array-undefined"
+          "array-undefined",
+          "number-boolean-null-undefined-string"
         ]
       }
     },
@@ -90,7 +92,14 @@
           "inputs": {
             "type": "array",
             "items": {
-              "$ref": "#/$defs/argument"
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/argument"
+                },
+                {
+                  "$ref": "#/$defs/resultValue"
+                }
+              ]
             }
           },
           "original": {
@@ -257,7 +266,9 @@
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
-          "items": { "$ref": "#/$defs/path" }
+          "items": {
+            "$ref": "#/$defs/path"
+          }
         },
         "records": {
           "type": "array",
@@ -443,7 +454,12 @@
           "const": "z3-unsat"
         },
         "semantic_model": {
-          "enum": ["primitive-js-v1", "primitive-js-v2", "immutable-records-v1"]
+          "enum": [
+            "primitive-js-v1",
+            "primitive-js-v2",
+            "immutable-records-v1",
+            "string-predicate-v1"
+          ]
         },
         "counterexamples": {
           "maxItems": 0
@@ -462,7 +478,8 @@
               "record",
               "record-undefined",
               "array",
-              "array-undefined"
+              "array-undefined",
+              "number-boolean-null-undefined-string"
             ]
           }
         },
@@ -486,7 +503,12 @@
           "const": "node-witness"
         },
         "semantic_model": {
-          "enum": ["primitive-js-v1", "primitive-js-v2", "immutable-records-v1"]
+          "enum": [
+            "primitive-js-v1",
+            "primitive-js-v2",
+            "immutable-records-v1",
+            "string-predicate-v1"
+          ]
         },
         "counterexamples": {
           "minItems": 1
@@ -505,7 +527,8 @@
               "record",
               "record-undefined",
               "array",
-              "array-undefined"
+              "array-undefined",
+              "number-boolean-null-undefined-string"
             ]
           }
         },
@@ -917,7 +940,7 @@
       },
       "semantic_model": {
         "not": {
-          "const": "immutable-records-v1"
+          "enum": ["immutable-records-v1", "string-predicate-v1"]
         }
       }
     }
@@ -1014,13 +1037,101 @@
                 "enum": ["record", "record-undefined", "array", "array-undefined"]
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "semantic_model": {
+            "const": "string-predicate-v1"
+          }
+        }
+      },
+      "then": {
+        "required": ["string_predicates", "sources", "declarations", "domain_source"],
+        "properties": {
+          "string_predicates": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {
+              "pattern": "^[0-3]$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 16,
+              "not": {
+                "pattern": "[^ -~]"
+              }
+            }
+          },
+          "input_domain": {
+            "contains": {
+              "const": "number-boolean-null-undefined-string"
+            },
+            "items": {
+              "enum": ["number-boolean-null-undefined-string", "number-boolean-null-undefined"]
+            }
+          },
+          "domain_source": {
+            "const": "default"
           },
           "counterexamples": {
             "items": {
               "properties": {
                 "inputs": {
                   "items": {
-                    "$ref": "#/$defs/value"
+                    "$ref": "#/$defs/resultValue"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "string_predicates": false,
+          "input_domain": {
+            "items": {
+              "not": {
+                "const": "number-boolean-null-undefined-string"
+              }
+            }
+          }
+        },
+        "if": {
+          "properties": {
+            "semantic_model": {
+              "const": "immutable-records-v1"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "counterexamples": {
+              "items": {
+                "properties": {
+                  "inputs": {
+                    "items": {
+                      "$ref": "#/$defs/argument"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "counterexamples": {
+              "items": {
+                "properties": {
+                  "inputs": {
+                    "items": {
+                      "$ref": "#/$defs/value"
+                    }
                   }
                 }
               }

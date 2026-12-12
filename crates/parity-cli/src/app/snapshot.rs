@@ -1,0 +1,253 @@
+use parity_core::{Language, ModuleSource, sha256};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::{BufRead, BufReader, Read, Write},
+    path::{Component, Path},
+    process::{Command, Stdio},
+};
+
+const MAX_FILE: usize = 8 * 1024 * 1024;
+const MAX_TREE: usize = 128 * 1024 * 1024;
+const MAX_FILES: usize = 20_000;
+type Result<T> = std::result::Result<T, String>;
+
+pub(super) struct File {
+    pub path: String,
+    pub digest: String,
+    pub source: Result<(Language, String)>,
+}
+impl File {
+    pub fn source(&self) -> Result<ModuleSource<'_>> {
+        self.source
+            .as_ref()
+            .map(|(language, text)| ModuleSource {
+                language: *language,
+                text,
+            })
+            .map_err(Clone::clone)
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Snapshot {
+    pub files: BTreeMap<String, File>,
+    bytes: usize,
+}
+
+impl Snapshot {
+    fn insert(&mut self, name: &str, data: Vec<u8>) -> Result<()> {
+        self.bytes += data.len();
+        if self.files.len() >= MAX_FILES || self.bytes > MAX_TREE || data.len() > MAX_FILE {
+            return Err("snapshot exceeds 20,000 files, 128 MiB total or 8 MiB per file".into());
+        }
+        let digest = sha256(&data);
+        let language = super::super::language(name);
+        let path = Path::new(name);
+        let ext = path.extension().and_then(std::ffi::OsStr::to_str);
+        let key = match ext {
+            Some("ts") if language.is_ok() => path.with_extension("js"),
+            Some("mts") if language.is_ok() => path.with_extension("mjs"),
+            Some("tsx" | "jsx") => path.with_extension("js"),
+            _ => path.to_owned(),
+        };
+        let source = match ext {
+            Some("tsx" | "jsx") => Err("JSX rendering and effects are unsupported".into()),
+            Some("ts" | "mts" | "mjs" | "js") if data.len() <= 65536 => language.and_then(|lang| {
+                String::from_utf8(data)
+                    .map(|text| (lang, text))
+                    .map_err(|_| "invalid UTF-8 source".into())
+            }),
+            Some("ts" | "mts" | "mjs" | "js") => Err("source exceeds 64 KiB budget".into()),
+            _ => Err("non-module file outside the ESM model".into()),
+        };
+        let file = File {
+            path: name.to_owned(),
+            digest,
+            source,
+        };
+        if self
+            .files
+            .insert(key.to_str().ok_or("non-UTF-8 path")?.to_owned(), file)
+            .is_some()
+        {
+            return Err(format!("ambiguous runtime module path for {name}"));
+        }
+        Ok(())
+    }
+
+    fn read(&mut self, root: &Path, name: &str, allow_deleted: bool) -> Result<()> {
+        let mut path = root.to_owned();
+        for component in Path::new(name).components() {
+            let Component::Normal(part) = component else {
+                return Err("non-relative snapshot path".into());
+            };
+            path.push(part);
+            match path.symlink_metadata() {
+                Ok(meta) if meta.is_symlink() => {
+                    return Err(format!("symlink in snapshot at {name}"));
+                }
+                Err(e) if allow_deleted && e.kind() == std::io::ErrorKind::NotFound => {
+                    return Ok(());
+                }
+                Err(e) => return Err(e.to_string()),
+                _ => (),
+            }
+        }
+        if !path.is_file() {
+            return Err(format!("expected a regular file at {name}"));
+        }
+        let mut data = Vec::new();
+        fs::File::open(&path)
+            .map_err(|e| e.to_string())?
+            .take((MAX_FILE + 1) as u64)
+            .read_to_end(&mut data)
+            .map_err(|e| e.to_string())?;
+        self.insert(name, data)
+    }
+
+    pub fn directory(root: &str) -> Result<Self> {
+        let root = Path::new(root);
+        if !root.symlink_metadata().map_err(|e| e.to_string())?.is_dir() {
+            return Err("expected application directory".into());
+        }
+        let mut pending = vec![root.to_owned()];
+        let mut snapshot = Self::default();
+        let mut remaining = 40_000usize;
+        while let Some(folder) = pending.pop() {
+            for entry in fs::read_dir(folder).map_err(|e| e.to_string())? {
+                remaining = remaining
+                    .checked_sub(1)
+                    .ok_or("over 40,000 directory entries")?;
+                let entry = entry.map_err(|e| e.to_string())?;
+                let path = entry.path();
+                if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
+                    if entry.file_name() == ".git" || entry.file_name() == "node_modules" {
+                        return Err(
+                            "use a dedicated source tree or check --against for a Git worktree"
+                                .into(),
+                        );
+                    }
+                    pending.push(path);
+                } else {
+                    let name = path
+                        .strip_prefix(root)
+                        .map_err(|e| e.to_string())?
+                        .to_str()
+                        .ok_or("non-UTF-8 path")?;
+                    snapshot.read(root, name, false)?;
+                }
+            }
+        }
+        Ok(snapshot)
+    }
+
+    pub fn worktree(root: &str) -> Result<Self> {
+        let mut tree = Self::default();
+        let entries = git(
+            root,
+            &[
+                "ls-files",
+                "--cached",
+                "--others",
+                "--exclude-standard",
+                "-z",
+                "--",
+                ".",
+            ],
+        )?;
+        for name in entries.split_terminator('\0') {
+            tree.read(Path::new(root), name, true)?;
+        }
+        Ok(tree)
+    }
+
+    pub fn revision(root: &str, rev: &str) -> Result<(String, Self)> {
+        let id = git(
+            root,
+            &[
+                "rev-parse",
+                "--verify",
+                "--end-of-options",
+                &format!("{rev}^{{commit}}"),
+            ],
+        )?
+        .trim()
+        .to_owned();
+        if !matches!(id.len(), 40 | 64) || !id.bytes().all(|c| c.is_ascii_hexdigit()) {
+            return Err("invalid commit id".into());
+        }
+        let manifest = git(root, &["ls-tree", "-rlz", &id, "--", "."])?;
+        let mut child = command(root)
+            .args(["cat-file", "--batch"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        let result = read_blobs(
+            &manifest,
+            child.stdin.take().ok_or("missing Git input")?,
+            child.stdout.take().ok_or("missing Git output")?,
+        );
+        if result.is_err() {
+            let _ = child.kill();
+        }
+        let status = child.wait().map_err(|e| e.to_string())?;
+        let snapshot = result?;
+        if !status.success() {
+            return Err("Git blob reader failed".into());
+        }
+        Ok((id, snapshot))
+    }
+}
+
+fn command(root: &str) -> Command {
+    let mut cmd = Command::new("timeout");
+    cmd.args(["60", "git", "--no-replace-objects", "-C", root]);
+    cmd.env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_TERMINAL_PROMPT", "0");
+    cmd
+}
+
+fn git(root: &str, args: &[&str]) -> Result<String> {
+    let output = command(root)
+        .args(args)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !output.status.success() || output.stdout.len() > 16 * 1024 * 1024 {
+        return Err(format!(
+            "Git {} failed or exceeded the inventory budget",
+            args[0]
+        ));
+    }
+    String::from_utf8(output.stdout).map_err(|_| "non-UTF-8 Git output".into())
+}
+
+fn read_blobs(manifest: &str, mut input: impl Write, output: impl Read) -> Result<Snapshot> {
+    let mut reader = BufReader::new(output);
+    let mut tree = Snapshot::default();
+    for row in manifest.split_terminator('\0') {
+        let (header, name) = row.split_once('\t').ok_or("invalid Git tree")?;
+        let fields: Vec<_> = header.split_ascii_whitespace().collect();
+        let ["100644" | "100755", "blob", oid, size] = fields.as_slice() else {
+            return Err(format!("non-file in baseline at {name}"));
+        };
+        let size = size.parse::<usize>().map_err(|e| e.to_string())?;
+        if size > MAX_FILE {
+            return Err(format!("file over 8 MiB at {name}"));
+        }
+        writeln!(input, "{oid}").map_err(|e| e.to_string())?;
+        let mut line = String::new();
+        reader.read_line(&mut line).map_err(|e| e.to_string())?;
+        if line != format!("{oid} blob {size}\n") {
+            return Err("unexpected Git blob header".into());
+        }
+        let mut data = vec![0; size + 1];
+        reader.read_exact(&mut data).map_err(|e| e.to_string())?;
+        if data.pop() != Some(b'\n') {
+            return Err("truncated Git blob".into());
+        }
+        tree.insert(name, data)?;
+    }
+    Ok(tree)
+}

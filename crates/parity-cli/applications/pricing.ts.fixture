@@ -1,0 +1,10 @@
+import { percentOf as percentage } from "./percentage.js";
+
+export function discounted(price: number, discount: number) {
+  return price - percentage(discount, price);
+}
+
+export function withTax(price: number, rate: number, exempt: boolean) {
+  if (exempt) return price;
+  return price + percentage(rate, price);
+}

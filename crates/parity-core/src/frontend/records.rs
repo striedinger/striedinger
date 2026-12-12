@@ -1,8 +1,8 @@
 use super::{Context, Env, Intrinsics, Language, Lowered, StaticMemberExpression, parse};
-use crate::{BinaryOp, Domain, Expr, UnaryOp, Value};
+use crate::{BinaryOp, Domain, Expr, Label, UnaryOp, Value};
 use oxc_ast::ast::Expression;
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Identity of a static property chain, independent of parameter names.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -48,6 +48,8 @@ pub struct Layout {
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     arrays: BTreeSet<Path>,
     slots: Vec<Slot>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    predicates: BTreeMap<usize, Label>,
 }
 
 #[derive(Clone)]
@@ -58,10 +60,12 @@ struct Read {
 
 #[derive(Default)]
 pub(super) struct Reads {
+    arity: usize,
     paths: Vec<Read>,
+    predicates: BTreeMap<usize, Label>,
     guarded: BTreeSet<Path>,
     known: Facts,
-    eager: Vec<(Expr, Facts)>,
+    eager: Vec<(Expr, Facts, bool)>,
 }
 
 fn undefined_test(expr: &Expr) -> Option<(usize, bool)> {
@@ -81,6 +85,7 @@ fn undefined_test(expr: &Expr) -> Option<(usize, bool)> {
 impl Reads {
     pub(super) fn new(arity: usize) -> Self {
         Self {
+            arity,
             paths: (0..arity)
                 .map(|parameter| Read {
                     path: Path::root(parameter),
@@ -90,6 +95,23 @@ impl Reads {
             ..Self::default()
         }
     }
+    pub(super) fn predicate(&mut self, index: usize, label: Label) -> Result<Expr, String> {
+        if index >= self.arity
+            || self
+                .predicates
+                .insert(index, label)
+                .is_some_and(|previous| previous != label)
+        {
+            return Err("one strict label predicate per primitive parameter is supported".into());
+        }
+        let marker = self.paths.len();
+        self.paths.push(self.paths[index].clone());
+        Ok(Expr::Input(marker))
+    }
+    pub(super) fn has_predicates(&self) -> bool {
+        !self.predicates.is_empty()
+    }
+
     fn facts(&self, test: &Expr, truth: bool, known: &mut Facts) {
         if let Some((i, positive)) = undefined_test(test) {
             if truth == positive {
@@ -121,7 +143,10 @@ impl Reads {
     }
 
     pub(super) fn retain(&mut self, value: &Expr) {
-        self.eager.push((value.clone(), self.known.clone()));
+        self.eager.push((value.clone(), self.known.clone(), true));
+    }
+    pub(super) fn require_scalar(&mut self, value: &Expr) {
+        self.eager.push((value.clone(), self.known.clone(), false));
     }
     pub(super) fn len(&self) -> usize {
         self.paths.len()
@@ -279,7 +304,25 @@ impl Layout {
                 records.insert(path);
             }
         }
-        if records.is_empty() {
+        let mut predicates = left.predicates.clone();
+        for (&index, &label) in &right.predicates {
+            if predicates
+                .insert(index, label)
+                .is_some_and(|old| old != label)
+            {
+                return Err("different string predicates on the same input".into());
+            }
+        }
+        if !predicates.is_empty()
+            && left
+                .paths
+                .iter()
+                .chain(&right.paths)
+                .any(|read| !read.path.fields.is_empty())
+        {
+            return Err("string predicates cannot be combined with record reads".into());
+        }
+        if records.is_empty() && predicates.is_empty() {
             return Err("original has no record inputs".into());
         }
         if right
@@ -309,10 +352,11 @@ impl Layout {
         for path in paths {
             let presence = records.contains(&path);
             if !presence || optional.contains(&path) {
+                let flag = presence || predicates.contains_key(&path.parameter);
                 slots.push(Slot {
                     path,
                     presence,
-                    domain: if presence {
+                    domain: if flag {
                         Domain::Boolean
                     } else {
                         Domain::Modeled
@@ -328,7 +372,14 @@ impl Layout {
             records,
             arrays,
             slots,
+            predicates,
         })
+    }
+
+    /// Strict string equality tests represented by Boolean solver inputs.
+    #[must_use]
+    pub const fn predicates(&self) -> &BTreeMap<usize, Label> {
+        &self.predicates
     }
 
     /// Source argument count before projection.
@@ -368,8 +419,11 @@ impl Layout {
             layout: self,
             reads,
         };
-        for (eager, known) in &reads.eager {
-            projection.rewrite(eager, known, true)?;
+        for (eager, known, allow_record) in &reads.eager {
+            if !self.predicates.is_empty() && *allow_record && matches!(eager, Expr::Input(_)) {
+                continue;
+            }
+            projection.rewrite(eager, known, *allow_record)?;
         }
         projection.rewrite(result, &BTreeSet::new(), false)
     }
@@ -384,6 +438,11 @@ type Facts = BTreeSet<Path>;
 
 impl Projection<'_> {
     fn project_read(&self, i: usize, known: &Facts, allow_record: bool) -> Result<Expr, String> {
+        if self.layout.predicates.contains_key(&i) {
+            return Err(
+                "a string discriminator may only be observed by its strict label test".into(),
+            );
+        }
         let read = &self.reads.paths[i];
         let path = &read.path;
         let mut value = if self.layout.records.contains(path) {
