@@ -1,20 +1,27 @@
-import { copyFile, mkdir, readFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { stripTypeScriptTypes } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { readVersion } from "./read-version.mts";
+
 const packageDirectory = dirname(fileURLToPath(import.meta.resolve("@jsquash/avif")));
-const AVIF_VERSION = (
-  JSON.parse(await readFile(join(packageDirectory, "package.json"), "utf8")) as { version: string }
-).version;
+const AVIF_VERSION = await readVersion(join(packageDirectory, "package.json"));
 const outputDirectory = fileURLToPath(
   new URL(`../public/vendor/jsquash-avif/${AVIF_VERSION}/`, import.meta.url),
 );
 
+const workerSource = await readFile(
+  new URL("./assets/avif-codec-worker.mts", import.meta.url),
+  "utf8",
+);
 await mkdir(outputDirectory, { recursive: true });
 await Promise.all([
-  copyFile(
-    fileURLToPath(new URL("./assets/avif-codec-worker.js", import.meta.url)),
+  writeFile(
     join(outputDirectory, "worker.js"),
+    stripTypeScriptTypes(workerSource)
+      .replaceAll("@jsquash/avif/codec/enc/", "./")
+      .replaceAll("@jsquash/avif/", "./"),
   ),
   copyFile(join(packageDirectory, "codec/enc/avif_enc.js"), join(outputDirectory, "avif_enc.js")),
   copyFile(

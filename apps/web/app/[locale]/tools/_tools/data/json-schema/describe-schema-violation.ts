@@ -68,5 +68,7 @@ export function describeSchemaViolation(
       return formatMessage(messages["Cannot resolve the reference {reference}."], {
         reference: violation.reference,
       });
+    default:
+      throw new RangeError("Unexpected keyword");
   }
 }

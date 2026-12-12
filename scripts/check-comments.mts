@@ -85,7 +85,7 @@ function rustComments(source: string): Comment[] {
   let index = 0;
   while (index < source.length) {
     const character = source[index];
-    const previous = index > 0 ? source[index - 1] : "";
+    const previous = source.charAt(index - 1);
     const isIdentifierBoundary = !/\w/.test(previous);
     if (source.startsWith("//", index)) {
       const end = lineEnd(source, index);
@@ -97,7 +97,7 @@ function rustComments(source: string): Comment[] {
       index = end;
     } else if (isIdentifierBoundary && rawStringStart.test(source.slice(index, index + 260))) {
       const opening = rawStringStart.exec(source.slice(index, index + 260))?.[0] ?? "";
-      const closing = `"${opening.replace(/^[a-z]+|"$/g, "")}`;
+      const closing = `"${opening.replaceAll(/^[a-z]+|"$/g, "")}`;
       const end = source.indexOf(closing, index + opening.length);
       index = end === -1 ? source.length : end + closing.length;
     } else if (character === '"') {
@@ -237,13 +237,15 @@ function findComments(path: string, language: Language, source: string): Comment
       return cssComments(source);
     case "hash":
       return hashComments(source);
+    default:
+      throw new RangeError("Unexpected language");
   }
 }
 
 const noticePattern =
   /SPDX-License-Identifier|@license|Copyright (?:\(c\)|©|\d{4})|Licensed under/i;
 const scriptDirectivePattern =
-  /^(?:\/\/|\/\*)\s*(?:oxlint-(?:disable|enable)|eslint-(?:disable|enable)|@ts-(?:expect-error|ignore|nocheck|check)|@vitest-environment|@jsxImportSource|prettier-ignore|oxfmt-ignore|webpackIgnore|turbopackIgnore|@vite-ignore|[#@]__PURE__)/;
+  /^(?:\/\/|\/\*)\s*(?:oxlint-(?:disable|enable)|@ts-check|@vitest-environment|@jsxImportSource|prettier-ignore|oxfmt-ignore|webpackIgnore|turbopackIgnore|@vite-ignore|[#@]__PURE__)/;
 const hashDirectivePattern =
   /^#\s*(?:shellcheck\s|noqa|type:|pragma|yaml-language-server:|syntax=)|^#:schema/;
 function isAllowed(language: Language, comment: Comment): boolean {
@@ -260,6 +262,8 @@ function isAllowed(language: Language, comment: Comment): boolean {
       return /^\/\*\s*(?:prettier-ignore|oxfmt-ignore)/.test(text);
     case "hash":
       return (comment.start === 0 && text.startsWith("#!")) || hashDirectivePattern.test(text);
+    default:
+      throw new RangeError("Unexpected language");
   }
 }
 

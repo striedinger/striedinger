@@ -5,8 +5,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { buildDecision } from "./ignore-build.mts";
-
 const directories: string[] = [];
 
 afterEach(function cleanRepositories() {
@@ -58,9 +56,7 @@ describe("Vercel web build gate", function () {
     const repo = repository();
     repo.commit("crates/pkmn/src/lib.rs");
     repo.commit("Cargo.lock");
-    expect(
-      buildDecision({ cwd: repo.cwd, environment: { VERCEL_GIT_PREVIOUS_SHA: repo.base } }).build,
-    ).toBe(false);
+    expect(gateExit(repo.cwd, repo.base)).toBe(0);
   });
 
   it("builds a preview that reverted a previously deployed web change", function () {
@@ -79,23 +75,15 @@ describe("Vercel web build gate", function () {
     renameSync(join(repo.cwd, "apps/web/page.tsx"), join(repo.cwd, "crates/moved-file.txt"));
     repo.git("add", "--all");
     repo.git("commit", "-qm", "Move source out of web");
-    expect(
-      buildDecision({ cwd: repo.cwd, environment: { VERCEL_GIT_PREVIOUS_SHA: repo.base } }).build,
-    ).toBe(true);
+    expect(gateExit(repo.cwd, repo.base)).toBe(1);
   });
 
   it("builds conservatively when history is unavailable or a production baseline is missing", function () {
     const repo = repository();
     repo.git("update-ref", "-d", "refs/remotes/origin/main");
-    expect(buildDecision({ cwd: repo.cwd, environment: { VERCEL_ENV: "preview" } }).build).toBe(
-      true,
-    );
-    expect(buildDecision({ cwd: repo.cwd, environment: { VERCEL_ENV: "production" } }).build).toBe(
-      true,
-    );
-    expect(
-      buildDecision({ cwd: repo.cwd, environment: { VERCEL_GIT_PREVIOUS_SHA: "invalid" } }).build,
-    ).toBe(true);
+    expect(gateExit(repo.cwd, undefined, "preview")).toBe(1);
+    expect(gateExit(repo.cwd, undefined, "production")).toBe(1);
+    expect(gateExit(repo.cwd, "invalid")).toBe(1);
   });
 
   it("uses the complete production deployment range from the web directory", function () {

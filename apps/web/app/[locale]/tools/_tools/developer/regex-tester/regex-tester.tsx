@@ -17,7 +17,7 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
-import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
+import { useDebouncedRequest } from "../../../../../../lib/tools/use-debounced-value";
 import { useTimedWorkerComputation } from "../encoding-shared/use-timed-worker-computation";
 import { RegexEscapeHelper } from "./regex-escape-helper";
 import { explainRegex } from "./regex-explain";
@@ -89,8 +89,8 @@ export function RegexTester({ messages }: RegexTesterProps) {
     ? extractGroup
     : "0";
 
-  const requestKey = useDebouncedValue(
-    JSON.stringify({
+  const request = useDebouncedRequest(
+    {
       extractGroup: selectedGroup,
       flags,
       mode,
@@ -99,10 +99,9 @@ export function RegexTester({ messages }: RegexTesterProps) {
       sortExtracted,
       text,
       uniqueExtracted,
-    } satisfies RegexRequest),
+    } satisfies RegexRequest,
     200,
   );
-  const request = JSON.parse(requestKey) as RegexRequest;
   const computation = useTimedWorkerComputation<RegexRequest, RegexResult>({
     createWorker: createRegexWorker,
     loadFallback: loadRegexFallback,

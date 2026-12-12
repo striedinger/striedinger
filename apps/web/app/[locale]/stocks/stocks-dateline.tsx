@@ -1,9 +1,9 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { useSyncExternalStore } from "react";
 
 import { getDateTimeFormat } from "../../../lib/intl-cache";
+import { hasText } from "../../../lib/values";
 
 function subscribeToNothing() {
   return function unsubscribeFromNothing() {};
@@ -21,7 +21,7 @@ export function StocksDateline({ locale }: { locale: string }) {
   const today = useSyncExternalStore(subscribeToNothing, getToday, getNoDate);
   return (
     <Text className="h-8.5 px-4 text-ios-title1 font-bold text-ios-secondary-label">
-      {today
+      {hasText(today)
         ? getDateTimeFormat(locale, { month: "long", day: "numeric" }).format(new Date(today))
         : null}
     </Text>

@@ -6,6 +6,7 @@ import type { RegexTesterMessageKey } from "./regex-tester-messages";
 
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
+import { occurrenceKey } from "../../../../../../lib/values";
 import { RegexGroupValue } from "./regex-group-value";
 
 interface RegexMatchListProps {
@@ -19,6 +20,7 @@ export function RegexMatchList({ matches, messages }: RegexMatchListProps) {
   return (
     <IosListSection className="px-0" header={messages.Matches}>
       {matches.slice(0, listedMatchLimit).map(function renderMatch(match, position) {
+        const nextKey = occurrenceKey();
         return (
           <li
             key={match.index}
@@ -47,8 +49,7 @@ export function RegexMatchList({ matches, messages }: RegexMatchListProps) {
                 {match.groups.map(function renderGroup(group, groupIndex) {
                   const range = match.groupRanges?.[groupIndex];
                   return (
-                    // oxlint-disable-next-line react/no-array-index-key
-                    <div key={groupIndex} className="contents">
+                    <div key={nextKey(JSON.stringify([group, range]))} className="contents">
                       <dt className="font-mono text-ios-secondary-label">${groupIndex + 1}</dt>
                       <dd className="min-w-0 wrap-anywhere">
                         <RegexGroupValue value={group} unmatchedLabel={messages.Unmatched} />

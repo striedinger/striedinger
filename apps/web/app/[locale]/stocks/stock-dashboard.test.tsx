@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { StockDetail, StockQuote, StocksLabels } from "./types";
+import type { StockDetail, StockQuote } from "./types";
 
+import { labels } from "../../../test/stock-labels";
 import { StockDashboard } from "./stock-dashboard";
 
 const navigationMocks = vi.hoisted(function createNavigationMocks() {
@@ -23,38 +24,6 @@ vi.mock("./haptics", function mockStockHaptics() {
 
 const apple = { symbol: "AAPL", name: "Apple", exchange: "NASDAQ", currency: "USD" };
 const tesla = { symbol: "TSLA", name: "Tesla", exchange: "NASDAQ", currency: "USD" };
-
-const labels: StocksLabels = {
-  added: "Added",
-  addToWatchlist: "Add to Watchlist",
-  afterHours: "After hours",
-  attribution: "Attribution",
-  chart: "Chart",
-  chartHelp: "Inspect prices",
-  close: "Close",
-  copied: "Link copied",
-  dataUnavailable: "Market data unavailable",
-  demo: "Demo data",
-  description: "Description",
-  emptyWatchlist: "Empty watchlist",
-  high: "High",
-  loading: "Loading market data",
-  low: "Low",
-  marketClosed: "Market closed",
-  marketOpen: "Market open",
-  open: "Open",
-  preMarket: "Pre-market",
-  price: "Price",
-  remove: "Remove",
-  search: "Search stocks",
-  searchHelp: "Search help",
-  searchPlaceholder: "Search by company or ticker",
-  share: "Share chart",
-  title: "Stocks",
-  toggleChange: "Switch change",
-  volume: "Volume",
-  watchlist: "Watchlist",
-};
 
 const appleQuote: StockQuote = {
   change: 2,
@@ -145,20 +114,23 @@ async function renderDashboard({
   searchResults?: (typeof apple)[];
   selectedSymbol?: string | null;
 } = {}) {
-  // oxlint-disable-next-line typescript/require-await
   await act(async function renderWithStreamedData() {
+    const detailData = Promise.resolve(detail);
+    const quoteData = Promise.resolve({ AAPL: appleQuote });
+    const results = Promise.resolve(searchResults);
     render(
       <StockDashboard
-        detail={Promise.resolve(detail)}
+        detail={detailData}
         labels={labels}
         listParameter={null}
         locale="en-US"
-        quotes={Promise.resolve({ AAPL: appleQuote })}
+        quotes={quoteData}
         searchQuery={searchQuery}
-        searchResults={Promise.resolve(searchResults)}
+        searchResults={results}
         selectedSymbol={selectedSymbol}
         timeframe="1D"
       />,
     );
+    await Promise.all([detailData, quoteData, results]);
   });
 }

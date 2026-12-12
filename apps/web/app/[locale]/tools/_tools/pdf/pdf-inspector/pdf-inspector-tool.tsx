@@ -1,5 +1,4 @@
 "use client";
-
 import { DocIcon } from "@workspace/icons/doc-icon";
 import { useEffect, useState } from "react";
 
@@ -10,6 +9,7 @@ import type { PdfInspectorReply, PdfInspectorRequest } from "./pdf-inspector-wor
 
 import { IosSegmentedControl } from "../../../../../../components/ios/ios-segmented-control";
 import { ToolFilePicker } from "../../../../../../components/tools/tool-file-picker";
+import { localBytes } from "../../../../../../lib/array-buffers";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { PdfFileHeader } from "../shared/pdf-file-header";
 import { getPdfOpenLabels, getPdfPickerLabels } from "../shared/pdf-open-messages";
@@ -43,7 +43,7 @@ export function PdfInspectorTool({ locale, messages }: PdfInspectorToolProps) {
 
   useEffect(
     function inspectDocument() {
-      if (!bytes || !file) return;
+      if (!bytes || !file) return undefined;
       let cancelled = false;
       const worker = new Worker(new URL("./pdf-inspector-worker.ts", import.meta.url), {
         type: "module",
@@ -65,7 +65,10 @@ export function PdfInspectorTool({ locale, messages }: PdfInspectorToolProps) {
       async function sendRequest(chosenFile: File, decryptedBytes: Uint8Array) {
         const originalBytes = new Uint8Array(await chosenFile.arrayBuffer());
         if (cancelled) return;
-        worker.postMessage({ bytes: decryptedBytes, originalBytes } satisfies PdfInspectorRequest);
+        worker.postMessage(
+          { bytes: decryptedBytes, originalBytes } satisfies PdfInspectorRequest,
+          [],
+        );
       }
       void sendRequest(file, bytes);
       return function cancelInspection() {
@@ -89,7 +92,7 @@ export function PdfInspectorTool({ locale, messages }: PdfInspectorToolProps) {
     if (!bytes) return;
     const { extractPdfAttachment } = await import("./inspect-pdf");
     const data = await extractPdfAttachment(bytes, index);
-    downloadBlob(new Blob([data as Uint8Array<ArrayBuffer>]), name);
+    downloadBlob(new Blob([localBytes(data)]), name);
   }
 
   if (!file) {

@@ -1,6 +1,4 @@
-/// <reference lib="webworker" />
-
+import { createWorkerHandler } from "../../../../../../lib/tools/worker-protocol";
 import { parseTableRequest } from "./parse-table-request";
-import { serveWorkerRequests } from "./serve-worker-requests";
 
-serveWorkerRequests(parseTableRequest);
+self.addEventListener("message", createWorkerHandler(parseTableRequest));

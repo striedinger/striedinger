@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -17,6 +16,7 @@ import type { StockChangeDisplay } from "./stock-quote-summary";
 import type { StocksUrlState } from "./stocks-href";
 import type { StockDetail, StockIdentity, StockQuote, StocksLabels, StockTimeframe } from "./types";
 
+import { hasText } from "../../../lib/values";
 import { playStockHaptic } from "./haptics";
 import { defaultStocks, featuredStocks } from "./stock-defaults";
 import { StockSearch } from "./stock-search";
@@ -64,7 +64,7 @@ export function StockDashboard({
   const watchlist = storedWatchlist ?? [];
   const [changeDisplay, setChangeDisplay] = useState<StockChangeDisplay>("percent");
   const [sheetStock, setSheetStock] = useState<StockIdentity | null>(function findLinkedStock() {
-    return selectedSymbol ? findKnownStock(selectedSymbol) : null;
+    return hasText(selectedSymbol) ? findKnownStock(selectedSymbol) : null;
   });
   const [isSheetOpen, setIsSheetOpen] = useState(selectedSymbol !== null);
   const [isNavigating, startNavigation] = useTransition();
@@ -94,7 +94,7 @@ export function StockDashboard({
 
   useEffect(
     function mirrorWatchlistIntoUrl() {
-      if (!synchronizedHref) return;
+      if (!hasText(synchronizedHref)) return;
       startTransition(function replaceList() {
         router.replace(synchronizedHref, { scroll: false });
       });

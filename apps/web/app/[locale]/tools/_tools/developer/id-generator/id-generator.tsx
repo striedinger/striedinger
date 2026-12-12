@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -18,6 +17,7 @@ import { ToolSelectRow } from "../../../../../../components/tools/tool-select-ro
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
 import { downloadBlob } from "../../../../../../lib/download-blob";
+import { ownKeys } from "../../../../../../lib/values";
 import { IdInspector } from "./id-inspector";
 import {
   generateIds,
@@ -44,7 +44,7 @@ const alphabetLabels = {
   custom: "Custom",
 } as const satisfies Record<NanoIdAlphabet, IdGeneratorMessageKey>;
 
-const alphabetOptions = [...Object.keys(nanoIdAlphabets), "custom"] as NanoIdAlphabet[];
+const alphabetOptions: NanoIdAlphabet[] = [...ownKeys(nanoIdAlphabets), "custom"];
 
 const defaultSettings: IdSettings = {
   count: 5,

@@ -134,7 +134,7 @@ export function PdfStamp({ locale, messages }: PdfStampProps) {
 
   useEffect(
     function readTitle() {
-      if (!document) return;
+      if (!document) return undefined;
       let cancelled = false;
       document
         .getMetadata()
@@ -678,5 +678,7 @@ function getFormatLabel(format: PageNumberFormat, messages: ToolMessages<PdfStam
       return messages["Roman (i, ii, iii)"];
     case "roman-upper":
       return messages["Roman (I, II, III)"];
+    default:
+      throw new RangeError("Unexpected format");
   }
 }

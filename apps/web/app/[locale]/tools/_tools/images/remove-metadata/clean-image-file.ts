@@ -1,5 +1,6 @@
 import type { MetadataBlock, StripOptions } from "./metadata-report";
 
+import { localBytes } from "../../../../../../lib/array-buffers";
 import {
   canvasToBlob,
   loadImageBitmap,
@@ -72,7 +73,7 @@ export async function cleanImageFile(
     return { blob, kept: [], removed, rotated: true };
   }
   return {
-    blob: new Blob([result.bytes as Uint8Array<ArrayBuffer>], { type }),
+    blob: new Blob([localBytes(result.bytes)], { type }),
     kept: result.kept,
     removed: result.removed,
     rotated: false,

@@ -152,7 +152,7 @@ export function AudioJoiner({ messages }: AudioJoinerProps) {
       setResult({ clip: event.data.clip, key });
     }
     worker.addEventListener("message", handleReply);
-    worker.postMessage(request);
+    worker.postMessage(request, []);
   }
 
   async function download() {

@@ -1,5 +1,7 @@
 import semver from "semver";
 
+import { hasText } from "../../../../../../lib/values";
+
 export const bumpTypes = [
   "major",
   "minor",
@@ -45,7 +47,7 @@ export function sortVersions(lines: readonly string[], descending: boolean, loos
   for (const line of lines) {
     const trimmed = line.trim();
     if (!trimmed) continue;
-    if (semver.valid(trimmed, { loose })) valid.push(trimmed);
+    if (hasText(semver.valid(trimmed, { loose }))) valid.push(trimmed);
     else invalid.push(trimmed);
   }
   const sorted = descending ? semver.rsort(valid, { loose }) : semver.sort(valid, { loose });

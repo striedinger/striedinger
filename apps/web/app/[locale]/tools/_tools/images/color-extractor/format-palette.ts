@@ -42,5 +42,7 @@ export function formatPalette(palette: readonly PaletteColor[], format: PaletteE
         null,
         2,
       );
+    default:
+      throw new RangeError("Unexpected format");
   }
 }

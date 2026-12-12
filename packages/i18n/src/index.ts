@@ -14,8 +14,11 @@ export function defineMessages<const Catalog extends MessageCatalog>(catalog: Ca
 
 export function composeCatalogs<const Catalogs extends readonly MessageCatalog[]>(
   ...catalogs: Catalogs
-): UnionToIntersection<Catalogs[number]> {
-  return Object.assign({}, ...catalogs) as unknown as UnionToIntersection<Catalogs[number]>;
+): UnionToIntersection<Catalogs[number]>;
+export function composeCatalogs(...catalogs: readonly MessageCatalog[]): MessageCatalog {
+  const combined: Record<string, string> = {};
+  for (const catalog of catalogs) Object.assign(combined, catalog);
+  return combined;
 }
 
 export function createTranslator<Catalog extends MessageCatalog>(catalog: Catalog) {
@@ -38,7 +41,7 @@ export function resolveLocale(languageTags: readonly string[]): Locale {
       languageTag.trim(),
     );
     const locale = match?.[1]?.toLowerCase();
-    if (!locale || !isLocale(locale)) continue;
+    if (locale === undefined || locale === "" || !isLocale(locale)) continue;
     const weight = Number(match?.[2] ?? 1);
     if (weight === 1) return locale;
     if (weight > highestWeight) {

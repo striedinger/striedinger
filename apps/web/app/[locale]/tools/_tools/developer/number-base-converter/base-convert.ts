@@ -1,3 +1,4 @@
+import { hasText } from "../../../../../../lib/values";
 const digitAlphabet = "0123456789abcdefghijklmnopqrstuvwxyz";
 
 const basePrefixes: Readonly<Partial<Record<number, string>>> = { 2: "0b", 8: "0o", 16: "0x" };
@@ -14,7 +15,7 @@ export function parseInBase(text: string, base: number) {
     digits = digits.slice(1);
   }
   const prefix = basePrefixes[base];
-  if (prefix && digits.startsWith(prefix)) digits = digits.slice(prefix.length);
+  if (hasText(prefix) && digits.startsWith(prefix)) digits = digits.slice(prefix.length);
   if (!digits || digits.length > maximumDigits) return undefined;
   const bigBase = BigInt(base);
   let value = BigInt(0);

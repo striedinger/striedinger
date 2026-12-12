@@ -6,6 +6,7 @@ import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
 import { ToolSelectionCheckbox } from "../../../../../../components/tools/tool-selection-checkbox";
+import { hasText } from "../../../../../../lib/values";
 
 interface ZipListRowProps {
   checked: boolean | "mixed";
@@ -69,7 +70,7 @@ export function ZipListRow({
             className="text-ios-footnote text-ios-secondary-label tabular-nums"
           >
             {detail}
-            {warning ? <span className="text-ios-orange"> · {warning}</span> : null}
+            {hasText(warning) ? <span className="text-ios-orange"> · {warning}</span> : null}
           </Text>
         </span>
         {kind === "folder" ? (

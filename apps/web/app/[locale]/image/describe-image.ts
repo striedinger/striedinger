@@ -1,3 +1,4 @@
+import { isRecord } from "../../../lib/values";
 import { getImageDescriptionOptions } from "./image-description-options";
 
 export interface ImageDescription {
@@ -38,7 +39,14 @@ export async function describeImage(
       ],
       { responseConstraint: descriptionSchema, signal },
     );
-    const { altText, fileName } = JSON.parse(response) as { altText: string; fileName: string };
+    const result: unknown = JSON.parse(response);
+    if (
+      !isRecord(result) ||
+      typeof result["altText"] !== "string" ||
+      typeof result["fileName"] !== "string"
+    )
+      throw new TypeError("Unexpected model response");
+    const { altText, fileName } = result;
     return { altText: altText.trim(), fileStem: toFileStem(fileName) };
   } finally {
     session.destroy();
@@ -87,9 +95,16 @@ export async function translateImageText(
       ],
       { responseConstraint: textTranslationSchema, signal },
     );
-    const result = JSON.parse(response) as { hasText: boolean; text: string; translation: string };
-    return result.hasText && result.text.trim()
-      ? { text: result.text.trim(), translation: result.translation.trim() }
+    const result: unknown = JSON.parse(response);
+    if (
+      !isRecord(result) ||
+      typeof result["hasText"] !== "boolean" ||
+      typeof result["text"] !== "string" ||
+      typeof result["translation"] !== "string"
+    )
+      throw new TypeError("Unexpected model response");
+    return result["hasText"] && result["text"].trim()
+      ? { text: result["text"].trim(), translation: result["translation"].trim() }
       : { text: "", translation: "" };
   } finally {
     session.destroy();
@@ -102,8 +117,8 @@ function toFileStem(name: string) {
       .toLowerCase()
       .normalize("NFKD")
       .replace(/\.[a-z0-9]{2,5}$/, "")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
+      .replaceAll(/[^a-z0-9]+/g, "-")
+      .replaceAll(/^-+|-+$/g, "")
       .slice(0, 60)
       .replace(/-+$/, "") || "image"
   );

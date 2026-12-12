@@ -1,6 +1,7 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 
 import { canvasToBlob } from "../../../../../../lib/tools/images";
+import { hasText } from "../../../../../../lib/values";
 import { renderPdfPage } from "./pdfjs-document";
 
 const maximumConcurrentRenders = 2;
@@ -17,7 +18,7 @@ export async function getPdfPageThumbnail(
 ): Promise<string> {
   const key = `${pageNumber}:${width}`;
   const cached = cachedThumbnails.get(document)?.get(key);
-  if (cached) return cached;
+  if (hasText(cached)) return cached;
   await waitForRenderSlot(signal);
   try {
     const page = await document.getPage(pageNumber);

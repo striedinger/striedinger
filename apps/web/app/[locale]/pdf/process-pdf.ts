@@ -2,6 +2,7 @@ import { createQpdfRunner, type QpdfRunner } from "qpdf-run";
 
 import type { PdfCompressionMode, PdfOperationStage } from "./types";
 
+import { hasText } from "../../../lib/values";
 import { rasterizePdf } from "./rasterize-pdf";
 
 interface ProcessPdfOptions {
@@ -94,11 +95,18 @@ async function runQpdf(
     onProgress?.(92, "compressing");
     return bytes;
   } catch (cause) {
-    const error = cause as Partial<Error> & { stderr?: string[] };
-    const detail = error.stderr?.find(function findUsefulError(line) {
-      return line.trim().length > 0;
+    const error = cause instanceof Error ? cause : new Error("The PDF could not be processed.");
+    const stderr: unknown[] =
+      typeof cause === "object" &&
+      cause !== null &&
+      "stderr" in cause &&
+      Array.isArray(cause.stderr)
+        ? cause.stderr
+        : [];
+    const detail = stderr.find(function findUsefulError(line): line is string {
+      return typeof line === "string" && line.trim().length > 0;
     });
-    throw new Error(detail ?? error.message ?? "The PDF could not be processed.", { cause });
+    throw new Error(detail ?? error.message, { cause });
   }
 }
 
@@ -118,7 +126,7 @@ function getQpdfRunner() {
 }
 
 function createPasswordArguments(password?: string) {
-  return password ? [`--password=${password}`] : [];
+  return hasText(password) ? [`--password=${password}`] : [];
 }
 
 function createPdfBlob(bytes: Uint8Array) {

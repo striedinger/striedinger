@@ -1,5 +1,4 @@
 "use client";
-
 import { FilmIcon } from "@workspace/icons/film-icon";
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef, useState } from "react";
@@ -20,6 +19,7 @@ import { downloadBlob } from "../../../../../../lib/download-blob";
 import { createZip } from "../../../../../../lib/tools/create-zip";
 import { getBaseName } from "../../../../../../lib/tools/file-names";
 import { getImageExtension } from "../../../../../../lib/tools/images";
+import { hasText } from "../../../../../../lib/values";
 import { formatTime } from "../shared/format-time";
 import { ListActionRow } from "../shared/list-action-row";
 import { MediaFileHeader } from "../shared/media-file-header";
@@ -142,7 +142,7 @@ export function VideoFrames({ messages }: VideoFramesProps) {
       pendingRequestRef.current = settle;
       worker.addEventListener("message", handleReply);
       worker.addEventListener("error", handleFailure);
-      worker.postMessage(request);
+      worker.postMessage(request, []);
     });
   }
 
@@ -172,7 +172,7 @@ export function VideoFrames({ messages }: VideoFramesProps) {
             void openFile(files);
           }}
         />
-        {error ? (
+        {hasText(error) ? (
           <Text role="alert" className="px-5 text-center text-ios-footnote text-ios-red">
             {error}
           </Text>
@@ -327,7 +327,7 @@ export function VideoFrames({ messages }: VideoFramesProps) {
           </button>
         </div>
       ) : null}
-      {error ? (
+      {hasText(error) ? (
         <Text role="alert" className="px-5 text-ios-footnote text-ios-red">
           {error}
         </Text>

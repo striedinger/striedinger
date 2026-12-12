@@ -45,7 +45,7 @@ export function JwtDecoder({ input, locale, messages, onChange }: JwtDecoderProp
   const debouncedInput = useDebouncedValue(input, 200);
   const decoded = input.token.trim() ? decodeJwt(input.token) : null;
   const algorithm =
-    decoded?.ok && typeof decoded.token.header["alg"] === "string"
+    decoded?.ok === true && typeof decoded.token.header["alg"] === "string"
       ? decoded.token.header["alg"]
       : "";
   const isHmac = algorithm.startsWith("HS");
@@ -53,14 +53,14 @@ export function JwtDecoder({ input, locale, messages, onChange }: JwtDecoderProp
   const canVerify = debouncedInput.token.trim() !== "" && debouncedInput.key.trim() !== "";
   const result =
     canVerify && verification?.request === verificationRequest ? verification.result : null;
-  const headerJson = decoded?.ok ? JSON.stringify(decoded.token.header, null, 2) : "";
-  const payloadJson = decoded?.ok ? JSON.stringify(decoded.token.payload, null, 2) : "";
+  const headerJson = decoded?.ok === true ? JSON.stringify(decoded.token.header, null, 2) : "";
+  const payloadJson = decoded?.ok === true ? JSON.stringify(decoded.token.payload, null, 2) : "";
 
   useEffect(
     function verifySignature() {
-      if (!canVerify) return;
+      if (!canVerify) return undefined;
       let isCurrent = true;
-      const { key, secretIsBase64, token } = JSON.parse(verificationRequest) as JwtVerifyInput;
+      const { key, secretIsBase64, token } = debouncedInput;
       verifyJwt(token, key, secretIsBase64)
         .then(function showResult(nextResult) {
           if (isCurrent) setVerification({ request: verificationRequest, result: nextResult });
@@ -73,7 +73,7 @@ export function JwtDecoder({ input, locale, messages, onChange }: JwtDecoderProp
         isCurrent = false;
       };
     },
-    [canVerify, verificationRequest],
+    [canVerify, verificationRequest, debouncedInput],
   );
 
   return (
@@ -100,7 +100,7 @@ export function JwtDecoder({ input, locale, messages, onChange }: JwtDecoderProp
           )
         }
       />
-      {decoded?.ok ? (
+      {decoded?.ok === true ? (
         <>
           <div className="grid gap-6 lg:grid-cols-2 lg:gap-5">
             <ToolTextPane
@@ -199,5 +199,7 @@ function describeVerification(
       return messages["This algorithm cannot be verified here."];
     case "key-error":
       return formatMessage(messages["This key could not be read for {algorithm}."], { algorithm });
+    default:
+      throw new RangeError("Unexpected result");
   }
 }

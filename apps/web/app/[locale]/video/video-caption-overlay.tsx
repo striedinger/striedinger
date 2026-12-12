@@ -1,10 +1,10 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 
 import type { PlayheadStore } from "./playhead-store";
 import type { VideoCaption } from "./types";
 
+import { hasText } from "../../../lib/values";
 import { findCaptionAt } from "./captions";
 import { usePlayheadSelection } from "./playhead-store";
 
@@ -18,7 +18,7 @@ export function VideoCaptionOverlay({ captions, playhead }: VideoCaptionOverlayP
     const text = findCaptionAt(captions, time)?.text.trim() ?? "";
     return text === "" ? null : text;
   });
-  if (!caption) return null;
+  if (!hasText(caption)) return null;
   return (
     <Text
       aria-live="polite"

@@ -49,7 +49,7 @@ export function EpisodeRow({
           ) : (
             formatEpisodeDate(item.episode.publishedAt, locale, now)
           )}
-          {item.podcast.explicit ? (
+          {(item.podcast.explicit ?? false) ? (
             <span
               aria-label={messages.Explicit}
               className="inline-flex size-3.5 items-center justify-center rounded-ios-xs bg-ios-secondary-label text-[9px] font-bold text-ios-background"

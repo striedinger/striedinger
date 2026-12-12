@@ -32,29 +32,26 @@ function createBody(request: ResolvedRequest) {
       for (const [name, value] of body.fields) formData.append(name, value);
       return formData;
     }
+    default:
+      throw new RangeError("Unexpected type");
   }
 }
 
 async function readLimitedBody(response: Response, maximumBytes: number) {
   const type = response.headers.get("content-type") ?? "";
   if (!response.body) return { blob: new Blob([], { type }), truncated: false };
-  const reader = response.body.getReader();
   const chunks: Uint8Array<ArrayBuffer>[] = [];
   let size = 0;
-  for (;;) {
-    // oxlint-disable-next-line no-await-in-loop
-    const { done, value } = await reader.read();
-    if (done) return { blob: new Blob(chunks, { type }), truncated: false };
+  for await (const value of response.body) {
     const remaining = maximumBytes - size;
     if (value.byteLength > remaining) {
       chunks.push(value.slice(0, remaining));
-      // oxlint-disable-next-line no-await-in-loop
-      await reader.cancel();
       return { blob: new Blob(chunks, { type }), truncated: true };
     }
     chunks.push(value);
     size += value.byteLength;
   }
+  return { blob: new Blob(chunks, { type }), truncated: false };
 }
 
 function isTextual(contentType: string) {

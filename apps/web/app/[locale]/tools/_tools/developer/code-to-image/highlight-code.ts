@@ -1,5 +1,6 @@
 import type { HLJSApi, LanguageFn } from "highlight.js";
 
+import { ownKeys } from "../../../../../../lib/values";
 import { tokenizeHighlightedHtml } from "./code-tokens";
 
 export const codeLanguages = {
@@ -30,7 +31,7 @@ export const codeLanguages = {
 
 export type CodeLanguage = keyof typeof codeLanguages;
 
-export const codeLanguageIds = Object.keys(codeLanguages) as CodeLanguage[];
+export const codeLanguageIds = ownKeys(codeLanguages);
 
 const languageLoaders: Readonly<Record<CodeLanguage, () => Promise<{ default: LanguageFn }>>> = {
   javascript: function loadJavascript() {
@@ -132,7 +133,10 @@ export async function highlightCode(code: string, language: CodeLanguage | "auto
       ? highlighter.highlightAuto(code, codeLanguageIds)
       : highlighter.highlight(code, { language, ignoreIllegals: true });
   return {
-    language: (result.language ?? "") as CodeLanguage | "",
+    language:
+      codeLanguageIds.find(function matches(candidate) {
+        return candidate === result.language;
+      }) ?? ("" as const),
     lines: tokenizeHighlightedHtml(result.value),
   };
 }

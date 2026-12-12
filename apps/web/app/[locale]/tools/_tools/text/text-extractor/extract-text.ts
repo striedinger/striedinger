@@ -1,4 +1,5 @@
 import { getCollator } from "../../../../../../lib/intl-cache";
+import { hasText } from "../../../../../../lib/values";
 
 export const extractionTypes = [
   "url",
@@ -107,7 +108,7 @@ function collect(
   const values: string[] = [];
   for (const match of text.matchAll(pattern)) {
     const value = transform(match);
-    if (value) values.push(value);
+    if (hasText(value)) values.push(value);
   }
   return values;
 }
@@ -165,6 +166,8 @@ function extractType(text: string, type: ExtractionType, options: ExtractionOpti
       return collect(text, datePattern, function keepDate(match) {
         return isPlausibleDate(match[0]) ? match[0] : undefined;
       });
+    default:
+      throw new RangeError("Unexpected type");
   }
 }
 

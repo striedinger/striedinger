@@ -1,5 +1,3 @@
-/// <reference lib="webworker" />
-
 import type { PageImageRequest, RenderedPageImage } from "./render-page-images";
 
 import { openPdfjsDocument } from "../shared/pdfjs-document";
@@ -20,7 +18,7 @@ export type PdfToImagesWorkerReply = { source: typeof pdfToImagesMessageSource }
 );
 
 function reply(message: DistributiveOmit<PdfToImagesWorkerReply, "source">) {
-  self.postMessage({ ...message, source: pdfToImagesMessageSource });
+  self.postMessage({ ...message, source: pdfToImagesMessageSource }, []);
 }
 
 type DistributiveOmit<Value, Key extends PropertyKey> = Value extends unknown
@@ -49,3 +47,5 @@ self.addEventListener(
     void renderInWorker(event.data);
   },
 );
+
+declare const self: Pick<Worker, "postMessage" | "addEventListener" | "removeEventListener">;

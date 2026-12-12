@@ -1,16 +1,16 @@
-import { copyFile, mkdir, readFile } from "node:fs/promises";
+import { copyFile, mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { readVersion } from "./read-version.mts";
 
 const transformersRequire = createRequire(
   fileURLToPath(import.meta.resolve("@huggingface/transformers")),
 );
 let runtimeDirectory = dirname(transformersRequire.resolve("onnxruntime-web"));
 while (!runtimeDirectory.endsWith("onnxruntime-web")) runtimeDirectory = dirname(runtimeDirectory);
-const RUNTIME_VERSION = (
-  JSON.parse(await readFile(join(runtimeDirectory, "package.json"), "utf8")) as { version: string }
-).version;
+const RUNTIME_VERSION = await readVersion(join(runtimeDirectory, "package.json"));
 const outputDirectory = fileURLToPath(
   new URL(`../public/vendor/onnxruntime-web/${RUNTIME_VERSION}/`, import.meta.url),
 );

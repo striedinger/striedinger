@@ -1,6 +1,7 @@
 import type { JsonValue } from "../../../../json/types";
 import type { JsonShape } from "../shared/json-shape";
 
+import { hasText } from "../../../../../../lib/values";
 import { addJsonSample, createJsonShape, isRequiredProperty } from "../shared/json-shape";
 
 export interface TypeScriptOptions {
@@ -102,7 +103,7 @@ class TypeScriptWriter {
     }
     const body = lines.join("\n");
     const existing = this.namesByBody.get(body);
-    if (existing) {
+    if (hasText(existing)) {
       this.declarations.splice(placeholder, 1);
       this.usedNames.delete(name);
       return existing;
@@ -191,7 +192,7 @@ class ZodWriter {
     }
     const body = lines.join("\n");
     const existing = this.namesByBody.get(body);
-    if (existing) return existing;
+    if (hasText(existing)) return existing;
     const name = this.uniqueName(nameHint);
     this.namesByBody.set(body, name);
     const exportKeyword = this.options.exportTypes ? "export " : "";

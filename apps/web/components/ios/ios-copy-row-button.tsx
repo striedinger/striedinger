@@ -1,10 +1,10 @@
 "use client";
-
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { CopyIcon } from "@workspace/icons/copy-icon";
 import { useEffect, useState } from "react";
 
 import { copyText } from "../../lib/copy-text";
+import { hasText } from "../../lib/values";
 
 interface IosCopyRowButtonProps {
   copiedLabel: string;
@@ -18,7 +18,7 @@ export function IosCopyRowButton({ copiedLabel, label, value }: IosCopyRowButton
 
   useEffect(
     function clearConfirmation() {
-      if (!copiedAt) return;
+      if (!copiedAt) return undefined;
       const timeoutId = window.setTimeout(function resetCopied() {
         setCopiedAt(0);
       }, 2_000);
@@ -30,13 +30,13 @@ export function IosCopyRowButton({ copiedLabel, label, value }: IosCopyRowButton
   );
 
   async function copyValue() {
-    if (value && (await copyText(value))) setCopiedAt(Date.now());
+    if (hasText(value) && (await copyText(value))) setCopiedAt(Date.now());
   }
 
   return (
     <button
       type="button"
-      disabled={!value}
+      disabled={!hasText(value)}
       className="flex min-h-11 w-full items-center gap-3 px-4 text-left text-ios-body text-ios-tint transition-colors duration-150 outline-none select-none focus-visible:bg-ios-fill active:bg-ios-grouped-cell-pressed disabled:text-ios-tertiary-label motion-reduce:transition-none [&_svg]:size-5"
       onClick={function startCopying() {
         void copyValue();

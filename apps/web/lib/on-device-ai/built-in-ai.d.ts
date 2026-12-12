@@ -10,6 +10,11 @@ interface AICreateMonitor extends EventTarget {
     listener: (event: AIDownloadProgressEvent) => void,
     options?: boolean | AddEventListenerOptions,
   ): void;
+  addEventListener(
+    type: string,
+    callback: EventListenerOrEventListenerObject | null,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
 }
 
 interface AICreateOptions {

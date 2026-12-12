@@ -1,3 +1,4 @@
+import { hasText } from "../../../../../../lib/values";
 export type RegexTokenKind =
   | "alternation"
   | "any"
@@ -86,7 +87,7 @@ function readEscape(pattern: string, start: number, depth: number): RegexToken {
   const simpleKind = simpleEscapes[next];
   if (simpleKind) return token(simpleKind, `\\${next}`, depth);
   const control = controlEscapes[next];
-  if (control && !(next === "0" && /\d/.test(pattern[start + 2] ?? ""))) {
+  if (hasText(control) && !(next === "0" && /\d/.test(pattern[start + 2] ?? ""))) {
     return token("control", `\\${next}`, depth, control);
   }
   if (next === "c") {
@@ -95,11 +96,12 @@ function readEscape(pattern: string, start: number, depth: number): RegexToken {
   }
   if (next === "x") {
     const hex = /^[\dA-Fa-f]{2}/.exec(pattern.slice(start + 2))?.[0];
-    if (hex) return token("unicode", `\\x${hex}`, depth, formatCodePoint(Number.parseInt(hex, 16)));
+    if (hasText(hex))
+      return token("unicode", `\\x${hex}`, depth, formatCodePoint(Number.parseInt(hex, 16)));
   }
   if (next === "u") {
     const braced = /^\{([\dA-Fa-f]+)\}/.exec(pattern.slice(start + 2));
-    if (braced?.[1]) {
+    if (hasText(braced?.[1])) {
       return token(
         "unicode",
         `\\u${braced[0]}`,
@@ -108,7 +110,8 @@ function readEscape(pattern: string, start: number, depth: number): RegexToken {
       );
     }
     const hex = /^[\dA-Fa-f]{4}/.exec(pattern.slice(start + 2))?.[0];
-    if (hex) return token("unicode", `\\u${hex}`, depth, formatCodePoint(Number.parseInt(hex, 16)));
+    if (hasText(hex))
+      return token("unicode", `\\u${hex}`, depth, formatCodePoint(Number.parseInt(hex, 16)));
   }
   if (next === "p" || next === "P") {
     const property = /^\{([^}]*)\}/.exec(pattern.slice(start + 2));
@@ -126,7 +129,7 @@ function readEscape(pattern: string, start: number, depth: number): RegexToken {
     if (name) return token("named-backreference", `\\k${name[0]}`, depth, name[1] ?? "");
   }
   const reference = /^[1-9]\d*/.exec(pattern.slice(start + 1))?.[0];
-  if (reference) return token("backreference", `\\${reference}`, depth, reference);
+  if (hasText(reference)) return token("backreference", `\\${reference}`, depth, reference);
   return token("escaped", `\\${next}`, depth, next);
 }
 
@@ -170,7 +173,7 @@ function readQuantifier(pattern: string, start: number, depth: number): RegexTok
   const braces = /^\{(\d+)(,(\d*))?\}/.exec(pattern.slice(start));
   if (!braces) return null;
   const [source, minimum = "", comma, maximum = ""] = braces;
-  if (!comma) return token("quantifier-exact", source, depth, minimum);
+  if (!hasText(comma)) return token("quantifier-exact", source, depth, minimum);
   if (!maximum) return token("quantifier-min", source, depth, minimum);
   return token("quantifier-range", source, depth, minimum, maximum);
 }

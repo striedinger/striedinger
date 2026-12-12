@@ -16,7 +16,7 @@ export function WaveformCanvas({ channels, className }: WaveformCanvasProps) {
   useEffect(
     function drawWaveform() {
       const canvas = canvasRef.current;
-      if (!canvas) return;
+      if (!canvas) return undefined;
       function draw() {
         if (!canvas) return;
         const ratio = window.devicePixelRatio || 1;

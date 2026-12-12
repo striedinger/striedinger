@@ -67,7 +67,9 @@ const square =
   '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>';
 
 function getCode() {
-  return screen.getByRole("textbox", { name: labels.inputLabel });
+  const input = screen.getByRole("textbox", { name: labels.inputLabel });
+  if (!(input instanceof HTMLTextAreaElement)) throw new TypeError("Missing SVG editor");
+  return input;
 }
 
 describe("SvgEditor", function () {
@@ -94,7 +96,7 @@ describe("SvgEditor", function () {
       create: vi.fn<() => Promise<unknown>>().mockResolvedValue({ destroy() {}, prompt }),
     });
     render(<SvgEditor aiLabels={aiLabels} labels={labels} locale="fr" />);
-    const original = (getCode() as HTMLTextAreaElement).value;
+    const original = getCode().value;
 
     fireEvent.click(await screen.findByRole("button", { name: labels.aiTitle }));
     fireEvent.change(await screen.findByRole("textbox", { name: labels.aiTitle }), {

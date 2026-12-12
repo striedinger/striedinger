@@ -6,7 +6,7 @@ export function useKeyboardInset(target: HTMLElement | null) {
   useEffect(
     function trackVisualViewport() {
       const viewport = window.visualViewport;
-      if (!target || !viewport) return;
+      if (!target || !viewport) return undefined;
       const element: HTMLElement = target;
       const visualViewport: VisualViewport = viewport;
       let frame = 0;

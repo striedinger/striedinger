@@ -33,7 +33,7 @@ export default defineConfig({
           root: "./apps/web",
           environment: "jsdom",
           isolate: false,
-          setupFiles: ["../../packages/ui/vitest.setup.ts"],
+          setupFiles: [fileURLToPath(new URL("./packages/ui/vitest.setup.ts", import.meta.url))],
           include: ["components/**/*.test.tsx", "app/**/*.test.tsx"],
         },
       },

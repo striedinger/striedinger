@@ -14,7 +14,7 @@ export function usePdfPageSizes(document: PDFDocumentProxy | undefined) {
 
   useEffect(
     function readSizes() {
-      if (!document) return;
+      if (!document) return undefined;
       let cancelled = false;
       Promise.all(
         Array.from({ length: document.numPages }, async function readSize(_, index) {

@@ -1,10 +1,10 @@
 "use client";
-
 import { useParams } from "next/navigation";
 import { Suspense } from "react";
 
 import type { PodcastQueueItem, PodcastShow } from "./types";
 
+import { hasText } from "../../../lib/values";
 import { findKnownEpisode } from "./podcast-catalog";
 import { PodcastEpisodePage } from "./podcast-episode-page";
 import { useLibraryEpisode } from "./podcast-library-store";
@@ -29,7 +29,7 @@ export function PodcastEpisodeScreen({ show }: PodcastEpisodeScreenProps) {
   }
 
   const knownItem =
-    podcastId && episodeId
+    hasText(podcastId) && hasText(episodeId)
       ? (findKnownEpisode(podcastId, episodeId) ??
         [...(player.current ? [player.current] : []), ...player.queue].find(matchesRoute) ??
         libraryItem)

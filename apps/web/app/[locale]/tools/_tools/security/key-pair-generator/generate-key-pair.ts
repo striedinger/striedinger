@@ -50,6 +50,8 @@ function getGenerationParameters(
         publicExponent: new Uint8Array([1, 0, 1]),
         hash: "SHA-256",
       };
+    default:
+      throw new RangeError("Unexpected algorithm");
   }
 }
 
@@ -67,10 +69,11 @@ export async function generateKeyPair(
   algorithm: KeyAlgorithm,
   comment: string,
 ): Promise<GeneratedKeyPair> {
-  const keyPair = (await crypto.subtle.generateKey(getGenerationParameters(algorithm), true, [
+  const keyPair = await crypto.subtle.generateKey(getGenerationParameters(algorithm), true, [
     "sign",
     "verify",
-  ])) as CryptoKeyPair;
+  ]);
+  if (!("privateKey" in keyPair)) throw new TypeError("Expected a key pair");
   const [pkcs8, spki, privateJwk, publicJwk] = await Promise.all([
     crypto.subtle.exportKey("pkcs8", keyPair.privateKey),
     crypto.subtle.exportKey("spki", keyPair.publicKey),

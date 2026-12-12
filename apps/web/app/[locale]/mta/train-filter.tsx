@@ -1,9 +1,9 @@
 "use client";
-
 import { cn } from "@workspace/ui/lib/utils";
 
 import type { Coordinates, MtaLabels } from "./types";
 
+import { hasText } from "../../../lib/values";
 import { useMtaNavigation } from "./mta-navigation-provider";
 import { TrainIcon } from "./train-icon";
 
@@ -60,7 +60,7 @@ export function TrainFilter({
               "flex size-9 shrink-0 snap-start items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:scale-90 motion-safe:transition-[transform,opacity]",
               isSelected
                 ? "ring-2 ring-ios-label ring-offset-2 ring-offset-ios-grouped-background"
-                : displayedRoute && "opacity-45",
+                : hasText(displayedRoute) && "opacity-45",
             )}
             onClick={function selectTrainRoute() {
               selectRoute(isSelected ? null : route);

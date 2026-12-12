@@ -1,6 +1,6 @@
 "use client";
 
-import { type Locale, supportedLocales } from "@workspace/i18n";
+import { type Locale, isLocale } from "@workspace/i18n";
 import { useParams } from "next/navigation";
 
 interface ErrorMessages {
@@ -77,11 +77,7 @@ const errorMessages: Record<Locale, ErrorMessages> = {
   },
 };
 
-function isLocale(value: unknown): value is Locale {
-  return supportedLocales.includes(value as Locale);
-}
-
 export function useErrorMessages() {
   const locale = useParams<{ locale?: string }>().locale;
-  return errorMessages[isLocale(locale) ? locale : "en"];
+  return errorMessages[typeof locale === "string" && isLocale(locale) ? locale : "en"];
 }

@@ -203,18 +203,14 @@ function flattenAnnotations(document: PDFDocument) {
       const boundingBox = appearance
         ? readNumbers(appearance.stream.dict.lookupMaybe(PDFName.of("BBox"), PDFArray), 4)
         : undefined;
-      const matrix = appearance
+      const matrix: PdfMatrix | undefined = appearance
         ? (readNumbers(appearance.stream.dict.lookupMaybe(PDFName.of("Matrix"), PDFArray), 6) ?? [
             1, 0, 0, 1, 0, 0,
           ])
         : undefined;
       const transform =
         rect && boundingBox && matrix
-          ? getAppearanceTransform(
-              boundingBox as [number, number, number, number],
-              matrix as unknown as PdfMatrix,
-              rect as [number, number, number, number],
-            )
+          ? getAppearanceTransform(boundingBox, matrix, rect)
           : undefined;
       if (!appearance || !transform) {
         kept += 1;
@@ -259,7 +255,12 @@ function getNormalAppearance(document: PDFDocument, annotation: PDFDict) {
   return stream instanceof PDFStream ? { ref: reference, stream } : undefined;
 }
 
-function readNumbers(array: PDFArray | undefined, length: number) {
+function readNumbers(
+  array: PDFArray | undefined,
+  length: 4,
+): [number, number, number, number] | undefined;
+function readNumbers(array: PDFArray | undefined, length: 6): PdfMatrix | undefined;
+function readNumbers(array: PDFArray | undefined, length: number): readonly number[] | undefined {
   if (array?.size() !== length) return undefined;
   const numbers: number[] = [];
   for (let index = 0; index < length; index += 1) {

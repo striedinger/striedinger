@@ -40,7 +40,7 @@ export function FontInspector({ messages }: FontInspectorProps) {
 
   useEffect(
     function registerFace() {
-      if (!loaded) return;
+      if (!loaded) return undefined;
       document.fonts.add(loaded.face);
       return function unregisterFace() {
         document.fonts.delete(loaded.face);

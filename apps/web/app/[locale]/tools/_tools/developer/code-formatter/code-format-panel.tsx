@@ -25,7 +25,7 @@ import { ToolSelectRow } from "../../../../../../components/tools/tool-select-ro
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { formatBytes } from "../../../../../../lib/format-bytes";
-import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
+import { useDebouncedRequest } from "../../../../../../lib/tools/use-debounced-value";
 import { CodeHighlightedOutput } from "./code-highlighted-output";
 import { codeSamples } from "./code-samples";
 import { describeFormatError } from "./describe-format-error";
@@ -82,13 +82,14 @@ export function CodeFormatPanel({ messages }: CodeFormatPanelProps) {
   const [sqlDialect, setSqlDialect] = useState<SqlDialect>("sql");
   const [keywordCase, setKeywordCase] = useState<KeywordCase>("upper");
   const [text, setText] = useState("");
-  const [formatted, setFormatted] = useState<{ key: string; result: FormatCodeResult } | null>(
-    null,
-  );
+  const [formatted, setFormatted] = useState<{
+    key: FormatCodeRequest;
+    result: FormatCodeResult;
+  } | null>(null);
 
-  const requestKey = useDebouncedValue(
+  const requestKey = useDebouncedRequest(
     text.trim()
-      ? JSON.stringify({
+      ? ({
           action,
           indent,
           keywordCase,
@@ -103,12 +104,12 @@ export function CodeFormatPanel({ messages }: CodeFormatPanelProps) {
 
   useEffect(
     function formatInput() {
-      if (requestKey === null) return;
+      if (requestKey === null) return undefined;
       let isCurrent = true;
       const key = requestKey;
       import("./format-code")
         .then(function runFormatter({ formatCode }) {
-          return formatCode(JSON.parse(key) as FormatCodeRequest);
+          return formatCode(key);
         })
         .then(function showResult(nextResult) {
           if (isCurrent) setFormatted({ key, result: nextResult });

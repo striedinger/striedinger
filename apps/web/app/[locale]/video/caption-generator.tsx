@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -12,6 +11,7 @@ import type { VideoCaption, VideoEditorLabels, VideoTrim } from "./types";
 
 import { IosIntelligenceCard } from "../../../components/ios/ios-intelligence-card";
 import { getDisplayNames } from "../../../lib/intl-cache";
+import { hasText } from "../../../lib/values";
 import { toLanguageTag } from "./caption-language";
 
 interface CaptionGeneratorProps {
@@ -60,7 +60,7 @@ export function CaptionGenerator({
     const worker = getTranscriptionWorker();
     const id = crypto.randomUUID();
     function send(command: TranscriptionCommand) {
-      worker.postMessage(command);
+      worker.postMessage(command, []);
     }
     function handleReply(event: MessageEvent<TranscriptionReply>) {
       const reply = event.data;
@@ -88,7 +88,7 @@ export function CaptionGenerator({
           return;
         }
         setMessage(
-          reply.language
+          hasText(reply.language)
             ? labels.detectedLanguage.replace(
                 "{language}",
                 describeLanguage(reply.language, locale),
@@ -127,7 +127,7 @@ export function CaptionGenerator({
   });
 
   useEffect(function transcribeUntilFinished() {
-    if (hasFinishedRef.current) return;
+    if (hasFinishedRef.current) return undefined;
     return startTranscription();
   }, []);
 
@@ -139,7 +139,7 @@ export function CaptionGenerator({
       status={status}
       title={labels.generateCaptions}
     >
-      {message ? (
+      {hasText(message) ? (
         <Text className="text-ios-subheadline text-ios-secondary-label">{message}</Text>
       ) : null}
     </IosIntelligenceCard>

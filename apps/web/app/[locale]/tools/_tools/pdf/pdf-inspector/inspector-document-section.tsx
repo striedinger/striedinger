@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -12,6 +11,7 @@ import { IosListSection } from "../../../../../../components/ios/ios-list-sectio
 import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
 import { formatBytes } from "../../../../../../lib/format-bytes";
 import { getDateTimeFormat } from "../../../../../../lib/intl-cache";
+import { hasText } from "../../../../../../lib/values";
 
 interface InspectorDocumentSectionProps {
   inspection: PdfInspection;
@@ -74,7 +74,7 @@ export function InspectorDocumentSection({
           status={document.javaScriptActionCount > 0 ? "warning" : undefined}
         />
         {infoRows.map(function renderInfoRow([label, value]) {
-          return value ? <IosValueRow key={label} label={label} value={value} /> : null;
+          return hasText(value) ? <IosValueRow key={label} label={label} value={value} /> : null;
         })}
       </IosListSection>
       {document.encryption ? (

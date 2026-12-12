@@ -1,3 +1,4 @@
+import { hasText } from "../../../../../../lib/values";
 interface PptxRun {
   bold: boolean;
   color: string | undefined;
@@ -99,7 +100,7 @@ function readXml(files: PptxFiles, path: string) {
   const text = decoder.decode(bytes);
   if (/<!DOCTYPE/i.test(text)) return undefined;
   const document = new DOMParser().parseFromString(text, "application/xml");
-  return document.getElementsByTagName("parsererror").length > 0 ? undefined : document;
+  return document.querySelector("parsererror") !== null ? undefined : document;
 }
 
 function childElements(element: Element | undefined, name: string) {
@@ -144,7 +145,8 @@ function readPart(files: PptxFiles, path: string): Part | undefined {
   for (const relationship of relationshipsDocument?.getElementsByTagName("Relationship") ?? []) {
     const id = relationship.getAttribute("Id");
     const target = relationship.getAttribute("Target");
-    if (!id || !target || relationship.getAttribute("TargetMode") === "External") continue;
+    if (!hasText(id) || !hasText(target) || relationship.getAttribute("TargetMode") === "External")
+      continue;
     relationships.set(id, {
       target: resolvePath(path, target),
       type: relationship.getAttribute("Type") ?? "",
@@ -235,7 +237,7 @@ function readColor(element: Element | undefined, theme: ReadonlyMap<string, stri
       default:
         continue;
     }
-    if (!hex) return undefined;
+    if (!hasText(hex)) return undefined;
     const lumMod = numberAttribute(child(colorElement, "a:lumMod"), "val");
     const lumOff = numberAttribute(child(colorElement, "a:lumOff"), "val");
     if (lumMod !== undefined || lumOff !== undefined) {
@@ -260,7 +262,7 @@ function readTheme(document: Document | undefined) {
   const scheme = descendant(document, "a:clrScheme");
   for (const entry of scheme?.children ?? []) {
     const color = readColor(entry, theme);
-    if (color) theme.set(entry.tagName.replace(/^a:/, ""), color);
+    if (hasText(color)) theme.set(entry.tagName.replace(/^a:/, ""), color);
   }
   return theme;
 }
@@ -318,8 +320,8 @@ function findPlaceholderShape(
   placeholder: { index?: string | undefined; type: string },
 ) {
   if (!part) return undefined;
-  const shapes = [...part.document.getElementsByTagName("p:sp")];
-  const byIndex = placeholder.index
+  const shapes = [...part.document.getElementsByTagNameNS("*", "sp")];
+  const byIndex = hasText(placeholder.index)
     ? shapes.find(function matchesIndex(shape) {
         return getPlaceholder(shape)?.index === placeholder.index;
       })
@@ -372,14 +374,14 @@ function readParagraphs(
         return {
           bold: (runProperties?.getAttribute("b") ?? defaultRun?.getAttribute("b")) === "1",
           color: readFill(runProperties, context.theme) ?? readFill(defaultRun, context.theme),
-          font: latin && !latin.startsWith("+") ? latin : undefined,
+          font: hasText(latin) && !latin.startsWith("+") ? latin : undefined,
           italic: (runProperties?.getAttribute("i") ?? defaultRun?.getAttribute("i")) === "1",
           size: size === undefined ? undefined : size / 100,
           text: run.tagName === "a:br" ? "\n" : (child(run, "a:t")?.textContent ?? ""),
           underline: (runProperties?.getAttribute("u") ?? "none") !== "none",
         };
       });
-    const hasText = runs.some(function hasVisibleText(run) {
+    const hasVisibleRuns = runs.some(function hasVisibleText(run) {
       return run.text.trim().length > 0;
     });
     let bullet: string | undefined;
@@ -394,13 +396,13 @@ function readParagraphs(
             placeholderType === "ctrTitle"
           ? undefined
           : inherited;
-    if (hasText && bulletSource && !child(bulletSource, "a:buNone")) {
+    if (hasVisibleRuns && bulletSource && !child(bulletSource, "a:buNone")) {
       const character = child(bulletSource, "a:buChar")?.getAttribute("char");
       if (child(bulletSource, "a:buAutoNum")) {
         const next = (numbering.get(level) ?? 0) + 1;
         numbering.set(level, next);
         bullet = `${next}.`;
-      } else if (character) {
+      } else if (hasText(character)) {
         bullet = character;
       }
     }
@@ -450,7 +452,7 @@ function readShape(
         ? geometry
         : "other",
     kind: "shape",
-    line: lineColor
+    line: hasText(lineColor)
       ? { color: lineColor, width: (numberAttribute(line, "w") ?? 12_700) / emuPerPoint }
       : undefined,
     paragraphs: readParagraphs(body, context, placeholder?.type),
@@ -466,11 +468,11 @@ function readPicture(
   const transform = readTransform(child(picture, "p:spPr"));
   const blip = descendant(child(picture, "p:blipFill"), "a:blip");
   const id = blip?.getAttributeNS(relationshipNamespace, "embed") ?? blip?.getAttribute("r:embed");
-  const target = id ? context.slide.relationships.get(id)?.target : undefined;
-  const bytes = target ? readFile(context.files, target) : undefined;
+  const target = hasText(id) ? context.slide.relationships.get(id)?.target : undefined;
+  const bytes = hasText(target) ? readFile(context.files, target) : undefined;
   const extension = target?.split(".").pop()?.toLowerCase() ?? "";
   const type = Object.hasOwn(imageTypes, extension) ? imageTypes[extension] : undefined;
-  if (!transform || !bytes || !type) return undefined;
+  if (!transform || !bytes || !hasText(type)) return undefined;
   return { ...toBox(transform, mapping), kind: "picture", source: toDataUrl(bytes, type) };
 }
 
@@ -578,18 +580,18 @@ export function parsePptx(files: PptxFiles): PptxPresentation {
   const width = (numberAttribute(size, "cx") ?? 9_144_000) / emuPerPoint;
   const height = (numberAttribute(size, "cy") ?? 6_858_000) / emuPerPoint;
   const themePath = findRelated(presentation, "/theme");
-  const theme = readTheme(themePath ? readXml(files, themePath) : undefined);
-  const slideIds = [...presentation.document.getElementsByTagName("p:sldId")];
+  const theme = readTheme(hasText(themePath) ? readXml(files, themePath) : undefined);
+  const slideIds = [...presentation.document.getElementsByTagNameNS("*", "sldId")];
   const slides: PptxSlide[] = [];
   for (const slideId of slideIds.slice(0, maximumSlides)) {
     const id = slideId.getAttributeNS(relationshipNamespace, "id") ?? slideId.getAttribute("r:id");
-    const path = id ? presentation.relationships.get(id)?.target : undefined;
-    const slide = path ? readPart(files, path) : undefined;
+    const path = hasText(id) ? presentation.relationships.get(id)?.target : undefined;
+    const slide = hasText(path) ? readPart(files, path) : undefined;
     if (!slide) continue;
     const layoutPath = findRelated(slide, "/slideLayout");
-    const layout = layoutPath ? readPart(files, layoutPath) : undefined;
+    const layout = hasText(layoutPath) ? readPart(files, layoutPath) : undefined;
     const masterPath = findRelated(layout, "/slideMaster");
-    const master = masterPath ? readPart(files, masterPath) : undefined;
+    const master = hasText(masterPath) ? readPart(files, masterPath) : undefined;
     const context: ParseContext = { files, layout, master, slide, theme };
     const tree = descendant(slide.document, "p:spTree");
     slides.push({

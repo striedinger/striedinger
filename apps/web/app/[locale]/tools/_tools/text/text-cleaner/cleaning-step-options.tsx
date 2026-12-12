@@ -145,5 +145,7 @@ export function CleaningStepOptions({
     case "removeEmpty":
     case "reverse":
       return null;
+    default:
+      throw new RangeError("Unexpected operation");
   }
 }

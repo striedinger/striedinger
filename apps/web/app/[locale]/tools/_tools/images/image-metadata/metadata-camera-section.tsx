@@ -6,6 +6,7 @@ import { IosListSection } from "../../../../../../components/ios/ios-list-sectio
 import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { getDateTimeFormat } from "../../../../../../lib/intl-cache";
+import { hasText } from "../../../../../../lib/values";
 import { formatExposureTime } from "./describe-metadata";
 
 interface MetadataCameraSectionProps {
@@ -33,7 +34,7 @@ interface Detail {
 export function MetadataCameraSection({ locale, messages, summary }: MetadataCameraSectionProps) {
   const details: Detail[] = [];
   function add(label: string, value: string | undefined) {
-    if (value) details.push({ label, value });
+    if (hasText(value)) details.push({ label, value });
   }
   const orientationLabel =
     summary.orientation === undefined ? undefined : orientationLabels[summary.orientation];

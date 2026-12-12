@@ -158,6 +158,8 @@ export function applyMarkdownFormat(
       const header = `| ${columnLabel} 1 | ${columnLabel} 2 |`;
       return insertBlock(selection, `${header}\n| --- | --- |\n|  |  |`, 2);
     }
+    default:
+      throw new RangeError("Unexpected format");
   }
 }
 
@@ -168,7 +170,7 @@ export function countMarkdownWords(markdown: string, locale: string) {
     .replaceAll(/<[^>]+>/g, " ");
   let words = 0;
   for (const segment of new Intl.Segmenter(locale, { granularity: "word" }).segment(readable)) {
-    if (segment.isWordLike) words += 1;
+    if (segment.isWordLike ?? false) words += 1;
   }
   return words;
 }

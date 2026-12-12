@@ -2,6 +2,8 @@ import type { PDFContext, PDFObject } from "pdf-lib";
 
 import type { PageWeight } from "./split-plan";
 
+import { hasText } from "../../../../../../lib/values";
+
 const maximumDepth = 8;
 
 export async function measurePageWeights(bytes: Uint8Array): Promise<PageWeight[]> {
@@ -41,13 +43,13 @@ export async function measurePageWeights(bytes: Uint8Array): Promise<PageWeight[
       for (const key of ["FontFile", "FontFile2", "FontFile3"]) {
         const file = descriptor?.get(PDFName.of(key));
         const id = file ? resourceId(file) : undefined;
-        if (file && id) found.set(id, streamSize(file));
+        if (file && hasText(id)) found.set(id, streamSize(file));
       }
     }
     const xObjects = dictionary.lookupMaybe(PDFName.of("XObject"), PDFDict);
     for (const [, reference] of xObjects?.entries() ?? []) {
       const id = resourceId(reference);
-      if (!id || found.has(id)) continue;
+      if (!hasText(id) || found.has(id)) continue;
       found.set(id, streamSize(reference));
       const xObject = context.lookup(reference);
       if (xObject instanceof PDFStream) {

@@ -8,7 +8,7 @@ export function JsonLd({ value }: JsonLdProps) {
       type="application/ld+json"
       // oxlint-disable-next-line react/no-danger
       dangerouslySetInnerHTML={{
-        __html: JSON.stringify(value).replace(/</g, "\\u003c"),
+        __html: JSON.stringify(value).replaceAll("<", "\\u003c"),
       }}
     />
   );

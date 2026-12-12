@@ -24,7 +24,7 @@ export function ImageFileThumbnail({
   useEffect(
     function showThumbnail() {
       const thumbnail = thumbnailRef.current;
-      if (!thumbnail) return;
+      if (!thumbnail) return undefined;
       const objectUrl = URL.createObjectURL(file);
       thumbnail.style.backgroundImage = `url("${objectUrl}")`;
       return function revokeThumbnailUrl() {

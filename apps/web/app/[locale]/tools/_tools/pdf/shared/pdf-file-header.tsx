@@ -1,11 +1,11 @@
 "use client";
-
 import { DocIcon } from "@workspace/icons/doc-icon";
 import { Text } from "@workspace/ui/components/text";
 
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { ToolFileButton } from "../../../../../../components/tools/tool-file-button";
 import { formatBytes } from "../../../../../../lib/format-bytes";
+import { hasText } from "../../../../../../lib/values";
 import { isPdfFile } from "./read-pdf-bytes";
 
 interface PdfFileHeaderProps {
@@ -35,7 +35,7 @@ export function PdfFileHeader({ chooseLabel, detail, file, onFile }: PdfFileHead
             {file.name}
           </Text>
           <Text as="span" className="text-ios-footnote text-ios-secondary-label tabular-nums">
-            {detail ? `${formatBytes(file.size)} · ${detail}` : formatBytes(file.size)}
+            {hasText(detail) ? `${formatBytes(file.size)} · ${detail}` : formatBytes(file.size)}
           </Text>
         </span>
         <ToolFileButton

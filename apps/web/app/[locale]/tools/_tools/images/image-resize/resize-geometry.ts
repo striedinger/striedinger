@@ -78,6 +78,8 @@ export function planResize(
       return planPixels(sourceWidth, sourceHeight, options, capScale);
     case "fit":
       return planFit(sourceWidth, sourceHeight, options, capScale);
+    default:
+      throw new RangeError("Unexpected mode");
   }
 }
 

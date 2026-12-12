@@ -5,7 +5,7 @@ export function sanitizeArchivePath(path: string) {
     .split("/")
     .map(function cleanSegment(segment) {
       // oxlint-disable-next-line no-control-regex
-      return segment.replaceAll(/[\u0000-\u001f]/g, "").trim();
+      return segment.replaceAll(/[\u0000-\u001F]/g, "").trim();
     })
     .filter(function isSafeSegment(segment) {
       return segment !== "" && segment !== "." && segment !== "..";

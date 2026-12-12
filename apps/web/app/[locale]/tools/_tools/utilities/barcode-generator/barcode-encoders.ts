@@ -50,6 +50,8 @@ export function encodeBarcode(
       return encodeUpcA(value);
     case "itf14":
       return encodeItf14(value);
+    default:
+      throw new RangeError("Unexpected format");
   }
 }
 

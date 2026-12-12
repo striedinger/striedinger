@@ -1,5 +1,4 @@
 "use client";
-
 import { FilmIcon } from "@workspace/icons/film-icon";
 import { Image } from "@workspace/ui/components/image";
 import { Text } from "@workspace/ui/components/text";
@@ -21,6 +20,7 @@ import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-ro
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { formatBytes } from "../../../../../../lib/format-bytes";
 import { getBaseName } from "../../../../../../lib/tools/file-names";
+import { hasText } from "../../../../../../lib/values";
 import { FloatingActionButton } from "../shared/floating-action-button";
 import { formatTime } from "../shared/format-time";
 import { ListActionRow } from "../shared/list-action-row";
@@ -55,7 +55,7 @@ function formatFrameRate(value: number) {
 }
 
 function releaseUrl(url: string | undefined) {
-  if (url) URL.revokeObjectURL(url);
+  if (hasText(url)) URL.revokeObjectURL(url);
 }
 
 export function VideoToGif({ messages }: VideoToGifProps) {
@@ -126,7 +126,7 @@ export function VideoToGif({ messages }: VideoToGifProps) {
             void openFile(files);
           }}
         />
-        {error ? (
+        {hasText(error) ? (
           <Text role="alert" className="px-5 text-center text-ios-footnote text-ios-red">
             {error}
           </Text>
@@ -201,7 +201,7 @@ export function VideoToGif({ messages }: VideoToGifProps) {
       trim,
       width: gifWidth,
     };
-    worker.postMessage(request);
+    worker.postMessage(request, []);
   }
 
   function cancel() {
@@ -310,7 +310,7 @@ export function VideoToGif({ messages }: VideoToGifProps) {
           value={`≈ ${formatBytes(estimatedSize)} · ${gifWidth}×${gifHeight} · ${formatMessage(messages["{count} frames"], { count: plan.timestamps.length })}`}
         />
       </IosListSection>
-      {error ? (
+      {hasText(error) ? (
         <Text role="alert" className="px-5 text-ios-footnote text-ios-red">
           {error}
         </Text>

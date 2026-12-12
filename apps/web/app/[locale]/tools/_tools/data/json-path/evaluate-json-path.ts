@@ -224,7 +224,8 @@ class JsonPathParser {
     }
     if (index >= this.source.length) throw new JsonPathSyntaxError(this.position);
     try {
-      const value = JSON.parse(`"${raw}"`) as string;
+      const value: unknown = JSON.parse(`"${raw}"`);
+      if (typeof value !== "string") throw new JsonPathSyntaxError(this.position);
       this.position = index + 1;
       return value;
     } catch {
@@ -514,6 +515,8 @@ function evaluateExpression(
           return evaluateExpression(argument, current, context);
         }),
       );
+    default:
+      throw new RangeError("Unexpected type");
   }
 }
 
@@ -566,6 +569,8 @@ function compareValues(
       if (operator === ">") return left > rightValue;
       return left >= rightValue;
     }
+    default:
+      throw new RangeError("Unexpected operator");
   }
 }
 
@@ -574,11 +579,19 @@ function deepEqual(left: JsonValue | undefined, right: JsonValue | undefined): b
   if (left === null || right === null || typeof left !== "object" || typeof right !== "object") {
     return false;
   }
-  if (Array.isArray(left) !== Array.isArray(right)) return false;
+  if (Array.isArray(left))
+    return (
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every(function equalElement(item, index) {
+        return deepEqual(item, right[index]);
+      })
+    );
+  if (Array.isArray(right)) return false;
   const leftEntries = Object.entries(left);
   if (leftEntries.length !== Object.keys(right).length) return false;
   return leftEntries.every(function matchesRight([key, value]) {
-    return Object.hasOwn(right, key) && deepEqual(value, (right as Record<string, JsonValue>)[key]);
+    return Object.hasOwn(right, key) && deepEqual(value, right[key]);
   });
 }
 

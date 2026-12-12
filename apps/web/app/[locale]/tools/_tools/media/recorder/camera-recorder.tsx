@@ -1,5 +1,4 @@
 "use client";
-
 import { CameraIcon } from "@workspace/icons/camera-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -14,6 +13,7 @@ import { IosSegmentedControl } from "../../../../../../components/ios/ios-segmen
 import { IosSwitchRow } from "../../../../../../components/ios/ios-switch-row";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
+import { hasText } from "../../../../../../lib/values";
 import { FloatingActionButton } from "../shared/floating-action-button";
 import { capturePhoto } from "./capture-photo";
 import { DeviceSelectRow } from "./device-select-row";
@@ -211,7 +211,7 @@ export function CameraRecorder({ messages }: CameraRecorderProps) {
       ) : (
         <div className="mx-4 flex aspect-video flex-col items-center justify-center gap-3 rounded-ios-xl bg-ios-grouped-cell text-ios-secondary-label">
           <CameraIcon className="size-10" />
-          {error ? (
+          {hasText(error) ? (
             <Text role="alert" className="px-6 text-center text-ios-footnote text-ios-red">
               {error}
             </Text>
@@ -318,7 +318,7 @@ export function CameraRecorder({ messages }: CameraRecorderProps) {
           />
         )}
       </IosListSection>
-      {stream && error ? (
+      {stream && hasText(error) ? (
         <Text role="alert" className="px-5 text-ios-footnote text-ios-red">
           {error}
         </Text>

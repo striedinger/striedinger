@@ -28,6 +28,8 @@ function escapeCodePoint(codePoint: number, format: UnicodeEscapeFormat): string
       return `&#x${hex(codePoint, 1)};`;
     case "python":
       return codePoint <= 0xff_ff ? `\\u${hex(codePoint, 4)}` : `\\U${hex(codePoint, 8)}`;
+    default:
+      throw new RangeError("Unexpected format");
   }
 }
 

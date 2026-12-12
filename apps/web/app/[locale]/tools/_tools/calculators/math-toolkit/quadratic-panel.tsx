@@ -80,6 +80,8 @@ export function QuadraticPanel({ locale, messages }: MathPanelProps) {
           ],
         };
       }
+      default:
+        throw new RangeError("Unexpected kind");
     }
   }
 

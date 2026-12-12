@@ -20,7 +20,8 @@ interface JavaScriptDiagnosticsProps {
 export function JavaScriptDiagnostics({ labels }: JavaScriptDiagnosticsProps) {
   const [sections, setSections] = useState<ReadonlyArray<DiagnosticSection> | null>(null);
   const [refreshCount, setRefreshCount] = useState(0);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [completedRefresh, setCompletedRefresh] = useState(0);
+  const isRefreshing = refreshCount !== completedRefresh;
   const placeholderSections = [
     { title: labels.documentAndJavaScript, rowCount: 14 },
     { title: labels.screenAndWindow, rowCount: 14 },
@@ -41,7 +42,7 @@ export function JavaScriptDiagnostics({ labels }: JavaScriptDiagnosticsProps) {
       void collectBrowserDiagnostics(labels).then(function updateSections(nextSections) {
         if (!cancelled) {
           setSections(nextSections);
-          setIsRefreshing(false);
+          setCompletedRefresh(refreshCount);
         }
 
         return undefined;
@@ -51,13 +52,11 @@ export function JavaScriptDiagnostics({ labels }: JavaScriptDiagnosticsProps) {
         cancelled = true;
       };
     },
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     [labels, refreshCount],
   );
 
   function refreshDetails() {
-    setIsRefreshing(true);
-    setRefreshCount(function incrementRefreshCount(count) {
+    setRefreshCount(function increment(count) {
       return count + 1;
     });
   }

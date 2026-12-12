@@ -74,6 +74,8 @@ function createBackgroundCss(design: BackgroundDesign) {
       return createPatternCss(design.pattern);
     case "noise":
       return design.noise.kind === "turbulence" ? createTurbulenceCss(design.noise) : "";
+    default:
+      throw new RangeError("Unexpected mode");
   }
 }
 

@@ -1,5 +1,4 @@
 "use client";
-
 import { CheckCircleIcon } from "@workspace/icons/check-circle-icon";
 import { CircleHalfIcon } from "@workspace/icons/circle-half-icon";
 import { CopyIcon } from "@workspace/icons/copy-icon";
@@ -38,6 +37,7 @@ import { formatBytes } from "../../../lib/format-bytes";
 import { getNumberFormat } from "../../../lib/intl-cache";
 import { defineOnDeviceAiProbe, useOnDeviceAi } from "../../../lib/on-device-ai/use-on-device-ai";
 import { optimizeSvgText } from "../../../lib/svg/optimize-svg-text";
+import { hasText } from "../../../lib/values";
 import { exportSvgAsPng } from "./export-svg-png";
 import { inspectSvg, maximumSvgCharacters } from "./inspect-svg";
 import { sampleSvg } from "./sample-svg";
@@ -99,7 +99,7 @@ export function SvgEditor({ aiLabels, labels, locale }: SvgEditorProps) {
 
   useEffect(
     function settleLargeSource() {
-      if (!isLargeSource) return;
+      if (!isLargeSource) return undefined;
       const timeout = window.setTimeout(function inspectAfterPause() {
         setSettledLargeSource(deferredSource);
       }, largeSourcePauseMilliseconds);
@@ -119,7 +119,7 @@ export function SvgEditor({ aiLabels, labels, locale }: SvgEditorProps) {
 
   useEffect(
     function hideToastAfterAMoment() {
-      if (!toastMessage) return;
+      if (!toastMessage) return undefined;
       const timeout = window.setTimeout(function hideToast() {
         setToastMessage("");
       }, 2_000);
@@ -288,7 +288,7 @@ export function SvgEditor({ aiLabels, labels, locale }: SvgEditorProps) {
           aria-live="polite"
           className={cn(
             "px-5 pt-2 text-ios-footnote break-words",
-            invalidMessage ? "text-ios-red" : "text-ios-secondary-label",
+            hasText(invalidMessage) ? "text-ios-red" : "text-ios-secondary-label",
           )}
         >
           {invalidMessage ?? labels.privacy}

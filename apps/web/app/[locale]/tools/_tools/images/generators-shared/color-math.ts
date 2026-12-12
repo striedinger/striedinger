@@ -32,9 +32,7 @@ export function formatRgbColor(color: RgbColor) {
 }
 
 export function rgbToHsl(color: RgbColor): readonly [number, number, number] {
-  const [red, green, blue] = color.map(function normalize(channel) {
-    return channel / 255;
-  }) as [number, number, number];
+  const [red, green, blue] = [color[0] / 255, color[1] / 255, color[2] / 255] as const;
   const max = Math.max(red, green, blue);
   const min = Math.min(red, green, blue);
   const lightness = (max + min) / 2;
@@ -63,9 +61,11 @@ export function linearToSrgb(value: number) {
 }
 
 export function rgbToLab(color: RgbColor): LabColor {
-  const [red, green, blue] = color.map(function linearize(channel) {
-    return srgbToLinear(channel / 255);
-  }) as [number, number, number];
+  const [red, green, blue] = [
+    srgbToLinear(color[0] / 255),
+    srgbToLinear(color[1] / 255),
+    srgbToLinear(color[2] / 255),
+  ] as const;
   const x = (0.412_456_4 * red + 0.357_576_1 * green + 0.180_437_5 * blue) / 0.950_47;
   const y = 0.212_672_9 * red + 0.715_152_2 * green + 0.072_175 * blue;
   const z = (0.019_333_9 * red + 0.119_192 * green + 0.950_304_1 * blue) / 1.088_83;
@@ -139,9 +139,11 @@ function toRadians(degrees: number) {
 }
 
 export function getReadableTextColor(color: RgbColor) {
-  const [red, green, blue] = color.map(function linearize(channel) {
-    return srgbToLinear(channel / 255);
-  }) as [number, number, number];
+  const [red, green, blue] = [
+    srgbToLinear(color[0] / 255),
+    srgbToLinear(color[1] / 255),
+    srgbToLinear(color[2] / 255),
+  ] as const;
   const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
   return luminance > 0.179 ? "#000000" : "#ffffff";
 }

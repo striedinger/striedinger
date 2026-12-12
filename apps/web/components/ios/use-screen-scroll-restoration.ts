@@ -8,7 +8,7 @@ export function useScreenScrollRestoration<Element extends HTMLElement = HTMLDiv
 
   useLayoutEffect(function restoreScrollPosition() {
     const scroller = scrollerRef.current;
-    if (!scroller) return;
+    if (!scroller) return undefined;
     if (savedPositionRef.current > 0) scroller.scrollTop = savedPositionRef.current;
     return function saveScrollPosition() {
       savedPositionRef.current = scroller.scrollTop;

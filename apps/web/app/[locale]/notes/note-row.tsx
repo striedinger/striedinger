@@ -1,5 +1,4 @@
 "use client";
-
 import { FolderIcon } from "@workspace/icons/folder-icon";
 import { PinIcon } from "@workspace/icons/pin-icon";
 import { TrashIcon } from "@workspace/icons/trash-icon";
@@ -9,6 +8,7 @@ import type { Note, NotesMessages } from "./types";
 
 import { IosContextMenu } from "../../../components/ios/ios-context-menu";
 import { IosSwipeActions } from "../../../components/ios/ios-swipe-actions";
+import { hasText } from "../../../lib/values";
 import { formatNoteListDate } from "./note-dates";
 import { createNoteMenuSections } from "./note-menu-sections";
 
@@ -130,7 +130,7 @@ export function NoteRow({
                 </span>
                 {preview}
               </Text>
-              {folderName ? (
+              {hasText(folderName) ? (
                 <Text
                   as="span"
                   numberOfLines={1}
@@ -141,7 +141,7 @@ export function NoteRow({
                 </Text>
               ) : null}
             </span>
-            {note.thumbnail ? (
+            {hasText(note.thumbnail) ? (
               // oxlint-disable-next-line nextjs/no-img-element
               <img
                 src={note.thumbnail}

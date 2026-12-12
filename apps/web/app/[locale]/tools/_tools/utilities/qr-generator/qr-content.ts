@@ -1,3 +1,4 @@
+import { hasText } from "../../../../../../lib/values";
 import {
   buildContactCard,
   buildEmailPayload,
@@ -104,7 +105,7 @@ export function buildQrPayload(type: QrContentType, fields: QrFields): QrPayload
     case "geo": {
       if (!fields.geo.latitude || !fields.geo.longitude) return { status: "empty" };
       const payload = buildGeoPayload(Number(fields.geo.latitude), Number(fields.geo.longitude));
-      return payload ? { status: "ready", payload } : { status: "invalidLocation" };
+      return hasText(payload) ? { status: "ready", payload } : { status: "invalidLocation" };
     }
     case "event": {
       const start = Date.parse(fields.event.start);
@@ -119,5 +120,7 @@ export function buildQrPayload(type: QrContentType, fields: QrFields): QrPayload
         }),
       };
     }
+    default:
+      throw new RangeError("Unexpected type");
   }
 }

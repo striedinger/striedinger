@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useState } from "react";
@@ -25,6 +24,7 @@ import { IosListSection } from "../../../../../../components/ios/ios-list-sectio
 import { IosSwitchRow } from "../../../../../../components/ios/ios-switch-row";
 import { ToolFileButton } from "../../../../../../components/tools/tool-file-button";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
+import { ownKeys } from "../../../../../../lib/values";
 import { PageStepper } from "../documents-shared/page-stepper";
 import { createPdfOutput, downloadPdfOutput } from "../documents-shared/pdf-output";
 import { PdfResultSection } from "../documents-shared/pdf-result-section";
@@ -88,7 +88,7 @@ const toolHints = {
   whiteout: "Drag over anything you want to cover with white.",
 } as const satisfies Record<EditorTool, PdfEditorMessageKey>;
 
-const tools = Object.keys(toolLabels) as EditorTool[];
+const tools = ownKeys(toolLabels);
 
 const defaultColors: Readonly<Record<string, string>> = {
   arrow: "#ff3b30",
@@ -154,7 +154,7 @@ export function PdfEditor({ messages }: PdfEditorProps) {
 
   useEffect(
     function readForm() {
-      if (!source) return;
+      if (!source) return undefined;
       let cancelled = false;
       import("./save-edited-pdf")
         .then(function readFields(module) {

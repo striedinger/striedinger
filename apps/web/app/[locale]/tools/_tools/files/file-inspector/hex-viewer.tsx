@@ -443,7 +443,8 @@ export function HexViewer({ file, locale, messages }: HexViewerProps) {
 }
 
 function offsetFromEvent(event: PointerEvent<HTMLDivElement>) {
-  const cell = (event.target as HTMLElement).closest<HTMLElement>("[data-offset]");
+  if (!(event.target instanceof Element)) return null;
+  const cell = event.target.closest<HTMLElement>("[data-offset]");
   const value = cell?.dataset["offset"];
   return value === undefined ? null : Number(value);
 }

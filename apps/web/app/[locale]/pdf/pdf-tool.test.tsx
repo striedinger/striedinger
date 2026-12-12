@@ -17,14 +17,50 @@ vi.mock("./pdf-preview", function mockPdfPreview() {
   return { PdfPreview: vi.fn<() => null>().mockReturnValue(null) };
 });
 
-const labels = new Proxy(
-  {},
-  {
-    get: function readLabel(_target, key) {
-      return String(key);
-    },
-  },
-) as PdfToolLabels;
+const labels: PdfToolLabels = {
+  closeSummary: "closeSummary",
+  copySummary: "copySummary",
+  noText: "noText",
+  summarize: "summarize",
+  summaryCopied: "summaryCopied",
+  summaryTitle: "summaryTitle",
+  sameLanguage: "sameLanguage",
+  translate: "translate",
+  translatedFrom: "translatedFrom",
+  translation: "translation",
+  translationCopied: "translationCopied",
+  copyTranslation: "copyTranslation",
+  balanced: "balanced",
+  chooseFile: "chooseFile",
+  compress: "compress",
+  compressionMode: "compressionMode",
+  description: "description",
+  download: "download",
+  dropActive: "dropActive",
+  dropPrompt: "dropPrompt",
+  enterPassword: "enterPassword",
+  fileStaysLocal: "fileStaysLocal",
+  incorrectPassword: "incorrectPassword",
+  loadingPreview: "loadingPreview",
+  lossless: "lossless",
+  noSmallerResult: "noSmallerResult",
+  open: "open",
+  pages: "pages",
+  password: "password",
+  passwordHelp: "passwordHelp",
+  preview: "preview",
+  processing: "processing",
+  quality: "quality",
+  removeLock: "removeLock",
+  replaceFile: "replaceFile",
+  result: "result",
+  saved: "saved",
+  smallest: "smallest",
+  supported: "supported",
+  title: "title",
+  unlockComplete: "unlockComplete",
+  unsupported: "unsupported",
+};
 
 describe("PdfTool", function () {
   afterEach(cleanup);
@@ -44,8 +80,8 @@ describe("PdfTool", function () {
     });
 
     expect(screen.getByText("report.pdf")).toBeTruthy();
-    const compressButton = screen.getByRole("button", { name: "compress" }) as HTMLButtonElement;
-    expect(compressButton.disabled).toBe(false);
+    const compressButton = screen.getByRole("button", { name: "compress" });
+    expect(compressButton).toBeEnabled();
     expect(screen.getByRole("button", { name: "replaceFile" })).toBeTruthy();
   });
 });

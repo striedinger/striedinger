@@ -2,6 +2,8 @@ import type { MetadataTags } from "mediabunny";
 
 import type { Id3Tags } from "./id3";
 
+import { localBytes } from "../../../../../../lib/array-buffers";
+import { hasText } from "../../../../../../lib/values";
 import { id3v2Length, parseId3 } from "./id3";
 
 export interface AudioTags {
@@ -63,7 +65,7 @@ function pickTags(source: { [Key in keyof AudioTags]?: string | undefined }) {
   const tags: AudioTags = {};
   for (const key of ["title", "artist", "album", "year", "genre", "track", "comment"] as const) {
     const value = source[key]?.trim();
-    if (value) tags[key] = value;
+    if (hasText(value)) tags[key] = value;
   }
   return tags;
 }
@@ -98,9 +100,9 @@ export async function readAudioMetadata(file: File): Promise<AudioMetadata> {
     ]);
     const containerImage = containerTags.images?.[0];
     const cover = id3?.picture
-      ? new Blob([id3.picture.data as Uint8Array<ArrayBuffer>], { type: id3.picture.mimeType })
+      ? new Blob([localBytes(id3.picture.data)], { type: id3.picture.mimeType })
       : containerImage
-        ? new Blob([containerImage.data as Uint8Array<ArrayBuffer>], {
+        ? new Blob([localBytes(containerImage.data)], {
             type: containerImage.mimeType,
           })
         : null;

@@ -23,6 +23,8 @@ function toLitersPer100Km(value: number, unit: EfficiencyUnit) {
       return (100 * usGallonLiters) / (mileKilometers * value);
     case "mpg-uk":
       return (100 * imperialGallonLiters) / (mileKilometers * value);
+    default:
+      throw new RangeError("Unexpected unit");
   }
 }
 

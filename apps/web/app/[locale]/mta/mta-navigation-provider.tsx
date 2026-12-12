@@ -1,7 +1,8 @@
 "use client";
-
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, use, useOptimistic, useTransition, type ReactNode } from "react";
+
+import { hasText } from "../../../lib/values";
 
 interface NavigationState {
   isNavigating: boolean;
@@ -25,12 +26,12 @@ interface MtaNavigationContextValue {
 
 const MtaNavigationContext = createContext<MtaNavigationContextValue | null>(null);
 
-export function MtaNavigationProvider({ children }: { children: ReactNode }) {
+function useNavigationValue(): MtaNavigationContextValue {
   const router = useRouter();
   const pathname = usePathname();
   const [isNavigating, startNavigation] = useTransition();
   const [pendingRoute, setPendingRoute] = useOptimistic<string | null | undefined>(undefined);
-  const value: MtaNavigationContextValue = {
+  return {
     actions: {
       navigateToLocation(
         latitude: number,
@@ -43,7 +44,7 @@ export function MtaNavigationProvider({ children }: { children: ReactNode }) {
           location: locationName,
           longitude: longitude.toFixed(6),
         });
-        if (route) parameters.set("train", route);
+        if (hasText(route)) parameters.set("train", route);
         startNavigation(function loadServerArrivals() {
           setPendingRoute(route);
           router.push(`${pathname}?${parameters}`, { scroll: false });
@@ -57,7 +58,10 @@ export function MtaNavigationProvider({ children }: { children: ReactNode }) {
     },
     state: { isNavigating, pendingRoute },
   };
+}
 
+export function MtaNavigationProvider({ children }: { children: ReactNode }) {
+  const value = useNavigationValue();
   return <MtaNavigationContext value={value}>{children}</MtaNavigationContext>;
 }
 

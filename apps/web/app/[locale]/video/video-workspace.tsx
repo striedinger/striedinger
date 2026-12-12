@@ -105,7 +105,7 @@ export function VideoWorkspace({
 
   useEffect(
     function openSelectedVideo() {
-      if (opened) return;
+      if (opened) return undefined;
       let isCurrent = true;
       openVideo(file)
         .then(function showVideo(video) {
@@ -134,7 +134,7 @@ export function VideoWorkspace({
 
   useEffect(
     function readKeyframes() {
-      if (!opened) return;
+      if (!opened) return undefined;
       let isCurrent = true;
       opened
         .readKeyframeTimes()
@@ -154,7 +154,7 @@ export function VideoWorkspace({
 
   useEffect(
     function renderFilmstrip() {
-      if (!opened || filmstripVideoRef.current === opened) return;
+      if (!opened || filmstripVideoRef.current === opened) return undefined;
       let isCurrent = true;
       const duration = opened.info.duration;
       const times = Array.from({ length: thumbnailCount }, function spreadTime(_, index) {
@@ -190,7 +190,7 @@ export function VideoWorkspace({
           },
         );
         const request: WaveformRequest = { bucketCount: waveformBuckets, duration, file };
-        worker.postMessage(request);
+        worker.postMessage(request, []);
       }
       collectThumbnails()
         .catch(function keepEmptyFilmstrip() {
@@ -210,7 +210,7 @@ export function VideoWorkspace({
 
   useEffect(
     function followPlayback() {
-      if (!isPlaying) return;
+      if (!isPlaying) return undefined;
       let frame = 0;
       function readPlayhead() {
         const playback = playbackRef.current;

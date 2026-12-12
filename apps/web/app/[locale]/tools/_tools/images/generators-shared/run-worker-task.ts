@@ -15,7 +15,7 @@ export function runWorkerTask<Result, Progress = never>(
   { onProgress, signal, transfer = [] }: WorkerTaskOptions<Progress> = {},
 ): Promise<Result> {
   return new Promise(function runTask(resolve, reject) {
-    if (signal?.aborted) {
+    if (signal?.aborted ?? false) {
       reject(new DOMException("Aborted", "AbortError"));
       return;
     }

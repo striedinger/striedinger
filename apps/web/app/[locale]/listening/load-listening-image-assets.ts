@@ -1,5 +1,7 @@
-import "server-only";
 import sharp from "sharp";
+import "server-only";
+
+import { hasText } from "../../../lib/values";
 
 type FontWeight = 500 | 700;
 
@@ -26,25 +28,23 @@ const scriptFonts = [
 const fontCache = new Map<string, Promise<ArrayBuffer | null>>();
 
 export async function loadListeningImageFonts(textByWeight: Record<FontWeight, string>) {
-  const requests = (Object.entries(textByWeight) as Array<[string, string]>).flatMap(
-    function requestWeight([weightText, text]) {
-      const weight = Number(weightText) as FontWeight;
-      const families = [
-        "Inter",
-        ...scriptFonts
-          .filter(function isNeeded(font) {
-            return font.pattern.test(text);
-          })
-          .map(function getFamily(font) {
-            return font.family;
-          }),
-      ];
-      return families.map(async function loadFamily(family): Promise<ImageFont | null> {
-        const data = await loadFontSubset(family, weight, text);
-        return data ? { name: family, data, weight, style: "normal" } : null;
-      });
-    },
-  );
+  const requests = ([500, 700] as const).flatMap(function requestWeight(weight) {
+    const text = textByWeight[weight];
+    const families = [
+      "Inter",
+      ...scriptFonts
+        .filter(function isNeeded(font) {
+          return font.pattern.test(text);
+        })
+        .map(function getFamily(font) {
+          return font.family;
+        }),
+    ];
+    return families.map(async function loadFamily(family): Promise<ImageFont | null> {
+      const data = await loadFontSubset(family, weight, text);
+      return data ? { name: family, data, weight, style: "normal" } : null;
+    });
+  });
   return (await Promise.all(requests)).filter(function isLoaded(font) {
     return font !== null;
   });
@@ -76,7 +76,7 @@ async function fetchFontSubset(family: string, weight: FontWeight, characters: s
     const fontUrl = css.match(
       /src: url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\) format\('(?:opentype|truetype)'\)/,
     )?.[1];
-    if (!fontUrl) return null;
+    if (!hasText(fontUrl)) return null;
     const response = await fetchWithTimeout(fontUrl);
     return response.ok ? await response.arrayBuffer() : null;
   } catch {

@@ -1,5 +1,4 @@
 "use client";
-
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -22,6 +21,7 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
+import { hasText } from "../../../../../../lib/values";
 import { getCanvasLimits } from "../batch-shared/canvas-limits";
 import { CollectionNoticeText } from "../batch-shared/collection-notice-text";
 import { downloadOutputs } from "../batch-shared/download-outputs";
@@ -307,7 +307,7 @@ export function ContactSheet({ messages }: ContactSheetProps) {
           </IosListSection>
         )}
       </div>
-      {error ? (
+      {hasText(error) ? (
         <Text role="alert" className="px-5 text-ios-footnote text-ios-red">
           {error}
         </Text>

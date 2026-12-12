@@ -69,10 +69,10 @@ export function OfficeToPdf({ locale, messages }: OfficeToPdfProps) {
 
   useEffect(
     function convert() {
-      if (!file) return;
+      if (!file) return undefined;
       const officeKind = getOfficeKind(file);
       const key = `${file.name}|${file.size}|${file.lastModified}|${pageOptions}`;
-      if (!officeKind || file.size > maximumFileBytes) return;
+      if (!officeKind || file.size > maximumFileBytes) return undefined;
       let cancelled = false;
       const [pageSizeName = "A4", orientation, marginValue = "20"] = pageOptions.split("|");
       const title = file.name.replace(/\.[^.]+$/, "");
@@ -82,7 +82,12 @@ export function OfficeToPdf({ locale, messages }: OfficeToPdfProps) {
             ? module.convertDocx(file, {
                 language: locale,
                 margin: `${marginValue}mm`,
-                size: getPageSizeCss(pageSizeName as PrintPaper, orientation === "landscape"),
+                size: getPageSizeCss(
+                  printPapers.find(function matches(size) {
+                    return size === pageSizeName;
+                  }) ?? "A4",
+                  orientation === "landscape",
+                ),
                 title,
               })
             : module.convertPptx(file, { language: locale, title });

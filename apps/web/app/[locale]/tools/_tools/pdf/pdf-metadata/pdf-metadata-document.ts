@@ -1,3 +1,4 @@
+import type * as PdfLibModule from "pdf-lib";
 import type { PDFDocument } from "pdf-lib";
 
 export interface PdfInfoFields {
@@ -24,7 +25,7 @@ export interface PdfMetadataChanges {
   removeXmp: boolean;
 }
 
-type PdfLib = typeof import("pdf-lib");
+type PdfLib = typeof PdfLibModule;
 
 async function loadDocument(bytes: Uint8Array) {
   const { PDFDocument } = await import("pdf-lib");

@@ -1,5 +1,4 @@
 "use client";
-
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
 
@@ -13,6 +12,7 @@ import { IosSwitchRow } from "../../../../../../components/ios/ios-switch-row";
 import { ToolNumberRow } from "../../../../../../components/tools/tool-number-row";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
+import { hasText } from "../../../../../../lib/values";
 import { createFindPattern } from "./table-operations";
 
 interface CsvOperationsProps {
@@ -173,6 +173,8 @@ export function CsvOperations({
       case "moveRight":
       case "splitColumn":
         return buildColumnOperation(kind);
+      default:
+        throw new RangeError("Unexpected kind");
     }
   }
 
@@ -190,7 +192,7 @@ export function CsvOperations({
     return { type: "moveColumn", columnId, offset: columnKind === "moveLeft" ? -1 : 1 };
   }
 
-  const operation = problem ? undefined : buildOperation();
+  const operation = hasText(problem) ? undefined : buildOperation();
 
   function renderColumnSwitches(ids: readonly number[], onChange: (ids: number[]) => void) {
     return columns.slice(0, maximumColumnSwitches).map(function renderSwitch(column) {
@@ -213,7 +215,7 @@ export function CsvOperations({
         className="px-0"
         header={messages["Clean Up"]}
         footer={
-          problem ? (
+          hasText(problem) ? (
             <span className="text-ios-red">{problem}</span>
           ) : kind === "removeDuplicates" ? (
             messages["Turn none on to compare whole rows."]
@@ -352,7 +354,10 @@ export function CsvOperations({
         </button>
         <span
           aria-live="polite"
-          className={cn("text-ios-footnote text-ios-secondary-label", !status && "sr-only")}
+          className={cn(
+            "text-ios-footnote text-ios-secondary-label",
+            !hasText(status) && "sr-only",
+          )}
         >
           {status}
         </span>

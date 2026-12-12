@@ -21,7 +21,7 @@ const pixelsPerPoint = 4;
 export async function renderTextImage(text: string, style: TextImageStyle): Promise<TextImage> {
   const lines = text.split(/\r?\n/);
   const lineHeight = style.fontSize * (style.lineHeight ?? 1.2);
-  const font = `${style.italic ? "italic " : ""}${style.bold ? "bold " : ""}${style.fontSize * pixelsPerPoint}px ${style.fontFamily}`;
+  const font = `${(style.italic ?? false) ? "italic " : ""}${(style.bold ?? false) ? "bold " : ""}${style.fontSize * pixelsPerPoint}px ${style.fontFamily}`;
   const measuringContext = createContext(1, 1);
   measuringContext.font = font;
   const widths = lines.map(function measureLine(line) {
@@ -55,10 +55,7 @@ function createContext(width: number, height: number) {
     typeof OffscreenCanvas === "undefined"
       ? Object.assign(document.createElement("canvas"), { height, width })
       : new OffscreenCanvas(width, height);
-  const context = canvas.getContext("2d") as
-    | CanvasRenderingContext2D
-    | OffscreenCanvasRenderingContext2D
-    | null;
+  const context = canvas.getContext("2d");
   if (!context) throw new Error("Canvas is unavailable in this browser.");
   return context;
 }

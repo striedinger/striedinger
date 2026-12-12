@@ -1,11 +1,11 @@
 "use client";
-
 import { useSearchParams, useSelectedLayoutSegments } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import type { PodcastMessages, PodcastTab } from "./types";
 
 import { useIosRouter } from "../../../components/ios/ios-navigation-context";
+import { hasText } from "../../../lib/values";
 import { useFollowedPodcasts } from "./podcast-library-store";
 import { PodcastMiniPlayer } from "./podcast-mini-player";
 import { usePodcastPlayerItems } from "./podcast-player-store";
@@ -40,7 +40,7 @@ function createRouteHref(
   query: string,
   followedIds: readonly string[],
 ) {
-  if (route.podcastId) return `/podcasts/${segments.join("/")}`;
+  if (hasText(route.podcastId)) return `/podcasts/${segments.join("/")}`;
   if (route.libraryView) return getLibraryViewHref(route.libraryView);
   if (route.tab === "new") return getNewEpisodesHref(followedIds);
   if (route.tab === "search") return getSearchHref(query);
@@ -111,9 +111,14 @@ export function PodcastsBars({
     }
     const rememberedHref = tabHrefs[tab];
     const isRememberedNewList = tab === "new" && rememberedHref?.startsWith(getTabRootHref("new"));
-    iosRouter.push(rememberedHref && !isRememberedNewList ? rememberedHref : getTabRootHref(tab), {
-      direction: "none",
-    });
+    iosRouter.push(
+      hasText(rememberedHref) && !(isRememberedNewList ?? false)
+        ? rememberedHref
+        : getTabRootHref(tab),
+      {
+        direction: "none",
+      },
+    );
   }
 
   return (

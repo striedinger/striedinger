@@ -37,17 +37,17 @@ export function MessageList({
 
   useEffect(
     function revealLatestMessage() {
+      if (messages.length === 0) return;
       const scroller = scrollRef.current;
       if (scroller && shouldFollowMessages.current)
         scroller.scrollTo({ top: scroller.scrollHeight });
     },
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     [messages],
   );
 
   useEffect(function followLatestMessageWhenResized() {
     const scroller = scrollRef.current;
-    if (!scroller || typeof ResizeObserver === "undefined") return;
+    if (!scroller || typeof ResizeObserver === "undefined") return undefined;
     const observer = new ResizeObserver(function revealLatestMessageAfterResize() {
       if (shouldFollowMessages.current) scroller.scrollTo({ top: scroller.scrollHeight });
     });

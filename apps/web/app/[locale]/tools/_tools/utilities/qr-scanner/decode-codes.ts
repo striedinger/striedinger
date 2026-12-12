@@ -19,7 +19,7 @@ const maximumDecodeSide = 1_280;
 let detectorPromise: Promise<BarcodeDetectorInstance | undefined> | undefined;
 
 async function createDetector() {
-  const Detector = (globalThis as { BarcodeDetector?: BarcodeDetectorConstructor }).BarcodeDetector;
+  const Detector = window.BarcodeDetector;
   if (!Detector) return undefined;
   try {
     const formats = await Detector.getSupportedFormats();
@@ -96,4 +96,10 @@ const formatNames: Readonly<Record<string, string>> = {
 
 export function formatBarcodeName(format: string) {
   return formatNames[format] ?? format;
+}
+
+declare global {
+  interface Window {
+    BarcodeDetector?: BarcodeDetectorConstructor;
+  }
 }

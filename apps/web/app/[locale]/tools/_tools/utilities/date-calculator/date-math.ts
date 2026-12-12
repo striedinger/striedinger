@@ -142,6 +142,8 @@ export function addToDate(
       return addMonths(date, amount * 12);
     case "businessDays":
       return addBusinessDays(date, amount, options);
+    default:
+      throw new RangeError("Unexpected unit");
   }
 }
 

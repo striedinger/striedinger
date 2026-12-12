@@ -1,10 +1,10 @@
 "use client";
-
 import type { PDFDocumentProxy } from "pdfjs-dist";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useRef, useState } from "react";
 
+import { hasText } from "../../../../../../lib/values";
 import { getPdfPageThumbnail } from "./pdf-thumbnails";
 
 interface PdfPageThumbnailProps {
@@ -31,7 +31,7 @@ export function PdfPageThumbnail({
 
   useEffect(function watchVisibility() {
     const container = containerRef.current;
-    if (!container) return;
+    if (!container) return undefined;
     const observer = new IntersectionObserver(
       function handleIntersection(entries) {
         const entry = entries.at(-1);
@@ -47,7 +47,7 @@ export function PdfPageThumbnail({
 
   useEffect(
     function renderThumbnail() {
-      if (!isNearViewport) return;
+      if (!isNearViewport) return undefined;
       const controller = new AbortController();
       async function render() {
         try {
@@ -70,7 +70,7 @@ export function PdfPageThumbnail({
       ref={containerRef}
       className={cn("relative flex aspect-square items-center justify-center", className)}
     >
-      {url ? (
+      {hasText(url) ? (
         // oxlint-disable-next-line nextjs/no-img-element
         <img
           src={url}

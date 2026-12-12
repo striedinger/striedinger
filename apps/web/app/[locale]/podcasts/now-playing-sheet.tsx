@@ -1,5 +1,4 @@
 "use client";
-
 import { Drawer, type DrawerRootChangeEventDetails } from "@base-ui/react/drawer";
 import { EllipsisIcon } from "@workspace/icons/ellipsis-icon";
 import { ListBulletIcon } from "@workspace/icons/list-bullet-icon";
@@ -16,6 +15,7 @@ import { IosMenu } from "../../../components/ios/ios-menu";
 import { useIosPortalContainer } from "../../../components/ios/ios-portal-container";
 import { useOpenAfterMount } from "../../../components/use-open-after-mount";
 import { getNumberFormat } from "../../../lib/intl-cache";
+import { hasText } from "../../../lib/values";
 import { EpisodeMenu } from "./episode-menu";
 import { NowPlayingQueue } from "./now-playing-queue";
 import { NowPlayingScrubber } from "./now-playing-scrubber";
@@ -68,7 +68,7 @@ export function NowPlayingSheet({ onOpenChange, open }: NowPlayingSheetProps) {
         <Drawer.Viewport className="fixed inset-0 z-40 flex items-end justify-center">
           <Drawer.Popup
             className="flex h-[calc(100dvh-env(safe-area-inset-top)-10px)] w-full [transform:translateY(var(--drawer-swipe-movement-y))] flex-col overflow-hidden rounded-t-ios-sheet bg-ios-gray5-dark text-white shadow-ios-sheet transition-[transform,background-color] duration-450 ease-ios outline-none data-ending-style:[transform:translateY(100%)] data-starting-style:[transform:translateY(100%)] data-swiping:select-none motion-reduce:transition-none md:mb-3 md:h-[min(880px,calc(100dvh-24px))] md:max-w-120 md:rounded-ios-sheet"
-            style={artworkColor ? { backgroundColor: artworkColor } : undefined}
+            style={hasText(artworkColor) ? { backgroundColor: artworkColor } : undefined}
           >
             {item ? (
               <div className="flex min-h-0 flex-1 flex-col bg-linear-to-b from-white/8 to-black/30 px-7 pt-2 pb-safe-min-6">

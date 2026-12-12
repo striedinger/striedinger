@@ -1,11 +1,11 @@
 "use client";
-
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { JwtMessageKey } from "./jwt-messages";
 
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { IosValueRow, type IosValueStatus } from "../../../../../../components/ios/ios-value-row";
 import { getDateTimeFormat, getRelativeTimeFormat } from "../../../../../../lib/intl-cache";
+import { isRecord } from "../../../../../../lib/values";
 import { useNow } from "../../utilities/shared/use-now";
 import { getRelativeTime } from "../timestamp-converter/timestamp-formats";
 
@@ -38,12 +38,12 @@ function formatValue(value: unknown) {
 
 export function JwtClaims({ locale, messages, payload }: JwtClaimsProps) {
   const now = useNow(1_000);
-  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return null;
+  if (!isRecord(payload)) return null;
   const entries = Object.entries(payload).slice(0, maximumClaims);
   const dateFormat = getDateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" });
   const relativeFormat = getRelativeTimeFormat(locale, { numeric: "auto" });
-  const expiresAt = (payload as Record<string, unknown>)["exp"];
-  const notBefore = (payload as Record<string, unknown>)["nbf"];
+  const expiresAt = payload["exp"];
+  const notBefore = payload["nbf"];
   let validity: { status: IosValueStatus; text: string } | null = null;
   if (now > 0 && (typeof expiresAt === "number" || typeof notBefore === "number")) {
     if (typeof expiresAt === "number" && expiresAt * 1_000 <= now) {

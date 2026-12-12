@@ -1,5 +1,4 @@
 "use client";
-
 import { BracesIcon } from "@workspace/icons/braces-icon";
 import { CheckCircleIcon } from "@workspace/icons/check-circle-icon";
 import { SparklesIcon } from "@workspace/icons/sparkles-icon";
@@ -23,6 +22,7 @@ import type { JsonParseResult, JsonToolLabels } from "./types";
 import { iosChipButtonClassName } from "../../../components/ios/ios-button-styles";
 import { IosGroupedPane } from "../../../components/ios/ios-grouped-pane";
 import { defineOnDeviceAiProbe, useOnDeviceAi } from "../../../lib/on-device-ai/use-on-device-ai";
+import { hasText } from "../../../lib/values";
 import { getJsonQuestionOptions } from "./json-intelligence-options";
 import { JsonTree } from "./json-tree";
 
@@ -88,7 +88,7 @@ export function JsonTool({ aiLabels, labels, locale }: JsonToolProps) {
       setIsPreviewStale(false);
     });
     const { formattedInput } = reply.response;
-    if (formattedInput && formattedInput !== reply.input) {
+    if (hasText(formattedInput) && formattedInput !== reply.input) {
       processedInput.current = formattedInput;
       setInput(formattedInput);
     }
@@ -97,11 +97,11 @@ export function JsonTool({ aiLabels, labels, locale }: JsonToolProps) {
   useEffect(
     function validateAndFormatAfterIdle() {
       if (!input.trim() || input.length > maximumInputCharacters) {
-        return;
+        return undefined;
       }
       if (processedInput.current === input) {
         processedInput.current = undefined;
-        return;
+        return undefined;
       }
 
       const requestId = ++requestIdRef.current;
@@ -113,7 +113,7 @@ export function JsonTool({ aiLabels, labels, locale }: JsonToolProps) {
           });
           return;
         }
-        getWorker().postMessage({ id: requestId, input } satisfies JsonWorkerRequest);
+        getWorker().postMessage({ id: requestId, input } satisfies JsonWorkerRequest, []);
       }, 1_000);
 
       function getWorker() {

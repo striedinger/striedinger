@@ -28,5 +28,9 @@ export async function loadToolDirectory(locale: Locale): Promise<Readonly<Record
     loadSocialDirectory(locale),
     loadSecurityDirectory(locale),
   ]);
-  return Object.assign({}, ...directories) as Readonly<Record<string, string>>;
+  return Object.fromEntries(
+    directories.flatMap(function entries(directory) {
+      return Object.entries(directory);
+    }),
+  );
 }

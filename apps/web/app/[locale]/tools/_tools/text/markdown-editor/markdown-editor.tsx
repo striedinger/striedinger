@@ -70,7 +70,7 @@ export function MarkdownEditor({ locale, messages }: MarkdownEditorProps) {
 
   useEffect(
     function renderPreview() {
-      if (!debouncedMarkdown.trim()) return;
+      if (!debouncedMarkdown.trim()) return undefined;
       let isCurrent = true;
       void import("./render-markdown")
         .then(function render({ renderMarkdownToHtml }) {

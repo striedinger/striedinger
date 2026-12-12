@@ -1,5 +1,4 @@
 "use client";
-
 import { cn } from "@workspace/ui/lib/utils";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -10,8 +9,9 @@ import { ToolNumberRow } from "../../../../../../components/tools/tool-number-ro
 import { toolRowClassName } from "../../../../../../components/tools/tool-row-styles";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
+import { ownKeys } from "../../../../../../lib/values";
 import { RemoveButton } from "../shared/remove-button";
-import { quantityUnits, type QuantityUnit, type UnitPriceProduct } from "./pricing";
+import { quantityUnits, type UnitPriceProduct } from "./pricing";
 
 export interface UnitPriceProductItem extends UnitPriceProduct {
   id: number;
@@ -27,7 +27,7 @@ interface UnitPriceProductSectionProps {
   product: UnitPriceProductItem;
 }
 
-const quantityUnitIds = Object.keys(quantityUnits) as QuantityUnit[];
+const quantityUnitIds = ownKeys(quantityUnits);
 
 export function UnitPriceProductSection({
   currencySymbol,

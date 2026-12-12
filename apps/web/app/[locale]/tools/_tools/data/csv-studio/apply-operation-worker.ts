@@ -1,6 +1,4 @@
-/// <reference lib="webworker" />
-
-import { serveWorkerRequests } from "../shared/serve-worker-requests";
+import { createWorkerHandler } from "../../../../../../lib/tools/worker-protocol";
 import { applyTableOperationRequest } from "./table-operations";
 
-serveWorkerRequests(applyTableOperationRequest);
+self.addEventListener("message", createWorkerHandler(applyTableOperationRequest));

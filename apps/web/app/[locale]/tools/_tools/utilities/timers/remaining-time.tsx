@@ -24,6 +24,8 @@ function getRemaining(state: CountdownState, now: number) {
       return 0;
     case "idle":
       return state.duration;
+    default:
+      throw new RangeError("Unexpected status");
   }
 }
 
@@ -40,7 +42,7 @@ export function RemainingTime({ label, showInTitle, state }: RemainingTimeProps)
     function showRemainingInTitle() {
       if (titleState === null) {
         if (originalTitleRef.current !== null) document.title = originalTitleRef.current;
-        return;
+        return undefined;
       }
       const originalTitle = (originalTitleRef.current ??= document.title);
       function writeTitle() {
@@ -48,7 +50,7 @@ export function RemainingTime({ label, showInTitle, state }: RemainingTimeProps)
         document.title = `${formatCountdown(getRemaining(titleState, Date.now()))} · ${originalTitle}`;
       }
       writeTitle();
-      if (titleState.status !== "running") return;
+      if (titleState.status !== "running") return undefined;
       const intervalId = window.setInterval(writeTitle, 1_000);
       return function stopTitleUpdates() {
         window.clearInterval(intervalId);

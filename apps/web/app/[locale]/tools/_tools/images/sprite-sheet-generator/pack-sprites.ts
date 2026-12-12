@@ -48,6 +48,8 @@ function arrange(
       return arrangeGrid(sizes, padding);
     case "packed":
       return packSkyline(sizes, padding);
+    default:
+      throw new RangeError("Unexpected layout");
   }
 }
 

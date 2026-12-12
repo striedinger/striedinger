@@ -50,14 +50,13 @@ export async function rasterizePdfDocument<Canvas extends PageCanvas>(
         Math.ceil(viewport.width),
         Math.ceil(viewport.height),
       );
-      const context = canvas.getContext("2d", { alpha: false }) as CanvasRenderingContext2D | null;
+      const context = canvas.getContext("2d", { alpha: false });
       if (!context) throw new Error("Canvas is unavailable in this browser.");
 
       try {
         context.fillStyle = "#ffffff";
         context.fillRect(0, 0, canvas.width, canvas.height);
-        await page.render({ canvas: canvas as HTMLCanvasElement, canvasContext: context, viewport })
-          .promise;
+        await page.render({ canvas: canvas, canvasContext: context, viewport }).promise;
         const jpeg = await environment.encodeJpeg(canvas, options.quality);
         const embeddedPage = await output.embedJpg(await jpeg.arrayBuffer());
         const outputPage = output.addPage([naturalViewport.width, naturalViewport.height]);
@@ -76,7 +75,7 @@ export async function rasterizePdfDocument<Canvas extends PageCanvas>(
     }
 
     const bytes = await output.save({ useObjectStreams: true });
-    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    return bytes.slice().buffer;
   } finally {
     await loadingTask.destroy();
   }

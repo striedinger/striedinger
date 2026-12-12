@@ -1,5 +1,4 @@
 "use client";
-
 import { useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -12,6 +11,7 @@ import { ToolNumberRow } from "../../../../../../components/tools/tool-number-ro
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
 import { getDateTimeFormat } from "../../../../../../lib/intl-cache";
+import { hasText, ownKeys } from "../../../../../../lib/values";
 import { useTodayIso } from "../../utilities/shared/use-today";
 import {
   formatCompactCurrency,
@@ -217,11 +217,9 @@ export function LoanCalculator({ locale, messages }: LoanCalculatorProps) {
         <ToolSelectRow
           label={messages["Payment frequency"]}
           value={frequency}
-          options={(Object.keys(frequencyLabels) as PaymentFrequency[]).map(
-            function createOption(value) {
-              return { value, label: frequencyLabels[value] };
-            },
-          )}
+          options={ownKeys(frequencyLabels).map(function createOption(value) {
+            return { value, label: frequencyLabels[value] };
+          })}
           onChange={setFrequency}
         />
         <ToolTextInputRow
@@ -342,7 +340,7 @@ export function LoanCalculator({ locale, messages }: LoanCalculatorProps) {
 }
 
 function parseDateKey(key: string | null) {
-  const match = key ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(key) : null;
+  const match = hasText(key) ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(key) : null;
   if (!match) return null;
   return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
 }

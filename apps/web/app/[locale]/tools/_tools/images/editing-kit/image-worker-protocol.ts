@@ -9,7 +9,7 @@ type ImageWorkerReply = { id: number; image: ImageData } | { error: string; id: 
 type ProcessImage<Request> = (image: ImageData, request: Request) => ImageData;
 
 export function serveImageRequests<Request>(processImage: ProcessImage<Request>) {
-  const scope = self as unknown as DedicatedWorkerGlobalScope;
+  const scope = self;
   scope.addEventListener(
     "message",
     function handleImageRequest(event: MessageEvent<ImageWorkerRequest<Request>>) {
@@ -23,7 +23,7 @@ export function serveImageRequests<Request>(processImage: ProcessImage<Request>)
           id,
           error: error instanceof Error ? error.message : "The image could not be processed.",
         };
-        scope.postMessage(reply);
+        scope.postMessage(reply, []);
       }
     },
   );
@@ -83,7 +83,7 @@ export function createImageWorkerClient<Request>(
   function sendNext() {
     if (active) return;
     let next = queue.shift();
-    while (next?.signal?.aborted) {
+    while (next?.signal?.aborted === true) {
       next.reject(new DOMException("The image request was cancelled.", "AbortError"));
       next = queue.shift();
     }
@@ -95,7 +95,7 @@ export function createImageWorkerClient<Request>(
       image: next.image,
       request: next.request,
     };
-    getWorker().postMessage(message);
+    getWorker().postMessage(message, []);
   }
 
   return {
@@ -111,3 +111,5 @@ export function createImageWorkerClient<Request>(
     },
   };
 }
+
+declare const self: Pick<Worker, "postMessage" | "addEventListener" | "removeEventListener">;

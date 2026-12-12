@@ -1,6 +1,6 @@
 import type { TranslationCatalog } from "@workspace/i18n";
 
-import { messages as englishMessages } from "./en";
+import type { messages as englishMessages } from "./en";
 
 export const messages: TranslationCatalog<typeof englishMessages> = {
   "Social Image Maker": "社交图片制作",

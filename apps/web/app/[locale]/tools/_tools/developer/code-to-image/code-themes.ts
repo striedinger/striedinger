@@ -1,3 +1,4 @@
+import { ownKeys } from "../../../../../../lib/values";
 export const codeThemeIds = ["daylight", "paper", "midnight", "ocean", "ember", "forest"] as const;
 
 export type CodeThemeId = (typeof codeThemeIds)[number];
@@ -179,4 +180,4 @@ export const backgroundPresets = {
 
 export type BackgroundPresetId = keyof typeof backgroundPresets;
 
-export const backgroundPresetIds = Object.keys(backgroundPresets) as BackgroundPresetId[];
+export const backgroundPresetIds = ownKeys(backgroundPresets);

@@ -1,10 +1,8 @@
-import type { ComponentProps } from "react";
-
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { StockIdentity, StockSeries, StocksLabels } from "./types";
+import type { StockIdentity, StockSeries } from "./types";
 
-import { StockDashboard } from "./stock-dashboard";
+import { labels } from "../../../test/stock-labels";
 import { StockDashboardLoader } from "./stock-dashboard-loader";
 
 const data = vi.hoisted(function createDataMocks() {
@@ -54,14 +52,14 @@ beforeEach(function resetRequest() {
 
 function loadDashboard(searchParams: Record<string, string>) {
   return StockDashboardLoader({
-    labels: {} as StocksLabels,
+    labels,
     locale: "en",
     searchParams: Promise.resolve(searchParams),
   });
 }
 
 function readDashboardProps(dashboard: Awaited<ReturnType<typeof loadDashboard>>) {
-  return dashboard.props as ComponentProps<typeof StockDashboard>;
+  return dashboard.props;
 }
 
 function readQuotedSymbols() {

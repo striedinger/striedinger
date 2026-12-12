@@ -33,30 +33,29 @@ export function MessageTranslation({ labels, locale, text }: MessageTranslationP
 
   useEffect(
     function translateWhenForeign() {
-      let isCurrent = true;
+      const controller = new AbortController();
       async function translate() {
         if (text.trim().length < minimumDetectableCharacters) return;
         const language = await findTranslatableLanguage(text, locale);
-        if (!isCurrent || !language) return;
+        controller.signal.throwIfAborted();
+        if (!language) return;
         if (!language.isReady) {
           setState({ kind: "offer", sourceLanguage: language.sourceLanguage });
           return;
         }
         const translatedText = await translateMessage(text, language.sourceLanguage, locale);
-        // oxlint-disable-next-line typescript/no-unnecessary-condition
-        if (isCurrent) {
-          setState({
-            kind: "translated",
-            sourceLanguage: language.sourceLanguage,
-            text: translatedText,
-          });
-        }
+        controller.signal.throwIfAborted();
+        setState({
+          kind: "translated",
+          sourceLanguage: language.sourceLanguage,
+          text: translatedText,
+        });
       }
       translate().catch(function stayUntranslated() {
-        if (isCurrent) setState({ kind: "none" });
+        if (!controller.signal.aborted) setState({ kind: "none" });
       });
       return function ignoreStaleTranslation() {
-        isCurrent = false;
+        controller.abort();
       };
     },
     [locale, text],

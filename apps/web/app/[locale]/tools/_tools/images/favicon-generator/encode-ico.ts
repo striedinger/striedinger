@@ -17,11 +17,12 @@ export function encodeIco(images: readonly IcoImage[]) {
   view.setUint16(4, images.length, true);
   let dataOffset = headerSize + entrySize * images.length;
   for (const [index, image] of images.entries()) {
-    if (image.size < 1 || image.size > 256)
+    const dimension = image.size;
+    if (!Number.isInteger(dimension) || dimension < 1 || dimension > 256)
       throw new RangeError("ICO images must be 1 to 256 pixels.");
     const entry = headerSize + entrySize * index;
-    bytes[entry] = image.size === 256 ? 0 : image.size;
-    bytes[entry + 1] = image.size === 256 ? 0 : image.size;
+    bytes[entry] = dimension === 256 ? 0 : dimension;
+    bytes[entry + 1] = dimension === 256 ? 0 : dimension;
     bytes[entry + 2] = 0;
     bytes[entry + 3] = 0;
     view.setUint16(entry + 4, 1, true);

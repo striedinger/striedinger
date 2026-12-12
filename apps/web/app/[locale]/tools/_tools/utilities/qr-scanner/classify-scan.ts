@@ -1,3 +1,4 @@
+import { hasText } from "../../../../../../lib/values";
 interface ContactDetails {
   addresses: string[];
   emails: string[];
@@ -190,7 +191,9 @@ function formatCalendarStamp(value: string) {
   const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z?))?$/.exec(value);
   if (!match) return value;
   const date = `${match[1]}-${match[2]}-${match[3]}`;
-  return match[4] ? `${date} ${match[4]}:${match[5]}${match[7] ? " UTC" : ""}` : date;
+  return hasText(match[4])
+    ? `${date} ${match[4]}:${match[5]}${hasText(match[7]) ? " UTC" : ""}`
+    : date;
 }
 
 function parseEmail(text: string): ScanContent {

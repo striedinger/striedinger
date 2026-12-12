@@ -40,6 +40,8 @@ function createPlainHasher(algorithm: HashAlgorithm): Promise<IHasher> {
       return createBLAKE3();
     case "crc32":
       return createCRC32();
+    default:
+      throw new RangeError("Unexpected algorithm");
   }
 }
 

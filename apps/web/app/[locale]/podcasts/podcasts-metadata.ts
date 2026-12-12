@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 
 import { localizePath, type SitePath } from "../../../lib/locale-path";
 import { createPageMetadata } from "../../../lib/seo";
+import { hasText } from "../../../lib/values";
 import { getPodcastTranslator } from "../../../messages/podcasts/get-translator";
 
 interface PodcastsMetadataOptions {
@@ -23,7 +24,7 @@ export async function createPodcastsMetadata({
   const translate = await getPodcastTranslator(locale);
   const appName = translate("Podcasts");
   const metadata = createPageMetadata({
-    title: title ? `${title} · ${appName}` : appName,
+    title: hasText(title) ? `${title} · ${appName}` : appName,
     description:
       description ??
       translate(

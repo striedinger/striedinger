@@ -1,5 +1,7 @@
 import type { SudokuDifficulty, SudokuPuzzle } from "./types";
 
+import { itemAt } from "../../../lib/values";
+
 const BOARD_SIZE = 9;
 const CELL_COUNT = BOARD_SIZE * BOARD_SIZE;
 const BOX_SIZE = 3;
@@ -275,8 +277,8 @@ function shuffle<Value>(values: readonly Value[], random: () => number): Value[]
   for (let index = shuffledValues.length - 1; index > 0; index -= 1) {
     const targetIndex = Math.floor(random() * (index + 1));
     [shuffledValues[index], shuffledValues[targetIndex]] = [
-      shuffledValues[targetIndex] as Value,
-      shuffledValues[index] as Value,
+      itemAt(shuffledValues, targetIndex),
+      itemAt(shuffledValues, index),
     ];
   }
 

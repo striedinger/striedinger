@@ -1,5 +1,3 @@
-/// <reference lib="webworker" />
-
 import { AudioSampleSink, BlobSource, Input } from "mediabunny";
 
 import { videoInputFormats } from "./video-input";
@@ -71,3 +69,5 @@ self.addEventListener("message", function handleRequest(event: MessageEvent<Wave
       return undefined;
     });
 });
+
+declare const self: Pick<Worker, "postMessage" | "addEventListener" | "removeEventListener">;

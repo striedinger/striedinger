@@ -1,5 +1,4 @@
 "use client";
-
 import type { DataPayload, MessageAction, Room, RoomErrorCode } from "trystero";
 
 import { ShareUpIcon } from "@workspace/icons/share-up-icon";
@@ -11,6 +10,7 @@ import { IosAppSwitcherButton } from "../../../components/ios/ios-app-switcher-b
 import { IosBarButton } from "../../../components/ios/ios-bar-button";
 import { IosNavigationBar } from "../../../components/ios/ios-navigation-bar";
 import { copyText } from "../../../lib/copy-text";
+import { hasText, isRecord } from "../../../lib/values";
 import { DropRadar } from "./drop-radar";
 import { FileDropZone } from "./file-drop-zone";
 import { LatePeerPrompt } from "./late-peer-prompt";
@@ -91,7 +91,7 @@ export function DropTool({ labels }: DropToolProps) {
       setPeerCount(0);
       setLatePeerFileCount(0);
 
-      if (!fragmentCode) updateRoomFragment(nextRoomCode);
+      if (!hasText(fragmentCode)) updateRoomFragment(nextRoomCode);
     }
 
     window.queueMicrotask(syncFragmentRoom);
@@ -105,7 +105,7 @@ export function DropTool({ labels }: DropToolProps) {
 
   useEffect(
     function connectToRoom() {
-      if (!roomCode) return;
+      if (!hasText(roomCode)) return undefined;
       const roomCodeToJoin = roomCode;
 
       let cancelled = false;
@@ -327,7 +327,7 @@ export function DropTool({ labels }: DropToolProps) {
   function handleJoin(rawRoomCode: string) {
     const nextRoomCode = parseRoomCode(rawRoomCode);
 
-    if (!nextRoomCode) return false;
+    if (!hasText(nextRoomCode)) return false;
     activeRoomCode.current = nextRoomCode;
     resetRoomSession(session.current);
     setConnectionError(false);
@@ -383,7 +383,7 @@ export function DropTool({ labels }: DropToolProps) {
   }
 
   async function copyInviteLink() {
-    if (!roomCode) return;
+    if (!hasText(roomCode)) return;
     const shareUrl = createInviteUrl(roomCode);
     const didCopy = await copyText(shareUrl);
     setCopied(didCopy);
@@ -398,7 +398,7 @@ export function DropTool({ labels }: DropToolProps) {
   }
 
   async function shareInviteLink() {
-    if (!roomCode) return;
+    if (!hasText(roomCode)) return;
     const shareUrl = createInviteUrl(roomCode);
 
     if (typeof navigator.share === "function") {
@@ -435,7 +435,11 @@ export function DropTool({ labels }: DropToolProps) {
           title={labels.title}
           leading={<IosAppSwitcherButton />}
           trailing={
-            <IosBarButton aria-label={labels.share} disabled={!roomCode} onClick={handleShare}>
+            <IosBarButton
+              aria-label={labels.share}
+              disabled={!hasText(roomCode)}
+              onClick={handleShare}
+            >
               <ShareUpIcon />
             </IosBarButton>
           }
@@ -481,8 +485,8 @@ function updateRoomFragment(roomCode: string) {
 }
 
 function readTransferMetadata(metadata: unknown): TransferMetadata | undefined {
-  if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return;
-  const candidate = metadata as Record<string, unknown>;
+  if (!isRecord(metadata)) return undefined;
+  const candidate = metadata;
 
   if (
     typeof candidate["id"] !== "string" ||
@@ -497,7 +501,7 @@ function readTransferMetadata(metadata: unknown): TransferMetadata | undefined {
     typeof candidate["lastModified"] !== "number" ||
     !Number.isFinite(candidate["lastModified"])
   ) {
-    return;
+    return undefined;
   }
 
   return {
@@ -630,8 +634,11 @@ async function sendSharedFile(
   signal: AbortSignal,
   setTransfers: React.Dispatch<React.SetStateAction<TransferItem[]>>,
 ) {
-  if (signal.aborted) return;
   const progressKey = `outgoing-${sharedFile.id}`;
+  if (isCancelled()) return;
+  function isCancelled() {
+    return signal.aborted;
+  }
   updateOutgoingTransfer(setTransfers, sharedFile.id, {
     errorReason: undefined,
     progress: 0,
@@ -656,13 +663,11 @@ async function sendSharedFile(
       },
       signal,
     });
-    // oxlint-disable-next-line typescript/no-unnecessary-condition
-    if (signal.aborted) return;
+    if (isCancelled()) return;
     cancelProgressUpdate(session, progressKey);
     updateOutgoingTransfer(setTransfers, sharedFile.id, { progress: 1, status: "complete" });
   } catch {
-    // oxlint-disable-next-line typescript/no-unnecessary-condition
-    if (signal.aborted) return;
+    if (isCancelled()) return;
     cancelProgressUpdate(session, progressKey);
     updateOutgoingTransfer(setTransfers, sharedFile.id, {
       errorReason: "send-failed",

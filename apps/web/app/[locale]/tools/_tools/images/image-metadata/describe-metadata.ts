@@ -1,3 +1,4 @@
+import { hasText } from "../../../../../../lib/values";
 export type MetadataSegments = Readonly<
   Record<string, Readonly<Record<string, unknown>> | undefined>
 >;
@@ -66,7 +67,7 @@ export function summarizeMetadata(segments: MetadataSegments): MetadataSummary {
   const summary: MetadataSummary = {
     camera: joinMakeAndModel(make, model),
     lens:
-      lensModel && lensMake && !lensModel.startsWith(lensMake)
+      hasText(lensModel) && hasText(lensMake) && !lensModel.startsWith(lensMake)
         ? `${lensMake} ${lensModel}`
         : lensModel,
     exposureTime: findNumber(segments, "ExposureTime", ["exif", "xmp"]),
@@ -95,8 +96,8 @@ export function summarizeMetadata(segments: MetadataSegments): MetadataSummary {
 }
 
 function joinMakeAndModel(make: string | undefined, model: string | undefined) {
-  if (!make) return model;
-  if (!model) return make;
+  if (!hasText(make)) return model;
+  if (!hasText(model)) return make;
   const brand = make.split(/\s/)[0] ?? make;
   return model.toLowerCase().startsWith(brand.toLowerCase()) ? model : `${make} ${model}`;
 }
@@ -192,7 +193,12 @@ export function formatTagValue(value: unknown): string {
   if (Array.isArray(value)) return value.map(formatTagValue).join(", ");
   if (typeof value === "number") return String(Number(value.toPrecision(8)));
   if (typeof value === "object" && value !== null) return JSON.stringify(toJsonSafe(value));
-  return value === undefined || value === null
-    ? ""
-    : String(value as string | number | boolean | bigint | symbol);
+  if (
+    typeof value === "string" ||
+    typeof value === "bigint" ||
+    typeof value === "boolean" ||
+    typeof value === "symbol"
+  )
+    return String(value);
+  return "";
 }

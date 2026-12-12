@@ -29,7 +29,7 @@ export function useUnlockedPdf(file: File | undefined) {
 
   useEffect(
     function readChosenPdf() {
-      if (!file) return;
+      if (!file) return undefined;
       let cancelled = false;
       async function read(chosenFile: File) {
         try {

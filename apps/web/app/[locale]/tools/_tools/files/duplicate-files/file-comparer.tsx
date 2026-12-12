@@ -38,9 +38,9 @@ export function FileComparer({ locale, messages }: FileComparerProps) {
 
   useEffect(
     function compareFiles() {
-      if (!first || !second) return;
+      if (!first || !second) return undefined;
       const compared = comparedRef.current;
-      if (compared?.[0] === first && compared[1] === second) return;
+      if (compared?.[0] === first && compared[1] === second) return undefined;
       let isCurrent = true;
       async function run(left: File, right: File): Promise<Comparison> {
         const difference = await compareBlobs(left, right);

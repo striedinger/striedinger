@@ -106,6 +106,8 @@ function getDetailRows(
     case "url":
     case "text":
       return [];
+    default:
+      throw new RangeError("Unexpected kind");
   }
 }
 
@@ -142,7 +144,7 @@ export function ScanResultCard({ messages, result }: ScanResultCardProps) {
         <IosListSection className="px-0" listClassName="bg-ios-grouped-background">
           {rows.map(function renderRow(row, index) {
             const key = `${row.label}-${String(index)}`;
-            return row.copyable ? (
+            return (row.copyable ?? false) ? (
               <ToolCopyValueRow
                 key={key}
                 label={row.label}

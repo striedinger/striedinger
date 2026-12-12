@@ -17,8 +17,8 @@ export interface PageGeometry {
 export type PdfMatrix = readonly [number, number, number, number, number, number];
 
 export function normalizeRotation(degrees: number): PageRotation {
-  const quarterTurns = (((Math.round(degrees / 90) % 4) + 4) % 4) as 0 | 1 | 2 | 3;
-  return ([0, 90, 180, 270] as const)[quarterTurns];
+  const quarterTurns = ((Math.round(degrees / 90) % 4) + 4) % 4;
+  return ([0, 90, 180, 270] as const)[quarterTurns] ?? 0;
 }
 
 export function createPageGeometry(box: PdfBox, rotationDegrees: number): PageGeometry {
@@ -46,6 +46,8 @@ export function getDisplayToPdfMatrix({ box, rotation }: PageGeometry): PdfMatri
       return [-1, 0, 0, -1, right, top];
     case 270:
       return [0, -1, 1, 0, left, top];
+    default:
+      throw new RangeError("Unexpected rotation");
   }
 }
 

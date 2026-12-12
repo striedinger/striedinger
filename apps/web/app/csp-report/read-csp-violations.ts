@@ -1,3 +1,4 @@
+import { isRecord } from "../../lib/values";
 export interface CspViolation {
   blocked: string;
   directive: string;
@@ -66,7 +67,5 @@ function readLine(value: unknown): number | null {
 }
 
 function readRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
+  return isRecord(value) ? value : undefined;
 }

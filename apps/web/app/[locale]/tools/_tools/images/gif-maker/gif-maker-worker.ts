@@ -1,5 +1,3 @@
-/// <reference lib="webworker" />
-
 import { GIFEncoder, quantize, type GifPalette } from "gifenc";
 
 import type { WorkerTaskMessage } from "../generators-shared/run-worker-task";
@@ -99,3 +97,5 @@ self.addEventListener("message", function encodeGif(event: MessageEvent<GifEncod
     post({ kind: "error", message: error instanceof Error ? error.message : String(error) });
   }
 });
+
+declare const self: Pick<Worker, "postMessage" | "addEventListener" | "removeEventListener">;

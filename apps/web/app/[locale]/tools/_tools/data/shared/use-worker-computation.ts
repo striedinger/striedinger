@@ -2,7 +2,10 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
-import type { WorkerReplyMessage, WorkerRequestMessage } from "./worker-protocol";
+import type {
+  WorkerReplyMessage,
+  WorkerRequestMessage,
+} from "../../../../../../lib/tools/worker-protocol";
 
 interface WorkerComputationOptions<Request, Response> {
   createWorker: () => Worker;
@@ -33,6 +36,9 @@ export function useWorkerComputation<Request, Response>({
   const [state, setState] = useState<WorkerComputationState<Response> | null>(null);
   const workerRef = useRef<Worker | null>(null);
 
+  const currentRequest = useEffectEvent(function currentRequest() {
+    return request;
+  });
   const startWorker = useEffectEvent(function startWorker() {
     return createWorker();
   });
@@ -52,14 +58,16 @@ export function useWorkerComputation<Request, Response>({
 
   useEffect(
     function computeRequest() {
-      if (requestKey === null || isAlreadyAnswered(requestKey)) return;
+      if (requestKey === null || isAlreadyAnswered(requestKey)) return undefined;
       const key = requestKey;
+      const parsedRequest = currentRequest();
+      if (parsedRequest === null) return undefined;
       let isAnswered = false;
 
       if (typeof Worker === "undefined") {
         void startFallback()
           .then(function computeWithoutWorker(compute) {
-            const response = compute(JSON.parse(key) as Request);
+            const response = compute(parsedRequest);
             if (!isAnswered) setState({ key, status: "done", response });
             return undefined;
           })
@@ -97,7 +105,10 @@ export function useWorkerComputation<Request, Response>({
 
       worker.addEventListener("message", handleReply);
       worker.addEventListener("error", handleError);
-      worker.postMessage({ id, request: key } satisfies WorkerRequestMessage);
+      worker.postMessage(
+        { id, request: parsedRequest } satisfies WorkerRequestMessage<Request>,
+        [],
+      );
       if (timeoutMilliseconds !== undefined) {
         timeout = window.setTimeout(handleError, timeoutMilliseconds);
       }

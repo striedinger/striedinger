@@ -34,7 +34,9 @@ export async function readPageTexts(
         {
           hasEOL: item.hasEOL,
           str: item.str,
-          transform: item.transform as number[],
+          transform: item.transform.filter(function isNumeric(value: unknown): value is number {
+            return typeof value === "number";
+          }),
           width: item.width,
         },
       ];

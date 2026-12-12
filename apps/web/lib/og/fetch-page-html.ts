@@ -1,10 +1,11 @@
 import type { IncomingMessage, RequestOptions } from "node:http";
 
-import "server-only";
 import { request as requestHttp } from "node:http";
+import "server-only";
 import { request as requestHttps } from "node:https";
 import { StringDecoder } from "node:string_decoder";
 
+import { hasText } from "../values";
 import { PreviewError } from "./preview-error";
 import { validatePublicUrl } from "./validate-public-url";
 
@@ -47,7 +48,7 @@ async function requestPage(
         "User-Agent": "StriedingerMetadataPreview/1.0 (+https://striedinger.co/og)",
       },
       lookup(_hostname, lookupOptions, callback) {
-        if (lookupOptions.all) {
+        if (lookupOptions.all ?? false) {
           callback(null, [
             {
               address: validatedUrl.address,
@@ -86,7 +87,7 @@ async function processResponse(
   const statusCode = response.statusCode ?? 0;
   const location = response.headers.location;
 
-  if (statusCode >= 300 && statusCode < 400 && location) {
+  if (statusCode >= 300 && statusCode < 400 && hasText(location)) {
     response.destroy();
 
     if (redirectCount >= maximumRedirects) {

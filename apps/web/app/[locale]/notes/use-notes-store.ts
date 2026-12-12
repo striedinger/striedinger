@@ -1,5 +1,4 @@
 "use client";
-
 import type { RefObject } from "react";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -7,6 +6,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { Note, NoteFolder, NotesPreferences } from "./types";
 
 import { readStoredValue, writeStoredValue } from "../../../lib/browser-storage";
+import { hasText, isRecord } from "../../../lib/values";
 import { emptyNoteHtml, summarizeNoteHtml } from "./note-html";
 import {
   deleteFolders,
@@ -40,7 +40,7 @@ function createNoteId() {
 }
 
 function isNoteEmpty(note: Note) {
-  return !note.title && !note.preview && !note.thumbnail;
+  return !note.title && !note.preview && !hasText(note.thumbnail);
 }
 
 export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
@@ -61,7 +61,7 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
 
   useEffect(
     function loadNotes() {
-      if (hasLoadedNotes()) return;
+      if (hasLoadedNotes()) return undefined;
       let cancelled = false;
       async function restoreStoredNotes() {
         const stored = await readStoredNotes();
@@ -83,7 +83,7 @@ export function useNotesStore({ welcomeNoteHtml }: UseNotesStoreOptions) {
         const shouldSeed =
           stored.notes.length === 0 &&
           stored.folders.length === 0 &&
-          !readStoredValue(seededStorageKey);
+          !hasText(readStoredValue(seededStorageKey));
         if (shouldSeed && writeStoredValue(seededStorageKey, "1")) {
           retainedNotes.push(createNoteRecord(defaultFolderId, welcomeNoteHtml, now));
         }
@@ -367,15 +367,16 @@ function persistChanges<StoredRecord extends { id: string }>({
 function readPreferences(): NotesPreferences {
   try {
     const value = readStoredValue(preferencesStorageKey);
-    if (!value) return defaultPreferences;
-    const stored = JSON.parse(value) as Partial<NotesPreferences>;
+    if (!hasText(value)) return defaultPreferences;
+    const stored: unknown = JSON.parse(value);
+    if (!isRecord(stored)) return defaultPreferences;
     return {
-      groupByDate: typeof stored.groupByDate === "boolean" ? stored.groupByDate : true,
+      groupByDate: typeof stored["groupByDate"] === "boolean" ? stored["groupByDate"] : true,
       sortOrder:
-        stored.sortOrder === "created" || stored.sortOrder === "title"
-          ? stored.sortOrder
+        stored["sortOrder"] === "created" || stored["sortOrder"] === "title"
+          ? stored["sortOrder"]
           : "edited",
-      viewMode: stored.viewMode === "gallery" ? "gallery" : "list",
+      viewMode: stored["viewMode"] === "gallery" ? "gallery" : "list",
     };
   } catch {
     return defaultPreferences;

@@ -113,6 +113,8 @@ function applyOperation(
     case "shuffle":
     case "lineNumbers":
       return transformLines(splitLines(text), operation, options, context).join("\n");
+    default:
+      throw new RangeError("Unexpected operation");
   }
 }
 
@@ -154,6 +156,8 @@ function transformLines(
     case "quotes":
     case "joinLines":
       return lines;
+    default:
+      throw new RangeError("Unexpected operation");
   }
 }
 

@@ -1,10 +1,10 @@
 "use client";
-
 import type { ReactNode } from "react";
 
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef } from "react";
 
+import { hasText } from "../../lib/values";
 import { handleHistoryTraversal } from "./ios-history-traversal";
 import {
   IosNavigationContext,
@@ -123,7 +123,9 @@ export function IosNavigationProvider({
         }
         const previousScope = readScope(pathnameOf(previousHref));
         const nextScope = readScope(pathnameOf(href));
-        return previousScope && nextScope && previousScope !== nextScope ? null : direction;
+        return hasText(previousScope) && hasText(nextScope) && previousScope !== nextScope
+          ? null
+          : direction;
       }
 
       function replayTraversal(event: PopStateEvent) {

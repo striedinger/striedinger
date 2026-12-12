@@ -29,4 +29,3 @@ function Surface<Element extends ElementType = "div">({
 }
 
 export { Surface };
-export type { SurfaceProps };

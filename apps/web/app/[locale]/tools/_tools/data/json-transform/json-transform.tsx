@@ -92,6 +92,8 @@ export function JsonTransform({ locale, messages }: JsonTransformProps) {
         return messages["Unflatten needs a flat JSON object."];
       case "not-string":
         return messages["This is not a valid JSON string."];
+      default:
+        throw new RangeError("Unexpected kind");
     }
   }
 

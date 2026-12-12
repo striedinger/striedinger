@@ -45,6 +45,6 @@ export function runHashJob(
       worker.terminate();
       reject(new Error("Hashing failed"));
     });
-    worker.postMessage(request);
+    worker.postMessage(request, []);
   });
 }

@@ -38,5 +38,7 @@ export function getBarcodeErrorKey(
       return "The check digit doesn’t match. Remove it to have it calculated.";
     case "tooLong":
       return "This value is too long.";
+    default:
+      throw new RangeError("Unexpected error");
   }
 }

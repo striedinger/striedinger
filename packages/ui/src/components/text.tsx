@@ -102,4 +102,3 @@ function Text<Element extends ElementType = "p">({
 }
 
 export { Text };
-export type { TextAlign, TextFamily, TextNumberOfLines, TextProps, TextSize, TextTone, TextWeight };

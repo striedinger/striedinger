@@ -2,6 +2,7 @@ import { Text } from "@workspace/ui/components/text";
 
 import type { InitialMtaState, LiveStation, MtaLabels } from "./types";
 
+import { hasText } from "../../../lib/values";
 import { MtaLocationControls } from "./mta-location-controls";
 import { MtaNavigationFrame } from "./mta-navigation-frame";
 import { MtaNavigationProvider } from "./mta-navigation-provider";
@@ -54,8 +55,8 @@ export function MtaDashboard({
 }: MtaDashboardProps) {
   const { coordinates, locationName, selectedRoute } = initialState;
   const displayedStations = initialStations.flatMap(function filterStation(station) {
-    if (selectedRoute && !station.routes.includes(selectedRoute)) return [];
-    const arrivals = selectedRoute
+    if (hasText(selectedRoute) && !station.routes.includes(selectedRoute)) return [];
+    const arrivals = hasText(selectedRoute)
       ? station.arrivals
           .filter(function matchesSelectedRoute(arrival) {
             return arrival.route === selectedRoute;

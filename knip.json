@@ -2,16 +2,24 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      "ignoreDependencies": ["babel-plugin-react-compiler"],
-      "ignoreUnresolved": ["^\\.\\./\\.\\./packages/ui/vitest\\.setup\\.ts$"]
+      "entry": ["scripts/check-comments.mts!", ".github/scripts/submit-indexnow.mjs!"],
+      "project": ["**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}!", "test/**"]
     },
     "apps/web": {
       "entry": [
-        "scripts/generate-mta-stations.mts",
-        "scripts/get-spotify-refresh-token.mts",
-        "scripts/ignore-build.mts"
+        "scripts/ci-web-checks.mts!",
+        "scripts/generate-mta-stations.mts!",
+        "scripts/get-spotify-refresh-token.mts!",
+        "scripts/ignore-build.mts!",
+        "scripts/sync-runtime-assets.mts!",
+        "scripts/assets/avif-codec-worker.mts!"
       ],
-      "ignoreUnresolved": ["^\\./(avif_enc|meta|utils)\\.js$"]
+      "project": ["**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,css}!", "test/**"]
+    },
+    "apps/pkmn-oracle": {
+      "entry": ["src/generate.ts!"]
     }
-  }
+  },
+  "includeEntryExports": true,
+  "includeSubpathExports": true
 }

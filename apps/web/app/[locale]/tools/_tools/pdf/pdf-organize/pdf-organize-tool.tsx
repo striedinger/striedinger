@@ -1,8 +1,6 @@
 "use client";
-
-/* oxlint-disable no-await-in-loop */
-
 import type { PDFDocumentProxy } from "pdfjs-dist";
+/* oxlint-disable no-await-in-loop */
 import type { KeyboardEvent, MouseEvent } from "react";
 
 import { DocIcon } from "@workspace/icons/doc-icon";
@@ -23,6 +21,7 @@ import { ToolFilePicker } from "../../../../../../components/tools/tool-file-pic
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { addFileNameSuffix } from "../../../../../../lib/tools/file-names";
+import { hasText } from "../../../../../../lib/values";
 import { assemblePdf, createPdfBlob, type AssemblyPage } from "../shared/assemble-pdf";
 import { describePageRangeError } from "../shared/page-range-messages";
 import { PdfFileHeader } from "../shared/pdf-file-header";
@@ -174,7 +173,7 @@ export function PdfOrganizeTool({ messages }: PdfOrganizeToolProps) {
   }
 
   function selectPage(page: OrganizerPage, event: MouseEvent<HTMLButtonElement>) {
-    if (event.shiftKey && anchorId) {
+    if (event.shiftKey && hasText(anchorId)) {
       setSelected(getRangeIds(pages, anchorId, page.id));
       return;
     }
@@ -208,7 +207,7 @@ export function PdfOrganizeTool({ messages }: PdfOrganizeToolProps) {
     const dragged = draggedId;
     setDraggedId(undefined);
     setDropTarget(undefined);
-    if (!dragged) return;
+    if (!hasText(dragged)) return;
     const moving = selected.has(dragged) ? selected : new Set([dragged]);
     const targetIndex = pages.findIndex(function isTarget(page) {
       return page.id === targetId;
@@ -305,7 +304,7 @@ export function PdfOrganizeTool({ messages }: PdfOrganizeToolProps) {
         const canvas = await renderPdfPage(pdfPage, {
           scale: 96 / pdfPage.getViewport({ scale: 1 }).width,
         });
-        const context = canvas.getContext("2d") as CanvasRenderingContext2D | null;
+        const context = canvas.getContext("2d");
         const pixels = context?.getImageData(0, 0, canvas.width, canvas.height).data;
         canvas.width = 0;
         canvas.height = 0;
@@ -568,7 +567,10 @@ export function PdfOrganizeTool({ messages }: PdfOrganizeToolProps) {
                   position={index + 1}
                   selected={selected.has(page.id)}
                   onDragOverSide={function showDropSide(side) {
-                    if (draggedId && (dropTarget?.id !== page.id || dropTarget.side !== side)) {
+                    if (
+                      hasText(draggedId) &&
+                      (dropTarget?.id !== page.id || dropTarget.side !== side)
+                    ) {
                       setDropTarget({ id: page.id, side });
                     }
                   }}

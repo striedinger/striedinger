@@ -130,11 +130,7 @@ function drawGrain(
   const grainHeight = Math.max(1, Math.ceil(height / grain));
   const tile = createDrawingCanvas(grainWidth, grainHeight);
   getDrawingContext(tile).putImageData(
-    new ImageData(
-      createGrainPixels(noise, grainWidth, grainHeight) as Uint8ClampedArray<ArrayBuffer>,
-      grainWidth,
-      grainHeight,
-    ),
+    new ImageData(createGrainPixels(noise, grainWidth, grainHeight), grainWidth, grainHeight),
     0,
     0,
   );
@@ -163,11 +159,7 @@ export async function createGrainCss(noise: NoiseDesign) {
   const small = Math.ceil(tileSize / grain);
   const source = createDrawingCanvas(small, small);
   getDrawingContext(source).putImageData(
-    new ImageData(
-      createGrainPixels(noise, small, small) as Uint8ClampedArray<ArrayBuffer>,
-      small,
-      small,
-    ),
+    new ImageData(createGrainPixels(noise, small, small), small, small),
     0,
     0,
   );
@@ -179,7 +171,8 @@ export async function createGrainCss(noise: NoiseDesign) {
   const dataUri = await new Promise<string>(function readBlob(resolve, reject) {
     const reader = new FileReader();
     reader.addEventListener("load", function finish() {
-      resolve(reader.result as string);
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("Failed to read image"));
     });
     reader.addEventListener("error", function fail() {
       reject(reader.error ?? new Error("The tile could not be read."));

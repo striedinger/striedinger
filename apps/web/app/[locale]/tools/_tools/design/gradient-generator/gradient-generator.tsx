@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
@@ -19,6 +18,7 @@ import { ToolNumberRow } from "../../../../../../components/tools/tool-number-ro
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
 import { downloadBlob } from "../../../../../../lib/download-blob";
+import { ownKeys } from "../../../../../../lib/values";
 import { CodeOutput } from "../shared/code-output";
 import { formatHex, parseColor } from "../shared/color";
 import { ColorFieldRow } from "../shared/color-field-row";
@@ -387,11 +387,9 @@ export function GradientGenerator({ messages }: GradientGeneratorProps) {
           <ToolSelectRow
             label={messages["Color space"]}
             value={gradient.space}
-            options={(Object.keys(spaceLabels) as InterpolationSpace[]).map(
-              function createOption(space) {
-                return { value: space, label: spaceLabels[space] };
-              },
-            )}
+            options={ownKeys(spaceLabels).map(function createOption(space) {
+              return { value: space, label: spaceLabels[space] };
+            })}
             onChange={function changeSpace(space) {
               update({ space });
             }}

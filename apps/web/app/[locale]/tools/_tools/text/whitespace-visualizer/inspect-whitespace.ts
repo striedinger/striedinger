@@ -156,7 +156,8 @@ export function tokenizeWhitespace(text: string) {
   const tokens: WhitespaceToken[] = [];
   for (const [lineIndex, part] of text.split(/(\r\n|\r|\n)/).entries()) {
     if (lineIndex % 2 === 1) {
-      tokens.push({ kind: "lineEnd", value: part as "\n" | "\r\n" | "\r" });
+      if (part === "\n" || part === "\r" || part === "\r\n")
+        tokens.push({ kind: "lineEnd", value: part });
       continue;
     }
     const trailingStart = part.length - (/[ \t\u00A0]*$/.exec(part)?.[0].length ?? 0);

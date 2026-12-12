@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useId, useState } from "react";
@@ -16,7 +15,8 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
-import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
+import { useDebouncedRequest } from "../../../../../../lib/tools/use-debounced-value";
+import { isRecord } from "../../../../../../lib/values";
 import { getKeyFamily, jwtAlgorithms, type JwtAlgorithm } from "./jwt-algorithms";
 import { generateKeyPair, generateSecret } from "./jwt-keys";
 import { signJwt } from "./jwt-sign";
@@ -48,9 +48,7 @@ const defaultPayload = JSON.stringify(
 function readPayload(text: string) {
   try {
     const value: unknown = JSON.parse(text);
-    return typeof value === "object" && value !== null && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : null;
+    return isRecord(value) ? value : null;
   } catch {
     return null;
   }
@@ -71,15 +69,15 @@ export function JwtSigner({ messages, onVerify }: JwtSignerProps) {
   const isHmac = getKeyFamily(algorithm) === "hmac";
   const key = isHmac ? secret : privateKey;
   const request: SignRequest = { algorithm, key, keyId, payload, secretIsBase64, type };
-  const requestKey = useDebouncedValue(JSON.stringify(request), 200);
+  const parsedRequest = useDebouncedRequest(request, 200);
+  const requestKey = JSON.stringify(parsedRequest);
   const currentState = signState?.request === requestKey ? signState : null;
   const token = currentState?.status === "signed" ? currentState.token : "";
   const hasKey = key.trim() !== "";
 
   useEffect(
     function signToken() {
-      const parsedRequest = JSON.parse(requestKey) as SignRequest;
-      if (!parsedRequest.key.trim()) return;
+      if (!parsedRequest.key.trim()) return undefined;
       let isCurrent = true;
       const parsedPayload = readPayload(parsedRequest.payload);
       const header: Record<string, unknown> = {};
@@ -111,7 +109,7 @@ export function JwtSigner({ messages, onVerify }: JwtSignerProps) {
         isCurrent = false;
       };
     },
-    [requestKey],
+    [parsedRequest, requestKey],
   );
 
   function updatePayloadClaims(update: (claims: Record<string, unknown>) => void) {

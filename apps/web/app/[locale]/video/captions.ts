@@ -50,7 +50,7 @@ export function captionsToWebVtt(captions: readonly VideoCaption[], trim: VideoT
     const end = Math.min(caption.end, trim.end);
     if (!text || end <= start) return [];
     return [
-      `${formatVttTimestamp(start - trim.start)} --> ${formatVttTimestamp(end - trim.start)}\n${text.replace(/-->/g, "→")}`,
+      `${formatVttTimestamp(start - trim.start)} --> ${formatVttTimestamp(end - trim.start)}\n${text.replaceAll("-->", "→")}`,
     ];
   });
   return `WEBVTT\n\n${cues.join("\n\n")}${cues.length > 0 ? "\n" : ""}`;

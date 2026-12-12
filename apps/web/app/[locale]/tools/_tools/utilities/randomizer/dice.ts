@@ -1,3 +1,4 @@
+import { hasText } from "../../../../../../lib/values";
 import { randomInteger, type RandomSource } from "./secure-random";
 
 interface DiceTerm {
@@ -30,13 +31,13 @@ export function parseDiceNotation(notation: string): DiceFormula | undefined {
   while (termPattern.lastIndex < compact.length) {
     const start = termPattern.lastIndex;
     const match = termPattern.exec(compact);
-    if (!match || (start > 0 && !match[1])) return undefined;
+    if (!match || (start > 0 && !hasText(match[1]))) return undefined;
     const sign = match[1] === "-" ? -1 : 1;
     if (match[4] !== undefined) {
       formula.modifier += sign * Number(match[4]);
       continue;
     }
-    const count = match[2] ? Number(match[2]) : 1;
+    const count = hasText(match[2]) ? Number(match[2]) : 1;
     const sides = match[3] === "%" ? 100 : Number(match[3]);
     totalDice += count;
     if (count < 1 || sides < 2 || sides > maximumSides || totalDice > maximumDice) return undefined;

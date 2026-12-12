@@ -1,3 +1,4 @@
+import { mapKeys } from "../../../../../../lib/values";
 export const payPeriods = [
   "hourly",
   "daily",
@@ -32,17 +33,17 @@ function periodsPerYear(period: PayPeriod, schedule: WorkSchedule) {
       return 12;
     case "yearly":
       return 1;
+    default:
+      throw new RangeError("Unexpected period");
   }
 }
 
 export function convertPay(amount: number, period: PayPeriod, schedule: WorkSchedule) {
   const yearly = amount * periodsPerYear(period, schedule);
-  return Object.fromEntries(
-    payPeriods.map(function payFor(target) {
-      const count = periodsPerYear(target, schedule);
-      return [target, count > 0 ? yearly / count : Number.NaN];
-    }),
-  ) as Record<PayPeriod, number>;
+  return mapKeys(payPeriods, function payFor(target) {
+    const count = periodsPerYear(target, schedule);
+    return count > 0 ? yearly / count : Number.NaN;
+  });
 }
 
 export interface FreelanceInput {

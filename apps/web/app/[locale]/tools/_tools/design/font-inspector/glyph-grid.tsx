@@ -40,7 +40,7 @@ export function GlyphGrid({ font, label, onSelect, selectedIndex }: GlyphGridPro
 
   useEffect(function observeWidth() {
     const element = scrollRef.current;
-    if (!element) return;
+    if (!element) return undefined;
     const observer = new ResizeObserver(function updateColumns(entries) {
       const width = entries[0]?.contentRect.width ?? cellSize;
       setColumns(Math.max(1, Math.floor(width / cellSize)));

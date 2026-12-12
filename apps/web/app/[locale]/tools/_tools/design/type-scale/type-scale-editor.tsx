@@ -107,7 +107,7 @@ export function TypeScaleEditor({ messages }: TypeScaleEditorProps) {
   const ratioOptions = [
     ...scaleRatios.map(function createOption(entry) {
       return {
-        value: entry.id as RatioChoice,
+        value: entry.id,
         label: `${messages[ratioLabels[entry.id]]} · ${String(entry.value)}`,
       };
     }),

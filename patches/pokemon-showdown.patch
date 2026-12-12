@@ -1,0 +1,8 @@
+diff --git a/dist/sim/dex-moves.d.ts b/dist/sim/dex-moves.d.ts
+--- a/dist/sim/dex-moves.d.ts
++++ b/dist/sim/dex-moves.d.ts
+@@ -120,3 +120,3 @@
+ }
+-export interface MoveData extends EffectData, MoveEventMethods, HitEffect {
++export interface MoveData extends EffectData, MoveEventMethods, Omit<HitEffect, "onHit"> {
+     name: string;

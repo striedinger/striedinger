@@ -1,10 +1,10 @@
 "use client";
-
 import type { PDFDocumentProxy } from "pdfjs-dist";
 
 import type { DisplaySize } from "../documents-shared/use-pdf-page-sizes";
 import type { Stamp } from "./stamp-layout";
 
+import { hasText } from "../../../../../../lib/values";
 import { PdfPageView } from "../documents-shared/pdf-page-view";
 
 interface StampPreviewProps {
@@ -47,7 +47,7 @@ export function StampPreview({
         {stamps.map(function renderStamp(stamp, index) {
           const key = `${stamp.kind}-${index}`;
           if (stamp.kind === "image") {
-            if (!imageUrl) return null;
+            if (!hasText(imageUrl)) return null;
             const centerY = size.height - stamp.centerY;
             return (
               <image

@@ -1,5 +1,4 @@
 "use client";
-
 import { EllipsisIcon } from "@workspace/icons/ellipsis-icon";
 import { PauseFillIcon } from "@workspace/icons/pause-fill-icon";
 import { PlayFillIcon } from "@workspace/icons/play-fill-icon";
@@ -10,6 +9,7 @@ import type { PodcastProgress, PodcastQueueItem } from "./types";
 
 import { IosContextMenu } from "../../../components/ios/ios-context-menu";
 import { IosMenu } from "../../../components/ios/ios-menu";
+import { hasText } from "../../../lib/values";
 import { PodcastArtwork } from "./podcast-artwork";
 import { formatEpisodeDate, formatListeningDuration } from "./podcast-format";
 import { PodcastLink } from "./podcast-link";
@@ -59,7 +59,7 @@ export function UpNextCard({
       <IosContextMenu
         sections={menuSections}
         className="relative flex w-full flex-col overflow-hidden rounded-ios-xl bg-ios-gray4-dark p-4 text-white shadow-ios-floating [transition-property:transform,background-color]"
-        style={artworkColor ? { backgroundColor: artworkColor } : undefined}
+        style={hasText(artworkColor) ? { backgroundColor: artworkColor } : undefined}
       >
         <div className="flex items-center gap-3">
           <PodcastArtwork src={item.podcast.artworkUrl} sizes="64px" className="w-16 rounded-md" />
@@ -94,7 +94,7 @@ export function UpNextCard({
             type="button"
             aria-label={`${isCurrent && isPlaying ? messages.Pause : messages.Play}: ${item.episode.title}`}
             className="relative z-10 inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3 text-ios-footnote font-semibold text-black outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:opacity-70"
-            style={artworkColor ? { color: artworkColor } : undefined}
+            style={hasText(artworkColor) ? { color: artworkColor } : undefined}
             onClick={function playOrPause() {
               if (isCurrent) togglePlayback();
               else playEpisode(item);

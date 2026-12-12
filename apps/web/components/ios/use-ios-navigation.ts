@@ -38,8 +38,8 @@ const depthKey = "iosNavigationDepth";
 
 function readHistoryDepth() {
   const state: unknown = window.history.state;
-  if (typeof state !== "object" || state === null) return null;
-  const depth = (state as Record<string, unknown>)[depthKey];
+  if (typeof state !== "object" || state === null || !(depthKey in state)) return null;
+  const depth = state[depthKey];
   return typeof depth === "number" && Number.isSafeInteger(depth) && depth >= 0 ? depth : null;
 }
 

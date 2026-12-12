@@ -1,5 +1,3 @@
-/// <reference lib="webworker" />
-
 import type { WorkerTaskMessage } from "../generators-shared/run-worker-task";
 
 import { decodeGif, type DecodedGif } from "./decode-gif";
@@ -20,6 +18,8 @@ self.addEventListener("message", function decodeFrames(event: MessageEvent<Array
       kind: "error",
       message: error instanceof GifTooLargeError ? gifTooLargeMessage : String(error),
     };
-    self.postMessage(reply);
+    self.postMessage(reply, []);
   }
 });
+
+declare const self: Pick<Worker, "postMessage" | "addEventListener" | "removeEventListener">;

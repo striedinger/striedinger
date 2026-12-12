@@ -23,14 +23,57 @@ const aiLabels = {
   working: "Working",
 };
 
-const labels = new Proxy(
-  {},
-  {
-    get: function readLabel(_target, key) {
-      return String(key);
-    },
-  },
-) as ImageOptimizerLabels;
+const labels: ImageOptimizerLabels = {
+  closeDescription: "closeDescription",
+  copiedAltText: "copiedAltText",
+  copyAltText: "copyAltText",
+  describe: "describe",
+  describeTitle: "describeTitle",
+  renamed: "renamed",
+  renameTo: "renameTo",
+  noTextInImage: "noTextInImage",
+  textInImage: "textInImage",
+  translateText: "translateText",
+  addMore: "addMore",
+  avif: "avif",
+  autoFormat: "autoFormat",
+  autoTarget: "autoTarget",
+  balanced: "balanced",
+  balancedMode: "balancedMode",
+  chooseFiles: "chooseFiles",
+  clearAll: "clearAll",
+  comparing: "comparing",
+  compressing: "compressing",
+  compressionMode: "compressionMode",
+  decoding: "decoding",
+  description: "description",
+  dimensionHint: "dimensionHint",
+  download: "download",
+  downloadAll: "downloadAll",
+  dropActive: "dropActive",
+  dropPrompt: "dropPrompt",
+  error: "error",
+  format: "format",
+  jpeg: "jpeg",
+  losslessMode: "losslessMode",
+  maxDimension: "maxDimension",
+  originalDimensions: "originalDimensions",
+  preparing: "preparing",
+  png: "png",
+  privacy: "privacy",
+  quality: "quality",
+  qualityHint: "qualityHint",
+  queue: "queue",
+  remove: "remove",
+  saved: "saved",
+  smallerFilesKept: "smallerFilesKept",
+  smallestMode: "smallestMode",
+  supported: "supported",
+  title: "title",
+  tooManyFiles: "tooManyFiles",
+  unsupported: "unsupported",
+  webp: "webp",
+};
 
 function dropFiles(files: File[]) {
   fireEvent.drop(window, { dataTransfer: { files, types: ["Files"] } });

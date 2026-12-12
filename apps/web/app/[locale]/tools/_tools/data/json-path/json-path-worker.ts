@@ -1,6 +1,4 @@
-/// <reference lib="webworker" />
-
-import { serveWorkerRequests } from "../shared/serve-worker-requests";
+import { createWorkerHandler } from "../../../../../../lib/tools/worker-protocol";
 import { queryJson } from "./query-json";
 
-serveWorkerRequests(queryJson);
+self.addEventListener("message", createWorkerHandler(queryJson));

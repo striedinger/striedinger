@@ -15,7 +15,7 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
 import { formatPageRanges } from "../shared/page-ranges";
 import { matchPaperSize, pointsToInches, pointsToMillimeters } from "../shared/paper-sizes";
-import { getOrientation, getVisiblePageSize, groupPagesBySize } from "./page-size-groups";
+import { type getOrientation, getVisiblePageSize, groupPagesBySize } from "./page-size-groups";
 
 interface InspectorPagesSectionProps {
   locale: string;

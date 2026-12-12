@@ -1,6 +1,4 @@
-/// <reference lib="webworker" />
-
-import { serveWorkerRequests } from "../../developer/encoding-shared/serve-worker-requests";
+import { createWorkerHandler } from "../../../../../../lib/tools/worker-protocol";
 import { runDetection } from "./redact-text";
 
-serveWorkerRequests(runDetection);
+self.addEventListener("message", createWorkerHandler(runDetection));

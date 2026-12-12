@@ -1,5 +1,6 @@
 import type { MetadataTag, PageMetadata } from "./types";
 
+import { hasText } from "../values";
 import { PreviewError } from "./preview-error";
 
 const maximumTagValueLength = 4_096;
@@ -22,11 +23,11 @@ export function parsePageMetadata(html: string, pageUrl: URL): PageMetadata {
       attributes["name"] ??
       attributes["http-equiv"] ??
       attributes["itemprop"] ??
-      (attributes["charset"] ? "charset" : undefined)
+      (hasText(attributes["charset"]) ? "charset" : undefined)
     )?.toLowerCase();
     const content = (attributes["content"] ?? attributes["charset"])?.trim();
 
-    if (!name || !content) {
+    if (!hasText(name) || !hasText(content)) {
       continue;
     }
 
@@ -110,7 +111,8 @@ function parseAttributes(tag: string): Record<string, string> {
   const attributePattern = /([\w:-]{1,64})\s{0,64}=\s{0,64}(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g;
 
   for (const [, name, doubleQuoted, singleQuoted, unquoted] of tag.matchAll(attributePattern)) {
-    if (name) attributes[name.toLowerCase()] = doubleQuoted ?? singleQuoted ?? unquoted ?? "";
+    if (hasText(name))
+      attributes[name.toLowerCase()] = doubleQuoted ?? singleQuoted ?? unquoted ?? "";
   }
 
   return attributes;
@@ -123,7 +125,7 @@ function extractDocumentTitle(head: string): string {
   const titleAndRest = head.slice(openTag.index + openTag[0].length);
   const closeTagIndex = titleAndRest.search(titleCloseTagPattern);
   const title = closeTagIndex === -1 ? "" : titleAndRest.slice(0, closeTagIndex);
-  return title ? decodeHtmlEntities(title.replace(/\s+/g, " ").trim()) : "";
+  return title ? decodeHtmlEntities(title.replaceAll(/\s+/g, " ").trim()) : "";
 }
 
 function resolveCanonicalUrl(head: string, pageUrl: URL): string {
@@ -139,7 +141,7 @@ function resolveCanonicalUrl(head: string, pageUrl: URL): string {
 }
 
 function resolveHttpUrl(value: string | undefined, baseUrl: URL): string {
-  if (!value) {
+  if (!hasText(value)) {
     return "";
   }
 
@@ -160,7 +162,7 @@ function decodeHtmlEntities(value: string): string {
     quot: '"',
   };
 
-  return value.replace(
+  return value.replaceAll(
     /&(#x?[\da-f]{1,8}|[a-z]{1,32});/gi,
     function decodeEntity(entity: string, code: string) {
       if (!code.startsWith("#")) return namedEntities[code.toLowerCase()] ?? entity;

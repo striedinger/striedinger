@@ -1,6 +1,8 @@
 import { headers } from "next/headers";
-import "server-only";
 import { isIPv4, isIPv6 } from "node:net";
+import "server-only";
+
+import { hasText } from "./values";
 
 const maximumUnparsedIdentifierLength = 64;
 
@@ -13,7 +15,7 @@ export function getClientIdentifierFromHeaders(requestHeaders: Headers): string 
     requestHeaders.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ??
     requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim();
 
-  return forwardedAddress ? normalizeClientAddress(forwardedAddress) : "unknown";
+  return hasText(forwardedAddress) ? normalizeClientAddress(forwardedAddress) : "unknown";
 }
 
 function normalizeClientAddress(address: string): string {

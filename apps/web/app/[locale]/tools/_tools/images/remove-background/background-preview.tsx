@@ -37,12 +37,12 @@ export function BackgroundPreview({
   useEffect(
     function renderPreview() {
       const canvas = canvasRef.current;
-      if (!canvas) return;
+      if (!canvas) return undefined;
       if (isPicking) {
         canvas.width = source.preview.width;
         canvas.height = source.preview.height;
         getContext2d(canvas).drawImage(source.preview, 0, 0);
-        return;
+        return undefined;
       }
       const controller = new AbortController();
       void renderBackgroundRemoval(

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { getAppSwitcherLabels } from "../../components/ios/get-app-switcher-labels";
 import { IosAppFrame } from "../../components/ios/ios-app-frame";
 import { IosToolScreen } from "../../components/ios/ios-tool-screen";
+import { hasText } from "../../lib/values";
 import { getRequestLocale } from "../get-request-locale";
 
 export const nativeToolViewport: Viewport = {
@@ -37,7 +38,7 @@ export async function NativeToolLayout({
       className={tintClassName}
       appSwitcher={{ currentHref: href, labels: appSwitcherLabels }}
     >
-      {title ? (
+      {hasText(title) ? (
         <IosToolScreen title={title} contentWidth={contentWidth}>
           {children}
         </IosToolScreen>

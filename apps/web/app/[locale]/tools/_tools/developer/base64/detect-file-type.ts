@@ -1,3 +1,4 @@
+import { hasText } from "../../../../../../lib/values";
 export interface DetectedFileType {
   extension: string;
   mimeType: string;
@@ -120,7 +121,7 @@ const extensionsByMimeType: Readonly<Record<string, string>> = {
 
 export function getExtensionForMimeType(mimeType: string) {
   const known = extensionsByMimeType[mimeType.toLowerCase()];
-  if (known) return known;
+  if (hasText(known)) return known;
   const subtype = mimeType.split("/")[1]?.split("+")[0]?.replace(/^x-/, "");
-  return subtype && /^[\da-z.-]{1,10}$/i.test(subtype) ? subtype : "bin";
+  return hasText(subtype) && /^[\da-z.-]{1,10}$/i.test(subtype) ? subtype : "bin";
 }

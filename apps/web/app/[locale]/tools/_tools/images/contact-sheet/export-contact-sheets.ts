@@ -1,5 +1,6 @@
 import type { DrawingCanvas } from "../batch-shared/drawing-canvas";
 
+import { localBytes } from "../../../../../../lib/array-buffers";
 import { canvasToBlob } from "../../../../../../lib/tools/images";
 
 export type SheetFormat = "png" | "jpeg" | "pdf";
@@ -46,7 +47,7 @@ export async function exportContactSheets(
   const bytes = await document.save();
   return [
     {
-      data: new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" }),
+      data: new Blob([localBytes(bytes)], { type: "application/pdf" }),
       name: "contact-sheet.pdf",
     },
   ];

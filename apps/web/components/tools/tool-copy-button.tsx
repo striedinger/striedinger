@@ -20,7 +20,7 @@ export function ToolCopyButton({ className, copiedLabel, label, value }: ToolCop
 
   useEffect(
     function clearConfirmation() {
-      if (!copiedAt) return;
+      if (!copiedAt) return undefined;
       const timeoutId = window.setTimeout(function resetCopied() {
         setCopiedAt(0);
       }, 2_000);

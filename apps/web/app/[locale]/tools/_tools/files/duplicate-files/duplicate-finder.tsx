@@ -49,7 +49,7 @@ export function DuplicateFinder({ locale, messages }: DuplicateFinderProps) {
 
   useEffect(
     function scanFiles() {
-      if (files.length === 0) return;
+      if (files.length === 0) return undefined;
       const scanId = scanIdRef.current + 1;
       scanIdRef.current = scanId;
       function isCancelled() {

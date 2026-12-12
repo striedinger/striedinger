@@ -1,5 +1,4 @@
 "use client";
-
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
 
@@ -11,6 +10,7 @@ import { IosGroupedPane } from "../../../../../../components/ios/ios-grouped-pan
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { ToolCopyValueRow } from "../../../../../../components/tools/tool-copy-value-row";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
+import { hasText } from "../../../../../../lib/values";
 import { EditableValueRow } from "../web-shared/editable-value-row";
 import { buildUtmUrl, utmFields, type UtmField, type UtmValues } from "./url-tools";
 
@@ -67,7 +67,7 @@ export function UtmBuilderPanel({ messages }: UtmBuilderPanelProps) {
       <IosListSection
         className="px-0"
         footer={
-          tagged || !baseUrl.trim() ? undefined : (
+          hasText(tagged) || !baseUrl.trim() ? undefined : (
             <span role="alert" className="text-ios-red">
               {messages["This is not a valid URL."]}
             </span>
@@ -77,7 +77,7 @@ export function UtmBuilderPanel({ messages }: UtmBuilderPanelProps) {
         <EditableValueRow
           label={messages["Website URL"]}
           value={baseUrl}
-          invalid={!tagged && baseUrl.trim() !== ""}
+          invalid={!hasText(tagged) && baseUrl.trim() !== ""}
           copyLabel={messages.Copy}
           copiedLabel={messages.Copied}
           onChange={setBaseUrl}

@@ -18,11 +18,18 @@ export async function runQpdf(input: Uint8Array, qpdfArguments: readonly string[
       args: [...qpdfArguments, "input.pdf", "output.pdf"],
     });
   } catch (cause) {
-    const error = cause as Partial<Error> & { stderr?: string[] };
-    const detail = error.stderr?.find(function findUsefulError(line) {
-      return line.trim().length > 0;
+    const error = cause instanceof Error ? cause : new Error("The PDF could not be processed.");
+    const stderr: unknown[] =
+      typeof cause === "object" &&
+      cause !== null &&
+      "stderr" in cause &&
+      Array.isArray(cause.stderr)
+        ? cause.stderr
+        : [];
+    const detail = stderr.find(function findUsefulError(line): line is string {
+      return typeof line === "string" && line.trim().length > 0;
     });
-    const message = detail ?? error.message ?? "The PDF could not be processed.";
+    const message = detail ?? error.message;
     if (/invalid password/i.test(message)) throw new PdfPasswordError(message, { cause });
     throw new Error(message, { cause });
   }

@@ -1,5 +1,3 @@
-/// <reference lib="webworker" />
-
 import type { BaseTrackMetadata, MetadataTags, Target, VideoSample } from "mediabunny";
 
 import {
@@ -17,6 +15,7 @@ import {
 
 import type { ExportCommand, ExportReply, ExportRequest } from "./export-messages";
 
+import { hasText } from "../../../lib/values";
 import { toIso6392, toLanguageTag } from "./caption-language";
 import { captionsToWebVtt, findCaptionAt } from "./captions";
 import { drawCaption } from "./draw-caption";
@@ -29,7 +28,7 @@ const progressIntervalMilliseconds = 100;
 const exportFilePrefix = "export-";
 
 function reply(message: ExportReply) {
-  self.postMessage(message);
+  self.postMessage(message, []);
 }
 
 interface ExportTarget {
@@ -47,6 +46,7 @@ async function createTarget(outputName: string): Promise<ExportTarget> {
     const handle = await directory.getFileHandle(`${exportFilePrefix}${outputName}`, {
       create: true,
     });
+    if (!supportsSyncAccess(handle)) throw new Error("Synchronous storage unavailable");
     const access = await handle.createSyncAccessHandle();
     access.truncate(0);
     const writable = new WritableStream<{ data: Uint8Array; position: number }>({
@@ -94,13 +94,13 @@ async function removeEarlierExports(directory: FileSystemDirectoryHandle) {
 
 function describeSubtitleTrack(language: string | null) {
   const metadata: BaseTrackMetadata = {};
-  if (!language) return metadata;
+  if (!hasText(language)) return metadata;
   const languageCode = toIso6392(language);
-  if (languageCode) metadata.languageCode = languageCode;
+  if (hasText(languageCode)) metadata.languageCode = languageCode;
   try {
     const tag = toLanguageTag(language);
     const name = new Intl.DisplayNames([tag], { type: "language" }).of(tag);
-    if (name) metadata.name = name;
+    if (hasText(name)) metadata.name = name;
   } catch {}
   return metadata;
 }
@@ -169,7 +169,7 @@ async function exportVideo(request: ExportRequest) {
   const output = new Output({ format: new Mp4OutputFormat(), target });
   let watermarkLogo: ImageBitmap | null = null;
   try {
-    const hasCaptions = request.captions.some(function hasText(caption) {
+    const hasCaptions = request.captions.some(function hasCaptionText(caption) {
       return caption.text.trim() !== "";
     });
     const burnsCaptions = hasCaptions && request.captionMode === "burned";
@@ -250,3 +250,17 @@ self.addEventListener("message", function handleCommand(event: MessageEvent<Expo
   }
   void exportVideo(event.data);
 });
+
+declare const self: Pick<Worker, "postMessage" | "addEventListener" | "removeEventListener">;
+
+interface SyncFileHandle extends FileSystemFileHandle {
+  createSyncAccessHandle(): Promise<{
+    close(): void;
+    flush(): void;
+    truncate(size: number): void;
+    write(bytes: Uint8Array, options: { at: number }): number;
+  }>;
+}
+function supportsSyncAccess(handle: FileSystemFileHandle): handle is SyncFileHandle {
+  return "createSyncAccessHandle" in handle && typeof handle.createSyncAccessHandle === "function";
+}

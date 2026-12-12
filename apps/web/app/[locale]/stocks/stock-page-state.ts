@@ -1,6 +1,7 @@
 import type { StockTimeframe } from "./types";
 
 import { singleSearchParam } from "../../../lib/search-params";
+import { hasText } from "../../../lib/values";
 import { stockTimeframes } from "./types";
 
 interface StockPageState {
@@ -21,14 +22,16 @@ export function getStockPageState(
   const requestedTimeframe = singleSearchParam(searchParams["timeframe"])?.trim().toUpperCase();
   const requestedList = singleSearchParam(searchParams["list"]);
   const query =
-    singleSearchParam(searchParams["q"])?.trim().replace(/\s+/g, " ").slice(0, 40) ?? "";
+    singleSearchParam(searchParams["q"])?.trim().replaceAll(/\s+/g, " ").slice(0, 40) ?? "";
   return {
     list: requestedList === undefined ? null : parseSymbolList(requestedList),
     query,
-    symbol: requestedSymbol && stockSymbolPattern.test(requestedSymbol) ? requestedSymbol : null,
-    timeframe: stockTimeframes.includes(requestedTimeframe as StockTimeframe)
-      ? (requestedTimeframe as StockTimeframe)
-      : defaultStockTimeframe,
+    symbol:
+      hasText(requestedSymbol) && stockSymbolPattern.test(requestedSymbol) ? requestedSymbol : null,
+    timeframe:
+      stockTimeframes.find(function selected(timeframe) {
+        return timeframe === requestedTimeframe;
+      }) ?? defaultStockTimeframe,
   };
 }
 

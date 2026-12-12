@@ -1,6 +1,8 @@
 import type { JsonValue } from "../../../../json/types";
 import type { JsonDocumentResult } from "./parse-json-document";
 
+import { ownKeys, hasKey } from "../../../../../../lib/values";
+import { parseJsonValue } from "../../../../json/json-value";
 import { parseJsonDocument } from "./parse-json-document";
 
 export type JsonKind = "array" | "boolean" | "integer" | "null" | "number" | "object" | "string";
@@ -16,11 +18,11 @@ const stringFormatPatterns: Readonly<Record<StringFormat, RegExp>> = {
   ipv4: /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/,
 };
 
-const stringFormats = Object.keys(stringFormatPatterns) as StringFormat[];
+const stringFormats = ownKeys(stringFormatPatterns);
 
 export function matchesStringFormat(value: string, format: string) {
-  const pattern = stringFormatPatterns[format as StringFormat] as RegExp | undefined;
-  if (!pattern) return true;
+  if (!hasKey(stringFormatPatterns, format)) return true;
+  const pattern = stringFormatPatterns[format];
   if (!pattern.test(value)) return false;
   if (format === "date" || format === "date-time") return !Number.isNaN(Date.parse(value));
   return true;
@@ -62,7 +64,7 @@ function getJsonKind(value: JsonValue): JsonKind {
   if (value === null) return "null";
   if (Array.isArray(value)) return "array";
   if (typeof value === "number") return Number.isInteger(value) ? "integer" : "number";
-  return typeof value as "boolean" | "object" | "string";
+  return typeof value === "boolean" ? "boolean" : typeof value === "string" ? "string" : "object";
 }
 
 export function addJsonSample(shape: JsonShape, value: JsonValue) {
@@ -139,7 +141,7 @@ export function readJsonSamples(text: string): JsonSamplesResult {
     return {
       status: "valid",
       samples: lines.map(function parseLine(line) {
-        return JSON.parse(line) as JsonValue;
+        return parseJsonValue(line);
       }),
     };
   } catch {

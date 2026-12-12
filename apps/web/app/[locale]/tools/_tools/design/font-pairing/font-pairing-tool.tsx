@@ -60,7 +60,7 @@ const pairingLabels = {
 const maxFontFileBytes = 30 * 1024 * 1024;
 
 function getQueryLocalFonts() {
-  return (window as unknown as { queryLocalFonts?: QueryLocalFonts }).queryLocalFonts;
+  return window.queryLocalFonts;
 }
 
 function canQueryLocalFonts() {
@@ -389,4 +389,10 @@ export function FontPairingTool({ messages }: FontPairingToolProps) {
       </div>
     </div>
   );
+}
+
+declare global {
+  interface Window {
+    queryLocalFonts?: QueryLocalFonts;
+  }
 }

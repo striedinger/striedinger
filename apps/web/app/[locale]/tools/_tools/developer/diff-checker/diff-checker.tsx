@@ -14,7 +14,7 @@ import { IosSegmentedControl } from "../../../../../../components/ios/ios-segmen
 import { IosSwitchRow } from "../../../../../../components/ios/ios-switch-row";
 import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-button";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
-import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
+import { useDebouncedRequest } from "../../../../../../lib/tools/use-debounced-value";
 import { useTimedWorkerComputation } from "../encoding-shared/use-timed-worker-computation";
 import { collapseDisplayRows } from "./collapse-display-rows";
 import { DiffInputPane } from "./diff-input-pane";
@@ -50,9 +50,9 @@ export function DiffChecker({ messages }: DiffCheckerProps) {
   const [view, setView] = useState<DiffView>("side-by-side");
 
   const hasInput = original.text !== "" || modified.text !== "";
-  const requestKey = useDebouncedValue(
+  const request = useDebouncedRequest(
     hasInput
-      ? JSON.stringify({
+      ? ({
           granularity,
           ignoreCase,
           ignoreWhitespace,
@@ -67,7 +67,7 @@ export function DiffChecker({ messages }: DiffCheckerProps) {
   const computation = useTimedWorkerComputation<DiffRequest, DiffResult>({
     createWorker: createDiffWorker,
     loadFallback: loadDiffFallback,
-    request: requestKey === null ? null : (JSON.parse(requestKey) as DiffRequest),
+    request,
     timeoutMilliseconds: diffTimeoutMilliseconds,
   });
   const result = hasInput ? computation.response : undefined;
@@ -204,14 +204,14 @@ export function DiffChecker({ messages }: DiffCheckerProps) {
           <div aria-live="polite" className="px-5 text-ios-footnote text-ios-secondary-label">
             {renderSummary()}
           </div>
-          {display && display.items.length > 0 && !result?.identical ? (
+          {display && display.items.length > 0 && !(result?.identical ?? false) ? (
             view === "side-by-side" ? (
               <DiffSideBySide items={display.items} messages={messages} />
             ) : (
               <DiffUnified items={display.items} messages={messages} />
             )
           ) : null}
-          {display?.truncated ? (
+          {display?.truncated === true ? (
             <Text as="p" className="px-5 text-ios-footnote text-ios-secondary-label">
               {formatMessage(messages["Showing the first {count} lines."], {
                 count: display.items.length.toLocaleString(),

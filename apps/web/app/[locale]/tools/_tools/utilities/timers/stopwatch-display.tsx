@@ -16,12 +16,12 @@ export function StopwatchDisplay({ accumulated, isVisible, startedAt }: Stopwatc
   useEffect(
     function paintElapsedTime() {
       const display = displayRef.current;
-      if (!display) return;
+      if (!display) return undefined;
       if (startedAt === null || !isVisible) {
         display.textContent = formatStopwatch(
           accumulated + (startedAt === null ? 0 : performance.now() - startedAt),
         );
-        return;
+        return undefined;
       }
       let frameId = 0;
       function paintFrame() {

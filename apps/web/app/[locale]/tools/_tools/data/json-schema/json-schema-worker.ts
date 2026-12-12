@@ -1,6 +1,4 @@
-/// <reference lib="webworker" />
-
-import { serveWorkerRequests } from "../shared/serve-worker-requests";
+import { createWorkerHandler } from "../../../../../../lib/tools/worker-protocol";
 import { processJsonSchema } from "./process-json-schema";
 
-serveWorkerRequests(processJsonSchema);
+self.addEventListener("message", createWorkerHandler(processJsonSchema));

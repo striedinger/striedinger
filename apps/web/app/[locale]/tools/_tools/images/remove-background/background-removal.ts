@@ -1,5 +1,6 @@
 import type { Rect } from "../editing-kit/geometry";
 
+import { hasText } from "../../../../../../lib/values";
 import {
   blurPlane,
   getLuminance,
@@ -143,7 +144,7 @@ function removePlainBackground(
   settings: RemoveBackgroundSettings,
   scale: number,
 ) {
-  const color = settings.backgroundColor
+  const color = hasText(settings.backgroundColor)
     ? parseHexColor(settings.backgroundColor)
     : estimateEdgeColor(image);
   const background = floodFillFromEdges(image, color, settings.tolerance);

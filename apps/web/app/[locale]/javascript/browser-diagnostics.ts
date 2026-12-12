@@ -165,9 +165,8 @@ function serializeDiagnosticValue(value: unknown, unavailable: string): string {
     serialized = "[function]";
   } else if (typeof value === "object") {
     try {
-      serialized =
-        (JSON.stringify(value, null, 2) as string | undefined) ??
-        Object.prototype.toString.call(value);
+      const text: unknown = JSON.stringify(value, null, 2);
+      serialized = typeof text === "string" ? text : Object.prototype.toString.call(value);
     } catch {
       serialized = Object.prototype.toString.call(value);
     }
@@ -516,7 +515,8 @@ function collectAdditionalNavigatorProperties(
         propertyNames.add(propertyName);
       }
     }
-    currentObject = Object.getPrototypeOf(currentObject) as object | null;
+    const prototype: unknown = Object.getPrototypeOf(currentObject);
+    currentObject = typeof prototype === "object" ? prototype : null;
   }
 
   return Array.from(propertyNames)

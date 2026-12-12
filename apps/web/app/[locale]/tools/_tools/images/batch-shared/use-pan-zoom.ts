@@ -99,7 +99,7 @@ export function usePanZoom({
 
   useEffect(function listenToWheel() {
     const viewport = viewportRef.current;
-    if (!viewport) return;
+    if (!viewport) return undefined;
     viewport.addEventListener("wheel", handleWheel, { passive: false });
     return function stopListening() {
       viewport.removeEventListener("wheel", handleWheel);

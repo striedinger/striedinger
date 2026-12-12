@@ -1,5 +1,7 @@
 import type { SvgInspection } from "./types";
 
+import { hasText } from "../../../lib/values";
+
 export const maximumSvgCharacters = 1_000_000;
 
 const svgNamespace = "http://www.w3.org/2000/svg";
@@ -22,7 +24,7 @@ export function inspectSvg(source: string): SvgInspection {
   return {
     status: "valid",
     byteLength: new TextEncoder().encode(source).byteLength,
-    elementCount: root.getElementsByTagName("*").length + 1,
+    elementCount: root.querySelectorAll("*").length + 1,
     height: readLength(root.getAttribute("height")) ?? viewBox?.height ?? null,
     width: readLength(root.getAttribute("width")) ?? viewBox?.width ?? null,
   };
@@ -45,7 +47,7 @@ function readParserError(parserError: Element) {
 }
 
 function readLength(value: string | null) {
-  if (!value) return null;
+  if (!hasText(value)) return null;
   const match = /^\s*(\d*\.?\d+)\s*(px)?\s*$/.exec(value);
   const length = match ? Number(match[1]) : Number.NaN;
   return length > 0 ? length : null;

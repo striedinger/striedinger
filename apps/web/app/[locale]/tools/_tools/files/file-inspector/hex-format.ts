@@ -1,3 +1,4 @@
+import { hasText } from "../../../../../../lib/values";
 export function toHexByte(byte: number) {
   return byte.toString(16).toUpperCase().padStart(2, "0");
 }
@@ -31,6 +32,8 @@ export function formatBytesAs(bytes: Uint8Array, copyFormat: CopyFormat) {
     }
     case "base64":
       return toBase64(bytes);
+    default:
+      throw new RangeError("Unexpected copyFormat");
   }
 }
 
@@ -56,7 +59,7 @@ export function parseOffset(input: string): number | null {
   const trimmed = input.trim();
   const hexMatch = /^(?:0x([\da-f]+)|([\da-f]+)h)$/i.exec(trimmed);
   const hexDigits = hexMatch?.[1] ?? hexMatch?.[2];
-  if (hexDigits) return Number.parseInt(hexDigits, 16);
+  if (hasText(hexDigits)) return Number.parseInt(hexDigits, 16);
   return /^\d+$/.test(trimmed) ? Number(trimmed) : null;
 }
 

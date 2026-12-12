@@ -58,7 +58,7 @@ const hueTrack =
   "linear-gradient(to right, #f00 0%, #ff0 16.67%, #0f0 33.33%, #0ff 50%, #00f 66.67%, #f0f 83.33%, #f00 100%)";
 
 function getEyeDropper() {
-  return (window as unknown as { EyeDropper?: EyeDropperConstructor }).EyeDropper;
+  return window.EyeDropper;
 }
 
 function subscribeToNothing() {
@@ -298,4 +298,10 @@ export function ColorTools({ messages }: ColorToolsProps) {
       </div>
     </div>
   );
+}
+
+declare global {
+  interface Window {
+    EyeDropper?: EyeDropperConstructor;
+  }
 }

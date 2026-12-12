@@ -1,5 +1,6 @@
 import type { PreparedNoteImage } from "./note-image";
 
+import { hasText } from "../../../lib/values";
 import { isSafeNoteImageSource } from "./note-html";
 
 export type NoteBlockStyle = "h1" | "h2" | "h3" | "p" | "pre";
@@ -68,9 +69,15 @@ export function readFormatState(editor: HTMLElement): NoteFormatState {
   if (!element) return emptyFormatState;
   const block = closestWithin(element, "h1, h2, h3, pre, p", editor);
   const list = closestWithin(element, "ul, ol", editor);
+  const tag = block?.tagName.toLowerCase();
   const listType = list?.getAttribute("data-type");
   return {
-    blockStyle: block ? (block.tagName.toLowerCase() as NoteBlockStyle) : list ? null : "p",
+    blockStyle:
+      tag === "h1" || tag === "h2" || tag === "h3" || tag === "pre" || tag === "p"
+        ? tag
+        : list
+          ? null
+          : "p",
     blockQuote: Boolean(closestWithin(element, "blockquote", editor)),
     bold: queryCommandState("bold"),
     checklist: listType === "checklist",
@@ -191,7 +198,7 @@ export function normalizeChecklistItem(editor: HTMLElement) {
 
 export function insertImage({ source, thumbnail }: PreparedNoteImage) {
   const thumbnailAttribute =
-    thumbnail && isSafeNoteImageSource(thumbnail) ? ` data-thumbnail="${thumbnail}"` : "";
+    hasText(thumbnail) && isSafeNoteImageSource(thumbnail) ? ` data-thumbnail="${thumbnail}"` : "";
   runCommand("insertHTML", `<img src="${source}"${thumbnailAttribute} alt=""><p><br></p>`);
 }
 
@@ -227,7 +234,7 @@ export function startNewLineAtEnd(editor: HTMLElement) {
   const lastBlock = editor.lastElementChild;
   const lastBlockIsEmpty =
     lastBlock && !lastBlock.textContent.trim() && !lastBlock.querySelector("img");
-  if (!lastBlockIsEmpty || lastBlock.tagName !== "P") {
+  if (lastBlockIsEmpty !== true || lastBlock.tagName !== "P") {
     const paragraph = document.createElement("p");
     paragraph.append(document.createElement("br"));
     editor.append(paragraph);

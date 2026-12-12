@@ -1,5 +1,6 @@
 import type { JsonValue } from "../../../../json/types";
 
+import { hasText } from "../../../../../../lib/values";
 import { inferCellValue } from "../shared/infer-cell-value";
 import { getOwnProperty, setOwnProperty } from "../shared/own-property";
 
@@ -99,7 +100,7 @@ function parseXml(text: string): XmlElement {
     } else {
       index += 1;
       const match = /^([^\s/>]+)/.exec(text.slice(index, index + 1_000));
-      if (!match?.[1]) fail();
+      if (!hasText(match?.[1])) fail();
       const element: XmlElement = { name: match[1], attributes: [], children: [] };
       index += match[1].length;
       for (;;) {
@@ -118,7 +119,7 @@ function parseXml(text: string): XmlElement {
         const attribute = /^([^\s=/>]+)\s*=\s*("([^"]*)"|'([^']*)')/.exec(
           text.slice(index, index + 100_000),
         );
-        if (!attribute?.[1]) fail();
+        if (!hasText(attribute?.[1])) fail();
         element.attributes.push([attribute[1], decodeEntities(attribute[3] ?? attribute[4] ?? "")]);
         index += attribute[0].length;
       }
@@ -239,7 +240,12 @@ export function jsonToXml(value: JsonValue): string {
     const keys = Object.keys(value);
     const [onlyKey] = keys;
     const onlyValue = onlyKey === undefined ? undefined : value[onlyKey];
-    if (keys.length === 1 && onlyKey && onlyValue !== undefined && !Array.isArray(onlyValue)) {
+    if (
+      keys.length === 1 &&
+      hasText(onlyKey) &&
+      onlyValue !== undefined &&
+      !Array.isArray(onlyValue)
+    ) {
       writeElement(onlyKey, onlyValue, 0);
       return lines.join("\n");
     }

@@ -117,7 +117,7 @@ export function ImageCompare({ locale, messages }: ImageCompareProps) {
 
   useEffect(
     function measureDifferences() {
-      if (!pair) return;
+      if (!pair) return undefined;
       let isCurrent = true;
       const [amplificationSetting = 4, toleranceSetting = 8] = differenceSettings
         .split(":")

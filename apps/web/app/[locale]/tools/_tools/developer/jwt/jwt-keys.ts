@@ -1,5 +1,6 @@
 import type { JwtAlgorithm } from "./jwt-algorithms";
 
+import { isRecord } from "../../../../../../lib/values";
 import { derTags, encodeDer, readDer, readDerChildren } from "./der";
 import { getCurve, getImportParameters, getKeyFamily } from "./jwt-algorithms";
 
@@ -85,11 +86,12 @@ const privateJwkMembers = new Set(["d", "p", "q", "dp", "dq", "qi", "oth"]);
 const ignoredJwkMembers = new Set(["alg", "key_ops", "use", "ext"]);
 
 function readJwk(text: string, keyId: string | undefined, isPrivate: boolean): JsonWebKey {
-  const parsed = JSON.parse(text) as { keys?: JsonWebKey[] } & JsonWebKey;
-  const candidates = Array.isArray(parsed.keys) ? parsed.keys : [parsed];
+  const parsed: unknown = JSON.parse(text);
+  if (!isRecord(parsed)) throw new JwtKeyError("Invalid key");
+  const candidates = Array.isArray(parsed["keys"]) ? parsed["keys"].filter(isRecord) : [parsed];
   const jwk =
     candidates.find(function matchesKeyId(candidate) {
-      return keyId !== undefined && (candidate as { kid?: string }).kid === keyId;
+      return keyId !== undefined && candidate["kid"] === keyId;
     }) ?? candidates[0];
   if (!jwk) throw new JwtKeyError("Empty key set");
   return Object.fromEntries(
@@ -225,10 +227,8 @@ export async function generateKeyPair(algorithm: JwtAlgorithm) {
           publicExponent: Uint8Array.of(1, 0, 1),
         }
       : getImportParameters(algorithm);
-  const keyPair = (await crypto.subtle.generateKey(parameters, true, [
-    "sign",
-    "verify",
-  ])) as CryptoKeyPair;
+  const keyPair = await crypto.subtle.generateKey(parameters, true, ["sign", "verify"]);
+  if (!("privateKey" in keyPair)) throw new TypeError("Expected a key pair");
   const [privateKey, publicKey] = await Promise.all([
     crypto.subtle.exportKey("pkcs8", keyPair.privateKey),
     crypto.subtle.exportKey("spki", keyPair.publicKey),

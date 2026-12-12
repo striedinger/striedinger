@@ -1,5 +1,4 @@
 "use client";
-
 import { LocationArrowIcon } from "@workspace/icons/location-arrow-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -12,6 +11,7 @@ import type { MtaLabels } from "./types";
 import { IosBarButton } from "../../../components/ios/ios-bar-button";
 import { iosBottomScrollEdgeClassName } from "../../../components/ios/ios-scroll-edge";
 import { IosSearchField } from "../../../components/ios/ios-search-field";
+import { hasText } from "../../../lib/values";
 import { useMtaNavigation } from "./mta-navigation-provider";
 
 interface MtaLocationControlsProps {
@@ -61,7 +61,7 @@ export function MtaLocationControls({ initialSearchFailed, labels }: MtaLocation
         iosBottomScrollEdgeClassName,
       )}
     >
-      {message ? (
+      {hasText(message) ? (
         <Text
           role="alert"
           className="pointer-events-auto max-w-md rounded-ios-lg bg-ios-menu px-3.5 py-2 text-center text-ios-footnote text-ios-red shadow-ios-floating backdrop-blur-[20px]"

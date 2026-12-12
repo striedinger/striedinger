@@ -1,7 +1,7 @@
 "use client";
-
 import { useEffect } from "react";
 
+import { hasText } from "../lib/values";
 import { useErrorMessages } from "./use-error-messages";
 
 interface ToolErrorProps {
@@ -34,7 +34,7 @@ export function ToolError({ error, retry }: ToolErrorProps) {
         <div className="flex flex-col gap-2">
           <h1 className="text-2xl font-semibold text-foreground">{messages.title}</h1>
           <p className="max-w-xl leading-relaxed text-muted-foreground">{messages.description}</p>
-          {error.digest ? (
+          {hasText(error.digest) ? (
             <p className="mt-1 font-mono text-xs text-muted-foreground">
               {messages.reference.replace("{digest}", error.digest)}
             </p>

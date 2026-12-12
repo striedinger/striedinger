@@ -158,7 +158,7 @@ export function NoteEditorPane({
 
   useEffect(
     function clearStatusMessage() {
-      if (!statusMessage) return;
+      if (!statusMessage) return undefined;
       const timeout = window.setTimeout(function hideStatusMessage() {
         setStatusMessage("");
       }, 1_600);
@@ -216,7 +216,8 @@ export function NoteEditorPane({
   function getSelectedRange() {
     const range = lastRangeRef.current;
     const editor = editorRef.current;
-    if (!range || range.collapsed || !editor?.contains(range.commonAncestorContainer)) return null;
+    if (!range || range.collapsed || !(editor?.contains(range.commonAncestorContainer) ?? false))
+      return null;
     return range.cloneRange();
   }
 

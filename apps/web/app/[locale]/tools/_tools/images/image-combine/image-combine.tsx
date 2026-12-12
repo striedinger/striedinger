@@ -1,5 +1,4 @@
 "use client";
-
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -21,6 +20,7 @@ import { ToolSelectRow } from "../../../../../../components/tools/tool-select-ro
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { canvasToBlob, getImageExtension } from "../../../../../../lib/tools/images";
+import { hasText } from "../../../../../../lib/values";
 import { getCanvasLimitScale, getCanvasLimits } from "../batch-shared/canvas-limits";
 import { CollectionNoticeText } from "../batch-shared/collection-notice-text";
 import { ImageCollectionHeader } from "../batch-shared/image-collection-header";
@@ -332,7 +332,7 @@ export function ImageCombine({ messages }: ImageCombineProps) {
           />
         </IosListSection>
       </div>
-      {error ? (
+      {hasText(error) ? (
         <Text role="alert" className="px-5 text-ios-footnote text-ios-red">
           {error}
         </Text>

@@ -1,6 +1,7 @@
 "use client";
-
 import { useSyncExternalStore } from "react";
+
+import { hasText } from "../../../lib/values";
 
 const artworkColors = new Map<string, string | null>();
 const artworkListeners = new Map<string, Set<() => void>>();
@@ -95,9 +96,9 @@ function getServerArtworkColor() {
 
 export function useArtworkColor(artworkUrl: string | null) {
   return useSyncExternalStore(
-    artworkUrl ? getArtworkSubscriber(artworkUrl) : ignoreSubscription,
+    hasText(artworkUrl) ? getArtworkSubscriber(artworkUrl) : ignoreSubscription,
     function getArtworkColor() {
-      return artworkUrl ? (artworkColors.get(artworkUrl) ?? null) : null;
+      return hasText(artworkUrl) ? (artworkColors.get(artworkUrl) ?? null) : null;
     },
     getServerArtworkColor,
   );

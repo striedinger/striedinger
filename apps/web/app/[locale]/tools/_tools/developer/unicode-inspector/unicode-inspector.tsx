@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
@@ -14,6 +13,7 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
+import { occurrenceKey } from "../../../../../../lib/values";
 import { CodePointDetails } from "./code-point-details";
 import { countText, inspectText, normalizationForms } from "./unicode-info";
 import { warningFlags } from "./unicode-labels";
@@ -38,6 +38,8 @@ export function UnicodeInspector({ locale, messages }: UnicodeInspectorProps) {
   const selected = graphemes[Math.min(selectedIndex, graphemes.length - 1)];
   const numberFormat = getNumberFormat(locale, {});
 
+  const graphemeKey = occurrenceKey();
+  const codePointKey = occurrenceKey();
   return (
     <>
       <ToolTextPane
@@ -103,8 +105,7 @@ export function UnicodeInspector({ locale, messages }: UnicodeInspectorProps) {
               });
               return (
                 <button
-                  // oxlint-disable-next-line react/no-array-index-key
-                  key={index}
+                  key={graphemeKey(grapheme.text)}
                   type="button"
                   aria-pressed={isSelected}
                   aria-label={grapheme.codePoints
@@ -145,11 +146,10 @@ export function UnicodeInspector({ locale, messages }: UnicodeInspectorProps) {
         </section>
       ) : null}
       {selected
-        ? selected.codePoints.map(function renderCodePoint(info, index) {
+        ? selected.codePoints.map(function renderCodePoint(info) {
             return (
               <CodePointDetails
-                // oxlint-disable-next-line react/no-array-index-key
-                key={`${selectedIndex}-${index}`}
+                key={codePointKey(info.notation)}
                 info={info}
                 locale={locale}
                 messages={messages}

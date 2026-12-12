@@ -1,3 +1,4 @@
+import { isRecord } from "../../../../../../lib/values";
 import {
   summarizeMetadata,
   type MetadataSegments,
@@ -65,7 +66,15 @@ async function parseSegments(file: File): Promise<MetadataSegments> {
       translateValues: false,
       reviveValues: true,
     });
-    return typeof output === "object" && output !== null ? (output as MetadataSegments) : {};
+    if (!isRecord(output)) return {};
+    return Object.fromEntries(
+      Object.entries(output).filter(function validSection(entry): entry is [
+        string,
+        Record<string, unknown>,
+      ] {
+        return isRecord(entry[1]);
+      }),
+    );
   } catch {
     return {};
   }

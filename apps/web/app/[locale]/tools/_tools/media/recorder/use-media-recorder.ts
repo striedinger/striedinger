@@ -29,7 +29,7 @@ export function useMediaRecorder(kind: RecordingKind) {
 
   useEffect(
     function tickWhileRecording() {
-      if (state !== "recording") return;
+      if (state !== "recording") return undefined;
       const interval = setInterval(function updateElapsed() {
         const active = activeRef.current;
         if (active) {

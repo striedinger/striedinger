@@ -1,5 +1,4 @@
 "use client";
-
 import { FilmIcon } from "@workspace/icons/film-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -20,6 +19,7 @@ import { ToolFileButton } from "../../../../../../components/tools/tool-file-but
 import { ToolFilePicker } from "../../../../../../components/tools/tool-file-picker";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolPreviewSurface } from "../../../../../../components/tools/tool-preview-surface";
+import { localBytes } from "../../../../../../lib/array-buffers";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { formatBytes } from "../../../../../../lib/format-bytes";
 import { loadImageBitmap } from "../../../../../../lib/tools/images";
@@ -165,7 +165,7 @@ export function GifMaker({ messages }: GifMakerProps) {
         },
       );
       setProgress(undefined);
-      let blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "image/gif" });
+      let blob = new Blob([localBytes(bytes)], { type: "image/gif" });
       if (settings.optimize) {
         setIsOptimizing(true);
         blob = await optimizeGif(blob, settings.lossy);

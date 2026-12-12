@@ -1,5 +1,3 @@
-/// <reference lib="webworker" />
-
 import { env, pipeline, Tensor } from "@huggingface/transformers";
 import { AudioSampleSink, BlobSource, Input } from "mediabunny";
 
@@ -10,6 +8,7 @@ import type {
 } from "./transcription-messages";
 import type { VideoCaption } from "./types";
 
+import { hasText } from "../../../lib/values";
 import { splitLongCaption } from "./captions";
 import { maximumTranscriptionSeconds } from "./transcription-messages";
 import { videoInputFormats } from "./video-input";
@@ -43,7 +42,7 @@ const canceledJobs = new Set<string>();
 class JobCanceled extends Error {}
 
 function reply(message: TranscriptionReply) {
-  self.postMessage(message);
+  self.postMessage(message, []);
 }
 
 async function hasWebGpu() {
@@ -63,7 +62,7 @@ async function createTranscriber() {
   const useWebGpu = await hasWebGpu();
   const runtimeVersion = env.backends.onnx.versions?.web;
   const runtimeBuild = useWebGpu ? "ort-wasm-simd-threaded.asyncify" : "ort-wasm-simd-threaded";
-  const runtimeBase = new URL(`/vendor/onnxruntime-web/${runtimeVersion}/`, self.location.origin);
+  const runtimeBase = new URL(`/vendor/onnxruntime-web/${runtimeVersion}/`, location.origin);
   env.allowLocalModels = false;
   if (env.backends.onnx.wasm) {
     env.backends.onnx.wasm.wasmPaths = {
@@ -80,7 +79,7 @@ async function createTranscriber() {
     progress_callback(event: { file?: string; loaded?: number; status: string; total?: number }) {
       if (
         event.status !== "progress" ||
-        !event.file ||
+        !hasText(event.file) ||
         event.total === undefined ||
         event.total === 0
       )
@@ -95,7 +94,8 @@ async function createTranscriber() {
       reply({ id: downloadingJobId, kind: "download", progress: total > 0 ? loaded / total : 0 });
     },
   });
-  return transcriber as unknown as Transcriber;
+  if (!isTranscriber(transcriber)) throw new Error("Incompatible speech model");
+  return transcriber;
 }
 
 async function readAudio(file: File, start: number, end: number) {
@@ -174,7 +174,8 @@ async function detectLanguage(transcriber: Transcriber, audio: Float32Array) {
     ),
     input_features,
   });
-  const scores = logits.data as Float32Array;
+  const scores = logits.data;
+  if (!(scores instanceof Float32Array)) throw new TypeError("Invalid language scores");
   let language: string | null = null;
   let bestScore = Number.NEGATIVE_INFINITY;
   for (const [token, id] of Object.entries(config.lang_to_id)) {
@@ -249,3 +250,30 @@ self.addEventListener("message", function handleCommand(event: MessageEvent<Tran
       });
   });
 });
+
+declare const self: Pick<Worker, "postMessage" | "addEventListener" | "removeEventListener">;
+
+function isTranscriber(value: unknown): value is Transcriber {
+  if (
+    typeof value !== "function" ||
+    !("processor" in value) ||
+    typeof value.processor !== "function" ||
+    !("model" in value) ||
+    typeof value.model !== "function" ||
+    !("generation_config" in value.model)
+  )
+    return false;
+  const config = value.model.generation_config;
+  return (
+    typeof config === "object" &&
+    config !== null &&
+    "decoder_start_token_id" in config &&
+    typeof config.decoder_start_token_id === "number" &&
+    "lang_to_id" in config &&
+    typeof config.lang_to_id === "object" &&
+    config.lang_to_id !== null &&
+    Object.values(config.lang_to_id).every(function isToken(token: unknown) {
+      return typeof token === "number";
+    })
+  );
+}

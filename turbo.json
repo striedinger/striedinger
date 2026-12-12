@@ -63,6 +63,17 @@
     "//#knip": {
       "inputs": ["$TURBO_DEFAULT$", "!crates/**", "!apps/murmur/**", "!target/**"],
       "outputs": []
+    },
+    "//#typecheck:root": {
+      "inputs": [
+        "*.mts",
+        "scripts/**",
+        "test/**",
+        ".github/scripts/**",
+        "tsconfig*.json",
+        "package.json"
+      ],
+      "outputs": []
     }
   }
 }

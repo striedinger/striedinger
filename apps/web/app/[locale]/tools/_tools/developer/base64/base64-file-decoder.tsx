@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
@@ -16,6 +15,7 @@ import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane"
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { formatBytes } from "../../../../../../lib/format-bytes";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
+import { hasText } from "../../../../../../lib/values";
 import { decodeBase64, encodeBase64, parseDataUrl } from "./base64-codec";
 import { describeBase64Error } from "./describe-base64-error";
 import { detectFileType, getExtensionForMimeType, readAsText } from "./detect-file-type";
@@ -32,7 +32,7 @@ export function Base64FileDecoder({ messages }: Base64FileDecoderProps) {
   const debouncedInput = useDebouncedValue(input, 200);
   const dataUrl = parseDataUrl(debouncedInput);
   const decoded = debouncedInput.trim() ? decodeBase64(dataUrl?.base64 ?? debouncedInput) : null;
-  const bytes = decoded?.ok ? decoded.bytes : null;
+  const bytes = decoded?.ok === true ? decoded.bytes : null;
   const detected = bytes ? detectFileType(bytes) : null;
   const mimeType = dataUrl?.mimeType ?? detected?.mimeType ?? "application/octet-stream";
   const extension = dataUrl
@@ -74,7 +74,7 @@ export function Base64FileDecoder({ messages }: Base64FileDecoderProps) {
       />
       {bytes ? (
         <>
-          {imageSource ? (
+          {hasText(imageSource) ? (
             <ToolPreviewSurface className="h-56" aria-label={messages.Preview}>
               {/* oxlint-disable-next-line nextjs/no-img-element */}
               <img

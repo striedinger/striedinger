@@ -1,5 +1,4 @@
 "use client";
-
 import { DownloadIcon } from "@workspace/icons/download-icon";
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -7,6 +6,7 @@ import { iosFilledButtonClassName } from "../../../../../../components/ios/ios-b
 import { IosFloatingActionBar } from "../../../../../../components/ios/ios-floating-action-bar";
 import { iosGlassClassName } from "../../../../../../components/ios/ios-glass";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
+import { hasText } from "../../../../../../lib/values";
 
 interface ImageDownloadBarProps {
   disabled?: boolean;
@@ -31,7 +31,7 @@ export function ImageDownloadBar({
   progress,
 }: ImageDownloadBarProps) {
   const processingLabel =
-    progress && progress.total > 1 && labels.processingCount
+    progress && progress.total > 1 && hasText(labels.processingCount)
       ? formatMessage(labels.processingCount, progress)
       : labels.processing;
 
@@ -47,7 +47,7 @@ export function ImageDownloadBar({
         <DownloadIcon aria-hidden="true" />
         <span aria-live="polite">{isBusy ? processingLabel : labels.download}</span>
       </button>
-      {onDownloadZip && labels.downloadZip ? (
+      {onDownloadZip && hasText(labels.downloadZip) ? (
         <button
           type="button"
           disabled={disabled || isBusy}

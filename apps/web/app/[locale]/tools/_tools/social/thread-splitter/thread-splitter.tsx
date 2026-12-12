@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
 
@@ -15,6 +14,7 @@ import { ToolSelectRow } from "../../../../../../components/tools/tool-select-ro
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
+import { occurrenceKey } from "../../../../../../lib/values";
 import { measureText } from "../shared/text-length";
 import {
   formatNumbering,
@@ -54,6 +54,7 @@ export function ThreadSplitter({ locale, messages }: ThreadSplitterProps) {
     setEditedPosts(null);
   }
 
+  const nextKey = occurrenceKey();
   return (
     <div className="flex flex-col gap-6">
       <ToolTextPane
@@ -164,8 +165,7 @@ export function ThreadSplitter({ locale, messages }: ThreadSplitterProps) {
               const over = length - rules.limit;
               return (
                 <ThreadPostCard
-                  // oxlint-disable-next-line react/no-array-index-key
-                  key={index}
+                  key={nextKey(post)}
                   heading={formatMessage(messages["Post {index}"], { index: index + 1 })}
                   value={post}
                   isOver={over > 0}

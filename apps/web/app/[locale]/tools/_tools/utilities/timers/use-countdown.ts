@@ -17,7 +17,7 @@ export function useCountdown(onFinish: () => void) {
 
   useEffect(
     function scheduleFinish() {
-      if (state.status !== "running") return;
+      if (state.status !== "running") return undefined;
       const timeoutId = window.setTimeout(
         function completeCountdown() {
           setState(function markFinished(current) {

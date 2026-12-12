@@ -43,6 +43,8 @@ export function formatNumbering(style: NumberingStyle, index: number, total: num
       return `🧵 ${fraction}`;
     case "none":
       return "";
+    default:
+      throw new RangeError("Unexpected style");
   }
 }
 
@@ -178,7 +180,7 @@ function findPreferredBreak(
     ["startsSentence", 0.6],
   ] as const) {
     for (let candidate = end - 1; candidate > start; candidate -= 1) {
-      if (!atoms[candidate]?.[flag]) continue;
+      if (!(atoms[candidate]?.[flag] ?? false)) continue;
       if (
         measureText(joinAtoms(atoms.slice(start, candidate)), method).length >=
         budget * minimumFill

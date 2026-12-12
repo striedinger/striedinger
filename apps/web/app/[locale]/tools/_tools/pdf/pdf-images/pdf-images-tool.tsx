@@ -106,7 +106,7 @@ export function PdfImagesTool({ messages }: PdfImagesToolProps) {
 
   useEffect(
     function extractImages() {
-      if (!bytes || extractedBytesRef.current === bytes) return;
+      if (!bytes || extractedBytesRef.current === bytes) return undefined;
       const controller = new AbortController();
       async function extract(source: Uint8Array) {
         const images: ExtractedImage[] = [];
@@ -248,10 +248,10 @@ export function PdfImagesTool({ messages }: PdfImagesToolProps) {
           ...getPdfOpenLabels(messages),
           opening: current?.progress ?? messages["Opening PDF…"],
         }}
-        pdf={pdf.status === "ready" && !current?.done ? { status: "reading" } : pdf}
+        pdf={pdf.status === "ready" && !(current?.done ?? false) ? { status: "reading" } : pdf}
         onUnlock={unlock}
       />
-      {current?.done && allImages.length === 0 ? (
+      {(current?.done ?? false) && allImages.length === 0 ? (
         <Text role="status" className="px-5 text-ios-subheadline text-ios-secondary-label">
           {messages["This PDF has no embedded images. Text and vector drawings are not images."]}
         </Text>
@@ -317,7 +317,7 @@ export function PdfImagesTool({ messages }: PdfImagesToolProps) {
                   ? image.isOriginalJpeg
                     ? `${messages["Original JPEG"]} · ${formatBytes(image.blob.size)}`
                     : messages["Converted to PNG"]
-                  : current?.done
+                  : (current?.done ?? false)
                     ? messages["This image could not be decoded."]
                     : messages["Processing…"];
                 return (

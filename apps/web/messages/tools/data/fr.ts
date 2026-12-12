@@ -1,6 +1,6 @@
 import type { TranslationCatalog } from "@workspace/i18n";
 
-import { messages as englishMessages } from "./en";
+import type { messages as englishMessages } from "./en";
 
 export const messages: TranslationCatalog<typeof englishMessages> = {
   "The search took too long and was stopped. Try a simpler pattern.":

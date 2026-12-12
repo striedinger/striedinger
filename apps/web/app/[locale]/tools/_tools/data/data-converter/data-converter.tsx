@@ -165,6 +165,8 @@ export function DataConverter({ locale, messages }: DataConverterProps) {
         });
       case "xml":
         return formatMessage(messages["Line {line}: invalid XML."], { line: error.line });
+      default:
+        throw new RangeError("Unexpected kind");
     }
   }
 

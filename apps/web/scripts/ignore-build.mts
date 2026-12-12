@@ -10,7 +10,7 @@ const nativeFiles = new Set([
   ".clippy.toml",
 ]);
 
-export function affectsWeb(paths: string[]) {
+function affectsWeb(paths: string[]) {
   return paths.some(function affectsWebPath(path) {
     return !(
       path.startsWith("crates/") ||
@@ -24,7 +24,7 @@ export function affectsWeb(paths: string[]) {
   });
 }
 
-const webCheckFiles = new Set([".github/workflows/ci.yml"]);
+const webCheckFiles = new Set([".github/workflows/ci.yml", ".github/scripts/submit-indexnow.mjs"]);
 
 export function affectsWebChecks(paths: string[]) {
   return (
@@ -49,7 +49,7 @@ function validSha(sha: string) {
   return /^[\da-f]{40}(?:[\da-f]{24})?$/i.test(sha);
 }
 
-export function buildDecision({
+function buildDecision({
   cwd = process.cwd(),
   environment = process.env,
 }: { cwd?: string; environment?: Record<string, string | undefined> } = {}) {
@@ -57,7 +57,7 @@ export function buildDecision({
     return { build: true, reason: "FORCE_WEB_BUILD requests a deployment." };
   }
   const previous = environment["VERCEL_GIT_PREVIOUS_SHA"];
-  if (!previous) {
+  if (previous === undefined || previous === "") {
     const status = previous === undefined ? "unset" : "empty";
     return {
       build: true,
@@ -89,8 +89,12 @@ export function buildDecision({
   };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
+if (
+  process.argv[1] !== undefined &&
+  process.argv[1] !== "" &&
+  resolve(process.argv[1]) === import.meta.filename
+) {
   const decision = buildDecision();
-  console.log(decision.reason);
+  process.stdout.write(decision.reason + "\n");
   process.exitCode = decision.build ? 1 : 0;
 }

@@ -73,6 +73,8 @@ function getKeyTexts(pair: GeneratedKeyPair, format: KeyFormat) {
         publicFile: `${baseName}-public.jwk.json`,
         privateFile: `${baseName}-private.jwk.json`,
       };
+    default:
+      throw new RangeError("Unexpected format");
   }
 }
 

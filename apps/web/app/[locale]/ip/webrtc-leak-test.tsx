@@ -1,11 +1,11 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
 
 import type { WebRtcLabels } from "./types";
 
 import { IosListSection } from "../../../components/ios/ios-list-section";
+import { hasText } from "../../../lib/values";
 
 interface IceCandidateResult {
   address: string;
@@ -168,7 +168,7 @@ function parseIceCandidate(candidate: RTCIceCandidate): IceCandidateResult | nul
   const typeIndex = parts.indexOf("typ");
   const type = typeIndex >= 0 ? parts[typeIndex + 1] : undefined;
 
-  if (!address || !protocol || !type) {
+  if (!hasText(address) || !hasText(protocol) || !hasText(type)) {
     return null;
   }
 

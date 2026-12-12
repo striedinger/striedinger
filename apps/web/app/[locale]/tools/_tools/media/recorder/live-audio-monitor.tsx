@@ -16,7 +16,7 @@ export function LiveAudioMonitor({ labels, stream }: LiveAudioMonitorProps) {
       const canvas = canvasRef.current;
       const meter = meterRef.current;
       const context = canvas?.getContext("2d");
-      if (!canvas || !meter || !context) return;
+      if (!canvas || !meter || !context) return undefined;
       const audioContext = new AudioContext();
       const source = audioContext.createMediaStreamSource(stream);
       const analyser = audioContext.createAnalyser();

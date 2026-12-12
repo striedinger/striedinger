@@ -1,5 +1,6 @@
-import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
+import { z } from "zod";
+import "server-only";
 
 import type {
   StockIdentity,
@@ -10,6 +11,7 @@ import type {
 
 import { featuredStocks } from "../../app/[locale]/stocks/stock-defaults";
 import { stockTimeframeFreshnessSeconds } from "../../app/[locale]/stocks/types";
+import { hasText } from "../values";
 import { getLatestTradingDayPoints } from "./stock-series";
 
 const twelveDataBaseUrl = "https://api.twelvedata.com";
@@ -36,33 +38,47 @@ const timeframeRequests: Record<
   },
 };
 
-interface TwelveDataSearchResponse {
-  data?: Array<{
-    currency?: string;
-    exchange?: string;
-    instrument_name?: string;
-    symbol?: string;
-  }>;
-  status?: string;
-}
-
-interface TwelveDataSeriesResponse {
-  code?: number;
-  message?: string;
-  meta?: { currency?: string; exchange?: string; symbol?: string };
-  values?: Array<{
-    close?: string;
-    datetime?: string;
-    high?: string;
-    low?: string;
-    open?: string;
-    volume?: string;
-  }>;
-}
-
+const optionalText = z
+  .string()
+  .nullish()
+  .transform(function optionalString(value) {
+    return value ?? undefined;
+  });
+const searchResponse = z.object({
+  data: z
+    .array(
+      z.object({
+        currency: optionalText,
+        exchange: optionalText,
+        instrument_name: optionalText,
+        symbol: optionalText,
+      }),
+    )
+    .optional(),
+  status: optionalText,
+});
+const seriesResponse = z.object({
+  code: z.number().optional(),
+  message: optionalText,
+  meta: z
+    .object({ currency: optionalText, exchange: optionalText, symbol: optionalText })
+    .optional(),
+  values: z
+    .array(
+      z.object({
+        close: optionalText,
+        datetime: optionalText,
+        high: optionalText,
+        low: optionalText,
+        open: optionalText,
+        volume: optionalText,
+      }),
+    )
+    .optional(),
+});
 export function searchStockSymbols(query: string): Promise<StockIdentity[]> {
   const normalizedQuery = query.trim().toUpperCase().slice(0, 40);
-  if (normalizedQuery.length < 1) return Promise.resolve([]);
+  if (normalizedQuery.length === 0) return Promise.resolve([]);
   return loadStockSymbols({ query: normalizedQuery });
 }
 
@@ -81,7 +97,7 @@ async function loadStockSymbols({
     );
   });
   const apiKey = process.env.TWELVE_DATA_API_KEY;
-  if (!apiKey) return localMatches.slice(0, 8);
+  if (!hasText(apiKey)) return localMatches.slice(0, 8);
 
   const url = new URL("/symbol_search", twelveDataBaseUrl);
   url.searchParams.set("symbol", normalizedQuery);
@@ -90,13 +106,13 @@ async function loadStockSymbols({
   try {
     const response = await fetchTwelveData(url, apiKey, 4_000);
     if (!response.ok) return fallBackToLocalMatches(localMatches);
-    const payload = (await response.json()) as TwelveDataSearchResponse;
+    const payload = searchResponse.parse(await response.json());
     if (payload.status === "error" || !Array.isArray(payload.data)) {
       return fallBackToLocalMatches(localMatches);
     }
     const remoteMatches = payload.data.flatMap(function parseSearchResult(item) {
       const symbol = item.symbol?.trim().toUpperCase();
-      if (!symbol || !supportedSymbolPattern.test(symbol)) return [];
+      if (!hasText(symbol) || !supportedSymbolPattern.test(symbol)) return [];
       return [
         {
           symbol,
@@ -157,7 +173,7 @@ async function loadStockSeries(
   cacheTag("stock-series", `stock-series:${symbol}:${timeframe}`);
 
   const apiKey = process.env.TWELVE_DATA_API_KEY;
-  if (!apiKey) {
+  if (!hasText(apiKey)) {
     const demo = createDemoSeries({ symbol, name: symbol, exchange: "", currency: "" }, timeframe);
     return { isDemo: true, points: demo.points };
   }
@@ -171,10 +187,10 @@ async function loadStockSeries(
 
   const response = await fetchTwelveData(url, apiKey, 6_000);
   if (!response.ok) throw new Error("Market data request failed");
-  const payload = (await response.json()) as TwelveDataSeriesResponse;
+  const payload = seriesResponse.parse(await response.json());
   const parsedPoints = (payload.values ?? []).flatMap(parsePoint);
   const points = timeframe === "1D" ? getLatestTradingDayPoints(parsedPoints) : parsedPoints;
-  if (points.length < 1) throw new Error(payload.message ?? "Market data unavailable");
+  if (points.length === 0) throw new Error(payload.message ?? "Market data unavailable");
 
   return {
     currency: payload.meta?.currency,
@@ -191,14 +207,16 @@ function fetchTwelveData(url: URL, apiKey: string, timeoutMilliseconds: number) 
   });
 }
 
-function parsePoint(value: NonNullable<TwelveDataSeriesResponse["values"]>[number]): StockPoint[] {
+function parsePoint(
+  value: NonNullable<z.infer<typeof seriesResponse>["values"]>[number],
+): StockPoint[] {
   const close = Number(value.close);
   const high = Number(value.high);
   const low = Number(value.low);
   const open = Number(value.open);
   const volume = Number(value.volume ?? 0);
   if (
-    !value.datetime ||
+    !hasText(value.datetime) ||
     ![close, high, low, open, volume].every(function isFiniteValue(number) {
       return Number.isFinite(number);
     })

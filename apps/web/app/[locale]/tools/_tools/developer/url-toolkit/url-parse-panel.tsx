@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
 
@@ -9,6 +8,7 @@ import type { UrlToolkitMessageKey } from "./url-toolkit-messages";
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { ToolCopyValueRow } from "../../../../../../components/tools/tool-copy-value-row";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
+import { hasText } from "../../../../../../lib/values";
 import { EditableValueRow } from "../web-shared/editable-value-row";
 import { getUrlDetails, readUrl } from "./url-tools";
 
@@ -45,7 +45,9 @@ export function UrlParsePanel({ messages }: UrlParsePanelProps) {
         [
           messages.Port,
           details.port ||
-            (defaultPort ? formatMessage(messages["Default ({port})"], { port: defaultPort }) : ""),
+            (hasText(defaultPort)
+              ? formatMessage(messages["Default ({port})"], { port: defaultPort })
+              : ""),
         ],
         [messages.Path, details.pathname],
         [messages.Origin, details.origin === "null" ? "" : details.origin],

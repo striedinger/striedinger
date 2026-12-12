@@ -51,7 +51,7 @@ export function ZipPreview({ archive, entry, messages, onClose }: ZipPreviewProp
 
   useEffect(
     function loadPreview() {
-      if (isLoaded) return;
+      if (isLoaded) return undefined;
       let isCurrent = true;
       async function load(): Promise<PreviewContent> {
         if (entry.size > previewLimit) return { kind: "too-large" };

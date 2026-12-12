@@ -1,5 +1,4 @@
 "use client";
-
 import type { RefObject } from "react";
 
 import { Menu } from "@base-ui/react/menu";
@@ -8,6 +7,7 @@ import { cn } from "@workspace/ui/lib/utils";
 
 import type { IosMenuSection, IosMenuVirtualAnchor } from "./ios-menu-types";
 
+import { hasText } from "../../lib/values";
 import { useOpenAfterMount } from "../use-open-after-mount";
 import { iosStrongGlassClassName } from "./ios-glass";
 import { useIosPortalContainer } from "./ios-portal-container";
@@ -74,7 +74,7 @@ export function IosMenuPopup({
                       "relative mt-1.5 pt-1.5 before:absolute before:inset-x-4 before:top-0 before:h-px before:scale-y-50 before:bg-ios-separator",
                   )}
                 >
-                  {section.title ? (
+                  {hasText(section.title) ? (
                     <Menu.GroupLabel className="px-5 pt-1.5 pb-1 text-ios-footnote font-medium text-ios-secondary-label">
                       {section.title}
                     </Menu.GroupLabel>
@@ -88,10 +88,10 @@ export function IosMenuPopup({
                         className={cn(
                           "relative mx-1.5 flex min-h-11 cursor-default items-center gap-3 rounded-ios-lg py-2.75 pr-3.5 text-ios-body outline-none select-none data-disabled:text-ios-tertiary-label data-highlighted:bg-ios-glass-lens [&_svg]:size-5 [&_svg]:shrink-0",
                           hasCheckableActions ? "pl-10" : "pl-3.5",
-                          action.destructive && "text-ios-red",
+                          (action.destructive ?? false) && "text-ios-red",
                         )}
                       >
-                        {action.checked ? (
+                        {(action.checked ?? false) ? (
                           <CheckIcon
                             className="absolute left-3 !size-4 text-ios-label"
                             strokeWidth={3}

@@ -265,5 +265,7 @@ export function QrContentFields({ fields, messages, onChange, type }: QrContentF
           />
         </>
       );
+    default:
+      throw new RangeError("Unexpected type");
   }
 }

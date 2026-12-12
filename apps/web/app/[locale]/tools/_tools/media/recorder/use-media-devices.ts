@@ -16,7 +16,7 @@ export function useMediaDevices(kind: MediaDeviceKind) {
   useEffect(
     function watchDevices() {
       const mediaDevices = typeof navigator === "object" ? navigator.mediaDevices : undefined;
-      if (!mediaDevices) return;
+      if (!mediaDevices) return undefined;
       let isCurrent = true;
       async function updateDevices() {
         const found = await listDevices(kind);

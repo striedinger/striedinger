@@ -1,5 +1,4 @@
 "use client";
-
 import { useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -8,6 +7,7 @@ import type { PriceCalculatorMessageKey } from "./price-calculator-messages";
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
+import { ownKeys } from "../../../../../../lib/values";
 import { formatCurrency, formatPercent, getCurrencySymbol } from "../shared/calculator-format";
 import { CalculatorTable } from "../shared/calculator-table";
 import { ListActionRow } from "../shared/list-action-row";
@@ -21,7 +21,7 @@ interface UnitPricePanelProps {
   messages: ToolMessages<PriceCalculatorMessageKey>;
 }
 
-const comparisonUnitIds = Object.keys(comparisonUnits) as ComparisonUnit[];
+const comparisonUnitIds = ownKeys(comparisonUnits);
 const maxProducts = 6;
 const minProducts = 2;
 

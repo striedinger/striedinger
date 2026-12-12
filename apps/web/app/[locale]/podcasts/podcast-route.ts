@@ -1,5 +1,7 @@
 import type { Podcast, PodcastEpisode, PodcastTab } from "./types";
 
+import { hasText } from "../../../lib/values";
+
 export type LibraryView = "shows" | "saved" | "recent";
 
 export interface PodcastRoute {
@@ -25,19 +27,21 @@ export function normalizePodcastId(value: string | null | undefined) {
 }
 
 export function isLibraryView(value: string | null | undefined): value is LibraryView {
-  return libraryViews.includes(value as LibraryView);
+  return libraryViews.some(function matches(view) {
+    return view === value;
+  });
 }
 
 export function normalizeFollowedIds(ids: readonly string[]) {
   const validIds = ids.flatMap(function keepValidId(id) {
     const normalizedId = normalizePodcastId(id);
-    return normalizedId ? [normalizedId] : [];
+    return hasText(normalizedId) ? [normalizedId] : [];
   });
   return Array.from(new Set(validIds)).toSorted().slice(0, maximumFollowedIds);
 }
 
 export function normalizeSearchQuery(value: string | null | undefined) {
-  const normalizedValue = value?.trim().replace(/\s+/g, " ").slice(0, 80) ?? "";
+  const normalizedValue = value?.trim().replaceAll(/\s+/g, " ").slice(0, 80) ?? "";
   return normalizedValue.length >= 2 ? normalizedValue : "";
 }
 
@@ -68,11 +72,11 @@ export function getSearchHref(query: string) {
 function createSlugSegment(title: string, id: string) {
   const slug = title
     .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replaceAll(/[\u0300-\u036F]/g, "")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
+    .replaceAll(/[^a-z0-9]+/g, "-")
     .slice(0, 60)
-    .replace(/^-+|-+$/g, "");
+    .replaceAll(/^-+|-+$/g, "");
   return slug ? `${slug}-${id}` : id;
 }
 
@@ -100,7 +104,7 @@ export function parsePodcastSegments(segments: readonly string[]): PodcastRoute 
     return { ...route, libraryView: isLibraryView(second) ? second : null, tab: "library" };
   }
   const podcastId = readSlugSegmentId(first);
-  return { ...route, episodeId: podcastId ? readSlugSegmentId(second) : null, podcastId };
+  return { ...route, episodeId: hasText(podcastId) ? readSlugSegmentId(second) : null, podcastId };
 }
 
 function readPodcastSegments(pathname: string) {
@@ -110,8 +114,8 @@ function readPodcastSegments(pathname: string) {
 
 export function getPodcastPathDepth(pathname: string) {
   const route = parsePodcastSegments(readPodcastSegments(pathname));
-  if (route.episodeId) return 3;
-  if (route.podcastId) return 2;
+  if (hasText(route.episodeId)) return 3;
+  if (hasText(route.podcastId)) return 2;
   return route.libraryView ? 1 : 0;
 }
 

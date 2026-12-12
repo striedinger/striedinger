@@ -148,6 +148,8 @@ export function PercentageCalculator({ locale, messages }: PercentageCalculatorP
           extra: { label: messages["Amount of change"], value: number(first - result) },
         };
       }
+      default:
+        throw new RangeError("Unexpected mode");
     }
   }
 

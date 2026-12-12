@@ -33,6 +33,8 @@ export function encodeSecret(bytes: Uint8Array, format: Exclude<SecretFormat, "a
       return bytesToBase32(bytes);
     case "uuid":
       return formatUuid(bytes);
+    default:
+      throw new RangeError("Unexpected format");
   }
 }
 

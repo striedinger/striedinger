@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef, useState } from "react";
 
@@ -11,6 +10,7 @@ import { IosListSection } from "../../../../../../components/ios/ios-list-sectio
 import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { canvasToBlob } from "../../../../../../lib/tools/images";
+import { hasText } from "../../../../../../lib/values";
 import { FloatingActionButton } from "../shared/floating-action-button";
 import { ListActionRow } from "../shared/list-action-row";
 import { frequencyToNote } from "../shared/note-names";
@@ -61,7 +61,7 @@ export function LiveSpectrogram({ messages, settings }: LiveSpectrogramProps) {
       const input = inputRef.current;
       const canvas = canvasRef.current;
       const context = canvas?.getContext("2d");
-      if (!isListening || !input || !canvas || !context) return;
+      if (!isListening || !input || !canvas || !context) return undefined;
       const { analyser } = input;
       analyser.fftSize = Math.min(32_768, settings.windowSize);
       analyser.minDecibels = settings.minimumDecibels;
@@ -165,7 +165,7 @@ export function LiveSpectrogram({ messages, settings }: LiveSpectrogramProps) {
         />
         <FrequencyAxis nyquist={sampleRate / 2} scale={settings.scale} />
       </div>
-      {error ? (
+      {hasText(error) ? (
         <Text role="alert" className="px-4 text-ios-footnote text-ios-red">
           {error}
         </Text>

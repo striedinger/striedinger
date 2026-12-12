@@ -1,5 +1,4 @@
 "use client";
-
 import { XIcon } from "@workspace/icons/x-icon";
 import { Text } from "@workspace/ui/components/text";
 
@@ -14,6 +13,7 @@ import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-but
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { formatBytes } from "../../../../../../lib/format-bytes";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
+import { hasText, hasKey } from "../../../../../../lib/values";
 import { formatAspectRatio } from "./describe-metadata";
 import { MetadataCameraSection } from "./metadata-camera-section";
 import { createMetadataJson } from "./metadata-json";
@@ -76,12 +76,12 @@ export function ImageMetadataCard({ item, locale, messages, onRemove }: ImageMet
           <XIcon aria-hidden="true" />
         </button>
       </div>
-      {item.failed ? (
+      {(item.failed ?? false) ? (
         <Text role="alert" className="px-5 text-ios-footnote text-ios-red">
           {messages["This file could not be read."]}
         </Text>
       ) : null}
-      {!metadata && !item.failed ? (
+      {!metadata && !(item.failed ?? false) ? (
         <Text aria-live="polite" className="px-5 text-ios-footnote text-ios-secondary-label">
           {messages["Reading…"]}
         </Text>
@@ -113,8 +113,8 @@ export function ImageMetadataCard({ item, locale, messages, onRemove }: ImageMet
               <IosValueRow
                 label={messages["Color Model"]}
                 value={
-                  colorModel in colorModelLabels
-                    ? messages[colorModelLabels[colorModel as keyof typeof colorModelLabels]]
+                  hasKey(colorModelLabels, colorModel)
+                    ? messages[colorModelLabels[colorModel]]
                     : colorModel.toUpperCase()
                 }
               />
@@ -125,7 +125,7 @@ export function ImageMetadataCard({ item, locale, messages, onRemove }: ImageMet
                 value={formatMessage(messages["{count}-bit"], { count: header.bitsPerChannel })}
               />
             )}
-            {metadata.summary.colorProfile ? (
+            {hasText(metadata.summary.colorProfile) ? (
               <IosValueRow
                 label={messages["Color Profile"]}
                 value={metadata.summary.colorProfile}

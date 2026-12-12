@@ -1,0 +1,9 @@
+diff --git a/types/src/display/api.d.ts b/types/src/display/api.d.ts
+--- a/types/src/display/api.d.ts
++++ b/types/src/display/api.d.ts
+@@ -405 +405 @@
+-    canvas: HTMLCanvasElement | null;
++    canvas: HTMLCanvasElement | OffscreenCanvas | null;
+@@ -418 +418 @@
+-    canvasContext?: CanvasRenderingContext2D | undefined;
++    canvasContext?: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | undefined;

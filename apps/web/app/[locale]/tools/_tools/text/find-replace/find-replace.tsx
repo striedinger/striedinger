@@ -124,7 +124,7 @@ export function FindReplace({ locale, messages }: FindReplaceProps) {
 
   useEffect(
     function searchWithRegexInWorker() {
-      if (!options.useRegex || !searchQuery) return;
+      if (!options.useRegex || !searchQuery) return undefined;
       const nextSearch = {
         options,
         preserveCase,
@@ -132,13 +132,13 @@ export function FindReplace({ locale, messages }: FindReplaceProps) {
         replacement: searchReplacement,
         text: searchText,
       };
-      if (isSearchSettled(nextSearch)) return;
+      if (isSearchSettled(nextSearch)) return undefined;
       const requestId = ++requestIdRef.current;
       const request: FindReplaceRequest = { ...nextSearch, id: requestId };
       pendingRequestRef.current = request;
       if (typeof Worker === "undefined") {
         applyReply(runFindReplace(request));
-        return;
+        return undefined;
       }
       if (!workerRef.current) {
         const worker = new Worker(new URL("./find-replace-worker.ts", import.meta.url), {
@@ -152,7 +152,7 @@ export function FindReplace({ locale, messages }: FindReplaceProps) {
         );
         workerRef.current = worker;
       }
-      workerRef.current.postMessage(request);
+      workerRef.current.postMessage(request, []);
       const timeoutId = window.setTimeout(function stopSearch() {
         stopTimedOutSearch(requestId);
       }, regexTimeoutMilliseconds);

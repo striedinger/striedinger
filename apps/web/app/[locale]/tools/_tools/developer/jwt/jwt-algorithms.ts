@@ -61,6 +61,8 @@ export function getImportParameters(
       return { name: "ECDSA", namedCurve: getCurve(algorithm) };
     case "EdDSA":
       return { name: "Ed25519" };
+    default:
+      throw new RangeError("Unexpected algorithm");
   }
 }
 
@@ -82,5 +84,7 @@ export function getSignParameters(algorithm: JwtAlgorithm): Algorithm | RsaPssPa
     case "RS512":
     case "EdDSA":
       return { name: getImportParameters(algorithm).name };
+    default:
+      throw new RangeError("Unexpected algorithm");
   }
 }

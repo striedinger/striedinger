@@ -14,6 +14,7 @@ import {
   PDFString,
 } from "pdf-lib";
 
+import { hasText } from "../../../../../../lib/values";
 import { hasEncryptionDictionary } from "../shared/read-pdf-bytes";
 import { decodePdfPermissions, describePdfEncryption, type PdfPermissions } from "./pdf-encryption";
 
@@ -141,7 +142,7 @@ export async function inspectPdf(
     });
     for (const annotation of page.node.Annots()?.asArray() ?? []) {
       const subtype = nameOf(context.lookup(annotation, PDFDict).get(PDFName.of("Subtype")));
-      if (subtype) increment(annotations, subtype);
+      if (hasText(subtype)) increment(annotations, subtype);
     }
   }
 
@@ -276,7 +277,7 @@ function readFont(
     name: fontName.replace(/^[A-Z]{6}\+/, ""),
     pages: [pageNumber],
     subset: /^[A-Z]{6}\+/.test(fontName),
-    type: descendantType ? `${subtype} (${descendantType})` : subtype,
+    type: hasText(descendantType) ? `${subtype} (${descendantType})` : subtype,
   };
 }
 
@@ -291,7 +292,7 @@ function readImage(
     filter instanceof PDFArray
       ? filter.asArray().flatMap(function readFilterName(entry) {
           const name = nameOf(entry);
-          return name ? [name] : [];
+          return hasText(name) ? [name] : [];
         })
       : filter
         ? [nameOf(filter) ?? ""]
@@ -316,7 +317,7 @@ function describeColorSpace(context: PDFContext, colorSpace: PDFObject | undefin
   const resolved = colorSpace ? context.lookup(colorSpace) : undefined;
   if (!resolved) return "DeviceGray";
   const name = nameOf(resolved);
-  if (name) return name;
+  if (hasText(name)) return name;
   if (!(resolved instanceof PDFArray)) return "Unknown";
   const family = nameOf(resolved.lookup(0)) ?? "Unknown";
   if (family === "ICCBased") {
@@ -332,7 +333,7 @@ function describeColorSpace(context: PDFContext, colorSpace: PDFObject | undefin
   }
   if (family === "Separation") {
     const colorant = nameOf(resolved.lookup(1));
-    return colorant ? `Separation (${colorant})` : family;
+    return hasText(colorant) ? `Separation (${colorant})` : family;
   }
   return family;
 }
@@ -345,7 +346,7 @@ function readPageInfo(page: PDFPage, index: number): PdfPageInfo {
     cropBox: node.CropBox() ? page.getCropBox() : undefined,
     mediaBox: page.getMediaBox(),
     number: index + 1,
-    rotation: (((page.getRotation().angle % 360) + 360) % 360) as number,
+    rotation: ((page.getRotation().angle % 360) + 360) % 360,
     trimBox: node.TrimBox() ? page.getTrimBox() : undefined,
   };
 }
@@ -463,7 +464,7 @@ function countFormFields(document: PDFDocument) {
         const kidField = document.context.lookup(kid);
         return kidField instanceof PDFDict && kidField.has(PDFName.of("T"));
       });
-      total += kids && kidsAreFields ? count(kids, depth + 1) : 1;
+      total += kids && (kidsAreFields ?? false) ? count(kids, depth + 1) : 1;
     }
     return total;
   }
@@ -503,7 +504,7 @@ function readVersion(originalBytes: Uint8Array, document: PDFDocument) {
   const header = headerDecoder.decode(originalBytes.subarray(0, 1024));
   const headerVersion = /%PDF-(\d\.\d)/.exec(header)?.[1] ?? "";
   const catalogVersion = nameOf(document.catalog.get(PDFName.of("Version")));
-  return catalogVersion && catalogVersion > headerVersion ? catalogVersion : headerVersion;
+  return hasText(catalogVersion) && catalogVersion > headerVersion ? catalogVersion : headerVersion;
 }
 
 function isLinearized(originalBytes: Uint8Array) {

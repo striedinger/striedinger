@@ -124,6 +124,8 @@ function formatPageNumber(
       return toRoman(page);
     case "roman-upper":
       return toRoman(page).toUpperCase();
+    default:
+      throw new RangeError("Unexpected format");
   }
 }
 
@@ -143,7 +145,7 @@ function getEdgeAnchor(
   margin: number,
   fontSize: number,
 ) {
-  const [vertical, horizontal] = position.split("-") as ["top" | "bottom", string];
+  const [vertical, horizontal] = position.split("-");
   const y = vertical === "top" ? size.height - margin - fontSize * 0.8 : margin + fontSize * 0.2;
   if (horizontal === "left") return { align: "start" as const, x: margin, y };
   if (horizontal === "right") return { align: "end" as const, x: size.width - margin, y };
@@ -168,7 +170,7 @@ function getWatermarkCenter(
   extent: number,
 ) {
   if (position === "center") return { x: size.width / 2, y: size.height / 2 };
-  const [vertical, horizontal] = position.split("-") as ["top" | "bottom", string];
+  const [vertical, horizontal] = position.split("-");
   const half = extent / 2;
   return {
     x:
@@ -288,5 +290,7 @@ export function layoutStamps(
       );
       return edgeText(text, bates.position, page.size, settings);
     }
+    default:
+      throw new RangeError("Unexpected mode");
   }
 }

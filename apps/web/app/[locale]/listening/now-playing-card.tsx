@@ -4,6 +4,7 @@ import Image from "next/image";
 
 import type { ListeningState } from "../../../lib/spotify/parse-listening-state";
 
+import { hasText } from "../../../lib/values";
 import { EqualizerBars } from "./equalizer-bars";
 import { ListeningAppSwitcherButton } from "./listening-app-switcher-button";
 import {
@@ -51,7 +52,7 @@ export function NowPlayingCard({
 
   return (
     <article aria-label={labels.title} className={nowPlayingFrameClassName}>
-      {backdropUrl ? (
+      {hasText(backdropUrl) ? (
         <Image src={backdropUrl} alt="" fill unoptimized className="-z-20 scale-150 object-cover" />
       ) : (
         <div className="absolute inset-0 -z-20 bg-linear-to-br from-ios-purple/45 via-ios-blue/30 to-ios-tint/35" />
@@ -67,10 +68,10 @@ export function NowPlayingCard({
           className={cn(
             nowPlayingArtworkClassName,
             "shadow-ios-floating after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border-[0.5px] after:border-black/10 dark:after:border-white/10",
-            !track?.artworkUrl && "grid place-items-center bg-ios-fill",
+            !hasText(track?.artworkUrl) && "grid place-items-center bg-ios-fill",
           )}
         >
-          {track?.artworkUrl ? (
+          {hasText(track?.artworkUrl) ? (
             <Image
               src={track.artworkUrl}
               alt={track.album ? labels.cover.replace("{album}", track.album) : ""}
@@ -96,7 +97,7 @@ export function NowPlayingCard({
               weight="semibold"
               className={cn(nowPlayingTitleClassName, "truncate text-ios-label")}
             >
-              {track?.spotifyUrl ? (
+              {hasText(track?.spotifyUrl) ? (
                 <a href={track.spotifyUrl} target="_blank" rel="noopener noreferrer">
                   {track.title}
                 </a>
@@ -133,7 +134,7 @@ export function NowPlayingCard({
             className="flex h-7.5 items-center gap-1.5 self-start rounded-full bg-ios-fill px-3.25 text-ios-footnote font-semibold whitespace-nowrap text-ios-label shadow-ios-highlight transition-transform duration-150 ease-ios active:scale-95 motion-reduce:transition-none"
           >
             <SpotifyLogo className="size-3.75 text-ios-tint" />
-            {track?.spotifyUrl ? labels.openInSpotify : labels.openSpotify}
+            {hasText(track?.spotifyUrl) ? labels.openInSpotify : labels.openSpotify}
           </a>
         </div>
       </section>

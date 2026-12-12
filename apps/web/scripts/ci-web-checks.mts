@@ -21,8 +21,8 @@ function changedPaths() {
 const paths = changedPaths();
 const run = paths === null || affectsWebChecks(paths);
 appendFileSync(process.env["GITHUB_OUTPUT"] ?? "/dev/stdout", `run=${run}\n`);
-console.log(
+process.stdout.write(
   paths === null
-    ? "No reliable comparison base; running web checks."
-    : `Web checks ${run ? "needed" : "not needed"} for ${paths.length} changed paths.`,
+    ? "No reliable comparison base; running web checks.\n"
+    : `Web checks ${run ? "needed" : "not needed"} for ${paths.length} changed paths.\n`,
 );

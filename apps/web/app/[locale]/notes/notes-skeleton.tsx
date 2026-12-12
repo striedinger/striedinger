@@ -2,6 +2,7 @@ import { Text } from "@workspace/ui/components/text";
 
 import { iosGlassClassName } from "../../../components/ios/ios-glass";
 import { IosSkeleton } from "../../../components/ios/ios-skeleton";
+import { hasText } from "../../../lib/values";
 
 interface NotesSkeletonProps {
   title?: string;
@@ -13,7 +14,7 @@ export function NotesSkeleton({ title }: NotesSkeletonProps) {
       aria-busy="true"
       className="relative flex size-full flex-col gap-5 bg-ios-grouped-background px-4 pt-safe-plus-16 md:m-2 md:h-[calc(100%-1rem)] md:w-76 md:shrink-0 md:rounded-ios-2xl md:bg-ios-secondary-background md:shadow-ios-panel lg:w-68"
     >
-      {title ? (
+      {hasText(title) ? (
         <Text
           as="span"
           aria-hidden="true"

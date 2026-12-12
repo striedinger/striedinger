@@ -1,9 +1,9 @@
 "use client";
-
 import type { ChangeEvent } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
+import { occurrenceKey } from "../../../lib/values";
 import { maximumSvgCharacters } from "./inspect-svg";
 import { SvgCodeLine } from "./svg-code-line";
 import { encodeSvgTokenLines, tokenizeSvg } from "./tokenize-svg";
@@ -32,6 +32,7 @@ export function SvgCodeEditor({
 }: SvgCodeEditorProps) {
   const isHighlighted = value.length <= maximumHighlightedCharacters;
 
+  const nextKey = occurrenceKey();
   return (
     <div className="h-80 overflow-y-auto overscroll-contain rounded-ios-xl bg-ios-grouped-cell transition-shadow duration-150 focus-within:ring-2 focus-within:ring-ios-tint/35 motion-reduce:transition-none lg:h-full">
       <div className="grid min-h-full">
@@ -40,10 +41,9 @@ export function SvgCodeEditor({
           className={cn(codeClassName, "pointer-events-none", !isHighlighted && "invisible")}
         >
           {(isHighlighted ? encodeSvgTokenLines(tokenizeSvg(value)) : value.split("\n")).map(
-            function renderLine(line, index) {
+            function renderLine(line) {
               return (
-                // oxlint-disable-next-line react/no-array-index-key
-                <div key={index} className="min-h-5.5">
+                <div key={nextKey(line)} className="min-h-5.5">
                   {isHighlighted ? <SvgCodeLine encodedTokens={line} /> : line}
                 </div>
               );

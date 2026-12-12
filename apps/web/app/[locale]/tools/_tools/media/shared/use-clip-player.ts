@@ -1,9 +1,9 @@
 "use client";
-
 import { useEffect, useRef, useState } from "react";
 
 import type { AudioClip } from "./audio-clip";
 
+import { localSamples } from "../../../../../../lib/array-buffers";
 import { createClipPositionStore } from "./clip-position-store";
 
 interface ActivePlayback {
@@ -60,7 +60,7 @@ export function useClipPlayer(clip: AudioClip | null) {
         clip.sampleRate,
       );
       for (const [index, channel] of clip.channels.entries()) {
-        buffer.copyToChannel(channel as Float32Array<ArrayBuffer>, index);
+        buffer.copyToChannel(localSamples(channel), index);
       }
       cached = { buffer, clip };
       bufferRef.current = cached;

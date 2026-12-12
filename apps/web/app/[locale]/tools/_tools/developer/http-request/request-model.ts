@@ -126,6 +126,8 @@ function resolveBody(draft: RequestDraft): ResolvedBody {
       return { type: "form", fields: getActivePairs(draft.formFields) };
     case "multipart":
       return { type: "multipart", fields: getActivePairs(draft.formFields) };
+    default:
+      throw new RangeError("Unexpected bodyType");
   }
 }
 

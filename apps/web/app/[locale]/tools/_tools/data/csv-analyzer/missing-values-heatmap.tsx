@@ -5,6 +5,7 @@ import type { CsvAnalyzerMessageKey } from "./csv-analyzer-messages";
 
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
+import { occurrenceKey } from "../../../../../../lib/values";
 
 interface HeatmapColumn {
   missingByBin: readonly number[];
@@ -21,6 +22,7 @@ interface MissingValuesHeatmapProps {
 export function MissingValuesHeatmap({ columns, locale, messages }: MissingValuesHeatmapProps) {
   const percentFormat = getNumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
 
+  const columnKey = occurrenceKey();
   return (
     <section className="flex flex-col">
       <Text
@@ -30,15 +32,15 @@ export function MissingValuesHeatmap({ columns, locale, messages }: MissingValue
         {messages["Missing values by row position"]}
       </Text>
       <ul className="m-0 flex list-none flex-col gap-1.5 rounded-ios-xl bg-ios-grouped-cell p-4">
-        {columns.map(function renderColumn(column, columnIndex) {
+        {columns.map(function renderColumn(column) {
+          const binKey = occurrenceKey();
           const description = formatMessage(messages["{name}: {percent} missing"], {
             name: column.name,
             percent: percentFormat.format(column.missingShare),
           });
           return (
             <li
-              // oxlint-disable-next-line react/no-array-index-key
-              key={columnIndex}
+              key={columnKey(column.name)}
               className="grid grid-cols-[minmax(0,8rem)_1fr_auto] items-center gap-3"
             >
               <Text as="span" className="truncate text-ios-footnote text-ios-label">
@@ -50,11 +52,10 @@ export function MissingValuesHeatmap({ columns, locale, messages }: MissingValue
                 title={description}
                 className="flex h-4 gap-px"
               >
-                {column.missingByBin.map(function renderBin(share, bin) {
+                {column.missingByBin.map(function renderBin(share) {
                   return (
                     <span
-                      // oxlint-disable-next-line react/no-array-index-key
-                      key={bin}
+                      key={binKey(String(share))}
                       className={
                         share > 0
                           ? "flex-1 rounded-xs bg-ios-tint"

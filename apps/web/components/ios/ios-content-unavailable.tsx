@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
+import { hasText } from "../../lib/values";
+
 interface IosContentUnavailableProps {
   className?: string;
   description?: string;
@@ -30,7 +32,7 @@ export function IosContentUnavailable({
         {icon}
       </span>
       <Text className="text-ios-title2 font-bold text-ios-label">{title}</Text>
-      {description ? (
+      {hasText(description) ? (
         <Text className="max-w-xs text-ios-subheadline text-ios-secondary-label">
           {description}
         </Text>

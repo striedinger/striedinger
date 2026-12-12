@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
-import "server-only";
 
 import type { UpstashRestCredentials } from "./upstash-rest-credentials";
+import "server-only";
 
 import { getUpstashRestCredentials } from "./upstash-rest-credentials";
+import { hasText, isRecord } from "./values";
 
 interface RateLimitOptions {
   failClosed?: boolean;
@@ -47,7 +48,7 @@ function checkLocalRateLimit({
 
   if (requestHistory.size > maximumTrackedBuckets) {
     const oldestBucket = requestHistory.keys().next().value;
-    if (oldestBucket) requestHistory.delete(oldestBucket);
+    if (hasText(oldestBucket)) requestHistory.delete(oldestBucket);
   }
 
   return false;
@@ -74,8 +75,11 @@ async function checkDurableRateLimit(
     });
     if (!response.ok) return undefined;
 
-    const results = (await response.json()) as Array<{ result?: number }>;
-    const requestCount = Number(results[0]?.result);
+    const results: unknown = await response.json();
+    if (!Array.isArray(results)) return undefined;
+    const first: unknown = results[0];
+    if (!isRecord(first)) return undefined;
+    const requestCount = Number(first["result"]);
     return Number.isFinite(requestCount) ? requestCount > maximumRequests : undefined;
   } catch {
     return undefined;

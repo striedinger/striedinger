@@ -1,5 +1,6 @@
 import type { BodyType, RequestDraft } from "./request-model";
 
+import { hasText } from "../../../../../../lib/values";
 import { createKeyValueRow } from "../web-shared/key-value-row";
 
 function splitShellWords(command: string) {
@@ -67,10 +68,10 @@ function readAnsiCString(text: string, start: number): [string, number] {
       const next = text.charAt(index + 1);
       const hex = /^x([\da-fA-F]{1,2})/.exec(text.slice(index + 1));
       const unicode = /^u([\da-fA-F]{4})/.exec(text.slice(index + 1));
-      if (hex?.[1]) {
+      if (hasText(hex?.[1])) {
         value += String.fromCodePoint(Number.parseInt(hex[1], 16));
         index += 1 + hex[0].length;
-      } else if (unicode?.[1]) {
+      } else if (hasText(unicode?.[1])) {
         value += String.fromCodePoint(Number.parseInt(unicode[1], 16));
         index += 1 + unicode[0].length;
       } else {
@@ -319,7 +320,7 @@ function createDraft(parts: CurlParts): RequestDraft {
     if (parts.isJson || contentType.includes("json") || (!contentType && looksLikeJson(data))) {
       bodyType = "json";
       body = formatJsonIfPossible(data);
-      if (parts.isJson && !findHeader(headers, "accept"))
+      if (parts.isJson && !hasText(findHeader(headers, "accept")))
         headers = [...headers, ["Accept", "application/json"]];
     } else if (
       (!contentType || contentType.includes("x-www-form-urlencoded")) &&

@@ -14,5 +14,7 @@ export function getEncryptionErrorKey(error: unknown): EncryptMessageKey {
       return "This was encrypted with a newer version of the tool.";
     case "corrupted":
       return "The data was changed or is incomplete, so it can’t be decrypted.";
+    default:
+      throw new RangeError("Unexpected reason");
   }
 }

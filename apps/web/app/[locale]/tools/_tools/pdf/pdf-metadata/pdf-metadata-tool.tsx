@@ -1,5 +1,4 @@
 "use client";
-
 import { DocIcon } from "@workspace/icons/doc-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -15,8 +14,10 @@ import { IosSwitchRow } from "../../../../../../components/ios/ios-switch-row";
 import { ToolFilePicker } from "../../../../../../components/tools/tool-file-picker";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
+import { localBytes } from "../../../../../../lib/array-buffers";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { addFileNameSuffix } from "../../../../../../lib/tools/file-names";
+import { hasText } from "../../../../../../lib/values";
 import { PdfFileHeader } from "../shared/pdf-file-header";
 import { getPdfOpenLabels, getPdfPickerLabels } from "../shared/pdf-open-messages";
 import { PdfOpenStatus } from "../shared/pdf-open-status";
@@ -58,7 +59,7 @@ export function PdfMetadataTool({ messages }: PdfMetadataToolProps) {
 
   useEffect(
     function loadMetadata() {
-      if (!bytes) return;
+      if (!bytes) return undefined;
       let cancelled = false;
       async function load(source: Uint8Array) {
         try {
@@ -112,7 +113,7 @@ export function PdfMetadataTool({ messages }: PdfMetadataToolProps) {
         removeXmp,
       });
       downloadBlob(
-        new Blob([saved as Uint8Array<ArrayBuffer>], { type: "application/pdf" }),
+        new Blob([localBytes(saved)], { type: "application/pdf" }),
         addFileNameSuffix(file.name, removeAll ? "clean" : "metadata"),
       );
     } catch {
@@ -177,7 +178,7 @@ export function PdfMetadataTool({ messages }: PdfMetadataToolProps) {
               }}
             />
           </IosListSection>
-          {metadata.xmp ? (
+          {hasText(metadata.xmp) ? (
             <div className="flex flex-col gap-3">
               <ToolTextPane
                 heading={messages["XMP Metadata"]}

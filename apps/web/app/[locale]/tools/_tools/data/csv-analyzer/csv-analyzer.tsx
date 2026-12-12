@@ -1,5 +1,4 @@
 "use client";
-
 import { useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -16,6 +15,7 @@ import { ToolSelectRow } from "../../../../../../components/tools/tool-select-ro
 import { formatBytes } from "../../../../../../lib/format-bytes";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
+import { occurrenceKey } from "../../../../../../lib/values";
 import { getDelimiterOptions } from "../shared/delimiter-messages";
 import { maximumFileBytes, maximumTextCharacters } from "../shared/limits";
 import { TableInspectionList } from "../shared/table-inspection-list";
@@ -93,6 +93,7 @@ export function CsvAnalyzer({ locale, messages }: CsvAnalyzerProps) {
       ? messages["Something went wrong. Try again."]
       : undefined;
 
+  const nextKey = occurrenceKey();
   return (
     <div className="flex flex-col gap-6">
       <TextSourcePane
@@ -169,11 +170,10 @@ export function CsvAnalyzer({ locale, messages }: CsvAnalyzerProps) {
             />
           ) : null}
           <div className="grid items-start gap-6 md:grid-cols-2 md:gap-5 xl:grid-cols-3">
-            {shownColumns.map(function renderColumn(column, index) {
+            {shownColumns.map(function renderColumn(column) {
               return (
                 <ColumnProfileCard
-                  // oxlint-disable-next-line react/no-array-index-key
-                  key={index}
+                  key={nextKey(column.name)}
                   name={column.name}
                   profile={column.profile}
                   rowCount={profile.rowCount}

@@ -6,6 +6,7 @@ import type { VisitServerData } from "./log-visit";
 
 import { getClientIdentifierFromHeaders } from "../../lib/client-identifier";
 import { isRateLimited } from "../../lib/rate-limit";
+import { hasText } from "../../lib/values";
 import { getCardParams } from "../[locale]/card/card-preview";
 import { canonicalizeCardTarget, isValidCardLinkSignature } from "./card-link-signature";
 import { createLinkConfirmationResponse } from "./create-link-confirmation-response";
@@ -20,13 +21,13 @@ export async function GET(request: NextRequest) {
   );
   const targetUrl = canonicalizeCardTarget(requestedTargetUrl);
 
-  if (!targetUrl) {
+  if (!hasText(targetUrl)) {
     return NextResponse.redirect(new URL("/card", request.url));
   }
 
   const signature = request.nextUrl.searchParams.get("sig");
 
-  if (!signature || !(await isValidCardLinkSignature(targetUrl, signature))) {
+  if (!hasText(signature) || !(await isValidCardLinkSignature(targetUrl, signature))) {
     return createLinkConfirmationResponse(targetUrl);
   }
 

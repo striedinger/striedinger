@@ -1,5 +1,4 @@
 "use client";
-
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -23,6 +22,7 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { ToolNumberRow } from "../../../../../../components/tools/tool-number-row";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { getBaseName } from "../../../../../../lib/tools/file-names";
+import { hasText } from "../../../../../../lib/values";
 import { CollectionNoticeText } from "../batch-shared/collection-notice-text";
 import { downloadOutputs } from "../batch-shared/download-outputs";
 import { batchOutputFormats, type BatchOutputFormat } from "../batch-shared/output-format";
@@ -296,7 +296,7 @@ export function ImageSplit({ messages }: ImageSplitProps) {
           />
         </IosListSection>
       </div>
-      {error ? (
+      {hasText(error) ? (
         <Text role="alert" className="px-5 text-ios-footnote text-ios-red">
           {error}
         </Text>

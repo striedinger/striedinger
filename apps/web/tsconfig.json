@@ -2,7 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "target": "ES2017",
-    "lib": ["dom", "dom.iterable", "esnext"],
+    "lib": ["dom", "dom.iterable", "dom.asynciterable", "esnext"],
     "allowJs": true,
     "allowImportingTsExtensions": true,
     "noEmit": true,
@@ -10,7 +10,7 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
-    "types": ["vitest/globals"],
+    "types": ["vitest/globals", "@testing-library/jest-dom/vitest"],
     "jsx": "react-jsx",
     "incremental": true,
     "plugins": [
@@ -24,13 +24,14 @@
     "checkJs": true
   },
   "include": [
-    "../../test/vitest-matchers.d.ts",
     "next-env.d.ts",
     ".next/types/**/*.ts",
     "**/*.ts",
     "**/*.tsx",
     ".next/dev/types/**/*.ts",
-    "scripts/**/*.mts"
+    "scripts/**/*.mts",
+    "postcss.config.mjs"
   ],
-  "exclude": ["node_modules", "scripts/assets"]
+  "exclude": ["node_modules"],
+  "files": ["node_modules/@jsquash/avif/emscripten-types.d.ts"]
 }

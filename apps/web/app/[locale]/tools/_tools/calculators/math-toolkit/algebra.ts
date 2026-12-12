@@ -65,7 +65,7 @@ export function solveQuadratic(a: number, b: number, c: number): QuadraticSoluti
     const q = -0.5 * (b + Math.sign(b || 1) * sqrtDiscriminant);
     const first = q / a;
     const second = q === 0 ? 0 : c / q;
-    const roots = (first <= second ? [first, second] : [second, first]) as [number, number];
+    const roots: [number, number] = first <= second ? [first, second] : [second, first];
     return { kind: "real", discriminant, roots, vertex };
   }
   return {

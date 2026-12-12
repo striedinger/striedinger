@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -35,7 +35,7 @@ export function IosToolScreen({
           : "bg-ios-grouped-background [--ios-bar-edge:var(--ios-grouped-background)]",
         scrollClassName,
       )}
-      style={{ "--ios-content-width": contentWidth } as CSSProperties}
+      style={{ "--ios-content-width": contentWidth }}
     >
       <IosNavigationBar
         title={title}

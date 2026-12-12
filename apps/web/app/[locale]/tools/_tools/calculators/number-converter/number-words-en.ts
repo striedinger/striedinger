@@ -1,5 +1,7 @@
 import type { NumberWordsLanguage } from "./number-words-types";
 
+import { hasText } from "../../../../../../lib/values";
+
 const ones = [
   "zero",
   "one",
@@ -64,7 +66,7 @@ const irregularOrdinals: Readonly<Record<string, string>> = {
 
 function ordinal(value: number) {
   return cardinal(value).replace(/[a-z]+$/, function ordinalWord(word) {
-    if (irregularOrdinals[word]) return irregularOrdinals[word];
+    if (hasText(irregularOrdinals[word])) return irregularOrdinals[word];
     return word.endsWith("y") ? `${word.slice(0, -1)}ieth` : `${word}th`;
   });
 }

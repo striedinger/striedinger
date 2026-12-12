@@ -62,7 +62,7 @@ export function CompareStage({
 
   useEffect(
     function blink() {
-      if (mode !== "blink") return;
+      if (mode !== "blink") return undefined;
       const intervalId = window.setInterval(function toggleImage() {
         setShowsSecond(function toggle(current) {
           return !current;

@@ -208,6 +208,8 @@ function getRedaction(match: SensitiveMatch, style: RedactionStyle) {
       return `[${match.type.toUpperCase()}]`;
     case "partial":
       return maskPartially(match.value);
+    default:
+      throw new RangeError("Unexpected style");
   }
 }
 

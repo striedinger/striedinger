@@ -1,7 +1,6 @@
-/// <reference lib="webworker" />
-
 import type { PdfOperationStage } from "./types";
 
+import { hasText } from "../../../lib/values";
 import { rasterizeMessageSource } from "./rasterize-message-source";
 import { rasterizePdfDocument, type RasterizePdfOptions } from "./rasterize-pdf-document";
 
@@ -52,7 +51,8 @@ class WorkerBinaryDataFactory {
 
   async fetch({ filename, kind }: { filename: string; kind: keyof BinaryDataUrls }) {
     const baseUrl = this.#urls[kind];
-    if (!baseUrl) throw new Error(`Ensure that the \`${kind}\` API parameter is provided.`);
+    if (!hasText(baseUrl))
+      throw new Error(`Ensure that the \`${kind}\` API parameter is provided.`);
     const url = `${baseUrl}${filename}`;
     const response = await fetch(url);
     if (!response.ok) throw new Error(`Unable to load data at: ${url}`);
@@ -150,3 +150,5 @@ async function rasterizeInWorker(request: RasterizeWorkerRequest) {
     });
   }
 }
+
+declare const self: Pick<Worker, "postMessage" | "addEventListener" | "removeEventListener">;

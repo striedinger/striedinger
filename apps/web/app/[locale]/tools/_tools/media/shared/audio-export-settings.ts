@@ -2,6 +2,7 @@ import type { AudioClip } from "./audio-clip";
 import type { CompressedAudioFormat } from "./encode-compressed-audio";
 import type { WavBitDepth } from "./wav";
 
+import { localSamples } from "../../../../../../lib/array-buffers";
 import { encodeWav } from "./wav";
 
 export type AudioExportFormat = "wav" | CompressedAudioFormat;
@@ -33,7 +34,7 @@ async function convertSampleRate(clip: AudioClip, sampleRate: number): Promise<A
   );
   const buffer = context.createBuffer(channelCount, Math.max(1, length), clip.sampleRate);
   for (const [index, channel] of clip.channels.entries()) {
-    buffer.copyToChannel(channel as Float32Array<ArrayBuffer>, index);
+    buffer.copyToChannel(localSamples(channel), index);
   }
   const source = context.createBufferSource();
   source.buffer = buffer;

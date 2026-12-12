@@ -47,7 +47,7 @@ export function PdfPreview({ file, labels, onPasswordResult, password }: PdfPrev
   useEffect(
     function loadPreview() {
       const settled = settledRef.current;
-      if (settled?.file === file && settled.password === password) return;
+      if (settled?.file === file && settled.password === password) return undefined;
       settledRef.current = undefined;
       if (settled?.preview) {
         forgetPdfDocumentOwner(settled.preview);
@@ -158,7 +158,7 @@ export function PdfPreview({ file, labels, onPasswordResult, password }: PdfPrev
                 aria-hidden="true"
                 className="h-px w-full"
                 ref={function watchForMorePages(sentinel: HTMLDivElement | null) {
-                  if (!sentinel) return;
+                  if (!sentinel) return undefined;
                   const observer = new IntersectionObserver(
                     function mountNextBatch(entries) {
                       if (entries.some(isIntersecting)) setMountedPageCount(addBatch);

@@ -1,3 +1,4 @@
+import { hasText } from "../../../../../../lib/values";
 export interface KeyEventSnapshot {
   altKey: boolean;
   code: string;
@@ -59,12 +60,12 @@ function getShortcutKeyName(
   platform: ShortcutPlatform,
 ) {
   const letter = /^Key([A-Z])$/.exec(event.code)?.[1];
-  if (letter) return letter;
+  if (hasText(letter)) return letter;
   const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code)?.[1];
-  if (digit) return digit;
+  if (hasText(digit)) return digit;
   const names = platform === "mac" ? macKeySymbols : otherKeyNames;
   const name = names[event.key];
-  if (name) return name;
+  if (hasText(name)) return name;
   return event.key.length === 1 ? event.key.toUpperCase() : event.key;
 }
 

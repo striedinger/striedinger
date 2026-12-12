@@ -1,6 +1,7 @@
 import type { Locale } from "@workspace/i18n";
 
 import { connection } from "next/server";
+import { cache } from "react";
 
 import type { ListeningState } from "../../../lib/spotify/parse-listening-state";
 import type { NowPlayingLabels } from "./now-playing-card";
@@ -8,10 +9,13 @@ import type { NowPlayingLabels } from "./now-playing-card";
 import { IosRevealTransition } from "../../../components/ios/ios-reveal-transition";
 import { getRelativeTimeFormat } from "../../../lib/intl-cache";
 import { getListeningState } from "../../../lib/spotify/listening-state";
+import { hasText } from "../../../lib/values";
 import { getListeningTranslator } from "../../../messages/listening/get-translator";
 import { ListeningRefresher } from "./listening-refresher";
 import { loadArtworkBackdrop } from "./load-artwork-backdrop";
 import { NowPlayingCard } from "./now-playing-card";
+
+const requestTime = cache(Date.now);
 
 type Translate = Awaited<ReturnType<typeof getListeningTranslator>>;
 
@@ -26,9 +30,8 @@ export async function NowPlayingLoader({ locale }: NowPlayingLoaderProps) {
     getListeningTranslator(locale),
   ]);
   const artworkUrl = state.status === "unavailable" ? undefined : state.track?.artworkUrl;
-  const backdropUrl = artworkUrl ? await loadArtworkBackdrop(artworkUrl) : null;
-  // oxlint-disable-next-line react-hooks-js/purity
-  const now = Date.now();
+  const backdropUrl = hasText(artworkUrl) ? await loadArtworkBackdrop(artworkUrl) : null;
+  const now = requestTime();
   const elapsedMs = getElapsedMs(state, now);
   const labels: NowPlayingLabels = {
     title: translate("What Hugo is listening to"),
@@ -69,7 +72,7 @@ function describeStatus(state: ListeningState, now: number, locale: Locale, tran
   if (state.status === "playing") return translate("Listening now");
   if (state.status === "paused") return translate("Paused");
   if (state.status === "idle" && state.track) {
-    return state.playedAt
+    return hasText(state.playedAt)
       ? translate("Last played {time}").replace(
           "{time}",
           formatTimeAgo(Date.parse(state.playedAt), now, locale),

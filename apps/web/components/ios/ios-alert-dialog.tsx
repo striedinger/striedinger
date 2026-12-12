@@ -1,9 +1,9 @@
 "use client";
-
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { cn } from "@workspace/ui/lib/utils";
 import { useId, useRef } from "react";
 
+import { hasText } from "../../lib/values";
 import { useOpenAfterMount } from "../use-open-after-mount";
 import { iosStrongGlassClassName } from "./ios-glass";
 import { useIosPortalContainer } from "./ios-portal-container";
@@ -46,7 +46,7 @@ export function IosAlertDialog({
   const inputRef = useRef<HTMLInputElement>(null);
   const stacksActions = actions.length > 2;
   const preferredAction = actions.find(function isPreferred(action) {
-    return action.preferred && !action.disabled;
+    return (action.preferred ?? false) && !(action.disabled ?? false);
   });
 
   return (
@@ -72,7 +72,7 @@ export function IosAlertDialog({
                 <AlertDialog.Title className="text-ios-body font-semibold">
                   {title}
                 </AlertDialog.Title>
-                {message ? (
+                {hasText(message) ? (
                   <AlertDialog.Description className="text-ios-subheadline text-ios-label/80">
                     {message}
                   </AlertDialog.Description>
@@ -122,7 +122,8 @@ export function IosAlertDialog({
                       className={cn(
                         "h-12 truncate rounded-full bg-ios-fill px-3 text-ios-body font-medium text-ios-label transition-transform duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ios-tint active:scale-95 disabled:opacity-40 motion-reduce:transition-none",
                         action.role === "destructive" && "text-ios-red",
-                        action.preferred && "bg-ios-tint font-semibold text-white dark:text-black",
+                        (action.preferred ?? false) &&
+                          "bg-ios-tint font-semibold text-white dark:text-black",
                       )}
                     >
                       {action.label}

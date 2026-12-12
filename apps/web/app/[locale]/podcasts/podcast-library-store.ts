@@ -1,10 +1,10 @@
 "use client";
-
 import { useSyncExternalStore } from "react";
 
 import type { Podcast, PodcastEpisode, PodcastProgress, PodcastQueueItem } from "./types";
 
 import { readStoredValue, removeStoredValue, writeStoredValue } from "../../../lib/browser-storage";
+import { hasText } from "../../../lib/values";
 import {
   readPodcastProgress,
   removePodcastProgress,
@@ -39,7 +39,7 @@ const listeners = new Set<() => void>();
 function readJson(key: string): unknown {
   try {
     const value = readStoredValue(key);
-    return value ? (JSON.parse(value) as unknown) : null;
+    return hasText(value) ? (JSON.parse(value) as unknown) : null;
   } catch {
     removeStoredValue(key);
     return null;
@@ -175,7 +175,7 @@ export function useShowResumeItem(podcastId: string) {
 
 export function useLibraryEpisode(podcastId: string | null, episodeId: string | null) {
   return useLibrarySelection(function findEpisode(library) {
-    if (!podcastId || !episodeId) return undefined;
+    if (!hasText(podcastId) || !hasText(episodeId)) return undefined;
     function matchesRoute(item: PodcastQueueItem) {
       return item.podcast.id === podcastId && item.episode.id === episodeId;
     }

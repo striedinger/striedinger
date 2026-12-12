@@ -1,5 +1,4 @@
 "use client";
-
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { ChevronDownIcon } from "@workspace/icons/chevron-down-icon";
 import { ShareUpIcon } from "@workspace/icons/share-up-icon";
@@ -7,6 +6,7 @@ import { Text } from "@workspace/ui/components/text";
 
 import type { ChatLabels } from "./types";
 
+import { hasText } from "../../../lib/values";
 import { PairingButton } from "./pairing-button";
 
 interface PairingCodeProps {
@@ -58,7 +58,7 @@ export function PairingCode({
           />
         </div>
       </details>
-      {footer ? (
+      {hasText(footer) ? (
         <Text className="px-5 text-ios-footnote text-ios-secondary-label">{footer}</Text>
       ) : null}
     </div>

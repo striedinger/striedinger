@@ -285,7 +285,7 @@ export function ScientificCalculator({ locale, messages }: ScientificCalculatorP
             ? messages[errorKey]
             : isShowingResult
               ? formatPrecise(locale, answer)
-              : preview?.ok
+              : preview?.ok === true
                 ? `= ${formatPrecise(locale, preview.value)}`
                 : ""}
         </Text>

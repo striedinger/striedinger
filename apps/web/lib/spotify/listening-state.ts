@@ -1,8 +1,9 @@
-import "server-only";
 import { cacheLife } from "next/cache";
+import "server-only";
 
 import type { ListeningState } from "./parse-listening-state";
 
+import { hasText, isRecord } from "../values";
 import { parseCurrentlyPlaying, parseRecentlyPlayed } from "./parse-listening-state";
 
 const spotifyApiUrl = "https://api.spotify.com/v1";
@@ -45,7 +46,7 @@ function readCredentials(): SpotifyCredentials | null {
   const clientId = process.env.SPOTIFY_CLIENT_ID;
   const clientSecret = process.env.SPOTIFY_CLIENT_SECRET;
   const refreshToken = process.env.SPOTIFY_REFRESH_TOKEN;
-  if (!clientId || !clientSecret || !refreshToken) return null;
+  if (!hasText(clientId) || !hasText(clientSecret) || !hasText(refreshToken)) return null;
   return { clientId, clientSecret, refreshToken };
 }
 
@@ -82,11 +83,12 @@ async function getAccessToken({ clientId, clientSecret, refreshToken }: SpotifyC
     signal: AbortSignal.timeout(requestTimeoutMs),
   });
   if (!response.ok) throw new Error(`Spotify token request failed with ${response.status}`);
-  const payload = (await response.json()) as { access_token?: unknown; expires_in?: unknown };
-  if (typeof payload.access_token !== "string") throw new TypeError("Spotify returned no token");
-  const lifetimeSeconds = typeof payload.expires_in === "number" ? payload.expires_in : 3_600;
+  const payload: unknown = await response.json();
+  if (!isRecord(payload)) throw new Error("Invalid Spotify response");
+  if (typeof payload["access_token"] !== "string") throw new TypeError("Spotify returned no token");
+  const lifetimeSeconds = typeof payload["expires_in"] === "number" ? payload["expires_in"] : 3_600;
   cachedAccessToken = {
-    value: payload.access_token,
+    value: payload["access_token"],
     expiresAt: Date.now() + lifetimeSeconds * 1_000 - tokenRenewalMarginMs,
   };
   return cachedAccessToken.value;

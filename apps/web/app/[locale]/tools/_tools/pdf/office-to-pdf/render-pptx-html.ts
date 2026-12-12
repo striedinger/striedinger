@@ -1,5 +1,7 @@
 import type { PptxElement, PptxParagraph, PptxPresentation } from "./parse-pptx";
 
+import { hasText } from "../../../../../../lib/values";
+
 function escapeHtml(text: string) {
   return text
     .replaceAll("&", "&amp;")
@@ -9,12 +11,12 @@ function escapeHtml(text: string) {
 }
 
 function safeColor(color: string | undefined) {
-  return color && /^#[\da-f]{6}$/i.test(color) ? color : undefined;
+  return hasText(color) && /^#[\da-f]{6}$/i.test(color) ? color : undefined;
 }
 
 function safeFont(font: string | undefined) {
   const cleaned = font?.replaceAll(/[^\p{L}\p{N} _-]/gu, "").trim();
-  return cleaned ? `"${cleaned}", ` : "";
+  return hasText(cleaned) ? `"${cleaned}", ` : "";
 }
 
 function points(value: number) {
@@ -32,8 +34,8 @@ function renderParagraphs(paragraphs: readonly PptxParagraph[], defaultSize: num
             run.bold ? "font-weight:700" : "",
             run.italic ? "font-style:italic" : "",
             run.underline ? "text-decoration:underline" : "",
-            safeColor(run.color) ? `color:${safeColor(run.color)}` : "",
-            run.font ? `font-family:${safeFont(run.font)}inherit` : "",
+            hasText(safeColor(run.color)) ? `color:${safeColor(run.color)}` : "",
+            hasText(run.font) ? `font-family:${safeFont(run.font)}inherit` : "",
           ].filter(Boolean);
           return `<span style="${styles.join(";")}">${escapeHtml(run.text)}</span>`;
         })
@@ -42,7 +44,7 @@ function renderParagraphs(paragraphs: readonly PptxParagraph[], defaultSize: num
         return run.size !== undefined;
       })?.size;
       const indent = paragraph.level * 18;
-      const bullet = paragraph.bullet
+      const bullet = hasText(paragraph.bullet)
         ? `<span class="bullet">${escapeHtml(paragraph.bullet)}</span>`
         : "";
       return `<p style="text-align:${paragraph.align};padding-left:${points(indent + (bullet ? 18 : 0))};font-size:${points(firstSize ?? defaultSize)}">${bullet}${runs || "&#8203;"}</p>`;
@@ -77,7 +79,7 @@ function renderElement(element: PptxElement) {
           const cells = row.cells
             .map(function renderCell(cell) {
               const fill = safeColor(cell.fill);
-              return `<td style="${fill ? `background:${fill}` : ""}">${renderParagraphs(cell.paragraphs, 14)}</td>`;
+              return `<td style="${hasText(fill) ? `background:${fill}` : ""}">${renderParagraphs(cell.paragraphs, 14)}</td>`;
             })
             .join("");
           return `<tr>${cells}</tr>`;
@@ -90,14 +92,16 @@ function renderElement(element: PptxElement) {
       const line = element.line && safeColor(element.line.color);
       const styles = [
         boxStyle(element),
-        fill ? `background:${fill}` : "",
-        line && element.line ? `border:${points(element.line.width)} solid ${line}` : "",
+        hasText(fill) ? `background:${fill}` : "",
+        hasText(line) && element.line ? `border:${points(element.line.width)} solid ${line}` : "",
         element.geometry === "ellipse" ? "border-radius:50%" : "",
         element.geometry === "roundRect" ? "border-radius:8%" : "",
         `justify-content:${element.verticalAlign === "middle" ? "center" : element.verticalAlign === "bottom" ? "flex-end" : "flex-start"}`,
       ].filter(Boolean);
       return `<div class="element shape" style="${styles.join(";")}">${renderParagraphs(element.paragraphs, 18)}</div>`;
     }
+    default:
+      throw new RangeError("Unexpected kind");
   }
 }
 

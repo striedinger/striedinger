@@ -59,7 +59,7 @@ export function PdfToTextTool({ locale, messages }: PdfToTextToolProps) {
 
   useEffect(
     function extractText() {
-      if (!document || extractedDocumentRef.current === document) return;
+      if (!document || extractedDocumentRef.current === document) return undefined;
       const controller = new AbortController();
       async function extract(openedDocument: PDFDocumentProxy) {
         try {

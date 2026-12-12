@@ -1,3 +1,4 @@
+import { isRecord } from "../../../lib/values";
 import { exportSvgAsPng } from "./export-svg-png";
 import { inspectSvg } from "./inspect-svg";
 import { getSvgDescribeOptions, getSvgEditOptions } from "./svg-intelligence-options";
@@ -39,7 +40,10 @@ export async function editSvgWithModel(
       responseConstraint: svgResultSchema,
       signal,
     });
-    const { svg } = JSON.parse(response) as { svg: string };
+    const result: unknown = JSON.parse(response);
+    if (!isRecord(result) || typeof result["svg"] !== "string")
+      throw new TypeError("Unexpected model response");
+    const { svg } = result;
     if (inspectSvg(svg).status !== "valid") throw new Error("The model returned invalid SVG");
     return svg.trim() + "\n";
   } finally {
@@ -76,7 +80,14 @@ export async function describeSvgWithModel(
       ],
       { responseConstraint: descriptionSchema, signal },
     );
-    const { description, title } = JSON.parse(response) as { description: string; title: string };
+    const result: unknown = JSON.parse(response);
+    if (
+      !isRecord(result) ||
+      typeof result["description"] !== "string" ||
+      typeof result["title"] !== "string"
+    )
+      throw new TypeError("Unexpected model response");
+    const { description, title } = result;
     return insertTitleAndDescription(source, title.trim(), description.trim());
   } finally {
     session.destroy();
@@ -95,5 +106,5 @@ function insertTitleAndDescription(source: string, title: string, description: s
 }
 
 function escapeXml(text: string) {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }

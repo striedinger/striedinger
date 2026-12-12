@@ -25,8 +25,7 @@ export function PairingButton({
 }: PairingButtonProps) {
   return (
     <button
-      // oxlint-disable-next-line react/button-has-type
-      type={type}
+      type={type === "submit" ? "submit" : type === "reset" ? "reset" : "button"}
       className={cn(
         variant !== "filled" &&
           "inline-flex w-full items-center justify-center gap-2 rounded-full px-5 text-ios-body transition-[transform,opacity] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:scale-[0.98] disabled:active:scale-100 motion-reduce:transition-none [&_svg]:size-5 [&_svg]:shrink-0",

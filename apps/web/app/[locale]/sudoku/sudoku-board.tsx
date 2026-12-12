@@ -64,7 +64,7 @@ export function SudokuBoard({
 
         return (
           <button
-            key={cellIndex}
+            key={`${row}:${column}`}
             ref={function storeCellElement(cellElement) {
               cellElements.current[cellIndex] = cellElement;
             }}

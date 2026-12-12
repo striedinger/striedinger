@@ -40,7 +40,7 @@ export function Base64FileEncoder({ messages }: Base64FileEncoderProps) {
 
   useEffect(
     function encodeChosenFile() {
-      if (!chosen || encodedRef.current === chosen) return;
+      if (!chosen || encodedRef.current === chosen) return undefined;
       const controller = new AbortController();
       encodeFileBase64(
         chosen.file,

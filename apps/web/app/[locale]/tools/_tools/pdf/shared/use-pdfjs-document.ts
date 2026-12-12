@@ -40,7 +40,7 @@ export function usePdfjsDocument(bytes: Uint8Array | undefined) {
         forgetPdfDocumentOwner(previous);
         if (previous.document) destroyPdfDocument(previous.document);
       }
-      if (!bytes || openedRef.current) return;
+      if (!bytes || openedRef.current) return undefined;
       let cancelled = false;
       async function open(source: Uint8Array) {
         let next: OpenedPdf;

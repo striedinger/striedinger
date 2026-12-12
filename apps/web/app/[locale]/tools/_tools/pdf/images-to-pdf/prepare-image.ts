@@ -65,7 +65,7 @@ export async function prepareImage(
       typeof OffscreenCanvas === "function"
         ? new OffscreenCanvas(width, height)
         : Object.assign(document.createElement("canvas"), { height, width });
-    const context = canvas.getContext("2d") as CanvasRenderingContext2D | null;
+    const context = canvas.getContext("2d");
     if (!context) throw new Error("Canvas is unavailable in this browser.");
     const outputJpeg = jpegQuality !== undefined || isJpeg(file) || isHeic(file);
     if (outputJpeg) {

@@ -1,10 +1,8 @@
 "use client";
-
-/* oxlint-disable no-await-in-loop */
-
 import type { PDFDocumentProxy } from "pdfjs-dist";
 
 import { DocIcon } from "@workspace/icons/doc-icon";
+/* oxlint-disable no-await-in-loop */
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useState } from "react";
@@ -25,6 +23,7 @@ import { downloadBlob } from "../../../../../../lib/download-blob";
 import { createZip } from "../../../../../../lib/tools/create-zip";
 import { getBaseName } from "../../../../../../lib/tools/file-names";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
+import { occurrenceKey, hasText } from "../../../../../../lib/values";
 import { assemblePdf, createPdfBlob } from "../shared/assemble-pdf";
 import { describePageRangeError } from "../shared/page-range-messages";
 import { formatPageRanges } from "../shared/page-ranges";
@@ -74,7 +73,7 @@ export function PdfSplitTool({ messages }: PdfSplitToolProps) {
 
   useEffect(
     function loadBookmarks() {
-      if (!document || method !== "bookmarks") return;
+      if (!document || method !== "bookmarks") return undefined;
       let cancelled = false;
       async function load(openedDocument: PDFDocumentProxy) {
         const starts = await readBookmarkStarts(openedDocument);
@@ -90,7 +89,7 @@ export function PdfSplitTool({ messages }: PdfSplitToolProps) {
 
   useEffect(
     function loadPageWeights() {
-      if (!bytes || method !== "size") return;
+      if (!bytes || method !== "size") return undefined;
       let cancelled = false;
       async function measure(source: Uint8Array) {
         try {
@@ -156,7 +155,7 @@ export function PdfSplitTool({ messages }: PdfSplitToolProps) {
   const baseName = getBaseName(file.name);
 
   function partFileName(part: SplitPart, index: number) {
-    const title = part.title ? sanitizeFileName(part.title) : "";
+    const title = hasText(part.title) ? sanitizeFileName(part.title) : "";
     const number = String(index + 1).padStart(String(parts.length).length, "0");
     return title ? `${number} ${title}.pdf` : `${baseName}-${number}.pdf`;
   }
@@ -199,6 +198,7 @@ export function PdfSplitTool({ messages }: PdfSplitToolProps) {
     });
   }
 
+  const nextKey = occurrenceKey();
   return (
     <div className="flex flex-col gap-6 pb-24">
       <PdfFileHeader chooseLabel={messages["Choose Another"]} file={file} onFile={setFile} />
@@ -272,8 +272,7 @@ export function PdfSplitTool({ messages }: PdfSplitToolProps) {
                 const firstPage = part.pages[0] ?? 1;
                 return (
                   <SplitPartRow
-                    // oxlint-disable-next-line react/no-array-index-key
-                    key={`${index}-${firstPage}`}
+                    key={nextKey(part.pages.join(","))}
                     detail={formatMessage(messages["Pages {range}"], {
                       range: formatPageRanges(part.pages),
                     })}

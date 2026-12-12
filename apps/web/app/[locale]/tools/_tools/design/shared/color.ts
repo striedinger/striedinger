@@ -1,3 +1,4 @@
+import { hasText } from "../../../../../../lib/values";
 import { namedColors } from "./named-colors";
 
 export interface Rgba {
@@ -297,7 +298,7 @@ function toSrgbGamut(color: Rgba): Rgba {
 function parseHex(input: string): Rgba | undefined {
   const match = /^#?([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.exec(input);
   const digits = match?.[1];
-  if (!digits) return undefined;
+  if (!hasText(digits)) return undefined;
   const expanded =
     digits.length <= 4
       ? digits.replaceAll(/[\da-f]/gi, function doubleDigit(digit) {
@@ -325,7 +326,7 @@ interface Argument {
 function parseArgument(token: string): Argument | undefined {
   if (token.toLowerCase() === "none") return { value: 0, isPercent: false, isNone: true, unit: "" };
   const match = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(%|deg|rad|grad|turn)?$/i.exec(token);
-  if (!match?.[1]) return undefined;
+  if (!hasText(match?.[1])) return undefined;
   const unit = (match[2] ?? "").toLowerCase();
   return { value: Number(match[1]), isPercent: unit === "%", isNone: false, unit };
 }
@@ -445,11 +446,11 @@ export function parseColor(input: string): Rgba | undefined {
   if (!text) return undefined;
   if (text === "transparent") return { r: 0, g: 0, b: 0, alpha: 0 };
   const named = namedColors.get(text);
-  if (named) return parseHex(named);
+  if (hasText(named)) return parseHex(named);
   const hex = parseHex(text);
   if (hex) return hex;
   const match = /^([a-z-]+)\(([^()]*)\)$/.exec(text);
-  if (!match?.[1] || match[2] === undefined) return undefined;
+  if (!hasText(match?.[1]) || match[2] === undefined) return undefined;
   const args: Argument[] = [];
   for (const token of splitArguments(match[2])) {
     const argument = parseArgument(token);
@@ -580,6 +581,8 @@ export function formatColor(color: Rgba, format: ColorFormat) {
       return formatOklch(color);
     case "cmyk":
       return formatCmyk(color);
+    default:
+      throw new RangeError("Unexpected format");
   }
 }
 

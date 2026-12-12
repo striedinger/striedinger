@@ -14,7 +14,8 @@ const inlinedProperties = [
 ] as const;
 
 export function serializeChartSvg(svg: SVGSVGElement, background: string) {
-  const clone = svg.cloneNode(true) as SVGSVGElement;
+  const clone = svg.cloneNode(true);
+  if (!(clone instanceof SVGSVGElement)) throw new TypeError("Expected an SVG element");
   const sources = [svg, ...svg.querySelectorAll("*")];
   const targets = [clone, ...clone.querySelectorAll("*")];
   for (const [index, source] of sources.entries()) {

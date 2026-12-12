@@ -5,6 +5,7 @@ import type { PokemonSet as ShowdownSet } from "pokemon-showdown/dist/sim/teams.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import showdown from "pokemon-showdown";
+import { z } from "zod";
 
 const { Battle, Dex, Pokemon: ShowdownPokemon, toID } = showdown;
 
@@ -20,49 +21,57 @@ type Choice =
   | "pass";
 type GameType = "singles" | "doubles" | "triples" | "freeforall";
 
-interface SampleMove {
-  name: string;
-  type: string | null;
-  basePower?: number;
-  target?: string;
-  priority?: number;
-  flags?: Record<string, number>;
-  stallingMove?: boolean;
-  guard?: boolean;
-  failsUnlessTargetAttacks?: boolean;
-  failsAgainstType?: string;
-  itemEffect?: string;
-  selfSwitch?: boolean | string;
-  clearUserVolatiles?: string[];
-  calls?: string;
-  weather?: string;
-  terrain?: string;
-  pseudoWeather?: string;
-  sideCondition?: string;
-  chargeBoosts?: unknown;
-  chargeSkippedIn?: unknown;
-  semiInvulnerable?: unknown;
-  clearSideConditions?: unknown;
-  clearTerrain?: unknown;
-  [field: string]: unknown;
-}
-
-interface TerrainMoveModifier {
-  move: string;
-  modifier: [number, number];
-  grounded: "user" | "target";
-}
-
-interface SampleDex {
-  types: { name: string }[];
-  terrains: { name: string; moveBasePowerModifiers?: TerrainMoveModifier[] }[];
-  natures: { name: string }[];
-  species: { name: string; types: string[]; baseStats: StatTable }[];
-  moves: SampleMove[];
-  abilities: { name: string }[];
-  items: { name: string }[];
-}
-
+const statTable = z.object({
+  hp: z.number(),
+  atk: z.number(),
+  def: z.number(),
+  spa: z.number(),
+  spd: z.number(),
+  spe: z.number(),
+});
+const named = z.object({ name: z.string() });
+const modifierSchema = z.object({
+  move: z.string(),
+  modifier: z.tuple([z.number(), z.number()]),
+  grounded: z.enum(["user", "target"]),
+});
+const moveSchema = z.looseObject({
+  name: z.string(),
+  type: z.string().nullable(),
+  basePower: z.number().optional(),
+  target: z.string().optional(),
+  priority: z.number().optional(),
+  flags: z.record(z.string(), z.number()).optional(),
+  stallingMove: z.boolean().optional(),
+  guard: z.boolean().optional(),
+  failsUnlessTargetAttacks: z.boolean().optional(),
+  failsAgainstType: z.string().optional(),
+  itemEffect: z.string().optional(),
+  selfSwitch: z.union([z.string(), z.boolean()]).optional(),
+  clearUserVolatiles: z.array(z.string()).optional(),
+  calls: z.string().optional(),
+  weather: z.string().optional(),
+  terrain: z.string().optional(),
+  pseudoWeather: z.string().optional(),
+  sideCondition: z.string().optional(),
+  chargeBoosts: z.unknown().optional(),
+  chargeSkippedIn: z.unknown().optional(),
+  semiInvulnerable: z.unknown().optional(),
+  clearSideConditions: z.unknown().optional(),
+  clearTerrain: z.unknown().optional(),
+});
+const sampleSchema = z.object({
+  types: z.array(named),
+  terrains: z.array(named.extend({ moveBasePowerModifiers: z.array(modifierSchema).optional() })),
+  natures: z.array(named),
+  species: z.array(named.extend({ types: z.array(z.string()), baseStats: statTable })),
+  moves: z.array(moveSchema),
+  abilities: z.array(named),
+  items: z.array(named),
+});
+type SampleDex = z.infer<typeof sampleSchema>;
+type SampleMove = z.infer<typeof moveSchema>;
+type TerrainMoveModifier = z.infer<typeof modifierSchema>;
 interface PokemonSet {
   name: string;
   species: string;
@@ -391,13 +400,14 @@ function toShowdownMove(move: SampleMove, num: number): Record<string, unknown> 
     injected["sideCondition"] = lookup(SIDE_CONDITIONS, move.sideCondition, "side condition");
   }
   if (borrowed !== undefined) {
-    const source = Dex.data.Moves[borrowed.from] as Record<string, unknown> | undefined;
+    const source = Dex.data.Moves[borrowed.from];
     if (source === undefined) throw new Error(`Showdown has no move ${borrowed.from}`);
     for (const callback of borrowed.callbacks) {
-      if (source[callback] === undefined) {
+      const handler: unknown = Reflect.get(source, callback);
+      if (handler === undefined) {
         throw new Error(`Showdown's ${borrowed.from} has no ${callback}`);
       }
-      injected[callback] = source[callback];
+      injected[callback] = handler;
     }
   }
   return injected;
@@ -422,10 +432,10 @@ function injectSample(sample: SampleDex): void {
   for (const [index, move] of sample.moves.entries()) {
     moves[toID(injectedName(move.name))] = toShowdownMove(move, 20_000 + index);
   }
-  for (const [id, move] of Object.entries(Dex.data.Moves) as [string, { flags?: object }][]) {
-    if (move.flags !== undefined && "metronome" in move.flags) {
-      const { metronome: _, ...flags } = move.flags as Record<string, number>;
-      Dex.data.Moves[id] = { ...move, flags } as unknown as (typeof Dex.data.Moves)[string];
+  for (const [id, move] of Object.entries(Dex.data.Moves)) {
+    if ("metronome" in move.flags) {
+      const { metronome: _, ...flags } = move.flags;
+      Dex.data.Moves[id] = { ...move, flags };
     }
   }
   Object.assign(Dex.data.Pokedex, pokedex);
@@ -448,14 +458,6 @@ function injectSample(sample: SampleDex): void {
   };
 }
 
-type BasePowerHandler = (
-  this: ShowdownBattle,
-  basePower: number,
-  attacker: Pokemon,
-  defender: Pokemon,
-  move: { id: string },
-) => unknown;
-
 function aliasTerrainMoves(terrain: SampleDex["terrains"][number]): void {
   const entries = terrain.moveBasePowerModifiers ?? [];
   if (entries.length === 0) return;
@@ -467,9 +469,7 @@ function aliasTerrainMoves(terrain: SampleDex["terrains"][number]): void {
     }
     aliases.set(toID(injectedName(entry.move)), known.as);
   }
-  const showdownTerrain = Dex.data.Moves[lookup(TERRAINS, terrain.name, "terrain")] as
-    | { condition?: { onBasePower?: BasePowerHandler } }
-    | undefined;
+  const showdownTerrain = Dex.data.Moves[lookup(TERRAINS, terrain.name, "terrain")];
   const condition = showdownTerrain?.condition;
   const onBasePower = condition?.onBasePower;
   if (condition === undefined || onBasePower === undefined) {
@@ -482,7 +482,7 @@ function aliasTerrainMoves(terrain: SampleDex["terrains"][number]): void {
       basePower,
       attacker,
       defender,
-      alias === undefined ? move : { ...move, id: alias },
+      alias === undefined ? move : { ...move, id: toID(alias) },
     );
   };
 }
@@ -498,7 +498,7 @@ function randomSet(random: (bound: number) => number, sample: SampleDex, slot: n
     const stat = pick(random, STAT_NAMES);
     if (evs[stat] < 252) evs[stat] += 4;
   }
-  const ivs = Object.fromEntries(STAT_NAMES.map((stat) => [stat, random(32)])) as StatTable;
+  const ivs = statTable.parse(Object.fromEntries(STAT_NAMES.map((stat) => [stat, random(32)])));
   return {
     name: `slot${slot}`,
     species: pick(random, sample.species).name,
@@ -544,10 +544,10 @@ function timed(names: Map<string, string>, id: string, duration: unknown): Timed
 }
 
 function snapshotPosition(active: Pokemon): PositionSnapshot {
-  const substitute = active.volatiles["substitute"] as { hp: number } | undefined;
+  const substitute = active.volatiles["substitute"];
   return {
     boosts: BOOST_NAMES.map((name) => active.boosts[name]),
-    substitute: substitute?.hp ?? null,
+    substitute: typeof substitute?.["hp"] === "number" ? substitute["hp"] : null,
     confused: "confusion" in active.volatiles,
     terastallized: active.terastallized !== undefined,
   };
@@ -688,10 +688,6 @@ function chooseForSide(side: Side, random: (bound: number) => number): SideChoic
   return { ours, theirs: theirs.join(", ") };
 }
 
-interface SortedHandler {
-  effectHolder?: { sideConditions?: unknown };
-}
-
 function watchSpeedTies(battle: ShowdownBattle): () => boolean {
   let seen = false;
   type Sorting = "residual" | "modifyDamage" | "disableMove" | "eachEvent" | "runSwitch" | "queue";
@@ -734,12 +730,21 @@ function watchSpeedTies(battle: ShowdownBattle): () => boolean {
   };
   const shuffle = battle.prng.shuffle.bind(battle.prng);
   battle.prng.shuffle = (items, start = 0, end = items.length) => {
-    const group = (items as SortedHandler[]).slice(start, end);
-    const holders = group.map((handler) => handler.effectHolder);
+    const holders = items.slice(start, end).map(function getHolder(handler: unknown) {
+      return handler !== null && typeof handler === "object" && "effectHolder" in handler
+        ? handler.effectHolder
+        : undefined;
+    });
     const expected =
       sorting === "residual" ||
       (sorting === "modifyDamage" &&
-        holders.every((holder) => holder?.sideConditions !== undefined)) ||
+        holders.every(
+          (holder) =>
+            typeof holder === "object" &&
+            holder !== null &&
+            "sideConditions" in holder &&
+            holder.sideConditions !== undefined,
+        )) ||
       (sorting === "disableMove" && new Set(holders).size === 1) ||
       sorting === "eachEvent" ||
       sorting === "runSwitch" ||
@@ -756,12 +761,20 @@ function hexSeed(index: number): string {
 }
 
 function withGameType<T extends object>(format: T, gameType: GameType): T {
-  return Object.assign(Object.create(Object.getPrototypeOf(format) as object) as T, format, {
+  const copy = Object.assign({}, format, {
     gameType,
     playerCount: gameType === "freeforall" ? 4 : 2,
   });
+  const prototype: unknown = Object.getPrototypeOf(format);
+  if (prototype === null || typeof prototype === "object") Object.setPrototypeOf(copy, prototype);
+  return copy;
 }
 
+function playerId(index: number) {
+  const id = (["p1", "p2", "p3", "p4"] as const)[index];
+  if (!id) throw new RangeError("Invalid player");
+  return id;
+}
 function recordBattle(index: number, sample: SampleDex, gameType: GameType): RecordedBattle | null {
   const random = createRandom(index);
   const teamSize = TEAM_SIZE[gameType];
@@ -779,7 +792,7 @@ function recordBattle(index: number, sample: SampleDex, gameType: GameType): Rec
   });
   const speedTieSeen = watchSpeedTies(battle);
   for (const [player, team] of teams.entries()) {
-    battle.setPlayer(`p${player + 1}` as "p1", {
+    battle.setPlayer(playerId(player), {
       name: `p${player + 1}`,
       team: team.map(toShowdownSet),
     });
@@ -810,7 +823,7 @@ function recordBattle(index: number, sample: SampleDex, gameType: GameType): Rec
     if (recorded.steps.length >= STEP_LIMIT) return { ...recorded, stopped: "step_limit" };
     const choices = battle.sides.map((side) => chooseForSide(side, random));
     for (const [sideIndex, choice] of choices.entries()) {
-      if (choice.theirs !== null) battle.choose(`p${sideIndex + 1}` as "p1", choice.theirs);
+      if (choice.theirs !== null) battle.choose(playerId(sideIndex), choice.theirs);
     }
     if (speedTieSeen()) return { ...recorded, stopped: "speed_tie" };
     recorded.steps.push({ choices: choices.map(({ ours }) => ours), after: snapshot(battle) });
@@ -828,7 +841,7 @@ function main(): void {
         ? "doubles"
         : "singles";
   const battles = Number(options.find((option) => !option.startsWith("--")) ?? 2000);
-  const sample = JSON.parse(readFileSync(SAMPLE, "utf8")) as SampleDex;
+  const sample = sampleSchema.parse(JSON.parse(readFileSync(SAMPLE, "utf8")));
   injectSample(sample);
   const recorded = Array.from({ length: battles }, (_, index) =>
     recordBattle(index, sample, gameType),

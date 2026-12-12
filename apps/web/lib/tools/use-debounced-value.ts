@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 export function useDebouncedValue<Value>(value: Value, delayMilliseconds = 250) {
   const [debouncedValue, setDebouncedValue] = useState(value);
@@ -18,4 +18,24 @@ export function useDebouncedValue<Value>(value: Value, delayMilliseconds = 250) 
   );
 
   return debouncedValue;
+}
+
+export function useDebouncedRequest<Request>(request: Request, delayMilliseconds: number) {
+  const [settled, setSettled] = useState(request);
+  const key = JSON.stringify(request);
+  const commit = useEffectEvent(function commit(scheduledKey: string) {
+    if (scheduledKey === key) setSettled(request);
+  });
+  useEffect(
+    function schedule() {
+      const timer = window.setTimeout(function settle() {
+        commit(key);
+      }, delayMilliseconds);
+      return function cancel() {
+        window.clearTimeout(timer);
+      };
+    },
+    [key, delayMilliseconds],
+  );
+  return settled;
 }

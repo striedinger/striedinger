@@ -2,6 +2,7 @@ import type { JsonValue } from "../../../../json/types";
 import type { FlattenPathStyle } from "../shared/flatten-json";
 import type { JsonSyntaxError } from "../shared/parse-json-document";
 
+import { hasText } from "../../../../../../lib/values";
 import { flattenJson } from "../shared/flatten-json";
 import { getOwnProperty, setOwnProperty } from "../shared/own-property";
 import { parseJsonDocument } from "../shared/parse-json-document";
@@ -93,6 +94,8 @@ export function transformJson(request: JsonTransformRequest): JsonTransformResul
         ? { status: "invalid", error: { kind: "conflict", key: unflattened.conflict } }
         : complete(input, JSON.stringify(unflattened.value, null, indent));
     }
+    default:
+      throw new RangeError("Unexpected operation");
   }
 }
 
@@ -155,7 +158,7 @@ function splitFlatKey(key: string, pathStyle: FlattenPathStyle, delimiter: strin
       segments.push({ key: part, isIndex: false });
       continue;
     }
-    if (match[1]) segments.push({ key: match[1], isIndex: false });
+    if (hasText(match[1])) segments.push({ key: match[1], isIndex: false });
     for (const index of (match[2] ?? "").matchAll(/\[(\d+)\]/g)) {
       segments.push({ key: index[1] ?? "0", isIndex: true });
     }
@@ -184,7 +187,7 @@ function unflattenJson(
     let container: JsonValue = root;
     for (const [position, segment] of segments.entries()) {
       if (container === null || typeof container !== "object") return { conflict: key };
-      const target = container as MutableContainer;
+      const target = container;
       if (Array.isArray(target) && !isArrayIndex(segment.key)) return { conflict: key };
       const isLast = position === segments.length - 1;
       const existing = readChild(target, segment.key);
@@ -195,7 +198,7 @@ function unflattenJson(
       }
       if (existing === undefined) {
         const nextSegment = segments[position + 1];
-        const created: JsonValue = nextSegment?.isIndex ? [] : {};
+        const created: JsonValue = (nextSegment?.isIndex ?? false) ? [] : {};
         writeChild(target, segment.key, created);
         container = created;
       } else {

@@ -70,4 +70,3 @@ function Image({ alt, className, imageClassName, onError, onLoad, src, ...props 
 }
 
 export { Image };
-export type { ImageProps };

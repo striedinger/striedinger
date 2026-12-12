@@ -1,6 +1,4 @@
-/// <reference lib="webworker" />
-
-import { serveWorkerRequests } from "../shared/serve-worker-requests";
+import { createWorkerHandler } from "../../../../../../lib/tools/worker-protocol";
 import { processJsonDiff } from "./process-json-diff";
 
-serveWorkerRequests(processJsonDiff);
+self.addEventListener("message", createWorkerHandler(processJsonDiff));

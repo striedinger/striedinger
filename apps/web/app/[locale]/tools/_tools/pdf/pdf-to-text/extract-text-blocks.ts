@@ -22,7 +22,11 @@ export async function extractTextBlocks(
     const content = await page.getTextContent();
     const items = content.items.flatMap(function toPositionedText(item): PositionedText[] {
       if (!("str" in item)) return [];
-      const [, , skew = 0, scale = 0, x = 0, y = 0] = item.transform as number[];
+      const [, , skew = 0, scale = 0, x = 0, y = 0] = item.transform.filter(function isNumeric(
+        value: unknown,
+      ): value is number {
+        return typeof value === "number";
+      });
       return [
         {
           fontSize: Math.hypot(skew, scale) || item.height,

@@ -1,3 +1,4 @@
+import { hasText, isRecord } from "../../../../../../lib/values";
 import { quoteBash } from "../web-shared/quote-bash";
 import {
   encodeFormFields,
@@ -54,6 +55,8 @@ export function generateCode(request: ResolvedRequest, target: CodeTarget) {
       return generateHttpie(request);
     case "node":
       return generateNode(request);
+    default:
+      throw new RangeError("Unexpected target");
   }
 }
 
@@ -147,6 +150,8 @@ function generateJsBody(request: ResolvedRequest, indent: string) {
           .join("\n")}\n\n`,
         value: "formData",
       };
+    default:
+      throw new RangeError("Unexpected type");
   }
 }
 
@@ -191,7 +196,8 @@ function toPythonLiteral(value: unknown, indent = ""): string {
     });
     return `[\n${items.join(",\n")},\n${indent}]`;
   }
-  const entries = Object.entries(value as Record<string, unknown>);
+  if (!isRecord(value)) throw new TypeError("Expected a JSON object");
+  const entries = Object.entries(value);
   if (entries.length === 0) return "{}";
   const items = entries.map(function formatEntry([key, item]) {
     return `${innerIndent}${JSON.stringify(key)}: ${toPythonLiteral(item, innerIndent)}`;
@@ -306,7 +312,7 @@ function generateGo(request: ResolvedRequest) {
   for (const [name, value] of request.headers) {
     lines.push(`\treq.Header.Set(${goString(name)}, ${goString(value)})`);
   }
-  if (contentTypeLine) lines.push(contentTypeLine);
+  if (hasText(contentTypeLine)) lines.push(contentTypeLine);
   if (request.auth?.type === "basic") {
     lines.push(
       `\treq.SetBasicAuth(${goString(request.auth.username)}, ${goString(request.auth.password)})`,

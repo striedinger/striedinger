@@ -1,7 +1,7 @@
 "use client";
-
 import type { ReactNode } from "react";
 
+import { hasText } from "../../../lib/values";
 import { PodcastArtwork } from "./podcast-artwork";
 import { useArtworkColor } from "./use-artwork-color";
 
@@ -16,7 +16,7 @@ export function PodcastHero({ artworkUrl, children }: PodcastHeroProps) {
   return (
     <div
       className="-mt-[calc(3.5rem+env(safe-area-inset-top))] flex flex-col items-center gap-4 bg-ios-gray4-dark px-6 pt-safe-plus-20 pb-6 text-center text-white transition-[background-color] duration-500 motion-reduce:transition-none"
-      style={artworkColor ? { backgroundColor: artworkColor } : undefined}
+      style={hasText(artworkColor) ? { backgroundColor: artworkColor } : undefined}
     >
       <PodcastArtwork
         src={artworkUrl}

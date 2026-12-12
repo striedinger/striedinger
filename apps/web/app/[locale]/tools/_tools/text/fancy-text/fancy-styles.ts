@@ -1,3 +1,4 @@
+import { hasText } from "../../../../../../lib/values";
 export const fancyStyleIds = [
   "bold",
   "italic",
@@ -119,7 +120,7 @@ function mapCharacters(text: string, transform: (character: string) => string) {
 function styleAlphanumeric(text: string, block: AlphanumericBlock) {
   return mapCharacters(text, function styleCharacter(character) {
     const exception = block.exceptions?.[character];
-    if (exception) return exception;
+    if (hasText(exception)) return exception;
     const code = character.codePointAt(0) ?? 0;
     if (code >= 65 && code <= 90) return String.fromCodePoint(block.upper + code - 65);
     if (code >= 97 && code <= 122) return String.fromCodePoint(block.upper + 26 + code - 97);
@@ -170,7 +171,7 @@ export function applyFancyStyle(text: string, style: FancyStyleId) {
   const block = mathBlocks[style];
   if (block) return styleAlphanumeric(text, block);
   const mark = combiningMarks[style];
-  if (mark) return addMark(text, mark);
+  if (hasText(mark)) return addMark(text, mark);
 
   switch (style) {
     case "circled":
@@ -238,6 +239,8 @@ export function applyFancyStyle(text: string, style: FancyStyleId) {
     case "overline":
     case "slashed":
       return text;
+    default:
+      throw new RangeError("Unexpected style");
   }
 }
 

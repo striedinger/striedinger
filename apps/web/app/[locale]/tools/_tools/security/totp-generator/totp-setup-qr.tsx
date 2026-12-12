@@ -5,6 +5,7 @@ import type { TotpGeneratorMessageKey } from "./totp-generator-messages";
 
 import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-button";
 import { ToolPreviewSurface } from "../../../../../../components/tools/tool-preview-surface";
+import { hasText } from "../../../../../../lib/values";
 import { createQrMatrix, renderQrSvg } from "../../utilities/qr-generator/qr-render";
 import { SvgPreview } from "../../utilities/shared/svg-preview";
 
@@ -22,7 +23,7 @@ export function TotpSetupQr({ messages, uri }: TotpSetupQrProps) {
   return (
     <div className="flex flex-col items-center gap-3">
       <ToolPreviewSurface className="w-full p-4">
-        {svg ? (
+        {hasText(svg) ? (
           <SvgPreview
             svg={svg}
             label={messages["Setup QR code"]}

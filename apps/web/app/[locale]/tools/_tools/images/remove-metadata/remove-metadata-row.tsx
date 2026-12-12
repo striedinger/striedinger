@@ -58,7 +58,7 @@ export function RemoveMetadataRow({ item, messages, onRemove }: RemoveMetadataRo
         return block.kind === "exif" ? messages.Orientation : messages[kindLabelKeys[block.kind]];
       })
     : [];
-  if (result?.rotated) keptLabels.push(messages["Rotated pixels"]);
+  if (result?.rotated ?? false) keptLabels.push(messages["Rotated pixels"]);
 
   return (
     <li className="relative flex items-start gap-3 px-4 py-3 not-last:after:absolute not-last:after:right-0 not-last:after:bottom-0 not-last:after:left-4 not-last:after:h-px not-last:after:scale-y-50 not-last:after:bg-ios-separator">

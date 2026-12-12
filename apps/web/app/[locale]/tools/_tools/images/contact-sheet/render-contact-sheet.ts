@@ -2,6 +2,7 @@ import type { DrawingContext } from "../batch-shared/drawing-canvas";
 import type { CollectedImage } from "../batch-shared/use-image-collection";
 
 import { formatBytes } from "../../../../../../lib/format-bytes";
+import { hasText } from "../../../../../../lib/values";
 import { createDrawingCanvas, getDrawingContext } from "../batch-shared/drawing-canvas";
 import {
   fitInCell,
@@ -26,7 +27,7 @@ const fontFamily = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 function getContrastingTextColor(background: string) {
   const hex = /^#?([\da-f]{6})$/i.exec(background)?.[1];
-  if (!hex) return "#1c1c1e";
+  if (!hasText(hex)) return "#1c1c1e";
   const [red = 0, green = 0, blue = 0] = [0, 2, 4].map(function readChannel(offset) {
     const channel = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
     return channel <= 0.039_28 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;

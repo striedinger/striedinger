@@ -1,5 +1,3 @@
-/// <reference lib="webworker" />
-
 import type { AudioClip } from "../shared/audio-clip";
 import type { AudioOperation, FrameRange } from "./audio-operations";
 
@@ -27,6 +25,8 @@ self.addEventListener("message", function handleRequest(event: MessageEvent<Audi
     );
   } catch {
     const reply: AudioEditReply = { error: true, id };
-    self.postMessage(reply);
+    self.postMessage(reply, []);
   }
 });
+
+declare const self: Pick<Worker, "postMessage" | "addEventListener" | "removeEventListener">;

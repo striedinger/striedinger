@@ -70,7 +70,11 @@ export function GifMakerSettings({ messages, onChange, settings }: GifMakerSetti
           )}
           <ToolSelectRow
             label={messages.Plays}
-            value={String(settings.playCount) as (typeof playCounts)[number]}
+            value={
+              playCounts.find(function matches(count) {
+                return Number(count) === settings.playCount;
+              }) ?? "0"
+            }
             options={playCounts.map(function createOption(value) {
               return {
                 value,

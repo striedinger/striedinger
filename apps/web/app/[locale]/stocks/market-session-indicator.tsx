@@ -33,7 +33,7 @@ export function MarketSessionIndicator({ exchange, labels }: MarketSessionIndica
 
   useEffect(
     function updateMarketSession() {
-      if (!isSupportedExchange) return;
+      if (!isSupportedExchange) return undefined;
       function refreshSession() {
         if (document.hidden) return;
         setSession(getUnitedStatesMarketSession(new Date()));

@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
 
@@ -10,6 +9,7 @@ import { IosListSection } from "../../../../../../components/ios/ios-list-sectio
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
+import { occurrenceKey } from "../../../../../../lib/values";
 import { formatHexColor, parseHexColor, type RgbColor } from "../generators-shared/color-math";
 import {
   findConfusablePairs,
@@ -97,6 +97,7 @@ export function PaletteSimulation({ messages, severity }: PaletteSimulationProps
           aria-live="polite"
         >
           {rows.map(function renderRow(row) {
+            const nextKey = occurrenceKey();
             return (
               <li
                 key={row.key}
@@ -109,12 +110,11 @@ export function PaletteSimulation({ messages, severity }: PaletteSimulationProps
                   {row.name}
                 </Text>
                 <span className="flex flex-1 gap-1">
-                  {row.colors.map(function renderSwatch(color, index) {
+                  {row.colors.map(function renderSwatch(color) {
                     const hex = formatHexColor(color);
                     return (
                       <span
-                        // oxlint-disable-next-line react/no-array-index-key
-                        key={index}
+                        key={nextKey(hex)}
                         title={hex}
                         className="h-9 min-w-0 flex-1 rounded-ios-xs ring-1 ring-ios-separator ring-inset"
                         style={{ backgroundColor: hex }}

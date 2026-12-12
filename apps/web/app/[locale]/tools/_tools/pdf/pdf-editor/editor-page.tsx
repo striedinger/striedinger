@@ -57,7 +57,9 @@ function findTarget(target: EventTarget) {
   const handleElement = target.closest("[data-handle]");
   const objectElement = target.closest("[data-object-id]");
   return {
-    handle: (handleElement?.getAttribute("data-handle") ?? undefined) as ResizeHandle | undefined,
+    handle: resizeHandles.find(function matches(handle) {
+      return handle === handleElement?.getAttribute("data-handle");
+    }),
     id: objectElement?.getAttribute("data-object-id") ?? undefined,
   };
 }

@@ -1,5 +1,3 @@
-/// <reference lib="webworker" />
-
 import type { InputAudioTrack, VideoSample } from "mediabunny";
 
 import {
@@ -64,7 +62,7 @@ function wasCanceled() {
 }
 
 function reply(message: ConvertReply) {
-  self.postMessage(message);
+  self.postMessage(message, []);
 }
 
 async function decodeAudioRange(track: InputAudioTrack, start: number, end: number) {
@@ -234,3 +232,5 @@ self.addEventListener("message", function handleCommand(event: MessageEvent<Conv
   }
   void convert(event.data);
 });
+
+declare const self: Pick<Worker, "postMessage" | "addEventListener" | "removeEventListener">;

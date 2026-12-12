@@ -120,7 +120,7 @@ export function PdfProtect({ messages }: PdfProtectProps) {
           "Anyone who opens the PDF needs the open password. Without an owner password, a random one is created, so the permissions cannot be changed later."
         ]
       : mode === "change"
-        ? source?.wasEncrypted
+        ? (source?.wasEncrypted ?? false)
           ? messages["The PDF was opened with its current password. Choose the new one."]
           : messages["This PDF has no password yet. It will be protected with the new one."]
         : messages[

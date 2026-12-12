@@ -8,6 +8,7 @@ import type {
   DetectedFormat,
 } from "./convert-formats";
 
+import { parseJsonValue } from "../../../../json/json-value";
 import { parseDelimitedText, writeDelimitedText } from "../shared/delimited-text";
 import { flattenJson } from "../shared/flatten-json";
 import { inferCellValue } from "../shared/infer-cell-value";
@@ -95,7 +96,7 @@ function readInput(request: ConvertRequest, format: DetectedFormat): DataModel {
       for (const [index, line] of input.split(/\r?\n/).entries()) {
         if (!line.trim()) continue;
         try {
-          values.push(JSON.parse(line) as JsonValue);
+          values.push(parseJsonValue(line));
         } catch {
           throw new ConvertFailure({ kind: "ndjson", line: index + 1 });
         }
@@ -129,18 +130,22 @@ function readInput(request: ConvertRequest, format: DetectedFormat): DataModel {
           throw new ConvertFailure({ kind: "xml", line: error.line });
         throw error;
       }
+    default:
+      throw new RangeError("Unexpected format");
   }
 }
 
 function toJsonValue(value: unknown): JsonValue {
-  return JSON.parse(
-    (JSON.stringify(value, function replaceSpecial(_: string, item: unknown): unknown {
+  const serialized: unknown = JSON.stringify(
+    value,
+    function replaceSpecial(_: string, item: unknown): unknown {
       if (item instanceof Map) return Object.fromEntries(item);
       if (item instanceof Set) return [...item];
       if (typeof item === "bigint") return Number(item);
       return item;
-    }) as string | undefined) ?? "null",
-  ) as JsonValue;
+    },
+  );
+  return typeof serialized === "string" ? parseJsonValue(serialized) : null;
 }
 
 function findRecords(value: JsonValue): JsonValue[] {
@@ -320,6 +325,8 @@ function writeOutput(model: DataModel, request: ConvertRequest): string {
         quoteStyle: request.quoteStyle,
       });
     }
+    default:
+      throw new RangeError("Unexpected outputFormat");
   }
 }
 

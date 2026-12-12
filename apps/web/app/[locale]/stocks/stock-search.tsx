@@ -245,5 +245,5 @@ export function StockSearch({
 }
 
 function normalizeSearchQuery(query: string) {
-  return query.trim().replace(/\s+/g, " ").slice(0, 40);
+  return query.trim().replaceAll(/\s+/g, " ").slice(0, 40);
 }

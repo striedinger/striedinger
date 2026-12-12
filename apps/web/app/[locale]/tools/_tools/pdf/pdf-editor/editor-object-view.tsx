@@ -1,5 +1,6 @@
 import type { EditorObject } from "./editor-objects";
 
+import { occurrenceKey } from "../../../../../../lib/values";
 import { getCssFontFamily } from "../documents-shared/pdf-css-fonts";
 import { getArrowHead, getStrokePath, placePoints } from "./editor-geometry";
 import { textBaseline, textLineHeight } from "./editor-objects";
@@ -147,6 +148,7 @@ export function EditorObjectView({ object }: EditorObjectViewProps) {
       );
     }
     case "text": {
+      const nextKey = occurrenceKey();
       return (
         <text
           fill={object.color}
@@ -159,8 +161,7 @@ export function EditorObjectView({ object }: EditorObjectViewProps) {
           {object.text.split(/\r?\n/).map(function renderLine(line, index) {
             return (
               <tspan
-                // oxlint-disable-next-line react/no-array-index-key
-                key={index}
+                key={nextKey(line)}
                 x={rect.left}
                 y={rect.top + object.size * (textBaseline + index * textLineHeight)}
               >
@@ -171,5 +172,7 @@ export function EditorObjectView({ object }: EditorObjectViewProps) {
         </text>
       );
     }
+    default:
+      throw new RangeError("Unexpected kind");
   }
 }

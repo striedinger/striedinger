@@ -64,7 +64,7 @@ export interface RenamePlan {
 }
 
 // oxlint-disable-next-line no-control-regex
-const invalidCharacters = /[/\\:*?"<>|\u0000-\u001f]/;
+const invalidCharacters = /[/\\:*?"<>|\u0000-\u001F]/;
 
 export function planRenames(sources: readonly RenameSource[], options: RenameOptions): RenamePlan {
   let findPattern: RegExp | null = null;
@@ -226,6 +226,8 @@ function applyCase(name: string, caseMode: NameCase) {
       return splitWords(name).join("-").toLocaleLowerCase();
     case "snake":
       return splitWords(name).join("_").toLocaleLowerCase();
+    default:
+      throw new RangeError("Unexpected caseMode");
   }
 }
 

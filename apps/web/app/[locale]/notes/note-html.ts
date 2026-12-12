@@ -1,3 +1,4 @@
+import { hasText } from "../../../lib/values";
 const blockTags = new Set(["P", "H1", "H2", "H3", "PRE", "BLOCKQUOTE", "UL", "OL", "LI"]);
 const inlineTags = new Set(["B", "I", "U", "S", "BR", "A", "IMG"]);
 const renamedTags: Readonly<Record<string, string>> = {
@@ -75,7 +76,7 @@ function createSanitizedElement(source: Element, tagName: string): Element | nul
     image.setAttribute("src", imageSource);
     image.setAttribute("alt", source.getAttribute("alt")?.slice(0, 200) ?? "");
     const thumbnail = source.getAttribute("data-thumbnail");
-    if (thumbnail && isSafeNoteImageSource(thumbnail)) {
+    if (hasText(thumbnail) && isSafeNoteImageSource(thumbnail)) {
       image.setAttribute("data-thumbnail", thumbnail);
     }
     return image;
@@ -132,7 +133,7 @@ function collectTextLines(root: ParentNode, markChecklists = false): string[] {
   let currentLine = "";
 
   function flush() {
-    const normalizedLine = currentLine.replace(whitespacePattern, " ").trim();
+    const normalizedLine = currentLine.replaceAll(whitespacePattern, " ").trim();
     if (normalizedLine) lines.push(normalizedLine);
     currentLine = "";
   }

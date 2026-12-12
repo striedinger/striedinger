@@ -72,7 +72,7 @@ export function PodcastsChrome({ aiLabels, children, locale, messages }: Podcast
 
   useEffect(function minimizeTabBarWhileScrolling() {
     const content = contentRef.current;
-    if (!content) return;
+    if (!content) return undefined;
     const scrollPositions = new WeakMap<HTMLElement, number>();
     let frame = 0;
     function handleScroll(event: Event) {
@@ -102,7 +102,7 @@ export function PodcastsChrome({ aiLabels, children, locale, messages }: Podcast
 
   useEffect(
     function clearStatusMessage() {
-      if (!statusMessage) return;
+      if (!statusMessage) return undefined;
       const timeout = window.setTimeout(function hideStatusMessage() {
         setStatusMessage("");
       }, 1_600);

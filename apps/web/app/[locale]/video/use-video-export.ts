@@ -45,7 +45,7 @@ export function useVideoExport() {
       workerRef.current = worker;
     }
     setState({ kind: "exporting", progress: 0 });
-    workerRef.current.postMessage({ ...request, kind: "export" } satisfies ExportRequest);
+    workerRef.current.postMessage({ ...request, kind: "export" } satisfies ExportRequest, []);
   }
 
   function cancelExport() {

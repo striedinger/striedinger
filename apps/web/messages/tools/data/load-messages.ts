@@ -22,5 +22,7 @@ export async function loadDataToolMessages(
       return (await import("./ja")).messages;
     case "en":
       return (await import("./en")).messages;
+    default:
+      throw new RangeError("Unexpected locale");
   }
 }

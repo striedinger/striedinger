@@ -196,7 +196,7 @@ export function collapseUnchangedRows(
   const items: DiffDisplayItem[] = [];
   let skipped = 0;
   for (const [index, row] of rows.entries()) {
-    if (isNearChange[index]) {
+    if (isNearChange[index] ?? false) {
       if (skipped > 0) items.push({ kind: "skip", count: skipped, firstIndex: index - skipped });
       skipped = 0;
       items.push({ kind: "row", row });

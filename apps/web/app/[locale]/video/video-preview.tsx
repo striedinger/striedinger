@@ -49,7 +49,7 @@ export function VideoPreview({
     >
       <canvas
         ref={function attachPlayback(canvas: HTMLCanvasElement | null) {
-          if (!canvas) return;
+          if (!canvas) return undefined;
           const playback = opened.createPlayback(canvas, function reportPaused(paused) {
             onPlayingChange(!paused);
           });

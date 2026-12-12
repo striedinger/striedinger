@@ -24,6 +24,8 @@ export function toUserMargins(margins: DisplayMargins, rotation: PageRotation): 
       return { bottom: margins.top, left: margins.right, right: margins.left, top: margins.bottom };
     case 270:
       return { bottom: margins.right, left: margins.bottom, right: margins.top, top: margins.left };
+    default:
+      throw new RangeError("Unexpected rotation");
   }
 }
 

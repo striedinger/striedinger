@@ -1,6 +1,7 @@
 import type { NewEpisodes, PodcastSearchResults, PodcastShow } from "./types";
 
 import { getPodcastShow, searchPodcastCatalog } from "../../../lib/podcasts/apple-podcasts";
+import { hasText } from "../../../lib/values";
 import {
   normalizeFollowedIds,
   normalizePodcastId,
@@ -12,7 +13,7 @@ const maximumNewEpisodes = 60;
 
 async function loadPodcastShow(showId: string): Promise<PodcastShow | null> {
   const podcastId = normalizePodcastId(showId);
-  if (!podcastId) return null;
+  if (!hasText(podcastId)) return null;
   try {
     const [podcast, episodes] = await getPodcastShow(podcastId);
     return podcast ? { podcast, episodes } : null;
@@ -23,7 +24,7 @@ async function loadPodcastShow(showId: string): Promise<PodcastShow | null> {
 
 export function loadPodcastShowForSegment(segment: string) {
   const podcastId = readSlugSegmentId(segment);
-  return podcastId ? loadPodcastShow(podcastId) : Promise.resolve(null);
+  return hasText(podcastId) ? loadPodcastShow(podcastId) : Promise.resolve(null);
 }
 
 export async function loadSearchResults(query: string | null): Promise<PodcastSearchResults> {

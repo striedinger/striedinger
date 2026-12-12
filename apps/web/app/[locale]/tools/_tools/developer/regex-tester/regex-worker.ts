@@ -1,6 +1,4 @@
-/// <reference lib="webworker" />
-
-import { serveWorkerRequests } from "../encoding-shared/serve-worker-requests";
+import { createWorkerHandler } from "../../../../../../lib/tools/worker-protocol";
 import { runRegex } from "./regex-run";
 
-serveWorkerRequests(runRegex);
+self.addEventListener("message", createWorkerHandler(runRegex));

@@ -1,5 +1,4 @@
 "use client";
-
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { CodePointInfo } from "./unicode-info";
 import type { UnicodeInspectorMessageKey } from "./unicode-inspector-messages";
@@ -9,6 +8,7 @@ import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
 import { ToolCopyValueRow } from "../../../../../../components/tools/tool-copy-value-row";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { getDisplayNames } from "../../../../../../lib/intl-cache";
+import { hasText } from "../../../../../../lib/values";
 import { categoryLabels, flagLabels, warningFlags } from "./unicode-labels";
 
 interface CodePointDetailsProps {
@@ -26,7 +26,7 @@ function formatUnits(units: readonly number[], width: number) {
 }
 
 export function CodePointDetails({ info, locale, messages }: CodePointDetailsProps) {
-  const scriptName = info.script
+  const scriptName = hasText(info.script)
     ? (getDisplayNames(locale, { type: "script" }).of(info.script) ?? info.script)
     : "—";
   const notes = info.flags.map(function describeFlag(flag) {

@@ -1,3 +1,4 @@
+import { hasText } from "../../../../../../lib/values";
 const standardAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const urlSafeAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const asciiDecoder = new TextDecoder();
@@ -115,7 +116,7 @@ export function parseDataUrl(text: string): ParsedDataUrl | null {
   const match = /^\s*data:([^,;]*)((?:;[^,;]*)*?);base64,/i.exec(text);
   if (!match) return null;
   return {
-    mimeType: match[1]?.trim() ? match[1] : "application/octet-stream",
+    mimeType: hasText(match[1]?.trim()) ? match[1] : "application/octet-stream",
     base64: text.slice(match[0].length),
   };
 }

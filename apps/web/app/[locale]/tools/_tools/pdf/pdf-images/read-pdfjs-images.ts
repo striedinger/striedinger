@@ -1,6 +1,7 @@
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 
 import { canvasToBlob } from "../../../../../../lib/tools/images";
+import { isRecord } from "../../../../../../lib/values";
 import { createImageCanvas } from "./encode-pixels";
 
 interface PdfjsPageImage {
@@ -23,12 +24,9 @@ const rgb24 = 2;
 function getImageObject(page: PDFPageProxy, objectId: string) {
   const store = objectId.startsWith("g_") ? page.commonObjs : page.objs;
   return new Promise<PdfjsImageObject | undefined>(function waitForObject(resolve) {
-    (store as unknown as { get: (id: string, callback: (value: unknown) => void) => void }).get(
-      objectId,
-      function receiveObject(value) {
-        resolve(value as PdfjsImageObject | undefined);
-      },
-    );
+    store.get(objectId, function receiveObject(value: unknown) {
+      resolve(isImage(value) ? value : undefined);
+    });
   });
 }
 
@@ -60,7 +58,7 @@ function toRgba({ data, height, kind, width }: PdfjsImageObject & { data: Uint8C
 
 async function encodeImageObject(image: PdfjsImageObject) {
   const canvas = createImageCanvas(image.width, image.height);
-  const context = canvas.getContext("2d") as CanvasRenderingContext2D | null;
+  const context = canvas.getContext("2d");
   if (!context) return undefined;
   try {
     if (image.bitmap) context.drawImage(image.bitmap, 0, 0);
@@ -90,7 +88,9 @@ export async function readPdfjsPageImages(document: PDFDocumentProxy, pageNumber
     const objectIds = new Set<string>();
     for (const [index, operator] of operators.fnArray.entries()) {
       if (operator !== OPS.paintImageXObject && operator !== OPS.paintImageXObjectRepeat) continue;
-      const [objectId] = operators.argsArray[index] as unknown[];
+      const args: unknown = operators.argsArray[index];
+      if (!Array.isArray(args)) continue;
+      const objectId: unknown = args[0];
       if (typeof objectId === "string") objectIds.add(objectId);
     }
     const images: PdfjsPageImage[] = [];
@@ -105,4 +105,15 @@ export async function readPdfjsPageImages(document: PDFDocumentProxy, pageNumber
   } finally {
     page.cleanup();
   }
+}
+
+function isImage(value: unknown): value is PdfjsImageObject {
+  return (
+    isRecord(value) &&
+    typeof value["height"] === "number" &&
+    typeof value["width"] === "number" &&
+    (value["kind"] === undefined || typeof value["kind"] === "number") &&
+    (value["data"] === undefined || value["data"] instanceof Uint8ClampedArray) &&
+    (value["bitmap"] === undefined || value["bitmap"] instanceof ImageBitmap)
+  );
 }

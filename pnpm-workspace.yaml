@@ -21,3 +21,15 @@ trustPolicy: no-downgrade
 trustPolicyExclude:
   - semver@6.3.1
   - tsrs@0.20.1-ts7.1.0-beta
+
+patchedDependencies:
+  "pdfjs-dist@6.5.438": patches/pdfjs-dist.patch
+  "pokemon-showdown@0.11.11": patches/pokemon-showdown.patch
+  "@huggingface/transformers@4.3.2": patches/transformers.patch
+  "mediabunny@1.66.5": patches/mediabunny.patch
+  "@types/dom-mediacapture-transform@0.1.12": patches/dom-mediacapture-transform.patch
+
+packageExtensions:
+  "pokemon-showdown@0.11.11":
+    dependencies:
+      "@types/better-sqlite3": "^7.6.13"

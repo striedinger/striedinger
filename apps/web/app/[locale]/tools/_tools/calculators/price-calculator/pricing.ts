@@ -41,7 +41,7 @@ export const quantityUnits = {
   pcs: { dimension: "count", size: 1 },
 } as const;
 
-export type QuantityUnit = keyof typeof quantityUnits;
+type QuantityUnit = keyof typeof quantityUnits;
 
 export const comparisonUnits = {
   "100 g": { dimension: "mass", size: 100 },

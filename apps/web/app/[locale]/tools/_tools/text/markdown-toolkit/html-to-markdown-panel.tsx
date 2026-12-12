@@ -36,7 +36,7 @@ export function HtmlToMarkdownPanel({ messages, onUseMarkdown }: HtmlToMarkdownP
 
   useEffect(
     function convertAfterTyping() {
-      if (!debouncedHtml.trim()) return;
+      if (!debouncedHtml.trim()) return undefined;
       let isCurrent = true;
       void import("./convert-html-to-markdown")
         .then(function convert({ convertHtmlToMarkdown }) {

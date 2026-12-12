@@ -2,6 +2,7 @@ import { Text } from "@workspace/ui/components/text";
 
 import type { Note, NotesMessages } from "./types";
 
+import { hasText } from "../../../lib/values";
 import { formatNoteListDate } from "./note-dates";
 
 interface NoteGalleryCardProps {
@@ -34,7 +35,7 @@ export function NoteGalleryCard({
         }}
       >
         <span className="relative block aspect-[0.85] w-full overflow-hidden rounded-ios-md border-[0.5px] border-ios-separator bg-ios-grouped-cell text-left shadow-ios-raised transition-transform duration-150 group-focus-visible:ring-2 group-focus-visible:ring-ios-tint group-active:scale-[0.97] group-aria-current:ring-[3px] group-aria-current:ring-ios-tint motion-reduce:transition-none">
-          {note.thumbnail ? (
+          {hasText(note.thumbnail) ? (
             // oxlint-disable-next-line nextjs/no-img-element
             <img
               src={note.thumbnail}

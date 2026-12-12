@@ -114,6 +114,8 @@ function processSegments(
     }
     case "remove-silence":
       return removeSilence(segments, sampleRate, operation);
+    default:
+      throw new RangeError("Unexpected kind");
   }
 }
 
@@ -144,6 +146,8 @@ function fadeGain(progress: number, curve: FadeCurve) {
       return 1 - (1 - clamped) ** 3;
     case "s-curve":
       return 0.5 - 0.5 * Math.cos(Math.PI * clamped);
+    default:
+      throw new RangeError("Unexpected curve");
   }
 }
 
@@ -238,5 +242,7 @@ function remixChannels(channels: readonly Float32Array[], mode: ChannelMode): Fl
       return [left.slice()];
     case "right":
       return [right.slice()];
+    default:
+      throw new RangeError("Unexpected mode");
   }
 }

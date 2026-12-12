@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useState } from "react";
@@ -17,6 +16,7 @@ import { IosSwitchRow } from "../../../../../../components/ios/ios-switch-row";
 import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
 import { canvasToBlob } from "../../../../../../lib/tools/images";
+import { ownKeys } from "../../../../../../lib/values";
 import { createPdfOutput, downloadPdfOutput } from "../documents-shared/pdf-output";
 import { PdfResultSection } from "../documents-shared/pdf-result-section";
 import { PdfSourceSection } from "../documents-shared/pdf-source-section";
@@ -74,7 +74,7 @@ export function PdfFlatten({ messages }: PdfFlattenProps) {
 
   useEffect(
     function readInventory() {
-      if (!source) return;
+      if (!source) return undefined;
       let cancelled = false;
       import("./flatten-pdf")
         .then(function readModule(module) {
@@ -282,10 +282,8 @@ function describeContents(
   messages: ToolMessages<PdfFlattenMessageKey>,
 ) {
   const rows: { count: number; label: string }[] = [];
-  for (const [kind, label] of Object.entries(fieldKindLabels) as [
-    FieldKind,
-    PdfFlattenMessageKey,
-  ][]) {
+  for (const kind of ownKeys(fieldKindLabels)) {
+    const label = fieldKindLabels[kind];
     const count = contents.fields[kind];
     if (count > 0) rows.push({ count, label: messages[label] });
   }

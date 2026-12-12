@@ -273,14 +273,19 @@ function deepEqual(left: JsonValue | undefined, right: JsonValue | undefined): b
   if (left === null || right === null || typeof left !== "object" || typeof right !== "object") {
     return false;
   }
-  if (Array.isArray(left) !== Array.isArray(right)) return false;
+  if (Array.isArray(left))
+    return (
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every(function equalElement(item, index) {
+        return deepEqual(item, right[index]);
+      })
+    );
+  if (Array.isArray(right)) return false;
   const leftKeys = Object.keys(left);
   if (leftKeys.length !== Object.keys(right).length) return false;
   return leftKeys.every(function matchesKey(key) {
-    return (
-      Object.hasOwn(right, key) &&
-      deepEqual((left as Record<string, JsonValue>)[key], (right as Record<string, JsonValue>)[key])
-    );
+    return Object.hasOwn(right, key) && deepEqual(left[key], right[key]);
   });
 }
 

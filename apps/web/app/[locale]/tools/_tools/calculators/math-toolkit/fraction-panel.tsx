@@ -1,5 +1,4 @@
 "use client";
-
 import { useState } from "react";
 
 import type { MathPanelProps } from "./math-panel-props";
@@ -7,6 +6,7 @@ import type { MathPanelProps } from "./math-panel-props";
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { IosSegmentedControl } from "../../../../../../components/ios/ios-segmented-control";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
+import { ownKeys } from "../../../../../../lib/values";
 import { ResultHero } from "../shared/result-hero";
 import { ResultRows } from "../shared/result-rows";
 import {
@@ -66,7 +66,7 @@ export function FractionPanel({ messages }: MathPanelProps) {
       <IosSegmentedControl
         label={messages.Operation}
         value={operation}
-        options={(Object.keys(operations) as FractionOperation[]).map(function createOption(value) {
+        options={ownKeys(operations).map(function createOption(value) {
           return { value, label: value };
         })}
         onChange={setOperation}

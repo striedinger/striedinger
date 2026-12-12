@@ -184,20 +184,25 @@ export function getVisionMatrix(type: VisionType, severity: number): Matrix {
       return luminance;
     case "achromatomaly":
       return mixMatrices(identity, luminance, severity);
+    default:
+      throw new RangeError("Unexpected type");
   }
 }
 
 export function simulateColor(color: RgbColor, matrix: Matrix): RgbColor {
-  const [red, green, blue] = color.map(function linearize(channel) {
-    return srgbToLinear(channel / 255);
-  }) as [number, number, number];
-  return [0, 1, 2].map(function applyRow(row) {
+  const [red, green, blue] = [
+    srgbToLinear(color[0] / 255),
+    srgbToLinear(color[1] / 255),
+    srgbToLinear(color[2] / 255),
+  ] as const;
+  function applyRow(row: number) {
     const value =
       (matrix[row * 3] ?? 0) * red +
       (matrix[row * 3 + 1] ?? 0) * green +
       (matrix[row * 3 + 2] ?? 0) * blue;
     return Math.round(linearToSrgb(value) * 255);
-  }) as unknown as RgbColor;
+  }
+  return [applyRow(0), applyRow(1), applyRow(2)];
 }
 
 const toLinear = Float32Array.from({ length: 256 }, function decode(_, index) {

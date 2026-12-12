@@ -75,7 +75,7 @@ export function PhotoPreview({
   useEffect(
     function renderPhoto() {
       const canvas = photoCanvasRef.current;
-      if (!canvas) return;
+      if (!canvas) return undefined;
       const base = renderGeometry(
         source.preview,
         source.bitmap,
@@ -86,7 +86,7 @@ export function PhotoPreview({
       const pixels = getContext2d(base).getImageData(0, 0, base.width, base.height);
       if (steps.length === 0) {
         paintImageData(canvas, pixels);
-        return;
+        return undefined;
       }
       const controller = new AbortController();
       void pixelStepsClient

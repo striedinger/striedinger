@@ -27,7 +27,7 @@ export function PdfImageTile({
   useEffect(
     function showPreview() {
       const image = imageRef.current;
-      if (!blob || !image) return;
+      if (!blob || !image) return undefined;
       const objectUrl = URL.createObjectURL(blob);
       image.src = objectUrl;
       return function revokePreviewUrl() {

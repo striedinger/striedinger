@@ -14,7 +14,7 @@ export function ListeningAppSwitcherButton() {
 
   useEffect(
     function prepareSheetWhenIdle() {
-      if (!isTopLevel || !prepareAppSwitcher) return;
+      if (!isTopLevel || !prepareAppSwitcher) return undefined;
       if (typeof window.requestIdleCallback === "function") {
         const idleCallback = window.requestIdleCallback(prepareAppSwitcher);
         return function cancelIdlePreparation() {

@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
 
@@ -15,6 +14,7 @@ import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-but
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolPreviewSurface } from "../../../../../../components/tools/tool-preview-surface";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
+import { hasText } from "../../../../../../lib/values";
 import { prettifyBody } from "./send-request";
 
 interface ResponsePanelProps {
@@ -65,7 +65,7 @@ export function ResponsePanel({ locale, messages, response }: ResponsePanelProps
           <IosValueRow label="Content-Type" value={response.contentType} monospaceValue />
         ) : null}
       </IosListSection>
-      {response.redirectedTo ? (
+      {hasText(response.redirectedTo) ? (
         <Text className="px-5 text-ios-footnote break-all text-ios-secondary-label">
           {formatMessage(messages["Redirected to {url}"], { url: response.redirectedTo })}
         </Text>

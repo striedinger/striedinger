@@ -1,5 +1,3 @@
-/// <reference lib="webworker" />
-
 import type { Spectrogram } from "./spectrogram-analysis";
 
 import { computeSpectrogram } from "./spectrogram-analysis";
@@ -24,6 +22,8 @@ self.addEventListener("message", function handleRequest(event: MessageEvent<Spec
     self.postMessage(reply, [spectrogram.decibels.buffer, spectrogram.pitches.buffer]);
   } catch {
     const reply: SpectrogramReply = { error: true, id };
-    self.postMessage(reply);
+    self.postMessage(reply, []);
   }
 });
+
+declare const self: Pick<Worker, "postMessage" | "addEventListener" | "removeEventListener">;

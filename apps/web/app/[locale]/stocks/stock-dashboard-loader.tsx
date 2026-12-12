@@ -1,4 +1,5 @@
 import type { Locale } from "@workspace/i18n";
+import type { ComponentProps, ReactElement } from "react";
 
 import { headers } from "next/headers";
 
@@ -14,6 +15,7 @@ import type {
 import { getClientIdentifier } from "../../../lib/client-identifier";
 import { isRateLimited } from "../../../lib/rate-limit";
 import { getStockSeries, searchStockSymbols } from "../../../lib/stocks/market-data";
+import { hasText } from "../../../lib/values";
 import { StockDashboard } from "./stock-dashboard";
 import { defaultStocks, featuredStocks } from "./stock-defaults";
 import { getStockPageState } from "./stock-page-state";
@@ -31,12 +33,12 @@ export async function StockDashboardLoader({
   labels,
   locale,
   searchParams,
-}: StockDashboardLoaderProps) {
+}: StockDashboardLoaderProps): Promise<ReactElement<ComponentProps<typeof StockDashboard>>> {
   const { list, query, symbol, timeframe } = getStockPageState(await searchParams);
   const checkRateLimit = createSharedLinkRateLimitCheck();
   const quotedSymbols = (list ?? defaultStocks.map(getSymbol)).slice(0, maximumQuotedSymbols);
   const quotesPromise = loadQuotes(quotedSymbols, checkRateLimit);
-  const detailPromise = symbol
+  const detailPromise = hasText(symbol)
     ? loadDetail(symbol, timeframe, checkRateLimit)
     : Promise.resolve<StockDetail | null>(null);
   const searchResultsPromise = query

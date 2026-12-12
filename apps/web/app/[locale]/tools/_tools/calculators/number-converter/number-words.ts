@@ -1,6 +1,7 @@
 import type { NumberWordsLanguage } from "./number-words-types";
 
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
+import { hasText } from "../../../../../../lib/values";
 import { germanNumberWords } from "./number-words-de";
 import { englishNumberWords } from "./number-words-en";
 import { apocopateSpanish, spanishNumberWords } from "./number-words-es";
@@ -40,7 +41,7 @@ interface ParsedNumber {
 function parseNumber(text: string): ParsedNumber | "invalid" | "too-large" {
   const match = /^([+\-−]?)([\d\s,_']*)(?:\.(\d*))?$/.exec(text.trim());
   const integerDigits = match?.[2]?.replaceAll(/[\s,_']/g, "") ?? "";
-  if (!match || (!integerDigits && !match[3])) return "invalid";
+  if (!match || (!integerDigits && !hasText(match[3]))) return "invalid";
   const normalized = integerDigits.replace(/^0+(?=\d)/, "") || "0";
   if (normalized.length > 15) return "too-large";
   return {
@@ -146,7 +147,8 @@ export function amountToChequeWords(
   let integerWords = languages[language].cardinal(integer);
   if (language === "es") integerWords = apocopateSpanish(integerWords);
   const preposition = millionPrepositions[language];
-  if (preposition && integer >= 1e6 && integer % 1e6 === 0) integerWords += ` ${preposition}`;
+  if (hasText(preposition) && integer >= 1e6 && integer % 1e6 === 0)
+    integerWords += ` ${preposition}`;
   const separator = language === "zh" || language === "ja" ? "" : " ";
   const centsText = `${String(fraction).padStart(2, "0")}/100`;
   return {

@@ -50,6 +50,8 @@ function renderToken(token: WhitespaceToken, key: number): ReactNode {
           {whitespaceSymbols[token.kind]}
         </span>
       );
+    default:
+      throw new RangeError("Unexpected kind");
   }
 }
 

@@ -2,7 +2,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 const sourceDirectory = process.argv[2];
 const outputPath = process.argv[3];
-if (!sourceDirectory || !outputPath)
+if (
+  sourceDirectory === undefined ||
+  sourceDirectory === "" ||
+  outputPath === undefined ||
+  outputPath === ""
+)
   throw new Error("Usage: node generate-mta-stations.mts <gtfs-directory> <output-path>");
 
 const stationById = new Map<
@@ -38,11 +43,17 @@ for (const line of readFileSync(`${sourceDirectory}/stop_times.txt`, "utf8")
   .split("\n")
   .slice(1)) {
   const [tripId, directionalStopId] = line.trim().split(",");
-  if (!tripId || !directionalStopId) continue;
+  if (
+    tripId === undefined ||
+    tripId === "" ||
+    directionalStopId === undefined ||
+    directionalStopId === ""
+  )
+    continue;
   const stationId = directionalStopId.replace(/[NS]$/, "");
   const station = stationById.get(stationId);
   const route = routeByTrip.get(tripId);
-  if (station && route) station.routes.add(route.replace(/X$/, ""));
+  if (station && route !== undefined && route !== "") station.routes.add(route.replace(/X$/, ""));
 }
 
 const stations = [...stationById.values()].map(function serializeStation(station) {

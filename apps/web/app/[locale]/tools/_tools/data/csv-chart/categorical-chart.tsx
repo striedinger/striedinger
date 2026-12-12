@@ -1,11 +1,11 @@
 "use client";
-
 import type { Ref } from "react";
 
 import { useState } from "react";
 
 import type { ChartSeries } from "./build-chart-data";
 
+import { occurrenceKey, hasText } from "../../../../../../lib/values";
 import { getNiceTicks } from "./build-chart-data";
 import { describeBar, scaleLinear, truncateLabel } from "./chart-geometry";
 import { chartSurfaceColor, getSeriesColor } from "./chart-palette";
@@ -85,6 +85,10 @@ export function CategoricalChart({
   const isStacked = layout === "stacked";
   const isBar = layout === "grouped" || layout === "stacked" || isHorizontal;
   const count = categories.length;
+  const nextKey = occurrenceKey();
+  const categoryKeys = categories.map(function categoryKey(category) {
+    return nextKey(category);
+  });
   const rowBand = Math.max(28, series.length * 14 + 10);
   const height = isHorizontal ? margin.top + margin.bottom + count * rowBand : verticalHeight;
   const left = isHorizontal ? horizontalLabelWidth : margin.left;
@@ -180,8 +184,7 @@ export function CategoricalChart({
             const end = valueScale(segment.end);
             return (
               <path
-                // oxlint-disable-next-line react/no-array-index-key
-                key={categoryIndex}
+                key={categoryKeys[categoryIndex]}
                 d={describeBar(
                   isHorizontal ? "horizontal" : "vertical",
                   bandStart,
@@ -219,7 +222,7 @@ export function CategoricalChart({
       const showsMarkers = count <= 40;
       return (
         <g key={item.name}>
-          {area ? <path d={area} fill={color} fillOpacity={0.1} /> : null}
+          {hasText(area) ? <path d={area} fill={color} fillOpacity={0.1} /> : null}
           <path
             d={line}
             fill="none"
@@ -232,8 +235,7 @@ export function CategoricalChart({
             if (!showsMarkers && activeIndex !== index) return null;
             return (
               <circle
-                // oxlint-disable-next-line react/no-array-index-key
-                key={index}
+                key={categoryKeys[index]}
                 cx={x}
                 cy={y}
                 r={activeIndex === index ? 5 : 4}
@@ -321,8 +323,7 @@ export function CategoricalChart({
           const center = bandCenter(index);
           return (
             <text
-              // oxlint-disable-next-line react/no-array-index-key
-              key={index}
+              key={categoryKeys[index]}
               x={isHorizontal ? plotLeft - 8 : center}
               y={isHorizontal ? center : plotBottom + 18}
               textAnchor={isHorizontal ? "end" : "middle"}
@@ -348,8 +349,7 @@ export function CategoricalChart({
           const start = bandOrigin + bandSize * index;
           return (
             <rect
-              // oxlint-disable-next-line react/no-array-index-key
-              key={index}
+              key={categoryKeys[index]}
               x={isHorizontal ? plotLeft : start}
               y={isHorizontal ? start : plotTop}
               width={isHorizontal ? plotRight - plotLeft : bandSize}

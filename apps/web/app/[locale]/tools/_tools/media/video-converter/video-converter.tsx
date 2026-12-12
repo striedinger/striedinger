@@ -1,5 +1,4 @@
 "use client";
-
 import { FilmIcon } from "@workspace/icons/film-icon";
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef, useState } from "react";
@@ -23,6 +22,7 @@ import { ToolSelectRow } from "../../../../../../components/tools/tool-select-ro
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
 import { formatBytes } from "../../../../../../lib/format-bytes";
 import { getBaseName } from "../../../../../../lib/tools/file-names";
+import { hasText, isOneOf } from "../../../../../../lib/values";
 import { FloatingActionButton } from "../shared/floating-action-button";
 import { formatTime } from "../shared/format-time";
 import { MediaFileHeader } from "../shared/media-file-header";
@@ -149,12 +149,16 @@ export function VideoConverter({ messages }: VideoConverterProps) {
       setPlayhead(null);
       setIsPlaying(false);
       const { getEncodableVideoCodecs } = await import("mediabunny");
-      const encodable = (await getEncodableVideoCodecs(["avc", "hevc", "vp9", "vp8", "av1"], {
+      const candidates: VideoCodecChoice[] = ["avc", "hevc", "vp9", "vp8", "av1"];
+      const available = await getEncodableVideoCodecs(candidates, {
         height: info.displayHeight,
         width: info.displayWidth,
-      }).catch(function noCodecs() {
+      }).catch(function noCodecs(): VideoCodecChoice[] {
         return [];
-      })) as VideoCodecChoice[];
+      });
+      const encodable = candidates.filter(function isSupported(candidate) {
+        return available.includes(candidate);
+      });
       if (request !== openRequestRef.current) return;
       setEncodableCodecs(encodable);
       const nextContainer =
@@ -187,7 +191,7 @@ export function VideoConverter({ messages }: VideoConverterProps) {
             void openFile(files);
           }}
         />
-        {error ? (
+        {hasText(error) ? (
           <Text role="alert" className="px-5 text-center text-ios-footnote text-ios-red">
             {error}
           </Text>
@@ -278,7 +282,7 @@ export function VideoConverter({ messages }: VideoConverterProps) {
       videoCodec: codec,
       width: outputSize.width,
     };
-    worker.postMessage(command);
+    worker.postMessage(command, []);
   }
 
   const audioNote = !keepsAudio
@@ -437,7 +441,8 @@ export function VideoConverter({ messages }: VideoConverterProps) {
                 return { label: `${value}°`, value: String(value) };
               })}
               onChange={function changeRotation(value: string) {
-                setRotation(Number(value) as Rotation);
+                const selected = Number(value);
+                if (isOneOf([0, 90, 180, 270] as const, selected)) setRotation(selected);
               }}
             />
           </section>
@@ -562,7 +567,7 @@ export function VideoConverter({ messages }: VideoConverterProps) {
           />
         </div>
       ) : null}
-      {error ? (
+      {hasText(error) ? (
         <Text role="alert" className="px-5 text-ios-footnote text-ios-red">
           {error}
         </Text>

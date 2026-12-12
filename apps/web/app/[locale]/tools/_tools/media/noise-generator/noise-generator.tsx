@@ -146,7 +146,7 @@ export function NoiseGenerator({ messages }: NoiseGeneratorProps) {
       loopSeconds,
       0.5,
     ).entries()) {
-      buffer.copyToChannel(channel as Float32Array<ArrayBuffer>, index);
+      buffer.copyToChannel(channel, index);
     }
     const source = context.createBufferSource();
     source.buffer = buffer;
@@ -189,7 +189,7 @@ export function NoiseGenerator({ messages }: NoiseGeneratorProps) {
     const context = new OfflineAudioContext(2, channels[0]?.length ?? 1, exportSampleRate);
     const buffer = context.createBuffer(2, channels[0]?.length ?? 1, exportSampleRate);
     for (const [index, channel] of channels.entries()) {
-      buffer.copyToChannel(channel as Float32Array<ArrayBuffer>, index);
+      buffer.copyToChannel(channel, index);
     }
     const source = context.createBufferSource();
     source.buffer = buffer;

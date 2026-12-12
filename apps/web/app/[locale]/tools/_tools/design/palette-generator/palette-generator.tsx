@@ -1,5 +1,4 @@
 "use client";
-
 import { RefreshIcon } from "@workspace/icons/refresh-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -14,6 +13,7 @@ import { IosSwitchRow } from "../../../../../../components/ios/ios-switch-row";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
 import { downloadBlob } from "../../../../../../lib/download-blob";
+import { occurrenceKey, ownKeys } from "../../../../../../lib/values";
 import { CodeOutput } from "../shared/code-output";
 import {
   formatHex,
@@ -137,6 +137,7 @@ export function PaletteGenerator({ messages }: PaletteGeneratorProps) {
     });
   }
 
+  const nextKey = occurrenceKey();
   return (
     <div className="flex flex-col gap-6">
       <div className="grid gap-6 lg:grid-cols-2">
@@ -248,8 +249,7 @@ export function PaletteGenerator({ messages }: PaletteGeneratorProps) {
             const isLocked = locked[index] === true;
             return (
               <PaletteSwatch
-                // oxlint-disable-next-line react/no-array-index-key
-                key={index}
+                key={nextKey(hex)}
                 hex={hex}
                 label={String(index + 1)}
                 textColor={describeTextColor(color)}
@@ -283,11 +283,9 @@ export function PaletteGenerator({ messages }: PaletteGeneratorProps) {
           <ToolSelectRow
             label={messages.Palette}
             value={exportSource}
-            options={(Object.keys(exportSources) as ExportSource[]).map(
-              function createOption(source) {
-                return { value: source, label: messages[exportSources[source]] };
-              },
-            )}
+            options={ownKeys(exportSources).map(function createOption(source) {
+              return { value: source, label: messages[exportSources[source]] };
+            })}
             onChange={setExportSource}
           />
           <ToolTextInputRow label={messages.Name} value={tokenName} onChange={setTokenName} />

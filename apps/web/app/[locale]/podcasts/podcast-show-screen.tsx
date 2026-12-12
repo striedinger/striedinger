@@ -1,10 +1,10 @@
 "use client";
-
 import { useParams } from "next/navigation";
 import { Suspense } from "react";
 
 import type { PodcastShow } from "./types";
 
+import { hasText } from "../../../lib/values";
 import { findKnownPodcast } from "./podcast-catalog";
 import { useFollowedPodcasts } from "./podcast-library-store";
 import { readSlugSegmentId } from "./podcast-route";
@@ -19,7 +19,7 @@ interface PodcastShowScreenProps {
 export function PodcastShowScreen({ show }: PodcastShowScreenProps) {
   const podcastId = readSlugSegmentId(useParams<{ show: string }>().show);
   const followedPodcasts = useFollowedPodcasts();
-  const knownPodcast = podcastId
+  const knownPodcast = hasText(podcastId)
     ? (findKnownPodcast(podcastId) ??
       followedPodcasts.find(function matchesShow(podcast) {
         return podcast.id === podcastId;

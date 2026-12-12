@@ -32,5 +32,7 @@ export function stripMetadata(
       return stripPngMetadata(bytes, options);
     case "webp":
       return stripWebpMetadata(bytes, options);
+    default:
+      throw new RangeError("Unexpected format");
   }
 }

@@ -1,9 +1,9 @@
 "use client";
-
 import type { PointerEvent, Ref } from "react";
 
 import { useState } from "react";
 
+import { occurrenceKey } from "../../../../../../lib/values";
 import { getNiceTicks } from "./build-chart-data";
 import { scaleLinear } from "./chart-geometry";
 import { chartSurfaceColor, getSeriesColor } from "./chart-palette";
@@ -172,6 +172,7 @@ export function ScatterChart({
           {xName}
         </text>
         {series.map(function renderSeries(item) {
+          const nextKey = occurrenceKey();
           const color = getSeriesColor(item.colorIndex);
           return (
             <g
@@ -181,11 +182,10 @@ export function ScatterChart({
               stroke={chartSurfaceColor}
               strokeWidth={2}
             >
-              {item.points.map(function renderPoint(point, index) {
+              {item.points.map(function renderPoint(point) {
                 return (
                   <circle
-                    // oxlint-disable-next-line react/no-array-index-key
-                    key={index}
+                    key={nextKey(`${point.x},${point.y}`)}
                     cx={xScale(point.x)}
                     cy={yScale(point.y)}
                     r={4}

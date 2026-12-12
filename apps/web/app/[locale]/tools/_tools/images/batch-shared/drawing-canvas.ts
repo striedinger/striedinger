@@ -12,7 +12,7 @@ export function createDrawingCanvas(width: number, height: number): DrawingCanva
 }
 
 export function getDrawingContext(canvas: DrawingCanvas): DrawingContext {
-  const context = canvas.getContext("2d") as DrawingContext | null;
+  const context = canvas.getContext("2d");
   if (!context) throw new Error("The canvas could not be created.");
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = "high";

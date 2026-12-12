@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
@@ -20,6 +19,7 @@ import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolNumberRow } from "../../../../../../components/tools/tool-number-row";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
+import { isOneOf } from "../../../../../../lib/values";
 import { createPdfOutput, downloadPdfOutput } from "../documents-shared/pdf-output";
 import { PdfOutputPreview } from "../documents-shared/pdf-output-preview";
 import { PdfResultSection } from "../documents-shared/pdf-result-section";
@@ -138,7 +138,8 @@ export function PdfImposition({ messages }: PdfImpositionProps) {
                     return { value: String(count), label: String(count) };
                   })}
                   onChange={function selectPagesPerSheet(value) {
-                    setPagesPerSheet(Number(value) as PagesPerSheet);
+                    const selected = Number(value);
+                    if (isOneOf(pagesPerSheetOptions, selected)) setPagesPerSheet(selected);
                     setResult(undefined);
                   }}
                 />

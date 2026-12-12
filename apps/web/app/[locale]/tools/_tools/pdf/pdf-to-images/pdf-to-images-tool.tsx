@@ -97,7 +97,7 @@ function renderInWorker(
       worker.terminate();
       reject(new Error("The pages could not be rendered."));
     });
-    worker.postMessage({ bytes, request } satisfies PdfToImagesWorkerRequest);
+    worker.postMessage({ bytes, request } satisfies PdfToImagesWorkerRequest, []);
   });
 }
 

@@ -104,6 +104,8 @@ export function createBoxShadowPreset(preset: BoxShadowPreset, background: strin
     }
     case "sharp":
       return [presetLayer("sharp-1", { x: 8, y: 8, blur: 0, color: "#111111", opacity: 1 })];
+    default:
+      throw new RangeError("Unexpected preset");
   }
 }
 
@@ -153,5 +155,7 @@ export function createTextShadowPreset(preset: TextShadowPreset, accent: string)
           opacity: 1,
         });
       });
+    default:
+      throw new RangeError("Unexpected preset");
   }
 }

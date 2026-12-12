@@ -1,5 +1,3 @@
-/// <reference lib="webworker" />
-
 import type { InputVideoTrack } from "mediabunny";
 
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from "mediabunny";
@@ -35,7 +33,7 @@ export type FramesReply =
   | { id: number; kind: "error" };
 
 function reply(message: FramesReply) {
-  self.postMessage(message);
+  self.postMessage(message, []);
 }
 
 function encode(canvas: OffscreenCanvas, settings: ImageSettings) {
@@ -156,3 +154,5 @@ async function handleRequest(request: FramesRequest) {
 self.addEventListener("message", function handleMessage(event: MessageEvent<FramesRequest>) {
   void handleRequest(event.data);
 });
+
+declare const self: Pick<Worker, "postMessage" | "addEventListener" | "removeEventListener">;

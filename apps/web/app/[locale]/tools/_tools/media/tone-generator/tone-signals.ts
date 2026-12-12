@@ -36,6 +36,8 @@ function waveformSample(waveform: ToneWaveform, phase: number) {
       return 2 * cycle - 1;
     case "triangle":
       return cycle < 0.5 ? 4 * cycle - 1 : 3 - 4 * cycle;
+    default:
+      throw new RangeError("Unexpected waveform");
   }
 }
 

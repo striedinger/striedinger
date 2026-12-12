@@ -1,5 +1,4 @@
 "use client";
-
 import { SquareStackFillIcon } from "@workspace/icons/square-stack-fill-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -21,6 +20,7 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { getDateTimeFormat } from "../../../../../../lib/intl-cache";
 import { getBaseName } from "../../../../../../lib/tools/file-names";
+import { hasText } from "../../../../../../lib/values";
 import { formatFileSize } from "../shared/format-file-size";
 import { zipBlobs } from "../shared/zip-blobs";
 import { canExtract, extractZipEntry, readZipDirectory } from "./read-zip-directory";
@@ -383,7 +383,7 @@ export function ZipBrowser({ locale, messages }: ZipBrowserProps) {
           })}
         </IosListSection>
       </div>
-      {notice ? (
+      {hasText(notice) ? (
         <Text role="alert" className="px-5 text-ios-footnote text-ios-red">
           {notice}
         </Text>

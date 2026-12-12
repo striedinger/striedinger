@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
@@ -10,6 +9,7 @@ import { ToolFileButton } from "../../../../../../components/tools/tool-file-but
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
 import { formatBytes } from "../../../../../../lib/format-bytes";
+import { hasText } from "../../../../../../lib/values";
 
 export interface TextSourceLabels {
   clear: string;
@@ -111,12 +111,12 @@ export function TextSourcePane({
           </span>
         }
         footer={
-          problem || footer ? (
+          hasText(problem) || hasText(footer) ? (
             <Text
               aria-live="polite"
               className={cn(
                 "text-ios-footnote",
-                problem ? "text-ios-red" : "text-ios-secondary-label",
+                hasText(problem) ? "text-ios-red" : "text-ios-secondary-label",
               )}
             >
               {problem ?? footer}

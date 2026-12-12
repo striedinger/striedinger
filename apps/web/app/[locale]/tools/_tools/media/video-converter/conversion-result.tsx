@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
@@ -7,6 +6,7 @@ import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { formatBytes } from "../../../../../../lib/format-bytes";
+import { hasText } from "../../../../../../lib/values";
 import { ListActionRow } from "../shared/list-action-row";
 
 interface ConversionResultProps {
@@ -58,7 +58,7 @@ export function ConversionResult({ blob, fileName, labels, originalSize }: Conve
           }}
         />
       </IosListSection>
-      {labels.note ? (
+      {hasText(labels.note) ? (
         <Text className="px-5 text-ios-footnote text-ios-secondary-label">{labels.note}</Text>
       ) : null}
     </section>

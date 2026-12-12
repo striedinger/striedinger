@@ -1,10 +1,10 @@
 "use client";
-
 import type { ReactNode } from "react";
 
 import { Text } from "@workspace/ui/components/text";
 
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
+import { hasText } from "../../../../../../lib/values";
 
 interface TextInputPaneProps {
   action?: ReactNode;
@@ -39,10 +39,10 @@ export function TextInputPane({
       action={action}
       footer={
         <div aria-live="polite" className="flex flex-col gap-1">
-          {error ? (
+          {hasText(error) ? (
             <Text className="text-ios-footnote wrap-anywhere text-ios-red">{error}</Text>
           ) : null}
-          {footer ? (
+          {hasText(footer) ? (
             <Text className="text-ios-footnote text-ios-secondary-label">{footer}</Text>
           ) : null}
         </div>

@@ -20,6 +20,8 @@ export function fontUnitToPixels(value: number, unit: FontRelativeUnit, context:
       return (value / 100) * context.parentSize;
     case "pt":
       return (value * 4) / 3;
+    default:
+      throw new RangeError("Unexpected unit");
   }
 }
 
@@ -72,6 +74,8 @@ function viewportUnitSize(unit: ViewportUnit, context: ViewportContext) {
       return Math.min(context.width, largeHeight) / 100;
     case "vmax":
       return Math.max(context.width, largeHeight) / 100;
+    default:
+      throw new RangeError("Unexpected unit");
   }
 }
 

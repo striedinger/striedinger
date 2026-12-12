@@ -1,5 +1,4 @@
 "use client";
-
 import { ArrowUpDownIcon } from "@workspace/icons/arrow-up-down-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -12,6 +11,7 @@ import { iosChipButtonClassName } from "../../../../../../components/ios/ios-but
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
+import { ownKeys } from "../../../../../../lib/values";
 import { contrastRatio, formatHex, parseColor, type Rgba } from "../shared/color";
 import { ColorFieldRow } from "../shared/color-field-row";
 import {
@@ -191,7 +191,7 @@ export function ContrastChecker({ messages }: ContrastCheckerProps) {
           <ToolSelectRow
             label={messages.Target}
             value={target}
-            options={(Object.keys(targets) as Target[]).map(function createOption(value) {
+            options={ownKeys(targets).map(function createOption(value) {
               return { value, label: messages[targets[value]] };
             })}
             onChange={setTarget}

@@ -51,7 +51,7 @@ export async function validatePublicUrl(
   }
 
   const hostname = url.hostname
-    .replace(/^\[|\]$/g, "")
+    .replaceAll(/^\[|\]$/g, "")
     .replace(/\.$/, "")
     .toLowerCase();
 
@@ -67,9 +67,9 @@ export async function validatePublicUrl(
 
   const literalFamily = isIP(hostname);
 
-  if (literalFamily) {
+  if (literalFamily === 4 || literalFamily === 6) {
     assertPublicAddress(hostname);
-    return { address: hostname, family: literalFamily as 4 | 6, url };
+    return { address: hostname, family: literalFamily, url };
   }
 
   let addresses: Array<{ address: string; family: 4 | 6 }>;
@@ -83,7 +83,14 @@ export async function validatePublicUrl(
       void lookup(hostname, { all: true, order: "verbatim" }).then(
         function resolved(result) {
           signal.removeEventListener("abort", abortLookup);
-          resolve(result as Array<{ address: string; family: 4 | 6 }>);
+          const valid = result.filter(function isAddress(entry): entry is {
+            address: string;
+            family: 4 | 6;
+          } {
+            return entry.family === 4 || entry.family === 6;
+          });
+          if (valid.length !== result.length) reject(new PreviewError("unreachable"));
+          else resolve(valid);
           return undefined;
         },
         function failed() {
@@ -144,7 +151,8 @@ function isBlockedIpv4(address: string): boolean {
     return true;
   }
 
-  const [first, second, third] = octets as [number, number, number, number];
+  const [first, second, third] = octets;
+  if (first === undefined || second === undefined || third === undefined) return true;
 
   return (
     first === 0 ||

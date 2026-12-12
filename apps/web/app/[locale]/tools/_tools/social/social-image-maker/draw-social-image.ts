@@ -1,5 +1,6 @@
 import type { SocialSize } from "../shared/social-sizes";
 
+import { hasText } from "../../../../../../lib/values";
 import { drawBlurredImage, placeImage } from "../shared/image-placement";
 import { fitTextBlock } from "./fit-text";
 import { fontStacks, gradientPresets, type SocialDesign } from "./social-design";
@@ -169,7 +170,7 @@ function drawBackground(
     }
     context.fillStyle = gradient;
     context.fillRect(0, 0, width, height);
-    if (preset.glow) {
+    if (hasText(preset.glow)) {
       const glow = context.createRadialGradient(
         width * 0.8,
         height * 0.15,

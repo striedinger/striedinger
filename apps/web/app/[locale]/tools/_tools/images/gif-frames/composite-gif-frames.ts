@@ -6,6 +6,7 @@ export interface GifPatchFrame {
 }
 
 export interface CompositedFrame {
+  frameNumber: number;
   delay: number;
   pixels: Uint8ClampedArray;
 }
@@ -20,7 +21,11 @@ export function compositeGifFrames(
   for (const frame of frames) {
     const before = frame.disposalType === 3 ? canvas.slice() : undefined;
     drawPatch(canvas, width, height, frame);
-    composited.push({ delay: frame.delay, pixels: canvas.slice() });
+    composited.push({
+      frameNumber: composited.length + 1,
+      delay: frame.delay,
+      pixels: canvas.slice(),
+    });
     if (frame.disposalType === 2) clearRect(canvas, width, height, frame.dims);
     else if (before) canvas.set(before);
   }

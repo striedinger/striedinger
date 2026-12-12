@@ -195,5 +195,7 @@ export function TextCodecOptionRows({
     case "morse":
     case "quoted-printable":
       return null;
+    default:
+      throw new RangeError("Unexpected scheme");
   }
 }

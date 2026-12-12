@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import sharp from "sharp";
 
 import { getListeningState } from "../../../lib/spotify/listening-state";
+import { hasText } from "../../../lib/values";
 import { getListeningTranslator } from "../../../messages/listening/get-translator";
 import { getRouteLocale } from "../../get-request-locale";
 import { listeningImageSize } from "./listening-image";
@@ -47,7 +48,7 @@ export default async function OpenGraphImage({ params }: OpenGraphImageProps) {
   const image = new ImageResponse(
     <div
       style={{
-        background: backdrop ? "#111111" : fallbackBackground,
+        background: hasText(backdrop) ? "#111111" : fallbackBackground,
         color: "#ffffff",
         display: "flex",
         fontFamily: "Inter",
@@ -56,7 +57,7 @@ export default async function OpenGraphImage({ params }: OpenGraphImageProps) {
         width: "100%",
       }}
     >
-      {backdrop ? (
+      {hasText(backdrop) ? (
         // oxlint-disable-next-line nextjs/no-img-element
         <img
           src={backdrop}
@@ -109,7 +110,7 @@ export default async function OpenGraphImage({ params }: OpenGraphImageProps) {
           alignItems: "center",
           background: glassFill,
           borderRadius: 28,
-          boxShadow: cover ? "0 30px 80px rgba(0, 0, 0, 0.5)" : glassEdge,
+          boxShadow: hasText(cover) ? "0 30px 80px rgba(0, 0, 0, 0.5)" : glassEdge,
           display: "flex",
           height: coverSize,
           justifyContent: "center",
@@ -120,7 +121,7 @@ export default async function OpenGraphImage({ params }: OpenGraphImageProps) {
           width: coverSize,
         }}
       >
-        {cover ? (
+        {hasText(cover) ? (
           // oxlint-disable-next-line nextjs/no-img-element
           <img src={cover} alt="" width={coverSize} height={coverSize} />
         ) : (

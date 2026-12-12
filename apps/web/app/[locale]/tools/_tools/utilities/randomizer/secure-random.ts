@@ -1,3 +1,4 @@
+import { itemAt } from "../../../../../../lib/values";
 export type RandomSource = (count: number) => Uint32Array;
 
 function cryptoRandomSource(count: number) {
@@ -33,8 +34,8 @@ export function shuffle<Item>(items: readonly Item[], random?: RandomSource): It
   const result = [...items];
   for (let index = result.length - 1; index > 0; index -= 1) {
     const swapIndex = randomBelow(index + 1, random);
-    const item = result[index] as Item;
-    result[index] = result[swapIndex] as Item;
+    const item = itemAt(result, index);
+    result[index] = itemAt(result, swapIndex);
     result[swapIndex] = item;
   }
   return result;

@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 
 import { localizePath } from "../../lib/locale-path";
 import { createPageMetadata, getOpenGraphLocale, siteName, siteUrl } from "../../lib/seo";
+import { hasText } from "../../lib/values";
 import { getTranslator } from "../../messages/get-translator";
 import { getRequestLocale } from "../get-request-locale";
 
@@ -73,13 +74,13 @@ function createVerificationMetadata(): Metadata["verification"] | undefined {
   const google = process.env.GOOGLE_SITE_VERIFICATION;
   const bing = process.env.BING_SITE_VERIFICATION;
 
-  if (!google && !bing) {
+  if (!hasText(google) && !hasText(bing)) {
     return undefined;
   }
 
   return {
-    ...(google ? { google } : {}),
-    ...(bing ? { other: { "msvalidate.01": bing } } : {}),
+    ...(hasText(google) ? { google } : {}),
+    ...(hasText(bing) ? { other: { "msvalidate.01": bing } } : {}),
   };
 }
 

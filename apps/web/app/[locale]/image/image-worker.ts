@@ -2,6 +2,7 @@ import avifPackage from "@jsquash/avif/package.json" with { type: "json" };
 
 import type { CompressionMode } from "./types";
 
+import { hasText } from "../../../lib/values";
 import { targetRatioForMode } from "./optimization-settings";
 
 interface OptimizeImageMessage {
@@ -21,7 +22,7 @@ interface EncodedCandidate {
   type: string;
 }
 
-const worker = self as unknown as DedicatedWorkerGlobalScope;
+const worker = self;
 let avifWorker: Worker | undefined;
 let avifRequestNumber = 0;
 const pendingAvifRequests = new Map<
@@ -86,12 +87,15 @@ async function optimizeImage(request: OptimizeImageMessage) {
             },
           );
     reportProgress(id, 100, "comparing");
-    worker.postMessage({ blob: candidate.blob, id, type: candidate.type });
+    worker.postMessage({ blob: candidate.blob, id, type: candidate.type }, []);
   } catch (error) {
-    worker.postMessage({
-      error: error instanceof Error ? error.message : "This image could not be decoded.",
-      id,
-    });
+    worker.postMessage(
+      {
+        error: error instanceof Error ? error.message : "This image could not be decoded.",
+        id,
+      },
+      [],
+    );
   }
 }
 
@@ -348,15 +352,20 @@ function getAvifWorker() {
   avifWorker = new Worker(`/vendor/jsquash-avif/${avifPackage.version}/worker.js`, {
     type: "module",
   });
-  avifWorker.addEventListener("message", function receiveAvifResult(event) {
-    const result = event.data as { buffer?: ArrayBuffer; error?: string; id: number };
-    const pending = pendingAvifRequests.get(result.id);
-    if (!pending) return;
-    pendingAvifRequests.delete(result.id);
-    if (result.error) pending.reject(new Error(result.error));
-    else if (result.buffer) pending.resolve(result.buffer);
-    else pending.reject(new Error("AVIF encoding failed."));
-  });
+  avifWorker.addEventListener(
+    "message",
+    function receiveAvifResult(
+      event: MessageEvent<{ buffer?: ArrayBuffer; error?: string; id: number }>,
+    ) {
+      const result = event.data;
+      const pending = pendingAvifRequests.get(result.id);
+      if (!pending) return;
+      pendingAvifRequests.delete(result.id);
+      if (hasText(result.error)) pending.reject(new Error(result.error));
+      else if (result.buffer) pending.resolve(result.buffer);
+      else pending.reject(new Error("AVIF encoding failed."));
+    },
+  );
   avifWorker.addEventListener("error", function rejectAvifRequests() {
     for (const pending of pendingAvifRequests.values()) {
       pending.reject(new Error("AVIF encoding is unavailable in this browser."));
@@ -398,7 +407,7 @@ function reportProgress(
   progress: number,
   stage: "decoding" | "compressing" | "comparing",
 ) {
-  worker.postMessage({ id, progress, stage });
+  worker.postMessage({ id, progress, stage }, []);
 }
 
 function sampleImageData(imageData: ImageData) {
@@ -453,3 +462,5 @@ function classifyImage(imageData: ImageData) {
 }
 
 export { worker };
+
+declare const self: Pick<Worker, "postMessage" | "addEventListener" | "removeEventListener">;

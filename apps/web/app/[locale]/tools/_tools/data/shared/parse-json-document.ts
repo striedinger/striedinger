@@ -1,5 +1,7 @@
 import type { JsonValue } from "../../../../json/types";
 
+import { parseJsonValue } from "../../../../json/json-value";
+
 export interface JsonSyntaxError {
   column: number;
   found: string;
@@ -14,7 +16,7 @@ export type JsonDocumentResult =
 export function parseJsonDocument(text: string): JsonDocumentResult {
   if (!text.trim()) return { status: "empty" };
   try {
-    return { status: "valid", value: JSON.parse(text) as JsonValue };
+    return { status: "valid", value: parseJsonValue(text) };
   } catch {
     return { status: "invalid", error: locateJsonSyntaxError(text) };
   }

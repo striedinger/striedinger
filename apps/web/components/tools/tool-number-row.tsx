@@ -1,8 +1,8 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { useId } from "react";
 
+import { hasText } from "../../lib/values";
 import { toolRowClassName, toolRowInputClassName } from "./tool-row-styles";
 
 interface ToolNumberRowProps {
@@ -45,7 +45,7 @@ export function ToolNumberRow({
             onChange(event.currentTarget.valueAsNumber);
           }}
         />
-        {unit ? (
+        {hasText(unit) ? (
           <Text as="span" className="shrink-0 text-ios-body text-ios-secondary-label">
             {unit}
           </Text>

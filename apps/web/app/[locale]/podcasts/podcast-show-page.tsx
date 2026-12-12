@@ -82,7 +82,7 @@ export function PodcastShowPage({ podcast, show }: PodcastShowPageProps) {
               </Text>
               <Text className="text-ios-body text-white/75">{podcast.author}</Text>
               <Text className="mt-0.5 text-ios-footnote text-white/60">
-                {[podcast.genre, podcast.explicit ? messages.Explicit : ""]
+                {[podcast.genre, (podcast.explicit ?? false) ? messages.Explicit : ""]
                   .filter(Boolean)
                   .join(" · ")}
               </Text>

@@ -1,18 +1,17 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { WorkerRequestMessage } from "../shared/worker-protocol";
+import type { WorkerRequestMessage } from "../../../../../../lib/tools/worker-protocol";
 
+import { pickMessages } from "../../../../../../components/tools/tool-messages";
 import { patternTimeoutMilliseconds } from "../shared/limits";
 import { parseTableRequest } from "../shared/parse-table-request";
 import { CsvStudio } from "./csv-studio";
 import { csvStudioMessageKeys } from "./csv-studio-messages";
 
-const messages = Object.fromEntries(
-  csvStudioMessageKeys.map(function useKeyAsText(key) {
-    return [key, key];
-  }),
-) as Record<(typeof csvStudioMessageKeys)[number], string>;
+const messages = pickMessages(function identity(key) {
+  return key;
+}, csvStudioMessageKeys);
 
 const terminatedWorkers: string[] = [];
 
@@ -24,11 +23,9 @@ class TableWorker extends EventTarget {
     this.url = String(url);
   }
 
-  postMessage({ id, request }: WorkerRequestMessage) {
+  postMessage({ id, request }: WorkerRequestMessage<Parameters<typeof parseTableRequest>[0]>) {
     if (!this.url.includes("parse-table-worker")) return;
-    const response = parseTableRequest(
-      JSON.parse(request) as Parameters<typeof parseTableRequest>[0],
-    );
+    const response = parseTableRequest(request);
     this.dispatchEvent(new MessageEvent("message", { data: { id, ok: true, response } }));
   }
 

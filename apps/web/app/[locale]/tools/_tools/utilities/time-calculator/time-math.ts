@@ -1,3 +1,4 @@
+import { hasText } from "../../../../../../lib/values";
 const secondsPerDay = 86_400;
 
 const unitSeconds: Readonly<Record<string, number>> = {
@@ -51,7 +52,7 @@ export function parseDuration(text: string): number | undefined {
 }
 
 function parseNumber(value: string | undefined) {
-  return value ? Number(value.replace(",", ".")) : 0;
+  return hasText(value) ? Number(value.replace(",", ".")) : 0;
 }
 
 function parseIsoDuration(text: string) {

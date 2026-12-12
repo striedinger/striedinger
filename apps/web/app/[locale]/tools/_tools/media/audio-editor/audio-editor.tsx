@@ -1,5 +1,4 @@
 "use client";
-
 import { MusicNoteIcon } from "@workspace/icons/music-note-icon";
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef, useState } from "react";
@@ -17,6 +16,7 @@ import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
 import { ToolFilePicker } from "../../../../../../components/tools/tool-file-picker";
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { getBaseName } from "../../../../../../lib/tools/file-names";
+import { hasText } from "../../../../../../lib/values";
 import { getClipDuration } from "../shared/audio-clip";
 import { AudioExportSection } from "../shared/audio-export-section";
 import { defaultAudioExportSettings, exportAudioClip } from "../shared/audio-export-settings";
@@ -148,7 +148,7 @@ export function AudioEditor({ messages }: AudioEditorProps) {
       setRange(keepsLength ? range : { end: editedDuration, start: 0 });
     }
     worker.addEventListener("message", handleReply);
-    worker.postMessage(request);
+    worker.postMessage(request, []);
   }
 
   async function exportClip() {
@@ -201,7 +201,7 @@ export function AudioEditor({ messages }: AudioEditorProps) {
           {messages["Decoding audio…"]}
         </Text>
       ) : null}
-      {error ? (
+      {hasText(error) ? (
         <Text role="alert" className="px-4 text-ios-footnote text-ios-red">
           {error}
         </Text>

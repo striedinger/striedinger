@@ -42,7 +42,7 @@ export function CalculatorKeyButton({
         "flex h-12 min-w-0 items-center justify-center rounded-ios-lg transition-[transform,opacity] duration-100 outline-none select-none focus-visible:ring-2 focus-visible:ring-ios-tint/60 active:scale-95 active:opacity-70 motion-reduce:transition-none",
         toneClassNames[tone],
         wide && "col-span-2",
-        isActive && "bg-ios-tint text-white",
+        (isActive ?? false) && "bg-ios-tint text-white",
       )}
       onClick={onPress}
       onKeyDown={onKeyDown}

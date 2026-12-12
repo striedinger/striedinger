@@ -48,7 +48,7 @@ export function TotpCodeDisplay({ locale, messages, secret, settings }: TotpCode
   useEffect(
     function computeCodes() {
       const bytes = base32ToBytes(secret);
-      if (!bytes || step < 0) return;
+      if (!bytes || step < 0) return undefined;
       let cancelled = false;
       void Promise.all([
         generateHotp(bytes, step, digits, algorithm),

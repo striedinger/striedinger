@@ -1,8 +1,7 @@
-/// <reference lib="webworker" />
-
 import { applyPalette, GIFEncoder, quantize } from "gifenc";
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from "mediabunny";
 
+import { localBytes } from "../../../../../../lib/array-buffers";
 import { ditherToPalette } from "./dither";
 import { planGifFrames } from "./gif-plan";
 
@@ -26,7 +25,7 @@ export type GifReply =
   | { id: number; kind: "error" };
 
 function reply(message: GifReply) {
-  self.postMessage(message);
+  self.postMessage(message, []);
 }
 
 async function encodeGif(request: GifRequest) {
@@ -52,7 +51,7 @@ async function encodeGif(request: GifRequest) {
     for await (const wrapped of sink.canvasesAtTimestamps(timestamps)) {
       index += 1;
       if (!wrapped) continue;
-      const context = (wrapped.canvas as OffscreenCanvas).getContext("2d");
+      const context = wrapped.canvas.getContext("2d");
       if (!context) continue;
       const pixels = context.getImageData(0, 0, request.width, request.height).data;
       const palette = quantize(pixels, 256);
@@ -72,7 +71,7 @@ async function encodeGif(request: GifRequest) {
     }
     encoder.finish();
     reply({
-      blob: new Blob([encoder.bytes() as Uint8Array<ArrayBuffer>], { type: "image/gif" }),
+      blob: new Blob([localBytes(encoder.bytes())], { type: "image/gif" }),
       id: request.id,
       kind: "done",
     });
@@ -86,3 +85,5 @@ async function encodeGif(request: GifRequest) {
 self.addEventListener("message", function handleRequest(event: MessageEvent<GifRequest>) {
   void encodeGif(event.data);
 });
+
+declare const self: Pick<Worker, "postMessage" | "addEventListener" | "removeEventListener">;

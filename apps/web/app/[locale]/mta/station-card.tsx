@@ -4,6 +4,7 @@ import { cn } from "@workspace/ui/lib/utils";
 import type { LiveStation, MtaLabels } from "./types";
 
 import { getDateTimeFormat } from "../../../lib/intl-cache";
+import { occurrenceKey } from "../../../lib/values";
 import { TrainIcon } from "./train-icon";
 
 interface StationCardProps {
@@ -20,6 +21,7 @@ export function StationCard({ labels, locale, station }: StationCardProps) {
     timeZone: "America/New_York",
   });
 
+  const nextKey = occurrenceKey();
   return (
     <article className="overflow-hidden rounded-ios-xl bg-ios-grouped-cell">
       <header className="flex items-start justify-between gap-3 px-4 pt-3.5 pb-3">
@@ -48,7 +50,7 @@ export function StationCard({ labels, locale, station }: StationCardProps) {
           const isArriving = arrival.minutes <= 2;
           return (
             <li
-              key={`${arrival.route}-${arrival.direction}-${arrival.arrivalAt}-${index}`}
+              key={nextKey(`${arrival.route}-${arrival.direction}-${arrival.arrivalAt}`)}
               className="relative flex min-h-13.5 items-center gap-3 py-2 pr-4 pl-4 before:absolute before:top-0 before:right-0 before:left-13 before:h-px before:scale-y-50 before:bg-ios-separator"
             >
               <TrainIcon route={arrival.route} />

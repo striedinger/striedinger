@@ -1,5 +1,3 @@
-/// <reference lib="webworker" />
-
 import type { AudioClip } from "../shared/audio-clip";
 import type { JoinSettings } from "./join-clips";
 
@@ -26,6 +24,8 @@ self.addEventListener("message", function handleRequest(event: MessageEvent<Join
     );
   } catch {
     const reply: JoinReply = { error: true, id };
-    self.postMessage(reply);
+    self.postMessage(reply, []);
   }
 });
+
+declare const self: Pick<Worker, "postMessage" | "addEventListener" | "removeEventListener">;

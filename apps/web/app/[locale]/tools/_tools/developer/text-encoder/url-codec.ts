@@ -18,6 +18,8 @@ export function encodeUrl(text: string, variant: UrlVariant): CodecResult {
               return `%${(character.codePointAt(0) ?? 0).toString(16).toUpperCase()}`;
             }),
         );
+      default:
+        throw new RangeError("Unexpected URL variant");
     }
   } catch {
     return fail("invalid-utf8");

@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 
+import { hasText } from "./lib/values";
+
 const publicMetadataCacheControl =
   "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800";
 
@@ -39,7 +41,7 @@ function createReportOnlyContentSecurityPolicy(
   return reportOnlyContentSecurityPolicyDirectives
     .flatMap(function applyOverride([directive, value]) {
       const overriddenValue = Object.hasOwn(overrides, directive) ? overrides[directive] : value;
-      return overriddenValue ? [`${directive} ${overriddenValue}`] : [];
+      return hasText(overriddenValue) ? [`${directive} ${overriddenValue}`] : [];
     })
     .join("; ");
 }
@@ -65,9 +67,8 @@ const nextConfig: NextConfig = {
   },
   poweredByHeader: false,
   reactCompiler: true,
-  // oxlint-disable-next-line typescript/require-await
-  async headers() {
-    return [
+  headers() {
+    return Promise.resolve([
       {
         source: "/:path*",
         headers: [
@@ -180,10 +181,9 @@ const nextConfig: NextConfig = {
         source: "/vendor/jsquash-avif/:version/worker.js",
         headers: [{ key: "Cache-Control", value: "public, max-age=0, must-revalidate" }],
       },
-    ];
+    ]);
   },
   transpilePackages: ["@workspace/icons", "@workspace/i18n", "@workspace/ui"],
-  typescript: { ignoreBuildErrors: true },
 };
 
 export default nextConfig;

@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
 
@@ -12,6 +11,7 @@ import { ToolPreviewSurface } from "../../../../../../components/tools/tool-prev
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
+import { hasText, ownKeys } from "../../../../../../lib/values";
 import { isScannableColorPair } from "../shared/color-contrast";
 import { ImageExportActions } from "../shared/image-export-actions";
 import { SvgPreview } from "../shared/svg-preview";
@@ -51,7 +51,7 @@ export function QrGenerator({ messages }: QrGeneratorProps) {
   const [pngSize, setPngSize] = useState(1_024);
   const debouncedFields = useDebouncedValue(fields, 150);
   const payloadResult = buildQrPayload(type, debouncedFields);
-  const errorCorrection = style.logoHref ? "H" : style.errorCorrection;
+  const errorCorrection = hasText(style.logoHref) ? "H" : style.errorCorrection;
   const matrix =
     payloadResult.status === "ready"
       ? createQrMatrix(payloadResult.payload, errorCorrection, style.quietZone)
@@ -82,11 +82,9 @@ export function QrGenerator({ messages }: QrGeneratorProps) {
           <ToolSelectRow
             label={messages.Type}
             value={type}
-            options={(Object.keys(contentLabelKeys) as QrContentType[]).map(
-              function createOption(value) {
-                return { value, label: messages[contentLabelKeys[value]] };
-              },
-            )}
+            options={ownKeys(contentLabelKeys).map(function createOption(value) {
+              return { value, label: messages[contentLabelKeys[value]] };
+            })}
             onChange={setType}
           />
         </IosListSection>
@@ -95,7 +93,7 @@ export function QrGenerator({ messages }: QrGeneratorProps) {
       </div>
       <div className="flex min-w-0 flex-col gap-6 lg:sticky lg:top-4">
         <ToolPreviewSurface className="aspect-square p-6">
-          {svg ? (
+          {hasText(svg) ? (
             <SvgPreview svg={svg} label={messages["QR code"]} className="size-full" />
           ) : (
             <Text
@@ -106,12 +104,12 @@ export function QrGenerator({ messages }: QrGeneratorProps) {
             </Text>
           )}
         </ToolPreviewSurface>
-        {svg && !isScannableColorPair(style.foreground, style.background) ? (
+        {hasText(svg) && !isScannableColorPair(style.foreground, style.background) ? (
           <Text role="alert" className="px-5 text-ios-footnote text-ios-orange">
             {messages["Low contrast or light marks on a dark background may not scan."]}
           </Text>
         ) : null}
-        {svg && matrix ? (
+        {hasText(svg) && matrix ? (
           <>
             <IosListSection className="px-0" header={messages.Export}>
               <ToolSliderRow

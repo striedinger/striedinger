@@ -134,6 +134,8 @@ export function AudioEffectSection({ disabled, messages, onApply }: AudioEffectS
         };
       case "channels":
         return { kind, mode: channelMode };
+      default:
+        throw new RangeError("Unexpected kind");
     }
   }
 
@@ -159,6 +161,8 @@ export function AudioEffectSection({ disabled, messages, onApply }: AudioEffectS
       case "reverse":
       case "remove-silence":
         return name;
+      default:
+        throw new RangeError("Unexpected kind");
     }
   }
 

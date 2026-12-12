@@ -69,6 +69,8 @@ function resolveBackground(
       return { ...customGradient, kind: "gradient" };
     case "transparent":
       return { kind: "transparent" };
+    default:
+      throw new RangeError("Unexpected style");
   }
 }
 
@@ -155,7 +157,7 @@ export function ScreenshotStudio({ messages }: ScreenshotStudioProps) {
 
   useEffect(
     function resetCopyConfirmation() {
-      if (copyState === "idle") return;
+      if (copyState === "idle") return undefined;
       const timeoutId = window.setTimeout(function reset() {
         setCopyState("idle");
       }, 2000);

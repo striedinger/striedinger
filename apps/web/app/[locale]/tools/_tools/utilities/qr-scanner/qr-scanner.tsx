@@ -1,5 +1,4 @@
 "use client";
-
 import { CameraIcon } from "@workspace/icons/camera-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -14,6 +13,7 @@ import {
 } from "../../../../../../components/ios/ios-button-styles";
 import { IosFileDropZone } from "../../../../../../components/ios/ios-file-drop-zone";
 import { ToolFileButton } from "../../../../../../components/tools/tool-file-button";
+import { hasText } from "../../../../../../lib/values";
 import { CameraScanner } from "./camera-scanner";
 import { classifyScan } from "./classify-scan";
 import { decodeImageFile, type DetectedCode } from "./decode-codes";
@@ -119,7 +119,7 @@ export function QrScanner({ messages }: QrScannerProps) {
         />
       ) : null}
       <div aria-live="polite" className="flex flex-col gap-4">
-        {notice ? (
+        {hasText(notice) ? (
           <Text role="alert" className="px-5 text-ios-subheadline text-ios-red">
             {notice}
           </Text>

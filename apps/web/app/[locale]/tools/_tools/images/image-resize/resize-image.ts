@@ -1,4 +1,5 @@
 import { canvasToBlob, loadImageBitmap } from "../../../../../../lib/tools/images";
+import { hasText } from "../../../../../../lib/values";
 import { getCanvasLimitScale, type CanvasLimits } from "../batch-shared/canvas-limits";
 import {
   createDrawingCanvas,
@@ -38,7 +39,7 @@ export async function resizeImage(request: ResizeRequest): Promise<ResizeResult>
     const canvas = createDrawingCanvas(plan.width, plan.height);
     const context = getDrawingContext(canvas);
     const fill = request.background ?? (supportsTransparency(type) ? null : "#ffffff");
-    if (fill) {
+    if (hasText(fill)) {
       context.fillStyle = fill;
       context.fillRect(0, 0, plan.width, plan.height);
     }

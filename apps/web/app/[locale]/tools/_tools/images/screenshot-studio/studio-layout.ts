@@ -125,6 +125,8 @@ function getAspectRatio(aspect: StudioAspect) {
       return 1;
     case "4:5":
       return 4 / 5;
+    default:
+      throw new RangeError("Unexpected aspect");
   }
 }
 

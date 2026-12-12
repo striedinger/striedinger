@@ -18,6 +18,8 @@ export function getGrid(pagesPerSheet: PagesPerSheet, landscape: boolean) {
       return { columns: 3, rows: 3 };
     case 16:
       return { columns: 4, rows: 4 };
+    default:
+      throw new RangeError("Unexpected pagesPerSheet");
   }
 }
 
@@ -101,5 +103,7 @@ export function getRotatedPlacement(
       return { rotate: 180, x: x + width * scale, y: y + height * scale };
     case 270:
       return { rotate: 90, x: x + height * scale, y };
+    default:
+      throw new RangeError("Unexpected rotation");
   }
 }

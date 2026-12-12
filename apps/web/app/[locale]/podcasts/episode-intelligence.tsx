@@ -44,7 +44,7 @@ export function EpisodeIntelligence({
 
   useEffect(
     function detectForeignDescription() {
-      if (!canTranslate) return;
+      if (!canTranslate) return undefined;
       let isCurrent = true;
       findTranslatableLanguage(description, locale)
         .then(function offerTranslation(language) {

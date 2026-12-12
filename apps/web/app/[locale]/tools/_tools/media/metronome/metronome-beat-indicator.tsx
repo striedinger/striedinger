@@ -2,6 +2,8 @@ import { cn } from "@workspace/ui/lib/utils";
 
 import type { TickKind } from "./metronome-schedule";
 
+import { occurrenceKey } from "../../../../../../lib/values";
+
 interface MetronomeBeatIndicatorProps {
   accents: readonly TickKind[];
   currentBeat: number | null;
@@ -13,6 +15,7 @@ export function MetronomeBeatIndicator({
   currentBeat,
   label,
 }: MetronomeBeatIndicatorProps) {
+  const nextKey = occurrenceKey();
   return (
     <div
       role="img"
@@ -23,8 +26,7 @@ export function MetronomeBeatIndicator({
         const isCurrent = beat === currentBeat;
         return (
           <span
-            // oxlint-disable-next-line react/no-array-index-key
-            key={beat}
+            key={nextKey(kind)}
             className={cn(
               "rounded-full transition-transform duration-75 motion-reduce:transition-none",
               kind === "accent" ? "size-6" : kind === "secondary" ? "size-5.5" : "size-5",

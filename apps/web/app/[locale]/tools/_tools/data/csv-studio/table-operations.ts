@@ -333,6 +333,8 @@ export function applyTableOperation(
       });
       return { changedCount: table.rows.length, table: { columns, rows, nextId } };
     }
+    default:
+      throw new RangeError("Unexpected type");
   }
 }
 

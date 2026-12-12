@@ -188,5 +188,5 @@ export async function extractZipEntry(archive: Blob, entry: ZipEntry): Promise<B
   const inflated = inflateSync(new Uint8Array(await compressed.arrayBuffer()), {
     out: new Uint8Array(entry.size),
   });
-  return new Blob([inflated as Uint8Array<ArrayBuffer>]);
+  return new Blob([inflated]);
 }

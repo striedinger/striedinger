@@ -1,5 +1,4 @@
 "use client";
-
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { LogoPosition, SocialDesign } from "./social-design";
 import type { SocialImageMakerMessageKey } from "./social-image-maker-messages";
@@ -12,6 +11,7 @@ import { ToolFileButton } from "../../../../../../components/tools/tool-file-but
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
+import { ownKeys } from "../../../../../../lib/values";
 import { formatPercent } from "../shared/format-percent";
 
 interface MakerLogoSectionProps {
@@ -78,11 +78,9 @@ export function MakerLogoSection({
             <ToolSelectRow
               label={messages.Position}
               value={design.logoPosition}
-              options={(Object.keys(positionLabelKeys) as LogoPosition[]).map(
-                function toOption(value) {
-                  return { value, label: messages[positionLabelKeys[value]] };
-                },
-              )}
+              options={ownKeys(positionLabelKeys).map(function toOption(value) {
+                return { value, label: messages[positionLabelKeys[value]] };
+              })}
               onChange={function updatePosition(logoPosition) {
                 onChange({ logoPosition });
               }}

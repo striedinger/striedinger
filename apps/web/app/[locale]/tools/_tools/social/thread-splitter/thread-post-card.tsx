@@ -1,10 +1,10 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useId } from "react";
 
 import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-button";
+import { hasText } from "../../../../../../lib/values";
 
 interface ThreadPostCardProps {
   copiedLabel: string;
@@ -65,7 +65,7 @@ export function ThreadPostCard({
             isOver ? "font-semibold text-ios-red" : "text-ios-secondary-label",
           )}
         >
-          {overLabel ? `${overLabel} · ` : null}
+          {hasText(overLabel) ? `${overLabel} · ` : null}
           {counterLabel}
         </Text>
       </div>

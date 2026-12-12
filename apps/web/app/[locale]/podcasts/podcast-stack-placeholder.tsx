@@ -1,5 +1,4 @@
 "use client";
-
 import { ChevronLeftIcon } from "@workspace/icons/chevron-left-icon";
 import { Text } from "@workspace/ui/components/text";
 
@@ -7,6 +6,7 @@ import { IosNavigationBar } from "../../../components/ios/ios-navigation-bar";
 import { useIosRouter } from "../../../components/ios/ios-navigation-context";
 import { IosScreen } from "../../../components/ios/ios-screen";
 import { IosSkeleton } from "../../../components/ios/ios-skeleton";
+import { hasText } from "../../../lib/values";
 import { EpisodeListSkeleton } from "./episode-list-skeleton";
 import { PodcastPageBarButton } from "./podcast-page-bar-button";
 import { getTabHref } from "./podcast-route";
@@ -22,7 +22,7 @@ export function PodcastStackPlaceholder({ message }: PodcastStackPlaceholderProp
   const iosRouter = useIosRouter();
 
   return (
-    <IosScreen aria-busy={message ? undefined : true} className={podcastsScreenClassName}>
+    <IosScreen aria-busy={hasText(message) ? undefined : true} className={podcastsScreenClassName}>
       <IosNavigationBar
         title={messages.Episodes}
         titleDisplay="hidden"
@@ -39,7 +39,7 @@ export function PodcastStackPlaceholder({ message }: PodcastStackPlaceholderProp
           </PodcastPageBarButton>
         }
       />
-      {message ? (
+      {hasText(message) ? (
         <Text className="px-8 pt-[20vh] text-center text-ios-body text-ios-secondary-label">
           {message}
         </Text>

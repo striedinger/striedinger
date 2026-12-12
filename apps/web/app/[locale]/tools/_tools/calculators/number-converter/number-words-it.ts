@@ -1,5 +1,7 @@
 import type { NumberWordsLanguage } from "./number-words-types";
 
+import { hasText } from "../../../../../../lib/values";
+
 const units = [
   "zero",
   "uno",
@@ -112,7 +114,7 @@ const firstOrdinals = [
 function ordinal(value: number) {
   if (value < 1 || value >= 1e6) return null;
   const small = firstOrdinals[value];
-  if (small) return small;
+  if (hasText(small)) return small;
   const words = cardinal(value);
   if (words.endsWith("tré")) return `${words.slice(0, -1)}eesimo`;
   if (words.endsWith("sei")) return `${words}esimo`;

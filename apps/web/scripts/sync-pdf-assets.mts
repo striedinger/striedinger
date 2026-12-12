@@ -1,6 +1,8 @@
-import { copyFile, cp, mkdir, readFile } from "node:fs/promises";
+import { copyFile, cp, mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { readVersion } from "./read-version.mts";
 
 const QPDF_RUN_VERSION = "0.2.1";
 const packageDirectory = dirname(dirname(fileURLToPath(import.meta.resolve("qpdf-run"))));
@@ -20,11 +22,9 @@ await Promise.all([
   ),
 ]);
 
-const PDFJS_VERSION = (
-  JSON.parse(
-    await readFile(fileURLToPath(import.meta.resolve("pdfjs-dist/package.json")), "utf8"),
-  ) as { version: string }
-).version;
+const PDFJS_VERSION = await readVersion(
+  fileURLToPath(import.meta.resolve("pdfjs-dist/package.json")),
+);
 const pdfjsDirectory = dirname(fileURLToPath(import.meta.resolve("pdfjs-dist/package.json")));
 const pdfjsOutputDirectory = fileURLToPath(
   new URL(`../public/vendor/pdfjs-dist/${PDFJS_VERSION}/`, import.meta.url),

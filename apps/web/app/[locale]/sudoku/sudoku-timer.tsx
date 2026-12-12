@@ -16,7 +16,7 @@ export function SudokuTimer({ completedSeconds, startedAt }: SudokuTimerProps) {
   useEffect(
     function updateTimer() {
       if (completedSeconds !== undefined || startedAt === undefined) {
-        return;
+        return undefined;
       }
       const timerStartedAt = startedAt;
 

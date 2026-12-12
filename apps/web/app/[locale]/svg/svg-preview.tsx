@@ -5,6 +5,7 @@ import { cn } from "@workspace/ui/lib/utils";
 
 import type { SvgPreviewBackground } from "./types";
 
+import { hasText } from "../../../lib/values";
 import { createSvgDataUrl } from "./export-svg-png";
 
 interface SvgPreviewProps {
@@ -37,7 +38,7 @@ export function SvgPreview({
         data-stale={isStale ? "" : undefined}
         className="flex size-full items-center justify-center p-8 transition-opacity duration-200 data-stale:opacity-50 motion-reduce:transition-none"
       >
-        {source ? (
+        {hasText(source) ? (
           // oxlint-disable-next-line nextjs/no-img-element
           <img
             alt={label}

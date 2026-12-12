@@ -109,9 +109,10 @@ export function IosSwipeActions({
 
   useEffect(
     function closeWhenInteractingElsewhere() {
-      if (!openSide) return;
+      if (!openSide) return undefined;
       function closeOnOutsidePointer(event: PointerEvent) {
-        if (containerRef.current?.contains(event.target as Node)) return;
+        if (event.target instanceof Node && (containerRef.current?.contains(event.target) ?? false))
+          return;
         closeFromOutside();
       }
       document.addEventListener("pointerdown", closeOnOutsidePointer, true);
@@ -158,7 +159,7 @@ export function IosSwipeActions({
         trailingPanelRef.current?.contains(document.activeElement) === true);
     settle(null);
     if (!actionHadFocus) return;
-    if (origin?.isConnected) origin.focus();
+    if (origin?.isConnected === true) origin.focus();
     else contentRef.current?.querySelector<HTMLElement>(focusableSelector)?.focus();
   }
 
@@ -168,7 +169,8 @@ export function IosSwipeActions({
   }
 
   function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    const target = event.target as HTMLElement;
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
     if (
       event.defaultPrevented ||
       event.altKey ||
@@ -186,7 +188,7 @@ export function IosSwipeActions({
       return;
     }
     if (target.isContentEditable || target.matches("input, textarea, select")) return;
-    if (!contentRef.current?.contains(target)) return;
+    if (!(contentRef.current?.contains(target) ?? false)) return;
     if (event.key === "ArrowLeft") {
       if (openSide === "leading") settle(null);
       else if (trailingActions.length > 0) revealFromKeyboard("trailing", target);

@@ -1,5 +1,4 @@
 "use client";
-
 import { useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -11,6 +10,7 @@ import { IosSwitchRow } from "../../../../../../components/ios/ios-switch-row";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolNumberRow } from "../../../../../../components/tools/tool-number-row";
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
+import { mapKeys } from "../../../../../../lib/values";
 import { CodeOutput } from "../shared/code-output";
 import { ColorFieldRow } from "../shared/color-field-row";
 import {
@@ -83,14 +83,9 @@ export function CornerRadiusEditor({ messages }: CornerRadiusEditorProps) {
     function convert(amount: number, size: number) {
       return Math.round(nextUnit === "%" ? (amount / size) * 100 : (amount / 100) * size);
     }
-    const converted = Object.fromEntries(
-      cornerNames.map(function convertCorner(corner) {
-        return [
-          corner,
-          { x: convert(radii[corner].x, boxWidth), y: convert(radii[corner].y, boxHeight) },
-        ];
-      }),
-    ) as Record<CornerName, { x: number; y: number }>;
+    const converted = mapKeys(cornerNames, function convertCorner(corner) {
+      return { x: convert(radii[corner].x, boxWidth), y: convert(radii[corner].y, boxHeight) };
+    });
     setRadii(converted);
     setUnit(nextUnit);
   }
@@ -195,11 +190,9 @@ export function CornerRadiusEditor({ messages }: CornerRadiusEditorProps) {
               setIsElliptical(checked);
               if (!checked) {
                 setRadii(
-                  Object.fromEntries(
-                    cornerNames.map(function makeCircular(corner) {
-                      return [corner, { x: radii[corner].x, y: radii[corner].x }];
-                    }),
-                  ) as Record<CornerName, { x: number; y: number }>,
+                  mapKeys(cornerNames, function makeCircular(corner) {
+                    return { x: radii[corner].x, y: radii[corner].x };
+                  }),
                 );
               }
             }}

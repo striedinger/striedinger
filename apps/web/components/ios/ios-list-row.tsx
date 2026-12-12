@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { ChevronRightIcon } from "@workspace/icons/chevron-right-icon";
 import { cn } from "@workspace/ui/lib/utils";
 
+import { hasText } from "../../lib/values";
 import { hasContent } from "./has-content";
 import { IosLink } from "./ios-link";
 
@@ -56,7 +57,7 @@ export function IosListRow({
         hasContent(icon) ? "not-last:after:left-13" : "not-last:after:left-4",
       )}
     >
-      {href ? (
+      {hasText(href) ? (
         <IosLink
           href={href}
           aria-current={selected ? "page" : undefined}

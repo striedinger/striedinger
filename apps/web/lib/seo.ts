@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import type { SitePath } from "./locale-path";
 
 import { createLanguageAlternates, localizePath } from "./locale-path";
+import { hasText } from "./values";
 
 export const siteName = "Hugo Striedinger";
 export const siteUrl = "https://striedinger.co";
@@ -116,7 +117,7 @@ export function createWebApplicationStructuredData({
         description,
         applicationCategory,
         operatingSystem: "Any",
-        ...(browserRequirements ? { browserRequirements } : {}),
+        ...(hasText(browserRequirements) ? { browserRequirements } : {}),
         ...(featureList ? { featureList } : {}),
         inLanguage: locale,
         isAccessibleForFree: true,

@@ -1,5 +1,4 @@
 "use client";
-
 import { RefreshIcon } from "@workspace/icons/refresh-icon";
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -14,6 +13,7 @@ import { IosSwitchRow } from "../../../../../../components/ios/ios-switch-row";
 import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-button";
 import { ToolNumberRow } from "../../../../../../components/tools/tool-number-row";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
+import { hasText } from "../../../../../../lib/values";
 import { prependHistory } from "./history-limit";
 import { RandomHistory } from "./random-history";
 import { randomInteger, uniqueIntegers } from "./secure-random";
@@ -51,7 +51,7 @@ export function NumberPanel({ locale, messages }: NumberPanelProps) {
   }
 
   function generate() {
-    if (error) return;
+    if (hasText(error)) return;
     const drawn = noRepeats
       ? (uniqueIntegers(low, high, amount) ?? [])
       : Array.from({ length: amount }, function drawValue() {
@@ -104,7 +104,7 @@ export function NumberPanel({ locale, messages }: NumberPanelProps) {
           onCheckedChange={setSorted}
         />
       </IosListSection>
-      {error ? (
+      {hasText(error) ? (
         <Text role="alert" className="px-5 text-ios-footnote text-ios-red">
           {error}
         </Text>

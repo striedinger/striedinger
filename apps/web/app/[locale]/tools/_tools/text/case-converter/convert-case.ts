@@ -72,6 +72,8 @@ function convertLineCase(line: string, textCase: TextCase) {
       return joinWords(splitWords(line), "/", lowercase);
     case "slug":
       return toSlug(line);
+    default:
+      throw new RangeError("Unexpected textCase");
   }
 }
 

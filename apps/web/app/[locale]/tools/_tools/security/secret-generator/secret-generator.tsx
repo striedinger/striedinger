@@ -1,5 +1,4 @@
 "use client";
-
 import { RefreshIcon } from "@workspace/icons/refresh-icon";
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
@@ -18,6 +17,7 @@ import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-ro
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
+import { ownKeys } from "../../../../../../lib/values";
 import { randomBytes } from "../shared/byte-encoding";
 import {
   alphabetPresets,
@@ -111,11 +111,9 @@ export function SecretGenerator({ locale, messages }: SecretGeneratorProps) {
           <ToolSelectRow
             label={messages.Format}
             value={settings.format}
-            options={(Object.keys(formatLabelKeys) as SecretFormat[]).map(
-              function createOption(format) {
-                return { value: format, label: messages[formatLabelKeys[format]] };
-              },
-            )}
+            options={ownKeys(formatLabelKeys).map(function createOption(format) {
+              return { value: format, label: messages[formatLabelKeys[format]] };
+            })}
             onChange={function updateFormat(format) {
               update({ format });
             }}
@@ -126,11 +124,9 @@ export function SecretGenerator({ locale, messages }: SecretGeneratorProps) {
                 label={messages.Characters}
                 value={settings.alphabetPreset}
                 options={[
-                  ...(Object.keys(presetLabelKeys) as AlphabetPreset[]).map(
-                    function createOption(preset) {
-                      return { value: preset, label: messages[presetLabelKeys[preset]] };
-                    },
-                  ),
+                  ...ownKeys(presetLabelKeys).map(function createOption(preset) {
+                    return { value: preset, label: messages[presetLabelKeys[preset]] };
+                  }),
                   { value: "custom" as const, label: messages.Custom },
                 ]}
                 onChange={function updatePreset(alphabetPreset) {

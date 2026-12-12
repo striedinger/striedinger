@@ -1,3 +1,4 @@
+import { itemAt } from "../../../../../../lib/values";
 interface DuplicateSearchOptions<Item> {
   hash: (blob: Blob) => Promise<string>;
   includeEmpty: boolean;
@@ -28,16 +29,16 @@ export async function findDuplicateGroups<Item>(
     return String(toBlob(item).size);
   });
   const sizeGroups = [...bySize.values()].filter(function isCandidate(group) {
-    return group.length > 1 && (includeEmpty || toBlob(group[0] as Item).size > 0);
+    return group.length > 1 && (includeEmpty || toBlob(itemAt(group, 0)).size > 0);
   });
   const totalBytes = sizeGroups.reduce(function addGroup(sum, group) {
-    return sum + group.length * toBlob(group[0] as Item).size;
+    return sum + group.length * toBlob(itemAt(group, 0)).size;
   }, 0);
   let processedBytes = 0;
   const groups: DuplicateGroup<Item>[] = [];
 
   for (const sizeGroup of sizeGroups) {
-    const size = toBlob(sizeGroup[0] as Item).size;
+    const size = toBlob(itemAt(sizeGroup, 0)).size;
     const prefixHashes = new Map<Item, string>();
     for (const item of sizeGroup) {
       if (isCancelled()) return groups;
@@ -136,15 +137,12 @@ export async function hashBlob(
   isCancelled: () => boolean = returnFalse,
 ) {
   hasher.init();
-  const reader = blob.stream().getReader();
-  for (;;) {
-    if (isCancelled()) {
-      void reader.cancel();
-      throw new DOMException("Hashing was cancelled.", "AbortError");
-    }
-    // oxlint-disable-next-line no-await-in-loop
-    const { done, value } = await reader.read();
-    if (done) break;
+  function checkCancellation() {
+    if (isCancelled()) throw new DOMException("Hashing was cancelled.", "AbortError");
+  }
+  checkCancellation();
+  for await (const value of blob.stream()) {
+    checkCancellation();
     hasher.update(value);
   }
   return hasher.digest("hex");

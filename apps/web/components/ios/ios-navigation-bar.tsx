@@ -1,10 +1,11 @@
 "use client";
-
 import type { ReactNode } from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useRef, useState } from "react";
+
+import { hasText } from "../../lib/values";
 
 type IosNavigationBarTitleDisplay = "large" | "inline" | "hidden" | "scroll-edge";
 
@@ -38,7 +39,7 @@ export function IosNavigationBar({
   useEffect(function observeScrollEdge() {
     const sentinel = sentinelRef.current;
     const bar = barRef.current;
-    if (!sentinel || !bar || typeof IntersectionObserver === "undefined") return;
+    if (!sentinel || !bar || typeof IntersectionObserver === "undefined") return undefined;
     const observer = new IntersectionObserver(
       function updateScrollEdge([entry]) {
         if (!entry || !entry.rootBounds || entry.rootBounds.height === 0) return;
@@ -82,7 +83,7 @@ export function IosNavigationBar({
           >
             {title}
           </Text>
-          {subtitle && !showsLargeTitle && !hidesTitle ? (
+          {hasText(subtitle) && !showsLargeTitle && !hidesTitle ? (
             <Text
               as="span"
               numberOfLines={1}
@@ -103,7 +104,7 @@ export function IosNavigationBar({
           >
             {title}
           </Text>
-          {subtitle ? (
+          {hasText(subtitle) ? (
             <Text className="text-ios-subheadline text-ios-secondary-label">{subtitle}</Text>
           ) : null}
         </div>

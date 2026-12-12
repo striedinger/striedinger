@@ -81,7 +81,7 @@ export function PdfViewerTool({ messages }: PdfViewerToolProps) {
 
   useEffect(
     function loadPageBoxes() {
-      if (!document) return;
+      if (!document) return undefined;
       const controller = new AbortController();
       async function load(openedDocument: PDFDocumentProxy) {
         const loaded = await readPageBoxes(openedDocument, controller.signal);
@@ -100,7 +100,7 @@ export function PdfViewerTool({ messages }: PdfViewerToolProps) {
   useEffect(
     function trackViewportSize() {
       const container = scrollRef.current;
-      if (!isReady || !container) return;
+      if (!isReady || !container) return undefined;
       const observer = new ResizeObserver(function measure() {
         setViewportSize({ height: container.clientHeight, width: container.clientWidth });
       });
@@ -114,7 +114,7 @@ export function PdfViewerTool({ messages }: PdfViewerToolProps) {
 
   useEffect(
     function loadOutline() {
-      if (!document || !isOutlineOpen) return;
+      if (!document || !isOutlineOpen) return undefined;
       let cancelled = false;
       async function load(openedDocument: PDFDocumentProxy) {
         const entries = await readOutline(openedDocument).catch(function noOutline() {
@@ -132,7 +132,7 @@ export function PdfViewerTool({ messages }: PdfViewerToolProps) {
 
   useEffect(
     function indexText() {
-      if (!document || !isSearchOpen || indexedDocumentRef.current === document) return;
+      if (!document || !isSearchOpen || indexedDocumentRef.current === document) return undefined;
       const controller = new AbortController();
       async function index(openedDocument: PDFDocumentProxy) {
         const pages = await readPageTexts(
@@ -157,7 +157,7 @@ export function PdfViewerTool({ messages }: PdfViewerToolProps) {
 
   useEffect(
     function openSearchWithShortcut() {
-      if (!isReady) return;
+      if (!isReady) return undefined;
       function handleKey(event: KeyboardEvent) {
         if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
           event.preventDefault();

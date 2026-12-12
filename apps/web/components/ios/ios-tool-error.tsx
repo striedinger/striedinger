@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import Link from "next/link";
@@ -7,6 +6,7 @@ import { useEffect } from "react";
 
 import type { ToolErrorProps } from "../tool-error";
 
+import { hasText } from "../../lib/values";
 import { useErrorMessages } from "../use-error-messages";
 import { iosFilledButtonClassName } from "./ios-button-styles";
 
@@ -38,7 +38,7 @@ export function IosToolError({ error, retry }: ToolErrorProps) {
         <Text className="text-ios-subheadline text-ios-secondary-label">
           {messages.description}
         </Text>
-        {error.digest ? (
+        {hasText(error.digest) ? (
           <Text className="pt-1 font-mono text-ios-caption1 text-ios-tertiary-label">
             {messages.reference.replace("{digest}", error.digest)}
           </Text>

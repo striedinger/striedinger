@@ -1,5 +1,4 @@
 "use client";
-
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { PlusIcon } from "@workspace/icons/plus-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -15,6 +14,7 @@ import { IosFileEmptyState } from "../../../components/ios/ios-file-empty-state"
 import { IosFloatingActionBar } from "../../../components/ios/ios-floating-action-bar";
 import { downloadBlob } from "../../../lib/download-blob";
 import { defineOnDeviceAiProbe, useOnDeviceAi } from "../../../lib/on-device-ai/use-on-device-ai";
+import { hasText } from "../../../lib/values";
 import { getImageDescriptionOptions } from "./image-description-options";
 import { targetRatioForMode } from "./optimization-settings";
 import { cancelImageOptimizations, optimizeImage } from "./optimize-image";
@@ -256,7 +256,7 @@ export function ImageOptimizer({ aiLabels, labels, locale }: ImageOptimizerProps
           />
         </Suspense>
       ) : null}
-      {notice ? (
+      {hasText(notice) ? (
         <Text role="alert" className="px-5 text-ios-footnote text-ios-red">
           {notice}
         </Text>

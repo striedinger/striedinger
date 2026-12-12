@@ -71,7 +71,7 @@ export function PdfCompare({ locale, messages }: PdfCompareProps) {
 
   useEffect(
     function scorePages() {
-      if (!firstDocument || !secondDocument) return;
+      if (!firstDocument || !secondDocument) return undefined;
       let cancelled = false;
       function isCancelled() {
         return cancelled;
@@ -105,7 +105,7 @@ export function PdfCompare({ locale, messages }: PdfCompareProps) {
 
   useEffect(
     function renderSelectedPair() {
-      if (!firstDocument || !secondDocument || !selected) return;
+      if (!firstDocument || !secondDocument || !selected) return undefined;
       let cancelled = false;
       function isCancelled() {
         return cancelled;
@@ -120,7 +120,7 @@ export function PdfCompare({ locale, messages }: PdfCompareProps) {
             selected.second,
             viewWidth,
           );
-          if (isCancelled()) return;
+          if (isCancelled()) return undefined;
           const { mask } = diffPixels(pair.first.data, pair.second.data);
           setPairView({
             difference: toImageData(
@@ -141,7 +141,7 @@ export function PdfCompare({ locale, messages }: PdfCompareProps) {
             module.readPageText(secondDocument, selected.second),
             import("diff"),
           ]);
-          if (isCancelled()) return;
+          if (isCancelled()) return undefined;
           const changes = diffWords(firstText.slice(0, 50_000), secondText.slice(0, 50_000));
           const hasChanges = changes.some(function isChange(change) {
             return change.added || change.removed;

@@ -19,7 +19,7 @@ export function PlaybackProgress({
 
   useEffect(
     function countSecondsWhilePlaying() {
-      if (!isPlaying) return;
+      if (!isPlaying) return undefined;
       const interval = window.setInterval(function countSecond() {
         setSecondsSinceReading(function addSecond(seconds) {
           return seconds + 1;

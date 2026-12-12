@@ -1,15 +1,19 @@
-import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
+import { z } from "zod";
+import "server-only";
 
-interface GeoSearchFeature {
-  geometry?: { coordinates?: [number, number] };
-  properties?: { label?: string; name?: string };
-}
+import { hasText } from "../values";
 
-interface GeoSearchResponse {
-  features?: GeoSearchFeature[];
-}
-
+const geoResponse = z.object({
+  features: z
+    .array(
+      z.object({
+        geometry: z.object({ coordinates: z.tuple([z.number(), z.number()]) }).nullish(),
+        properties: z.object({ label: z.string().nullish(), name: z.string().nullish() }).nullish(),
+      }),
+    )
+    .optional(),
+});
 export interface LocationSuggestion {
   label: string;
   latitude: number;
@@ -20,7 +24,7 @@ export function searchLocations(
   text: string,
   mode: "autocomplete" | "search",
 ): Promise<LocationSuggestion[]> {
-  const normalizedText = text.trim().replace(/\s+/g, " ").slice(0, 160);
+  const normalizedText = text.trim().replaceAll(/\s+/g, " ").slice(0, 160);
   if (normalizedText.length < 2) return Promise.resolve([]);
   return loadLocations({ mode, text: normalizedText });
 }
@@ -47,13 +51,13 @@ async function loadLocations({
   });
   if (!response.ok) throw new Error("Location search failed");
 
-  const result = (await response.json()) as GeoSearchResponse;
+  const result = geoResponse.parse(await response.json());
   return (result.features ?? []).flatMap(function normalizeFeature(feature) {
     const coordinates = feature.geometry?.coordinates;
     const label = feature.properties?.label ?? feature.properties?.name;
     if (
       !coordinates ||
-      !label ||
+      !hasText(label) ||
       !Number.isFinite(coordinates[0]) ||
       !Number.isFinite(coordinates[1])
     )

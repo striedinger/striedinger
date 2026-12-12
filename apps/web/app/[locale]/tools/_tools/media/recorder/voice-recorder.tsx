@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef, useState } from "react";
 
@@ -8,6 +7,7 @@ import type { RecorderMessageKey } from "./recorder-messages";
 
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { downloadBlob } from "../../../../../../lib/download-blob";
+import { hasText } from "../../../../../../lib/values";
 import { decodeAudioFile } from "../shared/decode-audio-file";
 import { FloatingActionButton } from "../shared/floating-action-button";
 import { ListActionRow } from "../shared/list-action-row";
@@ -156,7 +156,7 @@ export function VoiceRecorder({ messages }: VoiceRecorderProps) {
           />
         </IosListSection>
       )}
-      {error ? (
+      {hasText(error) ? (
         <Text role="alert" className="px-5 text-ios-footnote text-ios-red">
           {error}
         </Text>

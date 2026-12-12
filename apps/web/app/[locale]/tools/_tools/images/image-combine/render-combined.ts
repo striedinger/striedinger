@@ -1,5 +1,6 @@
 import type { CombineLayout } from "./combine-layout";
 
+import { hasText } from "../../../../../../lib/values";
 import {
   createDrawingCanvas,
   drawImageHighQuality,
@@ -14,7 +15,7 @@ export function renderCombined(
 ) {
   const canvas = createDrawingCanvas(layout.width, layout.height);
   const context = getDrawingContext(canvas);
-  if (background) {
+  if (hasText(background)) {
     context.fillStyle = background;
     context.fillRect(0, 0, layout.width, layout.height);
   }

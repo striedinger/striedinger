@@ -4,6 +4,7 @@ import { isLocale, localeCookieName, resolveLocale, type Locale } from "@workspa
 import { NextResponse } from "next/server";
 
 import { getPathLocale, stripLocaleFromPath } from "./lib/locale-path";
+import { hasText } from "./lib/values";
 
 const instagramWebViewUserAgentPattern = /\bInstagram\b/;
 const aiCrawlerUserAgentPattern =
@@ -80,7 +81,7 @@ function isLocalizedRoute(pathname: string) {
 function negotiateLocale(request: NextRequest): Locale {
   if (/\/(?:opengraph|twitter)-image$/.test(request.nextUrl.pathname)) return "en";
   const savedLocale = request.cookies.get(localeCookieName)?.value;
-  if (savedLocale && isLocale(savedLocale)) return savedLocale;
+  if (hasText(savedLocale) && isLocale(savedLocale)) return savedLocale;
   const acceptedLanguages = request.headers.get("accept-language")?.split(",") ?? [];
   return resolveLocale(acceptedLanguages);
 }

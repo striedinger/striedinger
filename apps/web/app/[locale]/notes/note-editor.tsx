@@ -80,7 +80,7 @@ export function NoteEditor({
   useLayoutEffect(
     function manageEditorLifecycle() {
       const editor = editorRef.current;
-      if (!editor) return;
+      if (!editor) return undefined;
       const activeEditor: HTMLElement = editor;
       prepareEditingCommands();
       focusOpenedNote(activeEditor);
@@ -193,7 +193,7 @@ export function NoteEditor({
       }}
       onInput={function handleInput(event) {
         const editor = event.currentTarget;
-        if ((event.nativeEvent as InputEvent).inputType === "insertParagraph") {
+        if (event.nativeEvent.inputType === "insertParagraph") {
           normalizeChecklistItem(editor);
         }
         ensureTitleLine(editor);

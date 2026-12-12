@@ -140,5 +140,7 @@ function getStatusMessage(shareState: ShareState, labels: SudokuLabels): string 
     case "idle":
     case "sharing":
       return "";
+    default:
+      throw new RangeError("Unexpected shareState");
   }
 }

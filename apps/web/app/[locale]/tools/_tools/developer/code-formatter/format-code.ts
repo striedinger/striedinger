@@ -157,6 +157,8 @@ function minifyCode(request: FormatCodeRequest) {
       return minifySql(request.text);
     case "yaml":
       return "";
+    default:
+      throw new RangeError("Unexpected language");
   }
 }
 
@@ -174,6 +176,8 @@ async function beautifyCode(request: FormatCodeRequest) {
       return formatSql(request);
     case "yaml":
       return "";
+    default:
+      throw new RangeError("Unexpected language");
   }
 }
 

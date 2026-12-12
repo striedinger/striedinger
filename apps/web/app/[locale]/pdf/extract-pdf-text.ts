@@ -24,8 +24,8 @@ export async function extractPdfText(file: File, password: string, signal: Abort
       if (text.length >= maximumCharacters) break;
     }
     return text
-      .replace(/[ \t]+/g, " ")
-      .replace(/\n{3,}/g, "\n\n")
+      .replaceAll(/[ \t]+/g, " ")
+      .replaceAll(/\n{3,}/g, "\n\n")
       .trim()
       .slice(0, maximumCharacters);
   } finally {

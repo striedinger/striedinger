@@ -95,5 +95,7 @@ export function runTextCodec(
       return isEncoding ? encodeMorse(text) : decodeMorse(text);
     case "quoted-printable":
       return isEncoding ? succeed(encodeQuotedPrintable(text)) : decodeQuotedPrintable(text);
+    default:
+      throw new RangeError("Unexpected scheme");
   }
 }

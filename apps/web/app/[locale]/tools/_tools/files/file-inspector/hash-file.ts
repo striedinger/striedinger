@@ -13,17 +13,11 @@ export async function hashFile(
   const { createCRC32, createMD5, createSHA1, createSHA256 } = await import("hash-wasm");
   const hashers = await Promise.all([createCRC32(), createMD5(), createSHA1(), createSHA256()]);
   for (const hasher of hashers) hasher.init();
-  const reader = file.stream().getReader();
+  signal?.throwIfAborted();
   let processed = 0;
   let lastReport = 0;
-  for (;;) {
-    if (signal?.aborted) {
-      void reader.cancel();
-      signal.throwIfAborted();
-    }
-    // oxlint-disable-next-line no-await-in-loop
-    const { done, value } = await reader.read();
-    if (done) break;
+  for await (const value of file.stream()) {
+    signal?.throwIfAborted();
     for (const hasher of hashers) hasher.update(value);
     processed += value.byteLength;
     const now = performance.now();

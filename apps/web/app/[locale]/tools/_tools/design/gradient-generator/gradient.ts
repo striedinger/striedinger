@@ -79,6 +79,8 @@ function describeGeometry(gradient: Gradient) {
       return `${gradient.shape} ${gradient.extent} ${center}`;
     case "conic":
       return `from ${formatNumber(gradient.angle)}deg ${center}`;
+    default:
+      throw new RangeError("Unexpected type");
   }
 }
 

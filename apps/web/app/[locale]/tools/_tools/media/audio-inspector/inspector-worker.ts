@@ -1,5 +1,3 @@
-/// <reference lib="webworker" />
-
 import type { LoudnessStats } from "./loudness";
 
 import { measureLoudness } from "./loudness";
@@ -40,6 +38,8 @@ self.addEventListener("message", function handleRequest(event: MessageEvent<Insp
     self.postMessage(reply, [levels.buffer]);
   } catch {
     const reply: InspectorReply = { error: true, id };
-    self.postMessage(reply);
+    self.postMessage(reply, []);
   }
 });
+
+declare const self: Pick<Worker, "postMessage" | "addEventListener" | "removeEventListener">;

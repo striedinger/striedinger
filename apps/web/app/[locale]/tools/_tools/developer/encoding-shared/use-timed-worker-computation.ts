@@ -2,7 +2,10 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
-import type { EncodingWorkerReply, EncodingWorkerRequest } from "./worker-messages";
+import type {
+  WorkerReplyMessage,
+  WorkerRequestMessage,
+} from "../../../../../../lib/tools/worker-protocol";
 
 interface TimedWorkerComputationOptions<Request, Response> {
   createWorker: () => Worker;
@@ -34,6 +37,9 @@ export function useTimedWorkerComputation<Request, Response>({
   const [state, setState] = useState<ComputationState<Response> | null>(null);
   const workerRef = useRef<Worker | null>(null);
 
+  const currentRequest = useEffectEvent(function currentRequest() {
+    return request;
+  });
   const startWorker = useEffectEvent(function startWorker() {
     return createWorker();
   });
@@ -53,9 +59,11 @@ export function useTimedWorkerComputation<Request, Response>({
 
   useEffect(
     function computeRequest() {
-      if (requestKey === null || isAlreadySettled(requestKey)) return;
+      if (requestKey === null || isAlreadySettled(requestKey)) return undefined;
       const key = requestKey;
-      const parsedRequest = JSON.parse(key) as Request;
+      const parsedRequest = currentRequest();
+      if (parsedRequest === null) return undefined;
+
       let isSettled = false;
 
       if (typeof Worker === "undefined") {
@@ -82,7 +90,7 @@ export function useTimedWorkerComputation<Request, Response>({
         if (workerRef.current === worker) workerRef.current = null;
       }
 
-      function handleReply(event: MessageEvent<EncodingWorkerReply<Response>>) {
+      function handleReply(event: MessageEvent<WorkerReplyMessage<Response>>) {
         if (event.data.id !== id) return;
         isSettled = true;
         window.clearTimeout(timeoutId);
@@ -109,7 +117,10 @@ export function useTimedWorkerComputation<Request, Response>({
 
       worker.addEventListener("message", handleReply);
       worker.addEventListener("error", handleError);
-      worker.postMessage({ id, request: parsedRequest } satisfies EncodingWorkerRequest<Request>);
+      worker.postMessage(
+        { id, request: parsedRequest } satisfies WorkerRequestMessage<Request>,
+        [],
+      );
 
       return function cancelRequest() {
         window.clearTimeout(timeoutId);

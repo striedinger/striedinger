@@ -1,3 +1,4 @@
+import { ownKeys } from "../../../../../../lib/values";
 import { randomBelow, shuffle, type RandomSource } from "../../utilities/randomizer/secure-random";
 
 const passwordCharacterSets = {
@@ -23,7 +24,7 @@ function getPasswordPools(options: PasswordOptions) {
   const excluded = new Set(
     Array.from(`${options.exclude}${options.excludeAmbiguous ? ambiguousCharacters : ""}`),
   );
-  return (Object.keys(passwordCharacterSets) as PasswordCharacterSet[])
+  return ownKeys(passwordCharacterSets)
     .filter(function isChosen(set) {
       return options.sets.has(set);
     })
@@ -40,7 +41,7 @@ function getPasswordPools(options: PasswordOptions) {
 export function generatePassword(options: PasswordOptions, random?: RandomSource) {
   const pools = getPasswordPools(options);
   const alphabet = pools.join("");
-  if (!alphabet || options.length < 1) return undefined;
+  if (!alphabet || options.length === 0) return undefined;
   const characters: string[] = [];
   if (options.requireEach && options.length >= pools.length) {
     for (const pool of pools) characters.push(pool.charAt(randomBelow(pool.length, random)));

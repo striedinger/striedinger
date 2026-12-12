@@ -1,5 +1,8 @@
 import type { PDFDocument, PDFPage } from "pdf-lib";
 
+import { localBytes } from "../../../../../../lib/array-buffers";
+import { hasText } from "../../../../../../lib/values";
+
 export type AssemblyPage =
   | {
       kind: "pdf";
@@ -80,14 +83,14 @@ function copyMetadata(source: PDFDocument, output: PDFDocument) {
     const subject = source.getSubject();
     const keywords = source.getKeywords();
     const creator = source.getCreator();
-    if (title) output.setTitle(title);
-    if (author) output.setAuthor(author);
-    if (subject) output.setSubject(subject);
-    if (keywords) output.setKeywords([keywords]);
-    if (creator) output.setCreator(creator);
+    if (hasText(title)) output.setTitle(title);
+    if (hasText(author)) output.setAuthor(author);
+    if (hasText(subject)) output.setSubject(subject);
+    if (hasText(keywords)) output.setKeywords([keywords]);
+    if (hasText(creator)) output.setCreator(creator);
   } catch {}
 }
 
 export function createPdfBlob(bytes: Uint8Array) {
-  return new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" });
+  return new Blob([localBytes(bytes)], { type: "application/pdf" });
 }

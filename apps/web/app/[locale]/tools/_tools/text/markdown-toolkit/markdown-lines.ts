@@ -1,3 +1,4 @@
+import { hasText } from "../../../../../../lib/values";
 const fencePattern = /^ {0,3}(`{3,}|~{3,})/;
 
 export function splitMarkdownLines(markdown: string) {
@@ -27,7 +28,7 @@ export function markLiteralLines(lines: readonly string[]) {
     const fence = fencePattern.exec(line)?.[1];
     if (openFence === undefined) {
       if (
-        fence &&
+        hasText(fence) &&
         !(fence.startsWith("`") && line.slice(line.indexOf(fence) + fence.length).includes("`"))
       ) {
         openFence = fence;
@@ -38,7 +39,7 @@ export function markLiteralLines(lines: readonly string[]) {
     }
     literal[index] = blockNumber;
     if (
-      fence &&
+      hasText(fence) &&
       fence[0] === openFence[0] &&
       fence.length >= openFence.length &&
       line.trim() === fence

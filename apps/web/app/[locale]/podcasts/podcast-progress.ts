@@ -1,6 +1,7 @@
 import type { Podcast, PodcastEpisode, PodcastProgress } from "./types";
 
 import { readStoredValue, removeStoredValue, writeStoredValue } from "../../../lib/browser-storage";
+import { hasText } from "../../../lib/values";
 import { isEpisode, isPodcast } from "./podcast-validation";
 
 const progressStorageKey = "podcast-progress:v1";
@@ -14,7 +15,7 @@ interface StoredProgress {
 export function readPodcastProgress(): PodcastProgress[] {
   try {
     const storedValue = readStoredValue(progressStorageKey);
-    if (!storedValue) return [];
+    if (!hasText(storedValue)) return [];
     const parsedValue = JSON.parse(storedValue) as unknown;
     if (!isStoredProgress(parsedValue)) throw new Error("Invalid podcast progress");
     return parsedValue.items.filter(isProgressItem).slice(0, maximumProgressItems);

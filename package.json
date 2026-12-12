@@ -1,32 +1,35 @@
 {
   "name": "striedinger",
   "private": true,
+  "type": "module",
   "scripts": {
     "build": "turbo build",
-    "check": "turbo run format:check comments oxlint typecheck test knip",
+    "check": "turbo run format:check comments oxlint typecheck typecheck:root test knip",
     "comments": "node scripts/check-comments.mts",
     "comments:fix": "node scripts/check-comments.mts --fix",
     "dev": "turbo dev",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
-    "knip": "knip",
+    "knip": "knip --treat-config-hints-as-errors --treat-tag-hints-as-errors && knip --strict && knip --cycles",
     "knip:fix": "knip --fix --allow-remove-files --format",
     "lint": "turbo run oxlint",
     "lint:fix": "pnpm --filter web typegen && oxlint . --fix --deny-warnings --report-unused-disable-directives",
     "oxlint": "oxlint . --deny-warnings --report-unused-disable-directives",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "turbo typecheck"
+    "typecheck": "turbo run typecheck typecheck:root",
+    "typecheck:root": "tsrs -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "oxc-parser": "0.161.0"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.11",
-    "babel-plugin-react-compiler": "^1.0.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "jsdom": "^31.0.1",
     "knip": "^6.51.1",
-    "oxc-parser": "0.161.0",
     "oxfmt": "^0.81.0",
     "oxlint": "^1.96.0",
     "oxlint-tailwindcss": "^1.17.3",

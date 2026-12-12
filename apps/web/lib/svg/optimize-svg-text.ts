@@ -26,6 +26,6 @@ function optimizeInWorker(request: SvgWorkerRequest): Promise<string> {
       worker.terminate();
       reject(new Error("This SVG could not be optimized."));
     });
-    worker.postMessage(request);
+    worker.postMessage(request, []);
   });
 }

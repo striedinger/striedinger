@@ -1,5 +1,4 @@
 "use client";
-
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { CloseIcon } from "@workspace/icons/close-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -14,6 +13,7 @@ import { IosListSection } from "../../../../../../components/ios/ios-list-sectio
 import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
+import { hasText } from "../../../../../../lib/values";
 import { EditableValueRow } from "../web-shared/editable-value-row";
 
 interface RangeSectionProps {
@@ -93,7 +93,7 @@ export function RangeSection({
               value={explanation.normalized}
               monospaceValue
             />
-            {explanation.minimum ? (
+            {hasText(explanation.minimum) ? (
               <IosValueRow
                 label={messages["Lowest matching version"]}
                 value={explanation.minimum}
@@ -118,7 +118,7 @@ export function RangeSection({
               as="h2"
               className="flex min-h-9 items-end px-5 pb-1.5 text-ios-subheadline font-semibold text-ios-secondary-label"
             >
-              {check.highest
+              {hasText(check.highest)
                 ? formatMessage(messages["Highest match: {version}"], { version: check.highest })
                 : messages["No version matches."]}
             </Text>

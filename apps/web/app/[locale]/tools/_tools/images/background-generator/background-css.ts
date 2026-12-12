@@ -126,6 +126,8 @@ function createPatternTile(pattern: PatternDesign, unit: number): PatternTile {
         content: `<path d="M${round(half)} 0 L${round(width)} ${round(radius / 2)} L${round(width)} ${round(radius * 1.5)} L${round(half)} ${round(radius * 2)} L0 ${round(radius * 1.5)} L0 ${round(radius / 2)} Z M${round(half)} ${round(radius * 2)} L${round(half)} ${round(radius * 3)}" ${stroke}/>`,
       };
     }
+    default:
+      throw new RangeError("Unexpected type");
   }
 }
 

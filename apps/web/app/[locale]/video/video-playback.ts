@@ -94,7 +94,7 @@ export function createVideoPlayback({
     const frames = videoFrames;
     if (!frames || run !== generation) return;
     const result = await frames.next();
-    if (run !== generation || result.done) return;
+    if (run !== generation || (result.done ?? false)) return;
     if (result.value.timestamp <= getTime()) {
       draw(result.value);
       return advanceFrame(run);
@@ -120,7 +120,7 @@ export function createVideoPlayback({
     const frames = videoSink.canvases(startTime);
     videoFrames = frames;
     const first = await frames.next();
-    if (run !== generation || first.done) return;
+    if (run !== generation || (first.done ?? false)) return;
     draw(first.value);
     await advanceFrame(run);
   }
@@ -200,7 +200,7 @@ export function createVideoPlayback({
 
   function play() {
     if (isPlaying) return;
-    const audioSession = (navigator as { audioSession?: { type: string } }).audioSession;
+    const audioSession = navigator.audioSession;
     if (audioSession) audioSession.type = "playback";
     if (startTime >= duration) startTime = 0;
     stopDecoding();
@@ -247,4 +247,10 @@ export function createVideoPlayback({
 
 function ignoreDecodeError() {
   return undefined;
+}
+
+declare global {
+  interface Navigator {
+    audioSession?: { type: string };
+  }
 }

@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
 
@@ -14,6 +13,7 @@ import { ToolCopyButton } from "../../../../../../components/tools/tool-copy-but
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
+import { ownKeys } from "../../../../../../lib/values";
 import { formatMarkdown } from "./format-markdown";
 
 interface MarkdownFormatPanelProps {
@@ -33,7 +33,7 @@ const switchLabelKeys = {
   alignTables: "Align table columns",
 } as const satisfies Record<FormatSwitch, MarkdownToolkitMessageKey>;
 
-const formatSwitches = Object.keys(switchLabelKeys) as FormatSwitch[];
+const formatSwitches = ownKeys(switchLabelKeys);
 
 export function MarkdownFormatPanel({
   markdown,

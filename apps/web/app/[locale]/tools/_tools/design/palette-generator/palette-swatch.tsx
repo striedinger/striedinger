@@ -28,7 +28,7 @@ export function PaletteSwatch({
 
   useEffect(
     function clearConfirmation() {
-      if (!copiedAt) return;
+      if (!copiedAt) return undefined;
       const timeoutId = window.setTimeout(function resetCopied() {
         setCopiedAt(0);
       }, 1_500);

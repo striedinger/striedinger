@@ -1,6 +1,7 @@
 import type { InitialMtaState } from "./types";
 
 import { singleSearchParam } from "../../../lib/search-params";
+import { hasText } from "../../../lib/values";
 import { defaultLocation } from "./mta-data";
 
 export function getInitialState(searchParams: Record<string, string | string[] | undefined>): {
@@ -27,9 +28,11 @@ export function getInitialState(searchParams: Record<string, string | string[] |
       coordinates: hasValidCoordinates ? { latitude, longitude } : defaultLocation,
       locationName,
       selectedRoute:
-        requestedRoute && /^[1-7ACEBDFMGJZLNQRWS]$/.test(requestedRoute) ? requestedRoute : null,
+        hasText(requestedRoute) && /^[1-7ACEBDFMGJZLNQRWS]$/.test(requestedRoute)
+          ? requestedRoute
+          : null,
     },
     locationQuery:
-      singleSearchParam(searchParams["q"])?.trim().replace(/\s+/g, " ").slice(0, 160) ?? "",
+      singleSearchParam(searchParams["q"])?.trim().replaceAll(/\s+/g, " ").slice(0, 160) ?? "",
   };
 }

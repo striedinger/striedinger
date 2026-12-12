@@ -1,5 +1,6 @@
-import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
+import "server-only";
+import { z } from "zod";
 
 import type { Podcast, PodcastEpisode } from "../../app/[locale]/podcasts/types";
 
@@ -9,25 +10,25 @@ const appleSearchBaseUrl = "https://itunes.apple.com";
 const appleChartsUrl =
   "https://rss.marketingtools.apple.com/api/v2/us/podcasts/top/20/podcasts.json";
 
-interface AppleChartResponse {
-  feed?: {
-    results?: AppleChartPodcast[];
-  };
-}
-
-interface AppleChartPodcast {
-  artistName?: unknown;
-  artworkUrl100?: unknown;
-  genres?: Array<{ name?: unknown }>;
-  id?: unknown;
-  name?: unknown;
-  url?: unknown;
-}
-
-interface AppleSearchResponse {
-  results?: AppleSearchResult[];
-}
-
+const chartResponse = z.object({
+  feed: z
+    .object({
+      results: z
+        .array(
+          z.looseObject({
+            genres: z.array(z.looseObject({ name: z.unknown().optional() })).optional(),
+            artistName: z.unknown().optional(),
+            artworkUrl100: z.unknown().optional(),
+            id: z.unknown().optional(),
+            name: z.unknown().optional(),
+            url: z.unknown().optional(),
+          }),
+        )
+        .optional(),
+    })
+    .optional(),
+});
+const searchResponse = z.object({ results: z.array(z.record(z.string(), z.unknown())).optional() });
 interface AppleSearchResult {
   artistName?: unknown;
   artworkUrl100?: unknown;
@@ -77,17 +78,17 @@ async function loadPopularPodcasts(): Promise<Podcast[]> {
   });
 }
 
-async function fetchChart(): Promise<AppleChartResponse> {
+async function fetchChart(): Promise<z.infer<typeof chartResponse>> {
   const response = await fetch(appleChartsUrl, {
     headers: { Accept: "application/json" },
     signal: AbortSignal.timeout(8_000),
   });
   if (!response.ok) throw new Error("Podcast chart request failed");
-  return (await response.json()) as AppleChartResponse;
+  return chartResponse.parse(await response.json());
 }
 
 export function searchPodcastCatalog(query: string): Promise<Podcast[]> {
-  const normalizedQuery = query.trim().replace(/\s+/g, " ").toLocaleLowerCase().slice(0, 80);
+  const normalizedQuery = query.trim().replaceAll(/\s+/g, " ").toLocaleLowerCase().slice(0, 80);
   if (normalizedQuery.length < 2) return Promise.resolve([]);
   return loadPodcastCatalog({ query: normalizedQuery });
 }
@@ -110,7 +111,7 @@ async function loadPodcastCatalog({ query }: { query: string }): Promise<Podcast
     signal: AbortSignal.timeout(8_000),
   });
   if (!response.ok) throw new Error("Podcast search request failed");
-  const payload = (await response.json()) as AppleSearchResponse;
+  const payload = searchResponse.parse(await response.json());
   return (payload.results ?? []).flatMap(mapSearchPodcast);
 }
 
@@ -137,7 +138,7 @@ async function loadPodcastShow({
     signal: AbortSignal.timeout(8_000),
   });
   if (!response.ok) throw new Error("Podcast episode request failed");
-  const payload = (await response.json()) as AppleSearchResponse;
+  const payload = searchResponse.parse(await response.json());
   const results = payload.results ?? [];
   return [results.flatMap(mapSearchPodcast)[0] ?? null, results.flatMap(mapEpisode).slice(0, 20)];
 }

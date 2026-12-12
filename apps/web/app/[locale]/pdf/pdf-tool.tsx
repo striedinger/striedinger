@@ -324,7 +324,7 @@ export function PdfTool({ aiLabels, labels, locale }: PdfToolProps) {
               key={`${previewFile.name}-${previewFile.size}-${previewFile.lastModified}`}
               file={previewFile}
               labels={labels}
-              password={result?.unlocked ? "" : password}
+              password={(result?.unlocked ?? false) ? "" : password}
               onPasswordResult={handlePasswordResult}
             />
           </Suspense>

@@ -1,5 +1,4 @@
 "use client";
-
 import { MusicNoteIcon } from "@workspace/icons/music-note-icon";
 import { Image } from "@workspace/ui/components/image";
 import { Text } from "@workspace/ui/components/text";
@@ -17,6 +16,7 @@ import { ToolFilePicker } from "../../../../../../components/tools/tool-file-pic
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { formatBytes } from "../../../../../../lib/format-bytes";
 import { getBaseName } from "../../../../../../lib/tools/file-names";
+import { hasText, ownKeys } from "../../../../../../lib/values";
 import { AudioTooLongError, decodeAudioFile, NoAudioError } from "../shared/decode-audio-file";
 import { formatTime } from "../shared/format-time";
 import { ListActionRow } from "../shared/list-action-row";
@@ -89,7 +89,7 @@ export function AudioInspector({ messages }: AudioInspectorProps) {
   useEffect(
     function releaseCoverUrl() {
       return function revokeCoverUrl() {
-        if (coverUrl) URL.revokeObjectURL(coverUrl);
+        if (hasText(coverUrl)) URL.revokeObjectURL(coverUrl);
       };
     },
     [coverUrl],
@@ -162,9 +162,9 @@ export function AudioInspector({ messages }: AudioInspectorProps) {
   }
 
   const tagEntries = metadata
-    ? (Object.keys(tagLabelKeys) as (keyof AudioTags)[]).flatMap(function toEntry(key) {
+    ? ownKeys(tagLabelKeys).flatMap(function toEntry(key) {
         const value = metadata.tags[key];
-        return value ? [{ key, value }] : [];
+        return hasText(value) ? [{ key, value }] : [];
       })
     : [];
 
@@ -184,7 +184,7 @@ export function AudioInspector({ messages }: AudioInspectorProps) {
           {status === "reading" ? messages["Reading…"] : messages["Measuring loudness…"]}
         </Text>
       )}
-      {error ? (
+      {hasText(error) ? (
         <Text role="alert" className="px-4 text-ios-footnote text-ios-red">
           {error}
         </Text>
@@ -192,7 +192,7 @@ export function AudioInspector({ messages }: AudioInspectorProps) {
       {metadata ? (
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="flex flex-col gap-6">
-            {coverUrl ? (
+            {hasText(coverUrl) ? (
               <IosListSection className="px-0" header={messages["Cover Art"]}>
                 <li className="flex justify-center p-4">
                   <Image
@@ -227,7 +227,7 @@ export function AudioInspector({ messages }: AudioInspectorProps) {
                       />
                     );
                   })}
-                  {metadata.tagFormat ? (
+                  {hasText(metadata.tagFormat) ? (
                     <IosValueRow label={messages["Tag Format"]} value={metadata.tagFormat} />
                   ) : null}
                 </>

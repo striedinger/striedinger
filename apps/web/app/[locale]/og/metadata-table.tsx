@@ -2,6 +2,8 @@ import { Text } from "@workspace/ui/components/text";
 
 import type { MetadataTag } from "../../../lib/og/types";
 
+import { occurrenceKey } from "../../../lib/values";
+
 interface MetadataTableProps {
   description: string;
   heading: string;
@@ -9,6 +11,7 @@ interface MetadataTableProps {
 }
 
 export function MetadataTable({ description, heading, tags }: MetadataTableProps) {
+  const nextKey = occurrenceKey();
   return (
     <section className="flex flex-col" aria-labelledby="metadata-heading">
       <Text
@@ -19,11 +22,11 @@ export function MetadataTable({ description, heading, tags }: MetadataTableProps
         {heading}
       </Text>
       <dl className="overflow-hidden rounded-ios-xl bg-ios-grouped-cell">
-        {tags.map(function renderMetadataTag(tag, index) {
+        {tags.map(function renderMetadataTag(tag) {
           return (
             <div
               className="relative flex flex-col gap-0.5 px-4 py-3 not-last:after:absolute not-last:after:right-0 not-last:after:bottom-0 not-last:after:left-4 not-last:after:h-px not-last:after:scale-y-50 not-last:after:bg-ios-separator sm:grid sm:grid-cols-[11rem_1fr] sm:gap-4"
-              key={`${tag.name}-${index}`}
+              key={nextKey(tag.name)}
             >
               <Text
                 as="dt"

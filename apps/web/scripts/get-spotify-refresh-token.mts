@@ -3,7 +3,7 @@ import { createServer, type ServerResponse } from "node:http";
 
 const clientId = process.env["SPOTIFY_CLIENT_ID"];
 const clientSecret = process.env["SPOTIFY_CLIENT_SECRET"];
-if (!clientId || !clientSecret)
+if (clientId === undefined || clientId === "" || clientSecret === undefined || clientSecret === "")
   throw new Error("Set SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET before running this script.");
 
 const port = 8888;
@@ -27,7 +27,7 @@ const server = createServer(function handleCallback(request, response) {
     return;
   }
   const code = url.searchParams.get("code");
-  if (url.searchParams.get("state") !== state || !code) {
+  if (url.searchParams.get("state") !== state || code === null || code === "") {
     response.writeHead(400).end("Sign-in failed or was cancelled. Run the script again.");
     process.exitCode = 1;
     server.close();
@@ -41,10 +41,10 @@ async function finishSignIn(code: string, response: ServerResponse) {
   try {
     const refreshToken = await exchangeCode(code);
     response.end("Done. Copy the refresh token from the terminal, then close this tab.");
-    console.log(`\nSPOTIFY_REFRESH_TOKEN=${refreshToken}\n`);
+    process.stdout.write(`\nSPOTIFY_REFRESH_TOKEN=${refreshToken}\n\n`);
   } catch (error) {
     response.writeHead(500).end("Spotify did not return a refresh token. See the terminal.");
-    console.error(error);
+    process.stderr.write(String(error) + "\n");
     process.exitCode = 1;
   }
   server.close();
@@ -80,5 +80,7 @@ async function exchangeCode(code: string) {
 }
 
 server.listen(port, "127.0.0.1", function printSignInLink() {
-  console.log(`Open this link and sign in with your Spotify account:\n\n${authorizeUrl}\n`);
+  process.stdout.write(
+    `Open this link and sign in with your Spotify account:\n\n${authorizeUrl}\n\n`,
+  );
 });

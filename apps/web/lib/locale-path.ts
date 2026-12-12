@@ -1,5 +1,7 @@
 import { isLocale, supportedLocales, type Locale } from "@workspace/i18n";
 
+import { hasText } from "./values";
+
 export type SitePath = `/${string}` | "/";
 
 export function localizePath(path: SitePath, locale: Locale): SitePath {
@@ -13,7 +15,7 @@ export function localizePath(path: SitePath, locale: Locale): SitePath {
 export function getPathLocale(pathname: string): Locale | null {
   const firstSegment = pathname.split("/")[1];
 
-  return firstSegment && isLocale(firstSegment) ? firstSegment : null;
+  return hasText(firstSegment) && isLocale(firstSegment) ? firstSegment : null;
 }
 
 export function stripLocaleFromPath(pathname: string): SitePath {
@@ -40,5 +42,5 @@ function normalizePath(pathname: string): SitePath {
     return "/";
   }
 
-  return (pathname.startsWith("/") ? pathname : `/${pathname}`) as SitePath;
+  return `/${pathname.startsWith("/") ? pathname.slice(1) : pathname}`;
 }

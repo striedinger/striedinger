@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef, useState } from "react";
 
@@ -8,6 +7,7 @@ import type { RecorderMessageKey } from "./recorder-messages";
 
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { IosSwitchRow } from "../../../../../../components/ios/ios-switch-row";
+import { hasText } from "../../../../../../lib/values";
 import { FloatingActionButton } from "../shared/floating-action-button";
 import { canRecordMedia, getMediaErrorMessageKey, stopStreams } from "./media-error-message";
 import { RecordingControls } from "./recording-controls";
@@ -177,7 +177,7 @@ export function ScreenRecorder({ messages }: ScreenRecorderProps) {
           />
         </IosListSection>
       )}
-      {error ? (
+      {hasText(error) ? (
         <Text role="alert" className="px-5 text-ios-footnote text-ios-red">
           {error}
         </Text>

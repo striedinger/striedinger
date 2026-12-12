@@ -1,5 +1,4 @@
 "use client";
-
 import { MusicNoteIcon } from "@workspace/icons/music-note-icon";
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useRef, useState } from "react";
@@ -18,6 +17,7 @@ import { ToolFilePicker } from "../../../../../../components/tools/tool-file-pic
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { getBaseName } from "../../../../../../lib/tools/file-names";
 import { canvasToBlob } from "../../../../../../lib/tools/images";
+import { hasText } from "../../../../../../lib/values";
 import { getClipDuration, mixToMono } from "../shared/audio-clip";
 import { AudioTooLongError, decodeAudioFile, NoAudioError } from "../shared/decode-audio-file";
 import { formatTime } from "../shared/format-time";
@@ -77,7 +77,7 @@ export function AudioSpectrogram({ messages }: AudioSpectrogramProps) {
 
   useEffect(
     function analyze() {
-      if (!clip) return;
+      if (!clip) return undefined;
       workerRef.current ??= new Worker(new URL("./spectrogram-worker.ts", import.meta.url), {
         type: "module",
       });
@@ -98,7 +98,7 @@ export function AudioSpectrogram({ messages }: AudioSpectrogramProps) {
         samples: clip.mono,
         windowSize: settings.windowSize,
       };
-      worker.postMessage(request);
+      worker.postMessage(request, []);
       return function ignoreStaleReply() {
         worker.removeEventListener("message", handleReply);
       };
@@ -218,12 +218,12 @@ export function AudioSpectrogram({ messages }: AudioSpectrogramProps) {
           void openFile(files);
         }}
       />
-      {error ? (
+      {hasText(error) ? (
         <Text role="alert" className="px-4 text-ios-footnote text-ios-red">
           {error}
         </Text>
       ) : null}
-      {isDecoding || (clip && !spectrogram && !error) ? (
+      {isDecoding || (clip && !spectrogram && !hasText(error)) ? (
         <Text role="status" className="px-4 text-ios-body text-ios-secondary-label">
           {isDecoding ? messages["Decoding audio…"] : messages["Analyzing…"]}
         </Text>

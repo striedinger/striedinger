@@ -1,5 +1,4 @@
 "use client";
-
 import { CheckIcon } from "@workspace/icons/check-icon";
 import { CopyIcon } from "@workspace/icons/copy-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -8,6 +7,7 @@ import { useState, type SubmitEvent } from "react";
 import type { DropLabels } from "./types";
 
 import { IosListSection } from "../../../components/ios/ios-list-section";
+import { hasText } from "../../../lib/values";
 import { formatRoomCode, normalizeRoomCode } from "./room-code";
 
 interface RoomPanelProps {
@@ -51,13 +51,13 @@ export function RoomPanel({
             aria-label={labels.roomCode}
             className="block text-center text-ios-title2 font-semibold tracking-[0.12em] break-all text-ios-label"
           >
-            {roomCode ? formatRoomCode(roomCode) : labels.preparing}
+            {hasText(roomCode) ? formatRoomCode(roomCode) : labels.preparing}
           </Text>
         </li>
         <li>
           <button
             type="button"
-            disabled={!roomCode}
+            disabled={!hasText(roomCode)}
             className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-ios-body text-ios-tint transition-colors duration-150 outline-none select-none focus-visible:bg-ios-fill active:bg-ios-grouped-cell-pressed disabled:text-ios-tertiary-label motion-reduce:transition-none [&_svg]:size-5"
             onClick={onCopy}
           >

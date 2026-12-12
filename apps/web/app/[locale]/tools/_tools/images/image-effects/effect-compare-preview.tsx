@@ -43,7 +43,7 @@ export function EffectComparePreview({
   useEffect(
     function renderEffect() {
       const canvas = afterCanvasRef.current;
-      if (!canvas) return;
+      if (!canvas) return undefined;
       const controller = new AbortController();
       const pixels = getContext2d(source.preview).getImageData(
         0,

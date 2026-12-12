@@ -1,3 +1,4 @@
+import { hasText } from "../../../../../../lib/values";
 import { getFontStack, type FontStackId } from "../shared/font-stacks";
 
 export const fontPairings = [
@@ -88,6 +89,8 @@ export function getFontFamily(choice: FontChoice) {
       return `${quoteFamily(choice.family)}, system-ui, sans-serif`;
     case "upload":
       return `${quoteFamily(choice.name)}, system-ui, sans-serif`;
+    default:
+      throw new RangeError("Unexpected kind");
   }
 }
 
@@ -107,7 +110,7 @@ function formatFontFace(choice: FontChoice) {
     woff2: "woff2",
   };
   const format = formats[extension];
-  return `@font-face {\n  font-family: ${quoteFamily(choice.name)};\n  src: url(${JSON.stringify(choice.fileName)})${format ? ` format("${format}")` : ""};\n  font-display: swap;\n}\n\n`;
+  return `@font-face {\n  font-family: ${quoteFamily(choice.name)};\n  src: url(${JSON.stringify(choice.fileName)})${hasText(format) ? ` format("${format}")` : ""};\n  font-display: swap;\n}\n\n`;
 }
 
 export function formatPairingCss(

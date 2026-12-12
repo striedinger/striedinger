@@ -62,7 +62,7 @@ export function PanZoomViewport({
   useEffect(
     function fitContentToViewport() {
       const viewport = viewportRef.current;
-      if (!viewport || content.width <= 0 || content.height <= 0) return;
+      if (!viewport || content.width <= 0 || content.height <= 0) return undefined;
       const observer = new ResizeObserver(function refitOnResize() {
         refit();
       });
@@ -86,7 +86,7 @@ export function PanZoomViewport({
 
   useEffect(
     function listenToZoomKeys() {
-      if (!zoomKeys) return;
+      if (!zoomKeys) return undefined;
       window.addEventListener("keydown", handleZoomKey);
       return function stopListening() {
         window.removeEventListener("keydown", handleZoomKey);

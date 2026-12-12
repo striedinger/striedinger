@@ -37,11 +37,11 @@ export async function renderPdfPage(
     typeof document === "undefined"
       ? new OffscreenCanvas(width, height)
       : Object.assign(document.createElement("canvas"), { width, height });
-  const context = canvas.getContext("2d") as CanvasRenderingContext2D | null;
+  const context = canvas.getContext("2d");
   if (!context) throw new Error("Canvas is unavailable in this browser.");
   const renderTask = page.render({
     background: background === "transparent" ? "rgba(0,0,0,0)" : background,
-    canvas: canvas as HTMLCanvasElement,
+    canvas: canvas,
     canvasContext: context,
     viewport,
   });

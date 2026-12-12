@@ -1,5 +1,4 @@
 "use client";
-
 import { useEffect, useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -10,6 +9,7 @@ import type { WavBitDepth } from "./wav";
 
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
+import { isOneOf } from "../../../../../../lib/values";
 import { exportSampleRates } from "./audio-export-settings";
 import { wavBitDepths } from "./wav";
 
@@ -91,7 +91,8 @@ export function AudioExportSection({
             return { label: messages[bitDepthLabelKeys[bitDepth]], value: String(bitDepth) };
           })}
           onChange={function changeBitDepth(value) {
-            onChange({ ...settings, bitDepth: Number(value) as WavBitDepth });
+            const bitDepth = Number(value);
+            if (isOneOf(wavBitDepths, bitDepth)) onChange({ ...settings, bitDepth });
           }}
         />
       ) : null}

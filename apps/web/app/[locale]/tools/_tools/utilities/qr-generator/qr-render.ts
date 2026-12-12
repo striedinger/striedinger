@@ -1,5 +1,7 @@
 import { encode } from "uqr";
 
+import { hasText } from "../../../../../../lib/values";
+
 export type QrErrorCorrection = "L" | "M" | "Q" | "H";
 export type QrModuleShape = "square" | "rounded" | "dots";
 
@@ -82,7 +84,7 @@ export function renderQrSvg(matrix: QrMatrix, style: QrStyle) {
   const { size, quietZone } = matrix;
   const innerSize = size - quietZone * 2;
   const logoScale = Math.min(style.logoScale ?? 0, maximumLogoScale);
-  const logoSize = style.logoHref ? Math.ceil(innerSize * logoScale) : 0;
+  const logoSize = hasText(style.logoHref) ? Math.ceil(innerSize * logoScale) : 0;
   const logoStart = (size - logoSize) / 2;
   const clearStart = logoStart - 0.5;
   const clearEnd = logoStart + logoSize + 0.5;
@@ -122,7 +124,7 @@ export function renderQrSvg(matrix: QrMatrix, style: QrStyle) {
       ? `<path fill="${style.foreground}" d="${squarePath.join("")}"/>`
       : `<g fill="${style.foreground}">${shapes.join("")}</g>`;
   const logoMarkup =
-    style.logoHref && logoSize > 0
+    hasText(style.logoHref) && logoSize > 0
       ? `<rect x="${logoStart - 0.5}" y="${logoStart - 0.5}" width="${logoSize + 1}" height="${logoSize + 1}" rx="1" fill="${style.background}"/><image href="${escapeAttribute(style.logoHref)}" x="${logoStart}" y="${logoStart}" width="${logoSize}" height="${logoSize}" preserveAspectRatio="xMidYMid meet"/>`
       : "";
 

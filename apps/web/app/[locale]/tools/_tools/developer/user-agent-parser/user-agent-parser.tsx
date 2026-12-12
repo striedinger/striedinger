@@ -1,9 +1,9 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { useEffect, useId, useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
+import type * as ParseUserAgentModule from "./parse-user-agent";
 import type { UserAgentHints } from "./parse-user-agent";
 import type { UserAgentParserMessageKey } from "./user-agent-parser-messages";
 
@@ -20,7 +20,7 @@ interface UserAgentParserProps {
   messages: ToolMessages<UserAgentParserMessageKey>;
 }
 
-type ParserModule = typeof import("./parse-user-agent");
+type ParserModule = typeof ParseUserAgentModule;
 
 interface OwnBrowser {
   hints: UserAgentHints | undefined;
@@ -217,7 +217,7 @@ export function UserAgentParser({ messages }: UserAgentParserProps) {
               <IosValueRow label={messages.Model} value={orFallback(hints.model, unknown)} />
               <IosValueRow
                 label={messages.Mobile}
-                value={hints.mobile ? messages.Yes : messages.No}
+                value={(hints.mobile ?? false) ? messages.Yes : messages.No}
               />
             </>
           ) : null}

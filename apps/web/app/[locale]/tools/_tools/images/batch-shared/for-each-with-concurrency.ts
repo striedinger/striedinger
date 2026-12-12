@@ -1,3 +1,4 @@
+import { itemAt } from "../../../../../../lib/values";
 export async function forEachWithConcurrency<Item>(
   items: readonly Item[],
   limit: number,
@@ -7,7 +8,7 @@ export async function forEachWithConcurrency<Item>(
 
   async function work(): Promise<void> {
     if (nextIndex >= items.length) return;
-    const item = items[nextIndex] as Item;
+    const item = itemAt(items, nextIndex);
     nextIndex += 1;
     try {
       await task(item);

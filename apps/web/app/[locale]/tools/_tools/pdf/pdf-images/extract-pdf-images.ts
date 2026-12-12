@@ -1,9 +1,10 @@
-/* oxlint-disable no-await-in-loop */
-
+import type * as PdfLibModule from "pdf-lib";
 import type { PDFContext, PDFDict, PDFObject, PDFRawStream, PDFRef } from "pdf-lib";
+/* oxlint-disable no-await-in-loop */
 
 import type { BitsPerComponent, ImageSamples, SampleColorSpace } from "./decode-image-samples";
 
+import { hasText } from "../../../../../../lib/values";
 import {
   getComponentCount,
   resampleChannel,
@@ -25,7 +26,7 @@ export interface ExtractedImage {
   width: number;
 }
 
-type PdfLib = typeof import("pdf-lib");
+type PdfLib = typeof PdfLibModule;
 
 const decodableFilters = new Set([
   "FlateDecode",
@@ -50,11 +51,11 @@ function readFilters(pdf: PdfLib, dict: PDFDict) {
   if (filter instanceof pdf.PDFArray) {
     return filter.asArray().flatMap(function filterName(entry) {
       const name = nameOf(pdf, entry);
-      return name ? [name] : [];
+      return hasText(name) ? [name] : [];
     });
   }
   const name = nameOf(pdf, filter);
-  return name ? [name] : [];
+  return hasText(name) ? [name] : [];
 }
 
 function describeColorSpace(
@@ -64,7 +65,7 @@ function describeColorSpace(
 ): string {
   const resolved = object ? context.lookup(object) : undefined;
   const name = nameOf(pdf, resolved);
-  if (name) return name;
+  if (hasText(name)) return name;
   if (!(resolved instanceof pdf.PDFArray)) return "DeviceGray";
   const family = nameOf(pdf, resolved.lookup(0)) ?? "Unknown";
   if (family === "Indexed") return `Indexed (${describeColorSpace(pdf, context, resolved.get(1))})`;

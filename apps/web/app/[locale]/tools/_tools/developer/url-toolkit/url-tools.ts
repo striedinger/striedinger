@@ -1,3 +1,4 @@
+import { hasText } from "../../../../../../lib/values";
 export function readUrl(text: string) {
   const trimmed = text.trim();
   if (!trimmed) return undefined;
@@ -268,7 +269,7 @@ export interface GithubLocation {
 export function parseGithubUrl(text: string): GithubLocation | undefined {
   const trimmed = text.trim();
   const ssh = /^(?:ssh:\/\/)?git@github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?\/?$/i.exec(trimmed);
-  if (ssh?.[1] && ssh[2])
+  if (hasText(ssh?.[1]) && hasText(ssh[2]))
     return { kind: "repository", owner: ssh[1], repo: ssh[2], ref: "", path: "" };
   const url = readUrl(trimmed);
   if (!url) return undefined;
@@ -276,19 +277,19 @@ export function parseGithubUrl(text: string): GithubLocation | undefined {
   const host = url.hostname.toLowerCase().replace(/^www\./, "");
   if (host === "raw.githubusercontent.com") {
     const [owner, repo, ...rest] = segments;
-    if (!owner || !repo || rest.length < 2) return undefined;
+    if (!hasText(owner) || !hasText(repo) || rest.length < 2) return undefined;
     const ref = rest[0] === "refs" && rest[1] === "heads" ? (rest[2] ?? "") : (rest[0] ?? "");
     const pathStart = rest[0] === "refs" && rest[1] === "heads" ? 3 : 1;
     return { kind: "blob", owner, repo, ref, path: rest.slice(pathStart).join("/") };
   }
   if (host !== "github.com") return undefined;
   const [owner, repoSegment, kind, ref, ...pathSegments] = segments;
-  if (!owner || !repoSegment) return undefined;
+  if (!hasText(owner) || !hasText(repoSegment)) return undefined;
   const repo = repoSegment.replace(/\.git$/i, "");
-  if ((kind === "tree" || kind === "blob") && ref) {
+  if ((kind === "tree" || kind === "blob") && hasText(ref)) {
     return { kind, owner, repo, ref, path: pathSegments.join("/") };
   }
-  if (kind === "commit" && ref) return { kind: "tree", owner, repo, ref, path: "" };
+  if (kind === "commit" && hasText(ref)) return { kind: "tree", owner, repo, ref, path: "" };
   return { kind: "repository", owner, repo, ref: "", path: "" };
 }
 

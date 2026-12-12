@@ -1,4 +1,6 @@
-import type { JsonParseResult, JsonValue } from "./types";
+import type { JsonParseResult } from "./types";
+
+import { parseJsonValue } from "./json-value";
 
 export function parseJson(value: string): JsonParseResult {
   if (!value.trim()) {
@@ -6,7 +8,7 @@ export function parseJson(value: string): JsonParseResult {
   }
 
   try {
-    return { status: "valid", value: JSON.parse(value) as JsonValue };
+    return { status: "valid", value: parseJsonValue(value) };
   } catch (error) {
     return {
       status: "invalid",

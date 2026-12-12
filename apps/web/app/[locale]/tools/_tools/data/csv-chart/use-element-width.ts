@@ -8,7 +8,7 @@ export function useElementWidth<Element extends HTMLElement>(initialWidth: numbe
 
   useEffect(function observeWidth() {
     const element = elementRef.current;
-    if (!element) return;
+    if (!element) return undefined;
     const observer = new ResizeObserver(function updateWidth(entries) {
       const [entry] = entries;
       if (entry) setWidth(Math.max(240, Math.round(entry.contentRect.width)));

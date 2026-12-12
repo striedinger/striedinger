@@ -1,5 +1,4 @@
 "use client";
-
 import { useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -12,6 +11,7 @@ import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
 import { ToolNumberRow } from "../../../../../../components/tools/tool-number-row";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-input-row";
+import { ownKeys } from "../../../../../../lib/values";
 import { useTodayIso } from "../shared/use-today";
 import { formatFullDate } from "./date-formatting";
 import { addToDate, formatIsoDate, parseIsoDate, toDayNumber, type DateUnit } from "./date-math";
@@ -82,7 +82,7 @@ export function AddDatePanel({ locale, messages, workweek }: AddDatePanelProps) 
         <ToolSelectRow
           label={messages.Unit}
           value={unit}
-          options={(Object.keys(unitLabelKeys) as DateUnit[]).map(function createOption(value) {
+          options={ownKeys(unitLabelKeys).map(function createOption(value) {
             return { value, label: messages[unitLabelKeys[value]] };
           })}
           onChange={setUnit}

@@ -42,7 +42,7 @@ export function TimeSpanPanel({ locale, messages }: TimeSpanPanelProps) {
         <IosListSection
           className="px-0"
           header={messages.Result}
-          footer={span?.overnight ? messages["Ends the next day."] : null}
+          footer={(span?.overnight ?? false) ? messages["Ends the next day."] : null}
         >
           {span ? (
             <DurationResults locale={locale} messages={messages} totalSeconds={span.seconds} />

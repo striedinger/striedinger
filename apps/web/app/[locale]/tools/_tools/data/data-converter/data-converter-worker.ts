@@ -1,6 +1,4 @@
-/// <reference lib="webworker" />
-
-import { serveWorkerRequests } from "../shared/serve-worker-requests";
+import { createWorkerHandler } from "../../../../../../lib/tools/worker-protocol";
 import { convertData } from "./convert-data";
 
-serveWorkerRequests(convertData);
+self.addEventListener("message", createWorkerHandler(convertData));

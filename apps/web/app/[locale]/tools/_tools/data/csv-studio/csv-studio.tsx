@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
 
@@ -27,6 +26,7 @@ import { formatBytes } from "../../../../../../lib/format-bytes";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
 import { getBaseName } from "../../../../../../lib/tools/file-names";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
+import { hasText } from "../../../../../../lib/values";
 import { getDelimiterOptions } from "../shared/delimiter-messages";
 import { maximumFileBytes, maximumTextCharacters } from "../shared/limits";
 import { TableInspectionList } from "../shared/table-inspection-list";
@@ -117,9 +117,10 @@ export function CsvStudio({ locale, messages }: CsvStudioProps) {
   );
   const filterTarget: ColumnTarget =
     filterColumn !== "all" &&
-    table?.columns.some(function matches(column) {
+    (table?.columns.some(function matches(column) {
       return column.id === Number(filterColumn);
-    })
+    }) ??
+      false)
       ? Number(filterColumn)
       : "all";
   const isPatternFilter = filterMode === "regex" && debouncedFilterValue !== "";
@@ -247,7 +248,9 @@ export function CsvStudio({ locale, messages }: CsvStudioProps) {
               className="px-0"
               header={messages.Filter}
               footer={
-                filterProblem ? <span className="text-ios-red">{filterProblem}</span> : undefined
+                hasText(filterProblem) ? (
+                  <span className="text-ios-red">{filterProblem}</span>
+                ) : undefined
               }
             >
               <ToolTextInputRow

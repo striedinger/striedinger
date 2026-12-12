@@ -48,10 +48,10 @@ export function HashFileCard({
   const listStatus =
     digests && listEntries ? verifyAgainstList(file.name, digests, listEntries) : null;
   let progressText = messages.Waiting;
-  if (state?.failed) progressText = messages["This file could not be read."];
+  if (state?.failed ?? false) progressText = messages["This file could not be read."];
   else if (state && !digests) {
     progressText = formatMessage(messages["Hashing… {percent}%"], {
-      percent: file.size ? Math.floor((state.bytesHashed / file.size) * 100) : 100,
+      percent: file.size > 0 ? Math.floor((state.bytesHashed / file.size) * 100) : 100,
     });
   }
 
@@ -96,7 +96,7 @@ export function HashFileCard({
           <Text
             as="span"
             className={
-              state?.failed
+              (state?.failed ?? false)
                 ? "text-ios-body text-ios-red"
                 : "text-ios-body text-ios-secondary-label"
             }

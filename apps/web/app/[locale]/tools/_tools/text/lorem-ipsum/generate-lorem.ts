@@ -146,5 +146,7 @@ export function generateLorem(options: LoremOptions, random: () => number) {
         })
         .join("\n");
     }
+    default:
+      throw new RangeError("Unexpected unit");
   }
 }

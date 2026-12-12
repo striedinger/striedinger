@@ -125,6 +125,8 @@ function toSqlType(
         return maxLength <= 4000 ? `NVARCHAR(${Math.max(1, maxLength)})` : "NVARCHAR(MAX)";
       }
       return "TEXT";
+    default:
+      throw new RangeError("Unexpected kind");
   }
 }
 

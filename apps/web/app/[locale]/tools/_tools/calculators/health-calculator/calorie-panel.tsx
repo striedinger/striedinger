@@ -1,5 +1,4 @@
 "use client";
-
 import { useState } from "react";
 
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
@@ -11,6 +10,7 @@ import { IosSegmentedControl } from "../../../../../../components/ios/ios-segmen
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolNumberRow } from "../../../../../../components/tools/tool-number-row";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
+import { ownKeys } from "../../../../../../lib/values";
 import { formatNumber } from "../shared/calculator-format";
 import { CalculatorTable } from "../shared/calculator-table";
 import { ResultHero } from "../shared/result-hero";
@@ -137,11 +137,9 @@ export function CaloriePanel({ body, locale, messages }: CaloriePanelProps) {
         <ToolSelectRow
           label={messages.Activity}
           value={activity}
-          options={(Object.keys(activityLabelKeys) as ActivityLevel[]).map(
-            function createOption(value) {
-              return { value, label: messages[activityLabelKeys[value]] };
-            },
-          )}
+          options={ownKeys(activityLabelKeys).map(function createOption(value) {
+            return { value, label: messages[activityLabelKeys[value]] };
+          })}
           onChange={setActivity}
         />
       </IosListSection>
@@ -181,15 +179,13 @@ export function CaloriePanel({ body, locale, messages }: CaloriePanelProps) {
             <ToolSelectRow
               label={messages.Split}
               value={split}
-              options={(Object.keys(macroSplits) as MacroSplit[]).map(
-                function createSplitOption(value) {
-                  const shares = macroSplits[value];
-                  return {
-                    value,
-                    label: `${messages[splitLabelKeys[value]]} (${shares.protein}/${shares.carbs}/${shares.fat})`,
-                  };
-                },
-              )}
+              options={ownKeys(macroSplits).map(function createSplitOption(value) {
+                const shares = macroSplits[value];
+                return {
+                  value,
+                  label: `${messages[splitLabelKeys[value]]} (${shares.protein}/${shares.carbs}/${shares.fat})`,
+                };
+              })}
               onChange={setSplit}
             />
           </IosListSection>

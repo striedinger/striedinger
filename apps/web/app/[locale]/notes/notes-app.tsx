@@ -1,5 +1,4 @@
 "use client";
-
 import { cn } from "@workspace/ui/lib/utils";
 import {
   lazy,
@@ -18,6 +17,7 @@ import { IosAlert } from "../../../components/ios/ios-alert";
 import { IosScreenTransition } from "../../../components/ios/ios-screen-transition";
 import { useHasOpened } from "../../../components/use-has-opened";
 import { getCollator } from "../../../lib/intl-cache";
+import { hasText } from "../../../lib/values";
 import { FoldersPane } from "./folders-pane";
 import { groupNotes, sortNotes } from "./note-dates";
 import { NoteEditorPane } from "./note-editor-pane";
@@ -94,14 +94,14 @@ export function NotesApp({ aiLabels, locale, messages, welcomeNoteHtml }: NotesA
   }
 
   const routeFolderId =
-    route.folderId &&
+    hasText(route.folderId) &&
     (folderNames.has(route.folderId) ||
       route.folderId === allNotesFolderId ||
       route.folderId === recentlyDeletedFolderId)
       ? route.folderId
       : null;
   const listFolderId = routeFolderId ?? defaultFolderId;
-  const selectedNote = route.noteId ? (notesById.get(route.noteId) ?? null) : null;
+  const selectedNote = hasText(route.noteId) ? (notesById.get(route.noteId) ?? null) : null;
   const isRecentlyDeleted = listFolderId === recentlyDeletedFolderId;
   const isAllNotes = listFolderId === allNotesFolderId;
   const listTitle = isRecentlyDeleted
@@ -131,7 +131,7 @@ export function NotesApp({ aiLabels, locale, messages, welcomeNoteHtml }: NotesA
   const searchResults = deferredFolderSearchQuery.trim()
     ? sortNotes(filterNotes(store.notes, deferredFolderSearchQuery, locale), "edited", locale)
     : [];
-  const noteToMove = noteIdToMove ? (notesById.get(noteIdToMove) ?? null) : null;
+  const noteToMove = hasText(noteIdToMove) ? (notesById.get(noteIdToMove) ?? null) : null;
   const hasMoveSheetOpened = useHasOpened(noteToMove !== null);
   const moveDestinations: NoteFolder[] = [
     { id: defaultFolderId, name: messages.Notes, createdAt: 0 },
@@ -146,7 +146,7 @@ export function NotesApp({ aiLabels, locale, messages, welcomeNoteHtml }: NotesA
     function discardEmptyNoteAfterLeaving() {
       const previousNoteId = previousNoteIdRef.current;
       previousNoteIdRef.current = route.noteId;
-      if (!previousNoteId || previousNoteId === route.noteId) return;
+      if (!hasText(previousNoteId) || previousNoteId === route.noteId) return;
       window.setTimeout(function discardPreviousNote() {
         discardNoteIfEmpty(previousNoteId);
       }, 0);
@@ -191,7 +191,7 @@ export function NotesApp({ aiLabels, locale, messages, welcomeNoteHtml }: NotesA
     setListSearchQuery("");
     openNote(
       note,
-      routeFolderId && folderNames.has(routeFolderId) ? routeFolderId : targetFolderId,
+      hasText(routeFolderId) && folderNames.has(routeFolderId) ? routeFolderId : targetFolderId,
     );
   }
 
@@ -220,7 +220,7 @@ export function NotesApp({ aiLabels, locale, messages, welcomeNoteHtml }: NotesA
       setIsNameTakenOpen(true);
       return;
     }
-    if (folderNameDialog.folderId) store.renameFolder(folderNameDialog.folderId, name);
+    if (hasText(folderNameDialog.folderId)) store.renameFolder(folderNameDialog.folderId, name);
     else store.createFolder(name);
     setFolderNameDialog(null);
   }
@@ -252,8 +252,8 @@ export function NotesApp({ aiLabels, locale, messages, welcomeNoteHtml }: NotesA
           <IosScreenTransition>
             <FoldersPane
               className={cn(
-                !route.folderId && !route.noteId ? "flex" : "hidden",
-                route.folderId ? "md:hidden lg:flex" : "md:flex",
+                !hasText(route.folderId) && !hasText(route.noteId) ? "flex" : "hidden",
+                hasText(route.folderId) ? "md:hidden lg:flex" : "md:flex",
                 "w-full md:m-2 md:mr-0 md:w-76 md:shrink-0 lg:w-68",
               )}
               deletedCount={deletedNotes.length}
@@ -296,8 +296,8 @@ export function NotesApp({ aiLabels, locale, messages, welcomeNoteHtml }: NotesA
           <IosScreenTransition>
             <NotesListPane
               className={cn(
-                route.folderId && !route.noteId ? "flex" : "hidden",
-                route.folderId ? "md:flex" : "md:hidden lg:flex",
+                hasText(route.folderId) && !hasText(route.noteId) ? "flex" : "hidden",
+                hasText(route.folderId) ? "md:flex" : "md:hidden lg:flex",
                 "w-full md:w-85 md:shrink-0 md:border-r-[0.5px] md:border-ios-separator lg:w-80",
               )}
               backButtonClassName="lg:hidden"
@@ -349,7 +349,7 @@ export function NotesApp({ aiLabels, locale, messages, welcomeNoteHtml }: NotesA
           <IosScreenTransition>
             <NoteEditorPane
               aiLabels={aiLabels}
-              className={cn(route.noteId ? "flex" : "hidden", "min-w-0 flex-1 md:flex")}
+              className={cn(hasText(route.noteId) ? "flex" : "hidden", "min-w-0 flex-1 md:flex")}
               focusOnOpen={selectedNote?.id === autoFocusNoteId}
               backButtonClassName="md:hidden"
               backLabel={listTitle}
@@ -387,7 +387,9 @@ export function NotesApp({ aiLabels, locale, messages, welcomeNoteHtml }: NotesA
         onOpenChange={function closeFolderDialog(open) {
           if (!open) setFolderNameDialog(null);
         }}
-        title={folderNameDialog?.folderId ? messages["Rename Folder"] : messages["New Folder"]}
+        title={
+          hasText(folderNameDialog?.folderId) ? messages["Rename Folder"] : messages["New Folder"]
+        }
         message={messages["Enter a name for this folder."]}
         textField={{
           label: messages.Name,
@@ -411,7 +413,7 @@ export function NotesApp({ aiLabels, locale, messages, welcomeNoteHtml }: NotesA
             label: messages.Save,
             role: "default",
             preferred: true,
-            disabled: !folderNameDialog?.name.trim(),
+            disabled: !hasText(folderNameDialog?.name.trim()),
             onSelect: submitFolderName,
           },
         ]}

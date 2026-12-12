@@ -56,7 +56,7 @@ export function createWorkerRunner<Request, Response>(
       return new Promise(function sendRequest(resolve, reject) {
         pending.set(id, { reject, resolve });
         const envelope: WorkerRequestEnvelope<Request> = { id, request };
-        activeWorker.postMessage(envelope);
+        activeWorker.postMessage(envelope, []);
       });
     },
     dispose() {
@@ -91,8 +91,10 @@ export function serveWorkerRequests<Response>(
             error: error instanceof Error ? error.message : String(error),
             id,
           };
-          self.postMessage(reply);
+          self.postMessage(reply, []);
         });
     },
   );
 }
+
+declare const self: Pick<Worker, "postMessage" | "addEventListener">;

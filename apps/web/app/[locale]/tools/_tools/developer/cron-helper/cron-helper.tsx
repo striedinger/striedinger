@@ -45,6 +45,8 @@ function describeError(
       return formatMessage(messages["“{token}” is outside the allowed range for {field}."], values);
     case "invalid-step":
       return formatMessage(messages["“{token}” has an invalid step for {field}."], values);
+    default:
+      throw new RangeError("Unexpected error");
   }
 }
 
@@ -60,7 +62,7 @@ export function CronHelper({ locale, messages }: CronHelperProps) {
 
   useEffect(
     function describeExpression() {
-      if (!isValid) return;
+      if (!isValid) return undefined;
       let isCurrent = true;
       describeCron(debouncedExpression, locale)
         .then(function showDescription(text) {

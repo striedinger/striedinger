@@ -1,6 +1,9 @@
+import type * as NextServerModule from "next/server";
+
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type * as LogVisitModule from "./log-visit";
 import type { VisitServerData } from "./log-visit";
 
 import { createCardLinkPath } from "./card-link-signature";
@@ -15,7 +18,7 @@ const { pendingAfterCallbacks, recordVisit } = vi.hoisted(function createMocks()
 
 vi.mock("next/server", async function mockAfter(importOriginal) {
   return {
-    ...(await importOriginal<typeof import("next/server")>()),
+    ...(await importOriginal<typeof NextServerModule>()),
     after(callback: () => Promise<void>) {
       pendingAfterCallbacks.push(callback);
     },
@@ -23,7 +26,7 @@ vi.mock("next/server", async function mockAfter(importOriginal) {
 });
 
 vi.mock("./log-visit", async function mockRecordVisit(importOriginal) {
-  return { ...(await importOriginal<typeof import("./log-visit")>()), recordVisit };
+  return { ...(await importOriginal<typeof LogVisitModule>()), recordVisit };
 });
 
 const targetUrl = "https://example.com/article?id=1";

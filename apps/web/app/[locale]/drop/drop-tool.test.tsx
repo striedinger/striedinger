@@ -1,4 +1,7 @@
-import type { PeerInfo } from "trystero";
+import type * as RoomCodeModule from "./room-code";
+
+import { ownKeys } from "../../../lib/values";
+type TestPeer = { connection: { close: () => void } };
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Activity } from "react";
@@ -41,9 +44,9 @@ const peerState = vi.hoisted(function createPeerState() {
       return Promise.resolve();
     }),
   };
-  const peers: Record<string, PeerInfo> = {};
+  const peers: Record<string, TestPeer> = {};
   const room = {
-    getPeers: vi.fn<() => Record<string, PeerInfo>>(function getPeers() {
+    getPeers: vi.fn<() => Record<string, TestPeer>>(function getPeers() {
       return peers;
     }),
     leave: vi.fn<() => Promise<void>>(function leave() {
@@ -69,7 +72,7 @@ vi.mock("trystero", function mockTrystero() {
 });
 
 vi.mock("./room-code", async function mockRoomCode(importOriginal) {
-  const original = await importOriginal<typeof import("./room-code")>();
+  const original = await importOriginal<typeof RoomCodeModule>();
   return {
     ...original,
     deriveRoomId: vi.fn<() => Promise<string>>(function deriveRoomId() {
@@ -141,7 +144,7 @@ beforeEach(function resetPeerState() {
   peerState.action.send.mockImplementation(function sendFile() {
     return Promise.resolve();
   });
-  for (const name of Object.keys(peerState.handlers) as (keyof typeof peerState.handlers)[]) {
+  for (const name of ownKeys(peerState.handlers)) {
     peerState.handlers[name] = null;
   }
   for (const peerId of Object.keys(peerState.peers))
@@ -252,15 +255,13 @@ describe("DropTool", function () {
 
   it("disconnects a peer that announces an oversized incoming file", async function () {
     const close = vi.fn<() => void>();
-    peerState.peers["unsafe-peer"] = { connection: { close } } as unknown as PeerInfo;
+    peerState.peers["unsafe-peer"] = { connection: { close } };
     render(<DropTool labels={labels} />);
     await waitForForRoom();
 
     act(function reportUnsafeTransfer() {
-      const receiveProgress = peerState.handlers.receiveProgress as unknown as (
-        progress: number,
-        context: { metadata: unknown; peerId: string },
-      ) => void;
+      const receiveProgress = peerState.handlers.receiveProgress;
+      expect.assert(receiveProgress);
       receiveProgress(0.01, {
         metadata: {
           id: "unsafe-file",
@@ -279,7 +280,7 @@ describe("DropTool", function () {
 
   it("rejects an incoming payload that does not match its declared size", async function () {
     const close = vi.fn<() => void>();
-    peerState.peers["unsafe-peer"] = { connection: { close } } as unknown as PeerInfo;
+    peerState.peers["unsafe-peer"] = { connection: { close } };
     render(<DropTool labels={labels} />);
     await waitForForRoom();
 
@@ -409,21 +410,14 @@ function createMetadata(id: string, size: number) {
 }
 
 function receiveMessage(data: ArrayBuffer | Uint8Array, context: ReceiveContext) {
-  const onMessage = peerState.handlers.message as unknown as (
-    data: ArrayBuffer | Uint8Array,
-    context: ReceiveContext,
-  ) => void;
+  const onMessage = peerState.handlers.message;
+  if (!onMessage) throw new Error("Missing message handler");
   onMessage(data, context);
 }
 
 function admitIncomingFile(byteLength: number, metadata: unknown, peerId: string) {
-  const onReceive = peerState.handlers.receive as unknown as (context: {
-    byteLength: number;
-    kind: "message";
-    metadata: unknown;
-    peerId: string;
-    signal: AbortSignal;
-  }) => boolean;
+  const onReceive = peerState.handlers.receive;
+  if (!onReceive) throw new Error("Missing receive handler");
   return onReceive({
     byteLength,
     kind: "message",
@@ -443,9 +437,9 @@ async function waitForForRoom() {
 }
 
 async function actAndSettle(callback: () => void) {
-  // oxlint-disable-next-line typescript/require-await
-  await act(async function runCallback() {
+  await act(function runCallback() {
     callback();
+    return Promise.resolve();
   });
 }
 

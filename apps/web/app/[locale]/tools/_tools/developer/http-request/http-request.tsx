@@ -60,7 +60,11 @@ export function HttpRequest({ locale, messages }: HttpRequestProps) {
   const hasValidUrl = isHttpUrl(request.url);
   const methodOptions = [
     ...httpMethods,
-    ...(httpMethods.includes(draft.method as (typeof httpMethods)[number]) ? [] : [draft.method]),
+    ...(httpMethods.some(function matches(method) {
+      return method === draft.method;
+    })
+      ? []
+      : [draft.method]),
   ].map(function toOption(method) {
     return { value: method, label: method };
   });

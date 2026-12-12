@@ -1,5 +1,7 @@
-import "server-only";
 import { getUpstashRestCredentials } from "../../lib/upstash-rest-credentials";
+import "server-only";
+
+import { hasText } from "../../lib/values";
 
 const keyDerivationLabel = "card-link-v1";
 const textEncoder = new TextEncoder();
@@ -16,7 +18,7 @@ export function canonicalizeCardTarget(value: string): string | undefined {
 export async function createCardLinkPath(canonicalTargetUrl: string): Promise<string> {
   const query = new URLSearchParams({ url: canonicalTargetUrl });
   const signature = await signCardLink(canonicalTargetUrl);
-  if (signature) query.set("sig", signature);
+  if (hasText(signature)) query.set("sig", signature);
 
   return `/r?${query.toString()}`;
 }
@@ -50,7 +52,7 @@ export async function isValidCardLinkSignature(
 
 async function getSigningKey(): Promise<CryptoKey | undefined> {
   const secret = process.env.CARD_LINK_SECRET ?? getUpstashRestCredentials()?.token;
-  if (!secret) return undefined;
+  if (!hasText(secret)) return undefined;
 
   const secretKey = await importHmacKey(textEncoder.encode(secret), ["sign"]);
   const derivedKey = await crypto.subtle.sign(

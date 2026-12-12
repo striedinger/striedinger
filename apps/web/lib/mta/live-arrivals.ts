@@ -1,8 +1,9 @@
-import "server-only";
 import GtfsRealtimeBindings from "gtfs-realtime-bindings";
+import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 
 import stations from "../../app/[locale]/mta/data/stations.json";
+import { hasText } from "../values";
 
 interface StaticStation {
   id: string;
@@ -117,7 +118,7 @@ async function loadNearbyStations({
     nearbyStations.flatMap(function collectFeeds(station) {
       return station.routes.flatMap(function findFeed(route) {
         if (route === "S") return ["gtfs", "gtfs-bdfm", "gtfs-ace"];
-        return feedByRoute[route] ? [feedByRoute[route]] : [];
+        return hasText(feedByRoute[route]) ? [feedByRoute[route]] : [];
       });
     }),
   );
@@ -206,7 +207,8 @@ async function loadFeedArrivals(feed: string): Promise<FeedArrival[]> {
     for (const update of entity.tripUpdate?.stopTimeUpdate ?? []) {
       const stopId = update.stopId;
       const time = Number(update.arrival?.time ?? update.departure?.time ?? 0);
-      if (!stopId || !Number.isFinite(time) || time <= 0 || time > 8_640_000_000_000) continue;
+      if (!hasText(stopId) || !Number.isFinite(time) || time <= 0 || time > 8_640_000_000_000)
+        continue;
       arrivals.push({
         stationId: stopId.replace(/[NS]$/, ""),
         direction: stopId.slice(-1),

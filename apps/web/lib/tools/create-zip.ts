@@ -19,7 +19,7 @@ export async function createZip(entries: readonly ZipEntry[]): Promise<Blob> {
         reject(error);
         return;
       }
-      resolve(new Blob([data as Uint8Array<ArrayBuffer>], { type: "application/zip" }));
+      resolve(new Blob([data], { type: "application/zip" }));
     });
   });
 }

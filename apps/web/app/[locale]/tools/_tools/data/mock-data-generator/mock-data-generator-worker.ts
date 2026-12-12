@@ -1,6 +1,4 @@
-/// <reference lib="webworker" />
-
-import { serveWorkerRequests } from "../shared/serve-worker-requests";
+import { createWorkerHandler } from "../../../../../../lib/tools/worker-protocol";
 import { generateMockData } from "./generate-mock-data";
 
-serveWorkerRequests(generateMockData);
+self.addEventListener("message", createWorkerHandler(generateMockData));

@@ -10,7 +10,7 @@ if (!sitemapResponse.ok) {
 
 const sitemap = await sitemapResponse.text();
 const urlList = Array.from(sitemap.matchAll(/<loc>([^<]+)<\/loc>/g), function selectUrl(match) {
-  return match[1];
+  return match[1] ?? "";
 }).filter(function isSiteUrl(url) {
   return url.startsWith(siteUrl);
 });
@@ -34,4 +34,4 @@ if (!indexNowResponse.ok && indexNowResponse.status !== 202) {
   throw new Error(`IndexNow rejected the submission: ${indexNowResponse.status}`);
 }
 
-console.log(`Submitted ${urlList.length} URLs to IndexNow.`);
+process.stdout.write(`Submitted ${urlList.length} URLs to IndexNow.\n`);

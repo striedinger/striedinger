@@ -19,7 +19,7 @@ export function CurrencySelectRow({ label, locale, onChange, value }: CurrencySe
       label={label}
       value={value}
       options={currencyCodes.map(function createOption(code) {
-        return { value: code as string, label: `${currencyNames.of(code) ?? code} (${code})` };
+        return { value: code, label: `${currencyNames.of(code) ?? code} (${code})` };
       })}
       onChange={onChange}
     />

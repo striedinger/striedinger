@@ -1,5 +1,3 @@
-/// <reference lib="webworker" />
-
 import {
   optimizeSvgSource,
   type SvgWorkerRequest,
@@ -17,6 +15,8 @@ self.addEventListener(
         error: error instanceof Error ? error.message : "This SVG could not be optimized.",
       };
     }
-    self.postMessage(response);
+    self.postMessage(response, []);
   },
 );
+
+declare const self: Pick<Worker, "postMessage" | "addEventListener" | "removeEventListener">;

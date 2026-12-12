@@ -66,9 +66,9 @@ export function ViewportConverter({ messages }: ViewportConverterProps) {
             value={device}
             options={[
               ...devicePresets.map(function createOption(preset) {
-                return { value: preset.id as DeviceChoice, label: describeDevice(preset) };
+                return { value: preset.id, label: describeDevice(preset) };
               }),
-              { value: "custom" as DeviceChoice, label: messages.Custom },
+              { value: "custom", label: messages.Custom },
             ]}
             onChange={function chooseDevice(choice) {
               setDevice(choice);

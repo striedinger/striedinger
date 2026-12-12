@@ -21,7 +21,7 @@ export function PdfPreviewPage({ document, estimatedSize, pageNumber }: PdfPrevi
 
   useEffect(function watchVisibility() {
     const container = containerRef.current;
-    if (!container) return;
+    if (!container) return undefined;
     const observer = new IntersectionObserver(
       function handleIntersection(entries) {
         const entry = entries.at(-1);
@@ -44,10 +44,10 @@ export function PdfPreviewPage({ document, estimatedSize, pageNumber }: PdfPrevi
           canvas.width = 0;
           canvas.height = 0;
         }
-        return;
+        return undefined;
       }
       const drawn = drawnRef.current;
-      if (drawn?.document === document && drawn.pageNumber === pageNumber) return;
+      if (drawn?.document === document && drawn.pageNumber === pageNumber) return undefined;
       drawnRef.current = undefined;
       let cancelled = false;
       let cancelRender: (() => void) | undefined;

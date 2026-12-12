@@ -1,9 +1,9 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 
 import type { Podcast } from "./types";
 
+import { hasText } from "../../../lib/values";
 import { PodcastArtwork } from "./podcast-artwork";
 import { PodcastLink } from "./podcast-link";
 import { useArtworkColor } from "./use-artwork-color";
@@ -20,7 +20,7 @@ export function FeaturedPodcastCard({ loadsEagerly, podcast }: FeaturedPodcastCa
       <PodcastLink
         podcast={podcast}
         className="group flex h-full items-center gap-4 overflow-hidden rounded-ios-xl bg-ios-gray4-dark p-4 text-white transition-[background-color,transform] duration-500 outline-none focus-visible:ring-2 focus-visible:ring-ios-tint active:scale-[0.98] motion-reduce:transition-none"
-        style={artworkColor ? { backgroundColor: artworkColor } : undefined}
+        style={hasText(artworkColor) ? { backgroundColor: artworkColor } : undefined}
       >
         <PodcastArtwork
           src={podcast.artworkUrl}

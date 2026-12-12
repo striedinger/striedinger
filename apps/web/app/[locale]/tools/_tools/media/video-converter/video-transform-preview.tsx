@@ -31,7 +31,7 @@ export function VideoTransformPreview({
     function drawFrames() {
       const canvas = canvasRef.current;
       const context = canvas?.getContext("2d");
-      if (!canvas || !context) return;
+      if (!canvas || !context) return undefined;
       const scale = Math.min(1, maximumPreviewWidth / upright.width);
       canvas.width = Math.round(upright.width * scale);
       canvas.height = Math.round(upright.height * scale);

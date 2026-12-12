@@ -1,10 +1,11 @@
 "use client";
-
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import type { ReactNode } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useRef, useState } from "react";
+
+import { hasText } from "../../../../../../lib/values";
 
 interface PdfPageViewProps {
   children?: ReactNode;
@@ -30,7 +31,7 @@ export function PdfPageView({
 
   useEffect(function watchContainer() {
     const container = containerRef.current;
-    if (!container) return;
+    if (!container) return undefined;
     const intersectionObserver = new IntersectionObserver(
       function handleIntersection(entries) {
         const entry = entries.at(-1);
@@ -62,11 +63,11 @@ export function PdfPageView({
   useEffect(
     function renderPage() {
       const canvas = canvasRef.current;
-      if (!canvas) return;
+      if (!canvas) return undefined;
       if (!isNearViewport || renderWidth === 0) {
         canvas.width = 0;
         canvas.height = 0;
-        return;
+        return undefined;
       }
       let cancelled = false;
       let cancelRender: (() => void) | undefined;
@@ -115,7 +116,7 @@ export function PdfPageView({
   return (
     <div
       ref={containerRef}
-      role={label ? "img" : undefined}
+      role={hasText(label) ? "img" : undefined}
       aria-label={label}
       className={cn("relative w-full overflow-hidden bg-white shadow-ios-raised", className)}
       style={{ aspectRatio }}

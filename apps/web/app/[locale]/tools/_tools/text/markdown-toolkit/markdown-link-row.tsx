@@ -1,6 +1,8 @@
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
+import { hasText } from "../../../../../../lib/values";
+
 interface MarkdownLinkRowProps {
   detail: string;
   issue: string | undefined;
@@ -32,7 +34,7 @@ export function MarkdownLinkRow({ detail, issue, tone, title, url }: MarkdownLin
           {url}
         </Text>
       ) : null}
-      {issue ? (
+      {hasText(issue) ? (
         <Text
           as="span"
           className={cn(

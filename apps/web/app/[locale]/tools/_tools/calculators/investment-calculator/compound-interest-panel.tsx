@@ -1,5 +1,4 @@
 "use client";
-
 import { useState } from "react";
 
 import type { InvestmentPanelProps } from "./investment-panel-props";
@@ -7,6 +6,7 @@ import type { InvestmentPanelProps } from "./investment-panel-props";
 import { IosListSection } from "../../../../../../components/ios/ios-list-section";
 import { ToolNumberRow } from "../../../../../../components/tools/tool-number-row";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
+import { ownKeys } from "../../../../../../lib/values";
 import { getCurrencySymbol } from "../shared/calculator-format";
 import { finiteOrZero } from "../shared/finite-or-zero";
 import { GrowthResults } from "./growth-results";
@@ -66,11 +66,9 @@ export function CompoundInterestPanel({ currency, locale, messages }: Investment
         <ToolSelectRow
           label={messages.Compounding}
           value={compounding}
-          options={(Object.keys(compoundingLabels) as CompoundingFrequency[]).map(
-            function createOption(value) {
-              return { value, label: compoundingLabels[value] };
-            },
-          )}
+          options={ownKeys(compoundingLabels).map(function createOption(value) {
+            return { value, label: compoundingLabels[value] };
+          })}
           onChange={setCompounding}
         />
         <ToolNumberRow

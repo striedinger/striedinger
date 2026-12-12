@@ -74,7 +74,7 @@ export function CreatePdf({ locale, messages }: CreatePdfProps) {
 
   useEffect(
     function buildPrintDocument() {
-      if (!usesPrintRoute) return;
+      if (!usesPrintRoute) return undefined;
       let cancelled = false;
       const key = [
         mode,

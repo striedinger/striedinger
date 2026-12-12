@@ -58,6 +58,8 @@ function getSshKeyType(material: SshKeyMaterial) {
       return "ssh-rsa";
     case "ecdsa":
       return `ecdsa-sha2-${material.curve}`;
+    default:
+      throw new RangeError("Unexpected type");
   }
 }
 
@@ -70,6 +72,8 @@ function encodeSshPublicKeyBlob(material: SshKeyMaterial) {
       return concatBytes(type, sshMpint(material.e), sshMpint(material.n));
     case "ecdsa":
       return concatBytes(type, sshString(material.curve), sshString(material.publicPoint));
+    default:
+      throw new RangeError("Unexpected type");
   }
 }
 
@@ -100,6 +104,8 @@ function encodePrivateFields(material: SshKeyMaterial) {
         sshString(material.publicPoint),
         sshMpint(material.d),
       );
+    default:
+      throw new RangeError("Unexpected type");
   }
 }
 

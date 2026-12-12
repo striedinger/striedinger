@@ -109,7 +109,13 @@ export function ImageSimulation({ messages, severity }: ImageSimulationProps) {
     if (!pixels) return;
     const canvas = createDrawingCanvas(full.width, full.height);
     getDrawingContext(canvas).putImageData(
-      new ImageData(pixels as Uint8ClampedArray<ArrayBuffer>, full.width, full.height),
+      new ImageData(
+        pixels.buffer instanceof ArrayBuffer
+          ? new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.length)
+          : pixels.slice(),
+        full.width,
+        full.height,
+      ),
       0,
       0,
     );

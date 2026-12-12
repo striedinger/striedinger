@@ -2,6 +2,8 @@ import { isIP } from "node:net";
 
 import type { IpDiagnosticRow, RequestDiagnostics } from "./types";
 
+import { hasText } from "../../../lib/values";
+
 interface RequestDiagnosticLabels {
   city: string;
   country: string;
@@ -88,7 +90,7 @@ export function collectRequestDiagnostics(
     ],
     headers: visibleRequestHeaders.flatMap(function createVisibleHeader(headerName) {
       const value = requestHeaders.get(headerName);
-      return value ? [row(headerName, value, labels.unavailable)] : [];
+      return hasText(value) ? [row(headerName, value, labels.unavailable)] : [];
     }),
   };
 }
@@ -105,7 +107,7 @@ function getClientIp(requestHeaders: HeadersLike): string {
 }
 
 function decodeHeaderValue(value: string | null): string | null {
-  if (!value) {
+  if (!hasText(value)) {
     return null;
   }
 

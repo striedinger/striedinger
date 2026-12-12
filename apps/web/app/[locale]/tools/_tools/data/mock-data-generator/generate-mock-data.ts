@@ -1,6 +1,7 @@
 import type { JsonValue } from "../../../../json/types";
 import type { SqlDialect } from "../shared/write-sql";
 
+import { itemAt } from "../../../../../../lib/values";
 import { writeDelimitedText } from "../shared/delimited-text";
 import { writeSql } from "../shared/write-sql";
 import {
@@ -98,7 +99,7 @@ function createPicker(random: () => number) {
     return low + Math.floor(random() * (high - low + 1));
   }
   function pick<Item>(items: readonly Item[]): Item {
-    return items[integer(0, items.length - 1)] as Item;
+    return itemAt(items, integer(0, items.length - 1));
   }
   return { integer, pick };
 }
@@ -208,6 +209,8 @@ function generateMockRows(request: Pick<MockDataRequest, "fields" | "rowCount" |
             .filter(Boolean);
           return choices.length > 0 ? pick(choices) : null;
         }
+        default:
+          throw new RangeError("Unexpected type");
       }
     }
     return request.fields.map(generateValue);
@@ -290,5 +293,7 @@ export function generateMockData(request: MockDataRequest): string {
       });
       return `export interface Row {\n${members.join("\n")}\n}\n\nexport const rows: Row[] = [\n${items.join("\n")}\n];\n`;
     }
+    default:
+      throw new RangeError("Unexpected format");
   }
 }

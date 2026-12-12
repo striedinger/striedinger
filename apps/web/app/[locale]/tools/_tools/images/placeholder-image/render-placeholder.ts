@@ -52,7 +52,8 @@ export async function createPlaceholderDataUri(
   return new Promise<string>(function readBlob(resolve, reject) {
     const reader = new FileReader();
     reader.addEventListener("load", function finishReading() {
-      resolve(reader.result as string);
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("Failed to read image"));
     });
     reader.addEventListener("error", function failReading() {
       reject(reader.error ?? new Error("The image could not be read."));

@@ -33,7 +33,7 @@ describe("useVideoExport", function () {
   it("reports an error and starts a fresh worker when the export worker crashes", function () {
     vi.stubGlobal("Worker", CrashingWorker);
     const { result } = renderHook(useVideoExport);
-    const request = {} as Omit<ExportRequest, "kind">;
+    const request = exportRequest();
 
     act(function startFirstExport() {
       result.current.startExport(request, "first");
@@ -59,7 +59,7 @@ describe("useVideoExport", function () {
     const { rerender, result } = renderHook(useVideoExport, { wrapper: PageActivity });
 
     act(function startExport() {
-      result.current.startExport({} as Omit<ExportRequest, "kind">, "settings");
+      result.current.startExport(exportRequest(), "settings");
     });
     activityMode = "hidden";
     rerender();
@@ -70,8 +70,24 @@ describe("useVideoExport", function () {
     expect(createdWorkers[0]?.terminate).toHaveBeenCalledOnce();
 
     act(function exportAgain() {
-      result.current.startExport({} as Omit<ExportRequest, "kind">, "settings");
+      result.current.startExport(exportRequest(), "settings");
     });
     expect(createdWorkers).toHaveLength(2);
   });
 });
+
+function exportRequest(): Omit<ExportRequest, "kind"> {
+  return {
+    captionLanguage: null,
+    captionMode: "track",
+    captions: [],
+    cover: null,
+    details: { description: "", removeLocation: true, title: "Example" },
+    exactCuts: false,
+    file: new File(["sample"], "clip.mp4", { type: "video/mp4" }),
+    outputName: "output.mp4",
+    resize: null,
+    trim: { start: 0, end: 1 },
+    watermark: null,
+  };
+}

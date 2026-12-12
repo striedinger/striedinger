@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
 
@@ -12,6 +11,7 @@ import { IosValueRow } from "../../../../../../components/ios/ios-value-row";
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 import { ToolSelectRow } from "../../../../../../components/tools/tool-select-row";
 import { ToolSliderRow } from "../../../../../../components/tools/tool-slider-row";
+import { isOneOf } from "../../../../../../lib/values";
 import { EditableValueRow } from "../web-shared/editable-value-row";
 import {
   formatInBase,
@@ -169,7 +169,8 @@ export function NumberBaseConverter({ messages }: NumberBaseConverterProps) {
             };
           })}
           onChange={function selectWidth(nextWidth) {
-            setBitWidth(Number(nextWidth) as TwosComplementWidth);
+            const selected = Number(nextWidth);
+            if (isOneOf(twosComplementWidths, selected)) setBitWidth(selected);
           }}
         />
         {twosComplement ? (

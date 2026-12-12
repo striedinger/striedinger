@@ -1,5 +1,3 @@
-/// <reference lib="webworker" />
-
 import { inspectPdf, type PdfInspection } from "./inspect-pdf";
 
 export interface PdfInspectorRequest {
@@ -19,8 +17,10 @@ self.addEventListener(
 async function replyWithInspection(request: PdfInspectorRequest) {
   try {
     const inspection = await inspectPdf(request.bytes, request.originalBytes);
-    self.postMessage({ inspection } satisfies PdfInspectorReply);
+    self.postMessage({ inspection } satisfies PdfInspectorReply, []);
   } catch {
-    self.postMessage({ error: true } satisfies PdfInspectorReply);
+    self.postMessage({ error: true } satisfies PdfInspectorReply, []);
   }
 }
+
+declare const self: Pick<Worker, "postMessage" | "addEventListener" | "removeEventListener">;

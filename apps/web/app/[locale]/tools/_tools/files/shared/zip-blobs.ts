@@ -28,7 +28,7 @@ export async function zipBlobs(
   const state: { failure: Error | null; finished: boolean } = { failure: null, finished: false };
   const onData: AsyncFlateStreamHandler = function collectChunk(error, chunk, final) {
     if (error) state.failure = error;
-    else chunks.push(chunk as Uint8Array<ArrayBuffer>);
+    else chunks.push(chunk);
     if (final) state.finished = true;
   };
   const archive = new Zip(onData);
@@ -69,7 +69,9 @@ export async function zipBlobs(
 }
 
 function clampLevel(level: number) {
-  return Math.min(9, Math.max(1, Math.round(level))) as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+  return (
+    ([1, 2, 3, 4, 5, 6, 7, 8, 9] as const)[Math.min(9, Math.max(1, Math.round(level))) - 1] ?? 1
+  );
 }
 
 function createUniquePath(path: string, usedPaths: Set<string>) {

@@ -1,6 +1,4 @@
-/// <reference lib="webworker" />
-
-import { serveWorkerRequests } from "../shared/serve-worker-requests";
+import { createWorkerHandler } from "../../../../../../lib/tools/worker-protocol";
 import { profileTable } from "./profile-table";
 
-serveWorkerRequests(profileTable);
+self.addEventListener("message", createWorkerHandler(profileTable));

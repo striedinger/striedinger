@@ -1,3 +1,5 @@
+import type * as MediaBunny from "mediabunny";
+
 import type { AudioClip } from "./audio-clip";
 
 const maximumDecodedSamples = 120_000_000;
@@ -69,8 +71,8 @@ async function decodeWithWebAudio(file: File, sampleRate: number): Promise<Audio
 }
 
 async function decodeWithMediabunny(
-  mediabunny: typeof import("mediabunny"),
-  track: import("mediabunny").InputAudioTrack,
+  mediabunny: typeof MediaBunny,
+  track: MediaBunny.InputAudioTrack,
   sampleRate: number,
   channelCount: number,
   duration: number,

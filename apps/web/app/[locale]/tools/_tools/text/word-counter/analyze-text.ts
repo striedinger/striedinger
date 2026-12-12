@@ -69,7 +69,7 @@ function graphemeLength(text: string, locale: string) {
   if (/^[\u0020-\u007E]*$/.test(text)) return text.length;
   const iterator = getSegmenter(locale, "grapheme").segment(text)[Symbol.iterator]();
   let count = 0;
-  while (!iterator.next().done) count += 1;
+  while (!(iterator.next().done ?? false)) count += 1;
   return count;
 }
 
@@ -77,7 +77,7 @@ function getWordTokens(text: string, locale: string) {
   const tokens: WordToken[] = [];
   let isAdjacent = false;
   for (const segment of getSegmenter(locale, "word").segment(text)) {
-    if (segment.isWordLike) {
+    if (segment.isWordLike ?? false) {
       tokens.push({ index: segment.index, isAdjacent, word: segment.segment });
       isAdjacent = true;
     } else if (segment.segment.trim() !== "") {
@@ -106,7 +106,7 @@ export function countTextStatistics(text: string, locale: string): TextStatistic
 
   return {
     averageSentenceLength: sentences ? words.length / sentences : 0,
-    averageWordLength: words.length ? wordCharacters / words.length : 0,
+    averageWordLength: words.length > 0 ? wordCharacters / words.length : 0,
     blankLines: lines.filter(function isBlank(line) {
       return line.trim() === "";
     }).length,

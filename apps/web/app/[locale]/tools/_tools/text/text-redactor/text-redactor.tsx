@@ -1,5 +1,4 @@
 "use client";
-
 import { Text } from "@workspace/ui/components/text";
 import { useState } from "react";
 
@@ -15,6 +14,7 @@ import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-i
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
 import { getNumberFormat } from "../../../../../../lib/intl-cache";
 import { useDebouncedValue } from "../../../../../../lib/tools/use-debounced-value";
+import { hasText } from "../../../../../../lib/values";
 import { useTimedWorkerComputation } from "../../developer/encoding-shared/use-timed-worker-computation";
 import { DownloadTextButton } from "../shared/download-text-button";
 import {
@@ -165,7 +165,7 @@ export function TextRedactor({ locale, messages }: TextRedactorProps) {
             className="px-0"
             header={messages["Custom terms"]}
             footer={
-              patternError ? (
+              hasText(patternError) ? (
                 <span className="text-ios-red">
                   {formatMessage(messages["Invalid regular expression: {error}"], {
                     error: patternError,

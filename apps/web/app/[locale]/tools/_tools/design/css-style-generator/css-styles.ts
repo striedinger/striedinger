@@ -297,6 +297,8 @@ function describeButton(options: ButtonOptions): ButtonStates {
         active: ["transform: scale(0.97)", "filter: brightness(0.95)"],
       };
     }
+    default:
+      throw new RangeError("Unexpected variant");
   }
 }
 

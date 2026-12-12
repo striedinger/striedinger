@@ -8,7 +8,7 @@ export function VideoWaveform({ peaks }: VideoWaveformProps) {
   return (
     <canvas
       ref={function attachWaveform(canvas: HTMLCanvasElement | null) {
-        if (!canvas) return;
+        if (!canvas) return undefined;
         const observer = new ResizeObserver(function redraw() {
           drawWaveform(canvas, peaks);
         });

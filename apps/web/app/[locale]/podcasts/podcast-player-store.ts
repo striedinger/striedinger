@@ -1,10 +1,10 @@
 "use client";
-
 import { useSyncExternalStore } from "react";
 
 import type { PodcastQueueItem } from "./types";
 
 import { readStoredValue, removeStoredValue, writeStoredValue } from "../../../lib/browser-storage";
+import { hasText } from "../../../lib/values";
 import {
   clearEpisodeProgress,
   getSavedProgress,
@@ -62,7 +62,7 @@ const timeListeners = new Set<() => void>();
 function readJson(key: string): unknown {
   try {
     const value = readStoredValue(key);
-    return value ? (JSON.parse(value) as unknown) : null;
+    return hasText(value) ? (JSON.parse(value) as unknown) : null;
   } catch {
     removeStoredValue(key);
     return null;

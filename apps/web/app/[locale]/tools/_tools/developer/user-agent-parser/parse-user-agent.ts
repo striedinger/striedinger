@@ -1,5 +1,7 @@
 import { parse } from "bowser";
 
+import { hasText } from "../../../../../../lib/values";
+
 export interface UserAgentHints {
   architecture?: string;
   bitness?: string;
@@ -70,10 +72,10 @@ export function parseUserAgent(userAgent: string, hints?: UserAgentHints): Parse
     ? {
         ...(hints.brands ? { brands: hints.fullVersionList ?? hints.brands } : {}),
         ...(hints.mobile === undefined ? {} : { mobile: hints.mobile }),
-        ...(hints.platform ? { platform: hints.platform } : {}),
-        ...(hints.platformVersion ? { platformVersion: hints.platformVersion } : {}),
-        ...(hints.architecture ? { architecture: hints.architecture } : {}),
-        ...(hints.model ? { model: hints.model } : {}),
+        ...(hasText(hints.platform) ? { platform: hints.platform } : {}),
+        ...(hasText(hints.platformVersion) ? { platformVersion: hints.platformVersion } : {}),
+        ...(hasText(hints.architecture) ? { architecture: hints.architecture } : {}),
+        ...(hasText(hints.model) ? { model: hints.model } : {}),
       }
     : undefined;
   const result = parse(userAgent, clientHints);

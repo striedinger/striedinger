@@ -1,3 +1,4 @@
+import { hasText } from "../../../lib/values";
 export type SvgTokenKind =
   | "attribute"
   | "comment"
@@ -64,13 +65,13 @@ function tokenizeInsideTag(
     if (!match) break;
     const [text, whitespace, closing, equals, value, attribute] = match;
     index += text.length;
-    if (whitespace) push("text", text);
-    else if (closing) {
+    if (hasText(whitespace)) push("text", text);
+    else if (hasText(closing)) {
       push("punctuation", text);
       return index;
-    } else if (equals) push("punctuation", text);
-    else if (value) push("value", text);
-    else if (attribute) push("attribute", text);
+    } else if (hasText(equals)) push("punctuation", text);
+    else if (hasText(value)) push("value", text);
+    else if (hasText(attribute)) push("attribute", text);
     else {
       if (text === "<") return index - 1;
       push("text", text);
@@ -90,7 +91,7 @@ export function encodeSvgTokenLines(tokens: readonly SvgToken[]) {
         line = [];
       }
       const part = parts[index];
-      if (part) line.push(`${token.kind}\u0001${part}`);
+      if (hasText(part)) line.push(`${token.kind}\u0001${part}`);
     }
   }
   lines.push(line.join("\u0002"));

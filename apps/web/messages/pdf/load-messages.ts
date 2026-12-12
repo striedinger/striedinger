@@ -22,5 +22,7 @@ export async function loadPdfMessages(
       return (await import("./zh")).messages;
     case "en":
       return (await import("./en")).messages;
+    default:
+      throw new RangeError("Unexpected locale");
   }
 }

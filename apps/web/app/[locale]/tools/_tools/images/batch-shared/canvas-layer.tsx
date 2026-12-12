@@ -1,9 +1,10 @@
 "use client";
-
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useRef, type CSSProperties } from "react";
 
 import type { DrawingCanvas } from "./drawing-canvas";
+
+import { hasText } from "../../../../../../lib/values";
 
 interface CanvasLayerProps {
   className?: string;
@@ -38,9 +39,9 @@ export function CanvasLayer({
   return (
     <canvas
       ref={canvasRef}
-      role={label ? "img" : undefined}
+      role={hasText(label) ? "img" : undefined}
       aria-label={label}
-      aria-hidden={label ? undefined : true}
+      aria-hidden={hasText(label) ? undefined : true}
       style={style}
       className={cn(
         "absolute inset-0 size-full",

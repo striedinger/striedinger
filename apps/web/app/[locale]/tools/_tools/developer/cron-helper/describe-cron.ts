@@ -29,6 +29,8 @@ function loadCronstrueLocale(locale: Locale) {
       return import("cronstrue/locales/ja.js");
     case "en":
       return Promise.resolve();
+    default:
+      throw new RangeError("Unexpected locale");
   }
 }
 

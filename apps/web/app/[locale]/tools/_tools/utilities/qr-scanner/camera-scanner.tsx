@@ -36,7 +36,7 @@ export function CameraScanner({ messages, onCodes, onError }: CameraScannerProps
     if (!track) return;
     const next = !isTorchOn;
     try {
-      await track.applyConstraints({ advanced: [{ torch: next } as MediaTrackConstraintSet] });
+      await track.applyConstraints({ advanced: [{ torch: next }] });
       setIsTorchOn(next);
     } catch {
       setIsTorchOn(false);
@@ -146,4 +146,10 @@ export function CameraScanner({ messages, onCodes, onError }: CameraScannerProps
       </div>
     </div>
   );
+}
+
+declare global {
+  interface MediaTrackConstraintSet {
+    torch?: ConstrainBoolean;
+  }
 }

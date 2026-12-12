@@ -1,0 +1,5 @@
+diff --git a/dist/modules/src/index.d.ts b/dist/modules/src/index.d.ts
+--- a/dist/modules/src/index.d.ts
++++ b/dist/modules/src/index.d.ts
+@@ -9 +8,0 @@
+-/// <reference types="dom-webcodecs" preserve="true" />

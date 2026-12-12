@@ -1,3 +1,4 @@
+import { isOneOf } from "../../../../../../lib/values";
 export type AngleUnit = "deg" | "rad";
 
 export type EvaluationResult =
@@ -196,6 +197,8 @@ function applyFunction(name: FunctionName, argument: number, angleUnit: AngleUni
       return Math.abs(argument);
     case "exp":
       return Math.exp(argument);
+    default:
+      throw new RangeError("Unexpected name");
   }
 }
 
@@ -336,7 +339,8 @@ class Parser {
         return this.context.answer;
       default: {
         const argument = this.peekOperator("(") ? this.parsePrimary() : this.parseUnary().value;
-        return applyFunction(token.name as FunctionName, argument, this.context.angleUnit);
+        if (!isOneOf(functionNames, token.name)) throw new SyntaxError("Unknown function");
+        return applyFunction(token.name, argument, this.context.angleUnit);
       }
     }
   }

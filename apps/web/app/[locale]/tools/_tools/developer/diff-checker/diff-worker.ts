@@ -1,6 +1,4 @@
-/// <reference lib="webworker" />
-
-import { serveWorkerRequests } from "../encoding-shared/serve-worker-requests";
+import { createWorkerHandler } from "../../../../../../lib/tools/worker-protocol";
 import { computeDiff } from "./diff-run";
 
-serveWorkerRequests(computeDiff);
+self.addEventListener("message", createWorkerHandler(computeDiff));

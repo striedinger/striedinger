@@ -47,7 +47,10 @@ export function GifFrameExtractor({ messages }: GifFrameExtractorProps) {
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
   const frameCount = gif?.frames.length ?? 0;
-  const autoColumns = Math.max(1, Math.ceil(Math.sqrt(selected.size || frameCount)));
+  const autoColumns = Math.max(
+    1,
+    Math.ceil(Math.sqrt(selected.size > 0 ? selected.size : frameCount)),
+  );
 
   async function openFile(file: File) {
     setIsBusy(true);
@@ -195,12 +198,11 @@ export function GifFrameExtractor({ messages }: GifFrameExtractorProps) {
           {gif.frames.slice(0, maxTiles).map(function renderFrame(frame, index) {
             return (
               <GifFrameTile
-                // oxlint-disable-next-line react/no-array-index-key
-                key={index}
+                key={frame.frameNumber}
                 frame={frame}
                 width={gif.width}
                 height={gif.height}
-                label={formatMessage(messages["Frame {number}"], { number: index + 1 })}
+                label={formatMessage(messages["Frame {number}"], { number: frame.frameNumber })}
                 delayLabel={formatMessage(messages["{value} ms"], { value: frame.delay })}
                 selected={selected.has(index)}
                 onToggle={function toggleFrame() {

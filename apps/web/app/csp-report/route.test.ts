@@ -1,6 +1,10 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
+import type * as RouteModule from "./route";
+
+import { isRecord } from "../../lib/values";
+
 const { isRateLimited } = vi.hoisted(function createRateLimitMock() {
   return { isRateLimited: vi.fn<() => Promise<boolean>>() };
 });
@@ -9,7 +13,7 @@ vi.mock("../../lib/rate-limit", function mockRateLimit() {
   return { isRateLimited };
 });
 
-let postReport: typeof import("./route").POST;
+let postReport: typeof RouteModule.POST;
 let warn: MockInstance<typeof console.warn>;
 
 function sendReport(contentType: string, body: string) {
@@ -24,7 +28,9 @@ function sendReport(contentType: string, body: string) {
 
 function readLoggedViolations() {
   return warn.mock.calls.map(function parseLogLine(call) {
-    return JSON.parse(String(call[0])) as Record<string, unknown>;
+    const report: unknown = JSON.parse(String(call[0]));
+    if (!isRecord(report)) throw new TypeError("Expected report");
+    return report;
   });
 }
 

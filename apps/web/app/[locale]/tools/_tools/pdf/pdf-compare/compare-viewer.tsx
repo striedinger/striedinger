@@ -39,8 +39,8 @@ export function CompareViewer({
 
   useEffect(
     function blink() {
-      if (view !== "blink") return;
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      if (view !== "blink") return undefined;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
       const intervalId = window.setInterval(function toggle() {
         setShowSecond(function flip(previous) {
           return !previous;
