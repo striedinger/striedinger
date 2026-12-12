@@ -89,14 +89,7 @@ function negotiateLocale(request: NextRequest): Locale {
   if (/\/(?:opengraph|twitter)-image$/.test(request.nextUrl.pathname)) return "en";
   const savedLocale = request.cookies.get(localeCookieName)?.value;
   if (savedLocale && isLocale(savedLocale)) return savedLocale;
-  const acceptedLanguages =
-    request.headers
-      .get("accept-language")
-      ?.split(",")
-      .map(function removeLanguageWeight(languageRange) {
-        return languageRange.trim().split(";")[0] ?? "";
-      })
-      .filter(Boolean) ?? [];
+  const acceptedLanguages = request.headers.get("accept-language")?.split(",") ?? [];
   return resolveLocale(acceptedLanguages);
 }
 

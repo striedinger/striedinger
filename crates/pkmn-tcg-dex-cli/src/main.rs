@@ -344,7 +344,7 @@ fn main() -> Result<()> {
                 store.remove(&copy_id)?;
             }
         }
-        Command::Export => println!("{}", serde_json::to_string_pretty(&store.copies()?)?),
+        Command::Export => backup::export(&store.copies()?)?,
         Command::Import { file } => {
             let copies = backup::read_import(
                 std::fs::File::open(file)?,

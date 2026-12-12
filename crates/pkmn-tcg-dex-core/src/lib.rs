@@ -160,6 +160,19 @@ pub trait CollectionStore {
     /// # Errors
     /// Returns an error for storage or deserialization failures.
     fn cached_cards(&self, provider: &str, language: &str) -> Result<Vec<Card>>;
+    /// Search cached printings in catalog order. Stores may stream matches until the page is full.
+    ///
+    /// # Errors
+    /// Returns an error for invalid queries or storage failures.
+    fn find_cached(
+        &self,
+        provider: &str,
+        language: &str,
+        query: &identification::Identification,
+    ) -> Result<Vec<identification::Candidate>> {
+        let cards = self.cached_cards(provider, language)?;
+        query.select_page(cards.into_iter().map(|card| Ok(card.into())))
+    }
     /// Persist a validated physical copy after caller confirmation; cache separately.
     ///
     /// # Errors

@@ -43,12 +43,7 @@ impl Catalog for Tcgdex {
                 .error_for_status()?
                 .json()?;
             let candidates = normalize_candidates(&raw["cards"])?;
-            Ok(candidates
-                .into_iter()
-                .filter(|card| query.matches(card))
-                .skip((query.page as usize - 1) * Identification::PAGE_SIZE)
-                .take(Identification::PAGE_SIZE)
-                .collect())
+            query.select_page(candidates.into_iter().map(Ok))
         } else {
             let raw: serde_json::Value = self
                 .client

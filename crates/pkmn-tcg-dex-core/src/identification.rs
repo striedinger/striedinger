@@ -57,15 +57,48 @@ impl Identification {
     /// Match a candidate against the query fields, independently of pagination.
     #[must_use]
     pub fn matches(&self, candidate: &Candidate) -> bool {
-        self.name.as_ref().is_none_or(|name| {
-            candidate
-                .name
-                .to_lowercase()
-                .contains(&name.trim().to_lowercase())
-        }) && self.set.as_ref().is_none_or(|set| set == &candidate.set_id)
-            && self.number.as_ref().is_none_or(|number| {
-                normalize_number(number) == normalize_number(&candidate.number)
-            })
+        self.matcher()(candidate)
+    }
+
+    fn matcher(&self) -> impl Fn(&Candidate) -> bool {
+        let name = self.name.as_ref().map(|name| name.trim().to_lowercase());
+        let number = self.number.as_deref().map(normalize_number);
+        move |candidate| {
+            self.set.as_ref().is_none_or(|set| set == &candidate.set_id)
+                && number.is_none_or(|n| n == normalize_number(&candidate.number))
+                && name
+                    .as_ref()
+                    .is_none_or(|n| candidate.name.to_lowercase().contains(n))
+        }
+    }
+
+    /// Filter ordered candidates, stopping as soon as the requested page is full.
+    ///
+    /// # Errors
+    /// Returns an error for invalid queries or failures while reading a candidate.
+    pub fn select_page(
+        &self,
+        candidates: impl IntoIterator<Item = Result<Candidate>>,
+    ) -> Result<Vec<Candidate>> {
+        self.validate()?;
+        let matches = self.matcher();
+        let mut skip = (self.page as usize - 1) * Self::PAGE_SIZE;
+        let mut page = Vec::new();
+        for candidate in candidates {
+            let candidate = candidate?;
+            if !matches(&candidate) {
+                continue;
+            }
+            if skip > 0 {
+                skip -= 1;
+                continue;
+            }
+            page.push(candidate);
+            if page.len() == Self::PAGE_SIZE {
+                break;
+            }
+        }
+        Ok(page)
     }
 }
 
@@ -124,15 +157,7 @@ pub fn identify(
     if !offline {
         return catalog.find(language, query);
     }
-    let candidates = store
-        .cached_cards(catalog.provider(), language)?
-        .into_iter()
-        .map(Candidate::from)
-        .filter(|card| query.matches(card));
-    Ok(candidates
-        .skip((query.page as usize - 1) * Identification::PAGE_SIZE)
-        .take(Identification::PAGE_SIZE)
-        .collect())
+    store.find_cached(catalog.provider(), language, query)
 }
 
 #[cfg(test)]

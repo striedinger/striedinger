@@ -78,7 +78,10 @@ out after 20 seconds. Cached records are reused unless `lookup --refresh` is use
 Refresh updates the catalog cache without changing existing owned-copy snapshots;
 it cannot be combined with `--offline`. Uncached offline lookup fails clearly.
 Imports use buffered reads and reject files over 64 MiB or arrays over 100,000
-copies before writing to the collection. Images are linked, not downloaded.
+copies before writing to the collection. Exports write a compact JSON array and warn
+on stderr if it exceeds either import limit. Keep the full export and split large
+arrays into smaller JSON arrays within both limits before importing.
+Images are linked, not downloaded.
 Review upstream data/image terms and attribution before public release.
 
 Folders are currently one optional name per copy, created by assignment. Nested

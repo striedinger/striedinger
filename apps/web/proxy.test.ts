@@ -59,6 +59,19 @@ describe("proxy", () => {
     expect(browser.headers.get("x-middleware-rewrite")).toBe("https://striedinger.co/ja");
   });
 
+  it.each([
+    ["fr;q=0, de-DE;q=0.3, ja;q=0.9", "ja"],
+    ["de;q=0, es;q=0.1", "es"],
+    ["it;q=0.8, pt;q=0.8", "it"],
+    ["nl, FR-ca;Q=0.7, de;q=0.2", "fr"],
+  ])("negotiates supported browser languages by preference for %s", (languages, locale) => {
+    const response = proxy(
+      new NextRequest("https://striedinger.co/", { headers: { "accept-language": languages } }),
+    );
+
+    expect(response.headers.get("x-middleware-rewrite")).toBe(`https://striedinger.co/${locale}`);
+  });
+
   it("keeps shared Open Graph images for unprefixed URLs in English", () => {
     const response = proxy(
       new NextRequest("https://striedinger.co/json/opengraph-image", {

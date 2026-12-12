@@ -1,5 +1,6 @@
 //! `SQLite` storage and migrations for catalog snapshots and physical copies.
 use anyhow::{Result, ensure};
+use pkmn_tcg_dex_core::identification::{Candidate, Identification};
 use pkmn_tcg_dex_core::{Card, CollectionStore, OwnedCopy};
 use rusqlite::{Connection, params};
 use std::path::Path;
@@ -46,29 +47,30 @@ impl SqliteStore {
             copy.validate()?;
         }
         let tx = self.connection.transaction()?;
-        for copy in copies {
-            let data = serde_json::to_string(copy)?;
-            let existing: Option<String> = tx
-                .query_row(
-                    "SELECT data FROM copies WHERE id=?1",
-                    [copy.id.to_string()],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            if let Some(existing) = existing {
-                ensure!(
-                    serde_json::from_str::<OwnedCopy>(&existing)? == *copy,
-                    "Import conflict for copy {}",
-                    copy.id
-                );
-            } else {
-                tx.execute(
-                    "INSERT INTO copies(id,data) VALUES (?1,?2)",
-                    params![copy.id.to_string(), data],
-                )?;
+        {
+            let mut lookup = tx.prepare("SELECT data FROM copies WHERE id=?1")?;
+            let mut insert = tx.prepare("INSERT INTO copies(id,data) VALUES (?1,?2)")?;
+            let mut cache = tx.prepare("INSERT INTO cards(provider,language,id,data) VALUES (?1,?2,?3,?4) ON CONFLICT DO NOTHING")?;
+            for copy in copies {
+                let id = copy.id.to_string();
+                let existing: Option<String> = lookup.query_row([&id], |r| r.get(0)).optional()?;
+                if let Some(existing) = existing {
+                    ensure!(
+                        serde_json::from_str::<OwnedCopy>(&existing)? == *copy,
+                        "Import conflict for copy {}",
+                        copy.id
+                    );
+                } else {
+                    insert.execute(params![id, serde_json::to_string(copy)?])?;
+                }
+                let card = &copy.card;
+                cache.execute(params![
+                    card.provider,
+                    card.language,
+                    card.id,
+                    serde_json::to_string(card)?
+                ])?;
             }
-            let card = &copy.card;
-            tx.execute("INSERT INTO cards(provider,language,id,data) VALUES (?1,?2,?3,?4) ON CONFLICT DO NOTHING", params![card.provider, card.language, card.id, serde_json::to_string(card)?])?;
         }
         tx.commit()?;
         Ok(())
@@ -99,6 +101,18 @@ impl CollectionStore for SqliteStore {
             .prepare("SELECT data FROM cards WHERE provider=?1 AND language=?2 ORDER BY id")?;
         let rows = stmt.query_map(params![provider, language], |r| r.get::<_, String>(0))?;
         rows.map(|row| Ok(serde_json::from_str(&row?)?)).collect()
+    }
+    fn find_cached(
+        &self,
+        provider: &str,
+        language: &str,
+        query: &Identification,
+    ) -> Result<Vec<Candidate>> {
+        let mut stmt = self
+            .connection
+            .prepare("SELECT data FROM cards WHERE provider=?1 AND language=?2 ORDER BY id")?;
+        let rows = stmt.query_map(params![provider, language], |row| row.get::<_, String>(0))?;
+        query.select_page(rows.map(|row| Ok(serde_json::from_str(&row?)?)))
     }
     fn add(&mut self, copy: &OwnedCopy) -> Result<()> {
         copy.validate()?;
@@ -149,7 +163,7 @@ impl CollectionStore for SqliteStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pkmn_tcg_dex_core::identification::{Identification, identify};
+    use pkmn_tcg_dex_core::identification::identify;
     use pkmn_tcg_dex_core::{Catalog, preview, refresh};
 
     struct FakeCatalog {
@@ -354,6 +368,32 @@ mod tests {
             identify(&catalog, &store, "ja", &query, true)?,
             [] as [pkmn_tcg_dex_core::identification::Candidate; 0]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn offline_search_stops_after_a_full_page_of_matching_rows() -> Result<()> {
+        let mut store = SqliteStore::open(":memory:")?;
+        let mut card = copy().card;
+        for index in 0..40 {
+            card.id = format!("test-{index:02}");
+            card.name = if index % 2 == 0 { "Other" } else { "Flabébé" }.into();
+            store.cache(&card)?;
+        }
+        store.connection.execute(
+            "INSERT INTO cards VALUES ('tcgdex','en','test-40','invalid')",
+            [],
+        )?;
+        let mut query = Identification {
+            name: Some("  BÉ  ".into()),
+            ..Default::default()
+        };
+        let page = store.find_cached("tcgdex", "en", &query)?;
+        assert_eq!(page.len(), Identification::PAGE_SIZE);
+        assert_eq!(page[0].id, "test-01");
+        assert_eq!(page[19].id, "test-39");
+        query.page = 2;
+        assert!(store.find_cached("tcgdex", "en", &query).is_err());
         Ok(())
     }
 

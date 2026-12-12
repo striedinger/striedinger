@@ -52,7 +52,7 @@ const initialPlayerState: PodcastPlayerState = {
 let playerState: PodcastPlayerState | null = null;
 let audioElement: HTMLAudioElement | null = null;
 let loadedEpisodeId: string | null = null;
-let pendingStartPosition = 0;
+let pendingStartPosition: number | null = null;
 /**
  * The playhead as of the last time event. The audio element's own `currentTime` advances
  * between reads while audio plays, and `useSyncExternalStore` requires a snapshot that only
@@ -149,9 +149,8 @@ function subscribeToPlaybackTime(listener: () => void) {
 function readLivePlaybackTime() {
   const current = getPlayerSnapshot().current;
   if (!current) return 0;
-  return audioElement && loadedEpisodeId === current.episode.id
-    ? audioElement.currentTime
-    : pendingStartPosition;
+  if (pendingStartPosition !== null) return pendingStartPosition;
+  return audioElement && loadedEpisodeId === current.episode.id ? audioElement.currentTime : 0;
 }
 
 function getPlaybackTimeSnapshot() {
@@ -238,7 +237,8 @@ function persistCurrent(current: PodcastQueueItem | null) {
 function saveCurrentProgress() {
   const { current } = getPlayerSnapshot();
   const audio = audioElement;
-  if (!current || !audio || loadedEpisodeId !== current.episode.id) return;
+  if (!current || !audio || pendingStartPosition !== null || loadedEpisodeId !== current.episode.id)
+    return;
   lastProgressSave = Date.now();
   recordEpisodeProgress(current.podcast, current.episode, audio.currentTime, audio.duration);
 }
@@ -269,10 +269,12 @@ function getAudio(): HTMLAudioElement {
     }
   });
   audio.addEventListener("loadedmetadata", function restoreStartPosition() {
-    if (pendingStartPosition > 0 && pendingStartPosition < audio.duration - 1) {
-      audio.currentTime = pendingStartPosition;
+    const position = pendingStartPosition;
+    pendingStartPosition = null;
+    if (position !== null && position > 0 && position < audio.duration - 1) {
+      audio.currentTime = position;
     }
-    pendingStartPosition = 0;
+    notifyTimeListeners();
   });
   audio.addEventListener("timeupdate", function reportTime() {
     notifyTimeListeners();
@@ -348,10 +350,7 @@ export function togglePlayback() {
   if (!current) return;
   if (loadedEpisodeId !== current.episode.id) {
     updateMediaSessionMetadata(current);
-    loadEpisode(
-      current,
-      getSavedProgress(current.episode.id)?.positionSeconds ?? pendingStartPosition,
-    );
+    loadEpisode(current, pendingStartPosition ?? 0);
     startPlayback();
     return;
   }
@@ -368,7 +367,7 @@ export function seekTo(seconds: number) {
   const { current, duration } = getPlayerSnapshot();
   if (!current) return;
   const position = Math.max(0, Math.min(duration || Number.POSITIVE_INFINITY, seconds));
-  if (loadedEpisodeId !== current.episode.id) {
+  if (pendingStartPosition !== null || loadedEpisodeId !== current.episode.id) {
     pendingStartPosition = position;
     notifyTimeListeners();
     return;
@@ -469,7 +468,7 @@ function closePlayer() {
     audioElement.load();
   }
   loadedEpisodeId = null;
-  pendingStartPosition = 0;
+  pendingStartPosition = null;
   persistCurrent(null);
   setSleepTimer(null);
   setPlayerState({
