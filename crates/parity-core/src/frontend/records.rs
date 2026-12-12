@@ -45,6 +45,8 @@ pub struct Slot {
 pub struct Layout {
     arity: usize,
     records: BTreeSet<Path>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    arrays: BTreeSet<Path>,
     slots: Vec<Slot>,
 }
 
@@ -167,10 +169,43 @@ impl Context<'_> {
         member: &StaticMemberExpression<'_>,
         env: &Env,
     ) -> Result<Expr, String> {
-        let mut chain = vec![member];
-        let mut base = &member.object;
+        self.read_path(
+            &member.object,
+            member.property.name.to_string(),
+            member.optional,
+            env,
+        )
+    }
+
+    pub(super) fn index(
+        &self,
+        member: &oxc_ast::ast::ComputedMemberExpression<'_>,
+        env: &Env,
+    ) -> Result<Expr, String> {
+        let Expression::NumericLiteral(index) = &member.expression else {
+            return Err("expected a constant numeric array index".into());
+        };
+        if index.value.fract() != 0.0 || !(0.0..=65535.0).contains(&index.value) {
+            return Err("array index must be an integer in 0..65535".into());
+        }
+        self.read_path(
+            &member.object,
+            index.value.to_string(),
+            member.optional,
+            env,
+        )
+    }
+
+    fn read_path(
+        &self,
+        mut base: &Expression<'_>,
+        key: String,
+        optional: bool,
+        env: &Env,
+    ) -> Result<Expr, String> {
+        let mut chain = vec![(key, optional)];
         while let Expression::StaticMemberExpression(parent) = base {
-            chain.push(parent);
+            chain.push((parent.property.name.to_string(), parent.optional));
             base = &parent.object;
         }
         let Expression::Identifier(id) = base else {
@@ -187,13 +222,12 @@ impl Context<'_> {
         if read.path.fields.len() + chain.len() > 8 {
             return Err("record path exceeds eight keys".into());
         }
-        for member in chain.into_iter().rev() {
-            let key = member.property.name.as_str();
+        for (key, optional) in chain.into_iter().rev() {
             if key.len() > 64 {
                 return Err("record key exceeds 64 bytes".into());
             }
-            read.path.fields.push(key.to_owned());
-            read.optional.push(member.optional);
+            read.path.fields.push(key);
+            read.optional.push(optional);
         }
         let index = state.reads.len();
         state.reads.paths.push(read);
@@ -230,13 +264,17 @@ pub fn lower_records(
 }
 
 impl Layout {
-    fn new(arity: usize, left: &Reads, right: &Reads) -> Result<Self, String> {
+    pub(super) fn new(arity: usize, left: &Reads, right: &Reads) -> Result<Self, String> {
         let mut records = BTreeSet::new();
+        let mut arrays = BTreeSet::new();
         let mut optional = left.guarded.clone();
         for read in &left.paths {
             for (path, maybe) in read.path.prefixes().zip(&read.optional) {
                 if *maybe {
                     optional.insert(path.clone());
+                }
+                if read.path.fields[path.fields.len()].parse::<u16>().is_ok() {
+                    arrays.insert(path.clone());
                 }
                 records.insert(path);
             }
@@ -250,6 +288,15 @@ impl Layout {
             .any(|read| read.path.prefixes().any(|p| !records.contains(&p)))
         {
             return Err("candidate requires a record outside the original shape".into());
+        }
+        for read in left.paths.iter().chain(&right.paths) {
+            for (parent, key) in read.path.prefixes().zip(&read.path.fields) {
+                let indexed = key.parse::<u16>().is_ok();
+                if indexed != arrays.contains(&parent) || (indexed && records.contains(&read.path))
+                {
+                    return Err("array inputs permit only constant indices with primitive elements and cannot replace records".into());
+                }
+            }
         }
         let paths: BTreeSet<_> = left
             .paths
@@ -279,6 +326,7 @@ impl Layout {
         Ok(Self {
             arity,
             records,
+            arrays,
             slots,
         })
     }
@@ -299,6 +347,12 @@ impl Layout {
     #[must_use]
     pub const fn records(&self) -> &BTreeSet<Path> {
         &self.records
+    }
+
+    /// Record paths which must be frozen arrays with a null prototype.
+    #[must_use]
+    pub const fn arrays(&self) -> &BTreeSet<Path> {
+        &self.arrays
     }
 
     /// Index of an optional record's existence variable, if any.

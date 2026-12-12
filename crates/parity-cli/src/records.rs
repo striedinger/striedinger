@@ -17,10 +17,18 @@ pub(super) fn describe(report: &mut Json, layout: &Layout) -> Vec<Domain> {
     report["resource_budget"]["field_depth"] = json!(8);
     report["resource_budget"]["key_bytes"] = json!(64);
     report["assumptions"].as_array_mut().expect("array").push(json!("Baseline record paths are frozen null-prototype data records without getters or proxies. Optional records may be absent or undefined, never null. Scalar leaves and other arguments range over all binary64 numbers, booleans, null and undefined. Missing leaves read as undefined."));
+    if !layout.arrays().is_empty() {
+        report["assumptions"].as_array_mut().expect("array").push(json!("Paths listed in record_layout.arrays are frozen null-prototype arrays of any length with primitive indexed data properties. Holes and out-of-range reads yield undefined. Length and inherited properties are unobserved."));
+    }
     let inputs: Vec<_> = (0..layout.arity())
         .map(|i| {
             let path = root(i);
-            if layout.presence(&path).is_some() {
+            let array = layout.arrays().contains(&path);
+            if array && layout.presence(&path).is_some() {
+                json!("array-undefined")
+            } else if array {
+                json!("array")
+            } else if layout.presence(&path).is_some() {
                 json!("record-undefined")
             } else if layout.records().contains(&path) {
                 json!("record")
@@ -103,10 +111,15 @@ fn reconstruct(
             literals.push(format!("[{}]:{literal}", json!(key)));
         }
     }
+    let (kind, target) = if layout.arrays().contains(path) {
+        ("array", "Object.setPrototypeOf([],null)")
+    } else {
+        ("record", "Object.create(null)")
+    };
     Ok((
-        json!({"kind":"record","fields":fields}),
+        json!({"kind":kind,"fields":fields}),
         format!(
-            "Object.freeze(Object.assign(Object.create(null),{{{}}}))",
+            "Object.freeze(Object.assign({target},{{{}}}))",
             literals.join(",")
         ),
     ))

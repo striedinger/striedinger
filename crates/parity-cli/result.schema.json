@@ -59,7 +59,9 @@
           "bitvector32",
           "number-boolean-null-undefined",
           "record",
-          "record-undefined"
+          "record-undefined",
+          "array",
+          "array-undefined"
         ]
       }
     },
@@ -251,6 +253,12 @@
           "minimum": 1,
           "maximum": 4
         },
+        "arrays": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/path" }
+        },
         "records": {
           "type": "array",
           "minItems": 1,
@@ -382,7 +390,7 @@
           "required": ["kind", "fields"],
           "properties": {
             "kind": {
-              "const": "record"
+              "enum": ["record", "array"]
             },
             "fields": {
               "type": "object",
@@ -452,7 +460,9 @@
               "number-undefined",
               "number-boolean-null-undefined",
               "record",
-              "record-undefined"
+              "record-undefined",
+              "array",
+              "array-undefined"
             ]
           }
         },
@@ -493,7 +503,9 @@
               "number-undefined",
               "number-boolean-null-undefined",
               "record",
-              "record-undefined"
+              "record-undefined",
+              "array",
+              "array-undefined"
             ]
           }
         },
@@ -979,10 +991,16 @@
           },
           "input_domain": {
             "contains": {
-              "enum": ["record", "record-undefined"]
+              "enum": ["record", "record-undefined", "array", "array-undefined"]
             },
             "items": {
-              "enum": ["number-boolean-null-undefined", "record", "record-undefined"]
+              "enum": [
+                "number-boolean-null-undefined",
+                "record",
+                "record-undefined",
+                "array",
+                "array-undefined"
+              ]
             }
           }
         }
@@ -993,7 +1011,7 @@
           "input_domain": {
             "items": {
               "not": {
-                "enum": ["record", "record-undefined"]
+                "enum": ["record", "record-undefined", "array", "array-undefined"]
               }
             }
           },

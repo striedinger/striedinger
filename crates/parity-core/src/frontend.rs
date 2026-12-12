@@ -1,15 +1,21 @@
 use crate::{BinaryOp, Expr, Function, UnaryOp, Value};
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
-    ArrowFunctionBody, BindingPattern, CallExpression, ChainElement, Declaration, Expression,
-    FormalParameters, Statement, StaticMemberExpression, VariableDeclarationKind,
+    ArrowFunctionBody, ArrowFunctionExpression, BindingPattern, CallExpression, ChainElement,
+    Declaration, Expression, FormalParameters, Function as AstFunction, Statement,
+    StaticMemberExpression, VariableDeclarationKind,
 };
 use oxc_parser::Parser;
 use oxc_semantic::{Scoping, SemanticBuilder};
 use oxc_span::{GetSpan, SourceType};
 use serde::{Deserialize, Serialize};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
+mod modules;
+mod outputs;
 mod records;
+pub use modules::{Comparison, Entry, lower_comparison};
+pub use outputs::Shape;
+use outputs::{Returned, returned};
 use records::Reads;
 pub use records::{Layout, Path, Slot, lower_records};
 
@@ -107,26 +113,35 @@ pub fn lower_module(
 
 struct Draft {
     arity: usize,
-    result: Expr,
+    result: Returned,
     range: [u32; 2],
     state: State,
 }
 
 impl Draft {
     fn finish(self, layout: Option<&Layout>) -> Result<Lowered, String> {
+        self.result
+            .into_scalar()
+            .and_then(|result| Self::component(self.arity, self.range, &self.state, result, layout))
+    }
+
+    fn component(
+        arity: usize,
+        range: [u32; 2],
+        state: &State,
+        result: Expr,
+        layout: Option<&Layout>,
+    ) -> Result<Lowered, String> {
         let (arity, result) = match layout {
-            Some(layout) => (
-                layout.slots().len(),
-                layout.project(&self.result, &self.state.reads)?,
-            ),
-            None => (self.arity, self.result),
+            Some(layout) => (layout.slots().len(), layout.project(&result, &state.reads)?),
+            None => (arity, result),
         };
         result.validate(arity, 1, &mut 4096, true)?;
         Ok(Lowered {
             function: Function { arity, result },
-            start: self.range[0],
-            end: self.range[1],
-            helpers: self.state.helpers,
+            start: range[0],
+            end: range[1],
+            helpers: state.helpers.clone(),
         })
     }
 }
@@ -155,6 +170,20 @@ fn parse(
     intrinsics: Intrinsics,
     records: bool,
 ) -> Result<Draft, String> {
+    with_module(
+        source,
+        language,
+        name.is_none() && !records,
+        |program, scoping| draft(program, scoping, name, intrinsics, records),
+    )
+}
+
+fn with_module<T: Send>(
+    source: &str,
+    language: Language,
+    small: bool,
+    lower: impl FnOnce(&oxc_ast::ast::Program<'_>, &Scoping) -> Result<T, String> + Send,
+) -> Result<T, String> {
     if source.len() > 65536 {
         return Err("source exceeds 64 KiB budget".into());
     }
@@ -162,8 +191,27 @@ fn parse(
     if cost > SYNTAX_BUDGET {
         return Err("source exceeds pre-parser syntax budget".into());
     }
-    let parse = || parse_module(source, language, name, intrinsics, records);
-    if cost <= 96 && name.is_none() && !records {
+    let parse = || {
+        let grammar = match language {
+            Language::JavaScript => SourceType::mjs(),
+            Language::TypeScript => SourceType::ts().with_module(true),
+        };
+        let allocator = Allocator::default();
+        let parsed = Parser::new(&allocator, source, grammar).parse();
+        if !parsed.diagnostics.is_empty() {
+            return Err(format!("parse errors: {:?}", parsed.diagnostics));
+        }
+        let semantic = SemanticBuilder::new_compiler().build(&parsed.program);
+        if !semantic.diagnostics.is_empty() {
+            return Err(format!(
+                "semantic syntax errors: {:?}",
+                semantic.diagnostics
+            ));
+        }
+
+        lower(&parsed.program, semantic.semantic.scoping())
+    };
+    if cost <= 96 && small {
         return parse();
     }
     std::thread::scope(|scope| {
@@ -176,63 +224,75 @@ fn parse(
     })
 }
 
-fn parse_module(
-    source: &str,
-    language: Language,
+fn draft(
+    program: &oxc_ast::ast::Program<'_>,
+    scoping: &Scoping,
     name: Option<&str>,
     intrinsics: Intrinsics,
     records: bool,
 ) -> Result<Draft, String> {
-    let grammar = match language {
-        Language::JavaScript => SourceType::mjs(),
-        Language::TypeScript => SourceType::ts().with_module(true),
-    };
-    let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, source, grammar).parse();
-    if !parsed.diagnostics.is_empty() {
-        return Err(format!("parse errors: {:?}", parsed.diagnostics));
-    }
-    let semantic = SemanticBuilder::new_compiler().build(&parsed.program);
-    if !semantic.diagnostics.is_empty() {
-        return Err(format!(
-            "semantic syntax errors: {:?}",
-            semantic.diagnostics
-        ));
-    }
     let declaration = if let Some(name) = name {
-        let scoping = semantic.semantic.scoping();
+        select(&program.body, name)?
+    } else {
+        if program
+            .directives
+            .iter()
+            .any(|d| d.directive != "use strict")
+            || program.body.len() != 1
+        {
+            return Err("expected exactly one isolated function declaration".into());
+        }
+        program.body[0]
+            .as_declaration()
+            .ok_or("expected an isolated declaration")?
+    };
+    lower_target(
+        program,
+        scoping,
+        name,
+        intrinsics,
+        records,
+        Target::Declaration(declaration),
+    )
+}
+
+enum Target<'a> {
+    Declaration(&'a Declaration<'a>),
+    Function(&'a AstFunction<'a>),
+    Arrow(&'a ArrowFunctionExpression<'a>),
+}
+
+fn lower_target(
+    program: &oxc_ast::ast::Program<'_>,
+    scoping: &Scoping,
+    name: Option<&str>,
+    intrinsics: Intrinsics,
+    records: bool,
+    target: Target<'_>,
+) -> Result<Draft, String> {
+    if name.is_some() {
         for &reserved in intrinsics.reserved() {
             if scoping.get_root_binding(reserved.into()).is_some() {
                 return Err(format!("module shadows reserved name {reserved}"));
             }
         }
-        select(&parsed.program.body, name)?
-    } else {
-        if parsed
-            .program
-            .directives
-            .iter()
-            .any(|d| d.directive != "use strict")
-            || parsed.program.body.len() != 1
-        {
-            return Err("expected exactly one isolated function declaration".into());
-        }
-        parsed.program.body[0]
-            .as_declaration()
-            .ok_or("expected an isolated declaration")?
+    }
+    let span = match target {
+        Target::Declaration(d) => d.span(),
+        Target::Function(f) => f.span(),
+        Target::Arrow(f) => f.span(),
     };
     let context = Context {
         intrinsics,
         records,
-        body: &parsed.program.body,
-        scoping: semantic.semantic.scoping(),
+        body: &program.body,
+        scoping,
         state: RefCell::default(),
     };
     if let Some(name) = name {
         context.state.borrow_mut().stack.push(name.to_owned());
     }
-    let (arity, result) = lower_declaration(declaration, &context, None)?;
-    let span = declaration.span();
+    let (arity, result) = lower_declaration(target, &context, None)?;
     Ok(Draft {
         arity,
         result,
@@ -268,13 +328,38 @@ fn select<'a>(body: &'a [Statement<'a>], name: &str) -> Result<&'a Declaration<'
 }
 
 fn lower_declaration(
-    declaration: &Declaration<'_>,
+    target: Target<'_>,
     context: &Context<'_>,
     arguments: Option<Vec<Expr>>,
-) -> Result<(usize, Expr), String> {
+) -> Result<(usize, Returned), String> {
     let intrinsics = context.intrinsics;
-    let (params, body, expression) = match declaration {
-        Declaration::FunctionDeclaration(f) if !f.r#async && !f.generator && !f.declare => {
+    let target = match target {
+        Target::Declaration(Declaration::FunctionDeclaration(f)) => Target::Function(f),
+        Target::Declaration(Declaration::VariableDeclaration(v))
+            if v.kind == VariableDeclarationKind::Const
+                && !v.declare
+                && v.declarations.len() == 1 =>
+        {
+            let decl = &v.declarations[0];
+            if !matches!(&decl.id, BindingPattern::BindingIdentifier(id) if !intrinsics.reserved().contains(&id.name.as_str()))
+            {
+                return Err("function binding must be an identifier".into());
+            }
+            let Some(Expression::ArrowFunctionExpression(f)) = &decl.init else {
+                return Err("expected synchronous arrow function".into());
+            };
+            Target::Arrow(f)
+        }
+        Target::Declaration(other) => {
+            return Err(format!(
+                "unsupported top-level syntax at {:?}",
+                other.span()
+            ));
+        }
+        other => other,
+    };
+    let (params, body, expression) = match target {
+        Target::Function(f) if !f.r#async && !f.generator && !f.declare => {
             if f.id
                 .as_ref()
                 .is_some_and(|id| intrinsics.reserved().contains(&id.name.as_str()))
@@ -283,25 +368,11 @@ fn lower_declaration(
             }
             (&f.params, f.body.as_deref(), None)
         }
-        Declaration::VariableDeclaration(v)
-            if v.kind == VariableDeclarationKind::Const
-                && !v.declare
-                && v.declarations.len() == 1 =>
-        {
-            let decl = &v.declarations[0];
-            if !matches!(&decl.id,BindingPattern::BindingIdentifier(id) if !intrinsics.reserved().contains(&id.name.as_str()))
-            {
-                return Err("function binding must be an identifier".into());
-            }
-            match &decl.init {
-                Some(Expression::ArrowFunctionExpression(f)) if !f.r#async => match &f.body {
-                    ArrowFunctionBody::FunctionBody(body) => (&f.params, Some(body.as_ref()), None),
-                    other => (&f.params, None, other.as_expression()),
-                },
-                _ => return Err("expected synchronous arrow function".into()),
-            }
-        }
-        s => return Err(format!("unsupported top-level syntax at {:?}", s.span())),
+        Target::Arrow(f) if !f.r#async => match &f.body {
+            ArrowFunctionBody::FunctionBody(body) => (&f.params, Some(body.as_ref()), None),
+            other => (&f.params, None, other.as_expression()),
+        },
+        _ => return Err("expected synchronous function".into()),
     };
     let arity = params.items.len();
     if arguments.is_none() {
@@ -311,7 +382,7 @@ fn lower_declaration(
     }
     let env = parameters(params, context, arguments)?;
     let result = if let Some(expression) = expression {
-        expr(expression, &env, context, 0, &mut 0)?
+        returned(expression, &env, context, 0, &mut 0)?
     } else {
         let body = body.ok_or("missing function body")?;
         if !body.directives.is_empty() {
@@ -319,7 +390,10 @@ fn lower_declaration(
         }
         Control { context, nodes: 0 }.block(&body.statements, env, 0)?
     };
-    result.validate(context.state.borrow().reads.len(), 1, &mut 4096, true)?;
+    let mut remaining = 4096;
+    for value in &result.values {
+        value.validate(context.state.borrow().reads.len(), 1, &mut remaining, true)?;
+    }
     Ok((arity, result))
 }
 
@@ -435,8 +509,9 @@ impl Context<'_> {
                 .helpers
                 .insert(name.to_owned(), [span.start, span.end]);
         }
-        let (_, result) = lower_declaration(declaration, self, Some(args))?;
+        let (_, result) = lower_declaration(Target::Declaration(declaration), self, Some(args))?;
         self.state.borrow_mut().stack.pop();
+        let result = result.into_scalar()?;
         let (size, height) = metrics(&result);
         *nodes += size - 1;
         if *nodes > 4096 || depth + height > 128 {
@@ -452,7 +527,12 @@ struct Control<'a, 'b> {
 }
 
 impl Control<'_, '_> {
-    fn arm(&mut self, statement: &Statement<'_>, env: Env, depth: usize) -> Result<Expr, String> {
+    fn arm(
+        &mut self,
+        statement: &Statement<'_>,
+        env: Env,
+        depth: usize,
+    ) -> Result<Returned, String> {
         let statements = match statement {
             Statement::BlockStatement(block) => &block.body[..],
             _ => std::slice::from_ref(statement),
@@ -465,7 +545,7 @@ impl Control<'_, '_> {
         statements: &[Statement<'_>],
         mut env: Env,
         depth: usize,
-    ) -> Result<Expr, String> {
+    ) -> Result<Returned, String> {
         if depth >= 128 {
             return Err("control flow depth exceeds 128".into());
         }
@@ -508,10 +588,10 @@ impl Control<'_, '_> {
                 }
                 Statement::ReturnStatement(r) if rest.is_empty() => {
                     if let Some(expression) = &r.argument {
-                        return expr(expression, &env, self.context, depth, &mut self.nodes);
+                        return returned(expression, &env, self.context, depth, &mut self.nodes);
                     }
                     self.nodes += 1;
-                    return Ok(Expr::Literal(Value::Undefined));
+                    return Ok(Returned::scalar(Expr::Literal(Value::Undefined)));
                 }
                 Statement::IfStatement(branch) if branch.alternate.is_none() || rest.is_empty() => {
                     self.nodes += 1;
@@ -530,7 +610,7 @@ impl Control<'_, '_> {
                             self.block(rest, env, depth + 1)
                         }
                     })?;
-                    return Ok(Expr::Select(Box::new(test), Box::new(yes), Box::new(no)));
+                    return Returned::select(test, yes, no, &mut self.nodes);
                 }
                 _ => return Err(format!("unsupported statement at {:?}", statement.span())),
             }
@@ -576,12 +656,14 @@ fn expr(
         Expression::StaticMemberExpression(member) if context.records => {
             context.field(member, env)?
         }
-        Expression::ChainExpression(chain) if context.records => {
-            let ChainElement::StaticMemberExpression(member) = &chain.expression else {
-                return Err("only static optional reads supported".into());
-            };
-            context.field(member, env)?
+        Expression::ComputedMemberExpression(member) if context.records => {
+            context.index(member, env)?
         }
+        Expression::ChainExpression(chain) if context.records => match &chain.expression {
+            ChainElement::StaticMemberExpression(member) => context.field(member, env)?,
+            ChainElement::ComputedMemberExpression(member) => context.index(member, env)?,
+            _ => return Err("only static optional reads supported".into()),
+        },
         Expression::NullLiteral(_) => Expr::Literal(Value::Null),
         Expression::Identifier(id) => identifier(id, env)?,
         Expression::UnaryExpression(u) => {

@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:parity:module:v1",
+  "title": "Parity declaration comparisons",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "selection",
+    "status",
+    "scope",
+    "observable_equivalence",
+    "sources",
+    "source_languages",
+    "source_sha256",
+    "parsing_lowering_ms",
+    "coverage",
+    "entries",
+    "duration_ms"
+  ],
+  "properties": {
+    "schema_version": { "const": "parity.module.v1" },
+    "selection": { "enum": ["exports", "single"] },
+    "status": { "$ref": "#/$defs/status" },
+    "scope": { "type": "string", "minLength": 1 },
+    "observable_equivalence": { "type": "string", "minLength": 1 },
+    "sources": { "$ref": "#/$defs/pair", "items": { "type": "string" } },
+    "source_languages": {
+      "$ref": "#/$defs/pair",
+      "items": { "enum": ["typescript", "javascript"] }
+    },
+    "source_sha256": {
+      "$ref": "#/$defs/pair",
+      "items": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+    },
+    "duration_ms": { "type": "number", "minimum": 0 },
+    "parsing_lowering_ms": { "type": "number", "minimum": 0 },
+    "coverage": {
+      "type": "object",
+      "required": ["total", "verified", "different", "unresolved"],
+      "properties": { "total": { "minimum": 1 } },
+      "additionalProperties": false,
+      "patternProperties": {
+        "^(total|verified|different|unresolved)$": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        }
+      }
+    },
+    "entries": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": { "$ref": "#/$defs/entry" }
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": { "properties": { "selection": { "const": "exports" } } },
+      "then": {
+        "properties": { "entries": { "items": { "properties": { "name": { "type": "string" } } } } }
+      },
+      "else": { "properties": { "entries": { "maxItems": 1 } } }
+    },
+    {
+      "if": { "$ref": "#/$defs/pass" },
+      "then": {
+        "properties": {
+          "entries": { "items": { "$ref": "#/$defs/pass" } },
+          "coverage": {
+            "properties": {
+              "verified": { "minimum": 1 },
+              "different": { "const": 0 },
+              "unresolved": { "const": 0 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "$ref": "#/$defs/fail" },
+      "then": {
+        "properties": {
+          "entries": { "contains": { "$ref": "#/$defs/fail" } },
+          "coverage": { "properties": { "different": { "minimum": 1 } } }
+        }
+      },
+      "else": { "properties": { "entries": { "not": { "contains": { "$ref": "#/$defs/fail" } } } } }
+    }
+  ],
+  "$defs": {
+    "pair": { "type": "array", "minItems": 2, "maxItems": 2 },
+    "status": {
+      "enum": ["SOLVER_VERIFIED", "NOT_EQUIVALENT", "UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"]
+    },
+    "pass": { "properties": { "status": { "const": "SOLVER_VERIFIED" } } },
+    "fail": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } },
+    "entry": {
+      "type": "object",
+      "required": ["status", "name"],
+      "properties": {
+        "status": { "$ref": "#/$defs/status" },
+        "name": { "type": ["string", "null"], "minLength": 1 },
+        "diagnostic": { "type": "string", "minLength": 1 },
+        "shape": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["kind"],
+              "properties": { "kind": { "const": "scalar" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["kind", "keys"],
+              "properties": {
+                "kind": { "const": "record" },
+                "keys": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 8,
+                  "items": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "uniqueItems": true
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["kind", "length"],
+              "properties": {
+                "kind": { "const": "array" },
+                "length": { "type": "integer", "minimum": 1, "maximum": 8 }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "observations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "urn:parity:result:v2",
+            "required": ["observation_path"],
+            "properties": {
+              "status": { "$ref": "#/$defs/status" },
+              "observation_path": {
+                "type": "array",
+                "maxItems": 1,
+                "items": { "type": ["string", "integer"], "minimum": 0, "maximum": 7 }
+              }
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": ["diagnostic"],
+          "properties": {
+            "status": { "const": "UNSUPPORTED" },
+            "observations": false,
+            "shape": false
+          }
+        },
+        { "required": ["shape", "observations"], "properties": { "diagnostic": false } }
+      ],
+      "allOf": [
+        {
+          "if": { "$ref": "#/$defs/pass" },
+          "then": { "properties": { "observations": { "items": { "$ref": "#/$defs/pass" } } } }
+        },
+        {
+          "if": { "$ref": "#/$defs/fail" },
+          "then": { "properties": { "observations": { "contains": { "$ref": "#/$defs/fail" } } } },
+          "else": {
+            "properties": { "observations": { "not": { "contains": { "$ref": "#/$defs/fail" } } } }
+          }
+        }
+      ]
+    }
+  }
+}

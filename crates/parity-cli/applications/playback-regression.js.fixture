@@ -1,0 +1,8 @@
+export const queuePreview = (queue) => [queue[0] || -1, queue[1] ?? -1];
+
+export default (active) => !active;
+
+export function advance(state, action) {
+  if (action.reset) return { position: 0, playing: false };
+  return { position: state.position + action.delta, playing: true };
+}
