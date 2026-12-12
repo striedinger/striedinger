@@ -161,3 +161,45 @@ fn proof_inputs_have_a_separate_byte_budget_and_alphabet() {
     assert!(build(&format!("{padded} "), CANDIDATE, &domains).is_err());
     assert!(build(ORIGINAL, &format!("{CANDIDATE} // note"), &domains).is_err());
 }
+
+#[test]
+fn boolean_proof_preflight_rejects_wrong_tables_and_implicit_coercions() {
+    for (original, candidate, domains) in [
+        ("x&&y", "x||y", [Domain::Boolean; 2]),
+        ("x?y:false", "y", [Domain::Boolean; 2]),
+        ("a", "a", [Domain::Boolean; 2]),
+        ("x&y", "x&&y", [Domain::Boolean; 2]),
+        ("x&&y", "x?y:false", [Domain::Boolean, Domain::Number]),
+        ("x||y", "x?true:y", [Domain::Number; 2]),
+        ("!x", "!x", [Domain::NumberUndefined; 2]),
+        ("~(x|y)", "~x|~y", [Domain::Number; 2]),
+        ("~(x^y)", "~x^~y", [Domain::Number; 2]),
+        ("(x&y)|(y&x)", "x&(y|x)", [Domain::Number; 2]),
+    ] {
+        assert!(
+            build(
+                &format!("const f=(x,y)=>{original};"),
+                &format!("const g=(x,y)=>{candidate};"),
+                &domains
+            )
+            .is_err()
+        );
+    }
+}
+
+#[test]
+fn expanded_boolean_locals_trigger_the_aggregate_script_budget() {
+    use std::fmt::Write;
+    let mut source = "function f(x0){".to_owned();
+    for i in 0..11 {
+        write!(source, "const x{}=x{i}&&x{i};", i + 1).unwrap();
+    }
+    source.push_str("return x11;}");
+    let cert = build(&source, &source, &[Domain::Boolean]).unwrap();
+    let group = vec![cert; parity_core::MAX_PROOF_BATCH];
+    assert!(
+        Certificate::lean_batch(&group)
+            .unwrap_err()
+            .contains("byte budget")
+    );
+}

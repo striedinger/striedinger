@@ -101,3 +101,9 @@ The suite checks all nine binary operator precedence pairs, malformed syntax, fo
 The original certificate established equal dyadic returns. A successful ToInt32 round trip alone would miss a faulty encoder that returned negative zero, truncated fractions or integers offset by a multiple of 2^32. The new theorem compares exact magnitudes and signs, proves uniqueness across all 64-bit patterns and separately establishes the ToInt32 round trip.
 
 In a mutation test, changing the encoder's zero branch to emit negative zero leaves the source theorem intact but causes Lean to reject the output theorem. Additional tests check 182 exact conversions in Rust, V8, JavaScriptCore and Lean. The report schema separates historical source proofs from proofs with checked encoding. The proof remains conditional on the formal decoder's correspondence to the specification.
+
+## Batch verification and boolean cases
+
+The checker constructs each obligation from a fully regenerated certificate. It never splices supplied scripts. Each position receives distinct theorem names, including repeated certificates. A missing entry or a duplicate audit transcript cannot account for a different position. Tests force both transcript faults and a timeout, reject a stale second source, and exercise a Lean-only grammar rejection after a valid first entry. The CLI returns no proof entries in every failed case.
+
+A separate mutation changes a boolean branch in both source and IR. Its translation still checks, but the kernel rejects equivalence. The tested input budget also covers short source files whose substituted boolean locals produce an oversized combined script. Limits apply to the entire batch, so one difficult member can prevent any result. Smaller batches and standalone checks remain available.

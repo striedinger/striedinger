@@ -1,6 +1,6 @@
 # Checked number semantics and source-bound certificates
 
-The optional `--proof certificate.json` path proves the bitwise union identity for the embedded source bytes under the restricted Lean grammar and number semantics. It does not use Z3 and never silently falls back to solver verification. The default comparison command retains its existing solver behavior.
+The optional `--proof certificate.json` path proves selected bitwise identities for the embedded source bytes under the restricted Lean grammar and number semantics. It does not use Z3 and never silently falls back to solver verification. The default comparison command retains its existing solver behavior.
 
 ```sh
 cargo build --release -p parity-cli --locked
@@ -32,7 +32,19 @@ Semantic finite values use `(negative, significand, exponent)` denoting the sign
 - `bitwise_union`: the identity survives number coercions and every intermediate number result.
 - `bitwise_union_binary64`: the identity applies to inputs decoded from arbitrary 64-bit patterns.
 
-The Lean expression interpreter supports positional number inputs and &, |, ^, ~. The approved rule currently matches `(a & b) | (a ^ b)` against `a | b`, including nested bitwise operands and frontend-substituted immutable locals. It preserves operand order and does not add commutative matching. Source parameters must have explicit `number` domains; boolean or number-undefined domains are rejected by this proof path. Unsupported rules are UNSUPPORTED even if the solver could prove them.
+The Lean expression interpreter supports positional number inputs and &, |, ^, ~. These rules support nested bitwise operands and frontend-substituted immutable locals.
+
+| Rule                    | Original             | Candidate      |
+| ----------------------- | -------------------- | -------------- |
+| `bitwise-union-v1`      | `(x & y) \| (x ^ y)` | `x \| y`       |
+| `bitwise-not-and-v1`    | `~(x & y)`           | `~x \| ~y`     |
+| `bitwise-not-or-v1`     | `~(x \| y)`          | `~x & ~y`      |
+| `bitwise-not-xor-v1`    | `~(x ^ y)`           | `~x ^ y`       |
+| `bitwise-factor-and-v1` | `(x & y) \| (x & z)` | `x & (y \| z)` |
+
+For the additional four rules Lean reduces the exact IR with `toInt32_ofInt32` and the corresponding standard library BitVec theorem. Removing repeated evaluation in the last rule relies on purity and termination. The matcher is directional. It preserves operand order and does not add commutative matching. Source parameters must have explicit `number` domains; boolean or number-undefined domains are rejected by this proof path. Unsupported rules are UNSUPPORTED even if the solver could prove them.
+
+See also [boolean proofs and batched replay](boolean-and-batch.md).
 
 ## Independent translation validation
 

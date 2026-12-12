@@ -4,7 +4,8 @@ mod frontend;
 mod semantics;
 mod symbolic;
 pub use certificate::{
-    Certificate, PROOF_SOURCE_BYTES, SourceBinding, number_model, output_model, sha256,
+    Certificate, MAX_BATCH_BYTES, MAX_PROOF_BATCH, PROOF_SOURCE_BYTES, SourceBinding, number_model,
+    output_model, sha256,
 };
 pub use frontend::{Language, SYNTAX_BUDGET, lower};
 pub use semantics::{BinaryOp, Domain, Expr, Function, UnaryOp, Value, counterexamples, evaluate};

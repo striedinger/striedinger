@@ -346,3 +346,32 @@ fn same_value_is_distinct_from_strict_equality_at_number_edges() {
         Value::Boolean(false)
     );
 }
+
+#[test]
+fn checked_rules_agree_in_two_engines_at_boolean_and_numeric_boundaries() {
+    let script = r#"
+let checked = 0;
+function same(left, right) {
+  if (!Object.is(left, right)) throw Error("different returns");
+  checked++;
+}
+for (let mask = 0; mask < 16; mask++) {
+  const [a,b,c,d] = [1,2,4,8].map(bit => !!(bit & mask));
+  same(a && b || c ? d : !d, (c || b && a) ? d : !d);
+  same(a ? b : c ? d : false, a && b || !a && c && d);
+  same(!(a || b), !a && !b);
+  same(true, a || !a);
+}
+const edges = [0,-0,NaN,Infinity,-Infinity,1.5,-1.5,2**31,2**32+1,Number.MAX_VALUE];
+for (const x of edges) for (const y of edges) for (const z of edges) {
+  same(~(x & y), ~x | ~y);
+  same(~(x | y), ~x & ~y);
+  same(~(x ^ y), ~x ^ y);
+  same((x & y) | (x & z), x & (y | z));
+}
+console.log(checked);
+"#;
+    for tool in ["node", "bun"] {
+        assert_eq!(engine(tool, script).trim(), "4064");
+    }
+}
