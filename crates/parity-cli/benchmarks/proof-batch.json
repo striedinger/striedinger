@@ -1,0 +1,62 @@
+{
+  "revision": "b02417dd7afd2321d9f64fc92e192a4050e82aaa",
+  "binary_sha256": "39c4e7d25709e4110247405b158d6ba8b209860664e32f34b4469b29d5b6a11b",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "method": "four alternating trials, fresh CLI processes, both files bound, no proof cache or timed creation",
+  "workloads": ["mask", "flags", "auth", "route"],
+  "certificate_sha256": [
+    "ac6aab191088a6787c194495f80dfaaa170a1a03a92cfbec2c4a82f88f5b5dfd",
+    "44ceb2c29f272ba491e75c89cca46b618f88d15a0690227a167190e61dc3cbc0",
+    "21ce9498d67a5bff3cbb3d4f83d66c9d89e70b48d27115761cbd18d57029cce2",
+    "a699b36af24c5265f76423df824fc385e697ae65f19d7c758a856398021bdf89"
+  ],
+  "samples": [
+    {
+      "order": ["separate", "batch"],
+      "individual_ms": [
+        4008.2078269988415, 4089.196226996137, 3555.2620879971073, 3486.004491998756
+      ],
+      "separate_ms": 15138.670633990841,
+      "batch_ms": 5060.086853001849,
+      "batch_lean_ms": 4988.814234,
+      "obligation_sha256": "ee407715eae40b78ec06dc1cd44141d070a0c500fdf3606c1273106eced8fc0b",
+      "lean": "Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)"
+    },
+    {
+      "order": ["batch", "separate"],
+      "batch_ms": 5470.4503229950205,
+      "batch_lean_ms": 5412.806081000001,
+      "obligation_sha256": "ee407715eae40b78ec06dc1cd44141d070a0c500fdf3606c1273106eced8fc0b",
+      "lean": "Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)",
+      "individual_ms": [
+        3793.3776099962415, 4076.378284000384, 4038.6775560036767, 3677.894409003784
+      ],
+      "separate_ms": 15586.327859004086
+    },
+    {
+      "order": ["separate", "batch"],
+      "individual_ms": [
+        3818.0772849955247, 4567.2822699998505, 3397.9672439963906, 3810.3763580002123
+      ],
+      "separate_ms": 15593.703156991978,
+      "batch_ms": 6454.464962000202,
+      "batch_lean_ms": 6378.7900469999995,
+      "obligation_sha256": "ee407715eae40b78ec06dc1cd44141d070a0c500fdf3606c1273106eced8fc0b",
+      "lean": "Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)"
+    },
+    {
+      "order": ["batch", "separate"],
+      "batch_ms": 5838.008749997243,
+      "batch_lean_ms": 5788.212208,
+      "obligation_sha256": "ee407715eae40b78ec06dc1cd44141d070a0c500fdf3606c1273106eced8fc0b",
+      "lean": "Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)",
+      "individual_ms": [
+        4462.726017998648, 3940.0156250048894, 3135.6078239987255, 3885.3298149988404
+      ],
+      "separate_ms": 15423.679282001103
+    }
+  ],
+  "median_separate_ms": 15505.003570502595,
+  "median_batch_ms": 5654.229536496132,
+  "maximum_individual_child_descendant_rss_kib": 892716
+}
