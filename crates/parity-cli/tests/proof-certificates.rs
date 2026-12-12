@@ -210,3 +210,79 @@ fn proof_creation_preserves_timeout_instead_of_downgrading_to_inconclusive() {
     assert_eq!(result["status"], "TIMEOUT", "{result}");
     assert!(!fixture.artifact.exists());
 }
+
+#[test]
+fn standalone_lean_checks_exact_bytes_precedence_and_ordered_locals() {
+    let fixture = Fixture::new();
+    let candidate = fixture.dir.join("candidate.js");
+    let original = "function f(x:number,y:number,z:number):number{const t:number=x|y^z&~x;const u=t^y^z;return(u&x)|(u^x);}";
+    fs::write(&fixture.original, original).unwrap();
+    fs::write(&candidate, "const g=(a,b,c)=>(((a|(b^(c&~a)))^b)^c)|a;").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_parity"))
+        .arg("compare")
+        .arg(&fixture.original)
+        .arg(&candidate)
+        .args(["--domain", "number,number,number", "--proof"])
+        .arg(&fixture.artifact)
+        .output()
+        .unwrap();
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["status"], "PROVEN_EQUIVALENT", "{result}");
+    assert_eq!(result["evidence_kind"], "lean-bitwise-source");
+    assert_eq!(
+        result["translation_validation"]["model"],
+        "bitwise-source-v1"
+    );
+    let path = fixture.dir.join("Checked.lean");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_parity"));
+    command
+        .arg("verify-proof")
+        .arg(&fixture.artifact)
+        .arg("--emit-lean")
+        .arg(&path);
+    let output = command.output().unwrap();
+    let verified: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(verified["status"], "PROVEN_EQUIVALENT", "{verified}");
+    let script = fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        result["proof_artifacts"][0]["obligation_sha256"],
+        parity_core::sha256(script.as_bytes())
+    );
+    assert!(script.contains(&format!(
+        "def originalBytes : Bytes := {:?}",
+        original.as_bytes()
+    )));
+    assert!(!script.contains(original));
+    let standalone = Command::new("timeout")
+        .args(["20", "lean", "-M2048", "-T200000"])
+        .arg(&path)
+        .env_remove("LEAN_PATH")
+        .output()
+        .unwrap();
+    assert!(
+        standalone.status.success(),
+        "{}",
+        String::from_utf8_lossy(&standalone.stdout)
+    );
+    let output = command.output().unwrap();
+    let rejected: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(rejected["status"], "INCONCLUSIVE");
+    assert_eq!(fs::read_to_string(path).unwrap(), script);
+}
+
+#[test]
+fn valid_oxc_syntax_outside_lean_grammar_fails_without_fallback() {
+    let fixture = Fixture::new();
+    fs::write(&fixture.original, "const f=(a:any,b:number)=>(a&b)|(a^b);").unwrap();
+    let result = fixture.create(false);
+    assert_eq!(result["status"], "UNSUPPORTED", "{result}");
+    assert!(
+        result["diagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("original outside the Lean bitwise source grammar"),
+        "{result}"
+    );
+    assert!(!fixture.artifact.exists());
+    assert!(result.get("translation_validation").is_none());
+}

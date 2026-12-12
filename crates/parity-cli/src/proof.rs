@@ -1,5 +1,5 @@
 use crate::{feed, language, version, write_new};
-use parity_core::{Certificate, Domain, Language, sha256};
+use parity_core::{Certificate, Domain, Language, PROOF_SOURCE_BYTES, sha256};
 use serde_json::{Value as Json, json};
 use std::{
     fs,
@@ -20,6 +20,11 @@ const NUMBER_AUDIT: &str = "
 'Parity.NumberModel.toIntegerOrInfinity_infinity' does not depend on any axioms
 'Parity.NumberModel.toFixedSizeInteger_infinity' depends on axioms: [propext]
 'Parity.NumberModel.toIntegerOrInfinity_zero' depends on axioms: [propext]
+'Parity.Source.lowering_correct' depends on axioms: [propext, Quot.sound]
+'Parity.Source.translation_correct' depends on axioms: [propext, Quot.sound]
+'Parity.Certificate.originalTranslation' depends on axioms: [propext]
+'Parity.Certificate.candidateTranslation' depends on axioms: [propext]
+'Parity.Certificate.checkedIR' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Parity.Certificate.checked' depends on axioms: [propext, Classical.choice, Quot.sound]";
 
 pub(crate) fn create(
@@ -33,9 +38,9 @@ pub(crate) fn create(
     let certificate = Certificate::build(original, candidate, languages, domains)
         .inspect_err(|_| result["status"] = json!("UNSUPPORTED"))?;
     let mut evidence = result.clone();
-    if let Err(error) = check(&certificate, &mut evidence) {
-        if evidence["status"] == "TIMEOUT" {
-            result["status"] = json!("TIMEOUT");
+    if let Err(error) = check(&certificate, None, &mut evidence) {
+        if matches!(evidence["status"].as_str(), Some("TIMEOUT" | "UNSUPPORTED")) {
+            result["status"] = evidence["status"].take();
         }
         if let Some(duration) = evidence.get("proof_checking_ms") {
             result["proof_checking_ms"] = duration.clone();
@@ -54,7 +59,7 @@ pub(crate) fn create(
 
 pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     if args.len() < 2 {
-        return Err("usage: parity verify-proof <certificate.json|Bitwise.lean> [--original source.ts --candidate source.ts]".into());
+        return Err("usage: parity verify-proof <certificate.json|Bitwise.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
     }
     let bytes = read_bounded(&args[1], 2 * 1024 * 1024)?;
     if bytes == LEGACY {
@@ -96,11 +101,16 @@ pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     certificate.validate()?;
     let mut original_bound = false;
     let mut candidate_bound = false;
+    let mut export = None;
     for pair in args[2..].chunks(2) {
-        if pair.len() != 2 {
-            return Err("source binding flag requires a path".into());
+        if pair.len() != 2 || pair[1].is_empty() || pair[1].starts_with("--") {
+            return Err("proof option requires a path".into());
         }
         let expected = match pair[0].as_str() {
+            "--emit-lean" if export.is_none() => {
+                export = Some(pair[1].as_str());
+                continue;
+            }
             "--original" if !original_bound => {
                 original_bound = true;
                 &certificate.original
@@ -122,7 +132,7 @@ pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     if original_bound != candidate_bound {
         return Err("provide both --original and --candidate to bind current source files".into());
     }
-    check(&certificate, result)?;
+    check(&certificate, export, result)?;
     result["proof_artifacts"][0]["path"] = json!(args[1]);
     result["current_sources_checked"] = json!(original_bound && candidate_bound);
     Ok(())
@@ -136,7 +146,7 @@ fn pinned_lean() -> Result<String, String> {
     Ok(installed)
 }
 
-fn check(certificate: &Certificate, result: &mut Json) -> Result<(), String> {
+fn check(certificate: &Certificate, export: Option<&str>, result: &mut Json) -> Result<(), String> {
     let installed = pinned_lean()?;
     let script = certificate.lean_obligation()?;
     let start = Instant::now();
@@ -146,20 +156,46 @@ fn check(certificate: &Certificate, result: &mut Json) -> Result<(), String> {
         result["status"] = json!("TIMEOUT");
         return Err("Lean process exceeded its 20-second deadline".into());
     }
+    if output.status.code() == Some(1) {
+        let diagnostics = String::from_utf8_lossy(&output.stdout);
+        for (marker, side) in [
+            ("error: PARITY_UNSUPPORTED_ORIGINAL", "original"),
+            ("error: PARITY_UNSUPPORTED_CANDIDATE", "candidate"),
+        ] {
+            if diagnostics.lines().any(|line| line.ends_with(marker)) {
+                result["status"] = json!("UNSUPPORTED");
+                return Err(format!(
+                    "{side} outside the Lean bitwise source grammar or parser budget"
+                ));
+            }
+        }
+    }
     audit(&output, NUMBER_AUDIT)?;
+    let identity = certificate.identity()?;
+    if let Some(path) = export {
+        write_new(path, script.as_bytes())?;
+        result["obligations"] = json!([{"lean":path}]);
+    }
     result["source_languages"] = json!([
         certificate.original.language,
         certificate.candidate.language
     ]);
-    result["evidence_kind"] = json!("lean-number-ir");
+    result["evidence_kind"] = json!("lean-bitwise-source");
+    result["translation_validation"] = json!({
+        "model":"bitwise-source-v1",
+        "sha256":certificate.translation_sha256,
+        "original":"Parity.Certificate.originalTranslation",
+        "candidate":"Parity.Certificate.candidateTranslation",
+        "correctness":"Parity.Source.translation_correct"
+    });
     result["status"] = json!("PROVEN_EQUIVALENT");
     result["semantic_model"] = json!(certificate.model);
     result["input_domain"] = json!(certificate.domains);
     result["scope"] = json!(
-        "exact lowered bitwise IR under Lean number semantics for all binary64 inputs; source parsing/lowering and correspondence of the dyadic model to ECMAScript remain trusted"
+        "same successful return for both byte sequences under the restricted Lean bitwise grammar and number model for all binary64 inputs"
     );
     result["evidence"] = json!(
-        "Lean kernel checked the generated obligation for the exact source-bound IR; Z3 is not a proof dependency"
+        "Lean checked both byte-to-IR translations, semantics preservation and bitwise equivalence without Z3"
     );
     result["tool_versions"]["lean"] = json!(installed);
     result["assumptions"] = json!([
@@ -167,20 +203,21 @@ fn check(certificate: &Certificate, result: &mut Json) -> Result<(), String> {
         "isolated pure function semantics"
     ]);
     result["trusted_computing_base"] = json!([
-        "Oxc parser, semantic syntax checker and Rust source-to-IR lowering",
-        "restricted certificate validation and IR-to-Lean rendering",
+        "Oxc strict-module validity and early errors; correspondence of the restricted Lean grammar to JS/TS",
+        "certificate validation, source byte and language binding, and closed obligation renderer",
         "Lean 4.36.0 kernel and approved standard axioms",
         "audited binary64 decoder and dyadic semantics correspondence to ECMAScript",
         "toolchain and operating system"
     ]);
     result["limitations"] = json!([
-        "source-to-IR translation is not independently certified",
+        "the Lean grammar and interpreter cover a restricted language, not all ECMAScript or TypeScript",
         "signed integer results use exact dyadic embeddings; canonical output-bit encoder correspondence is not proved",
         "certificate identity is not baseline approval or authorship"
     ]);
-    result["proof_artifacts"] = json!([{"format":certificate.format,"certificate_sha256":certificate.identity()?,"model_sha256":certificate.model_sha256,"specification_revision":certificate.specification_revision,"obligation_sha256":sha256(script.as_bytes()),"source_binding_sha256":certificate.source_binding_sha256,"original_sha256":certificate.original.sha256,"candidate_sha256":certificate.candidate.sha256,"theorem":"Parity.Certificate.checked","rule":certificate.rule,"axioms":["propext","Classical.choice","Quot.sound"],"lean_version":certificate.lean_version}]);
+    result["proof_artifacts"] = json!([{"format":certificate.format,"certificate_sha256":identity,"model_sha256":certificate.model_sha256,"specification_revision":certificate.specification_revision,"obligation_sha256":sha256(script.as_bytes()),"source_binding_sha256":certificate.source_binding_sha256,"original_sha256":certificate.original.sha256,"candidate_sha256":certificate.candidate.sha256,"theorem":"Parity.Certificate.checked","rule":certificate.rule,"axioms":["propext","Classical.choice","Quot.sound"],"lean_version":certificate.lean_version}]);
     result["resource_budget"]["proof_process_seconds"] = json!(20);
     result["resource_budget"]["lean_memory_mb"] = json!(2048);
+    result["resource_budget"]["proof_source_bytes"] = json!(PROOF_SOURCE_BYTES);
     result["resource_budget"]["proof_ir_depth"] = json!(48);
     result["resource_budget"]["certificate_bytes"] = json!(2 * 1024 * 1024);
     Ok(())

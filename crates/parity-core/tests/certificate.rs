@@ -55,6 +55,9 @@ fn every_identity_and_policy_field_is_revalidated() {
     artifact.specification_revision = "0".repeat(40);
     tampered.push(artifact);
     let mut artifact = valid.clone();
+    artifact.translation_sha256 = "0".repeat(64);
+    tampered.push(artifact);
+    let mut artifact = valid.clone();
     artifact.rule = "unchecked-rule".into();
     tampered.push(artifact);
     let mut artifact = valid.clone();
@@ -148,4 +151,13 @@ fn strict_invalid_source_cannot_acquire_a_lean_certificate() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn proof_inputs_have_a_separate_byte_budget_and_alphabet() {
+    let domains = [Domain::Number; 2];
+    let padded = format!("{ORIGINAL:512}");
+    assert!(build(&padded, CANDIDATE, &domains).is_ok());
+    assert!(build(&format!("{padded} "), CANDIDATE, &domains).is_err());
+    assert!(build(ORIGINAL, &format!("{CANDIDATE} // note"), &domains).is_err());
 }

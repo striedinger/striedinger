@@ -30,8 +30,11 @@ with tempfile.TemporaryDirectory() as directory:
         verification = json.loads(verification.stdout)
         if creation["status"] != "PROVEN_EQUIVALENT" or verification["status"] != "PROVEN_EQUIVALENT":
             raise RuntimeError("proof checking did not succeed")
-        if not verification["current_sources_checked"] or creation["evidence_kind"] != "lean-number-ir" or creation["proof_artifacts"] != verification["proof_artifacts"]:
+        if not verification["current_sources_checked"] or creation["evidence_kind"] != "lean-bitwise-source" or creation["proof_artifacts"] != verification["proof_artifacts"]:
             raise RuntimeError("inconsistent source-bound evidence")
+        if creation["translation_validation"] != verification["translation_validation"]:
+            raise RuntimeError("inconsistent translation evidence")
+        results["translation_validation"] = creation["translation_validation"]
         results["samples"].append({"creation_ms": creation_ms, "verification_ms": verification_ms, "lean_checking_ms": creation["proof_checking_ms"], "artifact_bytes": artifact.stat().st_size})
         results["tools"] = creation["tool_versions"]
         results["model"] = creation["semantic_model"]

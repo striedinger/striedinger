@@ -86,7 +86,7 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
         return proof::verify(args, r);
     }
     if args.len() < 3 || args[0] != "compare" {
-        return Err("usage: parity compare original.ts candidate.ts --domain number,number [--assume-math-max] [--emit-smt path] [--proof certificate.json]; parity verify-proof <certificate.json|Bitwise.lean>".into());
+        return Err("usage: parity compare original.ts candidate.ts --domain number,number [--assume-math-max] [--emit-smt path] [--proof certificate.json]; parity verify-proof <certificate.json|Bitwise.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
     }
     let CompareOptions {
         domains,
