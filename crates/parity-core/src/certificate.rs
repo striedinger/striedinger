@@ -4,6 +4,7 @@ use sha2::{Digest, Sha256};
 use std::fmt::Write;
 
 const MODEL: &str = include_str!("../proofs/NumberBridge.lean");
+const OUTPUT: &str = include_str!("../proofs/Output.lean");
 const TRANSLATION: &str = include_str!("../proofs/Translation.lean");
 const FORMAT: &str = "parity.certificate.v4";
 /// Maximum bytes per source embedded in the kernel-checked parser obligation.
@@ -14,6 +15,12 @@ const MODEL_VERSION: &str = "binary64-bitwise-number-v2";
 #[must_use]
 pub fn number_model() -> &'static str {
     MODEL
+}
+
+/// The Lean codec and proofs appended to each source-bound obligation.
+#[must_use]
+pub fn output_model() -> &'static str {
+    OUTPUT
 }
 
 /// Lowercase SHA-256 identity for source, semantic model and generated obligations.
@@ -181,6 +188,7 @@ impl Certificate {
         let right = render(right, arity, 0)?;
         let mut proof = MODEL.to_string();
         proof.push_str(TRANSLATION);
+        proof.push_str(OUTPUT);
         let original_ts = self.original.language == Language::TypeScript;
         let candidate_ts = self.candidate.language == Language::TypeScript;
         let original_bytes = self.original.text.as_bytes();
@@ -219,10 +227,25 @@ theorem checked (inputs : Nat → BitVec 64) :
   · rw [translation_correct _ _ _ _ originalTranslation, checkedIR inputs]
   · exact translation_correct _ _ _ _ candidateTranslation _
 
+open Parity.Output
+
+theorem checkedOutput (inputs : Nat → BitVec 64) :
+    ∃ word : BitVec 32,
+      execute {original_ts} originalBytes (fun index => decode (inputs index)) = some (ofInt32 word) ∧
+      execute {candidate_ts} candidateBytes (fun index => decode (inputs index)) = some (ofInt32 word) ∧
+      exactInt32 word (ofInt32 word) ∧
+      (∀ bits, exactInt32 word (decode bits) ↔ bits = encode word) ∧
+      toInt32 (decode (encode word)) = word := by
+  obtain ⟨result, orig, cand⟩ := checked inputs
+  have value := Option.some.inj (cand.symm.trans (translation_correct _ _ _ _ candidateTranslation _))
+  subst result
+  exact ⟨_, orig, cand, canonical _⟩
+
 #print axioms originalTranslation
 #print axioms candidateTranslation
 #print axioms checkedIR
 #print axioms checked
+#print axioms checkedOutput
 end Parity.Certificate
 "#
         );

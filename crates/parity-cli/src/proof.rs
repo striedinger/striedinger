@@ -1,5 +1,5 @@
 use crate::{feed, language, version, write_new};
-use parity_core::{Certificate, Domain, Language, PROOF_SOURCE_BYTES, sha256};
+use parity_core::{Certificate, Domain, Language, PROOF_SOURCE_BYTES, output_model, sha256};
 use serde_json::{Value as Json, json};
 use std::{
     fs,
@@ -22,10 +22,14 @@ const NUMBER_AUDIT: &str = "
 'Parity.NumberModel.toIntegerOrInfinity_zero' depends on axioms: [propext]
 'Parity.Source.lowering_correct' depends on axioms: [propext, Quot.sound]
 'Parity.Source.translation_correct' depends on axioms: [propext, Quot.sound]
+'Parity.Output.encode_exact' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Parity.Output.exact_roundtrip' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Parity.Output.unique_bits' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Parity.Certificate.originalTranslation' depends on axioms: [propext]
 'Parity.Certificate.candidateTranslation' depends on axioms: [propext]
 'Parity.Certificate.checkedIR' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Parity.Certificate.checked' depends on axioms: [propext, Classical.choice, Quot.sound]";
+'Parity.Certificate.checked' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Parity.Certificate.checkedOutput' depends on axioms: [propext, Classical.choice, Quot.sound]";
 
 pub(crate) fn create(
     original: &str,
@@ -189,13 +193,20 @@ fn check(certificate: &Certificate, export: Option<&str>, result: &mut Json) -> 
         "correctness":"Parity.Source.translation_correct"
     });
     result["status"] = json!("PROVEN_EQUIVALENT");
+    result["output_encoding"] = json!({
+        "model":"int32-to-binary64-v1",
+        "sha256":sha256(output_model().as_bytes()),
+        "exactness":"Parity.Output.encode_exact",
+        "uniqueness":"Parity.Output.unique_bits",
+        "roundtrip":"Parity.Output.exact_roundtrip"
+    });
     result["semantic_model"] = json!(certificate.model);
     result["input_domain"] = json!(certificate.domains);
     result["scope"] = json!(
-        "same successful return for both byte sequences under the restricted Lean bitwise grammar and number model for all binary64 inputs"
+        "same successful return and unique binary64 result bits under the restricted Lean bitwise grammar for all binary64 inputs"
     );
     result["evidence"] = json!(
-        "Lean checked both byte-to-IR translations, semantics preservation and bitwise equivalence without Z3"
+        "Lean checked both byte-to-IR translations, semantics preservation, bitwise equivalence and exact signed 32-bit result encoding without Z3"
     );
     result["tool_versions"]["lean"] = json!(installed);
     result["assumptions"] = json!([
@@ -211,10 +222,10 @@ fn check(certificate: &Certificate, export: Option<&str>, result: &mut Json) -> 
     ]);
     result["limitations"] = json!([
         "the Lean grammar and interpreter cover a restricted language, not all ECMAScript or TypeScript",
-        "signed integer results use exact dyadic embeddings; canonical output-bit encoder correspondence is not proved",
+        "the binary64 output theorem covers signed 32-bit results only",
         "certificate identity is not baseline approval or authorship"
     ]);
-    result["proof_artifacts"] = json!([{"format":certificate.format,"certificate_sha256":identity,"model_sha256":certificate.model_sha256,"specification_revision":certificate.specification_revision,"obligation_sha256":sha256(script.as_bytes()),"source_binding_sha256":certificate.source_binding_sha256,"original_sha256":certificate.original.sha256,"candidate_sha256":certificate.candidate.sha256,"theorem":"Parity.Certificate.checked","rule":certificate.rule,"axioms":["propext","Classical.choice","Quot.sound"],"lean_version":certificate.lean_version}]);
+    result["proof_artifacts"] = json!([{"format":certificate.format,"certificate_sha256":identity,"model_sha256":certificate.model_sha256,"specification_revision":certificate.specification_revision,"obligation_sha256":sha256(script.as_bytes()),"source_binding_sha256":certificate.source_binding_sha256,"original_sha256":certificate.original.sha256,"candidate_sha256":certificate.candidate.sha256,"theorem":"Parity.Certificate.checkedOutput","rule":certificate.rule,"axioms":["propext","Classical.choice","Quot.sound"],"lean_version":certificate.lean_version}]);
     result["resource_budget"]["proof_process_seconds"] = json!(20);
     result["resource_budget"]["lean_memory_mb"] = json!(2048);
     result["resource_budget"]["proof_source_bytes"] = json!(PROOF_SOURCE_BYTES);

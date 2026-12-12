@@ -95,3 +95,9 @@ The v3 checker recomputed the claimed IR with the same frontend that produced it
 Three mutations leave the standalone IR proof valid while changing a candidate operator, parameter reference or arity. Lean rejected all three translation obligations. The first run showed Lean tactic error recovery could misclassify a translation mismatch as unsupported syntax. The diagnostic now requires a direct term showing parser rejection. The tests distinguish a grammar refusal from a conflicting translation. Both outcomes prevent a certificate.
 
 The suite checks all nine binary operator precedence pairs, malformed syntax, forward references, line terminators, duplicate bindings, wrong language, old formats, translation model changes and a standalone mixed JS/TS proof with typed locals. These checks address the restricted proof language only. The interpreter's correspondence to ECMAScript, strict early errors, caller-selected grammar and domain, and the general SMT frontend remain trust boundaries.
+
+## Signed integer output proof
+
+The original certificate established equal dyadic returns. A successful ToInt32 round trip alone would miss a faulty encoder that returned negative zero, truncated fractions or integers offset by a multiple of 2^32. The new theorem compares exact magnitudes and signs, proves uniqueness across all 64-bit patterns and separately establishes the ToInt32 round trip.
+
+In a mutation test, changing the encoder's zero branch to emit negative zero leaves the source theorem intact but causes Lean to reject the output theorem. Additional tests check 182 exact conversions in Rust, V8, JavaScriptCore and Lean. The report schema separates historical source proofs from proofs with checked encoding. The proof remains conditional on the formal decoder's correspondence to the specification.
