@@ -87,3 +87,11 @@ Regression coverage in `parity-cli/tests/review.rs` exercises both engine oracle
 Core tests exercise invalid deserialized operators, indices and input lengths. Each parameter now receives single-coordinate edge cases before the mixed search, including a fourth-position bitwise counterexample previously missed. TypeScript emission and schema checks run in affected CI. [Generated measurements](../../parity-cli/benchmarks/measurements.md) keep historical runs separate and check each new workload outcome before timing results are accepted.
 
 The syntax preflight is conservative and the larger parsing stack is an engineering limit. The frontend still runs in-process. General untrusted source execution remains disabled. Future syntax expansion requires further parser resource testing and independent translation checks.
+
+## Independent validation of bitwise source translation
+
+The v3 checker recomputed the claimed IR with the same frontend that produced it. A deterministic translation error could survive that check. In v4, Lean also parses the exact byte lists and verifies arity, positional input references and ordered immutable substitution against the IR. A general induction theorem connects named interpretation to the positional evaluator.
+
+Three mutations leave the standalone IR proof valid while changing a candidate operator, parameter reference or arity. Lean rejected all three translation obligations. The first run showed Lean tactic error recovery could misclassify a translation mismatch as unsupported syntax. The diagnostic now requires a direct term showing parser rejection. The tests distinguish a grammar refusal from a conflicting translation. Both outcomes prevent a certificate.
+
+The suite checks all nine binary operator precedence pairs, malformed syntax, forward references, line terminators, duplicate bindings, wrong language, old formats, translation model changes and a standalone mixed JS/TS proof with typed locals. These checks address the restricted proof language only. The interpreter's correspondence to ECMAScript, strict early errors, caller-selected grammar and domain, and the general SMT frontend remain trust boundaries.

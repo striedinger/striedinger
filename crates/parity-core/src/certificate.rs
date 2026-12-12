@@ -4,7 +4,10 @@ use sha2::{Digest, Sha256};
 use std::fmt::Write;
 
 const MODEL: &str = include_str!("../proofs/NumberBridge.lean");
-const FORMAT: &str = "parity.certificate.v3";
+const TRANSLATION: &str = include_str!("../proofs/Translation.lean");
+const FORMAT: &str = "parity.certificate.v4";
+/// Maximum bytes per source embedded in the kernel-checked parser obligation.
+pub const PROOF_SOURCE_BYTES: usize = 512;
 const MODEL_VERSION: &str = "binary64-bitwise-number-v2";
 
 /// The exact audited Lean number model embedded in this build.
@@ -41,6 +44,8 @@ pub struct Certificate {
     pub model: String,
     /// Identity of the embedded Lean semantics, including its theorem library.
     pub model_sha256: String,
+    /// Identity of the independent byte parser, source interpreter and translation theorem.
+    pub translation_sha256: String,
     /// Exact ECMA-262 draft revision grounding the formal model.
     pub specification_revision: String,
     /// Approved proof rule; currently only the bitwise union identity.
@@ -83,6 +88,19 @@ impl Certificate {
                     .into(),
             );
         }
+        for text in [original, candidate] {
+            if text.len() > PROOF_SOURCE_BYTES {
+                return Err(format!(
+                    "Lean translation supports at most {PROOF_SOURCE_BYTES} bytes per function"
+                ));
+            }
+            if !text
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b" \t\r\n_$(){}:,;=&|^~>".contains(&b))
+            {
+                return Err("Lean translation requires plain ASCII bitwise syntax without comments, escapes or directives".into());
+            }
+        }
         let (left, right) = union_operands(&original_ir.result)
             .ok_or("no approved Lean proof rule matches the original IR")?;
         let expected = Expr::Binary(
@@ -104,6 +122,7 @@ impl Certificate {
             format: FORMAT.into(),
             model: MODEL_VERSION.into(),
             model_sha256: sha256(MODEL.as_bytes()),
+            translation_sha256: sha256(TRANSLATION.as_bytes()),
             specification_revision: ECMA262_REVISION.into(),
             rule: "bitwise-union-v1".into(),
             lean_version: "4.36.0".into(),
@@ -147,7 +166,7 @@ impl Certificate {
             .map(|bytes| sha256(&bytes))
             .map_err(|error| error.to_string())
     }
-    /// Emit a closed Lean obligation from validated IR, using no source text or supplied tactics.
+    /// Emit closed Lean source and IR obligations using decimal byte lists and fixed tactics.
     ///
     /// # Errors
     /// Rejects invalid certificates or IR outside the approved proof language.
@@ -161,9 +180,51 @@ impl Certificate {
         let left = render(left, arity, 0)?;
         let right = render(right, arity, 0)?;
         let mut proof = MODEL.to_string();
+        proof.push_str(TRANSLATION);
+        let original_ts = self.original.language == Language::TypeScript;
+        let candidate_ts = self.candidate.language == Language::TypeScript;
+        let original_bytes = self.original.text.as_bytes();
+        let candidate_bytes = self.candidate.text.as_bytes();
         let _ = write!(
             proof,
-            "\nnamespace Parity.Certificate\nopen Parity.NumberModel\ndef original : Expr := {original}\ndef candidate : Expr := {candidate}\ntheorem checked (inputs : Nat → BitVec 64) :\n  evaluate (fun index => decode (inputs index)) original =\n  evaluate (fun index => decode (inputs index)) candidate := by\n  exact bitwise_union_binary64 {left} {right} inputs\n#print axioms checked\nend Parity.Certificate\n"
+            r#"
+namespace Parity.Certificate
+open Parity.NumberModel Parity.Source
+set_option maxRecDepth 8192
+def originalBytes : Bytes := {original_bytes:?}
+def candidateBytes : Bytes := {candidate_bytes:?}
+def original : Expr := {original}
+def candidate : Expr := {candidate}
+
+theorem originalTranslation : translate {original_ts} originalBytes = some ({arity}, original) := by
+  first
+  | rfl
+  | have rejected : parse {original_ts} originalBytes = none := rfl
+    fail "PARITY_UNSUPPORTED_ORIGINAL"
+theorem candidateTranslation : translate {candidate_ts} candidateBytes = some ({arity}, candidate) := by
+  first
+  | rfl
+  | have rejected : parse {candidate_ts} candidateBytes = none := rfl
+    fail "PARITY_UNSUPPORTED_CANDIDATE"
+
+theorem checkedIR (inputs : Nat → BitVec 64) :
+  evaluate (fun index => decode (inputs index)) original =
+  evaluate (fun index => decode (inputs index)) candidate := by
+  exact bitwise_union_binary64 {left} {right} inputs
+
+theorem checked (inputs : Nat → BitVec 64) :
+    ∃ result, execute {original_ts} originalBytes (fun index => decode (inputs index)) = some result ∧
+      execute {candidate_ts} candidateBytes (fun index => decode (inputs index)) = some result := by
+  refine ⟨evaluate (fun index => decode (inputs index)) candidate, ?_, ?_⟩
+  · rw [translation_correct _ _ _ _ originalTranslation, checkedIR inputs]
+  · exact translation_correct _ _ _ _ candidateTranslation _
+
+#print axioms originalTranslation
+#print axioms candidateTranslation
+#print axioms checkedIR
+#print axioms checked
+end Parity.Certificate
+"#
         );
         Ok(proof)
     }

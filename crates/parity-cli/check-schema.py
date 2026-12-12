@@ -47,7 +47,16 @@ legacy = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/Bitwise.le
 with tempfile.TemporaryDirectory() as folder:
     certificate = Path(folder) / "checked.json"
     check(0, "PROVEN_EQUIVALENT", *bitwise, "--proof", certificate)
-    bound = check(0, "PROVEN_EQUIVALENT", "verify-proof", certificate)
+    bound = check(0, "PROVEN_EQUIVALENT", "verify-proof", certificate, "--emit-lean", Path(folder) / "Checked.lean")
+    incomplete = bound.copy()
+    del incomplete["translation_validation"]
+    if validator.is_valid(incomplete):
+        raise RuntimeError("missing translation evidence accepted")
+    incomplete["evidence_kind"] = "lean-number-ir"
+    if validator.is_valid(incomplete):
+        raise RuntimeError("source proof accepted as historical IR evidence")
+    historical = dict(incomplete, proof_artifacts=[dict(incomplete["proof_artifacts"][0], format="parity.certificate.v3")])
+    validator.validate(historical)
     bound["proof_artifacts"] = legacy["proof_artifacts"]
     if validator.is_valid(bound):
         raise RuntimeError("raw bitvector evidence accepted as a source certificate")

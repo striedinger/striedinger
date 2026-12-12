@@ -91,7 +91,7 @@ fn certificate_binds_each_grammar_even_for_identical_source_bytes() {
     );
     assert_eq!(
         result["proof_artifacts"][0]["format"],
-        "parity.certificate.v3"
+        "parity.certificate.v4"
     );
     let verify = [
         "verify-proof",
@@ -111,7 +111,7 @@ fn certificate_binds_each_grammar_even_for_identical_source_bytes() {
         "INCONCLUSIVE"
     );
     cert["original"]["language"] = json!("javascript");
-    cert["format"] = json!("parity.certificate.v2");
+    cert["format"] = json!("parity.certificate.v3");
     fs::write(&path, serde_json::to_vec(&cert).unwrap()).unwrap();
     assert_eq!(
         invoke(root, &["verify-proof", "cert.json"], 2)["status"],

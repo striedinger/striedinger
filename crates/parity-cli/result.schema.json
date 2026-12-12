@@ -134,7 +134,35 @@
       "required": ["parity"]
     },
     "evidence_kind": {
-      "enum": ["z3-unsat", "node-witness", "lean-bitvector", "lean-number-ir"]
+      "enum": [
+        "z3-unsat",
+        "node-witness",
+        "lean-bitvector",
+        "lean-bitwise-source",
+        "lean-number-ir"
+      ]
+    },
+    "translation_validation": {
+      "type": "object",
+      "required": ["model", "sha256", "original", "candidate", "correctness"],
+      "properties": {
+        "model": {
+          "const": "bitwise-source-v1"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "original": {
+          "const": "Parity.Certificate.originalTranslation"
+        },
+        "candidate": {
+          "const": "Parity.Certificate.candidateTranslation"
+        },
+        "correctness": {
+          "const": "Parity.Source.translation_correct"
+        }
+      }
     }
   },
   "$defs": {
@@ -211,7 +239,8 @@
           "items": {
             "enum": ["number", "boolean", "number-undefined"]
           }
-        }
+        },
+        "translation_validation": false
       }
     },
     {
@@ -243,7 +272,8 @@
           "items": {
             "enum": ["number", "boolean", "number-undefined"]
           }
-        }
+        },
+        "translation_validation": false
       }
     },
     {
@@ -283,7 +313,8 @@
         },
         "observable_equivalence": {
           "const": "equality of 32-bit result vectors"
-        }
+        },
+        "translation_validation": false
       }
     },
     {
@@ -297,9 +328,6 @@
       "properties": {
         "status": {
           "const": "PROVEN_EQUIVALENT"
-        },
-        "evidence_kind": {
-          "const": "lean-number-ir"
         },
         "semantic_model": {
           "const": "binary64-bitwise-number-v2"
@@ -323,9 +351,6 @@
             "properties": {
               "theorem": {
                 "const": "Parity.Certificate.checked"
-              },
-              "format": {
-                "const": "parity.certificate.v3"
               }
             }
           }
@@ -340,7 +365,43 @@
         "tool_versions": {
           "required": ["lean"]
         }
-      }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "evidence_kind": {
+              "const": "lean-bitwise-source"
+            },
+            "proof_artifacts": {
+              "items": {
+                "properties": {
+                  "format": {
+                    "const": "parity.certificate.v4"
+                  }
+                }
+              }
+            }
+          },
+          "required": ["translation_validation"]
+        },
+        {
+          "properties": {
+            "evidence_kind": {
+              "const": "lean-number-ir"
+            },
+            "proof_artifacts": {
+              "items": {
+                "properties": {
+                  "format": {
+                    "const": "parity.certificate.v3"
+                  }
+                }
+              }
+            },
+            "translation_validation": false
+          }
+        }
+      ]
     },
     {
       "properties": {
@@ -353,7 +414,8 @@
         "proof_artifacts": {
           "maxItems": 0
         },
-        "evidence_kind": false
+        "evidence_kind": false,
+        "translation_validation": false
       }
     }
   ]

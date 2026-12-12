@@ -124,3 +124,123 @@ fn raw_binary64_to_int32_matches_node_with_kernel_checked_examples() {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+#[test]
+fn valid_ir_theorem_cannot_hide_a_wrong_source_translation() {
+    let source = "const g=(x,y)=>x|y;";
+    let script = build("const f=(a,b)=>(a&b)|(a^b);", source, &[Domain::Number; 2])
+        .unwrap()
+        .lean_obligation()
+        .unwrap();
+    for changed in [
+        "const g=(x,y)=>x&y;",
+        "const g=(x,y)=>x|x;",
+        "const g=(x,y,z)=>x|y;",
+    ] {
+        let mutated = script.replace(
+            &format!("{:?}", source.as_bytes()),
+            &format!("{:?}", changed.as_bytes()),
+        );
+        assert_ne!(script, mutated);
+        let output = lean(&mutated);
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(output.status.code(), Some(1), "{text}");
+        assert!(text.contains("'Parity.Certificate.checkedIR' depends on axioms: [propext, Classical.choice, Quot.sound]"), "{text}");
+        assert!(
+            text.lines()
+                .any(|line| line.contains("candidateTranslation") && line.contains("sorryAx")),
+            "{text}"
+        );
+        assert!(!text.contains("PARITY_UNSUPPORTED"), "{text}");
+    }
+}
+
+#[test]
+fn restricted_grammar_rejects_ambiguous_and_out_of_scope_sources() {
+    let mut script = build(
+        "const f=x=>(x&x)|(x^x);",
+        "const g=x=>x|x;",
+        &[Domain::Number],
+    )
+    .unwrap()
+    .lean_obligation()
+    .unwrap();
+    script.push_str("\nopen Parity.Source\nset_option maxRecDepth 8192\n");
+    for source in [
+        "const f=(x,x)=>x;",
+        "const f=(x,y,z,w,v)=>x;",
+        "const f=(x:number)=>x;",
+        "const f=(x)\n=>x;",
+        "function f(x){return\r\nx;}",
+        "function f(x){const y=x\nreturn y;}",
+        "function f(x){const x=x;return x;}",
+        "const f=x=>x&&x;",
+        "const f=x=>x||x;",
+        "const f=x=>x;const g=x=>x;",
+        "const f=x=>x/*comment*/;",
+        "const f=x=>x y;",
+    ] {
+        writeln!(
+            script,
+            "example : parse false {:?} = none := by rfl",
+            source.as_bytes()
+        )
+        .unwrap();
+    }
+    for source in [
+        "const f=x=>y;",
+        "function f(x){const y=z;const z=x;return y;}",
+    ] {
+        writeln!(
+            script,
+            "example : translate false {:?} = none := by rfl",
+            source.as_bytes()
+        )
+        .unwrap();
+    }
+    let output = lean(&script);
+    assert!(
+        output.status.success(),
+        "{} {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn lean_and_oxc_agree_on_every_binary_bitwise_precedence_pair() {
+    let operators = ["&", "^", "|"];
+    let mut script = String::new();
+    for (i, first) in operators.iter().enumerate() {
+        for (j, second) in operators.iter().enumerate() {
+            let term = format!("~x{first}y{second}z");
+            let source = format!("const f=(x,y,z)=>(({term})&x)|(({term})^x);");
+            let candidate = format!("const g=(x,y,z)=>({term})|x;");
+            let obligation = build(&source, &candidate, &[Domain::Number; 3])
+                .unwrap()
+                .lean_obligation()
+                .unwrap();
+            let (model, proof) = obligation
+                .split_once("namespace Parity.Certificate")
+                .unwrap();
+            if script.is_empty() {
+                script.push_str(model);
+            }
+            let namespace = format!("Precedence{i}{j}");
+            writeln!(
+                script,
+                "namespace {namespace}{}",
+                proof.replace("end Parity.Certificate", &format!("end {namespace}"))
+            )
+            .unwrap();
+        }
+    }
+    let output = lean(&script);
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "{text} {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(text.matches(".checked' depends on axioms").count(), 9);
+}
