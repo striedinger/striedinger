@@ -41,7 +41,6 @@ interface RunningMetronome {
   gain: GainNode;
   noise: AudioBuffer;
   position: SchedulerPosition;
-  /** Downbeats waiting to be shown, with the audio time each sounds. */
   queue: { beat: number; time: number }[];
   timer: number;
 }
@@ -63,7 +62,6 @@ const soundLabelKeys = {
   wood: "Wood",
 } as const satisfies Record<MetronomeSound, MetronomeMessageKey>;
 
-/** The traditional Italian tempo marking for a speed. */
 function tempoMarking(bpm: number) {
   if (bpm < 60) return "Largo";
   if (bpm < 76) return "Adagio";

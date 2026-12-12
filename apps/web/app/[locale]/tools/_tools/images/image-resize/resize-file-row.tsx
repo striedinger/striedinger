@@ -25,7 +25,6 @@ interface ResizeFileRowProps {
   plannedSize: { height: number; width: number };
 }
 
-/** One image: its thumbnail, name, and its size before and after resizing. */
 export function ResizeFileRow({
   image,
   labels,

@@ -1,7 +1,6 @@
 import { downloadBlob } from "../../../../../../lib/download-blob";
 import { addFileNameSuffix } from "../../../../../../lib/tools/file-names";
 
-/** A finished PDF kept in memory until the person downloads it. */
 export interface PdfOutput {
   blob: Blob;
   bytes: Uint8Array;

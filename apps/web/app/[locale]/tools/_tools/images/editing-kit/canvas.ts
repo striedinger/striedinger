@@ -1,7 +1,6 @@
 import { loadImageBitmap } from "../../../../../../lib/tools/images";
 import { fitWithin, limitPixelCount, type Size } from "./geometry";
 
-/** Safari's largest canvas area, which every export stays within. */
 const maxCanvasPixels = 16_777_216;
 
 export function createCanvas(width: number, height: number) {
@@ -17,7 +16,6 @@ export function getContext2d(canvas: HTMLCanvasElement) {
   return context;
 }
 
-/** Decodes an image upright and scales it down to the largest size every browser can draw. */
 export async function loadSourceImage(file: Blob) {
   const bitmap = await loadImageBitmap(file);
   const limited = limitPixelCount(bitmap, maxCanvasPixels);
@@ -31,13 +29,11 @@ export async function loadSourceImage(file: Blob) {
   return resized;
 }
 
-/** The longest side of a preview, sharp on high-density screens without drawing every pixel. */
 export function getPreviewMaxSide() {
   const density = typeof window === "undefined" ? 1 : Math.min(2, window.devicePixelRatio || 1);
   return Math.round(1000 * density);
 }
 
-/** Draws an image scaled to fit within a longest side. */
 export function drawScaled(source: CanvasImageSource & Size, maxSide: number) {
   const size = fitWithin(source, maxSide);
   const canvas = createCanvas(size.width, size.height);
@@ -47,7 +43,6 @@ export function drawScaled(source: CanvasImageSource & Size, maxSide: number) {
   return canvas;
 }
 
-/** Draws pixels into a canvas element, resizing it to match. */
 export function paintImageData(canvas: HTMLCanvasElement, image: ImageData) {
   if (canvas.width !== image.width) canvas.width = image.width;
   if (canvas.height !== image.height) canvas.height = image.height;

@@ -19,7 +19,6 @@ export async function generateMetadata(): Promise<Metadata> {
   });
 }
 
-/** The folder list. The Notes layout renders every screen; this route adds the app's metadata. */
 export default async function NotesPage() {
   const locale = await getRequestLocale();
   const messages = await loadNotesMessages(locale);

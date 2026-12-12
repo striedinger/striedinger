@@ -13,13 +13,11 @@ import {
 import { planResize, type ResizeOptions } from "./resize-geometry";
 
 export interface ResizeRequest {
-  /** A color for the padding around contained images; `null` keeps it transparent. */
   background: string | null;
   file: File;
   format: BatchOutputFormat;
   limits: CanvasLimits;
   options: ResizeOptions;
-  /** From 1 to 100. */
   quality: number;
 }
 
@@ -29,7 +27,6 @@ export interface ResizeResult {
   width: number;
 }
 
-/** Decodes, resizes, and re-encodes one image file. */
 export async function resizeImage(request: ResizeRequest): Promise<ResizeResult> {
   const bitmap = await loadImageBitmap(request.file);
   try {

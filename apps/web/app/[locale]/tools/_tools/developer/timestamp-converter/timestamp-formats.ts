@@ -78,11 +78,6 @@ function parseIso(text: string, timeZone: string): number | null {
 const rfc2822Pattern =
   /^(?:[a-z]{3},\s*)?\d{1,2}\s+[a-z]{3}\s+\d{2,4}\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[+-]\d{4}|ut|utc|gmt|z|[ecmp][sd]t)?$/i;
 
-/**
- * Reads a Unix timestamp in seconds, milliseconds, microseconds, or nanoseconds (guessed from
- * its digit count unless a unit is given), an ISO 8601 or RFC 2822 date, or other date text.
- * Dates without an offset are read as wall-clock time in the time zone.
- */
 export function parseTimestamp(
   input: string,
   unit: TimestampUnit,
@@ -139,8 +134,7 @@ function getDayOfYear(year: number, month: number, day: number) {
   return Math.round((date.getTime() - start.getTime()) / 86_400_000) + 1;
 }
 
-/** The ISO 8601 week date, such as `2026-W49-3`, where weeks start on Monday. */
-export function getIsoWeekDate(year: number, month: number, day: number) {
+function getIsoWeekDate(year: number, month: number, day: number) {
   const date = new Date(0);
   date.setUTCFullYear(year, month - 1, day);
   const isoWeekday = date.getUTCDay() === 0 ? 7 : date.getUTCDay();
@@ -166,7 +160,6 @@ export interface TimestampFormats {
   unixSeconds: string;
 }
 
-/** Writes an instant in the machine-readable formats, in a time zone where they have one. */
 export function formatTimestamp(epochMilliseconds: number, timeZone: string): TimestampFormats {
   const date = new Date(epochMilliseconds);
   const parts = getZonedParts(epochMilliseconds, timeZone);
@@ -208,7 +201,6 @@ const relativeUnits: readonly [Intl.RelativeTimeFormatUnit, number][] = [
   ["second", 1_000],
 ];
 
-/** The largest whole unit between two instants, for `Intl.RelativeTimeFormat`. */
 export function getRelativeTime(epochMilliseconds: number, now: number) {
   const difference = epochMilliseconds - now;
   for (const [unit, size] of relativeUnits) {
@@ -219,7 +211,6 @@ export function getRelativeTime(epochMilliseconds: number, now: number) {
   return { unit: "second" as const, value: 0 };
 }
 
-/** The wall-clock time of an instant as a `datetime-local` input value. */
 export function toDateTimeLocalValue(epochMilliseconds: number, timeZone: string) {
   const parts = getZonedParts(epochMilliseconds, timeZone);
   if (parts.year < 1 || parts.year > 9_999) return "";

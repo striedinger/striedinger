@@ -1,7 +1,6 @@
 import type { ColorBlindnessMessageKey } from "./color-blindness-simulator-messages";
 import type { VisionType } from "./simulate-color-vision";
 
-/** The name and plain description of each simulated deficiency. */
 export const visionTypeLabels = {
   protanopia: { name: "Protanopia", description: "No red cones" },
   protanomaly: { name: "Protanomaly", description: "Weak red cones" },

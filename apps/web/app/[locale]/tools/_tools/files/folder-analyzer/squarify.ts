@@ -18,11 +18,6 @@ interface WeightedItem<Data> {
   data: Data;
 }
 
-/**
- * Lays items out as a squarified treemap (Bruls, Huizing, and van Wijk): rectangles whose
- * areas are proportional to their values and whose shapes stay as close to square as
- * possible. Items with no value are left out.
- */
 export function squarify<Data>(
   items: readonly { data: Data; value: number }[],
   bounds: Bounds,

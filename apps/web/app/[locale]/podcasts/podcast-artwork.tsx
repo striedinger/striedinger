@@ -7,16 +7,11 @@ import { useState } from "react";
 interface PodcastArtworkProps {
   alt?: string;
   className?: string;
-  /** Fetches the artwork at high priority for images seen first, instead of lazily. */
   loadsEagerly?: boolean | undefined;
   sizes: string;
   src: string;
 }
 
-/**
- * Square show artwork with the hairline border and continuous corners used across Podcasts.
- * Artwork fades in once decoded instead of popping in over the placeholder.
- */
 export function PodcastArtwork({
   alt = "",
   className,

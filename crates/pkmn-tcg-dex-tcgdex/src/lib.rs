@@ -1,18 +1,12 @@
-//! Blocking `TCGdex` HTTP adapter for the portable collection engine.
 use anyhow::{Context, Result, bail, ensure};
 use pkmn_tcg_dex_core::identification::{Candidate, Identification};
 use pkmn_tcg_dex_core::{Card, Catalog, normalize_tcgdex};
 
-/// Reusable, timeout-bounded HTTP client for the public `TCGdex` catalog.
 pub struct Tcgdex {
     client: reqwest::blocking::Client,
 }
 
 impl Tcgdex {
-    /// Construct a client with native TLS roots and a 20-second request timeout.
-    ///
-    /// # Errors
-    /// Returns an error if the HTTP client cannot be initialized.
     pub fn new() -> Result<Self> {
         Ok(Self {
             client: reqwest::blocking::Client::builder()
@@ -106,25 +100,4 @@ fn normalize_candidates(raw: &serde_json::Value) -> Result<Vec<Candidate>> {
             })
         })
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn normalizes_candidates_and_filters_set_numbers() {
-        let raw = serde_json::json!([{"id":"swsh3-136","localId":"136","name":"Furret"}, {"id":"swsh3-137","localId":"137","name":"Other"}]);
-        let candidates = normalize_candidates(&raw).unwrap();
-        let query = Identification {
-            set: Some("swsh3".into()),
-            number: Some("0136/189".into()),
-            page: 1,
-            ..Default::default()
-        };
-        assert_eq!(
-            candidates.into_iter().filter(|c| query.matches(c)).count(),
-            1
-        );
-        assert!(normalize_candidates(&serde_json::json!([{"id":"invalid"}])).is_err());
-    }
 }

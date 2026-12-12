@@ -1,4 +1,3 @@
-//! Batch membership, current-file binding and exact Lean transcript regressions.
 mod support;
 
 use parity_core::{Certificate, Domain, Language, sha256};

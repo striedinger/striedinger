@@ -8,7 +8,6 @@ import {
   type PDFDocument,
 } from "pdf-lib";
 
-/** A fillable field, as the editor lists it. */
 export type FormField =
   | { kind: "checkbox"; name: string; value: boolean }
   | { kind: "dropdown"; name: string; options: string[]; value: string }
@@ -17,7 +16,6 @@ export type FormField =
 
 export type FormValues = Readonly<Record<string, boolean | string>>;
 
-/** Lists the text, checkbox, radio, and dropdown fields of a document's form. */
 export function readFormFields(document: PDFDocument): FormField[] {
   const fields: FormField[] = [];
   for (const field of document.getForm().getFields()) {
@@ -51,10 +49,6 @@ export function readFormFields(document: PDFDocument): FormField[] {
   return fields;
 }
 
-/**
- * Writes changed values into the form. Returns false when the standard font cannot draw some
- * text, in which case viewers are asked to draw the fields themselves.
- */
 export function fillFormFields(document: PDFDocument, values: FormValues) {
   const form = document.getForm();
   if (Object.keys(values).length > 0) form.deleteXFA();

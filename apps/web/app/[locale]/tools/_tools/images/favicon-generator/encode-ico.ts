@@ -1,14 +1,11 @@
 export interface IcoImage {
-  /** Square size in pixels, from 1 to 256. */
   size: number;
-  /** A PNG-encoded image, which every browser and Windows Vista or later reads inside ICO files. */
   png: Uint8Array;
 }
 
 const headerSize = 6;
 const entrySize = 16;
 
-/** Packs PNG images into one `.ico` file, one directory entry per size. */
 export function encodeIco(images: readonly IcoImage[]) {
   const totalSize = images.reduce(function addImage(total, image) {
     return total + entrySize + image.png.length;

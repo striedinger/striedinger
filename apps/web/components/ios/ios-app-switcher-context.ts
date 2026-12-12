@@ -16,7 +16,6 @@ export interface IosAppSwitcherLabels {
   close: string;
   home: string;
   listening: string;
-  /** The page's language, which picks the tool directory's translation. */
   locale: Locale;
   navigation: string;
   noResults: string;
@@ -34,7 +33,6 @@ export interface IosAppSwitcherLabels {
 interface IosAppSwitcherContextValue {
   labels: IosAppSwitcherLabels;
   openAppSwitcher: () => void;
-  /** Starts downloading the sheet ahead of a likely tap. */
   prepareAppSwitcher: () => void;
 }
 

@@ -1,5 +1,4 @@
 const maximumImageDimension = 1600;
-/** List rows and gallery cards show photos at most this large, at the highest pixel density. */
 const thumbnailDimension = 160;
 const maximumImageBytes = 25 * 1024 * 1024;
 
@@ -18,15 +17,9 @@ function readFileAsDataUrl(file: Blob): Promise<string> {
 
 export interface PreparedNoteImage {
   source: string;
-  /** A small copy for list rows and gallery cards, so they never decode the full photo. */
   thumbnail: string | null;
 }
 
-/**
- * Downscales a photo before it is embedded in a note so large camera images do not bloat
- * IndexedDB or slow down editing, and makes a small thumbnail for the notes list. Animated
- * GIFs are kept as-is to preserve their frames.
- */
 async function prepareNoteImage(file: File): Promise<PreparedNoteImage | null> {
   if (!file.type.startsWith("image/") || file.size > maximumImageBytes) return null;
   if (file.type === "image/gif" || typeof createImageBitmap === "undefined") {
@@ -70,7 +63,6 @@ function encodeScaled(
   });
 }
 
-/** Prepares a photo for a note, treating one that cannot be read as skipped. */
 export function prepareNoteImageOrSkip(file: File): Promise<PreparedNoteImage | null> {
   return prepareNoteImage(file).catch(function skipUnreadableImage() {
     return null;

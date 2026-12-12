@@ -4,7 +4,6 @@ export interface BarcodeStyle {
   background: string;
   barHeight: number;
   foreground: string;
-  /** Quiet zone on each side, in modules. */
   margin: number;
   moduleWidth: number;
   showText: boolean;
@@ -20,7 +19,6 @@ function isGuardModule(barcode: EncodedBarcode, moduleIndex: number) {
   });
 }
 
-/** Renders an encoded barcode as an SVG document in pixels, with its human-readable text. */
 export function renderBarcodeSvg(barcode: EncodedBarcode, style: BarcodeStyle) {
   const { moduleWidth, barHeight, margin } = style;
   const moduleCount = barcode.modules.length;

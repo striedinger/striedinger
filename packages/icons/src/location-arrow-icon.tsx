@@ -1,6 +1,5 @@
 import type { IconProps } from "./icon-props";
 
-/** The current-location arrow, like SF Symbols' location.fill. */
 export function LocationArrowIcon(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" {...props}>

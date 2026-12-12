@@ -24,7 +24,6 @@ const toneClassNames: Readonly<Record<CalculatorKeyTone, string>> = {
   function: "bg-ios-tertiary-fill text-ios-callout text-ios-label",
 };
 
-/** One key of the calculator keypad, pressed state included for toggles such as 2nd. */
 export function CalculatorKeyButton({
   ariaLabel,
   isActive,

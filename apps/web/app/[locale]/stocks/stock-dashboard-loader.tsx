@@ -24,15 +24,9 @@ interface StockDashboardLoaderProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-/** Quoting is capped so a long watchlist cannot fan out into dozens of upstream requests. */
 const maximumQuotedSymbols = 20;
 const sparklinePointCount = 40;
 
-/**
- * Reads the watchlist, open stock, and search from the URL, inside the page's Suspense
- * boundary, so the rest of the page prerenders. Quotes, the open stock, and suggestions each
- * stream on their own, so the list never waits on a chart or a search.
- */
 export async function StockDashboardLoader({
   labels,
   locale,
@@ -63,7 +57,6 @@ export async function StockDashboardLoader({
   );
 }
 
-/** Suggestions for a search, limited per visitor because each new query is an upstream request. */
 async function loadSearchResults(query: string): Promise<StockIdentity[]> {
   const isLimited = await isRateLimited({
     identifier: await getClientIdentifier(),
@@ -114,7 +107,6 @@ function createQuote(series: StockSeries): StockQuote | null {
   };
 }
 
-/** Every nth close, always ending on the latest, rounded so the payload stays small. */
 function thinCloses(series: StockSeries, count: number) {
   const { points } = series;
   const step = Math.max(1, (points.length - 1) / (count - 1));
@@ -130,7 +122,6 @@ function thinCloses(series: StockSeries, count: number) {
   });
 }
 
-/** The stock in the URL and its series, with the series requested as early as it is safe to. */
 async function loadDetail(
   symbol: string,
   timeframe: StockTimeframe,
@@ -175,7 +166,6 @@ function isFeaturedSymbol(symbol: string) {
   });
 }
 
-/** Checks the limit at most once per request, and only when a symbol outside the set needs it. */
 function createSharedLinkRateLimitCheck() {
   let check: Promise<boolean> | undefined;
   return function checkSharedLinkRateLimit() {
@@ -184,12 +174,6 @@ function createSharedLinkRateLimitCheck() {
   };
 }
 
-/**
- * Opening a link and navigating inside the app (opening a stock, searching, syncing the
- * watchlist) both count against a per-visitor limit. In-app navigation sends an RSC request
- * and gets a more generous budget of its own, but the header is client-controlled, so it never
- * skips the limit.
- */
 async function isSharedLinkRateLimited() {
   const isNavigation = (await headers()).get("rsc") === "1";
   return isRateLimited({

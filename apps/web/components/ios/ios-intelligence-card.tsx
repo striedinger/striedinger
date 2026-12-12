@@ -10,7 +10,6 @@ import { IosBarButton } from "./ios-bar-button";
 import { iosChipButtonClassName } from "./ios-button-styles";
 
 export interface OnDeviceAiLabels {
-  /** Includes `{percent}`. */
   downloading: string;
   failed: string;
   onDevice: string;
@@ -29,20 +28,14 @@ interface IosIntelligenceCardProps {
   actions?: ReactNode;
   children?: ReactNode;
   className?: string;
-  /** With `onClose`, the title row ends in a close button with this label. */
   closeLabel?: string;
   labels: OnDeviceAiLabels;
   onClose?: () => void;
-  /** Offered as Try Again when the request fails. */
   onRetry?: () => void;
   status: IosIntelligenceStatus;
   title: string;
 }
 
-/**
- * A card for on-device AI results, edged in Apple Intelligence's colors. The edge turns and
- * glows while the model downloads or writes, and the footnote says where the result was made.
- */
 export function IosIntelligenceCard({
   actions,
   children,

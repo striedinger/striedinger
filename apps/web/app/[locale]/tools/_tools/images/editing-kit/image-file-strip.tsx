@@ -16,7 +16,6 @@ interface ImageFileStripProps {
   selectedId: string | undefined;
 }
 
-/** The images of a batch, scrolling sideways, with buttons to add more or start over. */
 export function ImageFileStrip({
   items,
   labels,

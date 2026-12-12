@@ -13,7 +13,6 @@ interface PendingOptimization {
   resolve: (blob: Blob) => void;
 }
 
-/** What image-worker.ts posts back: progress while it works, then a result or an error. */
 type ImageWorkerReply =
   | { id: string; progress: number; stage: OptimizationStage }
   | { blob: Blob; id: string; type: string }
@@ -57,10 +56,6 @@ export async function optimizeImage(
   });
 }
 
-/**
- * Stops the encode in progress, which can take seconds for AVIF, when its result is no longer
- * wanted. The worker restarts on the next request; the browser keeps its codecs cached.
- */
 export function cancelImageOptimizations() {
   for (const pending of pendingOptimizations.values()) {
     pending.reject(new DOMException("The optimization was canceled.", "AbortError"));

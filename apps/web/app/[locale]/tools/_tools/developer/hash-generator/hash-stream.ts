@@ -43,7 +43,6 @@ function createPlainHasher(algorithm: HashAlgorithm): Promise<IHasher> {
   }
 }
 
-/** Creates hashers for the algorithms; with a key, only HMAC-capable ones, keyed. */
 async function createHashers(algorithms: readonly HashAlgorithm[], hmacKey: Uint8Array | null) {
   const selected = hmacKey
     ? algorithms.filter(function supportsHmac(algorithm) {
@@ -67,7 +66,6 @@ async function createHashers(algorithms: readonly HashAlgorithm[], hmacKey: Uint
 
 export type HashDigests = Partial<Record<HashAlgorithm, Uint8Array>>;
 
-/** Hashes bytes with every algorithm at once. */
 export async function hashBytes(
   bytes: Uint8Array,
   algorithms: readonly HashAlgorithm[],
@@ -84,10 +82,6 @@ export async function hashBytes(
 
 const sliceBytes = 8 * 1024 * 1024;
 
-/**
- * Hashes a file or blob with every algorithm in one pass, reading 8 MB at a time so files
- * of many gigabytes never sit in memory whole.
- */
 export async function hashBlob(
   blob: Blob,
   algorithms: readonly HashAlgorithm[],
@@ -96,7 +90,7 @@ export async function hashBlob(
 ): Promise<HashDigests> {
   const hashers = await createHashers(algorithms, hmacKey);
   for (let offset = 0; offset < blob.size; offset += sliceBytes) {
-    // oxlint-disable-next-line no-await-in-loop -- One slice at a time keeps memory bounded.
+    // oxlint-disable-next-line no-await-in-loop
     const bytes = new Uint8Array(await blob.slice(offset, offset + sliceBytes).arrayBuffer());
     for (const [, hasher] of hashers) hasher.update(bytes);
     onProgress(offset + bytes.length);

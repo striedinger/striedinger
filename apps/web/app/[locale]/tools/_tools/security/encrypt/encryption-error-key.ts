@@ -2,7 +2,6 @@ import type { EncryptMessageKey } from "./encrypt-messages";
 
 import { EncryptionError } from "./encryption-format";
 
-/** The message explaining why encryption or decryption failed. */
 export function getEncryptionErrorKey(error: unknown): EncryptMessageKey {
   if (!(error instanceof EncryptionError))
     return "The data was changed or is incomplete, so it can’t be decrypted.";

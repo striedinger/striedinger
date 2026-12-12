@@ -1,6 +1,5 @@
 import { canvasToBlob } from "../../../../../../lib/tools/images";
 
-/** Rasterizes an SVG document at its own size, or `scale` times it, as PNG. */
 export async function renderSvgPng(svg: string, width: number, height: number, scale = 2) {
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   try {

@@ -1,13 +1,10 @@
-/** A page's crop box in PDF user space and its own rotation, as pdf.js reports them. */
 export interface ViewerPageBox {
   rotate: number;
   view: readonly [number, number, number, number];
 }
 
-/** How large pages are drawn: fit the column width, fit a whole page, or a percentage. */
 export type ZoomMode = "fit-width" | "fit-page" | number;
 
-/** A rectangle in CSS pixels, relative to a page's top-left corner. */
 export interface PixelRectangle {
   height: number;
   width: number;
@@ -15,7 +12,6 @@ export interface PixelRectangle {
   y: number;
 }
 
-/** CSS pixels per PDF point at 100%, matching how browsers size printed pages. */
 export const cssPixelsPerPoint = 96 / 72;
 
 export const zoomPercentages = [25, 50, 75, 100, 125, 150, 200, 300, 400] as const;
@@ -27,7 +23,6 @@ function normalizeRotation(rotation: number) {
   return ((rotation % 360) + 360) % 360;
 }
 
-/** The page's displayed size in points, with width and height swapped for sideways pages. */
 export function getPageSize({ rotate, view }: ViewerPageBox) {
   const width = Math.abs(view[2] - view[0]);
   const height = Math.abs(view[3] - view[1]);
@@ -35,7 +30,6 @@ export function getPageSize({ rotate, view }: ViewerPageBox) {
   return rotation === 90 || rotation === 270 ? { height: width, width: height } : { height, width };
 }
 
-/** Converts a zoom mode to CSS pixels per point for a reference page and the visible area. */
 export function resolveZoomScale(
   mode: ZoomMode,
   referenceSize: { height: number; width: number },
@@ -51,7 +45,6 @@ export function resolveZoomScale(
   return (Math.min(maximumPercent, Math.max(minimumPercent, percent)) / 100) * cssPixelsPerPoint;
 }
 
-/** The next preset percentage above or below the current scale, kept within the presets. */
 export function stepZoomPercent(scale: number, direction: 1 | -1) {
   const percent = Math.round((scale / cssPixelsPerPoint) * 100);
   const presets = direction === 1 ? zoomPercentages : zoomPercentages.toReversed();
@@ -61,7 +54,6 @@ export function stepZoomPercent(scale: number, direction: 1 | -1) {
   return next ?? presets.at(-1) ?? 100;
 }
 
-/** Stacks pages vertically at a scale, returning each page's top and height in CSS pixels. */
 export function layoutPages(
   sizes: ReadonlyArray<{ height: number; width: number }>,
   scale: number,
@@ -81,7 +73,6 @@ export function layoutPages(
   return { heights, maximumWidth, tops, totalHeight: offset };
 }
 
-/** The index of the page whose slot contains the vertical offset `y`. */
 export function findPageIndexAt(tops: readonly number[], y: number) {
   let low = 0;
   let high = tops.length - 1;
@@ -93,7 +84,6 @@ export function findPageIndexAt(tops: readonly number[], y: number) {
   return Math.max(0, low);
 }
 
-/** The first and last page indexes that overlap the band from `start` to `end`. */
 export function getVisiblePageRange(
   layout: { heights: readonly number[]; tops: readonly number[] },
   start: number,
@@ -106,10 +96,6 @@ export function getVisiblePageRange(
   return { first: firstVisible, last: Math.max(firstVisible, findPageIndexAt(layout.tops, end)) };
 }
 
-/**
- * Maps a rectangle in PDF user space (`[x1, y1, x2, y2]`) onto a page drawn at `scale`,
- * following pdf.js's viewport transform for each of the four rotations.
- */
 export function toPixelRectangle(
   rectangle: readonly [number, number, number, number],
   page: ViewerPageBox,

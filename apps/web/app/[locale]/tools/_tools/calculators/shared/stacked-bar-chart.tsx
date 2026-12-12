@@ -16,7 +16,6 @@ interface StackedBarChartProps {
 
 const slotWidth = 10;
 
-/** Stacked columns, one per category, with a hover tooltip per column. */
 export function StackedBarChart({
   categories,
   formatValue,

@@ -6,7 +6,6 @@ interface IosToastProps {
   message: string;
 }
 
-/** A brief glass capsule confirmation, announced politely to assistive technology. */
 export function IosToast({ message }: IosToastProps) {
   return (
     <div

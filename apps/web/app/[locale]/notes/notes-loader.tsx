@@ -4,7 +4,6 @@ import { loadNotesMessages } from "../../../messages/notes/load-messages";
 import { getRequestLocale } from "../../get-request-locale";
 import { NotesApp } from "./notes-app";
 
-/** Notes in the visitor's language, with a welcome note written in it. */
 export async function NotesLoader() {
   const locale = await getRequestLocale();
   const [messages, translate] = await Promise.all([

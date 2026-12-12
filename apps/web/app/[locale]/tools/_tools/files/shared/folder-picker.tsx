@@ -26,7 +26,6 @@ interface FolderPickerProps {
   icon: ReactNode;
   labels: FolderPickerLabels;
   onPick: (tree: PickedTree) => void;
-  /** Which chooser the filled button opens; the other is a plain text button. */
   primary?: "files" | "folder";
 }
 
@@ -36,10 +35,6 @@ const primaryButtonClassName =
 const secondaryButtonClassName =
   "flex h-11 items-center gap-1.5 rounded-full px-5 text-ios-body font-semibold text-ios-tint outline-none select-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:opacity-60 [&_svg]:size-4.5";
 
-/**
- * The empty state of a tool that works on many files: choose files or a whole folder, or drop
- * either anywhere on the screen.
- */
 export function FolderPicker({ icon, labels, onPick, primary = "files" }: FolderPickerProps) {
   const filesInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);

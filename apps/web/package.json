@@ -5,8 +5,8 @@
   "scripts": {
     "build": "next typegen && tsrs --noEmit && next build",
     "dev": "next dev --experimental-https",
-    "prebuild": "node scripts/sync-runtime-assets.mjs",
-    "predev": "node scripts/sync-runtime-assets.mjs",
+    "prebuild": "node scripts/sync-runtime-assets.mts",
+    "predev": "node scripts/sync-runtime-assets.mts",
     "start": "next start",
     "typecheck": "tsrs --noEmit",
     "typegen": "next typegen"

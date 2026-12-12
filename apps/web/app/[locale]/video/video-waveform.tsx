@@ -1,14 +1,9 @@
 "use client";
 
 interface VideoWaveformProps {
-  /** Peaks from 0 to 1 spread evenly over the video. */
   peaks: Float32Array;
 }
 
-/**
- * The audio's loudness drawn along the bottom of the filmstrip, so cuts can land in pauses. It
- * paints once, and again only when the strip changes width.
- */
 export function VideoWaveform({ peaks }: VideoWaveformProps) {
   return (
     <canvas

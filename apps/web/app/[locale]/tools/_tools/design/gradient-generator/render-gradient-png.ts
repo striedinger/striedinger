@@ -6,7 +6,6 @@ import {
   type Gradient,
 } from "./gradient";
 
-/** Paints the gradient on a canvas of the given size and encodes it as PNG. */
 export async function renderGradientPng(gradient: Gradient, width: number, height: number) {
   const canvas = new OffscreenCanvas(width, height);
   const context = canvas.getContext("2d");

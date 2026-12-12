@@ -12,11 +12,9 @@ interface ToolCopyButtonProps {
   className?: string;
   copiedLabel: string;
   label: string;
-  /** The text to copy; the button is disabled while it is empty. */
   value: string;
 }
 
-/** A tinted capsule that copies a value and confirms it for a moment. */
 export function ToolCopyButton({ className, copiedLabel, label, value }: ToolCopyButtonProps) {
   const [copiedAt, setCopiedAt] = useState(0);
 

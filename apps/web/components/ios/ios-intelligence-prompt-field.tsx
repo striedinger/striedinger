@@ -13,7 +13,6 @@ interface IosIntelligencePromptFieldProps {
   submitLabel: string;
 }
 
-/** A capsule field for asking on-device AI for something, sent with the arrow or Return. */
 export function IosIntelligencePromptField({
   disabled = false,
   label,

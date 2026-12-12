@@ -18,17 +18,12 @@ const MessageTranslation = lazy(function importMessageTranslation() {
 
 interface MessageListProps {
   emptyDescription: string;
-  /** The navigation bar, which floats over the conversation as it scrolls underneath. */
   header: ReactNode;
   labels: ChatLabels;
   locale: string;
   messages: VisibleChatMessage[];
 }
 
-/**
- * The conversation's scroll view, newest message at the bottom. It follows new messages and
- * the software keyboard while the reader is at the end, and stays put while they read back.
- */
 export function MessageList({
   emptyDescription,
   header,
@@ -46,7 +41,7 @@ export function MessageList({
       if (scroller && shouldFollowMessages.current)
         scroller.scrollTo({ top: scroller.scrollHeight });
     },
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Scroll after new message DOM has committed.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     [messages],
   );
 

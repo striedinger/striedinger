@@ -62,7 +62,6 @@ function positiveOr(value: number, fallback: number) {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
-/** A modular type scale with a live specimen and CSS or Tailwind output. */
 export function TypeScaleEditor({ messages }: TypeScaleEditorProps) {
   const [baseSize, setBaseSize] = useState(16);
   const [ratioChoice, setRatioChoice] = useState<RatioChoice>("major-third");

@@ -21,11 +21,6 @@ interface ActiveRecording {
   segmentStart: number;
 }
 
-/**
- * Records a media stream with MediaRecorder in the best format the browser supports, with
- * pause, resume, and an elapsed-time clock. Leaving the page, including when Next.js keeps it
- * hidden for back navigation, finishes a recording in progress so it is kept rather than lost.
- */
 export function useMediaRecorder(kind: RecordingKind) {
   const [state, setState] = useState<RecorderState>("idle");
   const [elapsed, setElapsed] = useState(0);

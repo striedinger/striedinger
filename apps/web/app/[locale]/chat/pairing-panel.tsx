@@ -28,7 +28,6 @@ export interface PairingPanelProps {
   peerCount: number;
 }
 
-/** The steps that pair this browser with another, laid out as iOS grouped content. */
 export function PairingPanel({
   connectionError,
   labels,

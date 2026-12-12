@@ -42,10 +42,6 @@ const textPreviewLength = 200_000;
 const imageExtensions = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "svg"]);
 const imageTypes: Readonly<Record<string, string>> = { svg: "image/svg+xml" };
 
-/**
- * Shows an archived image or the start of an archived text file without extracting the rest.
- * A finished preview is kept while Next.js hides the page, so it shows at once when it returns.
- */
 export function ZipPreview({ archive, entry, messages, onClose }: ZipPreviewProps) {
   const [loaded, setLoaded] = useState<LoadedPreview>();
   const isLoaded = loaded?.archive === archive && loaded.entry === entry;

@@ -2,7 +2,6 @@ const waveformStyles = ["bars", "mirror", "line"] as const;
 export type WaveformStyle = (typeof waveformStyles)[number];
 
 export interface WaveformImageOptions {
-  /** A CSS color, or `null` for a transparent background. */
   background: string | null;
   barGap: number;
   barWidth: number;
@@ -14,11 +13,9 @@ export interface WaveformImageOptions {
 
 interface WaveformShape {
   bars: { height: number; width: number; x: number; y: number }[];
-  /** An SVG path for the mirror and line styles. */
   path: string;
 }
 
-/** Picks the loudest level in each of `count` equal spans. */
 function resampleLevels(levels: Float32Array, count: number) {
   const result = new Float32Array(count);
   for (let index = 0; index < count; index += 1) {
@@ -36,8 +33,7 @@ function round(value: number) {
   return Math.round(value * 100) / 100;
 }
 
-/** Lays out a waveform from levels between 0 and 1, scaled so the loudest fills the height. */
-export function layoutWaveform(levels: Float32Array, options: WaveformImageOptions): WaveformShape {
+function layoutWaveform(levels: Float32Array, options: WaveformImageOptions): WaveformShape {
   const loudest = levels.reduce(function largest(current, value) {
     return Math.max(current, value);
   }, 0);
@@ -75,7 +71,6 @@ function escapeAttribute(value: string) {
   });
 }
 
-/** Renders a waveform as a standalone SVG document. */
 export function createWaveformSvg(levels: Float32Array, options: WaveformImageOptions) {
   const shape = layoutWaveform(levels, options);
   const color = escapeAttribute(options.color);
@@ -102,7 +97,6 @@ export function createWaveformSvg(levels: Float32Array, options: WaveformImageOp
   return parts.join("");
 }
 
-/** Draws a waveform onto a canvas at its full size. */
 export function drawWaveformImage(
   context: CanvasRenderingContext2D,
   levels: Float32Array,
@@ -128,7 +122,7 @@ export function drawWaveformImage(
       context.lineJoin = "round";
       context.stroke(path);
     } else {
-      // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type -- CanvasRenderingContext2D.fill, not Array.prototype.fill
+      // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type
       context.fill(path);
     }
   }

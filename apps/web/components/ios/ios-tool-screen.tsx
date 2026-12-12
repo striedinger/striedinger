@@ -7,24 +7,15 @@ import { IosNavigationBar } from "./ios-navigation-bar";
 import { iosToolActionsSlot } from "./ios-tool-actions-slot";
 
 interface IosToolScreenProps {
-  /** `plain` uses the system background, for apps built on a plain list, such as Stocks. */
   background?: "grouped" | "plain";
   children: ReactNode;
-  /** Replaces the content column's default spacing, for tools laid out edge to edge. */
   contentClassName?: string;
-  /** The width of the centered content column on wide screens, such as `42rem`. */
   contentWidth?: string | undefined;
-  /** Replaces the default bottom padding, such as room for a floating bar. */
   scrollClassName?: string;
   title: string;
   trailing?: ReactNode;
 }
 
-/**
- * A single-screen native tool: a grouped background that scrolls under a large-title
- * navigation bar with the app switcher, and content centered in a column the title lines up
- * with. Render it from the server page so the title paints before any data loads.
- */
 export function IosToolScreen({
   background = "grouped",
   children,

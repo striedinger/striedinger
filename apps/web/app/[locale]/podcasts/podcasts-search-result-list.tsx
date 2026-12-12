@@ -17,10 +17,6 @@ interface PodcastsSearchResultListProps {
   results: Promise<PodcastSearchResults> | PodcastSearchResults;
 }
 
-/**
- * Top results for a query. While the field leads the URL, as it does during a pending search,
- * the results dim instead of disappearing.
- */
 export function PodcastsSearchResultList({ results }: PodcastsSearchResultListProps) {
   const { messages } = usePodcasts();
   const { inputValue } = usePodcastsSearch();

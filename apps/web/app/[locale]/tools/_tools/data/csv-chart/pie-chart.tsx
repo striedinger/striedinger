@@ -60,7 +60,6 @@ function describeArcs(slices: readonly PieSlice[], total: number) {
   });
 }
 
-/** A pie or donut chart whose slices describe themselves on hover and keyboard focus. */
 export function PieChart({
   formatPercent,
   formatValue,

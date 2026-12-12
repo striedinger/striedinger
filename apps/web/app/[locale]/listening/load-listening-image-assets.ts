@@ -25,11 +25,6 @@ const scriptFonts = [
 
 const fontCache = new Map<string, Promise<ArrayBuffer | null>>();
 
-/**
- * Fonts for the card image, each cut down by Google Fonts to only the characters it shows,
- * so a card downloads a few kilobytes instead of whole families. A font that fails to load is
- * left out, and the image falls back to the renderer's built-in face.
- */
 export async function loadListeningImageFonts(textByWeight: Record<FontWeight, string>) {
   const requests = (Object.entries(textByWeight) as Array<[string, string]>).flatMap(
     function requestWeight([weightText, text]) {
@@ -89,12 +84,6 @@ async function fetchFontSubset(family: string, weight: FontWeight, characters: s
   }
 }
 
-/**
- * The cover as a data URL plus a blurred backdrop made from the same download. The renderer
- * would fetch images itself with no time limit and blurs slowly and with visible banding, so
- * sharp blurs a tiny copy and scales it up smoothly instead. A slow or failed download leaves
- * the artwork out.
- */
 export async function loadArtwork(url: string, backdropSize: { width: number; height: number }) {
   if (!url) return null;
   try {

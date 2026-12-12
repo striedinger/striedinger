@@ -8,7 +8,6 @@ interface MetadataTableProps {
   tags: ReadonlyArray<MetadataTag>;
 }
 
-/** Every detected tag as an inset grouped list of name and value pairs. */
 export function MetadataTable({ description, heading, tags }: MetadataTableProps) {
   return (
     <section className="flex flex-col" aria-labelledby="metadata-heading">

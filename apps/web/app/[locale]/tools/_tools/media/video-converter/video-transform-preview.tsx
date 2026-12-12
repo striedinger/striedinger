@@ -11,17 +11,12 @@ interface VideoTransformPreviewProps {
   flip: boolean;
   label: string;
   rotation: Rotation;
-  /** The upright frame size the crop is measured in. */
   upright: { height: number; width: number };
   videoRef: RefObject<HTMLVideoElement | null>;
 }
 
 const maximumPreviewWidth = 960;
 
-/**
- * Draws the playing video rotated and flipped, with the area outside the crop dimmed, as the
- * converted video will look.
- */
 export function VideoTransformPreview({
   crop,
   flip,

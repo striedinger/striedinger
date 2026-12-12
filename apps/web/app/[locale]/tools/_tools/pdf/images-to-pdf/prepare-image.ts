@@ -1,15 +1,12 @@
 import { canvasToBlob, loadImageBitmap } from "../../../../../../lib/tools/images";
 
-/** An image ready to embed in a PDF: JPEG bytes are placed as they are, without decoding. */
 export interface PreparedImage {
   bytes: Uint8Array;
   format: "jpeg" | "png";
 }
 
-/** Larger images are scaled down so decoding them does not exhaust a phone's memory. */
 const maximumPixels = 40_000_000;
 
-/** The image files `prepareImage` reads, for a file input's `accept`. */
 export const acceptedImageTypes =
   "image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif,.heic,.heif,.avif";
 
@@ -27,7 +24,6 @@ function isHeic(file: File) {
   );
 }
 
-/** Whether a file looks like an image this tool can read. */
 export function isSupportedImage(file: File) {
   return file.type.startsWith("image/") || /\.(?:heic|heif|avif)$/i.test(file.name);
 }
@@ -50,11 +46,6 @@ async function decodeImage(file: File): Promise<ImageBitmap> {
   return loadImageBitmap(file);
 }
 
-/**
- * Turns an image file into JPEG or PNG bytes for a PDF. Upright JPEGs and PNGs are used as
- * they are unless `jpegQuality` asks to re-encode them as smaller JPEGs. Other formats (HEIC,
- * WebP, GIF's first frame, AVIF) and rotated JPEGs are decoded and encoded again.
- */
 export async function prepareImage(
   file: File,
   jpegQuality: number | undefined,

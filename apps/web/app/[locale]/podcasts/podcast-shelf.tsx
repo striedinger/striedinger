@@ -7,7 +7,6 @@ interface PodcastShelfProps {
   title: string;
 }
 
-/** A titled, horizontally scrolling row that snaps item by item, like Podcasts shelves. */
 export function PodcastShelf({ children, title }: PodcastShelfProps) {
   return (
     <section aria-label={title} className="flex flex-col gap-2.5">

@@ -25,7 +25,6 @@ const levelColorClassNames = [
 ];
 const segmentIndexes = [0, 1, 2, 3, 4] as const;
 
-/** Strength from bits of entropy, with the estimated time a fast offline attack would need. */
 export function StrengthMeter({ entropy, locale, messages }: StrengthMeterProps) {
   const level = getStrengthLevel(entropy);
   const crackTime = describeCrackTime(estimateCrackSeconds(entropy));

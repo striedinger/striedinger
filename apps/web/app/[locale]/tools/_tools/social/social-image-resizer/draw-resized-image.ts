@@ -17,7 +17,6 @@ export interface ImageSize {
   width: number;
 }
 
-/** Draws a photo into a platform frame: cropped around the focus, or whole over a fill. */
 export function drawFramedImage(
   context: CanvasRenderingContext2D,
   image: CanvasImageSource & ImageSize,
@@ -52,7 +51,6 @@ export interface ProfileSettings {
   focusX: number;
   focusY: number;
   ringColor: string;
-  /** The ring's thickness as a fraction of the picture's size. */
   ringWidth: number;
   shape: "circle" | "square";
   transparent: boolean;
@@ -66,8 +64,7 @@ interface ProfileLayout {
   ringThickness: number;
 }
 
-/** Where the photo and ring sit in a square profile picture of the given size. */
-export function getProfileLayout(size: number, ringWidth: number): ProfileLayout {
+function getProfileLayout(size: number, ringWidth: number): ProfileLayout {
   const center = size / 2;
   const ringThickness = Math.max(0, Math.min(0.2, ringWidth)) * size;
   return {
@@ -78,7 +75,6 @@ export function getProfileLayout(size: number, ringWidth: number): ProfileLayout
   };
 }
 
-/** Draws a square or round profile picture, leaving the corners transparent when asked. */
 export function drawProfilePicture(
   context: CanvasRenderingContext2D,
   image: CanvasImageSource & ImageSize,

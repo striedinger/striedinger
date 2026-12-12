@@ -10,7 +10,6 @@ function readQuoted(text: string, start: number) {
   return text.slice(start, index + 1);
 }
 
-/** Puts SQL on one line, removing comments and extra whitespace outside strings and quoted identifiers. */
 export function minifySql(sql: string) {
   let output = "";
   let pendingSpace = false;

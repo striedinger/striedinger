@@ -20,10 +20,6 @@ function capturePointer(event: PointerEvent<HTMLDivElement>) {
   event.currentTarget.setPointerCapture(event.pointerId);
 }
 
-/**
- * Lets a person drag over a preview, or use the arrow keys, to choose which part of a photo
- * stays in view. Dragging moves the photo with the pointer, like panning a crop.
- */
 export function FocusDragSurface({
   children,
   focusX,

@@ -6,7 +6,6 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 
 interface StatisticsHistogramProps {
   bins: readonly HistogramBin[];
-  /** `{count}`, `{start}`, and `{end}` describe one bar. */
   binLabel: string;
   formatValue: (value: number) => string;
   label: string;
@@ -31,7 +30,6 @@ function describeBarPath(x: number, width: number, height: number) {
   ].join(" ");
 }
 
-/** A list row holding a small histogram of a list of numbers, with each bar's range and count on hover. */
 export function StatisticsHistogram({
   bins,
   binLabel,

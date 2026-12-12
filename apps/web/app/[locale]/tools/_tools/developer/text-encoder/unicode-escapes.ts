@@ -13,7 +13,7 @@ function escapeCodePoint(codePoint: number, format: UnicodeEscapeFormat): string
       const character = String.fromCodePoint(codePoint);
       let escaped = "";
       for (let index = 0; index < character.length; index += 1) {
-        // oxlint-disable-next-line unicorn/prefer-code-point -- JavaScript escapes name UTF-16 code units, not code points.
+        // oxlint-disable-next-line unicorn/prefer-code-point
         escaped += `\\u${hex(character.charCodeAt(index), 4)}`;
       }
       return escaped;
@@ -31,7 +31,6 @@ function escapeCodePoint(codePoint: number, format: UnicodeEscapeFormat): string
   }
 }
 
-/** Escapes characters in a language's syntax; ASCII stays readable unless `escapeAscii` is set. */
 export function escapeUnicode(text: string, format: UnicodeEscapeFormat, escapeAscii: boolean) {
   let output = "";
   for (const character of text) {
@@ -48,7 +47,6 @@ export function escapeUnicode(text: string, format: UnicodeEscapeFormat, escapeA
 const escapePattern =
   /\\u\{([\da-f]{1,6})\}|\\u([\da-f]{4})|\\U([\da-f]{8})|\\x([\da-f]{2})|&#x([\da-f]{1,6});|&#(\d{1,7});|\\([\da-f]{1,6}) ?|\\(.)/gi;
 
-/** Reads every escape style this tool writes, joining UTF-16 surrogate pairs. */
 export function unescapeUnicode(text: string): CodecResult {
   const units: number[] = [];
   let output = "";
@@ -107,14 +105,12 @@ export function unescapeUnicode(text: string): CodecResult {
   return invalid === undefined ? succeed(output) : fail("invalid-escape", invalid);
 }
 
-/** Lists code points as `U+0048 U+0069`. */
 export function toCodePoints(text: string) {
   return Array.from(text, function formatCodePoint(character) {
     return `U+${hex(character.codePointAt(0) ?? 0, 4)}`;
   }).join(" ");
 }
 
-/** Reads `U+0048`, `0x48`, or bare hex code points separated by spaces or commas. */
 export function fromCodePoints(text: string): CodecResult {
   const tokens = text.split(/[\s,;]+/).filter(Boolean);
   let output = "";

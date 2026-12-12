@@ -10,11 +10,6 @@ interface IosScreenTransitionProps {
   children: ReactNode;
 }
 
-/**
- * A navigation screen that slides like a UINavigationController push or pop when the
- * transition that changes it carries an `addIosNavigationType` direction. Other updates, such
- * as tab switches and data arriving, render without animation.
- */
 export function IosScreenTransition({ children }: IosScreenTransitionProps) {
   return (
     <ViewTransition

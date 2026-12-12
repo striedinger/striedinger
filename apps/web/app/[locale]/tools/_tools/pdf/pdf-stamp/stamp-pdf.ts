@@ -18,10 +18,6 @@ export interface StampFont {
   family: StandardFontFamily;
 }
 
-/**
- * Stamps the chosen pages. Text uses a standard PDF font, so it stays vector and selectable;
- * characters those fonts lack are set as images.
- */
 export async function stampPdf(
   bytes: Uint8Array,
   settings: StampSettings,
@@ -58,7 +54,7 @@ export async function stampPdf(
     );
     for (const stamp of stamps) {
       if (stamp.kind !== "text" || runs.has(`${stamp.size}|${stamp.text}`)) continue;
-      // oxlint-disable-next-line no-await-in-loop -- Each distinct text is prepared once, in order.
+      // oxlint-disable-next-line no-await-in-loop
       const run = await prepareTextRun(document, getFont, stamp.text, {
         bold: font.bold,
         color: font.color,

@@ -13,7 +13,6 @@ interface PodcastStreamedEpisodeProps {
   show: Promise<PodcastShow | null>;
 }
 
-/** An episode the app had not seen in any list, rendered once its show arrives. */
 export function PodcastStreamedEpisode({ episodeId, show }: PodcastStreamedEpisodeProps) {
   const { messages } = usePodcasts();
   const resolvedShow = use(show);

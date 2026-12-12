@@ -7,7 +7,6 @@ import { readImageHeader, type ImageHeader } from "./read-image-header";
 
 export interface ImageMetadata {
   header: ImageHeader;
-  /** The upright pixel size, after the EXIF orientation is applied. */
   height?: number;
   segments: MetadataSegments;
   summary: MetadataSummary;
@@ -16,7 +15,6 @@ export interface ImageMetadata {
 
 const headerBytes = 1 << 20;
 
-/** Reads an image's format, size, and every EXIF, XMP, IPTC, and ICC block exifr can parse. */
 export async function readImageMetadata(file: File): Promise<ImageMetadata> {
   const header = readImageHeader(new Uint8Array(await file.slice(0, headerBytes).arrayBuffer()));
   const segments = await parseSegments(file);

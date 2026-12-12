@@ -19,7 +19,6 @@ interface PairingCodeProps {
   onSend: () => void;
 }
 
-/** The code this device must hand to the other one, with a share button and the raw code. */
 export function PairingCode({
   actionLabel,
   code,

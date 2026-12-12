@@ -35,7 +35,6 @@ function startOfDay(timestamp: number) {
   return date.getTime();
 }
 
-/** Groups notes into the date sections Notes uses: Pinned, Today, Yesterday, and older ranges. */
 export function groupNotes(
   sortedNotes: readonly Note[],
   {
@@ -109,7 +108,6 @@ export function groupNotes(
   return sections;
 }
 
-/** Formats the date shown beside a note's preview: a time today, then a weekday, then a date. */
 export function formatNoteListDate(timestamp: number, locale: string, now: number) {
   const dayDifference = Math.round((startOfDay(now) - startOfDay(timestamp)) / dayMilliseconds);
   if (dayDifference <= 0) {

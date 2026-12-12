@@ -10,7 +10,6 @@ import {
 
 const maximumNewEpisodes = 60;
 
-/** A show and its episodes, or null when the id is invalid or the show is unavailable. */
 async function loadPodcastShow(showId: string): Promise<PodcastShow | null> {
   const podcastId = normalizePodcastId(showId);
   if (!podcastId) return null;
@@ -22,7 +21,6 @@ async function loadPodcastShow(showId: string): Promise<PodcastShow | null> {
   }
 }
 
-/** The show a `/podcasts/[show]` segment, such as `crime-junkie-986384976`, points to. */
 export function loadPodcastShowForSegment(segment: string) {
   const podcastId = readSlugSegmentId(segment);
   return podcastId ? loadPodcastShow(podcastId) : Promise.resolve(null);
@@ -42,7 +40,6 @@ export async function loadSearchResults(query: string | null): Promise<PodcastSe
   }
 }
 
-/** Latest episodes across followed shows for the New tab, newest first. */
 export async function loadNewEpisodes(showIdList: string | null): Promise<NewEpisodes> {
   const showIds = normalizeFollowedIds((showIdList ?? "").split(","));
   if (showIds.length === 0) return { items: [], showIds };

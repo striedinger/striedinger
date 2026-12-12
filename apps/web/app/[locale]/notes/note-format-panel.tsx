@@ -33,7 +33,6 @@ import { NoteFormatIconButton } from "./note-format-icon-button";
 
 interface NoteFormatPanelProps {
   editorRef: RefObject<HTMLDivElement | null>;
-  /** Focuses the note with its last selection restored and returns it, if it is open. */
   focusEditor: () => HTMLDivElement | null;
   messages: NotesMessages;
   onClose: () => void;

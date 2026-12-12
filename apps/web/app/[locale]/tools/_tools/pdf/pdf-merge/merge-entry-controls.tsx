@@ -16,7 +16,6 @@ interface MergeEntryControlsProps {
   onUnlock: (password: string) => void;
 }
 
-/** The page range field of a file in the merge list, or its password prompt or error. */
 export function MergeEntryControls({
   entry,
   messages,

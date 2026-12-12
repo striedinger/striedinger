@@ -13,10 +13,6 @@ import { loadSocialDirectory } from "./social/directory/load-directory";
 import { loadTextDirectory } from "./text/directory/load-directory";
 import { loadUtilitiesDirectory } from "./utilities/directory/load-directory";
 
-/**
- * The translated names and descriptions of every tool, keyed by their English source text.
- * Each category's directory is its own small chunk, so the app switcher loads them on demand.
- */
 export async function loadToolDirectory(locale: Locale): Promise<Readonly<Record<string, string>>> {
   const directories = await Promise.all([
     loadImagesDirectory(locale),

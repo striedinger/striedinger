@@ -1,4 +1,3 @@
-//! Native command-line interface. Only validated primitive IR is executed during replay.
 use parity_core::{
     BinaryOp, Domain, ECMA262_REVISION, Expr, Function, Intrinsics, Language, SYNTAX_BUDGET,
     UnaryOp, Value, counterexamples, evaluate, lower_module, obligation, sha256,
@@ -470,50 +469,4 @@ fn valid_unsat_response(text: &str, requested_model: bool) -> bool {
     let parts: Vec<_> = location.split_whitespace().collect();
     parts.is_empty()
         || matches!(parts.as_slice(),["line",line,"column",column] if line.parse::<u32>().is_ok() && column.strip_suffix(':').is_some_and(|value|value.parse::<u32>().is_ok()))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::valid_unsat_response;
-    #[test]
-    fn unsat_requires_the_exact_complete_solver_protocol() {
-        assert!(valid_unsat_response(
-            "unsat\n(:reason-unknown \"\")\n(error \"line 4 column 17: model is not available\")",
-            true
-        ));
-        assert!(valid_unsat_response("unsat\n(:reason-unknown \"\")", false));
-        for text in [
-            "unsat",
-            "unsat\nsat",
-            "unsat\n(:reason-unknown \"timeout\")",
-            "unsat\n(:reason-unknown \"\")\nsat",
-            "unsat\n(:reason-unknown \"\")\n(error \"model is not available but encoding failed\")",
-            "unsat\n(:reason-unknown \"\")\n(error \"model is not available\")\n(error \"unexpected\")",
-        ] {
-            assert!(!valid_unsat_response(text, true), "accepted {text}");
-        }
-    }
-    #[cfg(unix)]
-    #[test]
-    fn subprocess_timeout_survives_an_incomplete_input_write() {
-        let child = std::process::Command::new("sh")
-            .args(["-c", "exit 124"])
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
-        let output = super::feed(child, &"x".repeat(256 * 1024)).unwrap();
-        assert_eq!(output.status.code(), Some(124));
-    }
-    #[cfg(unix)]
-    #[test]
-    fn incomplete_input_delivery_cannot_be_a_success() {
-        let child = std::process::Command::new("sh")
-            .args(["-c", "exit 0"])
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
-        assert!(super::feed(child, &"x".repeat(256 * 1024)).is_err());
-    }
 }

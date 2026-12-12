@@ -1,10 +1,5 @@
 import { createCn } from "cnfast";
 
-/**
- * Apple's text styles, defined as Tailwind font sizes (`text-ios-body` and so on) by the
- * native apps' stylesheet. Registering them as font sizes lets `cn` replace a component's
- * default size with them instead of mistaking them for text colors.
- */
 const iosTextStyles = new Set([
   "ios-large-title",
   "ios-title1",

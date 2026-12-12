@@ -48,7 +48,6 @@ const verticalEdges = {
   bottomLeft: { edge: "left", fromEnd: true },
 } as const;
 
-/** Per-corner radius editing with linked, elliptical, and unit options and draggable handles. */
 export function CornerRadiusEditor({ messages }: CornerRadiusEditorProps) {
   const [radii, setRadii] = useState<CornerRadii>(uniformRadii(32));
   const [isLinked, setIsLinked] = useState(true);

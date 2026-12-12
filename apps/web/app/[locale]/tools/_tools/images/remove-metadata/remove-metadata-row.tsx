@@ -50,7 +50,6 @@ function listKinds(blocks: readonly MetadataBlock[], messages: RemoveMetadataRow
   return [...labels];
 }
 
-/** One file's outcome: what was found and removed, what was kept, and its download. */
 export function RemoveMetadataRow({ item, messages, onRemove }: RemoveMetadataRowProps) {
   const { result } = item;
   const removedLabels = result ? listKinds(result.removed, messages) : [];

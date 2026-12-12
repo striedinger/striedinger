@@ -15,7 +15,6 @@ interface ToolLayoutProps {
   params: Promise<{ slug: string }>;
 }
 
-/** Every tool in the directory runs full screen like an installed iOS app, tinted by category. */
 export default async function ToolLayout({ children, params }: ToolLayoutProps) {
   const [{ slug }, locale] = await Promise.all([params, getRequestLocale()]);
   const entry = findRoutedTool(slug);

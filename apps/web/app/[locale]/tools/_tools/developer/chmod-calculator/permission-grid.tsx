@@ -21,7 +21,6 @@ interface PermissionGridProps {
   onChange: (mode: FileMode) => void;
 }
 
-/** Read, write, and execute checkboxes for the owner, group, and others. */
 export function PermissionGrid({
   bitLabels,
   classLabels,

@@ -15,7 +15,6 @@ interface FramePreviewProps {
   source: SourceImage;
 }
 
-/** The selected image framed, drawn from its downscaled copy on every change. */
 export function FramePreview({ label, settings, source }: FramePreviewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 

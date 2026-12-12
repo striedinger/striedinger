@@ -1,6 +1,6 @@
 "use client";
 
-/* oxlint-disable no-await-in-loop -- Parts are built one at a time to bound memory. */
+/* oxlint-disable no-await-in-loop */
 
 import type { PDFDocumentProxy } from "pdfjs-dist";
 
@@ -272,7 +272,7 @@ export function PdfSplitTool({ messages }: PdfSplitToolProps) {
                 const firstPage = part.pages[0] ?? 1;
                 return (
                   <SplitPartRow
-                    // oxlint-disable-next-line react/no-array-index-key -- Parts are positional and ranges may repeat.
+                    // oxlint-disable-next-line react/no-array-index-key
                     key={`${index}-${firstPage}`}
                     detail={formatMessage(messages["Pages {range}"], {
                       range: formatPageRanges(part.pages),

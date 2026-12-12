@@ -41,7 +41,6 @@ async function downloadZip(photos: readonly Photo[]) {
   downloadBlob(zip, "photos.zip");
 }
 
-/** The photos taken so far, each saved with a tap, plus a ZIP of all of them. */
 export function PhotoStrip({ labels, onClear, photos }: PhotoStripProps) {
   const [hasDownloadFailed, setHasDownloadFailed] = useState(false);
   return (

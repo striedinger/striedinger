@@ -33,7 +33,6 @@ type EncodingState =
   | { status: "done"; base64: string }
   | { status: "failed" };
 
-/** Encodes a chosen file as Base64, a data URL, and CSS and HTML snippets. */
 export function Base64FileEncoder({ messages }: Base64FileEncoderProps) {
   const [chosen, setChosen] = useState<ChosenFile | null>(null);
   const [state, setState] = useState<EncodingState>({ status: "encoding", progress: 0 });

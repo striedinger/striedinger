@@ -6,18 +6,14 @@ import { cn } from "@workspace/ui/lib/utils";
 import { hasContent } from "../../../../../../components/ios/has-content";
 
 interface CalculatorTableProps {
-  /** A control beside the heading, such as a CSV download button. */
   action?: ReactNode;
   columns: readonly string[];
   footer?: ReactNode;
   heading: string;
-  /** Rows of formatted cells; the first column is read as the row header. */
   rows: readonly (readonly string[])[];
-  /** Highlights a row, such as the best value. */
   highlightedRow?: number;
 }
 
-/** A scrollable inset table of calculator results with a sticky header. */
 export function CalculatorTable({
   action,
   columns,

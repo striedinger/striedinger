@@ -17,10 +17,6 @@ function isModifiedClick(event: MouseEvent<HTMLAnchorElement>) {
   return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0;
 }
 
-/**
- * A link to another screen of a native app replica. Ordinary clicks push the screen with a
- * slide through `useIosRouter`; modified clicks open a new tab like any link.
- */
 export function IosLink({
   children,
   direction = "forward",

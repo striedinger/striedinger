@@ -14,7 +14,6 @@ interface IosListSectionProps {
   header?: ReactNode;
   headerVariant?: IosListSectionHeaderVariant;
   label?: string;
-  /** Adjusts the inset grouped card, such as plain sidebar rows on wide screens. */
   listClassName?: string;
 }
 

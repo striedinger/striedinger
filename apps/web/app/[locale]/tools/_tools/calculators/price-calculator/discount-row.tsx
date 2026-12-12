@@ -20,7 +20,6 @@ interface DiscountRowProps {
   value: number;
 }
 
-/** One discount in a stack: its value, whether it is a percentage or an amount, and removal. */
 export function DiscountRow({
   amountLabel,
   currencySymbol,

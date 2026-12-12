@@ -23,31 +23,22 @@ export interface NowPlayingLabels {
   checkBack: string;
   openInSpotify: string;
   openSpotify: string;
-  /** Contains `{album}`. */
   cover: string;
   playbackPosition: string;
-  /** Contains `{elapsed}` and `{total}`. */
   progressValue: string;
 }
 
 interface NowPlayingCardProps {
-  /** The cover's colors, pre-blurred on the server, or null to show the plain gradient. */
   backdropUrl: string | null;
-  /** How far into the song playback is, or null when nothing is loaded in the player. */
   elapsedMs: number | null;
   labels: NowPlayingLabels;
   state: ListeningState;
-  /** Listening now, Paused, Last played 2 hours ago, and so on. */
   statusLabel: string;
 }
 
 const artworkSizes = "(max-width: 40rem) 30vw, 17.5rem";
 const artworkQuality = 75;
 
-/**
- * The iOS Now Playing player, scaled to whatever frame holds it: the X player card on a phone
- * (343 × 193) or desktop (506 × 285), or a full browser window.
- */
 export function NowPlayingCard({
   backdropUrl,
   elapsedMs,
@@ -150,7 +141,6 @@ export function NowPlayingCard({
   );
 }
 
-/** The artists and album, leaving out the album of a single, which repeats the song's name. */
 function describeTrack(track: { album: string; subtitle: string; title: string }) {
   const album = track.album === track.title ? "" : track.album;
   return [track.subtitle, album].filter(Boolean).join(" · ");

@@ -24,7 +24,6 @@ import { CountdownTiles } from "./countdown-tiles";
 interface CountdownPanelProps {
   locale: string;
   messages: ToolMessages<TimersMessageKey>;
-  /** The `?to=` instant from a shared link. */
   sharedTarget: string;
 }
 

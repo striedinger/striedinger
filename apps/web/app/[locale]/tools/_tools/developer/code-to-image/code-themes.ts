@@ -118,7 +118,6 @@ export const codeThemes: Readonly<Record<CodeThemeId, CodeTheme>> = {
   },
 };
 
-/** Picks the theme color for a highlight.js scope such as `title.function`. */
 export function getScopeColor(theme: CodeTheme, scope: string) {
   const [base = "", modifier = ""] = scope.split(".");
   switch (base) {

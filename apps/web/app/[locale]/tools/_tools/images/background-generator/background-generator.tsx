@@ -64,7 +64,6 @@ const modeLabelKeys = {
 
 const maxSize = 8192;
 
-/** CSS that recreates the background, where it can be expressed without an image file. */
 function createBackgroundCss(design: BackgroundDesign) {
   switch (design.mode) {
     case "mesh":

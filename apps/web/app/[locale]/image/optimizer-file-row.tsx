@@ -15,7 +15,6 @@ import { formatBytes } from "../../../lib/format-bytes";
 interface OptimizerFileRowProps {
   item: OptimizerItem;
   labels: ImageOptimizerLabels;
-  /** Present only when the browser can describe images on the device. */
   onDescribe?: ((id: string) => void) | undefined;
   onPrepareDescribe?: (() => void) | undefined;
   onDownload: (item: OptimizerItem) => void;
@@ -25,7 +24,6 @@ interface OptimizerFileRowProps {
 const accessoryClassName =
   "flex size-9 shrink-0 items-center justify-center rounded-full bg-ios-fill outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:opacity-60 [&_svg]:size-4.5";
 
-/** One image in the queue: a status glyph, its name, the size before and after, and actions. */
 export function OptimizerFileRow({
   item,
   labels,

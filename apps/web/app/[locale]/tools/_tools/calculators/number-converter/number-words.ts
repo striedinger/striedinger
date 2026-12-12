@@ -25,7 +25,6 @@ const languages: Readonly<Record<WordsLanguage, NumberWordsLanguage>> = {
   ja: japaneseNumberWords,
 };
 
-/** The largest integer spelled out: just under one quadrillion. */
 const maxWordsValue = 999_999_999_999_999;
 
 export type NumberWordsResult =
@@ -38,7 +37,6 @@ interface ParsedNumber {
   negative: boolean;
 }
 
-/** Parses digits with an optional sign, digit-group separators, and decimal point. */
 function parseNumber(text: string): ParsedNumber | "invalid" | "too-large" {
   const match = /^([+\-−]?)([\d\s,_']*)(?:\.(\d*))?$/.exec(text.trim());
   const integerDigits = match?.[2]?.replaceAll(/[\s,_']/g, "") ?? "";
@@ -52,7 +50,6 @@ function parseNumber(text: string): ParsedNumber | "invalid" | "too-large" {
   };
 }
 
-/** Spells a number in words, as a cardinal or an ordinal, in one of eight languages. */
 export function numberToWords(
   text: string,
   language: WordsLanguage,
@@ -93,7 +90,6 @@ const chequeConjunctions: Readonly<Record<WordsLanguage, string>> = {
   ja: "と",
 };
 
-/** “of” between an exact million and the currency: un millón de dólares. */
 const millionPrepositions: Partial<Record<WordsLanguage, string>> = {
   es: "de",
   pt: "de",
@@ -105,7 +101,6 @@ function capitalize(text: string) {
   return text.charAt(0).toLocaleUpperCase() + text.slice(1);
 }
 
-/** The currency's name as the language says it after an amount: dollars, dólares, 美元. */
 function currencyName(language: WordsLanguage, currency: string, amount: number) {
   return (
     getNumberFormat(language, {
@@ -122,10 +117,6 @@ function currencyName(language: WordsLanguage, currency: string, amount: number)
   );
 }
 
-/**
- * Writes an amount as a cheque line: “One hundred twenty-three US dollars and 45/100”.
- * Chinese yuan use financial numerals with 元角分, and Japanese yen the formal 金…円也.
- */
 export function amountToChequeWords(
   text: string,
   language: WordsLanguage,

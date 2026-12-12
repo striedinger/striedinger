@@ -6,20 +6,14 @@ import { useErrorMessages } from "./use-error-messages";
 
 interface ToolErrorProps {
   error: Error & { digest?: string };
-  /** Fetches the failed segment again and re-renders it, which can recover server errors. */
   retry: () => void;
 }
 
-/**
- * The error screen for site pages. Next.js loads error boundaries with every page, so this
- * uses plain elements rather than the UI kit's components, which would add their class
- * merging code to the home page's JavaScript.
- */
 export function ToolError({ error, retry }: ToolErrorProps) {
   const messages = useErrorMessages();
   useEffect(
     function reportUnexpectedError() {
-      // oxlint-disable-next-line no-console -- Reports the error this boundary caught.
+      // oxlint-disable-next-line no-console
       console.error(error);
     },
     [error],
@@ -54,7 +48,7 @@ export function ToolError({ error, retry }: ToolErrorProps) {
           >
             {messages.retry}
           </button>
-          {/* oxlint-disable-next-line nextjs/no-html-link-for-pages -- A full page load recovers even when client navigation is what failed. */}
+          {/* oxlint-disable-next-line nextjs/no-html-link-for-pages */}
           <a
             href="/"
             className="inline-flex h-9 items-center rounded-md border border-input bg-card px-4 text-sm font-medium text-foreground transition-colors duration-150 outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/35 motion-reduce:transition-none"

@@ -1,4 +1,3 @@
-/** Real user agents to try, from current browsers, phones, and crawlers. */
 export const sampleUserAgents = [
   {
     label: "Chrome · Windows",

@@ -14,14 +14,12 @@ function loadMenuPopup() {
   return import("./ios-menu-popup");
 }
 
-/** The menu surface, loaded on first use; shared by pull-down and context menus. */
 export const IosMenuPopup = lazy(function importMenuPopup() {
   return loadMenuPopup().then(function selectMenuPopup(module) {
     return { default: module.IosMenuPopup };
   });
 });
 
-/** Starts downloading the menu surface before it is needed, such as on hover or touch. */
 export function preloadIosMenu() {
   void loadMenuPopup();
 }
@@ -42,7 +40,6 @@ interface IosMenuProps {
 
 const reopenGuardMilliseconds = 250;
 
-/** A pull-down menu attached to a bar button or other trigger. */
 export function IosMenu({ align = "end", sections, side = "bottom", trigger }: IosMenuProps) {
   const triggerRef = useRef<HTMLElement>(null);
   const closedAtRef = useRef(0);

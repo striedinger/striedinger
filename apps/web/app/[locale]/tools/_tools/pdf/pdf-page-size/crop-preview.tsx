@@ -34,7 +34,6 @@ function rectFrom(start: { x: number; y: number }, end: { x: number; y: number }
   };
 }
 
-/** A page with the area to keep outlined; dragging across the page draws a new crop. */
 export function CropPreview({
   document,
   label,

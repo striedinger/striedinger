@@ -15,7 +15,6 @@ const toneClassNames = {
   removed: "bg-ios-red/10",
 } as const;
 
-/** The line number and text cells for one side of a side-by-side row. */
 export function DiffLineCells({ side, tone }: DiffLineCellsProps) {
   if (!side) {
     return (

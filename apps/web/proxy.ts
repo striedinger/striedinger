@@ -63,10 +63,6 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
-/**
- * AI crawlers get the same fully rendered HTML as search engines. Other requests pass through
- * untouched, so most visitors skip copying the request headers.
- */
 function getAiCrawlerRequestOverrides(request: NextRequest, userAgent: string) {
   if (!aiCrawlerUserAgentPattern.test(userAgent)) return undefined;
   const headers = new Headers(request.headers);
@@ -75,10 +71,6 @@ function getAiCrawlerRequestOverrides(request: NextRequest, userAgent: string) {
   return { request: { headers } };
 }
 
-/**
- * Pages and their Open Graph images live under [locale]; files, the redirect logger, and the
- * policy report collector do not.
- */
 function isLocalizedRoute(pathname: string) {
   if (pathname === "/r" || pathname.startsWith("/r/") || pathname === "/csp-report") return false;
   const lastSegment = pathname.split("/").at(-1) ?? "";

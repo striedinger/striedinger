@@ -271,7 +271,6 @@ function drawArrowHead(
   context.fill();
 }
 
-/** Draws annotations over the screen, converting their fractions to scene pixels. */
 function drawAnnotations(
   context: DrawingContext,
   annotations: readonly Annotation[],
@@ -325,10 +324,6 @@ function drawAnnotations(
   }
 }
 
-/**
- * Draws the whole scene at `scale` times the scene size: background, shadowed frame, the
- * screenshot clipped to its screen, the frame's chrome, and annotations.
- */
 export function renderStudio(
   screenshot: ImageBitmap,
   layout: StudioLayout,

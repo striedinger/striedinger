@@ -41,10 +41,6 @@ const isoDurationPattern =
 
 const clockDurationPattern = /^(\d+):([0-5]?\d)(?::([0-5]?\d(?:\.\d+)?))?$/;
 
-/**
- * Reads a duration in seconds from `1h 30m`, `1.5h`, `2:20:00`, `2:20` (hours and minutes),
- * `PT1H30M`, or a bare number of minutes. A leading `-` makes it negative.
- */
 export function parseDuration(text: string): number | undefined {
   const trimmed = text.trim();
   if (!trimmed) return undefined;
@@ -97,7 +93,6 @@ function roundToMilliseconds(seconds: number) {
   return Math.round(seconds * 1_000) / 1_000;
 }
 
-/** Splits seconds into whole hours, minutes, and seconds, keeping the sign apart. */
 export function splitDuration(totalSeconds: number) {
   const absoluteSeconds = Math.abs(totalSeconds);
   const hours = Math.floor(absoluteSeconds / 3_600);
@@ -106,7 +101,6 @@ export function splitDuration(totalSeconds: number) {
   return { sign: totalSeconds < 0 ? -1 : 1, hours, minutes, seconds } as const;
 }
 
-/** Formats seconds as `h:mm:ss`, such as `-1:05:09` or `26:00:00.5`. */
 export function formatClockDuration(totalSeconds: number) {
   const { sign, hours, minutes, seconds } = splitDuration(totalSeconds);
   const wholeSeconds = Math.floor(seconds);
@@ -115,7 +109,6 @@ export function formatClockDuration(totalSeconds: number) {
   return `${sign < 0 ? "-" : ""}${hours}:${String(minutes).padStart(2, "0")}:${String(wholeSeconds).padStart(2, "0")}${fractionText}`;
 }
 
-/** Formats seconds as an ISO 8601 duration in hours, minutes, and seconds, such as `PT1H30M`. */
 export function formatIsoDuration(totalSeconds: number) {
   const { sign, hours, minutes, seconds } = splitDuration(totalSeconds);
   const parts = [
@@ -126,20 +119,17 @@ export function formatIsoDuration(totalSeconds: number) {
   return `${sign < 0 ? "-" : ""}PT${parts || "0S"}`;
 }
 
-/** Reads a clock time such as `09:30` or `23:15:10` as seconds after midnight. */
 export function parseClockTime(value: string): number | undefined {
   const match = /^([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/.exec(value.trim());
   if (!match) return undefined;
   return Number(match[1]) * 3_600 + Number(match[2]) * 60 + Number(match[3] ?? 0);
 }
 
-/** The time from one clock time to the next, wrapping past midnight when the end is earlier. */
 export function timeBetween(startSeconds: number, endSeconds: number) {
   const overnight = endSeconds < startSeconds;
   return { seconds: endSeconds - startSeconds + (overnight ? secondsPerDay : 0), overnight };
 }
 
-/** Adds a duration to a clock time and reports how many days it moved forward or back. */
 export function addToClockTime(timeSeconds: number, durationSeconds: number) {
   const total = timeSeconds + durationSeconds;
   const dayOffset = Math.floor(total / secondsPerDay);

@@ -7,7 +7,6 @@ interface PairingTextFieldProps {
   value: string;
 }
 
-/** A grouped cell for pasting a pairing code received from another device. */
 export function PairingTextField({ id, label, onChange, value }: PairingTextFieldProps) {
   return (
     <IosListSection className="px-0" header={<label htmlFor={id}>{label}</label>}>

@@ -33,10 +33,6 @@ const reportOnlyContentSecurityPolicyDirectives: ReadonlyArray<readonly [string,
   ["report-to", "csp"],
 ];
 
-/**
- * The report-only policy, with directives replaced or, when null, left out for pages whose
- * purpose needs more than the site-wide policy allows.
- */
 function createReportOnlyContentSecurityPolicy(
   overrides: Readonly<Record<string, string | null>> = {},
 ) {
@@ -69,7 +65,7 @@ const nextConfig: NextConfig = {
   },
   poweredByHeader: false,
   reactCompiler: true,
-  // oxlint-disable-next-line typescript/require-await -- NextConfig requires headers to return a Promise
+  // oxlint-disable-next-line typescript/require-await
   async headers() {
     return [
       {

@@ -31,17 +31,11 @@ export type AudioOperation =
 
 export type AudioOperationKind = AudioOperation["kind"];
 
-/** A span of a clip in sample frames, end exclusive. */
 export interface FrameRange {
   end: number;
   start: number;
 }
 
-/**
- * Applies one edit to the frames in `range` and returns a new clip; the input is never
- * changed. Edits that change length, such as tempo, splice their result back between the
- * untouched audio before and after the range.
- */
 export function applyAudioOperation(clip: AudioClip, operation: AudioOperation, range: FrameRange) {
   const length = clip.channels[0]?.length ?? 0;
   const start = Math.max(0, Math.min(length, Math.round(range.start)));
@@ -139,8 +133,7 @@ function findPeak(segments: readonly Float32Array[]) {
   return peak;
 }
 
-/** The gain at `progress` (0 to 1) through a fade in; fades out mirror it. */
-export function fadeGain(progress: number, curve: FadeCurve) {
+function fadeGain(progress: number, curve: FadeCurve) {
   const clamped = Math.min(1, Math.max(0, progress));
   switch (curve) {
     case "linear":
@@ -168,10 +161,6 @@ function fade(segments: Float32Array[], fadesIn: boolean, frames: number, curve:
 
 const silenceWindowSeconds = 0.01;
 
-/**
- * Cuts quiet stretches longer than `minimumSeconds`, keeping `paddingSeconds` of each so words
- * are not clipped. Quiet means the 10 ms RMS level is under the threshold.
- */
 function removeSilence(
   segments: Float32Array[],
   sampleRate: number,

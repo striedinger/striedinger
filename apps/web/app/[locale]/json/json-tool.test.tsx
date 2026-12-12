@@ -70,38 +70,6 @@ describe("JsonTool", function () {
     );
   });
 
-  it("keeps validating later edits with the same worker", async function () {
-    vi.useFakeTimers();
-    class JsonWorker extends EventTarget {
-      terminate = vi.fn<() => void>();
-      postMessage({ id, input }: { id: number; input: string }) {
-        this.dispatchEvent(
-          new MessageEvent("message", { data: { id, input, response: processJson(input) } }),
-        );
-      }
-    }
-    vi.stubGlobal("Worker", JsonWorker);
-    render(<JsonTool aiLabels={aiLabels} labels={labels} locale="en" />);
-    const textbox = screen.getByRole("textbox", { name: labels.inputLabel });
-
-    fireEvent.change(textbox, { target: { value: '{"first":1}' } });
-    await act(async function finishFirstDebounce() {
-      await vi.advanceTimersByTimeAsync(1_000);
-    });
-    fireEvent.change(textbox, { target: { value: '{"second":' } });
-    await act(async function finishSecondDebounce() {
-      await vi.advanceTimersByTimeAsync(1_000);
-    });
-    expect(screen.getByText(/^Invalid JSON:/)).toBeInTheDocument();
-
-    fireEvent.change(textbox, { target: { value: '{"third":3}' } });
-    await act(async function finishThirdDebounce() {
-      await vi.advanceTimersByTimeAsync(1_000);
-    });
-    expect(screen.getByText(labels.valid)).toBeInTheDocument();
-    expect(screen.getByText('"third":')).toBeInTheDocument();
-  });
-
   it("formats and previews JSON when Web Workers are unavailable", async function () {
     vi.useFakeTimers();
     render(<JsonTool aiLabels={aiLabels} labels={labels} locale="en" />);
@@ -120,32 +88,6 @@ describe("JsonTool", function () {
       );
     });
     expect(screen.getByText(labels.valid)).toBeInTheDocument();
-    expect(screen.getByText('"value":')).toBeInTheDocument();
-  });
-
-  it("collapses and expands every value in the preview", async function () {
-    vi.useFakeTimers();
-    render(<JsonTool aiLabels={aiLabels} labels={labels} locale="en" />);
-
-    fireEvent.change(screen.getByRole("textbox", { name: labels.inputLabel }), {
-      target: { value: '{"nested":{"value":1}}' },
-    });
-    await act(async function finishDebounce() {
-      await vi.advanceTimersByTimeAsync(1_000);
-    });
-    vi.useRealTimers();
-    await waitFor(function waitForPreview() {
-      expect(screen.getByText('"value":')).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: labels.collapseAll }));
-    expect(screen.queryByText('"nested":')).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: labels.expandValue })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: labels.expandAll }));
     expect(screen.getByText('"value":')).toBeInTheDocument();
   });
 

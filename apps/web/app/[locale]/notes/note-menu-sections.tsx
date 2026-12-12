@@ -12,10 +12,6 @@ export interface NoteMenuActions {
   onTogglePinned: (note: Note) => void;
 }
 
-/**
- * A note's actions, shared by the list row's context menu and the open note's More menu:
- * pin, move, and delete, or recover and delete for a note in Recently Deleted.
- */
 export function createNoteMenuSections(
   note: Note,
   messages: NotesMessages,

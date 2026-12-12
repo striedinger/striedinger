@@ -1,6 +1,5 @@
 import type { IconProps } from "./icon-props";
 
-/** The backspace key, like SF Symbols' delete.left. */
 export function DeleteLeftIcon(props: IconProps) {
   return (
     <svg

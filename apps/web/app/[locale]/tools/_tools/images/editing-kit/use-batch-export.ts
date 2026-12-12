@@ -12,7 +12,6 @@ export interface BatchProgress {
 
 type RenderImage = (item: ImageFileItem) => Promise<{ blob: Blob; name: string }>;
 
-/** Downloads one rendered image, or a ZIP of many, tracking progress and failure. */
 export function useBatchExport() {
   const [progress, setProgress] = useState<BatchProgress | null>(null);
   const [hasFailed, setHasFailed] = useState(false);

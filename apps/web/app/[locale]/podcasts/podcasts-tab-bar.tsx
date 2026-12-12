@@ -15,7 +15,6 @@ import { iosGlassClassName } from "../../../components/ios/ios-glass";
 import { IosSearchField } from "../../../components/ios/ios-search-field";
 
 interface PodcastsTabBarProps {
-  /** The selected tab, or null while the server cannot tell which tab owns the screen. */
   activeTab: PodcastTab | null;
   hasAccessory: boolean;
   isMinimized: boolean;
@@ -27,11 +26,6 @@ interface PodcastsTabBarProps {
   searchInput: string;
 }
 
-/**
- * The iOS 26 floating tab bar: a glass capsule of tabs with a separate round Search button.
- * Choosing Search collapses the tabs into one round button and turns the bar into a search
- * field. From tablet widths the same element becomes the iPadOS glass sidebar.
- */
 export function PodcastsTabBar({
   activeTab,
   hasAccessory,

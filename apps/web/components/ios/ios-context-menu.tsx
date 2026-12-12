@@ -34,11 +34,6 @@ function createPointAnchor(x: number, y: number): IosMenuVirtualAnchor {
   };
 }
 
-/**
- * Opens a menu on long press for touch, right click for mice, and the context menu key for
- * keyboards, the way iOS rows and artwork reveal their actions. The pressed content lifts
- * slightly while the menu is open.
- */
 export function IosContextMenu({ children, className, sections, style }: IosContextMenuProps) {
   const pressRef = useRef<PressState | null>(null);
   const suppressClickRef = useRef(false);
@@ -104,7 +99,7 @@ export function IosContextMenu({ children, className, sections, style }: IosCont
   }
 
   return (
-    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Wraps interactive content to add long-press, right-click, and context-menu-key gestures; it is not a control itself.
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       data-open={isOpen || undefined}
       style={style}

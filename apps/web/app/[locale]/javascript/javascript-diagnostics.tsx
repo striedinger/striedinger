@@ -51,7 +51,7 @@ export function JavaScriptDiagnostics({ labels }: JavaScriptDiagnosticsProps) {
         cancelled = true;
       };
     },
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Refresh clicks intentionally repeat collection.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     [labels, refreshCount],
   );
 

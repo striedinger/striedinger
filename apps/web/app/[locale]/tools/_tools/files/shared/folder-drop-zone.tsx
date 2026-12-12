@@ -14,10 +14,6 @@ interface FolderDropZoneProps {
   onDrop: (tree: PickedTree) => void;
 }
 
-/**
- * Accepts files and whole folders dropped anywhere on the screen, keeping each file's path,
- * and outlines the screen while something is dragged over it.
- */
 export function FolderDropZone({ label, onDrop }: FolderDropZoneProps) {
   const [isDragging, setIsDragging] = useState(false);
   const receiveTree = useEffectEvent(onDrop);

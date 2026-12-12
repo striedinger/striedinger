@@ -76,7 +76,6 @@ export interface VideoEditorLabels {
 }
 
 export interface VideoCaption {
-  /** Seconds in the original video's timeline. */
   end: number;
   id: string;
   start: number;
@@ -88,11 +87,9 @@ export type CaptionExportMode = "track" | "burned";
 export type WatermarkMotion = "hop" | "fixed";
 export type WatermarkSize = "small" | "medium" | "large";
 
-/** A logo redrawn as a small PNG, so whatever was uploaded is bounded and inert. */
 export interface WatermarkLogo {
   blob: Blob;
   height: number;
-  /** Tells logos apart, so a replaced logo invalidates a finished export. */
   id: string;
   width: number;
 }
@@ -117,7 +114,6 @@ export interface VideoDetails {
 }
 
 export interface VideoInfo {
-  /** The audio track's average bitrate in bits per second, when known. */
   audioBitrate: number | null;
   audioCodec: string | null;
   description: string;

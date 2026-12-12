@@ -29,7 +29,6 @@ function positiveOr(value: number, fallback: number) {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
-/** px, rem, em, %, and pt from any one of them, plus a table of common sizes. */
 export function RemConverter({ messages, tableLabels }: RemConverterProps) {
   const [value, setValue] = useState(24);
   const [unit, setUnit] = useState<FontRelativeUnit>("px");

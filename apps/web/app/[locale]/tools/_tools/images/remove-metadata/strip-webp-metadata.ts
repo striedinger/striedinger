@@ -7,10 +7,6 @@ const iccFlag = 0x20;
 const exifFlag = 0x08;
 const xmpFlag = 0x04;
 
-/**
- * Removes the EXIF and XMP chunks from a WebP, and the ICC profile unless it is kept, then
- * updates the VP8X feature flags and the RIFF size so the file stays valid.
- */
 export function stripWebpMetadata(bytes: Uint8Array, options: StripOptions): StripResult {
   if (!startsWithAscii(bytes, 0, "RIFF") || !startsWithAscii(bytes, 8, "WEBP")) {
     throw new Error("Not a WebP file.");

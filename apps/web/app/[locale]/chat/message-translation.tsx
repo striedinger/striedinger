@@ -24,10 +24,6 @@ type TranslationState =
   | { kind: "translating"; progress: number | null; sourceLanguage: string }
   | { kind: "translated"; sourceLanguage: string; text: string };
 
-/**
- * Shows a received message in the reader's language when it was written in another one,
- * translated on the device. Renders nothing for messages already in the reader's language.
- */
 export function MessageTranslation({ labels, locale, text }: MessageTranslationProps) {
   const [state, setState] = useState<TranslationState>({ kind: "none" });
 
@@ -47,7 +43,7 @@ export function MessageTranslation({ labels, locale, text }: MessageTranslationP
           return;
         }
         const translatedText = await translateMessage(text, language.sourceLanguage, locale);
-        // oxlint-disable-next-line typescript/no-unnecessary-condition -- The effect cleanup can clear isCurrent while the translation is awaited.
+        // oxlint-disable-next-line typescript/no-unnecessary-condition
         if (isCurrent) {
           setState({
             kind: "translated",

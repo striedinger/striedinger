@@ -30,7 +30,6 @@ interface JsonPathSyntaxProps {
   messages: ToolMessages<JsonPathMessageKey>;
 }
 
-/** A quick reference of the JSONPath syntax the tester understands. */
 export function JsonPathSyntax({ messages }: JsonPathSyntaxProps) {
   return (
     <IosListSection className="px-0" header={messages.Syntax}>

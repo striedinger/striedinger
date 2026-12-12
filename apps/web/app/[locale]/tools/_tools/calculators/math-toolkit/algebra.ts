@@ -1,4 +1,3 @@
-/** Real nth root, so odd roots of negative numbers stay real. */
 export function nthRoot(value: number, degree: number) {
   if (degree === 0) return Number.NaN;
   if (value < 0) {
@@ -11,7 +10,6 @@ export function nthRoot(value: number, degree: number) {
   return rounded ** degree === value ? rounded : root;
 }
 
-/** Raises an integer to a non-negative integer power exactly, when the result stays small. */
 export function exactIntegerPower(base: number, exponent: number, maxDigits = 10_000) {
   if (!Number.isSafeInteger(base) || !Number.isSafeInteger(exponent) || exponent < 0) return null;
   const estimatedDigits = base === 0 ? 1 : exponent * Math.log10(Math.abs(base));
@@ -19,7 +17,6 @@ export function exactIntegerPower(base: number, exponent: number, maxDigits = 10
   return BigInt(base) ** BigInt(exponent);
 }
 
-/** The logarithm of `value` in any positive base other than 1. */
 export function logarithm(value: number, base: number) {
   if (value <= 0 || base <= 0 || base === 1) return Number.NaN;
   if (base === 10) return Math.log10(value);
@@ -27,7 +24,6 @@ export function logarithm(value: number, base: number) {
   return Math.log(value) / Math.log(base);
 }
 
-/** The three common conventions for division with remainder, including negative operands. */
 export function divisionRemainders(dividend: number, divisor: number) {
   if (divisor === 0) return null;
   const truncatedQuotient = Math.trunc(dividend / divisor);
@@ -56,7 +52,6 @@ export type QuadraticSolution =
       vertex: readonly [number, number];
     };
 
-/** Solves ax² + bx + c = 0 over the complex numbers, with the parabola's vertex. */
 export function solveQuadratic(a: number, b: number, c: number): QuadraticSolution {
   if (a === 0) {
     if (b === 0) return { kind: c === 0 ? "all" : "none" };

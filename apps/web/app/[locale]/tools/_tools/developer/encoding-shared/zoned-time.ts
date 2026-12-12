@@ -1,4 +1,3 @@
-/** A wall-clock time in a time zone. `month` is 1–12 and `weekday` is 0 for Sunday. */
 export interface ZonedDateTime {
   year: number;
   month: number;
@@ -43,7 +42,6 @@ function getPartFormatter(timeZone: string) {
   return formatter;
 }
 
-/** The wall-clock date and time of an instant in a time zone. */
 export function getZonedParts(epochMilliseconds: number, timeZone: string): ZonedParts {
   const values: Record<string, string> = {};
   for (const part of getPartFormatter(timeZone).formatToParts(epochMilliseconds)) {
@@ -68,13 +66,11 @@ function wallTimeAsUtc(dateTime: ZonedDateTime) {
   return date.getTime();
 }
 
-/** Minutes the time zone is ahead of UTC at an instant, such as `60` for Paris in winter. */
 export function getTimeZoneOffsetMinutes(epochMilliseconds: number, timeZone: string) {
   const wholeSeconds = Math.floor(epochMilliseconds / 1_000) * 1_000;
   return Math.round((wallTimeAsUtc(getZonedParts(wholeSeconds, timeZone)) - wholeSeconds) / 60_000);
 }
 
-/** Formats an offset in minutes as `+01:00`, or `+0100` with an empty separator. */
 export function formatOffset(offsetMinutes: number, separator = ":") {
   const sign = offsetMinutes < 0 ? "-" : "+";
   const absolute = Math.abs(offsetMinutes);
@@ -94,11 +90,6 @@ function isSameWallTime(left: ZonedDateTime, right: ZonedDateTime) {
   );
 }
 
-/**
- * The instant a wall-clock time names in a time zone. `exists` is false for times skipped by a
- * daylight saving change; the instant then falls just after the gap. Repeated times resolve
- * to their first occurrence.
- */
 export function zonedTimeToEpoch(dateTime: ZonedDateTime, timeZone: string) {
   const utc = wallTimeAsUtc(dateTime);
   const earlierOffset = getTimeZoneOffsetMinutes(utc - 86_400_000, timeZone);

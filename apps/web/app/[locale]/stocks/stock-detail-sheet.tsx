@@ -24,10 +24,6 @@ interface StockDetailSheetProps {
   timeframe: StockTimeframe;
 }
 
-/**
- * The sheet a stock opens in, as in iOS Stocks: its ticker and company over the price, a
- * timeframe picker, the chart, and the day's figures, with buttons to add it and share it.
- */
 export function StockDetailSheet({
   detail,
   isInWatchlist,

@@ -21,10 +21,6 @@ export type VisionType = (typeof visionTypes)[number];
 
 type Matrix = readonly number[];
 
-/**
- * Machado, Oliveira, and Fernandes (2009) simulation matrices for severities 0.0 to 1.0 in steps
- * of 0.1, applied to linear RGB. Index 10 is the full dichromacy.
- */
 const machadoMatrices: Readonly<Record<"protan" | "deutan" | "tritan", readonly Matrix[]>> = {
   protan: [
     [1, 0, 0, 0, 1, 0, 0, 0, 1],
@@ -170,11 +166,6 @@ function interpolateMachado(table: readonly Matrix[], severity: number) {
   return mixMatrices(table[lower] ?? identity, table[upper] ?? identity, position - lower);
 }
 
-/**
- * The linear-RGB matrix for a color vision deficiency. Severity, from 0 to 1, applies to the
- * anomalous types; the "-opia" types are always complete. Achromatopsia is not part of
- * Machado's model, so it uses Rec. 709 luminance, and achromatomaly mixes it with the original.
- */
 export function getVisionMatrix(type: VisionType, severity: number): Matrix {
   switch (type) {
     case "protanopia":
@@ -196,7 +187,6 @@ export function getVisionMatrix(type: VisionType, severity: number): Matrix {
   }
 }
 
-/** Shows how one color looks to someone with the deficiency the matrix models. */
 export function simulateColor(color: RgbColor, matrix: Matrix): RgbColor {
   const [red, green, blue] = color.map(function linearize(channel) {
     return srgbToLinear(channel / 255);
@@ -218,7 +208,6 @@ const toSrgb = Uint8ClampedArray.from({ length: encodeSteps + 1 }, function enco
   return Math.round(linearToSrgb(index / encodeSteps) * 255);
 });
 
-/** Applies a deficiency matrix to RGBA pixels in place, leaving alpha untouched. */
 export function simulatePixels(pixels: Uint8ClampedArray, matrix: Matrix) {
   const [m0 = 1, m1 = 0, m2 = 0, m3 = 0, m4 = 1, m5 = 0, m6 = 0, m7 = 0, m8 = 1] = matrix;
   for (let index = 0; index < pixels.length; index += 4) {
@@ -238,16 +227,11 @@ function encodeLinear(value: number) {
 }
 
 export interface ConfusablePair {
-  /** The CIEDE2000 difference between the two simulated colors. */
   difference: number;
   first: number;
   second: number;
 }
 
-/**
- * Finds the color pairs that are easy to tell apart with typical vision (ΔE00 of at least the
- * threshold) but not under the deficiency, sorted from the hardest to distinguish.
- */
 export function findConfusablePairs(
   colors: readonly RgbColor[],
   type: VisionType,

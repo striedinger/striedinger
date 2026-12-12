@@ -21,7 +21,6 @@ function detectFamilies() {
   });
 }
 
-/** Common font families installed on this device, measured once against generic fallbacks. */
 export function getDetectedFamilies() {
   detectedFamilies ??= detectFamilies();
   return detectedFamilies;

@@ -26,7 +26,6 @@ interface KeyValueRowsEditorProps {
 const fieldClassName =
   "h-9 min-w-0 rounded-ios-sm bg-ios-tertiary-fill px-2.5 font-mono text-ios-subheadline text-ios-label caret-ios-tint outline-none placeholder:text-ios-tertiary-label focus-visible:ring-2 focus-visible:ring-ios-tint/40";
 
-/** Editable name and value rows, such as headers or query parameters, each with an on switch. */
 export function KeyValueRowsEditor({
   footer,
   heading,

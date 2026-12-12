@@ -69,7 +69,6 @@ function ordinal(value: number) {
   });
 }
 
-/** American English: “one hundred twenty-three”, “twenty-first”. */
 export const englishNumberWords: NumberWordsLanguage = {
   cardinal,
   ordinal,

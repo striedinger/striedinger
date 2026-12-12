@@ -4,7 +4,6 @@ import type { PagePoint } from "./editor-objects";
 import { canvasToBlob } from "../../../../../../lib/tools/images";
 import { getStrokePath } from "./editor-geometry";
 
-/** A script-style font stack for typed signatures, from the fonts systems ship with. */
 export const signatureFontFamily =
   '"Snell Roundhand", "Segoe Script", "Brush Script MT", "Apple Chancery", "Lucida Handwriting", cursive';
 
@@ -19,7 +18,6 @@ async function toAsset(canvas: HTMLCanvasElement): Promise<PdfImageAsset> {
   };
 }
 
-/** Renders drawn strokes, trimmed to their extent, into a transparent PNG at twice their size. */
 export async function strokesToImage(
   strokes: readonly (readonly PagePoint[])[],
   lineWidth: number,
@@ -51,7 +49,6 @@ export async function strokesToImage(
   return toAsset(canvas);
 }
 
-/** Sets a typed name in the script font as a transparent PNG. */
 export async function typedSignatureToImage(name: string, color: string) {
   const fontSize = 120;
   const font = `${fontSize}px ${signatureFontFamily}`;

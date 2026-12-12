@@ -15,8 +15,6 @@ final class OverlayModel: ObservableObject {
     @Published var modeName: String = ""
 }
 
-/// Small pill at the bottom of the screen. It's a non-activating panel, so it
-/// never steals focus from the field you're dictating into.
 final class OverlayController {
     let model = OverlayModel()
     private let panel: NSPanel

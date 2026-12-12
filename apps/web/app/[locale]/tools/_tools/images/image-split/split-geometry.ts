@@ -5,7 +5,6 @@ export interface SplitOptions {
   columns: number;
   mode: SplitMode;
   rows: number;
-  /** In grid mode, crops the image's center first so every tile comes out square. */
   squareTiles: boolean;
   tileHeight: number;
   tileWidth: number;
@@ -34,7 +33,6 @@ function clampCount(value: number, limit: number) {
   return Number.isFinite(value) ? Math.min(limit, Math.max(1, Math.round(value))) : 1;
 }
 
-/** The part of the image the grid covers: all of it, or its center cropped so grid cells are square. */
 export function getSplitRegion(width: number, height: number, options: SplitOptions): Region {
   if (options.mode !== "grid" || !options.squareTiles) return { x: 0, y: 0, width, height };
   const columns = clampCount(options.columns, maxGridSide);
@@ -66,11 +64,6 @@ function step(start: number, length: number, size: number) {
   });
 }
 
-/**
- * Cuts an image into tiles in reading order. A grid divides the image evenly, spreading any
- * leftover pixels across tiles; a tile size makes tiles of that size with smaller ones at the
- * right and bottom edges.
- */
 export function computeTiles(width: number, height: number, options: SplitOptions): Tile[] {
   const region = getSplitRegion(width, height, options);
   const isGrid = options.mode === "grid";
@@ -103,10 +96,6 @@ export function computeTiles(width: number, height: number, options: SplitOption
   });
 }
 
-/**
- * Names a tile so files sort in the chosen order. Posting order counts from the last tile,
- * because a profile grid shows the newest post first.
- */
 export function createTileName(
   baseName: string,
   tile: Tile,

@@ -1,14 +1,11 @@
-/** Bytes as two-digit uppercase hex, such as `0A`. */
 export function toHexByte(byte: number) {
   return byte.toString(16).toUpperCase().padStart(2, "0");
 }
 
-/** An offset in hex, padded to at least eight digits. */
 export function formatOffset(offset: number, digits = 8) {
   return offset.toString(16).toUpperCase().padStart(digits, "0");
 }
 
-/** The printable ASCII character for a byte, or a dot. */
 export function toAsciiCharacter(byte: number) {
   return byte >= 0x20 && byte < 0x7f ? String.fromCodePoint(byte) : ".";
 }
@@ -17,7 +14,6 @@ const copyFormats = ["hex", "c", "base64"] as const;
 
 export type CopyFormat = (typeof copyFormats)[number];
 
-/** Writes bytes as spaced hex, a C array, or Base64, for copying a selection. */
 export function formatBytesAs(bytes: Uint8Array, copyFormat: CopyFormat) {
   switch (copyFormat) {
     case "hex":
@@ -46,10 +42,6 @@ function toBase64(bytes: Uint8Array) {
   return btoa(binary);
 }
 
-/**
- * Parses a search for bytes: hex digits with optional spaces or `0x` prefixes, such as
- * `89 50 4E 47` or `0x8950`. Returns `null` when it is not whole bytes of hex.
- */
 export function parseHexPattern(pattern: string): Uint8Array | null {
   const digits = pattern.replaceAll(/0x/gi, "").replaceAll(/[\s,]/g, "");
   if (digits === "" || digits.length % 2 !== 0 || !/^[\da-f]+$/i.test(digits)) return null;
@@ -60,7 +52,6 @@ export function parseHexPattern(pattern: string): Uint8Array | null {
   return result;
 }
 
-/** Parses an offset typed as decimal or as hex with a `0x` prefix or an `h` suffix. */
 export function parseOffset(input: string): number | null {
   const trimmed = input.trim();
   const hexMatch = /^(?:0x([\da-f]+)|([\da-f]+)h)$/i.exec(trimmed);
@@ -69,7 +60,6 @@ export function parseOffset(input: string): number | null {
   return /^\d+$/.test(trimmed) ? Number(trimmed) : null;
 }
 
-/** The first index at or after `from` where `needle` occurs in `haystack`, or -1. */
 export function findBytes(haystack: Uint8Array, needle: Uint8Array, from = 0) {
   const first = needle[0];
   if (first === undefined) return -1;

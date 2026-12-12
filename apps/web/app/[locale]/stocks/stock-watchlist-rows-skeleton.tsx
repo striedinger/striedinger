@@ -1,7 +1,6 @@
 import { IosSkeleton } from "../../../components/ios/ios-skeleton";
 import { defaultStocks } from "./stock-defaults";
 
-/** Watchlist rows in placeholder form until the browser's saved watchlist is read. */
 export function StockWatchlistRowsSkeleton() {
   return (
     <div aria-hidden="true" className="flex flex-col">

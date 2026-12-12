@@ -6,7 +6,6 @@ import { NativeToolLayout, nativeToolViewport } from "../native-tool-layout";
 
 export const viewport = nativeToolViewport;
 
-/** IP Address Information runs full screen like an installed iOS app. */
 export default async function IpLayout({ children }: Readonly<{ children: ReactNode }>) {
   const translate = await getIpTranslator(await getRequestLocale());
 

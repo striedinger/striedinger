@@ -22,7 +22,6 @@ function roundToEven(value: number) {
   return Math.max(2, Math.round(value / 2) * 2);
 }
 
-/** The width-to-height ratio of a crop aspect, or `null` to keep the whole frame. */
 function getAspectRatio(aspect: CropAspect, custom: Size) {
   switch (aspect) {
     case "original": {
@@ -49,11 +48,6 @@ function getAspectRatio(aspect: CropAspect, custom: Size) {
   }
 }
 
-/**
- * The largest crop of the given aspect that fits the upright frame, with even dimensions as
- * video encoders need. `positionX` and `positionY`, from 0 to 1, slide it across the spare
- * room; 0.5 centers it.
- */
 export function computeCrop(
   frame: Size,
   aspect: CropAspect,
@@ -80,17 +74,12 @@ export function computeCrop(
   };
 }
 
-/** The frame's size after a clockwise rotation. */
 export function rotateSize(size: Size, rotation: Rotation): Size {
   return rotation === 90 || rotation === 270
     ? { height: size.width, width: size.height }
     : { height: size.height, width: size.width };
 }
 
-/**
- * The encoded size after resizing an upright, cropped frame. Presets such as 720 set the shorter
- * side and never enlarge; `scale` multiplies both sides.
- */
 export function computeOutputSize(frame: Size, resize: ResizeOption, scale = 1): Size {
   let factor = 1;
   if (resize === "scale") factor = Math.min(1, Math.max(0.05, scale));

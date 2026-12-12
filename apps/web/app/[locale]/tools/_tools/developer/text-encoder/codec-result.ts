@@ -12,7 +12,6 @@ export type CodecError =
   | "unsupported-morse"
   | "invalid-quoted-printable";
 
-/** The outcome of encoding or decoding; `detail` lists the offending input, when useful. */
 export type CodecResult =
   | { ok: true; value: string }
   | { ok: false; error: CodecError; detail?: string };
@@ -32,7 +31,6 @@ export function encodeUtf8(text: string) {
   return utf8Encoder.encode(text);
 }
 
-/** Decodes bytes as UTF-8, failing on malformed sequences instead of inserting U+FFFD. */
 export function decodeUtf8(bytes: Uint8Array): CodecResult {
   try {
     return succeed(strictUtf8Decoder.decode(bytes));

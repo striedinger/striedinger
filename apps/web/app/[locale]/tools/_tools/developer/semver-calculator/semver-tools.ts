@@ -12,7 +12,6 @@ export const bumpTypes = [
 
 export type BumpType = (typeof bumpTypes)[number];
 
-/** The parts of a version, or `undefined` when it is not valid semantic versioning. */
 export function describeVersion(text: string, loose: boolean) {
   const version = semver.parse(text.trim(), { loose });
   if (!version) return undefined;
@@ -26,7 +25,6 @@ export function describeVersion(text: string, loose: boolean) {
   };
 }
 
-/** Every next version, with an optional prerelease identifier such as `beta`. */
 export function getBumps(text: string, identifier: string, loose: boolean) {
   return bumpTypes.map(function bump(type) {
     const next = semver.inc(text.trim(), type, { loose }, identifier.trim() || undefined);
@@ -34,7 +32,6 @@ export function getBumps(text: string, identifier: string, loose: boolean) {
   });
 }
 
-/** Orders two versions: −1 when the first is lower, 0 when equal, 1 when higher. */
 export function compareVersions(first: string, second: string, loose: boolean) {
   const a = semver.parse(first.trim(), { loose });
   const b = semver.parse(second.trim(), { loose });
@@ -42,7 +39,6 @@ export function compareVersions(first: string, second: string, loose: boolean) {
   return { order: semver.compare(a, b), difference: semver.diff(a, b) };
 }
 
-/** Sorts the valid versions in a list and returns the lines that are not versions. */
 export function sortVersions(lines: readonly string[], descending: boolean, loose: boolean) {
   const valid: string[] = [];
   const invalid: string[] = [];
@@ -59,13 +55,11 @@ export function sortVersions(lines: readonly string[], descending: boolean, loos
 export type ComparatorOperator = "" | "=" | "<" | ">" | "<=" | ">=";
 
 export interface RangeExplanation {
-  /** Each alternative's comparators; a version satisfies the range if it meets any set. */
   comparatorSets: { operator: ComparatorOperator; version: string }[][];
   minimum: string | undefined;
   normalized: string;
 }
 
-/** Expands an npm range into the plain comparators it stands for. */
 export function explainRange(range: string, loose: boolean, includePrerelease: boolean) {
   let parsed: semver.Range;
   try {
@@ -93,7 +87,6 @@ export function explainRange(range: string, loose: boolean, includePrerelease: b
   } satisfies RangeExplanation;
 }
 
-/** Which versions satisfy a range, and the highest that does. */
 export function checkVersions(
   range: string,
   versions: readonly string[],

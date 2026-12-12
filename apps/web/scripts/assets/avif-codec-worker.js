@@ -8,7 +8,6 @@ self.addEventListener("message", function receiveMessage(event) {
   void encodeMessage(event.data);
 });
 
-/** Encodes one image and replies with the AVIF bytes or the error, never rejecting. */
 async function encodeMessage(message) {
   const { data, height, id, options, width } = message;
   try {

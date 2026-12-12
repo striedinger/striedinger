@@ -45,7 +45,6 @@ const systemColorClasses = [
 ].join(" ");
 
 type IosAppFrameProps = Omit<ComponentPropsWithRef<"main">, "ref"> & {
-  /** Links this app to the others through the app switcher sheet. */
   appSwitcher?: { currentHref: string; labels: IosAppSwitcherLabels };
 };
 

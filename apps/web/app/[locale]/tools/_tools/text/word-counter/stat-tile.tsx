@@ -5,7 +5,6 @@ interface StatTileProps {
   value: string;
 }
 
-/** A large figure with its caption, like a summary tile in Health or Fitness. */
 export function StatTile({ label, value }: StatTileProps) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5 rounded-ios-xl bg-ios-grouped-cell px-4 py-3">

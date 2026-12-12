@@ -106,7 +106,6 @@ const languageLoaders: Readonly<Record<CodeLanguage, () => Promise<{ default: La
 
 let highlighterPromise: Promise<HLJSApi> | undefined;
 
-/** Loads highlight.js with the supported languages, once, on first use. */
 function loadHighlighter() {
   highlighterPromise ??= createHighlighter();
   return highlighterPromise;
@@ -126,7 +125,6 @@ async function createHighlighter() {
   return highlighter;
 }
 
-/** Highlights code as token lines. `auto` guesses the language among the supported ones. */
 export async function highlightCode(code: string, language: CodeLanguage | "auto") {
   const highlighter = await loadHighlighter();
   const result =

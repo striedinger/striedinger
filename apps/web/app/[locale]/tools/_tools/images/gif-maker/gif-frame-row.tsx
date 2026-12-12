@@ -33,7 +33,6 @@ interface GifFrameRowProps {
 const iconButtonClassName =
   "flex size-8 shrink-0 items-center justify-center rounded-full text-ios-tint outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:opacity-60 disabled:text-ios-tertiary-label [&_svg]:size-4";
 
-/** One frame: its thumbnail, an optional delay override, and controls to reorder or remove it. */
 export function GifFrameRow({
   defaultDelay,
   frame,

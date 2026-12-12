@@ -16,10 +16,6 @@ interface FileDropZoneProps {
   onFiles: (files: File[]) => void;
 }
 
-/**
- * The whole screen accepts dropped files, and a floating glass toolbar picks them, like the
- * share sheets and file pickers of iOS 26.
- */
 export function FileDropZone({ children, labels, onFiles }: FileDropZoneProps) {
   const [isDragging, setIsDragging] = useState(false);
   const dragDepth = useRef(0);

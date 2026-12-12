@@ -2,7 +2,6 @@ function pad(value: number) {
   return String(value).padStart(2, "0");
 }
 
-/** Formats elapsed milliseconds as `mm:ss.cc`, or `h:mm:ss.cc` past an hour. */
 export function formatStopwatch(milliseconds: number) {
   const centiseconds = Math.floor(Math.max(0, milliseconds) / 10);
   const hours = Math.floor(centiseconds / 360_000);
@@ -13,7 +12,6 @@ export function formatStopwatch(milliseconds: number) {
   return hours > 0 ? `${hours}:${clock}` : clock;
 }
 
-/** Formats remaining milliseconds as `mm:ss` or `h:mm:ss`, rounding up so 0 shows only at the end. */
 export function formatCountdown(milliseconds: number) {
   const totalSeconds = Math.ceil(Math.max(0, milliseconds) / 1_000);
   const hours = Math.floor(totalSeconds / 3_600);
@@ -22,7 +20,6 @@ export function formatCountdown(milliseconds: number) {
   return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
 }
 
-/** Splits a span into whole days, hours, minutes, and seconds. */
 export function splitSpan(milliseconds: number) {
   const totalSeconds = Math.floor(Math.abs(milliseconds) / 1_000);
   return {
@@ -33,7 +30,6 @@ export function splitSpan(milliseconds: number) {
   };
 }
 
-/** The indexes of the fastest and slowest laps, once there are at least two laps. */
 export function findLapExtremes(laps: readonly number[]) {
   if (laps.length < 2) return { best: -1, worst: -1 };
   let best = 0;
@@ -47,7 +43,6 @@ export function findLapExtremes(laps: readonly number[]) {
 
 export type PomodoroPhase = "focus" | "shortBreak" | "longBreak";
 
-/** The phase after the current one: a long break after every `roundsBeforeLongBreak` focus sessions. */
 export function getNextPomodoroPhase(
   phase: PomodoroPhase,
   completedFocusSessions: number,

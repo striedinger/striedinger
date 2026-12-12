@@ -7,7 +7,6 @@ import { TextLayerBox } from "./text-layer-box";
 import { measureTextLayerBox } from "./text-layers";
 
 interface TextLayerOverlayProps {
-  /** The pixel size of the image the layers are drawn on, used to measure them. */
   canvasSize: Size;
   layerLabel: string;
   layers: readonly TextLayer[];
@@ -16,7 +15,6 @@ interface TextLayerOverlayProps {
   selectedId: string | null;
 }
 
-/** Drag handles for the text layers of an image; tapping elsewhere clears the selection. */
 export function TextLayerOverlay({
   canvasSize,
   layerLabel,

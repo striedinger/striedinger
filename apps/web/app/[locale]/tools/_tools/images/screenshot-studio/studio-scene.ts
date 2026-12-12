@@ -18,7 +18,6 @@ export type StudioBackground =
 
 export type AnnotationTool = "arrow" | "rectangle" | "text";
 
-/** A mark on the screenshot. Coordinates are fractions of the screenshot's width and height. */
 export type Annotation =
   | { color: string; id: string; kind: "arrow"; x1: number; x2: number; y1: number; y2: number }
   | { color: string; id: string; kind: "rectangle"; x1: number; x2: number; y1: number; y2: number }
@@ -30,14 +29,10 @@ export interface StudioScene {
   background: StudioBackground;
   cornerRadius: number;
   frame: StudioFrame;
-  /** Light or dark window chrome. */
   frameTheme: "dark" | "light";
   padding: number;
-  /** For phones: a Dynamic Island, a notch, or neither. */
   phoneCutout: "island" | "none" | "notch";
   scale: number;
-  /** From 0 to 100. */
   shadow: number;
-  /** The address in a browser frame or the title of a desktop window. */
   title: string;
 }

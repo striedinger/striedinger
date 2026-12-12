@@ -5,7 +5,6 @@ import { toPointer } from "./diff-json";
 
 export type JsonLineMark = "added" | "changed" | "removed";
 
-/** One line of a pretty-printed document, marked when it belongs to a difference. */
 export interface JsonLine {
   depth: number;
   mark: JsonLineMark | undefined;
@@ -14,7 +13,6 @@ export interface JsonLine {
 
 const maximumLines = 5_000;
 
-/** The differences to highlight on one side of the side-by-side view, by JSON Pointer. */
 export function getSideMarks(differences: readonly JsonDifference[], side: "after" | "before") {
   const marks = new Map<string, JsonLineMark>();
   for (const difference of differences) {
@@ -27,7 +25,6 @@ export function getSideMarks(differences: readonly JsonDifference[], side: "afte
   return marks;
 }
 
-/** Pretty-prints a document line by line, marking the lines of every highlighted path. */
 export function renderJsonLines(
   value: JsonValue,
   marks: ReadonlyMap<string, JsonLineMark>,

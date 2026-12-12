@@ -13,13 +13,11 @@ interface GeneratedValueCardProps {
   copyLabel: string;
   generateLabel: string;
   onGenerate: () => void;
-  /** Shown before the first value is generated. */
   placeholder: string;
   regenerateLabel: string;
   value: string;
 }
 
-/** A freshly generated secret with copy and regenerate actions. Values stay in memory only. */
 export function GeneratedValueCard({
   children,
   copiedLabel,

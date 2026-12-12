@@ -8,7 +8,6 @@ import { loadDeveloperWebMessages } from "./web/load-messages";
 
 const getCachedTranslator = cache(createTranslatorForLocale);
 
-/** Translates the strings of every developer tool, with the shared tool strings. */
 export function getDeveloperToolsTranslator(locale: Locale) {
   return getCachedTranslator(locale);
 }

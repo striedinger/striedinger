@@ -48,7 +48,6 @@ function preview(value: JsonValue) {
     : text;
 }
 
-/** Parses both documents and compares them, preparing the lists and views the tool shows. */
 export function processJsonDiff(request: JsonDiffRequest): JsonDiffResponse {
   const before = parseJsonDocument(request.before);
   const after = parseJsonDocument(request.after);

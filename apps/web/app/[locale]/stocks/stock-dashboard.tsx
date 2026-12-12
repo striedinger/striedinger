@@ -36,7 +36,6 @@ const StockDetailSheet = lazy(function importStockDetailSheet() {
 interface StockDashboardProps {
   detail: Promise<StockDetail | null>;
   labels: StocksLabels;
-  /** The watchlist the URL carries, as the server read it; `null` for the default one. */
   listParameter: string | null;
   locale: string;
   quotes: Promise<Record<string, StockQuote>>;
@@ -48,11 +47,6 @@ interface StockDashboardProps {
 
 const defaultListParameter = defaultStocks.map(getSymbol).join(",");
 
-/**
- * iOS Stocks: a search field over the watchlist, each row with today's sparkline, price, and
- * change, and a sheet for the stock a row or search result opens. The browser keeps the
- * watchlist; the page mirrors it into the URL so the server can stream its quotes.
- */
 export function StockDashboard({
   detail,
   labels,
@@ -230,13 +224,11 @@ export function StockDashboard({
   );
 }
 
-/** The URL's watchlist parameter for a saved watchlist, leaving the default one out. */
 function getListParameter(watchlist: readonly StockIdentity[]) {
   const list = watchlist.map(getSymbol).join(",");
   return list === defaultListParameter ? null : list;
 }
 
-/** A linked stock as far as the page knows it before the server names it. */
 function findKnownStock(symbol: string): StockIdentity {
   return (
     featuredStocks.find(hasSymbol(symbol)) ?? { currency: "USD", exchange: "", name: "", symbol }

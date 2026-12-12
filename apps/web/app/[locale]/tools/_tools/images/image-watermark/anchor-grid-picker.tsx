@@ -11,7 +11,6 @@ interface AnchorGridPickerProps {
   value: GridAnchor;
 }
 
-/** A three-by-three grid of buttons for one of nine positions. */
 export function AnchorGridPicker({ label, labels, onChange, value }: AnchorGridPickerProps) {
   return (
     <div

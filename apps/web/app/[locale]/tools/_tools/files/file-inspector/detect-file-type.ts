@@ -3,7 +3,6 @@ import type { FileCategory } from "../shared/file-categories";
 import { getExtension } from "../shared/file-categories";
 import { fileFormats } from "./file-signatures";
 
-/** What a file's bytes say it is. */
 export interface DetectedType {
   category: FileCategory;
   extensions: readonly string[];
@@ -12,7 +11,6 @@ export interface DetectedType {
   name: string;
 }
 
-/** How many bytes from the start of a file detection needs, enough for ISO images. */
 export const detectionHeadLength = 65_536;
 
 function derived(
@@ -138,7 +136,6 @@ const otherDerived = {
   mpegTs: derived("mpegts", "MPEG transport stream", "video/mp2t", "video", "ts mts m2ts"),
 } as const;
 
-/** Identifies a file from its first bytes, or returns `null` for unrecognized binary data. */
 export function detectFileType(head: Uint8Array): DetectedType | null {
   if (isMpegTransportStream(head)) return otherDerived.mpegTs;
   const matched = fileFormats.find(function matchesFormat(candidate) {
@@ -259,13 +256,10 @@ function latin1(bytes: Uint8Array) {
 }
 
 export interface TypeMismatch {
-  /** The extension does not belong to the detected format. */
   extension: boolean;
-  /** The browser's guess from the name is a different kind of media than the content. */
   mime: boolean;
 }
 
-/** Compares what the name and the browser claim with what the bytes say. */
 export function findTypeMismatch(
   fileName: string,
   browserMime: string,

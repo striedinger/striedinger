@@ -44,7 +44,7 @@ export async function recordVisit(visitId: string, data: VisitServerData) {
   const credentials = getUpstashRestCredentials();
 
   if (!credentials) {
-    // oxlint-disable-next-line no-console -- server logs are the visit record when no KV store is configured
+    // oxlint-disable-next-line no-console
     console.log(`[card-visit] ${visitId}`, JSON.stringify(data));
     return;
   }
@@ -67,11 +67,11 @@ export async function recordVisit(visitId: string, data: VisitServerData) {
     });
 
     if (!response.ok) {
-      // oxlint-disable-next-line no-console -- surfaces KV failures in the server logs
+      // oxlint-disable-next-line no-console
       console.error(`[card-visit] KV write failed with status ${response.status}`);
     }
   } catch (error) {
-    // oxlint-disable-next-line no-console -- surfaces KV failures in the server logs
+    // oxlint-disable-next-line no-console
     console.error("[card-visit] KV write failed", error);
   }
 }

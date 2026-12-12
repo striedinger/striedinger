@@ -1,12 +1,7 @@
-/** Draws a 32-bit seed from the platform's cryptographic random source. */
 export function createRandomSeed() {
   return crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
 }
 
-/**
- * Returns a deterministic SplitMix32 generator for a seed, so a shuffle or generated text stays
- * put while typing and changes only when a new seed is drawn.
- */
 export function createSeededRandom(seed: number) {
   let state = seed >>> 0;
   return function nextRandom() {

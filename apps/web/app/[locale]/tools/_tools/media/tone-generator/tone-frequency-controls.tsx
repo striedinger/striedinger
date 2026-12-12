@@ -33,7 +33,6 @@ function formatFrequency(frequency: number) {
   return `${frequency < 100 ? frequency.toFixed(1) : Math.round(frequency)} Hz`;
 }
 
-/** A large frequency readout with a logarithmic slider, an exact field, and note buttons. */
 export function ToneFrequencyControls({
   frequency,
   messages,

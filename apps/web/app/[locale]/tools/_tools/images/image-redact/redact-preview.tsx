@@ -22,7 +22,6 @@ import { burnRedactions } from "./render-redactions";
 export type RedactTool = "rect" | "brush";
 
 interface RedactPreviewProps {
-  /** The brush width in full-resolution pixels. */
   brushSize: number;
   getRegionLabel: (index: number) => string;
   label: string;
@@ -45,7 +44,6 @@ function toPolylinePoints(points: readonly Point[]) {
     .join(" ");
 }
 
-/** The image with every area burned in, and the boxes and brush strokes that define them. */
 export function RedactPreview({
   brushSize,
   getRegionLabel,

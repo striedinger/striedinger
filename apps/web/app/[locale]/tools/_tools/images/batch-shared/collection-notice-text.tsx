@@ -6,16 +6,13 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 
 interface CollectionNoticeTextProps {
   labels: {
-    /** Contains `{count}`. */
     rejected: string;
-    /** Contains `{count}` and `{max}`. */
     skipped: string;
   };
   maxFiles: number;
   notice: ImageCollectionNotice | null;
 }
 
-/** Explains, in red, which added files were left out and why. */
 export function CollectionNoticeText({ labels, maxFiles, notice }: CollectionNoticeTextProps) {
   if (!notice) return null;
   const parts = [

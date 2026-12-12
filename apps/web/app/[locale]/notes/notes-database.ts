@@ -81,11 +81,6 @@ export async function readStoredNotes(): Promise<StoredNotes> {
   }
 }
 
-/**
- * Writes records in one transaction and resolves whether they reached the device. Browsers
- * without IndexedDB keep notes in memory only, which counts as saved because nothing can be
- * retried.
- */
 async function writeRecords(
   storeName: string,
   records: readonly object[],

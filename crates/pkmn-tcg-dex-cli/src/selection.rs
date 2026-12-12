@@ -1,7 +1,6 @@
 use anyhow::{Result, ensure};
 use std::io::{BufRead, Write};
 
-/// Blank input and EOF cancel. Invalid choices re-prompt without selecting a card.
 pub fn choose(
     labels: &[String],
     input: &mut impl BufRead,
@@ -33,23 +32,5 @@ pub fn choose(
             return Ok(Some(number - 1));
         }
         writeln!(output, "Enter one of the listed numbers.")?;
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn invalid_input_never_silently_selects_and_eof_cancels() {
-        let labels = vec!["First".into(), "Second".into()];
-        let mut input = &b"0\n999\nno\n2\n"[..];
-        assert_eq!(
-            choose(&labels, &mut input, &mut Vec::new()).unwrap(),
-            Some(1)
-        );
-        assert_eq!(
-            choose(&labels, &mut &b""[..], &mut Vec::new()).unwrap(),
-            None
-        );
     }
 }

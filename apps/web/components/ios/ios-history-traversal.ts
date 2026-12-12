@@ -7,10 +7,6 @@ interface HistoryTraversalRegistry {
 
 const registryKey = "iosHistoryTraversalRegistry";
 
-/**
- * Shared through the global object because `instrumentation-client.ts`, which installs the
- * listener, and the app's chunks may each evaluate this module.
- */
 function getRegistry(): HistoryTraversalRegistry {
   const host = globalThis as typeof globalThis & { [registryKey]?: HistoryTraversalRegistry };
   host[registryKey] ??= { handlers: new Set(), isListening: false };
@@ -21,11 +17,6 @@ function runHandlers(event: PopStateEvent) {
   for (const handler of getRegistry().handlers) handler(event);
 }
 
-/**
- * Listens for browser back and forward before the Next.js router does. Listeners on the
- * window run in the order they were added, whatever their phase, so this runs from
- * `instrumentation-client.ts`, ahead of the router, letting a handler take over a traversal.
- */
 export function listenForHistoryTraversal() {
   const registry = getRegistry();
   if (registry.isListening) return;
@@ -33,7 +24,6 @@ export function listenForHistoryTraversal() {
   window.addEventListener("popstate", runHandlers);
 }
 
-/** Runs `handler` for each history traversal, before the router handles it. */
 export function handleHistoryTraversal(handler: HistoryTraversalHandler) {
   listenForHistoryTraversal();
   const { handlers } = getRegistry();

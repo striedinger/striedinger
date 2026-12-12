@@ -1,6 +1,5 @@
 import type { PDFDocument } from "pdf-lib";
 
-/** The editable fields of a PDF's document information dictionary. */
 export interface PdfInfoFields {
   author: string;
   creationDate: Date | undefined;
@@ -12,7 +11,6 @@ export interface PdfInfoFields {
   title: string;
 }
 
-/** What a PDF says about itself: its Info fields, its XMP packet, and whether it has an ID. */
 export interface PdfMetadata {
   hasDocumentId: boolean;
   info: PdfInfoFields;
@@ -21,7 +19,6 @@ export interface PdfMetadata {
 
 export interface PdfMetadataChanges {
   info: PdfInfoFields;
-  /** Deletes the Info dictionary and the XMP stream, ignoring `info`. */
   removeAll: boolean;
   removeDocumentId: boolean;
   removeXmp: boolean;
@@ -34,7 +31,6 @@ async function loadDocument(bytes: Uint8Array) {
   return PDFDocument.load(bytes, { throwOnInvalidObject: false, updateMetadata: false });
 }
 
-/** Reads the metadata of decrypted PDF bytes. */
 export async function readPdfMetadata(bytes: Uint8Array): Promise<PdfMetadata> {
   const document = await loadDocument(bytes);
   const hasInfo = document.context.trailerInfo.Info !== undefined;
@@ -73,7 +69,6 @@ async function readXmp(document: PDFDocument) {
   }
 }
 
-/** Writes new metadata into decrypted PDF bytes and returns the saved document. */
 export async function writePdfMetadata(
   bytes: Uint8Array,
   changes: PdfMetadataChanges,
@@ -127,13 +122,11 @@ function pad(value: number) {
   return String(value).padStart(2, "0");
 }
 
-/** Formats a date for a `datetime-local` field, in local time. */
 export function toDateTimeLocalValue(date: Date | undefined) {
   if (!date || Number.isNaN(date.getTime())) return "";
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-/** Reads a `datetime-local` field's value as a local date. */
 export function fromDateTimeLocalValue(value: string) {
   if (value === "") return undefined;
   const date = new Date(value);

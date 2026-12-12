@@ -6,7 +6,6 @@ interface ChartDataTableProps {
   rows: ReadonlyArray<readonly string[]>;
 }
 
-/** The chart's numbers as a table, for reading exact values and for assistive technology. */
 export function ChartDataTable({ columns, heading, rows }: ChartDataTableProps) {
   return (
     <details className="group flex flex-col">
@@ -20,7 +19,7 @@ export function ChartDataTable({ columns, heading, rows }: ChartDataTableProps) 
               {columns.map(function renderHeader(column, index) {
                 return (
                   <th
-                    // oxlint-disable-next-line react/no-array-index-key -- column names can repeat
+                    // oxlint-disable-next-line react/no-array-index-key
                     key={index}
                     scope="col"
                     className="sticky top-0 border-b border-ios-separator bg-ios-grouped-cell px-3 py-2 font-semibold text-ios-label"
@@ -34,12 +33,12 @@ export function ChartDataTable({ columns, heading, rows }: ChartDataTableProps) 
           <tbody>
             {rows.map(function renderRow(row, rowIndex) {
               return (
-                // oxlint-disable-next-line react/no-array-index-key -- rows keep the chart's order and never reorder
+                // oxlint-disable-next-line react/no-array-index-key
                 <tr key={rowIndex}>
                   {row.map(function renderCell(cell, cellIndex) {
                     return (
                       <td
-                        // oxlint-disable-next-line react/no-array-index-key -- cells are fixed column positions
+                        // oxlint-disable-next-line react/no-array-index-key
                         key={cellIndex}
                         className="px-3 py-1.5 text-ios-label tabular-nums"
                       >

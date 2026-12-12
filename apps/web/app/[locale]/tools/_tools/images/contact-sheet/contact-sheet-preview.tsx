@@ -8,13 +8,11 @@ import { ToolPreviewSurface } from "../../../../../../components/tools/tool-prev
 
 interface ContactSheetPreviewProps {
   label: string;
-  /** Draws the sheet at preview size. */
   render: () => DrawingCanvas | null;
 }
 
 const redrawDelay = 120;
 
-/** Shows the current sheet, redrawn shortly after the settings stop changing. */
 export function ContactSheetPreview({ label, render }: ContactSheetPreviewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 

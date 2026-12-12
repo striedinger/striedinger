@@ -10,12 +10,6 @@ interface NotesToolbarProps {
   label: string;
 }
 
-/**
- * The floating iOS 26 bottom toolbar: glass controls hover over content with a soft scroll
- * edge behind them, and the whole bar rides above the software keyboard. On phones, where one
- * pane shows at a time, the toolbar stays in place while panes push and pop beneath it, and
- * its controls cross-fade, like a navigation controller's toolbar.
- */
 export function NotesToolbar({ children, className, label }: NotesToolbarProps) {
   return (
     <div

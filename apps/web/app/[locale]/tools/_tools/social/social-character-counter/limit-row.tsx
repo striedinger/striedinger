@@ -2,17 +2,14 @@ import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
 interface LimitRowProps {
-  /** Extra lines under the bar, such as a hashtag count. */
   details: readonly { isOver: boolean; text: string }[];
   label: string;
   length: number;
   limit: number;
-  /** Shows the count against the limit, such as `120 / 280`. */
   progressLabel: string;
   remainingLabel: string;
 }
 
-/** A platform's limit with a progress bar that turns orange near it and red past it. */
 export function LimitRow({
   details,
   label,

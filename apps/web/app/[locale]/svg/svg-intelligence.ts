@@ -22,7 +22,6 @@ interface SvgRequestContext {
   signal: AbortSignal;
 }
 
-/** Asks the model to apply a change, then checks that the answer is still a valid SVG. */
 export async function editSvgWithModel(
   source: string,
   request: string,
@@ -48,7 +47,6 @@ export async function editSvgWithModel(
   }
 }
 
-/** Looks at the rendered drawing and writes an accessible title and description into it. */
 export async function describeSvgWithModel(
   source: string,
   locale: string,
@@ -85,8 +83,7 @@ export async function describeSvgWithModel(
   }
 }
 
-/** Puts `<title>` and `<desc>` first inside the root element, replacing any already there. */
-export function insertTitleAndDescription(source: string, title: string, description: string) {
+function insertTitleAndDescription(source: string, title: string, description: string) {
   const openingTag = /<svg\b[^>]*>/i.exec(source);
   if (!openingTag) return source;
   const insertAt = openingTag.index + openingTag[0].length;

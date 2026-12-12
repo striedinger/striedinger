@@ -1,7 +1,6 @@
 import type { SemverCalculatorMessageKey } from "./semver-calculator-messages";
 import type { BumpType } from "./semver-tools";
 
-/** The lazily loaded semver helpers. */
 export type SemverTools = typeof import("./semver-tools");
 
 export const bumpLabelKeys = {

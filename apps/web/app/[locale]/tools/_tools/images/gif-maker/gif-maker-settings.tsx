@@ -21,7 +21,6 @@ interface GifMakerSettingsProps {
 
 const playCounts = ["0", "1", "2", "3", "5", "10"] as const;
 
-/** Timing, size, and color settings for the GIF. */
 export function GifMakerSettings({ messages, onChange, settings }: GifMakerSettingsProps) {
   return (
     <>

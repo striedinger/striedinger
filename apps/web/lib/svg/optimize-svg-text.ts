@@ -4,7 +4,6 @@ import type {
   SvgWorkerResponse,
 } from "./svg-optimization";
 
-/** Optimizes SVG markup with SVGO, off the main thread where workers exist. */
 export async function optimizeSvgText(source: string, options: SvgOptimizationOptions) {
   if (typeof Worker === "undefined") {
     return (await import("./svg-optimization")).optimizeSvgSource(source, options);
@@ -12,7 +11,6 @@ export async function optimizeSvgText(source: string, options: SvgOptimizationOp
   return optimizeInWorker({ ...options, source });
 }
 
-/** Multipass SVGO can take seconds on large drawings, so it runs off the main thread. */
 function optimizeInWorker(request: SvgWorkerRequest): Promise<string> {
   const worker = new Worker(new URL("./svg-worker.ts", import.meta.url), { type: "module" });
   return new Promise<string>(function waitForOptimizedSvg(resolve, reject) {

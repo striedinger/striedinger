@@ -10,17 +10,13 @@ use oxc_span::{GetSpan, SourceType};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, rc::Rc};
 
-/// Source grammar, independent of the strict-module execution mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Language {
-    /// ECMAScript with no TypeScript grammar extensions.
     JavaScript,
-    /// TypeScript with erasure restricted by the lowering whitelist.
     TypeScript,
 }
 
-/// Conservative pre-parser limit including punctuation in comments and annotations.
 pub const SYNTAX_BUDGET: usize = 2048;
 
 fn syntax_cost(source: &str) -> usize {
@@ -43,14 +39,10 @@ struct Binding {
 }
 type Env = BTreeMap<String, Rc<Binding>>;
 
-/// Explicit ambient assumptions for isolated declarations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Intrinsics {
-    /// No property reads or calls.
     None,
-    /// Only pristine Math.max.
     MathMax,
-    /// Pristine Math.max, Math.abs, Number.NaN, Number.isFinite and Number.isSafeInteger.
     Numeric,
 }
 
@@ -63,20 +55,12 @@ impl Intrinsics {
     }
 }
 
-/// An isolated declaration with a half-open byte range in the parsed module.
 pub struct Lowered {
-    /// Validated positional semantics.
     pub function: Function,
-    /// Declaration start, excluding the export keyword.
     pub start: u32,
-    /// Byte after the declaration.
     pub end: u32,
 }
 
-/// Parse a single isolated function. Reject every construct outside the semantic model.
-///
-/// # Errors
-/// Reports unsupported syntax with a byte span, or parsing diagnostics.
 pub fn lower(source: &str, language: Language, assume_math_max: bool) -> Result<Function, String> {
     let intrinsics = if assume_math_max {
         Intrinsics::MathMax
@@ -86,10 +70,6 @@ pub fn lower(source: &str, language: Language, assume_math_max: bool) -> Result<
     Ok(lower_module(source, language, None, intrinsics)?.function)
 }
 
-/// Select a single top-level declaration by its local name, without evaluating the module.
-///
-/// # Errors
-/// Rejects ambiguous selections, captures, unsupported control flow and over-budget input.
 pub fn lower_module(
     source: &str,
     language: Language,

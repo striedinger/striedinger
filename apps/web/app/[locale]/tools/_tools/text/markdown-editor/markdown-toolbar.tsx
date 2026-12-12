@@ -38,7 +38,6 @@ function keepEditorSelection(event: MouseEvent<HTMLButtonElement>) {
   event.preventDefault();
 }
 
-/** Formatting buttons that act on the editor's selection. */
 export function MarkdownToolbar({ messages, onFormat }: MarkdownToolbarProps) {
   return (
     <div

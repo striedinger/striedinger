@@ -16,7 +16,6 @@ const smallPrimes = [
   BigInt(37),
 ];
 
-/** Below this bound, Miller–Rabin with the first twelve primes as bases is exact. */
 export const deterministicPrimeLimit = BigInt("3317044064679887385961981");
 
 function modPow(base: bigint, exponent: bigint, modulus: bigint) {
@@ -31,7 +30,6 @@ function modPow(base: bigint, exponent: bigint, modulus: bigint) {
   return result;
 }
 
-/** Miller–Rabin, deterministic for every n below `deterministicPrimeLimit` (beyond 2⁶⁴). */
 export function isPrime(n: bigint) {
   if (n < bigTwo) return false;
   for (const prime of smallPrimes) {
@@ -55,7 +53,6 @@ export function isPrime(n: bigint) {
   });
 }
 
-/** Finds a nontrivial factor of an odd composite with Pollard's rho (Brent's variant). */
 function pollardRho(n: bigint) {
   for (let constant = bigOne; constant < BigInt(100); constant += bigOne) {
     let x = bigTwo;
@@ -80,10 +77,6 @@ function pollardRho(n: bigint) {
   return null;
 }
 
-/**
- * Factors |n| into primes in ascending order with exponents. Returns null when a factor
- * resists Pollard's rho, which only happens far beyond 64-bit numbers.
- */
 export function factorize(n: bigint): { exponent: number; prime: bigint }[] | null {
   let remaining = absBigInt(n);
   if (remaining < bigTwo) return [];
@@ -121,14 +114,12 @@ export function factorize(n: bigint): { exponent: number; prime: bigint }[] | nu
   return grouped;
 }
 
-/** The smallest prime greater than n. */
 export function nextPrime(n: bigint) {
   let candidate = n < bigTwo ? bigTwo : n + bigOne;
   while (!isPrime(candidate)) candidate += bigOne;
   return candidate;
 }
 
-/** The largest prime less than n, or null below 3. */
 export function previousPrime(n: bigint) {
   for (let candidate = n - bigOne; candidate >= bigTwo; candidate -= bigOne) {
     if (isPrime(candidate)) return candidate;

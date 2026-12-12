@@ -7,7 +7,6 @@ export interface CalendarDate {
 const millisecondsPerDay = 86_400_000;
 const maximumBusinessDaySteps = 1_000_000;
 
-/** Parses `YYYY-MM-DD` into a calendar date, rejecting impossible days. */
 export function parseIsoDate(value: string): CalendarDate | undefined {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
   if (!match) return undefined;
@@ -24,7 +23,6 @@ export function formatIsoDate({ year, month, day }: CalendarDate) {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-/** Days since 1970-01-01, so date math never meets daylight saving changes. */
 export function toDayNumber({ year, month, day }: CalendarDate) {
   const date = new Date(0);
   date.setUTCFullYear(year, month - 1, day);
@@ -36,12 +34,10 @@ function fromDayNumber(dayNumber: number): CalendarDate {
   return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
 }
 
-/** A `Date` at UTC midnight of the day, for `Intl` formatting with `timeZone: "UTC"`. */
 export function dayNumberToDate(dayNumber: number) {
   return new Date(dayNumber * millisecondsPerDay);
 }
 
-/** The weekday from 0 (Sunday) to 6 (Saturday). */
 export function getWeekday(dayNumber: number) {
   return (((dayNumber + 4) % 7) + 7) % 7;
 }
@@ -54,7 +50,6 @@ function isLeapYear(year: number) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
-/** Adds calendar months, keeping the day within the target month (Jan 31 + 1 month = Feb 28/29). */
 function addMonths(date: CalendarDate, months: number): CalendarDate {
   const monthIndex = date.year * 12 + (date.month - 1) + months;
   const year = Math.floor(monthIndex / 12);
@@ -65,13 +60,11 @@ function addMonths(date: CalendarDate, months: number): CalendarDate {
 export interface CalendarDifference {
   days: number;
   months: number;
-  /** -1 when the end comes before the start. */
   sign: 1 | -1;
   totalDays: number;
   years: number;
 }
 
-/** The years, months, and days from one date to another, and the total number of days. */
 export function differenceBetween(
   start: CalendarDate,
   end: CalendarDate,
@@ -97,9 +90,7 @@ export function differenceBetween(
 }
 
 export interface WorkweekOptions {
-  /** Day numbers of holidays, as returned by `toDayNumber`. */
   holidays: ReadonlySet<number>;
-  /** Weekdays that are not worked, from 0 (Sunday) to 6 (Saturday). */
   weekendDays: ReadonlySet<number>;
 }
 
@@ -114,7 +105,6 @@ export interface BusinessDayCount {
   weekendDays: number;
 }
 
-/** Counts working days from the start date up to the end date (inclusive when asked). */
 export function countBusinessDays(
   start: CalendarDate,
   end: CalendarDate,
@@ -135,7 +125,6 @@ export function countBusinessDays(
 
 export type DateUnit = "days" | "weeks" | "months" | "years" | "businessDays";
 
-/** Adds or subtracts an amount of a unit; business days skip weekends and holidays. */
 export function addToDate(
   date: CalendarDate,
   amount: number,
@@ -179,7 +168,6 @@ export interface AgeDetails {
   totalMonths: number;
 }
 
-/** A person's exact age on a day, and when their next birthday falls. */
 export function calculateAge(birth: CalendarDate, onDate: CalendarDate): AgeDetails | undefined {
   const onDayNumber = toDayNumber(onDate);
   if (toDayNumber(birth) > onDayNumber) return undefined;
@@ -202,7 +190,6 @@ export function calculateAge(birth: CalendarDate, onDate: CalendarDate): AgeDeta
 export interface WeekDetails {
   dayOfYear: number;
   daysInYear: number;
-  /** The ISO weekday from 1 (Monday) to 7 (Sunday). */
   isoWeekday: number;
   quarter: number;
   week: number;
@@ -212,7 +199,6 @@ export interface WeekDetails {
   weekYear: number;
 }
 
-/** The ISO 8601 week, the ISO week-numbering year, the day of the year, and the quarter. */
 export function getWeekDetails(date: CalendarDate): WeekDetails {
   const dayNumber = toDayNumber(date);
   const { week, weekYear, isoWeekday } = getIsoWeek(dayNumber);
@@ -238,7 +224,6 @@ function getIsoWeek(dayNumber: number) {
   return { isoWeekday, weekYear, week: Math.floor((thursday - weekYearStart) / 7) + 1 };
 }
 
-/** Reads dates written as `YYYY-MM-DD`, one per line or separated by commas. */
 export function parseDateList(text: string) {
   const dayNumbers = new Set<number>();
   const invalid: string[] = [];

@@ -6,12 +6,6 @@ import { createOrientationTiff, readTiffSummary } from "./tiff-summary";
 const startOfScan = 0xda;
 const endOfImage = 0xd9;
 
-/**
- * Removes metadata segments from a JPEG without touching its compressed image data: EXIF and
- * XMP (APP1), IPTC (APP13), comments, other application segments, and bytes after the image.
- * JFIF (APP0) and Adobe (APP14) stay because decoders need them; the ICC profile (APP2) stays
- * when asked.
- */
 export function stripJpegMetadata(bytes: Uint8Array, options: StripOptions): StripResult {
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new Error("Not a JPEG file.");
   const parts: Uint8Array[] = [bytes.subarray(0, 2)];
@@ -96,7 +90,6 @@ function classifySegment(bytes: Uint8Array, marker: number, payloadOffset: numbe
   return "keep";
 }
 
-/** Finds where entropy-coded data ends: the next marker that is not stuffing or a restart. */
 function findEntropyEnd(bytes: Uint8Array, start: number) {
   let index = start;
   while (index < bytes.length - 1) {

@@ -1,8 +1,3 @@
-/**
- * Maps RGBA pixels to palette indices, spreading each pixel's rounding error to its neighbors
- * with Floyd–Steinberg dithering when asked. Pixels under half opacity take the transparent
- * index when there is one.
- */
 export function indexFrame(
   pixels: Uint8ClampedArray,
   width: number,

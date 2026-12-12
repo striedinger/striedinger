@@ -41,12 +41,9 @@ export interface RegexToken {
   depth: number;
   kind: RegexTokenKind;
   lazy: boolean;
-  /** The pattern source this token covers. */
   source: string;
-  /** Detail such as a group number, a name, a character, or quantifier bounds. */
   value: string;
   maximum: string;
-  /** Where the token starts in the pattern. */
   start: number;
 }
 
@@ -84,7 +81,6 @@ function formatCodePoint(codePoint: number) {
   return `U+${codePoint.toString(16).toUpperCase().padStart(4, "0")}`;
 }
 
-/** Reads the escape at `start` (a backslash) and returns its token and length. */
 function readEscape(pattern: string, start: number, depth: number): RegexToken {
   const next = pattern[start + 1] ?? "";
   const simpleKind = simpleEscapes[next];
@@ -179,7 +175,6 @@ function readQuantifier(pattern: string, start: number, depth: number): RegexTok
   return token("quantifier-range", source, depth, minimum, maximum);
 }
 
-/** Splits a pattern into tokens that each get a plain-language explanation. */
 export function explainRegex(pattern: string): RegexToken[] {
   const tokens: RegexToken[] = [];
   let index = 0;

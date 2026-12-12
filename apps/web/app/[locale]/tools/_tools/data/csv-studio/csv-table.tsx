@@ -30,10 +30,6 @@ function getNextSort(sort: TableView["sort"], columnId: number): TableView["sort
   return undefined;
 }
 
-/**
- * A scrolling table that renders only the rows in view, with a sticky header whose column
- * names sort by number, date, or text.
- */
 export function CsvTable({
   columns,
   emptyLabel,
@@ -59,7 +55,7 @@ export function CsvTable({
     <div
       role="region"
       aria-label={label}
-      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the scrolling region must be reachable by keyboard to scroll it
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
       tabIndex={0}
       className="max-h-[70svh] min-h-40 overflow-auto rounded-ios-xl bg-ios-grouped-cell outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50"
       onScroll={function trackScroll(event) {
@@ -107,7 +103,7 @@ export function CsvTable({
         <tbody>
           {topSpace > 0 ? (
             <tr aria-hidden="true" style={{ height: topSpace }}>
-              {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- an empty, hidden spacer that only reserves the height of rows outside the viewport */}
+              {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label */}
               <td colSpan={columns.length + 1} />
             </tr>
           ) : null}
@@ -138,7 +134,7 @@ export function CsvTable({
           })}
           {bottomSpace > 0 ? (
             <tr aria-hidden="true" style={{ height: bottomSpace }}>
-              {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- an empty, hidden spacer that only reserves the height of rows outside the viewport */}
+              {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label */}
               <td colSpan={columns.length + 1} />
             </tr>
           ) : null}

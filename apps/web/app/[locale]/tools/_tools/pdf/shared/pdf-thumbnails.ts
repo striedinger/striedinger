@@ -3,18 +3,12 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { canvasToBlob } from "../../../../../../lib/tools/images";
 import { renderPdfPage } from "./pdfjs-document";
 
-/** Rendering more pages at once only slows the visible ones down. */
 const maximumConcurrentRenders = 2;
 
 const cachedThumbnails = new WeakMap<PDFDocumentProxy, Map<string, string>>();
 const waitingRenders: Array<() => void> = [];
 let activeRenders = 0;
 
-/**
- * Renders a page as a JPEG object URL about `width` pixels wide, at most two pages at a time.
- * Results are cached per document until `releasePdfThumbnails`; aborting the signal while the
- * page waits or renders, such as when it scrolls away, cancels it.
- */
 export async function getPdfPageThumbnail(
   document: PDFDocumentProxy,
   pageNumber: number,
@@ -48,7 +42,6 @@ export async function getPdfPageThumbnail(
   }
 }
 
-/** Frees the cached thumbnails of a document, before destroying it. */
 export function releasePdfThumbnails(document: PDFDocumentProxy) {
   for (const url of cachedThumbnails.get(document)?.values() ?? []) URL.revokeObjectURL(url);
   cachedThumbnails.delete(document);

@@ -2,9 +2,7 @@ import type { StockTimeframe } from "./types";
 
 import { defaultStockTimeframe } from "./stock-page-state";
 
-/** Everything the Stocks page keeps in its URL, which the server reads to stream its data. */
 export interface StocksUrlState {
-  /** Comma-separated watchlist symbols, or `null` for the default watchlist. */
   list: string | null;
   query: string;
   symbol: string | null;

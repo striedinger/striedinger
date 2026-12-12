@@ -18,10 +18,6 @@ interface PodcastsNewFeedProps {
   skeleton: ReactNode;
 }
 
-/**
- * The latest episodes from followed shows. Followed shows live in this browser, so the server
- * leaves the feed to the browser, which renders it with the stored shows on its first pass.
- */
 export function PodcastsNewFeed({ episodes, skeleton }: PodcastsNewFeedProps) {
   use(browser("Followed shows are stored in the browser."));
   const { messages } = usePodcasts();

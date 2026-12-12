@@ -27,7 +27,6 @@ const maxTiles = 80;
 const width = 1000;
 const height = 625;
 
-/** A squarified treemap of a folder's direct contents; tap a folder's tile to open it. */
 export function FolderTreemap({ folder, locale, messages, onOpenFolder }: FolderTreemapProps) {
   const entries: { data: TreemapEntry; value: number }[] = [
     ...folder.folders.map(function toFolderEntry(child) {

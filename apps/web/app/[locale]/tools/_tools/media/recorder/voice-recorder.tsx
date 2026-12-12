@@ -24,7 +24,6 @@ interface VoiceRecorderProps {
   messages: ToolMessages<RecorderMessageKey>;
 }
 
-/** Records the microphone with a live level meter and waveform, and exports WAV. */
 export function VoiceRecorder({ messages }: VoiceRecorderProps) {
   const [microphoneId, setMicrophoneId] = useState("");
   const [stream, setStream] = useState<MediaStream | null>(null);

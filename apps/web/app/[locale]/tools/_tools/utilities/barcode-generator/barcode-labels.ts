@@ -19,7 +19,6 @@ export const barcodeHintKeys = {
   itf14: "13 digits, or 14 with the check digit",
 } as const satisfies Record<BarcodeFormat, BarcodeGeneratorMessageKey>;
 
-/** The message for an encoding error, which depends on the symbology for invalid characters. */
 export function getBarcodeErrorKey(
   format: BarcodeFormat,
   error: BarcodeError,

@@ -14,7 +14,6 @@ import { textTools } from "./catalog/text";
 import { utilitiesTools } from "./catalog/utilities";
 import { toolCategoryIds } from "./tool-catalog-types";
 
-/** Every tool, grouped by the category that owns it. */
 export const toolCatalog: readonly ToolCatalogEntry[] = [
   ...imagesTools,
   ...pdfTools,
@@ -30,7 +29,6 @@ export const toolCatalog: readonly ToolCatalogEntry[] = [
   ...securityTools,
 ];
 
-/** The tools served by the `/tools/[slug]` route, as opposed to tools with their own route. */
 export const routedTools = toolCatalog.filter(function hasNoOwnRoute(entry) {
   return entry.href === undefined;
 });
@@ -64,7 +62,6 @@ const toolsByCategory = new Map(
   }),
 );
 
-/** The tools a category lists: its own, then those it borrows from other categories. */
 export function getCategoryTools(category: ToolCategoryId): readonly ToolCatalogEntry[] {
   return toolsByCategory.get(category) ?? [];
 }

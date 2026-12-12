@@ -34,18 +34,14 @@ const receivedFileType = "application/octet-stream";
 interface DropSessionState {
   abortController: AbortController | null;
   action: MessageAction | null;
-  /** Peers that joined after files were shared and have not been asked about them yet. */
   latePeers: Set<string>;
   peers: Set<string>;
   progressFrames: Map<string, ScheduledProgressFrame>;
   queue: Promise<void>;
-  /** Bytes and files accepted from every peer, reserved before they arrive. */
   receivedBytes: number;
   receivedFileCount: number;
-  /** Peers already told the session is full; sending again disconnects them. */
   sessionLimitedPeers: Set<string>;
   sharedFiles: SharedFile[];
-  /** Shared file ids each peer joined too late to receive without the sender confirming. */
   withheldFileIds: Map<string, Set<string>>;
 }
 
@@ -76,7 +72,6 @@ export function DropTool({ labels }: DropToolProps) {
     withheldFileIds: new Map(),
   });
   const copyResetTimeoutIds = useRef(new Set<number>());
-  /** The room this tab is in, so following an invite to the same room keeps the session. */
   const activeRoomCode = useRef<string | null>(null);
 
   useEffect(function initializeRoomFromFragment() {
@@ -589,7 +584,6 @@ function cancelProgressUpdates(session: DropSessionState) {
   session.progressFrames.clear();
 }
 
-/** Marks transfers that leaving the room cut off: sends can be retried, partial files are gone. */
 function interruptTransfers(transfers: TransferItem[]) {
   return transfers.flatMap<TransferItem>(function interruptTransfer(transfer) {
     if (transfer.status !== "sending") return [transfer];
@@ -662,12 +656,12 @@ async function sendSharedFile(
       },
       signal,
     });
-    // oxlint-disable-next-line typescript/no-unnecessary-condition -- The signal can abort while the send is awaited.
+    // oxlint-disable-next-line typescript/no-unnecessary-condition
     if (signal.aborted) return;
     cancelProgressUpdate(session, progressKey);
     updateOutgoingTransfer(setTransfers, sharedFile.id, { progress: 1, status: "complete" });
   } catch {
-    // oxlint-disable-next-line typescript/no-unnecessary-condition -- The signal can abort while the send is awaited.
+    // oxlint-disable-next-line typescript/no-unnecessary-condition
     if (signal.aborted) return;
     cancelProgressUpdate(session, progressKey);
     updateOutgoingTransfer(setTransfers, sharedFile.id, {

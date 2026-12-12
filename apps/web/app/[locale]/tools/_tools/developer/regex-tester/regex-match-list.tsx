@@ -47,7 +47,7 @@ export function RegexMatchList({ matches, messages }: RegexMatchListProps) {
                 {match.groups.map(function renderGroup(group, groupIndex) {
                   const range = match.groupRanges?.[groupIndex];
                   return (
-                    // oxlint-disable-next-line react/no-array-index-key -- capture groups are identified by their position
+                    // oxlint-disable-next-line react/no-array-index-key
                     <div key={groupIndex} className="contents">
                       <dt className="font-mono text-ios-secondary-label">${groupIndex + 1}</dt>
                       <dd className="min-w-0 wrap-anywhere">

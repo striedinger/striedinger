@@ -7,7 +7,6 @@ import {
 } from "../batch-shared/drawing-canvas";
 import { groupColorRuns } from "./ascii-art";
 
-/** Downscales the image to one pixel per character (or braille dot) and reads the pixels. */
 export function sampleImage(image: ImageBitmap, width: number, height: number) {
   const canvas = createDrawingCanvas(width, height);
   const context = getDrawingContext(canvas);
@@ -22,7 +21,6 @@ export function sampleImage(image: ImageBitmap, width: number, height: number) {
 
 interface AsciiImageStyle {
   background: string;
-  /** Draws each character in its cell's color; otherwise in `foreground`. */
   colored: boolean;
   fontSize: number;
   foreground: string;
@@ -30,7 +28,6 @@ interface AsciiImageStyle {
 
 const fontFamily = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace';
 
-/** Draws the art as an image, one monospace line per row. */
 export function renderAsciiImage(art: AsciiArt, style: AsciiImageStyle) {
   const padding = style.fontSize;
   const measuring = getDrawingContext(createDrawingCanvas(1, 1));

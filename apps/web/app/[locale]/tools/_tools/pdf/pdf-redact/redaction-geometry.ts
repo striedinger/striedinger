@@ -1,15 +1,10 @@
-/** The parts of a pdf.js text item that locate its glyphs. */
 export interface PositionedText {
-  /** Height of the text in user space, from pdf.js. */
   height: number;
   str: string;
-  /** The text matrix `[a b c d e f]` in user space. */
   transform: readonly number[];
-  /** Advance width of the whole string in user space. */
   width: number;
 }
 
-/** A rectangle on the page as displayed, from its top left, in points. */
 export interface ViewRect {
   height: number;
   left: number;
@@ -23,7 +18,6 @@ export interface TextSearch {
   regex: boolean;
 }
 
-/** Builds the regular expression a search runs, or `undefined` for an empty or invalid one. */
 export function createSearchPattern(search: TextSearch) {
   if (!search.query) return undefined;
   const source = search.regex
@@ -37,7 +31,6 @@ export function createSearchPattern(search: TextSearch) {
   }
 }
 
-/** Finds every match of a search in a page's text items, as runs of characters per item. */
 export function findTextMatches(items: readonly PositionedText[], pattern: RegExp) {
   let text = "";
   const owners: { item: number; offset: number }[] = [];
@@ -66,11 +59,6 @@ export function findTextMatches(items: readonly PositionedText[], pattern: RegEx
   return matches;
 }
 
-/**
- * The displayed rectangle covering characters `start` to `end` of a text item, assuming evenly
- * spaced characters, with room for ascenders and descenders. `viewport` is the pdf.js
- * viewport transform at scale 1, which maps user space to the page as displayed.
- */
 export function getTextRunRect(
   item: PositionedText,
   start: number,
@@ -115,7 +103,6 @@ export function getTextRunRect(
   };
 }
 
-/** Scales and clamps a displayed rectangle onto a canvas of the page rendered at `scale`. */
 export function toCanvasRect(
   rect: ViewRect,
   scale: number,

@@ -9,16 +9,13 @@ import { useEffect, useState } from "react";
 import { copyText } from "../../lib/copy-text";
 
 interface ToolCopyValueRowProps {
-  /** Announced after copying, such as "Copied". */
   copiedLabel: string;
-  /** Names the copy action for assistive technology, such as "Copy". */
   copyLabel: string;
   label: string;
   monospace?: boolean;
   value: string;
 }
 
-/** A read-only result row that copies its value when tapped. */
 export function ToolCopyValueRow({
   copiedLabel,
   copyLabel,

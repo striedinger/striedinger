@@ -1,7 +1,3 @@
-/**
- * Whisper's language codes, which are ISO 639-1 apart from Javanese, mapped to the ISO 639-2/T
- * codes MP4 subtitle tracks are tagged with.
- */
 const iso6392ByWhisperCode = new Map(
   (
     "af:afr am:amh ar:ara as:asm az:aze ba:bak be:bel bg:bul bn:ben bo:bod br:bre bs:bos ca:cat " +
@@ -20,7 +16,6 @@ const iso6392ByWhisperCode = new Map(
     }),
 );
 
-/** The language as a BCP 47 tag; Whisper writes Javanese as `jw` rather than `jv`. */
 export function toLanguageTag(whisperCode: string) {
   return whisperCode === "jw" ? "jv" : whisperCode;
 }

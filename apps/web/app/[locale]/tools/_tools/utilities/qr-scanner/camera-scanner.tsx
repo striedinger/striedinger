@@ -22,7 +22,6 @@ interface TorchCapabilities extends MediaTrackCapabilities {
   torch?: boolean;
 }
 
-/** A live camera preview that looks for codes a few times per second, preferring the rear camera. */
 export function CameraScanner({ messages, onCodes, onError }: CameraScannerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [track, setTrack] = useState<MediaStreamTrack | null>(null);

@@ -1,14 +1,9 @@
 const fencePattern = /^ {0,3}(`{3,}|~{3,})/;
 
-/** Splits Markdown into lines with LF endings. */
 export function splitMarkdownLines(markdown: string) {
   return markdown.replaceAll(/\r\n?/g, "\n").split("\n");
 }
 
-/**
- * Numbers the blocks whose content is never Markdown, fenced code (fences included) and YAML
- * front matter: each line gets its block's number, or 0 outside them.
- */
 export function markLiteralLines(lines: readonly string[]) {
   const literal = lines.map(function startUnmarked() {
     return 0;
@@ -54,28 +49,22 @@ export function markLiteralLines(lines: readonly string[]) {
   return literal;
 }
 
-/** Whether a line is a fence that opens or closes a code block. */
 function isFenceLine(line: string) {
   return fencePattern.test(line);
 }
 
-/** Whether a line is a thematic break such as `---` or `* * *`. */
 export function isThematicBreak(line: string) {
   return /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(line);
 }
 
-/** Matches a bullet or ordered list item: indentation, marker, spacing, and content. */
 export const listItemPattern = /^(\s*)([-*+]|\d{1,9}[.)])([ \t]+|$)(.*)$/;
 
-/** Matches an ATX heading: hashes and the raw text after them. */
 export const atxHeadingPattern = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/;
 
-/** Removes an ATX heading's optional closing hashes. */
 export function trimClosingHashes(text: string) {
   return text.replace(/(?:^|[ \t]+)#+[ \t]*$/, "").trim();
 }
 
-/** Whether `line` underlines the previous line as a setext heading, and at which level. */
 export function getSetextLevel(previousLine: string | undefined, line: string) {
   if (previousLine === undefined || previousLine.trim() === "") return undefined;
   if (

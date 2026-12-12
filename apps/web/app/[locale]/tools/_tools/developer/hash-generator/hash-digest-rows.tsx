@@ -17,7 +17,6 @@ interface HashDigestRowsProps {
   messages: ToolMessages<HashGeneratorMessageKey>;
 }
 
-/** One tap-to-copy row per computed digest. */
 export function HashDigestRows({ digests, format, isHmac, messages }: HashDigestRowsProps) {
   return hashAlgorithms.map(function renderDigest(algorithm) {
     const digest = digests[algorithm];

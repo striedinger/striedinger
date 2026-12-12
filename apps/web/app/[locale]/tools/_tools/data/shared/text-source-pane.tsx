@@ -17,29 +17,24 @@ export interface TextSourceLabels {
   open: string;
   placeholder: string;
   sample: string;
-  /** `{size}` is the largest file the pane reads. */
   tooLarge: string;
   unreadable: string;
 }
 
 interface TextSourcePaneProps {
-  /** The file chooser's filter, such as `.csv,.tsv,text/csv`. */
   accept: string;
-  /** A problem with the text, shown in red in place of the footer. */
   error?: string | undefined;
   footer?: string | undefined;
   heading: string;
   labels: TextSourceLabels;
   maximumBytes: number;
   onChange: (text: string) => void;
-  /** Called with the chosen file's name, so outputs can be named after it. */
   onFileName?: (fileName: string) => void;
   sample: string;
   size?: "lg" | "md" | "sm";
   value: string;
 }
 
-/** A text input that also opens or accepts a dropped file and can load a sample. */
 export function TextSourcePane({
   accept,
   error,

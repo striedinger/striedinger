@@ -1,6 +1,5 @@
 import type { PlacedSprite, SpriteSheetLayout } from "./pack-sprites";
 
-/** Turns file names into unique CSS class names, such as `icon-arrow-left`. */
 export function createSpriteNames(fileNames: readonly string[]) {
   const used = new Map<string, number>();
   return fileNames.map(function toName(fileName) {
@@ -23,10 +22,6 @@ function toCssPixels(value: number, scale: number) {
   return `${Number((value / scale).toFixed(3))}px`;
 }
 
-/**
- * CSS classes that show each sprite with `background-position`. With a scale above 1, the sheet
- * is treated as a high-density image and every length is divided by it.
- */
 export function createSpriteCss(
   layout: SpriteSheetLayout,
   names: readonly string[],
@@ -46,7 +41,6 @@ export function createSpriteCss(
   return rules.join("\n\n");
 }
 
-/** A JSON atlas in TexturePacker's hash format, which most game engines read. */
 export function createTexturePackerAtlas(
   layout: SpriteSheetLayout,
   fileNames: readonly string[],

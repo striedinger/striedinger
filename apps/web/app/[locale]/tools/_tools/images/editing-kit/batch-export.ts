@@ -1,6 +1,5 @@
 import { createZip } from "../../../../../../lib/tools/create-zip";
 
-/** The most images a batch tool accepts at once, to bound memory. */
 export const maxBatchImages = 30;
 
 export interface ImageFileItem {
@@ -8,7 +7,6 @@ export interface ImageFileItem {
   id: string;
 }
 
-/** Wraps chosen files for a batch list, keeping only images and the batch limit. */
 export function createImageFileItems(existingCount: number, files: readonly File[]) {
   return files
     .filter(function isImage(file) {
@@ -20,10 +18,6 @@ export function createImageFileItems(existingCount: number, files: readonly File
     });
 }
 
-/**
- * Renders and encodes images one at a time, so only one full-resolution image is in memory,
- * then bundles them into a ZIP archive.
- */
 export async function exportImagesAsZip(
   items: readonly ImageFileItem[],
   render: (item: ImageFileItem) => Promise<{ blob: Blob; name: string }>,
@@ -31,7 +25,7 @@ export async function exportImagesAsZip(
 ) {
   const entries: { data: Blob; name: string }[] = [];
   for (const item of items) {
-    // oxlint-disable-next-line no-await-in-loop -- One full-resolution image at a time bounds memory.
+    // oxlint-disable-next-line no-await-in-loop
     const { blob, name } = await render(item);
     entries.push({ data: blob, name });
     onProgress?.(entries.length);

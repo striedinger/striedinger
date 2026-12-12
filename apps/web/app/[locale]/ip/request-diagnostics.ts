@@ -93,7 +93,7 @@ export function collectRequestDiagnostics(
   };
 }
 
-export function getClientIp(requestHeaders: HeadersLike): string {
+function getClientIp(requestHeaders: HeadersLike): string {
   const forwardedAddress =
     requestHeaders.get("x-vercel-forwarded-for") ??
     requestHeaders.get("x-forwarded-for") ??

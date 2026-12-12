@@ -7,10 +7,6 @@ interface SafeZoneOverlayProps {
   zones: readonly SafeZone[];
 }
 
-/**
- * Draws a platform's covered areas and visibility guides over a preview, in the image's own
- * pixel coordinates, without touching the exported image.
- */
 export function SafeZoneOverlay({ height, labels, width, zones }: SafeZoneOverlayProps) {
   const fontSize = Math.round(Math.min(width, height) * 0.035);
   const strokeWidth = Math.max(2, Math.round(Math.min(width, height) * 0.004));

@@ -10,9 +10,7 @@ import {
 import { setOwnProperty } from "../shared/own-property";
 
 export interface SchemaInferenceOptions {
-  /** Forbids properties that no sample had. */
   closedObjects: boolean;
-  /** Lists the values of a string field that only ever took a few. */
   detectEnums: boolean;
   detectFormats: boolean;
   includeExamples: boolean;
@@ -30,7 +28,6 @@ const kindOrder: readonly JsonKind[] = [
   "null",
 ];
 
-/** Infers a JSON Schema (draft 2020-12) that every sample satisfies. */
 export function inferJsonSchema(
   samples: readonly JsonValue[],
   options: SchemaInferenceOptions,

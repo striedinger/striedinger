@@ -22,7 +22,6 @@ interface ShadowLayerListProps {
   selectedId: string;
 }
 
-/** The shadow's layers, the first painted on top, with add and remove actions. */
 export function ShadowLayerList({
   addLabel,
   heading,

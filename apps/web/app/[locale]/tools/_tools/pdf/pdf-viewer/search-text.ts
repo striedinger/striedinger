@@ -1,4 +1,3 @@
-/** A text item from pdf.js's text layer. */
 export interface TextRun {
   hasEOL: boolean;
   str: string;
@@ -6,7 +5,6 @@ export interface TextRun {
   width: number;
 }
 
-/** A page's searchable text: its runs joined, with where each run starts. */
 export interface PageText {
   runs: ReadonlyArray<{ run: TextRun; start: number }>;
   text: string;
@@ -18,7 +16,6 @@ export interface TextMatch {
   start: number;
 }
 
-/** Joins a page's runs, adding a space at line ends so phrases match across lines. */
 export function buildPageText(runs: readonly TextRun[]): PageText {
   const positioned: Array<{ run: TextRun; start: number }> = [];
   let text = "";
@@ -30,11 +27,7 @@ export function buildPageText(runs: readonly TextRun[]): PageText {
   return { runs: positioned, text };
 }
 
-/**
- * Folds case and accents one UTF-16 unit at a time, so positions in the folded text match the
- * original. Units that fold to more than one character are only lowercased or kept as is.
- */
-export function foldForSearch(text: string) {
+function foldForSearch(text: string) {
   let folded = "";
   for (const character of text) {
     const stripped = character.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase();
@@ -46,7 +39,6 @@ export function foldForSearch(text: string) {
   return folded.replaceAll(/\s/gu, " ");
 }
 
-/** Every non-overlapping occurrence of `query` across pages, ignoring case and accents. */
 export function findTextMatches(pages: readonly PageText[], query: string): TextMatch[] {
   const needle = foldForSearch(query.trim()).replaceAll(/ +/gu, " ");
   if (needle === "") return [];
@@ -62,10 +54,6 @@ export function findTextMatches(pages: readonly PageText[], query: string): Text
   return matches;
 }
 
-/**
- * The rectangles, in PDF user space as `[x1, y1, x2, y2]`, that cover a match. Character
- * positions inside a run are estimated from its width, which pdf.js reports per run.
- */
 export function getMatchRectangles(page: PageText, match: Pick<TextMatch, "end" | "start">) {
   const rectangles: Array<[number, number, number, number]> = [];
   for (const { run, start } of page.runs) {

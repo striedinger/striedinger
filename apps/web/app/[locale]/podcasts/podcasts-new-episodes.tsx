@@ -17,10 +17,6 @@ interface PodcastsNewEpisodesProps {
   followedIds: readonly string[];
 }
 
-/**
- * The New tab's episodes. They load on the server for the shows listed in the URL; when the
- * user follows or unfollows a show, the URL is updated so the list loads for the new set.
- */
 export function PodcastsNewEpisodes({ episodes, followedIds }: PodcastsNewEpisodesProps) {
   const { messages } = usePodcasts();
   const iosRouter = useIosRouter();

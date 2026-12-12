@@ -18,7 +18,6 @@ const stringFormatPatterns: Readonly<Record<StringFormat, RegExp>> = {
 
 const stringFormats = Object.keys(stringFormatPatterns) as StringFormat[];
 
-/** True when a string matches a JSON Schema format this tool recognizes. */
 export function matchesStringFormat(value: string, format: string) {
   const pattern = stringFormatPatterns[format as StringFormat] as RegExp | undefined;
   if (!pattern) return true;
@@ -29,9 +28,7 @@ export function matchesStringFormat(value: string, format: string) {
 
 const maximumDistinctStrings = 64;
 
-/** What every sample seen at one position of a JSON document had in common. */
 export interface JsonShape {
-  /** How many samples had a value at this position. */
   count: number;
   examples: JsonValue[];
   formatMatches: Map<StringFormat, number>;
@@ -42,7 +39,6 @@ export interface JsonShape {
   objectCount: number;
   properties: Map<string, JsonShape>;
   stringCount: number;
-  /** Distinct strings, or `undefined` once there are too many to be an enumeration. */
   strings: Set<string> | undefined;
 }
 
@@ -69,7 +65,6 @@ function getJsonKind(value: JsonValue): JsonKind {
   return typeof value as "boolean" | "object" | "string";
 }
 
-/** Merges one more sample into a shape, recursing into object properties and array items. */
 export function addJsonSample(shape: JsonShape, value: JsonValue) {
   const pending: Array<{ shape: JsonShape; value: JsonValue }> = [{ shape, value }];
   for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
@@ -117,12 +112,10 @@ export function addJsonSample(shape: JsonShape, value: JsonValue) {
   }
 }
 
-/** True when the property was present in every object seen at this position. */
 export function isRequiredProperty(shape: JsonShape, propertyShape: JsonShape) {
   return propertyShape.count >= shape.objectCount;
 }
 
-/** The format every string at this position matched, preferring the most specific. */
 export function getCommonStringFormat(shape: JsonShape): StringFormat | undefined {
   if (shape.stringCount === 0) return undefined;
   return stringFormats.find(function matchedEveryString(format) {
@@ -134,7 +127,6 @@ export type JsonSamplesResult =
   | Exclude<JsonDocumentResult, { status: "valid" }>
   | { status: "valid"; samples: JsonValue[] };
 
-/** Reads one JSON document, or many as JSON Lines, as samples of the same structure. */
 export function readJsonSamples(text: string): JsonSamplesResult {
   const document = parseJsonDocument(text);
   if (document.status === "valid") return { status: "valid", samples: [document.value] };

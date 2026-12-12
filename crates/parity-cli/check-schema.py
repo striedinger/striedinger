@@ -1,4 +1,3 @@
-"""Check actual CLI reports and reject mismatched evidence classifications."""
 import json
 from pathlib import Path
 import subprocess

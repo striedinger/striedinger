@@ -2,11 +2,7 @@ import { formatIpv4, parseIpv4, parseIpv4AnyFormat } from "./ipv4";
 
 const allBits = (BigInt(1) << BigInt(128)) - BigInt(1);
 
-/**
- * Reads an IPv6 address as a 128-bit integer. Accepts `::` compression, an embedded IPv4
- * tail, surrounding brackets, and a zone such as `%eth0`, which is ignored.
- */
-export function parseIpv6(text: string) {
+function parseIpv6(text: string) {
   const address = text
     .trim()
     .replace(/^\[(.*)\]$/, "$1")
@@ -54,7 +50,6 @@ function getGroups(value: bigint) {
   });
 }
 
-/** Writes all eight groups with four digits each. */
 export function expandIpv6(value: bigint) {
   return getGroups(value)
     .map(function formatGroup(group) {
@@ -63,10 +58,6 @@ export function expandIpv6(value: bigint) {
     .join(":");
 }
 
-/**
- * Writes the canonical form from RFC 5952: lowercase, no leading zeros, and the longest run
- * of two or more zero groups replaced by `::`. IPv4-mapped addresses keep a dotted tail.
- */
 export function compressIpv6(value: bigint) {
   if (value >> BigInt(32) === BigInt(0xff_ff))
     return `::ffff:${formatIpv4(Number(value & BigInt(0xff_ff_ff_ff)))}`;
@@ -95,7 +86,6 @@ export interface Ipv6Network {
   prefix: number;
 }
 
-/** Reads `2001:db8::1/48`; a bare address is a /128. */
 export function parseIpv6Network(text: string): Ipv6Network | undefined {
   const [addressText = "", prefixText, ...rest] = text.trim().split("/");
   if (rest.length > 0) return undefined;
@@ -111,7 +101,6 @@ function prefixMask(prefix: number) {
   return allBits ^ ((BigInt(1) << BigInt(128 - prefix)) - BigInt(1));
 }
 
-/** The first and last address of a prefix and how many addresses it holds. */
 export function describeIpv6Network({ address, prefix }: Ipv6Network) {
   const mask = prefixMask(prefix);
   const first = address & mask;
@@ -156,7 +145,6 @@ const typeBlocks: readonly (readonly [string, number, Ipv6Type])[] = [
   ["2000::", 3, "global-unicast"],
 ];
 
-/** Names the special-purpose block an IPv6 address belongs to. */
 export function getIpv6Type(address: bigint): Ipv6Type {
   for (const [blockText, prefix, type] of typeBlocks) {
     const mask = prefixMask(prefix);
@@ -165,19 +153,16 @@ export function getIpv6Type(address: bigint): Ipv6Type {
   return "reserved";
 }
 
-/** The IPv4 address inside an IPv4-mapped or NAT64 address, if any. */
 export function getEmbeddedIpv4(address: bigint) {
   const type = getIpv6Type(address);
   if (type !== "ipv4-mapped" && type !== "ipv4-translated") return undefined;
   return formatIpv4(Number(address & BigInt(0xff_ff_ff_ff)));
 }
 
-/** The `ip6.arpa` name used for reverse DNS lookups. */
 export function toIpv6ReverseDns(address: bigint) {
   return `${expandIpv6(address).replaceAll(":", "").split("").toReversed().join(".")}.ip6.arpa`;
 }
 
-/** Reads an IPv4 address in any common form, including IPv4-mapped IPv6. */
 export function parseIpv4OrMapped(text: string) {
   const direct = parseIpv4AnyFormat(text);
   if (direct !== undefined) return direct;

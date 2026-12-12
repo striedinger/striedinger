@@ -8,10 +8,6 @@ const maximumBodyBytes = 64 * 1024;
 const maximumRememberedViolations = 500;
 const loggedViolationKeys = new Set<string>();
 
-/**
- * Collects the browser's reports for the report-only Content Security Policy and writes each new
- * violation to the server logs, where they show what an enforced policy would block.
- */
 export async function POST(request: NextRequest) {
   const contentType = request.headers.get("content-type") ?? "";
   const declaredLength = Number(request.headers.get("content-length") ?? "0");
@@ -40,17 +36,13 @@ export async function POST(request: NextRequest) {
     if (loggedViolationKeys.has(key)) continue;
     if (loggedViolationKeys.size >= maximumRememberedViolations) loggedViolationKeys.clear();
     loggedViolationKeys.add(key);
-    // oxlint-disable-next-line no-console -- the server logs are where violation reports are read
+    // oxlint-disable-next-line no-console
     console.warn(JSON.stringify({ event: "csp-violation", ...violation }));
   }
 
   return new Response(null, { status: 204 });
 }
 
-/**
- * The body as text, or undefined once it passes the size limit. Reading stops there, so a
- * client that streams an endless body without a declared length cannot exhaust memory.
- */
 async function readBodyWithinLimit(request: NextRequest): Promise<string | undefined> {
   if (!request.body) return "";
   const decoder = new TextDecoder();

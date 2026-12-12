@@ -1,13 +1,11 @@
 import { canvasToBlob } from "../../../../../../lib/tools/images";
 
-/** Creates a canvas of the given size, offscreen where the browser supports it. */
 export function createImageCanvas(width: number, height: number) {
   return typeof OffscreenCanvas === "function"
     ? new OffscreenCanvas(width, height)
     : Object.assign(document.createElement("canvas"), { height, width });
 }
 
-/** Encodes RGBA pixels as a PNG file. */
 export async function encodePixelsAsPng(pixels: Uint8ClampedArray, width: number, height: number) {
   const canvas = createImageCanvas(width, height);
   const context = canvas.getContext("2d") as CanvasRenderingContext2D | null;

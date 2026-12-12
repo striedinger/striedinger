@@ -34,7 +34,6 @@ interface MarkupPanelProps {
   tool: MarkupTool;
 }
 
-/** Freehand drawing and text on the photo, with undo and redo. */
 export function MarkupPanel({
   brush,
   canRedo,

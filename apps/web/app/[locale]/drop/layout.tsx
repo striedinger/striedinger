@@ -14,7 +14,6 @@ export const viewport: Viewport = {
   ],
 };
 
-/** Drop runs full screen like an installed iOS app. */
 export default async function DropLayout({ children }: Readonly<{ children: ReactNode }>) {
   const locale = await getRequestLocale();
   const appSwitcherLabels = await getAppSwitcherLabels(locale);

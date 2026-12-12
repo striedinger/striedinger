@@ -8,7 +8,6 @@ type ImageWorkerReply = { id: number; image: ImageData } | { error: string; id: 
 
 type ProcessImage<Request> = (image: ImageData, request: Request) => ImageData;
 
-/** Answers image requests inside a worker with a pure pixel function. */
 export function serveImageRequests<Request>(processImage: ProcessImage<Request>) {
   const scope = self as unknown as DedicatedWorkerGlobalScope;
   scope.addEventListener(
@@ -31,11 +30,6 @@ export function serveImageRequests<Request>(processImage: ProcessImage<Request>)
 }
 
 interface ImageWorkerClient<Request> {
-  /**
-   * Processes a copy of the image, so the caller's pixels stay usable. A request whose `signal`
-   * aborts before the worker reaches it is skipped and rejects with an `AbortError`, so a preview
-   * that changes quickly never waits behind work nobody will see.
-   */
   process: (image: ImageData, request: Request, signal?: AbortSignal) => Promise<ImageData>;
 }
 
@@ -47,10 +41,6 @@ interface QueuedImageRequest<Request> {
   signal: AbortSignal | undefined;
 }
 
-/**
- * Sends pixel work to a worker created on first use, and runs it inline where workers are
- * unavailable. Requests run one at a time, in order.
- */
 export function createImageWorkerClient<Request>(
   createWorker: () => Worker,
   processInline: ProcessImage<Request>,

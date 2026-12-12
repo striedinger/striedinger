@@ -1,7 +1,3 @@
-/**
- * Transforms `real` and `imaginary` in place with an iterative radix-2 Cooley–Tukey FFT. Both
- * arrays must have the same power-of-two length.
- */
 export function fft(real: Float64Array, imaginary: Float64Array) {
   const size = real.length;
   if (size !== imaginary.length || size === 0 || (size & (size - 1)) !== 0) {
@@ -52,7 +48,6 @@ export function fft(real: Float64Array, imaginary: Float64Array) {
   }
 }
 
-/** A Hann window of the given length, which tapers frames before an FFT to reduce leakage. */
 export function createHannWindow(size: number) {
   const hann = new Float64Array(size);
   for (let index = 0; index < size; index += 1) {

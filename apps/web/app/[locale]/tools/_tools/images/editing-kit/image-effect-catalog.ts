@@ -82,10 +82,6 @@ const effectParamIds = [
 
 export type EffectParamId = (typeof effectParamIds)[number];
 
-/**
- * A tunable parameter. Ranges marked `scalesWithImage` are lengths in full-resolution pixels,
- * scaled down for previews so they look the same as the export.
- */
 export type EffectParamSpec =
   | {
       defaultValue: number;
@@ -104,7 +100,6 @@ export type EffectValues = Readonly<Partial<Record<EffectParamId, number | strin
 
 interface ImageEffectDefinition {
   apply: (image: PixelImage, values: EffectReader) => void;
-  /** Whether an Intensity parameter blends the result with the original. */
   blendable: boolean;
   params: readonly EffectParamSpec[];
 }
@@ -367,13 +362,11 @@ const imageEffects: Readonly<Record<ImageEffectId, ImageEffectDefinition>> = {
   },
 };
 
-/** The parameters an effect offers, with Intensity last for effects that blend. */
 export function getEffectParams(effect: ImageEffectId): readonly EffectParamSpec[] {
   const definition = imageEffects[effect];
   return definition.blendable ? [...definition.params, intensityParam] : definition.params;
 }
 
-/** The starting value of every parameter of an effect. */
 export function getDefaultEffectValues(effect: ImageEffectId): EffectValues {
   return Object.fromEntries(
     getEffectParams(effect).map(function readDefault(param) {
@@ -382,10 +375,6 @@ export function getDefaultEffectValues(effect: ImageEffectId): EffectValues {
   );
 }
 
-/**
- * Applies an effect in place. `scale` is the size of this image relative to the full-resolution
- * original, so pixel lengths shrink with previews.
- */
 export function applyImageEffect(
   image: PixelImage,
   effect: ImageEffectId,

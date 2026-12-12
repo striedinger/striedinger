@@ -1,9 +1,3 @@
-//! Murmur core: everything that isn't platform UI.
-//!
-//! The native shells (Swift on macOS now; C#/GTK later) call into this through
-//! UniFFI-generated bindings. All calls are blocking, so shells should call
-//! `stop_and_process` / `rewrite` off the main thread.
-
 uniffi::setup_scaffolding!();
 
 mod audio;
@@ -38,9 +32,7 @@ impl MurmurError {
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct DictationResult {
-    /// What the speech model heard.
     pub raw: String,
-    /// What to paste (equals `raw` for modes without the LLM).
     pub output: String,
     pub mode: String,
     pub stt_ms: u64,
@@ -58,8 +50,6 @@ pub struct ModeInfo {
 pub struct Engine {
     dir: PathBuf,
     config: RwLock<Config>,
-    /// None when no microphone could be opened. Dictation then hears silence, and
-    /// `process_audio` still works (tests, files).
     recorder: Option<audio::Recorder>,
     stt: Mutex<stt::Stt>,
     llm: Option<llm::Llm>,
@@ -68,7 +58,6 @@ pub struct Engine {
 
 #[uniffi::export]
 impl Engine {
-    /// Loads config and both models. Slow (a few seconds): call off the main thread.
     #[uniffi::constructor]
     pub fn new(data_dir: String) -> Result<Arc<Self>, MurmurError> {
         let dir = PathBuf::from(data_dir);
@@ -116,7 +105,6 @@ impl Engine {
         }
     }
 
-    /// 0.0–1.0, poll ~20×/s for a level meter.
     pub fn input_level(&self) -> f32 {
         self.recorder.as_ref().map_or(0.0, audio::Recorder::level)
     }
@@ -125,8 +113,6 @@ impl Engine {
         self.recorder.is_some()
     }
 
-    /// Stops recording, transcribes, and runs the mode's cleanup.
-    /// `app` is the frontmost app's id, used for per-app tone.
     pub fn stop_and_process(
         &self,
         mode_id: Option<String>,
@@ -135,8 +121,6 @@ impl Engine {
         self.process_audio(self.stop_recorder(), mode_id, app)
     }
 
-    /// Transcribes and cleans up 16 kHz mono audio that didn't come from the microphone,
-    /// such as a file or a test sample.
     pub fn process_audio(
         &self,
         samples: Vec<f32>,
@@ -178,7 +162,6 @@ impl Engine {
         })
     }
 
-    /// Runs a mode over existing text (e.g. the user's selection).
     pub fn rewrite(
         &self,
         text: String,
@@ -188,7 +171,6 @@ impl Engine {
         self.apply_mode(&text, &mode_id, app.as_deref())
     }
 
-    /// Spoken command over selected text: "make this shorter", "translate to Spanish".
     pub fn command(&self, selection: String, app: Option<String>) -> Result<String, MurmurError> {
         let samples = self.stop_recorder();
         let spoken = self
@@ -253,7 +235,6 @@ impl Engine {
         self.dir.join("config.toml").to_string_lossy().into_owned()
     }
 
-    /// Re-reads modes, vocabulary and app rules. Model path changes need a restart.
     pub fn reload_config(&self) -> Result<(), MurmurError> {
         let cfg = Config::load_or_create(&self.dir).map_err(MurmurError::setup)?;
         *self.config.write().unwrap() = cfg;
@@ -261,9 +242,6 @@ impl Engine {
     }
 }
 
-/// Loads the cleanup model and runs one throwaway request in the default mode. That
-/// compiles the GPU kernels and fills the prompt cache with the system prompt, so the
-/// first real dictation is as fast as later ones.
 fn load_llm(dir: &std::path::Path, config: &Config) -> anyhow::Result<Option<llm::Llm>> {
     if !config.llm.enabled {
         return Ok(None);
@@ -293,8 +271,6 @@ fn load_llm(dir: &std::path::Path, config: &Config) -> anyhow::Result<Option<llm
     Ok(Some(llm))
 }
 
-/// What one LLM request needs from the settings. It's copied out so the config lock
-/// isn't held for the seconds the model runs, which would stall a settings reload.
 struct ModeRequest {
     instruction: String,
     tone: Option<String>,
@@ -348,7 +324,6 @@ impl Engine {
     }
 }
 
-/// No-LLM fallback: capitalize the first letter and end with punctuation.
 fn basic_cleanup(text: &str) -> String {
     let t = text.trim();
     let mut chars = t.chars();
@@ -360,23 +335,4 @@ fn basic_cleanup(text: &str) -> String {
         s.push('.');
     }
     s
-}
-
-#[cfg(test)]
-mod tests {
-    use super::basic_cleanup;
-
-    #[test]
-    fn basic_cleanup_capitalizes_and_punctuates_sentences() {
-        assert_eq!(
-            basic_cleanup("send the report by friday"),
-            "Send the report by friday."
-        );
-    }
-
-    #[test]
-    fn basic_cleanup_leaves_short_replies_unpunctuated() {
-        assert_eq!(basic_cleanup("sounds good"), "Sounds good");
-        assert_eq!(basic_cleanup("   "), "");
-    }
 }

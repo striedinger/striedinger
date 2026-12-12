@@ -12,7 +12,6 @@ interface ImageFileThumbnailProps {
   removeLabel: string;
 }
 
-/** A square thumbnail that selects a batch image, with a button that removes it. */
 export function ImageFileThumbnail({
   file,
   isSelected,

@@ -1,7 +1,5 @@
-/** How a platform counts text toward its limit. */
 export type CountingMethod = "twitter" | "graphemes" | "code-points" | "mastodon";
 
-/** A counted piece of text: one character, emoji, or link, with the span it covers. */
 interface WeightedUnit {
   end: number;
   start: number;
@@ -10,7 +8,6 @@ interface WeightedUnit {
 
 export interface TextMeasure {
   length: number;
-  /** The index in the measured text where the limit is first exceeded, or `null`. */
   overflowIndex: number | null;
 }
 
@@ -31,7 +28,6 @@ const urlPattern = new RegExp(
 const trailingPunctuation = /[.,!?;:)\]}'"…]+$/u;
 const emojiPattern = /\p{Extended_Pictographic}|\p{Regional_Indicator}|⃣/u;
 
-/** The links in text, as platforms detect them, without trailing punctuation. */
 export function findLinks(text: string): { end: number; start: number; url: string }[] {
   return Array.from(text.matchAll(urlPattern), function trimLink(match) {
     const url = match[0].replace(trailingPunctuation, "");
@@ -43,7 +39,6 @@ export function findLinks(text: string): { end: number; start: number; url: stri
 
 let graphemeSegmenter: Intl.Segmenter | null | undefined;
 
-/** Splits text into user-perceived characters, so a family emoji counts once. */
 export function splitGraphemes(text: string): { index: number; segment: string }[] {
   if (graphemeSegmenter === undefined) {
     graphemeSegmenter =
@@ -65,7 +60,6 @@ export function splitGraphemes(text: string): { index: number; segment: string }
   return graphemes;
 }
 
-/** Counts graphemes, the way Bluesky counts its 300-character limit. */
 export function countGraphemes(text: string) {
   return splitGraphemes(text).length;
 }
@@ -115,11 +109,6 @@ function weighUnits(text: string, method: CountingMethod): WeightedUnit[] {
   return units;
 }
 
-/**
- * Measures text the way a platform does. X weighs most CJK characters and every emoji as two
- * and every link as 23 (the twitter-text rules); Mastodon counts links as 23; Bluesky counts
- * graphemes; the rest count Unicode code points.
- */
 export function measureText(
   text: string,
   method: CountingMethod,
@@ -132,9 +121,4 @@ export function measureText(
     if (overflowIndex === null && length > limit) overflowIndex = unit.start;
   }
   return { length, overflowIndex };
-}
-
-/** The X (Twitter) weighted length of text after NFC normalization, checked against 280. */
-export function twitterLength(text: string) {
-  return measureText(text.normalize("NFC"), "twitter").length;
 }

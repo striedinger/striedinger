@@ -10,12 +10,10 @@ interface ImageCollectionHeaderLabels {
   add: string;
   clear: string;
   drop: string;
-  /** Such as "3 images", already formatted. */
   summary: string;
 }
 
 interface ImageCollectionHeaderProps {
-  /** Lets a whole folder of images be chosen. */
   allowFolder?: boolean;
   folderLabel?: string;
   labels: ImageCollectionHeaderLabels;
@@ -23,7 +21,6 @@ interface ImageCollectionHeaderProps {
   onFiles: (files: File[]) => void;
 }
 
-/** The count of images a tool holds, with buttons to add more or clear them, and a screen-wide drop target. */
 export function ImageCollectionHeader({
   allowFolder = false,
   folderLabel,

@@ -133,7 +133,7 @@ export function PdfPageSize({ messages }: PdfPageSizeProps) {
       const { detectWhiteSpace } = await import("./detect-white-space");
       const detected = new Map<number, DisplayMargins | undefined>();
       for (const index of indexes) {
-        // oxlint-disable-next-line no-await-in-loop -- One page at a time bounds canvas memory.
+        // oxlint-disable-next-line no-await-in-loop
         detected.set(index, await detectWhiteSpace(document, index + 1));
       }
       return {

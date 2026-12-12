@@ -19,7 +19,6 @@ import { getResizeTransform, growBox, mirrorMargins, shrinkBox, toUserMargins } 
 export type PageSizeOperation =
   | {
       kind: "crop";
-      /** Margins per page index, for white space detected on each page. */
       marginsForPage: (pageIndex: number) => DisplayMargins | undefined;
     }
   | { kind: "margins"; margins: DisplayMargins; mirror: boolean }
@@ -32,7 +31,6 @@ export type PageSizeOperation =
 
 const extraBoxes = ["BleedBox", "TrimBox", "ArtBox"] as const;
 
-/** Crops, pads, or resizes the chosen pages in place; other pages are left untouched. */
 export async function applyPageSize(
   bytes: Uint8Array,
   pageIndexes: readonly number[],

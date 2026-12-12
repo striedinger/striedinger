@@ -10,7 +10,6 @@ interface IosContentUnavailableProps {
   title: string;
 }
 
-/** The centered empty state used across iOS, matching ContentUnavailableView. */
 export function IosContentUnavailable({
   className,
   description,

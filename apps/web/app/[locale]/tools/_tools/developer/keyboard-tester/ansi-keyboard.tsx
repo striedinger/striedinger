@@ -7,7 +7,6 @@ interface AnsiKeyboardProps {
   seenCodes: readonly string[];
 }
 
-/** A US ANSI keyboard drawing that lights the keys held now and tints the keys pressed before. */
 export function AnsiKeyboard({ pressedCodes, seenCodes }: AnsiKeyboardProps) {
   return (
     <div

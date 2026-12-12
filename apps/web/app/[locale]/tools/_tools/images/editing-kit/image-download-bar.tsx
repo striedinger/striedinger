@@ -15,16 +15,13 @@ interface ImageDownloadBarProps {
     download: string;
     downloadZip?: string;
     processing: string;
-    /** Such as "Processing {done} of {total}…". */
     processingCount?: string;
   };
   onDownload: () => void;
-  /** Shown beside Download when a batch holds more than one image. */
   onDownloadZip?: (() => void) | undefined;
   progress?: { done: number; total: number } | null;
 }
 
-/** The floating bar with a tool's primary action: download the edited image, or all of them. */
 export function ImageDownloadBar({
   disabled = false,
   isBusy,

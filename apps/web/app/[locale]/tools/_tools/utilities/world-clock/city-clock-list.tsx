@@ -38,7 +38,6 @@ function getDayIndex(timeZone: string, now: number) {
   return Date.UTC(year, month - 1, day) / 86_400_000;
 }
 
-/** The live clocks; only this list re-renders every second. */
 export function CityClockList({ cities, locale, messages, onMove, onRemove }: CityClockListProps) {
   const now = useNow(1_000);
   const localTimeZone = useLocalTimeZone();

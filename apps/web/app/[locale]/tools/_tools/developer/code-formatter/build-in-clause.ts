@@ -1,9 +1,7 @@
 export type InClauseQuoting = "auto" | "double" | "none" | "single";
 
 export interface InClauseOptions {
-  /** Lines of `column IN (...)` joined with `OR` when set; bare `IN (...)` lists otherwise. */
   column: string;
-  /** Values per list, such as Oracle's limit of 1000; `0` keeps one list. */
   chunkSize: number;
   dedupe: boolean;
   quoting: InClauseQuoting;
@@ -11,8 +9,7 @@ export interface InClauseOptions {
 
 const numberPattern = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
 
-/** Splits pasted values on line breaks, commas, semicolons, and tabs, dropping surrounding quotes. */
-export function splitInClauseValues(text: string) {
+function splitInClauseValues(text: string) {
   return text
     .split(/[\n\r\t,;]+/)
     .map(function trimValue(value) {
@@ -31,7 +28,6 @@ function quoteValue(value: string, quoting: Exclude<InClauseQuoting, "auto">) {
   return `${quote}${value.replaceAll(quote, quote + quote)}${quote}`;
 }
 
-/** Builds SQL `IN` lists from pasted values, quoting text and leaving numbers bare in automatic mode. */
 export function buildInClause(text: string, options: InClauseOptions) {
   const values = splitInClauseValues(text);
   const unique = options.dedupe ? [...new Set(values)] : values;

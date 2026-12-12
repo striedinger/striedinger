@@ -10,7 +10,6 @@ interface TextDiffViewProps {
   heading: string;
 }
 
-/** Word-level changes: removed words struck through in red, added words in green. */
 export function TextDiffView({ changes, emptyLabel, heading }: TextDiffViewProps) {
   return (
     <section className="flex flex-col gap-2">

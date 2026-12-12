@@ -20,7 +20,6 @@ interface GifFrameTileProps {
 
 const thumbnailSize = 240;
 
-/** A frame thumbnail that toggles whether the frame is part of the export. */
 export function GifFrameTile({
   delayLabel,
   frame,

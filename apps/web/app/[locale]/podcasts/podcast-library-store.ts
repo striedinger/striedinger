@@ -93,7 +93,6 @@ function getServerLibrarySnapshot(): PodcastLibraryState {
   return emptyLibrary;
 }
 
-/** Another tab's writes arrive as storage events; one listener re-reads them for every subscriber. */
 function synchronizeOtherTabs(event: StorageEvent) {
   if (event.key !== null && !event.key.startsWith("podcast-")) return;
   libraryState = readLibrary();
@@ -122,16 +121,10 @@ function getServerFollowedSnapshot() {
   return emptyLibrary.followed;
 }
 
-/** Subscribes only to followed shows, so progress saves during playback do not re-render. */
 export function useFollowedPodcasts() {
   return useSyncExternalStore(subscribeToLibrary, getFollowedSnapshot, getServerFollowedSnapshot);
 }
 
-/**
- * One answer from the library, re-rendering only when that answer changes. Progress is saved
- * every few seconds during playback, so rows and screens subscribe to just what they show.
- * `select` must return a primitive or an item from the library, never a new object.
- */
 function useLibrarySelection<Selection>(select: (library: PodcastLibraryState) => Selection) {
   function getSelection() {
     return select(getLibrarySnapshot());
@@ -172,7 +165,6 @@ export function useIsPodcastFollowed(podcastId: string) {
   });
 }
 
-/** The show's most recently listened episode, to resume from its page. */
 export function useShowResumeItem(podcastId: string) {
   return useLibrarySelection(function findResumeItem(library) {
     return library.progress.find(function belongsToShow(item) {
@@ -181,7 +173,6 @@ export function useShowResumeItem(podcastId: string) {
   });
 }
 
-/** A saved or in-progress episode, so its screen can render before the show loads. */
 export function useLibraryEpisode(podcastId: string | null, episodeId: string | null) {
   return useLibrarySelection(function findEpisode(library) {
     if (!podcastId || !episodeId) return undefined;

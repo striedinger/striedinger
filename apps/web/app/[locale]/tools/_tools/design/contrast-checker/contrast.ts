@@ -25,7 +25,6 @@ export type ApcaLevel =
   | "minimum"
   | "fail";
 
-/** What an APCA Lc magnitude is enough for, following the APCA bronze simple guidance. */
 export function getApcaLevel(lc: number): ApcaLevel {
   const magnitude = Math.abs(lc);
   if (magnitude >= 90) return "body-preferred";
@@ -48,18 +47,12 @@ export function measureContrast(text: Rgba, background: Rgba) {
   };
 }
 
-/** Formats a ratio like WebAIM, truncating so a ratio never reads as passing when it is not. */
 export function formatRatio(ratio: number) {
   return `${String(Math.floor(ratio * 100) / 100)}:1`;
 }
 
 export type AdjustedColor = "text" | "background";
 
-/**
- * The color closest to `adjusted` in OKLCH lightness, at the same hue and chroma where sRGB
- * allows, that reaches `target` against the other color. `undefined` when neither lighter nor
- * darker reaches it.
- */
 export function suggestPassingColor(
   text: Rgba,
   background: Rgba,

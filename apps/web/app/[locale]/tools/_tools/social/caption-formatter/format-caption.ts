@@ -11,13 +11,10 @@ export const separatorStyles = ["none", "dots", "blank"] as const;
 export type SeparatorStyle = (typeof separatorStyles)[number];
 
 export interface CaptionOptions {
-  /** Hashtags never to use, separated by spaces or commas, with or without `#`. */
   bannedHashtags: string;
   blankLine: BlankLineFiller;
-  /** Replaces `-`, `*`, and `•` list markers at the start of lines; empty keeps them. */
   bulletEmoji: string;
   dedupeHashtags: boolean;
-  /** Tags or phrases to add, one per line or comma: `summer vibes` becomes `#SummerVibes`. */
   extraHashtags: string;
   hashtagLimit: number;
   hashtagPlacement: HashtagPlacement;
@@ -39,10 +36,8 @@ export const defaultCaptionOptions: CaptionOptions = {
 
 export interface FormattedCaption {
   caption: string;
-  /** The hashtag block for a first comment, when hashtags go there. */
   firstComment: string;
   hashtags: string[];
-  /** Tags left out as duplicates, banned, or past the limit. */
   removed: string[];
 }
 
@@ -57,11 +52,6 @@ const hashtagPattern = /(^|[^\p{L}\p{N}_&/#])#([\p{L}\p{N}_]*\p{L}[\p{L}\p{N}_]*
 const bulletPattern = /^(\s*)[-*•]\s+/u;
 const separatorLineCount = 5;
 
-/**
- * Formats a caption so it survives apps that collapse blank lines: empty lines get an
- * invisible character, trailing spaces go, list markers can become emoji, and hashtags are
- * collected, tidied, and moved to the end or to a first comment.
- */
 export function formatCaption(text: string, options: CaptionOptions): FormattedCaption {
   let lines = text.replaceAll(/\r\n?/g, "\n").split("\n");
   if (options.trimLines) {
@@ -164,8 +154,7 @@ function splitTagList(list: string) {
     .filter(Boolean);
 }
 
-/** Turns a phrase into hashtag text: `summer vibes 2024` → `SummerVibes2024`. */
-export function toHashtagText(phrase: string) {
+function toHashtagText(phrase: string) {
   const words = phrase.match(/[\p{L}\p{N}_]+/gu) ?? [];
   if (words.length === 1) return words.join("");
   return words

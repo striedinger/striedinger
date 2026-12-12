@@ -55,7 +55,6 @@ const base32VariantLabels = {
   crockford: "Crockford",
 } as const;
 
-/** The option rows that apply to the chosen scheme and direction. */
 export function TextCodecOptionRows({
   direction,
   messages,

@@ -33,7 +33,6 @@ function formatPixels(value: number) {
   return `${value} px`;
 }
 
-/** The pattern's shape, colors, scale, line thickness, and rotation. */
 export function PatternEditor({ messages, onChange, pattern }: PatternEditorProps) {
   return (
     <IosListSection className="px-0">

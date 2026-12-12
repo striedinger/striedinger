@@ -20,7 +20,7 @@ export const outputFormats = [
 ] as const;
 export type OutputFormat = (typeof outputFormats)[number];
 
-export interface ConvertOptions {
+interface ConvertOptions {
   batchSize: number;
   flattenNested: boolean;
   hasHeader: boolean;
@@ -60,7 +60,6 @@ export type ConvertResponse =
       rowCount: number;
     };
 
-/** File extension for each output format. */
 export const outputExtensions: Readonly<Record<OutputFormat, string>> = {
   csv: "csv",
   tsv: "tsv",

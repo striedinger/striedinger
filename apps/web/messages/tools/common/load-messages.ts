@@ -2,7 +2,6 @@ import type { Locale, TranslationCatalog } from "@workspace/i18n";
 
 import type { messages as englishMessages } from "./en";
 
-/** Strings shared by every tool's controls, such as Copy and Download. */
 export async function loadToolsCommonMessages(
   locale: Locale,
 ): Promise<TranslationCatalog<typeof englishMessages>> {

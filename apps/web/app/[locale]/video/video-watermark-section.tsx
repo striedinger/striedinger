@@ -29,7 +29,6 @@ interface VideoWatermarkSectionProps {
 
 const opacityOptions = ["0.5", "0.75", "1"] as const;
 
-/** Text and an optional logo burned into every frame, hopping between corners or fixed. */
 export function VideoWatermarkSection({
   labels,
   locale,

@@ -19,7 +19,6 @@ const harmonyHueOffsets = {
   "split-complementary": [0, 150, 210],
 } as const satisfies Record<Exclude<HarmonyType, "monochromatic">, readonly number[]>;
 
-/** Colors in harmony with a base color, rotating its OKLCH hue at constant lightness and chroma. */
 export function createHarmony(color: Rgba, type: HarmonyType): Rgba[] {
   const base = rgbToOklch({ ...color, alpha: 1 });
   if (type === "monochromatic") {
@@ -47,11 +46,6 @@ export interface ScaleColor {
   step: (typeof scaleSteps)[number];
 }
 
-/**
- * A Tailwind-like 50–950 scale in OKLCH: a fixed lightness curve, with the base color's hue and
- * chroma peaking around 500–600. With `anchor`, the step nearest the base color's lightness
- * becomes the base color itself.
- */
 export function createColorScale(color: Rgba, anchor: boolean): ScaleColor[] {
   const base = rgbToOklch({ ...color, alpha: 1 });
   let anchorIndex = -1;
@@ -79,10 +73,6 @@ export function createColorScale(color: Rgba, anchor: boolean): ScaleColor[] {
   });
 }
 
-/**
- * Fills the unlocked slots of a palette with random colors that share a family of hues, so a
- * regenerated palette stays cohesive.
- */
 export function createRandomPalette(
   current: readonly Rgba[],
   locked: readonly boolean[],
@@ -106,7 +96,6 @@ export interface PaletteEntry {
   name: string;
 }
 
-/** Lowercase letters, digits, and hyphens, for CSS variable and Tailwind names. */
 export function toTokenName(name: string) {
   return (
     name
@@ -163,7 +152,6 @@ export function formatPaletteJson(entries: readonly PaletteEntry[], prefix: stri
 const swatchWidth = 120;
 const swatchHeight = 160;
 
-/** The palette as an SVG of labelled swatches. */
 export function formatPaletteSvg(entries: readonly PaletteEntry[]) {
   const width = entries.length * swatchWidth;
   const swatches = entries.map(function formatSwatch(entry, index) {

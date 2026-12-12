@@ -1,7 +1,6 @@
 export interface City {
   id: string;
   name: string;
-  /** The ISO 3166 region code, shown as the country in the visitor's language. */
   region: string;
   timeZone: string;
 }
@@ -166,7 +165,6 @@ const cityRows = [
   ["Zurich", "Europe/Zurich", "CH"],
 ] as const;
 
-/** Major cities with their IANA time zones. City names are proper nouns and stay invariant. */
 export const cities: readonly City[] = cityRows.map(function createCity([name, timeZone, region]) {
   return {
     id: name.toLowerCase().replaceAll(/[^a-z]+/g, "-"),

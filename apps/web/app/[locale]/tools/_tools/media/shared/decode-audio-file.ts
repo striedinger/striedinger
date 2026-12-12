@@ -1,6 +1,5 @@
 import type { AudioClip } from "./audio-clip";
 
-/** About 20 minutes of 48 kHz stereo, which keeps decoded audio within a phone's memory. */
 const maximumDecodedSamples = 120_000_000;
 
 export class AudioTooLongError extends Error {}
@@ -8,12 +7,6 @@ export class NoAudioError extends Error {}
 
 const decodeAudioDataLimitBytes = 300_000_000;
 
-/**
- * Decodes the audio of any audio or video file into a clip at its own sample rate. The
- * browser's decoder handles the common formats; containers it cannot open, such as MKV in
- * Safari, or very large videos, are read with Mediabunny, which streams the file instead of
- * loading all of it.
- */
 export async function decodeAudioFile(file: File, signal?: AbortSignal): Promise<AudioClip> {
   const mediabunny = await import("mediabunny");
   const input = new mediabunny.Input({

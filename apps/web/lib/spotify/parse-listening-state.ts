@@ -1,12 +1,8 @@
-/** A song or podcast episode, reduced to what the listening page shows. */
 interface ListeningTrack {
   title: string;
-  /** The artists of a song, or the show of an episode. */
   subtitle: string;
   album: string;
-  /** An `i.scdn.co` artwork URL, or empty when Spotify has none. */
   artworkUrl: string;
-  /** The item's `open.spotify.com` page, or empty when Spotify has none. */
   spotifyUrl: string;
   durationMs: number;
 }
@@ -16,7 +12,6 @@ export type ListeningState =
       status: "playing" | "paused";
       track: ListeningTrack;
       progressMs: number;
-      /** When the progress was read, so the page can advance it between refreshes. */
       observedAt: number;
     }
   | { status: "idle"; track: ListeningTrack | null; playedAt: string | null }
@@ -42,7 +37,6 @@ const artworkHost = "i.scdn.co";
 const spotifyHost = "open.spotify.com";
 const preferredArtworkWidth = 300;
 
-/** Reads `GET /v1/me/player/currently-playing`; null means nothing is loaded in the player. */
 export function parseCurrentlyPlaying(payload: unknown, observedAt: number): ListeningState | null {
   if (!isRecord(payload)) return null;
   const track = parseItem(payload["item"]);
@@ -56,7 +50,6 @@ export function parseCurrentlyPlaying(payload: unknown, observedAt: number): Lis
   };
 }
 
-/** Reads `GET /v1/me/player/recently-played?limit=1`. */
 export function parseRecentlyPlayed(payload: unknown): ListeningState {
   const items: unknown[] =
     isRecord(payload) && Array.isArray(payload["items"]) ? payload["items"] : [];
@@ -102,12 +95,10 @@ function pickArtwork(images: SpotifyImage[] | undefined) {
   return { artworkUrl: preferred?.url ?? "" };
 }
 
-/** An episode's own artwork, or its show's when the episode has none. */
 function pickEpisodeImages(item: SpotifyItem) {
   return readArtwork(item.images).length > 0 ? item.images : item.show?.images;
 }
 
-/** Spotify's own artwork URLs, smallest first. */
 function readArtwork(images: SpotifyImage[] | undefined) {
   return (images ?? [])
     .map(function readImage(image) {

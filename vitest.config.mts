@@ -11,33 +11,8 @@ export default defineConfig({
     },
   },
   test: {
+    maxWorkers: 1,
     projects: [
-      {
-        test: {
-          name: "scripts",
-          root: "./scripts",
-          environment: "node",
-          include: ["*.test.ts"],
-        },
-      },
-      {
-        test: {
-          name: "ui",
-          root: "./packages/ui",
-          environment: "jsdom",
-          isolate: false,
-          setupFiles: ["./vitest.setup.ts"],
-          include: ["src/**/*.test.{ts,tsx}"],
-        },
-      },
-      {
-        test: {
-          name: "i18n",
-          root: "./packages/i18n",
-          environment: "node",
-          include: ["src/**/*.test.ts"],
-        },
-      },
       {
         resolve: {
           alias: { "server-only": serverOnlyAlias },

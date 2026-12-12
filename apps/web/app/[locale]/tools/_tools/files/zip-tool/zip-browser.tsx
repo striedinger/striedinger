@@ -161,10 +161,10 @@ export function ZipBrowser({ locale, messages }: ZipBrowserProps) {
     setProgress(0);
     try {
       for (const [index, entry] of selectedEntries.entries()) {
-        // oxlint-disable-next-line no-await-in-loop -- Browsers block downloads that start all at once.
+        // oxlint-disable-next-line no-await-in-loop
         downloadBlob(await extractZipEntry(file, entry), getPathName(entry.path));
         setProgress((index + 1) / selectedEntries.length);
-        // oxlint-disable-next-line no-await-in-loop -- Browsers block downloads that start all at once.
+        // oxlint-disable-next-line no-await-in-loop
         await new Promise(function waitBetweenDownloads(resolve) {
           window.setTimeout(resolve, 250);
         });
@@ -184,7 +184,7 @@ export function ZipBrowser({ locale, messages }: ZipBrowserProps) {
       const prefix = folderPath;
       for (const [index, entry] of selectedEntries.entries()) {
         sources.push({
-          // oxlint-disable-next-line no-await-in-loop -- One entry is extracted at a time to bound memory.
+          // oxlint-disable-next-line no-await-in-loop
           data: await extractZipEntry(file, entry),
           lastModified: entry.lastModified,
           path: entry.path.startsWith(prefix) ? entry.path.slice(prefix.length) : entry.path,

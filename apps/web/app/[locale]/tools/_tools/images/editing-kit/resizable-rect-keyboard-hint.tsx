@@ -24,10 +24,6 @@ function isNotApplePlatform() {
   return false;
 }
 
-/**
- * The keyboard controls for the boxes in a preview, for people with a precise pointer or once a
- * box has keyboard focus. Render it right after a `peer` element that contains the boxes.
- */
 export function ResizableRectKeyboardHint({ messages }: ResizableRectKeyboardHintProps) {
   const usesOptionKey = useSyncExternalStore(
     subscribeToNothing,

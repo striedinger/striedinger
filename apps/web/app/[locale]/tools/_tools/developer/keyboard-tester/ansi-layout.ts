@@ -1,11 +1,9 @@
 export interface LayoutKey {
   code: string;
   label: string;
-  /** Width in key units, where a letter key is 1. */
   width?: number;
 }
 
-/** How many key units wide a key is. */
 export function getKeyWidth(key: LayoutKey) {
   return key.width ?? 1;
 }
@@ -16,7 +14,6 @@ function letters(text: string) {
   });
 }
 
-/** The main block of a US ANSI keyboard, row by row, identified by `KeyboardEvent.code`. */
 export const ansiRows: readonly (readonly LayoutKey[])[] = [
   [
     { code: "Escape", label: "Esc", width: 1.5 },

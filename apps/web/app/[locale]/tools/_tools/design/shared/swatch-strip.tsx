@@ -3,15 +3,12 @@
 import { Text } from "@workspace/ui/components/text";
 
 interface SwatchStripProps {
-  /** Hex colors, lightest or first first. */
   colors: readonly string[];
   label: string;
   onSelect: (hex: string) => void;
-  /** Reads before each swatch's hex value for assistive technology, such as "Use". */
   selectLabel: string;
 }
 
-/** A labelled row of tappable color swatches that grow to fill the width. */
 export function SwatchStrip({ colors, label, onSelect, selectLabel }: SwatchStripProps) {
   return (
     <div className="flex flex-col gap-1.5">

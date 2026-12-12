@@ -43,6 +43,8 @@ crates/murmur-bindgen/       UniFFI generator; reads the built dylib, so it neve
 - The LLM keeps one context and its KV cache for the app's lifetime. Requests reuse the
   longest shared token prefix (the system prompt), so usually only the transcript gets
   evaluated. Generation is capped near the input length.
+- The llama.cpp context can move between threads. The session mutex ensures that only
+  one thread accesses it at a time.
 - The mic stream stays open for zero-latency starts. The trade-off is that the menu bar mic
   indicator stays on and the CPU wakes for audio callbacks.
   See `audio.rs` to switch to play/pause per recording.
@@ -57,13 +59,15 @@ UniFFI can generate C# bindings through `uniffi-bindgen-cs`, or you can call it 
 
 ## Setup (macOS, Apple Silicon recommended)
 
-```bash
-xcode-select --install                 # Swift compiler + SDK
-curl https://sh.rustup.rs -sSf | sh    # Rust
-brew install cmake                     # needed to build llama.cpp
+The models need about 3.5 GB. On Intel Macs, run the build script with `ARCH=x86_64`.
 
-./scripts/download-models.sh           # ~3.5 GB total
-./scripts/build-mac.sh                 # or ARCH=x86_64 for Intel Macs
+```bash
+xcode-select --install
+curl https://sh.rustup.rs -sSf | sh
+brew install cmake
+
+./scripts/download-models.sh
+./scripts/build-mac.sh
 open build/Murmur.app
 ```
 

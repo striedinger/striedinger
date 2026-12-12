@@ -27,7 +27,6 @@ function clampSize(value: number, fallback: number) {
   return Number.isFinite(value) ? Math.min(8000, Math.max(16, Math.round(value))) : fallback;
 }
 
-/** Styles the waveform and saves it as a PNG or SVG image. */
 export function WaveformImageSection({ fileStem, levels, messages }: WaveformImageSectionProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [style, setStyle] = useState<WaveformStyle>("bars");

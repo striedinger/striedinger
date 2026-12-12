@@ -113,7 +113,6 @@ function hasValue(row: DetailRow) {
   return row.value !== "";
 }
 
-/** One scanned code with the fields it holds. Links are shown, never opened automatically. */
 export function ScanResultCard({ messages, result }: ScanResultCardProps) {
   const { content } = result;
   const rows = getDetailRows(content, messages);

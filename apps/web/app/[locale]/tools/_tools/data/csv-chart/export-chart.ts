@@ -13,10 +13,6 @@ const inlinedProperties = [
   "dominant-baseline",
 ] as const;
 
-/**
- * Serializes a rendered chart as a standalone SVG document, resolving theme variables and
- * classes to concrete colors so the file looks the same outside the page.
- */
 export function serializeChartSvg(svg: SVGSVGElement, background: string) {
   const clone = svg.cloneNode(true) as SVGSVGElement;
   const sources = [svg, ...svg.querySelectorAll("*")];
@@ -44,7 +40,6 @@ export function serializeChartSvg(svg: SVGSVGElement, background: string) {
   return { height, svg: new XMLSerializer().serializeToString(clone), width };
 }
 
-/** Draws a serialized SVG onto a canvas at twice its size and encodes it as PNG. */
 export async function renderSvgToPng(svg: string, width: number, height: number) {
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   try {

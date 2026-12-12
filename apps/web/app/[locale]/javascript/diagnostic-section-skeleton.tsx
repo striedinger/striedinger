@@ -6,7 +6,6 @@ interface DiagnosticSectionSkeletonProps {
   title: string;
 }
 
-/** A grouped list with placeholder rows sized like the details that replace them. */
 export function DiagnosticSectionSkeleton({ rowCount, title }: DiagnosticSectionSkeletonProps) {
   return (
     <IosListSection className="px-0" header={title}>

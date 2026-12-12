@@ -8,11 +8,9 @@ import { toolRowClassName } from "./tool-row-styles";
 interface ToolColorRowProps {
   label: string;
   onChange: (value: string) => void;
-  /** A six-digit hex color such as `#ff2d55`. */
   value: string;
 }
 
-/** A list row with a label, the color's hex value, and a swatch that opens the color picker. */
 export function ToolColorRow({ label, onChange, value }: ToolColorRowProps) {
   const inputId = useId();
 

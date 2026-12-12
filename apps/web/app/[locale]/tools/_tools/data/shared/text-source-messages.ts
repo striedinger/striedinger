@@ -1,7 +1,6 @@
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { TextSourceLabels } from "./text-source-pane";
 
-/** The strings a {@link TextSourcePane} shows, plus copy, download, and privacy notes. */
 export const textSourceMessageKeys = [
   "Clear",
   "Sample",
@@ -18,7 +17,6 @@ export const textSourceMessageKeys = [
 
 type TextSourceMessageKey = (typeof textSourceMessageKeys)[number];
 
-/** Builds the labels of a {@link TextSourcePane} from a tool's messages. */
 export function getTextSourceLabels(
   messages: ToolMessages<TextSourceMessageKey>,
   placeholder: string,
@@ -34,7 +32,6 @@ export function getTextSourceLabels(
   };
 }
 
-/** Builds the labels of a data output pane from a tool's messages. */
 export function getOutputLabels(messages: ToolMessages<TextSourceMessageKey>) {
   return {
     copy: messages.Copy,

@@ -6,7 +6,6 @@ import { NativeToolLayout, nativeToolViewport } from "../native-tool-layout";
 
 export const viewport = nativeToolViewport;
 
-/** JavaScript Browser Information runs full screen like an installed iOS app. */
 export default async function JavascriptLayout({ children }: Readonly<{ children: ReactNode }>) {
   const translate = await getJavaScriptTranslator(await getRequestLocale());
 

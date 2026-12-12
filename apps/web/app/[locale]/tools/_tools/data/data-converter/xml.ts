@@ -9,7 +9,6 @@ interface XmlElement {
   name: string;
 }
 
-/** XML that could not be read; `line` is 1-based. */
 export class XmlSyntaxError extends Error {
   readonly line: number;
 
@@ -46,7 +45,6 @@ function decodeEntities(text: string) {
   );
 }
 
-/** Parses an XML document into its root element, without resolving DTDs or external entities. */
 function parseXml(text: string): XmlElement {
   let index = 0;
   const stack: XmlElement[] = [{ name: "#document", attributes: [], children: [] }];
@@ -136,10 +134,6 @@ function parseXml(text: string): XmlElement {
   return documentElement;
 }
 
-/**
- * Converts XML to JSON: attributes become `@name` keys, repeated elements become arrays, and
- * mixed text becomes `#text`.
- */
 export function xmlToJson(text: string, inferTypes: boolean): JsonValue {
   const root = parseXml(text);
   function convertText(value: string): JsonValue {
@@ -198,7 +192,6 @@ function scalarText(value: JsonValue) {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
-/** Writes JSON as indented XML, the reverse of {@link xmlToJson}. */
 export function jsonToXml(value: JsonValue): string {
   const lines = ['<?xml version="1.0" encoding="UTF-8"?>'];
 

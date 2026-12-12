@@ -35,7 +35,6 @@ const minorTitleWords = new Set([
   "via",
 ]);
 
-/** Converts text to a case, line by line so lists keep their shape. */
 export function convertCase(text: string, textCase: TextCase) {
   return text
     .split("\n")
@@ -76,7 +75,6 @@ function convertLineCase(line: string, textCase: TextCase) {
   }
 }
 
-/** Splits identifiers and prose into words: `parseHTTPResponse_v2` → parse, HTTP, Response, v2. */
 function splitWords(text: string) {
   return (
     text

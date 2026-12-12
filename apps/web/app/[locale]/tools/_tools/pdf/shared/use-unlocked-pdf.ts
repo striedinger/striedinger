@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 
 import { PdfPasswordError, readPdfBytes } from "./read-pdf-bytes";
 
-/** Where opening a chosen PDF stands. `bytes` are decrypted and safe for pdf.js and pdf-lib. */
 export type UnlockedPdf =
   | { status: "empty" }
   | { status: "reading" }
@@ -23,10 +22,6 @@ interface ReadResult {
   pdf: UnlockedPdf;
 }
 
-/**
- * Reads a chosen PDF, asking for its password when it is encrypted. Pass the password the
- * person types to `unlock`; choosing another file starts over without one.
- */
 export function useUnlockedPdf(file: File | undefined) {
   const [attempt, setAttempt] = useState<PasswordAttempt>();
   const [result, setResult] = useState<ReadResult>();

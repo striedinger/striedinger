@@ -9,7 +9,6 @@ interface ChatWelcomeProps {
   labels: ChatLabels;
 }
 
-/** Introduces this device's temporary alias before any other device has joined. */
 export function ChatWelcome({ alias, labels }: ChatWelcomeProps) {
   return (
     <div className="flex flex-col items-center gap-2 px-4 pt-2 text-center">

@@ -7,16 +7,10 @@ import { useEffect, useRef, useState } from "react";
 
 interface PdfPreviewPageProps {
   document: PDFDocumentProxy;
-  /** The size to reserve until this page reports its own, usually the first page's. */
   estimatedSize: { height: number; width: number };
   pageNumber: number;
 }
 
-/**
- * One page, drawn only while it is near the viewport. Pages that scroll far away give their
- * canvas memory back, which iOS Safari caps, and draw again when they return. A drawn page
- * keeps its canvas while Next.js hides the route, so it shows at once when the route returns.
- */
 export function PdfPreviewPage({ document, estimatedSize, pageNumber }: PdfPreviewPageProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);

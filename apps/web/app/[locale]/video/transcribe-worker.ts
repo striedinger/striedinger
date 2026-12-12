@@ -35,9 +35,7 @@ interface Transcriber {
 }
 
 let transcriberPromise: Promise<Transcriber> | null = null;
-/** The job whose model download is being reported, so progress reaches the right card. */
 let downloadingJobId = "";
-/** Jobs run one at a time; Whisper on two clips at once would only slow both down. */
 let jobQueue: Promise<unknown> = Promise.resolve();
 const pendingJobs = new Set<string>();
 const canceledJobs = new Set<string>();
@@ -53,11 +51,6 @@ async function hasWebGpu() {
   return Boolean(gpu && (await gpu.requestAdapter().catch(() => null)));
 }
 
-/**
- * Loads Whisper tiny once per page. With WebGPU, the encoder, which does most of the work, runs
- * on the GPU as a 9 MB 4-bit model; otherwise everything runs on the CPU at 8 bits. The 31 MB
- * 8-bit decoder runs on the CPU either way, which keeps the download small and decoding fast.
- */
 function loadTranscriber() {
   transcriberPromise ??= createTranscriber().catch(function forgetFailedLoad(error: unknown) {
     transcriberPromise = null;
@@ -105,7 +98,6 @@ async function createTranscriber() {
   return transcriber as unknown as Transcriber;
 }
 
-/** Decodes the audio between two times and mixes it down to 16 kHz mono by averaging. */
 async function readAudio(file: File, start: number, end: number) {
   const input = new Input({ formats: videoInputFormats, source: new BlobSource(file) });
   try {
@@ -145,7 +137,6 @@ async function readAudio(file: File, start: number, end: number) {
   }
 }
 
-/** The loudest 30 seconds, Whisper's window, which most likely holds speech. */
 function findLoudestWindow(audio: Float32Array) {
   const windowLength = 30 * whisperSampleRate;
   if (audio.length <= windowLength) return audio;
@@ -172,10 +163,6 @@ function findLoudestWindow(audio: Float32Array) {
   return audio.subarray(start, start + windowLength);
 }
 
-/**
- * Detects the spoken language the way Whisper does: one decoder step after the start token,
- * where the model predicts a language token. transformers.js otherwise assumes English.
- */
 async function detectLanguage(transcriber: Transcriber, audio: Float32Array) {
   const config = transcriber.model.generation_config;
   const { input_features } = await transcriber.processor(findLoudestWindow(audio));

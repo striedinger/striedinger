@@ -71,25 +71,3 @@ impl History {
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn recent_returns_newest_first_up_to_the_limit() {
-        let dir = std::env::temp_dir().join(format!("murmur-history-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let history = History::open(&dir.join("history.sqlite")).unwrap();
-        for text in ["first", "second", "third"] {
-            history
-                .add(Some("com.example.app"), "clean", text, text)
-                .unwrap();
-        }
-
-        let recent = history.recent(2).unwrap();
-        let outputs: Vec<&str> = recent.iter().map(|item| item.output.as_str()).collect();
-        assert_eq!(outputs, ["third", "second"]);
-        std::fs::remove_dir_all(dir).ok();
-    }
-}

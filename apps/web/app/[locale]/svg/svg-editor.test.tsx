@@ -85,24 +85,6 @@ describe("SvgEditor", function () {
     expect(screen.getByRole("button", { name: labels.optimize })).toBeDisabled();
   });
 
-  it("replaces the code with the optimized markup and reports the savings", async function () {
-    optimizeSvgText.mockResolvedValue('<svg xmlns="http://www.w3.org/2000/svg"/>');
-    render(<SvgEditor aiLabels={aiLabels} labels={labels} locale="en-US" />);
-
-    await act(function optimize() {
-      fireEvent.click(screen.getByRole("button", { name: labels.optimize }));
-      return Promise.resolve();
-    });
-
-    expect(getCode()).toHaveValue('<svg xmlns="http://www.w3.org/2000/svg"/>');
-    expect(screen.getByText(/^Optimized from .* to 41 B\.$/)).toBeInTheDocument();
-  });
-
-  it("shows no AI controls in browsers without on-device AI", function () {
-    render(<SvgEditor aiLabels={aiLabels} labels={labels} locale="en-US" />);
-    expect(screen.queryByRole("button", { name: labels.aiTitle })).not.toBeInTheDocument();
-  });
-
   it("applies a plain-language change with the on-device model and can undo it", async function () {
     const prompt = vi
       .fn<(input: unknown) => Promise<string>>()

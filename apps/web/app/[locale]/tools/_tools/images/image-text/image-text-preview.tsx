@@ -21,7 +21,6 @@ interface ImageTextPreviewProps {
   state: ImageTextState;
 }
 
-/** The image with its text, redrawn on every change, and drag handles for free text. */
 export function ImageTextPreview({
   label,
   layerLabel,

@@ -15,7 +15,6 @@ export const textFontIds = [
 
 export type TextFontId = (typeof textFontIds)[number];
 
-/** Font stacks built from fonts installed with common operating systems. */
 const textFontStacks: Readonly<Record<TextFontId, string>> = {
   system: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
   impact: "Impact, Haettenschweiler, 'Arial Narrow Bold', 'Anton', sans-serif",
@@ -37,22 +36,16 @@ export interface TextStyle {
   color: string;
   fontId: TextFontId;
   outlineColor: string;
-  /** The outline's thickness as a percentage of the font size; 0 draws none. */
   outlineWidth: number;
   shadow: boolean;
 }
 
-/** Text placed on an image, positioned and sized relative to the image so it survives resizing. */
 export interface TextLayer extends TextStyle {
   id: string;
-  /** Degrees clockwise. */
   rotation: number;
-  /** The font size as a percentage of the image width. */
   size: number;
   text: string;
-  /** The center, from 0 to 1 across the image. */
   x: number;
-  /** The center, from 0 to 1 down the image. */
   y: number;
 }
 
@@ -77,14 +70,12 @@ export function createTextLayer(text: string, overrides: Partial<TextLayer> = {}
   };
 }
 
-/** A CSS font shorthand for a style at a size in pixels. */
 export function buildFont(style: Pick<TextStyle, "bold" | "fontId">, sizePixels: number) {
   return `${style.bold ? 700 : 400} ${sizePixels}px ${textFontStacks[style.fontId]}`;
 }
 
 type Context2d = CanvasRenderingContext2D;
 
-/** The pixel size of text lines in a style, including the outline. */
 export function measureTextLines(
   context: Context2d,
   lines: readonly string[],
@@ -105,7 +96,6 @@ export function measureTextLines(
   };
 }
 
-/** Draws lines of text centered on a point, with the style's outline and shadow. */
 export function drawTextLines(
   context: Context2d,
   lines: readonly string[],
@@ -155,7 +145,6 @@ export function splitTextLines(text: string) {
   return text.split(/\r?\n/);
 }
 
-/** Draws a text layer onto a canvas of the given size. */
 export function drawTextLayer(context: Context2d, layer: TextLayer, canvasSize: Size) {
   if (!layer.text.trim()) return;
   drawTextLines(
@@ -170,7 +159,6 @@ export function drawTextLayer(context: Context2d, layer: TextLayer, canvasSize: 
 
 let measuringContext: Context2d | undefined;
 
-/** The size of a text layer as fractions of the image it sits on, for its drag handle. */
 export function measureTextLayerBox(layer: TextLayer, canvasSize: Size): Size {
   measuringContext ??= document.createElement("canvas").getContext("2d") ?? undefined;
   if (!measuringContext) return { width: 0.2, height: 0.1 };

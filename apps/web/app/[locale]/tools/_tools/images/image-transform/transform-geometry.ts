@@ -13,7 +13,6 @@ export const cropRatios = [
 ] as const;
 export type CropRatio = (typeof cropRatios)[number];
 
-/** `crop` cuts the image to the ratio, `pad` extends the canvas around it. */
 export type RatioFit = "crop" | "pad";
 
 export const anchors = [
@@ -31,7 +30,6 @@ export type Anchor = (typeof anchors)[number];
 
 export interface TransformOptions {
   anchor: Anchor;
-  /** A frame of this many pixels around the result. */
   border: number;
   customRatioHeight: number;
   customRatioWidth: number;
@@ -51,16 +49,13 @@ interface Rectangle {
 
 interface TransformPlan {
   height: number;
-  /** The image after rotation, before cropping or padding. */
   oriented: { height: number; width: number };
-  /** The part of the oriented image to draw. */
   source: Rectangle;
   target: Rectangle;
   width: number;
 }
 
-/** The width-to-height ratio to crop or pad to, or `null` to keep the image's own. */
-export function resolveRatio(options: TransformOptions) {
+function resolveRatio(options: TransformOptions) {
   if (options.ratio === "original") return null;
   if (options.ratio === "custom") {
     const { customRatioHeight, customRatioWidth } = options;
@@ -78,10 +73,6 @@ function getAnchorFractions(anchor: Anchor) {
   return { horizontal, vertical };
 }
 
-/**
- * Works out the output of rotating, flipping, cropping or padding to a ratio, and framing one
- * image. `scale` sizes the frame for a downscaled preview of the same image.
- */
 export function planTransform(
   width: number,
   height: number,

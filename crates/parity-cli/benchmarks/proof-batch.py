@@ -1,4 +1,3 @@
-"""Compare four source-bound checks with one mixed Lean batch."""
 import hashlib
 import json
 import platform

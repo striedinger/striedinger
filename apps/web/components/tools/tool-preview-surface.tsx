@@ -2,10 +2,6 @@ import type { ComponentPropsWithRef } from "react";
 
 import { cn } from "@workspace/ui/lib/utils";
 
-/**
- * The inset card a tool previews an image or canvas on, with a checkerboard that shows
- * through transparent pixels.
- */
 export function ToolPreviewSurface({ className, ...props }: ComponentPropsWithRef<"div">) {
   return (
     <div

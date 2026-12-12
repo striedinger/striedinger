@@ -15,7 +15,6 @@ interface MetadataLocationSectionProps {
   messages: ToolMessages<ImageMetadataMessageKey>;
 }
 
-/** The GPS position with a privacy warning; the map opens only when its link is tapped. */
 export function MetadataLocationSection({
   locale,
   location,

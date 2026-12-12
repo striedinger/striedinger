@@ -22,7 +22,6 @@ interface RedactSettingsSectionProps {
   settings: RedactSettings;
 }
 
-/** How an area is hidden: blurred, pixelated, or covered by a solid box. */
 export function RedactSettingsSection({
   canApplyToAll,
   footer,

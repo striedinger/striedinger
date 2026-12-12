@@ -49,7 +49,7 @@ export function CodeHighlightedOutput({ code, language, label }: CodeHighlighted
       {html === null ? (
         <code>{code}</code>
       ) : (
-        // oxlint-disable-next-line react/no-danger -- highlight.js output sanitized by DOMPurify to span elements with class names
+        // oxlint-disable-next-line react/no-danger
         <code className={highlightClassName} dangerouslySetInnerHTML={{ __html: html }} />
       )}
     </Text>

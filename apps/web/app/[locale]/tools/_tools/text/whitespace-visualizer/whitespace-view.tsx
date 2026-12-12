@@ -53,7 +53,6 @@ function renderToken(token: WhitespaceToken, key: number): ReactNode {
   }
 }
 
-/** Text with every space, tab, line ending, and invisible character drawn as a marker. */
 export function WhitespaceView({ label, tokens }: WhitespaceViewProps) {
   const nodes: ReactNode[] = [];
   let offset = 0;

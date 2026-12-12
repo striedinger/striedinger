@@ -51,7 +51,6 @@ const fieldTypeLabelKeys = {
 const rangedTypes = new Set<MockFieldType>(["integer", "float", "price"]);
 const datedTypes = new Set<MockFieldType>(["date", "timestamp"]);
 
-/** Edits one generated column: its name, type, and the options that type takes. */
 export function MockFieldEditor({
   field,
   heading,

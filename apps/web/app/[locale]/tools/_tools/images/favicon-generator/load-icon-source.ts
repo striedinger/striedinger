@@ -2,7 +2,6 @@ import type { IconImage } from "./icon-design";
 
 import { loadImageBitmap } from "../../../../../../lib/tools/images";
 
-/** Opens an image for drawing at any size; SVGs stay vector so small icons stay crisp. */
 export async function loadIconSource(file: File): Promise<IconImage> {
   if (file.type === "image/svg+xml" || file.name.toLowerCase().endsWith(".svg")) {
     const image = await loadSvgImage(file);

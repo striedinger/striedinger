@@ -29,7 +29,6 @@ interface UnitPriceProductSectionProps {
 
 const quantityUnitIds = Object.keys(quantityUnits) as QuantityUnit[];
 
-/** The name, price, and package size of one product being compared. */
 export function UnitPriceProductSection({
   currencySymbol,
   heading,

@@ -1,6 +1,5 @@
 import type { PageRotation, PdfBox } from "../documents-shared/page-geometry";
 
-/** Distances from each edge of the page as displayed, in points. */
 export interface DisplayMargins {
   bottom: number;
   left: number;
@@ -8,7 +7,6 @@ export interface DisplayMargins {
   top: number;
 }
 
-/** Distances from each edge of the page's unrotated user space, in points. */
 export interface UserMargins {
   bottom: number;
   left: number;
@@ -16,7 +14,6 @@ export interface UserMargins {
   top: number;
 }
 
-/** Maps margins measured on the page as displayed to the edges of its unrotated box. */
 export function toUserMargins(margins: DisplayMargins, rotation: PageRotation): UserMargins {
   switch (rotation) {
     case 0:
@@ -30,12 +27,10 @@ export function toUserMargins(margins: DisplayMargins, rotation: PageRotation): 
   }
 }
 
-/** Swaps the left and right margins, so a binding margin sits inside on facing pages. */
 export function mirrorMargins(margins: DisplayMargins): DisplayMargins {
   return { ...margins, left: margins.right, right: margins.left };
 }
 
-/** Shrinks a box by margins, or returns `undefined` when nothing would remain. */
 export function shrinkBox(box: PdfBox, margins: UserMargins): PdfBox | undefined {
   const width = box.width - margins.left - margins.right;
   const height = box.height - margins.top - margins.bottom;
@@ -43,7 +38,6 @@ export function shrinkBox(box: PdfBox, margins: UserMargins): PdfBox | undefined
   return { height, width, x: box.x + margins.left, y: box.y + margins.bottom };
 }
 
-/** Grows a box outward by margins, leaving content where it is. */
 export function growBox(box: PdfBox, margins: UserMargins): PdfBox {
   return {
     height: box.height + margins.top + margins.bottom,
@@ -53,11 +47,6 @@ export function growBox(box: PdfBox, margins: UserMargins): PdfBox {
   };
 }
 
-/**
- * How to scale a page's visible box onto a new paper size (given as displayed), centered:
- * `fit` shows all content with blank bands, `fill` covers the paper and trims the overflow.
- * Returns the new user-space size and the content transform.
- */
 export function getResizeTransform(
   box: PdfBox,
   rotation: PageRotation,
@@ -88,10 +77,6 @@ export function getResizeTransform(
   };
 }
 
-/**
- * The bounding box of non-white pixels in RGBA data, in pixels from the top left, or
- * `undefined` for a blank image. `threshold` is how dark (0–255 below white) a pixel must be.
- */
 export function findContentBounds(
   pixels: Uint8ClampedArray,
   width: number,

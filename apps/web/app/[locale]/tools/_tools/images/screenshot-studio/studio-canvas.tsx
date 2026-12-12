@@ -25,7 +25,6 @@ interface StudioCanvasProps {
 const maxPreviewWidth = 1600;
 const minimumDrag = 0.01;
 
-/** The live preview, where dragging over the screenshot draws arrows and rectangles and tapping places text. */
 export function StudioCanvas({
   annotationColor,
   annotationText,

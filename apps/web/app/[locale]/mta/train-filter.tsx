@@ -15,7 +15,6 @@ interface TrainFilterProps {
   selectedRoute: string | null;
 }
 
-/** A row of line bullets that scrolls sideways with the finger, like a filter bar in Maps. */
 export function TrainFilter({
   coordinates,
   labels,

@@ -1,10 +1,7 @@
-/** An sRGB color with 0–255 channels. */
 export type RgbColor = readonly [red: number, green: number, blue: number];
 
-/** A CIELAB color under the D65 white point. */
 export type LabColor = readonly [lightness: number, a: number, b: number];
 
-/** Reads `#rgb`, `#rrggbb`, or `#rrggbbaa` (the `#` is optional; alpha is ignored). */
 export function parseHexColor(text: string): RgbColor | undefined {
   const hex = text.trim().replace(/^#/, "");
   if (!/^(?:[\da-f]{3}|[\da-f]{6}|[\da-f]{8})$/i.test(hex)) return undefined;
@@ -20,7 +17,6 @@ function doubleCharacter(character: string) {
   return character + character;
 }
 
-/** Formats a color as lowercase `#rrggbb`. */
 export function formatHexColor(color: RgbColor) {
   return `#${color.map(formatHexByte).join("")}`;
 }
@@ -31,12 +27,10 @@ function formatHexByte(channel: number) {
     .padStart(2, "0");
 }
 
-/** Formats a color as CSS `rgb(r, g, b)`. */
 export function formatRgbColor(color: RgbColor) {
   return `rgb(${color.map(Math.round).join(", ")})`;
 }
 
-/** Converts sRGB to hue (0–360), saturation (0–100), and lightness (0–100). */
 export function rgbToHsl(color: RgbColor): readonly [number, number, number] {
   const [red, green, blue] = color.map(function normalize(channel) {
     return channel / 255;
@@ -54,24 +48,20 @@ export function rgbToHsl(color: RgbColor): readonly [number, number, number] {
   return [(hue * 60 + 360) % 360, saturation * 100, lightness * 100];
 }
 
-/** Formats a color as CSS `hsl(h, s%, l%)` with whole numbers. */
 export function formatHslColor(color: RgbColor) {
   const [hue, saturation, lightness] = rgbToHsl(color);
   return `hsl(${Math.round(hue)}, ${Math.round(saturation)}%, ${Math.round(lightness)}%)`;
 }
 
-/** Decodes one sRGB channel (0–1) to linear light. */
 export function srgbToLinear(value: number) {
   return value <= 0.040_45 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 }
 
-/** Encodes one linear-light channel (0–1) as sRGB, clamped to 0–1. */
 export function linearToSrgb(value: number) {
   const clamped = Math.min(1, Math.max(0, value));
   return clamped <= 0.003_130_8 ? clamped * 12.92 : 1.055 * clamped ** (1 / 2.4) - 0.055;
 }
 
-/** Converts sRGB to CIELAB (D65). */
 export function rgbToLab(color: RgbColor): LabColor {
   const [red, green, blue] = color.map(function linearize(channel) {
     return srgbToLinear(channel / 255);
@@ -89,7 +79,6 @@ function labCurve(value: number) {
   return value > 216 / 24_389 ? Math.cbrt(value) : ((24_389 / 27) * value + 16) / 116;
 }
 
-/** The CIEDE2000 color difference; about 2.3 is the smallest difference most people notice. */
 export function deltaE2000(first: LabColor, second: LabColor) {
   const [l1, a1, b1] = first;
   const [l2, a2, b2] = second;
@@ -149,7 +138,6 @@ function toRadians(degrees: number) {
   return (degrees * Math.PI) / 180;
 }
 
-/** Picks black or white, whichever reads better on the color. */
 export function getReadableTextColor(color: RgbColor) {
   const [red, green, blue] = color.map(function linearize(channel) {
     return srgbToLinear(channel / 255);

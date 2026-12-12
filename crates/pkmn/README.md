@@ -2,14 +2,21 @@
 
 A deterministic, data-driven battle engine that follows the main series' Generation 9 singles, doubles, triples and free-for-all mechanics, with Pokémon Showdown as its reference. It has no I/O and no UI. You give it choices, it returns events, and any frontend (web through WASM, desktop, terminal, bots, AI search) can render them.
 
+Record reference battles for all four formats before running the differential tests.
+
 ```sh
-cargo test -p pkmn
-pnpm --filter @workspace/pkmn-oracle generate             # record Showdown battles for tests/showdown.rs
-pnpm --filter @workspace/pkmn-oracle generate -- --doubles # and doubles battles
-pnpm --filter @workspace/pkmn-oracle generate -- --triples # and triples battles
-pnpm --filter @workspace/pkmn-oracle generate -- --free-for-all # and free-for-all battles
-cargo run --release -p pkmn --example simulate -- 20000   # throughput
-cargo run -p pkmn --example simulate -- 1 --log           # one narrated battle
+pnpm --filter @workspace/pkmn-oracle generate
+pnpm --filter @workspace/pkmn-oracle generate -- --doubles
+pnpm --filter @workspace/pkmn-oracle generate -- --triples
+pnpm --filter @workspace/pkmn-oracle generate -- --free-for-all
+PKMN_REQUIRE_SHOWDOWN=1 cargo test -p pkmn
+```
+
+Measure simulation throughput or use `--log` to follow a single battle.
+
+```sh
+cargo run --release -p pkmn --example simulate -- 20000
+cargo run -p pkmn --example simulate -- 1 --log
 cargo run --release -p pkmn --example simulate -- 20000 --doubles
 cargo run --release -p pkmn --example simulate -- 20000 --triples
 cargo run --release -p pkmn --example simulate -- 20000 --free-for-all

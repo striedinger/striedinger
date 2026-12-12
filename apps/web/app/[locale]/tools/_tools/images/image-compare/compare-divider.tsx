@@ -5,9 +5,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 interface CompareDividerProps {
   label: string;
   onChange: (position: number) => void;
-  /** From 0 to 100, the share of the width showing the first image. */
   position: number;
-  /** The current zoom, so the handle keeps its size on screen. */
   scale: number;
 }
 
@@ -15,7 +13,6 @@ function clampPosition(value: number) {
   return Math.min(100, Math.max(0, value));
 }
 
-/** The draggable line between the two images in slider mode, also movable with arrow keys. */
 export function CompareDivider({ label, onChange, position, scale }: CompareDividerProps) {
   function moveTo(event: ReactPointerEvent<HTMLElement>) {
     const layer = event.currentTarget.parentElement?.getBoundingClientRect();

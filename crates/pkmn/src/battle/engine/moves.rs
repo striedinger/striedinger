@@ -1,5 +1,3 @@
-//! Using a move, following Showdown's `runMove`, the `hitStep` sequence, and `spreadMoveHit`.
-
 use std::cmp::Ordering;
 
 use super::Engine;
@@ -15,50 +13,31 @@ use crate::dex::{
 };
 use crate::stats::apply_accuracy_stage;
 
-/// Gen 5+ odds for moves that hit two to five times: 35%, 35%, 15%, 15%.
 const TWO_TO_FIVE_HITS: [u8; 20] = [2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 5, 5, 5];
-/// Gen 7+ critical-hit odds by `critRatio`: one in each denominator.
 const CRIT_DENOMINATORS: [u32; 5] = [0, 24, 8, 2, 1];
-/// The `stall` counter after a first success.
 const STALL_COUNTER_START: u16 = 3;
-/// The `stall` counter stops growing here.
 const STALL_COUNTER_MAX: u16 = 729;
-/// End-of-turn checks a `stall` counter survives.
 const STALL_DURATION: u8 = 2;
 
-/// End-of-turn checks Taunt lasts.
 const TAUNT_DURATION: u8 = 3;
-/// End-of-turn checks Encore lasts.
 const ENCORE_DURATION: u8 = 3;
-/// End-of-turn checks Disable lasts.
 const DISABLE_DURATION: u8 = 5;
 
-/// End-of-turn checks a `lockedmove` lasts between uses.
 const LOCKED_MOVE_DURATION: u8 = 2;
-/// Showdown's `twoturnmove` lasts through the end of the turn after the charge.
 const TWO_TURN_MOVE_DURATION: u8 = 2;
 
-/// What a damaging move's hits did.
 struct HitOutcome {
-    /// Whether any hit landed, on the target or its substitute.
     worked: bool,
-    /// Whether any hit reached the target itself.
     reached_target: bool,
 }
 
-/// Where a hit's damage went.
 #[derive(Clone, Copy)]
 enum Hit {
-    /// The target took this much.
     Target(u32),
-    /// The target's substitute absorbed this much.
     Substitute(u32),
 }
 
 impl Engine<'_> {
-    /// Showdown's `runMove`: pre-move checks, PP, the move itself, then what follows it.
-    /// `target` is the chosen target location in doubles. Returns the creature to drag out
-    /// when a `forceSwitch` move worked.
     pub(super) fn run_move(
         &mut self,
         side: Position,
@@ -115,9 +94,6 @@ impl Engine<'_> {
         drag
     }
 
-    /// Showdown's `useMove`: the move itself, without the checks and PP of choosing it, which
-    /// a calling move like Metronome also uses. A `called` move takes its caller's `priority`
-    /// and a random target. Returns the creature to drag out when a `forceSwitch` move worked.
     fn use_move(
         &mut self,
         side: Position,
@@ -219,10 +195,6 @@ impl Engine<'_> {
         drags.then_some(target)
     }
 
-    /// Showdown's `getTarget`: the creature at the chosen location, if the move is aimed, the
-    /// location is adjacent, and that creature stands or is a fainted ally; otherwise
-    /// [`Engine::get_random_target`]. An aimed move at the user's own location, which a shift
-    /// in triples can cause, has no target, unless it is a charged move's second turn.
     pub(super) fn get_target(
         &mut self,
         side: Position,
@@ -254,8 +226,6 @@ impl Engine<'_> {
         Some(self.get_random_target(side, move_data))
     }
 
-    /// Showdown's `getRandomTarget`: the user for a move at itself or its side, otherwise a
-    /// foe ([`Engine::random_target`]).
     pub(super) fn get_random_target(&mut self, side: Position, move_data: &MoveData) -> Position {
         match move_data.target {
             MoveTarget::User | MoveTarget::AllySide => side,
@@ -283,9 +253,6 @@ impl Engine<'_> {
         }
     }
 
-    /// Showdown's `getMoveTargets`: who the move hits. A target that is missing or a fainted
-    /// foe is replaced by a random foe, except in free-for-all; a spread move hits every other
-    /// creature it can.
     fn move_targets(
         &mut self,
         side: Position,
@@ -344,8 +311,6 @@ impl Engine<'_> {
         }
     }
 
-    /// Hits a move's targets, returning whether it worked, whether it reached a target, and
-    /// the target it hit; `None` when it had none and failed.
     fn hit_targets(
         &mut self,
         side: Position,
@@ -384,9 +349,6 @@ impl Engine<'_> {
         })
     }
 
-    /// Showdown's `RedirectTarget` event in doubles: a foe using Follow Me draws a
-    /// single-target move, unless the move is only charging this turn. The fastest such foe
-    /// wins.
     fn redirect(&mut self, side: Position, move_data: &MoveData, target: Position) -> Position {
         if self.state.game_type.active_per_half() == 1 {
             return target;
@@ -418,9 +380,6 @@ impl Engine<'_> {
         lures.first().unwrap_or(target)
     }
 
-    /// Showdown's `getRandomTarget` for a move at the foes: in singles the foe; otherwise a
-    /// random foe that has not fainted, which draws even when only one is left. In triples a
-    /// single-target move picks among the adjacent foes, and with none aims across.
     fn random_target(&mut self, side: Position, target: MoveTarget) -> Position {
         let per_side = self.state.game_type.active_per_half();
         let first = Position::new(side.side.foe(), 0);
@@ -448,8 +407,6 @@ impl Engine<'_> {
         foes.iter().nth(index).unwrap_or(first)
     }
 
-    /// The move a calling move uses, or `None` after it fails. Picks at random with one roll,
-    /// as Showdown's `sample` does.
     fn called_move(&mut self, side: Position, calls: CallsMove) -> Option<MoveId> {
         let dex = self.dex;
         let pick = |engine: &mut Self, count: usize| {
@@ -499,10 +456,6 @@ impl Engine<'_> {
         called
     }
 
-    /// Showdown's `onTryMove` for `charge` moves: the first use only charges, unless the weather
-    /// skips the charge. Returns whether the move spent this turn charging.
-    /// A called charge move aims its second turn at the target it resolved
-    /// (`called_target`); otherwise at the chosen location, as Showdown's `twoturnmove` does.
     fn charge_turn(
         &mut self,
         side: Position,
@@ -551,7 +504,6 @@ impl Engine<'_> {
         true
     }
 
-    /// A rampage blocked on its first turn ends quietly, as Showdown's Protect-like moves do.
     fn cancel_fresh_rampage(&mut self, side: Position) {
         let volatiles = &mut self.active_mut(side).volatiles;
         if volatiles
@@ -562,7 +514,6 @@ impl Engine<'_> {
         }
     }
 
-    /// Starts or refreshes a rampage, as Showdown's `lockedmove` `onStart` and `onRestart` do.
     fn lock_into_move(&mut self, side: Position, move_id: MoveId) {
         match self.active(side).volatiles.locked_move {
             None => {
@@ -582,7 +533,6 @@ impl Engine<'_> {
         }
     }
 
-    /// Showdown's `lockedmove` `onAfterMove`: the rampage ends after its last turn's move.
     fn after_move_lock(&mut self, side: Position) {
         if self
             .active(side)
@@ -594,7 +544,6 @@ impl Engine<'_> {
         }
     }
 
-    /// Showdown's `lockedmove` `onEnd`: a rampage that ran its course leaves the user confused.
     pub(super) fn end_lock(&mut self, side: Position) {
         let Some(locked) = self.active_mut(side).volatiles.locked_move.take() else {
             return;
@@ -610,8 +559,6 @@ impl Engine<'_> {
         }
     }
 
-    /// Removes the side conditions and terrain a move clears, like Rapid Spin and Defog.
-    /// Returns whether anything was removed.
     fn clear_conditions(&mut self, side: Position, target: Position, move_data: &MoveData) -> bool {
         let clears = &move_data.clears;
         let mut removed = false;
@@ -643,8 +590,6 @@ impl Engine<'_> {
         removed
     }
 
-    /// Showdown's `onPrepareHit` for stalling moves: they fail if the foe has already acted
-    /// this turn, and after a recent success they succeed with chance `1 / counter`.
     fn try_stall(&mut self, side: Position, foe_will_act: bool) -> bool {
         if !foe_will_act {
             return false;
@@ -659,8 +604,6 @@ impl Engine<'_> {
         false
     }
 
-    /// Showdown's `stall` volatile: starts at 3, triples on each consecutive success up to
-    /// 729, and lasts through the next turn.
     fn restart_stall(&mut self, side: Position) {
         let volatiles = &mut self.active_mut(side).volatiles;
         let counter = volatiles.stall.map_or(STALL_COUNTER_START, |stall| {
@@ -676,10 +619,6 @@ impl Engine<'_> {
         });
     }
 
-    /// Sets a side condition, or adds a layer to a stacking hazard. Fails if it is already at
-    /// its limit.
-    /// A move at the foe's side, like Stealth Rock. In free-for-all it reaches every foe's
-    /// side, fainted or not, as Showdown's `isFFAHazard` does.
     fn foe_side_move(&mut self, user: Position, move_data: &MoveData) -> bool {
         if self.state.game_type != GameType::FreeForAll {
             return self.side_condition_move(user, user.side.foe(), move_data);
@@ -716,8 +655,6 @@ impl Engine<'_> {
         true
     }
 
-    /// Showdown's `choicelock`: a move other than the locked one, which a rampage, a charge,
-    /// or a calling move can force, fails. Without the choice item any more, the lock ends.
     fn choice_locked_out(&mut self, side: Position, move_id: MoveId) -> bool {
         if !self.mask(side).intersects(HandlerMask::CHOICE_LOCK) {
             let volatiles = &mut self.active_mut(side).volatiles;
@@ -741,8 +678,6 @@ impl Engine<'_> {
         false
     }
 
-    /// Showdown's `onBeforeMove` handlers in priority order: sleep and freeze, flinch,
-    /// Disable, Taunt, confusion, paralysis, then a choice lock.
     fn before_move(&mut self, side: Position, move_id: MoveId) -> bool {
         let sleep_usable = self.dex.move_data(move_id).sleep_usable;
         match self.active(side).status {
@@ -829,8 +764,6 @@ impl Engine<'_> {
         !self.choice_locked_out(side, move_id)
     }
 
-    /// Wide Guard (`onTryHitPriority: 4`), then Protect (3): each blocks moves with the
-    /// `protect` flag and ends a rampage on its first turn.
     fn protected(&mut self, side: Position, target: Position, move_data: &MoveData) -> bool {
         let spread = matches!(
             move_data.target,
@@ -865,8 +798,6 @@ impl Engine<'_> {
         false
     }
 
-    /// Showdown's hit steps before damage: a target exists, `onTryHit` (absorbing abilities),
-    /// type immunity, then accuracy. Returns whether the move goes on to hit.
     fn try_hit(
         &mut self,
         side: Position,
@@ -978,9 +909,6 @@ impl Engine<'_> {
         self.state.prng.chance(accuracy, 100)
     }
 
-    /// Showdown's `hitStepMoveHitLoop`: every hit with its effects and `onAfterHit`, then recoil
-    /// and `onAfterMoveSecondarySelf`.
-    /// Returns whether any hit landed, on the target or its substitute.
     fn hit_loop(
         &mut self,
         side: Position,
@@ -1035,8 +963,6 @@ impl Engine<'_> {
         }
     }
 
-    /// One strike at a single target: the hit, its effects, then contact and `onAfterHit`.
-    /// Returns the damage dealt and whether a substitute took it.
     fn strike_one(
         &mut self,
         side: Position,
@@ -1072,9 +998,6 @@ impl Engine<'_> {
         (dealt, substitute)
     }
 
-    /// One strike at several targets, step by step across them as Showdown's
-    /// `spreadMoveHit` does: substitutes first, then the other hits, primary effects, the
-    /// user's `self` effects once, secondaries, contact, and `onAfterHit`.
     fn strike_each(
         &mut self,
         side: Position,
@@ -1133,8 +1056,6 @@ impl Engine<'_> {
         (total_damage, hit_substitute)
     }
 
-    /// Recoil from damage dealt to a substitute, applied per hit as Showdown's substitute
-    /// handler does.
     fn substitute_recoil(&mut self, side: Position, move_data: &MoveData, absorbed: u32) {
         if absorbed > 0 {
             self.recoil(side, move_data, absorbed);
@@ -1152,7 +1073,6 @@ impl Engine<'_> {
         }
     }
 
-    /// Showdown's `onAfterMoveSecondarySelf`, like Life Orb.
     fn after_move_recoil(&mut self, side: Position) {
         let max_hp = u32::from(self.active(side).max_hp());
         if !self.mask(side).intersects(HandlerMask::AFTER_MOVE) {
@@ -1169,9 +1089,6 @@ impl Engine<'_> {
         }
     }
 
-    /// A hit's primary effects on its target, including `heal` and `weather`. Per hit, these
-    /// come before the `self` effects and then each target's secondaries, in Showdown's order;
-    /// a hit on a substitute skips the target's effects but still rolls its secondaries.
     fn primary_effects(&mut self, target: Position, move_data: &MoveData) {
         self.apply_effect(target, move_data.primary);
         if let Some(fraction) = move_data.heal {
@@ -1183,8 +1100,6 @@ impl Engine<'_> {
         }
     }
 
-    /// A hit's `self` effects, once whatever the number of targets: boosts after one roll,
-    /// and a rampage.
     fn self_effects(&mut self, side: Position, move_data: &MoveData) {
         if let Some(boosts) = move_data.self_boosts {
             self.state.prng.below(100);
@@ -1220,7 +1135,6 @@ impl Engine<'_> {
         applied
     }
 
-    /// Showdown's `DamagingHit` event: the target's contact handlers, then thawing.
     fn damaging_hit(&mut self, side: Position, target: Position, move_data: &MoveData) {
         if move_data.flags.contact && self.mask(target).intersects(HandlerMask::DAMAGING_HIT) {
             let max_hp = u32::from(self.active(side).max_hp());
@@ -1270,7 +1184,6 @@ impl Engine<'_> {
         u8::try_from(hits).unwrap_or(range.max)
     }
 
-    /// Lands one hit and returns the damage dealt.
     fn hit(&mut self, side: Position, target: Position, move_data: &MoveData, spread: bool) -> Hit {
         let crit_ratio = usize::from(move_data.crit_ratio).min(CRIT_DENOMINATORS.len() - 1);
         let critical = crit_ratio > 0 && self.state.prng.chance(1, CRIT_DENOMINATORS[crit_ratio]);
@@ -1318,9 +1231,6 @@ impl Engine<'_> {
         Hit::Target(dealt)
     }
 
-    /// A status move's effects: primary on the target, weather, healing, `self`, then
-    /// secondaries, and the hit loop's two `Update`s. Fails if nothing changed, or if a
-    /// substitute stands in the way.
     fn status_move_hit(&mut self, side: Position, target: Position, move_data: &MoveData) -> bool {
         if move_data.primary.volatile_status == Some(VolatileStatus::Disable)
             && self
@@ -1399,8 +1309,6 @@ impl Engine<'_> {
         applied
     }
 
-    /// Applies boosts, a status, and a volatile status to `recipient`. Returns whether anything
-    /// changed.
     fn apply_effect(&mut self, recipient: Position, effect: MoveEffect) -> bool {
         if self.active(recipient).is_fainted() {
             return false;
@@ -1482,10 +1390,6 @@ impl Engine<'_> {
         applied
     }
 
-    /// Showdown's `onStart` for Taunt, Encore, and Disable. Each fails if already in effect.
-    /// Taunt and Encore last a turn longer when the creature has already moved this turn,
-    /// Disable a turn shorter when it has yet to; Encore and Disable need a last move with PP,
-    /// and Encore one without `failencore`.
     fn restrict_moves(&mut self, recipient: Position, volatile: VolatileStatus) -> bool {
         let will_move = self.queued_moves[recipient.flat()].is_some();
         let dex = self.dex;
@@ -1539,7 +1443,6 @@ impl Engine<'_> {
         true
     }
 
-    /// Knock Off's `onAfterHit`: the target loses its item, even if it fainted.
     fn knock_off(&mut self, target: Position) {
         let dex = self.dex;
         let pokemon = self.active_mut(target);
@@ -1552,8 +1455,6 @@ impl Engine<'_> {
         }
     }
 
-    /// Trick's `onHit`: the user and the target trade items, if either holds one. A creature
-    /// given a choice item drops any choice lock, as the item's `onStart` does.
     fn swap_items(&mut self, user: Position, target: Position) -> bool {
         let (mine, theirs) = (self.active(user).item, self.active(target).item);
         if mine.is_none() && theirs.is_none() {
@@ -1578,8 +1479,6 @@ impl Engine<'_> {
         true
     }
 
-    /// The rest of Showdown's hit loop for a status move that hit: an `Update`, the faint
-    /// check (a win only if the user fainted), and another `Update`.
     fn status_move_updates(&mut self, side: Position, worked: bool) {
         if worked {
             self.update();
@@ -1589,7 +1488,6 @@ impl Engine<'_> {
         }
     }
 
-    /// Seeds `target` to drain into the user's position, unless it is seeded already.
     fn plant_leech_seed(&mut self, user: Position, target: Position) -> bool {
         let seeded = self.active_mut(target);
         if seeded.is_fainted() || seeded.volatiles.leech_seed.is_some() {
@@ -1603,8 +1501,6 @@ impl Engine<'_> {
         true
     }
 
-    /// Showdown's Substitute: fails with a substitute already up, at 1/4 HP or less, or at 1
-    /// max HP; otherwise pays 1/4 of max HP for a decoy with that much HP.
     fn make_substitute(&mut self, side: Position) -> bool {
         let pokemon = self.active(side);
         let max_hp = pokemon.max_hp();
@@ -1648,8 +1544,6 @@ impl Engine<'_> {
         !(type_immune || handler_immune || prevented)
     }
 
-    /// Showdown's `setStatus`; a `cureStatus` item reacts immediately, like Lum Berry's
-    /// `onAfterSetStatus`.
     pub(super) fn set_status(&mut self, side: Position, status: Status) -> bool {
         if !self.can_set_status(side, status) {
             return false;

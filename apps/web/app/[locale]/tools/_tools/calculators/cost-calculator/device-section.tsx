@@ -25,7 +25,6 @@ interface DeviceSectionProps {
   onRemove?: (() => void) | undefined;
 }
 
-/** The name, power, and usage of one device on the electricity bill. */
 export function DeviceSection({
   device,
   heading,

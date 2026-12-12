@@ -36,7 +36,6 @@ const standardFontNames = {
   ],
 } as const;
 
-/** Embeds a standard font once per document and style. */
 export function createFontCache(document: PDFDocument) {
   const fonts = new Map<string, Promise<PDFFont>>();
   return function getFont(family: StandardFontFamily, bold = false, italic = false) {
@@ -55,10 +54,6 @@ export function getPageGeometry(page: PDFPage): PageGeometry {
   return createPageGeometry(page.getCropBox(), page.getRotation().angle);
 }
 
-/**
- * Runs drawing code in display space: origin at the bottom left of the page as viewers show it,
- * so text and shapes come out upright on rotated pages and inside the visible box.
- */
 export function drawInDisplaySpace(page: PDFPage, geometry: PageGeometry, draw: () => void) {
   page.pushOperators(
     pushGraphicsState(),
@@ -68,7 +63,6 @@ export function drawInDisplaySpace(page: PDFPage, geometry: PageGeometry, draw: 
   page.pushOperators(popGraphicsState());
 }
 
-/** Converts `#rrggbb` to a pdf-lib color. */
 export function hexToRgb(hex: string) {
   const value = Number.parseInt(hex.replace("#", "").padEnd(6, "0").slice(0, 6), 16);
   return rgb(((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255);
@@ -84,25 +78,18 @@ interface TextRunOptions {
 
 interface DrawTextRunOptions {
   opacity?: number;
-  /** Counterclockwise, in degrees, around the baseline origin. */
   rotate?: number;
   x: number;
   y: number;
 }
 
-/** A line of text ready to place: its width is known before it is drawn. */
 export interface PreparedTextRun {
-  /** True when the text was drawn as an image because the standard fonts lack its characters. */
   asImage: boolean;
   draw: (page: PDFPage, options: DrawTextRunOptions) => void;
   height: number;
   width: number;
 }
 
-/**
- * Prepares one line of text in a standard font, or, for characters those fonts cannot encode,
- * as a high-resolution image of the text set in the browser's fonts.
- */
 export async function prepareTextRun(
   document: PDFDocument,
   getFont: ReturnType<typeof createFontCache>,

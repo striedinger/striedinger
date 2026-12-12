@@ -26,7 +26,6 @@ interface ImageBorderProps {
   messages: ToolMessages<ImageBorderMessageKey>;
 }
 
-/** Frames one image or a batch with padding, borders, rounded corners, circles, and shadows. */
 export function ImageBorder({ messages }: ImageBorderProps) {
   const batch = useImageBatch();
   const { items, selectedItem, source } = batch;

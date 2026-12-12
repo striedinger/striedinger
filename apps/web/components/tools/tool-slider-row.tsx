@@ -6,7 +6,6 @@ import { Text } from "@workspace/ui/components/text";
 import { useId } from "react";
 
 interface ToolSliderRowProps {
-  /** How the current value reads beside the label, such as `75%`. */
   formatValue?: (value: number) => string;
   label: string;
   max: number;
@@ -16,7 +15,6 @@ interface ToolSliderRowProps {
   value: number;
 }
 
-/** A list row with a label, its current value, and a full-width iOS slider beneath. */
 export function ToolSliderRow({
   formatValue = String,
   label,

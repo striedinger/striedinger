@@ -14,7 +14,6 @@ export function clamp(value: number, minimum: number, maximum: number) {
   return Math.min(maximum, Math.max(minimum, value));
 }
 
-/** Scales a size down to fit within a box, never up, keeping at least one pixel. */
 export function fitWithin(size: Size, maxWidth: number, maxHeight = maxWidth): Size {
   const scale = Math.min(1, maxWidth / size.width, maxHeight / size.height);
   return {
@@ -23,7 +22,6 @@ export function fitWithin(size: Size, maxWidth: number, maxHeight = maxWidth): S
   };
 }
 
-/** Scales a size down so its area stays within a pixel budget, keeping its aspect ratio. */
 export function limitPixelCount(size: Size, maxPixels: number): Size {
   const pixels = size.width * size.height;
   if (pixels <= maxPixels) return size;
@@ -34,7 +32,6 @@ export function limitPixelCount(size: Size, maxPixels: number): Size {
   };
 }
 
-/** The rectangle between two points, whichever corner each one is. */
 export function rectFromPoints(start: Point, end: Point): Rect {
   return {
     x: Math.min(start.x, end.x),
@@ -44,7 +41,6 @@ export function rectFromPoints(start: Point, end: Point): Rect {
   };
 }
 
-/** Clips a rectangle to the bounds of an image, which can leave it empty. */
 export function intersectWithBounds(rect: Rect, bounds: Size): Rect {
   const left = clamp(rect.x, 0, bounds.width);
   const top = clamp(rect.y, 0, bounds.height);
@@ -53,7 +49,6 @@ export function intersectWithBounds(rect: Rect, bounds: Size): Rect {
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-/** Moves a rectangle by an offset without letting it leave the bounds. */
 export function moveRectWithin(rect: Rect, delta: Point, bounds: Size): Rect {
   return {
     ...rect,
@@ -62,7 +57,6 @@ export function moveRectWithin(rect: Rect, delta: Point, bounds: Size): Rect {
   };
 }
 
-/** The largest centered rectangle with an aspect ratio (width ÷ height) that fits the bounds. */
 export function largestRectWithAspect(bounds: Size, aspect: number): Rect {
   const width = Math.min(bounds.width, bounds.height * aspect);
   const height = width / aspect;
@@ -73,10 +67,6 @@ export const resizeHandles = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as con
 
 export type ResizeHandle = (typeof resizeHandles)[number];
 
-/**
- * Resizes a rectangle by dragging one of its handles, keeping the opposite edge or corner in
- * place, an optional aspect ratio, a minimum size, and the bounds.
- */
 export function resizeRect(
   rect: Rect,
   handle: ResizeHandle,
@@ -132,15 +122,10 @@ export function resizeRect(
   return { x, y, width, height };
 }
 
-/** The size of an image after a number of quarter turns. */
 export function rotateSizeByQuarterTurns(size: Size, quarterTurns: number): Size {
   return quarterTurns % 2 === 0 ? size : { width: size.height, height: size.width };
 }
 
-/**
- * How much to enlarge an image rotated by a small angle so it still fills its original frame,
- * which crops away the empty corners the rotation would leave.
- */
 export function getStraightenZoom(size: Size, degrees: number) {
   const radians = (Math.abs(degrees) * Math.PI) / 180;
   const cos = Math.cos(radians);
@@ -165,7 +150,6 @@ export const gridAnchors = [
 
 export type GridAnchor = (typeof gridAnchors)[number];
 
-/** The center of an item placed at one of nine anchors inside a container, with a margin. */
 export function getAnchoredCenter(
   anchor: GridAnchor,
   container: Size,
@@ -187,7 +171,6 @@ export function getAnchoredCenter(
   return { x: xPositions[column] ?? 0, y: yPositions[row] ?? 0 };
 }
 
-/** Converts a pointer position to a point in an element's own coordinate space. */
 export function toLocalPoint(client: Point, elementRect: Rect, space: Size): Point {
   return {
     x: ((client.x - elementRect.x) / Math.max(1, elementRect.width)) * space.width,
@@ -195,7 +178,6 @@ export function toLocalPoint(client: Point, elementRect: Rect, space: Size): Poi
   };
 }
 
-/** The axis-aligned size of a box rotated by an angle. */
 export function getRotatedBounds(size: Size, degrees: number): Size {
   const radians = (degrees * Math.PI) / 180;
   const cos = Math.abs(Math.cos(radians));

@@ -24,12 +24,11 @@ interface ConversionResultProps {
   originalSize: number;
 }
 
-/** The converted video with a before-and-after size comparison and a download action. */
 export function ConversionResult({ blob, fileName, labels, originalSize }: ConversionResultProps) {
   const change = originalSize > 0 ? Math.round((1 - blob.size / originalSize) * 100) : 0;
   return (
     <section aria-label={labels.preview} aria-live="polite" className="flex flex-col gap-4">
-      {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- the converted copy of the person's own video has no captions to offer */}
+      {/* oxlint-disable-next-line jsx-a11y/media-has-caption */}
       <video
         aria-label={labels.preview}
         controls

@@ -19,7 +19,6 @@ interface MemeSettingsSectionProps {
   settings: MemeSettings;
 }
 
-/** Classic top and bottom meme text: outlined, uppercase, and sized to fit. */
 export function MemeSettingsSection({ messages, onChange, settings }: MemeSettingsSectionProps) {
   return (
     <>

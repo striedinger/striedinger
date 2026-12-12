@@ -1,6 +1,5 @@
 import { canvasToBlob } from "../../../../../../lib/tools/images";
 
-/** Captures the video's current frame at full resolution as a JPEG, mirrored when asked. */
 export function capturePhoto(video: HTMLVideoElement, mirror: boolean) {
   const canvas = document.createElement("canvas");
   canvas.width = video.videoWidth;

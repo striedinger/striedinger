@@ -1,14 +1,11 @@
-/** What a TIFF/EXIF block reveals about the photo that matters when it is stripped. */
 export interface TiffSummary {
   hasLocation: boolean;
-  /** The EXIF orientation from 1 to 8; 1 means upright. */
   orientation: number;
 }
 
 const orientationTag = 0x01_12;
 const gpsPointerTag = 0x88_25;
 
-/** Reads the orientation and whether a GPS block exists from TIFF bytes (`II*\0` or `MM\0*`). */
 export function readTiffSummary(tiff: Uint8Array): TiffSummary {
   const summary: TiffSummary = { hasLocation: false, orientation: 1 };
   if (tiff.length < 8) return summary;
@@ -33,7 +30,6 @@ export function readTiffSummary(tiff: Uint8Array): TiffSummary {
   return summary;
 }
 
-/** Builds the smallest TIFF block that records only an orientation. */
 export function createOrientationTiff(orientation: number) {
   const bytes = new Uint8Array(26);
   const view = new DataView(bytes.buffer);

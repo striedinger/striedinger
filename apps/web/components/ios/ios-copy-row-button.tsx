@@ -9,11 +9,9 @@ import { copyText } from "../../lib/copy-text";
 interface IosCopyRowButtonProps {
   copiedLabel: string;
   label: string;
-  /** The text to copy, or `null` to disable the row. */
   value: string | null;
 }
 
-/** A tinted list-row button that copies a value and briefly confirms it. */
 export function IosCopyRowButton({ copiedLabel, label, value }: IosCopyRowButtonProps) {
   const [copiedAt, setCopiedAt] = useState(0);
   const copied = copiedAt !== 0;

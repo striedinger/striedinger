@@ -40,7 +40,6 @@ const colorModelLabels = {
   indexed: "Indexed",
 } as const satisfies Record<string, ImageMetadataMessageKey>;
 
-/** Everything one image reveals, from its size to its full tag list. */
 export function ImageMetadataCard({ item, locale, messages, onRemove }: ImageMetadataCardProps) {
   const { metadata } = item;
   const json = metadata ? JSON.stringify(createMetadataJson(item.file, metadata), null, 2) : "";

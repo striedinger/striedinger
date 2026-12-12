@@ -19,11 +19,6 @@ interface PodcastsListeningShelvesProps {
 
 const tileSizes = "(min-width: 768px) 180px, 150px";
 
-/**
- * The shelves built from listening history and followed shows. They live in this browser, so
- * the server leaves them to the browser, which renders them with the stored library on its
- * first pass instead of hydrating an empty one and rendering again.
- */
 export function PodcastsListeningShelves({ popular }: PodcastsListeningShelvesProps) {
   use(browser("Listening history is stored in the browser."));
   const { messages } = usePodcasts();

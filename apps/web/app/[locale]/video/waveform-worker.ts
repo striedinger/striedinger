@@ -5,22 +5,15 @@ import { AudioSampleSink, BlobSource, Input } from "mediabunny";
 import { videoInputFormats } from "./video-input";
 
 export interface WaveformRequest {
-  /** How many peaks to return, spread evenly over the video. */
   bucketCount: number;
   duration: number;
   file: File;
 }
 
-/** Peaks from 0 to 1, loudest first normalised to 1, or `null` when there is no audio. */
 export interface WaveformReply {
   peaks: Float32Array | null;
 }
 
-/**
- * Reduces a video's audio to one peak per bucket for the trim bar. Only the first channel is
- * read, which is enough to see speech and silence, and samples are released as soon as they
- * are measured, so memory stays flat however long the video is.
- */
 async function measurePeaks({ bucketCount, duration, file }: WaveformRequest) {
   const input = new Input({ formats: videoInputFormats, source: new BlobSource(file) });
   try {

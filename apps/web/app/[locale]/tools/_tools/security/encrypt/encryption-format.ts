@@ -1,12 +1,5 @@
 import { base64ToBytes, bytesToBase64 } from "../shared/byte-encoding";
 
-/**
- * Self-describing format (all integers big-endian):
- * magic `LOCALAES` · version (1) · KDF (1 = PBKDF2-HMAC-SHA256) · iterations (u32) ·
- * salt length (u8) · salt · chunk size (u32) · nonce prefix (8 bytes), then each chunk's
- * AES-256-GCM ciphertext and tag. Chunk `i` uses IV `nonce prefix ‖ u32(i)` and authenticates
- * the header, `u32(i)`, and a final-chunk flag, so reordered, dropped, or appended chunks fail.
- */
 const magic = new TextEncoder().encode("LOCALAES");
 const formatVersion = 1;
 const pbkdf2Sha256 = 1;
@@ -16,7 +9,6 @@ const noncePrefixLength = 8;
 
 const defaultIterations = 600_000;
 const defaultChunkSize = 1_048_576;
-/** Files are processed in chunks, but the result still has to fit in memory. */
 export const maximumFileSize = 2 * 1_073_741_824;
 
 const minimumIterations = 10_000;
@@ -26,7 +18,6 @@ const maximumChunkSize = 67_108_864;
 
 export type EncryptionErrorReason = "format" | "unsupported" | "password" | "corrupted";
 
-/** Why decryption failed, so the interface can explain it. */
 export class EncryptionError extends Error {
   readonly reason: EncryptionErrorReason;
 
@@ -69,7 +60,6 @@ function writeHeader(
   return bytes;
 }
 
-/** Whether bytes start with this format's magic number. */
 function hasEncryptionMagic(bytes: Uint8Array) {
   return (
     bytes.length >= magic.length &&
@@ -140,7 +130,6 @@ function chunkParameters(header: Header, index: number, isFinal: boolean) {
   return { name: "AES-GCM", iv, additionalData, tagLength: tagLength * 8 } as const;
 }
 
-/** Encrypts a blob with a password into this format, one chunk at a time. */
 export async function encryptBlob(
   data: Blob,
   password: string,
@@ -157,9 +146,9 @@ export async function encryptBlob(
   const parts: BlobPart[] = [headerBytes];
   for (let index = 0; index < chunkCount; index += 1) {
     const start = index * chunkSize;
-    // oxlint-disable-next-line no-await-in-loop -- chunks are processed one at a time so memory stays bounded and progress is reported in order
+    // oxlint-disable-next-line no-await-in-loop
     const plain = await data.slice(start, start + chunkSize).arrayBuffer();
-    // oxlint-disable-next-line no-await-in-loop -- chunks are processed one at a time so memory stays bounded and progress is reported in order
+    // oxlint-disable-next-line no-await-in-loop
     const sealed = await crypto.subtle.encrypt(
       chunkParameters(header, index, index === chunkCount - 1),
       key,
@@ -171,7 +160,6 @@ export async function encryptBlob(
   return new Blob(parts, { type: "application/octet-stream" });
 }
 
-/** Decrypts a blob in this format, failing on a wrong password or any change to the data. */
 export async function decryptBlob(data: Blob, password: string, onProgress?: ProgressListener) {
   const header = readHeader(new Uint8Array(await data.slice(0, 512).arrayBuffer()));
   const body = data.slice(header.bytes.length);
@@ -182,12 +170,12 @@ export async function decryptBlob(data: Blob, password: string, onProgress?: Pro
   const parts: BlobPart[] = [];
   for (let index = 0; index < chunkCount; index += 1) {
     const start = index * sealedChunkSize;
-    // oxlint-disable-next-line no-await-in-loop -- chunks are processed one at a time so memory stays bounded and progress is reported in order
+    // oxlint-disable-next-line no-await-in-loop
     const sealed = await body.slice(start, start + sealedChunkSize).arrayBuffer();
     if (sealed.byteLength < tagLength) throw new EncryptionError("corrupted");
     try {
       parts.push(
-        // oxlint-disable-next-line no-await-in-loop -- chunks are processed one at a time so memory stays bounded and progress is reported in order
+        // oxlint-disable-next-line no-await-in-loop
         await crypto.subtle.decrypt(
           chunkParameters(header, index, index === chunkCount - 1),
           key,
@@ -202,7 +190,6 @@ export async function decryptBlob(data: Blob, password: string, onProgress?: Pro
   return new Blob(parts);
 }
 
-/** Encrypts text into Base64 of this format. */
 export async function encryptText(text: string, password: string, iterations?: number) {
   const sealed = await encryptBlob(
     new Blob([text]),
@@ -212,13 +199,11 @@ export async function encryptText(text: string, password: string, iterations?: n
   return bytesToBase64(new Uint8Array(await sealed.arrayBuffer()));
 }
 
-/** Whether text looks like Base64 of this format. */
 export function isEncryptedText(text: string) {
   const bytes = base64ToBytes(text.trim().slice(0, 64));
   return bytes !== undefined && hasEncryptionMagic(bytes);
 }
 
-/** Decrypts Base64 text written by `encryptText`. */
 export async function decryptText(text: string, password: string) {
   const bytes = base64ToBytes(text.trim());
   if (!bytes) throw new EncryptionError("format");

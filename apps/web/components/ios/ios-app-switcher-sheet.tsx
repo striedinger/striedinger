@@ -55,7 +55,6 @@ interface SwitcherDestination {
     | "sudoku"
     | "trains"
     | null;
-  /** The name to show when it is a brand that stays the same in every language. */
   name?: string;
 }
 
@@ -128,12 +127,6 @@ const rowLinkClassName =
 const sectionHeaderClassName =
   "px-4 pb-2 text-ios-title3 font-bold tracking-[-0.45px] text-ios-label";
 
-/**
- * A floating iOS 26 sheet that links to every app and tool: the native apps as home screen
- * icons, and the tools as Settings-style categories that push a submenu of their tools, with
- * a search field that finds any tool by name or by the names of the tools it merges. It stays
- * mounted while closed, so it can render ahead of the first tap and reopen without rebuilding.
- */
 export function IosAppSwitcherSheet({
   currentHref,
   labels,

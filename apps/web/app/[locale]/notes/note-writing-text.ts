@@ -1,10 +1,7 @@
 interface TextSegment {
   node: Text;
-  /** The used text when it was read, to detect edits made since. */
   text: string;
-  /** Where the node's used text starts in the combined text. */
   textStart: number;
-  /** The used part of the node, which a selection can clip. */
   nodeStart: number;
   nodeEnd: number;
 }
@@ -16,10 +13,6 @@ export interface NoteTextSnapshot {
 
 const blockSelector = "p, h1, h2, h3, pre, li, blockquote, div, ul, ol";
 
-/**
- * The note's text, or the selected part of it, with a line break between blocks. Each piece
- * remembers its text node, so corrections can be applied without touching formatting.
- */
 export function readNoteText(editor: HTMLElement, range: Range | null): NoteTextSnapshot {
   const segments: TextSegment[] = [];
   let text = "";
@@ -55,15 +48,10 @@ function insertTextAt(range: Range, text: string) {
   const selection = window.getSelection();
   selection?.removeAllRanges();
   selection?.addRange(range);
-  // oxlint-disable-next-line typescript/no-deprecated -- No standard API edits contenteditable with native undo.
+  // oxlint-disable-next-line typescript/no-deprecated
   document.execCommand("insertText", false, text);
 }
 
-/**
- * Applies proofreading corrections in place. Corrections inside one text node keep the
- * surrounding formatting; any that would span formatting boundaries are left alone.
- * Returns how many were applied.
- */
 export function applyNoteCorrections(
   editor: HTMLElement,
   snapshot: NoteTextSnapshot,
@@ -90,7 +78,6 @@ export function applyNoteCorrections(
   return applied;
 }
 
-/** True while the segment's text is still exactly what was proofread. */
 function isUnchanged(segment: TextSegment) {
   return (
     segment.node.isConnected &&
@@ -98,7 +85,6 @@ function isUnchanged(segment: TextSegment) {
   );
 }
 
-/** Replaces the selection, or the whole note, with plain rewritten text. */
 export function replaceNoteText(editor: HTMLElement, range: Range | null, text: string) {
   editor.focus({ preventScroll: true });
   const target = range?.cloneRange() ?? document.createRange();
@@ -106,10 +92,6 @@ export function replaceNoteText(editor: HTMLElement, range: Range | null, text: 
   insertTextAt(target, text);
 }
 
-/**
- * Plain rewritten text would drop photos and checklists, so replacing is offered only for a
- * selection or note without them.
- */
 export function canReplaceNoteText(editor: HTMLElement, range: Range | null) {
   const content = range ? range.cloneContents() : editor;
   return !content.querySelector("img, [data-type='checklist'], li[data-checked]");

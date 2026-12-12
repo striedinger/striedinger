@@ -13,11 +13,9 @@ interface PageStepperProps {
   pageCount: number;
   pageIndex: number;
   previousLabel: string;
-  /** Such as "Page 2 of 10". */
   status: string;
 }
 
-/** Previous and next page buttons around the current page's position. */
 export function PageStepper({
   nextLabel,
   onChange,

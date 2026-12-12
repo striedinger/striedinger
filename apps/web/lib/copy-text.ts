@@ -19,7 +19,7 @@ export async function copyText(text: string) {
   textArea.select();
 
   try {
-    // oxlint-disable-next-line typescript/no-deprecated -- intentional legacy fallback when the Clipboard API is unavailable
+    // oxlint-disable-next-line typescript/no-deprecated
     return document.execCommand("copy");
   } catch {
     return false;

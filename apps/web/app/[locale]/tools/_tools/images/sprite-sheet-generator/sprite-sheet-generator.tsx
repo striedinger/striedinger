@@ -96,7 +96,7 @@ export function SpriteSheetGenerator({ messages }: SpriteSheetGeneratorProps) {
     const loaded: Sprite[] = [];
     for (const file of files.slice(0, Math.max(0, maxSprites - sprites.length))) {
       try {
-        // oxlint-disable-next-line no-await-in-loop -- Decoding one image at a time keeps memory use bounded.
+        // oxlint-disable-next-line no-await-in-loop
         loaded.push({ bitmap: await loadImageBitmap(file), file, id: crypto.randomUUID() });
       } catch {
         setError(messages["This file could not be read."]);

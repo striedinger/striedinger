@@ -28,7 +28,6 @@ interface SpacingScaleProps {
   tableLabels: TableExportLabels;
 }
 
-/** Spacing tokens from a base unit and multipliers, as CSS variables or Tailwind config. */
 export function SpacingScale({ messages, tableLabels }: SpacingScaleProps) {
   const [base, setBase] = useState(4);
   const [multipliers, setMultipliers] = useState(tailwindSpacingMultipliers.join(", "));

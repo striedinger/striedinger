@@ -23,10 +23,6 @@ interface PodcastsLibraryContentProps {
 
 const gridSizes = "(min-width: 1280px) 200px, (min-width: 768px) 25vw, 45vw";
 
-/**
- * The library's shows, saved episodes, and history. They live in this browser, so the server
- * leaves them to the browser, which renders them with the stored library on its first pass.
- */
 export function PodcastsLibraryContent({ view }: PodcastsLibraryContentProps) {
   use(browser("The podcast library is stored in the browser."));
   const { messages } = usePodcasts();

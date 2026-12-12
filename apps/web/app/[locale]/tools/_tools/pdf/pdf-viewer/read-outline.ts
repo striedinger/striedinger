@@ -2,7 +2,6 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 
 import { findDestinationPageIndex } from "../shared/pdf-destinations";
 
-/** A bookmark with the page it opens, if it points to one, and its nested bookmarks. */
 export interface OutlineEntry {
   children: OutlineEntry[];
   id: string;
@@ -36,7 +35,6 @@ async function resolveEntries(
   );
 }
 
-/** The document's bookmarks as a tree, resolved to page numbers. Empty when there are none. */
 export async function readOutline(document: PDFDocumentProxy) {
   const outline = (await document.getOutline()) as OutlineItem[] | null;
   return resolveEntries(document, outline ?? [], "outline");

@@ -11,13 +11,10 @@ interface ToolNumberRowProps {
   min?: number;
   onChange: (value: number) => void;
   step?: number | "any";
-  /** A unit shown after the value, such as `px` or `%`. */
   unit?: string;
-  /** `NaN` shows an empty field. */
   value: number;
 }
 
-/** A list row with a label and a right-aligned numeric field. */
 export function ToolNumberRow({
   label,
   max,

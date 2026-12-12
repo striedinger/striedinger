@@ -26,7 +26,6 @@ function formatPercent(value: number) {
   return `${value}%`;
 }
 
-/** Resolution, image format, quality, and background of exported pages. */
 export function PdfToImagesOptions({ messages, onChange, settings }: PdfToImagesOptionsProps) {
   return (
     <IosListSection className="px-0" header={messages.Options}>

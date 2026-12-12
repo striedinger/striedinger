@@ -1,15 +1,11 @@
 import { createHannWindow, fft } from "../shared/fft";
 
 export interface Spectrogram {
-  /** Frequency bins per column: `windowSize / 2 + 1`. */
   binCount: number;
   columnCount: number;
-  /** Decibels relative to full scale, column after column. */
   decibels: Float32Array;
-  /** The strongest pitch in each column in hertz, or 0 where there is none. */
   pitches: Float32Array;
   sampleRate: number;
-  /** Seconds between the starts of consecutive columns. */
   secondsPerColumn: number;
   windowSize: number;
 }
@@ -19,10 +15,6 @@ const minimumPitch = 40;
 const maximumPitch = 5000;
 const pitchThresholdDecibels = -60;
 
-/**
- * Finds the loudest frequency between 40 Hz and 5 kHz in a magnitude spectrum, refined
- * between bins by fitting a parabola through the peak and its neighbors.
- */
 export function dominantFrequency(
   magnitudes: ArrayLike<number>,
   sampleRate: number,
@@ -49,10 +41,6 @@ export function dominantFrequency(
   return (peakBin + Math.max(-0.5, Math.min(0.5, offset))) * binHertz;
 }
 
-/**
- * Computes a short-time Fourier transform of mono audio with a Hann window. Long audio uses a
- * wider hop so the result has at most `maximumColumns` columns.
- */
 export function computeSpectrogram(
   samples: Float32Array,
   sampleRate: number,

@@ -11,7 +11,6 @@ export interface PdfToImagesWorkerRequest {
   request: PageImageRequest;
 }
 
-/** Marks this worker's replies, as pdf.js posts its own messages from the same worker. */
 export const pdfToImagesMessageSource = "pdf-to-images";
 
 export type PdfToImagesWorkerReply = { source: typeof pdfToImagesMessageSource } & (

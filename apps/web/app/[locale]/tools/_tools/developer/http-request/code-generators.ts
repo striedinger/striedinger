@@ -34,7 +34,6 @@ export const codeTargetLabels: Readonly<Record<CodeTarget, string>> = {
 
 const multipartBoundary = "----LocalToolsFormBoundary7MA4YWxkTrZu0gW";
 
-/** Writes the request as code for the chosen client. */
 export function generateCode(request: ResolvedRequest, target: CodeTarget) {
   switch (target) {
     case "curl":
@@ -58,8 +57,7 @@ export function generateCode(request: ResolvedRequest, target: CodeTarget) {
   }
 }
 
-/** Quotes a word for the Windows command prompt the way browsers' "Copy as cURL (cmd)" does. */
-export function quoteWindows(text: string) {
+function quoteWindows(text: string) {
   const escaped = text
     .replaceAll("\\", "\\\\")
     .replaceAll('"', '\\"')
@@ -179,8 +177,7 @@ function generateAxios(request: ResolvedRequest) {
   return `import axios from "axios";\n\n${body.setup}const response = await axios({\n${options.join("\n")}\n});\n\nconsole.log(response.status);\nconsole.log(response.data);`;
 }
 
-/** Writes a JSON value as a Python literal. */
-export function toPythonLiteral(value: unknown, indent = ""): string {
+function toPythonLiteral(value: unknown, indent = ""): string {
   if (value === null) return "None";
   if (value === true) return "True";
   if (value === false) return "False";

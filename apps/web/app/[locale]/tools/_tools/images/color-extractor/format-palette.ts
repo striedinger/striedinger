@@ -5,7 +5,6 @@ import { formatHexColor, rgbToHsl } from "../generators-shared/color-math";
 export const paletteExportFormats = ["css", "tailwind4", "tailwind3", "json"] as const;
 export type PaletteExportFormat = (typeof paletteExportFormats)[number];
 
-/** Writes a palette as CSS custom properties, a Tailwind theme, or JSON. */
 export function formatPalette(palette: readonly PaletteColor[], format: PaletteExportFormat) {
   const hexes = palette.map(function toHex(entry) {
     return formatHexColor(entry.color);

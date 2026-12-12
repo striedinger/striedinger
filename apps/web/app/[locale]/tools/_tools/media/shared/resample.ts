@@ -1,7 +1,6 @@
 const zeroCrossings = 16;
 const tableResolution = 512;
 
-/** One side of a Blackman-windowed sinc kernel, sampled finely so lookups can interpolate. */
 const kernelTable = createKernelTable();
 
 function createKernelTable() {
@@ -27,11 +26,6 @@ function kernelAt(position: number) {
   return current + ((kernelTable[index + 1] ?? 0) - current) * fraction;
 }
 
-/**
- * Resamples one channel by `ratio` (output rate ÷ input rate) with band-limited sinc
- * interpolation. When the rate goes down, the kernel widens to filter out frequencies the new
- * rate cannot hold, so nothing aliases.
- */
 export function resampleChannel(input: Float32Array, ratio: number) {
   if (!(ratio > 0) || !Number.isFinite(ratio)) throw new RangeError("Ratio must be positive");
   const outputLength = Math.max(0, Math.round(input.length * ratio));
@@ -60,7 +54,6 @@ export function resampleChannel(input: Float32Array, ratio: number) {
   return output;
 }
 
-/** Resamples every channel of a clip to a new rate. */
 export function resampleChannels(channels: readonly Float32Array[], ratio: number) {
   return channels.map(function resampleOne(channel) {
     return resampleChannel(channel, ratio);

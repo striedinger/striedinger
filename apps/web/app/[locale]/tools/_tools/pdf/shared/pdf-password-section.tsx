@@ -7,9 +7,7 @@ import { useId, useState } from "react";
 import { iosChipButtonClassName } from "../../../../../../components/ios/ios-button-styles";
 import { toolRowInputClassName } from "../../../../../../components/tools/tool-row-styles";
 
-/** The translated strings of the password prompt. */
 export interface PdfPasswordLabels {
-  /** Explains that the PDF is encrypted, such as "This PDF is protected with a password.". */
   description: string;
   incorrect: string;
   password: string;
@@ -17,13 +15,11 @@ export interface PdfPasswordLabels {
 }
 
 interface PdfPasswordSectionProps {
-  /** Whether the last password tried was wrong. */
   incorrect: boolean;
   labels: PdfPasswordLabels;
   onUnlock: (password: string) => void;
 }
 
-/** Asks for the password of an encrypted PDF, which is only used on this device. */
 export function PdfPasswordSection({ incorrect, labels, onUnlock }: PdfPasswordSectionProps) {
   const [password, setPassword] = useState("");
   const inputId = useId();

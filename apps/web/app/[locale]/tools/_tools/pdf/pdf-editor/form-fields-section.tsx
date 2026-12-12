@@ -16,7 +16,6 @@ interface FormFieldsSectionProps {
   values: FormValues;
 }
 
-/** Every fillable field of the PDF's form, filled with the pdf-lib form API when saved. */
 export function FormFieldsSection({ fields, messages, onChange, values }: FormFieldsSectionProps) {
   return (
     <IosListSection className="px-0" header={messages["Form Fields"]}>

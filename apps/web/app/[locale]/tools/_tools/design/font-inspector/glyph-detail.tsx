@@ -24,7 +24,6 @@ interface GlyphDetailProps {
   labels: GlyphDetailLabels;
 }
 
-/** One glyph drawn large over its metrics, with its advance, bearings, and bounds. */
 export function GlyphDetail({ font, index, labels }: GlyphDetailProps) {
   const glyph = font.glyphs.get(index);
   const box = getGlyphBox(font, glyph);

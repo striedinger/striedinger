@@ -9,7 +9,6 @@ interface FrequencyAxisProps {
   scale: FrequencyScale;
 }
 
-/** Hertz labels with faint grid lines over the left edge of a spectrogram. */
 export function FrequencyAxis({ nyquist, scale }: FrequencyAxisProps) {
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0">

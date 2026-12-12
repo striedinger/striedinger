@@ -27,7 +27,6 @@ function formatPoints(value: number) {
   return `${value} pt`;
 }
 
-/** The settings of the selected item: its text, color, font, and line width. */
 export function ObjectInspector({ messages, object, onChange, onDelete }: ObjectInspectorProps) {
   return (
     <section className="flex flex-col gap-3" aria-label={messages["Selected Item"]}>

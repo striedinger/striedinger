@@ -54,7 +54,6 @@ const otherKeyNames: Readonly<Record<string, string>> = {
   " ": "Space",
 };
 
-/** The key's name in a shortcut: the physical letter or digit when there is one, so Shift and layouts don't change it. */
 function getShortcutKeyName(
   event: Pick<KeyEventSnapshot, "code" | "key">,
   platform: ShortcutPlatform,
@@ -69,10 +68,6 @@ function getShortcutKeyName(
   return event.key.length === 1 ? event.key.toUpperCase() : event.key;
 }
 
-/**
- * Writes a key press as a shortcut: `⌃⌥⇧⌘K` on Apple platforms, `Ctrl+Alt+Shift+Win+K`
- * elsewhere. A modifier pressed alone shows just the modifiers.
- */
 export function formatShortcut(
   event: Pick<KeyEventSnapshot, "altKey" | "code" | "ctrlKey" | "key" | "metaKey" | "shiftKey">,
   platform: ShortcutPlatform,
@@ -91,7 +86,6 @@ export function formatShortcut(
   return parts.join("+");
 }
 
-/** Shows invisible keys by name: a space key reads `" "` as `Space`. */
 export function describeKeyValue(key: string) {
   if (key === " ") return "Space";
   return key;
@@ -112,14 +106,14 @@ export function snapshotKeyEvent(event: KeyboardEvent): KeyEventSnapshot {
     ctrlKey: event.ctrlKey,
     isComposing: event.isComposing,
     key: event.key,
-    // oxlint-disable-next-line typescript/no-deprecated -- the tester shows the legacy value on purpose
+    // oxlint-disable-next-line typescript/no-deprecated
     keyCode: event.keyCode,
     location: event.location,
     metaKey: event.metaKey,
     repeat: event.repeat,
     shiftKey: event.shiftKey,
     type: event.type === "keyup" ? "keyup" : "keydown",
-    // oxlint-disable-next-line typescript/no-deprecated -- the tester shows the legacy value on purpose
+    // oxlint-disable-next-line typescript/no-deprecated
     which: event.which,
   };
 }

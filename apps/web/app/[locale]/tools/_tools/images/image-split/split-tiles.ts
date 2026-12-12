@@ -15,7 +15,6 @@ interface SplitExportOptions {
   sourceType: string;
 }
 
-/** Encodes every tile of the image one after another, reporting progress after each. */
 export async function exportTiles(
   image: ImageBitmap,
   tiles: readonly Tile[],

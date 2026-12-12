@@ -18,7 +18,6 @@ interface EffectComparePreviewProps {
   values: EffectValues;
 }
 
-/** The image with its effect, and the original revealed from the left by a compare slider. */
 export function EffectComparePreview({
   effect,
   labels,

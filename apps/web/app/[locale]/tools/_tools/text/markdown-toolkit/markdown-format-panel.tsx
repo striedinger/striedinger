@@ -35,7 +35,6 @@ const switchLabelKeys = {
 
 const formatSwitches = Object.keys(switchLabelKeys) as FormatSwitch[];
 
-/** Rewrites Markdown in one consistent style. */
 export function MarkdownFormatPanel({
   markdown,
   messages,

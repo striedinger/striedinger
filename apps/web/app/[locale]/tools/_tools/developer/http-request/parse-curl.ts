@@ -2,11 +2,7 @@ import type { BodyType, RequestDraft } from "./request-model";
 
 import { createKeyValueRow } from "../web-shared/key-value-row";
 
-/**
- * Splits a shell command into words the way a POSIX shell would: single and double quotes,
- * `$'…'` strings, backslash escapes, line continuations, and the caret escapes of Windows `cmd`.
- */
-export function splitShellWords(command: string) {
+function splitShellWords(command: string) {
   const joined = command.replaceAll(/\\\r?\n|\^\r?\n|`\r?\n/g, " ").replaceAll("\r", "");
   const text = joined.includes('^"') ? joined.replaceAll(/\^([\s\S])/g, "$1") : joined;
   const words: string[] = [];
@@ -184,11 +180,6 @@ interface CurlParts {
   username: string;
 }
 
-/**
- * Turns a cURL command into a request draft. Understands the method, headers, every
- * `--data` form, `--json`, `-F` fields, `-u` credentials, `-G`, and common header shortcuts.
- * Throws when the command cannot be read.
- */
 export function parseCurlCommand(command: string): RequestDraft {
   const words = splitShellWords(command.trim());
   if (words[0] === "curl" || words[0] === "curl.exe") words.shift();

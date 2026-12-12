@@ -4,7 +4,6 @@ import { countCodePoints } from "../shared/count-code-points";
 import { matchesStringFormat } from "../shared/json-shape";
 import { getOwnProperty } from "../shared/own-property";
 
-/** Why a value failed a schema keyword; `limit` and `expected` describe the keyword's value. */
 export type SchemaViolation =
   | { keyword: "additionalProperties"; property: string }
   | { keyword: "anyOf" | "const" | "enum" | "false" | "not" | "uniqueItems" }
@@ -31,7 +30,6 @@ export type SchemaViolation =
   | { keyword: "type"; expected: string; actual: string };
 
 export interface SchemaError {
-  /** Where in the document the value failed, as a JSON Pointer. */
   instancePath: string;
   violation: SchemaViolation;
 }
@@ -41,7 +39,6 @@ type Schema = boolean | Record<string, JsonValue>;
 const maximumErrors = 500;
 const maximumDepth = 200;
 
-/** Validates a document against a schema, supporting the common draft 2020-12 keywords. */
 export function validateJsonSchema(document: JsonValue, schema: JsonValue): SchemaError[] {
   const root = schema;
   const errors: SchemaError[] = [];

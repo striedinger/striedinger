@@ -4,12 +4,10 @@ import type { TickKind } from "./metronome-schedule";
 
 interface MetronomeBeatIndicatorProps {
   accents: readonly TickKind[];
-  /** The beat sounding now, or `null` while stopped. */
   currentBeat: number | null;
   label: string;
 }
 
-/** A row of dots, one per beat, that lights up in time with the clicks. */
 export function MetronomeBeatIndicator({
   accents,
   currentBeat,
@@ -25,7 +23,7 @@ export function MetronomeBeatIndicator({
         const isCurrent = beat === currentBeat;
         return (
           <span
-            // oxlint-disable-next-line react/no-array-index-key -- Beats are positions in the bar and never reorder.
+            // oxlint-disable-next-line react/no-array-index-key
             key={beat}
             className={cn(
               "rounded-full transition-transform duration-75 motion-reduce:transition-none",

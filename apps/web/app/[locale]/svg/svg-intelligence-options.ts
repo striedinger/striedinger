@@ -1,4 +1,3 @@
-/** The availability options for each request, shared by the probe and the session. */
 export function getSvgEditOptions(locale: string): LanguageModelOptions {
   return {
     expectedInputs: [{ type: "text", languages: ["en", locale] }],

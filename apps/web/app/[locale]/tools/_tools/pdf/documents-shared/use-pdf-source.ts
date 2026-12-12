@@ -21,15 +21,10 @@ const emptyState: PdfSourceState = {
   source: undefined,
 };
 
-/** Whether a dropped or chosen file looks like a PDF. */
 function isPdfFile(file: File) {
   return file.type === "application/pdf" || /\.pdf$/i.test(file.name);
 }
 
-/**
- * Opens one PDF chosen by the person, asks for its password when it is encrypted, and keeps
- * the decrypted bytes in memory only.
- */
 export function usePdfSource() {
   const [state, setState] = useState<PdfSourceState>(emptyState);
   const requestIdRef = useRef(0);

@@ -15,7 +15,6 @@ interface VideoExportSizeSectionProps {
   resolutions: readonly ExportResolution[];
 }
 
-/** Picks the export's resolution and shows roughly how large the file will be. */
 export function VideoExportSizeSection({
   estimatedBytes,
   labels,

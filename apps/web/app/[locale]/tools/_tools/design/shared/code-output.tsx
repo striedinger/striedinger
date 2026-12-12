@@ -17,12 +17,10 @@ interface CodeOutputProps {
   copyLabel: string;
   formatLabel: string;
   heading: string;
-  /** One code variant per format, such as CSS and Tailwind; a picker appears for more than one. */
   options: readonly CodeOutputOption[];
   size?: "sm" | "md" | "lg";
 }
 
-/** Generated code in a read-only pane with a copy button and a format picker. */
 export function CodeOutput({
   copiedLabel,
   copyLabel,

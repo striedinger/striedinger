@@ -8,7 +8,6 @@ export interface SpriteSize {
 
 export interface PlacedSprite {
   height: number;
-  /** The sprite's index in the input. */
   index: number;
   width: number;
   x: number;
@@ -23,12 +22,10 @@ export interface SpriteSheetLayout {
 
 export interface PackOptions {
   layout: SpriteLayout;
-  /** Space between sprites and around the edge, in pixels. */
   padding: number;
   powerOfTwo: boolean;
 }
 
-/** Arranges sprites on one sheet without overlaps, in a grid, a row, a column, or packed tightly. */
 export function packSprites(sizes: readonly SpriteSize[], options: PackOptions): SpriteSheetLayout {
   if (sizes.length === 0) return { width: 0, height: 0, sprites: [] };
   const padding = Math.max(0, Math.round(options.padding));
@@ -54,7 +51,6 @@ function arrange(
   }
 }
 
-/** The smallest power of two at least as large as the value, such as 512 for 300. */
 function nextPowerOfTwo(value: number) {
   return value <= 1 ? 1 : 2 ** Math.ceil(Math.log2(value));
 }
@@ -114,10 +110,6 @@ interface SkylineSegment {
   y: number;
 }
 
-/**
- * Packs sprites tallest first with the skyline bottom-left heuristic, trying several sheet
- * widths and keeping the arrangement with the smallest, most square area.
- */
 function packSkyline(sizes: readonly SpriteSize[], padding: number): SpriteSheetLayout {
   const order = sizes
     .map(function withIndex(size, index) {

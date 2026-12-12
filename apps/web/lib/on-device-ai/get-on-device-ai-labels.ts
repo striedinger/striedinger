@@ -7,7 +7,6 @@ type OnDeviceAiMessage =
   | "Try Again"
   | "Working on this device…";
 
-/** The shared on-device AI strings, from any route's translator. */
 export function getOnDeviceAiLabels(
   translate: (message: OnDeviceAiMessage) => string,
 ): OnDeviceAiLabels {

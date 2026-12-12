@@ -30,7 +30,6 @@ function getServerSharedTarget() {
   return "";
 }
 
-/** All four timers stay mounted, so one keeps running while another is on screen. */
 export function Timers({ locale, messages }: TimersProps) {
   const sharedTarget = useSyncExternalStore(
     subscribeToNothing,

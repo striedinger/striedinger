@@ -6,7 +6,6 @@ type Edge = "top" | "right" | "bottom" | "left";
 
 interface RadiusHandleProps {
   edge: Edge;
-  /** Where the handle sits along its edge, from 0 (left or top) to 1. */
   fraction: number;
   label: string;
   onChange: (fraction: number) => void;
@@ -27,7 +26,6 @@ function capturePointer(event: PointerEvent<HTMLButtonElement>) {
   event.currentTarget.setPointerCapture(event.pointerId);
 }
 
-/** A draggable dot on an edge of the preview box that sets one corner radius. */
 export function RadiusHandle({ edge, fraction, label, onChange, valueText }: RadiusHandleProps) {
   const isHorizontal = edge === "top" || edge === "bottom";
   const position = `${String(fraction * 100)}%`;

@@ -12,10 +12,6 @@ function getCellAlignment(cell: HTMLTableCellElement) {
   return "---";
 }
 
-/**
- * Converts HTML to Markdown after sanitizing it with DOMPurify. turndown and DOMPurify load on
- * first use. Tables become GitHub tables when asked and stay HTML otherwise.
- */
 export async function convertHtmlToMarkdown(html: string, options: HtmlToMarkdownOptions) {
   const [{ default: TurndownService }, { default: DOMPurify }] = await Promise.all([
     import("turndown"),

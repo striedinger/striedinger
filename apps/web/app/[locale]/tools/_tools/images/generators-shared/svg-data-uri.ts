@@ -1,4 +1,3 @@
-/** Encodes an SVG as a compact `data:` URI for `src` attributes and CSS `url()`. */
 export function toSvgDataUri(svg: string) {
   return `data:image/svg+xml,${encodeURIComponent(svg)
     .replaceAll("%20", " ")

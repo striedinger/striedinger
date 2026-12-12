@@ -27,12 +27,9 @@ export type DiffRow =
   | { kind: "change"; original: DiffSide | null; modified: DiffSide | null };
 
 export interface DiffResult {
-  /** Lines only in the modified text. */
   added: number;
   identical: boolean;
-  /** A unified patch of the exact texts, whatever the comparison options. */
   patch: string;
-  /** Lines only in the original text. */
   removed: number;
   rows: DiffRow[];
   unchanged: number;
@@ -40,8 +37,7 @@ export interface DiffResult {
 
 const intraLineLimit = 2_000;
 
-/** Splits text into lines the way a patch counts them: a final line break does not start a new line. */
-export function splitLines(text: string) {
+function splitLines(text: string) {
   if (text === "") return [];
   const lines = text.split("\n").map(function stripCarriageReturn(line) {
     return line.endsWith("\r") ? line.slice(0, -1) : line;
@@ -79,7 +75,6 @@ function diffLinePair(original: string, modified: string, granularity: DiffGranu
   return { original: originalSegments, modified: modifiedSegments };
 }
 
-/** Compares two texts line by line, pairing changed lines and highlighting what changed inside them. */
 export function computeDiff(request: DiffRequest): DiffResult {
   const originalLines = splitLines(request.original);
   const modifiedLines = splitLines(request.modified);
@@ -185,7 +180,6 @@ export type DiffDisplayItem =
   | { kind: "row"; row: DiffRow }
   | { kind: "skip"; count: number; firstIndex: number };
 
-/** Hides runs of unchanged rows, keeping `context` rows around each change. */
 export function collapseUnchangedRows(
   rows: readonly DiffRow[],
   context: number,

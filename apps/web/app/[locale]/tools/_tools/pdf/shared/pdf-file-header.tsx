@@ -9,15 +9,12 @@ import { formatBytes } from "../../../../../../lib/format-bytes";
 import { isPdfFile } from "./read-pdf-bytes";
 
 interface PdfFileHeaderProps {
-  /** The button that replaces the file, usually "Choose Another". */
   chooseLabel: string;
-  /** Shown after the file size, such as the page count. */
   detail?: string | undefined;
   file: File;
   onFile: (file: File) => void;
 }
 
-/** The chosen PDF's name and size, with a button that swaps it for another PDF. */
 export function PdfFileHeader({ chooseLabel, detail, file, onFile }: PdfFileHeaderProps) {
   return (
     <IosListSection className="px-0">

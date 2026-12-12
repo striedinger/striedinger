@@ -26,7 +26,6 @@ function formatPixels(value: number) {
   return `${String(value)}px`;
 }
 
-/** Neo-brutalism: flat color, thick borders, and a hard offset shadow that presses in. */
 export function NeoBrutalEditor({ messages }: NeoBrutalEditorProps) {
   const [options, setOptions] = useState<NeoBrutalOptions>({
     borderColor: "#000000",

@@ -31,10 +31,6 @@ interface TrainIconProps {
   size?: "default" | "small";
 }
 
-/**
- * An MTA line bullet: a flat disc in the official color with Helvetica lettering, drawn as a
- * vector so the letter sits optically centered at any size.
- */
 export function TrainIcon({ route, size = "default" }: TrainIconProps) {
   const color = routeColors[route] ?? "#808183";
   const textColor = darkTextRoutes.has(route) ? "#1a1a1a" : "#ffffff";

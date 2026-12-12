@@ -76,7 +76,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         startHotkeys()
     }
 
-    /// The event tap fails until Accessibility is granted, so retry until it works.
     private func startHotkeys() {
         if hotkeys.start() {
             permissionTimer?.invalidate()

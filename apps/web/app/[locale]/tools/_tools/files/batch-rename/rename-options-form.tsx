@@ -44,7 +44,6 @@ const extensionCaseLabelKeys = {
   upper: "UPPERCASE",
 } as const satisfies Record<ExtensionCase, BatchRenameMessageKey>;
 
-/** Every rename rule, grouped like a Settings screen. */
 export function RenameOptionsForm({
   messages,
   onChange,

@@ -5,17 +5,11 @@ import { useEffect, useRef } from "react";
 import { formatStopwatch } from "./timer-math";
 
 interface StopwatchDisplayProps {
-  /** Milliseconds counted before the current run. */
   accumulated: number;
   isVisible: boolean;
-  /** `performance.now()` when the current run started, or `null` while stopped. */
   startedAt: number | null;
 }
 
-/**
- * Paints the elapsed time each animation frame by writing the text directly, so the
- * stopwatch never re-renders React, and stops painting while hidden.
- */
 export function StopwatchDisplay({ accumulated, isVisible, startedAt }: StopwatchDisplayProps) {
   const displayRef = useRef<HTMLSpanElement>(null);
 

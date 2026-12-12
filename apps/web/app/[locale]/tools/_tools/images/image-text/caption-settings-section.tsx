@@ -26,7 +26,6 @@ interface CaptionSettingsSectionProps {
 const segmentRowClassName =
   "relative flex items-center justify-between gap-4 px-4 py-2 not-last:after:absolute not-last:after:right-0 not-last:after:bottom-0 not-last:after:left-4 not-last:after:h-px not-last:after:scale-y-50 not-last:after:bg-ios-separator";
 
-/** A solid bar above or below the image with wrapped caption text. */
 export function CaptionSettingsSection({
   messages,
   onChange,

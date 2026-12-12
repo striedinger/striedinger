@@ -17,11 +17,9 @@ interface OrganizerSelectionSectionProps {
   onSelectBlankPages: () => void;
   onSelectNone: () => void;
   onSelectParity: (parity: "odd" | "even") => void;
-  /** Returns an error message when the ranges cannot be read. */
   onSelectRanges: (input: string) => string | undefined;
 }
 
-/** Ways to select pages in bulk: all, none, odd, even, blank, or a typed range. */
 export function OrganizerSelectionSection({
   isFindingBlankPages,
   messages,

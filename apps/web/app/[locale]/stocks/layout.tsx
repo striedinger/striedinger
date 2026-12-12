@@ -14,7 +14,6 @@ export const viewport: Viewport = {
   ],
 };
 
-/** Stocks runs full screen like the installed iOS app. */
 export default async function StocksLayout({ children }: Readonly<{ children: ReactNode }>) {
   const locale = await getRequestLocale();
   const appSwitcherLabels = await getAppSwitcherLabels(locale);

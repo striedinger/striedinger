@@ -24,7 +24,6 @@ interface PdfPreviewProps {
 
 interface OpenedPreview {
   document: PDFDocumentProxy;
-  /** The first page's size, which later pages show until they render with their own. */
   pageSize: { height: number; width: number };
 }
 
@@ -36,14 +35,8 @@ interface SettledPreview {
 
 type PreviewError = "enterPassword" | "incorrectPassword" | "unsupported";
 
-/** Pages mount in batches as the reader nears the end, so long documents stay light. */
 const pageBatchSize = 24;
 
-/**
- * Shows every page of `file`. The open document survives while Next.js keeps the page hidden,
- * so coming back shows the same pages at the same place; it is destroyed when a new password
- * replaces it, or once the preview is garbage collected after Next.js discards the page.
- */
 export function PdfPreview({ file, labels, onPasswordResult, password }: PdfPreviewProps) {
   const [preview, setPreview] = useState<OpenedPreview>();
   const [mountedPageCount, setMountedPageCount] = useState(pageBatchSize);

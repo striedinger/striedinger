@@ -88,7 +88,7 @@ export function PdfCompare({ locale, messages }: PdfCompareProps) {
         const { scorePair } = await import("./render-comparison");
         for (const pair of alignedPairs) {
           if (isCancelled()) return;
-          // oxlint-disable-next-line no-await-in-loop -- Pages are scored one at a time to bound canvas memory.
+          // oxlint-disable-next-line no-await-in-loop
           values.push(await scorePair(first, pair.first, second, pair.second));
           if (!isCancelled()) setScores({ key, values: [...values] });
         }

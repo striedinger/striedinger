@@ -34,7 +34,6 @@ const translatedPaperNames: Partial<Record<PaperSizeName, PdfInspectorMessageKey
   Tabloid: "Tabloid",
 };
 
-/** Page sizes grouped by paper, and each page's boxes and rotation. */
 export function InspectorPagesSection({ locale, messages, pages }: InspectorPagesSectionProps) {
   const [unit, setUnit] = useState<LengthUnit>("mm");
   const groups = groupPagesBySize(pages);

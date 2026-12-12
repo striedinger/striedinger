@@ -1,28 +1,18 @@
 import type { PDFDocument, PDFPage } from "pdf-lib";
 
-/** One page of an assembled PDF: a source page, optionally turned, or a blank page. */
 export type AssemblyPage =
   | {
       kind: "pdf";
-      /** The key of the page's source in the `sources` map. */
       documentId: string;
-      /** 1-based. */
       pageNumber: number;
-      /** Clockwise degrees added to the page's own rotation, a multiple of 90. */
       rotation?: number;
     }
   | { kind: "blank"; height: number; width: number };
 
 export interface AssemblePdfOptions {
-  /** Copies title, author, subject, keywords, and creator from this source. */
   metadataFrom?: string | undefined;
 }
 
-/**
- * Builds a new PDF from pages of decrypted source PDFs, keeping each page's content, fonts,
- * and annotations. Only the pages used are copied, so content of left-out pages never
- * reaches the new file. Each source is parsed once however many of its pages are used.
- */
 export async function assemblePdf(
   sources: ReadonlyMap<string, Uint8Array>,
   pages: readonly AssemblyPage[],
@@ -55,9 +45,9 @@ export async function assemblePdf(
 
   const copiedPages = new Map<string, PDFPage[]>();
   for (const [documentId, indexes] of requestedIndexes) {
-    // oxlint-disable-next-line no-await-in-loop -- Sources load one at a time to bound memory.
+    // oxlint-disable-next-line no-await-in-loop
     const source = await loadSource(documentId);
-    // oxlint-disable-next-line no-await-in-loop -- Each source's pages are copied in one batch.
+    // oxlint-disable-next-line no-await-in-loop
     copiedPages.set(documentId, await output.copyPages(source, indexes));
   }
 
@@ -98,7 +88,6 @@ function copyMetadata(source: PDFDocument, output: PDFDocument) {
   } catch {}
 }
 
-/** Wraps saved PDF bytes as a file to download. */
 export function createPdfBlob(bytes: Uint8Array) {
   return new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" });
 }

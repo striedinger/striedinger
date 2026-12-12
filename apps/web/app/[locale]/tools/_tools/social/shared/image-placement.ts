@@ -5,11 +5,6 @@ export interface Placement {
   y: number;
 }
 
-/**
- * Where to draw an image in a frame. `cover` fills the frame and crops the overflow, `contain`
- * fits the whole image. The focus, from 0 to 1 on each axis, picks which part stays in view
- * (or where a contained image sits), and zoom scales up from the fitted size.
- */
 export function placeImage(
   imageWidth: number,
   imageHeight: number,
@@ -39,7 +34,6 @@ function clamp01(value: number) {
   return Math.min(1, Math.max(0, value));
 }
 
-/** Draws a blurred copy of an image by scaling it down and back up, which every browser supports. */
 export function drawBlurredImage(
   context: CanvasRenderingContext2D,
   image: CanvasImageSource,

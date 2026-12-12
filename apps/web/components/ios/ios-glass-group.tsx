@@ -10,10 +10,6 @@ interface IosGlassGroupProps {
   label?: string;
 }
 
-/**
- * Several bar buttons sharing one glass capsule, as iOS 26 groups related toolbar items.
- * Children should use the `plain` bar button variant so only the capsule carries glass.
- */
 export function IosGlassGroup({ children, className, label }: IosGlassGroupProps) {
   return (
     <div

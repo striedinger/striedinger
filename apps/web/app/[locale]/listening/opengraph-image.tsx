@@ -27,11 +27,6 @@ const coverTop = (listeningImageSize.height - coverSize) / 2;
 const fallbackBackground =
   "radial-gradient(circle at 80% 20%, #ff8a4c 0%, rgba(255, 138, 76, 0) 45%), radial-gradient(circle at 15% 85%, #5a2bd8 0%, rgba(90, 43, 216, 0) 55%), linear-gradient(155deg, #1b1446 0%, #4a1a7a 50%, #c2306a 100%)";
 
-/**
- * The card image X shows until someone presses play: the song Hugo is playing, or played
- * last, when the post is shared. X keeps the first image it fetches for a post, so the card
- * captures that moment while the live page always shows what is on now.
- */
 export default async function OpenGraphImage({ params }: OpenGraphImageProps) {
   await connection();
   const [locale, state] = await Promise.all([getRouteLocale(params), getListeningState()]);
@@ -62,7 +57,7 @@ export default async function OpenGraphImage({ params }: OpenGraphImageProps) {
       }}
     >
       {backdrop ? (
-        // oxlint-disable-next-line nextjs/no-img-element -- The image renderer only draws <img>.
+        // oxlint-disable-next-line nextjs/no-img-element
         <img
           src={backdrop}
           alt=""
@@ -126,7 +121,7 @@ export default async function OpenGraphImage({ params }: OpenGraphImageProps) {
         }}
       >
         {cover ? (
-          // oxlint-disable-next-line nextjs/no-img-element -- The image renderer only draws <img>.
+          // oxlint-disable-next-line nextjs/no-img-element
           <img src={cover} alt="" width={coverSize} height={coverSize} />
         ) : (
           <SpotifyLogo width={120} height={120} fill={spotifyGreen} />

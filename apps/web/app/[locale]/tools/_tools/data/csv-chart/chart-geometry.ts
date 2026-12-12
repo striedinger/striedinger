@@ -1,4 +1,3 @@
-/** Shortens a label to a number of characters, ending it with an ellipsis. */
 export function truncateLabel(label: string, maximumCharacters: number) {
   const characters = Array.from(label);
   return characters.length > maximumCharacters
@@ -6,7 +5,6 @@ export function truncateLabel(label: string, maximumCharacters: number) {
     : label;
 }
 
-/** Maps a value from one range onto another, such as data values onto pixels. */
 export function scaleLinear(domain: readonly [number, number], range: readonly [number, number]) {
   const [domainStart, domainEnd] = domain;
   const [rangeStart, rangeEnd] = range;
@@ -16,10 +14,6 @@ export function scaleLinear(domain: readonly [number, number], range: readonly [
   };
 }
 
-/**
- * The outline of a bar whose data end has rounded corners. `bandStart` and `thickness` run
- * across the bar; `base` and `end` run along it, in pixels.
- */
 export function describeBar(
   orientation: "horizontal" | "vertical",
   bandStart: number,

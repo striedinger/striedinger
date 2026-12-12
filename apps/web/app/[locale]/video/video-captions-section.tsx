@@ -45,7 +45,6 @@ interface VideoCaptionsSectionProps {
   onAddCaption: () => void;
   onCaptionModeChange: (mode: CaptionExportMode) => void;
   onCaptionsChange: (captions: VideoCaption[]) => void;
-  /** Receives the spoken language of generated captions, as a Whisper language code. */
   onLanguageDetected: (language: string | null) => void;
   onSeek: (time: number) => void;
   playhead: PlayheadStore;
@@ -55,7 +54,6 @@ interface VideoCaptionsSectionProps {
 const rowClassName =
   "relative flex min-h-11 items-center gap-3 px-4 not-last:after:absolute not-last:after:right-0 not-last:after:bottom-0 not-last:after:left-4 not-last:after:h-px not-last:after:scale-y-50 not-last:after:bg-ios-separator";
 
-/** Captions as an editable list: tap a time to jump there, type to change the words. */
 export function VideoCaptionsSection({
   aiLabels,
   canGenerate,

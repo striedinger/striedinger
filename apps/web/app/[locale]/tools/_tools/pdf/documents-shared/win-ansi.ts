@@ -4,10 +4,6 @@ const winAnsiExtraCodePoints = new Set([
   0x01_61, 0x20_3a, 0x01_53, 0x01_7e, 0x01_78,
 ]);
 
-/**
- * Whether the standard PDF fonts (Helvetica, Times, Courier) can draw every character, which
- * holds for Western European text in the Windows-1252 character set. Line breaks are allowed.
- */
 export function isWinAnsiText(text: string) {
   for (const character of text) {
     const codePoint = character.codePointAt(0) ?? 0;

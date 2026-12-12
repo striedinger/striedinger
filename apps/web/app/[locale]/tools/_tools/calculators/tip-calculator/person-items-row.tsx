@@ -16,7 +16,6 @@ interface PersonItemsRowProps {
   removeLabel: string;
 }
 
-/** One diner: a name and the amounts of what they ordered, typed as a sum. */
 export function PersonItemsRow({
   invalid,
   items,

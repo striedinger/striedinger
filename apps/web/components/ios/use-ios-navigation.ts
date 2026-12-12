@@ -18,18 +18,14 @@ interface RouteLocation {
 }
 
 interface IosNavigationOptions<Route> {
-  /** The URL for a route, so each screen can be shared and restored. */
   createHref: (route: Route) => string;
-  /** How many screens a route sits above its root, which orders back and forward moves. */
   getDepth: (route: Route) => number;
   parseRoute: (location: RouteLocation) => Route;
-  /** Whether screens currently slide, for layouts that only stack screens on phones. */
   shouldAnimate?: () => boolean;
 }
 
 export interface IosNavigateOptions {
   direction?: IosNavigationDirection | "none";
-  /** `replace` swaps the current screen; `root` also starts a new stack, like a tab switch. */
   history?: "push" | "replace" | "root";
 }
 
@@ -40,7 +36,6 @@ interface NavigationState<Route> {
 
 const depthKey = "iosNavigationDepth";
 
-/** The depth stored with the current history entry, if Next.js has not replaced its state. */
 function readHistoryDepth() {
   const state: unknown = window.history.state;
   if (typeof state !== "object" || state === null) return null;
@@ -56,15 +51,6 @@ function addIosNavigationType(direction: IosNavigationDirection) {
   addTransitionType(iosNavigationTypes[direction]);
 }
 
-/**
- * Screen navigation for native app replicas whose content lives only in the browser, such as
- * Notes. Each screen has a real route, so links and reloads open it directly, but moving
- * between screens never waits on the server: the current route lives in React state and
- * changes inside transitions tagged with a direction, so `IosScreenTransition` boundaries push
- * and pop immediately, and the URL follows after each change through the History API, which
- * Next.js keeps `usePathname` in sync with. Apps that load each screen's data on the server
- * use `IosNavigationProvider` and router navigations instead.
- */
 export function useIosNavigation<Route>({
   createHref,
   getDepth,
@@ -138,7 +124,6 @@ export function useIosNavigation<Route>({
     });
   }
 
-  /** Pops to the previous screen, using the browser's history entry when the app pushed one. */
   function goBack(parentRoute: Route) {
     if ((readHistoryDepth() ?? historyDepthRef.current) > 0) {
       window.history.back();

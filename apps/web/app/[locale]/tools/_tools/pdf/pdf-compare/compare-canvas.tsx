@@ -6,11 +6,9 @@ interface CompareCanvasProps {
   className?: string;
   image: ImageData;
   label: string;
-  /** The canvas's CSS width, such as `150%` when zoomed in. */
   width: string;
 }
 
-/** Draws image data at its own size; CSS scales it to fit. */
 export function CompareCanvas({ className, image, label, width }: CompareCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 

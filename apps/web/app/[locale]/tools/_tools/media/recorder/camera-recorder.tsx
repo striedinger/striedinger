@@ -64,7 +64,6 @@ async function openCamera(cameraId: string, microphoneId: string) {
   }
 }
 
-/** A camera with photos, a countdown, burst shots, and video recording. */
 export function CameraRecorder({ messages }: CameraRecorderProps) {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [cameraId, setCameraId] = useState("");
@@ -153,20 +152,20 @@ export function CameraRecorder({ messages }: CameraRecorderProps) {
     try {
       for (let remaining = Number(countdown); remaining > 0; remaining -= 1) {
         setCountdownRemaining(remaining);
-        // oxlint-disable-next-line no-await-in-loop -- the countdown ticks once per second, in order
+        // oxlint-disable-next-line no-await-in-loop
         await wait(1000, controller.signal);
       }
       setCountdownRemaining(null);
       for (let shot = 0; shot < Number(burst); shot += 1) {
         if (shot > 0) {
-          // oxlint-disable-next-line no-await-in-loop -- burst shots are spaced out in time, in order
+          // oxlint-disable-next-line no-await-in-loop
           await wait(burstIntervalMilliseconds, controller.signal);
         }
         setIsFlashing(true);
         setTimeout(function endFlash() {
           setIsFlashing(false);
         }, flashMilliseconds);
-        // oxlint-disable-next-line no-await-in-loop -- each frame is captured at its own moment
+        // oxlint-disable-next-line no-await-in-loop
         addPhoto(await capturePhoto(video, mirror));
       }
     } catch {

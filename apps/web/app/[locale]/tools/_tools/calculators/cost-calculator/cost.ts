@@ -12,8 +12,7 @@ const volumeUnitLiters: Readonly<Record<VolumeUnit, number>> = {
   "uk-gal": imperialGallonLiters,
 };
 
-/** Converts fuel economy in any unit to liters per 100 km; higher mpg or km/L means less fuel. */
-export function toLitersPer100Km(value: number, unit: EfficiencyUnit) {
+function toLitersPer100Km(value: number, unit: EfficiencyUnit) {
   if (!(value > 0)) return Number.NaN;
   switch (unit) {
     case "l100km":
@@ -33,13 +32,11 @@ interface FuelTripInput {
   efficiency: number;
   efficiencyUnit: EfficiencyUnit;
   passengers: number;
-  /** Price per `volumeUnit` of fuel. */
   price: number;
   roundTrip: boolean;
   volumeUnit: VolumeUnit;
 }
 
-/** The fuel a trip uses, in liters and in the price's volume unit, and what it costs. */
 export function fuelTripCost(input: FuelTripInput) {
   const kilometers =
     input.distance * (input.distanceUnit === "mi" ? mileKilometers : 1) * (input.roundTrip ? 2 : 1);
@@ -63,14 +60,12 @@ export interface ElectricDevice {
   watts: number;
 }
 
-/** Average kilowatt-hours a device uses per day across a week. */
 export function dailyKilowattHours(device: ElectricDevice) {
   return (device.watts * device.quantity * device.hoursPerDay * (device.daysPerWeek / 7)) / 1000;
 }
 
 const daysPerYear = 365;
 
-/** What an average daily energy use costs per day, month, and year. */
 export function electricityCost(kilowattHoursPerDay: number, pricePerKilowattHour: number) {
   const perDay = kilowattHoursPerDay * pricePerKilowattHour;
   return { perDay, perMonth: (perDay * daysPerYear) / 12, perYear: perDay * daysPerYear };

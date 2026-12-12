@@ -15,7 +15,6 @@ interface KeyOutputPaneProps {
   value: string;
 }
 
-/** One exported key with copy and download actions. */
 export function KeyOutputPane({
   copiedLabel,
   copyLabel,

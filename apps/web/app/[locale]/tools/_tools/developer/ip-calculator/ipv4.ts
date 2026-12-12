@@ -1,6 +1,5 @@
 const addressCount = 2 ** 32;
 
-/** Reads a dotted-decimal IPv4 address as an unsigned 32-bit integer. */
 export function parseIpv4(text: string) {
   const parts = text.trim().split(".");
   if (parts.length !== 4) return undefined;
@@ -32,7 +31,6 @@ function prefixToMask(prefix: number) {
   return prefix === 0 ? 0 : addressCount - 2 ** (32 - prefix);
 }
 
-/** Returns the prefix length of a contiguous netmask such as 255.255.240.0. */
 function maskToPrefix(mask: number) {
   for (let prefix = 0; prefix <= 32; prefix += 1) {
     if (prefixToMask(prefix) === mask) return prefix;
@@ -45,10 +43,6 @@ export interface Ipv4Network {
   prefix: number;
 }
 
-/**
- * Reads a network as `192.168.1.10/24`, `192.168.1.10/255.255.255.0`, or an address and a
- * mask separated by a space. A bare address is a /32.
- */
 export function parseIpv4Network(text: string): Ipv4Network | undefined {
   const [addressText = "", prefixText, ...rest] = text.trim().split(/\s*\/\s*|\s+/);
   if (rest.length > 0) return undefined;
@@ -103,7 +97,6 @@ function isInBlock(address: number, blockAddress: number, prefix: number) {
   return Math.floor(address / size) === Math.floor(blockAddress / size);
 }
 
-/** Names the IANA special-purpose block an address belongs to, or `public`. */
 export function getIpv4Scope(address: number): Ipv4Scope {
   for (const [blockText, prefix, scope] of scopeBlocks) {
     if (isInBlock(address, parseIpv4(blockText) ?? 0, prefix)) return scope;
@@ -111,7 +104,6 @@ export function getIpv4Scope(address: number): Ipv4Scope {
   return "public";
 }
 
-/** The historical classful network an address falls in. */
 export function getIpv4Class(address: number) {
   const firstOctet = Math.floor(address / 2 ** 24);
   if (firstOctet < 128) return "A";
@@ -142,7 +134,6 @@ export interface Ipv4NetworkDetails {
   wildcard: number;
 }
 
-/** Works out a network's boundaries. /31 links and /32 hosts have no network or broadcast. */
 export function describeIpv4Network({ address, prefix }: Ipv4Network): Ipv4NetworkDetails {
   const totalAddresses = 2 ** (32 - prefix);
   const network = Math.floor(address / totalAddresses) * totalAddresses;
@@ -165,10 +156,6 @@ export function describeIpv4Network({ address, prefix }: Ipv4Network): Ipv4Netwo
 
 export const maximumListedSubnets = 1_024;
 
-/**
- * Divides a network into equal subnets with a longer prefix. Lists at most
- * {@link maximumListedSubnets}; `total` counts them all.
- */
 export function splitIpv4Network(network: Ipv4Network, newPrefix: number) {
   if (newPrefix < network.prefix || newPrefix > 32) return undefined;
   const { network: start } = describeIpv4Network(network);
@@ -181,12 +168,10 @@ export function splitIpv4Network(network: Ipv4Network, newPrefix: number) {
   return { subnets, total };
 }
 
-/** The prefix that divides a network into at least `count` subnets. */
 export function prefixForSubnetCount(prefix: number, count: number) {
   return prefix + Math.ceil(Math.log2(Math.max(1, count)));
 }
 
-/** The prefix whose subnets each hold at least `hosts` usable addresses. */
 export function prefixForHostCount(hosts: number) {
   for (let prefix = 32; prefix >= 0; prefix -= 1) {
     if (describeIpv4Network({ address: 0, prefix }).hostCount >= hosts) return prefix;
@@ -194,7 +179,6 @@ export function prefixForHostCount(hosts: number) {
   return 0;
 }
 
-/** Covers an inclusive address range with the fewest CIDR blocks. */
 export function ipv4RangeToCidrs(start: number, end: number) {
   const blocks: Ipv4Network[] = [];
   let current = start;
@@ -215,10 +199,6 @@ export function formatIpv4Network({ address, prefix }: Ipv4Network) {
   return `${formatIpv4(address)}/${prefix}`;
 }
 
-/**
- * Reads an IPv4 address written in any common form: dotted decimal, dotted binary or octal,
- * a 32-bit integer, `0x` hexadecimal, `0b` binary, or `0o` octal.
- */
 export function parseIpv4AnyFormat(text: string) {
   const trimmed = text.trim().toLowerCase();
   const dotted = parseIpv4(trimmed);
@@ -269,7 +249,6 @@ export function parseIpv4AnyFormat(text: string) {
   return undefined;
 }
 
-/** Every common way to write an IPv4 address. */
 export function getIpv4Formats(value: number) {
   const octets = getOctets(value);
   const hex = value.toString(16).padStart(8, "0");

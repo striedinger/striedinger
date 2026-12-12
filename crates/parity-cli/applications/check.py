@@ -1,4 +1,3 @@
-"""Check live declarations, their TypeScript emission, rewrites and regressions."""
 import argparse
 import hashlib
 import json
@@ -61,7 +60,7 @@ def check_witness(name, witness):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description='Check live declarations, their TypeScript emission, rewrites and regressions.')
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--output", type=Path, help="fresh directory for full JSON evidence and emitted modules")
     args = parser.parse_args()

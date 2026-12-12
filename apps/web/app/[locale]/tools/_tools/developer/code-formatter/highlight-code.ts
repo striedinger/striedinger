@@ -42,10 +42,6 @@ async function loadTools() {
   };
 }
 
-/**
- * Highlights formatted code as sanitized HTML, loading highlight.js and only the grammar it needs on first use.
- * Returns `null` for code too long to highlight quickly.
- */
 export async function highlightCode(code: string, language: CodeLanguage) {
   if (code.length > maximumHighlightCharacters) return null;
   toolsPromise ??= loadTools();

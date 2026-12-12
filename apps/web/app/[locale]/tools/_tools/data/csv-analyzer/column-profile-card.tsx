@@ -26,7 +26,6 @@ const kindLabelKeys = {
   string: "Text",
 } as const satisfies Record<CellKind, CsvAnalyzerMessageKey>;
 
-/** One column's profile: its type, completeness, distribution, and most common values. */
 export function ColumnProfileCard({
   locale,
   messages,

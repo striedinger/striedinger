@@ -7,13 +7,6 @@ const backdropSize = 64;
 const backdropBlurSigma = 5;
 const backdropSaturation = 2;
 
-/**
- * The cover's colors as a tiny, already blurred and saturated JPEG data URL, for the card to
- * stretch behind the player. Blurring the full-size cover with a CSS filter made the browser
- * repaint a screen-sized blur whenever anything above it moved, such as the app switcher sheet
- * opening; a blurred thumbnail scales up just as smoothly for the price of a texture. Returns
- * null when the cover cannot be downloaded, so the card falls back to its plain gradient.
- */
 export async function loadArtworkBackdrop(artworkUrl: string) {
   try {
     return await createArtworkBackdrop(artworkUrl);

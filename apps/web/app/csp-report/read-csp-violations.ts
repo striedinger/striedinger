@@ -10,10 +10,6 @@ export interface CspViolation {
 
 const maximumViolationsPerRequest = 20;
 
-/**
- * Violations from a report body, in either format browsers send: the `report-uri` object or a
- * Reporting API batch. Unknown shapes yield nothing rather than an error, since anyone can post.
- */
 export function readCspViolations(contentType: string, body: unknown): CspViolation[] {
   if (contentType.startsWith("application/csp-report")) {
     const report = readRecord(readRecord(body)?.["csp-report"]);
@@ -51,10 +47,6 @@ function readLegacyReport(report: Record<string, unknown>): CspViolation {
   };
 }
 
-/**
- * A URL reduced to its origin and path, so query strings (shared links, search terms) never
- * reach the logs. Keywords such as "inline", "eval", or "trusted-types-sink" pass through.
- */
 function describeLocation(value: unknown): string {
   const text = readText(value, 2_048);
   try {

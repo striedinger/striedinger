@@ -1,4 +1,3 @@
-/** The strings a {@link TableInspectionList} shows. */
 export const tableInspectionMessageKeys = [
   "Checks",
   "No structural problems found.",

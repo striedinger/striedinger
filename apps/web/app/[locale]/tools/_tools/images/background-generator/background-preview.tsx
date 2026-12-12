@@ -20,7 +20,6 @@ interface BackgroundPreviewProps {
 
 const previewSize = 960;
 
-/** A scaled-down rendering of the export, with room for overlays such as mesh handles. */
 export function BackgroundPreview({
   children,
   design,

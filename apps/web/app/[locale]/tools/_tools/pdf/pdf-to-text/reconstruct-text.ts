@@ -1,4 +1,3 @@
-/** A run of text on a page, in PDF coordinates (y grows upward), as pdf.js reports it. */
 export interface PositionedText {
   fontSize: number;
   text: string;
@@ -13,17 +12,11 @@ export interface TextLine {
   y: number;
 }
 
-/** A paragraph or heading: consecutive lines with ordinary spacing between them. */
 export interface TextBlock {
   fontSize: number;
   lines: string[];
 }
 
-/**
- * Joins text runs into lines in the order the PDF draws them, which usually follows reading
- * order even across columns. A run starts a new line when its baseline moves by more than half
- * its font size; a space is added where runs are visibly apart.
- */
 export function groupLines(items: readonly PositionedText[]): TextLine[] {
   const lines: Array<TextLine & { characters: number; end: number }> = [];
   for (const item of items) {
@@ -57,11 +50,6 @@ export function groupLines(items: readonly PositionedText[]): TextLine[] {
   });
 }
 
-/**
- * Groups lines into paragraphs. A paragraph ends where the gap to the next line is clearly
- * wider than the usual line spacing, where the font size changes, or where the text jumps up
- * (a new column).
- */
 export function groupParagraphs(lines: readonly TextLine[]): TextBlock[] {
   const gaps = lines.slice(1).flatMap(function measureGap(line, index) {
     const previous = lines[index];
@@ -90,7 +78,6 @@ export function groupParagraphs(lines: readonly TextLine[]): TextBlock[] {
   return blocks;
 }
 
-/** The usual line spacing: low enough that paragraph gaps do not count. */
 function lowerQuartile(values: readonly number[]) {
   if (values.length === 0) return 0;
   const sorted = values.toSorted(function ascending(first, second) {
@@ -99,7 +86,6 @@ function lowerQuartile(values: readonly number[]) {
   return sorted[Math.floor(sorted.length / 4)] ?? 0;
 }
 
-/** Joins a paragraph's lines into flowing text, mending words hyphenated at line ends. */
 function reflowLines(lines: readonly string[]) {
   return lines.reduce(function joinLine(text, line) {
     if (text === "") return line;
@@ -109,12 +95,10 @@ function reflowLines(lines: readonly string[]) {
 }
 
 export interface PlainTextOptions {
-  /** Labels each page, such as `--- Page 2 ---`, from a template with `{number}`. */
   pageSeparator: string | undefined;
   reflow: boolean;
 }
 
-/** Writes pages of paragraphs as plain text, with a blank line between paragraphs. */
 export function toPlainText(pages: readonly (readonly TextBlock[])[], options: PlainTextOptions) {
   return pages
     .map(function writePage(blocks, index) {
@@ -142,7 +126,6 @@ function escapeHtml(text: string) {
     .replaceAll('"', "&quot;");
 }
 
-/** The font size most of the text uses, which counts as body text. */
 function findBodyFontSize(pages: readonly (readonly TextBlock[])[]) {
   const weights = new Map<number, number>();
   for (const block of pages.flat()) {
@@ -161,7 +144,6 @@ function findBodyFontSize(pages: readonly (readonly TextBlock[])[]) {
   return bodySize;
 }
 
-/** Guesses a heading level from how much larger a short block is than body text. */
 function guessHeadingLevel(block: TextBlock, bodyFontSize: number) {
   const text = block.lines.join(" ");
   if (bodyFontSize <= 0 || text.length > 160 || block.lines.length > 3) return undefined;
@@ -173,12 +155,10 @@ function guessHeadingLevel(block: TextBlock, bodyFontSize: number) {
 }
 
 export interface HtmlOptions {
-  /** Labels each page section, from a template with `{number}`. */
   pageLabel: string | undefined;
   title: string;
 }
 
-/** Writes pages as a simple semantic HTML document: headings, paragraphs, and page sections. */
 export function toHtml(pages: readonly (readonly TextBlock[])[], options: HtmlOptions) {
   const bodyFontSize = findBodyFontSize(pages);
   const sections = pages.map(function writePage(blocks, index) {
@@ -209,14 +189,12 @@ ${sections.filter(Boolean).join(separator)}
 
 const wordSegmenter = new Intl.Segmenter(undefined, { granularity: "word" });
 
-/** Counts words with the Unicode word rules, which also count Chinese and Japanese words. */
 export function countWords(text: string) {
   let count = 0;
   for (const segment of wordSegmenter.segment(text)) if (segment.isWordLike) count += 1;
   return count;
 }
 
-/** Minutes to read at an average 230 words a minute, at least one for any text. */
 export function estimateReadingMinutes(words: number) {
   return words === 0 ? 0 : Math.max(1, Math.round(words / 230));
 }

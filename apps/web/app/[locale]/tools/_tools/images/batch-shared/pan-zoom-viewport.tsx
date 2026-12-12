@@ -16,25 +16,17 @@ interface PanZoomViewportProps {
   canSwipe?: boolean;
   children: ReactNode;
   className?: string;
-  /** The content's unscaled size; the content refits whenever it changes. */
   content: { height: number; width: number };
   label: string;
   onStateChange: (state: PanZoomState) => void;
   onSwipe?: (direction: -1 | 1) => void;
-  /** Shows zoom controls after the viewport; only one of several synced viewports should. */
   controls?: { className?: string; labels: ZoomControlsLabels };
   state: PanZoomState;
-  /** Zooms with + and −, fits with 0, and shows pixels 1:1 with 1. */
   zoomKeys?: boolean;
 }
 
 const panZoomLimits = { max: 32, min: 0.02 };
 
-/**
- * A clipped viewport whose content can be dragged, wheel-zoomed, and pinched, refitting whenever
- * the content or the viewport changes size. Several viewports
- * that share `state` move together, such as two images compared side by side.
- */
 export function PanZoomViewport({
   canSwipe = false,
   children,

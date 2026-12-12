@@ -28,7 +28,6 @@ function normalize(start: { x: number; y: number }, end: { x: number; y: number 
   };
 }
 
-/** A page with its redactions outlined; dragging across the page draws a new box. */
 export function RedactionPage({
   document,
   label,

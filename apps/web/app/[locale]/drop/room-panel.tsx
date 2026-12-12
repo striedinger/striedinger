@@ -19,7 +19,6 @@ interface RoomPanelProps {
   roomCode?: string | undefined;
 }
 
-/** The room code to share, and a field to join another device's room, as grouped lists. */
 export function RoomPanel({
   copied,
   copyFailed,

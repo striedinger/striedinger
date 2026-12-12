@@ -6,7 +6,6 @@ import { inchCentimeters, poundKilograms } from "./health";
 
 export type UnitSystem = "metric" | "imperial";
 
-/** Height and weight kept in metric, with imperial views that convert as people type. */
 export function useBodyMeasurements(initialUnitSystem: UnitSystem) {
   const [unitSystem, setUnitSystem] = useState<UnitSystem>(initialUnitSystem);
   const [heightCm, setHeightCm] = useState(175);

@@ -22,7 +22,6 @@ interface PemBlock {
   label: string;
 }
 
-/** Reads the first PEM block, such as `-----BEGIN PUBLIC KEY-----`. */
 function parsePem(text: string): PemBlock | null {
   const match = /-----BEGIN ([A-Z\d ]+)-----([\s\S]*?)-----END \1-----/.exec(text);
   if (!match) return null;
@@ -39,7 +38,6 @@ function parsePem(text: string): PemBlock | null {
   }
 }
 
-/** Writes DER bytes as a PEM block with 64-character lines. */
 function formatPem(label: string, bytes: ArrayBuffer | Uint8Array) {
   let binary = "";
   for (const byte of new Uint8Array(bytes)) binary += String.fromCodePoint(byte);
@@ -71,7 +69,6 @@ function ecAlgorithmIdentifier(algorithm: JwtAlgorithm) {
   return encodeDer(derTags.sequence, ecPublicKeyOid, curveOids[getCurve(algorithm)]);
 }
 
-/** The SubjectPublicKeyInfo inside an X.509 certificate. */
 function readCertificatePublicKey(certificate: Uint8Array) {
   const root = readDer(certificate);
   const rootChildren = root ? readDerChildren(root.contents) : null;
@@ -129,7 +126,6 @@ function readPrivateKeyBytes(block: PemBlock, algorithm: JwtAlgorithm) {
   }
 }
 
-/** Bytes of an HMAC secret, typed as text or as Base64. */
 function readSecret(secret: string, isBase64: boolean) {
   if (!isBase64) return textEncoder.encode(secret);
   const standard = secret.trim().replaceAll("-", "+").replaceAll("_", "/");
@@ -147,16 +143,11 @@ function readSecret(secret: string, isBase64: boolean) {
 
 interface KeyInput {
   algorithm: JwtAlgorithm;
-  /** An HMAC secret, a PEM block, or a JWK or JWK set. */
   key: string;
   keyId?: string | undefined;
   secretIsBase64: boolean;
 }
 
-/**
- * Imports a key to verify signatures: an HMAC secret, a public key as SPKI or PKCS #1 PEM, an
- * X.509 certificate, a private key (its public half is used), or a JWK or JWK set.
- */
 export async function importVerifyKey({ algorithm, key, keyId, secretIsBase64 }: KeyInput) {
   const parameters = getImportParameters(algorithm);
   const trimmed = key.trim();
@@ -192,7 +183,6 @@ export async function importVerifyKey({ algorithm, key, keyId, secretIsBase64 }:
   }
 }
 
-/** Imports a key to sign with: an HMAC secret, a PKCS #8, PKCS #1, or SEC 1 PEM, or a JWK. */
 export async function importSignKey({ algorithm, key, keyId, secretIsBase64 }: KeyInput) {
   const parameters = getImportParameters(algorithm);
   const trimmed = key.trim();
@@ -217,7 +207,6 @@ export async function importSignKey({ algorithm, key, keyId, secretIsBase64 }: K
   );
 }
 
-/** A random HMAC secret as long as the hash, written in Base64url. */
 export function generateSecret(algorithm: JwtAlgorithm) {
   const bytes = new Uint8Array(Number(algorithm.slice(2)) / 8);
   crypto.getRandomValues(bytes);
@@ -226,7 +215,6 @@ export function generateSecret(algorithm: JwtAlgorithm) {
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 
-/** A new key pair for an asymmetric algorithm, as PKCS #8 and SPKI PEM. */
 export async function generateKeyPair(algorithm: JwtAlgorithm) {
   const family = getKeyFamily(algorithm);
   const parameters =

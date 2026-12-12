@@ -14,21 +14,18 @@ const heightClassNames = {
 } as const;
 
 interface ToolTextPaneProps {
-  /** A control beside the heading, such as a copy button. */
   action?: ReactNode;
   footer?: ReactNode;
   heading: string;
   invalid?: boolean;
   maxLength?: number;
   monospace?: boolean;
-  /** Omit for a read-only output pane. */
   onChange?: (value: string) => void;
   placeholder?: string;
   size?: keyof typeof heightClassNames;
   value: string;
 }
 
-/** A titled inset text area for a tool's input or read-only output. */
 export function ToolTextPane({
   action,
   footer,

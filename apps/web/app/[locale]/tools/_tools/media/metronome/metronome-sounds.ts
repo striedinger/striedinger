@@ -16,7 +16,6 @@ const levelByKind = {
   subdivision: 0.4,
 } as const satisfies Record<TickKind, number>;
 
-/** A short burst of white noise for the hi-hat sound, made once per audio context. */
 export function createNoiseBurst(context: BaseAudioContext) {
   const buffer = context.createBuffer(1, Math.round(context.sampleRate * 0.08), context.sampleRate);
   const data = buffer.getChannelData(0);
@@ -24,7 +23,6 @@ export function createNoiseBurst(context: BaseAudioContext) {
   return buffer;
 }
 
-/** Schedules one metronome sound at an exact time on the audio clock. */
 export function scheduleSound(
   context: BaseAudioContext,
   destination: AudioNode,

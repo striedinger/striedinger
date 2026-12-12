@@ -72,7 +72,6 @@ function readTagName(tag: string): HtmlTag {
   return { isClosing: match?.[1] === "/", name: (match?.[2] ?? "").toLowerCase() };
 }
 
-/** Collapses whitespace between attributes, leaving quoted attribute values as written. */
 function compactTag(tag: string) {
   return tag
     .replaceAll(/("[^"]*"|'[^']*')|\s*=\s*/g, function keepQuoted(_match: string, quoted?: string) {
@@ -102,11 +101,6 @@ function isBlockBoundary(tag: string | undefined) {
   return tag !== undefined && blockElements.has(readTagName(tag).name);
 }
 
-/**
- * Minifies HTML by removing comments (keeping conditional comments) and collapsing whitespace. Whitespace-only
- * text next to block-level tags is removed; elsewhere it becomes one space, so inline layout is unchanged. The
- * contents of `pre`, `textarea`, and `script` are kept as written, and `style` contents are minified as CSS.
- */
 export function minifyHtml(html: string) {
   const pieces: string[] = [];
   let index = 0;

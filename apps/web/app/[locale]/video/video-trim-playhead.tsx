@@ -16,7 +16,6 @@ interface VideoTrimPlayheadProps {
   trim: VideoTrim;
 }
 
-/** The white playhead line; the only part of the trim bar that moves during playback. */
 export function VideoTrimPlayhead({
   duration,
   label,

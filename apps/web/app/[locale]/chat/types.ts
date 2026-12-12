@@ -1,21 +1,16 @@
-/** A message as it travels between devices, encrypted separately for each connection. */
 export interface ChatMessage {
   author: string;
   id: string;
-  /** The sending device is forwarding a message that another device wrote. */
   relayed?: true;
   sentAt: number;
   text: string;
 }
 
 export interface VisibleChatMessage {
-  /** For direct messages, the name the connection was paired under; otherwise only a claim. */
   author: string;
   id: string;
   isOwn: boolean;
-  /** The paired device that forwarded the message, the only sender that can be verified. */
   relayedBy?: string;
-  /** Keeps bubbles from different connections apart even when their names match. */
   senderId: string;
   sentAt: number;
   text: string;
@@ -28,16 +23,13 @@ export interface EncryptedEnvelope {
 }
 
 export interface PairingBundle {
-  /** The name the sending device chose, which the other side binds to this connection. */
   alias?: string;
   description: RTCSessionDescriptionInit;
-  /** Only the invite carries the key; replies omit it because the inviter already has it. */
   key?: string;
   version: 1;
 }
 
 export interface PeerIdentity {
-  /** The name shown for everything this connection sends, fixed when it opens. */
   alias: string;
   id: string;
 }

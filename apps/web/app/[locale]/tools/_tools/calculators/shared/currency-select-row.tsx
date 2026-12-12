@@ -11,7 +11,6 @@ interface CurrencySelectRowProps {
   value: string;
 }
 
-/** A picker of currencies whose names come from the browser in the UI language. */
 export function CurrencySelectRow({ label, locale, onChange, value }: CurrencySelectRowProps) {
   const currencyNames = getDisplayNames(locale, { type: "currency" });
 

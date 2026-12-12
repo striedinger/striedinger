@@ -7,10 +7,6 @@ export function createAnonymousAlias(): string {
   return `${aliasAdjectives[adjectiveValue % aliasAdjectives.length]} ${aliasAnimals[animalValue % aliasAnimals.length]}`;
 }
 
-/**
- * Accepts only names this app generates, optionally numbered to tell two apart. Names come
- * from remote devices, so free text could otherwise mimic labels such as "Name via Name".
- */
 export function normalizePeerAlias(alias: string | undefined, fallbackAlias: string): string {
   if (alias === undefined) return fallbackAlias;
   const [adjective = "", animal = "", aliasNumber, ...extraWords] = alias.split(" ");
@@ -22,10 +18,6 @@ export function normalizePeerAlias(alias: string | undefined, fallbackAlias: str
   return isGenerated ? alias : fallbackAlias;
 }
 
-/**
- * Picks the name a newly opened connection is shown under. One matching this device or
- * another connection gets a number, so every connection reads as a distinct sender.
- */
 export function choosePeerAlias(
   requestedAlias: string | undefined,
   takenAliases: Iterable<string>,

@@ -22,10 +22,6 @@ export type ZoneLabelKey =
   | "Desktop"
   | "Visible on phones";
 
-/**
- * An area of a platform's image worth knowing about, as fractions of its width and height:
- * `cover` is hidden by the app's interface, `guide` outlines what stays visible.
- */
 export interface SafeZone {
   height: number;
   kind: "cover" | "guide";
@@ -40,7 +36,6 @@ export interface SocialSize {
   height: number;
   id: string;
   label: SizeLabelKey;
-  /** A brand name, shown as is in every language. */
   platform: string;
   width: number;
   zones: readonly SafeZone[];
@@ -76,7 +71,6 @@ function centered(
   );
 }
 
-/** Every platform size the social image tools export, with the areas their apps cover. */
 export const socialSizes: readonly SocialSize[] = [
   {
     id: "instagram-square",

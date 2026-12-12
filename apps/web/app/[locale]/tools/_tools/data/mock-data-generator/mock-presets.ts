@@ -56,7 +56,6 @@ const presetFields: Readonly<Record<MockPreset, readonly FieldSpec[]>> = {
   ],
 };
 
-/** Default options for a new field of any type. */
 export function createMockField(id: number, name: string, type: MockFieldType): MockField {
   return {
     id,
@@ -70,7 +69,6 @@ export function createMockField(id: number, name: string, type: MockFieldType): 
   };
 }
 
-/** The fields of a preset dataset, with ids starting after `firstId`. */
 export function createPresetFields(preset: MockPreset, firstId: number): MockField[] {
   return presetFields[preset].map(function createField([name, type, options], index) {
     return Object.assign(createMockField(firstId + index, name, type), options);

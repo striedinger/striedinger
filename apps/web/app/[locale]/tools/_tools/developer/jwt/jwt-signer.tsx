@@ -56,7 +56,6 @@ function readPayload(text: string) {
   }
 }
 
-/** Builds and signs a token with an HMAC secret or a private key, all through WebCrypto. */
 export function JwtSigner({ messages, onVerify }: JwtSignerProps) {
   const [algorithm, setAlgorithm] = useState<JwtAlgorithm>("HS256");
   const [payload, setPayload] = useState(defaultPayload);

@@ -6,11 +6,6 @@ import type { UpstashRestCredentials } from "./upstash-rest-credentials";
 import { getUpstashRestCredentials } from "./upstash-rest-credentials";
 
 interface RateLimitOptions {
-  /**
-   * Counts the request as limited when the shared store is configured but fails to answer.
-   * Scopes that guard expensive work set it, since a per-instance fallback lets a burst through
-   * every instance it lands on.
-   */
   failClosed?: boolean;
   identifier: string;
   maximumRequests: number;
@@ -58,7 +53,6 @@ function checkLocalRateLimit({
   return false;
 }
 
-/** The store's verdict, or undefined when it could not give one. */
 async function checkDurableRateLimit(
   credentials: UpstashRestCredentials,
   { identifier, maximumRequests, scope, windowMilliseconds }: RateLimitOptions,

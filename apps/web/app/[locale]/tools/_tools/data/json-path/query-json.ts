@@ -10,10 +10,8 @@ export interface JsonPathRequest {
 }
 
 interface JsonPathResultRow {
-  /** Identifies the row even when a union selects the same path twice. */
   id: number;
   path: string;
-  /** The value as compact JSON, shortened for display. */
   preview: string;
 }
 
@@ -23,7 +21,6 @@ export type JsonPathResponse =
   | { status: "invalid-query"; position: number }
   | {
       status: "valid";
-      /** Every selected value as a JSON array. */
       json: string;
       rows: JsonPathResultRow[];
       total: number;
@@ -33,7 +30,6 @@ export type JsonPathResponse =
 const maximumRows = 500;
 const maximumPreviewCharacters = 400;
 
-/** Parses the document and runs a JSONPath query against it. */
 export function queryJson({ input, query }: JsonPathRequest): JsonPathResponse {
   const document = parseJsonDocument(input);
   if (document.status === "empty" || !query.trim()) return { status: "empty" };

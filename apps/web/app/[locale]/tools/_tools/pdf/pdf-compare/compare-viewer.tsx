@@ -21,11 +21,9 @@ interface CompareViewerProps {
   overlay: ImageData;
   pair: RenderedPair;
   view: CompareView;
-  /** Display width as a percentage of the viewer. */
   zoom: number;
 }
 
-/** One aligned page pair, shown side by side with synced scrolling, overlaid, blinking, or as a difference map. */
 export function CompareViewer({
   difference,
   labels,

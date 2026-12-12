@@ -12,7 +12,6 @@ interface AsciiPreviewProps {
   label: string;
 }
 
-/** The colored art drawn on a canvas, which stays fast where thousands of colored spans would not. */
 export function AsciiPreview({ art, background, label }: AsciiPreviewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 

@@ -7,7 +7,6 @@ import { loadDesignToolMessages } from "./load-messages";
 
 const getCachedTranslator = cache(createTranslatorForLocale);
 
-/** Translates the strings of every design tool, with the shared tool strings. */
 export function getDesignToolsTranslator(locale: Locale) {
   return getCachedTranslator(locale);
 }

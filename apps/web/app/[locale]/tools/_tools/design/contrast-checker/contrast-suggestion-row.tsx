@@ -7,7 +7,6 @@ import { toolRowClassName } from "../../../../../../components/tools/tool-row-st
 
 interface ContrastSuggestionRowProps {
   applyLabel: string;
-  /** The suggested hex, or `undefined` with `unavailableLabel` shown instead. */
   hex: string | undefined;
   isUnchanged: boolean;
   label: string;
@@ -17,7 +16,6 @@ interface ContrastSuggestionRowProps {
   unchangedLabel: string;
 }
 
-/** A suggested color with its swatch, contrast ratio, and a button that applies it. */
 export function ContrastSuggestionRow({
   applyLabel,
   hex,

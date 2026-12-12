@@ -1,10 +1,8 @@
 import type { UnitConverterMessageKey } from "./unit-converter-messages";
 
-/** A unit of measure and how to convert it to and from its category's base unit. */
 export interface UnitDefinition {
   fromBase: (value: number) => number;
   id: string;
-  /** Units whose symbol is clear in every language, such as `MB`, have no name. */
   name?: UnitConverterMessageKey;
   symbol: string;
   toBase: (value: number) => number;
@@ -37,7 +35,6 @@ function linear(
   };
 }
 
-/** A unit inversely proportional to the base, such as km/L against L/100 km. */
 function inverse(
   id: string,
   symbol: string,
@@ -83,7 +80,6 @@ const mileMeters = 1609.344;
 const poundKilograms = 0.453_592_37;
 const footPoundForceJoules = 1.355_817_948_331_4;
 
-/** Every category the unit converter offers, with exact factors where a definition exists. */
 export const unitCategories: readonly [UnitCategory, ...UnitCategory[]] = [
   {
     id: "length",
@@ -365,13 +361,11 @@ export const unitCategories: readonly [UnitCategory, ...UnitCategory[]] = [
   },
 ];
 
-/** Converts a value between two units of the same category. */
 export function convertUnit(value: number, from: UnitDefinition, to: UnitDefinition) {
   if (from.id === to.id) return value;
   return to.fromBase(from.toBase(value));
 }
 
-/** Finds a category by id, falling back to the first. */
 export function findUnitCategory(categoryId: string): UnitCategory {
   return (
     unitCategories.find(function matchesId(category) {
@@ -380,7 +374,6 @@ export function findUnitCategory(categoryId: string): UnitCategory {
   );
 }
 
-/** Finds a unit in a category by id, falling back to the first. */
 export function findUnit(category: UnitCategory, unitId: string): UnitDefinition {
   return (
     category.units.find(function matchesId(unit) {

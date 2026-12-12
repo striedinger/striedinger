@@ -7,10 +7,8 @@ export type JoinTransition = "gap" | "crossfade";
 
 export interface JoinSettings {
   channelCount: 1 | 2;
-  /** Matches every clip's average loudness before joining. */
   normalizeLoudness: boolean;
   sampleRate: number;
-  /** Silence between clips, or how long neighbors overlap, in seconds. */
   seconds: number;
   transition: JoinTransition;
 }
@@ -34,10 +32,6 @@ function measureRms(channels: readonly Float32Array[]) {
   return count === 0 ? 0 : Math.sqrt(sum / count);
 }
 
-/**
- * Joins clips in order into one clip at the chosen rate and channel count, with silence
- * between them or an equal-power crossfade where they overlap.
- */
 export function joinClips(clips: readonly AudioClip[], settings: JoinSettings): AudioClip {
   const target = decibelsToGain(targetRmsDecibels);
   const prepared = clips.map(function prepareClip(clip) {

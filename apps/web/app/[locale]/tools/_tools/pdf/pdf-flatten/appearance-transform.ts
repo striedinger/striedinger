@@ -2,11 +2,6 @@ import type { PdfMatrix } from "../documents-shared/page-geometry";
 
 import { applyMatrix } from "../documents-shared/page-geometry";
 
-/**
- * The matrix that places an annotation's appearance stream on the page, as PDF viewers do: the
- * appearance's bounding box, transformed by its own matrix, is stretched to fill the
- * annotation's rectangle (ISO 32000-1, section 12.5.5).
- */
 export function getAppearanceTransform(
   boundingBox: readonly [number, number, number, number],
   appearanceMatrix: PdfMatrix,

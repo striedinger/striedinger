@@ -3,7 +3,6 @@ import { roundTo } from "../shared/color";
 export const cornerNames = ["topLeft", "topRight", "bottomRight", "bottomLeft"] as const;
 export type CornerName = (typeof cornerNames)[number];
 
-/** A corner's horizontal and vertical radius. */
 interface CornerRadius {
   x: number;
   y: number;
@@ -18,8 +17,7 @@ function formatValue(value: number, unit: RadiusUnit) {
   return rounded === 0 ? "0" : `${String(rounded)}${unit}`;
 }
 
-/** Shortens four corner values the way the CSS shorthand allows. */
-export function compressCorners(values: readonly [string, string, string, string]) {
+function compressCorners(values: readonly [string, string, string, string]) {
   const [topLeft, topRight, bottomRight, bottomLeft] = values;
   if (topRight === bottomLeft) {
     if (topLeft === bottomRight) return topLeft === topRight ? topLeft : `${topLeft} ${topRight}`;
@@ -28,7 +26,6 @@ export function compressCorners(values: readonly [string, string, string, string
   return values.join(" ");
 }
 
-/** The shortest `border-radius` value, with the `/` form only when a corner is elliptical. */
 export function formatBorderRadius(radii: CornerRadii, unit: RadiusUnit) {
   function list(axis: "x" | "y") {
     return compressCorners([
@@ -43,7 +40,6 @@ export function formatBorderRadius(radii: CornerRadii, unit: RadiusUnit) {
   return horizontal === vertical ? horizontal : `${horizontal} / ${vertical}`;
 }
 
-/** Every corner at the same circular radius. */
 export function uniformRadii(value: number): CornerRadii {
   return {
     topLeft: { x: value, y: value },
@@ -53,10 +49,6 @@ export function uniformRadii(value: number): CornerRadii {
   };
 }
 
-/**
- * An organic blob as eight percentages, where opposite edges' radii add up to 100% so the
- * shape stays closed. `complexity` from 0 (a circle) to 1 (strongly irregular).
- */
 export function createBlobRadii(random: () => number, complexity: number): CornerRadii {
   const spread = 45 * Math.min(1, Math.max(0, complexity));
   function sample() {
@@ -79,10 +71,6 @@ export interface Point {
   y: number;
 }
 
-/**
- * Points around a circle at even angles whose distance from the center varies at random by up
- * to `randomness` (0–1) of the radius.
- */
 export function createBlobPoints(
   count: number,
   randomness: number,
@@ -101,7 +89,6 @@ export function createBlobPoints(
   });
 }
 
-/** A smooth closed path through every point, from Catmull-Rom splines as cubic Béziers. */
 export function createSmoothClosedPath(points: readonly Point[]) {
   const count = points.length;
   if (count < 3) return "";

@@ -31,7 +31,6 @@ function formatDecibels(value: number) {
   return `${value} dB`;
 }
 
-/** How the spectrogram is analyzed and drawn. */
 export function SpectrogramSettingsSection({
   messages,
   onChange,

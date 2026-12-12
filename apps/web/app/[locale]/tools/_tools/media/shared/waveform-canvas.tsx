@@ -7,11 +7,9 @@ import { computeWaveformPeaks } from "./waveform-peaks";
 
 interface WaveformCanvasProps {
   channels: readonly Float32Array[];
-  /** Colors the waveform through `currentColor`, such as `text-ios-tint`. */
   className?: string;
 }
 
-/** Draws audio as a mirrored waveform that redraws to stay sharp at any width. */
 export function WaveformCanvas({ channels, className }: WaveformCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 

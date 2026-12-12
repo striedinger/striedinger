@@ -17,11 +17,6 @@ interface PodcastSliderProps {
   valueText: string;
 }
 
-/**
- * The thin Now Playing track that thickens while it is dragged. Pointer movement updates
- * only local state; the committed value is reported on release, so seeking does not fight
- * the playhead while the user scrubs.
- */
 export function PodcastSlider({
   className,
   keyboardStep,

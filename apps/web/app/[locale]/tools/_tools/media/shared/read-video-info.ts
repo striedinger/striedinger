@@ -1,12 +1,9 @@
-/** What the video tools need to know about an opened video. */
 export interface VideoInfo {
   audioChannels: number | null;
   audioCodec: string | null;
   audioSampleRate: number | null;
-  /** Average total bitrate in bits per second. */
   bitrate: number | null;
   container: string;
-  /** Upright frame size, with the file's rotation applied. */
   displayHeight: number;
   displayWidth: number;
   duration: number;
@@ -18,7 +15,6 @@ export interface VideoInfo {
 
 class NoVideoError extends Error {}
 
-/** Reads a video's container, codecs, frame size, rate, and duration with Mediabunny. */
 export async function readVideoInfo(file: File): Promise<VideoInfo> {
   const { ALL_FORMATS, BlobSource, Input } = await import("mediabunny");
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });

@@ -14,7 +14,6 @@ interface SizeBarListProps {
   formatSize: (size: number) => string;
 }
 
-/** A horizontal bar chart of sizes, each bar scaled to the largest. */
 export function SizeBarList({ bars, formatSize }: SizeBarListProps) {
   const largest = Math.max(
     1,

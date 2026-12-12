@@ -1,7 +1,6 @@
 export type DrawingCanvas = HTMLCanvasElement | OffscreenCanvas;
 export type DrawingContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
-/** Creates an offscreen canvas where supported, which also works inside workers, or a detached canvas element. */
 export function createDrawingCanvas(width: number, height: number): DrawingCanvas {
   const safeWidth = Math.max(1, Math.round(width));
   const safeHeight = Math.max(1, Math.round(height));
@@ -12,7 +11,6 @@ export function createDrawingCanvas(width: number, height: number): DrawingCanva
   return canvas;
 }
 
-/** The canvas's 2D context with high-quality smoothing, or an error when the browser could not allocate it. */
 export function getDrawingContext(canvas: DrawingCanvas): DrawingContext {
   const context = canvas.getContext("2d") as DrawingContext | null;
   if (!context) throw new Error("The canvas could not be created.");
@@ -28,10 +26,6 @@ interface Rectangle {
   y: number;
 }
 
-/**
- * Draws part of an image scaled into a target rectangle. Large reductions halve the image in
- * steps first, because a single bilinear pass skips pixels and leaves shimmering edges.
- */
 export function drawImageHighQuality(
   context: DrawingContext,
   image: CanvasImageSource & { height: number; width: number },

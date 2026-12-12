@@ -22,11 +22,6 @@ const candidateFormats: Readonly<Record<RecordingKind, readonly RecordingFormat[
   ],
 };
 
-/**
- * The best format MediaRecorder supports for a recording: WebM where the browser can write it,
- * otherwise MP4, as in Safari. Returns `null` when none of the known formats is supported, in
- * which case the browser picks its own.
- */
 export function pickRecordingFormat(
   kind: RecordingKind,
   isTypeSupported: (mimeType: string) => boolean,
@@ -38,7 +33,6 @@ export function pickRecordingFormat(
   );
 }
 
-/** The file extension for a recorded MIME type, such as `mp4` for `video/mp4;codecs=avc1`. */
 export function getRecordingExtension(mimeType: string, kind: RecordingKind) {
   const [type = ""] = mimeType.split(";");
   if (type === "video/mp4") return "mp4";

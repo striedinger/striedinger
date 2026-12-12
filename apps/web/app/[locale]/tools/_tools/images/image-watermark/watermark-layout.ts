@@ -10,7 +10,6 @@ import {
 
 export type WatermarkLayout = "single" | "tiled";
 
-/** Lengths are percentages of the image width, so a batch is marked consistently. */
 export interface WatermarkSettings {
   anchor: GridAnchor;
   bold: boolean;
@@ -18,13 +17,10 @@ export interface WatermarkSettings {
   fontId: TextFontId;
   layout: WatermarkLayout;
   margin: number;
-  /** From 0 to 100. */
   opacity: number;
-  /** Degrees clockwise. */
   rotation: number;
   shadow: boolean;
   size: number;
-  /** The gap between tiles. */
   spacing: number;
   text: string;
 }
@@ -44,10 +40,6 @@ export const defaultWatermarkSettings: WatermarkSettings = {
   text: "",
 };
 
-/**
- * The centers to draw the watermark at: one anchored point, or a staggered grid along the
- * rotation that covers the whole image.
- */
 export function getWatermarkCenters(
   image: Size,
   textBox: Size,

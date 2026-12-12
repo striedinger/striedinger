@@ -11,7 +11,6 @@ import { formatMessage } from "../../../../../../components/tools/tool-messages"
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
 import { formatWeekday } from "./date-formatting";
 
-/** Weekend days and holidays shared by the business day modes. */
 export interface Workweek {
   holidays: { dayNumbers: ReadonlySet<number>; invalid: readonly string[] };
   holidaysText: string;

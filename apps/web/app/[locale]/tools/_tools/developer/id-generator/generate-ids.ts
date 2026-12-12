@@ -1,9 +1,7 @@
-/** Fills a buffer with random bytes; tests pass a deterministic source. */
 export type RandomBytes = (length: number) => Uint8Array;
 
 const maximumRandomRequest = 65_536;
 
-/** Random bytes from `crypto.getRandomValues`, in requests of at most 64 KiB. */
 export function cryptoRandomBytes(length: number) {
   const bytes = new Uint8Array(length);
   for (let offset = 0; offset < length; offset += maximumRandomRequest) {
@@ -28,7 +26,6 @@ function setVersionAndVariant(bytes: Uint8Array, version: number) {
   bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
 }
 
-/** A random UUID version 4 (RFC 9562). */
 export function createUuidV4(randomBytes: RandomBytes) {
   const bytes = randomBytes(16);
   setVersionAndVariant(bytes, 4);
@@ -43,11 +40,6 @@ function writeTimestamp(bytes: Uint8Array, timestamp: number, length: number) {
   }
 }
 
-/**
- * Creates UUID version 7 values: a 48-bit Unix millisecond timestamp, then 12 bits used as a
- * counter within the same millisecond (RFC 9562, method 1) and 62 random bits, so IDs
- * generated in sequence also sort in sequence.
- */
 export function createUuidV7Generator(randomBytes: RandomBytes) {
   let lastTimestamp = -1;
   let counter = 0;
@@ -103,11 +95,6 @@ function incrementBytes(bytes: Uint8Array) {
   return false;
 }
 
-/**
- * Creates ULIDs: a 48-bit millisecond timestamp and 80 random bits in Crockford Base32. Within
- * the same millisecond the random part counts up by one, as the specification's monotonic
- * mode does.
- */
 export function createUlidGenerator(randomBytes: RandomBytes) {
   let lastTimestamp = -1;
   let lastRandom: Uint8Array = new Uint8Array(10);
@@ -129,10 +116,6 @@ export function createUlidGenerator(randomBytes: RandomBytes) {
   };
 }
 
-/**
- * A Nano ID: `size` characters drawn uniformly from the alphabet. Random bytes are masked to
- * the next power of two and out-of-range values are rejected, so no character is favored.
- */
 export function createNanoId(randomBytes: RandomBytes, alphabet: readonly string[], size: number) {
   const length = alphabet.length;
   const mask = (2 << (31 - Math.clz32((length - 1) | 1))) - 1;
@@ -158,7 +141,6 @@ export interface UuidFormat {
   uppercase: boolean;
 }
 
-/** Applies display options to a canonical lowercase UUID. */
 export function formatUuidText(uuid: string, { braces, hyphens, uppercase }: UuidFormat) {
   const text = (hyphens ? uuid : uuid.replaceAll("-", "")).toLowerCase();
   const cased = uppercase ? text.toUpperCase() : text;
@@ -207,7 +189,6 @@ function decodeUlidTime(ulid: string) {
   return timestamp;
 }
 
-/** Recognizes a UUID in any common spelling, or a ULID, and reads what it encodes. */
 export function inspectId(text: string): IdInspection | null {
   const trimmed = text.trim();
   const uuidMatch =

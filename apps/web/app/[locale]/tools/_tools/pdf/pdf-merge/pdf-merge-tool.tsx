@@ -1,6 +1,6 @@
 "use client";
 
-/* oxlint-disable no-await-in-loop -- Files are prepared one at a time to bound memory. */
+/* oxlint-disable no-await-in-loop */
 
 import { DocIcon } from "@workspace/icons/doc-icon";
 import { PhotoIcon } from "@workspace/icons/photo-icon";

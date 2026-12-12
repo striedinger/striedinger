@@ -11,18 +11,14 @@ import { IosContentUnavailable } from "../ios/ios-content-unavailable";
 import { IosFileDropZone } from "../ios/ios-file-drop-zone";
 
 export interface ToolFilePickerLabels {
-  /** The button that opens the file chooser, such as "Choose Image". */
   choose: string;
   description: string;
-  /** Shown over the screen while files are dragged over it. */
   drop: string;
-  /** Shown under the drop target, such as a note that files stay on the device. */
   note: string;
   title: string;
 }
 
 interface ToolFilePickerProps {
-  /** The file input's `accept` filter, such as `image/*`. */
   accept: string;
   icon: ReactNode;
   labels: ToolFilePickerLabels;
@@ -30,11 +26,6 @@ interface ToolFilePickerProps {
   onFiles: (files: File[]) => void;
 }
 
-/**
- * The empty state of a local file tool: a dashed drop target that opens the file chooser when
- * tapped, while files can be dropped anywhere on the screen. Dropped files pass the same
- * `accept` and `multiple` limits as the chooser.
- */
 export function ToolFilePicker({
   accept,
   icon,

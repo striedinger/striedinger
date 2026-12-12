@@ -72,7 +72,6 @@ function belowThousand(value: number) {
     .join(" ");
 }
 
-/** Shortens a trailing “uno” before a noun: veintiuno mil → veintiún mil. */
 export function apocopateSpanish(words: string) {
   return words.replace(/veintiuno$/, "veintiún").replace(/uno$/, "un");
 }
@@ -164,7 +163,6 @@ function ordinal(value: number) {
   return [thousandWord, rest ? ordinalBelowThousand(rest) : ""].filter(Boolean).join(" ");
 }
 
-/** Spanish with the long scale: “ciento veintitrés”, “mil millones”, “vigésimo primero”. */
 export const spanishNumberWords: NumberWordsLanguage = {
   cardinal,
   ordinal,

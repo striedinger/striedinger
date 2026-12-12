@@ -18,7 +18,6 @@ import { createFindPattern } from "./table-operations";
 interface CsvOperationsProps {
   canUndo: boolean;
   columns: readonly StudioColumn[];
-  /** True while an operation runs in the background; applying another waits for it. */
   isApplying: boolean;
   messages: ToolMessages<CsvStudioMessageKey>;
   onApply: (operation: TableOperation) => void;
@@ -88,7 +87,6 @@ function toggleId(ids: readonly number[], id: number, isOn: boolean) {
       });
 }
 
-/** Chooses and applies one cleaning or restructuring operation, with undo. */
 export function CsvOperations({
   canUndo,
   columns,

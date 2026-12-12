@@ -1,6 +1,5 @@
 import { paperSizes, type PaperSizeName } from "../shared/paper-sizes";
 
-/** `fit` sizes each page to its image; a paper name puts every image on that paper. */
 export type ImagePageSize =
   | "fit"
   | Extract<PaperSizeName, "A3" | "A4" | "A5" | "Letter" | "Legal" | "Tabloid">;
@@ -17,19 +16,16 @@ export const imagePageSizes: readonly ImagePageSize[] = [
 
 export type ImagePageOrientation = "auto" | "portrait" | "landscape";
 
-/** `fit` shows the whole image; `fill` covers the area inside the margins and crops the rest. */
 export type ImageFit = "fit" | "fill";
 
 export interface ImagePageOptions {
   fit: ImageFit;
-  /** In points, on every side. */
   margin: number;
   orientation: ImagePageOrientation;
   pageSize: ImagePageSize;
 }
 
 export interface ImagePageLayout {
-  /** Whether the image overflows the margins and must be clipped to them. */
   clip: boolean;
   height: number;
   pageHeight: number;
@@ -39,15 +35,10 @@ export interface ImagePageLayout {
   y: number;
 }
 
-/** Images carry no physical size, so a pixel counts as 1/96 inch, as on the web. */
 export function pixelsToPoints(pixels: number) {
   return (pixels * 72) / 96;
 }
 
-/**
- * Places an image of `imageWidth` × `imageHeight` points on a page, centered inside the
- * margins. PDF coordinates start at the bottom left.
- */
 export function layoutImagePage(
   imageWidth: number,
   imageHeight: number,

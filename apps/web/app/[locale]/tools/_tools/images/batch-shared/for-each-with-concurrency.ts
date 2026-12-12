@@ -1,8 +1,3 @@
-/**
- * Runs `task` for every item, starting them in order and keeping at most `limit` running at
- * once, so a large batch never decodes every file at the same time. Resolves when all settle;
- * each task handles its own errors.
- */
 export async function forEachWithConcurrency<Item>(
   items: readonly Item[],
   limit: number,

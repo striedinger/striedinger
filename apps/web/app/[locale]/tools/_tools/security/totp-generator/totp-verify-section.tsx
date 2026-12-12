@@ -33,7 +33,6 @@ function getOutcomeKey(offset: number | undefined): TotpGeneratorMessageKey {
   return "The code doesn’t match.";
 }
 
-/** Checks a code someone typed against the current step and one step on either side. */
 export function TotpVerifySection({ messages, secret, settings }: TotpVerifySectionProps) {
   const [code, setCode] = useState("");
   const [outcome, setOutcome] = useState<VerifyOutcome | undefined>();

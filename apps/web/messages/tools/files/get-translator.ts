@@ -7,7 +7,6 @@ import { loadFilesToolMessages } from "./load-messages";
 
 const getCachedTranslator = cache(createTranslatorForLocale);
 
-/** Translates the strings of every files tool, with the shared tool strings. */
 export function getFilesToolsTranslator(locale: Locale) {
   return getCachedTranslator(locale);
 }

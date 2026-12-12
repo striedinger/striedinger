@@ -35,18 +35,15 @@ export interface StockSeries {
   timeframe: StockTimeframe;
 }
 
-/** A watchlist row's latest price, its change today, and a small line of today's prices. */
 export interface StockQuote {
   change: number;
   changePercent: number;
   currency: string;
   price: number;
-  /** Today's closing prices, thinned to a few dozen points for the row's sparkline. */
   sparkline: number[];
   symbol: string;
 }
 
-/** The stock in the open detail sheet and its series for the chosen timeframe. */
 export interface StockDetail {
   series: StockSeries | null;
   stock: StockIdentity;

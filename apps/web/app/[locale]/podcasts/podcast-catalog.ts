@@ -3,10 +3,6 @@ import type { Podcast, PodcastQueueItem } from "./types";
 const knownPodcasts = new Map<string, Podcast>();
 const knownEpisodes = new Map<string, PodcastQueueItem>();
 
-/**
- * Remembers a show or episode the user is about to open from a list, so its screen can
- * render the header immediately while the server streams the rest.
- */
 export function rememberPodcast(podcast: Podcast) {
   knownPodcasts.set(podcast.id, podcast);
 }

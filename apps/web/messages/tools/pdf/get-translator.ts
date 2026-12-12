@@ -8,7 +8,6 @@ import { loadPdfPagesMessages } from "./pages/load-messages";
 
 const getCachedTranslator = cache(createTranslatorForLocale);
 
-/** Translates the strings of every pdf tool, with the shared tool strings. */
 export function getPdfToolsTranslator(locale: Locale) {
   return getCachedTranslator(locale);
 }

@@ -4,7 +4,6 @@ import type { IosAppSwitcherLabels } from "./ios-app-switcher-context";
 
 import { getTranslator } from "../../messages/get-translator";
 
-/** The app switcher's strings, translated on the server by each native app's layout. */
 export async function getAppSwitcherLabels(locale: Locale): Promise<IosAppSwitcherLabels> {
   const translate = await getTranslator(locale);
 

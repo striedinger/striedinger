@@ -17,7 +17,6 @@ interface SplitPartRowProps {
   title: string;
 }
 
-/** One file a split will produce, with its first page and a button that saves it alone. */
 export function SplitPartRow({
   detail,
   disabled,

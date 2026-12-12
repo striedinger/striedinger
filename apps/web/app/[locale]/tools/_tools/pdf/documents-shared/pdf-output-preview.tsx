@@ -8,12 +8,10 @@ import { PdfPageView } from "./pdf-page-view";
 interface PdfOutputPreviewProps {
   bytes: Uint8Array;
   heading: string;
-  /** Names each page for assistive technology, such as "Page {number}". */
   pageLabel: (pageNumber: number) => string;
   maxPages?: number;
 }
 
-/** The first pages of a finished document, so the result can be checked before downloading. */
 export function PdfOutputPreview({
   bytes,
   heading,

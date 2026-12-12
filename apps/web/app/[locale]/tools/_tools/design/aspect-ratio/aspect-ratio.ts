@@ -1,6 +1,5 @@
 import { roundTo } from "../shared/color";
 
-/** A width-to-height ratio in its lowest whole-number terms. */
 export interface Ratio {
   height: number;
   width: number;
@@ -8,7 +7,6 @@ export interface Ratio {
 
 export type Orientation = "landscape" | "portrait" | "square";
 
-/** Ratios people reach for in video, photography, screens, and social media. */
 export const commonRatios = [
   { width: 1, height: 1 },
   { width: 4, height: 3 },
@@ -24,7 +22,6 @@ export const commonRatios = [
   { width: 9, height: 16 },
 ] as const satisfies readonly Ratio[];
 
-/** Screen and video resolutions with their industry names. */
 export const commonResolutions = [
   { name: "VGA", width: 640, height: 480 },
   { name: "SVGA", width: 800, height: 600 },
@@ -59,12 +56,10 @@ function countDecimals(value: number) {
   return fraction.length;
 }
 
-/** Whether both sides are finite and positive, so a ratio exists. */
 export function isValidSize(width: number, height: number) {
   return Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0;
 }
 
-/** Reduces a size, including decimal sizes such as 2.39 × 1, to its lowest whole-number ratio. */
 export function simplifyRatio(width: number, height: number): Ratio {
   const scale = 10 ** Math.max(countDecimals(width), countDecimals(height));
   const wholeWidth = Math.round(width * scale);
@@ -77,7 +72,6 @@ export function formatRatio(ratio: Ratio) {
   return `${String(ratio.width)}:${String(ratio.height)}`;
 }
 
-/** Width divided by height, rounded to four decimals, such as 1.7778 for 16:9. */
 export function getDecimalRatio(width: number, height: number) {
   return roundTo(width / height, maximumDecimals);
 }
@@ -89,10 +83,6 @@ export function getOrientation(width: number, height: number): Orientation {
   return width > height ? "landscape" : "portrait";
 }
 
-/**
- * The common ratio closest to a size, when it is within 2%, such as 16:9 for 1366 × 768.
- * Exact matches are included.
- */
 export function findNearestCommonRatio(width: number, height: number): Ratio | undefined {
   const target = width / height;
   let nearest: Ratio | undefined;
@@ -107,22 +97,18 @@ export function findNearestCommonRatio(width: number, height: number): Ratio | u
   return nearest;
 }
 
-/** The height that keeps a ratio at a new width, rounded to whole pixels. */
 export function scaleToWidth(ratio: Ratio, width: number) {
   return { width, height: Math.round((width * ratio.height) / ratio.width) };
 }
 
-/** The width that keeps a ratio at a new height, rounded to whole pixels. */
 export function scaleToHeight(ratio: Ratio, height: number) {
   return { width: Math.round((height * ratio.width) / ratio.height), height };
 }
 
-/** Millions of pixels, to two decimals. */
 export function getMegapixels(width: number, height: number) {
   return roundTo((width * height) / 1_000_000, 2);
 }
 
-/** Pixel density and physical size of a screen from its resolution and diagonal in inches. */
 export function getScreenDensity(width: number, height: number, diagonalInches: number) {
   const diagonalPixels = Math.hypot(width, height);
   const pixelsPerInch = diagonalPixels / diagonalInches;

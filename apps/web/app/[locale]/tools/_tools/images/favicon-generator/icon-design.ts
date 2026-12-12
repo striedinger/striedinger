@@ -14,7 +14,6 @@ export interface IconDesign {
   background: string;
   bold: boolean;
   font: IconFont;
-  /** Space around the art, as a fraction of the icon size from 0 to 0.4. */
   padding: number;
   shape: IconShape;
   source: "image" | "text";
@@ -26,7 +25,6 @@ export interface IconDesign {
 export interface IconImage {
   height: number;
   image: CanvasImageSource;
-  /** The original SVG, which can ship as a scalable favicon. */
   svg?: Blob;
   width: number;
 }
@@ -47,10 +45,6 @@ function traceShape(context: DrawingContext, size: number, shape: IconShape) {
   else context.rect(0, 0, size, size);
 }
 
-/**
- * Draws the icon at a size. Opaque icons are square and filled, as iOS and the Play Store
- * require; maskable icons fill the square and keep the art inside the central safe zone.
- */
 export function drawIcon(
   canvas: DrawingCanvas,
   size: number,

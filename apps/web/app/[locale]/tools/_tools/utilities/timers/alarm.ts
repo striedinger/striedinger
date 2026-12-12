@@ -1,9 +1,5 @@
 let audioContext: AudioContext | undefined;
 
-/**
- * Creates the audio context during a tap, so browsers that require a gesture before playing
- * sound let the alarm ring later.
- */
 export function prepareAlarmSound() {
   try {
     audioContext ??= new AudioContext();
@@ -13,7 +9,6 @@ export function prepareAlarmSound() {
   }
 }
 
-/** Plays three pairs of short beeps with Web Audio. */
 export function playAlarmSound() {
   const context = audioContext;
   if (!context) return;
@@ -35,7 +30,6 @@ export function playAlarmSound() {
   }
 }
 
-/** Shows a system notification while the page is in the background, if allowed. */
 export function notifyInBackground(title: string, body: string) {
   if (document.visibilityState === "visible" || !canNotify()) return;
   try {

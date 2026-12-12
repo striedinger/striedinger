@@ -4,7 +4,6 @@ interface IosSkeletonProps {
   className?: string;
 }
 
-/** A shimmering placeholder block in the iOS fill color. */
 export function IosSkeleton({ className }: IosSkeletonProps) {
   return (
     <span

@@ -63,10 +63,8 @@ interface VideoCover {
 
 const thumbnailCount = 10;
 const thumbnailHeight = 96;
-/** Enough peaks for a sharp waveform across the widest trim bar. */
 const waveformBuckets = 600;
 
-/** Everything for one video: preview, trim, captions, cover, details, and export. */
 export function VideoWorkspace({
   aiLabels,
   file,

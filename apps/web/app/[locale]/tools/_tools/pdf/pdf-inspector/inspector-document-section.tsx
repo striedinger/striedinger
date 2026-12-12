@@ -31,7 +31,6 @@ const permissionLabelKeys = [
   ["assemble", "Assemble pages"],
 ] as const satisfies ReadonlyArray<readonly [keyof PdfPermissions, PdfInspectorMessageKey]>;
 
-/** Document facts, permissions, annotations, and attachments of an inspected PDF. */
 export function InspectorDocumentSection({
   inspection,
   locale,

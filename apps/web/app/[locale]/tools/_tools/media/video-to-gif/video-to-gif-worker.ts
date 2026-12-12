@@ -13,7 +13,6 @@ export interface GifRequest {
   height: number;
   id: number;
   loop: boolean;
-  /** Stop once the GIF passes this many bytes, or `null` for no limit. */
   maximumBytes: number | null;
   speed: number;
   trim: { end: number; start: number };

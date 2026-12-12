@@ -43,7 +43,6 @@ interface Extraction {
   progress: number;
 }
 
-/** Shows at most this much in the text pane; copying and downloading use everything. */
 const maximumShownCharacters = 400_000;
 
 export function PdfToTextTool({ locale, messages }: PdfToTextToolProps) {

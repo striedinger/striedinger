@@ -35,7 +35,6 @@ const tens = [
   "neunzig",
 ];
 
-/** “ein” is the form inside compounds, as in einhundert and einundzwanzig. */
 function unitInCompound(value: number) {
   return value === 1 ? "ein" : (units[value] ?? "");
 }
@@ -93,7 +92,6 @@ function ordinal(value: number) {
   return `${words}te`;
 }
 
-/** German, one word below a million: “einhundertdreiundzwanzig”, “einundzwanzigste”. */
 export const germanNumberWords: NumberWordsLanguage = {
   cardinal,
   ordinal,

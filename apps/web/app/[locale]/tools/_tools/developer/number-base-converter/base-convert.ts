@@ -2,13 +2,8 @@ const digitAlphabet = "0123456789abcdefghijklmnopqrstuvwxyz";
 
 const basePrefixes: Readonly<Partial<Record<number, string>>> = { 2: "0b", 8: "0o", 16: "0x" };
 
-/** The longest input accepted, so a pasted file cannot stall the page. */
 const maximumDigits = 4_096;
 
-/**
- * Reads an integer written in a base from 2 to 36. Spaces, underscores, a sign, and the
- * base's usual prefix (`0b`, `0o`, `0x`) are allowed. Returns `undefined` for invalid input.
- */
 export function parseInBase(text: string, base: number) {
   let digits = text.trim().replaceAll(/[\s_]/g, "").toLowerCase();
   let isNegative = false;
@@ -31,13 +26,11 @@ export function parseInBase(text: string, base: number) {
   return isNegative ? -value : value;
 }
 
-/** Writes an integer in a base from 2 to 36, with uppercase letters when asked. */
 export function formatInBase(value: bigint, base: number, uppercase = false) {
   const text = value.toString(base);
   return uppercase ? text.toUpperCase() : text;
 }
 
-/** Separates digits into groups counted from the right, such as `1010 1111`. */
 export function groupDigits(text: string, groupSize: number) {
   if (groupSize <= 0) return text;
   const sign = text.startsWith("-") ? "-" : "";
@@ -60,10 +53,6 @@ interface TwosComplementView {
   unsigned: bigint;
 }
 
-/**
- * Shows how an integer is stored in a fixed number of bits. Negative values use two's
- * complement; values that do not fit, signed or unsigned, return `undefined`.
- */
 export function toTwosComplement(value: bigint, bits: TwosComplementWidth) {
   const width = BigInt(bits);
   const modulus = BigInt(1) << width;
@@ -82,10 +71,6 @@ export function toTwosComplement(value: bigint, bits: TwosComplementWidth) {
   } satisfies TwosComplementView;
 }
 
-/**
- * Reads a non-negative integer's bytes, most significant first, as ASCII text. Bytes outside
- * the printable range show as a middle dot.
- */
 export function toAsciiText(value: bigint) {
   if (value <= BigInt(0)) return "";
   let hex = value.toString(16);
@@ -98,7 +83,6 @@ export function toAsciiText(value: bigint) {
   return text;
 }
 
-/** Turns text into the integer whose bytes are its UTF-8 encoding. */
 export function fromText(text: string) {
   const bytes = new TextEncoder().encode(text.slice(0, maximumDigits / 2));
   let value = BigInt(0);

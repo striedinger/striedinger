@@ -56,7 +56,6 @@ export const defaultTextCodecOptions: TextCodecOptions = {
   urlVariant: "component",
 };
 
-/** Encodes or decodes text with a scheme. ROT13 and ROT47 are their own inverse. */
 export function runTextCodec(
   text: string,
   scheme: TextScheme,

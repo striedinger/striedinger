@@ -11,7 +11,6 @@ interface SudokuGameLoaderProps {
   locale: string;
 }
 
-/** Today's puzzles, chosen at request time so the rest of the page can be prerendered. */
 export async function SudokuGameLoader({ labels, locale }: SudokuGameLoaderProps) {
   await connection();
   const date = new Date().toISOString().slice(0, 10);
@@ -19,7 +18,7 @@ export async function SudokuGameLoader({ labels, locale }: SudokuGameLoaderProps
   return <SudokuGame labels={labels} locale={locale} puzzles={puzzles} />;
 }
 
-// oxlint-disable-next-line typescript/require-await -- "use cache" functions must be async.
+// oxlint-disable-next-line typescript/require-await
 async function getDailyPuzzles(date: string) {
   "use cache";
   cacheLife("days");

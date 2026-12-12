@@ -7,10 +7,6 @@ import { pixelStepsClient } from "../editing-kit/pixel-steps-client";
 import { drawTextLayer } from "../editing-kit/text-layers";
 import { buildLookSteps, getCropRect, getFrameSize } from "./photo-edit-state";
 
-/**
- * Draws a photo turned, mirrored, straightened, and cropped. `scale` is the output's size
- * relative to full resolution; `image` may be a smaller copy of the full-resolution `source`.
- */
 export function renderGeometry(
   image: CanvasImageSource,
   source: Size,
@@ -33,7 +29,6 @@ export function renderGeometry(
   return canvas;
 }
 
-/** Draws a freehand line through its points, smoothed with curves between midpoints. */
 export function drawStroke(context: CanvasRenderingContext2D, stroke: Stroke, size: Size) {
   const [first, ...rest] = stroke.points;
   if (!first) return;
@@ -72,7 +67,6 @@ export function drawAnnotations(
   for (const text of annotations.texts) drawTextLayer(context, text, size);
 }
 
-/** Renders the finished photo at full resolution, with its look applied off the main thread. */
 export async function renderPhotoExport(
   bitmap: ImageBitmap,
   geometry: PhotoGeometry,

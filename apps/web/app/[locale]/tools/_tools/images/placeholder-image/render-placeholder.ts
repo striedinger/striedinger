@@ -22,7 +22,6 @@ const canvasTypes: Readonly<Record<Exclude<PlaceholderFormat, "svg">, CanvasImag
   webp: "image/webp",
 };
 
-/** Paints the placeholder on a canvas of its size. */
 export function paintPlaceholder(canvas: DrawingCanvas, design: PlaceholderDesign) {
   const context = getDrawingContext(canvas);
   const text = resolvePlaceholderText(design);
@@ -37,7 +36,6 @@ export function paintPlaceholder(canvas: DrawingCanvas, design: PlaceholderDesig
   context.fillText(text, design.width / 2, design.height / 2);
 }
 
-/** The placeholder as a file in the chosen format. */
 export async function renderPlaceholder(design: PlaceholderDesign, format: PlaceholderFormat) {
   if (format === "svg") return new Blob([createPlaceholderSvg(design)], { type: "image/svg+xml" });
   const canvas = createDrawingCanvas(design.width, design.height);
@@ -45,7 +43,6 @@ export async function renderPlaceholder(design: PlaceholderDesign, format: Place
   return canvasToBlob(canvas, canvasTypes[format], 0.9);
 }
 
-/** The placeholder as a `data:` URI to paste into HTML or CSS. */
 export async function createPlaceholderDataUri(
   design: PlaceholderDesign,
   format: PlaceholderFormat,

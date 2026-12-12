@@ -19,7 +19,6 @@ const statusClassNames: Readonly<Record<IosValueStatus, string>> = {
 
 const inlineCharacterLimit = 32;
 
-/** A read-only label and value row in an inset grouped list. */
 export function IosValueRow({
   label,
   monospaceLabel = false,

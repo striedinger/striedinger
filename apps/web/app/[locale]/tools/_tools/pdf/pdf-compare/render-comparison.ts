@@ -3,7 +3,6 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { releaseCanvas, renderPdfPage } from "../documents-shared/render-pdf-page";
 import { diffPixels } from "./pixel-diff";
 
-/** Two renders of the same pixel size, white where a page is missing or shorter. */
 export interface RenderedPair {
   first: ImageData;
   height: number;
@@ -32,7 +31,6 @@ function padTo(source: HTMLCanvasElement | undefined, width: number, height: num
   return data;
 }
 
-/** Renders a page from each document at the same width, for comparing pixels. */
 export async function renderPair(
   firstDocument: PDFDocumentProxy,
   firstIndex: number | null,
@@ -58,7 +56,6 @@ export async function renderPair(
   }
 }
 
-/** The share of pixels that differ between two aligned pages, from 0 to 1. */
 export async function scorePair(
   firstDocument: PDFDocumentProxy,
   firstIndex: number | null,
@@ -70,7 +67,6 @@ export async function scorePair(
   return diffPixels(pair.first.data, pair.second.data).ratio;
 }
 
-/** A page's text in reading order, with line breaks where pdf.js reports them. */
 export async function readPageText(document: PDFDocumentProxy, pageIndex: number | null) {
   if (pageIndex === null) return "";
   const page = await document.getPage(pageIndex + 1);

@@ -5,11 +5,6 @@ import { createCanvas, getContext2d } from "../editing-kit/canvas";
 import { findVisibleBounds } from "./background-removal";
 import { removeBackgroundClient } from "./remove-background-client";
 
-/**
- * Removes the background off the main thread and optionally trims the transparent edges.
- * `image` may be a downscaled copy of `source`; `scale` is its size relative to full resolution.
- * Aborting `signal` skips the work if the worker has not started it yet.
- */
 export async function renderBackgroundRemoval(
   image: CanvasImageSource,
   source: Size,

@@ -1,7 +1,3 @@
-//! Stats, speed, and damage with ability and item modifiers, chained in 4096 fixed point like
-//! Showdown's `chainModify`. Each lookup first checks the holder's handler mask, so creatures
-//! without a relevant handler skip the work entirely.
-
 use super::Engine;
 use crate::battle::damage::{
     DAMAGE_ROLLS, DamageInput, FREE_FOR_ALL_SPREAD_MODIFIER, SPREAD_MODIFIER, STAB_MODIFIER,
@@ -14,22 +10,14 @@ use crate::dex::{
 };
 use crate::stats::{BoostStat, MODIFIER_SCALE, Stat, apply_modifier, apply_stage, chain_modifiers};
 
-/// Speed is capped here before ordering.
 const MAX_SPEED: u32 = 10_000;
-/// Action order compares speed in 13 bits, as Showdown's `getActionSpeed` does.
 pub(super) const ACTION_SPEED_BITS: u32 = 13;
-/// A Terastallized user's weak Tera-type moves are raised to this base power.
 const TERA_MINIMUM_POWER: u32 = 60;
-/// STAB when the Tera type matches one of the user's original types: ×2.
 const TERA_STAB_MODIFIER: u32 = MODIFIER_SCALE * 2;
-/// A Stellar Terastallization's boost to a move without STAB: ×4915/4096.
 const STELLAR_MODIFIER: u32 = 4915;
-/// At most this many screens can be up: each side's of each category.
 const MAX_SCREENS: usize = 8;
-/// Base power of a confusion self-hit.
 const CONFUSION_POWER: u16 = 40;
 
-/// What a modifier condition is evaluated against.
 #[derive(Clone, Copy)]
 struct Context<'m> {
     move_data: Option<&'m MoveData>,
@@ -65,8 +53,6 @@ impl Engine<'_> {
         }
     }
 
-    /// Chains every modifier `select` picks from the holder's handlers, skipping the walk
-    /// entirely when the holder has no handler of `kind`.
     fn chained(
         &self,
         side: Position,
@@ -87,8 +73,6 @@ impl Engine<'_> {
         }))
     }
 
-    /// A stat after its stage, any weather boost (applied first, as Showdown's sandstorm and
-    /// snow handlers are), and `modifyStat` handlers.
     fn modified_stat(&self, side: Position, stat: Stat, stage: i8, context: Context<'_>) -> u32 {
         let pokemon = self.active(side);
         let mut value = apply_stage(pokemon.stats.get(stat), stage);
@@ -117,7 +101,6 @@ impl Engine<'_> {
         apply_modifier(value, modifier)
     }
 
-    /// Showdown's `getActionSpeed`: the speed used to order actions and end-of-turn effects.
     pub(super) fn action_speed(&self, side: Position) -> u32 {
         let pokemon = self.active(side);
         let speed = if pokemon.is_fainted() {
@@ -140,8 +123,6 @@ impl Engine<'_> {
         speed % (1 << ACTION_SPEED_BITS)
     }
 
-    /// A move's priority after the user's `ModifyPriority` handlers, like Prankster's, and
-    /// whether one marked it `pranksterBoosted`. A fainted creature has no handlers.
     pub(super) fn move_priority(&self, side: Position, move_data: &MoveData) -> (i8, bool) {
         let mut priority = move_data.priority;
         let mut prankster = false;
@@ -178,7 +159,6 @@ impl Engine<'_> {
         }
     }
 
-    /// Rolls and returns the damage of one hit.
     pub(super) fn move_damage(
         &mut self,
         side: Position,
@@ -218,7 +198,6 @@ impl Engine<'_> {
         calculate_damage(&DamageInput { roll, ..input })
     }
 
-    /// Showdown's `getDamage` and `modifyDamage`, short of the random roll.
     fn damage_input(
         &self,
         side: Position,
@@ -328,7 +307,6 @@ impl Engine<'_> {
         }
     }
 
-    /// The same-type attack bonus, or a `modifySTAB` handler's replacement for it.
     fn stab_modifier(&self, side: Position, move_data: &MoveData) -> u32 {
         let attacker = self.active(side);
         let Some(move_type) = move_data.move_type else {
@@ -368,8 +346,6 @@ impl Engine<'_> {
             .unwrap_or(stab)
     }
 
-    /// Terrain's base power modifiers: one for the attacker's move type if the attacker is
-    /// grounded, and one against a grounded target.
     fn terrain_base_power_modifier(
         &self,
         side: Position,
@@ -419,9 +395,6 @@ impl Engine<'_> {
         )
     }
 
-    /// Showdown's `ModifyDamage` chain: the attacker's `modifyDamage` handlers, the
-    /// defender's `sourceModifyDamage` handlers, then screens on the defender's side, which
-    /// critical hits ignore.
     fn final_damage_modifier(
         &self,
         side: Position,
@@ -471,8 +444,6 @@ impl Engine<'_> {
         chain_modifiers([dealt, taken].into_iter().chain(screens))
     }
 
-    /// Showdown's `getConfusionDamage`: a 40-power typeless hit that ignores every modifier
-    /// but stat stages.
     pub(super) fn confusion_damage(&mut self, side: Position) -> u32 {
         let pokemon = self.active(side);
         let input = DamageInput::neutral(

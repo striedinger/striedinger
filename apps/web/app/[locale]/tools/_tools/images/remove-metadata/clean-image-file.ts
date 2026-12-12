@@ -10,7 +10,6 @@ import { createDrawingCanvas, getDrawingContext } from "../generators-shared/dra
 import { detectStrippableFormat, stripMetadata, type StrippableFormat } from "./strip-metadata";
 
 export interface CleanImageOptions extends StripOptions {
-  /** Re-encodes photos with an orientation so their pixels are upright. */
   rotatePixels: boolean;
 }
 
@@ -29,7 +28,6 @@ const mimeTypes: Readonly<Record<StrippableFormat, CanvasImageType>> = {
 
 export class UnsupportedFormatError extends Error {}
 
-/** The browser could not allocate or encode a canvas big enough to rotate the photo at full size. */
 export class ImageTooLargeToRotateError extends Error {}
 
 async function encodeUpright(file: File, type: CanvasImageType) {
@@ -52,7 +50,6 @@ async function encodeUpright(file: File, type: CanvasImageType) {
   return blob;
 }
 
-/** Strips a file's metadata, re-encoding it only when its pixels should be rotated upright. */
 export async function cleanImageFile(
   file: File,
   options: CleanImageOptions,

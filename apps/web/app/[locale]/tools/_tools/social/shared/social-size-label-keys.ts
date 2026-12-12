@@ -1,6 +1,5 @@
 import type { SizeLabelKey, ZoneLabelKey } from "./social-sizes";
 
-/** The English source strings of every size and zone label, for a tool's message keys. */
 export const sizeLabelKeys = [
   "Square Post",
   "Portrait Post",

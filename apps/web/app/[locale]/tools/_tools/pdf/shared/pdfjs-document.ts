@@ -3,11 +3,6 @@ import type { DocumentInitParameters } from "pdfjs-dist/types/src/display/api";
 
 import { openPdfDocument } from "../../../../pdf/open-pdf-document";
 
-/**
- * Opens PDF bytes with pdf.js (loaded on first use, with the app's self-hosted fonts and
- * character maps). The bytes are copied because pdf.js hands its buffer to its worker.
- * Call `destroy()` on the result when done with it.
- */
 export async function openPdfjsDocument(
   bytes: Uint8Array,
   options: Partial<DocumentInitParameters> = {},
@@ -24,20 +19,12 @@ export async function openPdfjsDocument(
 type PageCanvas = HTMLCanvasElement | OffscreenCanvas;
 
 export interface RenderPdfPageOptions {
-  /** Any canvas fill style; `transparent` keeps the page's transparency. Defaults to white. */
   background?: string;
-  /** Extra clockwise rotation in degrees, added to the page's own. */
   rotation?: number;
-  /** 1 draws a page at 72 DPI, its size in points. */
   scale: number;
   signal?: AbortSignal | undefined;
 }
 
-/**
- * Draws a page onto a new canvas, an OffscreenCanvas in workers and a canvas element on the
- * main thread. Aborting the signal cancels the render. Shrink the canvas to 0 × 0 when done to
- * give its memory back promptly, which iOS Safari needs.
- */
 export async function renderPdfPage(
   page: PDFPageProxy,
   { background = "#ffffff", rotation = 0, scale, signal }: RenderPdfPageOptions,

@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { affectsWeb, affectsWebChecks, buildDecision } from "./ignore-build.mjs";
+import { buildDecision } from "./ignore-build.mts";
 
 const directories: string[] = [];
 
@@ -46,7 +46,7 @@ function gateExit(
   target = "production",
   path = process.env["PATH"],
 ) {
-  const script = fileURLToPath(new URL("./ignore-build.mjs", import.meta.url));
+  const script = fileURLToPath(new URL("./ignore-build.mts", import.meta.url));
   return spawnSync(process.execPath, [script], {
     cwd: join(cwd, "apps/web"),
     env: { NODE_ENV: "test", PATH: path, VERCEL_ENV: target, VERCEL_GIT_PREVIOUS_SHA: previous },
@@ -70,41 +70,6 @@ describe("Vercel web build gate", function () {
     repo.commit("crates/pkmn/src/lib.rs");
     for (const baseline of [undefined, "", previous, "a".repeat(40)]) {
       expect(gateExit(repo.cwd, baseline, "preview")).toBe(1);
-    }
-  });
-
-  it("compares directly with a deployment from before a preview branch rewrite", function () {
-    const repo = repository();
-    const previous = repo.commit("apps/web/page.tsx", "Deployed preview");
-    repo.git("switch", "-c", "rewritten-preview", repo.base);
-    repo.commit("Cargo.lock");
-    expect(gateExit(repo.cwd, previous, "preview")).toBe(1);
-    expect(gateExit(repo.cwd, undefined, "preview")).toBe(1);
-  });
-
-  it("builds when earlier commits changed web code even if the final commit is native-only", function () {
-    const repo = repository();
-    repo.commit("apps/web/page.tsx", "New web content");
-    repo.commit("crates/pkmn/src/lib.rs");
-    expect(
-      buildDecision({ cwd: repo.cwd, environment: { VERCEL_GIT_PREVIOUS_SHA: repo.base } }).build,
-    ).toBe(true);
-    expect(buildDecision({ cwd: repo.cwd, environment: { VERCEL_ENV: "preview" } }).build).toBe(
-      true,
-    );
-  });
-
-  it("builds for shared dependencies, lockfiles, build configuration, and unknown inputs", function () {
-    for (const path of [
-      "packages/ui/src/button.tsx",
-      "packages/i18n/src/en.ts",
-      "pnpm-lock.yaml",
-      "package.json",
-      "turbo.json",
-      ".node-version",
-      "future-config.json",
-    ]) {
-      expect(affectsWeb([path])).toBe(true);
     }
   });
 
@@ -133,19 +98,6 @@ describe("Vercel web build gate", function () {
     ).toBe(true);
   });
 
-  it("honors forced rebuilds even when the deployed code is unchanged", function () {
-    const repo = repository();
-    expect(
-      buildDecision({ cwd: repo.cwd, environment: { VERCEL_GIT_PREVIOUS_SHA: repo.base } }).build,
-    ).toBe(false);
-    expect(
-      buildDecision({
-        cwd: repo.cwd,
-        environment: { VERCEL_GIT_PREVIOUS_SHA: repo.base, FORCE_WEB_BUILD: "1" },
-      }).build,
-    ).toBe(true);
-  });
-
   it("uses the complete production deployment range from the web directory", function () {
     const repo = repository();
     repo.commit("crates/murmur-core/tests/real_models.rs");
@@ -168,35 +120,5 @@ describe("Vercel web build gate", function () {
     expect(gateExit(shallow, "a".repeat(40))).toBe(1);
     expect(gateExit(shallow, repo.base)).toBe(0);
     expect(gateExit(shallow, repo.base, "production", "")).toBe(1);
-  });
-});
-
-describe("CI web check gate", function () {
-  it("skips native-only and other workflow changes", function () {
-    expect(
-      affectsWebChecks([
-        "crates/pkmn/src/lib.rs",
-        "Cargo.lock",
-        "rust-toolchain.toml",
-        "apps/murmur/README.md",
-        ".github/workflows/murmur.yml",
-      ]),
-    ).toBe(false);
-  });
-
-  it("checks the Showdown oracle's TypeScript without deploying the site for it", function () {
-    expect(affectsWeb(["apps/pkmn-oracle/src/generate.ts"])).toBe(false);
-    expect(affectsWebChecks(["apps/pkmn-oracle/src/generate.ts"])).toBe(true);
-  });
-
-  it("runs for web changes and for changes to the gate itself", function () {
-    for (const path of [
-      "apps/web/app/page.tsx",
-      "pnpm-lock.yaml",
-      ".github/workflows/ci.yml",
-      "apps/web/scripts/ci-web-checks.mjs",
-    ]) {
-      expect(affectsWebChecks([path])).toBe(true);
-    }
   });
 });

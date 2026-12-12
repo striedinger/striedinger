@@ -20,7 +20,6 @@ const genericFontKeys: Readonly<Partial<Record<TextFontId, TextFontMessageKey>>>
   monospace: "Monospace",
 };
 
-/** Picker options for the font families, with generic families translated. */
 export function createFontOptions(messages: Readonly<Record<TextFontMessageKey, string>>) {
   return textFontIds.map(function createFontOption(value) {
     const genericKey = genericFontKeys[value];

@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 
-/** Tracks an element's content width, so a chart can redraw to fit its container. */
 export function useElementWidth<Element extends HTMLElement>(initialWidth: number) {
   const elementRef = useRef<Element>(null);
   const [width, setWidth] = useState(initialWidth);

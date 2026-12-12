@@ -1,4 +1,3 @@
-/** The drawing the editor opens with, so the preview shows something right away. */
 export const sampleSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240">
   <defs>
     <linearGradient id="sunset" x1="0" y1="0" x2="0" y2="1">

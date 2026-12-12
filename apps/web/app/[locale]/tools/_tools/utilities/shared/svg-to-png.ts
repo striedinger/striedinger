@@ -1,6 +1,5 @@
 import { canvasToBlob } from "../../../../../../lib/tools/images";
 
-/** Rasterizes an SVG document to a PNG of the given pixel size. */
 export async function svgToPngBlob(svg: string, width: number, height: number) {
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   try {
@@ -21,7 +20,6 @@ export async function svgToPngBlob(svg: string, width: number, height: number) {
   }
 }
 
-/** Copies a PNG to the clipboard where the browser allows images there. */
 export async function copyPngToClipboard(blob: Blob | Promise<Blob>) {
   if (typeof ClipboardItem === "undefined") return false;
   try {

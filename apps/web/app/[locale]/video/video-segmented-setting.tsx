@@ -11,7 +11,6 @@ interface VideoSegmentedSettingProps<Value extends string> {
   value: Value;
 }
 
-/** A titled segmented control, the editor's pattern for choosing between a few options. */
 export function VideoSegmentedSetting<Value extends string>({
   label,
   onChange,

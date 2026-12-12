@@ -17,7 +17,6 @@ interface ThreadPostCardProps {
   value: string;
 }
 
-/** One post of a thread: an editable text card with its own counter and copy button. */
 export function ThreadPostCard({
   copiedLabel,
   copyLabel,

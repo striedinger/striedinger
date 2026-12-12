@@ -13,10 +13,6 @@ interface SaturationValueAreaProps {
   valueText: string;
 }
 
-/**
- * The square of a color picker: saturation across, brightness up. Arrow keys move the thumb
- * by 1%, or 10% with Shift.
- */
 export function SaturationValueArea({
   hue,
   label,

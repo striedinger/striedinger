@@ -23,7 +23,6 @@ interface ViewerToolbarLabels {
 }
 
 interface ViewerToolbarProps {
-  /** Such as "3 / 12". */
   counter: string;
   isFullScreen: boolean;
   labels: ViewerToolbarLabels;
@@ -37,7 +36,6 @@ interface ViewerToolbarProps {
   showsShortcuts: boolean;
 }
 
-/** Previous and next, rotation and flips, full screen, and the info and shortcuts panels. */
 export function ViewerToolbar({
   counter,
   isFullScreen,

@@ -5,20 +5,12 @@ import { useEffect, useRef, useState } from "react";
 import { drawScaled, getPreviewMaxSide, loadSourceImage } from "./canvas";
 
 export interface SourceImage {
-  /** The decoded image at full resolution, upright. */
   bitmap: ImageBitmap;
   name: string;
-  /** A copy small enough to redraw on every change, sharp on high-density screens. */
   preview: HTMLCanvasElement;
-  /** The preview's size relative to the full-resolution image. */
   previewScale: number;
 }
 
-/**
- * Decodes the image a tool edits, keeping a downscaled preview. A replaced bitmap is closed once
- * the new one is on screen; the current one is left to garbage collection, because Next.js keeps
- * a page the user leaves mounted but hidden and shows the same state again on return.
- */
 export function useSourceImage() {
   const [source, setSource] = useState<SourceImage | null>(null);
   const [hasError, setHasError] = useState(false);

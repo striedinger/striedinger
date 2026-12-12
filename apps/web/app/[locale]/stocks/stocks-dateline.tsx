@@ -17,7 +17,6 @@ function getNoDate() {
   return null;
 }
 
-/** Today's date under the large title, as iOS Stocks shows it, in the visitor's time zone. */
 export function StocksDateline({ locale }: { locale: string }) {
   const today = useSyncExternalStore(subscribeToNothing, getToday, getNoDate);
   return (

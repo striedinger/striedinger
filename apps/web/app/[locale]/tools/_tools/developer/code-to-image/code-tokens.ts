@@ -1,5 +1,4 @@
 export interface CodeToken {
-  /** The highlight.js scope, such as `keyword` or `title.function`, or empty for plain text. */
   scope: string;
   text: string;
 }
@@ -29,10 +28,6 @@ function readScope(classNames: string) {
     .join(".");
 }
 
-/**
- * Splits highlight.js HTML into lines of scoped tokens. The markup holds only `<span
- * class="…">`, `</span>`, and escaped text, so a small scanner reads it without a DOM.
- */
 export function tokenizeHighlightedHtml(html: string) {
   const lines: CodeToken[][] = [[]];
   const scopes: string[] = [];
@@ -54,14 +49,12 @@ export function tokenizeHighlightedHtml(html: string) {
   return lines;
 }
 
-/** Plain tokens for code shown without highlighting. */
 export function tokenizePlainText(code: string): CodeToken[][] {
   return code.split("\n").map(function toLine(line) {
     return line ? [{ scope: "", text: line }] : [];
   });
 }
 
-/** Expands tabs to spaces so a monospace grid lines up. */
 export function expandTabs(code: string, tabSize: number) {
   return code
     .replaceAll("\r\n", "\n")
@@ -85,17 +78,14 @@ export function expandTabs(code: string, tabSize: number) {
 }
 
 interface WrappedLine {
-  /** The source line number, shown only on the first visual row of a wrapped line. */
   lineNumber: number | undefined;
   tokens: CodeToken[];
 }
 
-/** Counts code points, which is how many cells a string takes in a monospace grid. */
 export function countCharacters(text: string) {
   return Array.from(text).length;
 }
 
-/** Breaks lines longer than `columns` into extra rows, splitting tokens where needed. */
 export function wrapTokenLines(lines: readonly CodeToken[][], columns: number) {
   const rows: WrappedLine[] = [];
   for (const [index, line] of lines.entries()) {

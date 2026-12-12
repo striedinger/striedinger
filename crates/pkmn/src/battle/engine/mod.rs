@@ -1,11 +1,3 @@
-//! Turn resolution. The engine borrows the content and the state separately, so content can
-//! be read while the state is mutated.
-//!
-//! Ordering and random-number consumption follow Pokémon Showdown's Generation 9 simulator, so
-//! both can be driven from the same seed and compared roll for roll. Handler lookups are gated
-//! by each creature's [`HandlerMask`], so creatures without a relevant ability or item cost
-//! nothing extra.
-
 mod modifiers;
 mod moves;
 mod queue;
@@ -26,8 +18,6 @@ use crate::stats::{BoostStat, Boosts, saturate_u16};
 use modifiers::ACTION_SPEED_BITS;
 use queue::Queue;
 
-/// Creatures whose HP reached zero, in order, until the next faint check. At most every
-/// position can be queued between checks.
 #[derive(Clone, Copy, Debug, Default)]
 struct FaintQueue {
     positions: [Option<Position>; MAX_POSITIONS],
@@ -53,7 +43,6 @@ impl FaintQueue {
     }
 }
 
-/// The speeds of the `runSwitch` actions queued so far, for [`Engine::queue_switch_in`].
 #[derive(Default)]
 struct QueuedSwitchIns {
     speeds: [u32; MAX_POSITIONS],
@@ -65,21 +54,11 @@ pub(crate) struct Engine<'a> {
     state: &'a mut BattleState,
     events: &'a mut Vec<Event>,
     faint_queue: FaintQueue,
-    /// The side of the last creature announced fainted without a win check after it.
     unchecked_faint: Option<SideId>,
-    /// The `eachEvent` order while it has no tie, until a cached speed, an active creature, or
-    /// a faint changes.
     each_event_order: Option<Positions>,
-    /// Whether the move being used has had a Stellar boost, which lasts for all its hits
-    /// (Showdown's `move.stellarBoosted`).
     stellar_boosted: bool,
-    /// Whether the move in use was boosted by Prankster, which a move it calls keeps
-    /// (Showdown's `move.pranksterBoosted`).
     prankster_boosted: bool,
-    /// The move in use, which becomes [`BattleState::last_move`] when the action ends
-    /// (Showdown's `activeMove`).
     active_move: Option<MoveId>,
-    /// The move each position still has queued this turn (Showdown's `queue.willMove`).
     queued_moves: [Option<MoveId>; MAX_POSITIONS],
 }
 
@@ -114,14 +93,11 @@ impl<'a> Engine<'a> {
         self.state.sides[side.side.index()].active_mut_at(side.index)
     }
 
-    /// The positions in battle, in Showdown's order.
     #[inline]
     fn positions(&self) -> Positions {
         self.state.positions()
     }
 
-    /// The foes of `position` that have not fainted, in position order (Showdown's
-    /// `side.foes()`).
     pub(super) fn foes_of(&self, position: Position) -> Positions {
         self.positions()
             .iter()
@@ -129,14 +105,10 @@ impl<'a> Engine<'a> {
             .collect()
     }
 
-    /// Whether two positions are adjacent in this battle; see [`Position::is_adjacent`].
     pub(super) fn adjacent(&self, position: Position, other: Position) -> bool {
         position.is_adjacent(other, self.state.game_type.active_per_half())
     }
 
-    /// The foes of `position` that have not fainted and are adjacent to it (Showdown's
-    /// `adjacentFoes`); in singles and doubles, every foe. In triples a fainted creature has no
-    /// adjacent foes, since Showdown's `isAdjacent` rules out fainted creatures.
     pub(super) fn adjacent_foes(&self, position: Position) -> Positions {
         if self.state.game_type.active_per_half() > 2 && self.active(position).is_fainted() {
             return Positions::new();
@@ -156,13 +128,11 @@ impl<'a> Engine<'a> {
         self.weather_id().map(|id| dex.weather(id))
     }
 
-    /// The kinds of handler the active creature's ability and item have.
     #[inline]
     fn mask(&self, side: Position) -> HandlerMask {
         self.active(side).mask
     }
 
-    /// The active creature's handlers with the ability or item each comes from, ability first.
     fn handlers(&self, side: Position) -> impl Iterator<Item = (Effect, &'a Handler)> + use<'a> {
         let dex = self.dex;
         let pokemon = self.active(side);
@@ -178,7 +148,6 @@ impl<'a> Engine<'a> {
             .flat_map(|(effect, handlers)| handlers.iter().map(move |handler| (effect, handler)))
     }
 
-    /// Announces an ability or item taking effect (`-ability` or `-item`).
     fn announce(&mut self, side: Position, effect: Effect) {
         self.emit(match effect {
             Effect::Ability(ability) => Event::Ability {
@@ -208,8 +177,6 @@ impl<'a> Engine<'a> {
         self.next_turn();
     }
 
-    /// Runs validated choices, by [`Position::flat`]: replacements between turns, or a full
-    /// turn.
     pub fn run(&mut self, choices: [Choice; MAX_POSITIONS]) {
         let positions = self.positions();
         self.update_speeds();
@@ -273,7 +240,6 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// Showdown's `terastallize` action, after switches and before any move.
     fn terastallize(&mut self, side: Position) {
         self.state.sides[side.side.index()].can_terastallize = false;
         let pokemon = self.active_mut(side);
@@ -286,9 +252,6 @@ impl<'a> Engine<'a> {
         self.update();
     }
 
-    /// Showdown's team preview: each side's `team` actions, one per creature with priority
-    /// falling by team slot, are sorted before the battle starts, which draws for creatures in
-    /// the same slot with the same Speed. None is active yet, so none has its ability or item.
     fn sort_team_order(&mut self) {
         let mut keys = [(0_i8, 0_u32); MAX_SIDES * MAX_TEAM_SIZE];
         let mut count = 0;
@@ -308,7 +271,6 @@ impl<'a> Engine<'a> {
         });
     }
 
-    /// The move a queued action uses: a forced move, the slot's move, or Struggle.
     fn queued_move(&self, side: Position, slot: Option<usize>) -> MoveId {
         let pokemon = self.active(side);
         pokemon
@@ -319,10 +281,6 @@ impl<'a> Engine<'a> {
             .unwrap_or_else(|| self.dex.struggle())
     }
 
-    /// Runs a position's queued action and the checks after it. Returns `None` if the turn
-    /// stops here (the battle ended, or a creature must switch mid-turn and the rest of the
-    /// queue waits in the state), or else whether the action ran: a fainted creature's shift
-    /// or move is skipped.
     fn act(&mut self, side: Position, action: QueuedAction, queue: &mut Queue) -> Option<bool> {
         match action {
             QueuedAction::Switch(slot) => {
@@ -371,8 +329,6 @@ impl<'a> Engine<'a> {
         Some(true)
     }
 
-    /// Showdown's `speedSort` over positions by fresh action speed: fastest first, with each
-    /// group of equal speed shuffled, which draws `k - 1` numbers for a group of `k`.
     fn sort_by_speed(&mut self, positions: &mut [Position]) {
         match positions.len() {
             0 | 1 => {}
@@ -397,9 +353,6 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// Showdown's `speedSort`: repeatedly moves the group that sorts first into place, and
-    /// shuffles the group if it has more than one member. `compare` returns `Less` for what
-    /// goes first.
     pub(super) fn speed_sort<T: Copy>(
         &mut self,
         list: &mut [T],
@@ -437,8 +390,6 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// Showdown's `insertChoice` for a `runSwitch` action: it goes after the queued ones that
-    /// are faster, and among those as fast at a random place, which takes a roll.
     fn queue_switch_in(&mut self, queued: &mut QueuedSwitchIns, side: Position) {
         let speed = self.active(side).speed;
         let ties = queued.speeds[..queued.len]
@@ -456,7 +407,6 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// Numbers the creature at `side` as the latest to switch in.
     fn mark_switched_in(&mut self, side: Position) {
         let latest = self
             .state
@@ -483,8 +433,6 @@ impl<'a> Engine<'a> {
         self.emit(event);
     }
 
-    /// Showdown's `swapPosition`: the creature at `side` trades places with the one at `to`
-    /// on its side, along with its place in `switch_order`.
     fn swap_position(&mut self, side: Position, to: u8) {
         let to = Position::new(side.side, to);
         self.emit(Event::Swap { pokemon: side, to });
@@ -496,8 +444,6 @@ impl<'a> Engine<'a> {
         team.switch_order.swap(from, into);
     }
 
-    /// In triples, when each side has one creature left and they are not adjacent, both move
-    /// to the center (Showdown's `nextTurn`).
     fn center_last_creatures(&mut self) {
         if self.state.game_type != GameType::Triples
             || self.state.sides.iter().any(|side| {
@@ -562,8 +508,6 @@ impl<'a> Engine<'a> {
         self.emit_switch(side);
     }
 
-    /// Showdown's `dragIn`: a forced switch picks a random replacement from
-    /// `possibleSwitches`, cancels the dragged-out creature's action, and runs the switch-in.
     fn drag_in(&mut self, side: Position, queue: &mut Queue) {
         let candidates: Vec<usize> = self.state.side(side.side).drag_candidates().collect();
         let Ok(count) = u32::try_from(candidates.len()) else {
@@ -578,8 +522,6 @@ impl<'a> Engine<'a> {
         self.run_switch_in([side].into_iter().collect());
     }
 
-    /// Whether the creature touches the ground: not immune to `grounded_type` by the type chart
-    /// or an `immunity` handler (Showdown's `isGrounded`), and not in the air mid-charge.
     fn is_grounded(&self, side: Position, grounded_type: crate::dex::TypeId) -> bool {
         let pokemon = self.active(side);
         let immune_by_handler = self.mask(side).intersects(HandlerMask::TRY_HIT)
@@ -593,7 +535,6 @@ impl<'a> Engine<'a> {
                 .is_some()
     }
 
-    /// Whether the creature is out of reach while charging a move like Fly.
     fn is_semi_invulnerable(&self, side: Position) -> bool {
         let pokemon = self.active(side);
         pokemon.volatiles.charging.is_some_and(|move_id| {
@@ -605,8 +546,6 @@ impl<'a> Engine<'a> {
         })
     }
 
-    /// The terrain, if `relevant` says it matters here and the creature is grounded and so
-    /// affected by it. Grounding is only worked out when the terrain is relevant.
     fn terrain_affecting(
         &self,
         side: Position,
@@ -638,8 +577,6 @@ impl<'a> Engine<'a> {
         true
     }
 
-    /// Showdown's `addPseudoWeather`: starts it, or, when it is already in effect, ends it if
-    /// it ends when repeated (Trick Room's `onFieldRestart`) and fails otherwise.
     fn add_pseudo_weather(&mut self, id: PseudoWeatherId) -> bool {
         let field = &mut self.state.field.pseudo_weathers;
         if let Some(index) = field.iter().position(|state| state.id == id) {
@@ -658,7 +595,6 @@ impl<'a> Engine<'a> {
         true
     }
 
-    /// Whether a pseudo-weather in effect reverses speed, like Trick Room.
     pub(super) fn speed_reversed(&self) -> bool {
         self.state
             .field
@@ -676,7 +612,6 @@ impl<'a> Engine<'a> {
         true
     }
 
-    /// Runs `onStart` abilities and items for creatures that just switched in, fastest first.
     fn run_switch_in(&mut self, entering: Positions) {
         let mut all = [(0, Position::from(SideId::P1)); MAX_POSITIONS];
         let mut count = 0;
@@ -734,9 +669,6 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// The side's entry hazards acting on a creature that just switched in, in the order they
-    /// were set: damage, a status, or stat stages, each damage followed by a faint check.
-    /// Returns whether the battle ended.
     fn entry_hazards(&mut self, side: Position) -> bool {
         let dex = self.dex;
         let mut index = 0;
@@ -771,7 +703,6 @@ impl<'a> Engine<'a> {
         false
     }
 
-    /// A hazard's damage, like Stealth Rock's. Returns whether the battle ended.
     fn hazard_damage(
         &mut self,
         side: Position,
@@ -808,8 +739,6 @@ impl<'a> Engine<'a> {
         self.faint_messages()
     }
 
-    /// A hazard's status, like Toxic Spikes': poison by layer, unless the creature is of a type
-    /// that ignores it, or one that absorbs it. Returns whether the hazard was absorbed.
     fn hazard_status(
         &mut self,
         side: Position,
@@ -850,8 +779,6 @@ impl<'a> Engine<'a> {
         false
     }
 
-    /// Showdown's `updateSpeed`: every active creature that has not fainted caches its
-    /// action speed.
     pub(super) fn update_speeds(&mut self) {
         let sides = self.state.sides.len();
         for side in SideId::ALL.into_iter().take(sides) {
@@ -865,7 +792,6 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// Showdown's `pokemon.updateSpeed`, which `insertChoice` runs for a creature switching in.
     fn update_speed(&mut self, side: Position) {
         let speed = self.action_speed(side);
         let cached = &mut self.active_mut(side).speed;
@@ -875,8 +801,6 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// Showdown's `eachEvent` order: the active creatures that have not fainted, by cached
-    /// speed, each tie shuffled with Showdown's draws even where the order changes nothing.
     pub(super) fn each_event(&mut self) -> Positions {
         if let Some(order) = self.each_event_order {
             return order;
@@ -907,8 +831,6 @@ impl<'a> Engine<'a> {
         order
     }
 
-    /// Showdown's `Update` event, in `eachEvent` order: items that react to HP or status get a
-    /// chance to trigger.
     fn update(&mut self) {
         for side in self.each_event() {
             if !self.mask(side).intersects(HandlerMask::UPDATE) || self.active(side).is_fainted() {
@@ -939,7 +861,6 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// A `cureStatus` handler: removes the status and confusion.
     fn cure(&mut self, side: Position, effect: Effect) {
         self.trigger(side, effect);
         self.cure_status(side);
@@ -952,7 +873,6 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// Whether the active creature still has the ability or item.
     fn holds(&self, side: Position, effect: Effect) -> bool {
         let pokemon = self.active(side);
         match effect {
@@ -961,9 +881,6 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// Reports a one-shot handler triggering. A consumable item is used up and only
-    /// `-enditem` is sent, as Showdown does for berries and Focus Sash; anything else is
-    /// announced with `-ability` or `-item`.
     fn trigger(&mut self, side: Position, effect: Effect) {
         match effect {
             Effect::Item(item) if self.dex.item(item).consumable => {
@@ -993,7 +910,6 @@ impl<'a> Engine<'a> {
         true
     }
 
-    /// Applies stat stages and returns whether any changed.
     fn boost(&mut self, side: Position, boosts: Boosts) -> bool {
         if self.active(side).is_fainted() || !self.foes_left(side.side) {
             return false;
@@ -1005,8 +921,6 @@ impl<'a> Engine<'a> {
         changed
     }
 
-    /// Showdown's `foePokemonLeft`, which stat changes need: whether any foe still has a
-    /// creature, counting one whose faint has yet to be processed.
     fn foes_left(&self, side: SideId) -> bool {
         let pending = self.faint_queue.positions;
         self.state.side_ids().filter(|&foe| foe != side).any(|foe| {
@@ -1039,10 +953,6 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// Removes up to `amount` HP and returns how much was actually lost.
-    ///
-    /// Damage from a move or confusion that would knock out a creature at full HP is first
-    /// offered to `endureFromFull` handlers, ability before item, like Showdown's `onDamage`.
     fn damage(&mut self, side: Position, amount: u32, from: DamageSource) -> u32 {
         let pokemon = self.active(side);
         if pokemon.is_fainted() || amount == 0 {
@@ -1084,7 +994,6 @@ impl<'a> Engine<'a> {
         u32::from(dealt)
     }
 
-    /// Restores up to `amount` HP and returns how much was actually restored.
     fn heal(&mut self, side: Position, amount: u32, from: HealSource) -> u32 {
         let pokemon = self.active_mut(side);
         if pokemon.is_fainted() {
@@ -1105,18 +1014,10 @@ impl<'a> Engine<'a> {
         u32::from(restored)
     }
 
-    /// Showdown's `faintMessages`: announces queued faints and ends the battle if a side is
-    /// out of creatures. Returns whether the battle ended.
-    ///
-    /// When both sides run out at once, the side whose creature fainted last wins, as in
-    /// Generation 5 onward (for example, an attacker knocked out by its own recoil).
     fn faint_messages(&mut self) -> bool {
         self.announce_faints(true)
     }
 
-    /// `faintMessages`, checking for a win only when `check_win` is set; otherwise the next
-    /// call checks. Showdown's hit loop checks only if the attacker fainted, and `runMove`
-    /// checks afterwards either way.
     pub(super) fn announce_faints(&mut self, check_win: bool) -> bool {
         if self.state.outcome.is_some() {
             return true;
@@ -1159,8 +1060,6 @@ impl<'a> Engine<'a> {
         true
     }
 
-    /// Starts the next turn unless the battle is over or a side must first switch in a
-    /// replacement. Like Showdown, the turn counter and `activeTurns` advance only then.
     fn next_turn(&mut self) {
         if self.state.outcome.is_some() || self.state.awaiting_switch() {
             return;

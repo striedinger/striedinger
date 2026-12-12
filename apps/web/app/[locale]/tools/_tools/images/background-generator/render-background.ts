@@ -21,10 +21,6 @@ import {
 } from "./background-css";
 import { createGrainPixels, getGrainSize } from "./grain-noise";
 
-/**
- * Draws the background on a canvas. `unit` is the canvas size over the export size, so a small
- * preview keeps the export's pattern scale and grain.
- */
 export async function renderBackground(
   canvas: DrawingCanvas,
   design: BackgroundDesign,
@@ -161,7 +157,6 @@ function drawSvg(context: DrawingContext, svg: string, width: number, height: nu
   });
 }
 
-/** Grain noise as a repeating PNG tile for CSS. */
 export async function createGrainCss(noise: NoiseDesign) {
   const grain = getGrainSize(noise.frequency);
   const tileSize = 128;

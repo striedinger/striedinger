@@ -21,7 +21,6 @@ interface CategoricalChartProps {
   layout: CategoricalLayout;
   series: readonly ChartSeries[];
   svgRef: Ref<SVGSVGElement>;
-  /** Draws touching bars, as a histogram does. */
   touching?: boolean;
   width: number;
 }
@@ -66,7 +65,6 @@ function computeStacks(series: readonly ChartSeries[], categoryCount: number) {
   });
 }
 
-/** Bar, line, and area charts over categories, with hover and keyboard focus per category. */
 export function CategoricalChart({
   categories,
   formatTick,
@@ -182,7 +180,7 @@ export function CategoricalChart({
             const end = valueScale(segment.end);
             return (
               <path
-                // oxlint-disable-next-line react/no-array-index-key -- categories are fixed positions in this series
+                // oxlint-disable-next-line react/no-array-index-key
                 key={categoryIndex}
                 d={describeBar(
                   isHorizontal ? "horizontal" : "vertical",
@@ -234,7 +232,7 @@ export function CategoricalChart({
             if (!showsMarkers && activeIndex !== index) return null;
             return (
               <circle
-                // oxlint-disable-next-line react/no-array-index-key -- categories are fixed positions in this series
+                // oxlint-disable-next-line react/no-array-index-key
                 key={index}
                 cx={x}
                 cy={y}
@@ -323,7 +321,7 @@ export function CategoricalChart({
           const center = bandCenter(index);
           return (
             <text
-              // oxlint-disable-next-line react/no-array-index-key -- category labels can repeat after truncation
+              // oxlint-disable-next-line react/no-array-index-key
               key={index}
               x={isHorizontal ? plotLeft - 8 : center}
               y={isHorizontal ? center : plotBottom + 18}
@@ -350,7 +348,7 @@ export function CategoricalChart({
           const start = bandOrigin + bandSize * index;
           return (
             <rect
-              // oxlint-disable-next-line react/no-array-index-key -- each hit area is a fixed category position
+              // oxlint-disable-next-line react/no-array-index-key
               key={index}
               x={isHorizontal ? plotLeft : start}
               y={isHorizontal ? start : plotTop}

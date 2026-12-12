@@ -7,7 +7,6 @@ interface RemoveButtonProps {
   onClick: () => void;
 }
 
-/** A small red trash button that removes a list item. */
 export function RemoveButton({ label, onClick }: RemoveButtonProps) {
   return (
     <button

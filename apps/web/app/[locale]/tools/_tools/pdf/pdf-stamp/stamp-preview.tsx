@@ -21,7 +21,6 @@ interface StampPreviewProps {
 
 const textAnchors = { end: "end", middle: "middle", start: "start" } as const;
 
-/** A page thumbnail with its stamps drawn over it as they will be placed. */
 export function StampPreview({
   color,
   document,

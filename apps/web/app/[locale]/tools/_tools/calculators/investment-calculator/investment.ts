@@ -14,7 +14,6 @@ const compoundsPerYear: Readonly<Record<Exclude<CompoundingFrequency, "continuou
   daily: 365,
 };
 
-/** How much a balance grows in one month at an annual rate compounded at a frequency. */
 function monthlyGrowthFactor(annualRatePercent: number, compounding: CompoundingFrequency) {
   const rate = annualRatePercent / 100;
   if (compounding === "continuously") return Math.exp(rate / 12);
@@ -29,7 +28,6 @@ export interface GrowthInput {
   annualRatePercent: number;
   compounding: CompoundingFrequency;
   contribution: number;
-  /** How much contributions rise each year, in percent. */
   contributionGrowthPercent: number;
   contributionFrequency: ContributionFrequency;
   contributionTiming: ContributionTiming;
@@ -48,7 +46,6 @@ export interface GrowthYear {
 
 const maxYears = 100;
 
-/** Grows an investment month by month with contributions, returning a year-by-year summary. */
 export function simulateGrowth(input: GrowthInput) {
   const factor = monthlyGrowthFactor(input.annualRatePercent, input.compounding);
   const years = Math.min(Math.max(0, Math.round(input.years)), maxYears);
@@ -91,16 +88,11 @@ export function simulateGrowth(input: GrowthInput) {
   return { years: summary, finalBalance: balance, totalContributions, totalInterest };
 }
 
-/** Interest that does not compound: principal × rate × time. */
 export function simpleInterest(principal: number, annualRatePercent: number, years: number) {
   const interest = (principal * annualRatePercent * years) / 100;
   return { interest, total: principal + interest };
 }
 
-/**
- * The monthly deposit that reaches `target` in `months`, starting from `current`, with
- * deposits at the end of each month and monthly compounding.
- */
 export function monthlySavingNeeded(
   target: number,
   current: number,
@@ -114,7 +106,6 @@ export function monthlySavingNeeded(
   return Math.max(0, ((target - current * growth) * rate) / (growth - 1));
 }
 
-/** How many months of deposits reach `target`, or `Infinity` when it is never reached. */
 export function monthsToReachGoal(
   target: number,
   current: number,
@@ -132,7 +123,6 @@ export function monthsToReachGoal(
   return Math.ceil(Math.log(numerator / denominator) / Math.log(1 + rate) - 1e-9);
 }
 
-/** Years to double at a rate: the rule of 72 estimate and the exact figure. */
 export function doublingTime(annualRatePercent: number) {
   return {
     ruleOf72: 72 / annualRatePercent,
@@ -140,13 +130,11 @@ export function doublingTime(annualRatePercent: number) {
   };
 }
 
-/** The compound annual growth rate between two values, in percent. */
 export function compoundAnnualGrowthRate(startValue: number, endValue: number, years: number) {
   if (startValue <= 0 || years <= 0 || endValue < 0) return Number.NaN;
   return ((endValue / startValue) ** (1 / years) - 1) * 100;
 }
 
-/** Return on investment, in total and per year, in percent. */
 export function returnOnInvestment(cost: number, finalValue: number, years: number) {
   const gain = finalValue - cost;
   return {
@@ -156,7 +144,6 @@ export function returnOnInvestment(cost: number, finalValue: number, years: numb
   };
 }
 
-/** What an amount costs after inflation, and what it is worth in today's money. */
 export function inflationImpact(amount: number, annualRatePercent: number, years: number) {
   const factor = (1 + annualRatePercent / 100) ** years;
   return { futureCost: amount * factor, purchasingPower: amount / factor };

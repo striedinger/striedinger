@@ -30,7 +30,6 @@ interface Detail {
   value: string;
 }
 
-/** The camera, exposure, date, and authorship details, when the photo records any. */
 export function MetadataCameraSection({ locale, messages, summary }: MetadataCameraSectionProps) {
   const details: Detail[] = [];
   function add(label: string, value: string | undefined) {

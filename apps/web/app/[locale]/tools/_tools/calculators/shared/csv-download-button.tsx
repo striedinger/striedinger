@@ -12,7 +12,6 @@ interface CsvDownloadButtonProps {
   rows: () => readonly (readonly (string | number)[])[];
 }
 
-/** A capsule that saves a table as a CSV file, building the rows only when tapped. */
 export function CsvDownloadButton({ fileName, label, rows }: CsvDownloadButtonProps) {
   return (
     <button

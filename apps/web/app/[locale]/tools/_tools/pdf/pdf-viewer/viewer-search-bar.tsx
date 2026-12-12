@@ -21,7 +21,6 @@ interface ViewerSearchBarProps {
   status: string;
 }
 
-/** The find bar: Enter and Shift+Enter step through matches, Escape closes it. */
 export function ViewerSearchBar({
   matchCount,
   messages,
@@ -36,7 +35,7 @@ export function ViewerSearchBar({
       <label className="relative flex h-9 min-w-0 flex-1 items-center rounded-ios-md bg-ios-fill text-ios-secondary-label">
         <SearchIcon className="pointer-events-none absolute left-2.5 size-4" strokeWidth={2.4} />
         <input
-          // oxlint-disable-next-line jsx-a11y/no-autofocus -- The bar opens on request to search right away.
+          // oxlint-disable-next-line jsx-a11y/no-autofocus
           autoFocus
           type="search"
           enterKeyHint="search"

@@ -9,7 +9,6 @@ import {
 interface MarkdownHeading {
   anchor: string;
   level: number;
-  /** One-based line number of the heading. */
   line: number;
   text: string;
 }
@@ -22,14 +21,12 @@ export interface TocOptions {
   style: TocStyle;
 }
 
-/** Replaces links and images with their text, so headings read as they render. */
 function unwrapLinks(text: string) {
   return text
     .replaceAll(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replaceAll(/!?\[([^\]]*)\]\[[^\]]*\]/g, "$1");
 }
 
-/** The plain text GitHub renders for a heading: no links, code ticks, emphasis, or HTML. */
 function toPlainHeadingText(text: string) {
   return unwrapLinks(text)
     .replaceAll(/<[^>]+>/g, "")
@@ -37,11 +34,7 @@ function toPlainHeadingText(text: string) {
     .replaceAll(/(\*{1,3}|_{1,3}|~~)(?=\S)(.*?\S)\1/g, "$2");
 }
 
-/**
- * Creates a GitHub heading anchor: lowercase, punctuation removed, spaces as hyphens, and a
- * `-1`, `-2`… suffix for repeats, tracked in `occurrences`.
- */
-export function createGithubAnchor(text: string, occurrences: Map<string, number>) {
+function createGithubAnchor(text: string, occurrences: Map<string, number>) {
   const base = toPlainHeadingText(text)
     .toLowerCase()
     .replaceAll(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "")
@@ -56,8 +49,7 @@ export function createGithubAnchor(text: string, occurrences: Map<string, number
   return anchor;
 }
 
-/** Lists ATX and setext headings outside code blocks, with their GitHub anchors. */
-export function findMarkdownHeadings(markdown: string) {
+function findMarkdownHeadings(markdown: string) {
   const lines = splitMarkdownLines(markdown);
   const literal = markLiteralLines(lines);
   const occurrences = new Map<string, number>();
@@ -91,7 +83,6 @@ export function findMarkdownHeadings(markdown: string) {
   return headings;
 }
 
-/** Builds a nested Markdown list linking to every heading within the chosen depth. */
 export function buildTableOfContents(markdown: string, options: TocOptions) {
   const headings = findMarkdownHeadings(markdown).filter(function isIncluded(heading) {
     return heading.level <= options.maxDepth && (options.includeTitle || heading.level > 1);
@@ -116,7 +107,6 @@ export function buildTableOfContents(markdown: string, options: TocOptions) {
     .join("\n");
 }
 
-/** Puts a table of contents at the top of a document, after any front matter. */
 export function insertTableOfContents(markdown: string, tableOfContents: string) {
   if (!tableOfContents) return markdown;
   const lines = splitMarkdownLines(markdown);

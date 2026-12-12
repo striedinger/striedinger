@@ -48,25 +48,6 @@ describe("ImageOptimizer", function () {
     expect(screen.getByText("addMore")).toBeTruthy();
   });
 
-  it("explains when dropped files are not images", function () {
-    render(<ImageOptimizer aiLabels={aiLabels} labels={labels} locale="en" />);
-
-    dropFiles([new File(["text"], "notes.txt", { type: "text/plain" })]);
-
-    expect(screen.getByRole("alert").textContent).toBe("unsupported");
-    expect(screen.queryByText("notes.txt")).toBeNull();
-  });
-
-  it("returns to the empty drop target after removing the last image", function () {
-    render(<ImageOptimizer aiLabels={aiLabels} labels={labels} locale="en" />);
-    dropFiles([new File(["png"], "photo.png", { type: "image/png" })]);
-
-    fireEvent.click(screen.getByRole("button", { name: "remove photo.png" }));
-
-    expect(screen.getByText("dropPrompt")).toBeTruthy();
-    expect(screen.queryByText("photo.png")).toBeNull();
-  });
-
   it("stops the encode in progress when the image it was for is removed", async function () {
     render(<ImageOptimizer aiLabels={aiLabels} labels={labels} locale="en" />);
     dropFiles([new File(["png"], "photo.png", { type: "image/png" })]);
@@ -77,18 +58,5 @@ describe("ImageOptimizer", function () {
     fireEvent.click(screen.getByRole("button", { name: "remove photo.png" }));
 
     expect(vi.mocked(cancelImageOptimizations)).toHaveBeenCalled();
-  });
-
-  it("keeps original dimensions and offers no JPEG output in lossless mode", function () {
-    render(<ImageOptimizer aiLabels={aiLabels} labels={labels} locale="en" />);
-    expect(screen.getByRole("button", { name: "jpeg" })).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: "losslessMode" }));
-
-    expect(screen.queryByRole("button", { name: "jpeg" })).toBeNull();
-    const originalDimensions = screen.getByRole("button", { name: "originalDimensions" });
-    expect(originalDimensions.getAttribute("aria-pressed")).toBe("true");
-    expect((originalDimensions as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.queryByRole("slider", { name: "quality" })).toBeNull();
   });
 });

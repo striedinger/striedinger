@@ -7,7 +7,6 @@ export interface RegexLibraryEntry {
   sample: string;
 }
 
-/** Common patterns with sample text that exercises them. */
 export const regexLibrary: readonly RegexLibraryEntry[] = [
   {
     label: "Email address",

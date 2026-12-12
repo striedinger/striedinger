@@ -1,4 +1,3 @@
-/** Common file extensions and their registered or de facto media types. */
 export const mimeTypes: readonly (readonly [extension: string, type: string])[] = [
   ["aac", "audio/aac"],
   ["abw", "application/x-abiword"],
@@ -148,10 +147,6 @@ export const mimeTypes: readonly (readonly [extension: string, type: string])[] 
   ["7z", "application/x-7z-compressed"],
 ];
 
-/**
- * Finds types by extension (with or without a dot, or a whole file name) or by media type.
- * Exact matches come first.
- */
 export function searchMimeTypes(query: string) {
   const normalized = query.trim().toLowerCase();
   if (!normalized) return mimeTypes;

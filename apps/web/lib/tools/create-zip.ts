@@ -2,14 +2,9 @@ import { zip, type Zippable } from "fflate";
 
 interface ZipEntry {
   data: Blob | Uint8Array;
-  /** The path inside the archive, such as `photos/cat.png`. */
   name: string;
 }
 
-/**
- * Bundles files into a ZIP archive off the main thread. Entries that are already compressed,
- * such as images and media, are stored as-is because deflating them again saves nothing.
- */
 export async function createZip(entries: readonly ZipEntry[]): Promise<Blob> {
   const usedNames = new Set<string>();
   const files: Zippable = {};

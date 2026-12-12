@@ -1,6 +1,5 @@
 import type { ZipEntry } from "./read-zip-directory";
 
-/** A folder's direct contents, with totals for everything beneath it. */
 export interface ZipFolder {
   fileCount: number;
   files: ZipEntry[];
@@ -9,10 +8,6 @@ export interface ZipFolder {
   size: number;
 }
 
-/**
- * Groups entries into folders by path, including folders that only exist implicitly in the
- * paths of their files. Paths of folders end with a slash; the root is the empty string.
- */
 export function buildZipTree(entries: readonly ZipEntry[]): ReadonlyMap<string, ZipFolder> {
   const folders = new Map<string, ZipFolder>();
   function ensureFolder(path: string): ZipFolder {
@@ -49,20 +44,17 @@ export function buildZipTree(entries: readonly ZipEntry[]): ReadonlyMap<string, 
   return folders;
 }
 
-/** The folder that contains a path: `a/b/c.txt` → `a/b/`, `a/` → ``. */
-export function getParentPath(path: string) {
+function getParentPath(path: string) {
   const trimmed = path.endsWith("/") ? path.slice(0, -1) : path;
   const slashIndex = trimmed.lastIndexOf("/");
   return slashIndex === -1 ? "" : trimmed.slice(0, slashIndex + 1);
 }
 
-/** The last segment of a path, without a trailing slash. */
 export function getPathName(path: string) {
   const trimmed = path.endsWith("/") ? path.slice(0, -1) : path;
   return trimmed.slice(trimmed.lastIndexOf("/") + 1);
 }
 
-/** Every file at or below a folder. */
 export function listFilesBelow(
   tree: ReadonlyMap<string, ZipFolder>,
   folderPath: string,

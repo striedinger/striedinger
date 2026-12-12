@@ -18,7 +18,6 @@ interface FrameSettingsSectionsProps {
   settings: FrameSettings;
 }
 
-/** The frame, shadow, and canvas settings, as lengths relative to each image. */
 export function FrameSettingsSections({
   messages,
   onChange,

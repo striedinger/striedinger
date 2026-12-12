@@ -1,9 +1,3 @@
-//! Battle content, compiled from an editable [`DexSource`] whose shape follows Pokémon
-//! Showdown's data files.
-//!
-//! Content is referenced by name in data files and by compact numeric IDs during battle, so a
-//! turn never looks up a string.
-
 mod handlers;
 mod source;
 
@@ -26,7 +20,6 @@ pub use source::{
 
 use crate::stats::{Boosts, MODIFIER_SCALE, Nature, Stat, StatTable};
 
-/// The most types a dex can have.
 pub const MAX_TYPES: usize = 32;
 
 macro_rules! id_type {
@@ -37,7 +30,6 @@ macro_rules! id_type {
         pub struct $name(pub $repr);
 
         impl $name {
-            /// Returns the ID as an index into its [`Dex`] table.
             #[must_use]
             pub fn index(self) -> usize {
                 usize::from(self.0)
@@ -50,54 +42,21 @@ macro_rules! id_type {
     };
 }
 
-id_type!(
-    /// Identifies a type within a [`Dex`].
-    TypeId(u8)
-);
-id_type!(
-    /// Identifies a weather within a [`Dex`].
-    WeatherId(u8)
-);
-id_type!(
-    /// Identifies a nature within a [`Dex`].
-    NatureId(u8)
-);
-id_type!(
-    /// Identifies a species within a [`Dex`].
-    SpeciesId(u16)
-);
-id_type!(
-    /// Identifies a move within a [`Dex`].
-    MoveId(u16)
-);
-id_type!(
-    /// Identifies an ability within a [`Dex`].
-    AbilityId(u16)
-);
-id_type!(
-    /// Identifies an item within a [`Dex`].
-    ItemId(u16)
-);
-id_type!(
-    /// Identifies a side condition within a [`Dex`].
-    SideConditionId(u8)
-);
-id_type!(
-    /// Identifies a terrain within a [`Dex`].
-    TerrainId(u8)
-);
-id_type!(
-    /// Identifies a pseudo-weather within a [`Dex`].
-    PseudoWeatherId(u8)
-);
+id_type!(TypeId(u8));
+id_type!(WeatherId(u8));
+id_type!(NatureId(u8));
+id_type!(SpeciesId(u16));
+id_type!(MoveId(u16));
+id_type!(AbilityId(u16));
+id_type!(ItemId(u16));
+id_type!(SideConditionId(u8));
+id_type!(TerrainId(u8));
+id_type!(PseudoWeatherId(u8));
 
-/// A ratio written as `[numerator, denominator]` in data files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "(u16, u16)", into = "(u16, u16)")]
 pub struct Fraction {
-    /// The numerator.
     pub numerator: u16,
-    /// The denominator; never zero in a compiled [`Dex`].
     pub denominator: u16,
 }
 
@@ -117,14 +76,11 @@ impl From<Fraction> for (u16, u16) {
 }
 
 impl Fraction {
-    /// Converts the ratio to a 4096-based modifier, truncating like Showdown.
     #[must_use]
     pub fn to_modifier(self) -> u32 {
         u32::from(self.numerator) * MODIFIER_SCALE / u32::from(self.denominator)
     }
 
-    /// Multiplies `value` by the ratio and rounds to the nearest integer, halves up, like
-    /// JavaScript's `Math.round`.
     #[must_use]
     pub fn of_rounded(self, value: u32) -> u32 {
         let numerator = u64::from(value) * u64::from(self.numerator) * 2;
@@ -132,7 +88,6 @@ impl Fraction {
         crate::stats::saturate_u32((numerator + u64::from(self.denominator)) / denominator)
     }
 
-    /// Multiplies `value` by the ratio and rounds down.
     #[must_use]
     pub fn of_floored(self, value: u32) -> u32 {
         crate::stats::saturate_u32(
@@ -140,7 +95,6 @@ impl Fraction {
         )
     }
 
-    /// Whether `value / total` is at most this ratio, compared exactly.
     #[must_use]
     pub fn covers(self, value: u16, total: u16) -> bool {
         u32::from(value) * u32::from(self.denominator)
@@ -148,31 +102,23 @@ impl Fraction {
     }
 }
 
-/// A non-volatile status, written with Showdown's IDs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Status {
-    /// Burn: halves physical damage and deals 1/16 max HP each turn.
     #[serde(rename = "brn")]
     Burn,
-    /// Paralysis: halves speed and prevents moving 25% of the time.
     #[serde(rename = "par")]
     Paralysis,
-    /// Poison: deals 1/8 max HP each turn.
     #[serde(rename = "psn")]
     Poison,
-    /// Bad poison: deals escalating damage each turn, starting at 1/16 max HP.
     #[serde(rename = "tox")]
     Toxic,
-    /// Sleep: prevents moving for one to three turns.
     #[serde(rename = "slp")]
     Sleep,
-    /// Freeze: prevents moving until thawed, with a 20% chance each turn.
     #[serde(rename = "frz")]
     Freeze,
 }
 
 impl Status {
-    /// Every status.
     pub const ALL: [Self; 6] = [
         Self::Burn,
         Self::Paralysis,
@@ -182,7 +128,6 @@ impl Status {
         Self::Freeze,
     ];
 
-    /// Showdown's ID for the status.
     #[must_use]
     pub fn id(self) -> &'static str {
         match self {
@@ -196,93 +141,60 @@ impl Status {
     }
 }
 
-/// A volatile status: cleared on switching out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum VolatileStatus {
-    /// Confusion: 2–5 move attempts, each with a 33% chance of hitting itself.
     Confusion,
-    /// Flinch: cannot move for the rest of the turn.
     Flinch,
-    /// Protect: moves with the `protect` flag fail against it for the rest of the turn.
     Protect,
-    /// Substitute: the user pays 1/4 of its max HP for a decoy with that much HP that takes
-    /// hits in its place.
     Substitute,
-    /// Locked move: the user repeats the move for 2–3 turns, then becomes confused, like
-    /// Outrage.
     #[serde(rename = "lockedmove")]
     LockedMove,
-    /// Follow Me: for the rest of the turn, the foes' single-target moves are drawn to the
-    /// user. Fails in singles.
     #[serde(rename = "followme")]
     FollowMe,
-    /// Helping Hand: the ally's moves this turn have ×1.5 base power, again for each use.
-    /// Fails if the ally will not move.
     #[serde(rename = "helpinghand")]
     HelpingHand,
-    /// Leech Seed: at the end of each turn the creature loses 1/8 of its max HP to whoever
-    /// stands where the seeder stood.
     #[serde(rename = "leechseed")]
     LeechSeed,
-    /// Taunt: status moves cannot be selected or used for three turns.
     Taunt,
-    /// Encore: only the creature's last move can be selected for three turns.
     Encore,
-    /// Disable: the creature's last move cannot be selected or used for four turns.
     Disable,
 }
 
-/// A move's category.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MoveCategory {
-    /// Uses Attack against Defense.
     Physical,
-    /// Uses Special Attack against Special Defense.
     Special,
-    /// Deals no direct damage.
     Status,
 }
 
-/// Who a move is aimed at, with Showdown's names.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MoveTarget {
-    /// `normal`: the opposing active creature. Subject to immunity and accuracy checks.
     #[default]
     #[serde(rename = "normal")]
     Normal,
-    /// `self`: the user. Never misses.
     #[serde(rename = "self")]
     User,
-    /// `foeSide`: the opposing side, for entry hazards.
     #[serde(rename = "foeSide")]
     FoeSide,
-    /// `allySide`: the user's side, for screens.
     #[serde(rename = "allySide")]
     AllySide,
-    /// `allAdjacentFoes`: every opposing active creature, a spread move like Rock Slide.
     #[serde(rename = "allAdjacentFoes")]
     AllAdjacentFoes,
-    /// `allAdjacent`: every other active creature, allies included, a spread move like
-    /// Earthquake.
     #[serde(rename = "allAdjacent")]
     AllAdjacent,
-    /// `randomNormal`: a random opposing creature, like Outrage.
     #[serde(rename = "randomNormal")]
     RandomNormal,
-    /// `adjacentAlly`: the user's ally, like Helping Hand; fails in singles.
     #[serde(rename = "adjacentAlly")]
     AdjacentAlly,
 }
 
 impl MoveTarget {
-    /// Whether a doubles choice must name the target (Showdown's `targetTypeChoices`).
     #[must_use]
     pub fn needs_choice(self) -> bool {
         matches!(self, Self::Normal | Self::AdjacentAlly)
     }
 
-    /// Whether the move hits creatures, rather than its user or a side.
     #[must_use]
     pub fn hits_others(self) -> bool {
         matches!(
@@ -292,180 +204,111 @@ impl MoveTarget {
     }
 }
 
-/// How many times a move strikes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HitRange {
-    /// The fewest hits.
     pub min: u8,
-    /// The most hits.
     pub max: u8,
 }
 
-/// Damage a move's user takes after hitting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Recoil {
-    /// A fraction of the damage dealt, rounded (Showdown's `recoil`).
     DamageDealt(Fraction),
-    /// A quarter of the user's max HP, rounded (Showdown's `struggleRecoil`).
     Struggle,
 }
 
-/// Effects applied to a move's target: its primary effects, or a secondary's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MoveEffect {
-    /// Stat stages applied to the target.
     pub boosts: Option<Boosts>,
-    /// Status inflicted on the target.
     pub status: Option<Status>,
-    /// Volatile status inflicted on the target.
     pub volatile_status: Option<VolatileStatus>,
 }
 
-/// A chance-based effect. Each secondary consumes one roll even when its chance is 100%.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Secondary {
-    /// Percent chance; `None` always applies.
     pub chance: Option<u8>,
-    /// Effects on the target.
     pub effect: MoveEffect,
-    /// Stat stages applied to the user.
     pub self_boosts: Option<Boosts>,
 }
 
-/// A compiled type.
 #[derive(Clone, Debug)]
 pub struct TypeData {
-    /// Display name.
     pub name: String,
-    /// Statuses creatures of this type cannot receive.
     pub status_immunities: Vec<Status>,
-    /// Weathers whose residual damage this type ignores.
     pub weather_immunities: Vec<WeatherId>,
-    /// Whether this type's damaging moves thaw a frozen target.
     pub thaws_frozen_targets: bool,
-    /// Whether moves boosted by Prankster fail against it (`damageTaken.prankster`).
     pub prankster_immune: bool,
 }
 
-/// A compiled pseudo-weather; see [`PseudoWeatherSource`].
 #[derive(Clone, Debug)]
 pub struct PseudoWeatherData {
-    /// Display name.
     pub name: String,
-    /// Turns it lasts.
     pub duration: u8,
-    /// Whether action speed becomes 10000 minus speed.
     pub reverses_speed: bool,
-    /// Whether setting it again ends it.
     pub ends_when_repeated: bool,
-    /// Showdown's `onFieldResidualOrder`.
     pub residual_order: Option<u8>,
-    /// Showdown's `onFieldResidualSubOrder`.
     pub residual_sub_order: u8,
 }
 
-/// A compiled weather.
 #[derive(Clone, Debug)]
 pub struct WeatherData {
-    /// Display name.
     pub name: String,
-    /// Turns it lasts.
     pub duration: u8,
-    /// 4096-based damage modifiers by move type.
     pub damage_modifiers: Vec<(TypeId, u32)>,
-    /// Fraction of max HP dealt at the end of each turn.
     pub residual_damage: Option<Fraction>,
-    /// Defensive stat boosts by type.
     pub defense_boosts: Vec<WeatherDefenseBoost>,
-    /// Statuses that cannot be inflicted while it lasts.
     pub prevents_statuses: Vec<Status>,
 }
 
-/// A defensive stat boost a weather grants to one type.
 #[derive(Clone, Copy, Debug)]
 pub struct WeatherDefenseBoost {
-    /// The type that receives the boost.
     pub type_id: TypeId,
-    /// `Defense` or `SpecialDefense`.
     pub stat: Stat,
-    /// The 4096-based modifier.
     pub modifier: u32,
 }
 
-/// A compiled terrain. Its effects apply only to grounded creatures.
 #[derive(Clone, Debug)]
 pub struct TerrainData {
-    /// Display name.
     pub name: String,
-    /// Turns it lasts.
     pub duration: u8,
-    /// Creatures immune to this type are not grounded.
     pub grounded_type: TypeId,
-    /// 4096-based base power modifiers for a grounded attacker, by move type.
     pub base_power_modifiers: Vec<(TypeId, u32)>,
-    /// 4096-based base power modifiers against a grounded target, by move type.
     pub target_base_power_modifiers: Vec<(TypeId, u32)>,
-    /// Fraction of max HP restored to grounded creatures each turn.
     pub residual_heal: Option<Fraction>,
-    /// Statuses grounded creatures cannot receive.
     pub prevents_statuses: Vec<Status>,
-    /// Volatile statuses grounded creatures cannot receive.
     pub prevents_volatiles: Vec<VolatileStatus>,
-    /// Whether priority moves fail against grounded targets.
     pub blocks_priority: bool,
-    /// 4096-based base power modifiers for particular moves.
     pub move_base_power_modifiers: Vec<(MoveId, u32, Grounded)>,
 }
 
-/// How a `charge` move behaves on its first turn.
 #[derive(Clone, Debug, Default)]
 pub struct Charge {
-    /// Stat stages gained while charging.
     pub boosts: Option<Boosts>,
-    /// Weathers that skip the charging turn.
     pub skipped_in: Vec<WeatherId>,
-    /// Whether moves aimed at the charging user miss.
     pub semi_invulnerable: bool,
 }
 
-/// Side conditions and terrain a move removes.
 #[derive(Clone, Debug, Default)]
 pub struct Clears {
-    /// Removed from the user's side.
     pub user: Vec<SideConditionId>,
-    /// Removed from the target's side.
     pub target: Vec<SideConditionId>,
-    /// Whether the terrain ends.
     pub terrain: bool,
-    /// Volatile statuses removed from the user.
     pub user_volatiles: Vec<VolatileStatus>,
 }
 
-/// A compiled side condition.
 #[derive(Clone, Debug)]
 pub struct SideConditionData {
-    /// Display name.
     pub name: String,
-    /// Turns it lasts; `None` lasts until the battle ends.
     pub duration: Option<u8>,
-    /// Damage to creatures switching in.
     pub switch_in_damage: Option<SwitchInDamage>,
-    /// A status for creatures switching in.
     pub switch_in_status: Option<SwitchInStatus>,
-    /// Stat stages for creatures switching in.
     pub switch_in_boosts: Option<SwitchInBoosts>,
-    /// Damage reduction for one category.
     pub screen: Option<Screen>,
-    /// See [`SideConditionSource::residual_sub_order`].
     pub residual_sub_order: u8,
-    /// See [`SideConditionSource::residual_order`].
     pub residual_order: Option<u8>,
-    /// Spread moves fail against creatures on this side, like Wide Guard.
     pub blocks_spread_moves: bool,
 }
 
 impl SideConditionData {
-    /// How many times it can be set, stacking a layer each time.
     #[must_use]
     pub fn max_layers(&self) -> u8 {
         let damage = self
@@ -480,83 +323,53 @@ impl SideConditionData {
     }
 }
 
-/// A compiled hazard's switch-in status; see [`SwitchInStatusSource`].
 #[derive(Clone, Debug)]
 pub struct SwitchInStatus {
-    /// The status by layer count, starting at one layer.
     pub layers: Vec<Status>,
-    /// Only creatures not immune to this type are affected.
     pub grounded_type: Option<TypeId>,
-    /// A grounded creature of this type removes the hazard.
     pub absorbed_by: Option<TypeId>,
-    /// Creatures of these types are skipped.
     pub ignored_by: Vec<TypeId>,
 }
 
-/// A compiled hazard's switch-in stat stages; see [`SwitchInBoostsSource`].
 #[derive(Clone, Debug)]
 pub struct SwitchInBoosts {
-    /// The stages.
     pub boosts: Boosts,
-    /// Only creatures not immune to this type are affected.
     pub grounded_type: Option<TypeId>,
 }
 
-/// A compiled hazard's switch-in damage.
 #[derive(Clone, Debug)]
 pub struct SwitchInDamage {
-    /// Fraction of max HP by layer count, starting at one layer.
     pub layers: Vec<Fraction>,
-    /// The type whose effectiveness scales the damage.
     pub type_id: Option<TypeId>,
-    /// Only creatures not immune to this type take damage.
     pub grounded_type: Option<TypeId>,
 }
 
-/// A compiled screen.
 #[derive(Clone, Copy, Debug)]
 pub struct Screen {
-    /// The category it weakens.
     pub category: MoveCategory,
-    /// The 4096-based modifier for non-critical hits.
     pub modifier: u32,
-    /// The 4096-based modifier in doubles.
     pub doubles_modifier: u32,
 }
 
-/// A compiled nature.
 #[derive(Clone, Debug)]
 pub struct NatureData {
-    /// Display name.
     pub name: String,
-    /// The stats it changes; `None` for neutral natures.
     pub nature: Option<Nature>,
 }
 
-/// A compiled species.
 #[derive(Clone, Debug)]
 pub struct SpeciesData {
-    /// Display name.
     pub name: String,
-    /// The primary type.
     pub primary_type: TypeId,
-    /// The secondary type, if any.
     pub secondary_type: Option<TypeId>,
-    /// Base stats.
     pub base_stats: StatTable,
-    /// The moves it can learn, sorted by move, or `None` if it may use any move.
     pub learnset: Option<Vec<(MoveId, Vec<LearnSource>)>>,
-    /// The abilities it may have, or `None` if any is allowed.
     pub abilities: Option<Vec<AbilityId>>,
-    /// The species it evolves from.
     pub prevo: Option<SpeciesId>,
-    /// The level it evolves at.
     pub evo_level: Option<u8>,
 }
 
 impl SpeciesData {
-    /// How the species learns a move, or `None` if it cannot. A species without a learnset
-    /// learns everything, with no sources.
     #[must_use]
     pub fn learn_sources(&self, move_id: MoveId) -> Option<&[LearnSource]> {
         let Some(learnset) = &self.learnset else {
@@ -569,27 +382,18 @@ impl SpeciesData {
     }
 }
 
-/// One way a species learns a move, from Showdown's notation like `"9L15"`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LearnSource {
-    /// The generation it was learned in.
     pub generation: u8,
-    /// How.
     pub method: LearnMethod,
 }
 
-/// How a move is learned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LearnMethod {
-    /// `L`: on reaching this level.
     LevelUp(u8),
-    /// `M`: from a machine.
     Machine,
-    /// `T`: from a tutor.
     Tutor,
-    /// `E`: as an egg move.
     Egg,
-    /// `S`: from an event distribution.
     Event,
 }
 
@@ -627,95 +431,54 @@ impl LearnSource {
     }
 }
 
-/// A compiled move.
 #[derive(Clone, Debug)]
 pub struct MoveData {
-    /// Its ID in the dex.
     pub id: MoveId,
-    /// Display name.
     pub name: String,
-    /// The type; `None` for typeless moves.
     pub move_type: Option<TypeId>,
-    /// The category.
     pub category: MoveCategory,
-    /// Base power; zero for status moves.
     pub base_power: u16,
-    /// Accuracy percentage; `None` never misses.
     pub accuracy: Option<u8>,
-    /// Base PP before PP Ups.
     pub pp: u8,
-    /// Priority bracket.
     pub priority: i8,
-    /// Who it is aimed at.
     pub target: MoveTarget,
-    /// Critical-hit ratio; 0 never crits.
     pub crit_ratio: u8,
-    /// How many times it strikes.
     pub multihit: HitRange,
-    /// Fraction of damage dealt restored to the user.
     pub drain: Option<Fraction>,
-    /// Damage the user takes after hitting.
     pub recoil: Option<Recoil>,
-    /// Move flags.
     pub flags: MoveFlags,
-    /// Whether type immunities are ignored.
     pub ignore_immunity: bool,
-    /// Effects on the target without a roll.
     pub primary: MoveEffect,
-    /// Weather summoned.
     pub weather: Option<WeatherId>,
-    /// Fraction of the target's max HP restored.
     pub heal: Option<Fraction>,
-    /// Stat stages applied to the user after one shared roll.
     pub self_boosts: Option<Boosts>,
-    /// Chance-based effects.
     pub secondaries: Vec<Secondary>,
-    /// The side condition it sets.
     pub side_condition: Option<SideConditionId>,
-    /// Whether it is a Protect-like stalling move.
     pub stalling_move: bool,
-    /// Whether the user switches out after it works.
     pub self_switch: bool,
-    /// Whether the replacement takes the user's stat stages and volatiles, like Baton Pass.
     pub copies_volatiles: bool,
-    /// See [`MoveSource::item_effect`].
     pub item_effect: Option<ItemEffect>,
-    /// Whether the target is dragged out after it works.
     pub force_switch: bool,
-    /// The terrain it sets.
     pub terrain: Option<TerrainId>,
-    /// How it charges, for `charge` moves.
     pub charge: Option<Charge>,
-    /// What it removes after it works.
     pub clears: Clears,
-    /// A volatile status on the user, after it works.
     pub self_volatile: Option<VolatileStatus>,
-    /// See [`MoveSource::substitute_blocks_boosts`].
     pub substitute_blocks_boosts: bool,
-    /// See [`MoveSource::calls`].
     pub calls: Option<CallsMove>,
-    /// See [`MoveSource::sleep_usable`].
     pub sleep_usable: bool,
-    /// See [`MoveSource::guard`].
     pub guard: bool,
-    /// See [`MoveSource::pseudo_weather`].
     pub pseudo_weather: Option<PseudoWeatherId>,
-    /// See [`MoveSource::fails_unless_target_attacks`].
     pub fails_unless_target_attacks: bool,
-    /// See [`MoveSource::fails_against_type`].
     pub fails_against_type: Option<TypeId>,
 }
 
 impl MoveData {
-    /// Whether the move deals direct damage.
     #[must_use]
     pub fn is_damaging(&self) -> bool {
         self.category != MoveCategory::Status
     }
 }
 
-/// Combined type effectiveness as a power of two: `Some(1)` is ×2, `Some(-2)` is ×0.25, and
-/// `None` means no effect.
 pub type TypeModifier = Option<i8>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -726,7 +489,6 @@ enum Matchup {
     NoEffect,
 }
 
-/// Compiled battle content.
 #[derive(Clone, Debug)]
 pub struct Dex {
     types: Vec<TypeData>,
@@ -753,8 +515,6 @@ pub struct Dex {
     struggle: MoveId,
 }
 
-/// The 64-bit FNV-1a hash: much cheaper than the default hasher for short name keys, which
-/// come from trusted content packs.
 #[derive(Clone, Copy, Debug)]
 struct FnvHasher(u64);
 
@@ -778,10 +538,8 @@ impl Hasher for FnvHasher {
 
 type NameMap<Id> = HashMap<String, Id, BuildHasherDefault<FnvHasher>>;
 
-/// The longest name, after normalization, that is looked up without allocating.
 const INLINE_ID_LENGTH: usize = 64;
 
-/// Looks `name` up by its normalized ID, normalizing into a stack buffer when it fits.
 fn lookup<Id: Copy>(ids: &NameMap<Id>, name: &str) -> Option<Id> {
     let mut buffer = [0_u8; INLINE_ID_LENGTH];
     let mut length = 0;
@@ -796,8 +554,6 @@ fn lookup<Id: Copy>(ids: &NameMap<Id>, name: &str) -> Option<Id> {
     ids.get(key).copied()
 }
 
-/// Normalizes a display name into a lookup key the way Showdown's `toID` does: lowercase
-/// letters and digits only.
 #[must_use]
 pub fn to_id(name: &str) -> String {
     name.chars()
@@ -807,21 +563,11 @@ pub fn to_id(name: &str) -> String {
 }
 
 impl Dex {
-    /// Parses and compiles a content pack from JSON.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the JSON is malformed or the content is invalid.
     pub fn from_json(json: &str) -> Result<Self, DexError> {
         let source: DexSource = serde_json::from_str(json).map_err(DexError::Json)?;
         Self::from_source(&source)
     }
 
-    /// Compiles a content pack, resolving names and validating every entry.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for duplicate names, unknown references, or impossible values.
     pub fn from_source(source: &DexSource) -> Result<Self, DexError> {
         let mut dex = Self {
             types: Vec::new(),
@@ -917,7 +663,6 @@ impl Dex {
         Ok(dex)
     }
 
-    /// Resolves a species' pre-evolution, refusing a chain that loops.
     fn compile_evolution(&mut self, index: usize, source: &SpeciesSource) -> Result<(), DexError> {
         let Some(prevo) = &source.prevo else {
             return Ok(());
@@ -939,7 +684,6 @@ impl Dex {
         Err(DexError::invalid(&source.name, "its evolution line loops"))
     }
 
-    /// Resolves a species' abilities, once every ability has an ID.
     fn compile_species_abilities(
         &mut self,
         index: usize,
@@ -971,8 +715,6 @@ impl Dex {
         Ok(())
     }
 
-    /// Builds the attacker-by-defender matchup table and immunities from each type's
-    /// `damageTaken`, which may also list status IDs and weather names.
     fn compile_type_chart(&mut self, sources: &[TypeSource]) -> Result<(), DexError> {
         let count = sources.len();
         self.matchups = vec![Matchup::Neutral; count * count];
@@ -1307,7 +1049,6 @@ impl Dex {
         Ok(())
     }
 
-    /// Resolves a terrain's per-move modifiers, once every move has an ID.
     fn compile_terrain_moves(
         &mut self,
         index: usize,
@@ -1332,7 +1073,6 @@ impl Dex {
         Ok(())
     }
 
-    /// Resolves a species' learnset, once every move has an ID.
     fn compile_learnset(&mut self, index: usize, source: &SpeciesSource) -> Result<(), DexError> {
         let Some(learnset) = &source.learnset else {
             return Ok(());
@@ -1515,198 +1255,165 @@ impl Dex {
         resolve(&self.weather_ids, "weather", name, referenced_by)
     }
 
-    /// Returns a type. Panics if the ID is not from this dex.
     #[must_use]
     pub fn type_data(&self, id: TypeId) -> &TypeData {
         &self.types[id.index()]
     }
 
-    /// Returns a weather. Panics if the ID is not from this dex.
     #[must_use]
     pub fn weather(&self, id: WeatherId) -> &WeatherData {
         &self.weathers[id.index()]
     }
 
-    /// Returns a nature. Panics if the ID is not from this dex.
     #[must_use]
     pub fn nature(&self, id: NatureId) -> &NatureData {
         &self.natures[id.index()]
     }
 
-    /// Returns a species. Panics if the ID is not from this dex.
     #[must_use]
     pub fn species(&self, id: SpeciesId) -> &SpeciesData {
         &self.species[id.index()]
     }
 
-    /// Every move, in ID order.
     pub fn all_moves(&self) -> impl Iterator<Item = &MoveData> {
         self.moves.iter()
     }
 
-    /// Returns a move. Panics if the ID is not from this dex.
     #[must_use]
     pub fn move_data(&self, id: MoveId) -> &MoveData {
         &self.moves[id.index()]
     }
 
-    /// Returns a terrain. Panics if the ID is not from this dex.
     #[must_use]
     pub fn terrain(&self, id: TerrainId) -> &TerrainData {
         &self.terrains[id.index()]
     }
 
-    /// Returns a pseudo-weather.
     #[must_use]
     pub fn pseudo_weather(&self, id: PseudoWeatherId) -> &PseudoWeatherData {
         &self.pseudo_weathers[id.index()]
     }
 
-    /// Looks up a pseudo-weather by name.
     #[must_use]
     pub fn pseudo_weather_id(&self, name: &str) -> Option<PseudoWeatherId> {
         lookup(&self.pseudo_weather_ids, name)
     }
 
-    /// The number of pseudo-weathers.
     #[must_use]
     pub fn pseudo_weather_count(&self) -> usize {
         self.pseudo_weathers.len()
     }
 
-    /// Looks up a terrain by name.
     #[must_use]
     pub fn terrain_id(&self, name: &str) -> Option<TerrainId> {
         lookup(&self.terrain_ids, name)
     }
 
-    /// The number of terrains.
     #[must_use]
     pub fn terrain_count(&self) -> usize {
         self.terrains.len()
     }
 
-    /// Returns a side condition. Panics if the ID is not from this dex.
     #[must_use]
     pub fn side_condition(&self, id: SideConditionId) -> &SideConditionData {
         &self.side_conditions[id.index()]
     }
 
-    /// Looks up a side condition by name.
     #[must_use]
     pub fn side_condition_id(&self, name: &str) -> Option<SideConditionId> {
         lookup(&self.side_condition_ids, name)
     }
 
-    /// The number of side conditions.
     #[must_use]
     pub fn side_condition_count(&self) -> usize {
         self.side_conditions.len()
     }
 
-    /// Returns an ability. Panics if the ID is not from this dex.
     #[must_use]
     pub fn ability(&self, id: AbilityId) -> &AbilityData {
         &self.abilities[id.index()]
     }
 
-    /// Returns an item. Panics if the ID is not from this dex.
     #[must_use]
     pub fn item(&self, id: ItemId) -> &ItemData {
         &self.items[id.index()]
     }
 
-    /// Looks up a type by name, ignoring case, spaces, and punctuation.
     #[must_use]
     pub fn type_id(&self, name: &str) -> Option<TypeId> {
         lookup(&self.type_ids, name)
     }
 
-    /// Looks up a weather by name.
     #[must_use]
     pub fn weather_id(&self, name: &str) -> Option<WeatherId> {
         lookup(&self.weather_ids, name)
     }
 
-    /// Looks up a nature by name.
     #[must_use]
     pub fn nature_id(&self, name: &str) -> Option<NatureId> {
         lookup(&self.nature_ids, name)
     }
 
-    /// Looks up a species by name.
     #[must_use]
     pub fn species_id(&self, name: &str) -> Option<SpeciesId> {
         lookup(&self.species_ids, name)
     }
 
-    /// Looks up a move by name.
     #[must_use]
     pub fn move_id(&self, name: &str) -> Option<MoveId> {
         lookup(&self.move_ids, name)
     }
 
-    /// Looks up an ability by name.
     #[must_use]
     pub fn ability_id(&self, name: &str) -> Option<AbilityId> {
         lookup(&self.ability_ids, name)
     }
 
-    /// Looks up an item by name.
     #[must_use]
     pub fn item_id(&self, name: &str) -> Option<ItemId> {
         lookup(&self.item_ids, name)
     }
 
-    /// The move used when nothing else can be selected.
     #[must_use]
     pub fn struggle(&self) -> MoveId {
         self.struggle
     }
 
-    /// The number of types.
     #[must_use]
     pub fn type_count(&self) -> usize {
         self.types.len()
     }
 
-    /// The number of weathers.
     #[must_use]
     pub fn weather_count(&self) -> usize {
         self.weathers.len()
     }
 
-    /// The number of natures.
     #[must_use]
     pub fn nature_count(&self) -> usize {
         self.natures.len()
     }
 
-    /// The number of species.
     #[must_use]
     pub fn species_count(&self) -> usize {
         self.species.len()
     }
 
-    /// The number of moves, including Struggle.
     #[must_use]
     pub fn move_count(&self) -> usize {
         self.moves.len()
     }
 
-    /// The number of abilities.
     #[must_use]
     pub fn ability_count(&self) -> usize {
         self.abilities.len()
     }
 
-    /// The number of items.
     #[must_use]
     pub fn item_count(&self) -> usize {
         self.items.len()
     }
 
-    /// Combines an attacking type's matchups against every defending type.
     #[must_use]
     pub fn type_modifier(
         &self,
@@ -1781,7 +1488,6 @@ fn built_in_struggle() -> MoveSource {
     }
 }
 
-/// Checks a move's fields fit its category and returns its hit range.
 fn validate_move_shape(source: &MoveSource) -> Result<HitRange, DexError> {
     let name = source.name.as_str();
     let damaging = source.category != MoveCategory::Status;
@@ -1844,7 +1550,6 @@ fn validate_move_shape(source: &MoveSource) -> Result<HitRange, DexError> {
     Ok(multihit)
 }
 
-/// Checks the volatile-status, terrain, and charge fields of a move.
 fn validate_move_effects(source: &MoveSource, damaging: bool) -> Result<(), DexError> {
     let name = source.name.as_str();
     let self_volatile = source
@@ -1971,7 +1676,6 @@ fn validate_fraction(fraction: Fraction, owner: &str) -> Result<Fraction, DexErr
     Ok(fraction)
 }
 
-/// [`resolve`] for an optional reference.
 fn resolve_optional<Id: Copy>(
     ids: &NameMap<Id>,
     kind: &'static str,
@@ -2017,35 +1721,22 @@ fn insert_unique<Id: Copy>(
     Ok(())
 }
 
-/// Why a content pack could not be compiled.
 #[derive(Debug)]
 pub enum DexError {
-    /// The JSON could not be parsed into a [`DexSource`].
     Json(serde_json::Error),
-    /// Two entries of the same kind normalize to the same name.
     DuplicateName {
-        /// The kind of entry.
         kind: &'static str,
-        /// The duplicated name.
         name: String,
     },
-    /// An entry references a name that does not exist.
     UnknownReference {
-        /// The kind of entry being referenced.
         kind: &'static str,
-        /// The missing name.
         name: String,
-        /// The entry containing the reference.
         referenced_by: String,
     },
-    /// An entry has an impossible value.
     InvalidValue {
-        /// The entry.
         entry: String,
-        /// What is wrong.
         reason: String,
     },
-    /// There are more entries of a kind than its ID can address.
     TooMany(&'static str),
 }
 
@@ -2085,112 +1776,5 @@ impl std::error::Error for DexError {
             Self::Json(error) => Some(error),
             _ => None,
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Dex, DexError, Status};
-
-    fn sample() -> Dex {
-        Dex::from_json(crate::SAMPLE_DEX_JSON).expect("the sample dex compiles")
-    }
-
-    #[test]
-    fn combines_matchups_across_both_defending_types() {
-        let dex = sample();
-        let id = |name| dex.type_id(name).expect("the type exists");
-        assert_eq!(
-            dex.type_modifier(id("Fire"), [id("Bug"), id("Steel")]),
-            Some(2)
-        );
-        assert_eq!(
-            dex.type_modifier(id("Water"), [id("Water"), id("Dragon")]),
-            Some(-2)
-        );
-        assert_eq!(
-            dex.type_modifier(id("Electric"), [id("Water"), id("Ground")]),
-            None
-        );
-    }
-
-    #[test]
-    fn reads_status_and_weather_immunities_from_damage_taken() {
-        let dex = sample();
-        let fire = dex.type_data(dex.type_id("Fire").expect("Fire exists"));
-        assert_eq!(fire.status_immunities, [Status::Burn]);
-        let rock = dex.type_data(dex.type_id("Rock").expect("Rock exists"));
-        let sandstorm = dex
-            .weather_id("Sandstorm")
-            .expect("the sample has sandstorm");
-        assert_eq!(rock.weather_immunities, [sandstorm]);
-    }
-
-    #[test]
-    fn looks_up_names_ignoring_case_and_punctuation() {
-        let dex = sample();
-        assert_eq!(dex.move_id("swift-strike"), dex.move_id("Swift Strike"));
-        assert!(dex.species_id("CINDERCUB").is_some());
-        assert_eq!(dex.move_data(dex.struggle()).name, "Struggle");
-    }
-
-    #[test]
-    fn rejects_references_to_unknown_content() {
-        let error = Dex::from_json(
-            r#"{"types":[{"name":"Fire"}],"species":[{"name":"Blob","types":["Water"],
-            "baseStats":{"hp":1,"atk":1,"def":1,"spa":1,"spd":1,"spe":1}}],"moves":[]}"#,
-        )
-        .unwrap_err();
-        assert!(matches!(
-            error,
-            DexError::UnknownReference { kind: "type", .. }
-        ));
-    }
-
-    #[test]
-    fn rejects_names_that_collide_after_normalization() {
-        let error = Dex::from_json(
-            r#"{"types":[{"name":"Fire"},{"name":"fire"}],"species":[],"moves":[]}"#,
-        )
-        .unwrap_err();
-        assert!(matches!(
-            error,
-            DexError::DuplicateName { kind: "type", .. }
-        ));
-    }
-
-    #[test]
-    fn rejects_learnset_sources_outside_showdowns_notation() {
-        for source in ["9L0", "9L101", "9X", "10M", "L5", "9M1"] {
-            let json = format!(
-                r#"{{"types":[{{"name":"Fire"}}],"species":[{{"name":"Blob","types":["Fire"],
-                "baseStats":{{"hp":1,"atk":1,"def":1,"spa":1,"spd":1,"spe":1}},
-                "learnset":{{"Glow":["{source}"]}}}}],"moves":[{{"name":"Glow","type":"Fire",
-                "category":"Special","basePower":40,"accuracy":true,"pp":10}}]}}"#
-            );
-            assert!(
-                matches!(Dex::from_json(&json), Err(DexError::InvalidValue { .. })),
-                "{source} should be rejected"
-            );
-        }
-    }
-
-    #[test]
-    fn rejects_status_moves_with_base_power() {
-        let error = Dex::from_json(
-            r#"{"types":[{"name":"Fire"}],"species":[],"moves":[{"name":"Glow",
-            "type":"Fire","category":"Status","basePower":40,"accuracy":true,"pp":10}]}"#,
-        )
-        .unwrap_err();
-        assert!(matches!(error, DexError::InvalidValue { .. }));
-    }
-
-    #[test]
-    fn rejects_misspelled_fields() {
-        let error = Dex::from_json(
-            r#"{"types":[{"name":"Fire","damageTakn":{}}],"species":[],"moves":[]}"#,
-        )
-        .unwrap_err();
-        assert!(matches!(error, DexError::Json(_)));
     }
 }

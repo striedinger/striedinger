@@ -195,7 +195,7 @@ export function GifFrameExtractor({ messages }: GifFrameExtractorProps) {
           {gif.frames.slice(0, maxTiles).map(function renderFrame(frame, index) {
             return (
               <GifFrameTile
-                // oxlint-disable-next-line react/no-array-index-key -- Frames are identified by their position in the GIF.
+                // oxlint-disable-next-line react/no-array-index-key
                 key={index}
                 frame={frame}
                 width={gif.width}

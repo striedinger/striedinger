@@ -8,13 +8,11 @@ import { formatBytes } from "../../../../../../lib/format-bytes";
 interface MediaFileHeaderProps {
   accept: string;
   chooseLabel: string;
-  /** Extra details after the size, such as the duration. */
   detail?: ReactNode;
   file: File;
   onFiles: (files: File[]) => void;
 }
 
-/** The open file's name and size with a button to choose another. */
 export function MediaFileHeader({
   accept,
   chooseLabel,

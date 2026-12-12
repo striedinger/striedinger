@@ -18,10 +18,6 @@ interface MissingValuesHeatmapProps {
   messages: ToolMessages<CsvAnalyzerMessageKey>;
 }
 
-/**
- * One strip per column, one square per band of rows, shaded by the share of missing cells in
- * that band, so gaps that cluster in part of a file stand out.
- */
 export function MissingValuesHeatmap({ columns, locale, messages }: MissingValuesHeatmapProps) {
   const percentFormat = getNumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
 
@@ -41,7 +37,7 @@ export function MissingValuesHeatmap({ columns, locale, messages }: MissingValue
           });
           return (
             <li
-              // oxlint-disable-next-line react/no-array-index-key -- column names can repeat, and columns never reorder
+              // oxlint-disable-next-line react/no-array-index-key
               key={columnIndex}
               className="grid grid-cols-[minmax(0,8rem)_1fr_auto] items-center gap-3"
             >
@@ -57,7 +53,7 @@ export function MissingValuesHeatmap({ columns, locale, messages }: MissingValue
                 {column.missingByBin.map(function renderBin(share, bin) {
                   return (
                     <span
-                      // oxlint-disable-next-line react/no-array-index-key -- bins are fixed positions along the rows
+                      // oxlint-disable-next-line react/no-array-index-key
                       key={bin}
                       className={
                         share > 0

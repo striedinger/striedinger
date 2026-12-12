@@ -5,7 +5,6 @@ import { SquareGridIcon } from "@workspace/icons/square-grid-icon";
 import { useIosAppSwitcher } from "./ios-app-switcher-context";
 import { IosBarButton } from "./ios-bar-button";
 
-/** The glass bar button that opens the app switcher sheet. */
 export function IosAppSwitcherButton() {
   const appSwitcher = useIosAppSwitcher();
   if (!appSwitcher) return null;

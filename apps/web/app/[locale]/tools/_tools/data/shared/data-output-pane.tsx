@@ -15,26 +15,22 @@ interface DataOutputLabels {
   copied: string;
   copy: string;
   download: string;
-  /** Shown when the pane shows only the start of a long output; `{count}` is its length. */
   truncated: string;
 }
 
 interface DataOutputPaneProps {
-  /** A status line under the output, such as bytes saved or a row count. */
   footer?: string | undefined;
   heading: string;
   isPending?: boolean;
   labels: DataOutputLabels;
   locale: string;
   mimeType: string;
-  /** The download's file name, such as `data.csv`. */
   fileName: string;
   value: string;
 }
 
 const maximumDisplayedCharacters = 200_000;
 
-/** A read-only output pane with copy and download, showing only the start of very long output. */
 export function DataOutputPane({
   fileName,
   footer,

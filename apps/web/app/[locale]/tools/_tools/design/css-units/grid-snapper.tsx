@@ -21,7 +21,6 @@ interface GridSnapperProps {
 
 const maxValues = 500;
 
-/** Snaps a list of values to a 4 or 8 point grid, or any other grid size. */
 export function GridSnapper({ messages, tableLabels }: GridSnapperProps) {
   const [grid, setGrid] = useState(8);
   const [mode, setMode] = useState<SnapMode>("round");

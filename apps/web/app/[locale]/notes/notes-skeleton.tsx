@@ -4,14 +4,9 @@ import { iosGlassClassName } from "../../../components/ios/ios-glass";
 import { IosSkeleton } from "../../../components/ios/ios-skeleton";
 
 interface NotesSkeletonProps {
-  /** The folder list's title, shown right away so the screen paints before notes load. */
   title?: string;
 }
 
-/**
- * The Notes folder list with shimmering placeholders while notes load from the device. On wide
- * screens it takes the floating sidebar's shape so the layout does not jump once notes load.
- */
 export function NotesSkeleton({ title }: NotesSkeletonProps) {
   return (
     <div

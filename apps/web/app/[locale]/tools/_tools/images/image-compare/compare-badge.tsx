@@ -6,7 +6,6 @@ interface CompareBadgeProps {
   side: "left" | "right";
 }
 
-/** A small glass label naming the image shown in a corner of the stage. */
 export function CompareBadge({ label, side }: CompareBadgeProps) {
   return (
     <Text

@@ -1,4 +1,3 @@
-/** Reads a URL, assuming `https://` when the scheme is missing. */
 export function readUrl(text: string) {
   const trimmed = text.trim();
   if (!trimmed) return undefined;
@@ -39,8 +38,7 @@ function adaptBias(delta: number, pointCount: number, isFirst: boolean) {
   return bias + Math.floor((36 * scaledDelta) / (scaledDelta + 38));
 }
 
-/** Decodes one Punycode label (without `xn--`) as RFC 3492 describes. */
-export function decodePunycode(input: string) {
+function decodePunycode(input: string) {
   const output: number[] = [];
   const basicEnd = input.lastIndexOf("-");
   for (let index = 0; index < Math.max(basicEnd, 0); index += 1) {
@@ -73,8 +71,7 @@ export function decodePunycode(input: string) {
   return String.fromCodePoint(...output);
 }
 
-/** Shows an internationalized hostname in Unicode, such as `xn--mnchen-3ya.de` → `münchen.de`. */
-export function toUnicodeHostname(hostname: string) {
+function toUnicodeHostname(hostname: string) {
   return hostname
     .split(".")
     .map(function decodeLabel(label) {
@@ -123,10 +120,6 @@ const arrayStyles = ["repeat", "brackets", "index", "comma"] as const;
 
 export type ArrayStyle = (typeof arrayStyles)[number];
 
-/**
- * Encodes pairs as a query string. Repeated names become arrays written in the chosen style:
- * `a=1&a=2`, `a[]=1&a[]=2`, `a[0]=1&a[1]=2`, or `a=1,2`.
- */
 export function buildQueryString(
   pairs: readonly (readonly [string, string])[],
   arrayStyle: ArrayStyle,
@@ -154,7 +147,6 @@ export function buildQueryString(
   return parts.join("&");
 }
 
-/** Joins a base URL and a query string, keeping any fragment last. */
 export function joinUrlAndQuery(base: string, query: string) {
   if (!query) return base;
   const hashIndex = base.indexOf("#");
@@ -170,7 +162,6 @@ export type UtmField = (typeof utmFields)[number];
 
 export type UtmValues = Readonly<Record<UtmField, string>>;
 
-/** Adds `utm_*` parameters to a URL, replacing existing ones of the same name. */
 export function buildUtmUrl(base: string, values: UtmValues) {
   const url = readUrl(base);
   if (!url) return undefined;
@@ -181,7 +172,6 @@ export function buildUtmUrl(base: string, values: UtmValues) {
   return url.href;
 }
 
-/** Tracking parameters removed by default; a trailing `*` matches any suffix. */
 export const trackingParameters = [
   "utm_*",
   "fbclid",
@@ -232,7 +222,6 @@ export const trackingParameters = [
   "trkCampaign",
 ] as const;
 
-/** Splits a list typed by the user into parameter names or `prefix*` patterns. */
 export function parseParameterList(text: string) {
   return text
     .split(/[\s,]+/)
@@ -250,7 +239,6 @@ function matchesPattern(name: string, pattern: string) {
     : lowerName === lowerPattern;
 }
 
-/** Removes tracking parameters from a URL and reports which were removed. */
 export function cleanUrl(text: string, patterns: readonly string[]) {
   const url = readUrl(text);
   if (!url) return undefined;
@@ -277,10 +265,6 @@ export interface GithubLocation {
   repo: string;
 }
 
-/**
- * Reads a GitHub repository, folder, or file link, including `raw.githubusercontent.com`
- * links and SSH clone addresses such as `git@github.com:owner/repo.git`.
- */
 export function parseGithubUrl(text: string): GithubLocation | undefined {
   const trimmed = text.trim();
   const ssh = /^(?:ssh:\/\/)?git@github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?\/?$/i.exec(trimmed);
@@ -312,7 +296,6 @@ function encodePath(path: string) {
   return path.split("/").map(encodeURIComponent).join("/");
 }
 
-/** Every useful link for a GitHub location; file-only links appear only for files. */
 export function getGithubLinks(location: GithubLocation) {
   const { owner, repo, ref, path } = location;
   const repository = `https://github.com/${owner}/${repo}`;

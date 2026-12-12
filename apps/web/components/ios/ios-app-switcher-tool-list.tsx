@@ -14,7 +14,6 @@ import { IosAppIcon } from "./ios-app-icon";
 import { IosIntentPrefetchLink } from "./ios-intent-prefetch-link";
 
 interface IosAppSwitcherToolListProps {
-  /** Lists one category's tools; ignored while there is a query. */
   category: ToolCategoryId | null;
   currentHref: string;
   directoryPromise: Promise<Readonly<Record<string, string>>>;
@@ -25,7 +24,6 @@ interface IosAppSwitcherToolListProps {
 
 const maximumSearchResults = 40;
 
-/** The tool rows of a category submenu, or the tools matching a search, with translated names. */
 export function IosAppSwitcherToolList({
   category,
   currentHref,

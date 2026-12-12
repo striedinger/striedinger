@@ -7,10 +7,6 @@ import {
   type RasterizeProgressCallback,
 } from "./rasterize-pdf-document";
 
-/**
- * "Smallest" mode renders every page, which can take seconds on long documents, so it runs in
- * a worker with OffscreenCanvas and falls back to the main thread only where that is missing.
- */
 export async function rasterizePdf(
   file: File,
   options: RasterizePdfOptions,

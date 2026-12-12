@@ -1,11 +1,6 @@
-/** Measures a string's width in points. */
 export type MeasureText = (text: string) => number;
 
-/**
- * Breaks one line of text into lines no wider than `maxWidth`, at spaces where possible and
- * inside words that are too long on their own. Leading indentation is kept.
- */
-export function wrapLine(line: string, measure: MeasureText, maxWidth: number): string[] {
+function wrapLine(line: string, measure: MeasureText, maxWidth: number): string[] {
   if (line === "" || measure(line) <= maxWidth) return [line];
   const lines: string[] = [];
   let current = "";
@@ -38,7 +33,6 @@ export function wrapLine(line: string, measure: MeasureText, maxWidth: number): 
   return lines;
 }
 
-/** Wraps every line of a text, expanding tabs to four spaces. */
 export function wrapText(text: string, measure: MeasureText, maxWidth: number) {
   return text
     .replaceAll("\r\n", "\n")
@@ -50,7 +44,6 @@ export function wrapText(text: string, measure: MeasureText, maxWidth: number) {
     });
 }
 
-/** Splits lines into pages of at most `linesPerPage`; empty text still makes one page. */
 export function paginateLines(lines: readonly string[], linesPerPage: number) {
   const perPage = Math.max(1, Math.floor(linesPerPage));
   const pages: string[][] = [];

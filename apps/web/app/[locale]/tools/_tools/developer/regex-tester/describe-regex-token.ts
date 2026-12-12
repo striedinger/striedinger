@@ -51,7 +51,6 @@ function selectMessageKey(token: RegexToken, flags: string): RegexTesterMessageK
   return tokenMessages[token.kind];
 }
 
-/** Explains one token of a pattern in the reader's language. */
 export function describeRegexToken(
   token: RegexToken,
   flags: string,

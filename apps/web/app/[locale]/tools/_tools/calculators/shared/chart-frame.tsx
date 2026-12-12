@@ -14,7 +14,6 @@ interface ChartFrameProps {
   minLabel: string;
 }
 
-/** The heading, legend, axis labels, and grid around a calculator chart's plot. */
 export function ChartFrame({
   categories,
   children,

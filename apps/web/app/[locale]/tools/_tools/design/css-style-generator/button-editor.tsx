@@ -40,7 +40,6 @@ function formatPixels(value: number) {
   return `${String(value)}px`;
 }
 
-/** A button in six styles with hover, active, and focus states. */
 export function ButtonEditor({ messages }: ButtonEditorProps) {
   const [options, setOptions] = useState<ButtonOptions>({
     color: "#007aff",

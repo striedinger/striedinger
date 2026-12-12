@@ -146,7 +146,6 @@ function ordinal(value: number) {
   return [thousandWord, rest ? ordinalBelowThousand(rest) : ""].filter(Boolean).join(" ");
 }
 
-/** Brazilian Portuguese with the short scale: “cento e vinte e três”, “um bilhão”. */
 export const portugueseNumberWords: NumberWordsLanguage = {
   cardinal,
   ordinal,

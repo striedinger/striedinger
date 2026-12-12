@@ -1,16 +1,3 @@
-//! Plays random battles with the sample content and reports engine throughput.
-//!
-//! Teams are generated before timing starts, and choices come from [`Battle::choices`] into a
-//! reused buffer, so the measurement covers building battles and resolving turns.
-//!
-//! ```sh
-//! cargo run --release -p pkmn --example simulate -- 20000
-//! cargo run -p pkmn --example simulate -- 1 --log
-//! cargo run --release -p pkmn --example simulate -- 20000 --doubles
-//! cargo run --release -p pkmn --example simulate -- 20000 --triples
-//! cargo run --release -p pkmn --example simulate -- 20000 --free-for-all
-//! ```
-
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -112,7 +99,6 @@ fn pick<T: Copy>(options: &[T], prng: &mut Prng) -> T {
     options[usize::try_from(prng.below(length)).expect("index fits")]
 }
 
-/// Content names to build random sets from, gathered once.
 struct Names {
     species: Vec<String>,
     moves: Vec<String>,
@@ -285,7 +271,6 @@ fn describe(dex: &Dex, event: &Event) -> String {
     }
 }
 
-/// A move being used, and how it went.
 fn describe_move_event(dex: &Dex, event: &Event) -> String {
     match *event {
         Event::Move {
@@ -327,7 +312,6 @@ fn describe_move_event(dex: &Dex, event: &Event) -> String {
     }
 }
 
-/// Statuses, volatile statuses, stat stages, weather, terrain, and side conditions.
 fn describe_condition_event(dex: &Dex, event: &Event) -> String {
     match *event {
         Event::Status {

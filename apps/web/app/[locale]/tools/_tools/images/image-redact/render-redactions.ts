@@ -38,10 +38,6 @@ function traceShape(
   context.stroke();
 }
 
-/**
- * Burns redactions into a canvas, region by region. `scale` is the canvas's size relative to
- * the full-resolution image; the result keeps no trace of the covered pixels.
- */
 export async function burnRedactions(
   canvas: HTMLCanvasElement,
   regions: readonly RedactRegion[],
@@ -62,7 +58,7 @@ export async function burnRedactions(
     const area = getProcessingArea(region, image, scale, canvas);
     if (area.width < 1 || area.height < 1) continue;
     const pixels = context.getImageData(area.x, area.y, area.width, area.height);
-    // oxlint-disable-next-line no-await-in-loop -- Overlapping regions build on the previous result.
+    // oxlint-disable-next-line no-await-in-loop
     const obscured = await pixelStepsClient.process(pixels, { steps: [step], scale });
     const layer = createCanvas(area.width, area.height);
     const layerContext = getContext2d(layer);

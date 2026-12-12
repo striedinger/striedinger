@@ -12,7 +12,6 @@ interface ViewerOutlineListProps {
   onNavigate: (pageNumber: number) => void;
 }
 
-/** The document's bookmarks as nested links to their pages. */
 export function ViewerOutlineList({
   currentPage,
   depth = 0,

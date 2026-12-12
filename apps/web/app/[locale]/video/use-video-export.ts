@@ -10,11 +10,6 @@ export type VideoExportState =
   | { file: File; kind: "done"; settingsKey: string }
   | { kind: "error" };
 
-/**
- * Runs exports in a worker, so decoding, encoding, and writing never block the page. The
- * result remembers the settings it was made with, so changes invalidate it. Leaving the page,
- * including when Next.js keeps it hidden, cancels a running export and keeps a finished one.
- */
 export function useVideoExport() {
   const [state, setState] = useState<VideoExportState>({ kind: "idle" });
   const workerRef = useRef<Worker | null>(null);

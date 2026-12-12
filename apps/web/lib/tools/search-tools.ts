@@ -1,14 +1,9 @@
 import type { ToolCatalogEntry } from "./tool-catalog-types";
 
-/** Folds case and accents so "resume" finds "Résumé" and "pdf" finds "PDF". */
 function normalizeSearchText(text: string) {
   return text.normalize("NFKD").replaceAll(/\p{M}/gu, "").toLocaleLowerCase();
 }
 
-/**
- * Finds the tools whose translated or English name, description, or keywords contain every
- * word of the query, best matches first: names before keywords before descriptions.
- */
 export function searchTools(
   tools: readonly ToolCatalogEntry[],
   query: string,

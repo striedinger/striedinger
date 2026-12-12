@@ -11,7 +11,6 @@ import { IosListSection } from "../../../../../../components/ios/ios-list-sectio
 import { formatBytes } from "../../../../../../lib/format-bytes";
 
 interface PdfResultSectionProps {
-  /** More rows under the file, such as what an operation changed. */
   children?: ReactNode;
   downloadLabel: string;
   footer?: ReactNode;
@@ -21,7 +20,6 @@ interface PdfResultSectionProps {
   size: number;
 }
 
-/** The finished document: its name and size with a download button, announced when it appears. */
 export function PdfResultSection({
   children,
   downloadLabel,

@@ -1,22 +1,13 @@
-/** Thrown when a PDF needs a password to open, or the password given is wrong. */
 export class PdfPasswordError extends Error {
   override name = "PdfPasswordError";
 }
 
 const encryptMarker = new TextEncoder().encode("/Encrypt");
 
-/** Whether a file looks like a PDF by its type or extension. */
 export function isPdfFile(file: File) {
   return file.type === "application/pdf" || /\.pdf$/i.test(file.name);
 }
 
-/**
- * Reads a PDF into bytes that pdf.js and pdf-lib can both open without a password. Encrypted
- * documents are decrypted on this device with qpdf, so every later step works on plain bytes
- * and pdf-lib, which cannot decrypt, can still edit them.
- *
- * @throws {PdfPasswordError} when the document needs a password and `password` is missing or wrong.
- */
 export async function readPdfBytes(file: File, password = ""): Promise<Uint8Array> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!hasEncryptionDictionary(bytes)) return bytes;
@@ -32,10 +23,6 @@ export async function readPdfBytes(file: File, password = ""): Promise<Uint8Arra
   }
 }
 
-/**
- * Whether PDF bytes mention an `/Encrypt` dictionary, a quick check that needs no parsing.
- * It can be wrong only for an unencrypted file that has the word in uncompressed content.
- */
 export function hasEncryptionDictionary(bytes: Uint8Array) {
   return containsBytes(bytes, encryptMarker);
 }

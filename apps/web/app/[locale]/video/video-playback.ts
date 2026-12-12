@@ -7,9 +7,7 @@ import type {
 
 import { AudioBufferSink, CanvasSink } from "mediabunny";
 
-/** The longest edge previews decode at; phones show the preview far smaller than 4K. */
 const previewLongEdge = 1280;
-/** How far ahead of the playhead audio is decoded and scheduled, in seconds. */
 const audioLookahead = 1;
 
 export interface VideoPlayback {
@@ -17,7 +15,6 @@ export interface VideoPlayback {
   readonly paused: boolean;
   dispose: () => void;
   pause: () => void;
-  /** Starts playback. Call it from a tap so the browser lets audio start. */
   play: () => void;
   seek: (time: number) => void;
 }
@@ -32,12 +29,6 @@ interface VideoPlaybackOptions {
   width: number;
 }
 
-/**
- * Plays a video by decoding it with WebCodecs, drawing frames onto a canvas and scheduling audio
- * through Web Audio, whose clock drives the picture. This is the same decoder that renders the
- * filmstrip and exports, so whatever the editor can open it can preview, including on iOS
- * Safari, whose video element stalls on files chosen from the photo library.
- */
 export function createVideoPlayback({
   audioTrack,
   canvas,
@@ -62,22 +53,14 @@ export function createVideoPlayback({
 
   let audioContext: AudioContext | null = null;
   let isPlaying = false;
-  /** Whether the audio clock is driving the playhead, which waits for old decoders to close. */
   let isClockRunning = false;
-  /** The media time playback started from, or the paused position. */
   let startTime = 0;
-  /** The audio clock's time when playback started. */
   let contextStartTime = 0;
-  /** Bumped on every play, pause, and seek so stale decoding loops stop. */
   let generation = 0;
   let animationFrame = 0;
   let nextFrame: WrappedCanvas | null = null;
   let videoFrames: AsyncGenerator<WrappedCanvas> | null = null;
   let audioBuffers: AsyncGenerator<WrappedAudioBuffer> | null = null;
-  /**
-   * Settles once the decoders of earlier runs have closed. New decoders wait for it, so seeking
-   * quickly never stacks up hardware decoders, which iOS has few of and loses audio to.
-   */
   let decodersClosed: Promise<unknown> = Promise.resolve();
   let isFetchingStill = false;
   let pendingStillTime: number | null = null;
@@ -209,10 +192,6 @@ export function createVideoPlayback({
     });
   }
 
-  /**
-   * Starts a fresh audio context for each play. iOS can silence a context for good, for example
-   * when the system reclaims its media process, while it still reports that it is running.
-   */
   function replaceAudioContext() {
     void audioContext?.close().catch(ignoreDecodeError);
     audioContext = new AudioContext();
@@ -266,7 +245,6 @@ export function createVideoPlayback({
   };
 }
 
-/** A file the browser cannot decode keeps its last frame, or plays silently. */
 function ignoreDecodeError() {
   return undefined;
 }

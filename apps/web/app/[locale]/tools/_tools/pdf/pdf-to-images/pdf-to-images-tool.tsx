@@ -56,7 +56,6 @@ const defaultSettings: ImageExportSettings = {
   type: "image/png",
 };
 
-/** Previews beyond this many are listed without a picture to save memory. */
 const maximumPreviews = 60;
 
 function canRenderInWorker() {

@@ -1,22 +1,15 @@
 use serde::{Deserialize, Serialize};
 
-/// Runtime input restriction; never inferred from TypeScript annotations.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum Domain {
-    /// Every supported primitive input, independently per argument.
     #[serde(rename = "number-boolean-null-undefined")]
     Modeled,
-    /// All primitive IEEE binary64 numbers, including NaN and signed zero.
     Number,
-    /// Numbers and undefined.
     NumberUndefined,
-    /// Primitive booleans.
     Boolean,
 }
 
-/// A terminal string value of at most 16 printable ASCII characters.
-/// Zero padding is injective because the alphabet excludes NUL.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(try_from = "String", into = "String")]
 pub struct Label([u8; 16]);
@@ -48,19 +41,13 @@ impl Label {
     }
 }
 
-/// Lossless primitive encoding. Number payload is the IEEE binary64 bit pattern.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(tag = "kind", content = "payload", rename_all = "snake_case")]
 pub enum Value {
-    /// IEEE binary64 bits; all NaNs are observationally equal.
     Number(#[serde(with = "bits")] u64),
-    /// Primitive boolean.
     Boolean(bool),
-    /// Undefined.
     Undefined,
-    /// Null.
     Null,
-    /// Literal return label, never an operand or argument.
     String(Label),
 }
 impl Value {
@@ -87,8 +74,6 @@ impl Value {
             Self::String(_) => unreachable!("validated terminal label"),
         }
     }
-    /// ECMA-262 `SameValue` for the supported primitive value universe.
-    /// NaN payloads compare equal; positive and negative zero remain distinct.
     #[must_use]
     pub fn same_value(self, other: Self) -> bool {
         self == other
@@ -98,15 +83,12 @@ impl Value {
 
 macro_rules! operators {
     ($name:ident { $($variant:ident => $token:literal),+ $(,)? }) => {
-        #[doc = concat!("Supported ", stringify!($name), " operations in the primitive model.")]
         #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
         pub enum $name {
-            $(#[doc = concat!("ECMAScript `", $token, "` operation.")]
-              #[serde(rename=$token)]
+            $(#[serde(rename=$token)]
               $variant),+
         }
         impl $name {
-            /// Stable operation spelling for serialization and replay.
             #[must_use]
             pub const fn as_str(self) -> &'static str {
                 match self { $(Self::$variant => $token),+ }
@@ -151,22 +133,15 @@ operators! { BinaryOp {
     Max => "max",
 }}
 
-/// Syntax-independent, explicit ordered expression IR. Parameter identities are positional.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub enum Expr {
-    /// Literal value.
     Literal(Value),
-    /// Positional input.
     Input(usize),
-    /// Ordered unary operation.
     Unary(UnaryOp, Box<Self>),
-    /// Ordered binary operation, including short circuit operators.
     Binary(BinaryOp, Box<Self>, Box<Self>),
-    /// Lazy conditional, with test, consequent and alternate.
     Select(Box<Self>, Box<Self>, Box<Self>),
 }
 
-/// Pure terminating function after substitution of immutable local bindings.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(try_from = "RawFunction")]
 pub struct Function {
@@ -229,12 +204,10 @@ impl Expr {
 }
 
 impl Function {
-    /// Exact number of positional arguments.
     #[must_use]
     pub const fn arity(&self) -> usize {
         self.arity
     }
-    /// Validated return expression.
     #[must_use]
     pub const fn result(&self) -> &Expr {
         &self.result
@@ -259,10 +232,6 @@ fn int32(v: Value) -> i32 {
     signed as i32
 }
 
-/// Evaluate validated IR on the exact argument list.
-///
-/// # Errors
-/// Rejects string labels, missing and extra inputs.
 pub fn evaluate(function: &Function, inputs: &[Value]) -> Result<Value, String> {
     if inputs.len() != function.arity {
         return Err("inputs must match function arity".into());
@@ -362,10 +331,6 @@ fn interpret(expression: &Expr, inputs: &[Value]) -> Value {
     }
 }
 
-/// Deterministic edge corpus; discoveries are concrete evidence, never proofs of equivalence.
-///
-/// # Errors
-/// Rejects domain lengths inconsistent with either function.
 pub fn counterexamples(
     left: &Function,
     right: &Function,

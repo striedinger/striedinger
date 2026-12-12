@@ -2,7 +2,6 @@ import { bigOne, bigZero } from "./big-constants";
 import { gcd } from "./big-integers";
 import { parseDecimal } from "./fractions";
 
-/** Parses ratio terms written as `16:9`, `1920 : 1080`, or `2:3:5`. */
 function parseRatio(text: string) {
   const terms = text.split(":").map(function trimTerm(term) {
     return term.trim();
@@ -21,7 +20,6 @@ function parseRatio(text: string) {
   });
 }
 
-/** Reduces ratio terms, decimals included, to the smallest whole numbers in the same proportion. */
 export function simplifyRatio(text: string) {
   const terms = parseRatio(text);
   if (!terms) return null;
@@ -40,7 +38,6 @@ export function simplifyRatio(text: string) {
   });
 }
 
-/** Solves a : b = c : x for x. */
 export function solveProportion(a: number, b: number, c: number) {
   return a === 0 ? Number.NaN : (b * c) / a;
 }

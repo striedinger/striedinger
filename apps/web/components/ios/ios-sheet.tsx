@@ -14,30 +14,19 @@ import { useIosPortalContainer } from "./ios-portal-container";
 interface IosSheetProps {
   children: ReactNode;
   closeLabel: string;
-  /** Replaces the scrolling content area's padding. */
   contentClassName?: string;
   description?: ReactNode;
-  /** `large` fills nearly the whole screen, for sheets that present a full view of content. */
   detent?: "medium" | "large";
-  /** Lifts the sheet above the software keyboard, for sheets with text fields. */
   followsKeyboard?: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Runs once the sheet has finished sliding in or out. */
   onOpenChangeComplete?: (open: boolean) => void;
   open: boolean;
-  /** Shown under a leading title, such as a stock's company name under its ticker. */
   subtitle?: ReactNode;
   title: ReactNode;
-  /** `leading` puts a large title on the left with the actions and close button on the right. */
   titleAlignment?: "center" | "leading";
-  /** Buttons beside the close button. */
   trailing?: ReactNode;
 }
 
-/**
- * The iOS bottom sheet: a grabber, a close button beside a centered title, and scrolling
- * content, which swipes down to dismiss. It opens one frame after mounting so it slides in.
- */
 export function IosSheet({
   children,
   closeLabel,

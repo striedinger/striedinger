@@ -1,10 +1,6 @@
 import AppKit
 import ApplicationServices
 
-/// Puts text into whatever field has focus, in any app.
-///
-/// Uses the clipboard + a synthetic Cmd+V because it works almost everywhere
-/// (browsers, Electron apps, terminals). The user's clipboard is restored afterwards.
 enum TextInserter {
     private static let kVK_ANSI_V: CGKeyCode = 9
     private static let kVK_ANSI_C: CGKeyCode = 8
@@ -28,8 +24,6 @@ enum TextInserter {
         }
     }
 
-    /// The focused app's selected text. Tries Accessibility first (instant, no
-    /// clipboard churn), then falls back to Cmd+C.
     static func selectedText() -> String? {
         if let text = selectedTextViaAccessibility(), !text.isEmpty { return text }
 

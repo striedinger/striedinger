@@ -15,7 +15,6 @@ export interface SpectrogramView {
 
 export const spectrogramHeight = 512;
 
-/** For each display row, top first, the range of frequency bins it covers. */
 function createRowBins(binCount: number, nyquist: number, scale: FrequencyScale, height: number) {
   const binHertz = nyquist / (binCount - 1);
   return Array.from({ length: height }, function binsForRow(_, row) {
@@ -27,7 +26,6 @@ function createRowBins(binCount: number, nyquist: number, scale: FrequencyScale,
   });
 }
 
-/** Paints a spectrogram onto a canvas one pixel per column, with the pitch track over it. */
 export function drawSpectrogram(
   canvas: HTMLCanvasElement,
   spectrogram: Spectrogram,

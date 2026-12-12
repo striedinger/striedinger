@@ -19,7 +19,6 @@ export type FramesRequest =
   | (ImageSettings & {
       columns: number;
       file: File;
-      /** Lines drawn above the grid, such as the file name and its details. */
       header: string[];
       id: number;
       kind: "grid";

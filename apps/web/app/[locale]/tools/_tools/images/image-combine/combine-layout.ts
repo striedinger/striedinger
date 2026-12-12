@@ -5,7 +5,6 @@ export const combineAlignments = ["start", "center", "end"] as const;
 export type CombineAlignment = (typeof combineAlignments)[number];
 
 export const sizeMatchings = ["original", "smallest", "largest"] as const;
-/** Scales images to a common width (stacked, grid) or height (side by side). */
 export type SizeMatching = (typeof sizeMatchings)[number];
 
 export interface CombineOptions {
@@ -64,7 +63,6 @@ function roundSize(size: Size): Size {
   };
 }
 
-/** Places images in a column, a row, or a grid, with spacing between them and padding around. */
 export function computeCombineLayout(
   sizes: readonly Size[],
   options: CombineOptions,
@@ -148,7 +146,6 @@ export function computeCombineLayout(
   };
 }
 
-/** The same layout at a smaller scale, for previews or to fit canvas limits. */
 export function scaleLayout(layout: CombineLayout, scale: number): CombineLayout {
   if (scale === 1) return layout;
   return {

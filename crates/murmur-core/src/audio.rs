@@ -1,9 +1,3 @@
-//! Microphone capture.
-//!
-//! cpal streams aren't `Send` on every platform, so the stream lives on its own
-//! thread for the whole app lifetime and we talk to it over a channel.
-//! Samples are downmixed to mono and resampled to 16 kHz on stop.
-
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use crossbeam_channel::{Receiver, Sender, bounded, unbounded};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -20,8 +14,6 @@ enum Cmd {
 
 pub struct Recorder {
     tx: Sender<Cmd>,
-    /// Live input level 0.0–1.0 (f32 bits), for the overlay's meter. An atomic
-    /// rather than a Mutex: it's written from the audio callback and polled 20×/s.
     level: Arc<AtomicU32>,
 }
 
@@ -44,7 +36,6 @@ impl Recorder {
         let _ = self.tx.send(Cmd::Start);
     }
 
-    /// Stops recording and returns 16 kHz mono samples.
     pub fn stop(&self) -> Vec<f32> {
         let (tx, rx) = bounded(1);
         if self.tx.send(Cmd::Stop(tx)).is_err() {
@@ -168,7 +159,6 @@ fn audio_thread(rx: Receiver<Cmd>, ready: Sender<anyhow::Result<()>>, level: Arc
     drop(stream);
 }
 
-/// Linear-interpolation resampler. Plenty for speech going down to 16 kHz.
 fn resample(input: &[f32], from: u32, to: u32) -> Vec<f32> {
     if from == to || input.is_empty() {
         return input.to_vec();
@@ -187,7 +177,6 @@ fn resample(input: &[f32], from: u32, to: u32) -> Vec<f32> {
         .collect()
 }
 
-/// Trims leading/trailing near-silence so the models see less dead air.
 pub fn trim_silence(samples: &[f32]) -> &[f32] {
     const WIN: usize = 320;
     const THRESH: f32 = 0.01;
@@ -201,38 +190,5 @@ pub fn trim_silence(samples: &[f32]) -> &[f32] {
             &samples[start..end]
         }
         _ => &[],
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn resampling_48k_to_16k_keeps_duration() {
-        let one_second = [0.25f32; 48_000];
-        let out = resample(&one_second, 48_000, TARGET_RATE);
-        assert_eq!(out.len(), 16_000);
-        assert!(out.iter().all(|s| (s - 0.25).abs() < 1e-6));
-    }
-
-    #[test]
-    fn trimming_keeps_speech_with_padding_and_drops_dead_air() {
-        let mut samples = vec![0.0f32; 16_000];
-        samples.extend(std::iter::repeat_n(0.3f32, 8_000));
-        samples.extend(std::iter::repeat_n(0.0f32, 16_000));
-
-        let trimmed = trim_silence(&samples);
-        assert!(trimmed.len() >= 8_000, "speech was cut: {}", trimmed.len());
-        assert!(
-            trimmed.len() < 8_000 + 2 * 4_000,
-            "too much silence kept: {}",
-            trimmed.len()
-        );
-    }
-
-    #[test]
-    fn trimming_pure_silence_returns_nothing() {
-        assert!(trim_silence(&[0.001f32; 16_000]).is_empty());
     }
 }

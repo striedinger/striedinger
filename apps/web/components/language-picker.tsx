@@ -32,11 +32,6 @@ const LanguageSelect = lazy(function loadLanguageSelect() {
   });
 });
 
-/**
- * Shows the current language in a button that looks like the select trigger, and swaps in
- * the real select the first time it is pressed or reached by keyboard. Hovering or touching
- * starts the download early.
- */
 export function LanguagePicker({ label, locale }: LanguagePickerProps) {
   const [activation, setActivation] = useState<Activation | null>(null);
 

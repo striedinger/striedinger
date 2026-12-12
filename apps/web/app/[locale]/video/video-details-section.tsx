@@ -15,7 +15,6 @@ interface VideoDetailsSectionProps {
   onDetailsChange: (details: VideoDetails) => void;
 }
 
-/** The metadata written into the exported file, and facts about the original. */
 export function VideoDetailsSection({
   details,
   fileSize,

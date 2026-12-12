@@ -2,7 +2,6 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 
 import { findDestinationPageIndex } from "../shared/pdf-destinations";
 
-/** The first page of each top-level bookmark, with its title, in outline order. */
 export async function readBookmarkStarts(document: PDFDocumentProxy) {
   const outline = (await document.getOutline()) as Awaited<
     ReturnType<PDFDocumentProxy["getOutline"]>

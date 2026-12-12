@@ -14,7 +14,6 @@ export type CalculatorAction =
 
 export type CalculatorKeyTone = "digit" | "operator" | "function" | "control" | "accent";
 
-/** A keypad key: text it inserts, or an action, with an accessible name when its label is a symbol. */
 export interface CalculatorKey {
   action?: CalculatorAction;
   ariaLabel?: ScientificCalculatorMessageKey;
@@ -43,7 +42,6 @@ function functionKey(
   return insertKey(insert, label, insert, "function", ariaLabel);
 }
 
-/** The functions whose keys change with the 2nd key, as [first, second] pairs. */
 const trigonometryPairs: readonly (readonly [CalculatorKey, CalculatorKey])[] = [
   [functionKey("sin", "sin(", "Sine"), functionKey("sin⁻¹", "asin(", "Inverse sine")],
   [functionKey("cos", "cos(", "Cosine"), functionKey("cos⁻¹", "acos(", "Inverse cosine")],
@@ -83,7 +81,6 @@ function pickLayer(pairs: readonly (readonly [CalculatorKey, CalculatorKey])[], 
   });
 }
 
-/** The scientific keys in rows of six, for the first or second function layer. */
 export function getScientificKeys(isSecond: boolean): readonly CalculatorKey[] {
   return [
     {
@@ -121,7 +118,6 @@ export function getScientificKeys(isSecond: boolean): readonly CalculatorKey[] {
   ];
 }
 
-/** The basic keypad in rows of four. */
 export const basicKeys: readonly CalculatorKey[] = [
   { id: "clear", label: "AC", action: "clear", tone: "control", ariaLabel: "Clear all" },
   { id: "delete", label: "⌫", action: "delete", tone: "control", ariaLabel: "Delete" },

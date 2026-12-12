@@ -11,7 +11,6 @@ interface RouteLocation {
 const routeParameterPattern = /^[\w-]{1,64}$/;
 const stackedLayoutQuery = "(max-width: 767px)";
 
-/** Reads `/notes/[folderId]/[noteId]`, with or without a locale prefix. */
 function parseNotesPath({ pathname }: RouteLocation): NotesRoute {
   const segments = pathname.split("/").filter(Boolean);
   const [folderId, noteId] = segments.slice(segments.indexOf("notes") + 1).map(decodeURIComponent);
@@ -30,7 +29,6 @@ function isStackedLayout() {
   return typeof window.matchMedia === "function" && window.matchMedia(stackedLayoutQuery).matches;
 }
 
-/** The URL for a route, keeping the locale prefix the visitor arrived with. */
 function createNotesHref(route: NotesRoute, currentPathname: string) {
   const segments = currentPathname.split("/").filter(Boolean);
   const basePath = `/${segments.slice(0, segments.indexOf("notes") + 1).join("/")}`;
@@ -46,7 +44,6 @@ function createRouteHref(route: NotesRoute) {
   return createNotesHref(route, window.location.pathname);
 }
 
-/** Notes keeps its open folder and note in the path; screens push and pop on phones. */
 export function useNotesRoute() {
   return useIosNavigation({
     createHref: createRouteHref,

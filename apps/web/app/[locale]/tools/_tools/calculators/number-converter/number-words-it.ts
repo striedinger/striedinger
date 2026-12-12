@@ -71,12 +71,10 @@ function scaled(value: number, singular: string, plural: string) {
     : `${dropFinalUno(accentFinalTre(belowMillion(value)))} ${plural}`;
 }
 
-/** “uno” loses its vowel before a noun: ventunmila, ventun milioni. */
 function dropFinalUno(words: string) {
   return words.length > 3 ? words.replace(/uno$/, "un") : words;
 }
 
-/** Compounds ending in “tre” take an accent: ventitré, centotré. */
 function accentFinalTre(words: string) {
   return words.length > 3 ? words.replace(/tre$/, "tré") : words;
 }
@@ -122,7 +120,6 @@ function ordinal(value: number) {
   return `${words.slice(0, -1)}esimo`;
 }
 
-/** Italian, written as one word below a million: “centoventitré”, “duemila”, “ventunesimo”. */
 export const italianNumberWords: NumberWordsLanguage = {
   cardinal,
   ordinal,

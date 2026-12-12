@@ -100,7 +100,7 @@ export function AudioJoiner({ messages }: AudioJoinerProps) {
     const available = Math.max(0, maximumClips - items.length);
     for (const file of files.slice(0, available)) {
       try {
-        // oxlint-disable-next-line no-await-in-loop -- Decoding one file at a time keeps memory use bounded.
+        // oxlint-disable-next-line no-await-in-loop
         const clip = await decodeAudioFile(file);
         nextIdRef.current += 1;
         const item = { clip, id: nextIdRef.current, name: file.name };

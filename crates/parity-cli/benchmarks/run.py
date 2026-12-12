@@ -1,4 +1,3 @@
-"""Measure real CLI latency, including tool startup and counterexample replay."""
 import hashlib
 import json
 import platform

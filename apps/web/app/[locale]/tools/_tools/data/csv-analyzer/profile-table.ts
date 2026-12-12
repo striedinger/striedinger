@@ -11,7 +11,6 @@ import { inspectTable } from "../shared/inspect-table";
 export interface ProfileRequest {
   delimiter: DelimiterChoice;
   hasHeader: boolean;
-  /** Counts placeholders such as `NA`, `N/A`, `null`, and `-` as missing. */
   treatPlaceholdersAsMissing: boolean;
   text: string;
 }
@@ -30,16 +29,12 @@ interface NumericProfile {
 }
 
 export interface ColumnProfile {
-  /** Earliest and latest dates, as ISO strings, for date columns. */
   dateRange: { max: string; min: string } | undefined;
   filledCount: number;
   kind: CellKind;
-  /** Shortest, longest, and mean length of the filled cells. */
   lengths: { max: number; mean: number; min: number };
   missingCount: number;
-  /** Missing cells per bin of rows, from 0 to 1, for the missing-values overview. */
   missingByBin: number[];
-  /** The header, or an empty string when the column has none. */
   name: string;
   numeric: NumericProfile | undefined;
   topValues: Array<{ count: number; value: string }>;
@@ -58,7 +53,6 @@ const placeholderPattern = /^(?:na|n\/a|null|none|nan|-|—|\?)$/i;
 const maximumBins = 40;
 const topValueCount = 5;
 
-/** Profiles every column of delimited text: type, missing values, distribution, and outliers. */
 export function profileTable(request: ProfileRequest): TableProfile {
   const parsed = parseDelimitedText(request.text, request.delimiter);
   const inspection = inspectTable(parsed, request.hasHeader);

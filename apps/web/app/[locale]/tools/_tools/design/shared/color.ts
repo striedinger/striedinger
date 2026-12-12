@@ -1,6 +1,5 @@
 import { namedColors } from "./named-colors";
 
-/** An sRGB color with channels from 0 to 1, which may fall outside that range before gamut mapping. */
 export interface Rgba {
   alpha: number;
   b: number;
@@ -8,7 +7,6 @@ export interface Rgba {
   r: number;
 }
 
-/** Hue in degrees, saturation and value from 0 to 1. */
 export interface Hsva {
   alpha: number;
   h: number;
@@ -16,7 +14,6 @@ export interface Hsva {
   v: number;
 }
 
-/** Lightness from 0 to 1, chroma from 0 to about 0.4, hue in degrees. */
 export interface Oklch {
   alpha: number;
   c: number;
@@ -110,14 +107,12 @@ function linearToRgb([r, g, b]: Vector, alpha: number): Rgba {
   return { r: toGamma(r), g: toGamma(g), b: toGamma(b), alpha };
 }
 
-/** Rounds to a number of decimals and drops a negative zero. */
 export function roundTo(value: number, decimals: number) {
   const factor = 10 ** decimals;
   const rounded = Math.round(value * factor) / factor;
   return Object.is(rounded, -0) ? 0 : rounded;
 }
 
-/** Clips each channel into the displayable sRGB range. */
 function clipRgb(color: Rgba): Rgba {
   return {
     r: clamp(color.r, 0, 1),
@@ -127,8 +122,7 @@ function clipRgb(color: Rgba): Rgba {
   };
 }
 
-/** Whether every channel lies in sRGB, allowing for rounding error. */
-export function isInSrgbGamut(color: Rgba, tolerance = 0.000_1) {
+function isInSrgbGamut(color: Rgba, tolerance = 0.000_1) {
   return [color.r, color.g, color.b].every(function isInRange(channel) {
     return channel >= -tolerance && channel <= 1 + tolerance;
   });
@@ -254,22 +248,16 @@ export function rgbToOklch(color: Rgba): Oklch {
   return { l, c: chroma, h: hue, alpha: color.alpha };
 }
 
-/** Converts OKLCH to sRGB without gamut mapping, so channels may fall outside 0–1. */
-export function oklchToRgb({ l, c, h, alpha }: Oklch): Rgba {
+function oklchToRgb({ l, c, h, alpha }: Oklch): Rgba {
   return oklabToRgb({ l, ...fromPolar(c, h) }, alpha);
 }
 
-/** The perceptual distance between two colors in OKLab, where about 0.02 is just noticeable. */
 function deltaEOk(first: Rgba, second: Rgba) {
   const a = rgbToOklab(first);
   const b = rgbToOklab(second);
   return Math.hypot(a.l - b.l, a.a - b.a, a.b - b.b);
 }
 
-/**
- * Maps an OKLCH color into sRGB with the CSS Color 4 algorithm: it lowers chroma at constant
- * lightness and hue until clipping changes the color by less than a just noticeable difference.
- */
 export function oklchToRgbInGamut(color: Oklch): Rgba {
   if (color.l >= 1) return { r: 1, g: 1, b: 1, alpha: color.alpha };
   if (color.l <= 0) return { r: 0, g: 0, b: 0, alpha: color.alpha };
@@ -302,7 +290,6 @@ export function oklchToRgbInGamut(color: Oklch): Rgba {
   return clipped;
 }
 
-/** Brings any color into sRGB by gamut mapping in OKLCH. */
 function toSrgbGamut(color: Rgba): Rgba {
   return isInSrgbGamut(color) ? clipRgb(color) : oklchToRgbInGamut(rgbToOklch(color));
 }
@@ -361,7 +348,6 @@ function parseAlpha(argument: Argument | undefined) {
   return clamp(argument.isPercent ? argument.value / 100 : argument.value, 0, 1);
 }
 
-/** A number that reads either as a percentage of `percentScale` or as a plain number. */
 function scaled(argument: Argument, percentScale: number) {
   return argument.isPercent ? (argument.value / 100) * percentScale : argument.value;
 }
@@ -454,11 +440,6 @@ function parseFunction(name: string, args: readonly Argument[]): Rgba | undefine
   }
 }
 
-/**
- * Parses any CSS color: hex, named colors, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`,
- * `oklab()`, `oklch()`, plus `hsv()`/`hsb()` and `cmyk()`/`device-cmyk()`. Returns
- * `undefined` for anything else. Wide-gamut results keep their out-of-range channels.
- */
 export function parseColor(input: string): Rgba | undefined {
   const text = input.trim().toLowerCase();
   if (!text) return undefined;
@@ -495,7 +476,6 @@ function alphaSuffix(alpha: number, separator: " / " | ", ") {
   return alpha < 1 ? `${separator}${formatNumber(alpha, 3)}` : "";
 }
 
-/** `#rrggbb`, or `#rrggbbaa` when the color is translucent. */
 export function formatHex(color: Rgba) {
   const mapped = toSrgbGamut(color);
   const bytes = [mapped.r, mapped.g, mapped.b];
@@ -507,7 +487,6 @@ export function formatHex(color: Rgba) {
     .join("")}`;
 }
 
-/** The six-digit hex a native color input accepts, without alpha. */
 export function formatOpaqueHex(color: Rgba) {
   return formatHex({ ...color, alpha: 1 });
 }
@@ -557,14 +536,12 @@ function formatOklab(color: Rgba) {
   return `oklab(${formatPercent(l, 2)} ${formatNumber(a, 4)} ${formatNumber(b, 4)}${alphaSuffix(color.alpha, " / ")})`;
 }
 
-/** `oklch(L% C H)` with lightness as a percentage. */
 export function formatOklch(color: Rgba | Oklch) {
   const oklch = "r" in color ? rgbToOklch(color) : color;
   return `oklch(${formatPercent(oklch.l, 2)} ${formatNumber(oklch.c, 4)} ${formatNumber(oklch.h, 2)}${alphaSuffix(oklch.alpha, " / ")})`;
 }
 
-/** A naive device CMYK approximation, without a print profile. */
-export function rgbToCmyk(color: Rgba) {
+function rgbToCmyk(color: Rgba) {
   const { r, g, b } = toSrgbGamut(color);
   const key = 1 - Math.max(r, g, b);
   if (key >= 1) return { c: 0, m: 0, y: 0, k: 1 };
@@ -581,7 +558,6 @@ function formatCmyk(color: Rgba) {
   return `cmyk(${formatPercent(c)}, ${formatPercent(m)}, ${formatPercent(y)}, ${formatPercent(k)})`;
 }
 
-/** Writes a color in a format, mapping it into sRGB first for sRGB-based formats. */
 export function formatColor(color: Rgba, format: ColorFormat) {
   switch (format) {
     case "hex":
@@ -607,7 +583,6 @@ export function formatColor(color: Rgba, format: ColorFormat) {
   }
 }
 
-/** The CSS named color closest to a color, and how far it is in OKLab. */
 export function findNearestNamedColor(color: Rgba) {
   const opaque = { ...toSrgbGamut(color), alpha: 1 };
   let nearest = { name: "black", distance: Number.POSITIVE_INFINITY };
@@ -620,13 +595,11 @@ export function findNearestNamedColor(color: Rgba) {
   return nearest;
 }
 
-/** WCAG 2 relative luminance of an opaque sRGB color. */
-export function relativeLuminance(color: Rgba) {
+function relativeLuminance(color: Rgba) {
   const [r, g, b] = rgbToLinear(clipRgb(color));
   return 0.212_6 * r + 0.715_2 * g + 0.072_2 * b;
 }
 
-/** Paints a translucent color over an opaque backdrop. */
 function compositeOver(foreground: Rgba, backdrop: Rgba): Rgba {
   const alpha = clamp(foreground.alpha, 0, 1);
   return {
@@ -637,7 +610,6 @@ function compositeOver(foreground: Rgba, backdrop: Rgba): Rgba {
   };
 }
 
-/** WCAG 2 contrast ratio, from 1 to 21. A translucent foreground is composited over the background. */
 export function contrastRatio(foreground: Rgba, background: Rgba) {
   const opaqueBackground = compositeOver(background, { r: 1, g: 1, b: 1, alpha: 1 });
   const first = relativeLuminance(compositeOver(foreground, opaqueBackground));
@@ -648,14 +620,10 @@ export function contrastRatio(foreground: Rgba, background: Rgba) {
 function apcaLuminance(color: Rgba) {
   const { r, g, b } = clipRgb(color);
   const luminance = 0.212_672_9 * r ** 2.4 + 0.715_152_2 * g ** 2.4 + 0.072_175 * b ** 2.4;
-  // oxlint-disable-next-line oxc/approx-constant -- APCA's black-level clamp exponent, not the square root of two
+  // oxlint-disable-next-line oxc/approx-constant
   return luminance < 0.022 ? luminance + (0.022 - luminance) ** 1.414 : luminance;
 }
 
-/**
- * APCA lightness contrast (Lc, version 0.0.98G-4g) of text on a background. Positive for dark
- * text on a light background, negative for light text on dark.
- */
 export function apcaContrast(text: Rgba, background: Rgba) {
   const opaqueBackground = compositeOver(background, { r: 1, g: 1, b: 1, alpha: 1 });
   const textY = apcaLuminance(compositeOver(text, opaqueBackground));
@@ -671,7 +639,6 @@ export function apcaContrast(text: Rgba, background: Rgba) {
 
 export type MixSpace = "srgb" | "oklab";
 
-/** Mixes two colors, `amount` being the share of the second, in sRGB or OKLab. */
 export function mixColors(first: Rgba, second: Rgba, amount: number, space: MixSpace = "oklab") {
   const t = clamp(amount, 0, 1);
   const alpha = first.alpha + (second.alpha - first.alpha) * t;
@@ -693,7 +660,6 @@ export function mixColors(first: Rgba, second: Rgba, amount: number, space: MixS
   );
 }
 
-/** Black or white, whichever has the stronger APCA contrast on a background. */
 export function readableTextColor(background: Rgba): Rgba {
   const white = { r: 1, g: 1, b: 1, alpha: 1 };
   const black = { r: 0, g: 0, b: 0, alpha: 1 };
@@ -702,7 +668,6 @@ export function readableTextColor(background: Rgba): Rgba {
     : black;
 }
 
-/** Converts a parsed color into the HSV a picker edits, keeping `fallbackHue` for grays. */
 export function toPickerColor(color: Rgba, fallbackHue = 0): Hsva {
   const hsv = rgbToHsv(toSrgbGamut(color));
   return hsv.s < 1e-4 || hsv.v < 1e-4 ? { ...hsv, h: fallbackHue } : hsv;

@@ -11,7 +11,6 @@ import type { Podcast } from "./types";
 import { toggleFollowedPodcast, useFollowedPodcasts } from "./podcast-library-store";
 import { usePodcasts } from "./podcasts-context";
 
-/** Actions for a show, shared by its More button and its long-press context menu. */
 export function usePodcastMenuSections(podcast: Podcast): IosMenuSection[] {
   const { messages, shareShow } = usePodcasts();
   const followed = useFollowedPodcasts();

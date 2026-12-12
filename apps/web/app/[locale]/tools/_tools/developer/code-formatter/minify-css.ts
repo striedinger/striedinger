@@ -14,17 +14,12 @@ function readQuoted(text: string, start: number) {
   return text.slice(start, index + 1);
 }
 
-/** Tells a declaration's colon from a pseudo-class in a nested selector by what ends the statement. */
 function endsDeclaration(css: string, index: number) {
   const delimiter = /[;{}]/g;
   delimiter.lastIndex = index;
   return delimiter.exec(css)?.[0] !== "{";
 }
 
-/**
- * Minifies CSS by removing comments (keeping `/*!` notices) and whitespace that does not change meaning. Strings,
- * the spaces that `calc()` needs around `+` and `-`, and the space before `(` in media queries are kept.
- */
 export function minifyCss(css: string) {
   let output = "";
   let pendingSpace = false;

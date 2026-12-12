@@ -3,7 +3,6 @@ interface ScrubberPlayheadProps {
   time: number;
 }
 
-/** The line on a timeline that marks the current playback position. */
 export function ScrubberPlayhead({ duration, time }: ScrubberPlayheadProps) {
   const safeDuration = Math.max(duration, 0.001);
   return (

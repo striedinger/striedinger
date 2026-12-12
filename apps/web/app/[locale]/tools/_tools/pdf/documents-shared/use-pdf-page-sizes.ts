@@ -4,13 +4,11 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 
 import { useEffect, useState } from "react";
 
-/** A page's size as displayed (after its rotation), in points. */
 export interface DisplaySize {
   height: number;
   width: number;
 }
 
-/** The displayed size of every page of a pdf.js document, read once per document. */
 export function usePdfPageSizes(document: PDFDocumentProxy | undefined) {
   const [loaded, setLoaded] = useState<{ document: PDFDocumentProxy; sizes: DisplaySize[] }>();
 

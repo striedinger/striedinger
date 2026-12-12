@@ -4,7 +4,6 @@ import { NativeToolLayout, nativeToolViewport } from "../native-tool-layout";
 
 export const viewport = nativeToolViewport;
 
-/** The JSON validator runs full screen like an installed iOS app. */
 export default function JsonLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <NativeToolLayout

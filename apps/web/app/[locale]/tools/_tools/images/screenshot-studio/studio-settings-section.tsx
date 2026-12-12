@@ -50,7 +50,6 @@ interface StudioSettingsSectionProps {
   scene: StudioScene;
 }
 
-/** The frame and its options, and the canvas layout: ratio, padding, corners, shadow, and scale. */
 export function StudioSettingsSection({ messages, onChange, scene }: StudioSettingsSectionProps) {
   const hasWindowChrome =
     scene.frame === "browser" || scene.frame === "macos" || scene.frame === "windows";

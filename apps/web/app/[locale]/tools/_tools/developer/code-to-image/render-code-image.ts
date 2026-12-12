@@ -54,7 +54,6 @@ const minimumWindowWidth = 320;
 const windowRadius = 12;
 const dotColors = ["#ff5f57", "#febc2e", "#28c840"] as const;
 
-/** Positions everything in the image. `measure` returns a string's width in the code font. */
 export function layoutCodeImage(
   lines: readonly CodeToken[][],
   options: CodeImageOptions,
@@ -166,7 +165,6 @@ function getFont(layout: CodeImageLayout, font: TextOperation["font"]) {
   return font === "code" ? `${layout.fontSize}px ${codeFontFamily}` : `600 13px ${titleFontFamily}`;
 }
 
-/** Draws a layout onto a canvas at a pixel ratio, such as 2 for a sharp export. */
 export function drawCodeImage(canvas: HTMLCanvasElement, layout: CodeImageLayout, scale: number) {
   canvas.width = Math.round(layout.width * scale);
   canvas.height = Math.round(layout.height * scale);
@@ -219,7 +217,6 @@ function escapeXml(text: string) {
     .replaceAll('"', "&quot;");
 }
 
-/** Writes a layout as a standalone SVG document with real, selectable text. */
 export function createCodeImageSvg(layout: CodeImageLayout) {
   const { background, window } = layout;
   const parts = [

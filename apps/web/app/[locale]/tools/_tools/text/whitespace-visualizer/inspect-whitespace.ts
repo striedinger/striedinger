@@ -70,11 +70,8 @@ const shortLabels: Readonly<Record<number, string>> = {
 
 interface InvisibleCharacter {
   codePoint: number;
-  /** One-based column, counted in code points. */
   column: number;
-  /** Zero-based UTF-16 offset in the text. */
   index: number;
-  /** One-based line number. */
   line: number;
   name: InvisibleCharacterName;
 }
@@ -91,7 +88,6 @@ export interface LineEndingCounts {
   lf: number;
 }
 
-/** The invisible or unusual whitespace character's name, or undefined for ordinary text. */
 function getInvisibleCharacterName(codePoint: number): InvisibleCharacterName | undefined {
   const known = (invisibleCharacterNames as Readonly<Record<number, InvisibleCharacterName>>)[
     codePoint
@@ -110,12 +106,10 @@ function getInvisibleCharacterName(codePoint: number): InvisibleCharacterName | 
   return undefined;
 }
 
-/** Formats a code point as `U+XXXX`. */
 export function formatCodePoint(codePoint: number) {
   return `U+${codePoint.toString(16).toUpperCase().padStart(4, "0")}`;
 }
 
-/** Lists every invisible or unusual whitespace character except ordinary spaces and line feeds. */
 export function findInvisibleCharacters(text: string) {
   const found: InvisibleCharacter[] = [];
   let line = 1;
@@ -137,7 +131,6 @@ export function findInvisibleCharacters(text: string) {
   return found;
 }
 
-/** Counts LF, CRLF, and lone CR line endings. */
 export function countLineEndings(text: string): LineEndingCounts {
   const crlf = text.match(/\r\n/g)?.length ?? 0;
   return {
@@ -147,7 +140,6 @@ export function countLineEndings(text: string): LineEndingCounts {
   };
 }
 
-/** Whether some lines indent with tabs and others with spaces, or a line mixes both. */
 export function hasMixedIndentation(text: string) {
   let usesTabs = false;
   let usesSpaces = false;
@@ -160,7 +152,6 @@ export function hasMixedIndentation(text: string) {
   return usesTabs && usesSpaces;
 }
 
-/** Splits text into visible tokens, marking whitespace and flagging what trails each line. */
 export function tokenizeWhitespace(text: string) {
   const tokens: WhitespaceToken[] = [];
   for (const [lineIndex, part] of text.split(/(\r\n|\r|\n)/).entries()) {
@@ -199,7 +190,6 @@ export function tokenizeWhitespace(text: string) {
   return tokens;
 }
 
-/** Removes zero-width, directional, and other invisible characters, keeping tabs and spaces. */
 export function removeInvisibleCharacters(text: string) {
   return Array.from(text)
     .filter(function isVisible(character, index, characters) {
@@ -220,12 +210,10 @@ export function removeInvisibleCharacters(text: string) {
     .join("");
 }
 
-/** Replaces no-break and other typographic spaces with ordinary spaces. */
 export function normalizeSpaces(text: string) {
   return text.replaceAll(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, " ");
 }
 
-/** Converts tabs to spaces, aligning to tab stops. */
 export function convertTabsToSpaces(text: string, tabWidth: number) {
   return text
     .split(/(\r\n|\r|\n)/)
@@ -244,7 +232,6 @@ export function convertTabsToSpaces(text: string, tabWidth: number) {
     .join("");
 }
 
-/** Converts each run of leading spaces to tabs, keeping leftover spaces. */
 export function convertLeadingSpacesToTabs(text: string, tabWidth: number) {
   return text.replaceAll(/^[ \t]+/gm, function convertIndent(indent) {
     const width = convertTabsToSpaces(indent, tabWidth).length;
@@ -252,12 +239,10 @@ export function convertLeadingSpacesToTabs(text: string, tabWidth: number) {
   });
 }
 
-/** Rewrites every line ending as LF or CRLF. */
 export function normalizeLineEndings(text: string, ending: "\n" | "\r\n") {
   return text.replaceAll(/\r\n|\r|\n/g, ending);
 }
 
-/** Removes spaces and tabs at the end of every line. */
 export function trimTrailingWhitespace(text: string) {
   return text.replaceAll(/[ \t\u00A0]+(?=\r\n|\r|\n|$)/g, "");
 }

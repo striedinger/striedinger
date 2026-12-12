@@ -1,17 +1,3 @@
-//! End-to-end check with the real models: speech → Parakeet → cleanup model.
-//!
-//! Ignored by default because it needs the downloaded models (~3.5 GB) and macOS's `say`
-//! to produce speech. The `murmur-models` workflow provides both:
-//!
-//! ```sh
-//! MURMUR_DATA_DIR=<dir containing models/> \
-//!   cargo test -p murmur-core --release --test real_models -- --ignored --nocapture
-//! ```
-//!
-//! Hard assertions cover what must never break (the speech is understood, a question isn't
-//! answered, the self-correction is applied). Everything else goes into a report on stdout
-//! and, in CI, the job summary, because judging cleanup quality is a human call.
-
 use murmur_core::{DictationResult, Engine};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -235,7 +221,6 @@ fn real_models_end_to_end() {
     );
 }
 
-/// Renders `text` with macOS's speech synthesizer and returns 16 kHz mono samples.
 fn speak(text: &str, wav: &Path) -> Vec<f32> {
     let status = Command::new("say")
         .args(["--file-format=WAVE", "--data-format=LEI16@16000", "-o"])
@@ -247,7 +232,6 @@ fn speak(text: &str, wav: &Path) -> Vec<f32> {
     read_wav_i16(&std::fs::read(wav).unwrap())
 }
 
-/// Minimal reader for the 16-bit PCM mono WAV files `say` writes.
 fn read_wav_i16(bytes: &[u8]) -> Vec<f32> {
     let mut offset = 12;
     while offset + 8 <= bytes.len() {
@@ -291,7 +275,6 @@ fn expect_absent(output: &str, words: &[&str]) -> Result<(), String> {
     }
 }
 
-/// Makes text safe inside a Markdown table cell.
 fn cell(text: &str) -> String {
     text.replace('|', "\\|").replace('\n', "<br>")
 }

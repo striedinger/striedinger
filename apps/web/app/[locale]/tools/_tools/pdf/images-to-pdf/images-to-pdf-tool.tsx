@@ -1,6 +1,6 @@
 "use client";
 
-/* oxlint-disable no-await-in-loop -- Images are decoded one at a time to bound memory. */
+/* oxlint-disable no-await-in-loop */
 
 import { PhotoIcon } from "@workspace/icons/photo-icon";
 import { Text } from "@workspace/ui/components/text";

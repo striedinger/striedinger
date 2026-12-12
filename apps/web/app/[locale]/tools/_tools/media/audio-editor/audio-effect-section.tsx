@@ -38,7 +38,6 @@ const effectKinds = [
   "channels",
 ] as const satisfies readonly AudioOperationKind[];
 
-/** The label of each effect, also used to list applied edits. */
 const effectLabelKeys = {
   channels: "Channels",
   cut: "Delete Selection",
@@ -93,7 +92,6 @@ function formatThreshold(value: number) {
   return `${value} dB`;
 }
 
-/** Picks an effect and its settings, then applies it to the selection. */
 export function AudioEffectSection({ disabled, messages, onApply }: AudioEffectSectionProps) {
   const [kind, setKind] = useState<AudioOperationKind>("gain");
   const [gain, setGain] = useState(3);

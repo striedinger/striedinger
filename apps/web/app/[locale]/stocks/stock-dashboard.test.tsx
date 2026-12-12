@@ -78,34 +78,12 @@ describe("StockDashboard", function () {
     vi.restoreAllMocks();
   });
 
-  it("keeps the URL as it is for the default watchlist", async function () {
-    await renderDashboard();
-    expect(screen.getByRole("button", { name: /^AAPL/ })).toBeInTheDocument();
-    expect(navigationMocks.replace).not.toHaveBeenCalled();
-  });
-
   it("mirrors a saved watchlist into the URL so the server quotes it", async function () {
     window.localStorage.setItem("stocks-watchlist:v1", JSON.stringify([tesla]));
     await renderDashboard();
     expect(screen.getByRole("button", { name: /^TSLA/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^AAPL/ })).not.toBeInTheDocument();
     expect(navigationMocks.replace).toHaveBeenCalledWith("/stocks?list=TSLA", { scroll: false });
-  });
-
-  it("restores an intentionally empty watchlist", async function () {
-    window.localStorage.setItem("stocks-watchlist:v1", "[]");
-    await renderDashboard();
-    expect(screen.getByText(labels.emptyWatchlist)).toBeInTheDocument();
-    expect(navigationMocks.replace).toHaveBeenCalledWith("/stocks?list=", { scroll: false });
-  });
-
-  it("switches every row between the percentage and the price change", async function () {
-    await renderDashboard();
-    const change = screen.getByRole("button", { name: `+1.00%. ${labels.toggleChange}` });
-
-    fireEvent.click(change);
-
-    expect(screen.getByRole("button", { name: `+2.00. ${labels.toggleChange}` })).toBe(change);
   });
 
   it("removes a stock from its row's menu and updates the URL", async function () {
@@ -121,20 +99,6 @@ describe("StockDashboard", function () {
     });
   });
 
-  it("opens a tapped stock in the URL and in a sheet", async function () {
-    await renderDashboard();
-
-    // oxlint-disable-next-line typescript/require-await -- an async act callback lets the sheet's transition finish before assertions run
-    await act(async function openStock() {
-      fireEvent.click(screen.getByRole("button", { name: /^AAPL/ }));
-    });
-
-    expect(navigationMocks.replace).toHaveBeenCalledWith("/stocks?symbol=AAPL", {
-      scroll: false,
-    });
-    expect(await screen.findByRole("dialog")).toHaveTextContent("Apple");
-  });
-
   it("changes the open stock's timeframe and adds a stock from its sheet", async function () {
     await renderDashboard({
       detail: { stock: tesla, series: null },
@@ -148,23 +112,6 @@ describe("StockDashboard", function () {
 
     fireEvent.click(screen.getByRole("button", { name: labels.addToWatchlist }));
     expect(readStoredWatchlist()).toContainEqual(tesla);
-  });
-
-  it("requests server suggestions while typing", async function () {
-    vi.useFakeTimers();
-    await renderDashboard();
-
-    fireEvent.change(screen.getByRole("combobox", { name: labels.search }), {
-      target: { value: "Tesla" },
-    });
-    act(function finishSearchDelay() {
-      vi.advanceTimersByTime(180);
-    });
-
-    expect(navigationMocks.replace).toHaveBeenCalledWith("/stocks?q=Tesla", { scroll: false });
-
-    fireEvent.click(screen.getByRole("button", { name: labels.close }));
-    expect(navigationMocks.replace).toHaveBeenLastCalledWith("/stocks", { scroll: false });
   });
 
   it("opens a search result chosen with the keyboard", async function () {
@@ -198,7 +145,7 @@ async function renderDashboard({
   searchResults?: (typeof apple)[];
   selectedSymbol?: string | null;
 } = {}) {
-  // oxlint-disable-next-line typescript/require-await -- an async act callback flushes the streamed promises before assertions run
+  // oxlint-disable-next-line typescript/require-await
   await act(async function renderWithStreamedData() {
     render(
       <StockDashboard

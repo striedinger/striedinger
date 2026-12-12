@@ -111,12 +111,12 @@ async function transformBytes(
 
   try {
     for (;;) {
-      // oxlint-disable-next-line no-await-in-loop -- Stream chunks must be read in order.
+      // oxlint-disable-next-line no-await-in-loop
       const result = await reader.read();
       if (result.done) break;
       outputLength += result.value.byteLength;
       if (outputLength > maximumOutputLength) {
-        // oxlint-disable-next-line no-await-in-loop -- Cancellation must finish before releasing the reader.
+        // oxlint-disable-next-line no-await-in-loop
         await reader.cancel();
         throw new Error("Pairing code expands beyond the allowed size");
       }

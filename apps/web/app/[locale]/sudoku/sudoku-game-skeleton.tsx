@@ -4,7 +4,6 @@ const keys = Array.from({ length: 10 }, function createKey(_, index) {
   return index;
 });
 
-/** Today's puzzle in placeholder form while it is chosen, laid out like the game. */
 export function SudokuGameSkeleton() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" aria-hidden="true">

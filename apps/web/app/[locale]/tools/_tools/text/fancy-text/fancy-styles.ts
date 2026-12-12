@@ -81,7 +81,6 @@ const combiningMarks: Partial<Record<FancyStyleId, string>> = {
   underline: "\u0332",
 };
 
-/** Combining marks without precomposed letters, so removing them never touches real accents. */
 const zalgoMarks = Array.from(
   "\u0316\u0317\u0318\u0319\u031C\u031D\u031E\u031F\u0320\u033A\u033B\u033C\u0346\u034A\u034B\u034C\u0350\u0351\u0352\u0357\u035B",
 );
@@ -111,7 +110,6 @@ const flipMap = buildMap(
   Array.from("ɐqɔpǝɟƃɥᴉɾʞlɯuodbɹsʇnʌʍxʎz∀ꓭƆᗡƎℲ⅁ſꓘ˥WԀꓤꓕ∩ΛM⅄ƖᄅƐㄣϛ9ㄥ6˙'‘„¿¡)(][}{><⅋‾"),
 );
 
-/** Characters that appear only in flipped text, so “to plain” can tell when to flip it back. */
 const flipOnlyCharacters = /[ɐɔǝɟƃɥᴉɾʞɯɹʇʌʍʎ∀ꓭƆᗡƎℲ⅁ꓘ˥ԀꓤꓕΛ⅄ƖᄅƐㄣϛㄥ˙¿¡⅋‾]/u;
 
 function mapCharacters(text: string, transform: (character: string) => string) {
@@ -168,7 +166,6 @@ function toZalgo(text: string) {
   });
 }
 
-/** Restyles text with Unicode lookalike characters or combining marks. */
 export function applyFancyStyle(text: string, style: FancyStyleId) {
   const block = mathBlocks[style];
   if (block) return styleAlphanumeric(text, block);
@@ -277,10 +274,6 @@ const styleMarks = new RegExp(
   "gu",
 );
 
-/**
- * Turns styled text back into plain characters: lookalike letters, digits, small caps, and
- * flipped text are mapped back, and the combining marks that the styles add are removed.
- */
 export function toPlainText(text: string) {
   const isFlipped = flipOnlyCharacters.test(text);
   const characters = Array.from(text.replaceAll(styleMarks, ""), function unstyle(character) {

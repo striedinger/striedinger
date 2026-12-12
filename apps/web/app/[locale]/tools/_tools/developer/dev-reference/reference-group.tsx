@@ -9,7 +9,6 @@ interface ReferenceGroupProps {
   heading: string;
 }
 
-/** A titled card of reference entries separated by hairlines. */
 export function ReferenceGroup({ children, heading }: ReferenceGroupProps) {
   const headingId = useId();
 

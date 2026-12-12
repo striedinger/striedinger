@@ -33,7 +33,6 @@ const formatters: Readonly<Record<ColorNotation, (color: RgbColor) => string>> =
   hsl: formatHslColor,
 };
 
-/** The palette as a proportional bar and a list of swatches with their values and shares. */
 export function PaletteSwatchList({ locale, messages, palette }: PaletteSwatchListProps) {
   const [notation, setNotation] = useState<ColorNotation>("hex");
   const percentFormat = getNumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });

@@ -6,10 +6,6 @@ const artworkColors = new Map<string, string | null>();
 const artworkListeners = new Map<string, Set<() => void>>();
 const sampleSize = 12;
 
-/**
- * Samples a tiny same-origin rendition of the artwork from the Next.js image optimizer and
- * returns a deep, saturated tone suitable for white text, like the tinted Podcasts screens.
- */
 function loadArtworkColor(artworkUrl: string) {
   if (artworkColors.has(artworkUrl)) return;
   artworkColors.set(artworkUrl, null);

@@ -38,10 +38,6 @@ export async function loadPreviewMetadata(url: string): Promise<PreviewState> {
     : { status: "error", url, error: preview.error };
 }
 
-/**
- * Fetches, parses, and sanitizes a page's metadata, cached per URL so a link shared around
- * is fetched once for everyone. The rate limit still applies to each request beforehand.
- */
 async function fetchPreview(url: string): Promise<FetchedPreview> {
   "use cache";
   cacheLife({ stale: 60, revalidate: 300, expire: 3_600 });

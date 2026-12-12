@@ -33,8 +33,7 @@ class ConvertFailure extends Error {
   }
 }
 
-/** Guesses the format of pasted data from its first characters and lines. */
-export function detectFormat(text: string): DetectedFormat {
+function detectFormat(text: string): DetectedFormat {
   const trimmed = text.trimStart();
   if (trimmed.startsWith("<")) return "xml";
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
@@ -144,7 +143,6 @@ function toJsonValue(value: unknown): JsonValue {
   ) as JsonValue;
 }
 
-/** Finds the records in a document: an array, or the first array inside single-key wrappers. */
 function findRecords(value: JsonValue): JsonValue[] {
   let current = value;
   for (let depth = 0; depth < 8; depth += 1) {
@@ -325,7 +323,6 @@ function writeOutput(model: DataModel, request: ConvertRequest): string {
   }
 }
 
-/** Converts data between tabular and tree formats. */
 export function convertData(request: ConvertRequest): ConvertResponse {
   if (!request.input.trim()) return { status: "empty" };
   const detectedFormat =

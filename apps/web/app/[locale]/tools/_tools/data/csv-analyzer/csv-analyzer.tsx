@@ -172,7 +172,7 @@ export function CsvAnalyzer({ locale, messages }: CsvAnalyzerProps) {
             {shownColumns.map(function renderColumn(column, index) {
               return (
                 <ColumnProfileCard
-                  // oxlint-disable-next-line react/no-array-index-key -- column names can repeat, and a profile's columns never reorder
+                  // oxlint-disable-next-line react/no-array-index-key
                   key={index}
                   name={column.name}
                   profile={column.profile}

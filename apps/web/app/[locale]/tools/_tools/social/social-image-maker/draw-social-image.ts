@@ -16,7 +16,6 @@ interface Box {
   y: number;
 }
 
-/** Draws a whole design onto a canvas the size of the platform image. */
 export function drawSocialImage(
   context: CanvasRenderingContext2D,
   size: SocialSize,
@@ -115,11 +114,7 @@ export function drawSocialImage(
   context.restore();
 }
 
-/**
- * The part of the image text should stay inside: the platform's text-safe guide when it has
- * one, otherwise the image minus bands the app covers across its full width.
- */
-export function findContentBox(size: SocialSize): Box {
+function findContentBox(size: SocialSize): Box {
   const textGuide = size.zones.find(function isTextGuide(zone) {
     return zone.label === "Safe for text and logos";
   });

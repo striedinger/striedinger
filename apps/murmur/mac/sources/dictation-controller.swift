@@ -1,12 +1,6 @@
 import AppKit
 import MurmurCore
 
-/// Turns hotkey presses into dictation sessions.
-///
-///   Hold Right ⌥              push-to-talk in the current mode; release to paste
-///   Double-tap Right ⌥        hands-free; tap once more to finish
-///   Hold Right ⌥ + Shift      command mode: speak an edit for the selected text
-///   Esc while recording       cancel
 final class DictationController {
     private enum Phase {
         case idle
@@ -91,7 +85,6 @@ final class DictationController {
         }
     }
 
-    /// Returns true if Escape was used to cancel (and should be swallowed).
     func escapePressed() -> Bool {
         guard isRecording else { return false }
         cancel()

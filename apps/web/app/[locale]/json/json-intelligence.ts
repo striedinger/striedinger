@@ -1,7 +1,6 @@
 import { readStreamedText } from "../../../lib/on-device-ai/on-device-ai-session";
 import { getJsonQuestionOptions } from "./json-intelligence-options";
 
-/** The on-device model's context is small; longer documents are cut and marked as such. */
 const maximumJsonCharacters = 12_000;
 
 interface JsonRequestContext {
@@ -28,7 +27,6 @@ function createSession(
   });
 }
 
-/** Answers a question about the document, streaming the answer as it is written. */
 export async function askAboutJson(
   json: string,
   question: string,
@@ -57,7 +55,6 @@ export async function askAboutJson(
   }
 }
 
-/** Writes a JSON Schema for the document, with a description for each property. */
 export async function generateJsonSchema(
   json: string,
   locale: string,

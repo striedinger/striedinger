@@ -248,7 +248,7 @@ export function PaletteGenerator({ messages }: PaletteGeneratorProps) {
             const isLocked = locked[index] === true;
             return (
               <PaletteSwatch
-                // oxlint-disable-next-line react/no-array-index-key -- Slots are positional; a color changes while its slot stays.
+                // oxlint-disable-next-line react/no-array-index-key
                 key={index}
                 hex={hex}
                 label={String(index + 1)}

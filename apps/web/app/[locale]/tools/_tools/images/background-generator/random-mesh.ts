@@ -22,7 +22,6 @@ function hslToRgb(hue: number, saturation: number, lightness: number): RgbColor 
   return [(red + offset) * 255, (green + offset) * 255, (blue + offset) * 255];
 }
 
-/** A fresh mesh of harmonious colors: hues spread around a random start, on a dark or light base. */
 export function createRandomMesh(pointCount: number, spread: number): MeshDesign {
   const startHue = Math.random() * 360;
   const isDark = Math.random() < 0.5;

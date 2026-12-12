@@ -15,7 +15,6 @@ export interface AudioTags {
 }
 
 export interface AudioMetadata {
-  /** Average bitrate in bits per second, when it can be measured. */
   bitrate: number | null;
   channelCount: number | null;
   codec: string | null;
@@ -25,7 +24,6 @@ export interface AudioMetadata {
   hasVideo: boolean;
   mimeType: string;
   sampleRate: number | null;
-  /** Where the tags came from, such as `ID3v2.4`, or `null` when there are none. */
   tagFormat: string | null;
   tags: AudioTags;
 }
@@ -42,7 +40,6 @@ const codecNames: Readonly<Record<string, string>> = {
   vorbis: "Vorbis",
 };
 
-/** A readable codec name, such as `AAC` or `PCM 24-bit`. */
 function describeCodec(codec: string | null) {
   if (codec === null) return null;
   const pcm = /^pcm-([suf])(\d+)/.exec(codec);
@@ -71,10 +68,6 @@ function pickTags(source: { [Key in keyof AudioTags]?: string | undefined }) {
   return tags;
 }
 
-/**
- * Reads an audio file's container, codec, and stream details with Mediabunny, and its tags:
- * ID3 for MP3s, parsed here, and the container's own tags for everything else.
- */
 export async function readAudioMetadata(file: File): Promise<AudioMetadata> {
   const { ALL_FORMATS, BlobSource, Input } = await import("mediabunny");
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });

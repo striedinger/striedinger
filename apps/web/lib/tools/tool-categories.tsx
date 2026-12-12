@@ -16,10 +16,8 @@ import { WrenchIcon } from "@workspace/icons/wrench-icon";
 import type { ToolCategoryId } from "./tool-catalog-types";
 
 interface ToolCategoryAppearance {
-  /** The icon tile's background. */
   background: string;
   icon: ReactNode;
-  /** Sets `--ios-tint` on the frame of every tool in the category. */
   tint: string;
 }
 

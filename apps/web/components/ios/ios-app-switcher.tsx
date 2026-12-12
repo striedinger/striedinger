@@ -12,7 +12,6 @@ import { IosErrorBoundary } from "./ios-error-boundary";
 
 interface IosAppSwitcherProps {
   children: ReactNode;
-  /** The path of the app showing the switcher, such as `/notes`. */
   currentHref: string;
   labels: IosAppSwitcherLabels;
 }
@@ -23,12 +22,6 @@ const IosAppSwitcherSheet = lazy(function loadAppSwitcherSheet() {
   });
 });
 
-/**
- * Lets any screen of a native app open the sheet that links to the other apps and tools. The
- * sheet's code and the translated tool directory load the first time a switcher button is
- * touched, hovered, or focused, and the closed sheet then renders in the background, so the
- * tap that opens it only has to play the slide.
- */
 export function IosAppSwitcher({ children, currentHref, labels }: IosAppSwitcherProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isPrepared, setIsPrepared] = useState(false);

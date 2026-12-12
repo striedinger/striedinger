@@ -11,12 +11,10 @@ interface SimulationTileProps {
   height: number;
   name: string;
   onDownload?: () => void;
-  /** RGBA pixels at the given size; a placeholder shows until they arrive. */
   pixels: Uint8ClampedArray | undefined;
   width: number;
 }
 
-/** One simulated version of the image with its name and an optional download button. */
 export function SimulationTile({
   description,
   downloadLabel,

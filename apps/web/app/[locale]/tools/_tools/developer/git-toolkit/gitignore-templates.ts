@@ -281,10 +281,6 @@ export const gitignoreTemplates: Readonly<Record<GitignoreTemplateId, GitignoreT
   },
 };
 
-/**
- * Joins the chosen templates and custom lines into one `.gitignore`, keeping only the first
- * occurrence of each pattern and dropping sections that end up empty.
- */
 export function buildGitignore(templateIds: readonly GitignoreTemplateId[], customLines: string) {
   const seen = new Set<string>();
   const sections: string[] = [];

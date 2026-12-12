@@ -39,7 +39,6 @@ function parsePalette(text: string) {
   return { colors: colors.slice(0, maxColors), invalid };
 }
 
-/** HEX colors as each deficiency sees them, with warnings for pairs that become hard to tell apart. */
 export function PaletteSimulation({ messages, severity }: PaletteSimulationProps) {
   const [text, setText] = useState(samplePalette);
   const debouncedText = useDebouncedValue(text, 200);
@@ -114,7 +113,7 @@ export function PaletteSimulation({ messages, severity }: PaletteSimulationProps
                     const hex = formatHexColor(color);
                     return (
                       <span
-                        // oxlint-disable-next-line react/no-array-index-key -- Swatches are positional; the same color can repeat.
+                        // oxlint-disable-next-line react/no-array-index-key
                         key={index}
                         title={hex}
                         className="h-9 min-w-0 flex-1 rounded-ios-xs ring-1 ring-ios-separator ring-inset"

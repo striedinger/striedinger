@@ -39,10 +39,6 @@ export function isSafeNoteImageSource(source: string) {
   return safeImageSource.test(source);
 }
 
-/**
- * Rebuilds note markup from an allowlist so pasted or stored HTML can only contain the
- * formatting Notes supports: text styles, lists, checklists, quotes, links, and images.
- */
 export function sanitizeNoteHtml(html: string): string {
   const template = document.createElement("template");
   template.innerHTML = html;
@@ -112,7 +108,6 @@ export interface NoteSummary {
   title: string;
 }
 
-/** Derives the list title, preview line, and thumbnail the way Notes does: from the first lines. */
 export function summarizeNoteHtml(html: string): NoteSummary {
   const template = document.createElement("template");
   template.innerHTML = html;
@@ -126,7 +121,6 @@ export function summarizeNoteHtml(html: string): NoteSummary {
   };
 }
 
-/** Plain text used for sharing and search, one line per block. */
 export function noteHtmlToPlainText(html: string): string {
   const template = document.createElement("template");
   template.innerHTML = html;

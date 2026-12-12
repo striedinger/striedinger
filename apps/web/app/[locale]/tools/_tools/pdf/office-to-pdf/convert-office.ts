@@ -1,10 +1,8 @@
 import { createPrintDocument, sanitizeHtml } from "../documents-shared/print-html";
 
 export interface OfficeConversion {
-  /** The sanitized print-ready document. */
   html: string;
   kind: "docx" | "pptx";
-  /** Slides in a presentation, or paragraphs mammoth could not map. */
   count: number;
 }
 
@@ -21,7 +19,6 @@ p { margin: 0 0 0.6em; }
 li > p { margin: 0; }
 `;
 
-/** Converts a Word document to sanitized HTML with mammoth, which keeps headings, lists, tables, and images. */
 export async function convertDocx(file: File, options: DocxPageOptions): Promise<OfficeConversion> {
   const mammoth = await import("mammoth");
   const result = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() });
@@ -37,7 +34,6 @@ export async function convertDocx(file: File, options: DocxPageOptions): Promise
 
 const maximumUnzippedBytes = 300 * 1024 * 1024;
 
-/** Unzips a PowerPoint file, reads its slides, and lays each out on a page the slide's size. */
 export async function convertPptx(
   file: File,
   options: { language: string; title: string },

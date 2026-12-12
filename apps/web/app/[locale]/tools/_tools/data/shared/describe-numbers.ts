@@ -1,7 +1,3 @@
-/**
- * The value below which a fraction of sorted values falls, interpolating linearly between the
- * closest ranks (the inclusive method of Excel's `PERCENTILE.INC` and R's default type 7).
- */
 export function quantileOfSorted(sorted: readonly number[], fraction: number) {
   if (sorted.length === 0) return Number.NaN;
   const position = (sorted.length - 1) * Math.min(1, Math.max(0, fraction));
@@ -11,14 +7,12 @@ export function quantileOfSorted(sorted: readonly number[], fraction: number) {
   return lower + (upper - lower) * (position - lowerIndex);
 }
 
-/** Sorts numbers ascending without mutating the input. */
 export function sortNumbers(values: readonly number[]) {
   return Float64Array.from(values).toSorted();
 }
 
 export interface NumberSummary {
   count: number;
-  /** Values beyond 1.5 × IQR from the quartiles. */
   lowerFence: number;
   max: number;
   mean: number;
@@ -26,13 +20,11 @@ export interface NumberSummary {
   min: number;
   q1: number;
   q3: number;
-  /** Sample standard deviation (n − 1), or `NaN` for fewer than two values. */
   standardDeviation: number;
   sum: number;
   upperFence: number;
 }
 
-/** Summarizes a list of numbers with the statistics a column profile or calculator shows. */
 export function summarizeNumbers(values: readonly number[]): NumberSummary {
   const sorted = Array.from(sortNumbers(values));
   const count = sorted.length;
@@ -59,7 +51,6 @@ export function summarizeNumbers(values: readonly number[]): NumberSummary {
   };
 }
 
-/** Rounds a step to 1, 2, or 5 times a power of ten, so axis ticks and bins read cleanly. */
 export function niceStep(roughStep: number) {
   if (!Number.isFinite(roughStep) || roughStep <= 0) return 1;
   const magnitude = 10 ** Math.floor(Math.log10(roughStep));
@@ -74,7 +65,6 @@ export interface HistogramBin {
   start: number;
 }
 
-/** Counts values into equal-width bins spanning their range. */
 export function binValues(values: readonly number[], binCount: number): HistogramBin[] {
   if (values.length === 0) return [];
   let min = Number.POSITIVE_INFINITY;

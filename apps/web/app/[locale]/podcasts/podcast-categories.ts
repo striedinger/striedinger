@@ -6,7 +6,6 @@ export interface PodcastCategory {
   searchTerm: string;
 }
 
-/** Categories shown on the Search tab, each tinted like the Podcasts category tiles. */
 export function getPodcastCategories(messages: PodcastMessages): PodcastCategory[] {
   return [
     { label: messages.Comedy, searchTerm: "comedy", colorClassName: "bg-[#e0533d]" },

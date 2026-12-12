@@ -75,7 +75,7 @@ export function MarketSessionIndicator({ exchange, labels }: MarketSessionIndica
   );
 }
 
-export function getUnitedStatesMarketSession(date: Date): MarketSession {
+function getUnitedStatesMarketSession(date: Date): MarketSession {
   const dateParts = getDateTimeFormat("en-US", {
     timeZone: "America/New_York",
     weekday: "short",

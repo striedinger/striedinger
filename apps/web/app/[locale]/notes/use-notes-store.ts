@@ -318,11 +318,6 @@ interface PersistChangesOptions<StoredRecord extends { id: string }> {
   unsavedIds: Set<string>;
 }
 
-/**
- * Writes records that changed since the last persisted snapshot, plus any whose earlier write
- * failed, and keeps failed ids in `unsavedIds` so the next attempt retries them with the latest
- * in-memory content.
- */
 function persistChanges<StoredRecord extends { id: string }>({
   deleteRecords,
   onSettled,

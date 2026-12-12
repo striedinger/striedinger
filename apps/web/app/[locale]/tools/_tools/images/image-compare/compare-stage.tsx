@@ -29,7 +29,6 @@ interface CompareStageProps {
   mode: CompareMode;
   onDividerChange: (position: number) => void;
   onViewChange: (state: PanZoomState) => void;
-  /** From 0 to 100, the opacity of the second image in overlay mode. */
   opacity: number;
   pair: PreparedPair;
   position: number;
@@ -38,7 +37,6 @@ interface CompareStageProps {
 
 const viewportClassName = "h-[min(65vh,36rem)] rounded-ios-xl bg-ios-grouped-cell";
 
-/** Shows the two images in the chosen comparison mode, with synced zooming and panning. */
 export function CompareStage({
   blinkInterval,
   diff,

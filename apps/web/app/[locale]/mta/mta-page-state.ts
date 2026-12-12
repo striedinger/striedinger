@@ -3,7 +3,6 @@ import type { InitialMtaState } from "./types";
 import { singleSearchParam } from "../../../lib/search-params";
 import { defaultLocation } from "./mta-data";
 
-/** The location, train filter, and search query a shared /mta URL asks for. */
 export function getInitialState(searchParams: Record<string, string | string[] | undefined>): {
   initialState: InitialMtaState;
   locationQuery: string;

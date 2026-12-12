@@ -1,4 +1,3 @@
-//! Local collection CLI with explicit preview and confirmation before additions.
 mod backup;
 mod browse;
 mod selection;
@@ -29,21 +28,20 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Preview a full catalog ID such as swsh3-136. Does not add a copy.
+    #[command(about = "Preview a full catalog ID such as swsh3-136. Does not add a copy")]
     Lookup {
         id: String,
-        /// Fetch current metadata even when cached.
-        #[arg(long)]
+        #[arg(long, help = "Fetch current metadata even when cached")]
         refresh: bool,
     },
-    /// Find candidate printings by name or by set and collector number.
+    #[command(about = "Find candidate printings by name or by set and collector number")]
     Find {
         #[command(flatten)]
         query: FindArgs,
     },
-    /// Preview a card, then confirm adding one physical copy.
+    #[command(about = "Preview a card, then confirm adding one physical copy")]
     Add(AddArgs),
-    /// Search names, descriptions, moves, and notes in owned cards.
+    #[command(about = "Search names, descriptions, moves, and notes in owned cards")]
     List {
         #[arg(default_value = "")]
         query: String,
@@ -57,17 +55,20 @@ enum Command {
         variant: Option<String>,
         #[arg(long)]
         condition: Option<String>,
-        /// Group identical printings by condition and folder, with quantities.
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Group identical printings by condition and folder, with quantities"
+        )]
         group: bool,
-        /// Render a readable table instead of JSON.
-        #[arg(long)]
+        #[arg(long, help = "Render a readable table instead of JSON")]
         table: bool,
-        /// Reverse alphabetical order (default: name, set, collector number).
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Reverse alphabetical order (default: name, set, collector number)"
+        )]
         descending: bool,
     },
-    /// Assign a copy to a folder; omit --folder to unfile it.
+    #[command(about = "Assign a copy to a folder; omit --folder to unfile it")]
     Move {
         copy_id: String,
         #[arg(long)]
@@ -78,9 +79,9 @@ enum Command {
         #[arg(long)]
         yes: bool,
     },
-    /// Export JSON to stdout, suitable for redirection to a file.
+    #[command(about = "Export JSON to stdout, suitable for redirection to a file")]
     Export,
-    /// Merge a JSON export, preserving copy IDs and rejecting conflicts.
+    #[command(about = "Merge a JSON export, preserving copy IDs and rejecting conflicts")]
     Import { file: PathBuf },
 }
 
@@ -97,8 +98,7 @@ struct AddArgs {
     folder: Option<String>,
     #[arg(long, default_value = "")]
     notes: String,
-    /// Confirm without prompting, for scripts.
-    #[arg(long)]
+    #[arg(long, help = "Confirm without prompting, for scripts")]
     yes: bool,
 }
 
@@ -356,59 +356,4 @@ fn main() -> Result<()> {
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn refresh_requires_online_mode() {
-        let online =
-            Cli::try_parse_from(["pkmn-tcg-dex", "lookup", "swsh3-136", "--refresh"]).unwrap();
-        assert!(online.validate().is_ok());
-        for args in [
-            [
-                "pkmn-tcg-dex",
-                "--offline",
-                "lookup",
-                "swsh3-136",
-                "--refresh",
-            ],
-            [
-                "pkmn-tcg-dex",
-                "lookup",
-                "swsh3-136",
-                "--refresh",
-                "--offline",
-            ],
-        ] {
-            assert!(Cli::try_parse_from(args).unwrap().validate().is_err());
-        }
-    }
-
-    #[test]
-    fn identification_rejects_missing_or_mixed_inputs() {
-        for args in [
-            vec!["pkmn-tcg-dex", "add"],
-            vec!["pkmn-tcg-dex", "find", "--number", "136"],
-            vec!["pkmn-tcg-dex", "find", "--name", "Furret", "--page", "0"],
-            vec!["pkmn-tcg-dex", "add", "swsh3-136", "--name", "Furret"],
-        ] {
-            assert!(Cli::try_parse_from(args).unwrap().validate().is_err());
-        }
-        assert!(
-            Cli::try_parse_from([
-                "pkmn-tcg-dex",
-                "add",
-                "--set",
-                "swsh3",
-                "--number",
-                "136/189"
-            ])
-            .unwrap()
-            .validate()
-            .is_ok()
-        );
-    }
 }

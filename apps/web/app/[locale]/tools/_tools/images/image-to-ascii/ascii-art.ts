@@ -1,7 +1,6 @@
 export const asciiCharsets = ["standard", "detailed", "blocks", "braille"] as const;
 export type AsciiCharset = (typeof asciiCharsets)[number];
 
-/** Characters from empty to full ink. */
 const ramps: Readonly<Record<Exclude<AsciiCharset, "braille">, string>> = {
   standard: " .:-=+*#%@",
   detailed: " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$",
@@ -9,21 +8,16 @@ const ramps: Readonly<Record<Exclude<AsciiCharset, "braille">, string>> = {
 };
 
 export interface AsciiOptions {
-  /** From −100 to 100. */
   brightness: number;
   charset: AsciiCharset;
   columns: number;
-  /** From −100 to 100. */
   contrast: number;
-  /** For braille: spreads dots in a fixed pattern so midtones read as shades. */
   dither: boolean;
-  /** Dense characters for light pixels instead of dark ones, for light text on a dark background. */
   invert: boolean;
 }
 
 interface AsciiCell {
   character: string;
-  /** The cell's average color, such as `#a1b2c3`. */
   color: string;
 }
 
@@ -32,10 +26,8 @@ export interface AsciiArt {
   text: string;
 }
 
-/** Monospace cells are about twice as tall as they are wide. */
 const cellAspect = 0.5;
 
-/** How many characters wide and tall the art is, and how many pixels to sample for it. */
 export function getAsciiGrid(
   width: number,
   height: number,
@@ -53,8 +45,7 @@ export function getAsciiGrid(
   };
 }
 
-/** Applies brightness and contrast to a luminance from 0 to 255. */
-export function adjustLuminance(luminance: number, brightness: number, contrast: number) {
+function adjustLuminance(luminance: number, brightness: number, contrast: number) {
   const contrastLevel = Math.max(-254, Math.min(254, contrast * 2.55));
   const factor = (259 * (contrastLevel + 255)) / (255 * (259 - contrastLevel));
   const adjusted = (luminance - 128) * factor + 128 + brightness * 2.55;
@@ -64,7 +55,6 @@ export function adjustLuminance(luminance: number, brightness: number, contrast:
 interface Sample {
   blue: number;
   green: number;
-  /** After brightness and contrast, composited over white. */
   luminance: number;
   red: number;
 }
@@ -140,10 +130,6 @@ function convertBrailleCell(
   };
 }
 
-/**
- * Turns sampled RGBA pixels into rows of characters. Ramps pick one character per pixel by how
- * much ink it needs; braille packs 2 × 4 pixels into each character's dots.
- */
 export function convertToAscii(
   pixels: Uint8ClampedArray,
   sampleWidth: number,
@@ -178,7 +164,6 @@ export function convertToAscii(
   return { lines, text };
 }
 
-/** Consecutive cells of one color, so colored output needs fewer elements. */
 export function groupColorRuns(line: readonly AsciiCell[]) {
   const runs: { color: string; text: string }[] = [];
   for (const cell of line) {
@@ -199,7 +184,6 @@ function escapeHtml(text: string) {
     .replaceAll("'", "&#39;");
 }
 
-/** A standalone HTML page showing the art in color, with every character escaped. */
 export function createColoredHtml(art: AsciiArt, background: string, title: string) {
   const safeBackground = /^#[\da-f]{6}$/i.test(background) ? background : "#000000";
   const body = art.lines

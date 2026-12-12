@@ -36,7 +36,6 @@ function formatValue(value: unknown) {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
-/** The payload's claims, with registered names explained and times shown as dates. */
 export function JwtClaims({ locale, messages, payload }: JwtClaimsProps) {
   const now = useNow(1_000);
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return null;

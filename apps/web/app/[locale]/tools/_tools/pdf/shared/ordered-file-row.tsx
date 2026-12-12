@@ -8,7 +8,6 @@ import { CloseIcon } from "@workspace/icons/close-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
-/** The translated button labels of an ordered file list. */
 interface OrderedFileLabels {
   moveDown: string;
   moveUp: string;
@@ -16,7 +15,6 @@ interface OrderedFileLabels {
 }
 
 interface OrderedFileRowProps {
-  /** Extra controls under the name, such as a page range field or a password prompt. */
   children?: ReactNode;
   detail: string;
   isDropTarget: boolean;
@@ -36,7 +34,6 @@ interface OrderedFileRowProps {
 const iconButtonClassName =
   "flex size-8 items-center justify-center rounded-full text-ios-tint outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:bg-ios-fill disabled:text-ios-tertiary-label [&_svg]:size-4";
 
-/** A file in an ordered list, moved with buttons or by dragging its handle area. */
 export function OrderedFileRow({
   children,
   detail,

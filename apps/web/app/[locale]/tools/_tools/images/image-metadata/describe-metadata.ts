@@ -1,10 +1,8 @@
-/** Parsed metadata grouped by the block it came from, such as `ifd0`, `exif`, `gps`, or `xmp`. */
 export type MetadataSegments = Readonly<
   Record<string, Readonly<Record<string, unknown>> | undefined>
 >;
 
 export interface GpsCoordinates {
-  /** Meters above sea level; negative below it. */
   altitude?: number;
   latitude: number;
   longitude: number;
@@ -55,7 +53,6 @@ function findNumber(segments: MetadataSegments, key: string, names: readonly str
 
 const tiffBlocks = ["ifd0", "exif", "xmp", "tiff"] as const;
 
-/** Picks the camera, exposure, date, and location details people look for first. */
 export function summarizeMetadata(segments: MetadataSegments): MetadataSummary {
   const make = findString(segments, "Make", tiffBlocks);
   const model = findString(segments, "Model", tiffBlocks);
@@ -104,8 +101,7 @@ function joinMakeAndModel(make: string | undefined, model: string | undefined) {
   return model.toLowerCase().startsWith(brand.toLowerCase()) ? model : `${make} ${model}`;
 }
 
-/** Converts EXIF degrees, minutes, and seconds with their N/S/E/W references to decimal degrees. */
-export function readGpsCoordinates(gps: Readonly<Record<string, unknown>> | undefined) {
+function readGpsCoordinates(gps: Readonly<Record<string, unknown>> | undefined) {
   if (!gps) return undefined;
   const latitude = toDecimalDegrees(gps["GPSLatitude"], gps["GPSLatitudeRef"], "S");
   const longitude = toDecimalDegrees(gps["GPSLongitude"], gps["GPSLongitudeRef"], "W");
@@ -129,7 +125,6 @@ function toDecimalDegrees(value: unknown, reference: unknown, negativeReference:
     : decimal;
 }
 
-/** Formats a shutter speed the way cameras show it, such as `1/250 s` or `2 s`. */
 export function formatExposureTime(seconds: number) {
   if (seconds >= 1 || seconds <= 0) return `${Number(seconds.toFixed(1))} s`;
   return `1/${Math.round(1 / seconds)} s`;
@@ -146,7 +141,6 @@ const namedRatios = [
   [21, 9],
 ] as const;
 
-/** Describes an aspect ratio in small whole numbers, such as `3:2`, or approximately, `≈ 16:9`. */
 export function formatAspectRatio(width: number, height: number) {
   const divisor = greatestCommonDivisor(width, height);
   const reducedWidth = width / divisor;
@@ -170,7 +164,6 @@ function greatestCommonDivisor(first: number, second: number): number {
   return second === 0 ? first : greatestCommonDivisor(second, first % second);
 }
 
-/** Makes parsed metadata safe for JSON: dates become ISO strings and binary data its size. */
 export function toJsonSafe(value: unknown): unknown {
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
   if (ArrayBuffer.isView(value)) {
@@ -188,7 +181,6 @@ export function toJsonSafe(value: unknown): unknown {
   return typeof value === "number" && !Number.isFinite(value) ? null : value;
 }
 
-/** Formats any metadata value as one line of text for the full tag list. */
 export function formatTagValue(value: unknown): string {
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? "" : value.toISOString();
   if (ArrayBuffer.isView(value)) {

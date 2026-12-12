@@ -17,12 +17,9 @@ export type SheetSize = "A4" | "Letter" | "A3" | "auto";
 
 export interface ImpositionOptions {
   borders: boolean;
-  /** Points each innermost booklet page moves toward the spine. */
   creep: number;
-  /** Space between pages, in points. */
   gutter: number;
   landscape: boolean;
-  /** Space around the sheet's edge, in points. */
   margin: number;
   mode: "n-up" | "booklet";
   order: ReadingOrder;
@@ -37,10 +34,6 @@ interface SourcePage {
   rotation: ReturnType<typeof normalizeRotation>;
 }
 
-/**
- * Places several pages on each sheet (N-up) or imposes a saddle-stitched booklet. Pages are
- * embedded as Form XObjects, so text and vector art stay sharp and selectable.
- */
 export async function imposePdf(bytes: Uint8Array, options: ImpositionOptions) {
   const source = await PDFDocument.load(bytes, { updateMetadata: false });
   const output = await PDFDocument.create();

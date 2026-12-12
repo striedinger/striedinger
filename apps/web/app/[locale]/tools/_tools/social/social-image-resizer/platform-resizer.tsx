@@ -117,7 +117,7 @@ export function PlatformResizer({ baseName, messages, photo }: PlatformResizerPr
       }
       const entries = [];
       for (const size of selectedSizes) {
-        // oxlint-disable-next-line no-await-in-loop -- one full-size canvas at a time keeps memory bounded
+        // oxlint-disable-next-line no-await-in-loop
         entries.push({ name: fileNameFor(size), data: await renderFrame(photo, size, settings) });
       }
       downloadBlob(await createZip(entries), `${baseName}-social.zip`);

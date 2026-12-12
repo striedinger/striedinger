@@ -21,7 +21,6 @@ export interface DiceRoll {
 const maximumDice = 100;
 const maximumSides = 1_000;
 
-/** Reads dice notation such as `3d6+2`, `d20`, `2d10-1`, `d%`, or `4d6 + 1d4 + 3`. */
 export function parseDiceNotation(notation: string): DiceFormula | undefined {
   const compact = notation.replaceAll(/\s+/g, "").toLowerCase();
   if (!compact) return undefined;
@@ -46,8 +45,7 @@ export function parseDiceNotation(notation: string): DiceFormula | undefined {
   return formula.dice.length > 0 ? formula : undefined;
 }
 
-/** Writes a formula back as normalized notation, such as `3d6+2`. */
-export function formatDiceFormula({ dice, modifier }: DiceFormula) {
+function formatDiceFormula({ dice, modifier }: DiceFormula) {
   const terms = dice.map(function formatTerm(term, index) {
     const prefix = term.sign < 0 ? "-" : index > 0 ? "+" : "";
     return `${prefix}${term.count}d${term.sides}`;
@@ -56,7 +54,6 @@ export function formatDiceFormula({ dice, modifier }: DiceFormula) {
   return terms.join("");
 }
 
-/** Rolls every die in a formula and adds the modifier. */
 export function rollDice(formula: DiceFormula, random?: RandomSource): DiceRoll {
   const rolls = formula.dice.map(function rollTerm(term) {
     return {

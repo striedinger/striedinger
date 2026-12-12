@@ -30,7 +30,6 @@ interface RegionCaptureSectionProps {
 const navigationButtonClassName =
   "flex size-9 items-center justify-center rounded-full bg-ios-fill text-ios-tint outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 disabled:text-ios-tertiary-label [&_svg]:size-4";
 
-/** Picks a page, drags out a rectangle, and saves or copies just that area at the chosen DPI. */
 export function RegionCaptureSection({
   baseName,
   document,

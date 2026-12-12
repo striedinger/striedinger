@@ -19,7 +19,6 @@ interface StockDetailActionsProps {
   timeframe: StockTimeframe;
 }
 
-/** The sheet's add button, shown for stocks not yet in the watchlist, and its share button. */
 export function StockDetailActions({
   detail,
   isInWatchlist,

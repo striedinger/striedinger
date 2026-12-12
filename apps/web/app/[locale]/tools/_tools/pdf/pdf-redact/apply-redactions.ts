@@ -15,11 +15,6 @@ export interface RedactionOptions {
   stripMetadata: boolean;
 }
 
-/**
- * Burns black boxes into every page that has one by replacing the page with an image of itself,
- * so the text, vectors, and annotations under the boxes are gone from the file. Pages without
- * boxes stay as they were. Form fields on replaced pages are removed with them.
- */
 export async function applyRedactions(
   bytes: Uint8Array,
   source: PDFDocumentProxy,
@@ -34,7 +29,7 @@ export async function applyRedactions(
   removeFieldsOnPages(document, pageIndexes);
   const scale = options.dpi / 72;
   for (const [done, pageIndex] of pageIndexes.entries()) {
-    // oxlint-disable-next-line no-await-in-loop -- One page at a time bounds canvas memory.
+    // oxlint-disable-next-line no-await-in-loop
     const rendered = await renderPdfPage(source, pageIndex + 1, scale);
     try {
       rendered.context.fillStyle = "#000000";
@@ -42,11 +37,11 @@ export async function applyRedactions(
         const rect = toCanvasRect(box, scale, rendered.canvas.width, rendered.canvas.height);
         rendered.context.fillRect(rect.left, rect.top, rect.width, rect.height);
       }
-      // oxlint-disable-next-line no-await-in-loop -- The page is encoded before its canvas is released.
+      // oxlint-disable-next-line no-await-in-loop
       const image = await canvasToBlob(rendered.canvas, "image/jpeg", 0.92);
-      // oxlint-disable-next-line no-await-in-loop -- The page is encoded before its canvas is released.
+      // oxlint-disable-next-line no-await-in-loop
       const imageBytes = new Uint8Array(await image.arrayBuffer());
-      // oxlint-disable-next-line no-await-in-loop -- Pages are replaced in order.
+      // oxlint-disable-next-line no-await-in-loop
       await replacePageWithImage(
         document,
         pageIndex,
@@ -98,16 +93,15 @@ function stripMetadata(document: PDFDocument) {
   }
 }
 
-/** Counts how often each search still matches anywhere in a finished document. */
 export async function countRemainingMatches(bytes: Uint8Array, patterns: readonly RegExp[]) {
   if (patterns.length === 0) return 0;
   const document = await openPdfjsDocument(bytes);
   try {
     let remaining = 0;
     for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
-      // oxlint-disable-next-line no-await-in-loop -- Pages are read one at a time.
+      // oxlint-disable-next-line no-await-in-loop
       const page = await document.getPage(pageNumber);
-      // oxlint-disable-next-line no-await-in-loop -- Pages are read one at a time.
+      // oxlint-disable-next-line no-await-in-loop
       const content = await page.getTextContent();
       const items = content.items.flatMap(function keepText(item) {
         return "str" in item ? [item] : [];

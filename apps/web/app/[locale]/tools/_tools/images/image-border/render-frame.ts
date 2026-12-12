@@ -16,10 +16,6 @@ function traceRoundedRect(context: CanvasRenderingContext2D, rect: Rect, radius:
   );
 }
 
-/**
- * Draws an image framed with padding, a border, rounded corners or a circle, and a shadow.
- * `image` may be a smaller copy of the full-resolution `source`; `scale` sizes the output.
- */
 export function renderFrame(
   image: CanvasImageSource & Size,
   source: Size,

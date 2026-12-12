@@ -6,12 +6,10 @@ function round(value: number) {
   return Number(value.toFixed(2));
 }
 
-/** A hex color with zero alpha, so fades blend toward the color itself rather than black. */
 export function toTransparent(hex: string) {
   return `${hex.slice(0, 7)}00`;
 }
 
-/** Mesh gradients as stacked radial gradients over a base color. */
 export function createMeshCss(mesh: MeshDesign) {
   const layers = mesh.points.map(function createLayer(point) {
     return `radial-gradient(at ${round(point.x)}% ${round(point.y)}%, ${point.color} 0px, ${toTransparent(point.color)} ${mesh.spread}%)`;
@@ -25,7 +23,6 @@ function sortStops(gradient: GradientDesign) {
   });
 }
 
-/** The CSS `background-image` value for a linear or radial gradient. */
 export function createGradientImage(gradient: GradientDesign) {
   const stops = sortStops(gradient)
     .map(function describeStop(stop) {
@@ -37,7 +34,6 @@ export function createGradientImage(gradient: GradientDesign) {
   return `radial-gradient(${shape} at 50% 50%, ${stops})`;
 }
 
-/** Where a CSS linear gradient starts and ends on a box, as canvas gradients need it. */
 export function getLinearGradientLine(angle: number, width: number, height: number) {
   const radians = (angle * Math.PI) / 180;
   const directionX = Math.sin(radians);
@@ -133,7 +129,6 @@ function createPatternTile(pattern: PatternDesign, unit: number): PatternTile {
   }
 }
 
-/** The pattern as a full SVG, sized in pixels or, without a size, filling whatever it covers. */
 export function createPatternSvg(
   pattern: PatternDesign,
   size?: { height: number; unit: number; width: number },
@@ -146,7 +141,6 @@ export function createPatternSvg(
   return `<svg xmlns="http://www.w3.org/2000/svg" ${dimensions}><defs><pattern id="p" width="${round(tile.width)}" height="${round(tile.height)}" patternUnits="userSpaceOnUse" patternTransform="rotate(${round(rotation)})">${tile.content}</pattern></defs><rect width="100%" height="100%" fill="${pattern.background}"/><rect width="100%" height="100%" fill="url(#p)"/></svg>`;
 }
 
-/** Pure CSS gradients where they can draw the pattern, otherwise an inline SVG. */
 export function createPatternCss(pattern: PatternDesign) {
   const { background, foreground: color, scale: size, thickness } = pattern;
   if (pattern.type === "stripes" || pattern.type === "diagonal") {
@@ -178,16 +172,11 @@ function toTurbulenceFrequency(frequency: number) {
   return round(0.05 + (frequency / 100) * 1.45);
 }
 
-/**
- * Grain from SVG `feTurbulence`, tiny enough to inline in CSS. A unit below 1 draws a smaller
- * preview with the same look.
- */
 export function createTurbulenceSvg(noise: NoiseDesign, width: number, height: number, unit = 1) {
   const desaturate = noise.colored ? "" : '<feColorMatrix type="saturate" values="0"/>';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><filter id="n" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="${round(toTurbulenceFrequency(noise.frequency) / unit)}" numOctaves="3" seed="${noise.seed}" stitchTiles="stitch"/>${desaturate}</filter><rect width="100%" height="100%" fill="${noise.base}"/><rect width="100%" height="100%" filter="url(#n)" opacity="${round(noise.opacity / 100)}"/></svg>`;
 }
 
-/** Turbulence noise as a repeating 256 px CSS tile. */
 export function createTurbulenceCss(noise: NoiseDesign) {
   return `background-color: ${noise.base};\nbackground-image: url("${toSvgDataUri(createTurbulenceSvg(noise, 256, 256))}");\nbackground-size: 256px 256px;`;
 }

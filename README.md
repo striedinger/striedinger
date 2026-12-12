@@ -43,7 +43,7 @@ The web app exposes the full tweakcn preset catalog from the navigation drawer. 
 
 ## Deployment storage
 
-The Vercel web project skips native-only changes through `apps/web/scripts/ignore-build.mjs`.
+The Vercel web project skips native-only changes through `apps/web/scripts/ignore-build.mts`.
 It compares against the last successful deployment for the branch. First previews compare the
 whole branch with `main`; unavailable history and unknown inputs continue building. Web code,
 shared TypeScript packages, lockfiles, and build configuration changes still build.

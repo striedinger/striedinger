@@ -1,11 +1,9 @@
-/* oxlint-disable no-await-in-loop -- Read one page at a time and stop once there is enough text. */
+/* oxlint-disable no-await-in-loop */
 
 import { openPdfDocument } from "./open-pdf-document";
 
-/** The on-device summarizer reads only a few pages' worth of text, so reading stops here. */
 const maximumCharacters = 16_000;
 
-/** Reads the document's text layer with pdf.js, in page order, up to a summary's worth. */
 export async function extractPdfText(file: File, password: string, signal: AbortSignal) {
   const loadingTask = await openPdfDocument({
     data: new Uint8Array(await file.arrayBuffer()),

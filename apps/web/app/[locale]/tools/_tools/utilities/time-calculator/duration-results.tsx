@@ -11,7 +11,6 @@ interface DurationResultsProps {
   totalSeconds: number;
 }
 
-/** A duration in every form people paste elsewhere: clock, words, decimals, and ISO 8601. */
 export function DurationResults({ locale, messages, totalSeconds }: DurationResultsProps) {
   const { sign, hours, minutes, seconds } = splitDuration(totalSeconds);
   const words = formatUnitList(locale, [

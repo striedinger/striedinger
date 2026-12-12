@@ -1,4 +1,3 @@
-/** Unicode blocks most fonts cover, in code point order, by their official names. */
 export const unicodeBlocks = [
   [0x0000, 0x007f, "Basic Latin"],
   [0x0080, 0x00ff, "Latin-1 Supplement"],

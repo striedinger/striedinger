@@ -28,7 +28,6 @@ type TranslationOutcome =
   | { kind: "no-text" | "same-language" }
   | { kind: "translated"; sourceLanguage: string; text: string };
 
-/** The document's text in the reader's language, translated on the device. */
 export function PdfTranslationCard({
   aiLabels,
   file,

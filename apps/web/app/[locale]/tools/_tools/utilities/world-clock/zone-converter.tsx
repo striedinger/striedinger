@@ -46,7 +46,6 @@ function formatMinutesOfDay(minutes: number) {
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
-/** Shows one moment across the selected cities, with a slider to plan a meeting time. */
 export function ZoneConverter({ cities, locale, messages }: ZoneConverterProps) {
   const localTimeZone = useLocalTimeZone();
   const now = useNow(60_000);

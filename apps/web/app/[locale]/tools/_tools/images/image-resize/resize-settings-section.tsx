@@ -35,12 +35,10 @@ function formatPercent(value: number) {
 interface ResizeSettingsSectionProps {
   messages: ToolMessages<ImageResizeMessageKey>;
   onChange: (patch: Partial<ResizeSettings>) => void;
-  /** The first image's aspect ratio, used to fill in the linked side while the ratio is locked. */
   referenceRatio: number;
   settings: ResizeSettings;
 }
 
-/** The resize mode with its size fields, upscaling, and the output format. */
 export function ResizeSettingsSection({
   messages,
   onChange,

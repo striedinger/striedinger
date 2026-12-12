@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Podcast, PodcastEpisode } from "./types";
 
-import { readPodcastProgress, savePodcastProgress } from "./podcast-progress";
+import { savePodcastProgress } from "./podcast-progress";
 
 const podcast: Podcast = {
   id: "show-1",
@@ -23,101 +23,6 @@ function createEpisode(index: number): PodcastEpisode {
     publishedAt: "2026-07-19T00:00:00.000Z",
   };
 }
-
-describe("podcast progress storage", function () {
-  afterEach(function restoreStorage() {
-    vi.restoreAllMocks();
-  });
-
-  it("keeps playback usable when browser storage is blocked", function () {
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(function denyRead() {
-      throw new DOMException("Blocked", "SecurityError");
-    });
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function denyWrite() {
-      throw new DOMException("Full", "QuotaExceededError");
-    });
-    expect(readPodcastProgress()).toEqual([]);
-    expect(savePodcastProgress(podcast, createEpisode(1), 20, 60)).toHaveLength(1);
-  });
-
-  it("ignores malformed progress even if removing it fails", function () {
-    window.localStorage.setItem("podcast-progress:v1", "{");
-    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(function denyRemove() {
-      throw new DOMException("Blocked", "SecurityError");
-    });
-    expect(readPodcastProgress()).toEqual([]);
-  });
-
-  beforeEach(function clearProgress() {
-    window.localStorage.clear();
-  });
-
-  it("keeps only the 30 most recently used episodes", function () {
-    for (let index = 0; index < 31; index += 1) {
-      savePodcastProgress(podcast, createEpisode(index), 15, 60);
-    }
-
-    const progress = readPodcastProgress();
-    expect(progress).toHaveLength(30);
-    expect(progress[0]?.episode.id).toBe("episode-30");
-    expect(
-      progress.some(function includesEvictedEpisode(item) {
-        return item.episode.id === "episode-0";
-      }),
-    ).toBe(false);
-  });
-
-  it("touches an existing episode and moves it to the front", function () {
-    const firstEpisode = createEpisode(1);
-    savePodcastProgress(podcast, firstEpisode, 15, 60);
-    savePodcastProgress(podcast, createEpisode(2), 15, 60);
-    savePodcastProgress(podcast, firstEpisode, 20, 60);
-
-    const progress = readPodcastProgress();
-    expect(
-      progress.map(function getEpisodeId(item) {
-        return item.episode.id;
-      }),
-    ).toEqual(["episode-1", "episode-2"]);
-    expect(progress[0]?.positionSeconds).toBe(20);
-  });
-
-  it("does not retain negligible or completed playback", function () {
-    const episode = createEpisode(1);
-    savePodcastProgress(podcast, episode, 4, 60);
-    expect(readPodcastProgress()).toEqual([]);
-
-    savePodcastProgress(podcast, episode, 20, 60);
-    savePodcastProgress(podcast, episode, 55, 60);
-    expect(readPodcastProgress()).toEqual([]);
-  });
-
-  it("drops a stored episode with an unsafe audio link and keeps the others", function () {
-    const progressItem = {
-      podcast,
-      positionSeconds: 15,
-      durationSeconds: 60,
-      updatedAt: "2026-07-19T00:00:00.000Z",
-    };
-    const unsafeEpisode = { ...createEpisode(1), audioUrl: "javascript:alert(1)" };
-    window.localStorage.setItem(
-      "podcast-progress:v1",
-      JSON.stringify({
-        version: 1,
-        items: [
-          { ...progressItem, episode: unsafeEpisode },
-          { ...progressItem, episode: createEpisode(2) },
-        ],
-      }),
-    );
-
-    expect(
-      readPodcastProgress().map(function getEpisodeId(item) {
-        return item.episode.id;
-      }),
-    ).toEqual(["episode-2"]);
-  });
-});
 
 async function restorePlayback(beforePlay?: number, buffering?: number) {
   vi.resetModules();

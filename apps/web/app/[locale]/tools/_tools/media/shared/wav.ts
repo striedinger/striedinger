@@ -1,6 +1,5 @@
 import type { AudioClip } from "./audio-clip";
 
-/** 16 and 24 are integer PCM; 32 is IEEE floating point. */
 export type WavBitDepth = 16 | 24 | 32;
 
 export const wavBitDepths = [16, 24, 32] as const satisfies readonly WavBitDepth[];
@@ -8,7 +7,6 @@ export const wavBitDepths = [16, 24, 32] as const satisfies readonly WavBitDepth
 const pcmFormat = 1;
 const floatFormat = 3;
 
-/** Encodes a clip as a RIFF WAVE file with interleaved samples. */
 export function encodeWav(clip: AudioClip, bitDepth: WavBitDepth = 16) {
   const channelCount = Math.max(1, clip.channels.length);
   const frameCount = clip.channels[0]?.length ?? 0;

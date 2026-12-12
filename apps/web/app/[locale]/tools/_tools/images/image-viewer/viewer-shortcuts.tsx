@@ -6,7 +6,6 @@ interface ViewerShortcutsProps {
   shortcuts: readonly { action: string; keys: string }[];
 }
 
-/** The keyboard shortcuts, listed as key and action rows. */
 export function ViewerShortcuts({ heading, shortcuts }: ViewerShortcutsProps) {
   return (
     <IosListSection className="px-0" header={heading}>

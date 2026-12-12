@@ -20,8 +20,7 @@ export const scaleRatios = [
 
 export type ScaleRatioId = (typeof scaleRatios)[number]["id"];
 
-/** Tailwind-style names: `base`, then `lg`, `xl`, `2xl`… up and `sm`, `xs`, `2xs`… down. */
-export function getStepName(step: number) {
+function getStepName(step: number) {
   if (step === 0) return "base";
   if (step === 1) return "lg";
   if (step === 2) return "xl";
@@ -31,8 +30,7 @@ export function getStepName(step: number) {
   return `${String(-step - 1)}xs`;
 }
 
-/** A line height that tightens as text grows: about 1.6 for body text, 1.1 for display sizes. */
-export function suggestLineHeight(sizePx: number) {
+function suggestLineHeight(sizePx: number) {
   const value = 1.6 - Math.log2(Math.max(1, sizePx) / 16) * 0.15;
   return roundTo(Math.min(1.7, Math.max(1.1, value)), 2);
 }
@@ -51,7 +49,6 @@ export interface TypeScaleStep {
   step: number;
 }
 
-/** The scale from largest to smallest, each step `ratio` times the one below. */
 export function createTypeScale({ baseSize, ratio, stepsDown, stepsUp }: TypeScaleInput) {
   const steps: TypeScaleStep[] = [];
   for (let step = Math.round(stepsUp); step >= -Math.round(stepsDown); step -= 1) {
@@ -62,13 +59,11 @@ export function createTypeScale({ baseSize, ratio, stepsDown, stepsUp }: TypeSca
 }
 
 export interface TypeScaleOutputOptions {
-  /** When set, each size scales from this scale at `minViewport` to the main scale at `maxViewport`. */
   fluid?: { maxViewport: number; minScale: readonly TypeScaleStep[]; minViewport: number };
   rootSize: number;
   unit: FluidUnit;
 }
 
-/** The CSS value for a step: a length, or a `clamp()` when fluid. */
 export function formatStepSize(step: TypeScaleStep, options: TypeScaleOutputOptions) {
   const minimum = options.fluid?.minScale.find(function isSameStep(candidate) {
     return candidate.step === step.step;
@@ -124,7 +119,6 @@ export function formatTypeScaleTailwindConfig(
   return `export default {\n  theme: {\n    extend: {\n      fontSize: {\n${lines.join("\n")}\n      },\n    },\n  },\n};`;
 }
 
-/** A size split by the golden ratio, and its neighbors one ratio up and down. */
 export function splitGoldenRatio(size: number) {
   const major = size / goldenRatio;
   return {

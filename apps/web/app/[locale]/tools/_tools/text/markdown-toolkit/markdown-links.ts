@@ -3,14 +3,10 @@ import { markLiteralLines, splitMarkdownLines } from "./markdown-lines";
 export type MarkdownLinkKind = "link" | "image" | "autolink" | "reference" | "definition";
 
 export interface MarkdownLinkEntry {
-  /** Unique within one extraction. */
   id: number;
-  /** Whether the entry uses a reference label that no definition provides. */
   isBroken: boolean;
-  /** Whether another link or image in the document points to the same URL. */
   isDuplicate: boolean;
   kind: MarkdownLinkKind;
-  /** One-based line number. */
   line: number;
   text: string;
   url: string;
@@ -41,10 +37,6 @@ function normalizeLabel(label: string) {
   return label.trim().replaceAll(/\s+/g, " ").toLowerCase();
 }
 
-/**
- * Lists every link, image, autolink, reference, and reference definition outside code, flags
- * references without a definition, and flags URLs that appear more than once.
- */
 export function extractMarkdownLinks(markdown: string): MarkdownLinkEntry[] {
   const lines = splitMarkdownLines(markdown);
   const literal = markLiteralLines(lines);
@@ -190,7 +182,6 @@ function escapeCsvField(value: string | number) {
   return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
-/** Writes rows as RFC 4180 CSV with CRLF line endings. */
 export function toCsv(rows: readonly (readonly (string | number)[])[]) {
   return rows
     .map(function formatRow(row) {

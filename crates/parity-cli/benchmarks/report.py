@@ -1,4 +1,3 @@
-"""Derive all displayed medians from committed process samples."""
 import json
 from pathlib import Path
 from statistics import median

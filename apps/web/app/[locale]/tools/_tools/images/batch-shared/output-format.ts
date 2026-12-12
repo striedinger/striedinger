@@ -18,14 +18,12 @@ const exportFormatTypes: Readonly<Record<ExportFormat, CanvasImageType>> = {
   webp: "image/webp",
 };
 
-/** The image type to encode: the chosen format, or for `keep` the source's type when canvases can encode it, else PNG. */
 export function resolveOutputType(format: BatchOutputFormat, sourceType: string): CanvasImageType {
   if (format !== "keep") return exportFormatTypes[format];
   if (sourceType === "image/jpeg" || sourceType === "image/webp") return sourceType;
   return "image/png";
 }
 
-/** Whether the type keeps transparency; JPEG flattens it onto a background. */
 export function supportsTransparency(type: CanvasImageType) {
   return type !== "image/jpeg";
 }

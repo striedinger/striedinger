@@ -213,7 +213,6 @@ export function NoteEditorPane({
     setIsFormatOpen(false);
   }
 
-  /** The selection inside the note, if any text is selected. */
   function getSelectedRange() {
     const range = lastRangeRef.current;
     const editor = editorRef.current;

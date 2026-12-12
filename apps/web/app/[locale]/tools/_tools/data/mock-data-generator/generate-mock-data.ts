@@ -55,16 +55,13 @@ export const mockFieldTypes = [
 export type MockFieldType = (typeof mockFieldTypes)[number];
 
 export interface MockField {
-  /** Latest date for date and timestamp fields, as `YYYY-MM-DD`. */
   endDate: string;
   id: number;
   maximum: number;
   minimum: number;
   name: string;
-  /** Start date for date and timestamp fields, as `YYYY-MM-DD`. */
   startDate: string;
   type: MockFieldType;
-  /** Comma-separated choices for enum fields. */
   values: string;
 }
 
@@ -83,8 +80,7 @@ export interface MockDataRequest {
 
 export const maximumMockRows = 10_000;
 
-/** A small, fast seeded generator, so the same seed always produces the same rows. */
-export function mulberry32(seed: number) {
+function mulberry32(seed: number) {
   let state = seed >>> 0;
   return function nextRandom() {
     state = (state + 0x6d_2b_79_f5) >>> 0;
@@ -114,8 +110,7 @@ function parseDay(text: string, fallback: number) {
   return Number.isNaN(time) ? fallback : time;
 }
 
-/** Generates rows of synthetic values for each field. */
-export function generateMockRows(request: Pick<MockDataRequest, "fields" | "rowCount" | "seed">) {
+function generateMockRows(request: Pick<MockDataRequest, "fields" | "rowCount" | "seed">) {
   const random = mulberry32(request.seed);
   const { integer, pick } = createPicker(random);
   const rowCount = Math.min(maximumMockRows, Math.max(0, Math.floor(request.rowCount)));
@@ -240,7 +235,6 @@ function getTypeScriptType(type: MockFieldType) {
   return "string";
 }
 
-/** Generates rows and writes them in the requested format. */
 export function generateMockData(request: MockDataRequest): string {
   const rows = generateMockRows(request);
   const columns = getColumnNames(request.fields);

@@ -16,7 +16,6 @@ import {
   type ImagePageSize,
 } from "./image-page-layout";
 
-/** Margin choices in points: none, a quarter inch, half an inch, and an inch. */
 export const marginChoices = { none: 0, small: 18, medium: 36, large: 72 } as const;
 
 type MarginChoice = keyof typeof marginChoices;
@@ -48,7 +47,6 @@ function formatPercent(value: number) {
   return `${value}%`;
 }
 
-/** Page size, orientation, margins, placement, compression, and file name settings. */
 export function ImagesToPdfOptions({ messages, onChange, settings }: ImagesToPdfOptionsProps) {
   const isPaper = settings.pageSize !== "fit";
 

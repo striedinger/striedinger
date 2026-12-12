@@ -20,7 +20,6 @@ interface SweepSettings {
   waveform: ToneWaveform;
 }
 
-/** Converts a 0–1 volume control to a gain that feels even across its range. */
 export function volumeToGain(volume: number) {
   return Math.min(1, Math.max(0, volume)) ** 2;
 }
@@ -29,10 +28,6 @@ function channelToPan(channel: ToneChannel) {
   return channel === "left" ? -1 : channel === "right" ? 1 : 0;
 }
 
-/**
- * Plays tones live with Web Audio. Every sound fades in and out over a few milliseconds so
- * starting, stopping, and changing never click.
- */
 export function createToneEngine() {
   const context = new AudioContext();
   const master = context.createGain();
@@ -86,7 +81,6 @@ export function createToneEngine() {
       stopSources();
       void context.close();
     },
-    /** Plays a key's two tones until `stop`, or for `seconds` when given. */
     playDtmfKey(key: DtmfKey, seconds?: number) {
       begin();
       const { high, low } = dtmfFrequencies(key);
@@ -96,7 +90,6 @@ export function createToneEngine() {
         if (seconds !== undefined) source.stop(context.currentTime + seconds);
       }
     },
-    /** Plays a number's keys in turn, each tone shaped with its own short fades. */
     playDtmfSequence(keys: readonly DtmfKey[], toneSeconds: number, gapSeconds: number) {
       begin();
       const start = context.currentTime + 0.05;
@@ -169,7 +162,6 @@ export function createToneEngine() {
       fadeTo(0);
       stopSources();
     },
-    /** Glides a playing tone to new settings without restarting it. */
     updateTone({ channel, frequency, waveform }: ToneSettings) {
       if (!oscillator || !panner) return;
       oscillator.type = waveform;

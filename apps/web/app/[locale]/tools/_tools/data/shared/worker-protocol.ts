@@ -1,4 +1,3 @@
-/** A request to a tool's worker, serialized as JSON so equal requests compare as equal strings. */
 export interface WorkerRequestMessage {
   id: number;
   request: string;

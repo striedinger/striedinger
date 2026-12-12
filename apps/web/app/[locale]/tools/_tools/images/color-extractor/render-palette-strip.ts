@@ -7,7 +7,6 @@ import { createDrawingCanvas, getDrawingContext } from "../generators-shared/dra
 const swatchWidth = 200;
 const stripHeight = 240;
 
-/** Draws the palette as a PNG of equal swatches, each labeled with its hex value. */
 export function renderPaletteStrip(palette: readonly PaletteColor[]) {
   const canvas = createDrawingCanvas(swatchWidth * palette.length, stripHeight);
   const context = getDrawingContext(canvas);

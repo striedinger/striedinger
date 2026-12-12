@@ -1,10 +1,8 @@
 import Papa from "papaparse";
 
-/** A delimiter a tool offers, with `auto` detecting it from the text. */
 export type DelimiterChoice = "auto" | "," | ";" | "\t" | "|";
 
 interface DelimitedParseIssue {
-  /** 1-based line the row starts on. */
   line: number;
   kind: "malformed-quotes" | "unterminated-quote";
 }
@@ -12,14 +10,12 @@ interface DelimitedParseIssue {
 export interface DelimitedParseResult {
   delimiter: string;
   issues: DelimitedParseIssue[];
-  /** 1-based line each row starts on. */
   lines: number[];
   rows: string[][];
 }
 
 const delimitersToGuess = [",", ";", "\t", "|"];
 
-/** Parses CSV, TSV, or any delimited text into rows, skipping blank lines. */
 export function parseDelimitedText(text: string, delimiter: DelimiterChoice): DelimitedParseResult {
   const source = text.startsWith("﻿") ? text.slice(1) : text;
   const rows: string[][] = [];
@@ -60,7 +56,6 @@ export function parseDelimitedText(text: string, delimiter: DelimiterChoice): De
   return { delimiter: detectedDelimiter, issues, lines, rows };
 }
 
-/** How a writer quotes fields: only where needed, or every field. */
 export type QuoteStyle = "all" | "minimal";
 
 export interface DelimitedWriteOptions {
@@ -69,7 +64,6 @@ export interface DelimitedWriteOptions {
   quoteStyle: QuoteStyle;
 }
 
-/** Writes rows as delimited text, quoting fields that contain delimiters, quotes, or line breaks. */
 export function writeDelimitedText(
   rows: readonly (readonly string[])[],
   { delimiter, lineEnding, quoteStyle }: DelimitedWriteOptions,

@@ -12,7 +12,6 @@ export interface MemeSettings {
   color: string;
   fontId: TextFontId;
   outlineColor: string;
-  /** The font size as a percentage of the image width when not sized automatically. */
   size: number;
   top: string;
   uppercase: boolean;
@@ -24,10 +23,8 @@ export interface CaptionSettings {
   bold: boolean;
   color: string;
   fontId: TextFontId;
-  /** The space around the text as a percentage of the image width. */
   padding: number;
   position: "top" | "bottom";
-  /** The font size as a percentage of the image width. */
   size: number;
   text: string;
 }
@@ -62,10 +59,8 @@ export const defaultCaptionSettings: CaptionSettings = {
   text: "",
 };
 
-/** The outline of classic meme text, as a percentage of its font size. */
 export const memeOutlineWidth = 7;
 
-/** Where one meme line sits: its lines, font size, and vertical center, in image pixels. */
 export function layoutMemeText(
   text: string,
   edge: "top" | "bottom",
@@ -86,7 +81,6 @@ export function layoutMemeText(
   return { lines, size, centerY };
 }
 
-/** The caption bar's lines, font size, and height; the bar adds to the image's height. */
 export function layoutCaptionBar(settings: CaptionSettings, image: Size, measure: MeasureText) {
   if (!settings.text.trim()) return null;
   const size = (settings.size / 100) * image.width;

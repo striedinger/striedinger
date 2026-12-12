@@ -234,7 +234,7 @@ export function ImageViewer({ locale, messages }: ImageViewerProps) {
             },
           }}
         >
-          {/* oxlint-disable-next-line nextjs/no-img-element -- Object URLs of local files cannot go through the Next.js image optimizer. */}
+          {/* oxlint-disable-next-line nextjs/no-img-element */}
           <img
             src={image.url}
             alt={image.file.name}

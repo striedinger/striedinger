@@ -10,14 +10,9 @@ import { formatHex, formatOpaqueHex, parseColor } from "./color";
 interface ColorFieldRowProps {
   label: string;
   onChange: (hex: string) => void;
-  /** Any CSS color; edits always report `#rrggbb` or `#rrggbbaa`. */
   value: string;
 }
 
-/**
- * A list row whose text field accepts any CSS color format and whose swatch opens the native
- * picker, keeping the color's alpha when the picker changes only its hue.
- */
 export function ColorFieldRow({ label, onChange, value }: ColorFieldRowProps) {
   const inputId = useId();
   const [draft, setDraft] = useState<string | null>(null);

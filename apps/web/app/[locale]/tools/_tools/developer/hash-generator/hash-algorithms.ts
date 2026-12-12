@@ -28,7 +28,6 @@ export const hashAlgorithmLabels: Readonly<Record<HashAlgorithm, string>> = {
   crc32: "CRC32",
 };
 
-/** Algorithms that HMAC can key: the Merkle–Damgård and SHA-3 families. */
 export const hmacAlgorithms: readonly HashAlgorithm[] = [
   "md5",
   "sha1",
@@ -43,7 +42,6 @@ export const hmacAlgorithms: readonly HashAlgorithm[] = [
 export const digestFormats = ["hex", "hex-upper", "base64"] as const;
 export type DigestFormat = (typeof digestFormats)[number];
 
-/** Writes a digest as lowercase hex, uppercase hex, or Base64. */
 export function formatDigest(digest: Uint8Array, format: DigestFormat) {
   if (format === "base64") {
     let binary = "";
@@ -56,10 +54,6 @@ export function formatDigest(digest: Uint8Array, format: DigestFormat) {
   return format === "hex-upper" ? hex.toUpperCase() : hex;
 }
 
-/**
- * Reads a pasted checksum as bytes, whether hex (any case, with or without spaces or colons)
- * or Base64. Returns null when it is neither.
- */
 export function parseChecksum(text: string) {
   const compact = text.trim().replaceAll(/[\s:]/g, "");
   if (!compact) return null;
@@ -89,7 +83,6 @@ function sameBytes(left: Uint8Array, right: Uint8Array) {
   );
 }
 
-/** The algorithms whose digest equals the expected checksum. */
 export function findMatchingAlgorithms(
   expected: Uint8Array,
   digests: Partial<Record<HashAlgorithm, Uint8Array>>,
@@ -105,10 +98,6 @@ export interface ChecksumListEntry {
   fileName: string;
 }
 
-/**
- * Reads checksum files such as `SHA256SUMS`: GNU lines (`<hex>  name` or `<hex> *name`) and
- * BSD lines (`SHA256 (name) = <hex>`). Unreadable lines are skipped.
- */
 export function parseChecksumList(text: string): ChecksumListEntry[] {
   const entries: ChecksumListEntry[] = [];
   for (const line of text.split(/\r?\n/)) {
@@ -124,7 +113,6 @@ export function parseChecksumList(text: string): ChecksumListEntry[] {
   return entries;
 }
 
-/** Checks a file's digests against a checksum list entry with the same name. */
 export function verifyAgainstList(
   fileName: string,
   digests: Partial<Record<HashAlgorithm, Uint8Array>>,

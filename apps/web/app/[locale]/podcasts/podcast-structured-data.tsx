@@ -7,12 +7,10 @@ import { getRequestLocale } from "../../get-request-locale";
 import { getEpisodeHref, getShowHref, readSlugSegmentId } from "./podcast-route";
 
 interface PodcastStructuredDataProps {
-  /** The episode's path segment, when the page is an episode. */
   episodeSegment?: Promise<string>;
   show: Promise<PodcastShow | null>;
 }
 
-/** schema.org data for a show or episode page, streamed once the show loads. */
 export async function PodcastStructuredData({ episodeSegment, show }: PodcastStructuredDataProps) {
   const [resolvedShow, locale, resolvedEpisodeSegment] = await Promise.all([
     show,

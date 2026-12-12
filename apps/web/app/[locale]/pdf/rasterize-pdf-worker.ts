@@ -16,7 +16,6 @@ export type RasterizeWorkerMessage = { source: typeof rasterizeMessageSource } &
   | { type: "error"; message: string }
 );
 
-/** pdf.js draws its intermediate canvases (patterns, masks) on OffscreenCanvas here. */
 class OffscreenCanvasFactory {
   create(width: number, height: number) {
     const canvas = new OffscreenCanvas(width, height);
@@ -44,7 +43,6 @@ interface BinaryDataUrls {
   wasmUrl?: string | null;
 }
 
-/** Loads font, character map, and decoder data with fetch; the default reads `document`. */
 class WorkerBinaryDataFactory {
   #urls: BinaryDataUrls;
 
@@ -65,7 +63,6 @@ class WorkerBinaryDataFactory {
   }
 }
 
-/** SVG filters need a DOM; without them pdf.js renders the few affected images unfiltered. */
 class NoFilterFactory {
   addFilter() {
     return "none";

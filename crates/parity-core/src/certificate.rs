@@ -15,82 +15,54 @@ const GUARDED_VERSION: &str = "guarded-binary64-v1";
 const BOOLEAN: &str = include_str!("../proofs/Boolean.lean");
 const BOOL_VERSION: &str = "primitive-boolean-v1";
 const BOOL_RULE: &str = "boolean-cases-v1";
-/// Maximum number of source-bound certificates in a single kernel invocation.
 pub const MAX_PROOF_BATCH: usize = 8;
-/// Maximum combined Lean source size in bytes.
 pub const MAX_BATCH_BYTES: usize = 512 * 1024;
 const FORMAT: &str = "parity.certificate.v4";
-/// Maximum bytes per source embedded in the kernel-checked parser obligation.
 pub const PROOF_SOURCE_BYTES: usize = 512;
 const MODEL_VERSION: &str = "binary64-bitwise-number-v2";
 
-/// The exact audited Lean number model embedded in this build.
 #[must_use]
 pub fn number_model() -> &'static str {
     MODEL
 }
 
-/// The Lean codec and proofs appended to each source-bound obligation.
 #[must_use]
 pub fn output_model() -> &'static str {
     OUTPUT
 }
 
-/// Lowercase SHA-256 identity for source, semantic model and generated obligations.
 #[must_use]
 pub fn sha256(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-/// Embedded source and its byte-level identity; no filesystem path is trusted from an artifact.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourceBinding {
-    /// Strict-module grammar used for these exact bytes.
     pub language: Language,
-    /// Exact UTF-8 source bytes, including annotations and whitespace.
     pub text: String,
-    /// SHA-256 of those exact bytes.
     pub sha256: String,
 }
 
-/// Closed, replayable proof certificate. Every field is revalidated before Lean is invoked.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Certificate {
-    /// Artifact protocol version.
     pub format: String,
-    /// Formal semantic model version.
     pub model: String,
-    /// Identity of the embedded Lean semantics, including its theorem library.
     pub model_sha256: String,
-    /// Identity of the independent byte parser, source interpreter and translation theorem.
     pub translation_sha256: String,
-    /// Exact ECMA-262 draft revision grounding the formal model.
     pub specification_revision: String,
-    /// Approved proof rule selected by the checker.
     pub rule: String,
-    /// Required Lean release.
     pub lean_version: String,
-    /// Explicit runtime domain assumptions, in parameter order.
     pub domains: Vec<Domain>,
-    /// Digest of the ordered grammar and source identities, independent of filesystem paths.
     pub source_binding_sha256: String,
-    /// The behavioral baseline embedded in the certificate.
     pub original: SourceBinding,
-    /// The replacement embedded in the certificate.
     pub candidate: SourceBinding,
-    /// Exact lowered baseline IR.
     pub original_ir: Function,
-    /// Exact lowered replacement IR.
     pub candidate_ir: Function,
 }
 
 impl Certificate {
-    /// Construct a certificate for a supported bitwise, boolean or guarded equivalence.
-    ///
-    /// # Errors
-    /// Rejects unsupported syntax, mismatched domains, unsupported IR or unmatched proof rules.
     pub fn build(
         original: &str,
         candidate: &str,
@@ -218,10 +190,6 @@ impl Certificate {
         }
     }
 
-    /// Reparse embedded sources and compare every field against the current approved model.
-    ///
-    /// # Errors
-    /// Rejects tampering, stale models, stale rules and sources not matching the stored IR.
     pub fn validate(&self) -> Result<(), String> {
         let expected = Self::build(
             &self.original.text,
@@ -234,50 +202,34 @@ impl Certificate {
         }
         Ok(())
     }
-    /// Canonical artifact identity; provides integrity binding, not baseline approval or authorship.
-    ///
-    /// # Errors
-    /// Returns serialization errors.
     pub fn identity(&self) -> Result<String, String> {
         serde_json::to_vec(self)
             .map(|bytes| sha256(&bytes))
             .map_err(|error| error.to_string())
     }
-    /// Emit closed Lean source and IR obligations using decimal byte lists and fixed tactics.
-    ///
-    /// # Errors
-    /// Rejects invalid certificates or IR outside the approved proof language.
     pub fn lean_obligation(&self) -> Result<String, String> {
         Self::assemble(std::slice::from_ref(self), false)
     }
 
-    /// Check bindings and share definitions across distinct numbered theorem namespaces.
-    ///
-    /// # Errors
-    /// Rejects invalid members and batches outside the count or source limits.
     pub fn lean_batch(certificates: &[Self]) -> Result<String, String> {
         Self::assemble(certificates, true)
     }
 
-    /// Whether this certificate requests the pure boolean model.
     #[must_use]
     pub fn is_boolean(&self) -> bool {
         self.model == BOOL_VERSION
     }
 
-    /// Whether this certificate covers every supported primitive at every position.
     #[must_use]
     pub fn is_modeled(&self) -> bool {
         self.model == primitive::MODEL_VERSION
     }
 
-    /// Whether this model proves a signed integer output encoding.
     #[must_use]
     pub fn is_bitwise(&self) -> bool {
         self.model == MODEL_VERSION || (self.is_modeled() && !self.is_guarded())
     }
 
-    /// Whether the proof selects numeric expressions with a boolean parameter.
     #[must_use]
     pub fn is_guarded(&self) -> bool {
         self.model == GUARDED_VERSION || (self.is_modeled() && self.rule == "guarded-swap-v1")

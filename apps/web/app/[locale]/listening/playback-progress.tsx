@@ -4,18 +4,11 @@ import { useEffect, useState } from "react";
 
 interface PlaybackProgressProps {
   durationMs: number;
-  /** How far into the song playback was when the server rendered this reading. */
   elapsedMs: number;
   isPlaying: boolean;
   labels: { playbackPosition: string; progressValue: string };
 }
 
-/**
- * The scrubber under a song. Between refreshes it counts seconds from the server's reading,
- * never from the viewer's clock, so a phone set to the wrong time still shows the right spot.
- * Give it a `key` per reading: a new reading remounts it, so the bar jumps to a new song's
- * start instead of sliding back.
- */
 export function PlaybackProgress({
   durationMs,
   elapsedMs: initialElapsedMs,

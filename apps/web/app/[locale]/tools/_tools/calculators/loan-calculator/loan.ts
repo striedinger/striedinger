@@ -6,8 +6,7 @@ export const periodsPerYear: Readonly<Record<PaymentFrequency, number>> = {
   weekly: 52,
 };
 
-/** The level payment that repays `principal` over `periods` at a periodic rate. */
-export function levelPayment(principal: number, periodicRate: number, periods: number) {
+function levelPayment(principal: number, periodicRate: number, periods: number) {
   if (periods <= 0) return Number.NaN;
   if (periodicRate === 0) return principal / periods;
   return (principal * periodicRate) / (1 - (1 + periodicRate) ** -periods);
@@ -18,17 +17,14 @@ export interface AmortizationRow {
   interest: number;
   payment: number;
   period: number;
-  /** Mortgage insurance charged with this payment. */
   pmi: number;
   principal: number;
 }
 
 interface AmortizationInput {
   annualRatePercent: number;
-  /** Paid on top of the scheduled payment, all of it toward principal. */
   extraPayment: number;
   perYear: number;
-  /** Mortgage insurance per payment, charged while the balance is above `pmiUntilBalance`. */
   pmiPerPeriod?: number;
   pmiUntilBalance?: number;
   principal: number;
@@ -37,7 +33,6 @@ interface AmortizationInput {
 
 const maxPeriods = 52 * 100;
 
-/** Builds the payment schedule of a fixed-rate loan, paying it off early with extra payments. */
 export function amortize({
   annualRatePercent,
   extraPayment,
@@ -80,7 +75,6 @@ export interface YearlyAmortizationRow {
   year: number;
 }
 
-/** Totals a payment schedule by loan year. */
 export function summarizeByYear(rows: readonly AmortizationRow[], perYear: number) {
   const years: YearlyAmortizationRow[] = [];
   for (const row of rows) {
@@ -98,7 +92,6 @@ export function summarizeByYear(rows: readonly AmortizationRow[], perYear: numbe
   return years;
 }
 
-/** The date of a payment, counting from the first payment's date. */
 export function paymentDate(firstPayment: Date, period: number, frequency: PaymentFrequency) {
   const date = new Date(firstPayment);
   if (frequency === "monthly") {

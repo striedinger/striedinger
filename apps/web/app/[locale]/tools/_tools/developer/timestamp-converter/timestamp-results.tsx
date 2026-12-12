@@ -12,12 +12,10 @@ interface TimestampResultsProps {
   epochMilliseconds: number;
   locale: string;
   messages: ToolMessages<TimestampConverterMessageKey>;
-  /** `0` until the clock starts, which hides the relative time. */
   now: number;
   timeZone: string;
 }
 
-/** Every format of the instant as rows that copy their value when tapped. */
 export function TimestampResults({
   epochMilliseconds,
   locale,

@@ -34,7 +34,6 @@ interface NoteWritingToolsPanelProps {
   aiLabels: OnDeviceAiLabels;
   availability: NoteWritingToolsAvailability;
   editorRef: RefObject<HTMLDivElement | null>;
-  /** The selected text's range, or null to work on the whole note. */
   getSelectionRange: () => Range | null;
   locale: string;
   messages: NotesMessages;
@@ -57,10 +56,6 @@ const groupClassName = "flex flex-col overflow-hidden rounded-ios-lg bg-ios-grou
 const rowClassName =
   "relative flex min-h-11 items-center px-4 text-left text-ios-body text-ios-label outline-none select-none not-last:after:absolute not-last:after:right-0 not-last:after:bottom-0 not-last:after:left-4 not-last:after:h-px not-last:after:scale-y-50 not-last:after:bg-ios-separator focus-visible:bg-ios-fill active:bg-ios-fill disabled:text-ios-tertiary-label";
 
-/**
- * Apple-style Writing Tools for the open note: proofread or rewrite the selection or the whole
- * note, or summarize it, all with the browser's on-device models. Loaded on first use.
- */
 export function NoteWritingToolsPanel({
   aiLabels,
   availability,

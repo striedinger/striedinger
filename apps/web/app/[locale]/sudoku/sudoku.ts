@@ -63,7 +63,7 @@ export function formatElapsedTime(totalSeconds: number): string {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
-export function calculateInputScore(minimumInputs: number, actualInputs: number): number {
+function calculateInputScore(minimumInputs: number, actualInputs: number): number {
   if (minimumInputs <= 0 || actualInputs <= 0) {
     return 0;
   }

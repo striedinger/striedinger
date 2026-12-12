@@ -22,7 +22,6 @@ interface EpisodePlayButtonProps {
   progress: PodcastProgress | undefined;
 }
 
-/** The capsule beneath an episode that plays it and shows its length or remaining time. */
 export function EpisodePlayButton({
   className,
   isCurrent,

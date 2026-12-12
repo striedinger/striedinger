@@ -18,14 +18,12 @@ export interface SqlWriteOptions {
   tableName: string;
 }
 
-/** Quotes an identifier the way the dialect expects, escaping embedded quotes. */
 function quoteSqlIdentifier(name: string, dialect: SqlDialect) {
   if (dialect === "mysql") return `\`${name.replaceAll("`", "``")}\``;
   if (dialect === "sqlserver") return `[${name.replaceAll("]", "]]")}]`;
   return `"${name.replaceAll('"', '""')}"`;
 }
 
-/** Writes a value as a SQL literal for the dialect. */
 function toSqlLiteral(value: JsonValue, dialect: SqlDialect): string {
   if (value === null) return "NULL";
   if (typeof value === "number") return Number.isFinite(value) ? String(value) : "NULL";
@@ -130,7 +128,6 @@ function toSqlType(
   }
 }
 
-/** Writes a CREATE TABLE statement with inferred column types and batched INSERT statements. */
 export function writeSql(table: SqlTable, options: SqlWriteOptions) {
   const { dialect } = options;
   const tableName = quoteSqlIdentifier(options.tableName.trim() || "data", dialect);

@@ -1,11 +1,8 @@
 export interface WaveformPeaks {
-  /** The highest sample in each bucket, from -1 to 1. */
   maximum: Float32Array;
-  /** The lowest sample in each bucket, from -1 to 1. */
   minimum: Float32Array;
 }
 
-/** Reduces audio to the lowest and highest sample of each of `bucketCount` equal spans. */
 export function computeWaveformPeaks(
   channels: readonly Float32Array[],
   bucketCount: number,

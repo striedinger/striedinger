@@ -33,11 +33,6 @@ function preloadDeviceDrawer() {
   void import("./device-drawer");
 }
 
-/**
- * Nearby Chat as an iOS Messages screen. Until another device joins, the screen walks through
- * pairing under a large title; afterwards it becomes the conversation, with further pairing
- * in a bottom sheet.
- */
 export function ChatTool({ labels, locale }: ChatToolProps) {
   const chat = useNearbyChat(labels);
   const [isDeviceDrawerOpen, setIsDeviceDrawerOpen] = useState(false);

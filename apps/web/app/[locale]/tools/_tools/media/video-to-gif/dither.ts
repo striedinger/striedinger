@@ -1,4 +1,3 @@
-/** A GIF palette: up to 256 colors as `[red, green, blue]` or `[red, green, blue, alpha]`. */
 type Palette = readonly (readonly number[])[];
 
 function nearestColor(palette: Palette, red: number, green: number, blue: number) {
@@ -25,10 +24,6 @@ function clampByte(value: number) {
   return Math.min(255, Math.max(0, value));
 }
 
-/**
- * Maps RGBA pixels to palette indices with Floyd–Steinberg error diffusion, which trades banding
- * in gradients for fine noise. `strength`, from 0 to 1, scales how much error spreads.
- */
 export function ditherToPalette(
   rgba: Uint8Array | Uint8ClampedArray,
   width: number,

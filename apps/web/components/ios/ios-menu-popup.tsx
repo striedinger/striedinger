@@ -22,10 +22,6 @@ interface IosMenuPopupProps {
   side: "top" | "bottom";
 }
 
-/**
- * The menu surface. It is loaded on demand, so the positioning and focus-management library
- * only downloads once someone opens a menu.
- */
 export function IosMenuPopup({
   align,
   anchor,

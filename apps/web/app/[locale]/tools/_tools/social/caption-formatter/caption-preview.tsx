@@ -6,7 +6,6 @@ interface CaptionPreviewProps {
   username: string;
 }
 
-/** A caption laid out like a post in a feed, with the first comment beneath it. */
 export function CaptionPreview({ caption, firstComment, username }: CaptionPreviewProps) {
   return (
     <div className="flex flex-col gap-3 rounded-ios-xl bg-ios-grouped-cell p-4">

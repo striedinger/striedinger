@@ -11,7 +11,6 @@ export interface DecodedGif {
 
 const maxDecodedBytes = 768 * 1024 * 1024;
 
-/** Decodes every frame of an animated GIF into full RGBA pictures. */
 export function decodeGif(buffer: ArrayBuffer): DecodedGif {
   const parsed = parseGIF(buffer);
   const { width, height } = parsed.lsd;

@@ -3,7 +3,6 @@ import { fail, succeed, type CodecResult } from "./codec-result";
 export const urlVariants = ["component", "uri", "form"] as const;
 export type UrlVariant = (typeof urlVariants)[number];
 
-/** Percent-encodes text as a URL component, a whole URI, or an HTML form value. */
 export function encodeUrl(text: string, variant: UrlVariant): CodecResult {
   try {
     switch (variant) {
@@ -25,7 +24,6 @@ export function encodeUrl(text: string, variant: UrlVariant): CodecResult {
   }
 }
 
-/** Decodes percent escapes; form values also turn `+` into spaces. */
 export function decodeUrl(text: string, variant: UrlVariant): CodecResult {
   const source = variant === "form" ? text.replaceAll("+", " ") : text;
   try {

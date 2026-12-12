@@ -9,12 +9,10 @@ import { downloadBlob } from "../../../../../../lib/download-blob";
 interface DownloadTextButtonProps {
   filename: string;
   label: string;
-  /** The file's MIME type, such as `text/markdown`. */
   type?: string;
   value: string;
 }
 
-/** A capsule that saves text as a file on the device; disabled while the text is empty. */
 export function DownloadTextButton({
   filename,
   label,

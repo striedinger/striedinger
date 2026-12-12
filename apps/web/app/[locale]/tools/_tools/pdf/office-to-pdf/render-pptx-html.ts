@@ -101,10 +101,6 @@ function renderElement(element: PptxElement) {
   }
 }
 
-/**
- * Renders slides as HTML, one page-sized section per slide with absolutely positioned boxes,
- * and the CSS that prints one slide per page.
- */
 export function renderPptxHtml(presentation: PptxPresentation) {
   const body = presentation.slides
     .map(function renderSlide(slide) {

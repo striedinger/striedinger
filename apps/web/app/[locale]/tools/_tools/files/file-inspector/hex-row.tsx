@@ -3,7 +3,6 @@ import { cn } from "@workspace/ui/lib/utils";
 import { formatOffset, toAsciiCharacter, toHexByte } from "./hex-format";
 
 interface HexRowProps {
-  /** The bytes of this row, or `null` while they load. */
   bytes: Uint8Array | null;
   focus: number;
   length: number;
@@ -17,7 +16,6 @@ const columns = Array.from({ length: 16 }, function createColumn(_, index) {
   return index;
 });
 
-/** One line of the hex viewer: the offset, sixteen bytes in hex, and the same bytes as text. */
 export function HexRow({
   bytes,
   focus,

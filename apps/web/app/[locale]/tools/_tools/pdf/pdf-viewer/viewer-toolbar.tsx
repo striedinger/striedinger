@@ -31,7 +31,6 @@ interface ViewerToolbarProps {
   zoom: ZoomMode;
 }
 
-/** Outline and search toggles, page navigation, zoom, and the presentation button. */
 export function ViewerToolbar({
   isOutlineOpen,
   isSearchOpen,

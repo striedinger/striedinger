@@ -1,21 +1,12 @@
 import { mixToMono } from "./audio-clip";
 
 interface WsolaOptions {
-  /** The length of each overlapped frame in seconds. */
   frameSeconds?: number;
-  /** How far, in seconds, a frame may move to line up with the previous one. */
   toleranceSeconds?: number;
 }
 
 const correlationStride = 4;
 
-/**
- * Changes the tempo of audio without changing its pitch with WSOLA (waveform similarity
- * overlap-add): frames are read at `tempo` times the speed they are written, and each frame is
- * nudged within a small tolerance to where its waveform best continues the previous one, so
- * the overlaps stay in phase. Every channel uses the same frame positions, which keeps stereo
- * images intact. The output is `length / tempo` samples long.
- */
 export function timeStretch(
   channels: readonly Float32Array[],
   tempo: number,
@@ -78,10 +69,6 @@ export function timeStretch(
   });
 }
 
-/**
- * Finds the start near `nominal` whose first half best matches the samples that naturally
- * follow the previous frame, measured coarsely and then refined sample by sample.
- */
 function findBestStart(
   guide: Float32Array,
   naturalStart: number,

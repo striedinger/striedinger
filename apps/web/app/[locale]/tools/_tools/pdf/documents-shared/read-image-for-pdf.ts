@@ -1,21 +1,15 @@
 import { canvasToBlob, loadImageBitmap } from "../../../../../../lib/tools/images";
 
-/** An image ready to embed with pdf-lib, which reads only PNG and JPEG. */
 export interface PdfImageAsset {
   bytes: Uint8Array;
   height: number;
   type: "image/png" | "image/jpeg";
-  /** A data URL for previews; data URLs need no cleanup. */
   url: string;
   width: number;
 }
 
 const maximumSide = 4096;
 
-/**
- * Decodes an image the person chose, applying its orientation, and keeps it as PNG (or the
- * original JPEG when it needs no changes) so pdf-lib can embed it.
- */
 export async function readImageForPdf(file: Blob): Promise<PdfImageAsset> {
   const bitmap = await loadImageBitmap(file);
   try {

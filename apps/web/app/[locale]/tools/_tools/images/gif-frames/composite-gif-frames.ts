@@ -1,10 +1,7 @@
-/** One decoded GIF image block: a patch of RGBA pixels placed somewhere on the canvas. */
 export interface GifPatchFrame {
   delay: number;
   dims: { height: number; left: number; top: number; width: number };
-  /** 0–1 keep, 2 clear to transparent, 3 restore what was there before this frame. */
   disposalType: number;
-  /** RGBA pixels of the patch; transparent pixels have zero alpha. */
   patch: Uint8ClampedArray;
 }
 
@@ -13,11 +10,6 @@ export interface CompositedFrame {
   pixels: Uint8ClampedArray;
 }
 
-/**
- * Renders each GIF frame as the full picture a viewer shows: patches are drawn over the
- * previous state, transparent pixels let it show through, and each frame's disposal method
- * decides what the next frame starts from.
- */
 export function compositeGifFrames(
   frames: readonly GifPatchFrame[],
   width: number,

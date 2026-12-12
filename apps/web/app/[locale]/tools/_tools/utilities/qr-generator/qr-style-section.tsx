@@ -23,7 +23,6 @@ interface QrStyleSectionProps {
 
 const logoPixelSize = 256;
 
-/** Downscales a logo and returns it as a PNG data URL that can live inside the SVG. */
 async function readLogo(file: File) {
   const bitmap = await loadImageBitmap(file);
   try {

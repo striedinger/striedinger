@@ -2,14 +2,9 @@ import type { Point } from "./geometry";
 
 interface PointerDragHandlers {
   onEnd?: () => void;
-  /** Receives the pointer's total movement in CSS pixels and its current client position. */
   onMove: (delta: Point, client: Point) => void;
 }
 
-/**
- * Follows a pointer from a `pointerdown` until it is released, capturing it so the drag keeps
- * going outside the element.
- */
 export function startPointerDrag(
   event: { clientX: number; clientY: number; currentTarget: Element; pointerId: number },
   { onEnd, onMove }: PointerDragHandlers,
@@ -40,7 +35,6 @@ export function startPointerDrag(
   element.addEventListener("pointercancel", handleEnd);
 }
 
-/** Arrow-key movement in pixels, ten times larger with Shift, or `null` for other keys. */
 export function getArrowKeyDelta(event: { key: string; shiftKey: boolean }, step: number) {
   const distance = event.shiftKey ? step * 10 : step;
   switch (event.key) {

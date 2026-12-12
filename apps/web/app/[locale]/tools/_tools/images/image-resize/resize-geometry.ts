@@ -2,21 +2,17 @@ export const resizeModes = ["pixels", "percent", "longest", "fit"] as const;
 export type ResizeMode = (typeof resizeModes)[number];
 
 export const fitModes = ["inside", "contain", "cover"] as const;
-/** `inside` scales to fit the box, `contain` also pads to the box, `cover` fills the box and crops. */
 export type FitMode = (typeof fitModes)[number];
 
 export interface ResizeOptions {
   allowUpscale: boolean;
   fit: FitMode;
-  /** `NaN` when empty. */
   height: number;
-  /** With the aspect ratio locked, the side the user typed sets the scale; the other follows. */
   lockedSide: "height" | "width";
   lockAspect: boolean;
   longestSide: number;
   mode: ResizeMode;
   percent: number;
-  /** `NaN` when empty. */
   width: number;
 }
 
@@ -27,7 +23,6 @@ interface Rectangle {
   y: number;
 }
 
-/** Where to draw: the output size, the part of the source to use, and where it lands. */
 interface ResizePlan {
   height: number;
   source: Rectangle;
@@ -54,7 +49,6 @@ function scalePlan(sourceWidth: number, sourceHeight: number, scale: number): Re
   };
 }
 
-/** Works out how one image of the given size is resized with the options. */
 export function planResize(
   sourceWidth: number,
   sourceHeight: number,

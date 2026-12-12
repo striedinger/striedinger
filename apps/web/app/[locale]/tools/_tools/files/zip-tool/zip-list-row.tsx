@@ -21,7 +21,6 @@ interface ZipListRowProps {
   warning?: string | undefined;
 }
 
-/** A folder or file inside the archive, with a selection mark and a tap target to open it. */
 export function ZipListRow({
   checked,
   detail,

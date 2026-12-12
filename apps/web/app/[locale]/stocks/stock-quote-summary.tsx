@@ -16,15 +16,10 @@ interface StockQuoteSummaryProps {
   labels: StocksLabels;
   locale: string;
   onToggleChange: () => void;
-  /** Quotes streaming from the server; `null` renders the loading placeholder. */
   quotes: Promise<Record<string, StockQuote>> | null;
   symbol: string;
 }
 
-/**
- * A watchlist row's sparkline, price, and the colored change button, which switches every
- * row between the percentage and the price change, as tapping it does in iOS Stocks.
- */
 export function StockQuoteSummary({
   changeDisplay,
   labels,

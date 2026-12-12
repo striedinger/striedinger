@@ -1,6 +1,5 @@
 import type { CodeLanguage } from "./format-code";
 
-/** Short unformatted samples to try each language with. */
 export const codeSamples: Readonly<Record<CodeLanguage, string>> = {
   css: ".card{display:flex;gap:1rem;padding:calc(1rem + 2px)}.card:hover{box-shadow:0 1px 3px rgba(0,0,0,.2)}@media (min-width:600px){.card{flex-direction:row}}",
   html: '<!doctype html><html><head><title>Sample</title></head><body><main class="page"><h1>Hello</h1><p>Some <b>bold</b> text.</p><ul><li>One</li><li>Two</li></ul></main></body></html>',

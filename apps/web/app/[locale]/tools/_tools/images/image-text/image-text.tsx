@@ -36,7 +36,6 @@ interface ImageTextProps {
   messages: ToolMessages<ImageTextMessageKey>;
 }
 
-/** Memes, caption bars, and free text layers on an image. */
 export function ImageText({ messages }: ImageTextProps) {
   const image = useSourceImage();
   const { source } = image;

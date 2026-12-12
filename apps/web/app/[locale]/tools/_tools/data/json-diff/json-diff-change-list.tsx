@@ -22,7 +22,6 @@ const kindClassNames: Readonly<Record<JsonDiffRow["kind"], string>> = {
   changed: "bg-ios-orange",
 };
 
-/** Every added, removed, and changed path, with the values before and after. */
 export function JsonDiffChangeList({ messages, rows }: JsonDiffChangeListProps) {
   return (
     <ul className="m-0 flex list-none flex-col overflow-hidden rounded-ios-xl bg-ios-grouped-cell p-0">

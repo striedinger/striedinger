@@ -9,7 +9,6 @@ interface OgPreviewFromUrlProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-/** The preview form, filled in and previewing the page a shared `?url=` link asks for. */
 export async function OgPreviewFromUrl({ action, labels, searchParams }: OgPreviewFromUrlProps) {
   const { url } = await searchParams;
   const initialUrl = (Array.isArray(url) ? url[0] : url)?.slice(0, 2048).trim() ?? "";

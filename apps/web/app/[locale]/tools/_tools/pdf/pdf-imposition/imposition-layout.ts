@@ -4,10 +4,8 @@ export const pagesPerSheetOptions = [2, 4, 6, 9, 16] as const;
 
 export type PagesPerSheet = (typeof pagesPerSheetOptions)[number];
 
-/** Z runs across each row, then down; N runs down each column, then across. */
 export type ReadingOrder = "z" | "n";
 
-/** The columns and rows for N pages on a sheet of the given orientation. */
 export function getGrid(pagesPerSheet: PagesPerSheet, landscape: boolean) {
   switch (pagesPerSheet) {
     case 2:
@@ -23,7 +21,6 @@ export function getGrid(pagesPerSheet: PagesPerSheet, landscape: boolean) {
   }
 }
 
-/** The column and row (from the top left) of each slot on a sheet, in reading order. */
 export function getCellOrder(columns: number, rows: number, order: ReadingOrder) {
   const cells: { column: number; row: number }[] = [];
   if (order === "z") {
@@ -38,19 +35,12 @@ export function getCellOrder(columns: number, rows: number, order: ReadingOrder)
   return cells;
 }
 
-/** One side of a folded sheet: the page index on each half, or `null` for a blank. */
 export interface BookletSide {
   left: number | null;
   right: number | null;
-  /** 0 for the outermost sheet, increasing toward the center of the booklet. */
   sheet: number;
 }
 
-/**
- * Saddle-stitch imposition: pads the page count to a multiple of four and returns each sheet's
- * front then back, so printing double-sided (flipping on the short edge), stacking, and
- * folding the stack reads in order.
- */
 export function getBookletSides(pageCount: number): BookletSide[] {
   const paddedCount = Math.max(4, Math.ceil(pageCount / 4) * 4);
   const sides: BookletSide[] = [];
@@ -74,16 +64,10 @@ export function getBookletSides(pageCount: number): BookletSide[] {
   return sides;
 }
 
-/**
- * How far a sheet's pages move toward the spine to cancel creep, the way inner sheets of a
- * thick booklet stick out past the outer ones: nothing for the outer sheet, the full amount for
- * the innermost.
- */
 export function getCreepShift(sheet: number, sheetCount: number, creep: number) {
   return sheetCount <= 1 ? 0 : (creep * sheet) / (sheetCount - 1);
 }
 
-/** Scales content to fit a cell, keeping its proportions, and centers it. */
 export function fitInCell(
   contentWidth: number,
   contentHeight: number,
@@ -100,11 +84,6 @@ export function fitInCell(
   };
 }
 
-/**
- * Where to draw an embedded page (its unrotated box `width` × `height`) so it appears as viewers
- * show it, honoring its `/Rotate`, with its displayed bottom-left corner at `x`, `y`.
- * pdf-lib rotates counterclockwise around the drawing origin.
- */
 export function getRotatedPlacement(
   width: number,
   height: number,

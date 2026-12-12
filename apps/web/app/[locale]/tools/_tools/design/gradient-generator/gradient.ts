@@ -28,10 +28,8 @@ export const radialExtents = [
 export type RadialExtent = (typeof radialExtents)[number];
 
 export interface GradientStop {
-  /** Any CSS color, usually hex. */
   color: string;
   id: string;
-  /** Percent along the gradient line, ring, or turn. */
   position: number;
 }
 
@@ -48,7 +46,6 @@ export interface Gradient {
   type: GradientType;
 }
 
-/** Stops in order, with each position at least the one before, as CSS resolves them. */
 export function sortStops(stops: readonly GradientStop[]) {
   let previous = Number.NEGATIVE_INFINITY;
   return stops
@@ -85,10 +82,6 @@ function describeGeometry(gradient: Gradient) {
   }
 }
 
-/**
- * The gradient as a CSS image. Without `withColorSpace` it leaves out the interpolation method
- * for browsers that do not support it.
- */
 export function formatGradient(gradient: Gradient, withColorSpace = true) {
   const name = `${gradient.repeating ? "repeating-" : ""}${gradient.type}-gradient`;
   const prelude = [
@@ -103,7 +96,6 @@ export function formatGradient(gradient: Gradient, withColorSpace = true) {
   return `${name}(${[prelude, ...stops].join(", ")})`;
 }
 
-/** CSS declarations with a fallback line for browsers without color-space interpolation. */
 export function formatGradientCss(gradient: Gradient) {
   const modern = formatGradient(gradient);
   const legacy = formatGradient(gradient, false);
@@ -112,7 +104,6 @@ export function formatGradientCss(gradient: Gradient) {
     : `background: ${legacy};\nbackground: ${modern};`;
 }
 
-/** A Tailwind arbitrary background class for the gradient. */
 export function formatGradientTailwind(gradient: Gradient) {
   return `bg-[${formatGradient(gradient).replaceAll(", ", ",").replaceAll(" ", "_")}]`;
 }
@@ -138,7 +129,6 @@ function interpolateHue(from: number, to: number, amount: number, method: HueMet
   return from + difference * amount;
 }
 
-/** Interpolates two colors the way the gradient's color space and hue method do. */
 export function interpolateColor(
   from: Rgba,
   to: Rgba,
@@ -181,11 +171,6 @@ function repeatStops(stops: readonly PositionedColor[]) {
   return repeated;
 }
 
-/**
- * Canvas color stops from 0 to 1 that reproduce the CSS gradient: repeating stops are unrolled,
- * stops outside the line are clipped, and each segment gets intermediate stops when it
- * interpolates in OKLab or OKLCH, which canvas cannot do itself.
- */
 export function createCanvasStops(gradient: Gradient, subdivisions = 16) {
   const positioned = sortStops(gradient.stops).map(function toPositioned(stop) {
     return { color: parseColor(stop.color) ?? transparent, offset: stop.position / 100 };
@@ -223,7 +208,6 @@ export function createCanvasStops(gradient: Gradient, subdivisions = 16) {
   return output;
 }
 
-/** Where a linear gradient's line starts and ends in a box, following the CSS angle rules. */
 export function getLinearGradientLine(angle: number, width: number, height: number) {
   const radians = (angle * Math.PI) / 180;
   const directionX = Math.sin(radians);
@@ -239,7 +223,6 @@ export function getLinearGradientLine(angle: number, width: number, height: numb
   };
 }
 
-/** The radii of a radial gradient's ending shape in a box. */
 export function getRadialGradientRadii(
   gradient: Pick<Gradient, "centerX" | "centerY" | "extent" | "shape">,
   width: number,

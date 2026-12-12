@@ -1,51 +1,18 @@
-//! End-of-turn ("residual") effects, following Showdown's `fieldEvent('Residual')`.
-//!
-//! Showdown gathers one handler per residual effect on the field, each side, and each active
-//! creature, including effects that only count down a duration. It sorts them by order (low
-//! first, none last), speed (high first; field and side effects have none), then sub-order,
-//! and shuffles each group that ties, which draws `k - 1` random numbers for a group of `k`.
-//! Then it runs them in turn: a duration counts down and ends its effect at zero, otherwise the
-//! handler runs, and `faintMessages` follows each, so a battle can end partway through.
-//!
-//! The engine builds the same list in Showdown's gathering order and sorts it the same way, so
-//! it draws the same numbers and runs ties in the same order. The orders are Showdown's:
-//!
-//! | Order | Sub-order | Handler                                   |
-//! | ----- | --------- | ----------------------------------------- |
-//! | 1     | 5         | Weather                                   |
-//! | 5     | 2         | Terrain healing (Grassy Terrain)          |
-//! | 5     | 4         | `residualHeal` (Leftovers)                |
-//! | 9     | 0         | Poison and bad poison                     |
-//! | 10    | 0         | Burn                                      |
-//! | data  | data      | Side conditions with a duration: screens at 26, Wide Guard with none |
-//! | data  | data      | Pseudo-weathers: Trick Room at 27, 1      |
-//! | 27    | 7         | Terrain                                   |
-//! | 28    | 2         | `residualBoosts` (Speed Boost)            |
-//! | none  | 2         | Volatiles with a duration                 |
-
 use super::Engine;
 use crate::battle::events::{DamageSource, Effect, Event, HealSource};
 use crate::battle::state::{MoveRestriction, Position, SideId, Stall};
 use crate::dex::{Fraction, Handler, HandlerMask, Status, VolatileStatus};
 use crate::stats::Boosts;
 
-/// Bad poison stops growing after this many sixteenths.
 const MAX_TOXIC_STAGE: u8 = 15;
-/// Showdown sorts handlers without an order after every other.
 const NO_ORDER: u32 = u32::MAX;
-/// Showdown's default sub-order for conditions on a creature (`effectTypeOrder.Condition`).
 const VOLATILE_SUB_ORDER: u8 = 2;
-/// At most: weather, terrain and six pseudo-weathers, then per side five conditions and, for
-/// each of its three positions, a status, an ability and an item handler, terrain healing, and
-/// eight volatiles.
 const MAX_HANDLERS: usize = 8 + 2 * (5 + 3 * 12);
 
-/// A volatile that only counts down at the end of the turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Volatile {
     LockedMove,
     TwoTurnMove,
-    /// The move's own volatile while charging a semi-invulnerable move, like Fly's.
     SemiInvulnerable,
     Protect,
     Stall,
@@ -58,7 +25,6 @@ enum Volatile {
 }
 
 impl Volatile {
-    /// Showdown's `onResidualOrder`: Taunt 15, Encore 16, Disable 17; the others have none.
     fn order(self) -> u32 {
         match self {
             Self::Taunt => 15,
@@ -69,7 +35,6 @@ impl Volatile {
     }
 }
 
-/// One end-of-turn check off Encore or Disable, ending it at zero.
 fn count_down(restriction: Option<MoveRestriction>) -> Option<MoveRestriction> {
     restriction
         .map(|restriction| MoveRestriction {
@@ -79,10 +44,8 @@ fn count_down(restriction: Option<MoveRestriction>) -> Option<MoveRestriction> {
         .filter(|restriction| restriction.duration > 0)
 }
 
-/// Showdown's Leech Seed `onResidualOrder`.
 const LEECH_SEED_ORDER: u32 = 8;
 
-/// What one residual handler does.
 #[derive(Clone, Copy, Debug)]
 enum Residual {
     Weather,
@@ -106,8 +69,6 @@ struct Entry {
 }
 
 impl Entry {
-    /// Showdown's `comparePriority` (every residual priority here is 0): negative when `self`
-    /// runs first.
     fn compare(&self, other: &Self) -> std::cmp::Ordering {
         self.order
             .cmp(&other.order)
@@ -116,7 +77,6 @@ impl Entry {
     }
 }
 
-/// A fixed-capacity list, so the end of a turn does not allocate.
 struct Handlers {
     entries: [Entry; MAX_HANDLERS],
     len: usize,
@@ -166,9 +126,6 @@ impl Engine<'_> {
         self.next_turn();
     }
 
-    /// Lists the handlers in Showdown's gathering order: the field's, then for each side its
-    /// conditions and its active creature's status, volatiles, ability, item, and terrain
-    /// healing.
     fn gather_residuals(&self, handlers: &mut Handlers) {
         for state in &self.state.field.pseudo_weathers {
             let data = self.dex.pseudo_weather(state.id);
@@ -207,8 +164,6 @@ impl Engine<'_> {
         }
     }
 
-    /// One active creature's residual handlers: its status, volatiles, ability, item, and
-    /// terrain healing.
     fn gather_creature_residuals(&self, side: Position, handlers: &mut Handlers) {
         {
             let pokemon = self.active(side);
@@ -273,7 +228,6 @@ impl Engine<'_> {
         }
     }
 
-    /// Showdown's Fisher-Yates `shuffle`.
     pub(super) fn shuffle<T>(&mut self, items: &mut [T]) {
         let Ok(end) = u32::try_from(items.len()) else {
             return;
@@ -286,8 +240,6 @@ impl Engine<'_> {
         }
     }
 
-    /// Runs one handler. Returns whether it did something after which Showdown checks for
-    /// faints; a duration running out does not.
     fn run_residual(&mut self, residual: Residual) -> bool {
         match residual {
             Residual::Weather => return self.weather_residual(),
@@ -336,8 +288,6 @@ impl Engine<'_> {
         true
     }
 
-    /// Counts down the weather and deals its residual damage. Returns whether the weather is
-    /// still up, so the faint check follows.
     fn weather_residual(&mut self) -> bool {
         let Some(mut weather) = self.state.field.weather else {
             return false;
@@ -374,7 +324,6 @@ impl Engine<'_> {
         true
     }
 
-    /// Counts down the terrain (Showdown's `onFieldResidualOrder: 27`).
     fn terrain_residual(&mut self) {
         let Some(mut terrain) = self.state.field.terrain else {
             return;
@@ -389,8 +338,6 @@ impl Engine<'_> {
         }
     }
 
-    /// Leech Seed drains 1/8 of the seeded creature's max HP into whoever stands in the
-    /// seeder's position, if anyone does. Returns whether it drained.
     fn leech_seed_residual(&mut self, side: Position) -> bool {
         let pokemon = self.active(side);
         let Some(source) = pokemon
@@ -411,7 +358,6 @@ impl Engine<'_> {
         true
     }
 
-    /// Counts down a pseudo-weather, like Trick Room, and ends it at zero.
     fn pseudo_weather_residual(&mut self, id: crate::dex::PseudoWeatherId) {
         let field = &mut self.state.field.pseudo_weathers;
         let Some(index) = field.iter().position(|state| state.id == id) else {
@@ -424,7 +370,6 @@ impl Engine<'_> {
         }
     }
 
-    /// Counts down a timed side condition, such as a screen, and ends it at zero.
     fn side_condition_residual(&mut self, side: SideId, id: crate::dex::SideConditionId) {
         let conditions = &mut self.state.sides[side.index()].conditions;
         let Some(index) = conditions.iter().position(|condition| condition.id == id) else {
@@ -443,7 +388,6 @@ impl Engine<'_> {
         }
     }
 
-    /// Poison, bad poison, and burn damage.
     fn status_residual(&mut self, side: Position) {
         let pokemon = self.active_mut(side);
         if pokemon.is_fainted() {
@@ -467,8 +411,6 @@ impl Engine<'_> {
         self.damage(side, amount, DamageSource::Status(status));
     }
 
-    /// Counts down a volatile, ending it at zero. Only a rampage also has a handler: sleep ends
-    /// it quietly, and running out ends it with confusion. Returns whether the handler ran.
     fn volatile_residual(&mut self, side: Position, volatile: Volatile) -> bool {
         let pokemon = self.active_mut(side);
         let volatiles = &mut pokemon.volatiles;

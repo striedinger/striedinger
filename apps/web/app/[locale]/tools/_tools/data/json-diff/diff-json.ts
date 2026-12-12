@@ -2,7 +2,6 @@ import type { JsonValue } from "../../../../json/types";
 
 export type JsonPathSegment = number | string;
 
-/** One difference between two documents, located by its path in the document it belongs to. */
 export type JsonDifference =
   | { kind: "added"; path: JsonPathSegment[]; after: JsonValue }
   | {
@@ -14,27 +13,23 @@ export type JsonDifference =
     }
   | { kind: "removed"; path: JsonPathSegment[]; before: JsonValue };
 
-/** An RFC 6902 JSON Patch operation. */
-export type JsonPatchOperation =
+type JsonPatchOperation =
   | { op: "add"; path: string; value: JsonValue }
   | { op: "remove"; path: string }
   | { op: "replace"; path: string; value: JsonValue };
 
 export interface JsonDiffOptions {
   ignoreArrayOrder: boolean;
-  /** Numbers whose difference is at most this are equal. */
   numericTolerance: number;
 }
 
 export interface JsonDiffResult {
   differences: JsonDifference[];
-  /** Turns the first document into the second when applied in order. */
   patch: JsonPatchOperation[];
 }
 
 const maximumLcsCells = 4_000_000;
 
-/** Compares two JSON values structurally: object key order never counts as a change. */
 export function diffJson(
   before: JsonValue,
   after: JsonValue,
@@ -231,10 +226,6 @@ type AlignmentStep =
   | { kind: "removed"; leftIndex: number }
   | { kind: "same"; leftIndex: number; rightIndex: number };
 
-/**
- * Lines up two arrays by their longest common subsequence, pairing the leftovers between
- * matches so a changed item reads as a change rather than a removal and an addition.
- */
 function alignArrays(
   left: readonly JsonValue[],
   right: readonly JsonValue[],
@@ -306,7 +297,6 @@ function isPlainObject(value: JsonValue): value is Record<string, JsonValue> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-/** Writes a path as an RFC 6901 JSON Pointer. */
 export function toPointer(path: readonly JsonPathSegment[]) {
   return path
     .map(function escapeSegment(segment) {

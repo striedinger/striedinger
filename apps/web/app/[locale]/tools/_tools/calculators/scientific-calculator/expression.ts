@@ -6,7 +6,6 @@ export type EvaluationResult =
 
 interface EvaluationContext {
   angleUnit: AngleUnit;
-  /** The previous answer, read by `Ans`. */
   answer: number;
 }
 
@@ -129,7 +128,6 @@ const lanczosCoefficients = [
   9.984_369_578_019_572e-6, 1.505_632_735_149_311_6e-7,
 ];
 
-/** The gamma function by the Lanczos approximation, so `x!` works for non-integers. */
 function gamma(value: number): number {
   if (value < 0.5) return Math.PI / (Math.sin(Math.PI * value) * gamma(1 - value));
   const shifted = value - 1;
@@ -146,7 +144,6 @@ function isMultipleOf(value: number, step: number) {
   return Math.abs(quotient - Math.round(quotient)) < 1e-12;
 }
 
-/** Trigonometry of multiples of π lands a rounding error away from zero; calculators show 0. */
 function snapToZero(value: number) {
   return Math.abs(value) < 1e-15 ? 0 : value;
 }
@@ -203,7 +200,6 @@ function applyFunction(name: FunctionName, argument: number, angleUnit: AngleUni
 }
 
 interface Term {
-  /** Set when the term is a bare percentage such as `10%`, holding 10. */
   percent?: number;
   value: number;
 }
@@ -346,17 +342,11 @@ class Parser {
   }
 }
 
-/** Rounds away binary floating-point noise, such as 0.1 + 0.2 → 0.3. */
 function cleanResult(value: number) {
   if (value === 0) return 0;
   return Number(value.toPrecision(15));
 }
 
-/**
- * Evaluates a calculator expression with standard precedence, implicit multiplication,
- * postfix `!` and `%`, floored `mod`, functions, constants, and `Ans`, without `eval`. Unclosed parentheses
- * at the end are closed automatically, as on a handheld calculator.
- */
 export function evaluateExpression(
   expression: string,
   context: EvaluationContext,

@@ -2,7 +2,6 @@ import { getImageDescriptionOptions } from "./image-description-options";
 
 export interface ImageDescription {
   altText: string;
-  /** A lowercase, hyphenated file name without an extension. */
   fileStem: string;
 }
 
@@ -12,7 +11,6 @@ const descriptionSchema = {
   required: ["altText", "fileName"],
 };
 
-/** Writes alt text and a descriptive file name for an image with the on-device model. */
 export async function describeImage(
   image: Blob,
   locale: string,
@@ -48,7 +46,6 @@ export async function describeImage(
 }
 
 export interface ImageTextTranslation {
-  /** The text as written in the image; empty when it has none. */
   text: string;
   translation: string;
 }
@@ -63,7 +60,6 @@ const textTranslationSchema = {
   required: ["hasText", "text", "translation"],
 };
 
-/** Reads any writing in the image, such as a sign or a menu, and translates it. */
 export async function translateImageText(
   image: Blob,
   locale: string,
@@ -100,7 +96,7 @@ export async function translateImageText(
   }
 }
 
-export function toFileStem(name: string) {
+function toFileStem(name: string) {
   return (
     name
       .toLowerCase()

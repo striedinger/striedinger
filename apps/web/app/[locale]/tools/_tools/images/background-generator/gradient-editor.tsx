@@ -22,7 +22,6 @@ interface GradientEditorProps {
 
 const maxStops = 6;
 
-/** The gradient's type, angle, and color stops. */
 export function GradientEditor({ gradient, messages, onChange }: GradientEditorProps) {
   return (
     <>

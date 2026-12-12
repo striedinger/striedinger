@@ -1,4 +1,3 @@
-/** An undo stack. Changes sharing a key with the previous one, such as one drag, merge into it. */
 interface EditHistory<Value> {
   future: readonly Value[];
   lastKey: string | null;
@@ -12,7 +11,6 @@ export function createHistory<Value>(present: Value): EditHistory<Value> {
   return { future: [], lastKey: null, past: [], present };
 }
 
-/** Records a change. A `key` equal to the last change's replaces it instead of adding a step. */
 export function recordChange<Value>(
   history: EditHistory<Value>,
   next: Value,

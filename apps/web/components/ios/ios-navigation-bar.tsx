@@ -15,20 +15,10 @@ interface IosNavigationBarProps {
   subtitle?: string;
   title: string;
   titleDisplay?: IosNavigationBarTitleDisplay;
-  /** Use `h2` when several screens share a page, such as side-by-side panes. */
   titleElement?: "h1" | "h2";
   trailing?: ReactNode;
 }
 
-/**
- * An iOS 26 navigation bar rendered inside an element marked with `data-ios-scroll`. The bar
- * has no opaque background: its glass buttons float over content, and a soft blurred scroll
- * edge fades in once content passes underneath. The large title collapses into the centered
- * inline title, observed with an intersection observer so scrolling stays on the compositor.
- * With `scroll-edge`, the inline title appears once the accessory has scrolled away.
- * Set `--ios-bar-edge` on the scroll container to match its background color, and
- * `--ios-content-width` to line the bar up with content centered in a column of that width.
- */
 export function IosNavigationBar({
   accessory,
   className,

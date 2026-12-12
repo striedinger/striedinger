@@ -16,7 +16,6 @@ function clampPercent(value: number) {
   return Math.min(100, Math.max(0, Math.round(value * 10) / 10));
 }
 
-/** Draggable handles over the preview, one per mesh color, movable with a pointer or the arrow keys. */
 export function MeshHandles({
   labelForPoint,
   onMove,

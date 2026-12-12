@@ -20,7 +20,6 @@ interface TableExportProps {
   rows: readonly (readonly string[])[];
 }
 
-/** A compact results table with CSV and Markdown copy and a CSV download. */
 export function TableExport({ caption, fileName, header, labels, rows }: TableExportProps) {
   return (
     <div className="flex flex-col gap-2">

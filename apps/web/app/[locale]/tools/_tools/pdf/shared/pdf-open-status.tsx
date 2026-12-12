@@ -6,7 +6,6 @@ import type { UnlockedPdf } from "./use-unlocked-pdf";
 
 import { PdfPasswordSection, type PdfPasswordLabels } from "./pdf-password-section";
 
-/** The translated strings shown while a PDF opens. */
 export interface PdfOpenStatusLabels extends PdfPasswordLabels {
   opening: string;
   unreadable: string;
@@ -15,15 +14,10 @@ export interface PdfOpenStatusLabels extends PdfPasswordLabels {
 interface PdfOpenStatusProps {
   labels: PdfOpenStatusLabels;
   onUnlock: (password: string) => void;
-  /** Whether pdf.js failed to read the decrypted bytes. */
   failed?: boolean;
   pdf: UnlockedPdf;
 }
 
-/**
- * Shows how opening a PDF is going: a spinner while it is read, the password prompt when it
- * is encrypted, or an error. Renders nothing once the PDF is ready.
- */
 export function PdfOpenStatus({ failed = false, labels, onUnlock, pdf }: PdfOpenStatusProps) {
   if (pdf.status === "locked") {
     return <PdfPasswordSection incorrect={pdf.incorrect} labels={labels} onUnlock={onUnlock} />;

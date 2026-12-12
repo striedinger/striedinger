@@ -1,6 +1,5 @@
 import type { DocumentInitParameters } from "pdfjs-dist/types/src/display/api";
 
-/** pdf.js draws its intermediate canvases (patterns, masks) on OffscreenCanvas. */
 class OffscreenCanvasFactory {
   create(width: number, height: number) {
     const canvas = new OffscreenCanvas(width, height);
@@ -28,7 +27,6 @@ interface BinaryDataUrls {
   wasmUrl?: string | null;
 }
 
-/** Loads font, character map, and decoder data with fetch; the default reads `document`. */
 class WorkerBinaryDataFactory {
   #urls: BinaryDataUrls;
 
@@ -49,7 +47,6 @@ class WorkerBinaryDataFactory {
   }
 }
 
-/** SVG filters need a DOM; without them pdf.js renders the few affected images unfiltered. */
 class NoFilterFactory {
   addFilter() {
     return "none";
@@ -85,11 +82,6 @@ declare global {
   var pdfjsWorker: { WorkerMessageHandler: unknown } | undefined;
 }
 
-/**
- * Prepares pdf.js to run inside a Web Worker, where it has no DOM and cannot start a nested
- * worker, and returns the document options that draw on OffscreenCanvas. Pass them to
- * `openPdfjsDocument` in the worker.
- */
 export async function preparePdfjsInWorker(): Promise<Partial<DocumentInitParameters>> {
   globalThis.pdfjsWorker ??= await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs");
   return {

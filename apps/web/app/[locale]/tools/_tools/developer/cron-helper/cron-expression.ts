@@ -32,7 +32,6 @@ export interface CronSchedule {
     unrestricted: boolean;
     values: ReadonlySet<number>;
   };
-  /** The six fields as written, seconds included (`0` when the expression has five). */
   fields: Readonly<Record<CronFieldName, string>>;
   hasSeconds: boolean;
   hours: ReadonlySet<number>;
@@ -226,16 +225,10 @@ function parseSimpleField(text: string, field: CronFieldName) {
   return values;
 }
 
-/** Expands `@daily` and its siblings to the five fields they stand for. */
 export function expandCronMacro(expression: string) {
   return macros[expression.trim().toLowerCase()] ?? expression.trim();
 }
 
-/**
- * Parses a cron expression with five fields (minute to day of week) or six (seconds first),
- * the `@hourly`-style macros, names such as `MON` and `JAN`, lists, ranges, steps, and the
- * `L`, `W`, and `#` day extensions.
- */
 export function parseCron(expression: string): CronParseResult {
   const trimmed = expression.trim();
   if (trimmed.toLowerCase() === "@reboot") return { ok: false, error: "unsupported-macro" };
@@ -349,11 +342,6 @@ function normalize(dateTime: ZonedDateTime): ZonedDateTime {
 const maximumSteps = 500_000;
 const searchYears = 30;
 
-/**
- * The next times a schedule fires after an instant, judged by the wall clock of a time zone.
- * Wall-clock times skipped by a daylight saving change do not fire, and repeated ones fire
- * once, like cron on a machine set to that zone.
- */
 export function getNextCronRuns(
   schedule: CronSchedule,
   after: number,

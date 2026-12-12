@@ -1,7 +1,6 @@
 type AIAvailability = "unavailable" | "downloadable" | "downloading" | "available";
 
 interface AIDownloadProgressEvent extends Event {
-  /** Download progress from 0 to 1. */
   readonly loaded: number;
 }
 

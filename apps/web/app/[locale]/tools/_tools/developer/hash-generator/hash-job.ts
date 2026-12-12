@@ -12,10 +12,6 @@ export type HashJobReply =
   | { type: "done"; digests: HashDigests }
   | { type: "failed" };
 
-/**
- * Hashes a file in its own worker so large files never block the page; aborting stops the
- * worker. Without workers it hashes on the main thread.
- */
 export function runHashJob(
   request: HashJobRequest,
   onProgress: (bytesHashed: number) => void,

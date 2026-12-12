@@ -22,11 +22,6 @@ function releasePlayback(playback: ActivePlayback | null, frame: number) {
   void playback.context.close();
 }
 
-/**
- * Plays part of a decoded clip through Web Audio. `position` holds the playhead in clip seconds,
- * updated every animation frame while playing, in a store so that only its subscribers
- * re-render; `isPlaying` changes only when playback starts or stops.
- */
 export function useClipPlayer(clip: AudioClip | null) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [position] = useState(createClipPositionStore);

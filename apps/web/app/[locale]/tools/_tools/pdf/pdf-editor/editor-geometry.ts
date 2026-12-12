@@ -10,7 +10,6 @@ interface PageBounds {
   width: number;
 }
 
-/** The rectangle two corners span, whichever way the pointer moved. */
 export function rectFromPoints(start: PagePoint, end: PagePoint): ViewRect {
   return {
     height: Math.abs(end[1] - start[1]),
@@ -20,7 +19,6 @@ export function rectFromPoints(start: PagePoint, end: PagePoint): ViewRect {
   };
 }
 
-/** Moves a rectangle by an offset while keeping it on the page. */
 export function moveRect(rect: ViewRect, deltaX: number, deltaY: number, page: PageBounds) {
   return {
     ...rect,
@@ -29,10 +27,6 @@ export function moveRect(rect: ViewRect, deltaX: number, deltaY: number, page: P
   };
 }
 
-/**
- * Drags one corner of a rectangle, keeping the opposite corner fixed and the size at least
- * `minimum`. With `keepAspect`, the width and height keep their ratio, as for images and text.
- */
 export function resizeRect(
   rect: ViewRect,
   handle: ResizeHandle,
@@ -59,7 +53,6 @@ export function resizeRect(
   };
 }
 
-/** Evens out the jitter of a hand-drawn stroke with a moving average that keeps both ends. */
 export function smoothStroke(points: readonly PagePoint[], radius = 2): PagePoint[] {
   if (points.length < 3) return [...points];
   return points.map(function averagePoint(point, index) {
@@ -77,10 +70,6 @@ export function smoothStroke(points: readonly PagePoint[], radius = 2): PagePoin
   });
 }
 
-/**
- * The bounding rectangle of a stroke, padded by half its line width, and the stroke's points
- * relative to it from 0 to 1.
- */
 export function normalizeStroke(points: readonly PagePoint[], lineWidth: number) {
   const xs = points.map(function readX(point) {
     return point[0];
@@ -101,14 +90,12 @@ export function normalizeStroke(points: readonly PagePoint[], lineWidth: number)
   };
 }
 
-/** Places relative points (0 to 1) in a rectangle on the page. */
 export function placePoints(points: readonly PagePoint[], rect: ViewRect) {
   return points.map(function absolutePoint(point): PagePoint {
     return [rect.left + point[0] * rect.width, rect.top + point[1] * rect.height];
   });
 }
 
-/** An SVG path through points, with quadratic curves between midpoints for a smooth line. */
 export function getStrokePath(points: readonly PagePoint[]) {
   const [first, ...rest] = points;
   if (!first) return "";
@@ -125,7 +112,6 @@ export function getStrokePath(points: readonly PagePoint[]) {
   return path;
 }
 
-/** The two back corners of an arrowhead at `to`, pointing away from `from`. */
 export function getArrowHead(from: PagePoint, to: PagePoint, lineWidth: number) {
   const length = Math.max(8, lineWidth * 4);
   const angle = Math.atan2(to[1] - from[1], to[0] - from[0]);
@@ -139,10 +125,6 @@ export function getArrowHead(from: PagePoint, to: PagePoint, lineWidth: number) 
   return [corner(1), corner(-1)] as const;
 }
 
-/**
- * The relative ends of a line drawn from `start` to `end`: each end sits on the corner of the
- * bounding rectangle nearest to where the pointer was.
- */
 export function getLineEnds(start: PagePoint, end: PagePoint) {
   const from: PagePoint = [start[0] <= end[0] ? 0 : 1, start[1] <= end[1] ? 0 : 1];
   const to: PagePoint = [1 - from[0], 1 - from[1]];

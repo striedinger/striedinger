@@ -10,7 +10,6 @@ const authTypes = ["none", "basic", "bearer"] as const;
 
 export type AuthType = (typeof authTypes)[number];
 
-/** The request as the form edits it. */
 export interface RequestDraft {
   authType: AuthType;
   body: string;
@@ -35,11 +34,9 @@ export type ResolvedAuth =
   | { type: "basic"; username: string; password: string }
   | { type: "bearer"; token: string };
 
-/** The request ready to send or to write as code, with its query and defaults applied. */
 export interface ResolvedRequest {
   auth: ResolvedAuth | undefined;
   body: ResolvedBody;
-  /** User headers plus the content type the body implies, without authorization. */
   headers: [string, string][];
   method: string;
   url: string;
@@ -61,8 +58,7 @@ export function createEmptyDraft(): RequestDraft {
   };
 }
 
-/** Appends query parameters to a URL, before any fragment. */
-export function appendQuery(url: string, pairs: readonly (readonly [string, string])[]) {
+function appendQuery(url: string, pairs: readonly (readonly [string, string])[]) {
   if (pairs.length === 0) return url;
   const query = pairs
     .map(function encodePair([key, value]) {
@@ -143,21 +139,18 @@ function resolveAuth(draft: RequestDraft): ResolvedAuth | undefined {
   return undefined;
 }
 
-/** Base64 of UTF-8 text, as HTTP Basic authentication encodes credentials. */
 function encodeBase64(text: string) {
   let binary = "";
   for (const byte of new TextEncoder().encode(text)) binary += String.fromCodePoint(byte);
   return btoa(binary);
 }
 
-/** The `Authorization` header value for the request's credentials. */
 export function getAuthorizationHeader(auth: ResolvedAuth) {
   return auth.type === "basic"
     ? `Basic ${encodeBase64(`${auth.username}:${auth.password}`)}`
     : `Bearer ${auth.token}`;
 }
 
-/** Headers including `Authorization`, for clients that have no credential option of their own. */
 export function getHeadersWithAuth(request: ResolvedRequest): [string, string][] {
   if (!request.auth || hasHeader(request.headers, "authorization")) return request.headers;
   return [...request.headers, ["Authorization", getAuthorizationHeader(request.auth)]];

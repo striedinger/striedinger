@@ -21,7 +21,6 @@ export const alphabetPresets = {
 
 export type AlphabetPreset = keyof typeof alphabetPresets;
 
-/** Encodes random bytes in a text format. */
 export function encodeSecret(bytes: Uint8Array, format: Exclude<SecretFormat, "alphabet">) {
   switch (format) {
     case "hex":
@@ -37,7 +36,6 @@ export function encodeSecret(bytes: Uint8Array, format: Exclude<SecretFormat, "a
   }
 }
 
-/** Formats 16 bytes as a version 4 UUID, setting its version and variant bits. */
 function formatUuid(bytes: Uint8Array) {
   const uuidBytes = new Uint8Array(16);
   uuidBytes.set(bytes.subarray(0, 16));
@@ -47,12 +45,10 @@ function formatUuid(bytes: Uint8Array) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/** The distinct characters of an alphabet, in their first order. */
 export function getUniqueCharacters(alphabet: string) {
   return [...new Set(alphabet)];
 }
 
-/** A string of uniformly random characters from an alphabet, without modulo bias. */
 export function randomAlphabetString(alphabet: string, length: number, random?: RandomSource) {
   const characters = getUniqueCharacters(alphabet);
   if (characters.length < 2) return "";
@@ -63,7 +59,6 @@ export function randomAlphabetString(alphabet: string, length: number, random?: 
   return result;
 }
 
-/** Normalizes an environment variable name to `UPPER_SNAKE_CASE`. */
 export function toEnvironmentName(name: string) {
   const normalized = name
     .trim()

@@ -11,7 +11,6 @@ interface StockDetailNameProps {
   stock: StockIdentity;
 }
 
-/** The open stock's company name under its ticker in the sheet's header. */
 export function StockDetailName({ detail, stock }: StockDetailNameProps) {
   return resolveDetailStock(detail ? use(detail) : undefined, stock).name;
 }

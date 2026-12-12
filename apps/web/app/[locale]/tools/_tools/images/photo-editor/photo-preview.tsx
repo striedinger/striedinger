@@ -42,10 +42,6 @@ interface PhotoPreviewProps {
   tab: PhotoEditorTab;
 }
 
-/**
- * The live photo: a downscaled render with the look applied in a worker, a markup layer drawn
- * over it, and the crop frame while cropping.
- */
 export function PhotoPreview({
   annotations,
   brush,

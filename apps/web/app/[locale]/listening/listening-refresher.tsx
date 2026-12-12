@@ -4,11 +4,6 @@ import { useRouter } from "next/navigation";
 import { startTransition, useEffect } from "react";
 
 interface ListeningRefresherProps {
-  /**
-   * How long the current song has left, measured on the server, so the next one shows up
-   * right away. A duration rather than a time, so the viewer's clock never has to agree with
-   * the server's.
-   */
   msUntilTrackEnds: number | null;
 }
 
@@ -16,7 +11,6 @@ const refreshIntervalMs = 15_000;
 const trackChangeDelayMs = 1_500;
 const pastTrackEndIntervalMs = 4_000;
 
-/** Reloads the reading from the server while the page is visible. */
 export function ListeningRefresher({ msUntilTrackEnds }: ListeningRefresherProps) {
   const router = useRouter();
 

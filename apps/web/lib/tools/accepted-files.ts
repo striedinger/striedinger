@@ -5,11 +5,6 @@ function matchesAcceptToken(file: File, token: string) {
   return file.type.toLowerCase() === token;
 }
 
-/**
- * Keeps the files a file input's `accept` filter would offer, for files dropped on a screen,
- * which skip the file chooser's filter. Files the browser reports no type for are kept so the
- * tool can decide, since the chooser offers them by extension.
- */
 export function filterAcceptedFiles(files: readonly File[], accept: string) {
   const tokens = accept
     .split(",")

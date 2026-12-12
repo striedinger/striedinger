@@ -12,7 +12,6 @@ export interface Id3Tags {
   picture?: Id3Picture;
   title?: string;
   track?: string;
-  /** `ID3v2.3`, `ID3v2.4`, `ID3v1`, and so on. */
   version: string;
   year?: string;
 }
@@ -138,7 +137,6 @@ function readAscii(bytes: Uint8Array, start: number, end: number) {
   return String.fromCodePoint(...bytes.subarray(start, end));
 }
 
-/** Removes the 0x00 that unsynchronisation inserts after every 0xFF. */
 function resynchronize(bytes: Uint8Array) {
   const output: number[] = [];
   for (let index = 0; index < bytes.length; index += 1) {
@@ -163,7 +161,6 @@ function terminatorLength(encoding: number) {
   return encoding === 1 || encoding === 2 ? 2 : 1;
 }
 
-/** Finds the end of a null-terminated string in the given encoding. */
 function findTerminator(bytes: Uint8Array, start: number, encoding: number) {
   const step = terminatorLength(encoding);
   for (let index = start; index + step <= bytes.length; index += step) {
@@ -176,7 +173,6 @@ function decodeText(bytes: Uint8Array, encoding: number) {
   return new TextDecoder(encodingLabel(encoding)).decode(bytes).replaceAll("\0", " ").trim();
 }
 
-/** Replaces an ID3v1 genre number such as `(17)` with its name. */
 function normalizeGenre(genre: string) {
   return genre.replace(
     /^\((\d+)\)$|^(\d+)$/,
@@ -276,15 +272,10 @@ function parseId3v1(tail: Uint8Array): Id3Tags | null {
   return tags;
 }
 
-/**
- * Reads ID3 tags from the start of an MP3 (ID3v2.2–2.4: text, comments, and cover art) or,
- * failing that, the 128-byte ID3v1 tag at its end.
- */
 export function parseId3(head: Uint8Array, tail: Uint8Array = new Uint8Array(0)): Id3Tags | null {
   return parseId3v2(head) ?? parseId3v1(tail);
 }
 
-/** How many bytes from the start of a file to read to cover its whole ID3v2 tag. */
 export function id3v2Length(header: Uint8Array) {
   if (readAscii(header, 0, 3) !== "ID3") return 0;
   return 10 + readSynchsafe(header, 6) + (((header[5] ?? 0) & 0x10) !== 0 ? 10 : 0);

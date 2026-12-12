@@ -1,11 +1,3 @@
-//! Speech-to-text with NVIDIA Parakeet TDT 0.6B v3 through sherpa-onnx.
-//!
-//! Model files (from the sherpa-onnx releases page):
-//!   encoder.int8.onnx, decoder.int8.onnx, joiner.int8.onnx, tokens.txt
-//!
-//! To swap in Whisper later, sherpa-rs also has `whisper::WhisperRecognizer`;
-//! keep the same `transcribe` signature and pick based on config.
-
 use crate::audio::TARGET_RATE;
 use sherpa_rs::transducer::{TransducerConfig, TransducerRecognizer};
 use std::path::Path;

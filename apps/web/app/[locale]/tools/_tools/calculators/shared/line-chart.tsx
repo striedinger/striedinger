@@ -9,7 +9,6 @@ interface LineChartProps {
   values: readonly number[];
 }
 
-/** A single series as a line over a soft area, with a hover tooltip per point. */
 export function LineChart({
   categories,
   formatValue,

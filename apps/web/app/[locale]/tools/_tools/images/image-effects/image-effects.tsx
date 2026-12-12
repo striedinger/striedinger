@@ -37,7 +37,6 @@ interface ImageEffectsProps {
 
 const thumbnailSide = 160;
 
-/** Applies one of many looks and effects to an image or a batch, with live thumbnails. */
 export function ImageEffects({ messages }: ImageEffectsProps) {
   const batch = useImageBatch();
   const { items, selectedItem, source } = batch;

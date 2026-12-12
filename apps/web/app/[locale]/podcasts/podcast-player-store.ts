@@ -53,11 +53,6 @@ let playerState: PodcastPlayerState | null = null;
 let audioElement: HTMLAudioElement | null = null;
 let loadedEpisodeId: string | null = null;
 let pendingStartPosition: number | null = null;
-/**
- * The playhead as of the last time event. The audio element's own `currentTime` advances
- * between reads while audio plays, and `useSyncExternalStore` requires a snapshot that only
- * changes when listeners are told, or React throws.
- */
 let playbackTimeSnapshot = 0;
 let lastProgressSave = 0;
 let sleepTimeout: number | null = null;
@@ -165,10 +160,6 @@ export function usePodcastPlayer() {
   return useSyncExternalStore(subscribeToPlayer, getPlayerSnapshot, getServerPlayerSnapshot);
 }
 
-/**
- * Subscribes only to the current episode and queue, so play, pause, and buffering changes do
- * not re-render components that just need to know what is loaded.
- */
 export function usePodcastPlayerItems() {
   return useSyncExternalStore(
     subscribeToPlayer,
@@ -193,10 +184,6 @@ function getServerIsPlaying() {
   return false;
 }
 
-/**
- * The loaded episode's id and whether it is playing, for episode rows that only mark the
- * current episode. Volume, buffering, and sleep timer changes leave these lists alone.
- */
 export function usePlayingEpisode() {
   const currentEpisodeId = useSyncExternalStore(
     subscribeToPlayer,
@@ -211,7 +198,6 @@ export function usePlayingEpisode() {
   return { currentEpisodeId, isPlaying };
 }
 
-/** Subscribes to the playhead separately so only time-based UI re-renders while audio plays. */
 export function usePlaybackTime() {
   return useSyncExternalStore(
     subscribeToPlaybackTime,
@@ -398,7 +384,6 @@ export function setPlaybackRate(rate: number) {
   synchronizeMediaSessionState();
 }
 
-/** Applies a volume while the slider is dragged, without notifying every player subscriber. */
 export function previewVolume(volume: number) {
   getAudio().volume = Math.min(1, Math.max(0, volume));
 }

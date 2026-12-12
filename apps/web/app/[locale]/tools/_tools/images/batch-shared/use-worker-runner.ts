@@ -4,10 +4,6 @@ import { useEffect, useRef, useState } from "react";
 
 import type { WorkerRunner } from "./worker-runner";
 
-/**
- * Starts a worker runner on first use and stops its worker when the component unmounts. The
- * returned function keeps its identity, so effects can depend on it.
- */
 export function useWorkerRunner<Request, Response>(
   createRunner: () => WorkerRunner<Request, Response>,
 ) {

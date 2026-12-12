@@ -47,7 +47,6 @@ interface PhotoEditorProps {
   messages: ToolMessages<PhotoEditorMessageKey>;
 }
 
-/** Crops, straightens, adjusts, filters, and marks up one photo, exporting at full resolution. */
 export function PhotoEditor({ messages }: PhotoEditorProps) {
   const image = useSourceImage();
   const { source } = image;

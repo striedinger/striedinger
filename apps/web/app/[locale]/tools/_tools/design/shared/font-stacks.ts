@@ -1,4 +1,3 @@
-/** Font stacks built only from fonts that ship with common operating systems, so nothing downloads. */
 export const fontStacks = [
   {
     id: "system",
@@ -56,7 +55,6 @@ export const fontStacks = [
 
 export type FontStackId = (typeof fontStacks)[number]["id"];
 
-/** The translation key of each stack's name. */
 export const fontStackLabels = {
   system: "System UI",
   "neo-grotesque": "Neo-grotesque sans",

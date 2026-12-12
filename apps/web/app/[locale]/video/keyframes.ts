@@ -1,9 +1,3 @@
-/**
- * Keyframe snapping for lossless trims. Copying a video without re-encoding can only start at a
- * keyframe, so the start handle snaps to one and shows exactly where the export begins.
- */
-
-/** The keyframe nearest to a time, among those at or before `latest`. Keyframes are sorted. */
 export function snapToKeyframe(keyframes: readonly number[], time: number, latest: number) {
   let nearest = keyframes[0] ?? 0;
   for (const keyframe of keyframes) {
@@ -13,7 +7,6 @@ export function snapToKeyframe(keyframes: readonly number[], time: number, lates
   return nearest;
 }
 
-/** The next keyframe after a time, or the previous one before it, staying at or before `latest`. */
 export function stepKeyframe(
   keyframes: readonly number[],
   time: number,

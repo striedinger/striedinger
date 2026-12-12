@@ -36,7 +36,6 @@ function formatLineHeight(value: number) {
   return value.toFixed(2);
 }
 
-/** Font, size, weight, and line height for headings or body text, with a font file loader. */
 export function FontRoleSection({
   fontOptions,
   fontValue,

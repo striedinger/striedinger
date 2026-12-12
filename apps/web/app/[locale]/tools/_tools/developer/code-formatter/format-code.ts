@@ -177,7 +177,6 @@ async function beautifyCode(request: FormatCodeRequest) {
   }
 }
 
-/** Beautifies or minifies code, loading each formatter library on first use. */
 export async function formatCode(request: FormatCodeRequest): Promise<FormatCodeResult> {
   if (request.language === "yaml") return formatYaml(request);
   try {

@@ -14,12 +14,10 @@ export function bytesToBase64(bytes: Uint8Array) {
   return btoa(binary);
 }
 
-/** Base64URL without padding, as used in JWTs and URLs. */
 export function bytesToBase64Url(bytes: Uint8Array) {
   return bytesToBase64(bytes).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 
-/** Decodes Base64 or Base64URL, with or without padding and line breaks. */
 export function base64ToBytes(text: string): Uint8Array<ArrayBuffer> | undefined {
   const normalized = text.replaceAll(/\s+/g, "").replaceAll("-", "+").replaceAll("_", "/");
   if (!/^[A-Za-z\d+/]*={0,2}$/.test(normalized) || normalized.length % 4 === 1) return undefined;
@@ -34,7 +32,6 @@ export function base64ToBytes(text: string): Uint8Array<ArrayBuffer> | undefined
   }
 }
 
-/** RFC 4648 Base32, without padding unless asked. */
 export function bytesToBase32(bytes: Uint8Array, padding = false) {
   let output = "";
   let buffer = 0;
@@ -52,7 +49,6 @@ export function bytesToBase32(bytes: Uint8Array, padding = false) {
   return padding ? output.padEnd(Math.ceil(output.length / 8) * 8, "=") : output;
 }
 
-/** Decodes Base32, ignoring case, spaces, hyphens, and padding. */
 export function base32ToBytes(text: string): Uint8Array<ArrayBuffer> | undefined {
   const normalized = text
     .toUpperCase()
@@ -76,7 +72,6 @@ export function base32ToBytes(text: string): Uint8Array<ArrayBuffer> | undefined
   return new Uint8Array(bytes);
 }
 
-/** Random bytes from the browser's cryptographically secure generator. */
 export function randomBytes(length: number) {
   return crypto.getRandomValues(new Uint8Array(length));
 }

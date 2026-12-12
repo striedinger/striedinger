@@ -10,11 +10,6 @@ const spotifyTokenUrl = "https://accounts.spotify.com/api/token";
 const requestTimeoutMs = 4_000;
 const tokenRenewalMarginMs = 60_000;
 
-/**
- * What Hugo is playing on Spotify, or the last thing played when the player is empty. Every
- * viewer shares one reading for a few seconds, so a busy post never runs into Spotify's
- * rate limits.
- */
 export async function getListeningState(): Promise<ListeningState> {
   "use cache";
   cacheLife({ stale: 5, revalidate: 8, expire: 60 });
@@ -54,7 +49,6 @@ function readCredentials(): SpotifyCredentials | null {
   return { clientId, clientSecret, refreshToken };
 }
 
-/** Calls the Web API, renewing the access token once if Spotify rejects it before it expires. */
 async function requestSpotify(credentials: SpotifyCredentials, path: string) {
   const response = await fetchWithToken(await getAccessToken(credentials), path);
   if (response.status !== 401) return response;

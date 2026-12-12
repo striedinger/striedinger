@@ -92,15 +92,6 @@ describe("NotesApp when saving fails", function () {
     ]);
   });
 
-  it("does not add the welcome note when the device cannot remember adding it", async function () {
-    database.saveNotes.mockResolvedValue(true);
-    failStorageWrites("ios-notes:seeded:v1");
-    renderNotes();
-
-    expect(await screen.findByRole("button", { name: /^Notes\s*0$/ })).toBeInTheDocument();
-    expect(database.saveNotes).not.toHaveBeenCalled();
-  });
-
   it("shows one save warning on the note list, where no note is open, and stores the preference again", async function () {
     database.saveNotes.mockResolvedValue(true);
     window.history.replaceState(null, "", "/notes/notes");

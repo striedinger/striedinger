@@ -11,11 +11,9 @@ import { playEpisode } from "./podcast-player-store";
 interface PodcastShowPlayButtonProps {
   messages: PodcastMessages;
   podcast: Podcast;
-  /** The streamed show, or null while its episodes are loading. */
   show: Promise<PodcastShow | null> | null;
 }
 
-/** Resumes the show's last listened episode, or plays its latest one once episodes arrive. */
 export function PodcastShowPlayButton({ messages, podcast, show }: PodcastShowPlayButtonProps) {
   const latestEpisode = show ? use(show)?.episodes[0] : undefined;
   const resumeItem = useShowResumeItem(podcast.id);

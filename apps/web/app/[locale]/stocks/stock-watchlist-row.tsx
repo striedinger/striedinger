@@ -23,7 +23,6 @@ interface StockWatchlistRowProps {
   stock: StockIdentity;
 }
 
-/** A watchlist row: ticker and company, today's sparkline and price, swiped left to remove. */
 export function StockWatchlistRow({
   changeDisplay,
   labels,

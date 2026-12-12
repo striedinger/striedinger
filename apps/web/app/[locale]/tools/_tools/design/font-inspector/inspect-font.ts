@@ -32,7 +32,6 @@ export interface FontMetadata {
 
 export type FontFileFormat = "ttf" | "otf" | "woff" | "woff2" | "unknown";
 
-/** The container format from the file's first four bytes. */
 export function detectFontFormat(bytes: Uint8Array): FontFileFormat {
   const signature = String.fromCodePoint(...bytes.subarray(0, 4));
   if (signature === "wOF2") return "woff2";
@@ -83,7 +82,6 @@ export function readFontMetadata(font: OpentypeFont): FontMetadata {
   };
 }
 
-/** Every code point the font maps to a glyph, ascending. */
 export function getMappedCodePoints(font: OpentypeFont) {
   return Object.keys(font.tables.cmap?.glyphIndexMap ?? {})
     .map(Number)
@@ -95,7 +93,6 @@ export function getMappedCodePoints(font: OpentypeFont) {
 
 const blockSizes = new Map<number, number>();
 
-/** How many characters a block assigns, leaving out control characters. */
 function countAssigned(start: number, end: number) {
   const cached = blockSizes.get(start);
   if (cached !== undefined) return cached;
@@ -115,7 +112,6 @@ export interface BlockCoverage {
   total: number;
 }
 
-/** Coverage of each Unicode block the font touches. */
 export function summarizeCoverage(codePoints: readonly number[]): BlockCoverage[] {
   const coverage: BlockCoverage[] = [];
   for (const [start, end, name] of unicodeBlocks) {
@@ -131,7 +127,6 @@ export function summarizeCoverage(codePoints: readonly number[]): BlockCoverage[
   return coverage;
 }
 
-/** `U+0041` style notation. */
 export function formatCodePoint(codePoint: number) {
   return `U+${codePoint.toString(16).toUpperCase().padStart(4, "0")}`;
 }

@@ -19,13 +19,11 @@ interface CaptionGeneratorProps {
   file: File;
   labels: VideoEditorLabels;
   locale: string;
-  /** Receives the captions and the spoken language Whisper detected, as its language code. */
   onCaptions: (captions: VideoCaption[], language: string | null) => void;
   onClose: () => void;
   trim: VideoTrim;
 }
 
-/** The language's name in the visitor's language, or its code if the browser lacks a name. */
 function describeLanguage(whisperCode: string, locale: string) {
   try {
     return (
@@ -45,7 +43,6 @@ function getTranscriptionWorker() {
   return transcriptionWorker;
 }
 
-/** Transcribes the trimmed range with Whisper on the device and hands back timed captions. */
 export function CaptionGenerator({
   aiLabels,
   file,

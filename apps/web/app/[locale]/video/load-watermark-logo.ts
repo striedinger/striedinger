@@ -2,16 +2,9 @@ import type { WatermarkLogo } from "./types";
 
 export const watermarkLogoTypes = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
 const maximumLogoBytes = 5 * 1024 * 1024;
-/** Larger images are refused before they are drawn, so a crafted file cannot exhaust memory. */
 const maximumSourceEdge = 4096;
-/** A watermark is at most a tenth of the frame, so 512 pixels stays sharp even on 4K. */
 const storedLogoEdge = 512;
 
-/**
- * Checks an uploaded logo and redraws it as a PNG of at most 512 pixels. Redrawing strips
- * metadata and leaves nothing of an SVG but its pixels; images render without scripts or
- * network access. Returns `null` for anything that is not a usable image within the limits.
- */
 export async function loadWatermarkLogo(file: File): Promise<WatermarkLogo | null> {
   if (!watermarkLogoTypes.includes(file.type) || file.size > maximumLogoBytes) return null;
   const sourceUrl = URL.createObjectURL(file);

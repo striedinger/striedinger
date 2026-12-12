@@ -17,7 +17,6 @@ interface LatePeerPromptProps {
 const rowButtonClassName =
   "flex min-h-12 w-full items-center gap-3 px-4 text-left text-ios-body transition-colors duration-150 outline-none select-none focus-visible:bg-ios-fill active:bg-ios-grouped-cell-pressed motion-reduce:transition-none [&_svg]:size-5";
 
-/** Asks before sending files shared earlier to a device that joined after them. */
 export function LatePeerPrompt({ fileCount, labels, onDismiss, onSend }: LatePeerPromptProps) {
   const sendLabel =
     fileCount === 1 ? labels.sendOneFile : labels.sendFiles.replace("{count}", String(fileCount));

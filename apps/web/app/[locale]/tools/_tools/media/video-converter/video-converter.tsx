@@ -311,7 +311,7 @@ export function VideoConverter({ messages }: VideoConverterProps) {
           }
         </Text>
       ) : null}
-      {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- a hidden source for the preview canvas; the person's own video has no captions */}
+      {/* oxlint-disable-next-line jsx-a11y/media-has-caption */}
       <video
         ref={videoRef}
         src={opened.url}

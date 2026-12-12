@@ -1,10 +1,6 @@
 const translatorPromises = new Map<string, Promise<TranslatorSession>>();
 let retainCount = 0;
 
-/**
- * Keeps translator sessions alive while a translated message is on screen. When the last one
- * goes, as when leaving the chat, the sessions and the model memory they hold are released.
- */
 export function retainTranslators() {
   retainCount += 1;
   return function releaseTranslators() {

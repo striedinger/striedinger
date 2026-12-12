@@ -16,10 +16,6 @@ interface IosSegmentedControlProps<Value extends string> {
   value: Value;
 }
 
-/**
- * The iOS segmented control: a recessed track whose raised thumb slides to the selected
- * segment. Each segment is a toggle button, so assistive technology reads which is pressed.
- */
 export function IosSegmentedControl<Value extends string>({
   className,
   disabled = false,

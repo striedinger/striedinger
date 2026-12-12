@@ -2,7 +2,6 @@ export const studioFrames = ["none", "browser", "macos", "windows", "phone", "la
 export type StudioFrame = (typeof studioFrames)[number];
 
 export const studioAspects = ["auto", "16:9", "1:1", "4:5", "og"] as const;
-/** `og` is the 1200 × 630 Open Graph card. */
 export type StudioAspect = (typeof studioAspects)[number];
 
 export interface Rectangle {
@@ -17,53 +16,40 @@ interface Size {
   width: number;
 }
 
-/** A device or window around the screenshot, in the screenshot's own pixels. */
 interface FrameGeometry {
-  /** Where the laptop's base sits, below its lid. */
   base: Rectangle | null;
-  /** The outline that casts the shadow: the window, the phone body, or the laptop lid. */
   body: Rectangle;
   bodyRadius: number;
   height: number;
   screen: Rectangle;
-  /** Rounds only the bottom corners of screens under a title bar. */
   screenRadius: { bottom: number; top: number };
-  /** The bar above the screenshot in browser and desktop windows. */
   titleBarHeight: number;
   width: number;
 }
 
 export interface StudioLayoutOptions {
   aspect: StudioAspect;
-  /** Corner radius of windows and bare screenshots, in points. */
   cornerRadius: number;
   frame: StudioFrame;
-  /** In points; a point is a pixel of a 1280-wide screenshot and scales with larger ones. */
   padding: number;
-  /** From 0.3 to 1, how much of a fixed-aspect canvas the frame fills. */
   scale: number;
 }
 
 export interface StudioLayout {
   frame: FrameGeometry;
-  /** The frame's top-left corner on the canvas. */
   frameX: number;
   frameY: number;
   height: number;
-  /** Multiply by this to get the exported size at 1x; below 1 only for the Open Graph size. */
   outputScale: number;
-  /** One point in scene pixels. */
   unit: number;
   width: number;
 }
 
-/** Scene pixels per point, so chrome looks the same on small and retina screenshots. */
 function getStudioUnit(screenshotWidth: number) {
   return Math.max(320, screenshotWidth) / 1280;
 }
 
-/** The frame around a screenshot of the given size. */
-export function getFrameGeometry(
+function getFrameGeometry(
   screenshot: Size,
   frame: StudioFrame,
   cornerRadius: number,
@@ -142,7 +128,6 @@ function getAspectRatio(aspect: StudioAspect) {
   }
 }
 
-/** Sizes the canvas around the framed screenshot and centers the frame on it. */
 export function computeStudioLayout(screenshot: Size, options: StudioLayoutOptions): StudioLayout {
   const frame = getFrameGeometry(screenshot, options.frame, options.cornerRadius);
   const unit = getStudioUnit(screenshot.width);
@@ -170,7 +155,6 @@ export function computeStudioLayout(screenshot: Size, options: StudioLayoutOptio
   };
 }
 
-/** The start and end of a CSS-style linear gradient across a box, with 0° pointing up. */
 export function getGradientLine(width: number, height: number, angle: number) {
   const radians = (angle * Math.PI) / 180;
   const directionX = Math.sin(radians);

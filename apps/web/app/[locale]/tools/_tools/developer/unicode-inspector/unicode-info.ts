@@ -39,7 +39,6 @@ const categoryPatterns = generalCategories.map(function createPattern(category) 
   return [category, new RegExp(`^\\p{gc=${category}}$`, "u")] as const;
 });
 
-/** Unicode script property values and their ISO 15924 codes, for localized names. */
 const scripts = [
   ["Latin", "Latn"],
   ["Greek", "Grek"],
@@ -95,7 +94,6 @@ const scriptPatterns = scripts.map(function createPattern([name, code]) {
   return [code, new RegExp(`^\\p{Script=${name}}$`, "u")] as const;
 });
 
-/** Letters from other scripts that look like ASCII, beyond what NFKC folds. */
 const lookalikes: Readonly<Record<string, string>> = {
   а: "a",
   е: "e",
@@ -181,13 +179,10 @@ export interface CodePointInfo {
   category: GeneralCategory;
   character: string;
   codePoint: number;
-  /** The ASCII text this character can be mistaken for, if any. */
   confusableWith: string | null;
   escapes: { css: string; html: string; javascript: string; url: string };
   flags: UnicodeFlag[];
-  /** `U+0041` notation. */
   notation: string;
-  /** ISO 15924 script code, such as `Latn`. */
   script: string | null;
   utf16: number[];
   utf8: number[];
@@ -246,14 +241,13 @@ function getFlags(character: string, codePoint: number, category: GeneralCategor
 
 const utf8Encoder = new TextEncoder();
 
-/** Everything this tool shows about one code point. */
-export function describeCodePoint(character: string): CodePointInfo {
+function describeCodePoint(character: string): CodePointInfo {
   const codePoint = character.codePointAt(0) ?? 0;
   const category = getCategory(character);
   const isSurrogate = category === "Cs";
   const utf16: number[] = [];
   for (let index = 0; index < character.length; index += 1) {
-    // oxlint-disable-next-line unicorn/prefer-code-point -- UTF-16 code units are what this lists.
+    // oxlint-disable-next-line unicorn/prefer-code-point
     utf16.push(character.charCodeAt(index));
   }
   return {
@@ -290,7 +284,6 @@ interface GraphemeInfo {
 
 const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
-/** Splits text into user-perceived characters, each with its code points described. */
 export function inspectText(text: string, maximumCodePoints: number) {
   const graphemes: GraphemeInfo[] = [];
   let codePointCount = 0;
@@ -314,7 +307,6 @@ export interface TextCounts {
   utf8Bytes: number;
 }
 
-/** Counts text the four ways lengths are usually measured. */
 export function countText(text: string): TextCounts {
   return {
     codePoints: Array.from(text).length,

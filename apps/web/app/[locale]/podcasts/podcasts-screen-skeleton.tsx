@@ -2,7 +2,6 @@ import { IosSkeleton } from "../../../components/ios/ios-skeleton";
 
 const placeholderRows = [0, 1, 2, 3, 4];
 
-/** A screen's placeholder while its route loads; the layout's bars stay on screen around it. */
 export function PodcastsScreenSkeleton() {
   return (
     <div

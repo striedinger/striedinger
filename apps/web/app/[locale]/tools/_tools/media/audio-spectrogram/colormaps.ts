@@ -50,8 +50,7 @@ const colormapStops: Readonly<Record<Colormap, readonly Rgb[]>> = {
   ],
 };
 
-/** The color at `position` (0 to 1) along a colormap, blended between its stops. */
-export function sampleColormap(colormap: Colormap, position: number): Rgb {
+function sampleColormap(colormap: Colormap, position: number): Rgb {
   const stops = colormapStops[colormap];
   const scaled = Math.min(1, Math.max(0, position)) * (stops.length - 1);
   const index = Math.min(stops.length - 2, Math.floor(scaled));
@@ -65,7 +64,6 @@ export function sampleColormap(colormap: Colormap, position: number): Rgb {
   ];
 }
 
-/** A 256-entry lookup table of a colormap, for coloring many pixels quickly. */
 export function createColormapTable(colormap: Colormap) {
   const table = new Uint8ClampedArray(256 * 3);
   for (let index = 0; index < 256; index += 1) {

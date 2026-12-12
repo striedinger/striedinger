@@ -22,15 +22,10 @@ interface SvgIntelligencePanelProps {
   labels: SvgEditorLabels;
   locale: string;
   onClose: () => void;
-  /** Replaces the drawing with `nextSource` only if it still equals `expectedSource`. */
   onReplaceSource: (expectedSource: string, nextSource: string) => void;
   source: string;
 }
 
-/**
- * Edits the drawing from a plain-language request, or writes an accessible title and
- * description by looking at it, all with the browser's on-device model. Loaded on first use.
- */
 export function SvgIntelligencePanel({
   aiLabels,
   canDescribe,

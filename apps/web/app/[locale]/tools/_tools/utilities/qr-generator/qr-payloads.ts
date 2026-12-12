@@ -25,26 +25,21 @@ export interface ContactCard {
 
 export interface CalendarEvent {
   description: string;
-  /** Epoch milliseconds. */
   end: number;
   location: string;
-  /** Epoch milliseconds. */
   start: number;
   title: string;
 }
 
-/** Escapes the characters the Wi-Fi QR format reserves: `\ ; , : "`. */
-export function escapeWifiValue(value: string) {
+function escapeWifiValue(value: string) {
   return value.replaceAll(/([\\;,:"])/g, "\\$1");
 }
 
-/** The `WIFI:` payload that phone cameras offer to join. */
 export function buildWifiPayload({ hidden, password, security, ssid }: WifiNetwork) {
   const passwordField = security === "nopass" ? "" : `P:${escapeWifiValue(password)};`;
   return `WIFI:T:${security};S:${escapeWifiValue(ssid)};${passwordField}${hidden ? "H:true;" : ""};`;
 }
 
-/** Escapes text for vCard and iCalendar values: backslashes, separators, and line breaks. */
 function escapeCardText(value: string) {
   return value
     .replaceAll("\\", "\\\\")
@@ -53,7 +48,6 @@ function escapeCardText(value: string) {
     .replaceAll(";", "\\;");
 }
 
-/** A vCard 3.0 contact. Empty fields are left out. */
 export function buildContactCard(contact: ContactCard) {
   const fullName = [contact.firstName, contact.lastName].filter(Boolean).join(" ");
   const hasAddress = [
@@ -82,7 +76,6 @@ export function buildContactCard(contact: ContactCard) {
   return lines.filter(Boolean).join("\r\n");
 }
 
-/** A `mailto:` link with an optional subject and body. */
 export function buildEmailPayload(to: string, subject: string, body: string) {
   const query = [
     subject ? `subject=${encodeURIComponent(subject)}` : "",
@@ -105,7 +98,6 @@ function normalizePhone(phone: string) {
   return phone.replaceAll(/[^\d+*#]/g, "");
 }
 
-/** A `geo:` location, or `undefined` when the coordinates are out of range. */
 export function buildGeoPayload(latitude: number, longitude: number) {
   if (
     !Number.isFinite(latitude) ||
@@ -118,7 +110,6 @@ export function buildGeoPayload(latitude: number, longitude: number) {
   return `geo:${latitude},${longitude}`;
 }
 
-/** Adds `https://` to a link typed without a scheme. */
 export function normalizeLink(url: string) {
   const trimmed = url.trim();
   if (!trimmed || /^[a-z][a-z\d+.-]*:/i.test(trimmed)) return trimmed;
@@ -132,7 +123,6 @@ function formatCalendarTime(epochMilliseconds: number) {
     .replace(/\.\d{3}/, "");
 }
 
-/** An iCalendar `VEVENT` that phone cameras offer to add to the calendar. */
 export function buildEventPayload(event: CalendarEvent) {
   return [
     "BEGIN:VEVENT",

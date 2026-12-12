@@ -12,9 +12,7 @@ interface Size {
 }
 
 interface UsePanZoomOptions {
-  /** Whether a quick horizontal drag should change images while the content fits the viewport's width. */
   canSwipe?: boolean;
-  /** The content's unscaled size. */
   content: Size;
   limits: { max: number; min: number };
   onChange: (state: PanZoomState) => void;
@@ -45,11 +43,6 @@ function getDistance(points: readonly PointerPosition[]) {
   return first && second ? Math.hypot(first.x - second.x, first.y - second.y) : 0;
 }
 
-/**
- * Pans with a drag, zooms with the wheel, a trackpad pinch, or a two-finger pinch around the
- * pointer, and reports quick horizontal swipes. Attach the returned ref and handlers to the
- * viewport element, which should set `touch-action: none`.
- */
 export function usePanZoom({
   canSwipe = false,
   content,

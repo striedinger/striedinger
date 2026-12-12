@@ -9,7 +9,6 @@ export type SvgTokenKind =
 
 export interface SvgToken {
   kind: SvgTokenKind;
-  /** Where the token begins in the source, which also identifies it. */
   start: number;
   text: string;
 }
@@ -17,10 +16,6 @@ export interface SvgToken {
 const tagPattern = /^(<\/?)([^\s/>]*)/;
 const insideTagPattern = /^(?:(\s+)|(\/?>)|(=)|("[^"]*"?|'[^']*'?)|([^\s=/>"']+)|([\s\S]))/;
 
-/**
- * Splits SVG markup into tokens for syntax coloring. The tokens always join back into the
- * exact source, even while it is half typed, so the colored text lines up with the editor.
- */
 export function tokenizeSvg(source: string): SvgToken[] {
   const tokens: SvgToken[] = [];
   let index = 0;
@@ -84,10 +79,6 @@ function tokenizeInsideTag(
   return index;
 }
 
-/**
- * Splits the tokens at line breaks and encodes each line as one string, so a renderer can
- * skip lines whose tokens did not change.
- */
 export function encodeSvgTokenLines(tokens: readonly SvgToken[]) {
   const lines: string[] = [];
   let line: string[] = [];

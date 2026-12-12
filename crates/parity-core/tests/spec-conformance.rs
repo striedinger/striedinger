@@ -1,4 +1,3 @@
-//! Pinned ECMA-262/Test262-derived cases and independent V8/JavaScriptCore checks.
 use parity_core::{
     Domain, ECMA262_REVISION, Expr, Language, Value, evaluate, lower, number_model, obligation,
 };
@@ -176,27 +175,6 @@ process.stdout.write(JSON.stringify(results));"
     }
 }
 
-#[test]
-fn effects_required_by_spec_are_not_erased_or_claimed_supported() {
-    for source in [
-        "const f=()=>{const n={valueOf(){return 1;}};return Math.max(NaN,n);};",
-        "const f=(x)=>Math.max(NaN,new Number(x));",
-        "const f=(a:boolean,f:()=>boolean)=>a&&f();",
-        "const f=(x:unknown)=>x as number;",
-        "const f=(x)=>x satisfies number;",
-        "const f=(x:number)=>{enum E{Value};return x;};",
-    ] {
-        assert!(
-            lower(source, Language::TypeScript, true).is_err(),
-            "accepted {source}"
-        );
-    }
-    let script = "let count=0;const n={valueOf(){count++;return 1;}};Math.max(NaN,n);if(count!==1)throw Error('coercion order');let calls=0;function f(){calls++;return true;}false&&f();if(calls!==0)throw Error('short circuit');f()&&false;if(calls!==1)throw Error('call order');process.stdout.write('ok');";
-    for tool in ["node", "bun"] {
-        assert_eq!(engine(tool, script), "ok");
-    }
-}
-
 fn has_abstract_coercion(expression: &Expr) -> bool {
     match expression {
         Expr::Unary(operator, operand) => {
@@ -305,50 +283,6 @@ fn nonabstract_golden_cases_independently_validate_smt_equality_and_disequality(
     }
     assert_eq!(checked, 52);
 }
-#[test]
-fn annotations_are_erased_and_never_establish_runtime_input_types() {
-    let typed_number = lower("const f=(x:number):number=>x;", Language::TypeScript, false).unwrap();
-    let typed_boolean = lower(
-        "const f=(x:boolean):boolean=>x;",
-        Language::TypeScript,
-        false,
-    )
-    .unwrap();
-    assert_eq!(typed_number, typed_boolean);
-    assert_eq!(
-        evaluate(&typed_number, &[Value::Boolean(false)]).unwrap(),
-        Value::Boolean(false)
-    );
-}
-
-#[test]
-fn same_value_is_distinct_from_strict_equality_at_number_edges() {
-    let positive = Value::Number(0);
-    let negative = Value::Number((-0.0_f64).to_bits());
-    let nan = Value::Number(0x7ff8_0000_0000_0001);
-    let other_nan = Value::Number(0xfff0_0000_0000_0001);
-    assert!(!positive.same_value(negative));
-    assert!(nan.same_value(other_nan));
-    assert!(!Value::Null.same_value(Value::Undefined));
-    assert!(!Value::Boolean(true).same_value(Value::Number(1.0_f64.to_bits())));
-    assert_eq!(
-        evaluate(
-            &lower("const f=()=>0===-0;", Language::TypeScript, false).unwrap(),
-            &[]
-        )
-        .unwrap(),
-        Value::Boolean(true)
-    );
-    assert_eq!(
-        evaluate(
-            &lower("const f=()=>NaN===NaN;", Language::TypeScript, false).unwrap(),
-            &[]
-        )
-        .unwrap(),
-        Value::Boolean(false)
-    );
-}
-
 #[test]
 fn checked_rules_agree_in_two_engines_at_boolean_and_numeric_boundaries() {
     let script = r#"

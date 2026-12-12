@@ -6,12 +6,10 @@ interface Base64SnippetRowProps {
   copiedLabel: string;
   copyLabel: string;
   label: string;
-  /** Characters shown before the value is cut off; the copy button copies all of it. */
   previewLength?: number;
   value: string;
 }
 
-/** A list row with a long value cut to a short preview and a button that copies all of it. */
 export function Base64SnippetRow({
   copiedLabel,
   copyLabel,

@@ -19,7 +19,6 @@ export interface PasswordOptions {
   sets: ReadonlySet<PasswordCharacterSet>;
 }
 
-/** The characters each chosen set contributes after exclusions; empty sets are dropped. */
 function getPasswordPools(options: PasswordOptions) {
   const excluded = new Set(
     Array.from(`${options.exclude}${options.excludeAmbiguous ? ambiguousCharacters : ""}`),
@@ -38,7 +37,6 @@ function getPasswordPools(options: PasswordOptions) {
     .filter(Boolean);
 }
 
-/** A random password, or `undefined` when no characters are allowed. */
 export function generatePassword(options: PasswordOptions, random?: RandomSource) {
   const pools = getPasswordPools(options);
   const alphabet = pools.join("");
@@ -53,7 +51,6 @@ export function generatePassword(options: PasswordOptions, random?: RandomSource
   return shuffle(characters, random).join("");
 }
 
-/** Bits of entropy of a password drawn uniformly from the allowed characters. */
 export function getPasswordEntropy(options: PasswordOptions) {
   const size = getPasswordPools(options).join("").length;
   return size > 1 ? options.length * Math.log2(size) : 0;
@@ -69,7 +66,6 @@ export interface PassphraseOptions {
 
 const passphraseSymbols = "!@#$%&*?";
 
-/** A passphrase of random words, with an optional digit and symbol appended to random words. */
 export function generatePassphrase(
   options: PassphraseOptions,
   words: readonly string[],
@@ -91,7 +87,6 @@ export function generatePassphrase(
   return chosen.join(options.separator);
 }
 
-/** Bits of entropy of a passphrase: each word, plus the digit and symbol and where they went. */
 export function getPassphraseEntropy(options: PassphraseOptions, wordListSize: number) {
   const placement = Math.log2(options.wordCount);
   return (
@@ -135,8 +130,7 @@ const commonPins = new Set([
   "789456",
 ]);
 
-/** Whether a PIN is easy to guess: one repeated digit, a run, a repeated pair, a year, or a common choice. */
-export function isWeakPin(pin: string) {
+function isWeakPin(pin: string) {
   if (commonPins.has(pin) || /^(\d)\1+$/.test(pin) || /^(\d\d)\1+$/.test(pin)) return true;
   if (pin.length === 4 && /^(19|20)\d\d$/.test(pin)) return true;
   const steps = new Set<number>();
@@ -146,7 +140,6 @@ export function isWeakPin(pin: string) {
   return steps.size === 1 && (steps.has(1) || steps.has(9));
 }
 
-/** A random PIN, redrawn while it is weak when asked. */
 export function generatePin(length: number, avoidWeak: boolean, random?: RandomSource) {
   for (;;) {
     let pin = "";

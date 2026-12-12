@@ -4,10 +4,6 @@ import { cn } from "@workspace/ui/lib/utils";
 
 type PodcastPageBarButtonProps = Omit<ComponentPropsWithRef<"button">, "type">;
 
-/**
- * Round translucent buttons that sit on top of artwork-tinted headers, turning into plain tinted
- * glyphs once the navigation bar gains its material background.
- */
 export function PodcastPageBarButton({ className, ...props }: PodcastPageBarButtonProps) {
   return (
     <button

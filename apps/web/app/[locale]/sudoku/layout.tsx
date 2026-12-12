@@ -14,7 +14,6 @@ export const viewport: Viewport = {
   ],
 };
 
-/** Sudoku runs full screen like an installed iOS game. */
 export default async function SudokuLayout({ children }: Readonly<{ children: ReactNode }>) {
   const locale = await getRequestLocale();
   const appSwitcherLabels = await getAppSwitcherLabels(locale);

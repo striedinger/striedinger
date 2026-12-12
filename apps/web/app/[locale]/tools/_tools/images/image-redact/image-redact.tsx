@@ -33,7 +33,6 @@ interface ImageRedactProps {
   messages: ToolMessages<ImageRedactMessageKey>;
 }
 
-/** Blurs, pixelates, or blacks out areas of an image and exports it flattened. */
 export function ImageRedact({ messages }: ImageRedactProps) {
   const image = useSourceImage();
   const { source } = image;

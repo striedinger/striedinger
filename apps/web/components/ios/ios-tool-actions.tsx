@@ -19,10 +19,6 @@ function findNoSlot() {
   return null;
 }
 
-/**
- * Puts a page's buttons in the navigation bar's trailing corner, where iOS keeps a screen's
- * actions, although the bar itself is rendered by the server layout above the page.
- */
 export function IosToolActions({ children }: { children: ReactNode }) {
   const slot = useSyncExternalStore(subscribeToNothing, findSlot, findNoSlot);
   return slot ? createPortal(children, slot) : null;

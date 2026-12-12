@@ -15,7 +15,6 @@ interface WatermarkPreviewProps {
   source: SourceImage;
 }
 
-/** The selected image with its watermark, drawn from its downscaled copy on every change. */
 export function WatermarkPreview({ label, settings, source }: WatermarkPreviewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 

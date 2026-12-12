@@ -4,7 +4,7 @@ import type { PdfOperationStage } from "./types";
 
 import { openPdfDocument } from "./open-pdf-document";
 
-/* oxlint-disable no-await-in-loop -- Rasterize one page at a time to bound canvas and decoded-image memory. */
+/* oxlint-disable no-await-in-loop */
 
 export interface RasterizePdfOptions {
   password?: string | undefined;
@@ -15,17 +15,12 @@ export type RasterizeProgressCallback = (progress: number, stage: PdfOperationSt
 
 type PageCanvas = HTMLCanvasElement | OffscreenCanvas;
 
-/** Where pages are drawn: DOM canvases on the main thread, OffscreenCanvas in a worker. */
 export interface RasterizeEnvironment<Canvas extends PageCanvas> {
   createCanvas: (width: number, height: number) => Canvas;
   documentOptions?: Partial<DocumentInitParameters>;
   encodeJpeg: (canvas: Canvas, quality: number) => Promise<Blob>;
 }
 
-/**
- * Renders every page to a JPEG at a DPI derived from the quality setting and rebuilds the
- * PDF from those images, which is how "Smallest" mode shrinks image-heavy documents.
- */
 export async function rasterizePdfDocument<Canvas extends PageCanvas>(
   data: Uint8Array,
   options: RasterizePdfOptions,

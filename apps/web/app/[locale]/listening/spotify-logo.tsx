@@ -1,6 +1,5 @@
 import type { SVGProps } from "react";
 
-/** Spotify's icon, which its terms ask for next to anything shown from Spotify. */
 export function SpotifyLogo(props: SVGProps<SVGSVGElement>) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" {...props}>

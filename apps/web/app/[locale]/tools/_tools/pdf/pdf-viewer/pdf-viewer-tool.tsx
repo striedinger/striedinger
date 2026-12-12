@@ -396,7 +396,7 @@ export function PdfViewerTool({ messages }: PdfViewerToolProps) {
                 count: pageCount,
                 number: currentPage,
               })}
-              // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The scrolling page column must be focusable for keyboard scrolling.
+              // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
               tabIndex={0}
               className="relative min-w-0 flex-1 overflow-auto bg-ios-secondary-background outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 focus-visible:ring-inset"
               onScroll={function trackScroll(event) {

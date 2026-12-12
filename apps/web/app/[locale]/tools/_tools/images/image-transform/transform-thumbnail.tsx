@@ -25,7 +25,6 @@ interface TransformThumbnailProps {
   outcome: BatchOutcome<TransformResult> | undefined;
 }
 
-/** A live preview of one image with the current transform, its output size, and actions. */
 export function TransformThumbnail({
   fill,
   image,

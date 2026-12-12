@@ -10,7 +10,6 @@ interface IosSwitchRowProps {
   onCheckedChange: (checked: boolean) => void;
 }
 
-/** An inset grouped list row with the iOS switch, the whole row toggling it. */
 export function IosSwitchRow({
   checked,
   disabled = false,

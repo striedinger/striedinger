@@ -12,7 +12,6 @@ import { countWords, estimateReadingMinutes } from "./reconstruct-text";
 interface PdfTextStatisticsProps {
   locale: string;
   messages: ToolMessages<PdfToTextMessageKey>;
-  /** Each page's text, in order. */
   pageTexts: readonly string[];
 }
 
@@ -26,7 +25,6 @@ function countCharacters(text: string) {
   return count;
 }
 
-/** Word, character, and reading-time totals, and the words and characters on each page. */
 export function PdfTextStatistics({ locale, messages, pageTexts }: PdfTextStatisticsProps) {
   const numberFormat = getNumberFormat(locale, {});
   const pages = pageTexts.map(function measurePage(text) {

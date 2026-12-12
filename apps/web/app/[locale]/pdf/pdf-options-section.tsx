@@ -22,7 +22,6 @@ interface PdfOptionsSectionProps {
   requiresPassword: boolean;
 }
 
-/** The password, compression, and restriction options as inset grouped sections. */
 export function PdfOptionsSection({
   canRemoveRestrictions,
   compressionMode,

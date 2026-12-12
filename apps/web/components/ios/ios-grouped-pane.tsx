@@ -5,7 +5,6 @@ import { Text } from "@workspace/ui/components/text";
 import { hasContent } from "./has-content";
 
 interface IosGroupedPaneProps {
-  /** A control aligned with the section header, such as a tinted text button. */
   action?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
@@ -13,7 +12,6 @@ interface IosGroupedPaneProps {
   headingId: string;
 }
 
-/** An inset grouped section with a header, one card, and an optional footnote. */
 export function IosGroupedPane({
   action,
   children,

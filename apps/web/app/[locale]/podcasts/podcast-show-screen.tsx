@@ -13,14 +13,9 @@ import { PodcastStackPlaceholder } from "./podcast-stack-placeholder";
 import { PodcastStreamedShow } from "./podcast-streamed-show";
 
 interface PodcastShowScreenProps {
-  /** The show's details and episodes, streaming from the server. */
   show: Promise<PodcastShow | null>;
 }
 
-/**
- * A show screen. A show opened from a list renders its header immediately from what the list
- * knew while its episodes stream in; a shared link waits for the show to arrive.
- */
 export function PodcastShowScreen({ show }: PodcastShowScreenProps) {
   const podcastId = readSlugSegmentId(useParams<{ show: string }>().show);
   const followedPodcasts = useFollowedPodcasts();

@@ -25,16 +25,10 @@ interface VideoPreviewProps {
   opened: OpenedVideo;
   playbackRef: RefObject<VideoPlayback | null>;
   playhead: PlayheadStore;
-  /** Where the trimmed clip starts, which the watermark's movement is timed from. */
   trimStart: number;
   watermark: VideoWatermark | null;
 }
 
-/**
- * The video, decoded onto a canvas, with the caption and watermark over it. Overlays follow the
- * playhead themselves, so playback never re-renders the preview. Tapping the picture plays or
- * pauses.
- */
 export function VideoPreview({
   aspectRatio,
   captions,

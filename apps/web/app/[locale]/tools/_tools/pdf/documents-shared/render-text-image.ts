@@ -2,19 +2,14 @@ import { canvasToBlob } from "../../../../../../lib/tools/images";
 
 export interface TextImageStyle {
   bold?: boolean;
-  /** A CSS color. */
   color: string;
-  /** A CSS font family list. */
   fontFamily: string;
-  /** In points. */
   fontSize: number;
   italic?: boolean;
-  /** Line height as a multiple of the font size. */
   lineHeight?: number;
 }
 
 export interface TextImage {
-  /** Distance from the image's bottom edge to the last line's baseline, in points. */
   baselineOffset: number;
   height: number;
   png: Uint8Array;
@@ -23,10 +18,6 @@ export interface TextImage {
 
 const pixelsPerPoint = 4;
 
-/**
- * Draws text with the browser's fonts into a transparent PNG measured in points, for text the
- * standard PDF fonts cannot encode, such as Chinese, Japanese, Greek, or Cyrillic.
- */
 export async function renderTextImage(text: string, style: TextImageStyle): Promise<TextImage> {
   const lines = text.split(/\r?\n/);
   const lineHeight = style.fontSize * (style.lineHeight ?? 1.2);

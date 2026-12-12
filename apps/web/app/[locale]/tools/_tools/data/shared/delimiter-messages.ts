@@ -1,7 +1,6 @@
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { DelimiterChoice } from "./delimited-text";
 
-/** The strings that name each delimiter a data tool reads. */
 export const delimiterMessageKeys = [
   "Delimiter",
   "Auto",
@@ -29,7 +28,6 @@ const delimiterLabelKeys = {
   "|": "Pipe",
 } as const satisfies Record<DelimiterChoice, DelimiterMessageKey>;
 
-/** Options for a delimiter picker; `includeAuto` adds detection from the text. */
 export function getDelimiterOptions(
   messages: ToolMessages<DelimiterMessageKey>,
   includeAuto: boolean,

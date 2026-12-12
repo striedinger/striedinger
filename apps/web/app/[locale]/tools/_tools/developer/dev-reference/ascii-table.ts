@@ -45,7 +45,6 @@ const namedEntities: Readonly<Record<number, string>> = {
 
 export interface AsciiEntry {
   binary: string;
-  /** The character itself, or the control code's abbreviation. */
   character: string;
   decimal: number;
   hex: string;

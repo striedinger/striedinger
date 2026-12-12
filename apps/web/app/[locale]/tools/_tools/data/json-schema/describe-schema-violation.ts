@@ -18,7 +18,6 @@ const limitTemplates = {
   maxProperties: "Must have at most {limit} properties.",
 } as const satisfies Record<string, JsonSchemaMessageKey>;
 
-/** Explains a failed schema keyword in the reader's language. */
 export function describeSchemaViolation(
   violation: SchemaViolation,
   messages: ToolMessages<JsonSchemaMessageKey>,

@@ -28,7 +28,6 @@ import { usePodcastMenuSections } from "./use-podcast-menu-sections";
 
 interface PodcastShowPageProps {
   podcast: Podcast;
-  /** The show's episodes, streaming from the server. */
   show: Promise<PodcastShow | null>;
 }
 

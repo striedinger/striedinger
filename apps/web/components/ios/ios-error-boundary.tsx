@@ -6,10 +6,8 @@ import { Component } from "react";
 
 interface IosErrorBoundaryProps {
   children: ReactNode;
-  /** What renders in place of the failed content; nothing by default. */
   fallback?: ReactNode;
   onError?: (error: unknown) => void;
-  /** Changing this value renders the children again after a failure. */
   resetKey?: unknown;
 }
 
@@ -18,10 +16,6 @@ interface IosErrorBoundaryState {
   resetKey: unknown;
 }
 
-/**
- * Contains a failure in an optional surface, such as a sheet whose code fails to load on a
- * flaky connection, so the rest of the app keeps working. Error boundaries must be classes.
- */
 export class IosErrorBoundary extends Component<IosErrorBoundaryProps, IosErrorBoundaryState> {
   override state: IosErrorBoundaryState = { hasError: false, resetKey: this.props.resetKey };
 
@@ -37,7 +31,7 @@ export class IosErrorBoundary extends Component<IosErrorBoundaryProps, IosErrorB
   }
 
   override componentDidCatch(error: unknown, errorInfo: ErrorInfo) {
-    // oxlint-disable-next-line no-console -- Reports the caught render error, which React would otherwise swallow.
+    // oxlint-disable-next-line no-console
     console.error(error, errorInfo.componentStack);
     this.props.onError?.(error);
   }

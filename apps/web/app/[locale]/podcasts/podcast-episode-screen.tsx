@@ -14,14 +14,9 @@ import { PodcastStackPlaceholder } from "./podcast-stack-placeholder";
 import { PodcastStreamedEpisode } from "./podcast-streamed-episode";
 
 interface PodcastEpisodeScreenProps {
-  /** The episode's show, streaming from the server. */
   show: Promise<PodcastShow | null>;
 }
 
-/**
- * An episode screen. Episodes opened from a list, Up Next, or the library render immediately;
- * a shared link waits for the episode's show to arrive.
- */
 export function PodcastEpisodeScreen({ show }: PodcastEpisodeScreenProps) {
   const params = useParams<{ episode: string; show: string }>();
   const podcastId = readSlugSegmentId(params.show);

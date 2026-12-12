@@ -24,7 +24,6 @@ interface InspectionProblem {
 
 const maximumListedProblems = 200;
 
-/** Lists structural problems in delimited text: ragged rows, quoting errors, and header names. */
 export function TableInspectionList({ inspection, locale, messages }: TableInspectionListProps) {
   const numberFormat = getNumberFormat(locale, {});
   const headerProblems = [

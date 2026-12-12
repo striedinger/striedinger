@@ -63,10 +63,6 @@ const characterByMorse = new Map(
   }),
 );
 
-/**
- * Writes text in international Morse code: letters separated by spaces and words by ` / `.
- * Accents are dropped first, so “é” becomes “E”.
- */
 export function encodeMorse(text: string): CodecResult {
   const unsupported = new Set<string>();
   const words = text
@@ -88,7 +84,6 @@ export function encodeMorse(text: string): CodecResult {
   return succeed(words.join(" / "));
 }
 
-/** Reads Morse written with dots and dashes (or `•`, `·`, `_`, `−`), words split by `/` or `|`. */
 export function decodeMorse(text: string): CodecResult {
   const unknown = new Set<string>();
   const normalized = text.replaceAll(/[•·∙]/g, ".").replaceAll(/[_−–—]/g, "-");
@@ -113,16 +108,10 @@ export function decodeMorse(text: string): CodecResult {
 }
 
 interface MorseTone {
-  /** Seconds from the start of playback. */
   start: number;
   duration: number;
 }
 
-/**
- * Times the tones of Morse code at a speed in words per minute, using the PARIS standard:
- * a dot is one unit, a dash three, gaps one inside a letter, three between letters, and
- * seven between words.
- */
 export function scheduleMorseTones(morse: string, wordsPerMinute: number) {
   const unit = 1.2 / wordsPerMinute;
   const tones: MorseTone[] = [];

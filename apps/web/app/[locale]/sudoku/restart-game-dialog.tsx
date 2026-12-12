@@ -14,7 +14,6 @@ interface RestartGameDialogProps {
   triggerLabel: string;
 }
 
-/** A restart button that asks for confirmation with an iOS alert. */
 export function RestartGameDialog({
   cancelLabel,
   confirmLabel,

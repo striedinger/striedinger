@@ -20,7 +20,6 @@ import {
 } from "./editor-geometry";
 import { EditorObjectView } from "./editor-object-view";
 
-/** A finished drag or tap on empty page space with a drawing tool. */
 export interface PageGesture {
   end: PagePoint;
   points: PagePoint[];
@@ -29,7 +28,6 @@ export interface PageGesture {
 
 interface EditorPageProps {
   document: PDFDocumentProxy;
-  /** True for tools that draw freehand, so the draft follows the pointer's path. */
   freehand: boolean;
   label: string;
   objects: readonly EditorObject[];
@@ -38,7 +36,6 @@ interface EditorPageProps {
   onSelect: (id: string | undefined) => void;
   pageNumber: number;
   selectedId: string | undefined;
-  /** False while a drawing tool is active: drags then create objects instead of moving them. */
   selecting: boolean;
   size: DisplaySize;
 }
@@ -65,7 +62,6 @@ function findTarget(target: EventTarget) {
   };
 }
 
-/** A page with the editor's objects over it, where objects are drawn, picked, moved, and resized. */
 export function EditorPage({
   document,
   freehand,

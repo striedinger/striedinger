@@ -15,17 +15,8 @@ import { iosNavigationTypes, type IosNavigationDirection } from "./ios-navigatio
 
 interface IosNavigationProviderProps {
   children: ReactNode;
-  /**
-   * How many screens a pathname sits above its root. History entries the app did not record,
-   * such as those from before a reload, use it to tell a pop from a push.
-   */
   getDepth: (pathname: string) => number;
-  /**
-   * The tab a pathname belongs to, or null when it can belong to any tab. Moving between
-   * entries of different tabs switches content in place instead of sliding.
-   */
   getScope?: (pathname: string) => string | null;
-  /** Whether screens currently slide, for layouts that only stack screens on phones. */
   shouldAnimate?: () => boolean;
 }
 
@@ -49,7 +40,6 @@ function pathnameOf(href: string) {
   return new URL(href, window.location.origin).pathname;
 }
 
-/** Whether a history entry was written by the Next.js router, which marks its entries. */
 function isRouterHistoryState(state: unknown) {
   return typeof state === "object" && state !== null && routerStateKey in state;
 }
@@ -62,18 +52,6 @@ function noScope() {
   return null;
 }
 
-/**
- * Real Next.js routes for the native app replicas, with UINavigationController motion.
- * Pushes and pops are router navigations tagged with an `ios-nav-*` transition type, so
- * `IosScreenTransition` boundaries in each page slide while the layout's bars stay put.
- *
- * Browser back and forward carry no transition type, and React renders updates made during
- * `popstate` synchronously, which skips view transitions. The provider remembers the entries
- * the app pushed, so when the user returns to one it takes the event from the router, through
- * the listener `instrumentation-client.ts` installs ahead of it, and replays it a moment later
- * as a tagged navigation to the same URL. Safari's edge swipe, which animates on its own, is
- * left alone.
- */
 export function IosNavigationProvider({
   children,
   getDepth,

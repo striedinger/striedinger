@@ -3,7 +3,6 @@ import type { PDFPageProxy } from "pdfjs-dist";
 import { canvasToBlob, type CanvasImageType } from "../../../../../../lib/tools/images";
 import { getSafeScale } from "./render-page-images";
 
-/** A rectangle as fractions (0 to 1) of the page as it is displayed, from the top left. */
 export interface PageRegion {
   height: number;
   width: number;
@@ -11,7 +10,6 @@ export interface PageRegion {
   y: number;
 }
 
-/** Orders a dragged rectangle's corners and keeps it on the page. */
 export function normalizeRegion(startX: number, startY: number, endX: number, endY: number) {
   const left = Math.max(0, Math.min(startX, endX));
   const top = Math.max(0, Math.min(startY, endY));
@@ -20,10 +18,6 @@ export function normalizeRegion(startX: number, startY: number, endX: number, en
   return { height: bottom - top, width: right - left, x: left, y: top };
 }
 
-/**
- * Renders only a region of a page at a DPI, so a small crop at 600 DPI needs no canvas for
- * the whole page.
- */
 export async function renderPageRegion(
   page: PDFPageProxy,
   region: PageRegion,

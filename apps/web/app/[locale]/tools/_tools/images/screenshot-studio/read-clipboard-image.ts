@@ -4,7 +4,6 @@ function findImageType(item: ClipboardItem) {
   });
 }
 
-/** The first image on the clipboard as a file, or `null` when there is none or reading is refused. */
 export async function readClipboardImage() {
   try {
     const items = await navigator.clipboard.read();

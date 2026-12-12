@@ -7,7 +7,6 @@ import { loadSecurityToolMessages } from "./load-messages";
 
 const getCachedTranslator = cache(createTranslatorForLocale);
 
-/** Translates the strings of every security tool, with the shared tool strings. */
 export function getSecurityToolsTranslator(locale: Locale) {
   return getCachedTranslator(locale);
 }

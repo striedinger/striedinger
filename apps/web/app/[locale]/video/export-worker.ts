@@ -25,7 +25,6 @@ import { isLocationTag, videoInputFormats } from "./video-input";
 
 let activeConversion: Conversion | null = null;
 
-/** Progress is reported at most this often, since each message re-renders the editor. */
 const progressIntervalMilliseconds = 100;
 const exportFilePrefix = "export-";
 
@@ -34,16 +33,11 @@ function reply(message: ExportReply) {
 }
 
 interface ExportTarget {
-  /** Releases the file after a failed or canceled export. */
   discard: () => void;
   finish: () => Promise<File>;
   target: Target;
 }
 
-/**
- * Writes straight to a file in the origin private file system, so a long video is never held
- * in memory. Browsers without it fall back to an in-memory buffer.
- */
 async function createTarget(outputName: string): Promise<ExportTarget> {
   try {
     const directory = await navigator.storage.getDirectory();
@@ -86,10 +80,6 @@ async function createTarget(outputName: string): Promise<ExportTarget> {
   }
 }
 
-/**
- * Deletes the files earlier exports left behind. Only the latest export is ever offered for
- * saving, and phones have little storage to spare for old ones.
- */
 async function removeEarlierExports(directory: FileSystemDirectoryHandle) {
   const names: string[] = [];
   for await (const name of directory.keys()) {
@@ -102,7 +92,6 @@ async function removeEarlierExports(directory: FileSystemDirectoryHandle) {
   );
 }
 
-/** Tags the subtitle track with its language and that language's own name, like "français". */
 function describeSubtitleTrack(language: string | null) {
   const metadata: BaseTrackMetadata = {};
   if (!language) return metadata;
@@ -143,10 +132,6 @@ async function createTags(request: ExportRequest, inputTags: MetadataTags): Prom
   return tags;
 }
 
-/**
- * Draws burned-in captions and the watermark onto each frame in one pass. Frames arrive rotated
- * upright and already resized; frames with nothing to draw pass through untouched.
- */
 function createFrameOverlay(
   request: ExportRequest,
   burnsCaptions: boolean,

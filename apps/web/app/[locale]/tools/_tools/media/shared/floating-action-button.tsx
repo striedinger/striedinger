@@ -7,14 +7,12 @@ import { IosFloatingActionBar } from "../../../../../../components/ios/ios-float
 import { iosGlassClassName } from "../../../../../../components/ios/ios-glass";
 
 interface FloatingActionButtonProps {
-  /** A secondary action beside the main one, such as Cancel while exporting. */
   secondary?: { label: string; onClick: () => void } | undefined;
   disabled?: boolean;
   label: string;
   onClick: () => void;
 }
 
-/** The screen's primary action in the floating glass bar at the bottom. */
 export function FloatingActionButton({
   disabled = false,
   label,

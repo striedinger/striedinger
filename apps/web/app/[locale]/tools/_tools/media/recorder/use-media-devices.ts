@@ -10,10 +10,6 @@ async function listDevices(kind: MediaDeviceKind) {
   });
 }
 
-/**
- * The cameras or microphones the browser lists. Their labels appear once the person has granted
- * access, so call `refresh` after a stream opens.
- */
 export function useMediaDevices(kind: MediaDeviceKind) {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
 

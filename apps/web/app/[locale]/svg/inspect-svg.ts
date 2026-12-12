@@ -4,10 +4,6 @@ export const maximumSvgCharacters = 1_000_000;
 
 const svgNamespace = "http://www.w3.org/2000/svg";
 
-/**
- * Parses SVG markup as XML, the way browsers load `.svg` files, and reports its size and
- * shape. Needs `DOMParser`, so it runs only in the browser.
- */
 export function inspectSvg(source: string): SvgInspection {
   if (!source.trim()) return { status: "empty" };
   if (source.length > maximumSvgCharacters) {
@@ -32,7 +28,6 @@ export function inspectSvg(source: string): SvgInspection {
   };
 }
 
-/** Browsers wrap the parser's message in their own text; keep the first meaningful line. */
 function readParserError(parserError: Element) {
   const lines = parserError.textContent
     .split("\n")
@@ -49,7 +44,6 @@ function readParserError(parserError: Element) {
   return message.replace(/^This page contains the following errors:\s*/i, "").slice(0, 200);
 }
 
-/** Unitless and pixel lengths only; percentages and other units depend on the page. */
 function readLength(value: string | null) {
   if (!value) return null;
   const match = /^\s*(\d*\.?\d+)\s*(px)?\s*$/.exec(value);

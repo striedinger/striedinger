@@ -4,7 +4,6 @@ import { isIPv4, isIPv6 } from "node:net";
 
 const maximumUnparsedIdentifierLength = 64;
 
-/** The visitor's address from the proxy's forwarding headers, which keys per-visitor limits. */
 export async function getClientIdentifier() {
   return getClientIdentifierFromHeaders(await headers());
 }
@@ -17,11 +16,7 @@ export function getClientIdentifierFromHeaders(requestHeaders: Headers): string 
   return forwardedAddress ? normalizeClientAddress(forwardedAddress) : "unknown";
 }
 
-/**
- * IPv4 addresses key on themselves. IPv6 addresses key on their /64 prefix, because a single
- * subscriber usually holds a whole /64 and could otherwise rotate through it to dodge limits.
- */
-export function normalizeClientAddress(address: string): string {
+function normalizeClientAddress(address: string): string {
   const unbracketedAddress = address.replace(/^\[(.*)\]$/, "$1").replace(/%.*$/, "");
 
   if (isIPv4(unbracketedAddress)) return unbracketedAddress;
@@ -43,7 +38,6 @@ export function normalizeClientAddress(address: string): string {
     .join(":")}::/64`;
 }
 
-/** The eight 16-bit groups of an address Node has already validated as IPv6. */
 function expandIpv6Groups(address: string): number[] {
   const embeddedIpv4 = address.match(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
   const hexAddress = embeddedIpv4

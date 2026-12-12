@@ -19,14 +19,12 @@ export interface CaptionFields {
 interface SheetStyle {
   background: string;
   captions: CaptionFields;
-  /** Shown above the thumbnails; with several sheets, followed by the sheet number. */
   title: string;
 }
 
 const fontFamily = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
-/** Black or white, whichever reads better on the background. */
-export function getContrastingTextColor(background: string) {
+function getContrastingTextColor(background: string) {
   const hex = /^#?([\da-f]{6})$/i.exec(background)?.[1];
   if (!hex) return "#1c1c1e";
   const [red = 0, green = 0, blue = 0] = [0, 2, 4].map(function readChannel(offset) {
@@ -59,7 +57,6 @@ function getCaptionLines(image: CollectedImage, captions: CaptionFields) {
   });
 }
 
-/** Draws one sheet, optionally scaled down for a preview: background, title, thumbnails in their cells, and captions. */
 export function renderContactSheet(
   page: SheetPage,
   pageIndex: number,

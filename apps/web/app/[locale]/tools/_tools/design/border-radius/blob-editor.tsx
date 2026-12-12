@@ -47,7 +47,6 @@ function formatPercent(value: number) {
   return `${String(Math.round(value * 100))}%`;
 }
 
-/** Random organic shapes as an eight-value border radius and as a smooth SVG path. */
 export function BlobEditor({ messages }: BlobEditorProps) {
   const [radii, setRadii] = useState<CornerRadii>(initialRadii);
   const [complexity, setComplexity] = useState(0.6);

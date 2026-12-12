@@ -4,17 +4,14 @@ import type { ViewRect } from "./redaction-geometry";
 
 import { findTextMatches, getTextRunRect } from "./redaction-geometry";
 
-/** An area to black out: a search match (one rectangle per line it spans) or a drawn box. */
 export interface Redaction {
   id: string;
   include: boolean;
   pageIndex: number;
   rects: ViewRect[];
-  /** The matched text, or empty for a drawn box. */
   text: string;
 }
 
-/** Searches every page's text layer and returns a redaction for each match. */
 export async function findRedactions(
   document: PDFDocumentProxy,
   pattern: RegExp,
@@ -22,11 +19,11 @@ export async function findRedactions(
 ): Promise<Redaction[]> {
   const redactions: Redaction[] = [];
   for (let pageIndex = 0; pageIndex < document.numPages; pageIndex += 1) {
-    // oxlint-disable-next-line no-await-in-loop -- Pages are searched one at a time.
+    // oxlint-disable-next-line no-await-in-loop
     const page = await document.getPage(pageIndex + 1);
     try {
       const viewport = page.getViewport({ scale: 1 });
-      // oxlint-disable-next-line no-await-in-loop -- Pages are searched one at a time.
+      // oxlint-disable-next-line no-await-in-loop
       const content = await page.getTextContent();
       const items = content.items.flatMap(function keepText(item) {
         return "str" in item ? [item] : [];

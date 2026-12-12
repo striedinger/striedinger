@@ -39,7 +39,6 @@ export interface IdSettings {
   uuidFormat: UuidFormat;
 }
 
-/** The distinct characters of an alphabet, or null when there are fewer than 2 or over 256. */
 export function readAlphabet(settings: IdSettings) {
   const source =
     settings.nanoIdAlphabet === "custom"
@@ -49,7 +48,6 @@ export function readAlphabet(settings: IdSettings) {
   return characters.length >= 2 && characters.length <= 256 ? characters : null;
 }
 
-/** Generates a batch of IDs; UUID v7 and ULID batches stay in order within a millisecond. */
 export function generateIds(settings: IdSettings, now: number) {
   const count = Math.min(1_000, Math.max(1, Math.trunc(settings.count) || 1));
   const createUuidV7 = createUuidV7Generator(cryptoRandomBytes);

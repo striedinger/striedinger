@@ -11,8 +11,6 @@ interface MtaDashboardLoaderProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-/** Reads the request's location from the URL, inside the page's Suspense boundary, so
- * the rest of the page prerenders. */
 export async function MtaDashboardLoader({
   labels,
   locale,

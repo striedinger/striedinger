@@ -31,15 +31,15 @@ export const emptyFormatState: NoteFormatState = {
 };
 
 function runCommand(command: string, value?: string) {
-  // oxlint-disable-next-line typescript/no-deprecated -- Feature check for the editing API above.
+  // oxlint-disable-next-line typescript/no-deprecated
   if (typeof document.execCommand !== "function") return false;
-  // oxlint-disable-next-line typescript/no-deprecated -- No standard API edits contenteditable with native undo.
+  // oxlint-disable-next-line typescript/no-deprecated
   return document.execCommand(command, false, value);
 }
 
 function queryCommandState(command: string) {
   try {
-    // oxlint-disable-next-line typescript/no-deprecated -- Reports formatting applied by execCommand, which has no standard replacement.
+    // oxlint-disable-next-line typescript/no-deprecated
     return document.queryCommandState(command);
   } catch {
     return false;
@@ -182,7 +182,6 @@ export function changeIndent(editor: HTMLElement, direction: "increase" | "decre
   }
 }
 
-/** New checklist items created with Return start unchecked, as they do in Notes. */
 export function normalizeChecklistItem(editor: HTMLElement) {
   const item = closestWithin(getSelectionElement(editor), "li", editor);
   if (item?.parentElement?.getAttribute("data-type") === "checklist") {
@@ -204,7 +203,6 @@ export function insertPlainText(text: string) {
   runCommand("insertText", text);
 }
 
-/** An emptied note starts again with a Title line, as it does in Notes. */
 export function ensureTitleLine(editor: HTMLElement) {
   if (editor.childElementCount > 1) return;
   if (editor.textContent || editor.querySelector("img, li")) return;

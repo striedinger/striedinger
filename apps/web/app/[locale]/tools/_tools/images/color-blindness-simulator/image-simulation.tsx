@@ -61,7 +61,6 @@ function simulate(
   );
 }
 
-/** The image beside its simulation for every deficiency, each downloadable at full size. */
 export function ImageSimulation({ messages, severity }: ImageSimulationProps) {
   const [image, setImage] = useState<LoadedImage>();
   const [simulations, setSimulations] = useState<Uint8ClampedArray[]>([]);

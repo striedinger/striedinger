@@ -13,8 +13,7 @@ function toColor(hex: string) {
   return parseColor(hex) ?? black;
 }
 
-/** `rgba()` for a color at an alpha, with each channel as a byte. */
-export function formatRgba(hex: string, alpha: number) {
+function formatRgba(hex: string, alpha: number) {
   const color = toColor(hex);
   const bytes = [color.r, color.g, color.b].map(function toByte(channel) {
     return Math.round(Math.min(1, Math.max(0, channel)) * 255);
@@ -42,10 +41,8 @@ export interface GlassOptions {
   blur: number;
   border: boolean;
   borderOpacity: number;
-  /** Tint opacity, from 0 (clear) to 1 (opaque). */
   opacity: number;
   radius: number;
-  /** Backdrop saturation in percent. */
   saturation: number;
   shadow: boolean;
   tint: string;
@@ -86,14 +83,12 @@ export interface SoftUiOptions {
   blur: number;
   color: string;
   distance: number;
-  /** How far the shadows move from the surface color, from 0.01 to 0.6. */
   intensity: number;
   lightSource: LightSource;
   radius: number;
   shape: SoftShape;
 }
 
-/** Scales each channel by `1 + amount`, which is how soft UI derives its light and dark shadows. */
 function adjustLuminance(color: Rgba, amount: number) {
   function scale(channel: number) {
     return Math.min(1, Math.max(0, channel * (1 + amount)));
@@ -327,7 +322,6 @@ function toTailwindClasses(prefix: string, declarations: readonly string[]) {
   });
 }
 
-/** The button as Tailwind arbitrary property classes, with hover, active, and focus variants. */
 export function formatButtonTailwind(options: ButtonOptions) {
   const states = describeButton(options);
   return [

@@ -16,7 +16,6 @@ interface OptimizerSettingsProps {
   onMaxDimensionChange: (maxDimension: number) => void;
   onOutputFormatChange: (outputFormat: OutputFormat) => void;
   onQualityChange: (quality: number) => void;
-  /** Called once the quality slider settles, so files re-encode once per adjustment. */
   onQualitySettle: () => void;
   outputFormat: OutputFormat;
   quality: number;
@@ -24,7 +23,6 @@ interface OptimizerSettingsProps {
 
 const maxDimensionValues = ["1280", "1920", "2560", "3840"] as const;
 
-/** Compression options as inset grouped sections, like a settings screen. */
 export function OptimizerSettings({
   autoSavingsTarget,
   compressionMode,

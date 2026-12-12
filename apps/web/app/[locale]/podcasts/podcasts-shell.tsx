@@ -16,7 +16,6 @@ interface PodcastsShellProps {
   messages: PodcastMessages;
 }
 
-/** The Podcasts layout's client side: navigation, bars, and the player around every screen. */
 export function PodcastsShell({ aiLabels, children, locale, messages }: PodcastsShellProps) {
   return (
     <IosNavigationProvider getDepth={getPodcastPathDepth} getScope={getPodcastPathScope}>

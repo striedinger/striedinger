@@ -11,19 +11,15 @@ export type BarcodeError =
   | "tooLong";
 
 interface BarcodeTextSegment {
-  /** First module under the text, or a negative offset for text outside the bars. */
   from: number;
   text: string;
   to: number;
 }
 
 export interface EncodedBarcode {
-  /** Module ranges drawn taller, like the guard bars of EAN and UPC. */
   guards: readonly (readonly [start: number, end: number])[];
-  /** One character per module: `1` for a bar, `0` for a space. */
   modules: string;
   textSegments: readonly BarcodeTextSegment[];
-  /** The full value encoded, including any check digit. */
   value: string;
 }
 
@@ -33,7 +29,6 @@ export type BarcodeResult =
 
 const maximumInputLength = 80;
 
-/** Encodes a value in a barcode symbology, computing or checking its check digit. */
 export function encodeBarcode(
   format: BarcodeFormat,
   input: string,
@@ -68,8 +63,7 @@ function widthsToModules(widths: string, startWithBar = true) {
   return modules;
 }
 
-/** Bar and space widths of every Code 128 symbol value, 0–105, then the stop pattern. */
-export const code128Patterns = [
+const code128Patterns = [
   "212222",
   "222122",
   "222221",
@@ -207,11 +201,7 @@ function needsSetA(text: string, from: number) {
   return false;
 }
 
-/**
- * The Code 128 symbol values for text, switching between sets A, B, and C to keep the code
- * short, followed by the modulo 103 checksum. Returns `undefined` for characters outside ASCII.
- */
-export function encodeCode128Values(text: string): number[] | undefined {
+function encodeCode128Values(text: string): number[] | undefined {
   if (Array.from(text).some(isOutsideAscii)) return undefined;
   const values: number[] = [];
   const leadingDigits = countDigits(text, 0);
@@ -289,7 +279,6 @@ function encodeCode128(text: string): BarcodeResult {
 
 const code39Characters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%";
 
-/** Wide (1) and narrow (0) elements of each Code 39 character, alternating bar and space. */
 const code39Patterns: Readonly<Record<string, string>> = {
   "0": "000110100",
   "1": "100100001",
@@ -341,8 +330,7 @@ function isOutsideCode39(character: string) {
   return !code39Characters.includes(character);
 }
 
-/** The Code 39 modulo 43 check character. */
-export function getCode39CheckCharacter(text: string) {
+function getCode39CheckCharacter(text: string) {
   let sum = 0;
   for (const character of text) sum += code39Characters.indexOf(character);
   return code39Characters.charAt(sum % 43);
@@ -375,7 +363,6 @@ function encodeCode39(input: string, withCheckDigit: boolean): BarcodeResult {
   };
 }
 
-/** The GS1 check digit for EAN, UPC, and ITF-14 data digits. */
 function getGs1CheckDigit(digits: string) {
   let sum = 0;
   for (const [index, digit] of Array.from(digits).toReversed().entries()) {

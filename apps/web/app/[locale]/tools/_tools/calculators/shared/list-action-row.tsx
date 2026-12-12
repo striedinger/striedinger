@@ -9,7 +9,6 @@ interface ListActionRowProps {
   onClick: () => void;
 }
 
-/** A tinted list row that adds an item, like “Add Field” rows in iOS forms. */
 export function ListActionRow({ disabled = false, label, onClick }: ListActionRowProps) {
   return (
     <li className="relative not-last:after:absolute not-last:after:right-0 not-last:after:bottom-0 not-last:after:left-4 not-last:after:h-px not-last:after:scale-y-50 not-last:after:bg-ios-separator">

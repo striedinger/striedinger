@@ -28,10 +28,6 @@ let loadedPair: {
   width: number;
 } | null = null;
 
-/**
- * Keeps the pair of images being compared and answers questions about them: `load` stores the
- * pair and measures their structural similarity, `diff` counts and draws differing pixels.
- */
 export function runComparison(request: CompareRequest): Promise<CompareResponse> {
   try {
     return Promise.resolve(answerComparison(request));

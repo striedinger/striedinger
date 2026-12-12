@@ -17,7 +17,6 @@ export type JsonSchemaResponse =
   | { status: "inferred"; schema: string; sampleCount: number }
   | { status: "validated"; errors: SchemaError[] };
 
-/** Infers a schema from samples, or validates a document against a schema. */
 export function processJsonSchema(request: JsonSchemaRequest): JsonSchemaResponse {
   if (request.mode === "infer") {
     const samples = readJsonSamples(request.input);

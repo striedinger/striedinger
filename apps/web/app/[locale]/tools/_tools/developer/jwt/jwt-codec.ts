@@ -1,14 +1,12 @@
 const textEncoder = new TextEncoder();
 const strictDecoder = new TextDecoder("utf-8", { fatal: true });
 
-/** Encodes bytes as unpadded Base64url, the alphabet JWTs use. */
 export function encodeBase64Url(bytes: Uint8Array) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCodePoint(byte);
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 
-/** Decodes Base64url (or standard Base64), returning null for invalid input. */
 function decodeBase64Url(text: string) {
   if (!/^[\w+/-]*={0,2}$/.test(text) || text.length % 4 === 1) return null;
   const standard = text.replaceAll("-", "+").replaceAll("_", "/").replace(/=+$/, "");
@@ -62,7 +60,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Splits a compact JWS into its JSON header, JSON payload, and signature bytes. */
 export function decodeJwt(token: string): JwtDecodeResult {
   const parts = token
     .trim()

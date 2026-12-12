@@ -52,7 +52,6 @@ function formatPixels(value: number) {
   return `${String(roundTo(value, 2))}px`;
 }
 
-/** Splits a size by the golden ratio and draws the golden rectangle. */
 export function GoldenRatioSplitter({ messages }: GoldenRatioSplitterProps) {
   const [size, setSize] = useState(100);
   const validSize = Number.isFinite(size) && size > 0 ? size : 0;

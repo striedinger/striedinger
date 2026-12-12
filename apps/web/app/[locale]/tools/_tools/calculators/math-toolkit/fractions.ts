@@ -1,7 +1,6 @@
 import { bigOne, bigTen, bigZero } from "./big-constants";
 import { absBigInt, gcd } from "./big-integers";
 
-/** An exact rational number, always in lowest terms with a positive denominator. */
 export interface Fraction {
   denominator: bigint;
   numerator: bigint;
@@ -14,10 +13,6 @@ function createFraction(numerator: bigint, denominator: bigint): Fraction | null
   return { numerator: (sign * numerator) / divisor, denominator: (sign * denominator) / divisor };
 }
 
-/**
- * Parses an exact decimal such as `-1.25`, or one with a repeating part in parentheses such as
- * `0.1(6)`, as a fraction.
- */
 export function parseDecimal(text: string): Fraction | null {
   const match = /^([+-]?)(\d*)(?:\.(\d*)(?:\((\d+)\))?)?$/.exec(text.trim().replace(/^−/, "-"));
   if (!match) return null;
@@ -32,7 +27,6 @@ export function parseDecimal(text: string): Fraction | null {
   return createFraction(negative * (withRepeat - fixed), scale * (repeatScale - bigOne));
 }
 
-/** Parses `3/4`, `-1 1/2`, `2`, or a decimal like `0.75` as a fraction. */
 export function parseFraction(text: string): Fraction | null {
   const trimmed = text.trim().replace(/^−/, "-");
   const mixed = /^([+-]?)(\d+)\s+(\d+)\s*\/\s*(\d+)$/.exec(trimmed);
@@ -74,12 +68,10 @@ export function divideFractions(first: Fraction, second: Fraction) {
   return createFraction(first.numerator * second.denominator, first.denominator * second.numerator);
 }
 
-/** Writes a fraction as `-3/4`, or as an integer when the denominator is 1. */
 export function formatFraction({ denominator, numerator }: Fraction) {
   return denominator === bigOne ? String(numerator) : `${numerator}/${denominator}`;
 }
 
-/** Writes an improper fraction as a mixed number, such as `-1 1/2`. */
 export function formatMixedNumber({ denominator, numerator }: Fraction) {
   const whole = absBigInt(numerator) / denominator;
   const remainder = absBigInt(numerator) % denominator;
@@ -89,10 +81,6 @@ export function formatMixedNumber({ denominator, numerator }: Fraction) {
   return `${sign}${whole} ${remainder}/${denominator}`;
 }
 
-/**
- * Writes a fraction's exact decimal expansion, with any repeating digits in parentheses, such
- * as `0.1(6)`. Expansions longer than `maxDigits` are cut and end with `…`.
- */
 export function toRepeatingDecimal({ denominator, numerator }: Fraction, maxDigits = 60) {
   const sign = numerator < bigZero ? "-" : "";
   const absolute = absBigInt(numerator);
@@ -114,7 +102,6 @@ export function toRepeatingDecimal({ denominator, numerator }: Fraction, maxDigi
   return `${sign}${whole}.${digits}${remainder === bigZero ? "" : "…"}`;
 }
 
-/** The closest fraction to `value` whose denominator is at most `maxDenominator`. */
 export function approximateFraction(value: number, maxDenominator: number): Fraction | null {
   if (!Number.isFinite(value)) return null;
   let [previousNumerator, numerator] = [0, 1];

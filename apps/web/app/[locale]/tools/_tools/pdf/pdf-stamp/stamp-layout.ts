@@ -25,13 +25,11 @@ export type PageNumberFormat = (typeof pageNumberFormats)[number];
 
 type TextAlign = "start" | "middle" | "end";
 
-/** One piece of a stamp in display space (origin bottom left, y up, points). */
 export type Stamp =
   | {
       align: TextAlign;
       kind: "text";
       opacity: number;
-      /** Counterclockwise degrees around the anchor. */
       rotate: number;
       size: number;
       text: string;
@@ -53,7 +51,6 @@ export interface StampSettings {
   date: { position: StampPosition; text: string };
   fontSize: number;
   headerFooter: Readonly<Record<StampPosition, string>>;
-  /** Distance from the page edges, in points. */
   margin: number;
   mode: "watermark" | "numbers" | "header-footer" | "date" | "bates";
   numbers: {
@@ -63,9 +60,7 @@ export interface StampSettings {
     start: number;
   };
   watermark: {
-    /** Width over height of the watermark image, when one is used. */
     imageAspect: number | undefined;
-    /** The image's width as a share of the page width. */
     imageScale: number;
     kind: "text" | "image";
     opacity: number;
@@ -76,11 +71,9 @@ export interface StampSettings {
   };
 }
 
-/** Values the header and footer tokens stand for, and translated number templates. */
 export interface StampContext {
   date: string;
   fileName: string;
-  /** "Page {page} of {pages}" in the person's language. */
   pageOfTotalTemplate: string;
   title: string;
 }
@@ -101,8 +94,7 @@ const romanNumerals = [
   [1, "i"],
 ] as const;
 
-/** Lowercase Roman numerals; numbers below 1 fall back to digits. */
-export function toRoman(value: number) {
+function toRoman(value: number) {
   if (value < 1 || !Number.isInteger(value)) return String(value);
   let remaining = value;
   let numeral = "";
@@ -115,7 +107,7 @@ export function toRoman(value: number) {
   return numeral;
 }
 
-export function formatPageNumber(
+function formatPageNumber(
   format: PageNumberFormat,
   page: number,
   total: number,
@@ -135,20 +127,17 @@ export function formatPageNumber(
   }
 }
 
-/** A Bates number: prefix, the number padded with zeros to `digits`, and suffix. */
-export function formatBatesNumber(prefix: string, value: number, digits: number, suffix: string) {
+function formatBatesNumber(prefix: string, value: number, digits: number, suffix: string) {
   return `${prefix}${String(value).padStart(Math.max(1, Math.min(digits, 12)), "0")}${suffix}`;
 }
 
-/** Replaces `{name}` tokens with values; unknown tokens stay as typed. */
-export function fillTokens(template: string, values: Readonly<Record<string, string>>) {
+function fillTokens(template: string, values: Readonly<Record<string, string>>) {
   return template.replaceAll(/\{(\w+)\}/g, function replaceToken(match, name: string) {
     return values[name] ?? match;
   });
 }
 
-/** The anchor and alignment of a line of text at one of the six edge positions. */
-export function getEdgeAnchor(
+function getEdgeAnchor(
   position: StampPosition,
   size: DisplaySize,
   margin: number,
@@ -192,7 +181,6 @@ function getWatermarkCenter(
   };
 }
 
-/** Center points of a tiled watermark, offset every other row like brickwork. */
 function getTileCenters(size: DisplaySize, stepX: number, stepY: number) {
   const centers: { x: number; y: number }[] = [];
   const safeStepX = Math.max(stepX, 24);
@@ -249,10 +237,6 @@ function watermarkStamps(size: DisplaySize, settings: StampSettings): Stamp[] {
   });
 }
 
-/**
- * What to draw on one page. `ordinal` counts the stamped pages from 0, which numbering and
- * Bates follow; `stampedCount` is how many pages get stamped.
- */
 export function layoutStamps(
   settings: StampSettings,
   page: { index: number; ordinal: number; size: DisplaySize },

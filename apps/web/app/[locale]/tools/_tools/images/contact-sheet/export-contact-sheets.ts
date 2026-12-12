@@ -4,7 +4,6 @@ import { canvasToBlob } from "../../../../../../lib/tools/images";
 
 export type SheetFormat = "png" | "jpeg" | "pdf";
 
-/** Encodes rendered sheets as images, or as one PDF with a page per sheet at 96 dpi. */
 export async function exportContactSheets(
   sheets: readonly DrawingCanvas[],
   format: SheetFormat,

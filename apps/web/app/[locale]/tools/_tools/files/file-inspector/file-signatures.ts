@@ -5,7 +5,6 @@ interface Signature {
   offset: number;
 }
 
-/** A file format recognized by the bytes it starts with (its magic number). */
 export interface FileFormat {
   category: FileCategory;
   extensions: readonly string[];
@@ -50,10 +49,6 @@ function format(
   return { id, name, mime, category, extensions: extensions.split(" "), signatures };
 }
 
-/**
- * Formats in match order: longer and more specific signatures come before shorter ones that
- * share a prefix, such as WebP before generic RIFF.
- */
 export const fileFormats: readonly FileFormat[] = [
   format("png", "PNG", "image/png", "image", "png", [hex("89 50 4E 47 0D 0A 1A 0A")]),
   format("jpeg", "JPEG", "image/jpeg", "image", "jpg jpeg jfif jpe", [hex("FF D8 FF")]),

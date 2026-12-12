@@ -40,7 +40,6 @@ function releaseInput(input: LiveInput | null) {
   void input.context.close();
 }
 
-/** A scrolling spectrogram of the microphone with the current pitch and note. */
 export function LiveSpectrogram({ messages, settings }: LiveSpectrogramProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const inputRef = useRef<LiveInput | null>(null);

@@ -1,6 +1,6 @@
 "use client";
 
-/* oxlint-disable no-await-in-loop -- Pages are decoded one at a time to bound memory. */
+/* oxlint-disable no-await-in-loop */
 
 import { DocIcon } from "@workspace/icons/doc-icon";
 import { Text } from "@workspace/ui/components/text";
@@ -48,7 +48,6 @@ interface Extraction {
 
 const smallImageSize = 32;
 
-/** Decodes, through pdf.js, the images the PDF reader could not, matching them by page and size. */
 async function decodeRemainingImages(
   bytes: Uint8Array,
   images: ExtractedImage[],
@@ -92,7 +91,6 @@ async function decodeRemainingImages(
   });
 }
 
-/** Milliseconds between list updates while images are read, so thousands of images re-render it rarely. */
 const progressInterval = 150;
 
 export function PdfImagesTool({ messages }: PdfImagesToolProps) {

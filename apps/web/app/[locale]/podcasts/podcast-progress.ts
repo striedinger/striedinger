@@ -57,7 +57,6 @@ export function savePodcastProgress(
   return nextItems;
 }
 
-/** Prefers the duration measured during playback; a saved duration of 0 means it was unknown. */
 export function getEpisodeDurationSeconds(
   episode: PodcastEpisode,
   progress: PodcastProgress | undefined,

@@ -28,7 +28,6 @@ const categories = [
   readonly [keyof PdfSizeBreakdown, PdfInspectorMessageKey, string]
 >;
 
-/** How the file's bytes divide between images, fonts, page content, and the rest. */
 export function InspectorSizeSection({
   fileSize,
   locale,

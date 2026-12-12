@@ -31,7 +31,6 @@ function getScreenColor(color: string): ScreenColor {
   return "custom";
 }
 
-/** The settings of the chosen removal method, with a color picker that samples the image. */
 export function BackgroundSettingsSection({
   isPicking,
   messages,

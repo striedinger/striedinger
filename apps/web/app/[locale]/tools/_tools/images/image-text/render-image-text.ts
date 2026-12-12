@@ -16,10 +16,6 @@ function createMeasure(
   };
 }
 
-/**
- * Draws an image with its meme text, caption bar, or text layers. `image` may be a smaller copy
- * of the full-resolution `source`; `scale` is the output's size relative to full resolution.
- */
 export function renderImageText(
   image: CanvasImageSource,
   source: Size,

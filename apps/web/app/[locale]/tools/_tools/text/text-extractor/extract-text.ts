@@ -174,7 +174,6 @@ function getComparisonKey(type: ExtractionType, value: string) {
     : value;
 }
 
-/** Extracts every value of the chosen types, in text order unless sorted. */
 export function extractFromText(
   text: string,
   types: readonly ExtractionType[],
@@ -207,7 +206,6 @@ export function extractFromText(
   });
 }
 
-/** Writes items one per line, optionally followed by a tab and how often each occurred. */
 export function formatExtractedItems(items: readonly ExtractedItem[], showCounts: boolean) {
   return items
     .map(function formatItem(item) {

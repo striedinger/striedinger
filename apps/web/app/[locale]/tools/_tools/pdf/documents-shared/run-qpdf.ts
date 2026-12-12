@@ -4,15 +4,10 @@ const qpdfAssetRoot = "/vendor/qpdf-run/0.2.1";
 
 let qpdfRunnerPromise: Promise<QpdfRunner> | undefined;
 
-/** Thrown when qpdf rejects the password it was given, or needs one that was not given. */
 export class PdfPasswordError extends Error {
   override name = "PdfPasswordError";
 }
 
-/**
- * Runs qpdf (WebAssembly, in a worker) on one PDF with the self-hosted assets the PDF
- * Optimizer uses, and returns the output document's bytes.
- */
 export async function runQpdf(input: Uint8Array, qpdfArguments: readonly string[]) {
   const runner = await getQpdfRunner();
   try {

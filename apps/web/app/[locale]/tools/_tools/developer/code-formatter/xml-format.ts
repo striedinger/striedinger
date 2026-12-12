@@ -6,7 +6,6 @@ type XmlToken =
 
 export type XmlErrorKind = "mismatched-tag" | "unclosed-tag" | "unexpected-close" | "unterminated";
 
-/** A well-formedness error at a 1-based line and column. */
 export class XmlFormatError extends Error {
   readonly column: number;
   readonly kind: XmlErrorKind;
@@ -64,7 +63,6 @@ function normalizeTag(tag: string) {
     .replace(/\s+(\/?>)$/, "$1");
 }
 
-/** Splits XML into tokens and checks that every element is closed in order. */
 function tokenizeXml(text: string) {
   const tokens: XmlToken[] = [];
   const openElements: { name: string; offset: number }[] = [];
@@ -113,7 +111,6 @@ function tokenizeXml(text: string) {
   return tokens;
 }
 
-/** Indents XML, one element per line, keeping elements that hold only text on one line. */
 export function formatXml(text: string, indentUnit: string) {
   const tokens = tokenizeXml(text).filter(function hasContent(token) {
     return token.kind !== "text" || token.value.trim() !== "";
@@ -149,7 +146,6 @@ export function formatXml(text: string, indentUnit: string) {
   return lines.join("\n");
 }
 
-/** Removes comments and whitespace between tags, keeping text content as written. */
 export function minifyXml(text: string) {
   return tokenizeXml(text)
     .filter(function isKept(token) {

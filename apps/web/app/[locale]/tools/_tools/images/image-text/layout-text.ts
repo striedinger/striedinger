@@ -1,4 +1,3 @@
-/** Measures the width of text at a font size in pixels. */
 export type MeasureText = (text: string, size: number) => number;
 
 const lineHeight = 1.15;
@@ -18,7 +17,6 @@ function breakLongWord(word: string, maxWidth: number, measure: MeasureText, siz
   return pieces;
 }
 
-/** Wraps text into lines no wider than `maxWidth`, keeping its own line breaks. */
 export function wrapText(text: string, maxWidth: number, measure: MeasureText, size: number) {
   const lines: string[] = [];
   for (const paragraph of text.split(/\r?\n/)) {
@@ -48,15 +46,10 @@ export function wrapText(text: string, maxWidth: number, measure: MeasureText, s
   return lines;
 }
 
-/** The height of lines of text at a font size. */
 export function getTextBlockHeight(lineCount: number, size: number) {
   return lineCount * size * lineHeight;
 }
 
-/**
- * The largest font size, between a minimum and maximum, at which wrapped text fits a box,
- * found by bisection.
- */
 export function fitTextToBox(
   text: string,
   box: { height: number; width: number },

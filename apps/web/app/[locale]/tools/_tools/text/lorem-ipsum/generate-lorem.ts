@@ -47,7 +47,6 @@ const latinWords = [
   ),
 ];
 
-/** The longest output, so a large count cannot freeze the page. */
 const maximumLoremCount = 500;
 
 function pick<Item>(items: readonly Item[], random: () => number) {
@@ -105,7 +104,6 @@ function escapeHtml(text: string) {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
-/** Generates placeholder text, starting with “Lorem ipsum dolor sit amet…” when asked. */
 export function generateLorem(options: LoremOptions, random: () => number) {
   const count = Math.max(1, Math.min(maximumLoremCount, Math.floor(options.count) || 1));
   const nextSentence = createSentenceSource(options, random);

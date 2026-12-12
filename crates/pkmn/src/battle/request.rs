@@ -1,6 +1,3 @@
-//! Requests and choices, following Pokémon Showdown: a side gets a move request, a
-//! `forceSwitch` request, or `wait`, and answers with `move N`, `switch N`, or `pass`.
-
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -8,70 +5,44 @@ use serde::{Deserialize, Serialize};
 use super::state::{BattleState, GameType, MAX_POSITIONS, Pokemon, Position, SideId};
 use crate::dex::{Dex, MoveId, MoveTarget};
 
-/// What a side is being asked to decide.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "request", rename_all = "camelCase")]
 pub enum Request {
-    /// Choose a move or a switch for the coming turn. When nothing else can be selected, the
-    /// only move is Struggle, in slot 0.
     Move {
-        /// The active creature's moves.
         moves: Vec<MoveOption>,
-        /// Team slots that can be switched in.
         switches: Vec<usize>,
-        /// Whether the active creature may Terastallize with its move.
         can_terastallize: bool,
     },
-    /// The active creature fainted; choose a replacement.
     ForceSwitch {
-        /// Team slots that can be switched in.
         switches: Vec<usize>,
     },
-    /// The other side is choosing a replacement; answer [`Choice::Pass`].
     Wait,
 }
 
-/// A move the active creature can choose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MoveOption {
-    /// The index to pass to [`Choice::Move`].
     pub slot: usize,
-    /// The move.
     pub move_id: MoveId,
-    /// Remaining PP.
     pub pp: u8,
-    /// Max PP.
     pub max_pp: u8,
-    /// Whether it cannot be chosen.
     pub disabled: bool,
-    /// What it targets; in doubles, a `normal` move needs a target location.
     pub target: MoveTarget,
 }
 
-/// One position's decision, in Showdown's choice syntax.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Choice {
-    /// `move N`: use the move in this slot (slot 0 is Struggle when that is the only move).
     Move(usize),
-    /// `move N terastallize`: Terastallize at the start of the turn, then use the move.
     Terastallize(usize),
-    /// `move N T`: in doubles, use the move on target location T (see
-    /// [`Position::target_location`]).
     MoveAt(usize, i8),
-    /// `move N T terastallize`.
     TerastallizeAt(usize, i8),
-    /// `switch N`: switch to the creature in this team slot.
     Switch(usize),
-    /// `shift`: in triples, trade places with the center position, from either edge.
     Shift,
-    /// `pass`: do nothing, while another position switches or with no creature here.
     Pass,
 }
 
 impl Choice {
-    /// The move slot, for a move choice.
     #[must_use]
     pub fn move_slot(self) -> Option<usize> {
         match self {
@@ -83,7 +54,6 @@ impl Choice {
         }
     }
 
-    /// The target location, for a move choice that names one.
     #[must_use]
     pub fn target(self) -> Option<i8> {
         match self {
@@ -92,39 +62,26 @@ impl Choice {
         }
     }
 
-    /// Whether the choice Terastallizes.
     #[must_use]
     pub fn terastallizes(self) -> bool {
         matches!(self, Self::Terastallize(_) | Self::TerastallizeAt(..))
     }
 }
 
-/// Why a side's choice was rejected.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChoiceError {
-    /// The position the choice was for.
     pub position: Position,
-    /// The rejected choice.
     pub choice: Choice,
-    /// Why it was rejected.
     pub reason: ChoiceErrorReason,
 }
 
-/// Why a choice was rejected.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChoiceErrorReason {
-    /// The battle has ended.
     BattleOver,
-    /// That kind of choice is not what the request asks for.
     WrongKind,
-    /// The move slot is empty, out of PP, or disabled.
     DisabledMove,
-    /// The team slot is empty, fainted, or already active.
     InvalidSwitch,
-    /// The side has already Terastallized this battle, or another position is doing so.
     CannotTerastallize,
-    /// The move needs a target location and none or an invalid one was given, or it was given
-    /// one it does not take.
     InvalidTarget,
 }
 
@@ -204,7 +161,6 @@ pub(crate) fn request(dex: &Dex, state: &BattleState, position: Position) -> Opt
     })
 }
 
-/// The move a choice of `slot` uses: a forced move, Struggle, or the slot's own.
 fn chosen_move(dex: &Dex, active: &Pokemon, slot: usize) -> MoveId {
     active
         .forced_move()
@@ -217,8 +173,6 @@ fn chosen_move(dex: &Dex, active: &Pokemon, slot: usize) -> MoveId {
         .unwrap_or_else(|| dex.struggle())
 }
 
-/// Whether a choice of this move may name a target: a `normal` move the creature chose,
-/// rather than one it is forced to use, with more than one creature on each half of the field.
 fn takes_target(dex: &Dex, state: &BattleState, active: &Pokemon, slot: usize) -> bool {
     state.game_type.active_per_half() > 1
         && active.forced_move().is_none()
@@ -228,20 +182,15 @@ fn takes_target(dex: &Dex, state: &BattleState, active: &Pokemon, slot: usize) -
             .needs_choice()
 }
 
-/// Whether a choice of this move must name a target: one that takes a target, with more than
-/// one creature on the side. In free-for-all the target may be left out, for a random foe.
 fn needs_target(dex: &Dex, state: &BattleState, active: &Pokemon, slot: usize) -> bool {
     state.game_type.active_per_side() > 1 && takes_target(dex, state, active, slot)
 }
 
-/// Whether a move at an ally may only name an ally; in free-for-all it may name anyone.
 fn ally_only(dex: &Dex, state: &BattleState, active: &Pokemon, slot: usize) -> bool {
     state.game_type != GameType::FreeForAll
         && dex.move_data(chosen_move(dex, active, slot)).target == MoveTarget::AdjacentAlly
 }
 
-/// The target locations a `normal` move may name from `position`: any other adjacent
-/// position in battle, ally or foe. In doubles and free-for-all every position is adjacent.
 fn target_locations(state: &BattleState, position: Position) -> impl Iterator<Item = i8> + use<> {
     let per_side = state.game_type.active_per_half();
     state
@@ -251,25 +200,16 @@ fn target_locations(state: &BattleState, position: Position) -> impl Iterator<It
         .map(move |other| position.target_location(other))
 }
 
-/// Every legal choice for a position, generated lazily without allocating: each selectable
-/// move (at each target location, in doubles and triples, when it needs one), then with
-/// Terastallization, then the switches, then a shift from a triples edge, then a pass.
 #[derive(Clone, Debug)]
 pub struct Choices {
-    /// Move slots still to offer, as a bitset.
     moves: u8,
-    /// Of those, the slots that need a target location.
     targeted: u8,
-    /// Of those, the slots whose target must be an ally.
     ally_only: u8,
-    /// The target locations a targeted move can name, and how many there are.
     targets: [i8; MAX_POSITIONS - 1],
     target_count: u8,
     tera: bool,
-    /// Where the current move slot has got to: target index, then Terastallization.
     target_index: u8,
     terastallizing: bool,
-    /// Team slots still to offer as switches, as a bitset.
     switches: u8,
     shift: bool,
     pass: bool,
@@ -344,7 +284,6 @@ impl Iterator for Choices {
     }
 }
 
-/// Every legal choice for a position, without allocating.
 pub(crate) fn choices(dex: &Dex, state: &BattleState, position: Position) -> Choices {
     let mut choices = Choices {
         moves: 0,
@@ -410,8 +349,6 @@ pub(crate) fn choices(dex: &Dex, state: &BattleState, position: Position) -> Cho
     choices
 }
 
-/// Whether the side has more positions that must switch than creatures to send in, so some
-/// may pass (Showdown's `forcedPassesLeft`).
 fn fewer_replacements_than_switches(state: &BattleState, position: Position) -> bool {
     let team = state.side(position.side);
     let switching = state
@@ -494,8 +431,6 @@ pub(crate) fn validate(
     }
 }
 
-/// Checks choices that conflict across a side's positions: two switches to the same team
-/// member, two Terastallizations, or more passes than a shortage of replacements allows.
 pub(crate) fn validate_side(
     state: &BattleState,
     side: SideId,
@@ -548,12 +483,10 @@ pub(crate) fn validate_side(
     Ok(())
 }
 
-/// Whether a position may shift: in triples, from either edge (Showdown's `chooseShift`).
 fn can_shift(state: &BattleState, position: Position) -> bool {
     state.game_type == GameType::Triples && position.index != 1
 }
 
-/// Whether the creature at a position may Terastallize: once per side per battle.
 fn can_terastallize(state: &BattleState, position: Position) -> bool {
     state.side(position.side).can_terastallize && !state.active(position).terastallized
 }

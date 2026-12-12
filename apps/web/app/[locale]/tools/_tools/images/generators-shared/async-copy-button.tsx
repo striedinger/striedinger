@@ -12,13 +12,11 @@ interface AsyncCopyButtonProps {
   className?: string;
   copiedLabel: string;
   disabled?: boolean;
-  /** Builds the text when tapped, for values too costly to keep ready, such as data URIs. */
   getValue: () => Promise<string>;
   label: string;
   onError?: () => void;
 }
 
-/** A tinted capsule that builds a value on demand, copies it, and confirms for a moment. */
 export function AsyncCopyButton({
   className,
   copiedLabel,

@@ -10,7 +10,6 @@ interface DeviceSelectRowProps {
   value: string;
 }
 
-/** A picker for a camera or microphone, with the system default first. */
 export function DeviceSelectRow({
   defaultLabel,
   devices,

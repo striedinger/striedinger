@@ -21,15 +21,12 @@ interface Readability {
 
 interface KeywordFrequency {
   count: number;
-  /** Share of all words, from 0 to 1. */
   density: number;
   word: string;
 }
 
 interface DoubledWord {
-  /** Zero-based character offset of the second occurrence. */
   index: number;
-  /** One-based line number. */
   line: number;
   word: string;
 }
@@ -49,7 +46,6 @@ export interface TextInsights {
 
 interface WordToken {
   index: number;
-  /** Whether only whitespace separates this word from the previous one. */
   isAdjacent: boolean;
   word: string;
 }
@@ -99,7 +95,6 @@ function countSentences(text: string, locale: string) {
   return count;
 }
 
-/** Counts words, characters, bytes, sentences, paragraphs, and lines. */
 export function countTextStatistics(text: string, locale: string): TextStatistics {
   const words = getWordTokens(text, locale);
   const lines = text === "" ? [] : text.split(/\r\n|\r|\n/);
@@ -133,7 +128,6 @@ export function countTextStatistics(text: string, locale: string): TextStatistic
   };
 }
 
-/** Estimates English syllables from vowel groups, ignoring a silent final e. */
 function countSyllables(word: string) {
   const letters = word.toLowerCase().replaceAll(/[^a-z]/g, "");
   if (letters.length <= 3) return letters ? 1 : 0;
@@ -240,7 +234,6 @@ function findRepeatedPhrases(words: readonly string[], stopWords: ReadonlySet<st
     .slice(0, 15);
 }
 
-/** Finds readability, frequent keywords, doubled words, and repeated phrases. */
 export function analyzeTextInsights(text: string, locale: string): TextInsights {
   const tokens = getWordTokens(text, locale);
   const lowerWords = tokens.map(function lowercase(token) {

@@ -19,10 +19,6 @@ type IosSearchFieldProps = Omit<ComponentPropsWithRef<"input">, "onChange" | "ty
   value: string;
 };
 
-/**
- * The iOS 26 search field: a glass capsule that, while active, is joined by a round glass
- * button to dismiss search.
- */
 export function IosSearchField({
   cancelLabel,
   clearLabel,

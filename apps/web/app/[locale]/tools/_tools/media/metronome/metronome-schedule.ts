@@ -17,31 +17,21 @@ export interface MetronomeSettings {
 }
 
 export interface MetronomeTick {
-  /** The beat within the bar, from 0. */
   beat: number;
   kind: TickKind;
-  /** The subdivision within the beat, from 0. */
   part: number;
-  /** When the tick sounds, in the audio clock's seconds. */
   time: number;
 }
 
-/** Where the scheduler will place the next tick. */
 export interface SchedulerPosition {
-  /** Ticks scheduled so far since the start. */
   index: number;
   time: number;
 }
 
-/** The number of beats in a bar. BPM counts the signature's own unit, quarters or eighths. */
 function beatsPerBar(timeSignature: TimeSignature) {
   return Number(timeSignature.split("/")[0]);
 }
 
-/**
- * The strength of each beat: the downbeat is accented, and compound or odd meters add
- * secondary accents where their groups start, 3 + 3 for 6/8 and 2 + 2 + 3 for 7/8.
- */
 export function beatAccents(timeSignature: TimeSignature, accentFirstBeat: boolean): TickKind[] {
   const beats = Array.from({ length: beatsPerBar(timeSignature) }, function normalBeat(): TickKind {
     return "beat";
@@ -53,12 +43,6 @@ export function beatAccents(timeSignature: TimeSignature, accentFirstBeat: boole
   return beats;
 }
 
-/**
- * Lists every tick from `position` up to (but not including) `until`, and where to continue.
- * Times are multiples of the interval from the first tick rather than repeated sums, so they
- * do not drift. This is the lookahead half of the Web Audio scheduler: a timer calls it often and
- * each tick is then scheduled at its exact time on the audio clock.
- */
 export function scheduleTicks(
   settings: MetronomeSettings,
   position: SchedulerPosition,
@@ -81,10 +65,6 @@ export function scheduleTicks(
   return { position: { index: position.index + count, time }, ticks };
 }
 
-/**
- * The tempo of recent taps, from the average of up to the last four intervals. A pause of
- * more than two seconds starts a new measurement.
- */
 export function tapTempo(tapTimes: readonly number[]) {
   let start = tapTimes.length - 1;
   while (

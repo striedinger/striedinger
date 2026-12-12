@@ -10,7 +10,6 @@ interface PodcastShowDescriptionProps {
   show: Promise<PodcastShow | null>;
 }
 
-/** The latest episode's summary, collapsed to three lines like the Podcasts show header. */
 export function PodcastShowDescription({ messages, show }: PodcastShowDescriptionProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const description = use(show)?.episodes[0]?.description ?? "";

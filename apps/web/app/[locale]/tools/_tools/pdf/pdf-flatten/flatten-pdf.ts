@@ -38,7 +38,6 @@ const fieldKinds = [
 
 export type FieldKind = (typeof fieldKinds)[number];
 
-/** What a document holds that flattening can turn into page content. */
 export interface FlattenInventory {
   annotations: Readonly<Record<string, number>>;
   fields: Readonly<Record<FieldKind, number>>;
@@ -50,12 +49,10 @@ export interface FlattenOptions {
 }
 
 export interface FlattenReport extends FlattenInventory {
-  /** Annotations left interactive because they have no appearance to draw. */
   keptAnnotations: number;
   rasterizedPages: number;
 }
 
-/** A page drawn as an image, upright, with the size it displays at. */
 export interface RasterizedPage {
   bytes: Uint8Array;
   height: number;
@@ -65,7 +62,6 @@ export interface RasterizedPage {
 const keptSubtypes = new Set(["Link", "Widget", "Popup"]);
 const hiddenFlags = 2 | 32;
 
-/** Counts form fields by kind and annotations by subtype. */
 export async function inventoryPdf(bytes: Uint8Array): Promise<FlattenInventory> {
   const document = await PDFDocument.load(bytes, { updateMetadata: false });
   return {
@@ -74,11 +70,6 @@ export async function inventoryPdf(bytes: Uint8Array): Promise<FlattenInventory>
   };
 }
 
-/**
- * Flattens a PDF in place: form fields become their current appearance, and annotations with
- * an appearance stream are drawn into the page content and removed. With `renderPage`, every
- * page is instead replaced by an image of itself, which flattens everything.
- */
 export async function flattenPdf(
   bytes: Uint8Array,
   options: FlattenOptions,
@@ -93,9 +84,9 @@ export async function flattenPdf(
   if (renderPage) {
     const pageCount = document.getPageCount();
     for (let pageIndex = 0; pageIndex < pageCount; pageIndex += 1) {
-      // oxlint-disable-next-line no-await-in-loop -- One page at a time bounds canvas memory.
+      // oxlint-disable-next-line no-await-in-loop
       const page = await renderPage(pageIndex);
-      // oxlint-disable-next-line no-await-in-loop -- Pages are replaced in order.
+      // oxlint-disable-next-line no-await-in-loop
       await replacePageWithImage(
         document,
         pageIndex,

@@ -1,9 +1,7 @@
 import DOMPurify from "dompurify";
 
 export interface PrintPageOptions {
-  /** CSS `@page` margin, such as `20mm`. */
   margin: string;
-  /** CSS `@page` size, such as `A4 portrait` or `297mm 210mm`. */
   size: string;
 }
 
@@ -30,10 +28,6 @@ hr { border: 0; border-top: 1px solid #c7c7cc; }
 @media screen { body { padding: 24px; } }
 `;
 
-/**
- * Cleans untrusted HTML: no scripts, event handlers, or forms, and images only from data: or
- * blob: URLs, so rendering it never reaches the network.
- */
 export function sanitizeHtml(html: string) {
   const purifier = DOMPurify(window);
   purifier.addHook("afterSanitizeAttributes", function blockRemoteResources(node) {
@@ -70,15 +64,10 @@ function escapeHtml(text: string) {
     .replaceAll('"', "&quot;");
 }
 
-/** Escapes plain text for an HTML document. */
 export function escapeText(text: string) {
   return escapeHtml(text);
 }
 
-/**
- * A complete, self-contained HTML document for printing: already-sanitized body HTML, a clean
- * print stylesheet, `@page` size and margins, and a policy that blocks every network request.
- */
 export function createPrintDocument(
   bodyHtml: string,
   options: PrintPageOptions & { extraCss?: string; language: string; title: string },
@@ -86,10 +75,6 @@ export function createPrintDocument(
   return `<!doctype html><html lang="${escapeHtml(options.language)}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy}"><title>${escapeHtml(options.title)}</title><style>@page { size: ${options.size}; margin: ${options.margin}; }${baseStylesheet}${options.extraCss ?? ""}</style></head><body>${bodyHtml}</body></html>`;
 }
 
-/**
- * Prints a document from a hidden same-origin frame that cannot run scripts, which opens the
- * browser's print dialog where "Save as PDF" writes a PDF with selectable text in any script.
- */
 export function printHtmlDocument(html: string) {
   return new Promise<void>(function printInFrame(resolve, reject) {
     const frame = document.createElement("iframe");

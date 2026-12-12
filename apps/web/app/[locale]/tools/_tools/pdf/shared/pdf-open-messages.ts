@@ -2,10 +2,6 @@ import type { ToolFilePickerLabels } from "../../../../../../components/tools/to
 import type { ToolMessages } from "../../../../../../components/tools/tool-messages";
 import type { PdfOpenStatusLabels } from "./pdf-open-status";
 
-/**
- * The strings every single-PDF tool needs to choose, unlock, and open a file. Spread them into
- * a tool's message keys; the pages catalog defines the ones the common catalog does not.
- */
 export const pdfOpenMessageKeys = [
   "Select PDF",
   "Choose a PDF",
@@ -23,7 +19,6 @@ export const pdfOpenMessageKeys = [
 
 type PdfOpenMessageKey = (typeof pdfOpenMessageKeys)[number];
 
-/** The empty-state labels for choosing one PDF. */
 export function getPdfPickerLabels(
   messages: ToolMessages<PdfOpenMessageKey>,
 ): ToolFilePickerLabels {
@@ -36,7 +31,6 @@ export function getPdfPickerLabels(
   };
 }
 
-/** The labels of `PdfOpenStatus`. */
 export function getPdfOpenLabels(messages: ToolMessages<PdfOpenMessageKey>): PdfOpenStatusLabels {
   return {
     description: messages["This PDF is encrypted. Enter its password to open it."],

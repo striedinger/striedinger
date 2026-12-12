@@ -12,7 +12,6 @@ export type DurationUnit =
 
 const listFormats = new Map<string, Intl.ListFormat>();
 
-/** Formats a count with its localized unit, such as “3 days” or “3 Tage”. */
 export function formatUnit(
   locale: string,
   value: number,
@@ -27,7 +26,6 @@ export function formatUnit(
   }).format(value);
 }
 
-/** Formats several unit counts as one localized list, skipping zeros unless all are zero. */
 export function formatUnitList(
   locale: string,
   parts: readonly (readonly [value: number, unit: DurationUnit])[],
@@ -48,7 +46,6 @@ export function formatUnitList(
   );
 }
 
-/** Formats a plain number with grouping for the locale. */
 export function formatNumber(locale: string, value: number, maximumFractionDigits = 0) {
   return getNumberFormat(locale, { maximumFractionDigits }).format(value);
 }

@@ -15,7 +15,6 @@ interface PageRegionSelectorProps {
   region: PageRegion | undefined;
 }
 
-/** Width of the preview render; the canvas scales down to the column with CSS. */
 const previewWidth = 1_000;
 
 function toFraction(event: PointerEvent<HTMLDivElement>) {
@@ -26,7 +25,6 @@ function toFraction(event: PointerEvent<HTMLDivElement>) {
   };
 }
 
-/** A page preview on which dragging draws the rectangle to capture. */
 export function PageRegionSelector({
   document,
   label,

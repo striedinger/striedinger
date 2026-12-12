@@ -20,7 +20,6 @@ interface ToolTextInputRowProps {
   value: string;
 }
 
-/** A list row with a label and a right-aligned text field. */
 export function ToolTextInputRow({
   label,
   monospace = false,

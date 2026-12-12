@@ -10,14 +10,12 @@ interface ChartTooltipProps {
   containerWidth: number;
   rows: readonly ChartTooltipRow[];
   title: string;
-  /** The pointer or mark position the tooltip sits beside, in pixels from the chart's corner. */
   x: number;
   y: number;
 }
 
 const tooltipWidth = 208;
 
-/** The floating card that names the hovered or focused mark and lists its values. */
 export function ChartTooltip({ containerWidth, rows, title, x, y }: ChartTooltipProps) {
   const left = x + 12 + tooltipWidth > containerWidth ? Math.max(0, x - 12 - tooltipWidth) : x + 12;
 

@@ -11,7 +11,6 @@ import { hasContent } from "../../../../../../components/ios/has-content";
 
 interface CleaningStepRowProps {
   checked: boolean;
-  /** Options shown under the row while the step is on. */
   children?: ReactNode;
   label: string;
   moveDownLabel: string;
@@ -24,7 +23,6 @@ interface CleaningStepRowProps {
 const moveButtonClassName =
   "flex size-8 items-center justify-center rounded-full text-ios-tint outline-none focus-visible:bg-ios-fill active:bg-ios-fill disabled:text-ios-tertiary-label [&_svg]:size-4";
 
-/** A pipeline step: a switch row with reorder buttons and the step's options beneath. */
 export function CleaningStepRow({
   checked,
   children,

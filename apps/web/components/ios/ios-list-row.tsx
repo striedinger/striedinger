@@ -9,7 +9,6 @@ import { IosLink } from "./ios-link";
 interface IosListRowProps {
   className?: string;
   detail?: ReactNode;
-  /** Pushes this screen when the row is tapped; rows without one are buttons. */
   href?: string;
   icon?: ReactNode;
   label: ReactNode;

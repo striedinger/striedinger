@@ -7,7 +7,6 @@ import { loadUtilitiesToolMessages } from "./load-messages";
 
 const getCachedTranslator = cache(createTranslatorForLocale);
 
-/** Translates the strings of every utilities tool, with the shared tool strings. */
 export function getUtilitiesToolsTranslator(locale: Locale) {
   return getCachedTranslator(locale);
 }

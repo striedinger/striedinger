@@ -8,11 +8,6 @@ const htmlEscapes: Readonly<Record<string, string>> = {
   ">": "&gt;",
 };
 
-/**
- * Unsigned links could send visitors anywhere, so instead of redirecting, the page names the
- * destination and lets a person follow it with one click. Old links shared before signing keep
- * working this way.
- */
 export function createLinkConfirmationResponse(canonicalTargetUrl: string): Response {
   const destinationHost = escapeHtml(new URL(canonicalTargetUrl).host);
   const destinationUrl = escapeHtml(canonicalTargetUrl);

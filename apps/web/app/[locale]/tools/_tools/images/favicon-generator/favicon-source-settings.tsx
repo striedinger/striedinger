@@ -27,7 +27,6 @@ interface FaviconSourceSettingsProps {
 
 const acceptedImages = "image/png,image/jpeg,image/webp,image/svg+xml,.svg";
 
-/** Where the icon's art comes from and how it sits on its background. */
 export function FaviconSourceSettings({
   design,
   fileName,

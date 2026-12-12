@@ -30,7 +30,6 @@ interface ImageWatermarkProps {
   messages: ToolMessages<ImageWatermarkMessageKey>;
 }
 
-/** Stamps a text watermark on one image or a batch, in one position or tiled across. */
 export function ImageWatermark({ messages }: ImageWatermarkProps) {
   const batch = useImageBatch();
   const { items, selectedItem, source } = batch;

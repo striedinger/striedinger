@@ -24,7 +24,6 @@ interface ImageEyedropperProps {
 
 const maxPreviewSize = 1600;
 
-/** The image, which reports the color of any pixel tapped, with that color's values to copy. */
 export function ImageEyedropper({ bitmap, messages }: ImageEyedropperProps) {
   const [picked, setPicked] = useState<RgbColor>();
   const size = fitWithin(bitmap.width, bitmap.height, maxPreviewSize, maxPreviewSize);

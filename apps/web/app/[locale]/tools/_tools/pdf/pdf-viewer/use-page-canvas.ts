@@ -5,13 +5,8 @@ import type { RefObject } from "react";
 
 import { useEffect, useState } from "react";
 
-/** Keeps each canvas under this many pixels, which iOS Safari caps per canvas. */
 const maximumCanvasPixels = 16_000_000;
 
-/**
- * Draws a page into a canvas at `scale` CSS pixels per point, sharpened for the screen's pixel
- * density, and redraws when the page or scale changes. Returns whether the drawing is current.
- */
 export function usePageCanvas(
   canvasRef: RefObject<HTMLCanvasElement | null>,
   document: PDFDocumentProxy,

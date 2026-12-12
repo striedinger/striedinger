@@ -22,10 +22,6 @@ interface BackgroundPreviewProps {
   trim: boolean;
 }
 
-/**
- * The cut-out on a checkerboard. While picking a color it shows the original image, and a tap
- * samples the color under it.
- */
 export function BackgroundPreview({
   isPicking,
   label,

@@ -6,15 +6,12 @@ import { cn } from "@workspace/ui/lib/utils";
 import { hasContent } from "../../../../../../components/ios/has-content";
 
 interface ResultHeroProps {
-  /** A short line under the value, such as the formula that produced it. */
   detail?: ReactNode;
-  /** Shows the value as an error message instead of a number. */
   isError?: boolean;
   label: string;
   value: string;
 }
 
-/** The headline result of a calculator, announced politely as it changes. */
 export function ResultHero({ detail, isError = false, label, value }: ResultHeroProps) {
   return (
     <section

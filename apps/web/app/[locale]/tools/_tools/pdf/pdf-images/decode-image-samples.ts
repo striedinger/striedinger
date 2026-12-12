@@ -1,4 +1,3 @@
-/** The color spaces decoded here; anything else is left to pdf.js. */
 export type SampleColorSpace =
   | { kind: "gray" }
   | { kind: "rgb" }
@@ -7,18 +6,15 @@ export type SampleColorSpace =
 
 export type BitsPerComponent = 1 | 2 | 4 | 8 | 16;
 
-/** An image's decoded (unfiltered) sample bytes and how to read them. */
 export interface ImageSamples {
   bitsPerComponent: BitsPerComponent;
   colorSpace: SampleColorSpace;
   data: Uint8Array;
-  /** The image's /Decode array, when it has one. */
   decode?: readonly number[] | undefined;
   height: number;
   width: number;
 }
 
-/** Undoes PNG (10–15) and TIFF (2) predictors, as /DecodeParms /Predictor describes. */
 export interface PredictorParameters {
   bitsPerComponent: number;
   colors: number;
@@ -31,7 +27,6 @@ export function getComponentCount(colorSpace: SampleColorSpace) {
   return colorSpace.kind === "rgb" ? 3 : 4;
 }
 
-/** Reads the `index`-th sample of a row as an unsigned integer. */
 function readSample(data: Uint8Array, rowStart: number, index: number, bits: BitsPerComponent) {
   if (bits === 8) return data[rowStart + index] ?? 0;
   if (bits === 16) {
@@ -52,7 +47,6 @@ function cmykToRgb(cyan: number, magenta: number, yellow: number, black: number)
   ] as const;
 }
 
-/** Converts samples to RGBA pixels. `alpha`, when given, holds one 0–255 value per pixel. */
 export function samplesToRgba(samples: ImageSamples, alpha?: Uint8Array): Uint8ClampedArray {
   const { bitsPerComponent, colorSpace, data, height, width } = samples;
   const components = getComponentCount(colorSpace);
@@ -107,10 +101,6 @@ function toRgb(kind: "gray" | "rgb" | "cmyk", values: readonly number[]) {
   return cmykToRgb(first, second, third, fourth);
 }
 
-/**
- * Turns a 1-bit stencil mask into black pixels where it paints and transparency elsewhere.
- * Without a /Decode of [1 0], a sample of 0 paints.
- */
 export function stencilToRgba(data: Uint8Array, width: number, height: number, inverted: boolean) {
   const pixels = new Uint8ClampedArray(width * height * 4);
   const rowBytes = Math.ceil(width / 8);
@@ -123,7 +113,6 @@ export function stencilToRgba(data: Uint8Array, width: number, height: number, i
   return pixels;
 }
 
-/** Scales one value per pixel to another size by nearest neighbor, for soft masks. */
 export function resampleChannel(
   channel: Uint8Array,
   from: { height: number; width: number },
@@ -150,10 +139,6 @@ function paeth(left: number, up: number, upLeft: number) {
   return toUp <= toUpLeft ? up : upLeft;
 }
 
-/**
- * Reverses a Flate or LZW predictor. Returns `undefined` for predictors this does not handle,
- * such as TIFF prediction on samples smaller than a byte.
- */
 export function undoPredictor(data: Uint8Array, parameters: PredictorParameters) {
   const { bitsPerComponent, colors, columns, predictor } = parameters;
   if (predictor <= 1) return data;

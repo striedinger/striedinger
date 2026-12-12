@@ -3,7 +3,6 @@ import type { PageRangeError } from "./page-ranges";
 
 import { formatMessage } from "../../../../../../components/tools/tool-messages";
 
-/** The strings `describePageRangeError` needs; spread them into a tool's message keys. */
 export const pageRangeMessageKeys = [
   "Enter pages such as 1-3, 5, 8-.",
   "“{range}” is not a page range.",
@@ -12,7 +11,6 @@ export const pageRangeMessageKeys = [
 
 type PageRangeMessageKey = (typeof pageRangeMessageKeys)[number];
 
-/** Explains why a typed page range cannot be used, in the reader's language. */
 export function describePageRangeError(
   error: PageRangeError,
   pageCount: number,

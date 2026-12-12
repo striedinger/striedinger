@@ -37,7 +37,6 @@ function toFileName(value: string, index: number) {
   return `${String(index + 1).padStart(3, "0")}-${safe || "barcode"}`;
 }
 
-/** Encodes one value per line and bundles every valid barcode into a ZIP archive. */
 export function BarcodeBatch({
   code39CheckDigit,
   format,
@@ -82,7 +81,7 @@ export function BarcodeBatch({
               }
             : {
                 name: `${baseName}.png`,
-                // oxlint-disable-next-line no-await-in-loop -- one canvas at a time keeps memory bounded for large batches
+                // oxlint-disable-next-line no-await-in-loop
                 data: await svgToPngBlob(
                   rendered.svg,
                   rendered.width * pngScale,

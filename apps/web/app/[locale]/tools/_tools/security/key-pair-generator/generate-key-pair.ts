@@ -53,7 +53,6 @@ function getGenerationParameters(
   }
 }
 
-/** Whether this browser's Web Crypto can create a key of the given kind. */
 export async function isKeyAlgorithmSupported(algorithm: KeyAlgorithm) {
   if (algorithm !== "ed25519") return true;
   try {
@@ -64,10 +63,6 @@ export async function isKeyAlgorithmSupported(algorithm: KeyAlgorithm) {
   }
 }
 
-/**
- * Creates a signing key pair with Web Crypto and exports it as PEM (PKCS #8 and SPKI), JWK, and
- * OpenSSH. Nothing leaves the device.
- */
 export async function generateKeyPair(
   algorithm: KeyAlgorithm,
   comment: string,

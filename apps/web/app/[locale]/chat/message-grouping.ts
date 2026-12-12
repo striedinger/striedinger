@@ -3,14 +3,11 @@ import type { VisibleChatMessage } from "./types";
 const timestampGapMilliseconds = 15 * 60 * 1_000;
 
 export interface MessagePlacement {
-  /** The previous bubble is from the same sender with no timestamp in between. */
   continuesGroup: boolean;
-  /** The next bubble is from the same sender with no timestamp in between. */
   continuesIntoNext: boolean;
   showsTimestamp: boolean;
 }
 
-/** Places a message within runs of consecutive bubbles from the same sender. */
 export function getMessagePlacement(
   messages: readonly VisibleChatMessage[],
   index: number,

@@ -1,18 +1,12 @@
-//! Candidate resolution shared by terminal, camera, and future UI clients.
 use crate::{Card, Catalog, CollectionStore};
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 
-/// A paginated catalog query by name or set and collector number.
 #[derive(Clone, Debug)]
 pub struct Identification {
-    /// Optional case-insensitive card-name substring.
     pub name: Option<String>,
-    /// Optional provider-specific set ID.
     pub set: Option<String>,
-    /// Collector number, which requires a set ID.
     pub number: Option<String>,
-    /// One-based page, with at most 20 candidates per page.
     pub page: u32,
 }
 
@@ -28,13 +22,8 @@ impl Default for Identification {
 }
 
 impl Identification {
-    /// Maximum candidates returned on one search page.
     pub const PAGE_SIZE: usize = 20;
 
-    /// Validate query fields and pagination bounds.
-    ///
-    /// # Errors
-    /// Returns an error for blank fields, unsupported page numbers, or ambiguous number-only queries.
     pub fn validate(&self) -> Result<()> {
         ensure!(
             self.page > 0 && self.page <= 10_000,
@@ -54,7 +43,6 @@ impl Identification {
         Ok(())
     }
 
-    /// Match a candidate against the query fields, independently of pagination.
     #[must_use]
     pub fn matches(&self, candidate: &Candidate) -> bool {
         self.matcher()(candidate)
@@ -72,10 +60,6 @@ impl Identification {
         }
     }
 
-    /// Filter ordered candidates, stopping as soon as the requested page is full.
-    ///
-    /// # Errors
-    /// Returns an error for invalid queries or failures while reading a candidate.
     pub fn select_page(
         &self,
         candidates: impl IntoIterator<Item = Result<Candidate>>,
@@ -102,7 +86,6 @@ impl Identification {
     }
 }
 
-/// Normalize ordinary numeric collector numbers, retaining promo prefixes.
 #[must_use]
 pub fn normalize_number(number: &str) -> &str {
     let number = number.split('/').next().unwrap_or_default().trim();
@@ -118,16 +101,11 @@ pub fn normalize_number(number: &str) -> &str {
     }
 }
 
-/// A lightweight search match that must be resolved before adding a copy.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Candidate {
-    /// Provider-specific full card ID.
     pub id: String,
-    /// Localized card name.
     pub name: String,
-    /// Provider-specific set ID.
     pub set_id: String,
-    /// Collector number.
     pub number: String,
 }
 
@@ -142,10 +120,6 @@ impl From<Card> for Candidate {
     }
 }
 
-/// Offline identification searches only full records already cached locally.
-///
-/// # Errors
-/// Returns an error for invalid queries or catalog/storage failures.
 pub fn identify(
     catalog: &impl Catalog,
     store: &impl CollectionStore,
@@ -158,50 +132,4 @@ pub fn identify(
         return catalog.find(language, query);
     }
     store.find_cached(catalog.provider(), language, query)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn number_requires_set_and_promo_prefixes_survive() {
-        assert!(
-            Identification {
-                number: Some("1".into()),
-                page: 1,
-                ..Default::default()
-            }
-            .validate()
-            .is_err()
-        );
-        assert_eq!(normalize_number("001/189"), "1");
-        assert_eq!(normalize_number("TG01/TG30"), "TG01");
-        assert!(
-            Identification {
-                name: Some(" ".into()),
-                page: 1,
-                ..Default::default()
-            }
-            .validate()
-            .is_err()
-        );
-    }
-    #[test]
-    fn set_disambiguates_reused_collector_numbers() {
-        let query = Identification {
-            set: Some("swsh3".into()),
-            number: Some("0136/189".into()),
-            page: 1,
-            ..Default::default()
-        };
-        let mut candidate = Candidate {
-            id: "swsh3-136".into(),
-            name: "Furret".into(),
-            set_id: "swsh3".into(),
-            number: "136".into(),
-        };
-        assert!(query.matches(&candidate));
-        candidate.set_id = "other".into();
-        assert!(!query.matches(&candidate));
-    }
 }

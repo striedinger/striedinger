@@ -47,7 +47,6 @@ function readRegex(source: string, start: number) {
   return source.slice(start, index);
 }
 
-/** Decides whether a `/` starts a regular expression, from the code before it. */
 function startsRegex(output: string) {
   const trimmed = output.trimEnd();
   const previous = trimmed.at(-1);
@@ -64,11 +63,6 @@ function needsSpace(previous: string, next: string) {
   return /\d/.test(previous) && next === ".";
 }
 
-/**
- * Minifies JavaScript without parsing it: removes comments (keeping `/*!` notices), indentation, blank lines, and
- * spaces around punctuation. Line breaks stay so automatic semicolon insertion is unaffected, and strings,
- * template literals, and regular expressions are copied as written.
- */
 export function minifyJavaScript(source: string) {
   let output = "";
   let pendingSpace = false;

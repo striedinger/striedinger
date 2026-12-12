@@ -25,7 +25,6 @@ interface CronNextRunsProps {
 
 const runCounts = ["5", "10", "20", "50"] as const;
 
-/** The upcoming run times of a schedule in a chosen time zone. */
 export function CronNextRuns({ locale, messages, schedule }: CronNextRunsProps) {
   const [count, setCount] = useState<(typeof runCounts)[number]>("5");
   const [selectedTimeZone, setSelectedTimeZone] = useState<string | null>(null);

@@ -1,10 +1,5 @@
 import { useSyncExternalStore } from "react";
 
-/**
- * A playhead position in seconds, or `null` while stopped, kept outside React state. Playback
- * moves it every animation frame, so only the playhead line subscribes instead of the whole
- * editor re-rendering.
- */
 export interface ClipPositionStore {
   get: () => number | null;
   set: (position: number | null) => void;

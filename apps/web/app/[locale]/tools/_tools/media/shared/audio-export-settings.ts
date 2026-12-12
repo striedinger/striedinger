@@ -9,7 +9,6 @@ export type AudioExportFormat = "wav" | CompressedAudioFormat;
 export interface AudioExportSettings {
   bitDepth: WavBitDepth;
   format: AudioExportFormat;
-  /** The output sample rate in hertz, or `null` to keep the clip's own. */
   sampleRate: number | null;
 }
 
@@ -23,10 +22,6 @@ export const defaultAudioExportSettings: AudioExportSettings = {
   sampleRate: null,
 };
 
-/**
- * Renders a clip at a new sample rate with the browser's resampler, which filters properly
- * and runs natively, faster than any script.
- */
 async function convertSampleRate(clip: AudioClip, sampleRate: number): Promise<AudioClip> {
   if (sampleRate === clip.sampleRate) return clip;
   const length = clip.channels[0]?.length ?? 0;
@@ -53,7 +48,6 @@ async function convertSampleRate(clip: AudioClip, sampleRate: number): Promise<A
   };
 }
 
-/** Encodes a clip as a WAV, M4A, or WebM file with the chosen settings. */
 export async function exportAudioClip(clip: AudioClip, settings: AudioExportSettings) {
   if (settings.format !== "wav") {
     const { encodeCompressedAudio } = await import("./encode-compressed-audio");

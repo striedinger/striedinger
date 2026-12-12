@@ -6,7 +6,6 @@ import { createCanvas, getContext2d } from "../editing-kit/canvas";
 import { drawTextLines, measureTextLines, splitTextLines } from "../editing-kit/text-layers";
 import { getWatermarkCenters } from "./watermark-layout";
 
-/** Draws an image with its text watermark. `image` may be a downscaled copy of `source`. */
 export function renderWatermark(
   image: CanvasImageSource,
   source: Size,

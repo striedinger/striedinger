@@ -42,7 +42,6 @@ export interface CleaningOptions {
 export interface CleaningContext {
   locale: string;
   random: () => number;
-  /** Returns the text content of HTML; the browser passes a `DOMParser`-based implementation. */
   stripHtml: (html: string) => string;
 }
 
@@ -66,12 +65,10 @@ const joinSeparators: Readonly<Record<JoinSeparator, string>> = {
   space: " ",
 };
 
-/** Splits text into lines, accepting LF, CRLF, and CR endings. */
 export function splitLines(text: string) {
   return text === "" ? [] : text.split(/\r\n|\r|\n/);
 }
 
-/** Runs the enabled steps in order, each one receiving the previous step's output. */
 export function cleanText(
   text: string,
   steps: readonly CleaningStep[],
@@ -215,8 +212,7 @@ function numberLines(lines: readonly string[], format: LineNumberFormat) {
   });
 }
 
-/** Replaces curly quotes, primes, dashes, and the ellipsis with their ASCII forms. */
-export function straightenPunctuation(text: string) {
+function straightenPunctuation(text: string) {
   return text
     .replaceAll(/[‘’‚‛′`]/g, "'")
     .replaceAll(/[“”„‟″«»]/g, '"')
@@ -224,8 +220,7 @@ export function straightenPunctuation(text: string) {
     .replaceAll("…", "...");
 }
 
-/** Turns ASCII quotes, double hyphens, and three dots into typographic punctuation. */
-export function typesetPunctuation(text: string) {
+function typesetPunctuation(text: string) {
   return text
     .replaceAll("...", "…")
     .replaceAll("---", "—")

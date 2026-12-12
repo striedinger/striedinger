@@ -16,12 +16,6 @@ const PRELUDE: &str = r"
 (define-fun maximum ((left V) (right V)) V (N (ite (or (fp.isNaN (num left)) (fp.isNaN (num right))) nan (ite (and (fp.isZero (num left)) (fp.isZero (num right))) (ite (and (fp.isNegative (num left)) (fp.isNegative (num right))) (_ -zero 11 53) zero) (ite (fp.gt (num left) (num right)) (num left) (num right))))))
 ";
 
-/// Build an SMT-LIB refutation query. UNSAT establishes Object.is return equivalence
-/// over the selected domain. `ToInt32` is a shared uninterpreted overapproximation;
-/// SAT alone does not establish a real JavaScript counterexample.
-///
-/// # Errors
-/// Rejects mismatched arity or domain counts.
 pub fn obligation(
     left: &Function,
     right: &Function,
@@ -190,7 +184,6 @@ fn emit_integer(
 }
 
 impl Domain {
-    /// Width of the per-input tag in the SMT query and its model.
     #[must_use]
     pub const fn selector_width(self) -> usize {
         match self {
@@ -199,7 +192,6 @@ impl Domain {
         }
     }
 
-    /// Decode one SMT input payload and its selector, rejecting out-of-range tags.
     #[must_use]
     pub fn decode_model(self, bits: u64, selector: u64) -> Option<Value> {
         match (self, selector) {

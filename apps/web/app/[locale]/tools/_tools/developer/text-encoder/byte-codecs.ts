@@ -30,7 +30,6 @@ const radixSettings = {
   octal: { radix: 8, width: 0, error: "invalid-octal" },
 } as const;
 
-/** Writes the UTF-8 bytes of text in a radix, such as `48 69` for “Hi” in hex. */
 export function encodeBytes(text: string, radix: ByteRadix, options: ByteFormatOptions) {
   const { radix: base, width } = radixSettings[radix];
   const prefix = radix === "hex" && options.prefix !== "none" ? options.prefix : "";
@@ -52,7 +51,6 @@ function splitFixedWidth(digits: string, width: number) {
   return groups;
 }
 
-/** Reads bytes written in a radix, tolerating prefixes and any separators, as UTF-8 text. */
 export function decodeBytes(text: string, radix: ByteRadix): CodecResult {
   const { radix: base, width, error } = radixSettings[radix];
   const cleaned =

@@ -4,7 +4,6 @@ import { singleSearchParam } from "../../../lib/search-params";
 import { stockTimeframes } from "./types";
 
 interface StockPageState {
-  /** The browser's watchlist symbols, which the page mirrors into the URL; `null` when absent. */
   list: string[] | null;
   query: string;
   symbol: string | null;
@@ -13,7 +12,6 @@ interface StockPageState {
 
 const stockSymbolPattern = /^[A-Z0-9.:-]{1,20}$/;
 export const maximumWatchlistSymbols = 30;
-/** Stocks opens a symbol on its trading day, as the iOS app does. */
 export const defaultStockTimeframe: StockTimeframe = "1D";
 
 export function getStockPageState(

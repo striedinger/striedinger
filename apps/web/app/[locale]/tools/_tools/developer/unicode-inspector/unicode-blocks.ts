@@ -1,7 +1,3 @@
-/**
- * Start code points and names of the more common Unicode blocks, sorted. A block runs until
- * the next start; `null` marks ranges this table leaves out. Names are Unicode's identifiers.
- */
 const blockStarts: readonly (readonly [number, string | null])[] = [
   [0x0000, "Basic Latin"],
   [0x0080, "Latin-1 Supplement"],
@@ -291,7 +287,6 @@ const blockStarts: readonly (readonly [number, string | null])[] = [
   [0x100000, "Supplementary Private Use Area-B"],
 ];
 
-/** The Unicode block of a code point, such as “Basic Latin”, or null outside the table. */
 export function getUnicodeBlock(codePoint: number) {
   let low = 0;
   let high = blockStarts.length - 1;

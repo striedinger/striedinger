@@ -20,7 +20,6 @@ export const fontPairings = [
 
 export type FontPairingId = (typeof fontPairings)[number]["id"];
 
-/** Families common on macOS, Windows, Linux, iOS, and Android, checked for on this device. */
 export const commonFontFamilies = [
   "American Typewriter",
   "Arial",
@@ -72,8 +71,7 @@ export const commonFontFamilies = [
   "Verdana",
 ] as const;
 
-/** Quotes a family name for `font-family`. */
-export function quoteFamily(family: string) {
+function quoteFamily(family: string) {
   return `"${family.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 }
 
@@ -82,7 +80,6 @@ export type FontChoice =
   | { family: string; kind: "local" }
   | { family: string; fileName: string; kind: "upload"; name: string };
 
-/** The `font-family` value to use in CSS for a choice. */
 export function getFontFamily(choice: FontChoice) {
   switch (choice.kind) {
     case "stack":
@@ -113,7 +110,6 @@ function formatFontFace(choice: FontChoice) {
   return `@font-face {\n  font-family: ${quoteFamily(choice.name)};\n  src: url(${JSON.stringify(choice.fileName)})${format ? ` format("${format}")` : ""};\n  font-display: swap;\n}\n\n`;
 }
 
-/** CSS for headings and body text, with `@font-face` rules for loaded font files. */
 export function formatPairingCss(
   heading: FontChoice,
   headingStyle: TextStyle,
@@ -124,7 +120,6 @@ export function formatPairingCss(
   return `${faces}h1,\nh2,\nh3 {\n  font-family: ${getFontFamily(heading)};\n  font-size: ${String(headingStyle.size / 16)}rem;\n  font-weight: ${String(headingStyle.weight)};\n  line-height: ${String(headingStyle.lineHeight)};\n}\n\nbody {\n  font-family: ${getFontFamily(body)};\n  font-size: ${String(bodyStyle.size / 16)}rem;\n  font-weight: ${String(bodyStyle.weight)};\n  line-height: ${String(bodyStyle.lineHeight)};\n}`;
 }
 
-/** The file name without its extension, as a readable font name. */
 export function getFontNameFromFile(fileName: string) {
   return (
     fileName

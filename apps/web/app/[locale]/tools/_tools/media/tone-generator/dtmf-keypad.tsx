@@ -12,7 +12,6 @@ interface DtmfKeypadProps {
   onRelease: () => void;
 }
 
-/** A telephone keypad whose keys sound while held, with the extra A–D column. */
 export function DtmfKeypad({ label, onPress, onRelease }: DtmfKeypadProps) {
   return (
     <div role="group" aria-label={label} className="grid grid-cols-4 gap-3 px-4">

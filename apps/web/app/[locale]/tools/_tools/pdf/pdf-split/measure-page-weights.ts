@@ -2,13 +2,8 @@ import type { PDFContext, PDFObject } from "pdf-lib";
 
 import type { PageWeight } from "./split-plan";
 
-/** Bounds the walk through nested form XObjects. */
 const maximumDepth = 8;
 
-/**
- * Estimates what each page of decrypted PDF bytes costs on its own: its content streams, and
- * the images, forms, and embedded fonts it uses, by their stored (compressed) sizes.
- */
 export async function measurePageWeights(bytes: Uint8Array): Promise<PageWeight[]> {
   const { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef, PDFStream } =
     await import("pdf-lib");

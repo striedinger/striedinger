@@ -15,7 +15,6 @@ interface InspectorFontsSectionProps {
   messages: ToolMessages<PdfInspectorMessageKey>;
 }
 
-/** Every font the pages use, with its type, whether it is embedded, and where it appears. */
 export function InspectorFontsSection({ fonts, messages }: InspectorFontsSectionProps) {
   if (fonts.length === 0) {
     return (

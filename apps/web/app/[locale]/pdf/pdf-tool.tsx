@@ -69,7 +69,6 @@ interface PdfToolProps {
 
 interface Result {
   blob: Blob;
-  /** The optimized document as a file, created once so the preview keeps a stable input. */
   file: File;
   name: string;
   unlocked: boolean;

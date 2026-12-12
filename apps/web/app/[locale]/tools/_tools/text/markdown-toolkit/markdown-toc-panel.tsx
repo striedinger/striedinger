@@ -27,7 +27,6 @@ const depthOptions = (["1", "2", "3", "4", "5", "6"] as const).map(function crea
   return { label: `H${value}`, value };
 });
 
-/** Builds a linked table of contents from a document's headings. */
 export function MarkdownTocPanel({ markdown, messages, onMarkdownChange }: MarkdownTocPanelProps) {
   const [maxDepth, setMaxDepth] = useState<DepthOption>("3");
   const [includeTitle, setIncludeTitle] = useState(false);

@@ -18,7 +18,6 @@ interface NoiseEditorProps {
   onChange: (noise: NoiseDesign) => void;
 }
 
-/** Grain or turbulence noise: color, opacity, frequency, and a new random seed. */
 export function NoiseEditor({ messages, noise, onChange }: NoiseEditorProps) {
   return (
     <>

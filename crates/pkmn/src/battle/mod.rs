@@ -1,5 +1,3 @@
-//! Battles: building teams, requesting choices, and resolving turns.
-
 mod damage;
 mod engine;
 mod events;
@@ -28,11 +26,6 @@ use crate::dex::Dex;
 use crate::prng::Prng;
 use engine::Engine;
 
-/// A singles, doubles or triples battle between two sides, or a free-for-all among four.
-///
-/// Each step asks both sides for a [`Choice`] matching their [`Request`], resolves it, and
-/// records what happened as [`Event`]s. The battle is deterministic for a given seed, and its
-/// whole state can be cloned or serialized to support replays, saves, and search.
 #[derive(Clone, Debug)]
 pub struct Battle {
     dex: Arc<Dex>,
@@ -41,38 +34,18 @@ pub struct Battle {
 }
 
 impl Battle {
-    /// Starts a singles battle, sending out the first member of each team.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if either team is invalid for `dex`.
     pub fn new(dex: Arc<Dex>, teams: [&[PokemonSet]; 2], seed: u64) -> Result<Self, TeamError> {
         Self::start(dex, &teams, seed, GameType::Singles)
     }
 
-    /// Starts a doubles battle, sending out the first two members of each team.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if either team is invalid for `dex`.
     pub fn doubles(dex: Arc<Dex>, teams: [&[PokemonSet]; 2], seed: u64) -> Result<Self, TeamError> {
         Self::start(dex, &teams, seed, GameType::Doubles)
     }
 
-    /// Starts a triples battle, sending out the first three members of each team.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if either team is invalid for `dex`.
     pub fn triples(dex: Arc<Dex>, teams: [&[PokemonSet]; 2], seed: u64) -> Result<Self, TeamError> {
         Self::start(dex, &teams, seed, GameType::Triples)
     }
 
-    /// Starts a free-for-all among four sides, sending out the first member of each team.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if any team is invalid for `dex`.
     pub fn free_for_all(
         dex: Arc<Dex>,
         teams: [&[PokemonSet]; MAX_SIDES],
@@ -110,11 +83,6 @@ impl Battle {
         Ok(battle)
     }
 
-    /// Resumes a battle from a saved state.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the state references content `dex` does not have.
     pub fn from_state(dex: Arc<Dex>, mut state: BattleState) -> Result<Self, InvalidStateError> {
         validate_state(&dex, &state)?;
         for pokemon in state.sides.iter_mut().flat_map(|side| side.team.iter_mut()) {
@@ -127,53 +95,40 @@ impl Battle {
         })
     }
 
-    /// The content this battle uses.
     #[must_use]
     pub fn dex(&self) -> &Dex {
         &self.dex
     }
 
-    /// The full battle state.
     #[must_use]
     pub fn state(&self) -> &BattleState {
         &self.state
     }
 
-    /// Consumes the battle and returns its state.
     #[must_use]
     pub fn into_state(self) -> BattleState {
         self.state
     }
 
-    /// Events from the last call to [`Battle::new`] or [`Battle::submit`].
     #[must_use]
     pub fn events(&self) -> &[Event] {
         &self.events
     }
 
-    /// The result, once the battle has ended.
     #[must_use]
     pub fn outcome(&self) -> Option<Outcome> {
         self.state.outcome
     }
 
-    /// What a position must decide next, or `None` once the battle has ended. A side stands
-    /// for its first position, the only one in singles.
     #[must_use]
     pub fn request(&self, position: impl Into<Position>) -> Option<Request> {
         request::request(&self.dex, &self.state, position.into())
     }
 
-    /// Every legal choice for a position, without allocating; empty once the battle has ended.
     pub fn choices(&self, position: impl Into<Position>) -> Choices {
         request::choices(&self.dex, &self.state, position.into())
     }
 
-    /// Checks a choice against the current request without submitting it.
-    ///
-    /// # Errors
-    ///
-    /// Returns why the choice would be rejected.
     pub fn validate(
         &self,
         position: impl Into<Position>,
@@ -182,13 +137,6 @@ impl Battle {
         request::validate(&self.dex, &self.state, position.into(), choice)
     }
 
-    /// Submits both sides' choices in singles, indexed by [`SideId::index`], and resolves them.
-    ///
-    /// Nothing changes if either choice is invalid.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first invalid choice.
     pub fn submit(&mut self, choices: [Choice; 2]) -> Result<&[Event], ChoiceError> {
         if self.state.game_type != GameType::Singles {
             return self.submit_all(&choices.map(|choice| [choice, Choice::Pass, Choice::Pass]));
@@ -205,20 +153,10 @@ impl Battle {
         Ok(&self.events)
     }
 
-    /// Submits both sides' choices for their two positions, as [`Battle::submit_all`] does.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first invalid choice.
     pub fn submit_doubles(&mut self, choices: [[Choice; 2]; 2]) -> Result<&[Event], ChoiceError> {
         self.submit_all(&choices.map(|[first, second]| [first, second, Choice::Pass]))
     }
 
-    /// Submits the four sides' choices in a free-for-all, as [`Battle::submit_all`] does.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first invalid choice.
     pub fn submit_free_for_all(
         &mut self,
         choices: [Choice; MAX_SIDES],
@@ -226,15 +164,6 @@ impl Battle {
         self.submit_all(&choices.map(|choice| [choice, Choice::Pass, Choice::Pass]))
     }
 
-    /// Submits every position's choice, one row per side and one entry per position, and
-    /// resolves them, in any game type. A missing row passes; choices for positions past the
-    /// battle's must be [`Choice::Pass`].
-    ///
-    /// Nothing changes if any choice is invalid.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first invalid choice.
     pub fn submit_all(
         &mut self,
         choices: &[[Choice; MAX_ACTIVE]],
@@ -277,10 +206,8 @@ impl Battle {
     }
 }
 
-/// A saved state references content the dex does not have.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InvalidStateError {
-    /// What is wrong.
     pub reason: &'static str,
 }
 
@@ -374,7 +301,6 @@ fn validate_state(dex: &Dex, state: &BattleState) -> Result<(), InvalidStateErro
     Ok(())
 }
 
-/// The checks on one team member; returns the reason it is invalid.
 fn validate_pokemon(dex: &Dex, pokemon: &Pokemon) -> Result<(), &'static str> {
     if pokemon.species.index() >= dex.species_count() {
         return Err("unknown species");

@@ -13,7 +13,6 @@ interface MatchHighlighterProps {
   text: string;
 }
 
-/** The searched text with every match marked and the current one scrolled into view. */
 export function MatchHighlighter({ currentIndex, label, matches, text }: MatchHighlighterProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const currentRef = useRef<HTMLElement>(null);

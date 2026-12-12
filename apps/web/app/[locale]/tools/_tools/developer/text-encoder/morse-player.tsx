@@ -16,7 +16,6 @@ import { scheduleMorseTones } from "./morse-code";
 
 interface MorsePlayerProps {
   messages: ToolMessages<TextEncoderMessageKey>;
-  /** Dots, dashes, spaces between letters, and slashes between words. */
   morse: string;
 }
 
@@ -26,7 +25,6 @@ function formatPitch(value: number) {
   return `${value} Hz`;
 }
 
-/** Plays Morse code as sine tones through Web Audio at a chosen speed and pitch. */
 export function MorsePlayer({ messages, morse }: MorsePlayerProps) {
   const [wordsPerMinute, setWordsPerMinute] = useState(18);
   const [frequency, setFrequency] = useState(650);

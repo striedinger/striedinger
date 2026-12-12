@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 
-/** Follows a value after it has stopped changing, so expensive derived output waits for typing to pause. */
 export function useDebouncedValue<Value>(value: Value, delayMilliseconds = 250) {
   const [debouncedValue, setDebouncedValue] = useState(value);
 

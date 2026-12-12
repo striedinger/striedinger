@@ -6,7 +6,6 @@ interface RatioPreviewProps {
   width: number;
 }
 
-/** A rectangle drawn at the given proportions, fitted inside a fixed-height frame. */
 export function RatioPreview({ height, label, width }: RatioPreviewProps) {
   return (
     <div className="relative flex h-56 items-center justify-center rounded-ios-xl bg-ios-grouped-cell p-4">

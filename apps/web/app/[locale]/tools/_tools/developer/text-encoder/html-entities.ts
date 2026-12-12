@@ -3,7 +3,6 @@ import { fail, succeed, type CodecResult } from "./codec-result";
 export const entityFormats = ["named", "decimal", "hex"] as const;
 export type EntityFormat = (typeof entityFormats)[number];
 
-/** The HTML 4 named character references, which every browser and email client reads. */
 const namedEntities: ReadonlyMap<number, string> = new Map([
   [0x22, "quot"],
   [0x26, "amp"],
@@ -274,10 +273,6 @@ function formatEntity(codePoint: number, format: EntityFormat) {
   return format === "decimal" ? `&#${codePoint};` : `&#x${codePoint.toString(16).toUpperCase()};`;
 }
 
-/**
- * Escapes the characters that are special in HTML, and with `allNonAscii` every character
- * outside ASCII too, as named, decimal, or hex references.
- */
 export function encodeHtmlEntities(text: string, format: EntityFormat, allNonAscii: boolean) {
   let output = "";
   for (const character of text) {
@@ -288,7 +283,6 @@ export function encodeHtmlEntities(text: string, format: EntityFormat, allNonAsc
   return output;
 }
 
-/** Decodes named, decimal, and hex references; unknown names stay as written, like browsers. */
 export function decodeHtmlEntities(text: string): CodecResult {
   let invalid: string | undefined;
   const output = text.replaceAll(

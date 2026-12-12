@@ -1,10 +1,8 @@
-/** A run of 1-based page numbers from `from` to `to`, inclusive. `from > to` counts down. */
 export interface PageRange {
   from: number;
   to: number;
 }
 
-/** Why a page range string could not be read, with the part of it that failed. */
 export type PageRangeError =
   | { kind: "empty" }
   | { kind: "invalid"; token: string }
@@ -16,11 +14,6 @@ export type PageRangeParseResult =
 
 const rangePattern = /^(\d*)\s*[-–—]\s*(\d*)$/;
 
-/**
- * Reads page ranges such as `1-3, 5, 8-` for a document with `pageCount` pages. Parts are
- * separated by commas or semicolons; `8-` runs to the last page, `-3` starts at the first,
- * and `5-3` counts down. Ranges keep their order and may repeat pages.
- */
 export function parsePageRanges(input: string, pageCount: number): PageRangeParseResult {
   const tokens = input
     .split(/[,;]/)
@@ -57,12 +50,10 @@ function parseRangeToken(token: string, pageCount: number): PageRange | undefine
   };
 }
 
-/** Lists every page number the ranges cover, in order. */
 export function expandPageRanges(ranges: readonly PageRange[]): number[] {
   return ranges.flatMap(expandPageRange);
 }
 
-/** Lists the page numbers of one range, in its direction. */
 export function expandPageRange({ from, to }: PageRange): number[] {
   const step = from <= to ? 1 : -1;
   return Array.from({ length: Math.abs(to - from) + 1 }, function pageAt(_, index) {
@@ -70,7 +61,6 @@ export function expandPageRange({ from, to }: PageRange): number[] {
   });
 }
 
-/** Writes page numbers compactly, such as `[1, 2, 3, 5]` → `1-3, 5`. */
 export function formatPageRanges(pages: readonly number[]): string {
   const parts: string[] = [];
   let runStart: number | undefined;

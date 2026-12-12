@@ -4,16 +4,11 @@ interface WorkerTaskOptions<Progress> {
   transfer?: Transferable[];
 }
 
-/** A worker's reply: progress while it works, then a result or an error. */
 export type WorkerTaskMessage<Result, Progress = never> =
   | { kind: "progress"; progress: Progress }
   | { kind: "result"; result: Result }
   | { kind: "error"; message: string };
 
-/**
- * Runs one job in a dedicated worker and ends the worker when the job settles or is aborted,
- * so a cancelled job stops using the CPU at once.
- */
 export function runWorkerTask<Result, Progress = never>(
   createWorker: () => Worker,
   request: unknown,
@@ -55,7 +50,6 @@ export function runWorkerTask<Result, Progress = never>(
   });
 }
 
-/** Tells whether an error came from aborting a task, which is not worth showing. */
 export function isAbortError(error: unknown) {
   return error instanceof DOMException && error.name === "AbortError";
 }

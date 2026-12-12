@@ -1,7 +1,3 @@
-/**
- * Common, easy-to-type English words for passphrases. Each word adds log2(length) bits of
- * entropy when chosen uniformly at random.
- */
 export const passphraseWords: readonly string[] = `
   able about above absent absorb abstract absurd academy accent accept access accident
   account accuse achieve acid acorn acoustic acquire acre across act action active actor

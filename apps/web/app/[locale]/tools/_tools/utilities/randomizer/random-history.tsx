@@ -17,7 +17,6 @@ interface RandomHistoryProps {
   onClear: () => void;
 }
 
-/** The results drawn so far in this session, newest first. They are kept only in memory. */
 export function RandomHistory({ clearLabel, entries, heading, onClear }: RandomHistoryProps) {
   if (entries.length === 0) return null;
   return (

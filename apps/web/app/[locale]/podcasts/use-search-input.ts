@@ -11,10 +11,6 @@ interface InputState {
 
 const searchDelayMilliseconds = 280;
 
-/**
- * Keeps the search field responsive while debouncing URL-driven server searches. The field
- * follows the server query when it changes elsewhere, such as browser navigation.
- */
 export function useSearchInput(query: string, onSearch: (query: string) => void) {
   const [inputState, setInputState] = useState<InputState>({ query, value: query });
   const searchTimeoutRef = useRef<number | null>(null);

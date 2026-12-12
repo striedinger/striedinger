@@ -15,7 +15,6 @@ interface CleaningStepOptionsProps {
   options: CleaningOptions;
 }
 
-/** The options of one cleaning step, such as the sort order or the line number format. */
 export function CleaningStepOptions({
   messages,
   onChange,

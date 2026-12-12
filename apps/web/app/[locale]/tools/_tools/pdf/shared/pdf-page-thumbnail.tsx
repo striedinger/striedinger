@@ -8,21 +8,14 @@ import { useEffect, useRef, useState } from "react";
 import { getPdfPageThumbnail } from "./pdf-thumbnails";
 
 interface PdfPageThumbnailProps {
-  /** The accessible name of the page image, such as "Page 3". */
   alt: string;
   className?: string;
   document: PDFDocumentProxy;
   pageNumber: number;
-  /** Extra clockwise rotation in degrees, shown without rendering the page again. */
   rotation?: number;
-  /** The rendered width in device pixels. */
   width?: number;
 }
 
-/**
- * A page preview in a square tile that renders only while near the viewport and cancels its
- * render when it scrolls away first. Rendered pages are cached, so they come back instantly.
- */
 export function PdfPageThumbnail({
   alt,
   className,
@@ -78,7 +71,7 @@ export function PdfPageThumbnail({
       className={cn("relative flex aspect-square items-center justify-center", className)}
     >
       {url ? (
-        // oxlint-disable-next-line nextjs/no-img-element -- Rendered pages are local object URLs, which next/image cannot optimize.
+        // oxlint-disable-next-line nextjs/no-img-element
         <img
           src={url}
           alt={alt}

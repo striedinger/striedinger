@@ -6,7 +6,6 @@ interface ChecksumStatusProps {
   text: string;
 }
 
-/** A green or red badge saying whether a digest matches the expected checksum. */
 export function ChecksumStatus({ matches, text }: ChecksumStatusProps) {
   return (
     <Text

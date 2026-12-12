@@ -6,14 +6,12 @@ import { addJsonSample, createJsonShape, isRequiredProperty } from "../shared/js
 export interface TypeScriptOptions {
   declaration: "interface" | "type";
   exportTypes: boolean;
-  /** Marks properties that some samples lacked as optional. */
   optionalProperties: boolean;
   output: "typescript" | "zod";
   readonly: boolean;
   rootName: string;
 }
 
-/** Generates TypeScript declarations, or Zod schemas, that describe every sample. */
 export function generateTypeScript(samples: readonly JsonValue[], options: TypeScriptOptions) {
   const shape = createJsonShape();
   for (const sample of samples) addJsonSample(shape, sample);
@@ -23,8 +21,7 @@ export function generateTypeScript(samples: readonly JsonValue[], options: TypeS
     : new TypeScriptWriter(options).write(shape, rootName);
 }
 
-/** Turns any text into a PascalCase identifier, such as `user_profile` → `UserProfile`. */
-export function toTypeName(text: string) {
+function toTypeName(text: string) {
   const words = text.match(/[\p{L}\p{N}]+/gu) ?? [];
   const name = words
     .map(function capitalize(word) {
@@ -34,8 +31,7 @@ export function toTypeName(text: string) {
   return /^\p{N}/u.test(name) ? `T${name}` : name;
 }
 
-/** A simple English singular for naming array items, such as `categories` → `category`. */
-export function singularize(word: string) {
+function singularize(word: string) {
   if (/ies$/i.test(word) && word.length > 3) return `${word.slice(0, -3)}y`;
   if (/(?:ss|us|is)$/i.test(word)) return word;
   if (/(?:ches|shes|xes|ses)$/i.test(word)) return word.slice(0, -2);

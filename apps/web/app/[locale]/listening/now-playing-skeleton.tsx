@@ -10,10 +10,6 @@ import {
   nowPlayingTitleClassName,
 } from "./now-playing-layout";
 
-/**
- * The Now Playing platter while Spotify answers, built from the card's own geometry so the
- * cover, the lines of text, and the button sit exactly where the loaded card puts them.
- */
 export function NowPlayingSkeleton() {
   return (
     <div aria-busy="true" className={cn(nowPlayingFrameClassName, "bg-ios-secondary-background")}>

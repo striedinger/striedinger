@@ -5,7 +5,6 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { createImageFileItems, type ImageFileItem } from "./batch-export";
 import { useSourceImage } from "./use-source-image";
 
-/** A list of images to process alike, with the selected one decoded for its preview. */
 export function useImageBatch() {
   const [items, setItems] = useState<ImageFileItem[]>([]);
   const [selectedId, setSelectedId] = useState<string>();

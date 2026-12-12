@@ -41,7 +41,6 @@ function formatDegrees(value: number) {
   return `${value}°`;
 }
 
-/** Picks a gradient preset, a solid color, a custom two-color gradient, or transparency. */
 export function StudioBackgroundSection({
   customGradient,
   messages,

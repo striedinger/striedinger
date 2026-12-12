@@ -22,7 +22,6 @@ interface HashTextPanelProps {
 
 const textEncoder = new TextEncoder();
 
-/** Hashes typed text with every algorithm as it changes. */
 export function HashTextPanel({ messages, settings }: HashTextPanelProps) {
   const [input, setInput] = useState("");
   const [digests, setDigests] = useState<HashDigests>({});

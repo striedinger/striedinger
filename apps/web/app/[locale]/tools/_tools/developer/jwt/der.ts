@@ -1,5 +1,3 @@
-/** Minimal DER encoding and decoding, enough to rewrap legacy PEM keys for WebCrypto. */
-
 function encodeLength(length: number) {
   if (length < 0x80) return [length];
   const bytes: number[] = [];
@@ -32,12 +30,10 @@ export const derTags = {
 
 export interface DerElement {
   tag: number;
-  /** The bytes of the whole element, header included. */
   bytes: Uint8Array;
   contents: Uint8Array;
 }
 
-/** Reads one DER element at an offset, or null when the bytes are malformed. */
 export function readDer(bytes: Uint8Array, offset = 0): DerElement | null {
   const tag = bytes[offset];
   const firstLength = bytes[offset + 1];
@@ -64,7 +60,6 @@ export function readDer(bytes: Uint8Array, offset = 0): DerElement | null {
   };
 }
 
-/** The elements inside a constructed element, such as the fields of a SEQUENCE. */
 export function readDerChildren(contents: Uint8Array) {
   const children: DerElement[] = [];
   let offset = 0;

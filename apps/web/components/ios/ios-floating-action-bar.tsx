@@ -4,10 +4,6 @@ import { cn } from "@workspace/ui/lib/utils";
 
 import { iosBottomScrollEdgeClassName } from "./ios-scroll-edge";
 
-/**
- * The floating bar at the bottom of a tool screen for its primary actions, over a scroll-edge
- * fade. The bar lets touches through to the content; give its buttons `pointer-events-auto`.
- */
 export function IosFloatingActionBar({ className, ...props }: ComponentPropsWithRef<"div">) {
   return (
     <div

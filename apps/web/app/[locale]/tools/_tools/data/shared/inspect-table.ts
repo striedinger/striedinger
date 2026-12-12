@@ -1,18 +1,15 @@
 import type { DelimitedParseResult } from "./delimited-text";
 
-/** Structural problems in delimited text, each located by its 1-based line. */
 export interface TableInspection {
   duplicateHeaders: string[];
   emptyHeaderCount: number;
   issues: DelimitedParseResult["issues"];
-  /** Rows whose cell count differs from the first row's. */
   raggedRows: Array<{ cellCount: number; line: number }>;
   expectedCellCount: number;
 }
 
 const maximumReportedRows = 200;
 
-/** Checks parsed rows for ragged rows, duplicate or empty headers, and quoting problems. */
 export function inspectTable(parsed: DelimitedParseResult, hasHeader: boolean): TableInspection {
   const [firstRow = []] = parsed.rows;
   const expectedCellCount = firstRow.length;

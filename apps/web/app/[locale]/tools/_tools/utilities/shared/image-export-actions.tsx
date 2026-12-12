@@ -28,7 +28,6 @@ interface ImageExportActionsProps {
   svg: string;
 }
 
-/** Downloads a generated SVG as SVG or PNG, or copies the PNG to the clipboard. */
 export function ImageExportActions({
   fileBaseName,
   labels,

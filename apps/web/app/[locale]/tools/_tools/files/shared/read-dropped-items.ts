@@ -1,10 +1,5 @@
 import type { PickedFile, PickedTree } from "./picked-file";
 
-/**
- * Reads everything dropped onto the page, walking into dropped folders so files keep their
- * paths and empty folders are reported. The entries are taken synchronously, because the
- * browser clears the drop's items once the event handler returns.
- */
 export function readDroppedItems(dataTransfer: DataTransfer): Promise<PickedTree> {
   const entries: FileSystemEntry[] = [];
   const looseFiles: File[] = [];
@@ -32,7 +27,7 @@ export function readDroppedItems(dataTransfer: DataTransfer): Promise<PickedTree
 async function readEntries(entries: readonly FileSystemEntry[]): Promise<PickedTree> {
   const tree: PickedTree = { emptyFolders: [], files: [] };
   for (const entry of entries) {
-    // oxlint-disable-next-line no-await-in-loop -- Folders are walked one at a time to keep the file order stable.
+    // oxlint-disable-next-line no-await-in-loop
     await visitEntry(entry, entry.name, tree);
   }
   return tree;
@@ -51,7 +46,7 @@ async function visitEntry(entry: FileSystemEntry, path: string, tree: PickedTree
     return;
   }
   for (const child of children) {
-    // oxlint-disable-next-line no-await-in-loop -- Folders are walked one at a time to keep the file order stable.
+    // oxlint-disable-next-line no-await-in-loop
     await visitEntry(child, `${path}/${child.name}`, tree);
   }
 }
@@ -74,7 +69,7 @@ async function readDirectory(entry: FileSystemDirectoryEntry) {
   const reader = entry.createReader();
   const children: FileSystemEntry[] = [];
   for (;;) {
-    // oxlint-disable-next-line no-await-in-loop -- A directory reader returns its entries in consecutive batches.
+    // oxlint-disable-next-line no-await-in-loop
     const batch = await new Promise<FileSystemEntry[]>(function readBatch(resolve, reject) {
       reader.readEntries(resolve, reject);
     });

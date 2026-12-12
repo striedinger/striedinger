@@ -6,16 +6,11 @@ import { useParams } from "next/navigation";
 interface ErrorMessages {
   description: string;
   home: string;
-  /** Contains `{digest}`, the reference the server logged the error under. */
   reference: string;
   retry: string;
   title: string;
 }
 
-/**
- * The error screens' few strings, inline rather than through a route's catalog, because
- * error boundaries load with every page and must work even when loading the page failed.
- */
 const errorMessages: Record<Locale, ErrorMessages> = {
   en: {
     title: "This page hit a snag",
@@ -86,7 +81,6 @@ function isLocale(value: unknown): value is Locale {
   return supportedLocales.includes(value as Locale);
 }
 
-/** The error screen's strings in the route's language, or English above the locale segment. */
 export function useErrorMessages() {
   const locale = useParams<{ locale?: string }>().locale;
   return errorMessages[isLocale(locale) ? locale : "en"];

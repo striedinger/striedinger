@@ -8,14 +8,14 @@ These guidelines apply to the entire monorepo. Update this file as the project‚Ä
 - The Pok√©mon collection engine and CLI use the root Cargo workspace, with all Rust crates under top-level `crates/`, including the CLI in `crates/pkmn-tcg-dex-cli`. Use Cargo, rustfmt, Clippy, and native Rust tests for those crates. Browser typography and browser translation integration apply to web applications.
 - Use pnpm exclusively for JavaScript/TypeScript dependencies. Keep the root `packageManager` field and `pnpm-lock.yaml` authoritative; do not introduce npm or Yarn lockfiles.
 - Target the latest Node.js LTS release and keep `.node-version`, `.nvmrc`, and the `engines.node` ranges in the root and `apps/web` manifests aligned. Vercel builds from `apps/web` and takes its Node.js version from that manifest.
-- Vercel's dependency-free build gate (`apps/web/scripts/ignore-build.mjs`, configured in `apps/web/vercel.json`) skips native-only and repository-documentation changes. Unknown inputs build conservatively. CI's web lint, typecheck, test, and build steps use the same rules (`affectsWebChecks`); formatting and the comment check always run because they cover the whole repository. If the web app starts consuming a local Rust crate, update the exclusions and regression tests before wiring it in.
+- Vercel's dependency-free build gate (`apps/web/scripts/ignore-build.mts`, configured in `apps/web/vercel.json`) skips native-only and repository-documentation changes. Unknown inputs build conservatively. CI's web lint, typecheck, test, and build steps use the same rules (`affectsWebChecks`); formatting and the comment check always run because they cover the whole repository. If the web app starts consuming a local Rust crate, update the exclusions and regression tests before wiring it in.
 - Keep reusable TypeScript code in focused workspace packages and web applications under `apps/`. Keep Rust libraries and CLI applications under `crates/`.
 - Put every Rust crate under the top-level `crates/` directory, as a member of the root Cargo workspace (`Cargo.toml`). Name crate directories and packages in kebab-case. Applications under `apps/` consume crates; they do not contain Rust code themselves.
 - Use Tailwind CSS utilities for application styling; do not introduce CSS Modules for ordinary component styling.
 - `pnpm check` runs formatting, the comment check, Oxlint, typechecks, Vitest, and knip as cached, parallel Turborepo tasks; register new repository-wide checks as root tasks (`//#name`) in `turbo.json` rather than chaining scripts. `next typegen` is its own cached `typegen` task that lint and typecheck depend on.
 - Run the relevant package typechecks after changes and run a production build when changes affect Next.js compilation, routing, server actions, metadata, or shared styles.
 - Use Oxlint for repository-wide linting and Oxfmt for formatting, import ordering, Tailwind class ordering, and package manifest ordering. Do not introduce parallel ESLint or Prettier configurations.
-- Keep shared compiler strictness in `tsconfig.base.json`, which every package extends, and keep Oxlint on its correctness, suspicious, perf, and pedantic categories. Turn off only rules that enforce style rather than behavior. Fix violations instead of suppressing them; when a suppression is unavoidable, use `oxlint-disable-next-line <rule> -- <reason>` with a specific reason.
+- Keep shared compiler strictness in `tsconfig.base.json`, which every package extends, and keep Oxlint on its correctness, suspicious, perf, and pedantic categories. Turn off only rules that enforce style rather than behavior. Fix violations instead of suppressing them; when a suppression is unavoidable, use a targeted `oxlint-disable-next-line <rule>` directive.
 - Keep React Compiler enabled for the web app and treat compiler diagnostics as correctness failures. Prefer compiler-friendly React patterns over manual memoization added without profiling evidence. The compiler memoizes context values and derived data, so `react/jsx-no-constructed-context-values` is off; pass plain objects instead of wrapping them in `useMemo`.
 - CI runs only what a change affects: `.github/scripts/rust-affected.py` picks the Rust crates a change touches, with their dependents, and `affectsWebChecks` decides whether the web steps run. When `pkmn` is selected, CI records reference battles with `apps/pkmn-oracle` and runs its differential test with `PKMN_REQUIRE_SHOWDOWN=1`. List a crate's non-Rust inputs, as the oracle is for `pkmn`, in `NON_RUST_INPUTS`.
 - Do not create commits or push branches unless the user explicitly requests that action.
@@ -32,7 +32,7 @@ These guidelines apply to the entire monorepo. Update this file as the project‚Ä
 
 ## Testing
 
-- Use Vitest for unit tests and React Testing Library for UI component behavior.
+- Keep only essential integration tests. Use Vitest and React Testing Library for workflows across UI, state, storage, and routing.
 - Test observable behavior, state transitions, and meaningful outcomes rather than implementation details.
 - Avoid tests that merely assert forwarded prop values, CSS classes, static styles, or snapshots without a specific regression they protect.
 - Keep each test focused and add coverage where failure would affect users or important application logic.
@@ -46,7 +46,7 @@ These guidelines apply to the entire monorepo. Update this file as the project‚Ä
 - Define one component per file. Move additional components into their own files and import them where needed. Premade or generated component libraries, such as shadcn components, may retain their upstream file structure.
 - Use kebab-case for filenames and directory names, except when a framework or tool requires a specific name.
 - Keep simple, one-off logic close to where it is used when it remains readable.
-- Do not write comments. Name things so the code explains itself. The only comments allowed are doc comments on APIs (Rust `///` and `//!`, TSDoc `/** */`, Swift `///`), tool directives (lint suppressions with reasons, `@ts-expect-error`, `/// <reference>`, `@vitest-environment`, shebangs, `swift-tools-version`), Rust `// SAFETY:` notes, license or attribution notices, and version tags after SHA-pinned actions. `pnpm comments` enforces this as part of `pnpm check`; `pnpm comments:fix` removes the rest.
+- Keep source files free of explanatory and documentation comments. Preserve required tool directives and license notices. Use explicit attributes for command-line help. `pnpm comments` enforces this as part of `pnpm check`.
 
 ## Avoid
 

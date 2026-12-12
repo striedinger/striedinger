@@ -10,7 +10,6 @@ interface ResultRowsProps {
   rows: readonly (readonly [label: string, value: string])[];
 }
 
-/** A grouped list of labelled results, each copied with a tap. */
 export function ResultRows({ copiedLabel, copyLabel, header, rows }: ResultRowsProps) {
   return (
     <IosListSection className="px-0" header={header}>

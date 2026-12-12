@@ -1,8 +1,6 @@
-/** Measures how wide text renders at a font size, such as with a canvas context. */
-export type MeasureWidth = (text: string, fontSize: number) => number;
+type MeasureWidth = (text: string, fontSize: number) => number;
 
-/** Wraps text into lines no wider than `maxWidth`, keeping line breaks and splitting long words. */
-export function wrapText(
+function wrapText(
   text: string,
   maxWidth: number,
   fontSize: number,
@@ -37,7 +35,6 @@ export function wrapText(
 }
 
 interface TextBlockOptions {
-  /** Shrinks the headline until the block fits; otherwise `maxSize` is used as is. */
   autoFit: boolean;
   headline: string;
   lineHeight: number;
@@ -49,7 +46,6 @@ interface TextBlockOptions {
   minSize: number;
   subtitle: string;
   subtitleLineHeight: number;
-  /** The subtitle's size as a share of the headline's. */
   subtitleRatio: number;
 }
 
@@ -80,10 +76,6 @@ function layoutBlock(size: number, options: TextBlockOptions): TextBlock {
   return { gap, headlineLines, headlineSize: size, height, subtitleLines, subtitleSize };
 }
 
-/**
- * Lays out a headline and subtitle. With auto-fit, the largest headline size whose block fits
- * the box is found by bisection, the subtitle scaling with it.
- */
 export function fitTextBlock(options: TextBlockOptions): TextBlock {
   if (!options.autoFit) return layoutBlock(options.maxSize, options);
   const largest = layoutBlock(options.maxSize, options);

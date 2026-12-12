@@ -3,14 +3,12 @@ import { cn } from "@workspace/ui/lib/utils";
 
 interface MarkdownLinkRowProps {
   detail: string;
-  /** A problem to flag, such as a broken reference, shown in `tone`. */
   issue: string | undefined;
   tone: "error" | "warning";
   title: string;
   url: string;
 }
 
-/** One link in the list: its text, destination, kind and line, and any problem found. */
 export function MarkdownLinkRow({ detail, issue, tone, title, url }: MarkdownLinkRowProps) {
   return (
     <li className="relative flex flex-col gap-0.5 px-4 py-2.5 not-last:after:absolute not-last:after:right-0 not-last:after:bottom-0 not-last:after:left-4 not-last:after:h-px not-last:after:scale-y-50 not-last:after:bg-ios-separator">

@@ -24,7 +24,6 @@ const fieldHints: Readonly<Record<CronFieldName, string>> = {
   "day-of-week": "0-7, MON-FRI, 5L, 1#2",
 };
 
-/** One editable row per cron field, rewriting the expression as each changes. */
 export function CronFieldRows({ expression, messages, onChange }: CronFieldRowsProps) {
   const parts = expandCronMacro(expression).split(/\s+/).filter(Boolean);
   const hasSeconds = parts.length === 6;

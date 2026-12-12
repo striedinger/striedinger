@@ -112,8 +112,6 @@ async function loadStockSymbols({
   }
 }
 
-/** Falls back to the built-in matches when the search service fails, cached only briefly so
- * a passing outage does not hide real results for the rest of the day. */
 function fallBackToLocalMatches(localMatches: StockIdentity[]) {
   cacheLife({ stale: 30, revalidate: 60, expire: 300 });
   return localMatches.slice(0, 8);
@@ -140,8 +138,6 @@ export async function getStockSeries(
   };
 }
 
-/** Market data for a symbol, cached by symbol and timeframe alone so every page that shows
- * the stock, whatever name it arrived with, shares one entry and one upstream request. */
 async function loadStockSeries(
   symbol: string,
   timeframe: StockTimeframe,
@@ -188,7 +184,6 @@ async function loadStockSeries(
   };
 }
 
-/** Sends the key in a header rather than the URL, so it never lands in logs or cache keys. */
 function fetchTwelveData(url: URL, apiKey: string, timeoutMilliseconds: number) {
   return fetch(url, {
     headers: { Authorization: `apikey ${apiKey}` },
@@ -224,7 +219,6 @@ function validateIdentity(identity: StockIdentity): StockIdentity {
   };
 }
 
-/** The API sends empty strings for missing fields, so they fall back like absent ones. */
 function textOrFallback(value: string | undefined, fallback: string): string {
   return value === undefined || value === "" ? fallback : value;
 }

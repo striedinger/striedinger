@@ -18,16 +18,13 @@ export type PatternType = (typeof patternTypes)[number];
 export interface MeshPoint {
   color: string;
   id: string;
-  /** Horizontal position from 0 to 100 percent. */
   x: number;
-  /** Vertical position from 0 to 100 percent. */
   y: number;
 }
 
 export interface MeshDesign {
   base: string;
   points: MeshPoint[];
-  /** How far each color reaches before fading out, from 20 to 100 percent. */
   spread: number;
 }
 
@@ -47,9 +44,7 @@ export interface PatternDesign {
   background: string;
   foreground: string;
   rotation: number;
-  /** The size of one repeat, in pixels. */
   scale: number;
-  /** Line width or dot radius, in pixels. */
   thickness: number;
   type: PatternType;
 }
@@ -57,7 +52,6 @@ export interface PatternDesign {
 export interface NoiseDesign {
   base: string;
   colored: boolean;
-  /** 1 to 100: grain size for grain noise, detail for turbulence. */
   frequency: number;
   kind: "grain" | "turbulence";
   opacity: number;

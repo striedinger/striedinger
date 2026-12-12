@@ -13,7 +13,6 @@ interface VideoCaptionOverlayProps {
   playhead: PlayheadStore;
 }
 
-/** The caption at the playhead, drawn the way iOS shows subtitles. */
 export function VideoCaptionOverlay({ captions, playhead }: VideoCaptionOverlayProps) {
   const caption = usePlayheadSelection(playhead, function findShowingText(time) {
     const text = findCaptionAt(captions, time)?.text.trim() ?? "";

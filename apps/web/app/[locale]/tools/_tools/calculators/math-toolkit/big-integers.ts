@@ -1,6 +1,5 @@
 import { bigOne, bigTwo, bigZero } from "./big-constants";
 
-/** Parses an integer typed with optional sign, spaces, commas, or underscores as digit groups. */
 export function parseBigInt(text: string): bigint | null {
   const normalized = text
     .trim()
@@ -11,7 +10,6 @@ export function parseBigInt(text: string): bigint | null {
   return BigInt(normalized);
 }
 
-/** Splits a list of integers separated by commas, semicolons, or spaces. Returns null if any is invalid. */
 export function parseBigIntList(text: string): bigint[] | null {
   const parts = text.split(/[\s,;]+/).filter(Boolean);
   const values: bigint[] = [];
@@ -41,7 +39,6 @@ function lcm(first: bigint, second: bigint) {
   return absBigInt((first / gcd(first, second)) * second);
 }
 
-/** The greatest common divisor and least common multiple of a list. */
 export function gcdAndLcm(values: readonly bigint[]) {
   let divisor = bigZero;
   let multiple = values.length > 0 ? bigOne : bigZero;
@@ -52,12 +49,10 @@ export function gcdAndLcm(values: readonly bigint[]) {
   return { gcd: divisor, lcm: multiple };
 }
 
-/** Computes n! exactly with a balanced product tree, which is fast for thousands of factors. */
 export function factorial(n: number) {
   return productOfRange(bigOne, BigInt(n), bigOne);
 }
 
-/** Computes n!! = n × (n − 2) × (n − 4) × … exactly. */
 export function doubleFactorial(n: number) {
   if (n <= 0) return bigOne;
   return productOfRange(n % 2 === 0 ? bigTwo : bigOne, BigInt(n), bigTwo);
@@ -75,7 +70,6 @@ function productOfRange(start: bigint, end: bigint, step: bigint): bigint {
   return productOfRange(start, middle - step, step) * productOfRange(middle, end, step);
 }
 
-/** Counts the zeros at the end of an integer's decimal digits. */
 export function countTrailingZeros(digits: string) {
   const match = /0+$/.exec(digits);
   return match ? match[0].length : 0;

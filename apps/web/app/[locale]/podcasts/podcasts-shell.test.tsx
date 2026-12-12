@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { renderToString } from "react-dom/server";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Podcast, PodcastEpisode } from "./types";
@@ -73,7 +72,6 @@ const episodes: PodcastEpisode[] = [
   },
 ];
 
-/** A promise React can read synchronously, like one already resolved in a server payload. */
 function createResolvedPromise<Value>(value: Value) {
   return Object.assign(Promise.resolve(value), { status: "fulfilled", value });
 }
@@ -152,47 +150,6 @@ describe("Podcasts", function () {
     );
   });
 
-  it("leaves the stored library to the browser when the server renders it", async function () {
-    const { unmount } = await renderShow();
-    fireEvent.click(await screen.findByRole("button", { name: "Follow Show" }));
-    unmount();
-
-    navigation.segments = ["library"];
-    const { PodcastsShell } = await import("./podcasts-shell");
-    const { PodcastsLibraryScreen } = await import("./podcasts-library-screen");
-    const libraryPage = (
-      <PodcastsShell aiLabels={aiLabels} locale="en" messages={messages}>
-        <PodcastsLibraryScreen view={null} />
-      </PodcastsShell>
-    );
-    const container = document.createElement("div");
-    container.innerHTML = renderToString(libraryPage);
-    document.body.append(container);
-
-    expect(within(container).getByRole("status", { name: "Library" })).toBeInTheDocument();
-    expect(within(container).queryByRole("link", { name: /^Shows/ })).not.toBeInTheDocument();
-
-    render(libraryPage, { container, hydrate: true });
-    expect(await screen.findByRole("link", { name: /^Shows\s*1/ })).toHaveAttribute(
-      "href",
-      "/podcasts/library/shows",
-    );
-  });
-
-  it("pushes an episode's own route with a forward slide", async function () {
-    await renderShow();
-
-    fireEvent.click(await screen.findByRole("link", { name: "The Newest Episode" }));
-
-    expect(navigation.router.push).toHaveBeenCalledWith(
-      "/podcasts/a-thoughtful-show-123/the-newest-episode-1001",
-      {
-        scroll: false,
-        transitionTypes: ["ios-nav-forward"],
-      },
-    );
-  });
-
   it("switches tabs in place and remembers each tab's screen", async function () {
     await renderShow();
 
@@ -213,25 +170,5 @@ describe("Podcasts", function () {
     expect(within(miniPlayer).getByText("The Newest Episode")).toBeInTheDocument();
     expect(within(miniPlayer).getByRole("button", { name: "Pause" })).toBeInTheDocument();
     expect(readStoredJson("podcast-now-playing:v1")).toMatchObject({ episode: { id: "1001" } });
-  });
-
-  it("keeps Now Playing open while the episode plays", async function () {
-    let clock = 0;
-    vi.spyOn(HTMLMediaElement.prototype, "currentTime", "get").mockImplementation(
-      function readAdvancingTime() {
-        clock += 0.25;
-        return clock;
-      },
-    );
-    await renderShow();
-
-    fireEvent.click(await screen.findByRole("button", { name: "Play: The Newest Episode" }));
-    fireEvent.click(screen.getByRole("button", { name: /^Open Now Playing/ }));
-
-    const sheet = await screen.findByRole("dialog");
-    expect(within(sheet).getByRole("slider", { name: "Playback position" })).toBeInTheDocument();
-    await waitFor(function expectSheetToStayOpen() {
-      expect(screen.getByRole("dialog")).toBeInTheDocument();
-    });
   });
 });

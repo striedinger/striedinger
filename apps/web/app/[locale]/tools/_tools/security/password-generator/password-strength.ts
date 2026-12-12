@@ -16,7 +16,6 @@ export interface PasswordAnalysis {
   warnings: PasswordWarning[];
 }
 
-/** The strength level for bits of entropy, from very weak to very strong. */
 export function getStrengthLevel(entropy: number): StrengthLevel {
   if (entropy < 28) return 0;
   if (entropy < 36) return 1;
@@ -25,10 +24,8 @@ export function getStrengthLevel(entropy: number): StrengthLevel {
   return 4;
 }
 
-/** Guesses per second of a fast offline attack against a leaked, quickly hashed password. */
 const offlineGuessesPerSecond = 1e10;
 
-/** The average time to find a password by guessing: half the search space at the given rate. */
 export function estimateCrackSeconds(entropy: number, guessesPerSecond = offlineGuessesPerSecond) {
   return 2 ** Math.max(0, entropy - 1) / guessesPerSecond;
 }
@@ -42,7 +39,6 @@ export type CrackTime =
       value: number;
     };
 
-/** Rounds a crack time to the largest sensible unit. */
 export function describeCrackTime(seconds: number): CrackTime {
   if (seconds < 1) return { kind: "instant" };
   const units = [
@@ -269,7 +265,6 @@ const longestCommonWordLength = Math.max(
   }),
 );
 
-/** Patterns are searched for in this many leading characters, so pasting a long text stays fast. */
 const patternSearchLength = 256;
 
 const keyboardRows = [
@@ -412,11 +407,6 @@ function normalizeLeet(lower: string) {
     .join("");
 }
 
-/**
- * Estimates how hard a password is to guess, in the spirit of zxcvbn: common passwords,
- * dictionary words (also with leetspeak), keyboard runs, sequences, repeats, and years count
- * for far fewer bits than random characters.
- */
 export function analyzePassword(password: string): PasswordAnalysis {
   if (!password) return { entropy: 0, level: 0, warnings: [] };
   const characters = Array.from(password);

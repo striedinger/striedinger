@@ -3,10 +3,6 @@ import { useSyncExternalStore } from "react";
 const historyChangeEvent = "test-history-change";
 let isHistoryPatched = false;
 
-/**
- * Mirrors how the Next.js App Router reacts to `history.pushState` and `replaceState`: the
- * hook below re-renders with the new URL, so shallow routing behaves as it does in the app.
- */
 function patchHistory() {
   if (isHistoryPatched) return;
   isHistoryPatched = true;

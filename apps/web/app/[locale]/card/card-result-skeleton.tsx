@@ -1,6 +1,5 @@
 import { IosSkeleton } from "../../../components/ios/ios-skeleton";
 
-/** The card preview and link rows' shape, held while a submitted page is fetched. */
 export function CardResultSkeleton() {
   return (
     <div aria-busy="true" className="flex flex-col gap-6">

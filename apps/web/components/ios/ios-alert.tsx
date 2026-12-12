@@ -12,7 +12,6 @@ const IosAlertDialog = lazy(function importAlertDialog() {
   });
 });
 
-/** An iOS alert whose dialog code downloads the first time it opens. */
 export function IosAlert(props: IosAlertProps) {
   const hasOpened = useHasOpened(props.open);
   return hasOpened ? (

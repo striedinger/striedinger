@@ -8,7 +8,6 @@ function startOfDay(timestamp: number) {
   return date.getTime();
 }
 
-/** Formats a duration the way Podcasts labels episodes, for example "45 min" or "1 hr 5 min". */
 export function formatListeningDuration(totalSeconds: number, locale: string) {
   const totalMinutes = Math.max(1, Math.round(totalSeconds / 60));
   const hours = Math.floor(totalMinutes / 60);
@@ -28,7 +27,6 @@ export function formatListeningDuration(totalSeconds: number, locale: string) {
   return `${hourFormatter.format(hours)} ${minuteFormatter.format(minutes)}`;
 }
 
-/** Formats a playhead as m:ss or h:mm:ss. */
 export function formatPlaybackTime(seconds: number) {
   const roundedSeconds = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
   const hours = Math.floor(roundedSeconds / 3_600);
@@ -39,7 +37,6 @@ export function formatPlaybackTime(seconds: number) {
     : `${minutes}:${remainingSeconds}`;
 }
 
-/** Formats an episode date: Today, Yesterday, a weekday this week, then a short date. */
 export function formatEpisodeDate(publishedAt: string, locale: string, now: number) {
   const timestamp = Date.parse(publishedAt);
   if (!Number.isFinite(timestamp)) return "";

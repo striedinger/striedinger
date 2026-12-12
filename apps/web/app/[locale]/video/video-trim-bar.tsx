@@ -21,7 +21,6 @@ import { VideoWaveform } from "./video-waveform";
 interface VideoTrimBarProps {
   duration: number;
   isPlaying: boolean;
-  /** Keyframe times the start handle snaps to, or `null` when cuts can land on any frame. */
   keyframes: readonly number[] | null;
   labels: { pause: string; play: string; playhead: string; trimEnd: string; trimStart: string };
   onSeek: (time: number) => void;
@@ -30,19 +29,13 @@ interface VideoTrimBarProps {
   playhead: PlayheadStore;
   thumbnails: readonly { time: number; url: string }[];
   trim: VideoTrim;
-  /** Audio peaks drawn under the filmstrip, once measured. */
   waveform: Float32Array | null;
 }
 
 type DragTarget = "start" | "end" | "playhead";
 
-/** The shortest clip the handles allow, so they never cross. */
 export const minimumClipSeconds = 0.2;
 
-/**
- * The Photos trim bar: a filmstrip framed by yellow handles that set the clip, with a
- * playhead that scrubs. Dragging a handle shows that frame in the preview.
- */
 export function VideoTrimBar({
   duration,
   isPlaying,

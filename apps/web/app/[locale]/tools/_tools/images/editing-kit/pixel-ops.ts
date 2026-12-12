@@ -1,4 +1,3 @@
-/** RGBA pixels in rows, like `ImageData`, so the operations run in workers and in tests. */
 export interface PixelImage {
   readonly data: Uint8ClampedArray;
   readonly height: number;
@@ -11,7 +10,6 @@ export interface Rgb {
   red: number;
 }
 
-/** Each adjustment runs from -100 to 100, with 0 leaving the photo unchanged. */
 export interface ColorAdjustments {
   brightness: number;
   contrast: number;
@@ -36,7 +34,6 @@ export const neutralColorAdjustments: ColorAdjustments = {
   warmth: 0,
 };
 
-/** Parses `#rgb` or `#rrggbb`, falling back to black. */
 export function parseHexColor(hex: string): Rgb {
   const digits = hex.replace(/^#/, "");
   const expanded =
@@ -53,7 +50,6 @@ export function parseHexColor(hex: string): Rgb {
   return { red: (value >> 16) & 255, green: (value >> 8) & 255, blue: value & 255 };
 }
 
-/** Formats a color as `#rrggbb`. */
 export function toHexColor({ red, green, blue }: Rgb) {
   return `#${[red, green, blue]
     .map(function formatChannel(channel) {
@@ -66,7 +62,6 @@ function clampChannel(value: number) {
   return Math.min(255, Math.max(0, value));
 }
 
-/** Rec. 709 luma of a color, from 0 to 255. */
 export function getLuminance(red: number, green: number, blue: number) {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
@@ -85,7 +80,6 @@ function forEachPixel(
   }
 }
 
-/** Applies exposure, contrast, tone, white balance, and color adjustments in one pass. */
 export function applyColorAdjustments(image: PixelImage, adjustments: ColorAdjustments) {
   const exposureFactor = 2 ** (adjustments.exposure / 50);
   const brightnessOffset = adjustments.brightness * 1.28;
@@ -147,7 +141,6 @@ export function applyInvert(image: PixelImage) {
   });
 }
 
-/** Maps shadows to one color and highlights to another by luminance. */
 export function applyDuotone(image: PixelImage, dark: Rgb, light: Rgb) {
   forEachPixel(image, function duotonePixel(red, green, blue, output) {
     const amount = getLuminance(red, green, blue) / 255;
@@ -157,7 +150,6 @@ export function applyDuotone(image: PixelImage, dark: Rgb, light: Rgb) {
   });
 }
 
-/** Reduces each channel to a number of evenly spaced levels, from 2 up. */
 export function applyPosterize(image: PixelImage, levels: number) {
   const steps = Math.max(1, Math.round(levels) - 1);
   forEachPixel(image, function posterizePixel(red, green, blue, output) {
@@ -167,7 +159,6 @@ export function applyPosterize(image: PixelImage, levels: number) {
   });
 }
 
-/** Turns pixels at or above the cutoff luminance white and the rest black. */
 export function applyThreshold(image: PixelImage, cutoff: number) {
   forEachPixel(image, function thresholdPixel(red, green, blue, output) {
     const value = getLuminance(red, green, blue) >= cutoff ? 255 : 0;
@@ -177,7 +168,6 @@ export function applyThreshold(image: PixelImage, cutoff: number) {
   });
 }
 
-/** Inverts the channels brighter than the threshold, like overexposed film. */
 export function applySolarize(image: PixelImage, threshold: number) {
   forEachPixel(image, function solarizePixel(red, green, blue, output) {
     output[0] = red > threshold ? 255 - red : red;
@@ -186,7 +176,6 @@ export function applySolarize(image: PixelImage, threshold: number) {
   });
 }
 
-/** Applies gamma correction: values above 1 brighten midtones, values below 1 darken them. */
 export function applyGamma(image: PixelImage, gamma: number) {
   const table = new Uint8ClampedArray(256);
   for (let value = 0; value < 256; value += 1) {
@@ -200,7 +189,6 @@ export function applyGamma(image: PixelImage, gamma: number) {
   }
 }
 
-/** Rotates hues by a number of degrees with the matrix CSS `hue-rotate()` uses. */
 export function applyHueShift(image: PixelImage, degrees: number) {
   const radians = (degrees * Math.PI) / 180;
   const cos = Math.cos(radians);
@@ -223,7 +211,6 @@ export function applyHueShift(image: PixelImage, degrees: number) {
   });
 }
 
-/** Gives every pixel the hue and saturation of a color while keeping its luminance. */
 export function applyColorize(image: PixelImage, color: Rgb) {
   const colorLuminance = getLuminance(color.red, color.green, color.blue);
   forEachPixel(image, function colorizePixel(red, green, blue, output) {
@@ -251,7 +238,6 @@ export function applyColorize(image: PixelImage, color: Rgb) {
   });
 }
 
-/** Lifts blacks and lowers whites for a faded, matte print. Amount runs from 0 to 100. */
 export function applyFade(image: PixelImage, amount: number) {
   const lift = (amount / 100) * 70;
   const range = (255 - lift - (amount / 100) * 20) / 255;
@@ -291,10 +277,6 @@ function blurChannelPass(
   }
 }
 
-/**
- * Blurs a single-channel plane in place with three box passes in each direction, which
- * approximates a Gaussian blur in time that does not depend on the radius.
- */
 export function blurPlane(plane: Float32Array, width: number, height: number, radius: number) {
   const boxRadius = Math.max(0, Math.round(radius / 1.5));
   if (boxRadius === 0 || width === 0 || height === 0) return;
@@ -319,7 +301,6 @@ function writePlane(image: PixelImage, channel: number, plane: Float32Array) {
   }
 }
 
-/** Blurs color and alpha by a radius in pixels. Color is weighted by alpha so edges stay clean. */
 export function applyBlur(image: PixelImage, radius: number) {
   if (radius < 1) return;
   const alpha = extractPlane(image, 3);
@@ -342,7 +323,6 @@ export function applyBlur(image: PixelImage, radius: number) {
   writePlane(image, 3, alpha);
 }
 
-/** Unsharp mask: adds back the difference from a blurred copy. Amount 1 doubles fine detail. */
 export function applySharpen(image: PixelImage, amount: number, radius = 1.5) {
   if (amount <= 0) return;
   for (let channel = 0; channel < 3; channel += 1) {
@@ -384,7 +364,6 @@ function samplePlane(plane: Float32Array, width: number, height: number, x: numb
   return plane[clampedY * width + clampedX] ?? 0;
 }
 
-/** Relief shading from the luminance gradient, centered on mid gray. */
 export function applyEmboss(image: PixelImage, strength: number) {
   const { width, height } = image;
   const source = luminancePlane(image);
@@ -404,7 +383,6 @@ export function applyEmboss(image: PixelImage, strength: number) {
   writeGray(image, output);
 }
 
-/** Sobel edge detection: bright edges on black, or dark lines on white when inverted. */
 export function applyEdgeDetection(image: PixelImage, strength: number, invert: boolean) {
   const { width, height } = image;
   const source = luminancePlane(image);
@@ -428,7 +406,6 @@ export function applyEdgeDetection(image: PixelImage, strength: number, invert: 
   writeGray(image, output);
 }
 
-/** A pencil sketch: the grayscale image color-dodged with its blurred negative. */
 export function applySketch(image: PixelImage, radius: number) {
   const gray = luminancePlane(image);
   const negative = gray.map(function invertValue(value) {
@@ -444,10 +421,6 @@ export function applySketch(image: PixelImage, radius: number) {
   writeGray(image, output);
 }
 
-/**
- * Print-style halftone: a rotated grid of round dots whose area follows the darkness of the
- * image underneath, in ink on paper.
- */
 export function applyHalftone(
   image: PixelImage,
   dotSize: number,
@@ -483,7 +456,6 @@ export function applyHalftone(
   }
 }
 
-/** Averages square blocks of pixels, aligned to the top-left corner. */
 export function applyPixelate(image: PixelImage, blockSize: number) {
   const size = Math.max(1, Math.round(blockSize));
   if (size === 1) return;
@@ -525,7 +497,6 @@ export function applyPixelate(image: PixelImage, blockSize: number) {
   }
 }
 
-/** Darkens the corners. Amount runs from 0 to 100; negative values lighten them instead. */
 export function applyVignette(image: PixelImage, amount: number) {
   const { width, height, data } = image;
   const strength = amount / 100;
@@ -546,7 +517,6 @@ export function applyVignette(image: PixelImage, amount: number) {
   }
 }
 
-/** Monochrome film grain from a seeded generator, so a preview and its export match. */
 export function applyGrain(image: PixelImage, amount: number, seed = 1) {
   const random = createRandom(seed);
   const strength = (amount / 100) * 90;
@@ -559,7 +529,6 @@ export function applyGrain(image: PixelImage, amount: number, seed = 1) {
   }
 }
 
-/** Blends an original back over a processed image: amount 1 keeps the processed pixels. */
 export function mixWithOriginal(image: PixelImage, original: Uint8ClampedArray, amount: number) {
   if (amount >= 1) return;
   const { data } = image;
@@ -569,14 +538,12 @@ export function mixWithOriginal(image: PixelImage, original: Uint8ClampedArray, 
   }
 }
 
-/** Hermite interpolation between two edges, from 0 to 1. */
 export function smoothstep(edge0: number, edge1: number, value: number) {
   if (edge1 === edge0) return value < edge0 ? 0 : 1;
   const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
   return t * t * (3 - 2 * t);
 }
 
-/** Mulberry32: a small, fast seeded generator of numbers from 0 to 1. */
 function createRandom(seed: number) {
   let state = seed >>> 0;
   return function nextRandom() {

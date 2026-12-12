@@ -12,18 +12,12 @@ import { OgPreviewResults } from "./og-preview-results";
 import { OgPreviewResultsSkeleton } from "./og-preview-results-skeleton";
 
 interface OgPreviewFormProps {
-  /** The localized page URL the form submits to. */
   action: string;
   defaultUrl: string;
   labels: OgPreviewLabels;
-  /** The requested page's metadata, streaming in, or null before anything is requested. */
   preview: Promise<PreviewState> | null;
 }
 
-/**
- * The form stays mounted across submissions so focus, typed text, and the pending button
- * survive; only the error and the card previews suspend while a URL is checked.
- */
 export function OgPreviewForm({ action, defaultUrl, labels, preview }: OgPreviewFormProps) {
   return (
     <div className="flex flex-col gap-8">

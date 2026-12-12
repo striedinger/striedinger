@@ -1,4 +1,3 @@
-//! Regressions for source grammar, resource bounds, CLI policy and tool protocols.
 use serde_json::{Value, json};
 use std::{fs, path::Path, process::Command};
 use tempfile::tempdir;

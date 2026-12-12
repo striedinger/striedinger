@@ -29,11 +29,6 @@ const chartHeight = 320;
 const chartTop = 16;
 const chartBottom = 304;
 
-/**
- * The price chart, with the gestures of the iOS Stocks app: touch and drag to read the price
- * at any moment, or rest two fingers on the chart to see the change between them. A mouse
- * reads prices on hover and the arrow keys step through points.
- */
 function preventLongPressMenu(event: MouseEvent<SVGSVGElement>) {
   event.preventDefault();
 }
@@ -333,7 +328,6 @@ function getDateFormat(timeframe: StockTimeframe): Intl.DateTimeFormatOptions {
   return { month: "short", day: "numeric", year: "numeric" };
 }
 
-/** Plots closing prices into the chart's coordinate space. */
 function createChartModel(points: readonly StockPoint[]) {
   const lastIndex = points.length - 1;
   const closes = points.map(function selectClose(point) {

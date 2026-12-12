@@ -1,5 +1,3 @@
-"""Select the Rust crates changed by this event, including their dependents."""
-
 import json
 import os
 from pathlib import Path
@@ -39,7 +37,6 @@ NON_RUST_INPUTS = {
 
 
 def affected_packages(paths, crates, dependencies):
-    """Return the crates in `crates` (name -> directory) that `paths` touch, plus dependents."""
     affected = set()
     for path in paths:
         if path in SHARED_FILES or path.startswith(".cargo/"):
@@ -62,7 +59,6 @@ def affected_packages(paths, crates, dependencies):
 
 
 def workspace_crates(root=Path(".")):
-    """Read every workspace member under crates/ and its dependency names."""
     crates = {}
     dependencies = {}
     for manifest_path in sorted(root.glob("crates/*/Cargo.toml")):

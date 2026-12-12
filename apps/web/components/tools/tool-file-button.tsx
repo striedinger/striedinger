@@ -8,14 +8,12 @@ import { iosChipButtonClassName } from "../ios/ios-button-styles";
 interface ToolFileButtonProps {
   accept: string;
   className?: string;
-  /** Lets folders be chosen, where the browser supports it. */
   directory?: boolean;
   label: string;
   multiple?: boolean;
   onFiles: (files: File[]) => void;
 }
 
-/** A capsule button that opens the file chooser, such as "Add Images" or "Choose Another". */
 export function ToolFileButton({
   accept,
   className,

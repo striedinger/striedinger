@@ -43,7 +43,6 @@ function splitTableCells(line: string) {
   });
 }
 
-/** Columns a string takes in a monospaced font, counting East Asian wide characters twice. */
 function displayWidth(text: string) {
   let width = 0;
   for (const character of text) {
@@ -140,7 +139,6 @@ function needsBlankLineBetween(previous: FormattedLine, next: FormattedLine) {
   return previous.kind !== next.kind && next.kind !== "text";
 }
 
-/** Formats Markdown consistently, leaving fenced code and front matter untouched. */
 export function formatMarkdown(markdown: string, options: MarkdownFormatOptions) {
   const lines = splitMarkdownLines(markdown);
   const literal = markLiteralLines(lines);

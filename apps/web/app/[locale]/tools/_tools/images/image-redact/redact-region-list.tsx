@@ -26,7 +26,6 @@ const styleLabelKeys = {
   fill: "Solid Box",
 } as const satisfies Record<RedactStyle, ImageRedactMessageKey>;
 
-/** Every covered area, to select one for editing or delete it. */
 export function RedactRegionList({
   messages,
   onClear,

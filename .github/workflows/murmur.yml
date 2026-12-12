@@ -34,14 +34,14 @@ jobs:
     name: Rust core (format, clippy, test)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: rustup toolchain install
       - run: cargo fmt -p murmur-core -p murmur-bindgen -- --check
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libclang-dev
       - id: cargo-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: &core-cache-paths |
             ~/.cargo/registry/index
@@ -56,7 +56,7 @@ jobs:
       - run: cargo clippy -p murmur-core -p murmur-bindgen --all-targets --locked -- -D warnings
       - run: cargo test -p murmur-core --locked
       - if: env.SAVE_CACHE == 'true' && steps.cargo-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: *core-cache-paths
           key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
@@ -65,12 +65,12 @@ jobs:
     name: macOS app (build and bundle)
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: rustup toolchain install
       - id: cargo-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: &mac-cache-paths |
             ~/.cargo/registry/index
@@ -91,7 +91,7 @@ jobs:
           ! otool -L "$app"/Contents/Frameworks/*.dylib "$app/Contents/MacOS/Murmur" \
             | grep -E '^\s+/(Users|opt|private|var)/'
       - if: env.SAVE_CACHE == 'true' && steps.cargo-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: *mac-cache-paths
           key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
@@ -114,7 +114,7 @@ jobs:
       - run: brew install xtool-org/tap/xtool
       - run: xtool sdk build "${{ steps.xcode.outputs.path }}" "$RUNNER_TEMP/sdk" --arch x86_64
       - run: tar --zstd -cf "$RUNNER_TEMP/darwin.xtoolsdk.tar.zst" -C "$RUNNER_TEMP/sdk" darwin.xtoolsdk
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: darwin-sdk
           path: ${{ runner.temp }}/darwin.xtoolsdk.tar.zst
@@ -129,7 +129,7 @@ jobs:
     env:
       APPLE_CODESIGN_RELEASE: "0.29.0"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Install tools
@@ -143,7 +143,7 @@ jobs:
           chmod +x /usr/local/bin/xtool
           curl -fsSL "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F${APPLE_CODESIGN_RELEASE}/apple-codesign-${APPLE_CODESIGN_RELEASE}-x86_64-unknown-linux-musl.tar.gz" \
             | tar xz --strip-components=1 -C /usr/local/bin --wildcards '*/rcodesign'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: darwin-sdk
           path: /tmp
@@ -157,7 +157,7 @@ jobs:
       - name: Build Murmur.app
         run: apps/murmur/scripts/build-mac.sh
       - run: tar -cf /tmp/murmur-linux-cross.tar -C apps/murmur/build Murmur.app
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: murmur-linux-cross
           path: /tmp/murmur-linux-cross.tar
@@ -168,7 +168,7 @@ jobs:
     needs: linux-cross
     runs-on: macos-latest
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: murmur-linux-cross
       - run: tar -xf murmur-linux-cross.tar

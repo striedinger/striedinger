@@ -17,10 +17,8 @@ interface AudioExportSectionProps {
   channelCount: number;
   messages: ToolMessages<AudioExportMessageKey>;
   onChange: (settings: AudioExportSettings) => void;
-  /** The clip's own rate, offered as "Original". */
   originalSampleRate: number;
   settings: AudioExportSettings;
-  /** Hides the sample rate row for tools that choose the rate elsewhere. */
   showSampleRate?: boolean;
 }
 
@@ -36,7 +34,6 @@ const bitDepthLabelKeys = {
   32: "32-bit float",
 } as const satisfies Record<WavBitDepth, AudioExportMessageKey>;
 
-/** Export format, bit depth, and sample rate, offering only formats this browser can encode. */
 export function AudioExportSection({
   channelCount,
   messages,

@@ -3,7 +3,6 @@ import { memo } from "react";
 import type { SvgTokenKind } from "./tokenize-svg";
 
 interface SvgCodeLineProps {
-  /** The line's tokens as `kind\u0001text` pairs joined by `\u0002`, so equal lines compare equal. */
   encodedTokens: string;
 }
 
@@ -17,10 +16,6 @@ const tokenClassNames: Readonly<Record<SvgTokenKind, string>> = {
   value: "text-ios-red",
 };
 
-/**
- * One syntax-colored line. Memoized on its encoded tokens, so a keystroke re-renders only the
- * line it changed instead of every token in the file.
- */
 export const SvgCodeLine = memo(function SvgCodeLine({ encodedTokens }: SvgCodeLineProps) {
   if (!encodedTokens) return null;
   return encodedTokens.split("\u0002").map(function renderToken(pair, index) {

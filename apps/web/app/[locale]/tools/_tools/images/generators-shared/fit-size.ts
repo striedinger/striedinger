@@ -5,7 +5,6 @@ export interface PlacedRect {
   y: number;
 }
 
-/** Scales a size down, never up, so it fits inside a bounding box and keeps its proportions. */
 export function fitWithin(width: number, height: number, maxWidth: number, maxHeight: number) {
   const scale = Math.min(1, maxWidth / width, maxHeight / height);
   return {
@@ -14,7 +13,6 @@ export function fitWithin(width: number, height: number, maxWidth: number, maxHe
   };
 }
 
-/** Centers a source inside a box, scaled to fit (`contain`) or to fill and crop (`cover`). */
 export function placeInBox(
   sourceWidth: number,
   sourceHeight: number,

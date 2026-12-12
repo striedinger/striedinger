@@ -68,11 +68,6 @@ function loadHighlighter() {
   return highlighterPromise;
 }
 
-/**
- * Renders GitHub-flavored Markdown to sanitized HTML. marked and DOMPurify load on first use,
- * and highlight.js only once the text has a fenced code block. Images load only from HTTPS,
- * blob, and data URLs, lazily and without a referrer.
- */
 export async function renderMarkdownToHtml(markdown: string) {
   rendererPromise ??= createRenderer();
   const [render, highlighter] = await Promise.all([

@@ -20,7 +20,6 @@ const markSymbols: Readonly<Record<JsonLineMark, string>> = {
   changed: "~",
 };
 
-/** One pretty-printed document with its changed lines tinted and marked. */
 export function JsonLinePane({ heading, lines }: JsonLinePaneProps) {
   return (
     <section aria-label={heading} className="flex min-w-0 flex-col">

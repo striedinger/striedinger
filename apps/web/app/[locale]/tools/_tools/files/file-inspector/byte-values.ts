@@ -1,4 +1,3 @@
-/** One interpretation of the bytes at an offset, such as `UInt16 LE`. */
 export interface ByteValue {
   label: string;
   value: string;
@@ -141,10 +140,6 @@ function formatFloat(value: number) {
       });
 }
 
-/**
- * Reads the bytes from an offset as every common integer and float width in both byte
- * orders. Widths that run past the available bytes are left out.
- */
 export function readNumericValues(bytes: Uint8Array): ByteValue[] {
   return numericReaders.flatMap(function readValue([label, width, read]) {
     if (bytes.length < width) return [];
@@ -153,13 +148,11 @@ export function readNumericValues(bytes: Uint8Array): ByteValue[] {
   });
 }
 
-/** The byte as eight binary digits, such as `0100 0001`. */
 export function formatBinary(byte: number) {
   const digits = byte.toString(2).padStart(8, "0");
   return `${digits.slice(0, 4)} ${digits.slice(4)}`;
 }
 
-/** The UTF-8 character that starts at the first byte, or `null` if it does not start one. */
 export function decodeUtf8Character(bytes: Uint8Array): string | null {
   const first = bytes[0];
   if (first === undefined) return null;

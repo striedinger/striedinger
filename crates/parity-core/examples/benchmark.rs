@@ -1,4 +1,3 @@
-//! Reproducible in-process parsing/lowering and SMT generation throughput; no solver included.
 use parity_core::{Domain, Language, lower, obligation};
 use std::{hint::black_box, time::Instant};
 fn main() {

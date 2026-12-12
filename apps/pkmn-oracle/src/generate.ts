@@ -1,22 +1,3 @@
-/**
- * Records reference battles from Pokémon Showdown for pkmn's differential test.
- *
- * pkmn's content format follows Showdown's data files, so the sample pack's species and moves
- * are injected into Showdown's data tables almost unchanged. Names that Showdown implements in
- * code are mapped to the Showdown effect they are written to reproduce: abilities, items,
- * weathers, terrains, side conditions, and the callbacks of moves such as Protect or Rapid
- * Spin. Random battles then run from `gen5` seeds, which use the same 64-bit LCG as pkmn's
- * PRNG. Every step's choices and resulting state are written to
- * `crates/pkmn/tests/fixtures/showdown.json`, and `crates/pkmn/tests/showdown.rs` replays them
- * through pkmn and compares.
- *
- * pkmn takes Showdown's random draws for speed ties too, so a recording stops only at a
- * shuffle from a sort pkmn does not reproduce (see `watchSpeedTies`).
- *
- * Usage: pnpm --filter @workspace/pkmn-oracle generate [battles]
- *   [--doubles | --triples | --free-for-all]
- */
-
 import type { Battle as ShowdownBattle, Pokemon, Side } from "pokemon-showdown";
 import type { EffectState } from "pokemon-showdown/dist/sim/pokemon.js";
 import type { PokemonSet as ShowdownSet } from "pokemon-showdown/dist/sim/teams.js";
@@ -82,7 +63,6 @@ interface SampleDex {
   items: { name: string }[];
 }
 
-/** A set in pkmn's format, which is Showdown's `PokemonSet` with pkmn's content names. */
 interface PokemonSet {
   name: string;
   species: string;
@@ -142,17 +122,12 @@ interface RecordedBattle {
 }
 
 const TEAM_SIZE: Record<GameType, number> = { singles: 3, doubles: 4, triples: 5, freeforall: 3 };
-/**
- * Showdown has no Gen 9 triples or free-for-all custom game, so triples plays the doubles
- * one's rules and free-for-all the singles one's.
- */
 const FORMATS: Record<GameType, string> = {
   singles: "gen9customgame",
   doubles: "gen9doublescustomgame",
   triples: "gen9doublescustomgame",
   freeforall: "gen9customgame",
 };
-/** Showdown's `targetTypeChoices`: target types a doubles choice must aim. */
 const AIMED_TARGETS = new Set([
   "normal",
   "any",
@@ -166,25 +141,21 @@ const BOOST_NAMES = ["atk", "def", "spa", "spd", "spe", "accuracy", "evasion"] a
 const SAMPLE = new URL("../../../crates/pkmn/data/sample.json", import.meta.url);
 const FIXTURES = new URL("../../../crates/pkmn/tests/fixtures/", import.meta.url);
 
-/** Showdown's weather condition for each sample weather. */
 const WEATHERS: Record<string, string> = {
   Rain: "raindance",
   Sun: "sunnyday",
   Sandstorm: "sandstorm",
   Snow: "snowscape",
 };
-/** Showdown's terrain for each sample terrain. */
 const TERRAINS: Record<string, string> = {
   "Charged Field": "electricterrain",
   Overgrowth: "grassyterrain",
   "Mist Field": "mistyterrain",
   "Mind Field": "psychicterrain",
 };
-/** Showdown's pseudo-weather for each sample pseudo-weather. */
 const PSEUDO_WEATHERS: Record<string, string> = {
   "Twisted Room": "trickroom",
 };
-/** Showdown's side condition for each sample side condition. */
 const SIDE_CONDITIONS: Record<string, string> = {
   "Jagged Stones": "stealthrock",
   Caltrops: "spikes",
@@ -194,10 +165,6 @@ const SIDE_CONDITIONS: Record<string, string> = {
   "Silk Snare": "stickyweb",
   Rampart: "wideguard",
 };
-/**
- * Showdown's terrains name the moves they modify by ID, like Grassy Terrain's Earthquake, so
- * each sample entry names the Showdown move it stands in for, and must say what Showdown does.
- */
 const TERRAIN_MOVES: Record<string, Record<string, { as: string; expect: TerrainMoveModifier }>> = {
   Overgrowth: {
     Tremor: {
@@ -206,7 +173,6 @@ const TERRAIN_MOVES: Record<string, Record<string, { as: string; expect: Terrain
     },
   },
 };
-/** The Showdown ability each sample ability is written to reproduce. */
 const ABILITIES: Record<string, string> = {
   "Kindling Heart": "Blaze",
   "Undertow Heart": "Torrent",
@@ -227,7 +193,6 @@ const ABILITIES: Record<string, string> = {
   "Live Wire": "Electric Surge",
   Mischief: "Prankster",
 };
-/** The Showdown item each sample item is written to reproduce. */
 const ITEMS: Record<string, string> = {
   "Moss Pouch": "Leftovers",
   "Glass Charm": "Life Orb",
@@ -243,11 +208,6 @@ const ITEMS: Record<string, string> = {
   "Spike Guard": "Rocky Helmet",
 };
 
-/**
- * Sample moves whose behavior Showdown writes as move callbacks. Each borrows those callbacks
- * from the Showdown move it reproduces, after checking that the sample's data says what the
- * callbacks do. Fields the callbacks already cover are left out of the injected move.
- */
 interface Borrowed {
   from: string;
   callbacks: string[];
@@ -331,7 +291,6 @@ const BORROWED: Record<string, Borrowed> = {
     omit: ["boosts"],
   },
 };
-/** pkmn fields that Showdown expresses in move callbacks instead. */
 const PKMN_ONLY_FIELDS = [
   "chargeBoosts",
   "chargeSkippedIn",
@@ -348,13 +307,8 @@ const PKMN_ONLY_FIELDS = [
 ];
 const CHARGING_FIELDS = ["chargeBoosts", "chargeSkippedIn", "semiInvulnerable"];
 
-/**
- * Showdown recognizes a few moves by ID prefix: Solar Beam's (`solarb`) is not charging in sun
- * when Follow Me's redirection is decided. Moves standing in for them keep the prefix.
- */
 const ID_PREFIXES: Record<string, string> = { Sunlance: "Solarb " };
 
-/** Sample names can match real Showdown entries, so injected ones carry this suffix. */
 function injectedName(name: string): string {
   return `${ID_PREFIXES[name] ?? ""}${name} pkmn`;
 }
@@ -375,7 +329,6 @@ const OUR_PSEUDO_WEATHERS = reverse(PSEUDO_WEATHERS);
 const OUR_SIDE_CONDITIONS = reverse(SIDE_CONDITIONS);
 const OUR_ITEMS = reverse(ITEMS);
 
-/** A small seeded generator for the harness's own choices, independent of the battle RNG. */
 function createRandom(seed: number): (bound: number) => number {
   let state = seed >>> 0;
   return function next(bound: number): number {
@@ -392,7 +345,6 @@ function pick<T>(random: (bound: number) => number, items: readonly T[]): T {
   return item;
 }
 
-/** The injected Showdown move for a sample move. */
 function toShowdownMove(move: SampleMove, num: number): Record<string, unknown> {
   const borrowed = BORROWED[move.name];
   const charging = CHARGING_FIELDS.some((field) => move[field] !== undefined);
@@ -451,7 +403,6 @@ function toShowdownMove(move: SampleMove, num: number): Record<string, unknown> 
   return injected;
 }
 
-/** Adds the sample's species and moves to Showdown's data tables, which load lazily. */
 function injectSample(sample: SampleDex): void {
   const pokedex: Record<string, unknown> = {};
   for (const [index, species] of sample.species.entries()) {
@@ -505,7 +456,6 @@ type BasePowerHandler = (
   move: { id: string },
 ) => unknown;
 
-/** Lets a terrain's `onBasePower` see each listed sample move as the move it stands in for. */
 function aliasTerrainMoves(terrain: SampleDex["terrains"][number]): void {
   const entries = terrain.moveBasePowerModifiers ?? [];
   if (entries.length === 0) return;
@@ -651,12 +601,6 @@ interface SideChoices {
   theirs: string | null;
 }
 
-/**
- * Picks legal choices for each of a side's positions from Showdown's request, in pkmn's team
- * and move slots: at most one Terastallization, no two switches to the same creature, a
- * target location for each aimed move in doubles and triples, and now and then a shift from a
- * triples edge.
- */
 function chooseForSide(side: Side, random: (bound: number) => number): SideChoices {
   const request = side.activeRequest;
   const count = side.active.length;
@@ -748,13 +692,6 @@ interface SortedHandler {
   effectHolder?: { sideConditions?: unknown };
 }
 
-/**
- * Watches for shuffles pkmn does not reproduce. pkmn draws as Showdown does for speed ties in
- * the residual sort, among screens in the `ModifyDamage` event, among one creature's
- * move-restricting volatiles in `DisableMove`, among the active creatures in `eachEvent`
- * (`Update`, `BeforeTurn`, `Weather`, and weather and terrain changes) and `runSwitch`, and
- * in the action queue's sorts. Any other shuffle stops the recording.
- */
 function watchSpeedTies(battle: ShowdownBattle): () => boolean {
   let seen = false;
   type Sorting = "residual" | "modifyDamage" | "disableMove" | "eachEvent" | "runSwitch" | "queue";
@@ -818,7 +755,6 @@ function hexSeed(index: number): string {
   return Array.from({ length: 4 }, () => random(0x1_0000).toString(16).padStart(4, "0")).join("");
 }
 
-/** A copy of a format with another game type and its player count, keeping its rules. */
 function withGameType<T extends object>(format: T, gameType: GameType): T {
   return Object.assign(Object.create(Object.getPrototypeOf(format) as object) as T, format, {
     gameType,
@@ -826,7 +762,6 @@ function withGameType<T extends object>(format: T, gameType: GameType): T {
   });
 }
 
-/** Records one battle, or returns `null` if it hits a speed tie before the first choice. */
 function recordBattle(index: number, sample: SampleDex, gameType: GameType): RecordedBattle | null {
   const random = createRandom(index);
   const teamSize = TEAM_SIZE[gameType];

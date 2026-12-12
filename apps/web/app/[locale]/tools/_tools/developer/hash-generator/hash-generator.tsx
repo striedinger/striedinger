@@ -27,7 +27,6 @@ const formatLabels = {
 export interface HashSettings {
   expected: string;
   format: DigestFormat;
-  /** The HMAC key, or null when HMAC is off. */
   hmacKey: string | null;
 }
 

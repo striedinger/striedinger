@@ -8,7 +8,6 @@ interface DeviceDrawerProps extends PairingPanelProps {
   open: boolean;
 }
 
-/** The bottom sheet for pairing more devices once a conversation has started. */
 export function DeviceDrawer({ onOpenChange, open, ...pairingProps }: DeviceDrawerProps) {
   const { labels } = pairingProps;
 

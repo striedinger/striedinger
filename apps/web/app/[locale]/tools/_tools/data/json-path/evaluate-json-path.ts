@@ -33,7 +33,6 @@ type Expression =
 const pathFunctionNames = ["length", "min", "max", "avg", "sum", "keys"] as const;
 type PathFunctionName = (typeof pathFunctionNames)[number];
 
-/** A JSONPath expression could not be read; `position` is the 0-based offset of the problem. */
 export class JsonPathSyntaxError extends Error {
   readonly position: number;
 
@@ -44,7 +43,6 @@ export class JsonPathSyntaxError extends Error {
   }
 }
 
-/** One value a query selected, with the path that leads to it from the root. */
 interface JsonPathMatch {
   path: Array<number | string>;
   value: JsonValue;
@@ -52,13 +50,11 @@ interface JsonPathMatch {
 
 export interface JsonPathResult {
   matches: JsonPathMatch[];
-  /** True when the query selected more values than the result keeps. */
   truncated: boolean;
 }
 
 const maximumMatches = 10_000;
 
-/** Evaluates a JSONPath query (RFC 9535, with common extensions) against a JSON value. */
 export function evaluateJsonPath(document: JsonValue, path: string): JsonPathResult {
   const query = new JsonPathParser(path).parseRootQuery();
   const context = { root: document, truncated: false };
@@ -451,7 +447,6 @@ function applySelector(
   }
 }
 
-/** The indices an array slice `[start:end:step]` selects, following Python's rules. */
 function sliceIndices(
   length: number,
   {

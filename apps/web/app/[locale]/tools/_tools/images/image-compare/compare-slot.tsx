@@ -16,7 +16,6 @@ interface CompareSlotProps {
   onFiles: (files: File[]) => void;
 }
 
-/** One side of the comparison: its thumbnail, name, size, and a button to pick its image. */
 export function CompareSlot({ chooseLabel, emptyLabel, image, label, onFiles }: CompareSlotProps) {
   return (
     <section

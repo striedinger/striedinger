@@ -4,7 +4,6 @@ import { createContext, useContext } from "react";
 
 export const IosPortalContainerContext = createContext<HTMLElement | null>(null);
 
-/** Returns the app frame, or undefined so popups fall back to the document body outside it. */
 export function useIosPortalContainer() {
   return useContext(IosPortalContainerContext) ?? undefined;
 }

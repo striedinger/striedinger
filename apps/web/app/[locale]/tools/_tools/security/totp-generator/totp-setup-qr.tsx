@@ -13,7 +13,6 @@ interface TotpSetupQrProps {
   uri: string;
 }
 
-/** The setup QR code and link an authenticator app reads to add the account. */
 export function TotpSetupQr({ messages, uri }: TotpSetupQrProps) {
   const matrix = createQrMatrix(uri, "M", 4);
   const svg = matrix

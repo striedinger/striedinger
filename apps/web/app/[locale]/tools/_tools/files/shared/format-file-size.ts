@@ -2,7 +2,6 @@ import { getNumberFormat } from "../../../../../../lib/intl-cache";
 
 const units = ["B", "KB", "MB", "GB", "TB"] as const;
 
-/** Formats a byte count with decimal units, such as `1.4 GB`, in the visitor's number format. */
 export function formatFileSize(bytes: number, locale: string) {
   let value = bytes;
   let unitIndex = 0;

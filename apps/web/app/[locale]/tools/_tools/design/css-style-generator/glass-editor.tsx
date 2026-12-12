@@ -43,7 +43,6 @@ function formatSaturation(value: number) {
   return `${String(value)}%`;
 }
 
-/** Frosted glass: a translucent tint over a blurred, saturated backdrop. */
 export function GlassEditor({ messages }: GlassEditorProps) {
   const [options, setOptions] = useState<GlassOptions>({
     blur: 16,

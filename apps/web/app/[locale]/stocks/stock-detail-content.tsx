@@ -19,7 +19,6 @@ import { StockChart } from "./stock-chart";
 import { stockTimeframes } from "./types";
 
 interface StockDetailContentProps {
-  /** The open stock streaming from the server; `null` renders the loading state. */
   detail: Promise<StockDetail | null> | null;
   isNavigating: boolean;
   labels: StocksLabels;
@@ -31,7 +30,6 @@ interface StockDetailContentProps {
 
 const timeframeLabels: Partial<Record<StockTimeframe, string>> = { MAX: "ALL" };
 
-/** The open stock's price, change over the chosen timeframe, chart, and the day's figures. */
 export function StockDetailContent({
   detail,
   isNavigating,
@@ -195,10 +193,6 @@ export function StockDetailContent({
   );
 }
 
-/**
- * The series to show: `undefined` while it loads, including while a newly opened stock's data
- * is on its way, and `null` once the server could not provide it.
- */
 function getDisplayedSeries(
   detail: StockDetail | null | undefined,
   symbol: string,

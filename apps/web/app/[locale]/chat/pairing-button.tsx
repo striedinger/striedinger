@@ -17,7 +17,6 @@ const variantClassNames: Readonly<Record<PairingButtonVariant, string>> = {
   plain: "h-11 text-ios-tint active:opacity-50 disabled:text-ios-tertiary-label",
 };
 
-/** A full-width iOS capsule button for the pairing steps, filled for the primary action. */
 export function PairingButton({
   className,
   type = "button",
@@ -26,7 +25,7 @@ export function PairingButton({
 }: PairingButtonProps) {
   return (
     <button
-      // oxlint-disable-next-line react/button-has-type -- The prop type limits this to valid button types and defaults to "button".
+      // oxlint-disable-next-line react/button-has-type
       type={type}
       className={cn(
         variant !== "filled" &&

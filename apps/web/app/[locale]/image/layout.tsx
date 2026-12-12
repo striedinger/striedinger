@@ -6,7 +6,6 @@ import { NativeToolLayout, nativeToolViewport } from "../native-tool-layout";
 
 export const viewport = nativeToolViewport;
 
-/** The image optimizer runs full screen like an installed iOS app. */
 export default async function ImageLayout({ children }: Readonly<{ children: ReactNode }>) {
   const translate = await getImageTranslator(await getRequestLocale());
 

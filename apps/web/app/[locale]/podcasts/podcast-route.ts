@@ -2,12 +2,10 @@ import type { Podcast, PodcastEpisode, PodcastTab } from "./types";
 
 export type LibraryView = "shows" | "saved" | "recent";
 
-/** Where a Podcasts URL points, read from the segments below the Podcasts layout. */
 export interface PodcastRoute {
   episodeId: string | null;
   libraryView: LibraryView | null;
   podcastId: string | null;
-  /** The tab whose root or list the URL shows; null for shows and episodes, which any tab can push. */
   tab: PodcastTab | null;
 }
 
@@ -30,7 +28,6 @@ export function isLibraryView(value: string | null | undefined): value is Librar
   return libraryViews.includes(value as LibraryView);
 }
 
-/** Sorted, de-duplicated show ids that identify the New tab's server-loaded episodes. */
 export function normalizeFollowedIds(ids: readonly string[]) {
   const validIds = ids.flatMap(function keepValidId(id) {
     const normalizedId = normalizePodcastId(id);
@@ -44,7 +41,6 @@ export function normalizeSearchQuery(value: string | null | undefined) {
   return normalizedValue.length >= 2 ? normalizedValue : "";
 }
 
-/** The first value of a search parameter as Next.js passes it to pages. */
 export function readSearchParameter(value: string | string[] | undefined) {
   return (Array.isArray(value) ? value[0] : value) ?? null;
 }
@@ -53,7 +49,6 @@ export function getTabHref(tab: Exclude<PodcastTab, "new">) {
   return tabRoots[tab];
 }
 
-/** The New tab for a set of followed shows, whose latest episodes load on the server. */
 export function getNewEpisodesHref(followedIds: readonly string[]) {
   const ids = normalizeFollowedIds(followedIds);
   return ids.length > 0 ? `${basePath}/new?shows=${ids.join(",")}` : `${basePath}/new`;
@@ -70,7 +65,6 @@ export function getSearchHref(query: string) {
     : tabRoots.search;
 }
 
-/** A readable path segment, like Apple Podcasts links: the title's slug followed by the id. */
 function createSlugSegment(title: string, id: string) {
   const slug = title
     .normalize("NFKD")
@@ -82,7 +76,6 @@ function createSlugSegment(title: string, id: string) {
   return slug ? `${slug}-${id}` : id;
 }
 
-/** The id at the end of a slug segment; the slug itself is ignored, so renamed titles still resolve. */
 export function readSlugSegmentId(segment: string | null | undefined) {
   return normalizePodcastId(/(?:^|-)(\d{1,20})$/.exec(segment ?? "")?.[1]);
 }
@@ -98,7 +91,6 @@ export function getEpisodeHref(item: {
   return `${getShowHref(item.podcast)}/${createSlugSegment(item.episode.title, item.episode.id)}`;
 }
 
-/** Parses the active segments below the Podcasts layout, as `useSelectedLayoutSegments` returns them. */
 export function parsePodcastSegments(segments: readonly string[]): PodcastRoute {
   const [first, second] = segments;
   const route: PodcastRoute = { episodeId: null, libraryView: null, podcastId: null, tab: null };
@@ -111,13 +103,11 @@ export function parsePodcastSegments(segments: readonly string[]): PodcastRoute 
   return { ...route, episodeId: podcastId ? readSlugSegmentId(second) : null, podcastId };
 }
 
-/** The segments below `/podcasts` in a pathname, with or without a locale prefix. */
 function readPodcastSegments(pathname: string) {
   const segments = pathname.split("/").filter(Boolean);
   return segments.slice(segments.indexOf("podcasts") + 1);
 }
 
-/** How many screens a pathname sits above its tab's root, which orders history moves. */
 export function getPodcastPathDepth(pathname: string) {
   const route = parsePodcastSegments(readPodcastSegments(pathname));
   if (route.episodeId) return 3;
@@ -125,7 +115,6 @@ export function getPodcastPathDepth(pathname: string) {
   return route.libraryView ? 1 : 0;
 }
 
-/** The tab a pathname belongs to; shows and episodes belong to whichever tab pushed them. */
 export function getPodcastPathScope(pathname: string) {
   return parsePodcastSegments(readPodcastSegments(pathname)).tab;
 }

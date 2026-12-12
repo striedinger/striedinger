@@ -25,10 +25,6 @@ function positionFromPointer(event: PointerEvent<HTMLElement>, bar: Element) {
   );
 }
 
-/**
- * The gradient's stops as handles on a bar: tap the bar to add a stop, drag a handle or use
- * the arrow keys to move it, and press Delete to remove it.
- */
 export function GradientStopBar({
   background,
   label,

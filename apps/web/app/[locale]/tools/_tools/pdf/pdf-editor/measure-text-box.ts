@@ -12,7 +12,6 @@ interface TextBoxStyle {
 
 let measuringContext: CanvasRenderingContext2D | null | undefined;
 
-/** The size in points a text box needs for its lines, measured with the on-screen font. */
 export function measureTextBox(text: string, style: TextBoxStyle) {
   measuringContext ??= document.createElement("canvas").getContext("2d");
   const lines = text.split(/\r?\n/);

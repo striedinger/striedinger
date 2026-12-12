@@ -1,10 +1,8 @@
 interface HttpStatus {
-  /** Heuristically cacheable without explicit freshness, per RFC 9110. */
   cacheable?: true;
   code: number;
   description: string;
   phrase: string;
-  /** Commonly safe to retry later, ideally with backoff. */
   retryable?: true;
 }
 

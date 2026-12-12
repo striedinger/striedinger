@@ -26,7 +26,6 @@ interface Base64FileDecoderProps {
 
 const textPreviewLength = 2_000;
 
-/** Turns Base64 or a data URL back into a file, detecting its type from its bytes. */
 export function Base64FileDecoder({ messages }: Base64FileDecoderProps) {
   const [input, setInput] = useState("");
   const [fileName, setFileName] = useState("");
@@ -77,7 +76,7 @@ export function Base64FileDecoder({ messages }: Base64FileDecoderProps) {
         <>
           {imageSource ? (
             <ToolPreviewSurface className="h-56" aria-label={messages.Preview}>
-              {/* oxlint-disable-next-line nextjs/no-img-element -- Previews decoded bytes as a data URL, which next/image cannot optimize. */}
+              {/* oxlint-disable-next-line nextjs/no-img-element */}
               <img
                 src={imageSource}
                 alt={messages.Preview}

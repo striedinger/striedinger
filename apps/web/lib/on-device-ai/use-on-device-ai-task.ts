@@ -7,16 +7,10 @@ import type { IosIntelligenceStatus } from "../../components/ios/ios-intelligenc
 import { isAbortError, monitorDownload } from "./on-device-ai-session";
 
 interface OnDeviceAiTaskContext {
-  /** Pass to `create()` so the card shows model download progress. */
   monitor: (monitor: AICreateMonitor) => void;
   signal: AbortSignal;
 }
 
-/**
- * Runs one on-device AI request at a time and tracks its status for `IosIntelligenceCard`.
- * Starting a new request, unmounting, or hiding the page cancels the previous one; a request
- * interrupted by hiding returns the card to idle so it can be started again.
- */
 export function useOnDeviceAiTask() {
   const [status, setStatus] = useState<IosIntelligenceStatus>({ kind: "idle" });
   const controllerRef = useRef<AbortController | null>(null);

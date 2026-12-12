@@ -12,10 +12,6 @@ interface DropRadarProps {
 
 const rings = ["[animation-delay:0ms]", "[animation-delay:800ms]", "[animation-delay:1600ms]"];
 
-/**
- * The AirDrop-style radar: rings ripple out from the device while it waits for a peer and
- * settle into a solid tint once another device connects.
- */
 export function DropRadar({ connectionError, labels, peerCount }: DropRadarProps) {
   const isConnected = peerCount > 0;
   const status =

@@ -28,7 +28,6 @@ const levelClassNames: Readonly<Record<ConsoleLevel, string>> = {
   debug: "text-ios-secondary-label",
 };
 
-/** The console entries the preview reported, newest last. */
 export function PlaygroundConsole({
   clearLabel,
   emptyLabel,

@@ -2,6 +2,7 @@ node_modules
 .pnpm-store
 .turbo
 .next
+/apps/web/next-env.d.ts
 apps/web/certificates
 apps/web/public/vendor/qpdf-run
 apps/web/public/vendor/jsquash-avif

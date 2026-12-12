@@ -23,13 +23,11 @@ import { usePodcasts } from "./podcasts-context";
 interface EpisodeMenuSectionsOptions {
   extraActions?: readonly IosMenuAction[] | undefined;
   item: PodcastQueueItem;
-  /** Lists inside a show leave out Go to Show. */
   showsGoToShow?: boolean | undefined;
 }
 
 const noExtraActions: readonly IosMenuAction[] = [];
 
-/** Actions for an episode, shared by its More button and its long-press context menu. */
 export function useEpisodeMenuSections({
   extraActions = noExtraActions,
   item,

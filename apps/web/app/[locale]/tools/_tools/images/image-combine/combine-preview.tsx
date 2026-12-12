@@ -18,7 +18,6 @@ interface CombinePreviewProps {
 const maxPreviewWidth = 1200;
 const maxPreviewHeight = 6000;
 
-/** A downscaled rendering of the combined image that scrolls when it is very tall. */
 export function CombinePreview({ background, images, label, layout }: CombinePreviewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 

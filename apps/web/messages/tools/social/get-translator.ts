@@ -7,7 +7,6 @@ import { loadSocialToolMessages } from "./load-messages";
 
 const getCachedTranslator = cache(createTranslatorForLocale);
 
-/** Translates the strings of every social tool, with the shared tool strings. */
 export function getSocialToolsTranslator(locale: Locale) {
   return getCachedTranslator(locale);
 }

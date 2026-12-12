@@ -1,6 +1,5 @@
 import type { NoiseDesign } from "./background-design";
 
-/** A small seeded generator, so a seed always draws the same grain. */
 function createRandom(seed: number) {
   let state = seed >>> 0;
   return function nextRandom() {
@@ -12,12 +11,10 @@ function createRandom(seed: number) {
   };
 }
 
-/** The size of one grain in pixels: higher frequencies give finer grain. */
 export function getGrainSize(frequency: number) {
   return 1 + Math.round((100 - Math.min(100, Math.max(1, frequency))) / 25);
 }
 
-/** Random RGBA grain whose alpha is the noise opacity, to lay over a base color. */
 export function createGrainPixels(noise: NoiseDesign, width: number, height: number) {
   const random = createRandom(noise.seed);
   const pixels = new Uint8ClampedArray(width * height * 4);

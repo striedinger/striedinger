@@ -11,12 +11,10 @@ interface OutputFormatRowsLabels {
 }
 
 interface OutputFormatRowsProps<Format extends BatchOutputFormat> {
-  /** Formats offered; batch tools add `keep` to preserve each file's own format. */
   formats: readonly Format[];
   labels: OutputFormatRowsLabels;
   onFormatChange: (format: Format) => void;
   onQualityChange: (quality: number) => void;
-  /** From 1 to 100; shown only when the chosen format is lossy. */
   quality: number;
   value: Format;
 }
@@ -25,7 +23,6 @@ function formatPercent(value: number) {
   return `${value}%`;
 }
 
-/** List rows that pick the export format and, for JPEG and WebP, the encoding quality. */
 export function OutputFormatRows<Format extends BatchOutputFormat>({
   formats,
   labels,

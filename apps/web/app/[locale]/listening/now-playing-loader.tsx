@@ -19,7 +19,6 @@ interface NowPlayingLoaderProps {
   locale: Locale;
 }
 
-/** Reads Spotify for this request and keeps the reading fresh while the page stays open. */
 export async function NowPlayingLoader({ locale }: NowPlayingLoaderProps) {
   await connection();
   const [state, translate] = await Promise.all([
@@ -28,7 +27,7 @@ export async function NowPlayingLoader({ locale }: NowPlayingLoaderProps) {
   ]);
   const artworkUrl = state.status === "unavailable" ? undefined : state.track?.artworkUrl;
   const backdropUrl = artworkUrl ? await loadArtworkBackdrop(artworkUrl) : null;
-  // oxlint-disable-next-line react-hooks-js/purity -- Server component; runs once per request.
+  // oxlint-disable-next-line react-hooks-js/purity
   const now = Date.now();
   const elapsedMs = getElapsedMs(state, now);
   const labels: NowPlayingLabels = {

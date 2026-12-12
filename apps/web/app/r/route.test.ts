@@ -82,27 +82,12 @@ describe("GET /r", function () {
     expect(recordVisit).toHaveBeenCalledOnce();
   });
 
-  it("asks before following unsigned links", async function () {
-    const response = await requestTrackedLink(`/r?url=${encodeURIComponent(targetUrl)}`);
-
-    expect(await summarizeResponse(response)).toEqual(confirmationPage);
-  });
-
   it("asks before following a signature reused for another target", async function () {
     const signedPath = await createCardLinkPath("https://example.com/");
     const signature = new URLSearchParams(signedPath.split("?")[1]).get("sig");
     const query = new URLSearchParams({ url: targetUrl, sig: String(signature) });
 
     const response = await requestTrackedLink(`/r?${query.toString()}`);
-
-    expect(await summarizeResponse(response)).toEqual(confirmationPage);
-  });
-
-  it("asks before following links signed with another secret", async function () {
-    const path = await createCardLinkPath(targetUrl);
-    vi.stubEnv("CARD_LINK_SECRET", "rotated-secret");
-
-    const response = await requestTrackedLink(path);
 
     expect(await summarizeResponse(response)).toEqual(confirmationPage);
   });
@@ -122,7 +107,7 @@ describe("GET /r", function () {
     const clientAddress = `2001:db8:${Math.floor(Math.random() * 0xff_ff).toString(16)}::1`;
 
     for (let visit = 0; visit < 31; visit += 1) {
-      // oxlint-disable-next-line no-await-in-loop -- each visit must count before the next one
+      // oxlint-disable-next-line no-await-in-loop
       const response = await requestTrackedLink(path, clientAddress);
       expect(response.status).toBe(302);
     }

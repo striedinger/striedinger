@@ -39,7 +39,6 @@ export function getCurve(algorithm: "ES256" | "ES384" | "ES512") {
   return curves[algorithm];
 }
 
-/** The WebCrypto parameters to import a key for an algorithm. */
 export function getImportParameters(
   algorithm: JwtAlgorithm,
 ): RsaHashedImportParams | EcKeyImportParams | HmacImportParams | Algorithm {
@@ -65,7 +64,6 @@ export function getImportParameters(
   }
 }
 
-/** The WebCrypto parameters to sign or verify with an algorithm. */
 export function getSignParameters(algorithm: JwtAlgorithm): Algorithm | RsaPssParams | EcdsaParams {
   switch (algorithm) {
     case "PS256":

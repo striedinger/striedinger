@@ -17,10 +17,6 @@ interface ChatComposerProps {
 
 const maximumMessageLength = 2_000;
 
-/**
- * The Messages input bar: a glass text field with a round send button that floats over the
- * conversation, softened by a scroll edge, and rides above the software keyboard.
- */
 export function ChatComposer({ disabled, labels, onSend }: ChatComposerProps) {
   const [draft, setDraft] = useState("");
   const canSend = !disabled && draft.trim().length > 0;

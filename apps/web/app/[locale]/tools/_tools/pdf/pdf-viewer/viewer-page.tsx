@@ -10,7 +10,6 @@ import type { PixelRectangle } from "./viewer-geometry";
 
 import { usePageCanvas } from "./use-page-canvas";
 
-/** A search hit to outline on the page, in CSS pixels from its top-left corner. */
 export interface PageHighlight {
   current: boolean;
   id: string;
@@ -28,7 +27,6 @@ interface ViewerPageProps {
   width: number;
 }
 
-/** One page of the continuous view, placed at its offset in the scrolling column. */
 export function ViewerPage({
   document,
   height,

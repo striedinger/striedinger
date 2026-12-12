@@ -1,4 +1,3 @@
-/** Episode descriptions are summarized into the listener's language. */
 export function getEpisodeSummaryOptions(locale: string): SummarizerOptions {
   return {
     expectedInputLanguages: [...new Set(["en", locale])],
@@ -9,5 +8,4 @@ export function getEpisodeSummaryOptions(locale: string): SummarizerOptions {
   };
 }
 
-/** Descriptions shorter than this already read as a summary. */
 export const minimumSummarizedCharacters = 280;

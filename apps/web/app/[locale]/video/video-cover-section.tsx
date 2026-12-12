@@ -15,7 +15,6 @@ interface VideoCoverSectionProps {
   onUseCurrentFrame: () => void;
 }
 
-/** The frame embedded as the video's cover image, picked at the playhead. */
 export function VideoCoverSection({
   cover,
   isCapturing,

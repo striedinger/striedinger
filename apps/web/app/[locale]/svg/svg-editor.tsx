@@ -45,7 +45,6 @@ import { SvgCodeEditor } from "./svg-code-editor";
 import { getSvgDescribeOptions, getSvgEditOptions } from "./svg-intelligence-options";
 import { SvgPreview } from "./svg-preview";
 
-/** Past this size, the same point where the editor stops highlighting, inspection waits. */
 const largeSourceCharacters = 60_000;
 const largeSourcePauseMilliseconds = 300;
 
@@ -152,7 +151,6 @@ export function SvgEditor({ aiLabels, labels, locale }: SvgEditorProps) {
     }
   }
 
-  /** Applies a slow result only if nobody edited the drawing while it was being made. */
   function replaceSourceIfUnchanged(expectedSource: string, nextSource: string) {
     setSource(function applyIfUnchanged(currentSource) {
       return currentSource === expectedSource ? nextSource : currentSource;

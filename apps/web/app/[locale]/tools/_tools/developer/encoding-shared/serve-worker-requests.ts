@@ -2,7 +2,6 @@
 
 import type { EncodingWorkerReply, EncodingWorkerRequest } from "./worker-messages";
 
-/** Answers each request posted to this worker with the handler's result. */
 export function serveWorkerRequests(handle: (request: never) => unknown) {
   self.addEventListener(
     "message",

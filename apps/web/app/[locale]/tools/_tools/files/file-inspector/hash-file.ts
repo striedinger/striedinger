@@ -5,10 +5,6 @@ export interface FileHashes {
   "SHA-256": string;
 }
 
-/**
- * Hashes a file with CRC32, MD5, SHA-1, and SHA-256 in one streamed pass, so files larger
- * than memory can be hashed. Progress runs from 0 to 1; aborting the signal stops reading.
- */
 export async function hashFile(
   file: Blob,
   onProgress: (progress: number) => void,
@@ -25,7 +21,7 @@ export async function hashFile(
       void reader.cancel();
       signal.throwIfAborted();
     }
-    // oxlint-disable-next-line no-await-in-loop -- Chunks are hashed in order as the file streams.
+    // oxlint-disable-next-line no-await-in-loop
     const { done, value } = await reader.read();
     if (done) break;
     for (const hasher of hashers) hasher.update(value);

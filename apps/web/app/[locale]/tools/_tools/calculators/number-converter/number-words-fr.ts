@@ -24,9 +24,6 @@ const units = [
 ];
 const tens = ["", "", "vingt", "trente", "quarante", "cinquante", "soixante"];
 
-/**
- * Spells 0–99. `isFinal` is false before “mille”, where quatre-vingts drops its plural s.
- */
 function belowHundred(value: number, isFinal: boolean): string {
   if (value < 20) return units[value] ?? "";
   if (value < 70) {
@@ -92,7 +89,6 @@ function ordinal(value: number) {
   });
 }
 
-/** French with traditional spelling: “cent vingt-trois”, “quatre-vingts”, “vingt et unième”. */
 export const frenchNumberWords: NumberWordsLanguage = {
   cardinal,
   ordinal,

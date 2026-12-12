@@ -8,12 +8,10 @@ import { copyText } from "../../../../../../lib/copy-text";
 
 interface CopyIconButtonProps {
   copiedLabel: string;
-  /** Names what is copied for assistive technology, such as "Copy Hexadecimal". */
   label: string;
   value: string;
 }
 
-/** A round tinted icon button that copies a value and shows a check for a moment. */
 export function CopyIconButton({ copiedLabel, label, value }: CopyIconButtonProps) {
   const [copiedAt, setCopiedAt] = useState(0);
 

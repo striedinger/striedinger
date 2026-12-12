@@ -28,10 +28,6 @@ interface EpisodeIntelligenceProps {
 
 type EpisodeResult = { kind: "key-points" | "translation"; text: string };
 
-/**
- * On-device extras for an episode description: its key points, and a translation when it is
- * written in another language. Each control appears only when the browser can provide it.
- */
 export function EpisodeIntelligence({
   aiLabels,
   canSummarize,

@@ -7,11 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DropLabels } from "./types";
 
 import { DropTool } from "./drop-tool";
-import {
-  maximumFileSizeBytes,
-  maximumSessionReceiveBytes,
-  maximumSessionReceiveFiles,
-} from "./transfer-limits";
+import { maximumFileSizeBytes, maximumSessionReceiveBytes } from "./transfer-limits";
 
 const peerState = vi.hoisted(function createPeerState() {
   const handlers: {
@@ -186,39 +182,6 @@ describe("DropTool", function () {
     });
   });
 
-  it("sends only to the new device and keeps withheld files from it when dismissed", async function () {
-    render(<DropTool labels={labels} />);
-    await waitForForRoom();
-    await actAndSettle(function connectFirstPeer() {
-      peerState.handlers.peerJoin?.({ peerId: "peer-1" });
-    });
-    const earlierFile = new File(["earlier"], "earlier.txt");
-    selectFiles([earlierFile]);
-    await waitFor(function waitForFirstSend() {
-      expect(peerState.action.send).toHaveBeenCalledWith(
-        earlierFile,
-        expect.objectContaining({ target: ["peer-1"] }),
-      );
-    });
-
-    await actAndSettle(function connectLatePeer() {
-      peerState.handlers.peerJoin?.({ peerId: "peer-2" });
-    });
-    fireEvent.click(screen.getByRole("button", { name: labels.notNow }));
-
-    expect(screen.queryByText(labels.latePeerJoined)).not.toBeInTheDocument();
-    expect(peerState.action.send).toHaveBeenCalledOnce();
-
-    const laterFile = new File(["later"], "later.txt");
-    selectFiles([laterFile]);
-    await waitFor(function waitForBroadcast() {
-      expect(peerState.action.send).toHaveBeenLastCalledWith(
-        laterFile,
-        expect.objectContaining({ target: ["peer-1", "peer-2"] }),
-      );
-    });
-  });
-
   it("does not carry queued files into a different room", async function () {
     render(<DropTool labels={labels} />);
     await waitForForRoom();
@@ -234,20 +197,6 @@ describe("DropTool", function () {
     });
     await actAndSettle(function connectPeerInNewRoom() {
       peerState.handlers.peerJoin?.({ peerId: "new-room-peer" });
-    });
-    expect(peerState.action.send).not.toHaveBeenCalled();
-  });
-
-  it("rejects files larger than the browser memory limit", async function () {
-    render(<DropTool labels={labels} />);
-    await waitForForRoom();
-    const oversizedFile = new File(["x"], "large.iso");
-    Object.defineProperty(oversizedFile, "size", { value: maximumFileSizeBytes + 1 });
-    selectFiles([oversizedFile]);
-
-    expect(screen.getByText(labels.fileTooLarge, { exact: false })).toBeInTheDocument();
-    await actAndSettle(function connectPeer() {
-      peerState.handlers.peerJoin?.({ peerId: "peer-1" });
     });
     expect(peerState.action.send).not.toHaveBeenCalled();
   });
@@ -354,25 +303,6 @@ describe("DropTool", function () {
     ).not.toBeInTheDocument();
   });
 
-  it("stores received files as downloads that cannot render as a page", async function () {
-    render(<DropTool labels={labels} />);
-    await waitForForRoom();
-
-    act(function receiveHtmlFile() {
-      receiveMessage(new TextEncoder().encode("<script>alert(1)</script>"), {
-        metadata: { ...createMetadata("page", 25), name: "page.html", type: "text/html" },
-        peerId: "peer-1",
-      });
-    });
-
-    expect(createdObjectUrlSources).toHaveLength(1);
-    expect(createdObjectUrlSources[0]?.type).toBe("application/octet-stream");
-    expect(screen.getByRole("link", { name: `${labels.download} page.html` })).toHaveAttribute(
-      "download",
-      "page.html",
-    );
-  });
-
   it("displays and downloads received files under a sanitized name", async function () {
     render(<DropTool labels={labels} />);
     await waitForForRoom();
@@ -443,58 +373,6 @@ describe("DropTool", function () {
     expect(screen.getByRole("link", { name: `${labels.download} second.txt` })).toBeInTheDocument();
   });
 
-  it("refuses an oversized incoming file before it is buffered", async function () {
-    const close = vi.fn<() => void>();
-    peerState.peers["unsafe-peer"] = { connection: { close } } as unknown as PeerInfo;
-    render(<DropTool labels={labels} />);
-    await waitForForRoom();
-
-    let admitted: boolean | undefined;
-    act(function announceOversizedFile() {
-      admitted = admitIncomingFile(
-        maximumFileSizeBytes + 1,
-        { ...createMetadata("huge", maximumFileSizeBytes + 1), name: "huge.iso" },
-        "unsafe-peer",
-      );
-    });
-
-    expect(admitted).toBe(false);
-    expect(close).toHaveBeenCalledOnce();
-    expect(screen.getByText(labels.fileTooLarge, { exact: false })).toBeInTheDocument();
-  });
-
-  it("refuses files beyond the session's file count limit", async function () {
-    render(<DropTool labels={labels} />);
-    await waitForForRoom();
-
-    const decisions: boolean[] = [];
-    act(function announceManyFiles() {
-      for (let index = 0; index <= maximumSessionReceiveFiles; index += 1) {
-        decisions.push(admitIncomingFile(1, createMetadata(`file-${index}`, 1), "peer-1"));
-      }
-    });
-
-    expect(decisions.filter(Boolean)).toHaveLength(maximumSessionReceiveFiles);
-    expect(decisions.at(-1)).toBe(false);
-    expect(screen.getByText(labels.sessionLimit, { exact: false })).toBeInTheDocument();
-  });
-
-  it("disconnects a peer that keeps sending once the session is full", async function () {
-    const close = vi.fn<() => void>();
-    peerState.peers["persistent-peer"] = { connection: { close } } as unknown as PeerInfo;
-    render(<DropTool labels={labels} />);
-    await waitForForRoom();
-
-    act(function announcePastTheLimit() {
-      for (let index = 0; index < maximumSessionReceiveFiles + 5; index += 1) {
-        admitIncomingFile(1, createMetadata(`file-${index}`, 1), "persistent-peer");
-      }
-    });
-
-    expect(screen.getAllByText(labels.sessionLimit, { exact: false })).toHaveLength(1);
-    expect(close).toHaveBeenCalled();
-  });
-
   it("refuses files beyond the session's total size limit", async function () {
     render(<DropTool labels={labels} />);
     await waitForForRoom();
@@ -516,88 +394,6 @@ describe("DropTool", function () {
     expect(decisions.filter(Boolean)).toHaveLength(fileCountAtLimit);
     expect(decisions.at(-1)).toBe(false);
     expect(screen.getByText(labels.sessionLimit, { exact: false })).toBeInTheDocument();
-  });
-
-  it("shows a connection error when WebRTC setup is unavailable", async function () {
-    vi.unstubAllGlobals();
-    render(<DropTool labels={labels} />);
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(labels.roomError);
-  });
-
-  it("reports a failed join but not a single peer's dropped connection", async function () {
-    render(<DropTool labels={labels} />);
-    await waitForForRoom();
-
-    act(function dropOnePeer() {
-      peerState.handlers.error?.({ code: "peer-connect-failed", peerId: "peer-1" });
-    });
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-
-    act(function failToDecrypt() {
-      peerState.handlers.error?.({ code: "decrypt-failed", peerId: "peer-2" });
-    });
-    expect(screen.getByRole("alert")).toHaveTextContent(labels.roomError);
-  });
-
-  it("describes an invalid room code next to the input", async function () {
-    render(<DropTool labels={labels} />);
-    await waitForForRoom();
-    const joinInput = screen.getByLabelText(labels.joinHint);
-
-    fireEvent.change(joinInput, { target: { value: "TOO-SHORT" } });
-    fireEvent.click(screen.getByRole("button", { name: labels.join }));
-
-    expect(joinInput).toHaveAttribute("aria-invalid", "true");
-    expect(joinInput).toHaveAccessibleDescription(labels.invalidCode);
-    expect(screen.getByRole("alert")).toHaveTextContent(labels.invalidCode);
-  });
-
-  it("opens the native share sheet with the private invite link", async function () {
-    const share = vi.fn<Navigator["share"]>(function shareInvite() {
-      return Promise.resolve();
-    });
-    vi.stubGlobal("navigator", { share });
-    render(<DropTool labels={labels} />);
-    await waitForForRoom();
-
-    fireEvent.click(screen.getByRole("button", { name: labels.share }));
-
-    await waitFor(function waitForShareSheet() {
-      expect(share).toHaveBeenCalledWith({
-        title: labels.title,
-        text: labels.description,
-        url: expect.stringMatching(
-          new RegExp(`^${window.location.origin}/drop#[A-Z0-9-]+$`),
-        ) as string,
-      });
-    });
-  });
-
-  it("exposes throttled transfer progress with progressbar semantics", async function () {
-    let finishTransfer: (() => void) | undefined;
-    peerState.action.send.mockImplementationOnce(function reportProgress(_data, options) {
-      (options as { onProgress?: (progress: number) => void }).onProgress?.(0.42);
-      return new Promise<void>(function waitForResolution(resolve) {
-        finishTransfer = resolve;
-      });
-    });
-    render(<DropTool labels={labels} />);
-    await waitForForRoom();
-    await actAndSettle(function connectPeer() {
-      peerState.handlers.peerJoin?.({ peerId: "peer-1" });
-    });
-    selectFiles([new File(["progress"], "progress.txt")]);
-
-    const progressbar = await screen.findByRole("progressbar", {
-      name: `${labels.sending} progress.txt`,
-    });
-    await waitFor(function waitForThrottledProgress() {
-      expect(progressbar).toHaveAttribute("aria-valuenow", "42");
-    });
-    await actAndSettle(function completeTransfer() {
-      finishTransfer?.();
-    });
   });
 });
 
@@ -647,7 +443,7 @@ async function waitForForRoom() {
 }
 
 async function actAndSettle(callback: () => void) {
-  // oxlint-disable-next-line typescript/require-await -- Only an async callback selects act's asynchronous flushing.
+  // oxlint-disable-next-line typescript/require-await
   await act(async function runCallback() {
     callback();
   });

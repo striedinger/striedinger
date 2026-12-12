@@ -2,7 +2,6 @@ import { mixColors, parseColor, roundTo, type Rgba } from "../shared/color";
 
 export interface ShadowLayer {
   blur: number;
-  /** A six-digit hex color; opacity is separate. */
   color: string;
   id: string;
   inset: boolean;
@@ -17,7 +16,6 @@ function formatLength(value: number) {
   return rounded === 0 ? "0" : `${String(rounded)}px`;
 }
 
-/** `rgba()` for a hex color at an opacity, which every browser reads. */
 export function formatShadowColor(hex: string, opacity: number) {
   const color = parseColor(hex) ?? { r: 0, g: 0, b: 0, alpha: 1 };
   const channels = [color.r, color.g, color.b].map(function toByte(channel) {
@@ -26,7 +24,6 @@ export function formatShadowColor(hex: string, opacity: number) {
   return `rgba(${channels.join(", ")}, ${String(roundTo(opacity, 2))})`;
 }
 
-/** The `box-shadow` value for the layers, the first painted on top, or `none`. */
 export function formatBoxShadow(layers: readonly ShadowLayer[]) {
   if (layers.length === 0) return "none";
   return layers
@@ -45,7 +42,6 @@ export function formatBoxShadow(layers: readonly ShadowLayer[]) {
     .join(", ");
 }
 
-/** The `text-shadow` value for the layers, ignoring spread and inset, or `none`. */
 export function formatTextShadow(layers: readonly ShadowLayer[]) {
   if (layers.length === 0) return "none";
   return layers
@@ -55,7 +51,6 @@ export function formatTextShadow(layers: readonly ShadowLayer[]) {
     .join(", ");
 }
 
-/** A Tailwind arbitrary value class, such as `shadow-[0_4px_12px_0_rgba(0,0,0,0.2)]`. */
 export function formatTailwindArbitrary(prefix: string, value: string) {
   return `${prefix}-[${value.replaceAll(", ", ",").replaceAll(" ", "_")}]`;
 }
@@ -83,7 +78,6 @@ function toHex6(color: Rgba) {
   return `#${bytes.join("")}`;
 }
 
-/** Layers for a box shadow preset; neumorphic shadows derive from the background color. */
 export function createBoxShadowPreset(preset: BoxShadowPreset, background: string): ShadowLayer[] {
   switch (preset) {
     case "soft":
@@ -116,7 +110,6 @@ export function createBoxShadowPreset(preset: BoxShadowPreset, background: strin
 export const textShadowPresets = ["extruded", "neon", "brutal", "outline"] as const;
 export type TextShadowPreset = (typeof textShadowPresets)[number];
 
-/** Layers for a text shadow preset in the given accent color. */
 export function createTextShadowPreset(preset: TextShadowPreset, accent: string): ShadowLayer[] {
   switch (preset) {
     case "extruded":

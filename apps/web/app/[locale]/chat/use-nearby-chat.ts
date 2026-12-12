@@ -36,7 +36,6 @@ const peerConnectionConfiguration: RTCConfiguration = {
 interface PendingPairing {
   connection: RTCPeerConnection;
   key: CryptoKey;
-  /** The name the other device sent while pairing; the inviter learns it from the reply. */
   remoteAlias: string | undefined;
 }
 

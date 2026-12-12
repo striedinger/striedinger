@@ -1,14 +1,9 @@
 interface PixelDifference {
-  /** The difference image: each channel's absolute difference, amplified, on opaque black. */
   diff: Uint8ClampedArray<ArrayBuffer>;
   differingPixels: number;
   totalPixels: number;
 }
 
-/**
- * Compares two RGBA buffers of the same size. A pixel differs when any channel differs by more
- * than `tolerance` (0–255); `amplification` brightens small differences in the image.
- */
 export function comparePixels(
   first: Uint8ClampedArray,
   second: Uint8ClampedArray,
@@ -32,7 +27,6 @@ export function comparePixels(
   return { diff, differingPixels, totalPixels: length / 4 };
 }
 
-/** The size both images are compared at: the first image's, scaled so its longest side is at most `maxSide`. */
 export function getComparisonSize(width: number, height: number, maxSide: number) {
   const scale = Math.min(1, maxSide / Math.max(width, height));
   return {

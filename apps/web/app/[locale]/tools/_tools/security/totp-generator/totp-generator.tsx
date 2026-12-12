@@ -31,7 +31,6 @@ type ImportError = "invalidLink" | "noCode";
 
 const standardPeriods = ["30", "60"];
 
-/** The standard refresh intervals, plus an imported link's own interval when it is another. */
 function getPeriodOptions(period: number) {
   const current = String(period);
   return standardPeriods.includes(current) ? standardPeriods : [...standardPeriods, current];

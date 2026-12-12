@@ -1,6 +1,6 @@
 "use client";
 
-/* oxlint-disable no-await-in-loop -- Pages render one at a time to bound canvas memory. */
+/* oxlint-disable no-await-in-loop */
 
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import type { KeyboardEvent, MouseEvent } from "react";
@@ -64,7 +64,6 @@ interface OrganizerSource {
   document: PDFDocumentProxy;
 }
 
-/** The PDFs added to a main document, destroyed when the main document is replaced. */
 interface AddedDocuments {
   documents: PDFDocumentProxy[];
   mainDocument: PDFDocumentProxy | undefined;

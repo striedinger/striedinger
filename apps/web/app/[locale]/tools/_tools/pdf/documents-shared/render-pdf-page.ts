@@ -1,19 +1,13 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 
-/** A page drawn onto a white canvas at a scale of pixels per point. */
 export interface RenderedPdfPage {
   canvas: HTMLCanvasElement;
   context: CanvasRenderingContext2D;
-  /** The page as displayed, in points. */
   displayHeight: number;
   displayWidth: number;
   scale: number;
 }
 
-/**
- * Renders one page (1-based) with its annotations' appearances, upright as viewers show it.
- * Release the canvas with `releaseCanvas` when done, since iOS Safari caps canvas memory.
- */
 export async function renderPdfPage(
   document: PDFDocumentProxy,
   pageNumber: number,
@@ -43,7 +37,6 @@ export async function renderPdfPage(
   }
 }
 
-/** Shrinks a canvas so the browser can free its pixels right away. */
 export function releaseCanvas(canvas: HTMLCanvasElement) {
   canvas.width = 1;
   canvas.height = 1;

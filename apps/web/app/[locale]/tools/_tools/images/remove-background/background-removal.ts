@@ -14,18 +14,13 @@ export type BackgroundMode = "plain" | "color" | "ink" | "chroma";
 export type InkColor = "original" | "black" | "blue";
 
 export interface RemoveBackgroundSettings {
-  /** `null` detects the background from the image's edges. */
   backgroundColor: string | null;
   chromaColor: string;
   inkColor: InkColor;
-  /** Luminance from 0 to 255 below which a pixel counts as ink. */
   inkThreshold: number;
   mode: BackgroundMode;
-  /** From 0 to 100: how soft the cut edges are. */
   softness: number;
-  /** From 0 to 100: how much green or blue reflected on the subject to remove. */
   spill: number;
-  /** From 0 to 100: how different a color may be and still count as background. */
   tolerance: number;
 }
 
@@ -49,8 +44,7 @@ export const defaultRemoveBackgroundSettings: RemoveBackgroundSettings = {
 
 const maxColorDistance = Math.sqrt(3 * 255 * 255);
 
-/** How far apart two colors are, from 0 for identical to 100 for black and white. */
-export function getColorDistance(red: number, green: number, blue: number, color: Rgb) {
+function getColorDistance(red: number, green: number, blue: number, color: Rgb) {
   return (
     (Math.hypot(red - color.red, green - color.green, blue - color.blue) / maxColorDistance) * 100
   );
@@ -63,8 +57,7 @@ function median(values: number[]) {
   return values[Math.floor(values.length / 2)] ?? 0;
 }
 
-/** The typical color along an image's edges, which is its background on plain backdrops. */
-export function estimateEdgeColor(image: PixelImage): Rgb {
+function estimateEdgeColor(image: PixelImage): Rgb {
   const { width, height, data } = image;
   const reds: number[] = [];
   const greens: number[] = [];
@@ -88,7 +81,6 @@ export function estimateEdgeColor(image: PixelImage): Rgb {
   return { red: median(reds), green: median(greens), blue: median(blues) };
 }
 
-/** Marks background pixels connected to the edges whose color is within the tolerance. */
 function floodFillFromEdges(image: PixelImage, color: Rgb, tolerance: number) {
   const { width, height, data } = image;
   const background = new Uint8Array(width * height);
@@ -235,8 +227,7 @@ function removeChromaKey(image: PixelImage, settings: RemoveBackgroundSettings) 
   }
 }
 
-/** Makes an image's background transparent in place, by the chosen method. */
-export function removeBackground<Image extends PixelImage>(
+function removeBackground<Image extends PixelImage>(
   image: Image,
   settings: RemoveBackgroundSettings,
   scale = 1,
@@ -258,7 +249,6 @@ export function removeBackground<Image extends PixelImage>(
   return image;
 }
 
-/** The smallest rectangle holding every visible pixel, or `null` when none are. */
 export function findVisibleBounds(image: PixelImage, minimumAlpha = 8): Rect | null {
   const { width, height, data } = image;
   let left = width;
@@ -279,12 +269,10 @@ export function findVisibleBounds(image: PixelImage, minimumAlpha = 8): Rect | n
 }
 
 export interface RemoveBackgroundRequest {
-  /** The image's size relative to full resolution. */
   scale: number;
   settings: RemoveBackgroundSettings;
 }
 
-/** The worker entry point: removes the background of an image in place and returns it. */
 export function applyRemoveBackgroundRequest<Image extends PixelImage>(
   image: Image,
   request: RemoveBackgroundRequest,

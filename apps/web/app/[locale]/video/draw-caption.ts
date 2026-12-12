@@ -1,10 +1,5 @@
-/** The system font, which is what the preview's overlays render in. */
 export const burnedInFontFamily = `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
 
-/**
- * Draws a caption the way the preview shows it: white semibold text on a rounded translucent
- * black box, centered near the bottom and wrapped to most of the frame's width.
- */
 export function drawCaption(
   context: OffscreenCanvasRenderingContext2D,
   text: string,

@@ -14,11 +14,9 @@ import { usePodcasts } from "./podcasts-context";
 import { podcastsScreenClassName } from "./podcasts-screen";
 
 interface PodcastStackPlaceholderProps {
-  /** Explains why the screen has nothing to show; without one it shows loading placeholders. */
   message?: string;
 }
 
-/** A pushed show or episode screen whose details are still loading or could not be found. */
 export function PodcastStackPlaceholder({ message }: PodcastStackPlaceholderProps) {
   const { messages } = usePodcasts();
   const iosRouter = useIosRouter();

@@ -7,13 +7,11 @@ import { decodeUtf8Character, formatBinary, readNumericValues } from "./byte-val
 import { formatOffset } from "./hex-format";
 
 interface ByteInspectorProps {
-  /** Up to eight bytes starting at the offset. */
   bytes: Uint8Array;
   messages: ToolMessages<FileInspectorMessageKey>;
   offset: number;
 }
 
-/** Every common reading of the bytes at the selected offset. */
 export function ByteInspector({ bytes, messages, offset }: ByteInspectorProps) {
   const first = bytes[0];
   const character = decodeUtf8Character(bytes);

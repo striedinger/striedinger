@@ -1,4 +1,3 @@
-/** A sample document for trying JSONPath queries. */
 export const jsonPathSample = `{
   "store": {
     "book": [
@@ -12,7 +11,6 @@ export const jsonPathSample = `{
   "expensive": 10
 }`;
 
-/** Queries that show each part of the syntax against {@link jsonPathSample}. */
 export const jsonPathExamples = [
   "$.store.book[*].author",
   "$..author",

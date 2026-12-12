@@ -17,7 +17,6 @@ import { PodcastsSearchResultList } from "./podcasts-search-result-list";
 import { PodcastsSearchResultsPlaceholder } from "./podcasts-search-results-placeholder";
 
 interface PodcastsSearchScreenProps {
-  /** Results for the query in the URL, streaming from the server. */
   results: Promise<PodcastSearchResults>;
 }
 

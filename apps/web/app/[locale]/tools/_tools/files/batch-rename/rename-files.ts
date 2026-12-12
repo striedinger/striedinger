@@ -23,10 +23,8 @@ export interface RenameOptions {
   extensionCase: ExtensionCase;
   find: string;
   matchCase: boolean;
-  /** The new name without its extension, built from tokens such as `{name}` and `{n}`. */
   pattern: string;
   prefix: string;
-  /** Every character listed here is removed from the new name. */
   removeCharacters: string;
   replace: string;
   suffix: string;
@@ -54,7 +52,6 @@ export const defaultRenameOptions: RenameOptions = {
 export interface RenameSource {
   lastModified: number;
   name: string;
-  /** The name of the folder the file came from, if it was picked with a folder. */
   parent: string;
   size: number;
 }
@@ -63,14 +60,12 @@ export type RenameIssue = "duplicate" | "empty" | "invalid";
 
 export interface RenamePlan {
   names: { issue: RenameIssue | null; name: string }[];
-  /** The find pattern is not a valid regular expression. */
   regexError: boolean;
 }
 
-// oxlint-disable-next-line no-control-regex -- File names cannot contain control characters.
+// oxlint-disable-next-line no-control-regex
 const invalidCharacters = /[/\\:*?"<>|\u0000-\u001f]/;
 
-/** Works out every new name at once, so duplicates across the batch can be flagged. */
 export function planRenames(sources: readonly RenameSource[], options: RenameOptions): RenamePlan {
   let findPattern: RegExp | null = null;
   let regexError = false;
@@ -131,7 +126,6 @@ export function planRenames(sources: readonly RenameSource[], options: RenameOpt
   };
 }
 
-/** Splits `photo.final.JPG` into `photo.final` and `JPG`. */
 function splitName(fileName: string) {
   const dotIndex = fileName.lastIndexOf(".");
   return dotIndex > 0

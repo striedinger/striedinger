@@ -43,7 +43,6 @@ interface HistoryEntry {
 type EditorStatus = "idle" | "decoding" | "applying" | "exporting";
 
 const acceptedFiles = "audio/*,video/*,.mkv,.flac,.opus,.ogg";
-/** The original plus this many edits stay in memory for undo. */
 const maximumUndoSteps = 6;
 
 export function AudioEditor({ messages }: AudioEditorProps) {

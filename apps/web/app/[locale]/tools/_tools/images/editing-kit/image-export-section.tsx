@@ -11,10 +11,8 @@ import { formatPercent } from "./format-values";
 import { exportFormatOptions, type ImageExportSettings } from "./image-export";
 
 interface ImageExportSectionProps {
-  /** Extra rows, such as a file name suffix. */
   children?: ReactNode;
   footer?: ReactNode;
-  /** Limits the formats, such as PNG and WebP for images that keep transparency. */
   formats?: readonly CanvasImageType[];
   header: string;
   labels: { format: string; quality: string };
@@ -22,7 +20,6 @@ interface ImageExportSectionProps {
   settings: ImageExportSettings;
 }
 
-/** The output format and quality rows every image editing tool shares. */
 export function ImageExportSection({
   children,
   footer,

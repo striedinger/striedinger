@@ -1,7 +1,6 @@
 import { gainToDecibels } from "../shared/audio-clip";
 
 export interface LoudnessStats {
-  /** Integrated loudness per ITU-R BS.1770, in LUFS, or `-Infinity` for silence. */
   integratedLufs: number;
   peakDecibels: number;
   rmsDecibels: number;
@@ -15,11 +14,7 @@ interface Biquad {
   b2: number;
 }
 
-/**
- * The two BS.1770 K-weighting stages, a high shelf for the head's effect and a high-pass,
- * designed for any sample rate (they match the standard's 48 kHz coefficients).
- */
-export function createKWeightingFilters(sampleRate: number): [Biquad, Biquad] {
+function createKWeightingFilters(sampleRate: number): [Biquad, Biquad] {
   const shelfK = Math.tan((Math.PI * 1681.974_450_955_533) / sampleRate);
   const shelfQ = 0.707_175_236_955_419_6;
   const highGain = 10 ** (3.999_843_853_973_347 / 20);
@@ -75,7 +70,6 @@ function blockLoudness(energy: number) {
   return -0.691 + 10 * Math.log10(energy);
 }
 
-/** Measures sample peak, RMS level, and gated integrated loudness (LUFS) of audio. */
 export function measureLoudness(
   channels: readonly Float32Array[],
   sampleRate: number,

@@ -1,4 +1,3 @@
-//! Independently exercise SMT encodings without the CLI edge-corpus fast rejection.
 use parity_core::{Domain, Language, lower, obligation};
 use std::{
     io::Write,

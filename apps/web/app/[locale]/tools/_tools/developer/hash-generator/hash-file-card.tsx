@@ -18,7 +18,6 @@ import { HashDigestRows } from "./hash-digest-rows";
 interface HashFileCardProps {
   file: File;
   isHmac: boolean;
-  /** Parsed checksum list entries, or null when no list was pasted. */
   listEntries: readonly ChecksumListEntry[] | null;
   messages: ToolMessages<HashGeneratorMessageKey>;
   onRemove: () => void;
@@ -33,7 +32,6 @@ const listStatusLabels = {
   "not-computed": "The checksum list uses an algorithm that is not selected",
 } as const satisfies Record<ReturnType<typeof verifyAgainstList>, HashGeneratorMessageKey>;
 
-/** A file's progress, digests, and verification results. */
 export function HashFileCard({
   file,
   isHmac,

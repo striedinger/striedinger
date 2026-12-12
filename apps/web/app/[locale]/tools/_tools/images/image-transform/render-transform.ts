@@ -12,10 +12,6 @@ import {
 } from "../batch-shared/output-format";
 import { planTransform, type TransformOptions } from "./transform-geometry";
 
-/**
- * Draws an image rotated, flipped, cropped or padded, and framed. Flips mirror the result as
- * it is seen, after rotation. `fill` paints the padding and frame; `null` leaves them clear.
- */
 export function renderTransform(
   image: ImageBitmap,
   options: TransformOptions,
@@ -52,10 +48,8 @@ export function renderTransform(
 
 export interface TransformRequest {
   file: File;
-  /** The frame and padding color; `null` keeps them transparent where the format allows. */
   fill: string | null;
   format: BatchOutputFormat;
-  /** The largest canvas the page's browser can draw, which a worker cannot detect itself. */
   limits: CanvasLimits;
   options: TransformOptions;
   quality: number;
@@ -67,7 +61,6 @@ export interface TransformResult {
   width: number;
 }
 
-/** Decodes, transforms, and re-encodes one image file. */
 export async function transformImage(request: TransformRequest): Promise<TransformResult> {
   const bitmap = await loadImageBitmap(request.file);
   try {

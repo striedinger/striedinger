@@ -4,7 +4,6 @@ const stations = [0, 1, 2];
 const arrivals = [0, 1, 2, 3];
 const bullets = [0, 1, 2, 3, 4, 5, 6, 7];
 
-/** Nearby stations in placeholder form while live arrivals load. */
 export function MtaDashboardSkeleton() {
   return (
     <div aria-hidden="true" className="flex flex-col gap-4 pt-1">

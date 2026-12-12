@@ -24,7 +24,6 @@ export interface CommitDraft {
   type: CommitType;
 }
 
-/** Writes a Conventional Commits message: header, body, and footers. */
 export function buildCommitMessage(draft: CommitDraft) {
   const scope = draft.scope.trim();
   const header = `${draft.type}${scope ? `(${scope})` : ""}${draft.breaking ? "!" : ""}: ${draft.description.trim()}`;
@@ -49,7 +48,6 @@ function parseIssues(text: string) {
     });
 }
 
-/** Wraps each paragraph at a column without breaking words, keeping list lines intact. */
 function wrapText(text: string, width: number) {
   return text
     .split("\n")
@@ -87,7 +85,6 @@ const pastTenseVerbs =
 const thirdPersonVerbs =
   /^(adds|fixes|updates|removes|changes|improves|refactors|renames|deletes|creates|implements|moves|bumps|upgrades|merges)\b/i;
 
-/** Checks a commit against the Conventional Commits format and common style rules. */
 export function validateCommit(draft: CommitDraft) {
   const issues: CommitIssue[] = [];
   const description = draft.description.trim();
@@ -127,10 +124,6 @@ export interface BranchDraft {
   ticket: string;
 }
 
-/**
- * Turns a ticket and description into a branch name such as `feat/ABC-123-add-login`, using
- * only characters Git allows and trimming at a word boundary to fit the maximum length.
- */
 export function buildBranchName({
   description,
   maxLength,

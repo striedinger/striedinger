@@ -17,7 +17,6 @@ interface SignaturePadProps {
 const padWidth = 600;
 const padHeight = 200;
 
-/** A surface to sign on with a finger, pen, or mouse. Strokes are smoothed as they are drawn. */
 export function SignaturePad({ color, label, lineWidth, onChange, strokes }: SignaturePadProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const activeStrokeRef = useRef<PagePoint[] | undefined>(undefined);

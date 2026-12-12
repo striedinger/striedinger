@@ -16,7 +16,6 @@ interface PaletteSwatchProps {
   textColor: string;
 }
 
-/** A color card that copies its hex when tapped, with an optional lock toggle. */
 export function PaletteSwatch({
   copiedLabel,
   copyLabel,

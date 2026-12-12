@@ -4,14 +4,12 @@ export const frameCanvasAspects = ["fit", "1:1", "4:5", "16:9", "9:16"] as const
 
 export type FrameCanvasAspect = (typeof frameCanvasAspects)[number];
 
-/** Lengths are percentages of the image's shorter side, so a batch looks consistent. */
 export interface FrameSettings {
   background: string;
   borderColor: string;
   borderWidth: number;
   canvasAspect: FrameCanvasAspect;
   circle: boolean;
-  /** From 0 to 50, where 50 rounds the shorter side completely. */
   cornerRadius: number;
   padding: number;
   shadow: boolean;
@@ -19,7 +17,6 @@ export interface FrameSettings {
   shadowColor: string;
   shadowOffsetX: number;
   shadowOffsetY: number;
-  /** From 0 to 100. */
   shadowOpacity: number;
   transparentBackground: boolean;
 }
@@ -43,14 +40,11 @@ export const defaultFrameSettings: FrameSettings = {
 
 interface FrameLayout {
   canvas: Size;
-  /** The rounded rectangle around the photo, border included. */
   outer: Rect;
   outerRadius: number;
-  /** Where the photo is drawn on the canvas. */
   photo: Rect;
   photoRadius: number;
   shadow: { blur: number; offsetX: number; offsetY: number } | null;
-  /** The part of the source image that is drawn: all of it, or a centered square for circles. */
   sourceCrop: Rect;
 }
 
@@ -60,7 +54,6 @@ function getAspectRatio(aspect: FrameCanvasAspect) {
   return width / height;
 }
 
-/** Sizes the canvas and places the photo, its border, and the room its shadow needs. */
 export function layoutFrame(image: Size, settings: FrameSettings): FrameLayout {
   const shortSide = Math.min(image.width, image.height);
   const unit = shortSide / 100;

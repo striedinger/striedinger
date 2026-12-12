@@ -1,5 +1,3 @@
-//! Team building from sets written like Pokémon Showdown's `PokemonSet`.
-
 use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize};
@@ -11,45 +9,32 @@ use super::state::{
 use crate::dex::{Dex, HandlerMask, LearnMethod};
 use crate::stats::{Boosts, MAX_EV, MAX_IV, MAX_TOTAL_EVS, StatTable, calculate_stats};
 
-/// The most creatures a team can have.
 pub const MAX_TEAM_SIZE: usize = 6;
 
-/// A team member as a player builds it, in the shape of Showdown's `PokemonSet`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PokemonSet {
-    /// A nickname; defaults to the species name.
     #[serde(default)]
     pub name: Option<String>,
-    /// The species name.
     pub species: String,
-    /// The held item name.
     #[serde(default)]
     pub item: Option<String>,
-    /// The ability name.
     #[serde(default)]
     pub ability: Option<String>,
-    /// One to four distinct move names.
     pub moves: Vec<String>,
-    /// The nature name; omitted is neutral.
     #[serde(default)]
     pub nature: Option<String>,
-    /// Effort values; omitted stats are zero.
     #[serde(default)]
     pub evs: StatTable,
-    /// Individual values; omitted stats are 31.
     #[serde(default = "max_ivs", deserialize_with = "deserialize_ivs")]
     pub ivs: StatTable,
-    /// The level; defaults to 100.
     #[serde(default = "default_level")]
     pub level: u8,
-    /// The type it Terastallizes into; defaults to its primary type.
     #[serde(default)]
     pub tera_type: Option<String>,
 }
 
 impl PokemonSet {
-    /// A level 100 set with no EVs, perfect IVs, a neutral nature, and no ability or item.
     #[must_use]
     pub fn new(species: &str, moves: &[&str]) -> Self {
         Self {
@@ -66,29 +51,18 @@ impl PokemonSet {
         }
     }
 
-    /// Returns the set with an ability.
     #[must_use]
     pub fn with_ability(mut self, ability: &str) -> Self {
         self.ability = Some(ability.to_owned());
         self
     }
 
-    /// Returns the set holding an item.
     #[must_use]
     pub fn with_item(mut self, item: &str) -> Self {
         self.item = Some(item.to_owned());
         self
     }
 
-    /// Checks that the set is legal, as Showdown's `TeamValidator` does: everything
-    /// [`Battle::new`](crate::Battle::new) checks, and that the species can learn each move.
-    /// A level-up move needs the set's level to be at least the level it is learned at, unless
-    /// the species also learns it another way. Learnsets are each species' own; evolution
-    /// lines are not followed.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first problem found.
     pub fn validate(&self, dex: &Dex) -> Result<(), TeamErrorReason> {
         let pokemon = self.build(dex)?;
         let species = dex.species(pokemon.species);
@@ -136,11 +110,6 @@ impl PokemonSet {
         Ok(())
     }
 
-    /// Builds the creature this set describes, as it enters battle.
-    ///
-    /// # Errors
-    ///
-    /// Returns why the set is invalid for `dex`.
     pub fn build(&self, dex: &Dex) -> Result<Pokemon, TeamErrorReason> {
         let species_id = dex
             .species_id(&self.species)
@@ -234,7 +203,6 @@ impl PokemonSet {
     }
 }
 
-/// Looks up an optional name, failing with `unknown` if it is given but does not exist.
 fn resolve_name<Id>(
     name: Option<&str>,
     find: impl Fn(&str) -> Option<Id>,
@@ -274,59 +242,32 @@ fn deserialize_ivs<'de, D: Deserializer<'de>>(deserializer: D) -> Result<StatTab
     })
 }
 
-/// Why a team could not enter battle.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TeamError {
-    /// The side whose team is invalid.
     pub side: SideId,
-    /// The offending team slot, if the problem is with one member.
     pub slot: Option<usize>,
-    /// What is wrong.
     pub reason: TeamErrorReason,
 }
 
-/// What is wrong with a team.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TeamErrorReason {
-    /// The team has no members.
     Empty,
-    /// The team has more than six members.
     TooLarge(usize),
-    /// The species does not exist.
     UnknownSpecies(String),
-    /// A move does not exist.
     UnknownMove(String),
-    /// The ability does not exist.
     UnknownAbility(String),
-    /// The item does not exist.
     UnknownItem(String),
-    /// The nature does not exist.
     UnknownNature(String),
-    /// The Tera type does not exist.
     UnknownType(String),
-    /// The set has no moves or more than four.
     MoveCount(usize),
-    /// The set lists a move twice.
     DuplicateMove(String),
-    /// The level is outside 1 to 100.
     Level(u8),
-    /// An IV is above 31.
     Iv,
-    /// An EV is above 252 or the total is above 510.
     Ev,
-    /// The species cannot learn this move, nor can any of its pre-evolutions.
     CannotLearn(String),
-    /// The species cannot have this ability.
     IllegalAbility(String),
-    /// The set is below the level its species evolves at.
     BelowEvolutionLevel(u8),
-    /// The species learns this move only by level-up, at a level above the set's.
-    LearnedAtLevel {
-        /// The move.
-        name: String,
-        /// The level it is learned at.
-        level: u8,
-    },
+    LearnedAtLevel { name: String, level: u8 },
 }
 
 impl fmt::Display for TeamError {

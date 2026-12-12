@@ -27,7 +27,6 @@ function spellGroup(value: number, numerals: ChineseNumerals) {
   return text;
 }
 
-/** Spells an integer with Chinese numerals, in plain or financial (大写) characters. */
 export function spellChinese(value: number, isFinancial = false) {
   const numerals = isFinancial
     ? { digits: financialDigits, smallUnits: financialSmallUnits }
@@ -54,7 +53,6 @@ export function spellChinese(value: number, isFinancial = false) {
   return isFinancial ? text : text.replace(/^一十/, "十");
 }
 
-/** Mandarin Chinese: 一百二十三, 十万零一十, 第二十一. */
 export const chineseNumberWords: NumberWordsLanguage = {
   cardinal: function cardinal(value) {
     return spellChinese(value);

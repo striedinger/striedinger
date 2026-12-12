@@ -22,7 +22,6 @@ interface ShadowLayerEditorProps {
   labels: ShadowLayerEditorLabels;
   layer: ShadowLayer;
   onChange: (changes: Partial<ShadowLayer>) => void;
-  /** Text shadows have no spread or inset. */
   variant: "box" | "text";
 }
 
@@ -34,7 +33,6 @@ function formatPercent(value: number) {
   return `${String(Math.round(value * 100))}%`;
 }
 
-/** Offset, blur, spread, color, and opacity controls for one shadow layer. */
 export function ShadowLayerEditor({
   heading,
   labels,

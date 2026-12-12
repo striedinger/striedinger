@@ -27,10 +27,6 @@ export interface FolderAnalysis {
   root: FolderNode;
 }
 
-/**
- * Builds a folder tree with recursive size and file totals. When everything sits in one
- * top-level folder, as a folder picker reports it, that folder becomes the root.
- */
 export function analyzeFolder(
   picked: readonly PickedFile[],
   emptyFolders: readonly string[],
@@ -105,7 +101,6 @@ export interface ExtensionSummary {
   size: number;
 }
 
-/** Totals by extension, largest first. Files without an extension share the empty key. */
 export function summarizeByExtension(files: readonly AnalyzedFile[]): ExtensionSummary[] {
   const summaries = new Map<string, ExtensionSummary>();
   for (const file of files) {
@@ -128,7 +123,6 @@ export interface CategorySummary {
   size: number;
 }
 
-/** Totals by broad kind of file, largest first. */
 export function summarizeByCategory(files: readonly AnalyzedFile[]): CategorySummary[] {
   const summaries = new Map<FileCategory, CategorySummary>();
   for (const file of files) {
@@ -140,7 +134,6 @@ export function summarizeByCategory(files: readonly AnalyzedFile[]): CategorySum
   return [...summaries.values()].toSorted(compareBySize);
 }
 
-/** The largest files, without sorting the whole list. */
 export function findLargestFiles(files: readonly AnalyzedFile[], count: number): AnalyzedFile[] {
   const largest: AnalyzedFile[] = [];
   for (const file of files) {

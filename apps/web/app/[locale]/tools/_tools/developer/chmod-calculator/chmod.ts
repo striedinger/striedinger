@@ -10,7 +10,6 @@ export const specialBits = ["setuid", "setgid", "sticky"] as const;
 
 export type SpecialBit = (typeof specialBits)[number];
 
-/** Unix file mode bits as a 12-bit number, such as `0o4755`. */
 export type FileMode = number;
 
 const bitValues: Readonly<Record<PermissionBit, number>> = { read: 4, write: 2, execute: 1 };
@@ -39,19 +38,16 @@ export function toggleBit(mode: FileMode, mask: number) {
   return mode ^ mask;
 }
 
-/** Writes a mode as three octal digits, or four when a special bit is set. */
 export function toOctal(mode: FileMode) {
   return mode > 0o777 ? mode.toString(8).padStart(4, "0") : mode.toString(8).padStart(3, "0");
 }
 
-/** Reads three or four octal digits, with an optional leading `0` or `0o`. */
 export function parseOctal(text: string) {
   const digits = text.trim().replace(/^0o/i, "");
   if (!/^[0-7]{1,4}$/.test(digits)) return undefined;
   return Number.parseInt(digits, 8);
 }
 
-/** Writes the nine-character form `ls -l` shows, such as `rwsr-xr-t`. */
 export function toSymbolic(mode: FileMode) {
   return permissionClasses
     .map(function describeClass(permissionClass) {
@@ -79,7 +75,6 @@ function getClassSpecialBit(permissionClass: PermissionClass): SpecialBit {
   return "sticky";
 }
 
-/** Reads `rwxr-xr-x`, optionally preceded by the file type character `ls -l` prints. */
 export function parseSymbolic(text: string) {
   let symbols = text.trim();
   if (symbols.length === 10) symbols = symbols.slice(1);
@@ -96,7 +91,6 @@ export function parseSymbolic(text: string) {
   return mode;
 }
 
-/** Writes a mode as `chmod` symbolic clauses, such as `u=rwx,g=rx,o=rx`. */
 export function toSymbolicClauses(mode: FileMode) {
   const letters: Readonly<Record<PermissionClass, string>> = {
     owner: "u",
@@ -116,18 +110,15 @@ export function toSymbolicClauses(mode: FileMode) {
     .join(",");
 }
 
-/** Quotes a path for a POSIX shell when it contains anything beyond safe characters. */
 export function quoteShellPath(path: string) {
   if (/^[\w./-]+$/.test(path)) return path;
   return `'${path.replaceAll("'", String.raw`'\''`)}'`;
 }
 
-/** The default modes new files and directories get under a umask. */
 export function applyUmask(umask: FileMode) {
   return { file: 0o666 & ~umask, directory: 0o777 & ~umask };
 }
 
-/** Whether anyone may write to the file, which is rarely intended. */
 export function isWorldWritable(mode: FileMode) {
   return hasBit(mode, getPermissionMask("others", "write"));
 }

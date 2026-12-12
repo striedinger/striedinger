@@ -68,7 +68,6 @@ export type QrPayloadResult =
   | { status: "empty" }
   | { status: "invalidLocation" };
 
-/** The text to encode for the chosen content type, or why there is none yet. */
 export function buildQrPayload(type: QrContentType, fields: QrFields): QrPayloadResult {
   switch (type) {
     case "url": {

@@ -12,7 +12,6 @@ function createCrcTable() {
   return table;
 }
 
-/** The CRC-32 checksum PNG chunks and ZIP entries use. */
 export function crc32(bytes: Uint8Array, start = 0, end = bytes.length) {
   let crc = 0xff_ff_ff_ff;
   for (let index = start; index < end; index += 1) {

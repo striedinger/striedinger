@@ -2,10 +2,6 @@ const pngScale = 2;
 const maximumPngSide = 4_096;
 const fallbackSide = 300;
 
-/**
- * Draws the SVG on a canvas at twice its size and encodes it as a PNG. The SVG loads as an
- * image, so its scripts never run and it cannot fetch anything.
- */
 export async function exportSvgAsPng(
   source: string,
   width: number | null,
@@ -31,10 +27,6 @@ export async function exportSvgAsPng(
   });
 }
 
-/**
- * Firefox draws an SVG image on a canvas only when its root has a width and height, which
- * view-box-only icons lack, so the measured size is written onto the root first.
- */
 function withIntrinsicSize(source: string, width: number | null, height: number | null) {
   if (width === null || height === null) return source;
   const document = new DOMParser().parseFromString(source, "image/svg+xml");

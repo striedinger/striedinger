@@ -31,7 +31,6 @@ function formatTimestamp(timestamp: number, locale: string) {
   return `${getDateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" }).format(date)}\n${date.toISOString()}`;
 }
 
-/** Reads the version, variant, and creation time of a pasted UUID or ULID. */
 export function IdInspector({ locale, messages }: IdInspectorProps) {
   const [input, setInput] = useState("");
   const inspection = input.trim() ? inspectId(input) : null;

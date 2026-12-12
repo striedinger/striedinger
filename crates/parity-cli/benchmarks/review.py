@@ -1,4 +1,3 @@
-"""Compare validated CLI workloads across two release binaries without weakening checks."""
 import argparse,json,subprocess,time,statistics,tempfile,pathlib,platform,hashlib
 parser=argparse.ArgumentParser()
 parser.add_argument('--before',required=True)

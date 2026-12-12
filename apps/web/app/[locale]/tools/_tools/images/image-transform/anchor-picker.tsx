@@ -13,7 +13,6 @@ interface AnchorPickerProps {
   value: Anchor;
 }
 
-/** A row with a 3 × 3 grid that picks which part of the image a crop keeps. */
 export function AnchorPicker({ anchorLabels, label, onChange, value }: AnchorPickerProps) {
   const labelId = useId();
   return (

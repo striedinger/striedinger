@@ -39,7 +39,6 @@ const decodeErrorMessages = {
 
 type VerificationState = { request: string; result: JwtVerification | "key-error" };
 
-/** Decodes a token, explains its claims, and verifies its signature with a key. */
 export function JwtDecoder({ input, locale, messages, onChange }: JwtDecoderProps) {
   const [verification, setVerification] = useState<VerificationState | null>(null);
   const keyInputId = useId();

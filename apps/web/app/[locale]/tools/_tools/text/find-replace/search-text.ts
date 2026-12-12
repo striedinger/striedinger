@@ -13,7 +13,7 @@ export interface TextMatch {
   start: number;
 }
 
-export type FindResult =
+type FindResult =
   | { status: "empty" }
   | { message: string; status: "invalid" }
   | { matches: TextMatch[]; status: "found"; total: number };
@@ -33,17 +33,12 @@ export interface FindReplaceReply {
   result: FindResult;
 }
 
-/** The most matches returned for highlighting; replacing still covers every match. */
 export const maximumListedMatches = 5_000;
 
 function escapeRegExp(text: string) {
   return text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 }
 
-/**
- * Compiles the search. Literal searches and patterns that allow it use the `u` flag, so whole
- * words respect letters in every script; other patterns fall back to ASCII word boundaries.
- */
 function buildSearchPattern(query: string, options: FindOptions) {
   const source = options.useRegex ? query : escapeRegExp(query);
   const flags = `g${options.caseSensitive ? "" : "i"}${options.multiline ? "m" : ""}${options.dotAll ? "s" : ""}`;
@@ -58,8 +53,7 @@ function buildSearchPattern(query: string, options: FindOptions) {
   }
 }
 
-/** Finds matches of a query, listing at most `limit` of them but counting all. */
-export function findMatches(
+function findMatches(
   text: string,
   query: string,
   options: FindOptions,
@@ -88,7 +82,6 @@ export function findMatches(
   return { matches, status: "found", total };
 }
 
-/** Expands `$1`, `$<name>`, `$&`, `` $` ``, `$'`, and `$$` in a regex replacement template. */
 function expandReplacement(template: string, match: TextMatch, text: string) {
   return template.replaceAll(
     /\$(\$|&|`|'|<([^>]*)>|(\d{1,2}))/g,
@@ -120,8 +113,7 @@ function expandReplacement(template: string, match: TextMatch, text: string) {
   );
 }
 
-/** Gives a replacement the case pattern of the text it replaces: UPPER, lower, or Title. */
-export function matchCase(replacement: string, original: string) {
+function matchCase(replacement: string, original: string) {
   const letters = original.replaceAll(/[^\p{L}]/gu, "");
   if (!letters) return replacement;
   if (letters === letters.toLocaleUpperCase() && letters !== letters.toLocaleLowerCase()) {
@@ -144,7 +136,6 @@ export interface ReplaceSettings {
   useRegex: boolean;
 }
 
-/** Computes the text that replaces one match. */
 function getReplacementText(match: TextMatch, text: string, settings: ReplaceSettings) {
   const expanded = settings.useRegex
     ? expandReplacement(settings.replacement, match, text)
@@ -152,7 +143,6 @@ function getReplacementText(match: TextMatch, text: string, settings: ReplaceSet
   return settings.preserveCase ? matchCase(expanded, match.groups[0] ?? "") : expanded;
 }
 
-/** Replaces the given non-overlapping matches, which must be in document order. */
 export function replaceMatches(
   text: string,
   matches: readonly TextMatch[],
@@ -167,7 +157,6 @@ export function replaceMatches(
   return result + text.slice(cursor);
 }
 
-/** Finds every match and replaces them all; the worker runs this off the main thread. */
 export function runFindReplace(request: FindReplaceRequest): FindReplaceReply {
   const all = findMatches(request.text, request.query, request.options, Number.POSITIVE_INFINITY);
   if (all.status !== "found") return { id: request.id, output: request.text, result: all };

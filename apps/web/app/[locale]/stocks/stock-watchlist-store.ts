@@ -11,7 +11,6 @@ import { maximumWatchlistSymbols } from "./stock-page-state";
 const storageKey = "stocks-watchlist:v1";
 const previousDefaultSymbols = new Set(["AAPL", "MSFT", "NVDA"]);
 
-/** The stored string the cached watchlist was parsed from, so reads only parse after a change. */
 let cachedStoredValue: string | null | undefined;
 let cachedWatchlist: readonly StockIdentity[] = defaultStocks;
 
@@ -37,7 +36,6 @@ function getWatchlistSnapshot() {
   return cachedWatchlist;
 }
 
-/** The server cannot see the browser's watchlist, so it renders placeholders instead. */
 function getServerWatchlistSnapshot() {
   return null;
 }
@@ -56,10 +54,6 @@ function subscribeToWatchlist(listener: () => void) {
   };
 }
 
-/**
- * The watchlist saved in this browser, or `null` while hydrating server HTML. It is read
- * during render rather than in an effect, so a client navigation shows it at once.
- */
 export function useStockWatchlist() {
   return useSyncExternalStore(
     subscribeToWatchlist,

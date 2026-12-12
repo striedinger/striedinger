@@ -4,7 +4,6 @@ export const regexFlags = ["g", "i", "m", "s", "u", "y", "d"] as const;
 export type RegexFlag = (typeof regexFlags)[number];
 
 export interface RegexRequest {
-  /** `0` for the whole match, a group number, or a group name. */
   extractGroup: string;
   flags: string;
   mode: RegexMode;
@@ -18,7 +17,6 @@ export interface RegexRequest {
 export interface RegexMatch {
   end: number;
   groups: (string | null)[];
-  /** Start and end of each group, when the `d` flag asks for them. */
   groupRanges: ([number, number] | null)[] | null;
   index: number;
   named: [string, string | null][];
@@ -29,7 +27,6 @@ export type RegexResult =
   | {
       status: "ok";
       matches: RegexMatch[];
-      /** Matches found, which can exceed the matches listed. */
       matchCount: number;
       output: string | null;
       parts: string[] | null;
@@ -70,7 +67,6 @@ function toMatch(execResult: RegExpExecArray): RegexMatch {
   };
 }
 
-/** Finds matches the way the flags ask: all of them with `g`, otherwise the first. */
 function collectMatches(regex: RegExp, text: string, limit: number) {
   const matches: RegExpExecArray[] = [];
   let count = 0;
@@ -94,7 +90,6 @@ function selectGroup(match: RegExpExecArray, group: string) {
   return match.groups?.[group];
 }
 
-/** Runs a regular expression in one of the tool's modes; errors carry the engine's message. */
 export function runRegex(request: RegexRequest): RegexResult {
   let regex: RegExp;
   try {
@@ -147,7 +142,6 @@ export function runRegex(request: RegexRequest): RegexResult {
   };
 }
 
-/** Escapes text so a regular expression matches it literally. */
 export function escapeRegex(text: string) {
   return text.replaceAll(/[$()*+./?[\\\]^{|}]/g, "\\$&");
 }

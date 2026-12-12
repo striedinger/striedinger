@@ -2,7 +2,6 @@ import { IosSkeleton } from "../../../components/ios/ios-skeleton";
 
 const detailRows = ["dimensions", "size", "elements"];
 
-/** The preview, code, and details sections in placeholder form, in the editor's layout. */
 export default function SvgLoading() {
   return (
     <div

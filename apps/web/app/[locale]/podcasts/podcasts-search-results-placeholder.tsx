@@ -6,11 +6,6 @@ import { PodcastsSearchResultList } from "./podcasts-search-result-list";
 
 const placeholderRows = [0, 1, 2, 3, 4, 5];
 
-/**
- * Each query is its own URL, so a new search renders a new screen. Until its results arrive,
- * it shows the previous results dimmed, the way the search field updates results in place,
- * or placeholder rows for the first search.
- */
 export function PodcastsSearchResultsPlaceholder() {
   const previousResults = readLatestSearchResults();
   if (previousResults) return <PodcastsSearchResultList results={previousResults} />;

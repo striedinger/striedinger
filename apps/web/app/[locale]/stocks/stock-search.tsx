@@ -13,12 +13,10 @@ import type { StockIdentity, StocksLabels } from "./types";
 import { iosGlassClassName } from "../../../components/ios/ios-glass";
 
 interface StockSearchProps {
-  /** The page's URL with the search query changed, which the server answers with suggestions. */
   getSearchHref: (query: string) => string;
   initialQuery: string;
   labels: StocksLabels;
   onSelectStock: (stock: StockIdentity) => void;
-  /** Suggestions for `initialQuery`, streaming from the server. */
   searchResults: Promise<StockIdentity[]>;
   watchlist: readonly StockIdentity[];
 }

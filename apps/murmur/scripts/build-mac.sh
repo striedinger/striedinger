@@ -108,8 +108,6 @@ set(CMAKE_CXX_COMPILER_TARGET $CLANG_TARGET)
 set(CMAKE_AR "$AR")
 set(CMAKE_RANLIB "$RANLIB")
 set(CMAKE_INSTALL_NAME_TOOL "$INSTALL_NAME_TOOL")
-# -fuse-ld=lld (not a path) tells clang the linker is lld, so it passes the Mach-O
-# arguments ld64.lld requires, such as -platform_version.
 set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=lld --ld-path=$LD64 -L$CLANG_RT_DIR")
 set(CMAKE_SHARED_LINKER_FLAGS_INIT "-fuse-ld=lld --ld-path=$LD64 -L$CLANG_RT_DIR")
 set(CMAKE_MODULE_LINKER_FLAGS_INIT "-fuse-ld=lld --ld-path=$LD64 -L$CLANG_RT_DIR")
@@ -117,7 +115,6 @@ set(CMAKE_FIND_ROOT_PATH "$SDKROOT")
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
-# Metal shaders are embedded as source and compiled at runtime, so no Metal compiler is needed.
 set(GGML_METAL_EMBED_LIBRARY ON CACHE BOOL "" FORCE)
 EOF
   export "CMAKE_TOOLCHAIN_FILE_$TRIPLE_ENV=$TOOLCHAIN"

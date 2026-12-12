@@ -18,7 +18,6 @@ interface PdfStatusSectionProps {
   stageLabel: string;
 }
 
-/** Progress while a PDF is processed, then the finished file with its savings and download. */
 export function PdfStatusSection({
   isProcessing,
   labels,

@@ -1,4 +1,3 @@
-"""Reproduce erasure behavior using the monorepo's official TypeScript compiler."""
 import json
 import pathlib
 import subprocess

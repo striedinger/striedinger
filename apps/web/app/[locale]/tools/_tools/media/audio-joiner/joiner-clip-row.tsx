@@ -17,7 +17,6 @@ interface JoinerClipRowProps {
 const iconButtonClassName =
   "flex size-8 items-center justify-center rounded-full bg-ios-fill text-ios-tint outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:opacity-60 disabled:text-ios-tertiary-label [&_svg]:size-3.5";
 
-/** One clip in the join order, with buttons to move or remove it. */
 export function JoinerClipRow({
   canMoveDown,
   canMoveUp,

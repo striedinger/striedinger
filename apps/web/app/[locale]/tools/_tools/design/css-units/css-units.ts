@@ -4,9 +4,7 @@ export const fontRelativeUnits = ["px", "rem", "em", "%", "pt"] as const;
 export type FontRelativeUnit = (typeof fontRelativeUnits)[number];
 
 export interface FontContext {
-  /** The parent element's font size in px, which `em` and `%` are relative to. */
   parentSize: number;
-  /** The root font size in px, which `rem` is relative to. */
   rootSize: number;
 }
 
@@ -45,16 +43,13 @@ export const viewportUnits = [
 export type ViewportUnit = (typeof viewportUnits)[number];
 
 export interface ViewportContext {
-  /** Height of browser toolbars that can collapse, which separates small and large viewports. */
   dynamicToolbarHeight: number;
   height: number;
-  /** Whether those toolbars are showing now, which `dvh` follows. */
   toolbarsVisible: boolean;
   width: number;
 }
 
-/** One viewport unit in px: 1% of the matching viewport dimension. */
-export function viewportUnitSize(unit: ViewportUnit, context: ViewportContext) {
+function viewportUnitSize(unit: ViewportUnit, context: ViewportContext) {
   const largeHeight = context.height;
   const smallHeight = Math.max(0, context.height - context.dynamicToolbarHeight);
   const dynamicHeight = context.toolbarsVisible ? smallHeight : largeHeight;
@@ -109,7 +104,6 @@ export type DevicePresetId = (typeof devicePresets)[number]["id"];
 
 export type SnapMode = "round" | "floor" | "ceil";
 
-/** Snaps a value to the nearest multiple of the grid. */
 export function snapToGrid(value: number, grid: number, mode: SnapMode) {
   if (!(grid > 0)) return value;
   const multiple = value / grid;
@@ -122,7 +116,6 @@ export function snapToGrid(value: number, grid: number, mode: SnapMode) {
   return roundTo(snapped * grid, 4);
 }
 
-/** Every number in a list typed with commas, spaces, semicolons, or line breaks. */
 export function parseNumberList(text: string) {
   return text
     .split(/[\s,;]+/)
@@ -157,7 +150,6 @@ export interface SpacingToken {
   pixels: number;
 }
 
-/** Spacing tokens of `base` × each multiplier, named by multiplier or by T-shirt size. */
 export function createSpacingScale(
   base: number,
   multipliers: readonly number[],
@@ -235,7 +227,6 @@ function formatMarkdownRow(row: readonly string[]) {
     .join(" | ")} |`;
 }
 
-/** A table with a header row as CSV or a Markdown table. */
 export function formatTable(
   header: readonly string[],
   rows: readonly (readonly string[])[],

@@ -3,9 +3,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { basename, extname } from "node:path";
 import { parseSync } from "oxc-parser";
 
-export type Language = "script" | "rust" | "swift" | "css" | "hash";
+type Language = "script" | "rust" | "swift" | "css" | "hash";
 
-export interface Comment {
+interface Comment {
   start: number;
   end: number;
   text: string;
@@ -17,7 +17,7 @@ const hashFileNames = new Set([".gitignore", ".env.example", "Dockerfile"]);
 const excludedPrefixes = [".agents/", "apps/web/licenses/", "apps/web/public/vendor/"];
 const generatedFileNames = new Set(["next-env.d.ts"]);
 
-export function languageOf(path: string): Language | null {
+function languageOf(path: string): Language | null {
   if (
     excludedPrefixes.some(function isExcluded(prefix) {
       return path.startsWith(prefix);
@@ -225,7 +225,7 @@ function hashComments(source: string): Comment[] {
   return comments;
 }
 
-export function findComments(path: string, language: Language, source: string): Comment[] {
+function findComments(path: string, language: Language, source: string): Comment[] {
   switch (language) {
     case "script":
       return scriptComments(path, source);
@@ -246,40 +246,20 @@ const scriptDirectivePattern =
   /^(?:\/\/|\/\*)\s*(?:oxlint-(?:disable|enable)|eslint-(?:disable|enable)|@ts-(?:expect-error|ignore|nocheck|check)|@vitest-environment|@jsxImportSource|prettier-ignore|oxfmt-ignore|webpackIgnore|turbopackIgnore|@vite-ignore|[#@]__PURE__)/;
 const hashDirectivePattern =
   /^#\s*(?:shellcheck\s|noqa|type:|pragma|yaml-language-server:|syntax=)|^#:schema/;
-const actionPinPattern = /uses:\s*\S+@[\da-f]{40}\s*$/;
-const versionTagPattern = /^#\s*v?\d+(?:\.\d+)*\s*$/;
-
-export function isAllowed(language: Language, comment: Comment, source: string): boolean {
+function isAllowed(language: Language, comment: Comment): boolean {
   const { text } = comment;
   if (noticePattern.test(text)) return true;
   switch (language) {
     case "script":
-      return (
-        text.startsWith("/**") ||
-        text.startsWith("/// <reference") ||
-        scriptDirectivePattern.test(text)
-      );
+      return text.startsWith("/// <reference") || scriptDirectivePattern.test(text);
     case "rust":
-      return (
-        (/^\/\/[/!]/.test(text) && !text.startsWith("////")) ||
-        (/^\/\*[*!]/.test(text) && !text.startsWith("/***")) ||
-        /^\/\/\s*SAFETY:/.test(text)
-      );
+      return false;
     case "swift":
-      return (
-        (text.startsWith("///") && !text.startsWith("////")) ||
-        text.startsWith("/**") ||
-        /^\/\/\s*(?:swift-tools-version|swiftlint:)/.test(text)
-      );
+      return /^\/\/\s*(?:swift-tools-version|swiftlint:)/.test(text);
     case "css":
-      return text.startsWith("/*!") || /^\/\*\s*(?:prettier-ignore|oxfmt-ignore)/.test(text);
-    case "hash": {
-      if (comment.start === 0 && text.startsWith("#!")) return true;
-      if (hashDirectivePattern.test(text)) return true;
-      const lineStart = source.lastIndexOf("\n", comment.start - 1) + 1;
-      const code = source.slice(lineStart, comment.start);
-      return actionPinPattern.test(code) && versionTagPattern.test(text);
-    }
+      return /^\/\*\s*(?:prettier-ignore|oxfmt-ignore)/.test(text);
+    case "hash":
+      return (comment.start === 0 && text.startsWith("#!")) || hashDirectivePattern.test(text);
   }
 }
 
@@ -317,7 +297,7 @@ function removeOne(source: string, comment: Comment): string {
   return source.slice(0, start) + source.slice(joined);
 }
 
-export function removeComments(source: string, comments: Comment[]): string {
+function removeComments(source: string, comments: Comment[]): string {
   return [...comments]
     .toSorted(function lastFirst(left, right) {
       return right.start - left.start;
@@ -325,11 +305,11 @@ export function removeComments(source: string, comments: Comment[]): string {
     .reduce(removeOne, source);
 }
 
-export function disallowedComments(path: string, source: string): Comment[] {
+function disallowedComments(path: string, source: string): Comment[] {
   const language = languageOf(path);
   if (language === null) return [];
   return findComments(path, language, source).filter(function isDisallowed(comment) {
-    return !isAllowed(language, comment, source);
+    return !isAllowed(language, comment);
   });
 }
 
@@ -372,7 +352,7 @@ function main() {
   }
   if (violations > 0) {
     process.stderr.write(
-      `\n${violations} comments are not allowed. Comments are limited to doc comments, tool directives, license notices, \`// SAFETY:\` notes, and action version tags. Run \`pnpm comments:fix\` to remove them.\n`,
+      `\n${violations} comments are not allowed. Only tool directives and license notices are allowed. Run \`pnpm comments:fix\` to remove them.\n`,
     );
     process.exitCode = 1;
   }

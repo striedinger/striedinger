@@ -10,7 +10,6 @@ export type OnDeviceAiApi =
   | "Summarizer"
   | "Translator";
 
-/** One question for the browser, such as "can it summarize into Spanish?", asked once. */
 export interface OnDeviceAiProbe {
   api: OnDeviceAiApi;
   check: () => Promise<AIAvailability>;
@@ -22,15 +21,10 @@ const results = new Map<string, boolean>();
 const pendingKeys = new Set<string>();
 const listeners = new Set<() => void>();
 
-/** True when the browser exposes the API at all. Costs one property lookup and no download. */
 export function hasOnDeviceAi(api: OnDeviceAiApi) {
   return typeof globalThis === "object" && api in globalThis;
 }
 
-/**
- * Describes an availability check. Probes with the same API and key are the same object, so
- * components can create them during render.
- */
 export function defineOnDeviceAiProbe(
   api: OnDeviceAiApi,
   key: string,
@@ -73,11 +67,6 @@ function startProbe(probe: OnDeviceAiProbe) {
     });
 }
 
-/**
- * Whether an on-device AI feature can run here. False on the server, during hydration, and in
- * every browser without the API, so features render nothing until the browser confirms them
- * and stay invisible everywhere else.
- */
 export function useOnDeviceAi(probe: OnDeviceAiProbe | null) {
   return useSyncExternalStore(
     function subscribeToAvailability(listener) {

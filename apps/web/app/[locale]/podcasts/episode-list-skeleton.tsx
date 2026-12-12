@@ -4,7 +4,6 @@ interface EpisodeListSkeletonProps {
   label: string;
 }
 
-/** Stand-in rows shown while a show's episodes stream in. */
 export function EpisodeListSkeleton({ label }: EpisodeListSkeletonProps) {
   return (
     <div role="status" aria-label={label} className="flex flex-col gap-6 px-4 pt-4">

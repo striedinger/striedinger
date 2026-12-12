@@ -152,7 +152,7 @@ export async function collectBrowserDiagnostics(
   ];
 }
 
-export function serializeDiagnosticValue(value: unknown, unavailable: string): string {
+function serializeDiagnosticValue(value: unknown, unavailable: string): string {
   if (value === undefined || value === null || value === "") {
     return unavailable;
   }
@@ -186,7 +186,7 @@ export function serializeDiagnosticValue(value: unknown, unavailable: string): s
     : serialized;
 }
 
-export function normalizeNavigatorPropertyValue(value: unknown): unknown {
+function normalizeNavigatorPropertyValue(value: unknown): unknown {
   return typeof value === "function" || (typeof value === "object" && value !== null)
     ? true
     : value;
@@ -299,7 +299,7 @@ async function collectClientHints(
 function collectPluginsAndMimeTypes(
   labels: BrowserDiagnosticsLabels,
 ): ReadonlyArray<DiagnosticRow> {
-  // oxlint-disable typescript/no-deprecated -- reporting the legacy plugin and MIME type lists is the purpose of these rows
+  // oxlint-disable typescript/no-deprecated
   const plugins = Array.from(navigator.plugins, function formatPlugin(plugin) {
     return `${plugin.name} (${plugin.filename === "" ? labels.unavailable : plugin.filename})`;
   });

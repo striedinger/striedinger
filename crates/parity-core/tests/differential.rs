@@ -1,4 +1,3 @@
-//! Random bit-pattern and adversarial primitive differential semantics against Node.
 use parity_core::{Intrinsics, Language, Value, evaluate, lower_module};
 use std::fmt::Write as FmtWrite;
 use std::{

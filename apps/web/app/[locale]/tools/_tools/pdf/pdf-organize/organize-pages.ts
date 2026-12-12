@@ -1,9 +1,7 @@
 import { expandPageRanges, parsePageRanges, type PageRangeError } from "../shared/page-ranges";
 
-/** A page in the organized document: a page of a source PDF, or a blank page. */
 export interface OrganizerPage {
   id: string;
-  /** Clockwise degrees added to the page's own rotation. */
   rotation: number;
   source:
     | { kind: "pdf"; documentId: string; pageNumber: number }
@@ -18,7 +16,6 @@ function inSet(ids: ReadonlySet<string>) {
   };
 }
 
-/** Turns the chosen pages by a multiple of 90 degrees. */
 export function rotatePages(
   pages: readonly OrganizerPage[],
   ids: ReadonlySet<string>,
@@ -31,7 +28,6 @@ export function rotatePages(
   });
 }
 
-/** Removes the chosen pages. */
 export function deletePages(
   pages: readonly OrganizerPage[],
   ids: ReadonlySet<string>,
@@ -41,7 +37,6 @@ export function deletePages(
   });
 }
 
-/** Inserts a copy right after each chosen page and returns the copies' ids too. */
 export function duplicatePages(
   pages: readonly OrganizerPage[],
   ids: ReadonlySet<string>,
@@ -57,10 +52,6 @@ export function duplicatePages(
   return { copies, pages: result };
 }
 
-/**
- * Moves the chosen pages, keeping their order, so they start where the page at `targetIndex`
- * of the current list was; `pages.length` moves them to the end.
- */
 export function movePages(
   pages: readonly OrganizerPage[],
   ids: ReadonlySet<string>,
@@ -74,7 +65,6 @@ export function movePages(
   return [...remaining.slice(0, insertAt), ...moving, ...remaining.slice(insertAt)];
 }
 
-/** Moves the chosen pages one place earlier (-1) or later (1), as a block. */
 export function shiftPages(
   pages: readonly OrganizerPage[],
   ids: ReadonlySet<string>,
@@ -90,7 +80,6 @@ export function shiftPages(
   return last === pages.length - 1 ? [...pages] : movePages(pages, ids, last + 2);
 }
 
-/** Reverses the chosen pages in their places, or every page when none are chosen. */
 export function reversePages(
   pages: readonly OrganizerPage[],
   ids: ReadonlySet<string>,
@@ -106,7 +95,6 @@ export function reversePages(
   });
 }
 
-/** Lists the ids between two pages, inclusive, for a shift-click selection. */
 export function getRangeIds(
   pages: readonly OrganizerPage[],
   anchorId: string,
@@ -127,7 +115,6 @@ export function getRangeIds(
   );
 }
 
-/** Chooses the pages at odd (1, 3, 5…) or even positions. */
 export function getParityIds(pages: readonly OrganizerPage[], parity: "odd" | "even") {
   return new Set(
     pages.flatMap(function matchParity(page, index) {
@@ -136,7 +123,6 @@ export function getParityIds(pages: readonly OrganizerPage[], parity: "odd" | "e
   );
 }
 
-/** Chooses pages by position with a range string such as `1-3, 8-`. */
 export function getRangeStringIds(
   pages: readonly OrganizerPage[],
   input: string,
@@ -154,13 +140,8 @@ export function getRangeStringIds(
   };
 }
 
-/** Ink below this share of a page's pixels counts as blank: specks, scanner dust, page numbers. */
 export const blankInkRatio = 0.002;
 
-/**
- * The share of pixels in RGBA data that are not near white, used to find blank pages.
- * Transparent pixels count as white paper.
- */
 export function measureInkRatio(pixels: Uint8ClampedArray, whiteThreshold = 230) {
   const pixelCount = pixels.length / 4;
   if (pixelCount === 0) return 0;

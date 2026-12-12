@@ -48,7 +48,6 @@ function formatIntensity(value: number) {
   return value.toFixed(2);
 }
 
-/** Soft UI (neumorphism): a surface extruded from or pressed into its background. */
 export function SoftUiEditor({ messages }: SoftUiEditorProps) {
   const [options, setOptions] = useState<SoftUiOptions>({
     blur: 40,

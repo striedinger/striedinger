@@ -10,10 +10,6 @@ interface ReceivedFileLinkProps {
   name: string;
 }
 
-/**
- * Downloads a received file through an object URL that lives exactly as long as the link is
- * shown, so it works again when Next.js shows the page it kept hidden.
- */
 export function ReceivedFileLink({
   blob,
   children,
@@ -22,7 +18,7 @@ export function ReceivedFileLink({
   name,
 }: ReceivedFileLinkProps) {
   return (
-    // oxlint-disable-next-line jsx-a11y/anchor-is-valid -- The ref sets the href to an object URL for as long as the link is shown.
+    // oxlint-disable-next-line jsx-a11y/anchor-is-valid
     <a
       ref={function linkBlob(link) {
         if (!link) return undefined;

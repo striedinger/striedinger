@@ -1,4 +1,3 @@
-/** Counts characters as Unicode code points, the way JSON Schema measures string length. */
 export function countCodePoints(text: string) {
   let count = 0;
   for (

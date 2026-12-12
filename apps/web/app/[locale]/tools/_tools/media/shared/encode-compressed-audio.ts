@@ -9,7 +9,6 @@ export type CompressedAudioFormat = "m4a" | "webm";
 
 const formatCodecs = { m4a: "aac", webm: "opus" } as const;
 
-/** The compressed formats this browser can encode a clip with this channel count into. */
 export async function getCompressedAudioFormats(channelCount: number) {
   const { canEncodeAudio } = await import("mediabunny");
   const candidates = ["m4a", "webm"] as const;
@@ -30,10 +29,6 @@ export async function getCompressedAudioFormats(channelCount: number) {
 
 const chunkFrames = 48_000;
 
-/**
- * Feeds a clip to an audio source in one-second chunks of planar float samples, waiting for the
- * encoder between chunks. Pass Mediabunny's `AudioSample` class, which callers load lazily.
- */
 export async function addClipSamples(
   source: MediabunnyAudioSampleSource,
   clip: AudioClip,
@@ -55,13 +50,12 @@ export async function addClipSamples(
       sampleRate: clip.sampleRate,
       timestamp: start / clip.sampleRate,
     });
-    // oxlint-disable-next-line no-await-in-loop -- Waiting for each chunk respects the encoder's backpressure.
+    // oxlint-disable-next-line no-await-in-loop
     await source.add(sample);
     sample.close();
   }
 }
 
-/** Encodes a clip as AAC in an M4A file or as Opus in a WebM file, at a high-quality bitrate. */
 export async function encodeCompressedAudio(clip: AudioClip, format: CompressedAudioFormat) {
   const {
     AudioSample,

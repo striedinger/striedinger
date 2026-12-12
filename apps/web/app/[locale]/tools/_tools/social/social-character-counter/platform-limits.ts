@@ -16,13 +16,10 @@ export interface PlatformLimit {
   id: string;
   limit: number;
   method: CountingMethod;
-  /** A brand name, shown as is in every language. */
   platform: string;
-  /** Estimated rendered width a search result fits before it is cut off. */
   pixelLimit?: number;
 }
 
-/** Character limits as each platform enforces or recommends them. */
 export const platformLimits: readonly PlatformLimit[] = [
   { id: "x", platform: "X", field: "Post", limit: 280, method: "twitter" },
   { id: "threads", platform: "Threads", field: "Post", limit: 500, method: "code-points" },
@@ -92,10 +89,6 @@ const arialWidths =
     .split(",")
     .map(Number);
 
-/**
- * Estimates how wide text renders in a search result, using Arial's advance widths: 20px for
- * titles and 14px for descriptions, as Google shows them on desktop.
- */
 export function estimatePixelWidth(text: string, fontSize: number) {
   let units = 0;
   for (const character of text) {
@@ -108,7 +101,6 @@ export function estimatePixelWidth(text: string, fontSize: number) {
   return Math.round((units * fontSize) / 1000);
 }
 
-/** Hashtags in text, such as `#launch`, counted the way Instagram limits them. */
 export function findHashtags(text: string) {
   return Array.from(
     text.matchAll(/(?:^|[^\p{L}\p{N}_&/])#([\p{L}\p{N}_]*\p{L}[\p{L}\p{N}_]*)/gu),
@@ -118,7 +110,6 @@ export function findHashtags(text: string) {
   );
 }
 
-/** Mentions in text, such as `@name`. */
 export function findMentions(text: string) {
   return Array.from(
     text.matchAll(/(?:^|[^\p{L}\p{N}_.])@([\p{L}\p{N}_.]{1,30})/gu),

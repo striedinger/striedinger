@@ -16,7 +16,6 @@ export interface ParsedTable {
   rows: string[][];
 }
 
-/** Parses delimited text and inspects it for structural problems, for a table worker. */
 export function parseTableRequest({ delimiter, hasHeader, text }: ParseTableRequest): ParsedTable {
   const parsed = parseDelimitedText(text, delimiter);
   return {

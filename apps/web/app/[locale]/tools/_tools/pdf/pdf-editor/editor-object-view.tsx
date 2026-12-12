@@ -8,7 +8,6 @@ interface EditorObjectViewProps {
   object: EditorObject;
 }
 
-/** Draws one editor object in page points, the way it will look in the saved PDF. */
 export function EditorObjectView({ object }: EditorObjectViewProps) {
   const { rect } = object;
   switch (object.kind) {
@@ -160,7 +159,7 @@ export function EditorObjectView({ object }: EditorObjectViewProps) {
           {object.text.split(/\r?\n/).map(function renderLine(line, index) {
             return (
               <tspan
-                // oxlint-disable-next-line react/no-array-index-key -- Lines are identified by their position in the text.
+                // oxlint-disable-next-line react/no-array-index-key
                 key={index}
                 x={rect.left}
                 y={rect.top + object.size * (textBaseline + index * textLineHeight)}

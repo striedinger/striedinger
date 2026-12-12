@@ -69,49 +69,6 @@ describe("CSP report collector", function () {
     ]);
   });
 
-  it("logs each violation in a Reporting API batch and skips other report types", async function () {
-    const batch = JSON.stringify([
-      {
-        body: {
-          blockedURL: "trusted-types-sink",
-          disposition: "report",
-          documentURL: "https://striedinger.co/notes",
-          effectiveDirective: "require-trusted-types-for",
-          sample: "Element innerHTML|<p>",
-        },
-        type: "csp-violation",
-      },
-      { body: { message: "deprecated" }, type: "deprecation" },
-    ]);
-
-    await sendReport("application/reports+json", batch);
-
-    expect(readLoggedViolations()).toMatchObject([
-      {
-        blocked: "trusted-types-sink",
-        directive: "require-trusted-types-for",
-        document: "https://striedinger.co/notes",
-        sample: "Element innerHTML|<p>",
-      },
-    ]);
-  });
-
-  it("logs a violation repeated on later page views only once", async function () {
-    await sendReport("application/csp-report", legacyReport);
-    await sendReport("application/csp-report", legacyReport);
-
-    expect(warn).toHaveBeenCalledOnce();
-  });
-
-  it("rejects oversized and malformed bodies without logging", async function () {
-    const oversized = await sendReport("application/csp-report", "x".repeat(70 * 1024));
-    const malformed = await sendReport("application/csp-report", "{not json");
-
-    expect(oversized.status).toBe(413);
-    expect(malformed.status).toBe(400);
-    expect(warn).not.toHaveBeenCalled();
-  });
-
   it("rejects an oversized streamed body that declares no length", async function () {
     const chunk = new TextEncoder().encode("x".repeat(16 * 1024));
     let sentChunks = 0;

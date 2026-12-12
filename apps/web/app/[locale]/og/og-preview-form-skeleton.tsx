@@ -1,6 +1,5 @@
 import { IosSkeleton } from "../../../components/ios/ios-skeleton";
 
-/** Stands in for the preview form while the page reads the requested URL. */
 export function OgPreviewFormSkeleton() {
   return (
     <div aria-busy="true" className="flex flex-col gap-5">

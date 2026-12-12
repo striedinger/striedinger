@@ -17,10 +17,6 @@ const standardCodes = alphabetCodes(standardAlphabet);
 const urlSafeCodes = alphabetCodes(urlSafeAlphabet);
 const paddingCode = 61;
 
-/**
- * Encodes bytes as Base64 (RFC 4648), or as Base64url with `urlSafe`. Encode large inputs in
- * slices whose length is a multiple of 3 and join the results.
- */
 export function encodeBase64(bytes: Uint8Array, { padding, urlSafe }: Base64Options) {
   const codes = urlSafe ? urlSafeCodes : standardCodes;
   const output = new Uint8Array(Math.ceil(bytes.length / 3) * 4);
@@ -50,7 +46,6 @@ export function encodeBase64(bytes: Uint8Array, { padding, urlSafe }: Base64Opti
   return asciiDecoder.decode(output.subarray(0, outputIndex));
 }
 
-/** Breaks Base64 into lines of a fixed length, such as 76 characters for MIME. */
 export function wrapLines(text: string, lineLength: number) {
   const lines: string[] = [];
   for (let index = 0; index < text.length; index += lineLength) {
@@ -71,15 +66,11 @@ export type Base64DecodeResult =
   | { ok: false; reason: "invalid-character"; character: string; position: number }
   | { ok: false; reason: "invalid-length" };
 
-/**
- * Decodes standard or URL-safe Base64, ignoring whitespace and tolerating missing padding.
- * Positions in errors count from 1 in the original text.
- */
 export function decodeBase64(text: string): Base64DecodeResult {
   const values: number[] = [];
   let paddingSeen = false;
   for (let index = 0; index < text.length; index += 1) {
-    // oxlint-disable-next-line unicorn/prefer-code-point -- Base64 is ASCII; any other unit is reported as invalid.
+    // oxlint-disable-next-line unicorn/prefer-code-point
     const code = text.charCodeAt(index);
     if (code === 32 || code === 9 || code === 10 || code === 13) continue;
     if (code === paddingCode) {
@@ -120,7 +111,6 @@ export interface ParsedDataUrl {
   mimeType: string;
 }
 
-/** Splits a `data:` URL into its media type and Base64 payload; plain Base64 returns null. */
 export function parseDataUrl(text: string): ParsedDataUrl | null {
   const match = /^\s*data:([^,;]*)((?:;[^,;]*)*?);base64,/i.exec(text);
   if (!match) return null;

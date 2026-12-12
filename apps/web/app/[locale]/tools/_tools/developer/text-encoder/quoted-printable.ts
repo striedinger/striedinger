@@ -10,7 +10,6 @@ function escapeByte(byte: number) {
   return `=${byte.toString(16).toUpperCase().padStart(2, "0")}`;
 }
 
-/** Encodes text as quoted-printable UTF-8 (RFC 2045), keeping lines within 76 characters. */
 export function encodeQuotedPrintable(text: string) {
   return text
     .split(/\r?\n/)
@@ -37,7 +36,6 @@ export function encodeQuotedPrintable(text: string) {
     .join("\r\n");
 }
 
-/** Decodes quoted-printable text, joining soft line breaks. */
 export function decodeQuotedPrintable(text: string): CodecResult {
   const source = text.replaceAll(/=[ \t]*\r?\n/g, "");
   const bytes: number[] = [];

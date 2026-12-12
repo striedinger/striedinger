@@ -4,7 +4,6 @@ import { setOwnProperty } from "./own-property";
 
 export type FlattenPathStyle = "bracket" | "dot";
 
-/** Flattens nested objects and arrays into one object keyed by paths such as `a.b[0]`. */
 export function flattenJson(
   value: JsonValue,
   pathStyle: FlattenPathStyle,

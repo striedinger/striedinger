@@ -7,7 +7,6 @@ interface LiveAudioMonitorProps {
   stream: MediaStream;
 }
 
-/** A live waveform and input level meter for a microphone stream. */
 export function LiveAudioMonitor({ labels, stream }: LiveAudioMonitorProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const meterRef = useRef<HTMLDivElement>(null);

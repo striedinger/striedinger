@@ -1,17 +1,14 @@
 export type TipRounding = "none" | "per-person" | "total";
 
 interface EvenSplitInput {
-  /** The bill before tax. */
   bill: number;
   people: number;
   rounding: TipRounding;
-  /** Tax added on top of the bill. */
   tax: number;
   tipOnPreTax: boolean;
   tipPercent: number;
 }
 
-/** Tips a bill and splits it evenly, rounding up to whole currency units when asked. */
 export function splitEvenly({
   bill,
   people,
@@ -41,20 +38,17 @@ function roundCents(value: number) {
 }
 
 interface UnevenPerson {
-  /** What this person ordered, before tax. */
   amount: number;
 }
 
 interface UnevenSplitInput {
   people: readonly UnevenPerson[];
-  /** Items everyone shares, split equally, before tax. */
   shared: number;
   tax: number;
   tipOnPreTax: boolean;
   tipPercent: number;
 }
 
-/** Splits a bill by what each person ordered, sharing tax in proportion and tip on each share. */
 export function splitUnevenly({ people, shared, tax, tipOnPreTax, tipPercent }: UnevenSplitInput) {
   const sharedEach = people.length > 0 ? shared / people.length : 0;
   const subtotal =
@@ -69,10 +63,6 @@ export function splitUnevenly({ people, shared, tax, tipOnPreTax, tipPercent }: 
   });
 }
 
-/**
- * Adds up amounts typed as `12.50 + 8 + 3`, accepting a decimal comma in parts without a
- * point. Returns `NaN` for text that is not a sum of numbers, and 0 for empty text.
- */
 export function sumAmounts(text: string) {
   const parts = text
     .split(/[+\n;]/)

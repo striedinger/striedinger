@@ -24,7 +24,6 @@ interface ZoomControlsProps {
 
 const zoomStep = 1.25;
 
-/** Zoom out, the current zoom, zoom in, and buttons to fit, fill, or show pixels 1:1. */
 export function ZoomControls({ className, labels, onFitTo, onZoomBy, scale }: ZoomControlsProps) {
   const fitButtons: readonly { label: string; mode: FitMode }[] = [
     { label: labels.fit, mode: "fit" },

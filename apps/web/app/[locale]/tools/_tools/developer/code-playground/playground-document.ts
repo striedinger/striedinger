@@ -4,8 +4,7 @@ export interface PlaygroundSource {
   js: string;
 }
 
-/** Blocks every network request and lets only the inline code and data URLs run. */
-export const playgroundContentSecurityPolicy =
+const playgroundContentSecurityPolicy =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'";
 
 const consoleLevels = ["log", "info", "warn", "error", "debug"] as const;
@@ -72,10 +71,6 @@ function createConsoleBridge(channel: string) {
 })();`;
 }
 
-/**
- * Builds the `srcdoc` for the sandboxed preview: a strict Content Security Policy, a console
- * bridge that reports to the parent through `postMessage`, then the user's code.
- */
 export function buildPlaygroundDocument(source: PlaygroundSource, channel: string) {
   return `<!doctype html>
 <html>
@@ -93,7 +88,6 @@ ${source.html}
 </html>`;
 }
 
-/** Builds a plain single-file page from the playground, without the preview's bridge. */
 export function buildStandaloneDocument(source: PlaygroundSource) {
   return `<!doctype html>
 <html lang="en">
@@ -115,7 +109,6 @@ ${escapeClosingTag(source.js, "script")}
 `;
 }
 
-/** Whether a message posted to the page is a console entry from the current preview run. */
 export function isPlaygroundConsoleMessage(
   data: unknown,
   channel: string,

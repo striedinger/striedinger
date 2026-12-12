@@ -24,7 +24,6 @@ interface FiltersPanelProps {
 
 const thumbnailSide = 160;
 
-/** Film looks previewed live on the photo, with an intensity for the chosen one. */
 export function FiltersPanel({ geometry, look, messages, onChange, source }: FiltersPanelProps) {
   const rendered = renderGeometry(source.preview, source.bitmap, geometry, source.previewScale);
   const base = createThumbnailBase(rendered, thumbnailSide);

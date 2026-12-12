@@ -17,20 +17,13 @@ export interface TimeRange {
 }
 
 interface TimeRangeScrubberProps {
-  /** Drawn under the handles, such as a waveform or a filmstrip. */
   children?: ReactNode;
   className?: string;
   duration: number;
   endLabel: string;
-  /** The shortest selection, in seconds. */
   minimumLength?: number;
   onChange: (range: TimeRange) => void;
-  /** Called when the track is tapped outside the handles, with the time under the pointer. */
   onSeek?: (time: number) => void;
-  /**
-   * The current position, drawn as a line, or `null` to hide it. Pass a store when it moves every
-   * animation frame, so only the line re-renders.
-   */
   playhead?: number | null | ClipPositionStore;
   range: TimeRange;
   startLabel: string;
@@ -38,10 +31,6 @@ interface TimeRangeScrubberProps {
 
 type DragTarget = "start" | "end" | "seek";
 
-/**
- * A timeline with a start and an end handle that select a span, like the trim bar in Photos.
- * Handles drag with a pointer and move with the arrow keys (Shift for whole seconds).
- */
 export function TimeRangeScrubber({
   children,
   className,

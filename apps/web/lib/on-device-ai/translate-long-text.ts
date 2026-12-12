@@ -1,4 +1,3 @@
-/** Translator sessions handle paragraphs best, so long text is translated in pieces. */
 const maximumChunkCharacters = 1_000;
 
 function splitIntoChunks(text: string) {
@@ -15,7 +14,6 @@ function splitIntoChunks(text: string) {
   return chunks;
 }
 
-/** Translates paragraph by paragraph, reporting the translation so far after each piece. */
 export async function translateLongText(
   translator: TranslatorSession,
   text: string,
@@ -25,7 +23,7 @@ export async function translateLongText(
   let translation = "";
   for (const chunk of splitIntoChunks(text)) {
     signal.throwIfAborted();
-    // oxlint-disable-next-line no-await-in-loop -- Pieces translate in order so the text reads top to bottom.
+    // oxlint-disable-next-line no-await-in-loop
     const translatedChunk = await translator.translate(chunk, { signal });
     translation = translation ? `${translation}\n${translatedChunk}` : translatedChunk;
     onText(translation);

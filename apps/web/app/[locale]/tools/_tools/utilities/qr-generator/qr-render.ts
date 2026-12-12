@@ -4,7 +4,6 @@ export type QrErrorCorrection = "L" | "M" | "Q" | "H";
 export type QrModuleShape = "square" | "rounded" | "dots";
 
 export interface QrMatrix {
-  /** Rows of modules, `true` for dark, including the quiet zone. */
   modules: readonly (readonly boolean[])[];
   quietZone: number;
   size: number;
@@ -13,14 +12,11 @@ export interface QrMatrix {
 export interface QrStyle {
   background: string;
   foreground: string;
-  /** An image URL drawn in the center, already sized by `logoScale`. */
   logoHref?: string | undefined;
-  /** The logo's share of the code's width, capped at 24%. */
   logoScale?: number;
   shape: QrModuleShape;
 }
 
-/** The style choices of the QR generator. */
 export interface QrStyleSettings {
   background: string;
   errorCorrection: QrErrorCorrection;
@@ -31,13 +27,8 @@ export interface QrStyleSettings {
   shape: QrModuleShape;
 }
 
-/** The largest share of the code a center logo may cover while H error correction can still recover it. */
 export const maximumLogoScale = 0.24;
 
-/**
- * Encodes text as a QR code matrix. Returns `undefined` when the content does not fit in the
- * largest QR code at the chosen error correction.
- */
 export function createQrMatrix(
   text: string,
   errorCorrection: QrErrorCorrection,
@@ -87,7 +78,6 @@ function renderFinder(x: number, y: number, style: QrStyle) {
   ].join("");
 }
 
-/** Renders a QR matrix as a standalone SVG document in module units. */
 export function renderQrSvg(matrix: QrMatrix, style: QrStyle) {
   const { size, quietZone } = matrix;
   const innerSize = size - quietZone * 2;

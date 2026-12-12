@@ -58,10 +58,6 @@ const botPatterns: readonly (readonly [RegExp, string])[] = [
   [/\b(?:bot|crawler|spider|scraper|crawl|slurp|fetcher)\b/i, ""],
 ];
 
-/**
- * Guesses whether a user agent belongs to a crawler, preview fetcher, or script. Returns
- * its name, an empty string for an unnamed bot, or `undefined` for a person's browser.
- */
 export function detectBot(userAgent: string) {
   for (const [pattern, name] of botPatterns) {
     if (pattern.test(userAgent)) return name;
@@ -69,7 +65,6 @@ export function detectBot(userAgent: string) {
   return undefined;
 }
 
-/** Reads a user agent, refined by User-Agent Client Hints when the browser provides them. */
 export function parseUserAgent(userAgent: string, hints?: UserAgentHints): ParsedUserAgent {
   const clientHints = hints
     ? {

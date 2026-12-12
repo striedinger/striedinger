@@ -1,30 +1,9 @@
 export const noiseColors = ["white", "pink", "brown", "blue", "violet"] as const;
 export type NoiseColor = (typeof noiseColors)[number];
 
-/** A small, fast seeded random generator (mulberry32) returning values from 0 to 1. */
-export function createRandom(seed: number) {
-  let state = seed >>> 0;
-  return function nextRandom() {
-    state = (state + 0x6d_2b_79_f5) >>> 0;
-    let value = state;
-    value = Math.imul(value ^ (value >>> 15), value | 1);
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-    return ((value ^ (value >>> 14)) >>> 0) / 4_294_967_296;
-  };
-}
-
 const targetRms = 0.2;
 
-/**
- * Fills a buffer with noise of a color: white is flat, pink falls 3 dB per octave (Paul
- * Kellet's filter), brown falls 6 dB (leaky integration), blue rises 3 dB, and violet rises
- * 6 dB (differentiated pink and white). The result is scaled to the same average loudness.
- */
-export function generateNoise(
-  color: NoiseColor,
-  length: number,
-  random: () => number = Math.random,
-) {
+function generateNoise(color: NoiseColor, length: number, random: () => number = Math.random) {
   const output = new Float32Array(length);
   let b0 = 0;
   let b1 = 0;
@@ -68,10 +47,6 @@ export function generateNoise(
   return output;
 }
 
-/**
- * Makes a buffer that loops without a seam: noise `fadeLength` longer than needed is
- * generated and its tail is crossfaded into its head with equal power.
- */
 export function generateLoopableNoise(
   color: NoiseColor,
   length: number,
@@ -89,7 +64,6 @@ export function generateLoopableNoise(
   return output;
 }
 
-/** Maps warmth from 0 to 1 to a low-pass cutoff from 20 kHz down to 400 Hz. */
 export function warmthToCutoff(warmth: number) {
   return 20_000 * (400 / 20_000) ** Math.min(1, Math.max(0, warmth));
 }

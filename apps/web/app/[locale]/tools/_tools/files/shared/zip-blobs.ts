@@ -5,12 +5,10 @@ import { sanitizeArchivePath } from "./archive-paths";
 export interface ZipSource {
   data: Blob;
   lastModified?: number;
-  /** The path inside the archive, such as `photos/cat.png`, or `photos/` for an empty folder. */
   path: string;
 }
 
 interface ZipBlobsOptions {
-  /** Deflate level from 0 (store) to 9. Files that are already compressed are always stored. */
   level: number;
   onProgress?: (processedBytes: number, totalBytes: number) => void;
   signal?: AbortSignal;
@@ -21,10 +19,6 @@ const compressedExtensions =
 
 const earliestZipDate = new Date(1980, 0, 2).getTime();
 
-/**
- * Builds a ZIP archive from blobs, reading each one in chunks so large files never have to be
- * held twice, and yielding between chunks so the page stays responsive.
- */
 export async function zipBlobs(
   sources: readonly ZipSource[],
   { level, onProgress, signal }: ZipBlobsOptions,
@@ -58,7 +52,7 @@ export async function zipBlobs(
     const reader = source.data.stream().getReader();
     for (;;) {
       signal?.throwIfAborted();
-      // oxlint-disable-next-line no-await-in-loop -- Chunks are read in order so each file streams into the archive.
+      // oxlint-disable-next-line no-await-in-loop
       const { done, value } = await reader.read();
       if (done) break;
       entry.push(value);

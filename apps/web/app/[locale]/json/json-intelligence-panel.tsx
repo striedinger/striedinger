@@ -15,17 +15,14 @@ import { askAboutJson, generateJsonSchema } from "./json-intelligence";
 
 interface JsonIntelligencePanelProps {
   aiLabels: OnDeviceAiLabels;
-  /** The document, or null while the text is not valid JSON. */
   json: string | null;
   labels: JsonToolLabels;
   locale: string;
   onClose: () => void;
 }
 
-/** An answer remembers the document it describes, so edits hide answers that no longer apply. */
 type JsonAnswer = { json: string; kind: "answer" | "schema"; text: string };
 
-/** Answers questions about the document and drafts a JSON Schema with the on-device model. */
 export function JsonIntelligencePanel({
   aiLabels,
   json,

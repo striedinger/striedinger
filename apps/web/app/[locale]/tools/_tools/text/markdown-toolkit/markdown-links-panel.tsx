@@ -33,7 +33,6 @@ const kindLabelKeys = {
 
 const maximumListedLinks = 500;
 
-/** Lists every link, image, and reference in a document, flagging broken and duplicate ones. */
 export function MarkdownLinksPanel({
   locale,
   markdown,

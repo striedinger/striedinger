@@ -11,7 +11,6 @@ interface BodyMeasurementRowsProps {
   messages: ToolMessages<HealthCalculatorMessageKey>;
 }
 
-/** Height and weight rows in the chosen unit system. */
 export function BodyMeasurementRows({ body, messages }: BodyMeasurementRowsProps) {
   if (body.unitSystem === "metric") {
     return (

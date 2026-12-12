@@ -7,7 +7,6 @@ import { loadDataToolMessages } from "./load-messages";
 
 const getCachedTranslator = cache(createTranslatorForLocale);
 
-/** Translates the strings of every data tool, with the shared tool strings. */
 export function getDataToolsTranslator(locale: Locale) {
   return getCachedTranslator(locale);
 }

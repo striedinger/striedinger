@@ -321,7 +321,6 @@ export function ScientificCalculator({ locale, messages }: ScientificCalculatorP
   );
 }
 
-/** Writes a number the way the expression parser reads it, such as `1.5E21` and `−2`. */
 function toExpressionNumber(value: number) {
   return toPlainNumber(value, 15).replace(/e\+?/, "E").replace(/^-/, "−");
 }

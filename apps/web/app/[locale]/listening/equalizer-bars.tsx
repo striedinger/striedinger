@@ -11,7 +11,6 @@ const barDelays = [
   "",
 ];
 
-/** The bouncing bars beside a song that is playing, resting low while it is paused. */
 export function EqualizerBars({ isPlaying }: EqualizerBarsProps) {
   return (
     <span aria-hidden="true" className="flex h-3 items-end gap-0.5">

@@ -16,7 +16,6 @@ interface MetadataSegmentListProps {
 
 const maxTagsPerBlock = 400;
 
-/** Every parsed block, such as EXIF or XMP, as a disclosure group listing all of its tags. */
 export function MetadataSegmentList({ messages, segments }: MetadataSegmentListProps) {
   const blocks = Object.entries(segments).flatMap(function selectBlock([name, tags]) {
     if (!tags || typeof tags !== "object") return [];

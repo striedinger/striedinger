@@ -15,7 +15,6 @@ export type InspectorReply =
   | { id: number; levels: Float32Array; loudness: LoudnessStats }
   | { error: true; id: number };
 
-/** The loudest absolute sample in each of `count` equal spans, across all channels. */
 function measureLevels(channels: readonly Float32Array[], count: number) {
   const length = channels[0]?.length ?? 0;
   const levels = new Float32Array(count);

@@ -46,11 +46,6 @@ const copyLimit = 256 * 1024;
 const fieldClassName =
   "h-9 min-w-0 flex-1 rounded-ios-md bg-ios-tertiary-fill px-3 font-mono text-ios-subheadline text-ios-label caret-ios-tint outline-none placeholder:text-ios-tertiary-label focus-visible:ring-2 focus-visible:ring-ios-tint/40";
 
-/**
- * A virtualized hex viewer that reads only the rows on screen, so files of any size open
- * instantly. Very long files map the scroll range onto rows proportionally, because browsers
- * cap how tall an element can be.
- */
 export function HexViewer({ file, locale, messages }: HexViewerProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const hintId = useId();

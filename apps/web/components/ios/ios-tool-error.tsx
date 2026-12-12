@@ -10,12 +10,11 @@ import type { ToolErrorProps } from "../tool-error";
 import { useErrorMessages } from "../use-error-messages";
 import { iosFilledButtonClassName } from "./ios-button-styles";
 
-/** The error boundary screen for native apps, styled like an iOS content-unavailable view. */
 export function IosToolError({ error, retry }: ToolErrorProps) {
   const messages = useErrorMessages();
   useEffect(
     function reportUnexpectedError() {
-      // oxlint-disable-next-line no-console -- Reports the error this boundary caught.
+      // oxlint-disable-next-line no-console
       console.error(error);
     },
     [error],

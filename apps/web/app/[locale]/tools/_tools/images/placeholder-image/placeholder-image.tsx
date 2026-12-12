@@ -273,7 +273,7 @@ export function PlaceholderImage({ messages }: PlaceholderImageProps) {
                 void run(async function zipBatch() {
                   const entries = [];
                   for (const size of batchSizes) {
-                    // oxlint-disable-next-line no-await-in-loop -- Rendering one size at a time keeps memory use bounded.
+                    // oxlint-disable-next-line no-await-in-loop
                     const data = await renderPlaceholder({ ...design, ...size }, format);
                     entries.push({
                       name: `placeholder-${size.width}x${size.height}.${extensions[format]}`,

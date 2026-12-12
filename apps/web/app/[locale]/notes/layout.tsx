@@ -23,10 +23,6 @@ interface NotesLayoutProps {
   children: ReactNode;
 }
 
-/**
- * Notes keeps every note in this browser, so its folders, lists, editor, and toolbars live in
- * this layout and stay mounted while the folder and note routes below change.
- */
 export default async function NotesLayout({ children }: NotesLayoutProps) {
   const appSwitcherLabels = await getAppSwitcherLabels(await getRequestLocale());
 

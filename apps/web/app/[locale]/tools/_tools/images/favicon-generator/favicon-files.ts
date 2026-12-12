@@ -1,6 +1,4 @@
-/** One PNG the generator writes, with where it goes in the ZIP. */
 export interface IconFile {
-  /** `maskable` keeps the art inside the safe zone; `opaque` fills transparency, as iOS requires. */
   kind: "standard" | "maskable" | "opaque";
   path: string;
   size: number;
@@ -20,7 +18,6 @@ export const webIconFiles: readonly IconFile[] = [
 
 interface IosIconSlot {
   idiom: "iphone" | "ipad" | "ios-marketing";
-  /** Points, such as `20` or `83.5`. */
   points: number;
   scale: 1 | 2 | 3;
 }
@@ -52,7 +49,6 @@ function iosFileName(size: number) {
   return `icon-${size}.png`;
 }
 
-/** The distinct PNGs an Xcode app icon set needs, from 20 to 1024 pixels. */
 export const iosIconFiles: readonly IconFile[] = [
   ...new Set(
     iosIconSlots.map(function toPixels(slot) {
@@ -67,7 +63,6 @@ export const iosIconFiles: readonly IconFile[] = [
     return { path: `${iosFolder}/${iosFileName(size)}`, size, kind: "opaque" as const };
   });
 
-/** The `Contents.json` Xcode reads to place each icon in an app icon set. */
 export function createIosContentsJson() {
   return JSON.stringify(
     {
@@ -94,7 +89,6 @@ const androidDensities = [
   ["xxxhdpi", 192],
 ] as const;
 
-/** Legacy Android launcher icons for each screen density, plus the Play Store icon. */
 export const androidIconFiles: readonly IconFile[] = [
   ...androidDensities.map(function toFile([density, size]): IconFile {
     return { path: `android/mipmap-${density}/ic_launcher.png`, size, kind: "standard" };
@@ -109,7 +103,6 @@ export interface ManifestOptions {
   themeColor: string;
 }
 
-/** The web app manifest that points browsers at the Android and maskable icons. */
 export function createWebManifest({
   backgroundColor,
   name,
@@ -139,7 +132,6 @@ export function createWebManifest({
   );
 }
 
-/** The `<head>` tags that link every generated icon. */
 export function createHeadSnippet({ hasSvg, themeColor }: { hasSvg: boolean; themeColor: string }) {
   return [
     '<link rel="icon" href="/favicon.ico" sizes="48x48">',

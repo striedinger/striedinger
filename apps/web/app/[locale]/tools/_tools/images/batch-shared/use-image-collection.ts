@@ -5,9 +5,7 @@ import { useState } from "react";
 import { loadImageBitmap } from "../../../../../../lib/tools/images";
 import { isImageFile } from "./is-image-file";
 
-/** A decoded image the user added, with an object URL for thumbnails. */
 export interface CollectedImage {
-  /** Kept only when the tool asked for it: the full image, or a copy no larger than `bitmapMaxSide`. */
   bitmap: ImageBitmap | null;
   file: File;
   height: number;
@@ -17,12 +15,10 @@ export interface CollectedImage {
 }
 
 interface ImageCollectionOptions {
-  /** Keep a decoded bitmap per image, scaled down so its longest side is at most this; `Infinity` keeps full size. */
   bitmapMaxSide?: number;
   maxFiles: number;
 }
 
-/** Why some files were not added in the last batch. */
 export interface ImageCollectionNotice {
   rejected: number;
   skippedOverLimit: number;
@@ -51,12 +47,6 @@ function releaseImage(image: CollectedImage) {
   image.bitmap?.close();
 }
 
-/**
- * Keeps the images a tool works on: decodes added files to learn their size, rejects files that
- * are not images or fail to decode, and releases object URLs and bitmaps when images are removed,
- * replaced, or cleared. They are kept while Next.js holds the page hidden for back navigation, so
- * thumbnails and bitmaps still work when the user returns.
- */
 export function useImageCollection({ bitmapMaxSide, maxFiles }: ImageCollectionOptions) {
   const [images, setImages] = useState<CollectedImage[]>([]);
   const [notice, setNotice] = useState<ImageCollectionNotice | null>(null);

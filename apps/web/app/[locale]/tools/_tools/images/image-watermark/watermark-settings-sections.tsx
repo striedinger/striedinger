@@ -23,7 +23,6 @@ interface WatermarkSettingsSectionsProps {
   settings: WatermarkSettings;
 }
 
-/** The watermark's text and style, and where it goes: one position or tiled across. */
 export function WatermarkSettingsSections({
   messages,
   onChange,

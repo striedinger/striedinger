@@ -5,13 +5,9 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { EncodingWorkerReply, EncodingWorkerRequest } from "./worker-messages";
 
 interface TimedWorkerComputationOptions<Request, Response> {
-  /** Creates the tool's worker on first use, and again after a request timed out. */
   createWorker: () => Worker;
-  /** Loads the same computation for environments without workers. */
   loadFallback: () => Promise<(request: Request) => Response>;
-  /** `null` while there is nothing to compute. */
   request: Request | null;
-  /** How long a request may run before the worker is stopped. */
   timeoutMilliseconds: number;
 }
 
@@ -22,19 +18,12 @@ type ComputationState<Response> =
 interface TimedWorkerComputation<Response> {
   failed: boolean;
   isPending: boolean;
-  /** The answer to the latest request, or the previous answer while a new one is pending. */
   response: Response | undefined;
-  /** True when the worker was stopped because the request ran too long. */
   timedOut: boolean;
 }
 
 let nextRequestId = 0;
 
-/**
- * Runs a computation in a worker whenever the request (compared as JSON) changes and stops the worker when it
- * runs too long, such as a regular expression that backtracks catastrophically. A request that
- * already settled is not run again, such as when a hidden page is shown again.
- */
 export function useTimedWorkerComputation<Request, Response>({
   createWorker,
   loadFallback,

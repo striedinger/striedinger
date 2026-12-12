@@ -7,7 +7,6 @@ import { loadCalculatorsToolMessages } from "./load-messages";
 
 const getCachedTranslator = cache(createTranslatorForLocale);
 
-/** Translates the strings of every calculators tool, with the shared tool strings. */
 export function getCalculatorsToolsTranslator(locale: Locale) {
   return getCachedTranslator(locale);
 }

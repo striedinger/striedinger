@@ -276,7 +276,7 @@ export function VideoFrames({ messages }: VideoFramesProps) {
           void openFile(files);
         }}
       />
-      {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- a scrubbing preview of the person's own video, which has no captions */}
+      {/* oxlint-disable-next-line jsx-a11y/media-has-caption */}
       <video
         aria-label={messages["Video preview"]}
         controls

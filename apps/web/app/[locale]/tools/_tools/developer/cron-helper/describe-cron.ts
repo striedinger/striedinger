@@ -32,7 +32,6 @@ function loadCronstrueLocale(locale: Locale) {
   }
 }
 
-/** Describes a cron expression in words with cRonstrue, loading it and its locale on demand. */
 export async function describeCron(expression: string, locale: Locale) {
   const [{ toString: describe }] = await Promise.all([
     import("cronstrue"),

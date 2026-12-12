@@ -11,7 +11,6 @@ interface LabelledSegmentedControlProps<Value extends string> {
   value: Value;
 }
 
-/** A segmented control with a visible caption, for option groups inside a list cell. */
 export function LabelledSegmentedControl<Value extends string>({
   label,
   onChange,

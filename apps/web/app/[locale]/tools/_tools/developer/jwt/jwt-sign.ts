@@ -8,14 +8,12 @@ const textEncoder = new TextEncoder();
 
 interface SignOptions {
   algorithm: JwtAlgorithm;
-  /** Extra header members, such as `kid`; `alg` is always the algorithm. */
   header: Record<string, unknown>;
   key: string;
   payload: unknown;
   secretIsBase64: boolean;
 }
 
-/** Signs a payload into a compact JWS with WebCrypto. */
 export async function signJwt({ algorithm, header, key, payload, secretIsBase64 }: SignOptions) {
   const keyId = typeof header["kid"] === "string" ? header["kid"] : undefined;
   const cryptoKey = await importSignKey({ algorithm, key, keyId, secretIsBase64 });
@@ -30,7 +28,6 @@ export async function signJwt({ algorithm, header, key, payload, secretIsBase64 
 
 export type JwtVerification = "valid" | "invalid" | "unsigned" | "unsupported-algorithm";
 
-/** Checks a token's signature with the algorithm its header names. */
 export async function verifyJwt(
   token: string,
   key: string,

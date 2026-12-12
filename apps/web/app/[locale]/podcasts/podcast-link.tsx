@@ -18,11 +18,6 @@ type RouterPrefetchOptions = Parameters<ReturnType<typeof useRouter>["prefetch"]
 
 const fullPrefetch = { kind: "full" } as RouterPrefetchOptions;
 
-/**
- * A link that pushes a show or episode screen. The destination renders its header right away
- * from what the list already knows, and its episodes start loading as soon as a finger
- * touches down or a pointer hovers, so most pushes arrive with content ready.
- */
 export function PodcastLink({ item, onClick, podcast, ...props }: PodcastLinkProps) {
   const router = useRouter();
   const hasPrefetchedRef = useRef(false);

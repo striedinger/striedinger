@@ -5,7 +5,6 @@ import { parseJson } from "./parse-json";
 const maximumPreviewNodes = 10_000;
 const maximumPreviewDepth = 100;
 
-/** One validation request; the id lets the tool ignore replies for text that has changed. */
 export interface JsonWorkerRequest {
   id: number;
   input: string;
@@ -13,7 +12,6 @@ export interface JsonWorkerRequest {
 
 export interface JsonWorkerReply {
   id: number;
-  /** The text that was checked, so formatting applies only if it is still current. */
   input: string;
   response: JsonWorkerResponse;
 }

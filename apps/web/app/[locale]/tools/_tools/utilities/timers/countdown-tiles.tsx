@@ -15,7 +15,6 @@ interface CountdownTilesProps {
   target: number;
 }
 
-/** Days, hours, minutes, and seconds to the target, or since it once it has passed. */
 export function CountdownTiles({ locale, messages, target }: CountdownTilesProps) {
   const now = useNow(1_000);
   const span = now ? target - now : 0;

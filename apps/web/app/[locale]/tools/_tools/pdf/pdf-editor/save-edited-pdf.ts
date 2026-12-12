@@ -29,21 +29,16 @@ interface SaveOptions {
   flatten: boolean;
 }
 
-/** What saving did that the person should know about. */
 export interface SaveReport {
-  /** Form text the standard font cannot draw, so the fields were left for viewers to draw. */
   formTextNeedsViewer: boolean;
-  /** Text boxes whose characters the standard fonts lack, saved as images. */
   textAsImages: number;
 }
 
-/** Opens a document's form for listing, without the editor's other work. */
 export async function loadFormFields(bytes: Uint8Array) {
   const document = await PDFDocument.load(bytes, { updateMetadata: false });
   return readFormFields(document);
 }
 
-/** Draws the editor's objects onto their pages, fills the form, and saves the document. */
 export async function saveEditedPdf(
   bytes: Uint8Array,
   objects: readonly EditorObject[],
@@ -61,7 +56,7 @@ export async function saveEditedPdf(
   const textRuns = new Map<TextObject, PreparedTextRun[]>();
   for (const object of objects) {
     if (object.kind === "image" && !images.has(object.asset)) {
-      // oxlint-disable-next-line no-await-in-loop -- Each image is embedded once, in order.
+      // oxlint-disable-next-line no-await-in-loop
       const image = await (object.asset.type === "image/png"
         ? document.embedPng(object.asset.bytes)
         : document.embedJpg(object.asset.bytes));
@@ -70,7 +65,7 @@ export async function saveEditedPdf(
     if (object.kind === "text") {
       const runs: PreparedTextRun[] = [];
       for (const line of object.text.split(/\r?\n/)) {
-        // oxlint-disable-next-line no-await-in-loop -- Lines are prepared in order.
+        // oxlint-disable-next-line no-await-in-loop
         const run = await prepareTextRun(document, getFont, line, {
           bold: object.bold,
           color: object.color,

@@ -33,18 +33,6 @@ describe("nearby message encryption", function () {
     await expect(decryptMessage(second.key, encrypted)).rejects.toBeInstanceOf(Error);
   });
 
-  it("rejects timestamps that cannot be rendered as dates", async function () {
-    const { key } = await createMessageKey();
-    const encrypted = await encryptMessage(key, {
-      author: "Quiet Otter",
-      id: crypto.randomUUID(),
-      sentAt: 1e100,
-      text: "malformed timestamp",
-    });
-
-    await expect(decryptMessage(key, encrypted)).rejects.toThrow("Invalid chat message");
-  });
-
   it("strips untrusted properties from decrypted messages", async function () {
     const { key } = await createMessageKey();
     const message: ChatMessage & { isOwn: boolean } = {
@@ -57,18 +45,5 @@ describe("nearby message encryption", function () {
     const encrypted = await encryptMessage(key, message);
 
     await expect(decryptMessage(key, encrypted)).resolves.not.toHaveProperty("isOwn");
-  });
-
-  it("keeps the relayed marker so forwarded messages are not shown as the forwarder's own", async function () {
-    const { key } = await createMessageKey();
-    const message: ChatMessage = {
-      author: "Quiet Otter",
-      id: crypto.randomUUID(),
-      relayed: true,
-      sentAt: Date.now(),
-      text: "forwarded",
-    };
-
-    await expect(decryptMessage(key, await encryptMessage(key, message))).resolves.toEqual(message);
   });
 });

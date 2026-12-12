@@ -1,4 +1,3 @@
-/** Text set in one style. Sizes are in points. */
 interface PptxRun {
   bold: boolean;
   color: string | undefined;
@@ -11,9 +10,7 @@ interface PptxRun {
 
 export interface PptxParagraph {
   align: "left" | "center" | "right" | "justify";
-  /** The bullet character or number shown before the paragraph, if any. */
   bullet: string | undefined;
-  /** Indent level, from 0. */
   level: number;
   runs: PptxRun[];
 }
@@ -53,7 +50,6 @@ export interface PptxPresentation {
   width: number;
 }
 
-/** The files of an unzipped PPTX, keyed by path such as `ppt/slides/slide1.xml`. */
 export type PptxFiles = Readonly<Record<string, Uint8Array>>;
 
 const emuPerPoint = 12_700;
@@ -97,10 +93,6 @@ function readFile(files: PptxFiles, path: string) {
   return Object.hasOwn(files, path) ? files[path] : undefined;
 }
 
-/**
- * Parses one XML part. Office parts never declare a DTD, so parts that do are skipped rather
- * than handing the parser entity definitions that could expand without bound.
- */
 function readXml(files: PptxFiles, path: string) {
   const bytes = readFile(files, path);
   if (!bytes) return undefined;
@@ -110,7 +102,6 @@ function readXml(files: PptxFiles, path: string) {
   return document.getElementsByTagName("parsererror").length > 0 ? undefined : document;
 }
 
-/** Direct children with a qualified tag name such as `a:off`. */
 function childElements(element: Element | undefined, name: string) {
   if (!element) return [];
   return [...element.children].filter(function matchesName(candidate) {
@@ -176,8 +167,7 @@ function toHex(value: number) {
     .padStart(2, "0");
 }
 
-/** Applies DrawingML luminance modifiers (`lumMod`, `lumOff`) to a hex color. */
-export function adjustLuminance(hex: string, lumMod: number, lumOff: number) {
+function adjustLuminance(hex: string, lumMod: number, lumOff: number) {
   const value = Number.parseInt(hex.slice(1), 16);
   const red = ((value >> 16) & 255) / 255;
   const green = ((value >> 8) & 255) / 255;
@@ -222,7 +212,6 @@ export function adjustLuminance(hex: string, lumMod: number, lumOff: number) {
   return `#${toHex(channel(1 / 3))}${toHex(channel(0))}${toHex(channel(-1 / 3))}`;
 }
 
-/** Reads a DrawingML color element (`a:srgbClr`, `a:schemeClr`, `a:sysClr`, `a:prstClr`). */
 function readColor(element: Element | undefined, theme: ReadonlyMap<string, string>) {
   if (!element) return undefined;
   let hex: string | undefined;
@@ -266,7 +255,6 @@ function readFill(properties: Element | undefined, theme: ReadonlyMap<string, st
   return firstStop ? readColor(firstStop, theme) : undefined;
 }
 
-/** Reads the color scheme of the first theme, such as `accent1` → `#4472c4`. */
 function readTheme(document: Document | undefined) {
   const theme = new Map<string, string>();
   const scheme = descendant(document, "a:clrScheme");
@@ -297,7 +285,6 @@ function readTransform(element: Element | undefined) {
 
 type Transform = NonNullable<ReturnType<typeof readTransform>>;
 
-/** Maps a group's child coordinates (EMU) into slide coordinates (EMU). */
 interface GroupMapping {
   offsetX: number;
   offsetY: number;
@@ -584,12 +571,6 @@ function toDataUrl(bytes: Uint8Array, type: string) {
   return `data:${type};base64,${btoa(binary)}`;
 }
 
-/**
- * Reads the slides of an unzipped PPTX: text boxes with their fonts, sizes, colors, alignment
- * and bullets, pictures, simple shape fills and outlines, tables, and backgrounds. Positions
- * come from the slide or, for placeholders, its layout and master. Effects, charts, SmartArt,
- * and animations are not read.
- */
 export function parsePptx(files: PptxFiles): PptxPresentation {
   const presentation = readPart(files, "ppt/presentation.xml");
   if (!presentation) throw new Error("This is not a PowerPoint presentation.");

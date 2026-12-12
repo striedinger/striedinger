@@ -6,7 +6,6 @@ import { NativeToolLayout, nativeToolViewport } from "../native-tool-layout";
 
 export const viewport = nativeToolViewport;
 
-/** The video editor runs full screen like an installed iOS app. */
 export default async function VideoLayout({ children }: Readonly<{ children: ReactNode }>) {
   const translate = await getVideoTranslator(await getRequestLocale());
 

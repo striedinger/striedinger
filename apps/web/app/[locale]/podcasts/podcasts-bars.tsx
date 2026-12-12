@@ -26,7 +26,6 @@ interface PodcastsBarsProps {
   messages: PodcastMessages;
   onOpenNowPlaying: () => void;
   onSearchInputChange: (value: string) => void;
-  /** Reports the query in the URL while the Search tab shows, so the field can follow it. */
   onSearchQueryChange: (query: string) => void;
   onSearchSubmit: () => void;
   onSelectTab: () => void;
@@ -48,7 +47,6 @@ function createRouteHref(
   return getTabHref(route.tab ?? "home");
 }
 
-/** Scrolls the visible screen to the top, as tapping the current tab does on iOS. */
 function scrollVisibleScreenToTop() {
   const screens = document.querySelectorAll<HTMLElement>(
     '[data-slot="ios-app-frame"] [data-ios-scroll]',
@@ -58,11 +56,6 @@ function scrollVisibleScreenToTop() {
   }
 }
 
-/**
- * The tab bar and Now Playing accessory, which follow the current route. Each tab remembers
- * the screen it last showed, so returning to a tab returns to that screen, and tapping the
- * current tab pops to its root or scrolls to the top.
- */
 export function PodcastsBars({
   isTabBarMinimized,
   messages,

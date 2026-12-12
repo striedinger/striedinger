@@ -12,7 +12,6 @@ const toneClassNames = {
   warning: { text: "text-ios-orange", dot: "bg-ios-orange" },
 } as const;
 
-/** A colored status line, such as whether a signature verified. */
 export function JwtStatusBadge({ text, tone }: JwtStatusBadgeProps) {
   return (
     <Text

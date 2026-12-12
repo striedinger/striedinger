@@ -13,7 +13,6 @@ type ImageContainer =
 type ColorModel = "gray" | "grayAlpha" | "rgb" | "rgba" | "indexed" | "cmyk" | "ycck";
 
 export interface ImageHeader {
-  /** Bits for each channel, such as 8 or 16. */
   bitsPerChannel?: number;
   colorModel?: ColorModel;
   container: ImageContainer;
@@ -21,7 +20,6 @@ export interface ImageHeader {
   width?: number;
 }
 
-/** Reads the format, pixel size, and color depth from the first bytes of an image file. */
 export function readImageHeader(bytes: Uint8Array): ImageHeader {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes[0] === 0xff && bytes[1] === 0xd8) return readJpegHeader(bytes, view);
@@ -152,7 +150,6 @@ function readUint24(bytes: Uint8Array, offset: number) {
   return (bytes[offset] ?? 0) | ((bytes[offset + 1] ?? 0) << 8) | ((bytes[offset + 2] ?? 0) << 16);
 }
 
-/** Reads HEIF and AVIF sizes from the largest `ispe` box and depth from `pixi`. */
 function readIsoHeader(bytes: Uint8Array, view: DataView): ImageHeader {
   const brand = new TextDecoder().decode(bytes.subarray(8, 12));
   const container: ImageContainer = brand === "avif" || brand === "avis" ? "avif" : "heic";

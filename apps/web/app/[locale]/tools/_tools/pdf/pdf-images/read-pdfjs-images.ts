@@ -3,7 +3,6 @@ import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import { canvasToBlob } from "../../../../../../lib/tools/images";
 import { createImageCanvas } from "./encode-pixels";
 
-/** An image pdf.js decoded while preparing a page. */
 interface PdfjsPageImage {
   blob: Blob;
   height: number;
@@ -83,10 +82,6 @@ async function encodeImageObject(image: PdfjsImageObject) {
   }
 }
 
-/**
- * Decodes the images a page paints through pdf.js, which reads every filter PDF allows,
- * including JPEG 2000, JBIG2, and CCITT fax. Images are returned in painting order, once each.
- */
 export async function readPdfjsPageImages(document: PDFDocumentProxy, pageNumber: number) {
   const { OPS } = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const page = await document.getPage(pageNumber);
@@ -100,9 +95,9 @@ export async function readPdfjsPageImages(document: PDFDocumentProxy, pageNumber
     }
     const images: PdfjsPageImage[] = [];
     for (const objectId of objectIds) {
-      // oxlint-disable-next-line no-await-in-loop -- Images are encoded one at a time to bound memory.
+      // oxlint-disable-next-line no-await-in-loop
       const image = await getImageObject(page, objectId);
-      // oxlint-disable-next-line no-await-in-loop -- Images are encoded one at a time to bound memory.
+      // oxlint-disable-next-line no-await-in-loop
       const blob = image ? await encodeImageObject(image) : undefined;
       if (image && blob) images.push({ blob, height: image.height, width: image.width });
     }

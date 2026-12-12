@@ -49,7 +49,6 @@ function getIndent(indent: JsonIndent) {
   return indent === "tab" ? "\t" : Number(indent);
 }
 
-/** Applies one JSON transformation to the input text. */
 export function transformJson(request: JsonTransformRequest): JsonTransformResult {
   const { input, operation } = request;
   if (!input.trim()) return { status: "empty" };
@@ -106,7 +105,6 @@ function complete(input: string, output: string): JsonTransformResult {
   };
 }
 
-/** Decodes a JSON string literal, with or without its surrounding quotes. */
 function unescapeJsonString(input: string): string | undefined {
   const trimmed = input.trim();
   const literal =
@@ -121,8 +119,7 @@ function unescapeJsonString(input: string): string | undefined {
   }
 }
 
-/** Sorts object keys at every depth, in code point or natural (numbers by value) order. */
-export function sortJsonKeys(value: JsonValue, natural: boolean): JsonValue {
+function sortJsonKeys(value: JsonValue, natural: boolean): JsonValue {
   const collator = new Intl.Collator("en", { numeric: true, sensitivity: "variant" });
   function compareKeys(left: string, right: string) {
     if (natural) return collator.compare(left, right);
@@ -168,8 +165,7 @@ function splitFlatKey(key: string, pathStyle: FlattenPathStyle, delimiter: strin
 
 type MutableContainer = JsonValue[] | Record<string, JsonValue>;
 
-/** Rebuilds nested objects and arrays from keys written by {@link flattenJson}. */
-export function unflattenJson(
+function unflattenJson(
   flat: Readonly<Record<string, JsonValue>>,
   pathStyle: FlattenPathStyle,
   delimiter: string,

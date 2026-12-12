@@ -12,7 +12,6 @@ const xmlErrorMessages: Readonly<Record<XmlErrorKind, CodeFormatterMessageKey>> 
   unterminated: "A tag, comment, or section is not closed.",
 };
 
-/** Explains a formatting error with its position, translating the errors this tool detects itself. */
 export function describeFormatError(
   result: Extract<FormatCodeResult, { status: "error" }>,
   messages: ToolMessages<CodeFormatterMessageKey>,

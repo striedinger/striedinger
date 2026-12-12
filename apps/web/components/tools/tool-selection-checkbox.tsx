@@ -8,7 +8,6 @@ interface ToolSelectionCheckboxProps {
   onToggle: () => void;
 }
 
-/** The round selection mark iOS shows beside list rows in edit mode. */
 export function ToolSelectionCheckbox({
   checked,
   disabled = false,

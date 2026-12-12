@@ -10,7 +10,6 @@ export interface PageSizeGroup {
   width: number;
 }
 
-/** The size a page shows at: its crop box, turned by its rotation. */
 export function getVisiblePageSize(page: PdfPageInfo) {
   const box = page.cropBox ?? page.mediaBox;
   const isTurned = page.rotation === 90 || page.rotation === 270;
@@ -19,13 +18,11 @@ export function getVisiblePageSize(page: PdfPageInfo) {
     : { height: box.height, width: box.width };
 }
 
-/** Whether a page is wider than tall, within half a point. */
 export function getOrientation(width: number, height: number): PageSizeGroup["orientation"] {
   if (Math.abs(width - height) < 0.5) return "square";
   return width > height ? "landscape" : "portrait";
 }
 
-/** Groups pages that show at the same size, in order of first appearance. */
 export function groupPagesBySize(pages: readonly PdfPageInfo[]): PageSizeGroup[] {
   const groups = new Map<string, PageSizeGroup>();
   for (const page of pages) {

@@ -17,7 +17,6 @@ interface RecordingControlsProps {
   state: "recording" | "paused";
 }
 
-/** The recording timer with pause, resume, and stop buttons. */
 export function RecordingControls({
   elapsed,
   labels,

@@ -9,7 +9,6 @@ export interface TextPdfOptions {
   family: StandardFontFamily;
   fontSize: number;
   lineHeight: number;
-  /** In points. */
   margin: number;
   pageHeight: number;
   pageNumbers: boolean;
@@ -17,7 +16,6 @@ export interface TextPdfOptions {
   title: string;
 }
 
-/** Sets plain text on pages with a standard PDF font, so the text stays selectable. */
 export async function textToPdf(text: string, options: TextPdfOptions) {
   const document = await PDFDocument.create();
   const font = await createFontCache(document)(options.family);

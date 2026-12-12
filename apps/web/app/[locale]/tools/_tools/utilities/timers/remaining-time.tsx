@@ -10,7 +10,6 @@ import { formatCountdown } from "./timer-math";
 
 interface RemainingTimeProps {
   label: string;
-  /** Shows the time left in the tab title, for the panel that is on screen. */
   showInTitle: boolean;
   state: CountdownState;
 }
@@ -28,10 +27,6 @@ function getRemaining(state: CountdownState, now: number) {
   }
 }
 
-/**
- * The time left, with a progress bar, updated a few times per second while running. It also
- * shows the time left in the tab title so it can be seen from other tabs.
- */
 export function RemainingTime({ label, showInTitle, state }: RemainingTimeProps) {
   const now = useNow(state.status === "running" ? 250 : 60_000);
   const remaining = getRemaining(state, now);

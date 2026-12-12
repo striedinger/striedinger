@@ -1,4 +1,3 @@
-"""Measure source-bound proof creation and independent rechecking using real Lean."""
 import argparse
 import hashlib
 import json
@@ -32,7 +31,7 @@ def check_sources(binary, artifact, original, candidate):
     return report, elapsed
 
 
-parser = argparse.ArgumentParser(description=__doc__)
+parser = argparse.ArgumentParser(description='Measure source-bound proof creation and independent rechecking using real Lean.')
 parser.add_argument("--baseline", type=Path, help="trusted v4 checker before the output theorem")
 args = parser.parse_args()
 binary = Path("target/release/parity").resolve()

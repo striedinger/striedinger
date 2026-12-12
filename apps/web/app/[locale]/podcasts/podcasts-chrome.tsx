@@ -56,11 +56,6 @@ function readServerTime() {
   return 0;
 }
 
-/**
- * Everything that stays on screen while the routes below change: the tab bar, the Now
- * Playing accessory and sheet, and status toasts. Screens render inside as `children` and
- * reach the app's actions through `PodcastsContext`.
- */
 export function PodcastsChrome({ aiLabels, children, locale, messages }: PodcastsChromeProps) {
   const iosRouter = useIosRouter();
   const { currentEpisodeId } = usePlayingEpisode();

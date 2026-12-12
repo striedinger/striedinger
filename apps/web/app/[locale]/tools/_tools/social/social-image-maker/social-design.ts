@@ -19,7 +19,6 @@ export interface GradientPreset {
   stops: readonly string[];
 }
 
-/** Original gradient backgrounds. */
 export const gradientPresets: readonly GradientPreset[] = [
   { id: "sunrise", angle: 135, stops: ["#ff9a5a", "#ff4f81", "#8f3bff"], glow: null },
   {
@@ -123,7 +122,6 @@ export const templateIds = [
 
 export type TemplateId = (typeof templateIds)[number];
 
-/** Original starting points; each changes the look but keeps the text the person wrote. */
 export const templates: Readonly<Record<TemplateId, Partial<SocialDesign>>> = {
   bold: {
     align: "left",

@@ -46,14 +46,12 @@ const extensionCategories: Readonly<Record<string, FileCategory>> = Object.fromE
   }),
 );
 
-/** The extension of a file name in lowercase, without the dot, or an empty string. */
 export function getExtension(fileName: string) {
   const baseName = fileName.slice(fileName.lastIndexOf("/") + 1);
   const dotIndex = baseName.lastIndexOf(".");
   return dotIndex > 0 ? baseName.slice(dotIndex + 1).toLowerCase() : "";
 }
 
-/** Groups a file by its extension into a broad kind, such as image or archive. */
 export function categorizeExtension(extension: string): FileCategory {
   return extensionCategories[extension.toLowerCase()] ?? "other";
 }

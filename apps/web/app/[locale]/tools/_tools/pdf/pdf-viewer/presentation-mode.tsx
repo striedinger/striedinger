@@ -40,11 +40,6 @@ function useScreenSize() {
   return size;
 }
 
-/**
- * Shows one page at a time, as large as the screen allows, in fullscreen where the browser
- * supports it. Arrows, Space, Enter, and clicks move between pages; B and W switch to a black
- * or white screen; Escape leaves.
- */
 export function PresentationMode({
   boxes,
   document,

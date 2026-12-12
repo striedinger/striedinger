@@ -4,19 +4,13 @@ import { useEffect, useEffectEvent, useState } from "react";
 
 export interface CountdownState {
   duration: number;
-  /** Epoch milliseconds when a running countdown ends. */
   endAt: number;
-  /** Milliseconds left while paused. */
   remaining: number;
   status: "idle" | "running" | "paused" | "finished";
 }
 
 const idleState: CountdownState = { status: "idle", endAt: 0, remaining: 0, duration: 0 };
 
-/**
- * A countdown that tracks its end time rather than counting ticks, so it stays accurate when
- * the browser throttles a background tab. Calls `onFinish` once when time is up.
- */
 export function useCountdown(onFinish: () => void) {
   const [state, setState] = useState<CountdownState>(idleState);
   const finish = useEffectEvent(onFinish);

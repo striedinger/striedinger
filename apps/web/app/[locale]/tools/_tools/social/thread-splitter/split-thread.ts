@@ -24,14 +24,12 @@ export interface SplitOptions {
 }
 
 interface Atom {
-  /** The whitespace that joins this atom to the previous one: a space, a line break, or a blank line. */
   before: string;
   startsParagraph: boolean;
   startsSentence: boolean;
   text: string;
 }
 
-/** The label for a post's position, such as `2/7`, `(2/7)`, or `🧵 2/7`. */
 export function formatNumbering(style: NumberingStyle, index: number, total: number) {
   const fraction = `${index}/${total}`;
   switch (style) {
@@ -50,12 +48,6 @@ export function formatNumbering(style: NumberingStyle, index: number, total: num
 
 const manualBreak = /^\s*(?:-{3,}|={3,})\s*$/m;
 
-/**
- * Splits text into numbered posts that fit a platform's limit, counted the platform's way
- * with the numbering included. Posts break between paragraphs or sentences when that keeps
- * them reasonably full, otherwise between words, and never inside a word or link unless a
- * single word is longer than a whole post. A line of `---` forces a break.
- */
 export function splitThread(text: string, options: SplitOptions): string[] {
   const { limit, method } = threadPlatformRules[options.platform];
   const sections = text
@@ -89,7 +81,6 @@ export function splitThread(text: string, options: SplitOptions): string[] {
   });
 }
 
-/** Removes numbering added by `splitThread`, so edited posts can be split again. */
 export function stripNumbering(post: string) {
   return post
     .replace(/^\s*(?:🧵\s*)?[([]?\d+\/\d+[)\]]?\s+/u, "")

@@ -8,7 +8,6 @@ import type { SvgPreviewBackground } from "./types";
 import { createSvgDataUrl } from "./export-svg-png";
 
 interface SvgPreviewProps {
-  /** A control floating in the corner, such as the background menu. */
   accessory: ReactNode;
   background: SvgPreviewBackground;
   emptyLabel: string;
@@ -17,10 +16,6 @@ interface SvgPreviewProps {
   source: string | null;
 }
 
-/**
- * A Quick Look canvas that shows the SVG as an image rather than inline markup, so pasted
- * scripts, event handlers, and external references never run or load.
- */
 export function SvgPreview({
   accessory,
   background,

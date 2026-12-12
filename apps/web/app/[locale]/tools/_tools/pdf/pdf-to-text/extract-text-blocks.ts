@@ -7,7 +7,6 @@ import {
   type TextBlock,
 } from "./reconstruct-text";
 
-/** Reads every page's text layer with pdf.js and rebuilds its lines and paragraphs. */
 export async function extractTextBlocks(
   document: PDFDocumentProxy,
   onPage: (pageNumber: number) => void,
@@ -17,9 +16,9 @@ export async function extractTextBlocks(
   for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
     signal.throwIfAborted();
     onPage(pageNumber);
-    // oxlint-disable-next-line no-await-in-loop -- Pages are read in order, one at a time.
+    // oxlint-disable-next-line no-await-in-loop
     const page = await document.getPage(pageNumber);
-    // oxlint-disable-next-line no-await-in-loop -- Pages are read in order, one at a time.
+    // oxlint-disable-next-line no-await-in-loop
     const content = await page.getTextContent();
     const items = content.items.flatMap(function toPositionedText(item): PositionedText[] {
       if (!("str" in item)) return [];

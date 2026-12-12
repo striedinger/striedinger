@@ -13,17 +13,11 @@ interface MessageRowProps {
   locale: string;
   message: VisibleChatMessage;
   placement: MessagePlacement;
-  /** The message in the reader's language, shown beneath the bubble when it differs. */
   translation?: ReactNode;
 }
 
 const timestampFormatOptions: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
 
-/**
- * A Messages bubble: sent messages fill with the app tint on the right, received ones sit in
- * gray on the left under the sender's name. Consecutive bubbles from one sender tighten the
- * corners they share, and a centered timestamp opens each group after a pause.
- */
 export function MessageRow({ labels, locale, message, placement, translation }: MessageRowProps) {
   const sentAt = new Date(message.sentAt);
   const showsSenderName = !message.isOwn && !placement.continuesGroup;

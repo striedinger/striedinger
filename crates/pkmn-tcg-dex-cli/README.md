@@ -98,10 +98,9 @@ cargo test -p pkmn-tcg-dex -p pkmn-tcg-dex-core -p pkmn-tcg-dex-sqlite -p pkmn-t
 cargo clippy -p pkmn-tcg-dex -p pkmn-tcg-dex-core -p pkmn-tcg-dex-sqlite -p pkmn-tcg-dex-tcgdex --all-targets -- -D warnings
 ```
 
-Tests use a captured public TCGdex record and cover normalization, move search,
-invalid variants, independent duplicate copies, persistence, import rollback,
-cache preservation and refresh, provider isolation, offline misses, input limits,
-sorting, locked/deleted moves, cancelled additions, and the CLI backup workflow.
+The CLI integration tests cover offline identification, ambiguous searches,
+variant grouping, language filters, confirmation, backup round trips, and
+rollback of both the collection and the offline cache after a failed import.
 
 Validation targets the four collection crates explicitly; Murmur shares the Cargo
 workspace and has separate native audio and ML build requirements.

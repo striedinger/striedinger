@@ -2,7 +2,6 @@ import type { SpriteSheetLayout } from "./pack-sprites";
 
 import { getDrawingContext, type DrawingCanvas } from "../generators-shared/drawing-canvas";
 
-/** Draws every sprite at its packed position, leaving the rest transparent. */
 export function renderSpriteSheet(
   canvas: DrawingCanvas,
   layout: SpriteSheetLayout,

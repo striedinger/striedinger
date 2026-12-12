@@ -9,11 +9,9 @@ interface IconCanvasProps {
   design: IconDesign;
   image: IconImage | undefined;
   kind: IconFile["kind"];
-  /** The icon's size in CSS pixels; it draws at the screen's pixel density. */
   size: number;
 }
 
-/** A live rendering of the icon, as crisp as the screen allows. */
 export function IconCanvas({ className, design, image, kind, size }: IconCanvasProps) {
   return (
     <canvas

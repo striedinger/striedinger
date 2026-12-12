@@ -17,19 +17,16 @@ export type RedactionStyle = "blocks" | "redacted" | "labels" | "partial";
 
 export interface SensitiveMatch {
   end: number;
-  /** Stable while the text and settings stay the same: the type and the offsets. */
   id: string;
   start: number;
   type: SensitiveDataType;
   value: string;
 }
 
-export interface DetectionSettings {
+interface DetectionSettings {
   customPattern: string;
-  /** Words or phrases to redact, one per line or separated by commas. */
   customWords: string;
   enabledTypes: ReadonlySet<SensitiveDataType>;
-  /** Names to redact, one per line or separated by commas. */
   names: string;
 }
 
@@ -55,8 +52,7 @@ const detectors: readonly (readonly [SensitiveDataType, RegExp, ((value: string)
     ],
   ];
 
-/** Checks a card number's Luhn checksum, ignoring spaces and hyphens. */
-export function isValidCardNumber(value: string) {
+function isValidCardNumber(value: string) {
   const digits = value.replaceAll(/[\s-]/g, "");
   if (!/^\d{13,19}$/.test(digits)) return false;
   let sum = 0;
@@ -71,8 +67,7 @@ export function isValidCardNumber(value: string) {
   return sum % 10 === 0;
 }
 
-/** Checks an IBAN's ISO 13616 mod-97 checksum. */
-export function isValidIban(value: string) {
+function isValidIban(value: string) {
   const compact = value.replaceAll(" ", "").toUpperCase();
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(compact)) return false;
   const rearranged = compact.slice(4) + compact.slice(0, 4);
@@ -113,7 +108,6 @@ function createListPattern(list: string) {
   );
 }
 
-/** Compiles a custom pattern, returning the pattern or the engine's error message. */
 export function compilePattern(pattern: string): RegExp | string {
   try {
     return new RegExp(pattern, "gu");
@@ -122,7 +116,6 @@ export function compilePattern(pattern: string): RegExp | string {
   }
 }
 
-/** A detection request that can be posted to a worker. */
 export interface DetectionRequest {
   customPattern: string;
   customWords: string;
@@ -133,11 +126,9 @@ export interface DetectionRequest {
 
 export interface DetectionResult {
   matches: SensitiveMatch[];
-  /** The text the matches were found in. */
   text: string;
 }
 
-/** Runs `detectSensitiveData` for a request posted to the detection worker. */
 export function runDetection(request: DetectionRequest): DetectionResult {
   return {
     text: request.text,
@@ -148,8 +139,7 @@ export function runDetection(request: DetectionRequest): DetectionResult {
   };
 }
 
-/** Finds sensitive data, keeping the earliest and then longest match where matches overlap. */
-export function detectSensitiveData(text: string, settings: DetectionSettings) {
+function detectSensitiveData(text: string, settings: DetectionSettings) {
   const candidates: SensitiveMatch[] = [];
   function collect(
     type: SensitiveDataType,
@@ -206,7 +196,6 @@ function maskPartially(value: string) {
     .join("");
 }
 
-/** The replacement for one match in a redaction style. */
 function getRedaction(match: SensitiveMatch, style: RedactionStyle) {
   switch (style) {
     case "blocks":
@@ -222,7 +211,6 @@ function getRedaction(match: SensitiveMatch, style: RedactionStyle) {
   }
 }
 
-/** Replaces the selected matches, which must be sorted and non-overlapping. */
 export function redactText(
   text: string,
   matches: readonly SensitiveMatch[],

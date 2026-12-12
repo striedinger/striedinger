@@ -9,7 +9,6 @@ import { clamp } from "./geometry";
 import { getArrowKeyDelta, startPointerDrag } from "./pointer-drag";
 
 interface TextLayerBoxProps {
-  /** The box's size as fractions of the image. */
   box: Size;
   isSelected: boolean;
   label: string;
@@ -18,7 +17,6 @@ interface TextLayerBoxProps {
   onSelect: () => void;
 }
 
-/** An invisible, draggable handle over a text layer drawn on a canvas beneath it. */
 export function TextLayerBox({
   box,
   isSelected,

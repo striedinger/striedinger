@@ -18,7 +18,6 @@ import { toSuperscript } from "./superscript";
 
 const maxFactorial = 5000;
 
-/** Writes a long integer as its leading digits times a power of ten, such as 1.2345 × 10¹⁵. */
 function toScientific(digits: string) {
   if (digits.length <= 15) return digits;
   return `${digits[0]}.${digits.slice(1, 7)} × 10${toSuperscript(digits.length - 1)}`;

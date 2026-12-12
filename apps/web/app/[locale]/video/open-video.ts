@@ -9,25 +9,20 @@ import { isLocationTag, videoInputFormats } from "./video-input";
 import { createVideoPlayback } from "./video-playback";
 
 export interface OpenedVideo {
-  /** Plays the video onto a canvas; see `createVideoPlayback`. */
   createPlayback: (
     canvas: HTMLCanvasElement,
     onPausedChange: (paused: boolean) => void,
   ) => VideoPlayback;
   dispose: () => void;
   info: VideoInfo;
-  /** The times of the video's keyframes, read from the container's index without decoding. */
   readKeyframeTimes: () => Promise<number[]>;
-  /** Renders frames at the given times as small JPEG data URLs, for the trim filmstrip. */
   renderThumbnails: (
     times: readonly number[],
     height: number,
   ) => AsyncGenerator<{ time: number; url: string }>;
-  /** Renders the frame at a time at full size as a JPEG. */
   renderFrame: (time: number) => Promise<Blob | null>;
 }
 
-/** Enough for a keyframe every second of a long video; snapping beyond it is not useful. */
 const maximumKeyframes = 20_000;
 
 function canvasToBlob(canvas: HTMLCanvasElement | OffscreenCanvas) {
@@ -37,7 +32,6 @@ function canvasToBlob(canvas: HTMLCanvasElement | OffscreenCanvas) {
   });
 }
 
-/** Reads a video's tracks and details without loading the file into memory. */
 export async function openVideo(file: File): Promise<OpenedVideo> {
   const input = new Input({ formats: videoInputFormats, source: new BlobSource(file) });
   try {

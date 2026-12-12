@@ -2,7 +2,6 @@ import type { PreparedImage } from "./prepare-image";
 
 import { layoutImagePage, pixelsToPoints, type ImagePageOptions } from "./image-page-layout";
 
-/** Puts each image on its own page and returns the saved PDF. */
 export async function buildImagesPdf(
   images: readonly PreparedImage[],
   options: ImagePageOptions,
@@ -13,9 +12,9 @@ export async function buildImagesPdf(
   for (const image of images) {
     const embedded =
       image.format === "jpeg"
-        ? // oxlint-disable-next-line no-await-in-loop -- Images embed one at a time to bound memory.
+        ? // oxlint-disable-next-line no-await-in-loop
           await document.embedJpg(image.bytes)
-        : // oxlint-disable-next-line no-await-in-loop -- Images embed one at a time to bound memory.
+        : // oxlint-disable-next-line no-await-in-loop
           await document.embedPng(image.bytes);
     const layout = layoutImagePage(
       pixelsToPoints(embedded.width),

@@ -1,19 +1,3 @@
-//! Differential test against Pokémon Showdown.
-//!
-//! `apps/pkmn-oracle` records random battles from Showdown with the sample content pack
-//! injected, and writes every step's choices and resulting state to
-//! `tests/fixtures/showdown.json`. This test replays them through pkmn from the same seed and
-//! requires identical state after every step: stats, HP, statuses, items, PP, active slots,
-//! stat stages, Substitute, confusion, Terastallization, weather, terrain, pseudo-weathers,
-//! side conditions and their durations, the turn, and the winner.
-//!
-//! The recordings, singles, doubles, triples and free-for-all, are generated, not committed.
-//! Create them with `pnpm --filter @workspace/pkmn-oracle generate`, adding `-- --doubles`,
-//! `-- --triples` or `-- --free-for-all`; without it this test is skipped, unless
-//! `PKMN_REQUIRE_SHOWDOWN` is set, as CI does. To debug a divergence, set `PKMN_ONLY` to a
-//! battle's seed to replay only that battle, and `PKMN_TRACE_EVENTS` to print each step's
-//! events.
-
 use std::sync::Arc;
 
 use pkmn::dex::Status;
@@ -186,7 +170,6 @@ fn snapshot(battle: &Battle) -> Snapshot {
     }
 }
 
-/// Every leaf where the two snapshots differ, as `path: Showdown != pkmn`.
 fn difference(showdown: &Snapshot, pkmn: &Snapshot) -> String {
     fn walk(path: &str, theirs: &Value, ours: &Value, lines: &mut Vec<String>) {
         match (theirs, ours) {
@@ -263,7 +246,6 @@ fn replay(dex: &Arc<Dex>, index: usize, recorded: &RecordedBattle) {
     }
 }
 
-/// Replays one recording, unless it has not been generated.
 fn replay_recording(file: &str, generate: &str) {
     let path = format!("{FIXTURES}/{file}");
     let Ok(json) = std::fs::read_to_string(&path) else {

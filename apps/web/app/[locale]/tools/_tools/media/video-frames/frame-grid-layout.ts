@@ -1,26 +1,19 @@
 interface GridLayoutOptions {
   columns: number;
-  /** The upright frame size of the video. */
   frameHeight: number;
   frameWidth: number;
-  /** Height reserved above the grid for the file details, or 0 for none. */
   headerHeight: number;
   rows: number;
-  /** The width of the finished image. */
   width: number;
 }
 
-export interface GridCell {
+interface GridCell {
   height: number;
   width: number;
   x: number;
   y: number;
 }
 
-/**
- * Lays out a contact sheet: a header, then rows of equal cells that keep the frame's aspect,
- * separated by a gap proportional to the image width.
- */
 export function layoutFrameGrid(options: GridLayoutOptions) {
   const columns = Math.max(1, Math.floor(options.columns));
   const rows = Math.max(1, Math.floor(options.rows));

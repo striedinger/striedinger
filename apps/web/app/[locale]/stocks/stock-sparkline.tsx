@@ -1,5 +1,4 @@
 interface StockSparklineProps {
-  /** The price the day's change is measured from, drawn as a dotted line. */
   baseline: number;
   isUp: boolean;
   values: readonly number[];
@@ -9,7 +8,6 @@ const width = 64;
 const height = 30;
 const inset = 1.5;
 
-/** The small line of today's prices in a watchlist row, over a dotted line at the open. */
 export function StockSparkline({ baseline, isUp, values }: StockSparklineProps) {
   const minimum = Math.min(baseline, ...values);
   const maximum = Math.max(baseline, ...values);

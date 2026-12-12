@@ -10,11 +10,6 @@ interface NoteSaveStatusProps {
   onRetry: () => void;
 }
 
-/**
- * Tells the user their latest changes only exist in memory and offers to write them again. It
- * floats above the bottom toolbar of whichever pane is showing, so it is seen on the folder and
- * note lists as well as in a note.
- */
 export function NoteSaveStatus({ messages, onRetry }: NoteSaveStatusProps) {
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex translate-y-above-keyboard justify-center px-4 pb-safe-keyboard-min-3.5">

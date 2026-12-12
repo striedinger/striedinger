@@ -5,7 +5,6 @@ import { createContext, use, useOptimistic, useTransition, type ReactNode } from
 
 interface NavigationState {
   isNavigating: boolean;
-  /** The train filter being loaded, or `undefined` when no filter change is pending. */
   pendingRoute: string | null | undefined;
 }
 

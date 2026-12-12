@@ -13,7 +13,6 @@ import { PdfPageThumbnail } from "../shared/pdf-page-thumbnail";
 
 interface OrganizerPageTileProps {
   document: PDFDocumentProxy | undefined;
-  /** Which side of this tile a dragged page would land on. */
   dropSide: "before" | "after" | undefined;
   label: string;
   onDragEnd: () => void;
@@ -32,7 +31,6 @@ function getDropSide(event: DragEvent<HTMLElement>): "before" | "after" {
   return event.clientX < bounds.left + bounds.width / 2 ? "before" : "after";
 }
 
-/** A page in the organizer grid: its thumbnail, position, and selection, draggable to reorder. */
 export function OrganizerPageTile({
   document,
   dropSide,

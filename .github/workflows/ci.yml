@@ -22,23 +22,23 @@ jobs:
     name: Format, lint, typecheck, test, and knip
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version-file: .node-version
           cache: pnpm
       - name: Select web checks
         id: web
-        run: node apps/web/scripts/ci-web-checks.mjs
+        run: node apps/web/scripts/ci-web-checks.mts
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
       - run: pnpm install --frozen-lockfile
       - if: steps.web.outputs.run == 'true'
         id: turbo-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .turbo/cache
           key: turbo-check-${{ runner.os }}-${{ github.sha }}
@@ -48,7 +48,7 @@ jobs:
       - if: steps.web.outputs.run != 'true'
         run: pnpm format:check && pnpm comments
       - if: steps.web.outputs.run == 'true' && env.SAVE_CACHE == 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .turbo/cache
           key: ${{ steps.turbo-cache.outputs.cache-primary-key }}
@@ -57,26 +57,24 @@ jobs:
     name: Production build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Select web build
-        id: web
-        run: node apps/web/scripts/ci-web-checks.mjs
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-      - if: steps.web.outputs.run == 'true'
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - if: steps.web.outputs.run == 'true'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version-file: .node-version
           cache: pnpm
+      - name: Select web build
+        id: web
+        run: node apps/web/scripts/ci-web-checks.mts
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
       - if: steps.web.outputs.run == 'true'
         run: pnpm install --frozen-lockfile
       - if: steps.web.outputs.run == 'true'
         id: build-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             .turbo/cache
@@ -86,7 +84,7 @@ jobs:
       - if: steps.web.outputs.run == 'true'
         run: pnpm build
       - if: steps.web.outputs.run == 'true' && env.SAVE_CACHE == 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             .turbo/cache
@@ -102,7 +100,7 @@ jobs:
       CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_TERM_COLOR: always
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Select affected Rust packages
@@ -141,7 +139,7 @@ jobs:
       - name: Restore Rust dependencies and build artifacts
         if: steps.affected.outputs.run == 'true'
         id: rust-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             ~/.cargo/registry/index
@@ -156,9 +154,9 @@ jobs:
       - if: steps.affected.outputs.run == 'true'
         run: cargo clippy ${{ steps.affected.outputs.packages }} --all-targets --locked -- -D warnings
       - if: steps.affected.outputs.showdown == 'true' || contains(steps.affected.outputs.packages, 'parity-')
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
       - if: steps.affected.outputs.showdown == 'true' || contains(steps.affected.outputs.packages, 'parity-')
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -193,7 +191,7 @@ jobs:
           /tmp/parity-solver/bin/python crates/parity-cli/applications/check.py
       - name: Save Rust dependencies and build artifacts
         if: steps.affected.outputs.run == 'true' && env.SAVE_CACHE == 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             ~/.cargo/registry/index

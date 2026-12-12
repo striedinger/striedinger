@@ -9,7 +9,6 @@ import { loadImagesGeneratorsMessages } from "./generators/load-messages";
 
 const getCachedTranslator = cache(createTranslatorForLocale);
 
-/** Translates the strings of every images tool, with the shared tool strings. */
 export function getImagesToolsTranslator(locale: Locale) {
   return getCachedTranslator(locale);
 }

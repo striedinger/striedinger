@@ -54,10 +54,6 @@ async function decodeWithJsQr(source: ImageBitmap | HTMLVideoElement): Promise<D
   return result ? [{ format: "qr_code", rawValue: result.data }] : [];
 }
 
-/**
- * Finds codes in an image or video frame with the browser's barcode detector, which also
- * reads other barcode formats, or with jsQR, loaded on first use, where there is none.
- */
 export async function detectCodes(source: ImageBitmap | HTMLVideoElement) {
   const detector = await getDetector();
   if (detector) {
@@ -73,7 +69,6 @@ export async function detectCodes(source: ImageBitmap | HTMLVideoElement) {
   return decodeWithJsQr(source);
 }
 
-/** Decodes every code found in an image file. */
 export async function decodeImageFile(file: Blob) {
   const bitmap = await loadImageBitmap(file);
   try {
@@ -99,7 +94,6 @@ const formatNames: Readonly<Record<string, string>> = {
   upc_e: "UPC-E",
 };
 
-/** The common name of a barcode format reported by the detector. */
 export function formatBarcodeName(format: string) {
   return formatNames[format] ?? format;
 }

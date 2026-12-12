@@ -8,7 +8,6 @@ interface ListActionRowProps {
   tone?: "tint" | "destructive";
 }
 
-/** A tappable row in an inset grouped list that runs an action, like "Apply" in Settings. */
 export function ListActionRow({
   disabled = false,
   label,

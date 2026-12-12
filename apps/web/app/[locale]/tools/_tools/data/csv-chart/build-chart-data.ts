@@ -18,7 +18,6 @@ export interface ChartConfig {
 }
 
 export interface ChartSeries {
-  /** Index into the palette, fixed to the column so colors follow the series. */
   colorIndex: number;
   name: string;
   values: number[];
@@ -37,13 +36,11 @@ export type ChartData =
       }>;
     };
 
-/** The most series a chart draws, so colors stay distinguishable. */
 export const maximumSeries = 8;
 const maximumCategories = 400;
 const maximumPieSlices = 8;
 const maximumScatterPoints = 5_000;
 
-/** Reads a number from a cell, accepting thousands separators and currency or percent signs. */
 export function readNumber(cell: string | undefined) {
   if (cell === undefined) return Number.NaN;
   const cleaned = cell.trim().replaceAll(/[\s,$€£¥%]/g, "");
@@ -74,10 +71,8 @@ function readYearMonth(label: string) {
   return parseIsoDate(`${label}-01`);
 }
 
-/** Marks the slice that gathers the smallest pie slices. */
 export const otherCategory = "\u0000other";
 
-/** Builds the categories, series, points, or bins a chart draws from table rows. */
 export function buildChartData(
   headers: readonly string[],
   rows: ReadonlyArray<readonly string[]>,
@@ -245,7 +240,6 @@ export function buildChartData(
   };
 }
 
-/** Evenly spaced, round tick values that cover a range, starting at zero when it is in view. */
 export function getNiceTicks(minimum: number, maximum: number, targetCount = 5) {
   let low = Math.min(minimum, maximum);
   let high = Math.max(minimum, maximum);

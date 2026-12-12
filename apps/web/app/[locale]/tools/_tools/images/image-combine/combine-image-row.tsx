@@ -28,7 +28,6 @@ interface CombineImageRowProps {
   onRemove: () => void;
 }
 
-/** One image in the stitching order, which can be dragged or moved up and down. */
 export function CombineImageRow({
   image,
   index,
@@ -42,7 +41,7 @@ export function CombineImageRow({
   onRemove,
 }: CombineImageRowProps) {
   return (
-    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Dragging is a pointer shortcut; the move buttons reorder for keyboards and assistive technology.
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <li
       draggable
       className={cn(

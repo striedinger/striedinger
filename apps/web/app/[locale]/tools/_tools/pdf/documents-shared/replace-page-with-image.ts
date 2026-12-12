@@ -1,9 +1,5 @@
 import type { PDFDocument } from "pdf-lib";
 
-/**
- * Swaps a page for a picture of it, the size the page displays at, which drops its text,
- * vector content, and annotations for good.
- */
 export async function replacePageWithImage(
   document: PDFDocument,
   pageIndex: number,

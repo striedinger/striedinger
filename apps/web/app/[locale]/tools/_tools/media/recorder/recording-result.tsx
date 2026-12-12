@@ -12,7 +12,6 @@ import { formatTime } from "../shared/format-time";
 import { ListActionRow } from "../shared/list-action-row";
 
 interface RecordingResultProps {
-  /** Extra actions, such as a WAV export for voice recordings. */
   children?: ReactNode;
   fileStem: string;
   isAudio: boolean;
@@ -27,7 +26,6 @@ interface RecordingResultProps {
   recording: Recording;
 }
 
-/** Plays back a finished recording, with its details and download actions. */
 export function RecordingResult({
   children,
   fileStem,
@@ -50,10 +48,10 @@ export function RecordingResult({
   return (
     <div className="flex flex-col gap-4">
       {isAudio ? (
-        // oxlint-disable-next-line jsx-a11y/media-has-caption -- a person's own voice recording has no captions to offer
+        // oxlint-disable-next-line jsx-a11y/media-has-caption
         <audio aria-label={labels.preview} controls ref={showRecording} className="mx-4 w-auto" />
       ) : (
-        // oxlint-disable-next-line jsx-a11y/media-has-caption -- a person's own screen or camera recording has no captions to offer
+        // oxlint-disable-next-line jsx-a11y/media-has-caption
         <video
           aria-label={labels.preview}
           controls

@@ -14,7 +14,6 @@ interface ViewerFilmstripProps {
   onSelect: (index: number) => void;
 }
 
-/** A scrolling strip of thumbnails that keeps the current image in view. */
 export function ViewerFilmstrip({ currentIndex, images, label, onSelect }: ViewerFilmstripProps) {
   const listRef = useRef<HTMLUListElement>(null);
 

@@ -14,7 +14,6 @@ interface PdfImageTileProps {
   title: string;
 }
 
-/** A selectable preview of one extracted image with its size and source pages. */
 export function PdfImageTile({
   blob,
   detail,
@@ -53,7 +52,7 @@ export function PdfImageTile({
         onClick={onToggle}
       >
         {blob ? (
-          // oxlint-disable-next-line nextjs/no-img-element -- Extracted images are local object URLs, which next/image cannot optimize.
+          // oxlint-disable-next-line nextjs/no-img-element
           <img
             ref={imageRef}
             alt=""

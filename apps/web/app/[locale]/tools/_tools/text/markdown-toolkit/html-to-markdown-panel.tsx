@@ -24,7 +24,6 @@ type ConversionState = { input: string; markdown: string } | { error: true; inpu
 
 const maximumInputCharacters = 1_000_000;
 
-/** Converts pasted HTML to Markdown with turndown after sanitizing it. */
 export function HtmlToMarkdownPanel({ messages, onUseMarkdown }: HtmlToMarkdownPanelProps) {
   const [html, setHtml] = useState("");
   const [options, setOptions] = useState<HtmlToMarkdownOptions>({

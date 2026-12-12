@@ -41,7 +41,6 @@ function getAudioTracks(stream: MediaStream) {
   return stream.getAudioTracks();
 }
 
-/** Records a shared screen, window, or tab, with its sound and, optionally, the microphone. */
 export function ScreenRecorder({ messages }: ScreenRecorderProps) {
   const [includeMicrophone, setIncludeMicrophone] = useState(false);
   const [error, setError] = useState<string | null>(null);

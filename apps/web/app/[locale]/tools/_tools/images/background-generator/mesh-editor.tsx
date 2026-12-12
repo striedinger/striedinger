@@ -23,7 +23,6 @@ interface MeshEditorProps {
 
 const maxPoints = 8;
 
-/** The mesh's base color, spread, selected point color, and point list controls. */
 export function MeshEditor({ mesh, messages, onChange, onSelect, selectedId }: MeshEditorProps) {
   const selected = mesh.points.find(function isSelected(point) {
     return point.id === selectedId;

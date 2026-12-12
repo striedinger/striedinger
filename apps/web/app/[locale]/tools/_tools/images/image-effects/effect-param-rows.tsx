@@ -28,7 +28,6 @@ function formatParamValue(spec: Extract<EffectParamSpec, { kind: "range" }>, val
     : rounded;
 }
 
-/** A slider, switch, or color row for each parameter of an effect. */
 export function EffectParamRows({ effect, messages, onChange, values }: EffectParamRowsProps) {
   return getEffectParams(effect).map(function renderParam(spec) {
     const label = messages[effectParamLabelKeys[spec.id]];

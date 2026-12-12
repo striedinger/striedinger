@@ -14,7 +14,6 @@ export const viewport: Viewport = {
   ],
 };
 
-/** Subway arrivals run full screen like an installed iOS app. */
 export default async function MtaLayout({ children }: Readonly<{ children: ReactNode }>) {
   const locale = await getRequestLocale();
   const appSwitcherLabels = await getAppSwitcherLabels(locale);

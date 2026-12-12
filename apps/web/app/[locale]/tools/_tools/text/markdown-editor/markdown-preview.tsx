@@ -4,7 +4,6 @@ import { cn } from "@workspace/ui/lib/utils";
 interface MarkdownPreviewProps {
   className?: string;
   emptyLabel: string;
-  /** HTML that DOMPurify has already sanitized. */
   html: string;
   label: string;
 }
@@ -20,7 +19,6 @@ const previewTypographyClassName = cn(
   "[&_.hljs-attr]:text-ios-orange [&_.hljs-comment]:text-ios-secondary-label [&_.hljs-keyword]:text-ios-purple [&_.hljs-literal]:text-ios-purple [&_.hljs-meta]:text-ios-orange [&_.hljs-number]:text-ios-blue [&_.hljs-string]:text-ios-red [&_.hljs-title]:text-ios-blue [&_.hljs-type]:text-ios-green [&_.hljs-variable]:text-ios-green",
 );
 
-/** The rendered document, styled like a readable article. */
 export function MarkdownPreview({ className, emptyLabel, html, label }: MarkdownPreviewProps) {
   return (
     <div
@@ -34,7 +32,7 @@ export function MarkdownPreview({ className, emptyLabel, html, label }: Markdown
       {html ? (
         <div
           className={previewTypographyClassName}
-          // oxlint-disable-next-line react/no-danger -- The HTML comes from marked and is sanitized with DOMPurify before it reaches this component.
+          // oxlint-disable-next-line react/no-danger
           dangerouslySetInnerHTML={{ __html: html }}
         />
       ) : (

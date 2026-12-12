@@ -16,7 +16,6 @@ interface EditableValueRowProps {
   value: string;
 }
 
-/** A list row with a small label over a full-width monospace field and a copy button. */
 export function EditableValueRow({
   copiedLabel,
   copyLabel,

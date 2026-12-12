@@ -35,7 +35,6 @@ function formatSigned(value: number) {
   return value > 0 ? `+${value}` : String(value);
 }
 
-/** Light, color, and detail sliders that all start at zero. */
 export function AdjustPanel({ look, messages, onChange }: AdjustPanelProps) {
   function renderAdjustment([key, labelKey]: readonly [
     keyof ColorAdjustments,

@@ -7,9 +7,7 @@ import { Text } from "@workspace/ui/components/text";
 import { ToolTextPane } from "../../../../../../components/tools/tool-text-pane";
 
 interface TextInputPaneProps {
-  /** A control beside the heading, such as a button that loads a sample. */
   action?: ReactNode;
-  /** Replaces the footer with a red message when the input is invalid. */
   error?: string | undefined;
   footer?: string | undefined;
   heading: string;
@@ -19,7 +17,6 @@ interface TextInputPaneProps {
   value: string;
 }
 
-/** A monospaced input pane that reports why its text is invalid beneath it. */
 export function TextInputPane({
   action,
   error,

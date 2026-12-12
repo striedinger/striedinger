@@ -14,7 +14,6 @@ export type TypeScriptResponse =
   | { status: "invalid"; error: JsonSyntaxError }
   | { status: "valid"; code: string; sampleCount: number };
 
-/** Reads JSON or JSON Lines samples and generates their types. */
 export function processTypeScript({ input, options }: TypeScriptRequest): TypeScriptResponse {
   const samples = readJsonSamples(input);
   if (samples.status !== "valid") return samples;

@@ -36,15 +36,6 @@ const fullSwipeRatio = 0.62;
 const focusableSelector = "button, [href], [tabindex]:not([tabindex='-1'])";
 const settleTransition = "transform 380ms cubic-bezier(0.32, 0.72, 0, 1)";
 
-/**
- * Reveals row actions with a horizontal swipe, matching UITableView swipe actions. The first
- * action on each side is the outermost one and runs on a full swipe. Offsets are written to the
- * DOM directly during a drag so moving a finger never re-renders the list.
- *
- * Keyboard users reveal the same actions from inside the row: Left Arrow reveals the trailing
- * actions and Right Arrow the leading ones, moving focus to the action nearest the row. Revealed
- * actions are in the tab order, and Escape or moving focus out of the row closes them.
- */
 export function IosSwipeActions({
   children,
   className,
@@ -252,7 +243,7 @@ export function IosSwipeActions({
   }
 
   return (
-    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Wraps interactive row content to add swipe gestures and their arrow-key and Escape equivalents; it is not a control itself.
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       ref={containerRef}
       className={cn("relative overflow-hidden", className)}

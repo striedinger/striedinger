@@ -1,18 +1,14 @@
 import { isUnsafeArchivePath } from "../shared/archive-paths";
 
-/** One entry of a ZIP archive's central directory. */
 export interface ZipEntry {
   compressedSize: number;
-  /** Whether the entry is encrypted, which this tool cannot extract. */
   encrypted: boolean;
   isDirectory: boolean;
   lastModified: number;
   localHeaderOffset: number;
-  /** 0 is stored, 8 is deflate; other methods are listed but not extracted. */
   method: number;
   path: string;
   size: number;
-  /** The path is absolute or climbs out with `..`, so the entry is never extracted. */
   unsafe: boolean;
 }
 
@@ -24,10 +20,6 @@ const zip64EndSignature = 0x06_06_4b_50;
 const centralFileHeaderSignature = 0x02_01_4b_50;
 const maxCommentLength = 65_535;
 
-/**
- * Reads a ZIP archive's central directory from the end of the file, including ZIP64
- * archives, without reading any file data, so archives of any size open quickly.
- */
 export async function readZipDirectory(archive: Blob): Promise<ZipEntry[]> {
   const tailStart = Math.max(0, archive.size - (22 + maxCommentLength));
   const tail = await readView(archive, tailStart, archive.size);
@@ -153,7 +145,6 @@ function fromDosDateTime(date: number, time: number) {
   return new Date(year, Math.max(0, month), Math.max(1, day), hours, minutes, seconds).getTime();
 }
 
-/** Whether this tool can extract the entry: unencrypted, stored or deflated, and safe. */
 export function canExtract(entry: ZipEntry) {
   return (
     !entry.encrypted &&
@@ -163,10 +154,6 @@ export function canExtract(entry: ZipEntry) {
   );
 }
 
-/**
- * Stops a decompressed stream that grows past the size the directory declared, so a crafted
- * entry cannot inflate into gigabytes behind a small listed size.
- */
 function limitByteCount(maximumBytes: number) {
   let byteCount = 0;
   return new TransformStream<Uint8Array, Uint8Array>({
@@ -180,10 +167,6 @@ function limitByteCount(maximumBytes: number) {
   });
 }
 
-/**
- * Extracts one entry as a blob, never larger than its listed size. Deflated data streams through the browser's decompressor, so
- * large entries are never held in memory twice.
- */
 export async function extractZipEntry(archive: Blob, entry: ZipEntry): Promise<Blob> {
   const header = await readView(archive, entry.localHeaderOffset, entry.localHeaderOffset + 30);
   if (header.getUint32(0, true) !== 0x04_03_4b_50) {

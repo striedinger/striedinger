@@ -68,10 +68,6 @@ function getServerTime() {
   return 0;
 }
 
-/**
- * The current time in epoch milliseconds, updated on each interval boundary while the page is
- * visible. It is `0` on the server and during hydration, so callers render a placeholder.
- */
 export function useNow(intervalMilliseconds = 1_000) {
   const store = getClockStore(intervalMilliseconds);
   return useSyncExternalStore(store.subscribe, store.getSnapshot, getServerTime);

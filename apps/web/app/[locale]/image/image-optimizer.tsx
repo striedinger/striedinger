@@ -64,7 +64,6 @@ export function ImageOptimizer({ aiLabels, labels, locale }: ImageOptimizerProps
   const describedItem = items.find(function isDescribed(item) {
     return item.id === describedItemId;
   });
-  /** The encode in progress; results from a job that is no longer current are ignored. */
   const activeJobRef = useRef<{ itemId: string } | null>(null);
   const autoSavingsTarget = Math.round((1 - targetRatioForMode(quality, compressionMode)) * 100);
 
@@ -176,7 +175,6 @@ export function ImageOptimizer({ aiLabels, labels, locale }: ImageOptimizerProps
     requeueItems();
   }
 
-  /** Stops the current encode so the queue moves straight on to work that is still wanted. */
   function cancelActiveJob(itemId?: string) {
     const job = activeJobRef.current;
     if (!job || (itemId !== undefined && job.itemId !== itemId)) return;

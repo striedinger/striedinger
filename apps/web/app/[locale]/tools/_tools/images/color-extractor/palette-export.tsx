@@ -27,7 +27,6 @@ const formatLabels: Readonly<Record<PaletteExportFormat, string>> = {
   json: "JSON",
 };
 
-/** The palette as code to copy, plus a PNG strip to download. */
 export function PaletteExport({ messages, palette }: PaletteExportProps) {
   const [format, setFormat] = useState<PaletteExportFormat>("css");
   const code = palette.length > 0 ? formatPalette(palette, format) : "";

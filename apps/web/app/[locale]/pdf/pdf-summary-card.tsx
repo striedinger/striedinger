@@ -23,7 +23,6 @@ interface PdfSummaryCardProps {
   password: string;
 }
 
-/** Key points of the document's text, summarized on the device. Loaded on first use. */
 export function PdfSummaryCard({
   aiLabels,
   file,

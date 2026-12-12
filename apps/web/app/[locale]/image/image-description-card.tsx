@@ -22,7 +22,6 @@ interface ImageDescriptionCardProps {
   onRename: (id: string, fileStem: string) => void;
 }
 
-/** Alt text and a descriptive file name for one image, written by the on-device model. */
 export function ImageDescriptionCard({
   aiLabels,
   item,

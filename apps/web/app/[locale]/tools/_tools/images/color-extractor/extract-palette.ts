@@ -5,16 +5,11 @@ export type PaletteMethod = (typeof paletteMethods)[number];
 
 export interface PaletteColor {
   color: RgbColor;
-  /** The fraction of opaque pixels closest to this color, from 0 to 1. */
   share: number;
 }
 
 const maxIterations = 16;
 
-/**
- * Finds an image's dominant colors from RGBA pixels, ignoring transparent ones, sorted from the
- * most to the least common. K-means groups similar pixels; median cut splits the color space.
- */
 export function extractPalette(
   pixels: Uint8ClampedArray,
   colorCount: number,
@@ -39,7 +34,6 @@ function collectOpaquePixels(pixels: Uint8ClampedArray) {
   return new Float32Array(opaque);
 }
 
-/** A small seeded generator so the same image always yields the same palette. */
 function createRandom(seed: number) {
   let state = seed >>> 0;
   return function nextRandom() {
@@ -200,7 +194,6 @@ function cutMedian(points: Float32Array, count: number): PaletteColor[] {
   });
 }
 
-/** The index nearest the median where the channel value changes, so equal colors stay together. */
 function findSplitIndex(points: Float32Array, sorted: Uint32Array, channel: number) {
   const median = Math.floor(sorted.length / 2);
   for (let distance = 0; distance < sorted.length; distance += 1) {

@@ -15,7 +15,6 @@ interface VideoDetailsSectionProps {
   messages: ToolMessages<VideoFramesMessageKey>;
 }
 
-/** The video's container, codecs, frame size and rate, duration, and audio details. */
 export function VideoDetailsSection({ fileSize, info, messages }: VideoDetailsSectionProps) {
   return (
     <IosListSection className="px-0" header={messages.Details}>

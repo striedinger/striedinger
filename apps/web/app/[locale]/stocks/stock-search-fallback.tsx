@@ -10,7 +10,6 @@ interface StockSearchFallbackProps {
   query: string;
 }
 
-/** The search field as it will look, shown while suggestions for a shared query stream in. */
 export function StockSearchFallback({ labels, query }: StockSearchFallbackProps) {
   return (
     <div

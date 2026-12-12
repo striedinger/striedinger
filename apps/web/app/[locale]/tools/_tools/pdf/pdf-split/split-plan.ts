@@ -1,12 +1,10 @@
 import { expandPageRange, parsePageRanges, type PageRangeParseResult } from "../shared/page-ranges";
 
-/** One output file of a split: its pages, in order, and an optional name such as a bookmark title. */
 export interface SplitPart {
   pages: number[];
   title?: string;
 }
 
-/** Splits into parts of `size` pages; the last part takes what is left. */
 export function splitEvery(pageCount: number, size: number): SplitPart[] {
   const step = Math.max(1, Math.floor(size));
   const parts: SplitPart[] = [];
@@ -18,7 +16,6 @@ export function splitEvery(pageCount: number, size: number): SplitPart[] {
   return parts;
 }
 
-/** Makes one part per typed range, such as `1-3, 4-6, 7-`. */
 export function splitByRanges(
   input: string,
   pageCount: number,
@@ -33,10 +30,6 @@ export function splitByRanges(
   };
 }
 
-/**
- * Starts a part at each bookmarked page. Pages before the first bookmark form their own part,
- * and bookmarks on the same page share one.
- */
 export function splitAtStarts(
   pageCount: number,
   starts: ReadonlyArray<{ pageNumber: number; title: string }>,
@@ -62,21 +55,13 @@ export function splitAtStarts(
   return parts;
 }
 
-/** What a page costs in bytes: its own content, and resources it may share with other pages. */
 export interface PageWeight {
   contentBytes: number;
-  /** Resource id → size in bytes, such as an image or an embedded font. */
   resources: ReadonlyMap<string, number>;
 }
 
-/** A part's estimated size: each page's content plus every resource it needs, counted once. */
 const partOverheadBytes = 1_000;
 
-/**
- * Packs consecutive pages into parts estimated to stay under `targetBytes`. Shared resources
- * count once per part, as each split file must carry them. A single page larger than the
- * target becomes a part of its own.
- */
 export function splitBySize(weights: readonly PageWeight[], targetBytes: number): SplitPart[] {
   const parts: SplitPart[] = [];
   let pages: number[] = [];

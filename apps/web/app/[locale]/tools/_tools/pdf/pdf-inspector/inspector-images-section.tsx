@@ -21,7 +21,6 @@ interface InspectorImagesSectionProps {
 
 const maximumImageRows = 300;
 
-/** The color spaces in use and every image XObject with its size, color, and compression. */
 export function InspectorImagesSection({
   colorSpaces,
   images,

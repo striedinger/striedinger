@@ -7,12 +7,10 @@ import { IosContentUnavailable } from "./ios-content-unavailable";
 interface IosFileEmptyStateProps {
   description: string;
   icon: ReactNode;
-  /** Shown under the drop target, such as a note that files never leave the device. */
   note: string;
   title: string;
 }
 
-/** The dashed drop target a local file tool shows before a file is chosen. */
 export function IosFileEmptyState({ description, icon, note, title }: IosFileEmptyStateProps) {
   return (
     <div className="flex flex-col pt-2">

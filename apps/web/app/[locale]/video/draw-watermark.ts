@@ -22,15 +22,10 @@ interface RenderedMark {
   frameWidth: number;
   height: number;
   image: OffscreenCanvas;
-  /** Room around the mark for its shadow, so the shadow is not clipped. */
   padding: number;
   width: number;
 }
 
-/**
- * Draws watermarks onto frames. The logo and text are rendered into an image once per frame
- * size; each frame then costs one image draw at the moment's corner and opacity.
- */
 export function createWatermarkPainter(settings: WatermarkSettings) {
   let mark: RenderedMark | null = null;
 

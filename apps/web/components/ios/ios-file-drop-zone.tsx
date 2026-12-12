@@ -10,10 +10,6 @@ interface IosFileDropZoneProps {
   onFiles: (files: File[]) => void;
 }
 
-/**
- * Lets files be dropped anywhere on the screen, like dragging files onto an iPad app, and
- * outlines the whole screen while files are dragged over it.
- */
 export function IosFileDropZone({ label, onFiles }: IosFileDropZoneProps) {
   const [isDragging, setIsDragging] = useState(false);
   const receiveFiles = useEffectEvent(onFiles);

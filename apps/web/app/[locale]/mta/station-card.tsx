@@ -12,7 +12,6 @@ interface StationCardProps {
   station: LiveStation;
 }
 
-/** A station as an inset grouped list: its lines and distance, then upcoming trains. */
 export function StationCard({ labels, locale, station }: StationCardProps) {
   const walkingMinutes = Math.max(2, Math.round(station.distance * 20));
   const arrivalFormat = getDateTimeFormat(locale, {

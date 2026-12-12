@@ -11,7 +11,6 @@ interface SplitPreviewProps {
   tiles: readonly Tile[];
 }
 
-/** The image with the cut lines drawn over it, each tile numbered in the order its file sorts. */
 export function SplitPreview({ image, label, options, order, tiles }: SplitPreviewProps) {
   const region = getSplitRegion(image.width, image.height, options);
   const fontSize = Math.max(
@@ -27,7 +26,7 @@ export function SplitPreview({ image, label, options, order, tiles }: SplitPrevi
   return (
     <ToolPreviewSurface className="p-4">
       <div className="relative">
-        {/* oxlint-disable-next-line nextjs/no-img-element -- Object URLs of local files cannot go through the Next.js image optimizer. */}
+        {/* oxlint-disable-next-line nextjs/no-img-element */}
         <img
           src={image.url}
           alt={label}

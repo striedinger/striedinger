@@ -9,7 +9,6 @@ export interface ZonedParts {
   year: number;
 }
 
-/** The wall-clock date and time in a time zone at an instant. */
 export function getZonedParts(timeZone: string, epochMilliseconds: number): ZonedParts {
   const parts = getDateTimeFormat("en-US", {
     timeZone,
@@ -35,7 +34,6 @@ export function getZonedParts(timeZone: string, epochMilliseconds: number): Zone
   };
 }
 
-/** The zone's offset from UTC in minutes at an instant, such as `330` for India. */
 export function getZoneOffsetMinutes(timeZone: string, epochMilliseconds: number) {
   const parts = getZonedParts(timeZone, epochMilliseconds);
   const wallClock = Date.UTC(
@@ -50,7 +48,6 @@ export function getZoneOffsetMinutes(timeZone: string, epochMilliseconds: number
   return Math.round((wallClock - wholeSeconds) / 60_000);
 }
 
-/** The instant a wall-clock `YYYY-MM-DDTHH:MM` time happens in a zone. */
 export function zonedDateTimeToEpoch(localDateTime: string, timeZone: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(localDateTime);
   if (!match) return undefined;
@@ -68,7 +65,6 @@ export function zonedDateTimeToEpoch(localDateTime: string, timeZone: string) {
   return guess;
 }
 
-/** Formats an instant as a `YYYY-MM-DDTHH:MM` value for a `datetime-local` field in a zone. */
 export function toLocalDateTimeValue(timeZone: string, epochMilliseconds: number) {
   const { year, month, day, hour, minute } = getZonedParts(timeZone, epochMilliseconds);
   return `${String(year).padStart(4, "0")}-${pad(month)}-${pad(day)}T${pad(hour)}:${pad(minute)}`;
@@ -78,7 +74,6 @@ function pad(value: number) {
   return String(value).padStart(2, "0");
 }
 
-/** Formats an offset in minutes as `UTC+5:30`, `UTC−3`, or `UTC`. */
 export function formatUtcOffset(offsetMinutes: number) {
   if (offsetMinutes === 0) return "UTC";
   const sign = offsetMinutes > 0 ? "+" : "−";
@@ -87,7 +82,6 @@ export function formatUtcOffset(offsetMinutes: number) {
   return `UTC${sign}${hours}${minutes ? `:${pad(minutes)}` : ""}`;
 }
 
-/** Every IANA zone the browser knows, or a short fallback where the list is unavailable. */
 export function listTimeZones(): readonly string[] {
   try {
     return Intl.supportedValuesOf("timeZone");

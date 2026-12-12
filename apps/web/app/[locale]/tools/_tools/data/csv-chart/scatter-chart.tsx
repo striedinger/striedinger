@@ -44,7 +44,6 @@ function getExtent(values: readonly number[]): [number, number] {
   return Number.isFinite(minimum) ? [minimum, maximum] : [0, 1];
 }
 
-/** A scatter plot of up to three series, with the nearest point described on hover. */
 export function ScatterChart({
   formatX,
   formatY,
@@ -185,7 +184,7 @@ export function ScatterChart({
               {item.points.map(function renderPoint(point, index) {
                 return (
                   <circle
-                    // oxlint-disable-next-line react/no-array-index-key -- points keep their row order
+                    // oxlint-disable-next-line react/no-array-index-key
                     key={index}
                     cx={xScale(point.x)}
                     cy={yScale(point.y)}

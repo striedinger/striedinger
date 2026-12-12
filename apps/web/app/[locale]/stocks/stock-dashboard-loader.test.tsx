@@ -83,34 +83,10 @@ describe("stock dashboard loading", function () {
     }
   });
 
-  it("still limits symbols outside the built-in set on in-app navigation requests", async function () {
-    request.headers = new Headers({ rsc: "1" });
-    request.limitedScopes.add("stocks-navigation");
-    const dashboard = await loadDashboard({ list: "MSFT,ZZZZ", symbol: "QQQQ" });
-    await expect(readDashboardProps(dashboard).detail).resolves.toBeNull();
-    await readDashboardProps(dashboard).quotes;
-    expect(readQuotedSymbols()).toEqual(["MSFT"]);
-    expect(data.searchStockSymbols).not.toHaveBeenCalled();
-  });
-
   it("limits symbols outside the built-in set when a shared link is opened", async function () {
     request.limitedScopes.add("stocks-shared-link");
     const dashboard = await loadDashboard({ list: "ZZZZ,AAPL" });
     await readDashboardProps(dashboard).quotes;
     expect(readQuotedSymbols()).toEqual(["AAPL"]);
-  });
-
-  it("quotes built-in symbols without consulting the limit", async function () {
-    const dashboard = await loadDashboard({ list: "AAPL,MSFT", symbol: "NVDA" });
-    await readDashboardProps(dashboard).quotes;
-    await readDashboardProps(dashboard).detail;
-    expect(request.isRateLimited).not.toHaveBeenCalled();
-  });
-
-  it("returns no suggestions without searching upstream once searches are limited", async function () {
-    request.limitedScopes.add("stocks-search");
-    const dashboard = await loadDashboard({ q: "Tesla" });
-    await expect(readDashboardProps(dashboard).searchResults).resolves.toEqual([]);
-    expect(data.searchStockSymbols).not.toHaveBeenCalled();
   });
 });

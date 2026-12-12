@@ -10,7 +10,6 @@ export interface StudioRow {
   id: number;
 }
 
-/** The table being edited; rows store cells in column order. */
 export interface StudioTable {
   columns: StudioColumn[];
   nextId: number;
@@ -19,7 +18,6 @@ export interface StudioTable {
 
 export type TextCase = "lower" | "title" | "upper";
 
-/** A column id, or `all` for every column. */
 export type ColumnTarget = number | "all";
 
 export type TableOperation =
@@ -45,7 +43,6 @@ export type TableOperation =
   | { type: "trim"; target: ColumnTarget };
 
 export interface OperationResult {
-  /** Cells, rows, or columns the operation changed or removed. */
   changedCount: number;
   table: StudioTable;
 }
@@ -54,10 +51,6 @@ function nameUnnamedColumn(position: number) {
   return `Column ${position}`;
 }
 
-/**
- * Builds a table from parsed rows, padding short rows so every row has every column.
- * `nameColumn` names columns without a header from their 1-based position.
- */
 export function createStudioTable(
   rows: readonly (readonly string[])[],
   hasHeader: boolean,
@@ -137,7 +130,6 @@ function escapeRegExp(text: string) {
   return text.replaceAll(/[$()*+.?[\\\]^{|}]/g, "\\$&");
 }
 
-/** A find-and-replace pattern, or `undefined` for an invalid regular expression. */
 export function createFindPattern(find: string, matchCase: boolean, useRegex: boolean) {
   try {
     return new RegExp(useRegex ? find : escapeRegExp(find), matchCase ? "gu" : "giu");
@@ -166,7 +158,6 @@ function removeColumnsAt(table: StudioTable, indexes: ReadonlySet<number>): Stud
   };
 }
 
-/** Applies one cleaning or restructuring operation, returning a new table. */
 export function applyTableOperation(
   table: StudioTable,
   operation: TableOperation,
@@ -345,18 +336,15 @@ export function applyTableOperation(
   }
 }
 
-/** An operation and the table it applies to, for a worker. */
 export interface TableOperationRequest {
   operation: TableOperation;
   table: StudioTable;
 }
 
-/** Applies a {@link TableOperationRequest}, for a worker. */
 export function applyTableOperationRequest({ operation, table }: TableOperationRequest) {
   return applyTableOperation(table, operation);
 }
 
-/** True when an operation runs a regular expression from the person over the table. */
 export function runsPattern(operation: TableOperation) {
   return operation.type === "findReplace" && operation.useRegex && operation.find !== "";
 }
@@ -365,7 +353,6 @@ type SortDirection = "ascending" | "descending";
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
-/** Compares two cells by number, date, or text, depending on what both contain. */
 function compareCells(left: string, right: string) {
   const leftKind = classifyCell(left);
   const rightKind = classifyCell(right);
@@ -381,16 +368,11 @@ function compareCells(left: string, right: string) {
 
 export type FilterMode = "contains" | "equals" | "regex";
 
-/** Rows to test against a regular expression, narrowed to the cells the filter reads. */
 export interface PatternFilterRequest {
   pattern: string;
   rows: StudioRow[];
 }
 
-/**
- * The request for a regular expression filter over one or all columns, or `undefined` when the
- * pattern is not a valid regular expression.
- */
 export function createPatternFilterRequest(
   table: StudioTable,
   columnId: ColumnTarget,
@@ -408,7 +390,6 @@ export function createPatternFilterRequest(
   };
 }
 
-/** The ids of rows with a cell that matches the pattern, ignoring case. */
 export function findRowsMatchingPattern({ pattern, rows }: PatternFilterRequest): number[] {
   const expression = createFindPattern(pattern, false, true);
   if (!expression) return [];
@@ -424,7 +405,6 @@ export function findRowsMatchingPattern({ pattern, rows }: PatternFilterRequest)
     });
 }
 
-/** Keeps rows by a literal value in one or all columns, or by ids a pattern filter matched. */
 export type ColumnFilter =
   | { columnId: ColumnTarget; mode: "contains" | "equals"; value: string }
   | { mode: "matchingRows"; rowIds: ReadonlySet<number> };
@@ -459,7 +439,6 @@ function createRowFilter(table: StudioTable, filter: ColumnFilter | undefined) {
   };
 }
 
-/** The rows a view shows: filtered by the global search and column filter, then sorted. */
 export function getVisibleRows(table: StudioTable, view: TableView): StudioRow[] {
   const search = view.search.trim().toLowerCase();
   const rowFilter = createRowFilter(table, view.columnFilter);

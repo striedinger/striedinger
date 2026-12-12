@@ -1,9 +1,7 @@
 import type { JsonValue } from "../../../../json/types";
 
-/** Where and why a JSON text stopped being valid, with 1-based line and column. */
 export interface JsonSyntaxError {
   column: number;
-  /** The offending character, or an empty string at the end of the text. */
   found: string;
   line: number;
 }
@@ -13,7 +11,6 @@ export type JsonDocumentResult =
   | { status: "invalid"; error: JsonSyntaxError }
   | { status: "valid"; value: JsonValue };
 
-/** Parses JSON, locating the first syntax error by line and column when it is invalid. */
 export function parseJsonDocument(text: string): JsonDocumentResult {
   if (!text.trim()) return { status: "empty" };
   try {
@@ -23,7 +20,6 @@ export function parseJsonDocument(text: string): JsonDocumentResult {
   }
 }
 
-/** Finds the offset of the first character that makes a JSON text invalid. */
 function findJsonErrorOffset(text: string): number {
   let index = 0;
   const containers: Array<"array" | "object"> = [];

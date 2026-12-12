@@ -16,11 +16,9 @@ import { localeNames } from "./locale-names";
 import { useOpenAfterMount } from "./use-open-after-mount";
 
 interface LanguageSelectProps {
-  /** Moves focus to the trigger once mounted, when it replaces a focused placeholder. */
   focusOnMount: boolean;
   label: string;
   locale: Locale;
-  /** Opens the list once mounted, when a press on the placeholder loaded it. */
   openOnMount: boolean;
 }
 
@@ -28,10 +26,6 @@ const localeItems = supportedLocales.map(function createLocaleItem(locale) {
   return { label: localeNames[locale], value: locale };
 });
 
-/**
- * The full language select, loaded the first time someone reaches for the picker so the
- * select and positioning code stay out of the initial page load.
- */
 export function LanguageSelect({ focusOnMount, label, locale, openOnMount }: LanguageSelectProps) {
   const router = useRouter();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -53,7 +47,7 @@ export function LanguageSelect({ focusOnMount, label, locale, openOnMount }: Lan
 
     const oneYearInSeconds = 60 * 60 * 24 * 365;
 
-    // oxlint-disable-next-line unicorn/no-document-cookie -- The Cookie Store API is missing in older Safari and Firefox.
+    // oxlint-disable-next-line unicorn/no-document-cookie
     document.cookie = `${localeCookieName}=${selectedLocale}; path=/; max-age=${oneYearInSeconds}; samesite=lax`;
     document.documentElement.lang = selectedLocale;
 

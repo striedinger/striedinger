@@ -7,19 +7,13 @@ import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useRef, useState } from "react";
 
 interface PdfPageViewProps {
-  /** Drawn over the page in a box the page's size, such as annotations or stamps. */
   children?: ReactNode;
   className?: string;
   document: PDFDocumentProxy;
-  /** Names the page for assistive technology. */
   label?: string;
   pageNumber: number;
 }
 
-/**
- * One page drawn at the width of its box and the screen's pixel density, only while it is near
- * the viewport. Pages that scroll far away give their canvas memory back.
- */
 export function PdfPageView({
   children,
   className,

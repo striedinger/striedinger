@@ -123,10 +123,6 @@ function insertBlock(selection: TextSelection, block: string, cursorOffset: numb
   };
 }
 
-/**
- * Applies a toolbar format to the selected text, toggling it off where it is already applied,
- * and returns the new text with the selection to restore.
- */
 export function applyMarkdownFormat(
   selection: TextSelection,
   format: MarkdownFormat,
@@ -165,7 +161,6 @@ export function applyMarkdownFormat(
   }
 }
 
-/** Counts the words a reader sees, leaving out link targets and Markdown syntax. */
 export function countMarkdownWords(markdown: string, locale: string) {
   const readable = markdown
     .replaceAll(/\]\([^)]*\)/g, "]")
@@ -196,7 +191,6 @@ table{border-collapse:collapse;display:block;overflow:auto}th,td{border:1px soli
 li>input[type=checkbox]{margin-right:.4em}
 @media (prefers-color-scheme:dark){body{color:#f5f5f7;background:#000}code,pre,th{background:#1c1c1e}h1,h2,hr{border-color:#38383a}th,td{border-color:#38383a}blockquote{color:#98989d;border-color:#48484a}a{color:#4da3ff}}`;
 
-/** Wraps sanitized HTML in a complete document with minimal readable styling. */
 export function buildStandaloneHtml(bodyHtml: string, title: string, language: string) {
   return `<!DOCTYPE html>
 <html lang="${escapeHtml(language)}">
@@ -213,7 +207,6 @@ ${bodyHtml}
 `;
 }
 
-/** The text of the document's first heading, for a title or file name. */
 export function getDocumentTitle(markdown: string) {
   const heading = /^ {0,3}#{1,6}[ \t]+(.+?)[ \t#]*$/m.exec(markdown)?.[1];
   return heading?.replaceAll(/[*_`[\]]|\]\([^)]*\)/g, "").trim();

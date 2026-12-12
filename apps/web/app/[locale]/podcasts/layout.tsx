@@ -22,10 +22,6 @@ interface PodcastsLayoutProps {
   children: ReactNode;
 }
 
-/**
- * The tab bar, player, and menus live here so they stay in place while screens, each its own
- * route, push and pop beneath them.
- */
 export default async function PodcastsLayout({ children }: PodcastsLayoutProps) {
   const locale = await getRequestLocale();
   const [messages, appSwitcherLabels, translate] = await Promise.all([

@@ -44,7 +44,6 @@ function writeJson(table: StudioTable, shape: "arrays" | "objects") {
   return JSON.stringify(shape === "arrays" ? [names, ...rows] : rows, null, 2);
 }
 
-/** Writes the edited table as CSV with a chosen dialect, or as JSON. */
 export function CsvExport({ fileName, locale, messages, table }: CsvExportProps) {
   const [format, setFormat] = useState<ExportFormat>("csv");
   const [delimiter, setDelimiter] = useState<ExportDelimiter>(",");

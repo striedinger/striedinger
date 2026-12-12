@@ -38,7 +38,6 @@ const contactFields = [
   "text" | "tel" | "email" | "url",
 ])[];
 
-/** The inputs for one kind of QR content, such as a Wi-Fi network or a contact card. */
 export function QrContentFields({ fields, messages, onChange, type }: QrContentFieldsProps) {
   function update<Key extends keyof QrFields>(key: Key, value: QrFields[Key]) {
     onChange({ ...fields, [key]: value });

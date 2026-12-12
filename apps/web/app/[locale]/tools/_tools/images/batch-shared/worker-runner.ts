@@ -7,16 +7,11 @@ type WorkerReplyEnvelope<Response> =
   | { error: string; id: number }
   | { id: number; response: Response };
 
-/** Runs requests in a module worker, or on the main thread where workers or offscreen canvases are missing. */
 export interface WorkerRunner<Request, Response> {
   dispose: () => void;
   run: (request: Request) => Promise<Response>;
 }
 
-/**
- * Sends each request to a lazily started worker and resolves with its reply. `fallback` does the
- * same work on the main thread for browsers without `Worker` or `OffscreenCanvas`.
- */
 export function createWorkerRunner<Request, Response>(
   createWorker: () => Worker,
   fallback: (request: Request) => Promise<Response>,
@@ -77,7 +72,6 @@ function transferNothing(): Transferable[] {
   return [];
 }
 
-/** Answers requests inside a worker module with `handle`, transferring the buffers it lists. */
 export function serveWorkerRequests<Response>(
   handle: (request: never) => Promise<Response>,
   getTransfer: (response: Response) => Transferable[] = transferNothing,

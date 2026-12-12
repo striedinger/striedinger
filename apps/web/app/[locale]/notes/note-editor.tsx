@@ -34,11 +34,6 @@ interface NoteEditorProps {
 const saveDelayMilliseconds = 280;
 const checklistHitWidth = 34;
 
-/**
- * An uncontrolled contenteditable body. React renders the stored HTML once per note and
- * never rewrites it while typing, so the caret and native undo history are preserved.
- * Changes are debounced into the store and flushed on blur, hide, and unmount.
- */
 export function NoteEditor({
   editorRef,
   focusOnOpen,
@@ -187,7 +182,7 @@ export function NoteEditor({
       spellCheck
       data-note-id={noteId}
       className={cn(noteContentClassName, "min-h-full px-5 pt-1 pb-40")}
-      // oxlint-disable-next-line react/no-danger -- Seeds the uncontrolled contenteditable with the note's saved, sanitized HTML.
+      // oxlint-disable-next-line react/no-danger
       dangerouslySetInnerHTML={{ __html: initialHtml }}
       onFocus={function startEditing(event) {
         onEditingChange(true, event.timeStamp);

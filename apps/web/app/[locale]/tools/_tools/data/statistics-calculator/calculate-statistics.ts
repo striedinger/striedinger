@@ -9,14 +9,12 @@ export interface WeightedValue {
 
 const numberPattern = /[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?/g;
 
-/** Reads every number in text separated by commas, spaces, semicolons, or line breaks. */
 export function parseNumberList(text: string): number[] {
   return Array.from(text.matchAll(numberPattern), function toNumber(match) {
     return Number(match[0]);
   }).filter(Number.isFinite);
 }
 
-/** Reads one `value, weight` pair per line; lines without two numbers are skipped. */
 export function parseWeightedValues(text: string): WeightedValue[] {
   return text.split(/\r?\n|;/).flatMap(function parseLine(line) {
     const [value, weight] = parseNumberList(line);
@@ -36,7 +34,6 @@ export interface Statistics {
   mean: number;
   median: number;
   min: number;
-  /** The most frequent values, or none when every value occurs once. */
   modes: number[];
   outliers: number[];
   percentiles: Array<{ percentile: number; value: number }>;
@@ -57,7 +54,6 @@ export interface Statistics {
 
 const reportedPercentiles = [10, 25, 50, 75, 90, 95, 99] as const;
 
-/** Describes a list of numbers; weights, when given, add the weighted mean. */
 export function calculateStatistics(
   values: readonly number[],
   weights?: readonly number[],

@@ -8,13 +8,11 @@ import type { DrawingCanvas } from "./drawing-canvas";
 interface CanvasLayerProps {
   className?: string;
   label?: string;
-  /** Shows hard pixel edges, for close inspection when zoomed in. */
   pixelated?: boolean;
   source: DrawingCanvas | ImageData;
   style?: CSSProperties | undefined;
 }
 
-/** A canvas that fills its positioned parent with an already drawn canvas or pixel data. */
 export function CanvasLayer({
   className,
   label,

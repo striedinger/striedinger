@@ -25,7 +25,6 @@ interface CropPanelProps {
 const chipRowClassName =
   "relative flex flex-wrap gap-2 px-4 py-3 not-last:after:absolute not-last:after:right-0 not-last:after:bottom-0 not-last:after:left-4 not-last:after:h-px not-last:after:scale-y-50 not-last:after:bg-ios-separator";
 
-/** Crop presets, quarter turns, mirroring, and the straighten dial. */
 export function CropPanel({
   aspect,
   messages,

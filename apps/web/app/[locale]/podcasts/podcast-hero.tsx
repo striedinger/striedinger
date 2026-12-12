@@ -10,7 +10,6 @@ interface PodcastHeroProps {
   children: ReactNode;
 }
 
-/** The artwork-tinted header that opens show and episode pages. */
 export function PodcastHero({ artworkUrl, children }: PodcastHeroProps) {
   const artworkColor = useArtworkColor(artworkUrl);
 

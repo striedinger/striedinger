@@ -19,21 +19,14 @@ import { ToolTextInputRow } from "../../../../../../components/tools/tool-text-i
 import { formatBytes } from "../../../../../../lib/format-bytes";
 
 interface PdfSourceSectionProps {
-  /** Shown in the empty state; defaults to a generic prompt. */
   description?: string;
   disabled?: boolean;
-  /** Shown instead of the default heading, such as "Original" when comparing two files. */
   heading?: string;
   messages: ToolMessages<PdfSourceMessageKey>;
   pdf: ReturnType<typeof usePdfSource>;
-  /** Lets files be dropped anywhere on the screen. Turn off when a screen has two pickers. */
   screenDrop?: boolean;
 }
 
-/**
- * The file area of a PDF tool: the empty-state picker, then the chosen file with its page
- * count, a password prompt for encrypted documents, and open errors.
- */
 export function PdfSourceSection({
   description,
   disabled = false,

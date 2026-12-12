@@ -1,13 +1,11 @@
 import type { CanvasLimits } from "../batch-shared/canvas-limits";
 
 export interface ContactSheetOptions {
-  /** Caption lines under each thumbnail, from 0 to 3. */
   captionLines: number;
   columns: number;
   gap: number;
   hasTitle: boolean;
   padding: number;
-  /** Images per sheet; 0 puts them all on one sheet unless the canvas limits split it. */
   perSheet: number;
   thumbnailSize: number;
 }
@@ -21,9 +19,7 @@ interface SheetMetrics {
 }
 
 interface SheetCell {
-  /** Where the captions' first line starts. */
   captionY: number;
-  /** The image's index across all sheets. */
   index: number;
   size: number;
   x: number;
@@ -45,7 +41,6 @@ function wholeNumber(value: number, minimum: number) {
   return Number.isFinite(value) ? Math.max(minimum, Math.round(value)) : minimum;
 }
 
-/** Caption and title text sizes that scale with the thumbnails. */
 export function getSheetMetrics(options: ContactSheetOptions): SheetMetrics {
   const thumbnailSize = wholeNumber(options.thumbnailSize, 16);
   const fontSize = Math.min(28, Math.max(11, Math.round(thumbnailSize * 0.075)));
@@ -61,10 +56,6 @@ export function getSheetMetrics(options: ContactSheetOptions): SheetMetrics {
   };
 }
 
-/**
- * Lays out `count` thumbnails in square cells across one or more sheets. Sheets split at the
- * chosen count per sheet, and sooner when a sheet would exceed the canvas limits.
- */
 export function computeContactSheet(
   count: number,
   options: ContactSheetOptions,
@@ -106,7 +97,6 @@ export function computeContactSheet(
   return pages;
 }
 
-/** Fits an image inside a square cell, centered, without enlarging it past its own size. */
 export function fitInCell(image: Size, cell: Pick<SheetCell, "size" | "x" | "y">) {
   const scale = Math.min(1, cell.size / Math.max(image.width, image.height));
   const width = Math.max(1, Math.round(image.width * scale));

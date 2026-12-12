@@ -11,18 +11,14 @@ import { getDefaultEffectValues } from "./image-effect-catalog";
 import { pixelStepsClient } from "./pixel-steps-client";
 
 interface EffectThumbnailProps {
-  /** A small copy of the image to preview the effect on. */
   base: ImageData;
-  /** `null` shows the image unchanged. */
   effect: ImageEffectId | null;
   isSelected: boolean;
   label: string;
   onSelect: () => void;
-  /** The thumbnail's size relative to the full-resolution image. */
   scale: number;
 }
 
-/** A live, tappable preview of one effect with its default settings. */
 export function EffectThumbnail({
   base,
   effect,

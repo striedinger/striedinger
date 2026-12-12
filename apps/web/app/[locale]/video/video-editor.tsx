@@ -33,7 +33,6 @@ function subscribeToNothing() {
   return function unsubscribeFromNothing() {};
 }
 
-/** WebCodecs decodes and encodes frames; without it there is nothing to edit with. */
 function readSupport() {
   return typeof VideoDecoder === "function" && typeof Worker === "function";
 }

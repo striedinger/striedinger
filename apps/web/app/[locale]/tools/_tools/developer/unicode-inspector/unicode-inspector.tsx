@@ -103,7 +103,7 @@ export function UnicodeInspector({ locale, messages }: UnicodeInspectorProps) {
               });
               return (
                 <button
-                  // oxlint-disable-next-line react/no-array-index-key -- Graphemes repeat, so their position is their identity.
+                  // oxlint-disable-next-line react/no-array-index-key
                   key={index}
                   type="button"
                   aria-pressed={isSelected}
@@ -148,7 +148,7 @@ export function UnicodeInspector({ locale, messages }: UnicodeInspectorProps) {
         ? selected.codePoints.map(function renderCodePoint(info, index) {
             return (
               <CodePointDetails
-                // oxlint-disable-next-line react/no-array-index-key -- A grapheme can repeat a code point, so position identifies it.
+                // oxlint-disable-next-line react/no-array-index-key
                 key={`${selectedIndex}-${index}`}
                 info={info}
                 locale={locale}

@@ -1,27 +1,18 @@
 import AppKit
 import CoreGraphics
 
-/// Global keyboard monitor built on a CGEventTap.
-///
-/// A tap (rather than NSEvent monitors or Carbon hotkeys) is what lets us use a
-/// bare modifier like Right Option as push-to-talk, and swallow Escape while recording.
-/// Requires the Accessibility permission.
 final class HotkeyMonitor {
-    /// Right Option. Change to 54 for Right Command, 63 for Fn/Globe.
     static let triggerKeyCode: Int64 = 61
-    /// Device-specific flag bit for Right Option (NX_DEVICERALTKEYMASK).
     static let triggerFlagMask: UInt64 = 0x40
     static let escapeKeyCode: Int64 = 53
 
     var onPress: ((_ shiftHeld: Bool) -> Void)?
     var onRelease: (() -> Void)?
-    /// Return true to swallow the Escape key (only while recording).
     var onEscape: (() -> Bool)?
 
     private var tap: CFMachPort?
     private var isDown = false
 
-    /// Returns false if the tap couldn't be created (permission not granted yet).
     @discardableResult
     func start() -> Bool {
         guard tap == nil else { return true }

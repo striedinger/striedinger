@@ -19,10 +19,6 @@ interface ToolSelectRowProps<Value extends string> {
   value: Value;
 }
 
-/**
- * A list row whose value opens the platform picker, which on iPhone is the native wheel, like
- * a Settings row with a pop-up menu.
- */
 export function ToolSelectRow<Value extends string>({
   label,
   onChange,

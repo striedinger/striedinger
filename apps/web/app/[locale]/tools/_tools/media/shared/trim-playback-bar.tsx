@@ -20,7 +20,6 @@ interface TrimPlaybackBarProps {
   range: TimeRange;
 }
 
-/** A play button beside a trim scrubber, with the selection's start, end, and length below. */
 export function TrimPlaybackBar({
   duration,
   isPlaying,

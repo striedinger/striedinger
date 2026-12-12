@@ -4,7 +4,6 @@ import { getUpstashRestCredentials } from "../../lib/upstash-rest-credentials";
 const keyDerivationLabel = "card-link-v1";
 const textEncoder = new TextEncoder();
 
-/** The target as an absolute http(s) URL in the one spelling signatures cover, if it is one. */
 export function canonicalizeCardTarget(value: string): string | undefined {
   try {
     const url = new URL(value);
@@ -14,7 +13,6 @@ export function canonicalizeCardTarget(value: string): string | undefined {
   }
 }
 
-/** The tracked path to share for a target, signed whenever a secret is available. */
 export async function createCardLinkPath(canonicalTargetUrl: string): Promise<string> {
   const query = new URLSearchParams({ url: canonicalTargetUrl });
   const signature = await signCardLink(canonicalTargetUrl);
@@ -23,7 +21,6 @@ export async function createCardLinkPath(canonicalTargetUrl: string): Promise<st
   return `/r?${query.toString()}`;
 }
 
-/** The signature for a tracked link to the target, or undefined when no secret is configured. */
 async function signCardLink(canonicalTargetUrl: string): Promise<string | undefined> {
   const signingKey = await getSigningKey();
   if (!signingKey) return undefined;
@@ -51,10 +48,6 @@ export async function isValidCardLinkSignature(
   );
 }
 
-/**
- * A dedicated CARD_LINK_SECRET when one is set, otherwise the Redis token the deployment already
- * has. Either way the key is derived under a fixed label, so it never equals the token itself.
- */
 async function getSigningKey(): Promise<CryptoKey | undefined> {
   const secret = process.env.CARD_LINK_SECRET ?? getUpstashRestCredentials()?.token;
   if (!secret) return undefined;

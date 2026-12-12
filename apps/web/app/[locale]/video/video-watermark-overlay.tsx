@@ -18,15 +18,10 @@ import {
 
 interface VideoWatermarkOverlayProps {
   playhead: PlayheadStore;
-  /** Where the trimmed clip starts; the mark's movement is timed from there. */
   trimStart: number;
   watermark: VideoWatermark;
 }
 
-/**
- * The watermark over the preview, placed and sized by the same rules as the export. Sizes are
- * in container units of the preview frame, so it scales with the frame like the export does.
- */
 export function VideoWatermarkOverlay({
   playhead,
   trimStart,

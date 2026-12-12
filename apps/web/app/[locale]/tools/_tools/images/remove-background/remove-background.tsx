@@ -35,7 +35,6 @@ const modeDescriptionKeys = {
   chroma: "Removes a green or blue screen and the color it reflects onto the subject.",
 } as const satisfies Record<BackgroundMode, RemoveBackgroundMessageKey>;
 
-/** Makes plain, single-color, paper, or green-screen backgrounds transparent. */
 export function RemoveBackground({ messages }: RemoveBackgroundProps) {
   const image = useSourceImage();
   const { source } = image;

@@ -19,7 +19,6 @@ const cellSize = 64;
 const viewportHeight = 384;
 const overscanRows = 2;
 
-/** Every glyph of the font in a scrolling grid that renders only the rows in view. */
 export function GlyphGrid({ font, label, onSelect, selectedIndex }: GlyphGridProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [columns, setColumns] = useState(6);

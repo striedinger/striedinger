@@ -13,7 +13,6 @@ export type PayPeriod = (typeof payPeriods)[number];
 export interface WorkSchedule {
   daysPerWeek: number;
   hoursPerWeek: number;
-  /** Paid weeks in a year: 52 when vacation is paid, fewer when it is not. */
   weeksPerYear: number;
 }
 
@@ -36,7 +35,6 @@ function periodsPerYear(period: PayPeriod, schedule: WorkSchedule) {
   }
 }
 
-/** Expresses pay given for one period as pay for every other period. */
 export function convertPay(amount: number, period: PayPeriod, schedule: WorkSchedule) {
   const yearly = amount * periodsPerYear(period, schedule);
   return Object.fromEntries(
@@ -49,19 +47,15 @@ export function convertPay(amount: number, period: PayPeriod, schedule: WorkSche
 
 export interface FreelanceInput {
   daysPerWeek: number;
-  /** Yearly business costs: software, equipment, insurance, accounting. */
   expenses: number;
   holidays: number;
   hoursPerWeek: number;
-  /** Income wanted after expenses and taxes. */
   netIncome: number;
   taxRatePercent: number;
-  /** The share of working hours that can be billed to clients, in percent. */
   utilizationPercent: number;
   vacationWeeks: number;
 }
 
-/** The hourly and day rates that cover a target net income, expenses, taxes, and time off. */
 export function freelanceRate(input: FreelanceInput) {
   const profitBeforeTax = input.netIncome / (1 - input.taxRatePercent / 100);
   const revenue = profitBeforeTax + input.expenses;

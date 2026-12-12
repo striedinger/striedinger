@@ -32,7 +32,6 @@ async function renderIcon(
   return canvasToBlob(canvas, "image/png");
 }
 
-/** Renders every icon, the ICO, the manifest, and the HTML tags into one ZIP. */
 export async function buildFaviconPackage(
   design: IconDesign,
   image: IconImage | undefined,

@@ -134,7 +134,7 @@ export function BatchRename({ messages }: BatchRenameProps) {
     setNotice(null);
     for (const [index, item] of files.entries()) {
       downloadBlob(item.file, plan.names[index]?.name ?? item.file.name);
-      // oxlint-disable-next-line no-await-in-loop -- Browsers block downloads that start all at once.
+      // oxlint-disable-next-line no-await-in-loop
       await new Promise(function waitBetweenDownloads(resolve) {
         window.setTimeout(resolve, 250);
       });

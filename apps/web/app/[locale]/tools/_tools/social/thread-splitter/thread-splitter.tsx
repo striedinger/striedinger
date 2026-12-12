@@ -164,7 +164,7 @@ export function ThreadSplitter({ locale, messages }: ThreadSplitterProps) {
               const over = length - rules.limit;
               return (
                 <ThreadPostCard
-                  // oxlint-disable-next-line react/no-array-index-key -- Posts are positions in the thread; editing one must keep its card mounted.
+                  // oxlint-disable-next-line react/no-array-index-key
                   key={index}
                   heading={formatMessage(messages["Post {index}"], { index: index + 1 })}
                   value={post}

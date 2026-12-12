@@ -1,6 +1,5 @@
 import type { FileCategory } from "../shared/file-categories";
 
-/** The fill each kind of file gets in the treemap and the breakdown bars. */
 export const categoryColorClassNames = {
   image: "bg-ios-purple",
   video: "bg-ios-red",

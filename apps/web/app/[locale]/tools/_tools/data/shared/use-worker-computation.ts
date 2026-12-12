@@ -5,16 +5,9 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { WorkerReplyMessage, WorkerRequestMessage } from "./worker-protocol";
 
 interface WorkerComputationOptions<Request, Response> {
-  /** Creates the tool's worker on first use. */
   createWorker: () => Worker;
-  /** Loads the same computation for browsers and tests without workers. */
   loadFallback: () => Promise<(request: Request) => Response>;
-  /** `null` while there is nothing to compute. */
   request: Request | null;
-  /**
-   * Stops the worker and reports a failure when an answer takes longer than this, for
-   * computations that run patterns from the person, which can backtrack for hours.
-   */
   timeoutMilliseconds?: number;
 }
 
@@ -23,22 +16,13 @@ type WorkerComputationState<Response> =
   | { key: string; status: "failed" };
 
 export interface WorkerComputation<Response> {
-  /** True when the request failed, such as when the worker ran out of memory. */
   failed: boolean;
-  /** True while the latest request has not been answered yet. */
   isPending: boolean;
-  /** The answer to the latest request, or the previous answer while a new one is pending. */
   response: Response | undefined;
 }
 
 let nextRequestId = 0;
 
-/**
- * Runs a computation in a worker whenever the request changes, cancelling a computation that
- * is still running when a newer request arrives, so the main thread stays responsive. A request
- * that already has an answer is not computed again, such as when a hidden page is shown again;
- * the worker is recreated on the next new request.
- */
 export function useWorkerComputation<Request, Response>({
   createWorker,
   loadFallback,

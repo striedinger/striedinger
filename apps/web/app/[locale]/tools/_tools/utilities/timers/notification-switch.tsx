@@ -20,7 +20,6 @@ function getServerPermission(): NotificationPermission | "unsupported" {
   return "unsupported";
 }
 
-/** Asks for permission to notify when a timer ends while the tab is in the background. */
 export function NotificationSwitch({ label }: NotificationSwitchProps) {
   const browserPermission = useSyncExternalStore(
     subscribeToNothing,

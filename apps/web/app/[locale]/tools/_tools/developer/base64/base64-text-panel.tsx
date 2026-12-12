@@ -23,7 +23,6 @@ interface Base64TextPanelProps {
 const textEncoder = new TextEncoder();
 const strictDecoder = new TextDecoder("utf-8", { fatal: true });
 
-/** Converts text to and from Base64 through its UTF-8 bytes. */
 export function Base64TextPanel({ messages }: Base64TextPanelProps) {
   const [input, setInput] = useState("");
   const [isEncoding, setIsEncoding] = useState(true);

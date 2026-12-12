@@ -13,11 +13,9 @@ export interface OtpSettings {
 export interface OtpAccount extends OtpSettings {
   account: string;
   issuer: string;
-  /** The shared secret in Base32. */
   secret: string;
 }
 
-/** An HMAC-based one-time password (RFC 4226) for a counter. */
 export async function generateHotp(
   secret: Uint8Array<ArrayBuffer>,
   counter: number,
@@ -44,29 +42,10 @@ export async function generateHotp(
   return String(binary % 10 ** digits).padStart(digits, "0");
 }
 
-/** The time step for an instant. */
 export function getTimeStep(epochSeconds: number, period: number) {
   return Math.floor(epochSeconds / period);
 }
 
-/** A time-based one-time password (RFC 6238). */
-export function generateTotp(
-  secret: Uint8Array<ArrayBuffer>,
-  epochSeconds: number,
-  settings: OtpSettings,
-) {
-  return generateHotp(
-    secret,
-    getTimeStep(epochSeconds, settings.period),
-    settings.digits,
-    settings.algorithm,
-  );
-}
-
-/**
- * Checks a code against the current time step and the ones next to it, allowing for clock
- * drift. Returns the matching step offset, or `undefined` when no step matches.
- */
 export async function verifyTotp(
   secret: Uint8Array<ArrayBuffer>,
   code: string,
@@ -102,7 +81,6 @@ function toAlgorithm(value: string | null): OtpAlgorithm | undefined {
   }
 }
 
-/** Reads an `otpauth://totp/Issuer:account?secret=…` link from an authenticator setup QR code. */
 export function parseOtpAuthUri(uri: string): OtpAccount | undefined {
   let url: URL;
   try {
@@ -136,7 +114,6 @@ export function parseOtpAuthUri(uri: string): OtpAccount | undefined {
   };
 }
 
-/** Writes the `otpauth://` link an authenticator app scans to add an account. */
 export function buildOtpAuthUri(account: OtpAccount) {
   const label = account.issuer
     ? `${encodeURIComponent(account.issuer)}:${encodeURIComponent(account.account)}`
@@ -149,7 +126,6 @@ export function buildOtpAuthUri(account: OtpAccount) {
   return `otpauth://totp/${label}?${parameters.toString().replaceAll("+", "%20")}`;
 }
 
-/** A new random 160-bit secret in Base32, the size RFC 4226 recommends. */
 export function createOtpSecret() {
   return bytesToBase32(crypto.getRandomValues(new Uint8Array(20)));
 }

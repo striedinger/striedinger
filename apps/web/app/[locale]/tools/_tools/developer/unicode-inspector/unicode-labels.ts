@@ -47,7 +47,6 @@ export const flagLabels = {
   surrogate: "Lone surrogate",
 } as const satisfies Record<UnicodeFlag, UnicodeInspectorMessageKey>;
 
-/** Flags that mean a character could hide in or disguise text. */
 export const warningFlags: ReadonlySet<UnicodeFlag> = new Set([
   "invisible",
   "control",

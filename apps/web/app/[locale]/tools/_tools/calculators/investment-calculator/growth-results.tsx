@@ -24,7 +24,6 @@ interface GrowthResultsProps extends InvestmentPanelProps {
   years: readonly GrowthYear[];
 }
 
-/** The final balance, its breakdown, a stacked chart, and the year-by-year table of a growth plan. */
 export function GrowthResults({
   balanceLabel,
   contributionsLabel,

@@ -39,7 +39,6 @@ interface SignatureSectionProps {
   onAdd: (asset: PdfImageAsset) => void;
 }
 
-/** Makes a signature by drawing, typing, or uploading it. Signatures live only in memory. */
 export function SignatureSection({ labels, onAdd }: SignatureSectionProps) {
   const [mode, setMode] = useState<SignatureMode>("draw");
   const [strokes, setStrokes] = useState<PagePoint[][]>([]);

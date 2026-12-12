@@ -1,4 +1,4 @@
-/* oxlint-disable no-await-in-loop -- Images are decoded one at a time to bound memory. */
+/* oxlint-disable no-await-in-loop */
 
 import type { PDFContext, PDFDict, PDFObject, PDFRawStream, PDFRef } from "pdf-lib";
 
@@ -13,7 +13,6 @@ import {
 } from "./decode-image-samples";
 import { encodePixelsAsPng } from "./encode-pixels";
 
-/** An image found in the PDF. `blob` is missing when only pdf.js can decode it. */
 export interface ExtractedImage {
   blob: Blob | undefined;
   colorSpace: string;
@@ -21,7 +20,6 @@ export interface ExtractedImage {
   filters: string[];
   height: number;
   id: string;
-  /** True when `blob` holds the JPEG exactly as stored in the PDF. */
   isOriginalJpeg: boolean;
   pageNumbers: number[];
   width: number;
@@ -245,11 +243,6 @@ function collectPageImages(
   }
 }
 
-/**
- * Finds the images drawn on the PDF's pages. JPEGs keep their stored bytes. Images in the
- * Flate family with gray, RGB, CMYK, ICC-based, or indexed colors are decoded to PNG here, with
- * their soft masks as transparency; the rest are left for pdf.js.
- */
 export async function extractPdfImages(
   bytes: Uint8Array,
   onImage: (image: ExtractedImage, index: number, total: number) => void,

@@ -17,7 +17,6 @@ interface FaviconPreviewsProps {
 
 const placeholderApps = ["first", "second"] as const;
 
-/** The icon where people meet it: a browser tab and a phone's home screen. */
 export function FaviconPreviews({ appName, design, image, messages }: FaviconPreviewsProps) {
   const title = appName || messages["My Website"];
 

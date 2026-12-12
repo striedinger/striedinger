@@ -19,10 +19,6 @@ interface MtaLocationControlsProps {
   labels: MtaLabels;
 }
 
-/**
- * The floating bottom bar, like Maps: a search field for an address or neighborhood and a
- * button for the current location. It rides above the keyboard while typing.
- */
 export function MtaLocationControls({ initialSearchFailed, labels }: MtaLocationControlsProps) {
   const { actions } = useMtaNavigation();
   const pathname = usePathname();

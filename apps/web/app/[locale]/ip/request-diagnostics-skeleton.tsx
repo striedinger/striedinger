@@ -13,7 +13,6 @@ interface RequestDiagnosticsSkeletonProps {
   };
 }
 
-/** Grouped lists of placeholder rows shaped like the request details that replace them. */
 export function RequestDiagnosticsSkeleton({ labels }: RequestDiagnosticsSkeletonProps) {
   const placeholderSections = [
     { title: labels.locationHeading, rowCount: 6 },

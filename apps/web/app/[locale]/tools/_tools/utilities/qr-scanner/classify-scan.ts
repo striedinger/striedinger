@@ -19,7 +19,6 @@ export type ScanContent =
   | { kind: "event"; location: string; start: string; summary: string }
   | { kind: "text" };
 
-/** Recognizes what a scanned code holds so the result can show its fields. */
 export function classifyScan(text: string): ScanContent {
   const trimmed = text.trim();
   const lower = trimmed.toLowerCase();
@@ -49,7 +48,6 @@ export function classifyScan(text: string): ScanContent {
   return { kind: "text" };
 }
 
-/** Splits on separators that are not escaped with a backslash, then unescapes each part. */
 function splitEscaped(text: string, separator: string) {
   const parts: string[] = [];
   let current = "";

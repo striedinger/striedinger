@@ -1,4 +1,3 @@
-//! Adversarial semantic and end-to-end regression checks.
 use serde_json::Value;
 use std::{
     fs,

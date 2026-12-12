@@ -15,10 +15,6 @@ const metadataChunks: Readonly<Record<string, MetadataKind>> = {
   caBX: "other",
 };
 
-/**
- * Removes text, EXIF, and timestamp chunks from a PNG, copying every image chunk byte for
- * byte. The ICC profile (`iCCP`) stays when asked.
- */
 export function stripPngMetadata(bytes: Uint8Array, options: StripOptions): StripResult {
   if (!isPng(bytes)) throw new Error("Not a PNG file.");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -74,8 +70,7 @@ function isPng(bytes: Uint8Array) {
   });
 }
 
-/** Builds a PNG chunk with its length and CRC. */
-export function createPngChunk(type: string, data: Uint8Array) {
+function createPngChunk(type: string, data: Uint8Array) {
   const chunk = new Uint8Array(12 + data.length);
   const view = new DataView(chunk.buffer);
   view.setUint32(0, data.length);

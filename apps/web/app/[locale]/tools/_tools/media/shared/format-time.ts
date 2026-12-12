@@ -1,4 +1,3 @@
-/** Formats seconds as `m:ss.t`, or `h:mm:ss` past an hour, for timelines and durations. */
 export function formatTime(seconds: number, showTenths = true) {
   const safe = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
   const hours = Math.floor(safe / 3600);

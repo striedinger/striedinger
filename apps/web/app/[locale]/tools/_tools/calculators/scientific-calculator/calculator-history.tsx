@@ -19,14 +19,12 @@ interface CalculatorHistoryProps {
   emptyLabel: string;
   heading: string;
   history: readonly CalculationRecord[];
-  /** Names the insert action, with a `{value}` placeholder. */
   insertLabel: string;
   locale: string;
   onClear: () => void;
   onInsert: (value: number) => void;
 }
 
-/** Past calculations, newest first; tapping one puts its result back into the expression. */
 export function CalculatorHistory({
   clearLabel,
   emptyLabel,

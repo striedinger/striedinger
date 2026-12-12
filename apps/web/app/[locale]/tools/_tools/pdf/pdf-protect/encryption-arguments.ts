@@ -1,6 +1,5 @@
 export type PrintPermission = "none" | "low" | "full";
 
-/** What people who open the PDF without the owner password may do. */
 export interface PdfPermissions {
   annotating: boolean;
   assembly: boolean;
@@ -23,10 +22,6 @@ function flag(allowed: boolean) {
   return allowed ? "y" : "n";
 }
 
-/**
- * The qpdf options that encrypt a document with AES-256. The open (user) password may be empty,
- * which lets anyone open the file while the owner password guards the permissions.
- */
 export function createEncryptionArguments(
   userPassword: string,
   ownerPassword: string,
@@ -47,7 +42,6 @@ export function createEncryptionArguments(
   ];
 }
 
-/** A random owner password, for when the person sets only an open password. */
 export function createRandomPassword() {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
   return btoa(String.fromCodePoint(...bytes)).replaceAll(/[+/=]/g, "");

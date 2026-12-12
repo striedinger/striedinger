@@ -13,7 +13,6 @@ import { PodcastsNewFeed } from "./podcasts-new-feed";
 import { podcastsScreenClassName } from "./podcasts-screen";
 
 interface PodcastsNewScreenProps {
-  /** The latest episodes for the shows in the URL, streaming from the server. */
   episodes: Promise<NewEpisodes>;
 }
 

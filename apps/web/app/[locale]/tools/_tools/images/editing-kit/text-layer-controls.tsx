@@ -25,7 +25,6 @@ interface TextLayerControlsProps {
   onDelete: () => void;
 }
 
-/** The settings of the selected text layer: its words, font, colors, outline, and placement. */
 export function TextLayerControls({
   header,
   layer,

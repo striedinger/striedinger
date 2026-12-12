@@ -12,7 +12,6 @@ async function loadParseTable() {
   return (await import("./parse-table-request")).parseTableRequest;
 }
 
-/** Parses delimited text in a worker whenever the request changes. */
 export function useParsedTable(request: ParseTableRequest | null) {
   return useWorkerComputation<ParseTableRequest, ParsedTable>({
     createWorker: createParseTableWorker,

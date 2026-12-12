@@ -1,9 +1,7 @@
 const pointsPerInch = 72;
 const millimetersPerInch = 25.4;
 
-/** A standard paper size in PDF points (1/72 inch), portrait. */
 export interface PaperSize {
-  /** The size's standard name, such as `A4` or `Letter`; ISO names are the same in every language. */
   name: PaperSizeName;
   width: number;
   height: number;
@@ -36,7 +34,6 @@ function fromInches(name: PaperSizeName, width: number, height: number): PaperSi
   return { name, width: width * pointsPerInch, height: height * pointsPerInch };
 }
 
-/** ISO A and B sizes and the common North American sizes, smallest tolerance first. */
 export const paperSizes: readonly PaperSize[] = [
   fromMillimeters("A0", 841, 1189),
   fromMillimeters("A1", 594, 841),
@@ -53,13 +50,8 @@ export const paperSizes: readonly PaperSize[] = [
   fromInches("Executive", 7.25, 10.5),
 ];
 
-/** About a millimeter, which absorbs rounding in how PDF writers store paper sizes. */
 const matchTolerance = 3;
 
-/**
- * Names the standard paper size a page matches in either orientation, such as A4 for
- * 595 × 842 points, or `undefined` for a custom size.
- */
 export function matchPaperSize(width: number, height: number): PaperSize | undefined {
   const shortSide = Math.min(width, height);
   const longSide = Math.max(width, height);
@@ -71,12 +63,10 @@ export function matchPaperSize(width: number, height: number): PaperSize | undef
   });
 }
 
-/** Converts PDF points to millimeters. */
 export function pointsToMillimeters(points: number) {
   return (points / pointsPerInch) * millimetersPerInch;
 }
 
-/** Converts PDF points to inches. */
 export function pointsToInches(points: number) {
   return points / pointsPerInch;
 }

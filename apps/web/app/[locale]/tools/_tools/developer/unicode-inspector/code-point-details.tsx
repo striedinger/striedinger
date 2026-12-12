@@ -25,7 +25,6 @@ function formatUnits(units: readonly number[], width: number) {
     .join(" ");
 }
 
-/** The properties, encodings, and escapes of one code point. */
 export function CodePointDetails({ info, locale, messages }: CodePointDetailsProps) {
   const scriptName = info.script
     ? (getDisplayNames(locale, { type: "script" }).of(info.script) ?? info.script)

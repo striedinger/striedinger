@@ -10,7 +10,6 @@ interface ViewerIconButtonProps {
   onClick: () => void;
 }
 
-/** A round toolbar button showing only an icon, named for assistive technology and on hover. */
 export function ViewerIconButton({ children, label, onClick }: ViewerIconButtonProps) {
   return (
     <button

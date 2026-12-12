@@ -1,4 +1,3 @@
-//! End-to-end collection workflows using isolated databases and no network.
 use pkmn_tcg_dex_core::{OwnedCopy, normalize_tcgdex};
 use std::{
     io::Write,
@@ -201,4 +200,27 @@ fn offline_identification_variants_grouping_and_language_filters() {
     let japanese: Vec<OwnedCopy> =
         serde_json::from_slice(&collection.run(&["list", "--card-language", "ja"], "")).unwrap();
     assert_eq!(japanese.len(), 1);
+}
+
+#[test]
+fn conflicting_import_rolls_back_copies_and_offline_cache() {
+    let mut existing = copy();
+    let collection = Collection::new(&[existing.clone()]);
+    let before = collection.run(&["export"], "");
+    let mut new_copy = copy();
+    new_copy.card.id = "demo-1".into();
+    new_copy.card.name = "New card".into();
+    existing.notes = "conflicting edit".into();
+    std::fs::write(
+        &collection.backup,
+        serde_json::to_vec(&[new_copy, existing]).unwrap(),
+    )
+    .unwrap();
+    let result = collection.raw(&["import", collection.backup.to_str().unwrap()], "");
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("Import conflict"));
+    assert_eq!(collection.run(&["export"], ""), before);
+    let matches: Vec<serde_json::Value> =
+        serde_json::from_slice(&collection.run(&["find", "--name", "New card"], "")).unwrap();
+    assert_eq!(matches, [] as [serde_json::Value; 0]);
 }

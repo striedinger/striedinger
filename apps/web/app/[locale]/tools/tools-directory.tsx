@@ -15,7 +15,6 @@ interface DirectoryTool {
   category: ToolCategoryId;
   description: string;
   href: string;
-  /** English search terms, joined. */
   keywords: string;
   name: string;
   slug: string;
@@ -37,7 +36,6 @@ function normalize(text: string) {
   return text.normalize("NFKD").replaceAll(/\p{M}/gu, "").toLocaleLowerCase();
 }
 
-/** Every tool grouped by category, filtered in place as someone types a search. */
 export function ToolsDirectory({ description, labels, sections }: ToolsDirectoryProps) {
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);

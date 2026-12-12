@@ -16,18 +16,14 @@ import {
 import { getArrowKeyDelta, startPointerDrag } from "./pointer-drag";
 
 interface ResizableRectProps {
-  /** Width ÷ height to keep while resizing, or `null` for any shape. */
   aspect: number | null;
   bounds: Size;
   isSelected: boolean;
   label: string;
   onChange: (rect: Rect) => void;
-  /** Called for Delete and Backspace while the rectangle has focus. */
   onDelete?: () => void;
   onSelect?: () => void;
-  /** In the image's pixels. */
   rect: Rect;
-  /** `crop` dims everything outside and shows thirds; `region` outlines an area. */
   variant: "crop" | "region";
 }
 
@@ -55,11 +51,6 @@ const keyboardShortcuts = [
   "Alt+ArrowDown",
 ].join(" ");
 
-/**
- * A rectangle over an image that moves by dragging and resizes from its eight handles. With the
- * keyboard, arrow keys move it and Alt (Option) with arrow keys resizes it from its lower-right
- * corner; Shift takes bigger steps.
- */
 export function ResizableRect({
   aspect,
   bounds,

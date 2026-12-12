@@ -13,7 +13,6 @@ export interface GifSettings {
   lossy: number;
   optimize: boolean;
   paletteMode: GifPaletteMode;
-  /** How many times the animation plays; 0 loops forever. */
   playCount: number;
   timing: GifTiming;
   transparent: boolean;

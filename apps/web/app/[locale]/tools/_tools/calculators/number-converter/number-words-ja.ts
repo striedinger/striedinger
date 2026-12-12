@@ -16,7 +16,6 @@ function spellGroup(value: number, isLowestGroup: boolean) {
   return text;
 }
 
-/** Spells an integer in kanji numerals, grouping by 万, 億, and 兆. */
 function spellJapanese(value: number) {
   if (value === 0) return "零";
   let text = "";
@@ -37,7 +36,6 @@ const formalDigits: Readonly<Record<string, string>> = {
   万: "萬",
 };
 
-/** Writes yen the formal way cheques and receipts do: 金壱萬弐千参百円也. */
 export function formalYen(value: number) {
   const withOnes = spellJapanese(value).replaceAll(/(?<![一二三四五六七八九])([十百千])/g, "一$1");
   return `金${withOnes.replaceAll(/[一二三十万]/g, function formalize(character) {
@@ -45,7 +43,6 @@ export function formalYen(value: number) {
   })}円也`;
 }
 
-/** Japanese: 百二十三, 一万一, 第二十一. */
 export const japaneseNumberWords: NumberWordsLanguage = {
   cardinal: spellJapanese,
   ordinal: function ordinal(value) {

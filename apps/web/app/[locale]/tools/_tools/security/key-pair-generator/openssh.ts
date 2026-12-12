@@ -17,7 +17,6 @@ export type SshKeyMaterial =
 
 const textEncoder = new TextEncoder();
 
-/** Joins byte arrays into one. */
 function concatBytes(...parts: readonly Uint8Array[]) {
   const result = new Uint8Array(
     parts.reduce(function addLength(total, part) {
@@ -38,14 +37,12 @@ function uint32(value: number) {
   return bytes;
 }
 
-/** An SSH wire-format `string`: a 32-bit length, then the bytes. */
 function sshString(value: Uint8Array | string) {
   const bytes = typeof value === "string" ? textEncoder.encode(value) : value;
   return concatBytes(uint32(bytes.length), bytes);
 }
 
-/** An SSH `mpint`: a positive big-endian integer without leading zeros, with a zero byte when the high bit is set. */
-export function sshMpint(bytes: Uint8Array) {
+function sshMpint(bytes: Uint8Array) {
   let start = 0;
   while (start < bytes.length && bytes[start] === 0) start += 1;
   const trimmed = bytes.subarray(start);
@@ -53,7 +50,6 @@ export function sshMpint(bytes: Uint8Array) {
   return sshString(needsPadding ? concatBytes(new Uint8Array([0]), trimmed) : trimmed);
 }
 
-/** The OpenSSH key type name, such as `ssh-ed25519`. */
 function getSshKeyType(material: SshKeyMaterial) {
   switch (material.type) {
     case "ed25519":
@@ -65,8 +61,7 @@ function getSshKeyType(material: SshKeyMaterial) {
   }
 }
 
-/** The public key blob that `authorized_keys` lines and fingerprints are built from. */
-export function encodeSshPublicKeyBlob(material: SshKeyMaterial) {
+function encodeSshPublicKeyBlob(material: SshKeyMaterial) {
   const type = sshString(getSshKeyType(material));
   switch (material.type) {
     case "ed25519":
@@ -78,7 +73,6 @@ export function encodeSshPublicKeyBlob(material: SshKeyMaterial) {
   }
 }
 
-/** A public key line for `authorized_keys`, such as `ssh-ed25519 AAAA… comment`. */
 export function formatSshPublicKey(material: SshKeyMaterial, comment: string) {
   const line = `${getSshKeyType(material)} ${bytesToBase64(encodeSshPublicKeyBlob(material))}`;
   return comment.trim() ? `${line} ${comment.trim()}` : line;
@@ -113,10 +107,6 @@ function wrapBase64(base64: string, width: number) {
   return base64.match(new RegExp(`.{1,${width}}`, "g"))?.join("\n") ?? "";
 }
 
-/**
- * An unencrypted private key in OpenSSH's `openssh-key-v1` format, as `ssh-keygen` writes it.
- * The check integers let OpenSSH confirm a passphrase; they are random but equal.
- */
 export function formatOpenSshPrivateKey(
   material: SshKeyMaterial,
   comment: string,
@@ -146,7 +136,6 @@ export function formatOpenSshPrivateKey(
   return `-----BEGIN OPENSSH PRIVATE KEY-----\n${wrapBase64(bytesToBase64(body), 70)}\n-----END OPENSSH PRIVATE KEY-----\n`;
 }
 
-/** The fingerprint `ssh-keygen -l` prints: `SHA256:` and the unpadded Base64 digest of the blob. */
 export async function getSshFingerprint(material: SshKeyMaterial) {
   const digest = await crypto.subtle.digest(
     "SHA-256",
@@ -167,7 +156,6 @@ const curveNames: Readonly<Record<string, EcdsaCurve>> = {
   "P-521": "nistp521",
 };
 
-/** Reads the key material OpenSSH needs from an exported private JWK. */
 export function sshKeyMaterialFromJwk(jwk: JsonWebKey): SshKeyMaterial {
   if (jwk.kty === "OKP" && jwk.crv === "Ed25519") {
     return { type: "ed25519", publicKey: decodeJwkField(jwk.x), seed: decodeJwkField(jwk.d) };
@@ -195,7 +183,6 @@ export function sshKeyMaterialFromJwk(jwk: JsonWebKey): SshKeyMaterial {
   throw new Error("This key type has no OpenSSH format.");
 }
 
-/** Wraps DER bytes in PEM armor with the given label, such as `PRIVATE KEY`. */
 export function formatPem(der: ArrayBuffer, label: string) {
   return `-----BEGIN ${label}-----\n${wrapBase64(bytesToBase64(new Uint8Array(der)), 64)}\n-----END ${label}-----\n`;
 }

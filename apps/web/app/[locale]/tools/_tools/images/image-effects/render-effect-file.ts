@@ -3,7 +3,6 @@ import type { EffectValues, ImageEffectId } from "../editing-kit/image-effect-ca
 import { createCanvas, getContext2d, loadSourceImage } from "../editing-kit/canvas";
 import { pixelStepsClient } from "../editing-kit/pixel-steps-client";
 
-/** Applies an effect to an image file at full resolution, off the main thread. */
 export async function renderEffectFile(file: File, effect: ImageEffectId, values: EffectValues) {
   const bitmap = await loadSourceImage(file);
   const canvas = createCanvas(bitmap.width, bitmap.height);

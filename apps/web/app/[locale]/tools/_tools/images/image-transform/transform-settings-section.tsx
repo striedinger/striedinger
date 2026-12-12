@@ -55,7 +55,6 @@ function getRatioLabel(ratio: CropRatio, messages: ToolMessages<ImageTransformMe
   return ratio;
 }
 
-/** Rotation, flips, ratio cropping or padding, frame, and output format for every image. */
 export function TransformSettingsSection({
   messages,
   onChange,

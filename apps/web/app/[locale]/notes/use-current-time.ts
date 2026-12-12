@@ -28,10 +28,6 @@ function readServerTime() {
   return 0;
 }
 
-/**
- * The time relative note dates are measured from, refreshed every minute. The server renders
- * without a clock, so the page prerenders; notes only appear once the browser has loaded them.
- */
 export function useCurrentTime() {
   return useSyncExternalStore(subscribeToMinutes, readCurrentTime, readServerTime);
 }

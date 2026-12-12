@@ -168,7 +168,7 @@ function decodeHtmlEntities(value: string): string {
       const codePoint =
         code.startsWith("#x") || code.startsWith("#X")
           ? Number.parseInt(code.slice(2), 16)
-          : // oxlint-disable-next-line unicorn/prefer-number-coercion -- parseInt stops at the first non-decimal digit the hex-tolerant pattern allows, where Number() would give NaN
+          : // oxlint-disable-next-line unicorn/prefer-number-coercion
             Number.parseInt(code.slice(1), 10);
       return codePoint <= 0x10_ffff ? String.fromCodePoint(codePoint) : entity;
     },

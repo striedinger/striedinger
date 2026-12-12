@@ -35,7 +35,6 @@ function groupDigits(code: string) {
   return `${code.slice(0, middle)} ${code.slice(middle)}`;
 }
 
-/** The live code for the current time step, the next one, and the time left until it changes. */
 export function TotpCodeDisplay({ locale, messages, secret, settings }: TotpCodeDisplayProps) {
   const now = useNow(1_000);
   const [codes, setCodes] = useState<ComputedCodes | undefined>();

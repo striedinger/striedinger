@@ -9,11 +9,6 @@ import { useScreenScrollRestoration } from "./use-screen-scroll-restoration";
 
 type IosScreenProps = ComponentPropsWithoutRef<"div">;
 
-/**
- * A full-height scrolling screen of a native app replica, rendered by a route's page. It
- * slides on pushes and pops, keeps its scroll position while hidden behind other screens,
- * and hosts an `IosNavigationBar`.
- */
 export function IosScreen({ className, ...props }: IosScreenProps) {
   const scrollerRef = useScreenScrollRestoration();
 

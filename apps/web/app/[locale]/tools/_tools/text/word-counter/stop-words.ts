@@ -9,7 +9,6 @@ const stopWordLists: Readonly<Record<string, string>> = {
   ja: "の に は を た が で て と し れ さ ある いる も する から な こと として い や れる など なっ ない この ため その あっ よう また もの という あり まで られ なる へ か だ これ によって により おり より による ず なり られる において ば なかっ なく しかし について せ だっ その後 できる それ う ので なお のみ でき き つ における および いう さらに でも ら たり その他 に関する たち ます ん なら です",
 };
 
-/** The stop words of English plus a second language, such as the visitor's. */
 export function getStopWords(locale: string) {
   const language = locale.split("-")[0] ?? "en";
   return new Set(`${stopWordLists["en"] ?? ""} ${stopWordLists[language] ?? ""}`.split(" "));

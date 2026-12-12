@@ -30,7 +30,6 @@ export interface PdfPageInfo {
   cropBox: PdfBox | undefined;
   mediaBox: PdfBox;
   number: number;
-  /** Clockwise, in degrees. */
   rotation: number;
   trimBox: PdfBox | undefined;
 }
@@ -70,7 +69,6 @@ export interface PdfCount {
 }
 
 interface PdfEncryptionInfo {
-  /** Such as `AES-256` or `RC4 40-bit`. */
   method: string;
   permissions: PdfPermissions;
 }
@@ -111,14 +109,8 @@ export interface PdfInspection {
   size: PdfSizeBreakdown;
 }
 
-/** Bounds the work on documents with huge resource trees. */
 const maximumWalkDepth = 12;
 
-/**
- * Reads a PDF's structure: document facts, page boxes, fonts, images, color spaces,
- * annotations, attachments, and how its bytes divide between images, fonts, and content.
- * `bytes` are decrypted; `originalBytes` are the file as chosen, read for its encryption.
- */
 export async function inspectPdf(
   bytes: Uint8Array,
   originalBytes: Uint8Array,
@@ -320,7 +312,6 @@ function readImage(
   };
 }
 
-/** Names a color space the way PDF writes it, such as `ICCBased (RGB)` or `Indexed (DeviceRGB)`. */
 function describeColorSpace(context: PDFContext, colorSpace: PDFObject | undefined): string {
   const resolved = colorSpace ? context.lookup(colorSpace) : undefined;
   if (!resolved) return "DeviceGray";
@@ -426,7 +417,6 @@ function readAttachments(document: PDFDocument): PdfAttachmentInfo[] {
   });
 }
 
-/** The embedded files listed in the document's name tree, in order. */
 function listAttachmentSpecs(document: PDFDocument) {
   const names = document.catalog.lookupMaybe(PDFName.of("Names"), PDFDict);
   const tree = names?.lookupMaybe(PDFName.of("EmbeddedFiles"), PDFDict);
@@ -598,7 +588,6 @@ function toCounts(counts: Map<string, number>): PdfCount[] {
     });
 }
 
-/** Reads the bytes of the embedded file at `index` in `listAttachmentSpecs` order. */
 export async function extractPdfAttachment(bytes: Uint8Array, index: number) {
   const { decodePDFRawStream } = await import("pdf-lib");
   const document = await PdfLibDocument.load(bytes, {

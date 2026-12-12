@@ -5,7 +5,6 @@ export interface Discount {
   value: number;
 }
 
-/** Applies discounts one after another, as stores stack them, never going below zero. */
 export function applyDiscounts(price: number, discounts: readonly Discount[]) {
   let finalPrice = price;
   for (const discount of discounts) {
@@ -24,7 +23,6 @@ export function applyDiscounts(price: number, discounts: readonly Discount[]) {
 
 export type TaxDirection = "add" | "remove";
 
-/** Splits an amount into net, tax, and gross, treating it as net (`add`) or gross (`remove`). */
 export function calculateTax(amount: number, ratePercent: number, direction: TaxDirection) {
   const factor = 1 + ratePercent / 100;
   const net = direction === "add" ? amount : amount / factor;
@@ -32,7 +30,6 @@ export function calculateTax(amount: number, ratePercent: number, direction: Tax
   return { net, tax: gross - net, gross };
 }
 
-/** Units a product's quantity can be given in, with their size in grams, milliliters, or pieces. */
 export const quantityUnits = {
   g: { dimension: "mass", size: 1 },
   kg: { dimension: "mass", size: 1000 },
@@ -46,7 +43,6 @@ export const quantityUnits = {
 
 export type QuantityUnit = keyof typeof quantityUnits;
 
-/** The quantities prices are compared per. */
 export const comparisonUnits = {
   "100 g": { dimension: "mass", size: 100 },
   kg: { dimension: "mass", size: 1000 },
@@ -66,10 +62,6 @@ export interface UnitPriceProduct {
   unit: QuantityUnit;
 }
 
-/**
- * Prices each product per comparison unit. Products measured in another dimension, or with
- * missing values, get `NaN`. The cheapest index is `-1` when nothing is comparable.
- */
 export function compareUnitPrices(
   products: readonly UnitPriceProduct[],
   comparisonUnit: ComparisonUnit,

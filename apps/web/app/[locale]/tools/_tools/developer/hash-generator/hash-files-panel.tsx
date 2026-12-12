@@ -41,7 +41,6 @@ export interface FileHashState {
 
 interface HashJob {
   controller: AbortController;
-  /** Whether the job settled, so its outcome is kept when the page is hidden. */
   isSettled: boolean;
   promise: Promise<HashDigests>;
 }
@@ -49,7 +48,6 @@ interface HashJob {
 const textEncoder = new TextEncoder();
 let nextFileId = 0;
 
-/** Hashes chosen files one after another in a worker, with progress and verification. */
 export function HashFilesPanel({ messages, settings }: HashFilesPanelProps) {
   const [files, setFiles] = useState<ChosenFile[]>([]);
   const [algorithms, setAlgorithms] = useState<HashAlgorithm[]>([
@@ -119,7 +117,7 @@ export function HashFilesPanel({ messages, settings }: HashFilesPanelProps) {
           const key = `${id}|${settingsKey}`;
           const job = jobs.get(key) ?? startJob(key, file);
           try {
-            // oxlint-disable-next-line no-await-in-loop -- Files are hashed one at a time to share the device's memory and cores fairly.
+            // oxlint-disable-next-line no-await-in-loop
             const digests = await job.promise;
             job.isSettled = true;
             updateState(key, { bytesHashed: file.size, digests, failed: false });

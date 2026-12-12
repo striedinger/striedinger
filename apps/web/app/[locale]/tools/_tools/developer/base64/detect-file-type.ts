@@ -79,7 +79,6 @@ function hasBinaryControlCharacters(text: string) {
   return false;
 }
 
-/** Decodes bytes as text when they are valid UTF-8 without binary control characters. */
 export function readAsText(bytes: Uint8Array) {
   try {
     const text = textDecoder.decode(bytes);
@@ -89,7 +88,6 @@ export function readAsText(bytes: Uint8Array) {
   }
 }
 
-/** Identifies common file types from their leading bytes, then text formats from content. */
 export function detectFileType(bytes: Uint8Array): DetectedFileType {
   for (const signature of signatures) {
     if (matchesSignature(bytes, signature)) return signature.type;
@@ -120,7 +118,6 @@ const extensionsByMimeType: Readonly<Record<string, string>> = {
   "application/javascript": "js",
 };
 
-/** A file extension for a media type, such as `png` for `image/png`. */
 export function getExtensionForMimeType(mimeType: string) {
   const known = extensionsByMimeType[mimeType.toLowerCase()];
   if (known) return known;

@@ -2,7 +2,6 @@
 
 import type { WorkerReplyMessage, WorkerRequestMessage } from "./worker-protocol";
 
-/** Answers each request posted to this worker with the handler's result. */
 export function serveWorkerRequests(handle: (request: never) => unknown) {
   self.addEventListener(
     "message",

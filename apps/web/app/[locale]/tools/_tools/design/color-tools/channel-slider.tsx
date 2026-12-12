@@ -5,7 +5,6 @@ import type { KeyboardEvent, PointerEvent } from "react";
 import { cn } from "@workspace/ui/lib/utils";
 
 interface ChannelSliderProps {
-  /** The CSS background of the track, such as a hue rainbow. */
   background: string;
   checkerboard?: boolean;
   label: string;
@@ -18,7 +17,6 @@ interface ChannelSliderProps {
   valueText: string;
 }
 
-/** A horizontal color channel slider, such as hue or alpha, for pointer and keyboard. */
 export function ChannelSlider({
   background,
   checkerboard = false,

@@ -3,14 +3,12 @@ import { cn } from "@workspace/ui/lib/utils";
 interface ImageThumbnailProps {
   alt: string;
   className?: string;
-  /** An object URL of a local file. */
   src: string;
 }
 
-/** A small preview of a local image, cropped to fill its box. */
 export function ImageThumbnail({ alt, className, src }: ImageThumbnailProps) {
   return (
-    // oxlint-disable-next-line nextjs/no-img-element -- Object URLs of local files cannot go through the Next.js image optimizer.
+    // oxlint-disable-next-line nextjs/no-img-element
     <img
       src={src}
       alt={alt}
