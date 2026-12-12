@@ -32,9 +32,10 @@ The Lean expression interpreter supports positional number inputs and &, |, ^, ~
 
 ## Certificate validation
 
-`parity.certificate.v2` binds:
+The `parity.certificate.v3` protocol binds the following data.
 
 - Exact original/candidate source text and SHA-256 identities.
+- Each source grammar and a SHA-256 digest of the ordered grammar pair and source hashes. Current-file rechecking requires matching grammar and bytes, even for files that parse identically in both languages.
 - Exact owned semantic IR, arity and positional number domains.
 - Approved rule identifier and formal semantic model version.
 - SHA-256 of the embedded Lean definitions and theorem library.
@@ -57,3 +58,5 @@ The signed result embedding is a semantic dyadic, not a canonical binary64 outpu
 Tests kernel-check 142 Node-derived concrete ToInt32 results, including NaN, infinities, signed zero, subnormal boundaries, safe-integer edges and pseudorandom raw bit patterns. Concrete examples use ordinary `decide` and kernel reduction, with explicit recursion/exponent limits raised for large finite exponents; they introduce no native-evaluation proof axiom. Additional tests corrupt the generated Lean conclusion, source snapshots, current source files, hashes, model, IR, domains, rules and toolchains. These conformance tests are evidence for the specification correspondence, not a universal runtime proof.
 
 The next trust-boundary reductions are a checked binary64 output codec, a certificate for source-to-IR translation, and proofs linking independently validated runtime coercion implementations to these definitions. Broader proof search should follow those rather than expanding the accepted certificate language prematurely.
+
+Versions 1 and 2 lack the current grammar binding and must be regenerated. The mathematical number model remains v2. The result protocol is v2. The raw theorem accepts the same pinned Lean release and requires the exact single expected dependency record. Source-bound proofs require the full expected dependency transcript, including model lemmas.

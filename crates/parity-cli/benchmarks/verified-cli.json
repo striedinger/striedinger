@@ -1,0 +1,123 @@
+{
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "cases": {
+    "bitwise": {
+      "first_process_ms": 31.922907000989653,
+      "warm_process_median_ms": 25.002324997331016,
+      "status": "SOLVER_VERIFIED",
+      "solver_ms": 17.901470999999997,
+      "samples_ms": [
+        31.922907000989653, 25.002324997331016, 24.154327002179343, 25.39825000349083,
+        25.816843000939116, 23.449856002116576, 25.28188799988129, 24.800246999802766,
+        25.3697829975863, 22.370383001543814
+      ]
+    },
+    "structural": {
+      "first_process_ms": 15.000796996901045,
+      "warm_process_median_ms": 14.951233999454416,
+      "status": "SOLVER_VERIFIED",
+      "solver_ms": 11.934629000000001,
+      "samples_ms": [
+        15.000796996901045, 15.271968000888592, 14.712229996803217, 13.563504002377158,
+        14.809745000093244, 15.589987000566907, 14.951233999454416, 15.857242000492988,
+        13.875515000108862, 15.727109999716049
+      ]
+    },
+    "counterexample": {
+      "first_process_ms": 43.2421309997153,
+      "warm_process_median_ms": 31.50169999935315,
+      "status": "NOT_EQUIVALENT",
+      "solver_ms": null,
+      "samples_ms": [
+        43.2421309997153, 30.91661600046791, 39.46933800034458, 32.154563999938546,
+        31.50169999935315, 33.84991799975978, 29.129256003216142, 30.778751999605447,
+        30.05484300229, 31.791608002095018
+      ]
+    },
+    "routing-boolean": {
+      "first_process_ms": 16.22764900093898,
+      "warm_process_median_ms": 17.40228400012711,
+      "status": "SOLVER_VERIFIED",
+      "solver_ms": 10.408994,
+      "samples_ms": [
+        16.22764900093898, 15.447056997800246, 14.413499997317558, 14.413779997994425,
+        18.6906769995403, 61.52649799696519, 63.7941579989274, 21.849362998182187,
+        17.40228400012711, 14.78876400142326
+      ]
+    },
+    "cache-key-bitmask": {
+      "first_process_ms": 23.190234001958743,
+      "warm_process_median_ms": 22.054656001273543,
+      "status": "SOLVER_VERIFIED",
+      "solver_ms": 17.248076,
+      "samples_ms": [
+        23.190234001958743, 21.979219000058947, 25.051587999769254, 22.951049999392126,
+        21.75730700037093, 22.245096999540692, 22.054656001273543, 21.379849000368267,
+        24.016434002987808, 21.881441000004997
+      ]
+    },
+    "authentication": {
+      "first_process_ms": 15.864422999584349,
+      "warm_process_median_ms": 17.692142002488254,
+      "status": "SOLVER_VERIFIED",
+      "solver_ms": 13.313144000000001,
+      "samples_ms": [
+        15.864422999584349, 18.996318001882173, 17.692142002488254, 16.27183500022511,
+        16.64130999779445, 15.681032000429695, 17.52239699999336, 18.478107998816995,
+        25.059503997908905, 18.040838000160875
+      ]
+    }
+  },
+  "method": "one initial process then nine fresh processes; warm filesystem, no application cache",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "z3": "Z3 version 5.5.0 - 64 bit",
+  "lean": "Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)",
+  "node": "v26.13.1",
+  "revision": "70dc51ad8e29b27975f1960fe4621fbd2e862a88",
+  "binary_sha256": "9e1d7089ab2b0f2dc81436e771a621fb12426d984ff872beeccf46196bba9447",
+  "model": "primitive-js-v1",
+  "lean_proof": {
+    "process_ms": 436.48927100002766,
+    "result": {
+      "assumptions": [],
+      "counterexamples": [],
+      "duration_ms": 434.907025,
+      "evidence_kind": "lean-bitvector",
+      "input_domain": ["bitvector32", "bitvector32"],
+      "limitations": ["no source binding or JavaScript number semantics"],
+      "obligations": [],
+      "observable_equivalence": "equality of 32-bit result vectors",
+      "proof_artifacts": [
+        {
+          "axioms": ["propext", "Quot.sound"],
+          "lean": "Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)",
+          "path": "crates/parity-core/proofs/Bitwise.lean",
+          "sha256": "8a17ace28ee0615c7a1213844e58cfc83ab171e88d83016f123fb7c496b3d34c",
+          "theorem": "Parity.bitwise_equivalence"
+        }
+      ],
+      "proof_checking_ms": 399.811817,
+      "resource_budget": {
+        "lean_memory_mb": 2048,
+        "proof_process_seconds": 20,
+        "tool_version_process_seconds": 2
+      },
+      "schema_version": "parity.result.v2",
+      "scope": "32-bit bitvector theorem only; not a source-code theorem",
+      "semantic_model": "bitvector32-v1",
+      "status": "PROVEN_EQUIVALENT",
+      "tool_versions": {
+        "lean": "Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)",
+        "node": "not_used",
+        "parity": "0.1.0",
+        "z3": "not_used"
+      },
+      "trusted_computing_base": [
+        "Lean 4.36.0 kernel and approved standard axioms",
+        "embedded theorem byte check and dependency audit",
+        "toolchain and operating system"
+      ],
+      "unsupported_behavior": []
+    }
+  }
+}

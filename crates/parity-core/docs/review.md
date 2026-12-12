@@ -26,7 +26,7 @@ Batching all counterexample witnesses into one bounded Node process reduced meas
 
 The source-to-IR bridge, binary64 interpreter and SMT encoding are trusted handwritten implementations. Lean is not yet the authoritative complete primitive semantics. Differential tests and Proptest are evidence, not a proof of conformance. No complete Test262 corpus, fuzz campaign, mutation campaign or independent formal frontend validation exists. The direct bitvector extraction relies on a reviewed ToInt32 round-trip lemma not yet checked in Lean.
 
-The IR contains operation strings and can be constructed/deserialized by Rust consumers. Only frontend-validated IR is accepted by the CLI; public Rust callers must uphold that invariant. Unknown constructed operations panic rather than silently acquiring semantics. Future stable SDK APIs should make invalid IR unrepresentable and validate deserialized obligations.
+At the initial review, the IR contained operation strings and could be constructed/deserialized by Rust consumers. Only frontend-validated IR is accepted by the CLI; public Rust callers must uphold that invariant. The December 12 revision below supersedes that API.
 
 Replay runs re-emitted validated pure expressions rather than the complete supplied source. This tests operation semantics against Node but cannot detect every lowering bug shared by the interpreter and emitter. A general source execution fallback is deliberately absent until an OS isolation boundary exists. The proof checker likewise does not run arbitrary Lean submissions.
 
@@ -77,3 +77,13 @@ The audit did identify an abstraction boundary worth correcting: the former Lean
 SameValue is now one shared primitive observation method rather than separate copies in the CLI and core consumers. TypeScript 7.0.2's compiler confirmed erasure of annotations/assertions and runtime enum emission in a selected explicit fixture, run on Node and Bun. Assertions/enums remain unsupported by Parity. New tests reject effectful/object coercions while independently checking the standard's evaluation-order examples on the actual engines. CI provisions checksum-verified Bun and pinned Node for those tests.
 
 These are focused conformance checks, not a complete Test262 run, an independent third-party audit or a proof of whole-language/runtime correctness. Source-to-IR translation, the output-bit codec, complete effect/exception modeling and broader fuzzing remain outstanding.
+
+## December 12 review fixes
+
+The review reproduced a false `SOLVER_VERIFIED` for JavaScript `x => Math.max < x > (1,2)` compared to `x => Math.max(1,2)`. Node and Bun evaluating a reviewed .mjs fixture returned false and 2 at zero. TypeScript mode had erased the comparison as a generic argument. Replaying the same IR could also confirm a spurious difference. The frontend now selects each grammar explicitly, rejects generic calls and checks grammar-bound certificates. The affected comparison is unsupported. Previous reports need rechecking.
+
+Regression coverage in `parity-cli/tests/review.rs` exercises both engine oracles, stale or changed grammar bindings, malformed policy flags, pre-parser budgets for source and certificate inputs, and subprocess errors. Fault injection checks that contradictory Lean diagnostics, an abnormal zero-argument Z3 exit and wrong individual replay values never produce success. Replay timeouts remain TIMEOUT. The schema check distinguishes raw bitvector evidence from formal number IR evidence. Neither establishes frontend correctness.
+
+Core tests exercise invalid deserialized operators, indices and input lengths. Each parameter now receives single-coordinate edge cases before the mixed search, including a fourth-position bitwise counterexample previously missed. TypeScript emission and schema checks run in affected CI. [Generated measurements](../../parity-cli/benchmarks/measurements.md) keep historical runs separate and check each new workload outcome before timing results are accepted.
+
+The syntax preflight is conservative and the larger parsing stack is an engineering limit. The frontend still runs in-process. General untrusted source execution remains disabled. Future syntax expansion requires further parser resource testing and independent translation checks.

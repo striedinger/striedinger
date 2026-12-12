@@ -1,0 +1,62 @@
+{
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "method": "five fresh-process generations and independent checks; no proof cache; shared cloud host",
+  "samples": [
+    {
+      "creation_ms": 732.4216979977791,
+      "verification_ms": 800.3648330013675,
+      "lean_checking_ms": 687.720376,
+      "artifact_bytes": 1467
+    },
+    {
+      "creation_ms": 793.9891360001639,
+      "verification_ms": 664.6883159992285,
+      "lean_checking_ms": 728.735417,
+      "artifact_bytes": 1467
+    },
+    {
+      "creation_ms": 833.5273520024202,
+      "verification_ms": 668.6244400007126,
+      "lean_checking_ms": 796.5287119999999,
+      "artifact_bytes": 1467
+    },
+    {
+      "creation_ms": 687.0551760002854,
+      "verification_ms": 789.6033890065155,
+      "lean_checking_ms": 652.922324,
+      "artifact_bytes": 1467
+    },
+    {
+      "creation_ms": 678.5044860007474,
+      "verification_ms": 697.7232630015351,
+      "lean_checking_ms": 633.6571779999999,
+      "artifact_bytes": 1467
+    }
+  ],
+  "revision": "70dc51ad8e29b27975f1960fe4621fbd2e862a88",
+  "binary_sha256": "9e1d7089ab2b0f2dc81436e771a621fb12426d984ff872beeccf46196bba9447",
+  "tools": {
+    "lean": "Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)",
+    "node": "not_used",
+    "parity": "0.1.0",
+    "z3": "not_used"
+  },
+  "model": "binary64-bitwise-number-v2",
+  "evidence_identity": {
+    "axioms": ["propext", "Classical.choice", "Quot.sound"],
+    "candidate_sha256": "4a606fd58a47208369189da6721daf7b87c7fe1e871f804fd200f39a44b6b765",
+    "certificate_sha256": "9584539c7525d0a59eb43f3eff8c15472af2755f0b893228e6be8b7d91f28ae8",
+    "format": "parity.certificate.v3",
+    "lean_version": "4.36.0",
+    "model_sha256": "03ad275b30cd10422437bbe9cd2e5640accf623df7764c2fb79e82b90276ccd3",
+    "obligation_sha256": "a4938e5e84e0e76159ed9ae77e3d2a8de6d7490bb5551bb9bebd2e7686d82d96",
+    "original_sha256": "28bf09785761697eea04c631d1527a44bf92ad9beaa7b1c46cf776d1ae57ae9e",
+    "rule": "bitwise-union-v1",
+    "source_binding_sha256": "8b4234d7e19e7b6171ba03265f923581a969fd8c40b55b129eddb1cc841ffaf4",
+    "specification_revision": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1",
+    "theorem": "Parity.Certificate.checked"
+  },
+  "median_creation_ms": 732.4216979977791,
+  "median_verification_ms": 697.7232630015351,
+  "maximum_individual_child_descendant_rss_kib": 845112
+}

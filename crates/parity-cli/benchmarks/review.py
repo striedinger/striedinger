@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory() as directory:
     start=time.perf_counter();o=subprocess.run([binaries[key],'compare',str(a),str(b),'--domain',domain],capture_output=True,text=True,timeout=15);duration=(time.perf_counter()-start)*1000
     r=json.loads(o.stdout)
     expected='NOT_EQUIVALENT' if name=='counterexample' else 'SOLVER_VERIFIED'
-    if r['status']!=expected: raise RuntimeError(f"{key} {name} returned {r['status']}")
-    samples[key].append({'ms':duration,'status':r['status']})
+    if r['status']!=expected or o.returncode != int(name=='counterexample'): raise RuntimeError(f"{key} {name} returned {r['status']}")
+    samples[key].append({'ms':duration,'status':r['status'],'model':r['semantic_model']})
   results['cases'][name]={'samples':samples,'median_ms':{key:statistics.median(x['ms'] for x in sample) for key,sample in samples.items()}}
 print(json.dumps(results,indent=2))
