@@ -1,0 +1,212 @@
+//! Real Lean proof generation, source binding and fail-closed artifact handling.
+use serde_json::{Value, json};
+use std::{
+    fs,
+    path::PathBuf,
+    process::Command,
+    sync::atomic::{AtomicUsize, Ordering},
+};
+static NEXT: AtomicUsize = AtomicUsize::new(0);
+struct Fixture {
+    dir: PathBuf,
+    original: PathBuf,
+    candidate: PathBuf,
+    artifact: PathBuf,
+}
+impl Fixture {
+    fn new() -> Self {
+        let dir = std::env::temp_dir().join(format!(
+            "parity-proof-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let original = dir.join("original.ts");
+        let candidate = dir.join("candidate.ts");
+        let artifact = dir.join("certificate.json");
+        fs::write(
+            &original,
+            "const original=(a:number,b:number)=>(a&b)|(a^b);",
+        )
+        .unwrap();
+        fs::write(&candidate, "const candidate=(a:number,b:number)=>a|b;").unwrap();
+        Self {
+            dir,
+            original,
+            candidate,
+            artifact,
+        }
+    }
+    fn create(&self, path_missing: bool) -> Value {
+        let artifact = if path_missing {
+            self.dir.join("missing/certificate.json")
+        } else {
+            self.artifact.clone()
+        };
+        let output = Command::new(env!("CARGO_BIN_EXE_parity"))
+            .arg("compare")
+            .arg(&self.original)
+            .arg(&self.candidate)
+            .args(["--domain", "number,number", "--proof"])
+            .arg(artifact)
+            .output()
+            .unwrap();
+        serde_json::from_slice(&output.stdout).unwrap()
+    }
+    fn verify(&self, bind: bool) -> Value {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_parity"));
+        command.arg("verify-proof").arg(&self.artifact);
+        if bind {
+            command
+                .arg("--original")
+                .arg(&self.original)
+                .arg("--candidate")
+                .arg(&self.candidate);
+        }
+        let output = command.output().unwrap();
+        serde_json::from_slice(&output.stdout).unwrap()
+    }
+}
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.dir).unwrap();
+    }
+}
+#[test]
+fn generate_and_independently_recheck_source_bound_proof() {
+    let fixture = Fixture::new();
+    let result = fixture.create(false);
+    assert_eq!(result["status"], "PROVEN_EQUIVALENT", "{result}");
+    assert_eq!(result["semantic_model"], "binary64-bitwise-number-v2");
+    assert_eq!(
+        result["proof_artifacts"][0]["axioms"],
+        json!(["propext", "Classical.choice", "Quot.sound"])
+    );
+    let verified = fixture.verify(true);
+    assert_eq!(verified["status"], "PROVEN_EQUIVALENT", "{verified}");
+    assert_eq!(verified["current_sources_checked"], true);
+    assert_eq!(
+        verified["proof_artifacts"][0]["certificate_sha256"],
+        result["proof_artifacts"][0]["certificate_sha256"]
+    );
+    fs::remove_file(&fixture.original).unwrap();
+    fs::remove_file(&fixture.candidate).unwrap();
+    assert_eq!(fixture.verify(false)["status"], "PROVEN_EQUIVALENT");
+}
+#[test]
+fn source_change_prevents_stale_proof_reuse() {
+    let fixture = Fixture::new();
+    assert_eq!(fixture.create(false)["status"], "PROVEN_EQUIVALENT");
+    fs::write(&fixture.candidate, "const candidate=(a,b)=>a&b;").unwrap();
+    let result = fixture.verify(true);
+    assert_eq!(result["status"], "INCONCLUSIVE", "{result}");
+    assert!(
+        result["diagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("does not match current source")
+    );
+}
+#[test]
+fn mutated_certificate_and_unknown_policy_fields_are_rejected() {
+    let fixture = Fixture::new();
+    assert_eq!(fixture.create(false)["status"], "PROVEN_EQUIVALENT");
+    let original: Value =
+        serde_json::from_str(&fs::read_to_string(&fixture.artifact).unwrap()).unwrap();
+    for (key, value) in [
+        ("model", json!("stale")),
+        ("model_sha256", json!("00")),
+        ("rule", json!("accept-anything")),
+        ("assume_equivalent", json!(true)),
+    ] {
+        let mut changed = original.clone();
+        changed[key] = value;
+        fs::write(&fixture.artifact, serde_json::to_vec(&changed).unwrap()).unwrap();
+        assert_eq!(fixture.verify(false)["status"], "INCONCLUSIVE");
+    }
+}
+#[test]
+fn explicit_proof_request_never_falls_back_or_reports_a_failed_write_as_success() {
+    let fixture = Fixture::new();
+    let failed_write = fixture.create(true);
+    assert_eq!(failed_write["status"], "INCONCLUSIVE", "{failed_write}");
+    fs::write(&fixture.original, "const original=(a,b)=>a|b;").unwrap();
+    let unmatched = fixture.create(false);
+    assert_eq!(unmatched["status"], "UNSUPPORTED", "{unmatched}");
+    assert!(!fixture.artifact.exists());
+}
+#[test]
+fn unavailable_lean_is_inconclusive_without_artifact_or_solver_fallback() {
+    let fixture = Fixture::new();
+    let output = Command::new(env!("CARGO_BIN_EXE_parity"))
+        .arg("compare")
+        .arg(&fixture.original)
+        .arg(&fixture.candidate)
+        .args(["--domain", "number,number", "--proof"])
+        .arg(&fixture.artifact)
+        .env("PATH", "/nonexistent")
+        .output()
+        .unwrap();
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["status"], "INCONCLUSIVE", "{result}");
+    assert!(!fixture.artifact.exists());
+}
+
+#[test]
+fn artifact_paths_cannot_overwrite_sources_or_existing_certificates() {
+    let fixture = Fixture::new();
+    let source = fs::read(&fixture.original).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_parity"))
+        .arg("compare")
+        .arg(&fixture.original)
+        .arg(&fixture.candidate)
+        .args(["--domain", "number,number", "--proof"])
+        .arg(&fixture.original)
+        .output()
+        .unwrap();
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["status"], "INCONCLUSIVE", "{result}");
+    assert_eq!(fs::read(&fixture.original).unwrap(), source);
+    assert_eq!(fixture.create(false)["status"], "PROVEN_EQUIVALENT");
+    let certificate = fs::read(&fixture.artifact).unwrap();
+    assert_eq!(fixture.create(false)["status"], "INCONCLUSIVE");
+    assert_eq!(fs::read(&fixture.artifact).unwrap(), certificate);
+    let output = Command::new(env!("CARGO_BIN_EXE_parity"))
+        .arg("compare")
+        .arg(&fixture.original)
+        .arg(&fixture.candidate)
+        .args(["--domain", "number,number", "--emit-smt"])
+        .arg(&fixture.original)
+        .output()
+        .unwrap();
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["status"], "INCONCLUSIVE");
+    assert_eq!(fs::read(&fixture.original).unwrap(), source);
+}
+
+#[cfg(unix)]
+#[test]
+fn proof_creation_preserves_timeout_instead_of_downgrading_to_inconclusive() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = Fixture::new();
+    let tool = fixture.dir.join("lean");
+    fs::write(&tool,"#!/bin/sh\nif [ \"$1\" = --version ]; then printf 'Lean (version 4.36.0, test)\\n'; exit 0; fi\ncat >/dev/null\nexit 124\n").unwrap();
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
+    let search = std::env::join_paths(
+        std::iter::once(fixture.dir.clone())
+            .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_parity"))
+        .arg("compare")
+        .arg(&fixture.original)
+        .arg(&fixture.candidate)
+        .args(["--domain", "number,number", "--proof"])
+        .arg(&fixture.artifact)
+        .env("PATH", search)
+        .output()
+        .unwrap();
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["status"], "TIMEOUT", "{result}");
+    assert!(!fixture.artifact.exists());
+}

@@ -1,0 +1,1 @@
+const original = (a: number, b: number) => (a & b) | (a ^ b);

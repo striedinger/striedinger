@@ -1,0 +1,11 @@
+{
+  "compiler": "Version 7.0.2",
+  "engines": {
+    "node": "v26.13.1",
+    "bun": "1.4.5"
+  },
+  "annotation_assertion_erasure": "passed",
+  "enum_runtime_emission": "passed",
+  "typed_selector_vs_emitted_js": "passed",
+  "scope": "two official-compiler fixtures; enums and assertions remain unsupported by Parity"
+}

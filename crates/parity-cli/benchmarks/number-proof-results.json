@@ -1,0 +1,59 @@
+{
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "method": "five fresh-process generations and independent checks; no proof cache; shared cloud host",
+  "samples": [
+    {
+      "creation_ms": 950.0258850002865,
+      "verification_ms": 1081.0436569990998,
+      "lean_checking_ms": 873.252911,
+      "artifact_bytes": 1240
+    },
+    {
+      "creation_ms": 771.207878999121,
+      "verification_ms": 712.5272720004432,
+      "lean_checking_ms": 727.385458,
+      "artifact_bytes": 1240
+    },
+    {
+      "creation_ms": 835.6844350000756,
+      "verification_ms": 711.4517219997651,
+      "lean_checking_ms": 756.649962,
+      "artifact_bytes": 1240
+    },
+    {
+      "creation_ms": 952.8042250003637,
+      "verification_ms": 729.6032330013986,
+      "lean_checking_ms": 911.576065,
+      "artifact_bytes": 1240
+    },
+    {
+      "creation_ms": 712.0064390001062,
+      "verification_ms": 870.9241369997471,
+      "lean_checking_ms": 654.0234459999999,
+      "artifact_bytes": 1240
+    }
+  ],
+  "tools": {
+    "lean": "Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)",
+    "node": "v26.13.1",
+    "parity": "0.1.0",
+    "z3": "Z3 version 5.5.0 - 64 bit"
+  },
+  "model": "binary64-bitwise-number-v1",
+  "evidence_identity": {
+    "axioms": ["propext", "Classical.choice", "Quot.sound"],
+    "candidate_sha256": "4a606fd58a47208369189da6721daf7b87c7fe1e871f804fd200f39a44b6b765",
+    "certificate_sha256": "57cfcd42d2e9ac67b6bfde4abbc0eef7b9a2565b3e3479ab62d72adb7f108f5e",
+    "format": "parity.certificate.v1",
+    "lean_version": "4.36.0",
+    "model_sha256": "3cb6d40f63e6cfd5eba8bb16b2c81bec3eb9c818c04959027778d1483b33ce21",
+    "obligation_sha256": "7659d775ca9188bb5bbb6afc9c24f0c95c42a73940a703fd6586cd1731a07f7c",
+    "original_sha256": "28bf09785761697eea04c631d1527a44bf92ad9beaa7b1c46cf776d1ae57ae9e",
+    "path": "/tmp/tmphsbeh6o3/proof-4.json",
+    "rule": "bitwise-union-v1",
+    "theorem": "Parity.Certificate.checked"
+  },
+  "median_creation_ms": 835.6844350000756,
+  "median_verification_ms": 729.6032330013986,
+  "maximum_individual_child_descendant_rss_kib": 841768
+}

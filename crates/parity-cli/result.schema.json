@@ -1,0 +1,360 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:parity:result:v2",
+  "title": "Parity result v2",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "semantic_model",
+    "status",
+    "input_domain",
+    "assumptions",
+    "observable_equivalence",
+    "scope",
+    "trusted_computing_base",
+    "counterexamples",
+    "proof_artifacts",
+    "duration_ms",
+    "resource_budget",
+    "tool_versions"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "parity.result.v2"
+    },
+    "semantic_model": {
+      "enum": ["primitive-js-v1", "bitvector32-v1", "binary64-bitwise-number-v2"]
+    },
+    "status": {
+      "enum": [
+        "PROVEN_EQUIVALENT",
+        "SOLVER_VERIFIED",
+        "NOT_EQUIVALENT",
+        "BOUNDED_EQUIVALENT",
+        "TESTED_ONLY",
+        "UNSUPPORTED",
+        "INCONCLUSIVE",
+        "TIMEOUT"
+      ]
+    },
+    "input_domain": {
+      "type": "array",
+      "items": {
+        "enum": ["number", "number-undefined", "boolean", "bitvector32"]
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "scope": {
+      "type": "string"
+    },
+    "observable_equivalence": {
+      "type": "string"
+    },
+    "duration_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "counterexamples": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["inputs", "original", "candidate", "origin", "replay"],
+        "properties": {
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "original": {
+            "$ref": "#/$defs/value"
+          },
+          "candidate": {
+            "$ref": "#/$defs/value"
+          },
+          "origin": {
+            "enum": ["edge-corpus", "solver-model"]
+          },
+          "replay": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "proof_artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["theorem", "axioms", "path"]
+      }
+    },
+    "trusted_computing_base": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "resource_budget": {
+      "type": "object"
+    },
+    "source_mode": {
+      "const": "strict module"
+    },
+    "specification": {
+      "type": "object",
+      "required": ["name", "revision", "url"],
+      "properties": {
+        "name": {
+          "const": "ECMA-262"
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "url": {
+          "type": "string"
+        }
+      }
+    },
+    "source_languages": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "enum": ["javascript", "typescript"]
+      }
+    },
+    "tool_versions": {
+      "type": "object",
+      "required": ["parity"]
+    },
+    "evidence_kind": {
+      "enum": ["z3-unsat", "node-witness", "lean-bitvector", "lean-number-ir"]
+    }
+  },
+  "$defs": {
+    "value": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "payload"],
+          "properties": {
+            "kind": {
+              "const": "number"
+            },
+            "payload": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{16}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind", "payload"],
+          "properties": {
+            "kind": {
+              "const": "boolean"
+            },
+            "payload": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "enum": ["null", "undefined"]
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "required": [
+        "evidence_kind",
+        "source_languages",
+        "source_mode",
+        "specification",
+        "solver_ms",
+        "evidence"
+      ],
+      "properties": {
+        "status": {
+          "const": "SOLVER_VERIFIED"
+        },
+        "evidence_kind": {
+          "const": "z3-unsat"
+        },
+        "semantic_model": {
+          "const": "primitive-js-v1"
+        },
+        "counterexamples": {
+          "maxItems": 0
+        },
+        "proof_artifacts": {
+          "maxItems": 0
+        },
+        "input_domain": {
+          "maxItems": 4,
+          "items": {
+            "enum": ["number", "boolean", "number-undefined"]
+          }
+        }
+      }
+    },
+    {
+      "required": [
+        "evidence_kind",
+        "source_languages",
+        "source_mode",
+        "specification",
+        "replay_ms"
+      ],
+      "properties": {
+        "status": {
+          "const": "NOT_EQUIVALENT"
+        },
+        "evidence_kind": {
+          "const": "node-witness"
+        },
+        "semantic_model": {
+          "const": "primitive-js-v1"
+        },
+        "counterexamples": {
+          "minItems": 1
+        },
+        "proof_artifacts": {
+          "maxItems": 0
+        },
+        "input_domain": {
+          "maxItems": 4,
+          "items": {
+            "enum": ["number", "boolean", "number-undefined"]
+          }
+        }
+      }
+    },
+    {
+      "required": ["evidence_kind", "proof_checking_ms"],
+      "properties": {
+        "status": {
+          "const": "PROVEN_EQUIVALENT"
+        },
+        "evidence_kind": {
+          "const": "lean-bitvector"
+        },
+        "semantic_model": {
+          "const": "bitvector32-v1"
+        },
+        "counterexamples": {
+          "maxItems": 0
+        },
+        "proof_artifacts": {
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "required": ["sha256"],
+            "properties": {
+              "theorem": {
+                "const": "Parity.bitwise_equivalence"
+              }
+            }
+          }
+        },
+        "tool_versions": {
+          "required": ["lean"]
+        },
+        "source_mode": false,
+        "source_languages": false,
+        "input_domain": {
+          "const": ["bitvector32", "bitvector32"]
+        },
+        "observable_equivalence": {
+          "const": "equality of 32-bit result vectors"
+        }
+      }
+    },
+    {
+      "required": [
+        "evidence_kind",
+        "source_languages",
+        "source_mode",
+        "specification",
+        "proof_checking_ms"
+      ],
+      "properties": {
+        "status": {
+          "const": "PROVEN_EQUIVALENT"
+        },
+        "evidence_kind": {
+          "const": "lean-number-ir"
+        },
+        "semantic_model": {
+          "const": "binary64-bitwise-number-v2"
+        },
+        "counterexamples": {
+          "maxItems": 0
+        },
+        "proof_artifacts": {
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "required": [
+              "format",
+              "model_sha256",
+              "certificate_sha256",
+              "source_binding_sha256",
+              "original_sha256",
+              "candidate_sha256",
+              "obligation_sha256"
+            ],
+            "properties": {
+              "theorem": {
+                "const": "Parity.Certificate.checked"
+              },
+              "format": {
+                "const": "parity.certificate.v3"
+              }
+            }
+          }
+        },
+        "input_domain": {
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "const": "number"
+          }
+        },
+        "tool_versions": {
+          "required": ["lean"]
+        }
+      }
+    },
+    {
+      "properties": {
+        "status": {
+          "enum": ["TIMEOUT", "UNSUPPORTED", "INCONCLUSIVE", "BOUNDED_EQUIVALENT", "TESTED_ONLY"]
+        },
+        "counterexamples": {
+          "maxItems": 0
+        },
+        "proof_artifacts": {
+          "maxItems": 0
+        },
+        "evidence_kind": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{"functions":100,"parsing_lowering_ms":0.178279,"smt_encoding_ms":0.202815}
+{"functions":1000,"parsing_lowering_ms":1.291784,"smt_encoding_ms":1.312106}
+{"functions":10000,"parsing_lowering_ms":13.179622,"smt_encoding_ms":13.191339}
+{"functions":100,"parsing_lowering_ms":0.13291999999999998,"smt_encoding_ms":0.13611499999999999}
+{"functions":1000,"parsing_lowering_ms":2.195496,"smt_encoding_ms":1.3846850000000002}
+{"functions":10000,"parsing_lowering_ms":16.122863000000002,"smt_encoding_ms":13.815358}
+{"functions":100,"parsing_lowering_ms":0.133862,"smt_encoding_ms":0.135825}
+{"functions":1000,"parsing_lowering_ms":1.384825,"smt_encoding_ms":1.416814}
+{"functions":10000,"parsing_lowering_ms":14.575693000000001,"smt_encoding_ms":14.004522999999999}

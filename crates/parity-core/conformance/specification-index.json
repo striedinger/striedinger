@@ -1,0 +1,125 @@
+{
+  "revision": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1",
+  "clauses": [
+    {
+      "id": "sec-ecmascript-language-types-number-type",
+      "line": 1706,
+      "url": "https://tc39.es/ecma262/#sec-ecmascript-language-types-number-type",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L1706"
+    },
+    {
+      "id": "sec-toint32",
+      "line": 5106,
+      "url": "https://tc39.es/ecma262/#sec-toint32",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L5106"
+    },
+    {
+      "id": "sec-touint32",
+      "line": 5122,
+      "url": "https://tc39.es/ecma262/#sec-touint32",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L5122"
+    },
+    {
+      "id": "sec-tointegerorinfinity",
+      "line": 5035,
+      "url": "https://tc39.es/ecma262/#sec-tointegerorinfinity",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L5035"
+    },
+    {
+      "id": "sec-tofixedsizeinteger",
+      "line": 5082,
+      "url": "https://tc39.es/ecma262/#sec-tofixedsizeinteger",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L5082"
+    },
+    {
+      "id": "sec-toboolean",
+      "line": 4825,
+      "url": "https://tc39.es/ecma262/#sec-toboolean",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L4825"
+    },
+    {
+      "id": "sec-tonumber",
+      "line": 4861,
+      "url": "https://tc39.es/ecma262/#sec-tonumber",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L4861"
+    },
+    {
+      "id": "sec-samevalue",
+      "line": 5698,
+      "url": "https://tc39.es/ecma262/#sec-samevalue",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L5698"
+    },
+    {
+      "id": "sec-isstrictlyequal",
+      "line": 5872,
+      "url": "https://tc39.es/ecma262/#sec-isstrictlyequal",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L5872"
+    },
+    {
+      "id": "sec-numeric-types-number-sameValue",
+      "line": 2046,
+      "url": "https://tc39.es/ecma262/#sec-numeric-types-number-sameValue",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L2046"
+    },
+    {
+      "id": "sec-numeric-types-number-add",
+      "line": 1906,
+      "url": "https://tc39.es/ecma262/#sec-numeric-types-number-add",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L1906"
+    },
+    {
+      "id": "sec-numeric-types-number-multiply",
+      "line": 1805,
+      "url": "https://tc39.es/ecma262/#sec-numeric-types-number-multiply",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L1805"
+    },
+    {
+      "id": "sec-numeric-types-number-divide",
+      "line": 1839,
+      "url": "https://tc39.es/ecma262/#sec-numeric-types-number-divide",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L1839"
+    },
+    {
+      "id": "sec-numberbitwiseop",
+      "line": 2082,
+      "url": "https://tc39.es/ecma262/#sec-numberbitwiseop",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L2082"
+    },
+    {
+      "id": "sec-numeric-types-number-bitwiseNOT",
+      "line": 1740,
+      "url": "https://tc39.es/ecma262/#sec-numeric-types-number-bitwiseNOT",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L1740"
+    },
+    {
+      "id": "sec-math.max",
+      "line": 33616,
+      "url": "https://tc39.es/ecma262/#sec-math.max",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L33616"
+    },
+    {
+      "id": "sec-islessthan",
+      "line": 5775,
+      "url": "https://tc39.es/ecma262/#sec-islessthan",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L5775"
+    },
+    {
+      "id": "sec-conditional-operator-runtime-semantics-evaluation",
+      "line": 20904,
+      "url": "https://tc39.es/ecma262/#sec-conditional-operator-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L20904"
+    },
+    {
+      "id": "sec-binary-logical-operators-runtime-semantics-evaluation",
+      "line": 20863,
+      "url": "https://tc39.es/ecma262/#sec-binary-logical-operators-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L20863"
+    },
+    {
+      "id": "sec-strict-mode-code",
+      "line": 16571,
+      "url": "https://tc39.es/ecma262/#sec-strict-mode-code",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L16571"
+    }
+  ]
+}

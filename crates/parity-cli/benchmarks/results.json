@@ -1,0 +1,124 @@
+{
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "cases": {
+    "bitwise": {
+      "first_process_ms": 32.863077000001795,
+      "warm_process_median_ms": 37.38758300005429,
+      "status": "SOLVER_VERIFIED",
+      "solver_ms": 29.416372,
+      "samples_ms": [
+        32.863077000001795, 38.46908700006679, 61.66313600010653, 75.6577859999652,
+        29.81452700009868, 26.20946999991247, 24.035606999859738, 26.625096000088888,
+        71.97253699996509, 37.38758300005429
+      ]
+    },
+    "structural": {
+      "first_process_ms": 20.670514999892475,
+      "warm_process_median_ms": 18.284958999856826,
+      "status": "SOLVER_VERIFIED",
+      "solver_ms": 12.074914000000001,
+      "samples_ms": [
+        20.670514999892475, 17.27274499990017, 22.69782300004408, 22.19528699993134,
+        17.78077999983907, 19.05372500004887, 18.284958999856826, 17.01673899992784,
+        17.636332999927617, 19.36347199989541
+      ]
+    },
+    "counterexample": {
+      "first_process_ms": 39.8233060000166,
+      "warm_process_median_ms": 37.90229399987766,
+      "status": "NOT_EQUIVALENT",
+      "solver_ms": null,
+      "samples_ms": [
+        39.8233060000166, 35.741920999953436, 34.42150299997593, 45.29378300003373,
+        42.17711900014365, 48.49114000012378, 35.087265999891315, 32.22205199995187,
+        48.0440159999489, 37.90229399987766
+      ]
+    },
+    "routing-boolean": {
+      "first_process_ms": 23.20428500001981,
+      "warm_process_median_ms": 18.276004999961515,
+      "status": "SOLVER_VERIFIED",
+      "solver_ms": 10.137663,
+      "samples_ms": [
+        23.20428500001981, 19.480118000046787, 18.436806999943656, 18.830320000006395,
+        18.276004999961515, 17.767869999943287, 17.39153400012583, 16.470225999910326,
+        18.599476999952458, 17.85998400009703
+      ]
+    },
+    "cache-key-bitmask": {
+      "first_process_ms": 27.580063000186783,
+      "warm_process_median_ms": 25.004615999932867,
+      "status": "SOLVER_VERIFIED",
+      "solver_ms": 17.440698,
+      "samples_ms": [
+        27.580063000186783, 23.81905100014592, 27.278609000177312, 27.170180999974036,
+        29.25374799997371, 28.08744599997226, 24.463561000175105, 24.72558499994193,
+        24.408837999999378, 25.004615999932867
+      ]
+    },
+    "authentication": {
+      "first_process_ms": 37.54266199985068,
+      "warm_process_median_ms": 25.763897999922847,
+      "status": "SOLVER_VERIFIED",
+      "solver_ms": 10.65401,
+      "samples_ms": [
+        37.54266199985068, 59.19806399992922, 169.18640700009746, 51.297932000125,
+        32.34696000004078, 19.98949500011804, 25.763897999922847, 19.116271000029883,
+        17.28647999993882, 16.98618900013571
+      ]
+    }
+  },
+  "method": "one cold-process sample then nine fresh processes; warm filesystem, no application cache",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "z3": "Z3 version 5.5.0 - 64 bit",
+  "lean": "Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)",
+  "node": "v26.13.1",
+  "lean_proof": {
+    "process_ms": 407.5685150000936,
+    "result": {
+      "assumptions": [],
+      "counterexamples": [],
+      "duration_ms": 406.225579,
+      "input_domain": [],
+      "limitations": [
+        "ToInt32 is overapproximated in SMT; SAT requires concrete validation",
+        "Lean bitvector theorem does not certify source lowering"
+      ],
+      "obligations": [],
+      "observable_equivalence": "Object.is return values; NaN payloads unobservable",
+      "proof_artifacts": [
+        {
+          "axioms": ["propext", "Quot.sound"],
+          "lean": "Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)",
+          "path": "crates/parity-core/proofs/Bitwise.lean",
+          "theorem": "Parity.bitwise_equivalence"
+        }
+      ],
+      "resource_budget": {
+        "expanded_ir_nodes": 4096,
+        "parameters": 4,
+        "solver_memory_mb": 512,
+        "solver_ms": 5000,
+        "solver_rlimit": 10000000,
+        "source_bytes": 65536
+      },
+      "schema_version": "parity.result.v1",
+      "scope": "32-bit bitvector theorem only; not a source-code theorem",
+      "semantic_model": "primitive-js-v1",
+      "status": "PROVEN_EQUIVALENT",
+      "tool_versions": {
+        "node": "v26.13.1",
+        "parity": "0.1.0",
+        "z3": "Z3 version 5.5.0 - 64 bit"
+      },
+      "trusted_computing_base": [
+        "Oxc 0.161.0 parser",
+        "Parity lowering, interpreter and SMT encoder",
+        "Rust binary64 operations",
+        "Z3 for SOLVER_VERIFIED",
+        "Node.js for replay"
+      ],
+      "unsupported_behavior": []
+    }
+  }
+}

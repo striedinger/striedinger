@@ -1,0 +1,151 @@
+//! Source, IR, model and assumption binding for restricted Lean certificates.
+use parity_core::{Certificate, Domain, sha256};
+fn build(original: &str, candidate: &str, domains: &[Domain]) -> Result<Certificate, String> {
+    Certificate::build(
+        original,
+        candidate,
+        [parity_core::Language::TypeScript; 2],
+        domains,
+    )
+}
+const ORIGINAL: &str = "const original=(a:number,b:number)=>(a&b)|(a^b);";
+const CANDIDATE: &str = "const candidate=(a:number,b:number)=>a|b;";
+fn certificate() -> Certificate {
+    build(ORIGINAL, CANDIDATE, &[Domain::Number, Domain::Number]).unwrap()
+}
+#[test]
+fn artifact_identity_and_closed_obligation_are_deterministic() {
+    let first = certificate();
+    let second = certificate();
+    assert_eq!(first, second);
+    assert_eq!(first.identity().unwrap(), second.identity().unwrap());
+    assert_eq!(
+        first.lean_obligation().unwrap(),
+        second.lean_obligation().unwrap()
+    );
+    let serialized = serde_json::to_string(&first).unwrap();
+    let roundtrip: Certificate = serde_json::from_str(&serialized).unwrap();
+    roundtrip.validate().unwrap();
+    assert!(!first.lean_obligation().unwrap().contains(ORIGINAL));
+}
+#[test]
+fn every_identity_and_policy_field_is_revalidated() {
+    let valid = certificate();
+    let mut tampered = Vec::new();
+    let mut artifact = valid.clone();
+    artifact.original.text.push(' ');
+    tampered.push(artifact);
+    let mut artifact = valid.clone();
+    artifact.original.sha256 = "0".repeat(64);
+    tampered.push(artifact);
+    let mut artifact = valid.clone();
+    artifact.candidate.text = "const f=(a,b)=>a&b;".into();
+    artifact.candidate.sha256 = sha256(artifact.candidate.text.as_bytes());
+    tampered.push(artifact);
+    let mut artifact = valid.clone();
+    artifact.candidate_ir = artifact.original_ir.clone();
+    tampered.push(artifact);
+    let mut artifact = valid.clone();
+    artifact.model = "stale-model".into();
+    tampered.push(artifact);
+    let mut artifact = valid.clone();
+    artifact.model_sha256 = "0".repeat(64);
+    tampered.push(artifact);
+    let mut artifact = valid.clone();
+    artifact.specification_revision = "0".repeat(40);
+    tampered.push(artifact);
+    let mut artifact = valid.clone();
+    artifact.rule = "unchecked-rule".into();
+    tampered.push(artifact);
+    let mut artifact = valid.clone();
+    artifact.lean_version = "different".into();
+    tampered.push(artifact);
+    let mut artifact = valid.clone();
+    artifact.domains[0] = Domain::NumberUndefined;
+    tampered.push(artifact);
+    let mut artifact = valid.clone();
+    artifact.format = "v0".into();
+    tampered.push(artifact);
+    let mut artifact = valid.clone();
+    artifact.original_ir =
+        parity_core::lower("const f=x=>x;", parity_core::Language::JavaScript, false).unwrap();
+    tampered.push(artifact);
+    for artifact in tampered {
+        assert!(artifact.validate().is_err(), "accepted {artifact:?}");
+        assert!(artifact.lean_obligation().is_err());
+    }
+}
+#[test]
+fn unknown_fields_are_not_silently_ignored() {
+    let artifact = certificate();
+    let mut json = serde_json::to_value(artifact).unwrap();
+    json["original_ir"]["assume_safe"] = serde_json::json!(true);
+    assert!(serde_json::from_value::<Certificate>(json).is_err());
+}
+#[test]
+fn exact_pattern_and_number_domains_are_required() {
+    for (original, candidate, domains) in [
+        (
+            ORIGINAL,
+            "const f=(a,b)=>a^b;",
+            vec![Domain::Number, Domain::Number],
+        ),
+        (
+            "const f=(a,b)=>(a&b)|(b^a);",
+            CANDIDATE,
+            vec![Domain::Number, Domain::Number],
+        ),
+        (ORIGINAL, CANDIDATE, vec![Domain::Boolean, Domain::Boolean]),
+        (
+            "const f=(a,b)=>(a&b)|(a^b);",
+            "const f=(a,b,c)=>a|b;",
+            vec![Domain::Number, Domain::Number],
+        ),
+        (
+            "const f=(a,b)=>((a+1)&b)|((a+1)^b);",
+            "const f=(a,b)=>(a+1)|b;",
+            vec![Domain::Number, Domain::Number],
+        ),
+    ] {
+        assert!(build(original, candidate, &domains).is_err());
+    }
+}
+#[test]
+fn alpha_renamed_and_nested_operands_have_exact_ir_obligations() {
+    let certificate = build(
+        "function original(x,y,z){const p=x&y;return(p&~z)|(p^~z);}",
+        "const candidate=(a,b,c)=>(a&b)|~c;",
+        &[Domain::Number, Domain::Number, Domain::Number],
+    )
+    .unwrap();
+    let proof = certificate.lean_obligation().unwrap();
+    assert!(proof.contains("(.not (.input 2))"));
+    assert!(proof.contains("theorem checked"));
+}
+
+#[test]
+fn proof_depth_budget_preserves_json_replayability() {
+    let nested = format!("{}a", "~".repeat(50));
+    let original = format!("const f=(a,b)=>(({nested})&b)|(({nested})^b);");
+    let candidate = format!("const f=(a,b)=>({nested})|b;");
+    assert!(build(&original, &candidate, &[Domain::Number, Domain::Number]).is_err());
+    let nested = format!("{}a", "~".repeat(35));
+    let original = format!("const f=(a,b)=>(({nested})&b)|(({nested})^b);");
+    let candidate = format!("const f=(a,b)=>({nested})|b;");
+    let valid = build(&original, &candidate, &[Domain::Number, Domain::Number]).unwrap();
+    let bytes = serde_json::to_vec(&valid).unwrap();
+    let restored: Certificate = serde_json::from_slice(&bytes).unwrap();
+    restored.validate().unwrap();
+}
+
+#[test]
+fn strict_invalid_source_cannot_acquire_a_lean_certificate() {
+    assert!(
+        build(
+            "const f=(eval,b)=>(eval&b)|(eval^b);",
+            "const f=(a,b)=>a|b;",
+            &[Domain::Number, Domain::Number]
+        )
+        .is_err()
+    );
+}

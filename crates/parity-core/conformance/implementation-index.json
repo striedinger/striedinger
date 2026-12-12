@@ -1,0 +1,52 @@
+{
+  "sources": [
+    {
+      "repo": "nodejs/node",
+      "revision": "e9c277643b0249c50f6e6de5413be8a88ea11b6a",
+      "path": "deps/v8/src/numbers/conversions-inl.h",
+      "needle": "int32_t DoubleToInt32(double x)",
+      "line": 142,
+      "url": "https://github.com/nodejs/node/blob/e9c277643b0249c50f6e6de5413be8a88ea11b6a/deps/v8/src/numbers/conversions-inl.h#L142"
+    },
+    {
+      "repo": "nodejs/node",
+      "revision": "e9c277643b0249c50f6e6de5413be8a88ea11b6a",
+      "path": "deps/v8/src/builtins/math.tq",
+      "needle": "transitioning javascript builtin MathMax(",
+      "line": 134,
+      "url": "https://github.com/nodejs/node/blob/e9c277643b0249c50f6e6de5413be8a88ea11b6a/deps/v8/src/builtins/math.tq#L134"
+    },
+    {
+      "repo": "WebKit/WebKit",
+      "revision": "f94f75fed2499d25af4d9c25232204527e492307",
+      "path": "Source/JavaScriptCore/runtime/MathCommon.h",
+      "needle": "ALWAYS_INLINE int32_t toInt32(double number)",
+      "line": 167,
+      "url": "https://github.com/WebKit/WebKit/blob/f94f75fed2499d25af4d9c25232204527e492307/Source/JavaScriptCore/runtime/MathCommon.h#L167"
+    },
+    {
+      "repo": "WebKit/WebKit",
+      "revision": "f94f75fed2499d25af4d9c25232204527e492307",
+      "path": "Source/JavaScriptCore/runtime/MathObject.cpp",
+      "needle": "JSC_DEFINE_HOST_FUNCTION(mathProtoFuncMax,",
+      "line": 284,
+      "url": "https://github.com/WebKit/WebKit/blob/f94f75fed2499d25af4d9c25232204527e492307/Source/JavaScriptCore/runtime/MathObject.cpp#L284"
+    },
+    {
+      "repo": "microsoft/TypeScript-Website",
+      "revision": "0821ab78cc011279042ca1028767db6f50d80be9",
+      "path": "packages/documentation/copy/en/handbook-v2/Basics.md",
+      "needle": "## Erased Types",
+      "line": 348,
+      "url": "https://github.com/microsoft/TypeScript-Website/blob/0821ab78cc011279042ca1028767db6f50d80be9/packages/documentation/copy/en/handbook-v2/Basics.md#L348"
+    },
+    {
+      "repo": "microsoft/TypeScript-Website",
+      "revision": "0821ab78cc011279042ca1028767db6f50d80be9",
+      "path": "packages/documentation/copy/en/handbook-v2/Everyday Types.md",
+      "needle": "## Type Assertions",
+      "line": 488,
+      "url": "https://github.com/microsoft/TypeScript-Website/blob/0821ab78cc011279042ca1028767db6f50d80be9/packages/documentation/copy/en/handbook-v2/Everyday%20Types.md#L488"
+    }
+  ]
+}

@@ -24,6 +24,7 @@ SHARED_FILES = {
 
 
 NON_RUST_INPUTS = {
+    "parity-core": (".node-version", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"),
     "pkmn": ("apps/pkmn-oracle/", "pnpm-lock.yaml", "pnpm-workspace.yaml"),
 }
 
