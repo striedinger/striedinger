@@ -1,0 +1,12 @@
+{
+  "apps/web/lib/spotify/parse-listening-state.ts": ["readNumber"],
+  "apps/web/app/csp-report/read-csp-violations.ts": ["readLine"],
+  "apps/web/lib/podcasts/apple-podcasts.ts": ["positiveInteger"],
+  "apps/web/app/[locale]/tools/_tools/design/aspect-ratio/aspect-ratio.ts": ["isValidSize"],
+  "apps/web/app/[locale]/tools/_tools/design/contrast-checker/contrast.ts": ["getApcaLevel"],
+  "apps/web/app/[locale]/tools/_tools/calculators/health-calculator/health.ts": ["bmiCategory"],
+  "apps/web/app/[locale]/tools/_tools/calculators/percentage-calculator/percentage.ts": [
+    "percentChange",
+    "percentDifference"
+  ]
+}

@@ -1,0 +1,43 @@
+export function readNumber(input: number) {
+  return Number.isFinite(input) ? input || 0 : 0;
+}
+
+export function readLine(input: number) {
+  return Number.isFinite(input) && input >= 0 ? input : null;
+}
+
+export function positiveInteger(input: number) {
+  return Number.isSafeInteger(input) && input > 0 ? input : undefined;
+}
+
+export function isValidSize(w: number, h: number) {
+  return w > 0 && h > 0;
+}
+
+export function getApcaLevel(contrast: number) {
+  const m = Math.abs(contrast);
+  if (m > 90) return "body-preferred";
+  if (m >= 75) return "body";
+  if (m >= 60) return "large";
+  if (m >= 45) return "headline";
+  if (m >= 30) return "non-text";
+  return m >= 15 ? "minimum" : "fail";
+}
+
+export function bmiCategory(value: number) {
+  if (value < 18.5) return "underweight";
+  if (value <= 25) return "healthy";
+  if (value < 30) return "overweight";
+  if (value < 35) return "obesity-1";
+  return value < 40 ? "obesity-2" : "obesity-3";
+}
+
+export function percentChange(start: number, end: number) {
+  return start === 0 ? NaN : ((end - start) / start) * 100;
+}
+
+export function percentDifference(a: number, b: number) {
+  const mean = (Math.abs(a) + Math.abs(b)) / 2;
+  if (mean === 0) return 0;
+  return (Math.abs(a - b) / mean) * 100;
+}

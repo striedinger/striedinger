@@ -34,6 +34,7 @@ fn literal(value: Value) -> String {
         Value::Number(bits) => format!("number('{bits:016x}')"),
         Value::Boolean(value) => value.to_string(),
         Value::Undefined => "undefined".into(),
+        Value::String(label) => serde_json::to_string(&label).unwrap(),
         Value::Null => "null".into(),
     }
 }
@@ -232,6 +233,7 @@ fn constant(value: Value) -> String {
         }
         Value::Boolean(value) => value.to_string(),
         Value::Undefined => "undefined".into(),
+        Value::String(label) => serde_json::to_string(&label).unwrap(),
         Value::Null => "null".into(),
     }
 }
@@ -418,4 +420,70 @@ fn modeled_smt_inputs_independently_reach_every_tag_and_number_boundary() {
         result.lines().collect::<Vec<_>>(),
         vec!["sat"; values.len().pow(2)]
     );
+}
+
+#[test]
+fn application_operations_agree_with_both_engines_and_z3() {
+    use parity_core::{Intrinsics, lower_module};
+
+    let mut script = String::from(NUMBER);
+    for (expression, expected) in [
+        ("Math.abs(-0)", "0"),
+        ("Math.abs(null)", "0"),
+        ("Math.abs(undefined)", "NaN"),
+        ("Math.abs(-Infinity)", "Infinity"),
+        ("Number.NaN", "NaN"),
+        ("Number.isFinite(false)", "false"),
+        ("Number.isFinite(null)", "false"),
+        ("Number.isFinite(undefined)", "false"),
+        ("Number.isFinite(NaN)", "false"),
+        ("Number.isFinite(Infinity)", "false"),
+        ("Number.isFinite(-0)", "true"),
+        ("Number.isSafeInteger(false)", "false"),
+        ("Number.isSafeInteger(null)", "false"),
+        ("Number.isSafeInteger(-0)", "true"),
+        ("Number.isSafeInteger(0.5)", "false"),
+        ("Number.isSafeInteger(NaN)", "false"),
+        ("Number.isSafeInteger(-Infinity)", "false"),
+        ("Number.isSafeInteger(9007199254740991)", "true"),
+        ("Number.isSafeInteger(-9007199254740991)", "true"),
+        ("Number.isSafeInteger(9007199254740992)", "false"),
+        ("Number.isSafeInteger(-9007199254740992)", "false"),
+        ("typeof NaN === 'number'", "true"),
+        ("typeof null === 'number'", "false"),
+        ("typeof true === 'number'", "false"),
+        ("typeof undefined === 'number'", "false"),
+        ("null ? 'no' : 'yes'", "'yes'"),
+        ("false ? null : ''", "''"),
+    ] {
+        let parse = |text: &str| {
+            lower_module(
+                &format!("const f=()=>{text};"),
+                Language::JavaScript,
+                None,
+                Intrinsics::Numeric,
+            )
+            .unwrap()
+            .function
+        };
+        let actual = parse(expression);
+        let expected = parse(expected);
+        let value = evaluate(&expected, &[]).unwrap();
+        assert!(
+            evaluate(&actual, &[]).unwrap().same_value(value),
+            "{expression}"
+        );
+        let query = obligation(&actual, &expected, &[], 1000).unwrap();
+        assert!(solver(&query).starts_with("unsat"), "{expression}");
+        writeln!(
+            script,
+            "if(!Object.is(({expression}),{}))throw Error('mismatch');",
+            literal(value)
+        )
+        .unwrap();
+    }
+    script.push_str("process.stdout.write('ok');");
+    for tool in ["node", "bun"] {
+        assert_eq!(engine(tool, &script), "ok");
+    }
 }

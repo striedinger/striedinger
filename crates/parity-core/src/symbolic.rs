@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 
 const PRELUDE: &str = r"
-(declare-datatypes () ((V (N (number (_ FloatingPoint 11 53))) (B (boolean Bool)) U L)))
+(declare-datatypes () ((V (N (number (_ FloatingPoint 11 53))) (B (boolean Bool)) U L (S (label (_ BitVec 128))))))
 (define-fun nan () (_ FloatingPoint 11 53) (_ NaN 11 53))
 (define-fun zero () (_ FloatingPoint 11 53) (_ +zero 11 53))
 (define-fun one () (_ FloatingPoint 11 53) ((_ to_fp 11 53) #x3ff0000000000000))
@@ -83,6 +83,7 @@ fn emit(expression: &Expr, output: &mut String, nodes: &mut BTreeMap<String, Str
         Expr::Literal(Value::Number(right)) => format!("(N ((_ to_fp 11 53) #x{right:016x}))"),
         Expr::Literal(Value::Boolean(right)) => format!("(B {right})"),
         Expr::Literal(Value::Undefined) => "U".into(),
+        Expr::Literal(Value::String(label)) => format!("(S #x{:032x})", label.encoding()),
         Expr::Literal(Value::Null) => "L".into(),
         Expr::Select(test, left, right) => {
             let test = emit(test, output, nodes);
@@ -93,6 +94,14 @@ fn emit(expression: &Expr, output: &mut String, nodes: &mut BTreeMap<String, Str
         Expr::Unary(op, left) => {
             let left = emit(left, output, nodes);
             match op {
+                UnaryOp::IsNumber => format!("(B ((_ is N) {left}))"),
+                UnaryOp::IsSafeInteger => format!(
+                    "(B (and ((_ is N) {left}) (fp.lt (fp.abs (number {left})) ((_ to_fp 11 53) #x4340000000000000)) (fp.eq (number {left}) (fp.roundToIntegral RTZ (number {left})))))"
+                ),
+                UnaryOp::Absolute => format!("(N (fp.abs (num {left})))"),
+                UnaryOp::IsFinite => format!(
+                    "(B (and ((_ is N) {left}) (not (fp.isNaN (number {left}))) (not (fp.isInfinite (number {left})))))"
+                ),
                 UnaryOp::Not => format!("(B (not (truth {left})))"),
                 UnaryOp::Negate => format!("(N (fp.neg (num {left})))"),
                 UnaryOp::ToNumber => format!("(N (num {left}))"),

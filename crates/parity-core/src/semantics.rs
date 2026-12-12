@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum Domain {
-    /// Every value in this version of the primitive model, independently per argument.
+    /// Every supported primitive input, independently per argument.
     #[serde(rename = "number-boolean-null-undefined")]
     Modeled,
     /// All primitive IEEE binary64 numbers, including NaN and signed zero.
@@ -13,6 +13,39 @@ pub enum Domain {
     NumberUndefined,
     /// Primitive booleans.
     Boolean,
+}
+
+/// A terminal string value of at most 16 printable ASCII characters.
+/// Zero padding is injective because the alphabet excludes NUL.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(try_from = "String", into = "String")]
+pub struct Label([u8; 16]);
+
+impl TryFrom<String> for Label {
+    type Error = String;
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        if text.len() > 16 || !text.bytes().all(|b| (32..=126).contains(&b)) {
+            return Err("return labels require at most 16 printable ASCII characters".into());
+        }
+        let mut bytes = [0; 16];
+        bytes[..text.len()].copy_from_slice(text.as_bytes());
+        Ok(Self(bytes))
+    }
+}
+impl From<Label> for String {
+    fn from(label: Label) -> Self {
+        label
+            .0
+            .into_iter()
+            .take_while(|b| *b != 0)
+            .map(char::from)
+            .collect()
+    }
+}
+impl Label {
+    pub(crate) const fn encoding(self) -> u128 {
+        u128::from_be_bytes(self.0)
+    }
 }
 
 /// Lossless primitive encoding. Number payload is the IEEE binary64 bit pattern.
@@ -27,6 +60,8 @@ pub enum Value {
     Undefined,
     /// Null.
     Null,
+    /// Literal return label, never an operand or argument.
+    String(Label),
 }
 impl Value {
     pub(crate) fn number(left_number: f64) -> Self {
@@ -38,6 +73,7 @@ impl Value {
             Self::Boolean(right) => f64::from(u8::from(right)),
             Self::Undefined => f64::NAN,
             Self::Null => 0.0,
+            Self::String(_) => unreachable!("validated terminal label"),
         }
     }
     pub(crate) fn truthy(self) -> bool {
@@ -48,6 +84,7 @@ impl Value {
             }
             Self::Boolean(right) => right,
             Self::Undefined | Self::Null => false,
+            Self::String(_) => unreachable!("validated terminal label"),
         }
     }
     /// ECMA-262 `SameValue` for the supported primitive value universe.
@@ -89,6 +126,10 @@ operators! { UnaryOp {
     Negate => "-",
     ToNumber => "+",
     BitNot => "~",
+    Absolute => "Math.abs",
+    IsFinite => "Number.isFinite",
+    IsSafeInteger => "Number.isSafeInteger",
+    IsNumber => "typeof-number",
 }}
 operators! { BinaryOp {
     Add => "+",
@@ -146,7 +187,7 @@ impl TryFrom<RawFunction> for Function {
         if raw.arity > 4 {
             return Err("invalid IR arity".into());
         }
-        raw.result.validate(raw.arity, 1, &mut 4096)?;
+        raw.result.validate(raw.arity, 1, &mut 4096, true)?;
         Ok(Self {
             arity: raw.arity,
             result: raw.result,
@@ -155,24 +196,33 @@ impl TryFrom<RawFunction> for Function {
 }
 
 impl Expr {
-    fn validate(&self, arity: usize, depth: usize, remaining: &mut usize) -> Result<(), String> {
+    pub(crate) fn validate(
+        &self,
+        arity: usize,
+        depth: usize,
+        remaining: &mut usize,
+        terminal: bool,
+    ) -> Result<(), String> {
         if *remaining == 0 || depth > 128 {
             return Err("IR budget exceeded".into());
         }
         *remaining -= 1;
-        let mut check = |child: &Self| child.validate(arity, depth + 1, remaining);
+        let mut check = |child: &Self, tail| child.validate(arity, depth + 1, remaining, tail);
         match self {
+            Self::Literal(Value::String(_)) if !terminal => {
+                Err("string literals supported only as return labels".into())
+            }
             Self::Input(index) if *index >= arity => Err("input index outside arity".into()),
             Self::Input(_) | Self::Literal(_) => Ok(()),
-            Self::Unary(_, a) => check(a),
+            Self::Unary(_, a) => check(a, false),
             Self::Binary(_, a, b) => {
-                check(a)?;
-                check(b)
+                check(a, false)?;
+                check(b, false)
             }
             Self::Select(t, a, b) => {
-                check(t)?;
-                check(a)?;
-                check(b)
+                check(t, false)?;
+                check(a, terminal)?;
+                check(b, terminal)
             }
         }
     }
@@ -212,10 +262,13 @@ fn int32(v: Value) -> i32 {
 /// Evaluate validated IR on the exact argument list.
 ///
 /// # Errors
-/// Rejects missing and extra inputs.
+/// Rejects string labels, missing and extra inputs.
 pub fn evaluate(function: &Function, inputs: &[Value]) -> Result<Value, String> {
     if inputs.len() != function.arity {
         return Err("inputs must match function arity".into());
+    }
+    if inputs.iter().any(|input| matches!(input, Value::String(_))) {
+        return Err("return labels cannot be inputs".into());
     }
     Ok(interpret(&function.result, inputs))
 }
@@ -239,6 +292,15 @@ fn interpret(expression: &Expr, inputs: &[Value]) -> Value {
         Expr::Unary(op, left) => {
             let left = interpret(left, inputs);
             match op {
+                UnaryOp::IsNumber => Value::Boolean(matches!(left, Value::Number(_))),
+                UnaryOp::IsSafeInteger => Value::Boolean(matches!(left, Value::Number(bits) if {
+                    let n = f64::from_bits(bits);
+                    n.abs() < 9_007_199_254_740_992.0 && n.trunc() == n
+                })),
+                UnaryOp::Absolute => Value::number(left.numeric().abs()),
+                UnaryOp::IsFinite => Value::Boolean(
+                    matches!(left, Value::Number(bits) if f64::from_bits(bits).is_finite()),
+                ),
                 UnaryOp::Not => Value::Boolean(!left.truthy()),
                 UnaryOp::Negate => Value::number(-left.numeric()),
                 UnaryOp::ToNumber => Value::number(left.numeric()),

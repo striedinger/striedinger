@@ -297,3 +297,50 @@ fn omitted_domains_cannot_be_narrowed_by_proof_requests_or_missing_values() {
     assert_eq!(missing["status"], "INCONCLUSIVE");
     assert_eq!(missing["diagnostic"], "missing domain");
 }
+
+#[test]
+fn named_comparisons_keep_selection_and_proof_scope_separate() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join("a.ts"),
+        "throw Error(); export function score(x:number){if(x) return 'yes';return 'no';}",
+    )
+    .unwrap();
+    fs::write(root.join("b.js"), "export const score=x=>x?'yes':'no';").unwrap();
+    let args = ["compare", "a.ts", "b.js", "--function", "score"];
+    let report = invoke(root, &args, 0);
+    assert_eq!(report["status"], "SOLVER_VERIFIED");
+    assert_eq!(report["function"], "score");
+    assert_eq!(report["semantic_model"], "primitive-js-v2");
+    assert_eq!(report["domain_source"], "default");
+    assert_eq!(report["structural_identity"], true);
+    assert_eq!(report["proof_artifacts"], json!([]));
+    for extra in [
+        ["--proof", "bad.json"],
+        ["--function", "other"],
+        ["--assume-numeric-intrinsics", "--assume-math-max"],
+    ] {
+        let invocation = [args.as_slice(), &extra].concat();
+        let report = invoke(root, &invocation, 2);
+        assert_eq!(report["proof_artifacts"], json!([]));
+    }
+    assert!(!root.join("bad.json").exists());
+    fs::write(root.join("b.js"), "export const other=x=>x?'yes':'no';").unwrap();
+    assert_eq!(invoke(root, &args, 2)["status"], "UNSUPPORTED");
+}
+
+#[test]
+fn replay_encodes_label_data_and_keeps_tags_distinct() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("a.js"), r#"const f=x=>x?"\\\"'":"null";"#).unwrap();
+    fs::write(root.join("b.js"), "const f=x=>x?0:null;").unwrap();
+    let r = invoke(root, &["compare", "a.js", "b.js", "--domain", "boolean"], 1);
+    assert_eq!(
+        r["counterexamples"][0]["original"],
+        json!({"kind":"string","payload":"null"})
+    );
+    assert_eq!(r["counterexamples"][0]["candidate"], json!({"kind":"null"}));
+    assert_eq!(r["counterexamples"][1]["original"]["payload"], "\\\"'");
+}

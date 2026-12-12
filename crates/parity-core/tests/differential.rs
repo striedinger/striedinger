@@ -1,5 +1,5 @@
 //! Random bit-pattern and adversarial primitive differential semantics against Node.
-use parity_core::{Language, Value, evaluate, lower};
+use parity_core::{Intrinsics, Language, Value, evaluate, lower_module};
 use std::fmt::Write as FmtWrite;
 use std::{
     io::Write,
@@ -10,6 +10,7 @@ fn literal(value: Value) -> String {
     match value {
         Value::Number(bits) => format!("number('{bits:016x}')"),
         Value::Boolean(b) => b.to_string(),
+        Value::String(label) => serde_json::to_string(&label).unwrap(),
         Value::Null => "null".into(),
         Value::Undefined => "undefined".into(),
     }
@@ -22,6 +23,9 @@ fn generated_programs_match_javascript_engine() {
         Value::Number(f64::NAN.to_bits()),
         Value::Number(f64::INFINITY.to_bits()),
         Value::Number(f64::NEG_INFINITY.to_bits()),
+        Value::Number(0.5_f64.to_bits()),
+        Value::Number(9_007_199_254_740_991.0_f64.to_bits()),
+        Value::Number((-9_007_199_254_740_992.0_f64).to_bits()),
         Value::Boolean(false),
         Value::Boolean(true),
         Value::Null,
@@ -58,14 +62,22 @@ fn generated_programs_match_javascript_engine() {
         "x!==y",
         "Math.max(x,y)",
         "x?y:x",
+        "Math.abs(x)",
+        "Number.isFinite(x)",
+        "Number.isSafeInteger(x)",
+        "typeof x === 'number'",
+        "x ? 'yes' : 'no'",
+        "Number.NaN",
     ];
     for body in bodies {
-        let function = lower(
+        let function = lower_module(
             &format!("const f=(x,y)=>{body};"),
             Language::TypeScript,
-            true,
+            None,
+            Intrinsics::Numeric,
         )
-        .unwrap();
+        .unwrap()
+        .function;
         for (i, left) in values.iter().enumerate() {
             for right in [
                 values[(i * 17 + 3) % values.len()],

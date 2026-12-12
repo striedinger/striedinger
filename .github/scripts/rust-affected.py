@@ -24,6 +24,15 @@ SHARED_FILES = {
 
 
 NON_RUST_INPUTS = {
+    "parity-cli": (
+        "apps/web/app/[locale]/tools/_tools/calculators/health-calculator/health.ts",
+        "apps/web/app/[locale]/tools/_tools/calculators/percentage-calculator/percentage.ts",
+        "apps/web/app/[locale]/tools/_tools/design/aspect-ratio/aspect-ratio.ts",
+        "apps/web/app/[locale]/tools/_tools/design/contrast-checker/contrast.ts",
+        "apps/web/app/csp-report/read-csp-violations.ts",
+        "apps/web/lib/podcasts/apple-podcasts.ts",
+        "apps/web/lib/spotify/parse-listening-state.ts",
+    ),
     "parity-core": (".node-version", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"),
     "pkmn": ("apps/pkmn-oracle/", "pnpm-lock.yaml", "pnpm-workspace.yaml"),
 }

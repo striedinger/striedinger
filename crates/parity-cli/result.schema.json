@@ -25,6 +25,7 @@
     "semantic_model": {
       "enum": [
         "primitive-js-v1",
+        "primitive-js-v2",
         "bitvector32-v1",
         "binary64-bitwise-number-v2",
         "primitive-boolean-v1",
@@ -88,10 +89,10 @@
             }
           },
           "original": {
-            "$ref": "#/$defs/value"
+            "$ref": "#/$defs/resultValue"
           },
           "candidate": {
-            "$ref": "#/$defs/value"
+            "$ref": "#/$defs/resultValue"
           },
           "origin": {
             "enum": ["edge-corpus", "solver-model"]
@@ -198,6 +199,33 @@
           "const": "Parity.Output.exact_roundtrip"
         }
       }
+    },
+    "function": {
+      "type": "string",
+      "minLength": 1
+    },
+    "declarations": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "required": ["sha256", "start_byte", "end_byte"],
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "start_byte": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "end_byte": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
     }
   },
   "$defs": {
@@ -241,6 +269,30 @@
           "additionalProperties": false
         }
       ]
+    },
+    "resultValue": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/value"
+        },
+        {
+          "type": "object",
+          "required": ["kind", "payload"],
+          "properties": {
+            "kind": {
+              "const": "string"
+            },
+            "payload": {
+              "type": "string",
+              "maxLength": 16,
+              "not": {
+                "pattern": "[^ -~]"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
     }
   },
   "oneOf": [
@@ -261,7 +313,7 @@
           "const": "z3-unsat"
         },
         "semantic_model": {
-          "const": "primitive-js-v1"
+          "enum": ["primitive-js-v1", "primitive-js-v2"]
         },
         "counterexamples": {
           "maxItems": 0
@@ -295,7 +347,7 @@
           "const": "node-witness"
         },
         "semantic_model": {
-          "const": "primitive-js-v1"
+          "enum": ["primitive-js-v1", "primitive-js-v2"]
         },
         "counterexamples": {
           "minItems": 1
@@ -725,5 +777,47 @@
         }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "semantic_model": {
+            "const": "primitive-js-v2"
+          },
+          "status": {
+            "enum": ["SOLVER_VERIFIED", "NOT_EQUIVALENT"]
+          }
+        }
+      },
+      "then": {
+        "required": ["declarations", "sources", "domain_source"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "semantic_model": {
+            "const": "primitive-js-v1"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "counterexamples": {
+            "items": {
+              "properties": {
+                "original": {
+                  "$ref": "#/$defs/value"
+                },
+                "candidate": {
+                  "$ref": "#/$defs/value"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

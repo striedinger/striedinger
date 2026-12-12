@@ -1,7 +1,7 @@
 //! Native command-line interface. Only validated primitive IR is executed during replay.
 use parity_core::{
-    BinaryOp, Domain, ECMA262_REVISION, Expr, Function, Language, SYNTAX_BUDGET, Value,
-    counterexamples, evaluate, lower, obligation,
+    BinaryOp, Domain, ECMA262_REVISION, Expr, Function, Intrinsics, Language, SYNTAX_BUDGET,
+    UnaryOp, Value, counterexamples, evaluate, lower_module, obligation, sha256,
 };
 use serde_json::{Value as Json, json};
 use std::{
@@ -20,7 +20,7 @@ fn main() {
     let start = Instant::now();
     let args: Vec<_> = env::args().skip(1).collect();
     let mut result = json!({
-        "schema_version":"parity.result.v2", "semantic_model":"primitive-js-v1",
+        "schema_version":"parity.result.v2", "semantic_model":"primitive-js-v2",
         "specification":{"name":"ECMA-262","revision":ECMA262_REVISION,"url":"https://tc39.es/ecma262/"},
         "status":"INCONCLUSIVE", "source_mode":"strict module", "input_domain":[], "assumptions":[],
         "observable_equivalence":"Object.is return values; NaN payloads unobservable",
@@ -92,11 +92,12 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
         return proof::verify(args, r);
     }
     if args.len() < 3 || args[0] != "compare" {
-        return Err("usage: parity compare original.ts candidate.ts [--domain number,number] [--assume-math-max] [--emit-smt path] [--proof certificate.json]; parity verify-proof <certificate.json|Bitwise.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]; parity verify-batch [--bind-sources] [--emit-lean fresh.lean] cert.json ...".into());
+        return Err("usage: parity compare original.ts candidate.ts [--domain number,number] [--function name] [--assume-math-max | --assume-numeric-intrinsics] [--emit-smt path] [--proof certificate.json]; parity verify-proof <certificate.json|Bitwise.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]; parity verify-batch [--bind-sources] [--emit-lean fresh.lean] cert.json ...".into());
     }
     let CompareOptions {
         domains,
-        math,
+        intrinsics,
+        name,
         emit,
         proof_path,
     } = options(args, r)?;
@@ -107,6 +108,7 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
     let parse_start = Instant::now();
     let mut functions = Vec::new();
     let mut sources = Vec::new();
+    let mut declarations = Vec::new();
     for (path, grammar) in args[1..3].iter().zip(languages) {
         let metadata = fs::metadata(path).map_err(|e| e.to_string())?;
         if metadata.len() > 65536 {
@@ -119,9 +121,10 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
             .take(65_537)
             .read_to_string(&mut source)
             .map_err(|e| e.to_string())?;
-        match lower(&source, grammar, math) {
+        match lower_module(&source, grammar, name, intrinsics) {
             Ok(f) => {
-                functions.push(f);
+                declarations.push(json!({"sha256":sha256(source.as_bytes()),"start_byte":f.start,"end_byte":f.end}));
+                functions.push(f.function);
                 sources.push(source);
             }
             Err(e) => {
@@ -135,6 +138,7 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
     let b = &functions[1];
     r["parsing_lowering_ms"] = json!(parse_start.elapsed().as_secs_f64() * 1000.0);
     r["sources"] = json!(&args[1..3]);
+    r["declarations"] = json!(declarations);
     r["structural_identity"] = json!(a == b);
     if a.arity() != b.arity() {
         r["status"] = json!("UNSUPPORTED");
@@ -246,8 +250,12 @@ fn js(e: &Expr) -> String {
         Expr::Literal(Value::Number(b)) => format!("number('{b:016x}')"),
         Expr::Literal(Value::Boolean(b)) => b.to_string(),
         Expr::Literal(Value::Undefined) => "undefined".into(),
+        Expr::Literal(Value::String(label)) => {
+            serde_json::to_string(label).expect("validated ASCII label")
+        }
         Expr::Literal(Value::Null) => "null".into(),
         Expr::Input(i) => format!("p[{i}]"),
+        Expr::Unary(UnaryOp::IsNumber, a) => format!("(typeof ({}) === 'number')", js(a)),
         Expr::Unary(op, a) => format!("({}({}))", op.as_str(), js(a)),
         Expr::Binary(BinaryOp::Max, a, b) => format!("Math.max({}, {})", js(a), js(b)),
         Expr::Binary(op, a, b) => format!("({} {} {})", js(a), op.as_str(), js(b)),
@@ -307,13 +315,15 @@ fn report_witnesses(
 
 struct CompareOptions<'a> {
     domains: Option<Vec<Domain>>,
-    math: bool,
+    intrinsics: Intrinsics,
+    name: Option<&'a str>,
     emit: Option<&'a String>,
     proof_path: Option<&'a String>,
 }
 fn options<'a>(args: &'a [String], r: &mut Json) -> Result<CompareOptions<'a>, String> {
     let mut domains = None;
-    let mut math = false;
+    let mut intrinsics = Intrinsics::None;
+    let mut name = None;
     let mut emit = None;
     let mut proof_path = None;
     let mut seen = std::collections::BTreeSet::new();
@@ -344,7 +354,20 @@ fn options<'a>(args: &'a [String], r: &mut Json) -> Result<CompareOptions<'a>, S
                         .collect::<Result<Vec<_>, _>>()?
                 });
             }
-            "--assume-math-max" => math = true,
+            "--assume-math-max" | "--assume-numeric-intrinsics" => {
+                if intrinsics != Intrinsics::None {
+                    return Err("choose one intrinsic assumption".into());
+                }
+                intrinsics = if args[i] == "--assume-math-max" {
+                    Intrinsics::MathMax
+                } else {
+                    Intrinsics::Numeric
+                };
+            }
+            "--function" => {
+                i += 1;
+                name = Some(path_value(i).ok_or("missing function name")?.as_str());
+            }
             "--proof" => {
                 i += 1;
                 proof_path = Some(path_value(i).ok_or("missing certificate path")?);
@@ -363,29 +386,57 @@ fn options<'a>(args: &'a [String], r: &mut Json) -> Result<CompareOptions<'a>, S
         }
         i += 1;
     }
+    let options = CompareOptions {
+        domains,
+        intrinsics,
+        name,
+        emit,
+        proof_path,
+    };
+    record_options(&options, r)?;
+    Ok(options)
+}
+
+fn record_options(options: &CompareOptions<'_>, r: &mut Json) -> Result<(), String> {
+    let CompareOptions {
+        ref domains,
+        intrinsics,
+        name,
+        emit,
+        proof_path,
+    } = *options;
     r["domain_source"] = if let Some(explicit) = &domains {
         r["input_domain"] = json!(explicit);
         json!("explicit")
     } else {
         json!("default")
     };
-    if proof_path.is_some() && math {
+    if let Some(name) = name {
+        r["function"] = json!(name);
+        r["scope"] = json!(
+            "isolated pure terminating declaration at exact arity under reported runtime assumptions; excludes module initialization, live bindings and export behavior"
+        );
+        if proof_path.is_some() {
+            r["status"] = json!("UNSUPPORTED");
+            return Err("Lean certificates cannot bind selected module declarations".into());
+        }
+    }
+    if proof_path.is_some() && intrinsics != Intrinsics::None {
         r["status"] = json!("UNSUPPORTED");
         return Err("Lean certificates do not support ambient intrinsic assumptions".into());
     }
     if emit.is_some() && emit == proof_path {
         return Err("artifact paths must differ".into());
     }
-    if math {
+    if intrinsics == Intrinsics::Numeric {
+        r["assumptions"] = json!([
+            "Pristine Math, Math.max, Math.abs, Number, Number.NaN, Number.isFinite and Number.isSafeInteger without getters, proxies or modification"
+        ]);
+    } else if intrinsics == Intrinsics::MathMax {
         r["assumptions"] =
             json!(["Math and Math.max are pristine and unmodified; no getters or proxies"]);
     }
-    Ok(CompareOptions {
-        domains,
-        math,
-        emit,
-        proof_path,
-    })
+    Ok(())
 }
 
 fn write_new(path: &str, bytes: &[u8]) -> Result<(), String> {

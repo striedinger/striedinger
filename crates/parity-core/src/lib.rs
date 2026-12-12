@@ -7,8 +7,10 @@ pub use certificate::{
     Certificate, MAX_BATCH_BYTES, MAX_PROOF_BATCH, PROOF_SOURCE_BYTES, SourceBinding, number_model,
     output_model, sha256,
 };
-pub use frontend::{Language, SYNTAX_BUDGET, lower};
-pub use semantics::{BinaryOp, Domain, Expr, Function, UnaryOp, Value, counterexamples, evaluate};
+pub use frontend::{Intrinsics, Language, Lowered, SYNTAX_BUDGET, lower, lower_module};
+pub use semantics::{
+    BinaryOp, Domain, Expr, Function, Label, UnaryOp, Value, counterexamples, evaluate,
+};
 pub use symbolic::obligation;
 
 /// Pinned ECMA-262 draft used for the semantic definitions and conformance corpus.
