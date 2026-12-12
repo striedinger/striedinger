@@ -228,8 +228,22 @@ fn verify(
 ) -> Result<(), String> {
     let [a, b] = functions.each_ref().map(|f| &f.function);
     if a != b {
-        let witnesses = counterexamples(a, b, domains)?;
+        let mut witnesses = counterexamples(a, b, domains)?;
         if !witnesses.is_empty() {
+            if layout.is_some_and(|l| !l.predicates().is_empty()) {
+                let example: Vec<_> = domains
+                    .iter()
+                    .map(|domain| match domain {
+                        Domain::Boolean => Value::Boolean(true),
+                        _ => Value::Number(10.0_f64.to_bits()),
+                    })
+                    .collect();
+                if !evaluate(a, &example)?.same_value(evaluate(b, &example)?) {
+                    witnesses.retain(|input| *input != example);
+                    witnesses.truncate(7);
+                    witnesses.insert(0, example);
+                }
+            }
             return report_witnesses(r, a, b, &witnesses, "edge-corpus", layout);
         }
     }

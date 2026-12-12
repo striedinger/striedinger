@@ -136,8 +136,11 @@ def check_application(cli, folder, percentage, validator):
             observation = entries[name]["observations"][0]
             if observation["string_predicates"] != {"2": "increase"}:
                 raise RuntimeError("lost percentage direction predicate")
-            if broken and not observation["counterexamples"]:
-                raise RuntimeError("string condition change was missed")
+            if broken:
+                example = [{"kind": "number", "payload": "4024000000000000"}] * 2
+                example.append({"kind": "string", "payload": "increase"})
+                if observation["counterexamples"][0]["inputs"] != example:
+                    raise RuntimeError("expected replay on ordinary numeric inputs and a matching direction")
         if broken:
             if entries["quote"]["observations"][0]["status"] != "NOT_EQUIVALENT":
                 raise RuntimeError("indirect regression was missed")
