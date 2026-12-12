@@ -1,4 +1,6 @@
 //! Real Lean proof generation, source binding and fail-closed artifact handling.
+mod support;
+
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -8,6 +10,7 @@ use std::{
 };
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 struct Fixture {
+    _lean_slot: std::sync::MutexGuard<'static, ()>,
     dir: PathBuf,
     original: PathBuf,
     candidate: PathBuf,
@@ -31,6 +34,7 @@ impl Fixture {
         .unwrap();
         fs::write(&candidate, "const candidate=(a:number,b:number)=>a|b;").unwrap();
         Self {
+            _lean_slot: support::lean_slot(),
             dir,
             original,
             candidate,
