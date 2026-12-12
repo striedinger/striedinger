@@ -262,3 +262,28 @@ sed 's/{from}/{to}/' | node "$@"
         assert_eq!(result["counterexamples"], json!([]));
     }
 }
+
+#[test]
+fn omitted_domains_cannot_be_narrowed_by_proof_requests_or_missing_values() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join("a.ts"),
+        "const f=(a:boolean,b:boolean)=>a?b:false;",
+    )
+    .unwrap();
+    fs::write(root.join("b.js"), "const g=(a,b)=>a&&b;").unwrap();
+    let ordinary = invoke(root, &["compare", "a.ts", "b.js", "--format", "json"], 1);
+    assert_eq!(ordinary["status"], "NOT_EQUIVALENT");
+    let proof = invoke(
+        root,
+        &["compare", "a.ts", "b.js", "--proof", "check.json"],
+        2,
+    );
+    assert_eq!(proof["status"], "UNSUPPORTED");
+    assert_eq!(proof["input_domain"], ordinary["input_domain"]);
+    assert!(!root.join("check.json").exists());
+    let missing = invoke(root, &["compare", "a.ts", "b.js", "--domain"], 2);
+    assert_eq!(missing["status"], "INCONCLUSIVE");
+    assert_eq!(missing["diagnostic"], "missing domain");
+}

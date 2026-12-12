@@ -1,5 +1,7 @@
 # Checked numeric selections
 
+This page describes an explicit domain. Omit `--domain` for [all modeled inputs](architecture.md#default-inputs), including booleans, null and undefined.
+
 The `guarded-swap-v1` rule exchanges two numeric branches and inverts a primitive boolean guard. For example, a rewrite can put the cached response first while preserving the live result when requested.
 
 From the repository root with the [CLI prerequisites](../README.md#run), run the following.

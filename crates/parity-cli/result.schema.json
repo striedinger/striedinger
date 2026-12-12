@@ -28,7 +28,8 @@
         "bitvector32-v1",
         "binary64-bitwise-number-v2",
         "primitive-boolean-v1",
-        "guarded-binary64-v1"
+        "guarded-binary64-v1",
+        "primitive-inputs-v1"
       ]
     },
     "status": {
@@ -43,10 +44,19 @@
         "TIMEOUT"
       ]
     },
+    "domain_source": {
+      "enum": ["default", "explicit"]
+    },
     "input_domain": {
       "type": "array",
       "items": {
-        "enum": ["number", "number-undefined", "boolean", "bitvector32"]
+        "enum": [
+          "number",
+          "number-undefined",
+          "boolean",
+          "bitvector32",
+          "number-boolean-null-undefined"
+        ]
       }
     },
     "assumptions": {
@@ -147,7 +157,8 @@
         "lean-bitwise-source",
         "lean-number-ir",
         "lean-boolean-source",
-        "lean-guarded-source"
+        "lean-guarded-source",
+        "lean-primitive-source"
       ]
     },
     "translation_validation": {
@@ -261,7 +272,7 @@
         "input_domain": {
           "maxItems": 4,
           "items": {
-            "enum": ["number", "boolean", "number-undefined"]
+            "enum": ["number", "boolean", "number-undefined", "number-boolean-null-undefined"]
           }
         },
         "translation_validation": false,
@@ -295,7 +306,7 @@
         "input_domain": {
           "maxItems": 4,
           "items": {
-            "enum": ["number", "boolean", "number-undefined"]
+            "enum": ["number", "boolean", "number-undefined", "number-boolean-null-undefined"]
           }
         },
         "translation_validation": false,
@@ -583,6 +594,101 @@
               }
             }
           }
+        },
+        {
+          "required": ["translation_validation"],
+          "properties": {
+            "semantic_model": {
+              "const": "primitive-inputs-v1"
+            },
+            "evidence_kind": {
+              "const": "lean-primitive-source"
+            },
+            "input_domain": {
+              "items": {
+                "const": "number-boolean-null-undefined"
+              }
+            },
+            "translation_validation": {
+              "properties": {
+                "model": {
+                  "const": "primitive-source-v1"
+                }
+              }
+            },
+            "proof_artifacts": {
+              "items": {
+                "required": ["rule"],
+                "properties": {
+                  "format": {
+                    "const": "parity.certificate.v4"
+                  },
+                  "theorem": {
+                    "const": "Parity.Certificate.checkedModeled"
+                  }
+                }
+              }
+            }
+          },
+          "oneOf": [
+            {
+              "properties": {
+                "translation_validation": {
+                  "properties": {
+                    "correctness": {
+                      "const": "Parity.Primitive.guarded_correct"
+                    }
+                  }
+                },
+                "proof_artifacts": {
+                  "items": {
+                    "properties": {
+                      "rule": {
+                        "const": "guarded-swap-v1"
+                      },
+                      "axioms": {
+                        "const": ["propext", "Quot.sound"]
+                      }
+                    }
+                  }
+                },
+                "output_encoding": false,
+                "input_domain": {
+                  "minItems": 2
+                }
+              }
+            },
+            {
+              "properties": {
+                "translation_validation": {
+                  "properties": {
+                    "correctness": {
+                      "const": "Parity.Primitive.translation_correct"
+                    }
+                  }
+                },
+                "proof_artifacts": {
+                  "items": {
+                    "properties": {
+                      "rule": {
+                        "enum": [
+                          "bitwise-union-v1",
+                          "bitwise-not-and-v1",
+                          "bitwise-not-or-v1",
+                          "bitwise-not-xor-v1",
+                          "bitwise-factor-and-v1"
+                        ]
+                      },
+                      "axioms": {
+                        "const": ["propext", "Classical.choice", "Quot.sound"]
+                      }
+                    }
+                  }
+                }
+              },
+              "required": ["output_encoding"]
+            }
+          ]
         }
       ]
     },
@@ -602,5 +708,22 @@
         "output_encoding": false
       }
     }
-  ]
+  ],
+  "if": {
+    "required": ["domain_source"],
+    "properties": {
+      "domain_source": {
+        "const": "default"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "input_domain": {
+        "items": {
+          "const": "number-boolean-null-undefined"
+        }
+      }
+    }
+  }
 }

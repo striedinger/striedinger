@@ -8,8 +8,8 @@ Requires the repository-pinned Rust 1.100.1, Linux `timeout`, Node.js, Z3 5.5.0,
 
 ```sh
 cargo build --release -p parity-cli --locked
-./target/release/parity compare crates/parity-core/corpus/bitwise-original.ts.fixture crates/parity-core/corpus/bitwise-candidate.ts.fixture --domain number,number --emit-smt /tmp/bitwise.smt2
-./target/release/parity compare crates/parity-core/corpus/nullish-original.ts.fixture crates/parity-core/corpus/nullish-candidate.ts.fixture --domain number-undefined
+./target/release/parity compare crates/parity-core/corpus/bitwise-original.ts.fixture crates/parity-core/corpus/bitwise-candidate.ts.fixture
+./target/release/parity compare crates/parity-core/corpus/nullish-original.ts.fixture crates/parity-core/corpus/nullish-candidate.ts.fixture
 ./target/release/parity verify-proof crates/parity-core/proofs/Bitwise.lean
 ```
 
@@ -19,21 +19,37 @@ The result protocol is [parity.result.v2](../parity-cli/result.schema.json). Con
 
 Use `--proof` with one to four `boolean` domains to check short-circuit and conditional rewrites. For a boolean flag followed by numeric arguments, see [checked numeric selections](docs/guarded-numbers.md). `parity verify-batch --bind-sources` rechecks up to eight certificates against current files in one Lean process. See [the mixed JS/TS example and batch contract](docs/boolean-and-batch.md).
 
+## Choosing inputs
+
+```sh
+parity compare original.ts candidate.js
+parity compare original.ts candidate.js --domain number,number
+parity compare original.ts candidate.js --proof certificate.json
+```
+
+The first command checks each argument independently over **all modeled inputs**. Every argument can be any binary64 number, either boolean, null or undefined. The CLI reads the arity from the functions. Both functions must have the same arity. TypeScript annotations never narrow the search. JSON reports include `domain_source` (`default` or `explicit`), the effective `input_domain` and the runtime assumptions.
+
+For example, `(x: number) => x` and `x => +x` agree on numbers. By default Parity reports a difference because the first returns null for null and the second returns positive zero. The second command above illustrates narrowing a two-argument comparison when the caller actually guarantees two numbers. For the one-argument example use `--domain number`.
+
+The third command requests an independently checked proof over the same default inputs. The [primitive proof model](docs/architecture.md#default-inputs) covers the five bitwise rules and guard swaps. Rules that depend on all arguments being booleans still require an explicit boolean domain. If no approved rule covers the requested inputs, proof mode returns `UNSUPPORTED` without creating a certificate. Omit `--proof` for ordinary solver verification and counterexamples.
+
 ## Supported subset
 
 Each source is parsed as a strict module. The CLI selects JavaScript for `.js` and `.mjs`, TypeScript for `.ts` and `.mts`, and the preceding extension for repository `.fixture` files. It rejects unknown extensions, declaration files, CommonJS and JSX. The Rust frontend requires an explicit `Language`. Oxc semantic early errors are rejected before lowering. An exact top-level `"use strict"` directive is redundant and accepted in this mode. Generic intrinsic calls are rejected. Each file contains exactly one synchronous function declaration or one `const` arrow function. There are at most four identifier parameters, an expression body or immutable `const` locals followed by a final return. Parameter names are positional; alpha-renaming and local substitution preserve structural identity. Function names are not observable. TypeScript annotations are erased and never establish input domains.
 
-Explicit `--domain` values, in positional order:
+Optional `--domain` accepts a comma-separated list with one entry per argument.
+
+- `number-boolean-null-undefined` covers the full modeled set at that position. This is the default.
 
 - `number`: every primitive IEEE binary64 number, including NaN, infinities, both zeros, subnormals and unsafe integers.
 - `number-undefined`: those numbers plus undefined.
 - `boolean`: primitive true and false.
 
-For zero arguments pass `--domain ''`. Empty entries in a nonempty list and repeated flags are errors. Use a path such as `./--proof` for an artifact name resembling an option.
+For zero arguments omit the flag or pass `--domain ''`. Empty entries in a nonempty list and repeated flags are errors. Use a path such as `./--proof` for an artifact name resembling an option.
 
-These are user-declared assumptions, **not validated application boundaries**. Claims apply only when the exact argument count and declared runtime domains hold. Objects, boxed numbers, strings, symbols and BigInts are outside all input domains. No unrestricted runtime-input claim is made.
+The reported domains are **assumptions about callers**. Parity does not validate application boundaries. Claims apply only when the exact argument count and declared runtime domains hold. Objects, boxed numbers, strings, symbols and BigInts are outside all input domains. No unrestricted runtime-input claim is made.
 
-Supported expressions are numeric/boolean/null literals; parameters and immutable locals; unshadowed `undefined`, `NaN`, `Infinity`; parentheses; unary `!`, `+`, `-`, `~`; binary `+`, `-`, `*`, `/`, `&`, `|`, `^`, `>`, `<`, `>=`, `<=`, `===`, `!==`; lazy `&&`, `||`, `??`; and lazy ternary expressions. `Math.max(a,b)` requires `--assume-math-max`, explicitly assuming pristine Math and Math.max with no getters or proxies. Primitive-only inputs ensure coercions cannot execute code. Null can arise as a literal but is not an input domain yet.
+Supported expressions are numeric/boolean/null literals; parameters and immutable locals; unshadowed `undefined`, `NaN`, `Infinity`; parentheses; unary `!`, `+`, `-`, `~`; binary `+`, `-`, `*`, `/`, `&`, `|`, `^`, `>`, `<`, `>=`, `<=`, `===`, `!==`; lazy `&&`, `||`, `??`; and lazy ternary expressions. `Math.max(a,b)` requires `--assume-math-max`, explicitly assuming pristine Math and Math.max with no getters or proxies. Primitive-only inputs ensure coercions cannot execute code. The default domain includes null as both a literal and a possible argument.
 
 Unsupported syntax returns `UNSUPPORTED` even for identical files: calls other than the opted-in intrinsic, effects, mutation, assignment, statement `if`, loops, recursion, closures, exceptions, async, imports, exports, multiple functions, defaults, destructuring, rest parameters, shadowing locals, assertions such as `as`, loose equality, shifts, remainder, exponentiation, records, arrays, strings, heap and stateful API observations. Function metadata, stack traces, allocation exhaustion, execution timing, source reflection, extra arguments and effects at call sites are outside the observation model. A supported function always terminates in the mathematical model.
 
@@ -57,7 +73,7 @@ The Linux subprocess backend has a five-second solver timeout, seven-second proc
 
 See the [specification audit](docs/specification-audit.md), [architecture and IR](docs/architecture.md), [research decisions](docs/research.md), [correctness review](docs/review.md), and [measured benchmarks](../parity-cli/benchmarks/README.md).
 
-For the default comparison, the trusted computing base includes Oxc parsing; Rust lowering, evaluation, bitwise extraction and SMT emission; Rust/compiler/hardware binary64 behavior; the Z3 implementation for `SOLVER_VERIFIED`; Node for replay; toolchain and subprocess resolution; and operating-system execution. Both explicit certificate paths check translation independently. Differential tests reduce risk but do not prove conformance.
+For the default comparison, the trusted computing base includes Oxc parsing; Rust lowering, evaluation, bitwise extraction and SMT emission; Rust/compiler/hardware binary64 behavior; the Z3 implementation for `SOLVER_VERIFIED`; Node for replay; toolchain and subprocess resolution; and operating-system execution. All source certificate paths check translation independently. Differential tests reduce risk but do not prove conformance.
 
 Lean checks the bitvector theorem with ordinary kernel reduction and case analysis. `#print axioms` reports only `propext` and `Quot.sound`; there is no sorry, admit, native evaluation axiom or external solver assumption. The legacy raw-Lean artifact mode accepts only byte-identical copies of its embedded audited theorem, feeds those bytes to Lean on stdin, checks successful exit, and audits the dependency output. The source-bound JSON certificate mode instead regenerates a closed obligation from validated IR and decimal source bytes. It is intentionally not a verifier for arbitrary supplied Lean scripts, whose elaborators can execute code.
 

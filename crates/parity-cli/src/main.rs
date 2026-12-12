@@ -13,6 +13,8 @@ use std::{
 
 mod proof;
 
+const MODELED_INPUTS: &str = "Each modeled input ranges independently over all binary64 numbers, both booleans, null and undefined. Strings, BigInts, symbols, functions and objects are excluded.";
+
 fn main() {
     let start = Instant::now();
     let args: Vec<_> = env::args().skip(1).collect();
@@ -21,7 +23,7 @@ fn main() {
         "specification":{"name":"ECMA-262","revision":ECMA262_REVISION,"url":"https://tc39.es/ecma262/"},
         "status":"INCONCLUSIVE", "source_mode":"strict module", "input_domain":[], "assumptions":[],
         "observable_equivalence":"Object.is return values; NaN payloads unobservable",
-        "scope":"isolated pure terminating function; exact arity; conditional on explicit runtime domain",
+        "scope":"isolated pure terminating function; exact arity; conditional on reported runtime domain",
         "unsupported_behavior":[], "proof_artifacts":[], "counterexamples":[],
         "trusted_computing_base":["Oxc 0.161.0 parser and semantic syntax checker", "Parity lowering, interpreter and SMT encoder", "Rust binary64 operations", "Z3 for SOLVER_VERIFIED", "Node.js for replay"],
         "limitations":["ToInt32 is overapproximated in SMT; SAT requires concrete validation", "Lean bitvector theorem does not certify source lowering"],
@@ -89,7 +91,7 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
         return proof::verify(args, r);
     }
     if args.len() < 3 || args[0] != "compare" {
-        return Err("usage: parity compare original.ts candidate.ts --domain number,number [--assume-math-max] [--emit-smt path] [--proof certificate.json]; parity verify-proof <certificate.json|Bitwise.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]; parity verify-batch [--bind-sources] [--emit-lean fresh.lean] cert.json ...".into());
+        return Err("usage: parity compare original.ts candidate.ts [--domain number,number] [--assume-math-max] [--emit-smt path] [--proof certificate.json]; parity verify-proof <certificate.json|Bitwise.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]; parity verify-batch [--bind-sources] [--emit-lean fresh.lean] cert.json ...".into());
     }
     let CompareOptions {
         domains,
@@ -133,6 +135,18 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
     r["parsing_lowering_ms"] = json!(parse_start.elapsed().as_secs_f64() * 1000.0);
     r["sources"] = json!(&args[1..3]);
     r["structural_identity"] = json!(a == b);
+    if a.arity() != b.arity() {
+        r["status"] = json!("UNSUPPORTED");
+        return Err("original and candidate must have matching arity".into());
+    }
+    let domains = domains.unwrap_or_else(|| vec![Domain::Modeled; a.arity()]);
+    r["input_domain"] = json!(domains);
+    if domains.contains(&Domain::Modeled) {
+        r["assumptions"]
+            .as_array_mut()
+            .expect("assumptions array")
+            .push(json!(MODELED_INPUTS));
+    }
     let query =
         obligation(a, b, &domains, 5000).inspect_err(|_| r["status"] = json!("UNSUPPORTED"))?;
     if let Some(path) = emit {
@@ -197,19 +211,15 @@ fn solve(
                         })
                 })
                 .collect();
-            if values.len() == domains.len() * 2 {
-                let inputs: Vec<_> = domains
+            if values.len() == domains.len() * 2
+                && let Some(inputs) = domains
                     .iter()
-                    .enumerate()
-                    .map(|(i, d)| match d {
-                        Domain::NumberUndefined if values[i * 2 + 1] == 1 => Value::Undefined,
-                        Domain::Number | Domain::NumberUndefined => Value::Number(values[i * 2]),
-                        Domain::Boolean => Value::Boolean(values[i * 2 + 1] == 1),
-                    })
-                    .collect();
-                if !evaluate(a, &inputs)?.same_value(evaluate(b, &inputs)?) {
-                    return report_witnesses(r, a, b, &[inputs], "solver-model");
-                }
+                    .zip(values.as_chunks::<2>().0)
+                    .map(|(domain, pair)| domain.decode_model(pair[0], pair[1]))
+                    .collect::<Option<Vec<_>>>()
+                && !evaluate(a, &inputs)?.same_value(evaluate(b, &inputs)?)
+            {
+                return report_witnesses(r, a, b, &[inputs], "solver-model");
             }
             r["diagnostic"] = json!(
                 "SAT model was spurious or could not be decoded; abstraction requires refinement"
@@ -311,7 +321,7 @@ fn report_witnesses(
 }
 
 struct CompareOptions<'a> {
-    domains: Vec<Domain>,
+    domains: Option<Vec<Domain>>,
     math: bool,
     emit: Option<&'a String>,
     proof_path: Option<&'a String>,
@@ -340,6 +350,7 @@ fn options<'a>(args: &'a [String], r: &mut Json) -> Result<CompareOptions<'a>, S
                 } else {
                     raw.split(',')
                         .map(|d| match d {
+                            "number-boolean-null-undefined" => Ok(Domain::Modeled),
                             "number" => Ok(Domain::Number),
                             "number-undefined" => Ok(Domain::NumberUndefined),
                             "boolean" => Ok(Domain::Boolean),
@@ -367,13 +378,12 @@ fn options<'a>(args: &'a [String], r: &mut Json) -> Result<CompareOptions<'a>, S
         }
         i += 1;
     }
-    let Some(domains) = domains else {
-        r["status"] = json!("UNSUPPORTED");
-        return Err(
-            "explicit --domain required; annotations do not constrain runtime values".into(),
-        );
+    r["domain_source"] = if let Some(explicit) = &domains {
+        r["input_domain"] = json!(explicit);
+        json!("explicit")
+    } else {
+        json!("default")
     };
-    r["input_domain"] = json!(domains);
     if proof_path.is_some() && math {
         r["status"] = json!("UNSUPPORTED");
         return Err("Lean certificates do not support ambient intrinsic assumptions".into());

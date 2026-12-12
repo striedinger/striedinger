@@ -244,3 +244,21 @@ fn guarded_swaps_require_the_declared_guard_and_two_numeric_branches() {
         );
     }
 }
+
+#[test]
+fn primitive_and_narrow_certificates_cannot_be_interchanged() {
+    let mut narrow = certificate();
+    let mut full = build(ORIGINAL, CANDIDATE, &[Domain::Modeled; 2]).unwrap();
+    assert_ne!(full.identity().unwrap(), narrow.identity().unwrap());
+    std::mem::swap(&mut full.domains, &mut narrow.domains);
+    assert!(full.validate().is_err());
+    assert!(narrow.validate().is_err());
+    assert!(
+        build(
+            "const f=(x,y)=>x?y:false;",
+            "const g=(a,b)=>a&&b;",
+            &[Domain::Modeled; 2]
+        )
+        .is_err()
+    );
+}
