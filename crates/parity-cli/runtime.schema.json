@@ -58,7 +58,23 @@
         "isolated-esm-string-v2+array-callbacks-v1",
         "isolated-esm-string-u17-v2+array-callbacks-v1",
         "isolated-esm-string-callback-v2+array-callbacks-v1",
-        "isolated-esm-string-u17-callback-v2+array-callbacks-v1"
+        "isolated-esm-string-u17-callback-v2+array-callbacks-v1",
+        "isolated-esm-runtime-v3+data-props-v1+array-callbacks-v2",
+        "isolated-esm-regexp-v1+data-props-v1+array-callbacks-v2",
+        "isolated-esm-callback-v1+data-props-v1+array-callbacks-v2",
+        "isolated-esm-regexp-callback-v1+data-props-v1+array-callbacks-v2",
+        "isolated-esm-string-v2+data-props-v1+array-callbacks-v2",
+        "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2",
+        "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2",
+        "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2",
+        "isolated-esm-runtime-v3+array-callbacks-v2",
+        "isolated-esm-regexp-v1+array-callbacks-v2",
+        "isolated-esm-callback-v1+array-callbacks-v2",
+        "isolated-esm-regexp-callback-v1+array-callbacks-v2",
+        "isolated-esm-string-v2+array-callbacks-v2",
+        "isolated-esm-string-u17-v2+array-callbacks-v2",
+        "isolated-esm-string-callback-v2+array-callbacks-v2",
+        "isolated-esm-string-u17-callback-v2+array-callbacks-v2"
       ]
     },
     "status": { "$ref": "urn:parity:emission:v1#/properties/status" },
@@ -100,7 +116,8 @@
               "callback": false,
               "regexp_sites": false,
               "binding": false,
-              "array_callbacks": false
+              "array_callbacks": false,
+              "composition": false
             }
           }
         ]
@@ -259,7 +276,8 @@
               },
               "required_assumption": {
                 "const": "At each changed array callback site on either side, every reached dispatch invokes the named standard Array.prototype intrinsic directly. Recorded relative imports resolve to the specified strict ESM providers. No observation of caller frames, allocation, garbage collection or weak reachability."
-              }
+              },
+              "composition": { "$ref": "#/$defs/arrayComposition" }
             }
           }
         }
@@ -1624,7 +1642,8 @@
         "callback": false,
         "regexp_sites": false,
         "binding": false,
-        "array_callbacks": false
+        "array_callbacks": false,
+        "composition": false
       },
       "if": { "properties": { "method": { "const": "comment_identity" } } },
       "then": {
@@ -2361,7 +2380,8 @@
           }
         },
         "binding": false,
-        "array_callbacks": false
+        "array_callbacks": false,
+        "composition": false
       }
     },
     "regexp": {
@@ -2442,7 +2462,8 @@
           }
         },
         "binding": false,
-        "array_callbacks": false
+        "array_callbacks": false,
+        "composition": false
       }
     },
     "clipboardTrace": {
@@ -5266,7 +5287,8 @@
         "regexp_sites": false,
         "callback": false,
         "binding": { "$ref": "#/$defs/propsBinding" },
-        "array_callbacks": false
+        "array_callbacks": false,
+        "composition": false
       }
     },
     "arrayCallback": {
@@ -5377,8 +5399,32 @@
           "minItems": 1,
           "maxItems": 32,
           "items": { "$ref": "#/$defs/arrayCallback" }
-        }
+        },
+        "composition": { "$ref": "#/$defs/arrayComposition" }
       }
+    },
+    "arrayComposition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["direct_sha256", "removed", "layout_sha256", "common_sha256"],
+      "properties": {
+        "direct_sha256": { "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256" },
+        "removed": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "array", "maxItems": 256, "items": { "$ref": "#/$defs/asyncSpan" } }
+        },
+        "layout_sha256": { "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256" },
+        "common_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "comma_bytes": { "$ref": "#/$defs/syntax/properties/comma_bytes" },
+        "regexp_sites": { "$ref": "#/$defs/regexp/properties/regexp_sites" }
+      },
+      "anyOf": [
+        { "required": ["regexp_sites"] },
+        { "required": ["comma_bytes"] },
+        { "properties": { "removed": { "contains": { "minItems": 1 } } } }
+      ]
     }
   },
   "allOf": [
@@ -5538,7 +5584,23 @@
               "isolated-esm-string-v2+data-props-v1+array-callbacks-v1",
               "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v1",
               "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v1",
-              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v1"
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v1",
+              "isolated-esm-runtime-v3+array-callbacks-v2",
+              "isolated-esm-regexp-v1+array-callbacks-v2",
+              "isolated-esm-callback-v1+array-callbacks-v2",
+              "isolated-esm-regexp-callback-v1+array-callbacks-v2",
+              "isolated-esm-string-v2+array-callbacks-v2",
+              "isolated-esm-string-u17-v2+array-callbacks-v2",
+              "isolated-esm-string-callback-v2+array-callbacks-v2",
+              "isolated-esm-string-u17-callback-v2+array-callbacks-v2",
+              "isolated-esm-runtime-v3+data-props-v1+array-callbacks-v2",
+              "isolated-esm-regexp-v1+data-props-v1+array-callbacks-v2",
+              "isolated-esm-callback-v1+data-props-v1+array-callbacks-v2",
+              "isolated-esm-regexp-callback-v1+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2"
             ]
           }
         }
@@ -5609,7 +5671,23 @@
               "isolated-esm-string-v2+data-props-v1+array-callbacks-v1",
               "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v1",
               "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v1",
-              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v1"
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v1",
+              "isolated-esm-runtime-v3+array-callbacks-v2",
+              "isolated-esm-regexp-v1+array-callbacks-v2",
+              "isolated-esm-callback-v1+array-callbacks-v2",
+              "isolated-esm-regexp-callback-v1+array-callbacks-v2",
+              "isolated-esm-string-v2+array-callbacks-v2",
+              "isolated-esm-string-u17-v2+array-callbacks-v2",
+              "isolated-esm-string-callback-v2+array-callbacks-v2",
+              "isolated-esm-string-u17-callback-v2+array-callbacks-v2",
+              "isolated-esm-runtime-v3+data-props-v1+array-callbacks-v2",
+              "isolated-esm-regexp-v1+data-props-v1+array-callbacks-v2",
+              "isolated-esm-callback-v1+data-props-v1+array-callbacks-v2",
+              "isolated-esm-regexp-callback-v1+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2"
             ]
           }
         }
@@ -5848,7 +5926,19 @@
               "isolated-esm-string-v2+data-props-v1+array-callbacks-v1",
               "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v1",
               "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v1",
-              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v1"
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v1",
+              "isolated-esm-regexp-v1+array-callbacks-v2",
+              "isolated-esm-regexp-callback-v1+array-callbacks-v2",
+              "isolated-esm-string-v2+array-callbacks-v2",
+              "isolated-esm-string-u17-v2+array-callbacks-v2",
+              "isolated-esm-string-callback-v2+array-callbacks-v2",
+              "isolated-esm-string-u17-callback-v2+array-callbacks-v2",
+              "isolated-esm-regexp-v1+data-props-v1+array-callbacks-v2",
+              "isolated-esm-regexp-callback-v1+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2"
             ]
           }
         }
@@ -5867,7 +5957,21 @@
       "else": {
         "properties": {
           "assume_regexp_intrinsics": false,
-          "coverage": { "properties": { "regexp_equivalence": false } }
+          "coverage": { "properties": { "regexp_equivalence": false } },
+          "changes": {
+            "items": {
+              "properties": { "composition": { "properties": { "regexp_sites": false } } }
+            }
+          },
+          "array_callback_scan": {
+            "properties": {
+              "obligations": {
+                "items": {
+                  "properties": { "composition": { "properties": { "regexp_sites": false } } }
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -5919,7 +6023,15 @@
               "isolated-esm-callback-v1+data-props-v1+array-callbacks-v1",
               "isolated-esm-regexp-callback-v1+data-props-v1+array-callbacks-v1",
               "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v1",
-              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v1"
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v1",
+              "isolated-esm-callback-v1+array-callbacks-v2",
+              "isolated-esm-regexp-callback-v1+array-callbacks-v2",
+              "isolated-esm-string-callback-v2+array-callbacks-v2",
+              "isolated-esm-string-u17-callback-v2+array-callbacks-v2",
+              "isolated-esm-callback-v1+data-props-v1+array-callbacks-v2",
+              "isolated-esm-regexp-callback-v1+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2"
             ]
           }
         }
@@ -5993,7 +6105,15 @@
               "isolated-esm-string-v2+data-props-v1+array-callbacks-v1",
               "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v1",
               "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v1",
-              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v1"
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v1",
+              "isolated-esm-string-v2+array-callbacks-v2",
+              "isolated-esm-string-u17-v2+array-callbacks-v2",
+              "isolated-esm-string-callback-v2+array-callbacks-v2",
+              "isolated-esm-string-u17-callback-v2+array-callbacks-v2",
+              "isolated-esm-string-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2"
             ]
           }
         }
@@ -6019,6 +6139,34 @@
                   "comma_bytes": false,
                   "regexp_sites": {
                     "items": { "properties": { "method": { "enum": ["test", "exec"] } } }
+                  }
+                }
+              },
+              "properties": {
+                "composition": {
+                  "properties": {
+                    "regexp_sites": {
+                      "items": { "properties": { "method": { "enum": ["test", "exec"] } } }
+                    }
+                  },
+                  "not": { "required": ["regexp_sites", "comma_bytes"] }
+                }
+              }
+            }
+          },
+          "array_callback_scan": {
+            "properties": {
+              "obligations": {
+                "items": {
+                  "properties": {
+                    "composition": {
+                      "properties": {
+                        "regexp_sites": {
+                          "items": { "properties": { "method": { "enum": ["test", "exec"] } } }
+                        }
+                      },
+                      "not": { "required": ["regexp_sites", "comma_bytes"] }
+                    }
                   }
                 }
               }
@@ -6047,7 +6195,15 @@
               "isolated-esm-string-v2+data-props-v1+array-callbacks-v1",
               "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v1",
               "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v1",
-              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v1"
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v1",
+              "isolated-esm-string-v2+array-callbacks-v2",
+              "isolated-esm-string-callback-v2+array-callbacks-v2",
+              "isolated-esm-string-u17-v2+array-callbacks-v2",
+              "isolated-esm-string-u17-callback-v2+array-callbacks-v2",
+              "isolated-esm-string-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2"
             ]
           }
         }
@@ -6064,7 +6220,29 @@
         "properties": {
           "changes": {
             "items": {
-              "properties": { "regexp_sites": { "items": { "properties": { "binding": false } } } }
+              "properties": {
+                "regexp_sites": { "items": { "properties": { "binding": false } } },
+                "composition": {
+                  "properties": {
+                    "regexp_sites": { "items": { "properties": { "binding": false } } }
+                  }
+                }
+              }
+            }
+          },
+          "array_callback_scan": {
+            "properties": {
+              "obligations": {
+                "items": {
+                  "properties": {
+                    "composition": {
+                      "properties": {
+                        "regexp_sites": { "items": { "properties": { "binding": false } } }
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }
@@ -6082,7 +6260,11 @@
               "isolated-esm-string-u17-v2+array-callbacks-v1",
               "isolated-esm-string-u17-callback-v2+array-callbacks-v1",
               "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v1",
-              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v1"
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v1",
+              "isolated-esm-string-u17-v2+array-callbacks-v2",
+              "isolated-esm-string-u17-callback-v2+array-callbacks-v2",
+              "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2"
             ]
           }
         }
@@ -6102,12 +6284,32 @@
           "changes": {
             "items": {
               "properties": {
-                "regexp_sites": { "items": { "properties": { "case_folding": false } } }
+                "regexp_sites": { "items": { "properties": { "case_folding": false } } },
+                "composition": {
+                  "properties": {
+                    "regexp_sites": { "items": { "properties": { "case_folding": false } } }
+                  }
+                }
               }
             }
           },
           "assume_unicode": false,
-          "case_folding_sha256": false
+          "case_folding_sha256": false,
+          "array_callback_scan": {
+            "properties": {
+              "obligations": {
+                "items": {
+                  "properties": {
+                    "composition": {
+                      "properties": {
+                        "regexp_sites": { "items": { "properties": { "case_folding": false } } }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -6131,7 +6333,15 @@
               "isolated-esm-string-v2+data-props-v1+array-callbacks-v1",
               "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v1",
               "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v1",
-              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v1"
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v1",
+              "isolated-esm-runtime-v3+data-props-v1+array-callbacks-v2",
+              "isolated-esm-regexp-v1+data-props-v1+array-callbacks-v2",
+              "isolated-esm-callback-v1+data-props-v1+array-callbacks-v2",
+              "isolated-esm-regexp-callback-v1+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2"
             ]
           }
         }
@@ -6212,7 +6422,23 @@
               "isolated-esm-string-v2+array-callbacks-v1",
               "isolated-esm-string-u17-v2+array-callbacks-v1",
               "isolated-esm-string-callback-v2+array-callbacks-v1",
-              "isolated-esm-string-u17-callback-v2+array-callbacks-v1"
+              "isolated-esm-string-u17-callback-v2+array-callbacks-v1",
+              "isolated-esm-runtime-v3+data-props-v1+array-callbacks-v2",
+              "isolated-esm-regexp-v1+data-props-v1+array-callbacks-v2",
+              "isolated-esm-callback-v1+data-props-v1+array-callbacks-v2",
+              "isolated-esm-regexp-callback-v1+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-runtime-v3+array-callbacks-v2",
+              "isolated-esm-regexp-v1+array-callbacks-v2",
+              "isolated-esm-callback-v1+array-callbacks-v2",
+              "isolated-esm-regexp-callback-v1+array-callbacks-v2",
+              "isolated-esm-string-v2+array-callbacks-v2",
+              "isolated-esm-string-u17-v2+array-callbacks-v2",
+              "isolated-esm-string-callback-v2+array-callbacks-v2",
+              "isolated-esm-string-u17-callback-v2+array-callbacks-v2"
             ]
           }
         }
@@ -6273,6 +6499,35 @@
         "properties": { "evidence_kind": { "const": "runtime_array_callback_equivalence" } }
       },
       "then": { "properties": { "status": { "const": "PROVEN_EQUIVALENT" } } }
+    },
+    {
+      "if": {
+        "properties": {
+          "semantic_model": {
+            "enum": [
+              "isolated-esm-runtime-v3+data-props-v1+array-callbacks-v2",
+              "isolated-esm-regexp-v1+data-props-v1+array-callbacks-v2",
+              "isolated-esm-callback-v1+data-props-v1+array-callbacks-v2",
+              "isolated-esm-regexp-callback-v1+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-runtime-v3+array-callbacks-v2",
+              "isolated-esm-regexp-v1+array-callbacks-v2",
+              "isolated-esm-callback-v1+array-callbacks-v2",
+              "isolated-esm-regexp-callback-v1+array-callbacks-v2",
+              "isolated-esm-string-v2+array-callbacks-v2",
+              "isolated-esm-string-u17-v2+array-callbacks-v2",
+              "isolated-esm-string-callback-v2+array-callbacks-v2",
+              "isolated-esm-string-u17-callback-v2+array-callbacks-v2"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": { "changes": { "items": { "properties": { "composition": false } } } }
+      }
     }
   ]
 }

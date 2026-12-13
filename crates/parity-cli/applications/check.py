@@ -12,6 +12,7 @@ from referencing import Registry, Resource
 from host_cases import check_host_changes, check_host_proofs, check_host_returns
 from join_cases import check_joins
 from array_callback_cases import check_array_callbacks
+from array_composition_cases import check_array_composition
 from batch_cases import check_batches
 from batch_effect_cases import check_batch_effects
 from data_props_cases import check_data_props
@@ -1775,6 +1776,7 @@ def check_runtime(cli, folder):
     check_batch_effects(cli, folder, validator, emission)
     check_data_props(cli, folder, validator, emission)
     check_array_callbacks(cli, folder, validator, emission)
+    check_array_composition(cli, folder, validator, emission)
     check_producers(cli, folder, validator, emission)
     check_linked_keys(cli, folder, validator, emission)
     check_render_paths(cli, folder, validator, emission)
