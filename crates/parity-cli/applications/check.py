@@ -19,6 +19,7 @@ from join_cases import check_joins
 from array_callback_cases import check_array_callbacks
 from forward_cases import check_array_forward
 from layout_cases import check_layout
+from mapped_cases import check_mapped_returns
 from array_composition_cases import check_array_composition
 from unicode_runs import check_unicode_runs
 from batch_cases import check_batches
@@ -1803,6 +1804,7 @@ def check_runtime(cli, folder):
     Draft202012Validator.check_schema(proof)
     proof_registry = registry.with_resource(contract["$id"], Resource.from_contents(contract))
     check_host_proofs(cli, folder, Draft202012Validator(proof, registry=proof_registry))
+    check_mapped_returns(cli, folder, validator, Draft202012Validator(proof, registry=proof_registry), emission)
     check_string_probes(cli, folder, validator)
     check_comment_lines(cli, folder, validator, emission)
     check_call_groups(cli, folder, validator, emission)

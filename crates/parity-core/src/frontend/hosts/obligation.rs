@@ -69,3 +69,26 @@ impl HostChange {
         out
     }
 }
+
+impl super::MappedReturn {
+    #[must_use]
+    pub fn lean_witness(&self) -> String {
+        let mut out = String::from("Witness");
+        for view in &self.sides {
+            out.push_str(" ⟨");
+            symbol(view.root_role, &mut out);
+            write!(out, ", {:?}, [", view.keys).expect("write keys");
+            for (i, role) in view.item_roles.iter().enumerate() {
+                if i != 0 {
+                    out.push_str(", ");
+                }
+                symbol(role, &mut out);
+            }
+            out.push_str("]⟩");
+        }
+        out.push(' ');
+        symbol(self.query, &mut out);
+        write!(out, " {} {}", self.matches[0], self.matches[1]).expect("write counts");
+        out
+    }
+}

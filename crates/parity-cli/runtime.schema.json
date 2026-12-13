@@ -338,6 +338,7 @@
     "role_checks": { "$ref": "#/$defs/roleChecks" },
     "subtree_checks": { "$ref": "#/$defs/subtreeChecks" },
     "list_checks": { "$ref": "#/$defs/listChecks" },
+    "mapped_returns": { "$ref": "#/$defs/mappedReturns" },
     "visit_checks": { "$ref": "#/$defs/visitChecks" },
     "assume_local_esm": { "const": true },
     "array_forward_rule": {
@@ -6529,6 +6530,141 @@
         }
       }
     },
+    "mappedSide": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "returned",
+        "initializer",
+        "mapping",
+        "callback",
+        "root_role",
+        "keys",
+        "item_roles"
+      ],
+      "properties": {
+        "returned": { "$ref": "#/$defs/asyncSpan" },
+        "initializer": { "$ref": "#/$defs/asyncSpan" },
+        "mapping": { "$ref": "#/$defs/asyncSpan" },
+        "callback": { "$ref": "#/$defs/asyncSpan" },
+        "root_role": { "$ref": "#/$defs/visitObservation/properties/counts/items/properties/role" },
+        "keys": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "item_roles": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/visitObservation/properties/counts/items/properties/role" },
+          "minItems": 1,
+          "maxItems": 32
+        }
+      }
+    },
+    "mappedReturns": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "status",
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "assumptions",
+        "trusted_computing_base",
+        "resource_budget",
+        "rule",
+        "pairs"
+      ],
+      "properties": {
+        "schema_version": { "const": "parity.mapped-returns.v1" },
+        "status": { "const": "NOT_EQUIVALENT" },
+        "scope": {
+          "const": "Only direct invocation of each indexed export with the recorded props and the returned descriptor tree. No route, browser, assistive technology or application verdict."
+        },
+        "input_domain": {
+          "const": "The witness props are own string data fields of an ordinary null-prototype record, equal on both sides."
+        },
+        "observable_equivalence": {
+          "const": "Number of occurrences of the queried role in the returned host descriptors, including the root. For a DOM interpretation use Testing Library DOM 10.4.2 and aria-query 5.3.0 with hidden true and no other filters."
+        },
+        "assumptions": {
+          "const": [
+            "Strict modules have completed initialization with stable imports. Standard Array.prototype.map, species and prototype chains throughout the private array lifetime. No interference or resource exhaustion.",
+            "jsx and jsxs are inert total constructors preserving the host tag, fields and children with ordinary numeric keys. No defaults, instrumentation or user callbacks.",
+            "Only for a DOM interpretation, each descriptor mounts once below an HTML query container, preserving attributes and structure with no other elements or mutations."
+          ]
+        },
+        "trusted_computing_base": {
+          "const": [
+            "Pinned TypeScript emission and Oxc syntax, binding and reference resolution",
+            "Parity direct return, private receiver, key, callback and host role extraction",
+            "Parity count arithmetic. Lean checks the extracted witness only when prove-hosts succeeds."
+          ]
+        },
+        "resource_budget": {
+          "const": {
+            "sites": 256,
+            "props_per_side": 16,
+            "keys": 32,
+            "hosts_per_item": 32,
+            "mapped_hosts": 128
+          }
+        },
+        "rule": {
+          "const": {
+            "model": "jsx-mapped-returns-v1",
+            "sha256": "96a6085fe0271ddaf101bf6bf0c0a9077e531058bbf53f27ce46b3d4f7bdf50f",
+            "checked_during_emission": false
+          }
+        },
+        "pairs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["file", "site", "visit_pair", "witness"],
+            "properties": {
+              "file": { "type": "integer", "minimum": 0, "maximum": 255 },
+              "site": { "type": "integer", "minimum": 0, "maximum": 15 },
+              "visit_pair": { "type": "integer", "minimum": 0, "maximum": 255 },
+              "witness": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["sides", "props", "query", "matches"],
+                "properties": {
+                  "sides": {
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/mappedSide" },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "props": {
+                    "type": "object",
+                    "maxProperties": 32,
+                    "additionalProperties": { "const": "sample" }
+                  },
+                  "query": {
+                    "$ref": "#/$defs/visitObservation/properties/counts/items/properties/role"
+                  },
+                  "matches": {
+                    "type": "array",
+                    "items": { "type": "integer", "minimum": 0, "maximum": 129 },
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "uniqueItems": true
+                  }
+                }
+              }
+            }
+          },
+          "minItems": 1,
+          "maxItems": 256
+        }
+      }
+    },
     "visitChecks": {
       "type": "object",
       "required": [
@@ -8067,6 +8203,10 @@
       }
     },
     { "if": { "required": ["list_checks"] }, "then": { "required": ["subtree_checks"] } },
+    {
+      "if": { "required": ["mapped_returns"] },
+      "then": { "required": ["visit_checks", "host_changes"] }
+    },
     { "if": { "required": ["visit_checks"] }, "then": { "required": ["list_checks"] } },
     {
       "if": {

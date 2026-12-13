@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+import {renderToStaticMarkup} from "react-dom/server";
+const require = createRequire(import.meta.url);
+const {queryAllByRole} = createRequire(require.resolve("@testing-library/react"))("@testing-library/dom");
+const {JSDOM} = require("jsdom");
+const {witness, side} = JSON.parse(process.argv[2]);
+const tree = View(Object.assign(Object.create(null), witness.props));
+const dom = new JSDOM(renderToStaticMarkup(tree));
+const plan = witness.sides[side];
+assert.deepEqual(tree.props.children.map(item => item.key), plan.keys.map(String));
+assert.equal(plan.item_roles.length, 3);
+assert.equal(queryAllByRole(dom.window.document.body, witness.query, {hidden: true}).length, witness.matches[side]);
+dom.window.close();

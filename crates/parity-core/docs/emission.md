@@ -511,6 +511,30 @@ For an imported binding the checker can link a direct relative import to an expo
 
 At web tree `3b770303` against `7a3cf79aa`, five of fifteen pairs have private arrays, six have imported initializers and four remain unresolved. Under the contracts, three of the five agree. `EpisodeListSkeleton` loses one status match and gains one generic match. `StrengthMeter` retains its meter and gains one generic match. This diagnostic stays `INCONCLUSIVE` and changes no file verdict.
 
+### Direct invocation with mapped children
+
+`emission --runtime` also looks for a difference in the **returned host roles** of two exported functions. `mapped_returns` records a concrete input and a role with different counts. This requires evidence that direct invocation reaches the mapped children and returns the root. An entry in `visit_checks` alone cannot establish this.
+
+```sh
+target/release/parity emission --runtime --against 7a3cf79aa607462cf73782ca5bc2a707d70b080a --root apps/web > /tmp/web.json
+jq '. as $r | .mapped_returns.pairs[] | [$r.host_changes.files[.file].runtime_path, .witness]' /tmp/web.json
+```
+
+At web tree `3b770303`, `EpisodeListSkeleton` returns one `status` host before the edit and zero after it for `{"label":"sample"}`. In both versions the private array has keys 0 through 3. Each item produces five generic hosts. Removing the root's `role="status"` leaves a generic root with `aria-live="polite"` and `aria-atomic="true"`. An application can distinguish the returned descriptors. This result leaves assistive technology behavior, actual mounting and the path from a page to the component open. The overall application comparison remains `UNSUPPORTED`.
+
+#### Checked subset and invocation contract
+
+- Start with a paired changed root host and a supported list projection. Both functions are direct synchronous named exports with a single return. Supply an ordinary null-prototype object with own string data fields for the union of the two flat destructuring patterns. Zero parameters are also supported. Reject rest, defaults, computed property names, nested destructuring and unmodeled reads.
+- The root's only child expression is one ordinary `map` call. The receiver must be a private module-scope constant with exactly one reference, the selected call. Require 1–32 distinct unsigned 32-bit decimal literals. Holes, spread, exported arrays, imported receivers and additional uses block this rule. See the [map algorithm](https://tc39.es/ecma262/#sec-array.prototype.map). Every index is present, so standard dispatch invokes the callback once per key in order.
+- The callback is a synchronous function expression with one simple parameter and one return. Its root key must read exactly that binding. Permit only `div`, `span` and `button` constructors with static children, literal role, class and supported ARIA strings or a direct prop read for `aria-label`. The item subtree has at most 32 host calls and the expanded list at most 128 hosts. Calls with arbitrary work, property reads, delayed evaluation or dynamic roles are ineligible.
+- Assume successful module initialization with stable bindings, standard `Array.prototype.map`, array species and prototype chains throughout the receiver lifetime, no interference, sufficient resources and inert total JSX constructors preserving the modeled host fields. Under these conditions the checked parameter reads, key reads and constructors complete normally. A DOM interpretation additionally requires each descriptor to mount once in the HTML namespace with matching attributes and structure under the recorded Testing Library contract.
+
+#### Replaying the evidence
+
+The `file` and `site` indices address `host_changes`. `visit_pair` addresses `visit_checks.pairs` in the runtime report. Each `witness` records the common props, query, matches and both sides of the role projection. Byte spans in each side locate the return statement, private initializer, map call and callback in the raw emission. To replay the projection, prepend `root_role` to one copy of `item_roles` per key, then count occurrences of `query`. The CLI never evaluates application modules.
+
+[MappedReturns.lean](../proofs/MappedReturns.lean) models this restricted invocation using keyed child lists. `prove-hosts` binds the full `mapped_returns` section to the checked snapshots and regenerates each `mappedN` theorem in pair order. Lean evaluates the extracted lists and checks both counts and their inequality without external axioms. The proof trusts Oxc resolution, the Rust restrictions establishing normal completion, the mapping from tag and attributes to roles, and the translation to this projection. Lean does not verify React, the source lowering or the browser. Use `proof_artifact.mapped_theorems` for this count. `proof_artifact.theorems` counts the separate conditional host batches. Runtime emission does not run Lean.
+
 ### Which changes survive the initial render?
 
 `emission --runtime` also checks whether a changed host occurs in the tree of descriptors returned by **directly invoking the paired exports**. For example, an image preview may allocate a canvas ref and register a drawing effect before returning a wrapper with a canvas child. Under the initial render model, the drawing callback has not run yet. A throw in the drawing callback does not prevent this return. A throw while evaluating the dependency list or a later sibling could prevent it.
@@ -693,7 +717,7 @@ Both commands use the runtime emission profile. Two dedicated snapshot directori
 | 1    | `NOT_EQUIVALENT`                           | Lean checked a difference in the projected arguments of **every listed pair**, under the recorded assumptions. This is the expected exit for a successful difference proof. |
 | 2    | `UNSUPPORTED`, `INCONCLUSIVE` or `TIMEOUT` | No checked claim. These include empty selections, analysis budget failures, stale artifacts, unavailable Lean and dependency audit failures.                                |
 
-This command can never establish application equivalence. `application_status` is the independent runtime comparison result when available. For example, it stays `UNSUPPORTED` in the Web comparison above. The proof makes no assertion that either site executes. The two conditions selecting a branch could even be mutually exclusive. A downstream component might ignore a changed prop. Use ordinary `emission --runtime` for the aggregate decision.
+This command can never establish application equivalence. `application_status` is the independent runtime comparison result when available. For example, it stays `UNSUPPORTED` in the Web comparison above. The conditional argument theorems make no assertion that either site executes. When `binding.mapped_returns` is present, separate theorems check the returned role projections for those direct invocations. The two conditions selecting a branch could even be mutually exclusive. A downstream component might ignore a changed prop. Use ordinary `emission --runtime` for the aggregate decision.
 
 #### Mathematical statement
 
