@@ -147,7 +147,7 @@ impl Machine {
 }
 
 #[doc = "# Errors\nRejects malformed or over-budget choice relations. The returned Lean script still requires checking."]
-pub fn choice_proof(input: &str) -> Result<String, String> {
+pub fn choice_instance(input: &str) -> Result<String, String> {
     if input.len() > 65_536 {
         return Err("choice certificate exceeds 64 KiB".into());
     }
@@ -177,10 +177,19 @@ pub fn choice_proof(input: &str) -> Result<String, String> {
     let b = right
         .term(labels.len())
         .ok_or("invalid right choice machine")?;
+    Ok(format!(
+        "({a}, {b}, {:?})",
+        relation.iter().map(|[a, b]| (*a, *b)).collect::<Vec<_>>()
+    ))
+}
+
+#[doc = "# Errors\nRejects malformed or over-budget choice relations. The returned Lean script still requires checking."]
+pub fn choice_proof(input: &str) -> Result<String, String> {
+    let instance = choice_instance(input)?;
     let digest = crate::sha256(input.as_bytes());
     Ok(format!("{CHOICE_RULE}
 namespace Parity.Choices
-def model_{digest} : Control × Control × Relation := ({a}, {b}, {relation:?})
+def model_{digest} : Control × Control × Relation := {instance}
 private def left := model_{digest}.1
 private def right := model_{digest}.2.1
 theorem instanceTraces (events : List Nat) (valid : ∀ i ∈ events, i ∈ List.range left.labels.length) :
@@ -188,7 +197,7 @@ theorem instanceTraces (events : List Nat) (valid : ∀ i ∈ events, i ∈ List
   traces left right model_{digest}.2.2 rfl events valid
 #print axioms instanceTraces
 end Parity.Choices
-",relation=relation.iter().map(|[a,b]|(*a,*b)).collect::<Vec<_>>()))
+"))
 }
 
 impl Comparison {

@@ -478,3 +478,43 @@ fn rejects_unsupported_track_iteration_and_untracked_ownership() {
         assert_eq!(resources(&edit, DISPOSE), json!([]));
     }
 }
+
+#[test]
+fn choice_pairs_follow_mapped_named_imports_even_when_only_provider_changes() {
+    let source = format!(
+        "import {{keys as names}} from './release';{}",
+        OWNER.replace(
+            "[{value:'a'},{value:'b'}]",
+            "names.map(function row(key){return {value:key}})"
+        )
+    );
+    let provider = "export const keys = ['a','b'];";
+    let changed = "export const keys = ['b','a'];";
+    let compare =
+        |right: &str| analyze_modules([SWITCH; 2], [&source; 2], [""; 2], [provider, right]).0;
+    let report = compare(changed);
+    let pair = &report["pairs"][0];
+    let sites = &pair["caller"]["sites"];
+    assert_eq!(pair["comparison"]["outcome"]["clicks"], json!([]));
+    for (index, data) in [provider, changed].iter().enumerate() {
+        let item = &sites[index]["provider"];
+        assert_eq!(item["sha256"], parity_core::sha256(data.as_bytes()));
+        assert_eq!(item["path"], "release.js");
+        assert_eq!(item["export"], "keys");
+        assert_eq!(item["literals"], json!([20, 29]));
+    }
+    assert!(compare(provider).is_null());
+    for invalid in [
+        "export let keys=['a','b']",
+        "export const other=['a','b']",
+        "export const keys=['a','a']",
+        "export const keys=['a',,'b']",
+        "export const keys=['a',...others]",
+        "export const keys=['a',call()]",
+        "export const keys=['a','b']; keys.reverse()",
+        "export {keys} from './unknown'",
+        "export default ['a','b']",
+    ] {
+        assert!(compare(invalid).is_null(), "{invalid}");
+    }
+}

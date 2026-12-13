@@ -21,7 +21,7 @@ mod bindings;
 mod choices;
 pub use choices::{
     CHOICE_RULE, ChoiceChecks, PANEL_RULE, PanelChecks, RESOURCE_RULE, ResourceCheck,
-    choice_checks, choice_proof, panel_proof, resource_proof,
+    choice_checks, choice_instance, choice_proof, panel_proof, resource_proof,
 };
 mod comments;
 mod consumers;

@@ -31,6 +31,16 @@ The second comparison exits 1. The solver finds binary64 `4039000000000000` (25)
 
 The suite also checks [checkout](checkout.ts.fixture), [pricing](pricing.ts.fixture) and the live percentage calculator as one strict TypeScript application. It compares emitted JavaScript, a [pricing rewrite](pricing-rewrite.js.fixture) and a deliberately broken library. The [application checker](../../parity-core/docs/application.md) must follow imports through both callers and resolve all eleven observations. This mode supports strict direction predicates. The isolated module check below retains its smaller grammar. Run `python3 crates/parity-cli/applications/check-web.py > web-build.json` for a separate full web emission coverage report after a release build. It exits 2 while unsupported files remain.
 
+## Production choice checks
+
+The [choice runner](../../parity-core/docs/emission.md#exercise-the-production-choice-controls) combines a source-bound Lean check with browser samples for ten English tool pages. Run it only on the trusted historical fixture. Use the pinned web checkout with Chromium, Python Playwright, full Git history and the release CLI.
+
+```sh
+python3 -B crates/parity-cli/applications/choice_gate.py --output /tmp/choice-check
+```
+
+Read `proof.json` for all listed abstract models and `verdict.json` for the browser observations. The first historical run visited every transition of the first group on ten tools using pointer, Enter and Space. Each build took 294 actions. Agreement is `TESTED_ONLY` and exits 2. This cannot approve the app. The routine application suite runs proof regeneration, tampering, provider change and trace checks without production builds.
+
 ## Partial rollback experiment
 
 Run the [controlled JSX gate](web_gate.py) separately. For the historical homepage and CSP report collector, use a trusted checkout with both pinned commits, the pinned web tree, Node 26.13.1, the workspace dependencies, Linux prlimit and Python with jsonschema. Use a fresh output path outside the app.

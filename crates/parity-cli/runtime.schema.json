@@ -6093,6 +6093,17 @@
         "control": { "$ref": "#/$defs/asyncSpan" },
         "options": { "$ref": "#/$defs/asyncSpan" },
         "literals": { "$ref": "#/$defs/asyncSpan" },
+        "provider": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path", "export", "sha256", "literals"],
+          "properties": {
+            "path": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+            "export": { "type": "string", "maxLength": 256 },
+            "sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+            "literals": { "$ref": "#/$defs/asyncSpan" }
+          }
+        },
         "initial": { "type": "string", "maxLength": 128 },
         "values": {
           "type": "array",

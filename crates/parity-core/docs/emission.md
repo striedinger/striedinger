@@ -1023,6 +1023,35 @@ lean /tmp/recorder.lean
 
 **Limits.** The search considers up to 128 potential control modules, four matched providers, 256 potential caller files and 128 pairs, with at most 16 panel hints per site. Text filters require the control markers `aria-pressed`, `onClick`, `map` and `react/jsx-runtime`, and the caller must mention the control export and `useState`. `skipped` counts examined candidate callers with missing or unsupported matches. Unchanged pairs are omitted. A truncated search, a missing report or an unsupported shape gives no assurance of agreement.
 
+#### Check all extracted pairs against fresh source
+
+```sh
+cargo build --release --locked -p parity-cli
+base=7a3cf79aa607462cf73782ca5bc2a707d70b080a
+target/release/parity prove-choices --emit-lean /tmp/choices.lean --against "$base" --root apps/web > /tmp/choices.json
+target/release/parity prove-choices --check-lean /tmp/choices.lean --against "$base" --root apps/web
+```
+
+Both commands also accept a pair of source directories. Use a fresh artifact path for emission. The CLI runs the runtime comparison, binds both source and emitted snapshots, compiler, profile, assumptions, spans and choice models, and renders a single Lean 4.36.0 script. The namespace contains the SHA-256 of the binding. Theorem `checkedN` uses the zero-based position in `binding.choice_checks.analysis.pairs`. If two entries have exactly the same numeric machines and relation, the later proof applies the earlier theorem within the same artifact. Each entry retains its own statement and dependency audit. The CLI checks the general theorem and each instance with an empty axiom set before writing a new file. Rechecking regenerates the expected bytes from the comparison inputs and requires an exact match before invoking Lean. Only the restricted renderer's output is checked. A modified source that still yields the same machine also changes the binding.
+
+The [report schema](../../parity-cli/choice-proof.schema.json) references the runtime and emission schemas. Exit 0 with `PROVEN_EQUIVALENT` concerns all **listed abstract models**. Require the desired site inventory separately, including the paths, exports and application snapshots. A missing section, empty or truncated list, distinguished pair, invalid proof or exceeded budget blocks the batch with exit 2. Inspect `outcome` for model witnesses. Skipped callers are outside the quantifier. Losing a match can shrink the list in a newly generated proof. Never use a proof status as the application verdict. The inner `choice_checks` keeps its original diagnostic status. The outer `proof_artifact` identifies what Lean actually checked. Limits are 128 pairs, 64 KiB per certificate, 256 KiB of Lean source, 20 seconds and 2,048 MiB for the proof process.
+
+A mapped string array may also come from a named import of a direct exported `const` array in a third local module. Resolve aliases by binding on each side. Require a single declarator with no references in the provider and the same literal restrictions as a local array. A mapped callback must return the element itself in the value slot. Reject mutable declarations, ambiguous imports, holes, computed elements, duplicates and barrel re-exports. In this case `site.literals` locates the imported identifier in the caller and `site.provider` identifies the provider path, export, emitted SHA-256 and the array's own `literals` span. A changed provider triggers analysis even with unchanged caller and control bytes. The unchanged-option assumption includes other consumers that could otherwise mutate an exported array. Neither immutability nor invocation is inferred from TypeScript.
+
+#### Exercise the production choice controls
+
+```sh
+python3 -B crates/parity-cli/applications/choice_gate.py --output /tmp/choice-check
+```
+
+Use the pinned web tree, full Git history, the release binary, installed workspace dependencies, Python jsonschema, Playwright and Chromium on PATH. Use a fresh output directory outside the web root. The historical runner builds only the two reviewed revisions in temporary trees. It needs build-time font access and loopback. This is a trusted build fixture, unsuitable for unreviewed application code. Browser requests are limited to same-origin GET and HEAD. Each English page runs in a fresh en-US, UTC context with service workers blocked.
+
+The ten required tool paths and arities are fixed in `browser_choices.py`. The checker discovers callers by module path and resolves the common control through native analysis. It requires a unique match per page, a closed machine starting at the first option and the expected selection and notification policy. The browser records the first visible group, in DOM order. Matching paths and positions are a reviewed convention. This does not prove that production executed the extracted functions.
+
+For each page with n options a deterministic Euler circuit exercises every ordered pair of current and target option once, including self transitions. Run three consecutive circuits using pointer, Enter and Space. Observe initial state and each step after two animation frames. Compare the group label, ordered button names, disabled state, pressed state, focus, all accessible group snapshots and form element lists. Record the div and fieldset tags separately. The tag itself is outside the comparison. A fieldset inside a form can affect its controls collection. Check that the activated button is focused and selected even when both implementations agree.
+
+A difference in complete observations yields `NOT_EQUIVALENT` with the first differing prefix of that sampled walk. A missing group, wrong arity, blocked request, page exception, incomplete schedule or shared selection failure blocks a successful comparison. Agreement yields `TESTED_ONLY` and still exits 2. Only an observed difference exits 1. See `verdict.json` and the per-page traces. Failure before a complete verdict reports `INCONCLUSIVE` on stdout. These samples do not establish arbitrary keyboard histories, notification delivery, layout, screen reader output, navigation, business results, other locales or a whole-application guarantee.
+
 ### Panel presence and delayed fulfillment
 
 The optional `panel_checks` section follows a choice through conditional child imports. It includes changes confined to the direct child even if the control and its caller are unchanged. The resource pass below also considers unchanged owners of async panels. Other indirect changes may be missed. `analysis.pairs[].choice_pair` indexes `choice_checks.analysis.pairs`. The two `panel_indices` address `caller.sites[i].panels`. `sha256` binds the indicated raw child module bytes on each side. This is a separate projection. A control can emit exactly the same notifications and still show a different panel.
