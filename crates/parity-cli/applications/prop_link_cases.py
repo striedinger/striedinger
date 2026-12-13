@@ -61,6 +61,10 @@ console.log(count);
 
 
 def exercise(roots, emission):
+    resolve = """const peers = require("node:module").createRequire(require.resolve("@testing-library/react"));
+require("node:assert/strict").equal(peers("react/package.json").version, "19.3.1");
+process.stdout.write(peers.resolve("react/package.json"));"""
+    react = Path(subprocess.check_output(["node", "-e", resolve], cwd=ROOT, text=True, timeout=15)).parent
     for root in roots:
         config = root.parent / "config.json"
         config.write_text(json.dumps({"files": ["source/button.tsx", "source/parent.tsx"],
@@ -69,7 +73,7 @@ def exercise(roots, emission):
         out = root.parent / "out"
         (out / "package.json").write_text('{"type":"module"}')
         (out / "node_modules").mkdir()
-        (out / "node_modules/react").symlink_to((ROOT / "apps/web/node_modules/react").resolve())
+        (out / "node_modules/react").symlink_to(react)
         (out / "run.mjs").write_text(DRIVER)
         for engine in ("node", "bun"):
             actual = subprocess.check_output([engine, "run.mjs"], env={"PATH": os.environ["PATH"], "NODE_ENV": "production"}, cwd=out, timeout=15)
