@@ -12,6 +12,8 @@ python3 crates/parity-cli/applications/check-web.py --jsx-nested
 python3 crates/parity-cli/applications/check-web.py --jsx-nested-regression
 python3 crates/parity-cli/applications/check-web.py --jsx-effects
 python3 crates/parity-cli/applications/check-web.py --jsx-effects-regression
+python3 crates/parity-cli/applications/check-web.py --jsx-imports
+python3 crates/parity-cli/applications/check-web.py --jsx-imports-regression
 python3 crates/parity-cli/applications/check-web.py --jsx-guards
 target/release/parity verify-proof crates/parity-core/proofs/JsxGuard.lean
 ```
@@ -91,6 +93,19 @@ The report includes `preserved_operation` with the exact operand digest and both
 
 The `--jsx-effects` workload extends the nested patch with the image optimizer, podcast playback sheet and MTA location controls. The regression changes two optimizer decisions from completed to queued status.
 
+### Linking a local predicate in a JSX test
+
+Consider a loading indicator that uses `aria-busy={hasText(message) ? undefined : true}`. The helper tests `typeof value === "string" && value.length > 0`. Replacing the call with `typeof message === "string" && message !== ""` preserves the decision for every current value of the binding. Dropping the second conjunct changes the decision for the empty string. The two `--jsx-imports` workloads apply these edits to the podcast placeholder alongside the effect workload. They also exercise a simultaneous change to the helper definition and a separate MTA call site.
+
+For a direct, unconditionally evaluated call in a ternary test, Parity can follow one named value import, including a local alias. It checks the callee's Oxc binding against the actual import specifier and resolves the module separately in each snapshot. The rule assumes standard [module bindings](https://tc39.es/ecma262/#sec-module-environment-records) and the recorded case-sensitive resolution after type erasure. Confirm that the build uses those providers. Resolver overrides, mocks, module replacement and transforms that change linkage are outside this guarantee.
+
+- Only relative paths inside the snapshot qualify. Runtime `.js` and `.mjs` keys may correspond to TypeScript sources. Explicit `.ts` and `.mts` paths must match exactly. Extensionless imports require a direct file without competing runtime, JSON or package entries. Index lookup, re-exports, dynamic imports and external dependencies cannot supply a linked definition.
+- Providers contain only function declarations, erased interfaces or type aliases and empty statements. Module directives and references to `eval` exclude a provider. The selected function must have a unique direct export, no references in the provider that could rebind it, one plain parameter and a supported pure selector body. The verifier conservatively excludes read references too. Each snapshot caches up to 128 provider analyses for this run. Each linked body is limited to 2,048 UTF-8 bytes, 64 lowering steps and eight local constants.
+- Following [argument evaluation](https://tc39.es/ecma262/#sec-argumentlistevaluation), the first IR local holds the argument value. The remaining locals hold the helper's constants and result. A binding argument uses the current site value. A member or optional-chain argument must match the shared operation rule above. Only its single completion feeds the helper, even if the parameter is read repeatedly. Expanding a getter into multiple evaluations fails the rule.
+- If linkage fails, the whole call can still qualify as an opaque shared operation. Such a check does not depend on the call returning a boolean. A difference for a hypothetical return value alone is inconclusive.
+
+The `linked_helpers` pair records the original and candidate links, with null on an unlinked side. It includes the specifier, export name, provider path and SHA-256, the provider body range and the call and argument ranges in the caller. All ranges are half-open UTF-8 byte offsets. A changed provider must separately pass its own file obligations. Reuse of a solver answer requires the identical lowered query in this run. The provider digest binds evidence to the source even if two different bodies yield the same query.
+
 ### Preserving a test under double negation
 
 A distinct whole-file rule recognizes insertion or removal of `!!` or `!!(...)` around the **test** of a direct JSX ternary. It can cover an arrow component, a top-level JSX initializer or nested JSX, including tests involving opaque calls and property access. For example, `{next().ready ? <Go /> : <Wait />}` may use `!!(next().ready)` instead. The same rule cannot justify wrapping a prop or a child value where the selected value itself is observable.
@@ -122,7 +137,7 @@ Z3 checks existence of distinct results. UNSAT is solver evidence. SAT must repr
 
 ## Evidence and limits
 
-The [parity.changes.v1 schema](../../parity-cli/changes.schema.json) describes the report. `coverage` counts union file keys. Each changed file includes paths, hashes and either a diagnostic or ordered obligations. The selector-only semantic model is `selector-js-v2`. Reports containing JSX obligations use `selector-jsx-v4`. The schema also accepts prior versions of the evidence. For scalar JSX obligations `site_bindings` lists the binding kind, declaration identifier byte span and initialization boundary on each side. For a preserved test `preserved_test` records the source correspondence instead. For `function` obligations, witness inputs follow parameter order. For scalar JSX sites, `name` names the enclosing function and `parameters` lists the referenced lexical bindings in sorted order. For operation continuations, the only input is the final getter or call result. Interpret `inputs` as those bindings at the expression, without assuming a corresponding component call or reachable UI state. Condition witnesses report the two boolean decisions. Node tries boolean inputs and retains them only when they also reproduce a difference. Number payloads use big-endian binary64 hex. BigInts use decimal strings.
+The [parity.changes.v1 schema](../../parity-cli/changes.schema.json) describes the report. `coverage` counts union file keys. Each changed file includes paths, hashes and either a diagnostic or ordered obligations. The selector-only semantic model is `selector-js-v2`. Reports with linked helpers use `selector-jsx-v5`. Other JSX reports use `selector-jsx-v4`. The schema also accepts prior versions of the evidence. For scalar JSX obligations `site_bindings` lists the binding kind, declaration identifier byte span and initialization boundary on each side. For a preserved test `preserved_test` records the source correspondence instead. For `function` obligations, witness inputs follow parameter order. For scalar JSX sites, `name` names the enclosing function and `parameters` lists the referenced lexical bindings in sorted order. For operation continuations, the only input is the final getter or call result. Interpret `inputs` as those bindings at the expression, without assuming a corresponding component call or reachable UI state. Condition witnesses report the two boolean decisions. Node tries boolean inputs and retains them only when they also reproduce a difference. Number payloads use big-endian binary64 hex. BigInts use decimal strings.
 
 - Exit 0 requires a nonempty set of changes with every obligation `SOLVER_VERIFIED`.
 - Exit 1 means at least one replayed universal replacement failure with no unresolved file.

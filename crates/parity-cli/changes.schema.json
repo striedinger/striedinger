@@ -25,7 +25,8 @@
         "selector-jsx-v1",
         "selector-jsx-v2",
         "selector-jsx-v3",
-        "selector-jsx-v4"
+        "selector-jsx-v4",
+        "selector-jsx-v5"
       ]
     },
     "status": { "$ref": "#/$defs/status" },
@@ -49,7 +50,9 @@
     {
       "if": {
         "properties": {
-          "semantic_model": { "enum": ["selector-jsx-v2", "selector-jsx-v3", "selector-jsx-v4"] }
+          "semantic_model": {
+            "enum": ["selector-jsx-v2", "selector-jsx-v3", "selector-jsx-v4", "selector-jsx-v5"]
+          }
         }
       },
       "then": {
@@ -120,7 +123,13 @@
       "then": {
         "properties": {
           "semantic_model": {
-            "enum": ["selector-jsx-v1", "selector-jsx-v2", "selector-jsx-v3", "selector-jsx-v4"]
+            "enum": [
+              "selector-jsx-v1",
+              "selector-jsx-v2",
+              "selector-jsx-v3",
+              "selector-jsx-v4",
+              "selector-jsx-v5"
+            ]
           }
         }
       },
@@ -146,7 +155,23 @@
           }
         }
       },
-      "then": { "properties": { "semantic_model": { "const": "selector-jsx-v4" } } }
+      "then": {
+        "properties": { "semantic_model": { "enum": ["selector-jsx-v4", "selector-jsx-v5"] } }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "changes": {
+            "contains": {
+              "required": ["obligations"],
+              "properties": { "obligations": { "contains": { "required": ["linked_helpers"] } } }
+            }
+          }
+        }
+      },
+      "then": { "properties": { "semantic_model": { "const": "selector-jsx-v5" } } },
+      "else": { "properties": { "semantic_model": { "not": { "const": "selector-jsx-v5" } } } }
     },
     {
       "if": { "properties": { "status": { "enum": ["SOLVER_VERIFIED", "NOT_EQUIVALENT"] } } },
@@ -327,6 +352,11 @@
         "continuation_difference": {
           "type": "object",
           "required": ["completion", "original", "candidate"]
+        },
+        "linked_helpers": {
+          "$ref": "#/$defs/pair",
+          "items": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/helper" }] },
+          "contains": { "type": "object" }
         }
       },
       "allOf": [
@@ -395,8 +425,37 @@
               "preserved_operation": { "properties": { "receiver": { "type": "null" } } }
             }
           }
+        },
+        {
+          "if": { "required": ["linked_helpers"] },
+          "then": {
+            "required": ["kind"],
+            "properties": { "kind": { "enum": ["jsx_condition", "jsx_effect_condition"] } }
+          }
         }
       ]
+    },
+    "helper": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "specifier",
+        "export",
+        "provider",
+        "provider_sha256",
+        "body",
+        "call",
+        "argument"
+      ],
+      "properties": {
+        "specifier": { "type": "string", "minLength": 1 },
+        "export": { "type": "string", "minLength": 1 },
+        "provider": { "type": "string", "minLength": 1 },
+        "provider_sha256": { "$ref": "#/$defs/hash" },
+        "body": { "$ref": "#/$defs/pair", "items": { "type": "integer", "minimum": 0 } },
+        "call": { "$ref": "#/$defs/pair", "items": { "type": "integer", "minimum": 0 } },
+        "argument": { "$ref": "#/$defs/pair", "items": { "type": "integer", "minimum": 0 } }
+      }
     }
   }
 }

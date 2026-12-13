@@ -614,6 +614,94 @@ for (const input of [0, -0, NaN, 1n, 0n, "", false, true, undefined, null, Symbo
     print("Checked TypeScript JSX guard emission, proxy access, exceptions and branch effects")
 
 
+def check_import_changes(cli, folder):
+    validator = Draft202012Validator(json.loads((here.parent / "changes.schema.json").read_text()))
+    base = folder / "jsx-imports"
+    predicate = 'export function present(x: unknown) { return typeof x === "string" && x.length > 0; }'
+    source = """import {present as test} from './predicate.js';
+export function View(x: unknown) {return <b>{test(x) ? 1 : 0}</b>}
+export function Title(obj: any) {return <b>{test(obj.title) ? 1 : 0}</b>}"""
+    variants = {
+        "before": source,
+        "after": source.replace("test(x)", 'typeof x === "string" && x !== ""')
+                       .replace("test(obj.title)", "test(obj.title) === true"),
+        "broken": source.replace("test(x)", 'typeof x === "string"'),
+    }
+    files = []
+    for side, text in variants.items():
+        path = base / side / "view.tsx"
+        path.parent.mkdir(parents=True)
+        path.write_text(text)
+        path.with_name("predicate.ts").write_text(predicate)
+        files.append(str(path))
+    for side, code in [("after", 0), ("broken", 1)]:
+        run = subprocess.run([cli, "changes", base / "before", base / side], capture_output=True, timeout=30)
+        report = json.loads(run.stdout)
+        validator.validate(report)
+        (base / f"{side}.json").write_bytes(run.stdout)
+        if run.returncode != code or report["semantic_model"] != "selector-jsx-v5":
+            raise RuntimeError(report)
+        if validator.is_valid(dict(report, semantic_model="selector-jsx-v4")):
+            raise RuntimeError("Accepted a helper with a prior model")
+        entries = report["changes"][0]["obligations"]
+        if len(entries) != 2 - code:
+            raise RuntimeError(report)
+        for entry in entries:
+            for name, link in zip(("before", side), entry["linked_helpers"], strict=True):
+                if link is None:
+                    if name == "before" or entry["name"] != "View":
+                        raise RuntimeError("Missing helper")
+                    continue
+                arg = variants[name].encode()[slice(*link["argument"])]
+                call = variants[name].encode()[slice(*link["call"])]
+                if link["provider_sha256"] != hashlib.sha256(predicate.encode()).hexdigest() or (
+                    link["provider"] != "predicate.ts" or link["export"] != "present" or call != b"test(" + arg + b")"
+                ):
+                    raise RuntimeError("Incorrect import evidence")
+        if code == 1:
+            witness = entries[0]["counterexamples"][0]
+        del entries[0]["linked_helpers"][0]["provider_sha256"]
+        if validator.is_valid(report):
+            raise RuntimeError("Accepted an unbound helper")
+    project = base / "tsconfig.json"
+    project.write_text(json.dumps({"files": files, "compilerOptions": {
+        "module": "ESNext", "target": "ESNext", "jsx": "react", "jsxFactory": "make",
+        "types": [], "noCheck": True, "rootDir": ".", "outDir": "output"}}))
+    subprocess.run(["pnpm", "exec", "tsc", "--project", project], cwd=root, check=True, timeout=60)
+    output = (base / "output").resolve()
+    (output / "package.json").write_text('{"type":"module"}')
+    oracle = """
+globalThis.make = (tag, props, child) => child;
+const before = await import("./before/view.js");
+const after = await import("./after/view.js");
+const broken = await import("./broken/view.js");
+const witness = JSON.parse(process.argv[2]);
+const [input] = witness.inputs;
+if (input.kind !== "string" || input.payload !== "" ||
+    !!before.View(input.payload) !== witness.original.payload ||
+    !!broken.View(input.payload) !== witness.candidate.payload) throw Error("failed replay");
+const abrupt = Symbol();
+for (const x of [undefined, null, "", "ok", "💡", -0, NaN, true, 1n, Symbol(), new String("x"),
+                 { get length() { throw Error("unexpected read"); } }, abrupt]) {
+  for (const view of [before, after]) {
+    const expected = Number(typeof x === "string" && x !== "");
+    if (view.View(x) !== expected) throw Error("incorrect branch");
+    let reads = 0;
+    const obj = { get title() { reads++; if (x === abrupt) throw abrupt; return x; } };
+    try {
+      if (view.Title(obj) !== expected || x === abrupt) throw Error("incorrect completion");
+    } catch (e) {
+      if (e !== abrupt || x !== abrupt) throw e;
+    }
+    if (reads !== 1) throw Error("incorrect getter count");
+  }
+}
+"""
+    subprocess.run(["node", "--permission", f"--allow-fs-read={output}", "--input-type=module", "-", json.dumps(witness)],
+                   input=oracle.encode(), cwd=output, check=True, timeout=5)
+    print("Replayed an imported predicate witness and checked single evaluation in TypeScript output")
+
+
 def check_effect_changes(cli, folder):
     validator = Draft202012Validator(json.loads((here.parent / "changes.schema.json").read_text()))
     base = folder / "jsx-effects"
@@ -847,6 +935,7 @@ def check_build(cli, folder):
     check_jsx_changes(cli, folder)
     check_guard_effects(cli, folder)
     check_effect_changes(cli, folder)
+    check_import_changes(cli, folder)
     output = subprocess.check_output([cli, "check", source_tree, folder / "emitted", "--assume-immutable-records"],
                                      cwd=root, timeout=30)
     build = json.loads(output)

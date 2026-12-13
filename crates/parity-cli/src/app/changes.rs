@@ -1,6 +1,6 @@
 use super::{File, Json, Snapshot, identity, json, sha256};
 use crate::jsx;
-use parity_core::{JsxComparison, Replacement, lower_changes};
+use parity_core::{HelperLibrary, JsxComparison, Replacement, lower_changes_with_helpers};
 use std::{
     collections::{BTreeMap, BTreeSet},
     time::Instant,
@@ -29,6 +29,9 @@ const MAX_NODES: usize = 131_072;
 
 fn obligation(change: Replacement, budget: &mut Budget) -> Json {
     let mut result = json!({"kind":change.kind,"name":change.name,"parameters":change.parameters,"counterexamples":[],"status":"INCONCLUSIVE"});
+    if change.linked_helpers.iter().any(Option::is_some) {
+        result["linked_helpers"] = json!(change.linked_helpers);
+    }
     if let Some(bindings) = change.site_bindings {
         result["site_bindings"] = json!(bindings);
     }
@@ -138,7 +141,11 @@ impl Budget {
     }
 }
 
-fn check(files: [Option<&File>; 2], budget: &mut Budget) -> Result<Json, String> {
+fn check(
+    files: [Option<&File>; 2],
+    budget: &mut Budget,
+    libraries: &mut [HelperLibrary<'_>; 2],
+) -> Result<Json, String> {
     let [Some(left), Some(right)] = files else {
         return Err("file added or removed".into());
     };
@@ -152,7 +159,7 @@ fn check(files: [Option<&File>; 2], budget: &mut Budget) -> Result<Json, String>
     if budget.start.elapsed().as_secs() >= 120 {
         return Ok(json!({"status":"TIMEOUT","diagnostic":"scheduling deadline exceeded"}));
     }
-    let changes = lower_changes(&left.path, [a?.text, b?.text])?;
+    let changes = lower_changes_with_helpers(&left.path, [a?.text, b?.text], libraries)?;
     budget.remaining = budget
         .remaining
         .checked_sub(changes.len())
@@ -198,6 +205,9 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         _ => args,
     };
     let (origin, trees) = snapshots(args)?;
+    let mut libraries = trees
+        .each_ref()
+        .map(|tree| HelperLibrary::new(tree.module_files().collect()));
     let keys: BTreeSet<_> = trees.iter().flat_map(|tree| tree.files.keys()).collect();
     let mut changes = Vec::new();
     for key in &keys {
@@ -207,7 +217,7 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         if paths[0] == paths[1] && hashes[0] == hashes[1] {
             continue;
         }
-        let mut entry = check(files, &mut budget)
+        let mut entry = check(files, &mut budget, &mut libraries)
             .unwrap_or_else(|reason| json!({"status":"UNSUPPORTED","diagnostic":reason}));
         entry["paths"] = json!(paths);
         entry["sha256"] = json!(hashes);
@@ -224,6 +234,21 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     {
         report["semantic_model"] = json!("selector-jsx-v4");
         report["assumptions"].as_array_mut().expect("assumption list").push(json!("JSX lowering preserves the surrounding code and evaluation order. JSX inputs are independent current bindings or the value of a preserved evaluation. Their reachability through initializers or callers is unknown."));
+    }
+    if changes
+        .iter()
+        .filter_map(|c| c["obligations"].as_array())
+        .flatten()
+        .any(|s| s.get("linked_helpers").is_some())
+    {
+        report["semantic_model"] = json!("selector-jsx-v5");
+        report["assumptions"].as_array_mut().expect("assumption list").push(json!("Standard ESM linkage. Relative imports resolve exactly to the recorded case-sensitive providers, without overrides, mocks, transforms or hot replacement."));
+        report["trusted_computing_base"]
+            .as_array_mut()
+            .expect("trust list")
+            .push(json!(
+                "Parity local module resolution, helper binding and call-by-value lowering"
+            ));
     }
     report["resource_usage"] = json!({"solver_invocations":budget.checks,"queries_reused":budget.reused,"lowered_nodes":budget.nodes});
     report["origin"] = origin;

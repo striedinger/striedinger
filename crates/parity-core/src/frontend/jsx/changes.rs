@@ -2,6 +2,8 @@ mod effects;
 pub(super) use effects::COMPLETION;
 pub use effects::{PreservedOperation, Receiver};
 mod guards;
+mod helpers;
+pub use helpers::{HelperCall, HelperLibrary};
 mod sites;
 use super::{
     Bindings, Component, Context, Declaration, ExportDefaultDeclarationKind, Expression, Function,
@@ -28,6 +30,7 @@ pub struct PreservedTest {
 }
 
 pub struct Replacement {
+    pub linked_helpers: [Option<HelperCall>; 2],
     pub preserved_operation: Option<PreservedOperation>,
     pub preserved_test: Option<PreservedTest>,
     pub site_bindings: Option<[BTreeMap<String, SiteBinding>; 2]>,
@@ -116,7 +119,7 @@ impl Context<'_> {
     }
 }
 
-fn selector(f: &Function<'_>, scope: &Scoping) -> Result<Component, String> {
+fn selector(f: &Function<'_>, scope: &Scoping, linked: bool) -> Result<Component, String> {
     let body = f.body.as_ref().ok_or("missing function body")?;
     if f.r#async
         || f.generator
@@ -150,6 +153,13 @@ fn selector(f: &Function<'_>, scope: &Scoping) -> Result<Component, String> {
         {
             return Err("expected unique simple parameters".into());
         }
+    }
+    if linked {
+        let parameter = ctx.props.keys().next().ok_or("expected unary helper")?;
+        ctx.bindings
+            .values
+            .insert(parameter.clone(), Scalar::Local(0));
+        ctx.bindings.locals.push(Scalar::Undefined);
     }
     let mut statements = body.statements.as_slice();
     while let [Statement::VariableDeclaration(decl), rest @ ..] = statements {
@@ -202,6 +212,7 @@ fn bodies<'a>(
     program: &oxc_ast::ast::Program<'_>,
     semantic: &oxc_semantic::Semantic<'_>,
     containers: &[&'a oxc_ast::ast::JSXExpressionContainer<'a>],
+    calls: &mut helpers::Calls<'_, '_>,
 ) -> Result<Vec<Body<'a>>, String> {
     let mut bodies = Vec::new();
     let frames = (!containers.is_empty()).then(|| sites::Frames::index(semantic));
@@ -241,7 +252,7 @@ fn bodies<'a>(
             })
             .collect();
         let sites = frames.as_ref().map_or_else(Vec::new, |frames| {
-            sites::find(f, containers, semantic, frames, &program.comments)
+            sites::find(f, containers, semantic, frames, &program.comments, calls)
         });
         bodies.push(Body {
             sites,
@@ -256,7 +267,7 @@ fn bodies<'a>(
             {
                 Err("comments inside replacement bodies are unsupported".into())
             } else {
-                selector(f, semantic.scoping()).map_err(|e| e.replace("JSX", "selector"))
+                selector(f, semantic.scoping(), false).map_err(|e| e.replace("JSX", "selector"))
             },
         });
     }
@@ -265,6 +276,19 @@ fn bodies<'a>(
 
 #[doc = "# Errors\nRejects edits outside named function bodies, invalid source and unsupported file kinds."]
 pub fn lower_changes(path: &str, sources: [&str; 2]) -> Result<Vec<Replacement>, String> {
+    lower_changes_with_helpers(
+        path,
+        sources,
+        &mut [HelperLibrary::default(), HelperLibrary::default()],
+    )
+}
+
+#[doc = "# Errors\nRejects invalid sources and edits outside the supported substitution rules."]
+pub fn lower_changes_with_helpers(
+    path: &str,
+    sources: [&str; 2],
+    libraries: &mut [HelperLibrary<'_>; 2],
+) -> Result<Vec<Replacement>, String> {
     if path.ends_with(".d.ts") || path.ends_with(".d.mts") {
         return Err("declaration file change".into());
     }
@@ -286,8 +310,16 @@ pub fn lower_changes(path: &str, sources: [&str; 2]) -> Result<Vec<Replacement>,
             if let Some(edits) = guards::compare(sources, &containers) {
                 return Ok(edits);
             }
-            let [left, right] =
-                [0, 1].map(|i| bodies(sources[i], modules[i].0, modules[i].1, &containers[i]));
+            let [left, right] = [0, 1].map(|i| {
+                let mut calls = helpers::Calls::new(path, &mut libraries[i], modules[i].0);
+                bodies(
+                    sources[i],
+                    modules[i].0,
+                    modules[i].1,
+                    &containers[i],
+                    &mut calls,
+                )
+            });
             pair_bodies(sources, left?, right?)
         },
     )
@@ -332,6 +364,7 @@ fn pair_bodies(
             (_, Err(reason)) => Err(format!("candidate: {reason}")),
         };
         changes.push(Replacement {
+            linked_helpers: [None, None],
             kind: "function",
             site_bindings: None,
             preserved_test: None,

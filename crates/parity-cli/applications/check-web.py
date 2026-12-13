@@ -119,6 +119,17 @@ def effect_changes(source, output, regression):
         target.write_bytes(text.replace(before.encode(), after.encode()))
 
 
+def import_changes(source, output, regression):
+    effect_changes(source, output, False)
+    target = output / "app/[locale]/podcasts/podcast-stack-placeholder.tsx"
+    text = target.read_bytes()
+    test = b"aria-busy={hasText(message) ?"
+    if text.count(test) != 1:
+        raise ValueError("Expected one podcast loading state")
+    guard = b'typeof message === "string"' if regression else b'typeof message === "string" && message !== ""'
+    target.write_bytes(text.replace(test, b"aria-busy={" + guard + b" ?"))
+
+
 def guard_changes(source, output, files):
     script = Path(__file__).with_name("guard-edits.js.fixture").read_text()
     paths = [file for file in files if file.endswith(".tsx")]
@@ -142,6 +153,8 @@ def guard_changes(source, output, files):
 def main():
     parser = argparse.ArgumentParser(description='Compare the tracked web sources with an isolated TypeScript ESNext emission.')
     selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--jsx-imports", action="store_true", help="inline an imported podcast loading predicate alongside the effect edits")
+    selection.add_argument("--jsx-imports-regression", action="store_true", help="treat empty podcast messages as present")
     selection.add_argument("--jsx-effects", action="store_true", help="check selectors, callbacks and preserved operations")
     selection.add_argument("--jsx-effects-regression", action="store_true", help="confuse completed and queued image optimizations")
     selection.add_argument("--jsx-nested", action="store_true", help="check selectors, playback, chart rank and nested link and dialog decisions")
@@ -163,6 +176,9 @@ def main():
         output = directory / "output"
         files = snapshot(directory)
         cli = repo / "target/release/parity"
+        if args.jsx_imports or args.jsx_imports_regression:
+            import_changes(source, output, args.jsx_imports_regression)
+            return subprocess.run([cli, "changes", source, output], cwd=repo, timeout=360).returncode
         if args.jsx_effects or args.jsx_effects_regression:
             effect_changes(source, output, args.jsx_effects_regression)
             return subprocess.run([cli, "changes", source, output], cwd=repo, timeout=360).returncode

@@ -11,7 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod changes;
 pub use changes::{
-    PreservedOperation, PreservedTest, Receiver, Replacement, SiteBinding, lower_changes,
+    HelperCall, HelperLibrary, PreservedOperation, PreservedTest, Receiver, Replacement,
+    SiteBinding, lower_changes, lower_changes_with_helpers,
 };
 mod hooks;
 mod link;
@@ -94,7 +95,10 @@ struct Bindings {
 enum Mode<'a> {
     Component,
     Selector,
-    Site(&'a changes::Environment<'a>, Option<oxc_span::Span>),
+    Site(
+        &'a changes::Environment<'a>,
+        Option<(oxc_span::Span, Scalar)>,
+    ),
 }
 
 struct Context<'a> {
@@ -162,10 +166,10 @@ impl Context<'_> {
     fn scalar(&mut self, e: &Expression<'_>, depth: usize) -> Result<Scalar, String> {
         self.budget(depth)?;
         if let Mode::Site(_, slot) = &mut self.mode
-            && *slot == Some(e.span())
+            && slot.as_ref().is_some_and(|(span, _)| *span == e.span())
+            && let Some((_, value)) = slot.take()
         {
-            *slot = None;
-            return Ok(Scalar::Prop(changes::COMPLETION.into()));
+            return Ok(value);
         }
         if !matches!(self.mode, Mode::Component)
             && let Some((expression, nonempty, negate)) = changes::string_test(e)

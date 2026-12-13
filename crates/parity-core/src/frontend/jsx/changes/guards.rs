@@ -67,6 +67,7 @@ fn replacement(tests: [&Expression<'_>; 2], sources: [&str; 2]) -> Option<Replac
     let operand_sha256 = crate::sha256(operands[0].source_text(before).as_bytes());
     let declarations = [0, 1].map(|i| continuation(tests[i].span(), negations[i]));
     Some(Replacement {
+        linked_helpers: [None, None],
         name: format!("jsx@{}", a.span().start),
         kind: "jsx_guard",
         parameters: vec![],
