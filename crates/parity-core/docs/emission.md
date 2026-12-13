@@ -549,6 +549,32 @@ React DOM renders the page, translations and layouts for all eight built-in loca
 
 The original updates the document language and requests navigation synchronously. The candidate waits for persistence. For Spanish followed by German, in-order completions agree on the final destination. If both requests can be pending and finish in reverse, the candidate requests Spanish last. The replay checks both cookie paths and preserves the query string and hash. Actual hosts may serialize requests. Separately the mounted locale boundary dispatches window error events where the original logged errors. Equal render samples remain `TESTED_ONLY`. None of these observations establishes production reachability or arbitrary route equivalence.
 
+### Check both historical Next production builds
+
+```sh
+python3 -B crates/parity-cli/applications/browser_home.py --output /tmp/parity-browser
+```
+
+This is a pinned regression fixture. It expects **exit 1** and writes `browser.json` only after observing the specified differences. Exit 2 signals incomplete reproduction. It never clears a PR. The separate `runtime.json` remains `UNSUPPORTED` with the original scope. Neither the static checks nor browser samples reduce its unresolved count.
+
+Use the same prerequisites and historical commits as above, a full frozen pnpm install, Lean 4.36.0, Python Playwright (tested with 1.62.0), and a `chromium` executable (tested with 156.0.8078.79). Allow the Next build to fetch its fonts and reserve space for one temporary production tree. The runner checks the web snapshot pair and shared lockfile. It extracts both revisions of the web app, UI, icons, i18n and base tsconfig directly from Git, links installed dependencies, syncs runtime assets, and builds each with Next and React Compiler. The comparison includes the workspace changes between these commits. It does not attribute causation to a single file.
+
+Only run on a trusted machine with a trusted checkout, dependencies, network configuration and toolchain. Build processes receive a small environment including proxy and CA settings. Servers bind to loopback using the hostname `localhost` to preserve local rewrite semantics. The driver blocks service workers, aborts off-origin browser requests and uses fresh contexts. This setup executes the two reviewed revisions. It is unsuitable for running untrusted submissions. CI checks the proof, extractor and trace controls without launching Chromium or building historical commits.
+
+The browser opens `/?from=test#intro` in English and clicks Español. Compare document language at the window's bubbling pointerup and click events, Next action requests, page errors, and the observed URL, heading, language and locale cookie. The runner records screenshots after Spanish content appears or an error is observed. It makes no claim about later recovery.
+
+| Storage condition                       | Original                              | Candidate                                                    |
+| --------------------------------------- | ------------------------------------- | ------------------------------------------------------------ |
+| Native Cookie Store                     | Spanish at click and after navigation | English at click, then Spanish                               |
+| Cookie Store removed before startup     | Same as native                        | English at click, one successful server action, then Spanish |
+| Same removal and abort Next action POST | Same as native, no such POST          | Failed fetch, English heading and URL, no saved locale       |
+
+The third case injects a transport failure, leaving navigation requests available. The first two final samples are `TESTED_ONLY`. The click difference is observable even without fault injection. No conclusion about reversed completions, browser market share, other engines or deployed hosts follows.
+
+The `before.jsonl` and `after.jsonl` files record SHA-256 of each prerendered HTML file and its parse5 projections. Paths must pair exactly. Compare ordered JSON-LD script text, ordered body text nodes and the nested body structure with selected attributes (including ARIA), plus the root HTML element. The [extractor](../../parity-cli/applications/prerender.mjs.fixture) excludes comments, script and style content from body comparisons and does not descend into template contents. It never executes extracted code. Exact comparison uses the projected values directly. A difference can come from canvas fallback text, hidden markup or a change of element with the same implicit role. This finite comparison covers only emitted HTML files, including shells. It cannot establish live accessibility, CSS, dynamic responses, hydration, interaction or reachability.
+
+[Persistence.lean](../proofs/Persistence.lean) relates direct updates to a FIFO of deferred updates with an arbitrary pure commit function. For every finite trace with no failures, applying the pending commits to the deferred state yields the direct state. The states agree once the queue drains. A single state-changing selection distinguishes them while pending and after a failed commit. The runner checks the pinned model and requires four empty axiom audits. Reproduce independently with `lean -M2048 -T200000 crates/parity-core/proofs/Persistence.lean`. This is a theorem about the abstract transition system. Mapping React, Next, storage and failures to that system remains a separate obligation.
+
 ### Reproduce the six acceptance checks
 
 ```sh
