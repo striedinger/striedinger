@@ -37,6 +37,8 @@ The same suite checks a three-file session timeout with an alias, an extensionle
 
 The suite also reads the live world-clock TSX file, rewrites the comparisons in its private `isWorkingHour` helper and changes the closing boundary in a second copy. The rewrite must verify under the default input domain and the regression must produce a replayed witness at 18. Both files must remain unsupported at module scope. To run the regression against the entire web tree use `python3 crates/parity-cli/applications/check-web.py --clock-regression > clock.json` after a release build. This intentionally exits 2.
 
+The suite exercises the [Next.js inventory audit](../../parity-core/docs/projects.md#compare-the-inventory-with-a-nextjs-build) using a small project and generated manifest fixtures. It checks missing and ambiguous mappings and rejects stale files and duplicate keys. Production build comparison is a separate local command for trusted checkouts.
+
 ## Automatic selection
 
 The runner also typechecks and emits the [playback fixture](playback.ts.fixture) with strict TypeScript. It compares the source and output directories and checks the module against the emitted code, [rewrite](playback-rewrite.js.fixture) and [regression](playback-regression.js.fixture). All three exports must pass on emission and rewrite. The regression must change exactly the reducer’s `playing` field and the first preview element. The live percentage calculator is a coverage test. Four exported functions verify against the build. The two functions that compare string directions remain unsupported and the module must exit 2. These checks supply no function names. See [build checks](../../parity-core/docs/modules.md).

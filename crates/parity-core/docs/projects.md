@@ -57,6 +57,25 @@ python3 crates/parity-cli/applications/resolution.py web.json apps/web
 
 This script runs `tsc --traceResolution --listFilesOnly`, checks source and config digests and requires every claimed local target to match the compiler trace. It exits unsuccessfully on a missing or mismatched target. The trace format and the compiler are trusted for this diagnostic. TypeScript can resolve types differently from runtime code. The audit does not validate bundler output, missing edges, assumed runtime values or equivalence. Arbitrary reports cannot serve as proof artifacts.
 
+## Compare the inventory with a Next.js build
+
+Use a trusted checkout, a fresh production build of the candidate and the matching project report. Building a Next.js application runs application code. The separate audit only reads files. Never run a candidate build from an untrusted checkout in an environment with ambient credentials.
+
+```sh
+pnpm --filter web build
+python3 crates/parity-cli/applications/next_manifest.py web.json apps/web > next.json
+jq '{application_status, counts, missing_from_graph, missing_from_typegen, missing_from_manifest}' next.json
+jq '.routes["/[locale]/tools/[slug]/page"]' next.json
+```
+
+The audit checks recorded candidate file digests, the root config and the snapshot manifest. It compares the source graph with page, layout and handler imports in `.next/types/validator.ts` and entries in `.next/server/app-paths-manifest.json`. It records both build file hashes. These checks assume trusted reports and a stable checkout. They cannot prove that the build is fresh, detect every unrecorded input or authenticate the generated files. The validator reader targets the observed Next 16.5 import syntax. Future format changes can cause gaps or rejection.
+
+- `direct` matches a source entry to its emitted filename. `metadata_convention` and `asset_convention` are tentative matches based on filename conventions, including generated wrappers for Open Graph images. Competing candidates are `ambiguous`. Unmatched entries stay visible. None of these labels grant verification credit.
+- `static_imports` follows recorded local edges from the matched source, including literal dynamic imports. The counts include the entry itself and may overlap between routes. They omit implicit layouts, framework-generated edges and unmodeled packages. `listed_in_affected` only indicates membership in the source impact report.
+- A successful audit means inventory comparison completed. Check the gaps and the original application status. Only Parity's operation reports carry behavioral results.
+
+At web revision `2e32ca6`, Next 16.5.0 generated 50 page, layout and handler type imports, all present in the graph. Of 55 build entries, 30 matched directly, 22 matched metadata conventions and one matched a static icon. The generated global-error and not-found pages remained unmatched. No conclusion about rendering follows from these counts.
+
 ## Reproduction and measurements
 
 ```sh
