@@ -46,13 +46,22 @@ def main():
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--project", action="store_true", help="resolve both trees with the web project configuration")
     selection.add_argument("--health-regression", action="store_true", help="compare against a temporary one-line mutation")
+    selection.add_argument("--clock-regression", action="store_true", help="change a private helper inside a React component")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
         source = directory / "source"
         output = directory / "output"
         files = snapshot(directory)
-        if args.health_regression:
+        if args.clock_regression:
+            shutil.copytree(source, output)
+            clock = output / "app/[locale]/tools/_tools/utilities/world-clock/zone-converter.tsx"
+            original = clock.read_text()
+            condition = "hour >= 9 && hour < 18"
+            if original.count(condition) != 1:
+                raise ValueError("Expected one working-hour predicate")
+            clock.write_text(original.replace(condition, "hour >= 9 && hour <= 18"))
+        elif args.health_regression:
             shutil.copytree(source, output)
             health = output / "app/[locale]/tools/_tools/calculators/health-calculator/health.ts"
             original = health.read_text()
@@ -65,7 +74,7 @@ def main():
             if args.project:
                 shutil.copyfile(source / "tsconfig.json", output / "tsconfig.json")
         cli = repo / "target/release/parity"
-        command = "project" if args.project or args.health_regression else "app"
+        command = "project" if args.project or args.health_regression or args.clock_regression else "app"
         return subprocess.run([cli, command, source, output, "--assume-immutable-records",
                                "--assume-numeric-intrinsics"], cwd=repo, timeout=360).returncode
 

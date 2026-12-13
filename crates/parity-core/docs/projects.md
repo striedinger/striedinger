@@ -12,7 +12,7 @@ The web scan exits 2 because some files remain unsupported. Inspect the report e
 ## What to inspect
 
 ```sh
-jq '{status, coverage, observation_coverage, changed_files, affected: .project.affected}' web.json
+jq '{status, coverage, observation_coverage, changed_files, differences: .project.differences, routes: .project.affected_routes, locals: .project.locals}' web.json
 jq '.project.graphs[1] | {indexed, resolved, unresolved, test_files, roots: (.route_roots | length), reachable: (.reachable | length)}' web.json
 jq '.files[] | select(.status=="NOT_EQUIVALENT") | {path, entries: [.module.entries[] | select(.status=="NOT_EQUIVALENT")]}' web.json
 ```
@@ -22,6 +22,26 @@ The [application schema](../../parity-cli/application.schema.json) includes `pro
 - `route_roots` uses Next.js App Router filename conventions under `app/` and `src/app/`. `reachable` follows discovered edges from these roots. This is a source inventory. It cannot establish what a production build ships.
 - `affected` starts at additions, removals, renames, byte changes and changes in import resolution, then follows reverse edges in the union of the two graphs. A configuration change seeds all source modules. A listed caller might behave identically. A missing edge can hide a caller. Verification still examines every file, including tests and unreachable modules.
 - `test_files` counts conventional `.test.js` and `.spec.js` runtime paths. `indexed` counts sources whose requests could be read. Neither count measures semantic verification. Graph discovery allows 4,096 syntax units and 64 KiB per file, plus 100,000 requests per snapshot. Verification retains its stricter 2,048-unit limit.
+
+## Finding changes inside a partial check
+
+Read `project.differences` even when the overall result is `UNSUPPORTED`. Each entry has a runtime path, name and scope. Look up `files[].<scope>.entries[]` by path and name for observations, exact domains, assumptions, source byte ranges and replayed inputs.
+
+| Scope      | What changed                                                      |
+| ---------- | ----------------------------------------------------------------- |
+| `module`   | An operation or primitive export under the linked module contract |
+| `isolated` | A public declaration checked separately after linking failed      |
+| `locals`   | A named function paired by local binding in an unsupported file   |
+
+`project.affected_routes` intersects the affected set with route roots from either snapshot. This list includes potential consumers of all changes. It cannot show that a particular input reaches a changed function. An empty difference list can simply mean a change was outside the supported semantics.
+
+### Isolated declarations
+
+After the main checks, the CLI visits pairs of readable JS, TS, JSX and TSX sources with file status `UNSUPPORTED`, changed files first. Oxc parses each complete source with its own grammar. The scanner matches top-level named functions (including named default declarations) and single-binding `const` arrows. It skips already observed declaration pairs by comparing both byte ranges, even for renamed exports. Anonymous callbacks, nested functions, destructured parameters and JSX expressions are outside this pass.
+
+The verifier assumes successful initialization, stable bindings and an isolated call at exact arity under the reported input contract. It can follow bounded pure helpers in the same file. It evaluates supported primitive `const` initializers in declaration order using the same IR interpreter as the linker. Initializers with unknown inputs, writes or unsupported operations provide no binding. References must resolve to the expected symbols. Imported runtime values are unavailable to this pass. Rendering, hooks, effects, module execution, function identity and callers are excluded. A counterexample describes the declared operation under these assumptions. Node replays validated IR and never loads the component.
+
+`project.locals` counts additional declarations and primitive observations separately from application coverage. `scanned_files` includes files with no eligible names. `skipped_files` counts attempted source pairs blocked by parsing, selection or resource limits. See `local_diagnostic` for those failures and `locals.entries` for per-name results. Missing pairs, non-sources and unreadable inputs stay in the primary inventory. Limits are 32 names per side, 64 observations per pair, 1,024 additional observations per invocation and the shared 120-second scheduling deadline. Local results cannot change any file verdict, application status or exit code. The schema permits older reports without this index.
 
 ## Resolution contract
 
@@ -42,14 +62,19 @@ This script runs `tsc --traceResolution --listFilesOnly`, checks source and conf
 ```sh
 python3 crates/parity-cli/applications/check-web.py --project > emitted.json
 python3 crates/parity-cli/applications/check-web.py --health-regression > changed.json
+python3 crates/parity-cli/applications/check-web.py --clock-regression > clock.json
+jq '.project | {differences, affected_routes}' clock.json
+jq '.files[] | select(.path | endswith("/zone-converter.js")) | .locals.entries[] | select(.name == "isWorkingHour") | .observations[0].counterexamples' clock.json
 ```
 
-Both commands currently exit 2. The first compares tracked web sources with isolated ESNext emission, carrying the root config into the output for resolution. The second changes the private conversion factor in a temporary copy of the health calculator from 7,700 to 7,000. It leaves the working tree untouched.
+All three checks currently exit 2. The first compares tracked web sources with isolated ESNext emission, carrying the root config into the output for resolution. The second changes the private conversion factor in a temporary copy of the health calculator from 7,700 to 7,000. The third changes `hour < 18` to `hour <= 18` inside the world clock. Both mutations leave the working tree untouched.
 
 At web revision `2e32ca6`, the Git scan and emission comparison both covered 2,962 files. The candidate web graph indexed 2,847 of 2,941 source modules. The other 94 exceeded the dependency scan budget. TypeScript 7.0.2 agreed on all 7,254 local requests in the working tree. 2,529 requests remained unresolved. From 80 potential route roots, 2,437 paths were reachable in the recorded graph.
 
 Eight modules verified completely. Across 29 modules, 35 primitive constants and 22 functions contributed 63 solver-verified observations. A further 22 isolated observations carry no application guarantee. The health mutation produced a confirmed difference in `caloriesForGoal(0, 1)` from 1,100 to 1,000. Thirteen paths including the changed module and the tools page were potentially affected. Rendering remains unsupported.
 
-Single release CLI runs took 4.26 seconds against Git, 4.60 seconds against emission and 3.74 seconds against the mutation. These measurements exclude TypeScript compilation and the separate trace audit. Linux AMD EPYC 9V74, four CPU quota, Rust 1.100.1, Node 26.13.1 and Z3 5.5.0. Timings vary with other activity. No persistent cache was used.
+The additional pass scanned 2,607 pairs in both the Git and emission checks. Another 326 exceeded the syntax budget. It solver-verified 81 declarations across 69 files, including 27 declarations in TSX. All 94 additional return observations had identical lowered IR in the emission comparison. Another 3,482 declaration pairs or unmatched names remained unresolved. The clock mutation produced a solver witness at 18 (binary64 `4032000000000000`) for `isWorkingHour`, changing false to true. The graph flagged eight paths, including `app/[locale]/tools/[slug]/page.js`. The page itself remains unverified.
 
-The next coverage priorities are validating inherited configuration and workspace package targets against build artifacts, expanding indexing under bounded parser resources, and verifying pure computations inside effectful components without assuming their enclosing UI is equivalent.
+Single release CLI runs took 5.06 seconds against Git, 5.15 seconds against emission, 5.17 seconds against the health mutation and 4.94 seconds against the clock mutation. These measurements include the diagnostic pass and exclude TypeScript compilation and the separate trace audit. Linux AMD EPYC 9V74, four CPU quota, Rust 1.100.1, Node 26.13.1 and Z3 5.5.0. Rust tests were running concurrently. No persistent cache was used.
+
+The next coverage priorities are validating inherited configuration and workspace package targets against build artifacts, extending bounded indexing, and handling immutable destructured inputs without assuming getters, defaults or property reads are pure.

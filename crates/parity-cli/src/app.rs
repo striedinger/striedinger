@@ -1,3 +1,4 @@
+mod locals;
 mod snapshot;
 
 use self::snapshot::{File, Snapshot};
@@ -203,11 +204,15 @@ fn compare(
         remaining: 2048,
         started,
     };
-    let files: Vec<_> = keys
+    let mut files: Vec<_> = keys
         .into_iter()
         .map(|key| run.file(key, trees.map(|t| t.files.get(key)), opts, r))
         .collect();
+    let diagnostics = project.then(|| locals::scan(&mut files, trees, opts, r, started));
     finish(r, trees, origin, files, run.remaining, graphs.as_ref());
+    if let Some(summary) = diagnostics {
+        r["project"]["locals"] = summary;
+    }
     Ok(())
 }
 
@@ -256,10 +261,18 @@ fn finish(
             changes.insert("tsconfig.json".into());
         }
         r["changed_files"] = json!(changes.len());
+        let affected = left.affected(right, changes);
+        let routes: Vec<_> = left
+            .route_roots()
+            .union(right.route_roots())
+            .filter(|path| affected.contains(*path))
+            .collect();
         r["project"] = json!({
             "config_sha256": configs,
             "graphs": [left,right],
-            "affected": left.affected(right, changes),
+            "affected": affected,
+            "affected_routes":routes,
+            "differences":differences(r["files"].as_array().expect("files")),
             "scope":"Diagnostic static reachability under local resolution assumptions. Next app route conventions are discovery hints. Gaps, dynamic imports and external packages can hide dependencies. Every file is still checked.",
         });
         r["assumptions"][0] = json!(
@@ -267,6 +280,20 @@ fn finish(
         );
         r["trusted_computing_base"].as_array_mut().expect("array").push(json!("Parity project configuration, Oxc module records and local resolver. Independently validate the recorded resolution against the intended build."));
     }
+}
+
+fn differences(files: &[Json]) -> Vec<Json> {
+    let mut changes = Vec::new();
+    for file in files {
+        for scope in ["module", "isolated", "locals"] {
+            for entry in file[scope]["entries"].as_array().into_iter().flatten() {
+                if entry["status"] == "NOT_EQUIVALENT" {
+                    changes.push(json!({"path":file["path"],"scope":scope,"name":entry["name"]}));
+                }
+            }
+        }
+    }
+    changes
 }
 
 fn observation_counts(files: &[Json]) -> Json {

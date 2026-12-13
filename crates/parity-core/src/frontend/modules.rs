@@ -136,42 +136,147 @@ fn parse_side(
                 .map(Box::new)
                 .map(Parsed::Single);
         }
-        let mut entries = BTreeMap::new();
-        for (public, binding) in names {
-            let local = match &binding {
-                Binding::Local(name) => Some(*name),
-                Binding::Default(Target::Function(f)) => f.id.as_ref().map(|id| id.name.as_str()),
-                Binding::Default(_) => None,
-            };
-            let reassigned = local.is_some_and(|name| {
-                scoping.get_root_binding(name.into()).is_none_or(|symbol| {
-                    scoping
-                        .get_resolved_references(symbol)
-                        .any(oxc_semantic::Reference::is_write)
-                })
-            });
-            let result = if reassigned {
-                Err(format!("unresolved or reassigned export {public}"))
-            } else {
-                match binding {
-                    Binding::Default(target) => lower_target(
-                        program,
-                        scoping,
-                        Some("default"),
-                        intrinsics,
-                        records,
-                        target,
-                        imports,
-                    ),
-                    Binding::Local(local) => {
-                        draft(program, scoping, Some(local), intrinsics, records, imports)
-                    }
-                }
-            };
-            entries.insert(public, result);
-        }
-        Ok(Parsed::Exports(entries))
+        lower_bindings(program, scoping, names, intrinsics, records, imports)
     })
+}
+
+fn lower_bindings<'a>(
+    program: &'a Program<'a>,
+    scoping: &super::Scoping,
+    names: BTreeMap<String, Binding<'a>>,
+    intrinsics: Intrinsics,
+    records: bool,
+    imports: Option<&Imports>,
+) -> Result<Parsed, String> {
+    if names.len() > 32 {
+        return Err("over 32 bindings".into());
+    }
+    let mut entries = BTreeMap::new();
+    for (public, binding) in names {
+        let local = match &binding {
+            Binding::Local(name) => Some(*name),
+            Binding::Default(Target::Function(f)) => f.id.as_ref().map(|id| id.name.as_str()),
+            Binding::Default(_) => None,
+        };
+        let reassigned = local.is_some_and(|name| {
+            scoping.get_root_binding(name.into()).is_none_or(|symbol| {
+                scoping
+                    .get_resolved_references(symbol)
+                    .any(oxc_semantic::Reference::is_write)
+            })
+        });
+        let result = if reassigned {
+            Err(format!("unresolved or reassigned binding {public}"))
+        } else {
+            match binding {
+                Binding::Default(target) => lower_target(
+                    program,
+                    scoping,
+                    Some("default"),
+                    intrinsics,
+                    records,
+                    target,
+                    imports,
+                ),
+                Binding::Local(local) => {
+                    draft(program, scoping, Some(local), intrinsics, records, imports)
+                }
+            }
+        };
+        entries.insert(public, result);
+    }
+    Ok(Parsed::Exports(entries))
+}
+
+fn local_side(
+    path: &str,
+    text: &str,
+    intrinsics: Intrinsics,
+    records: bool,
+) -> Result<Parsed, String> {
+    use oxc_ast::ast::{Expression, VariableDeclarationKind};
+    super::with_grammar(
+        text,
+        super::project::grammar(path)?,
+        false,
+        |program, scope| {
+            let mut names = BTreeMap::new();
+            for statement in &program.body {
+                let declaration = match statement {
+                    Statement::ExportDeclaration(d) => &d.declaration,
+                    Statement::ExportDefaultDeclaration(d) => {
+                        if let DefaultExport::FunctionDeclaration(f) = &d.declaration
+                            && let Some(id) = &f.id
+                            && names
+                                .insert(id.name.to_string(), Binding::Default(Target::Function(f)))
+                                .is_some()
+                        {
+                            return Err("duplicate default function name".into());
+                        }
+                        continue;
+                    }
+                    other => {
+                        let Some(d) = other.as_declaration() else {
+                            continue;
+                        };
+                        d
+                    }
+                };
+                let id = match declaration {
+                    Declaration::FunctionDeclaration(f) if f.body.is_some() => f.id.as_ref(),
+                    Declaration::VariableDeclaration(v)
+                        if v.kind == VariableDeclarationKind::Const
+                            && v.declarations.len() == 1 =>
+                    {
+                        let item = &v.declarations[0];
+                        if let BindingPattern::BindingIdentifier(id) = &item.id
+                            && matches!(item.init, Some(Expression::ArrowFunctionExpression(_)))
+                        {
+                            Some(id.as_ref())
+                        } else {
+                            None
+                        }
+                    }
+                    _ => None,
+                };
+                if let Some(id) = id
+                    && names
+                        .insert(id.name.to_string(), Binding::Local(id.name.as_str()))
+                        .is_some()
+                {
+                    return Err("duplicate local function name".into());
+                }
+            }
+            lower_bindings(
+                program,
+                scope,
+                names,
+                intrinsics,
+                records,
+                Some(&application::local_constants(program, scope)),
+            )
+        },
+    )
+}
+
+/// Pair named top-level functions by local binding, including in JSX and TSX.
+/// These isolated calls assume initialized, stable bindings. They cannot certify a module.
+///
+/// # Errors
+/// Rejects parse errors, ambiguous bindings and budgets. Individual failures remain per name.
+pub fn lower_locals(
+    paths: [&str; 2],
+    sources: [&str; 2],
+    intrinsics: Intrinsics,
+    records: bool,
+) -> Result<BTreeMap<String, Result<Entry, String>>, String> {
+    let side = |i: usize| local_side(paths[i], sources[i], intrinsics, records);
+    let a = side(0).map_err(|e| format!("original: {e}"))?;
+    let b = side(1).map_err(|e| format!("candidate: {e}"))?;
+    let Comparison::Exports(entries) = compare_named(a, b, false, "local function")? else {
+        return Err("expected local declarations".into());
+    };
+    Ok(entries)
 }
 
 fn pair(left: Draft, right: Draft, require_records: bool) -> Result<Entry, String> {
@@ -227,6 +332,10 @@ pub fn lower_comparison(
 }
 
 fn compare(a: Parsed, b: Parsed, records: bool) -> Result<Comparison, String> {
+    compare_named(a, b, records, "export")
+}
+
+fn compare_named(a: Parsed, b: Parsed, records: bool, kind: &str) -> Result<Comparison, String> {
     match (a, b) {
         (Parsed::Single(left), Parsed::Single(right)) => {
             pair(*left, *right, records).map(Comparison::Single)
@@ -237,8 +346,8 @@ fn compare(a: Parsed, b: Parsed, records: bool) -> Result<Comparison, String> {
             let mut count = 0;
             for name in names {
                 let entry = match (left.remove(&name), right.remove(&name)) {
-                    (None, _) => Err("candidate-only export".into()),
-                    (_, None) => Err("missing candidate export".into()),
+                    (None, _) => Err(format!("candidate-only {kind}")),
+                    (_, None) => Err(format!("missing candidate {kind}")),
                     (Some(Err(e)), _) => Err(format!("original: {e}")),
                     (_, Some(Err(e))) => Err(format!("candidate: {e}")),
                     (Some(Ok(a)), Some(Ok(b))) => pair(a, b, false),

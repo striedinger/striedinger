@@ -187,6 +187,42 @@ def check_project(cli, folder, validator):
         print(f'project {value} {expected} {report["duration_ms"]:.2f} ms')
 
 
+def check_clock(cli, folder, validator):
+    source = folder / "clock"
+    source.mkdir()
+    (source / "tsconfig.json").write_text(json.dumps({"compilerOptions": {"moduleResolution": "bundler"}}))
+    original = (root / "apps/web/app/[locale]/tools/_tools/utilities/world-clock/zone-converter.tsx").read_text()
+    condition = "hour >= 9 && hour < 18"
+    if original.count(condition) != 1:
+        raise ValueError("Expected one working-hour predicate")
+    (source / "clock.tsx").write_text(original)
+    for case, predicate in [("rewrite", "9 <= hour && 18 > hour"), ("regression", "hour >= 9 && hour <= 18")]:
+        candidate = folder / f"clock-{case}"
+        shutil.copytree(source, candidate)
+        (candidate / "clock.tsx").write_text(original.replace(condition, predicate))
+        run = subprocess.run([cli, "project", source, candidate], cwd=root, capture_output=True, timeout=60)
+        report = json.loads(run.stdout)
+        validator.validate(report)
+        if run.returncode != 2 or report["status"] != "UNSUPPORTED" or report["coverage"]["observations"]:
+            raise RuntimeError("UI components must not receive module credit")
+        entries = {entry["name"]: entry for entry in report["files"][0]["locals"]["entries"]}
+        changed = case == "regression"
+        check = entries["isWorkingHour"]["observations"][0]
+        expected = "NOT_EQUIVALENT" if changed else "SOLVER_VERIFIED"
+        if check["status"] != expected or entries["ZoneConverter"]["status"] != "UNSUPPORTED":
+            raise RuntimeError(entries)
+        difference = {"path": "clock.js", "name": "isWorkingHour", "scope": "locals"}
+        if report["project"]["differences"] != ([difference] if changed else []):
+            raise RuntimeError("incorrect isolated difference index")
+        if changed:
+            witness = check["counterexamples"][0]
+            if (witness["inputs"] != [{"kind": "number", "payload": "4032000000000000"}]
+                    or witness["original"]["payload"] is not False or witness["candidate"]["payload"] is not True):
+                raise RuntimeError(witness)
+        (folder / f"clock-{case}.json").write_bytes(run.stdout)
+        print(f'clock {case} {expected} {report["duration_ms"]:.2f} ms')
+
+
 def check_build(cli, folder):
     source_tree = folder / "source"
     source_tree.mkdir()
@@ -209,6 +245,7 @@ def check_build(cli, folder):
     validator, build_schema, application_schema = module_schema()
     check_application(cli, folder, percentage, application_schema)
     check_project(cli, folder, application_schema)
+    check_clock(cli, folder, application_schema)
     output = subprocess.check_output([cli, "check", source_tree, folder / "emitted", "--assume-immutable-records"],
                                      cwd=root, timeout=30)
     build = json.loads(output)

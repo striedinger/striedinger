@@ -30,6 +30,7 @@ NON_RUST_INPUTS = {
         "apps/web/app/[locale]/tools/_tools/calculators/percentage-calculator/percentage.ts",
         "apps/web/app/[locale]/tools/_tools/design/aspect-ratio/aspect-ratio.ts",
         "apps/web/app/[locale]/tools/_tools/design/contrast-checker/contrast.ts",
+        "apps/web/app/[locale]/tools/_tools/utilities/world-clock/zone-converter.tsx",
         "apps/web/app/csp-report/read-csp-violations.ts",
         "apps/web/lib/podcasts/apple-podcasts.ts",
         "apps/web/lib/spotify/parse-listening-state.ts",
