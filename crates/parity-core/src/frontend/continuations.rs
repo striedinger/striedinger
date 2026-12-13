@@ -21,6 +21,7 @@ use oxc_ast::{
 use oxc_semantic::{Scoping, Semantic};
 use oxc_span::{ContentEq, GetSpan, SourceType, Span};
 pub use registration::Registration;
+pub(super) use registration::exported_request;
 use serde::Serialize;
 use std::collections::BTreeMap;
 

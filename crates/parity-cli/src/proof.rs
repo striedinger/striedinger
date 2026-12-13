@@ -4,6 +4,7 @@ pub(crate) mod controls;
 pub(crate) mod hosts;
 pub(crate) mod interactions;
 mod links;
+pub(crate) mod loaders;
 pub(crate) mod pages;
 pub(crate) mod registrations;
 pub(crate) mod scripts;

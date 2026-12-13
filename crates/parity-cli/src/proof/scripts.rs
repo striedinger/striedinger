@@ -75,6 +75,7 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     report["resource_budget"] = json!({"proof_process_seconds":20,"lean_memory_mb":2048,"proof_bytes":links::LIMIT,"matches":8});
     links::run(
         &links::Spec {
+            max_matches: 8,
             name: "script",
             namespace: "Script",
             section: "script_checks",

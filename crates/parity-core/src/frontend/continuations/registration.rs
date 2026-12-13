@@ -92,21 +92,8 @@ fn owner<'a>(sem: &Semantic<'a>, site: &Site<'_>) -> Option<(&'a Function<'a>, B
     Some((f, range(statement.span)))
 }
 
-fn loader(env: &Bindings<'_, '_, '_>, site: &Site<'_>) -> Option<(AsyncDeclaration, String)> {
-    let Expression::CallExpression(call) = site.pending else {
-        return None;
-    };
-    if call.optional || !call.arguments.is_empty() {
-        return None;
-    }
-    let (spec, name) = imported(env.semantic, &call.callee)?;
-    let files = &env.library.files;
-    let path = project::resolve(files, &BTreeMap::new(), env.path, spec, false).ok()?;
-    if path == env.path {
-        return None;
-    }
-    let text = files.get(&path)?.text?;
-    let (declaration, request) = inspect(text, |program, sem| {
+pub(in crate::frontend) fn exported_request(text: &str, name: &str) -> Option<(Bytes, String)> {
+    inspect(text, |program, sem| {
         let f = exported(program).next()?;
         let id = f.id.as_ref()?;
         let body = f.body.as_ref()?;
@@ -135,7 +122,24 @@ fn loader(env: &Bindings<'_, '_, '_>, site: &Site<'_>) -> Option<(AsyncDeclarati
         }
         Some((range(f.span), literal.value.as_str()?.to_owned()))
     })
-    .ok()??;
+    .ok()?
+}
+
+fn loader(env: &Bindings<'_, '_, '_>, site: &Site<'_>) -> Option<(AsyncDeclaration, String)> {
+    let Expression::CallExpression(call) = site.pending else {
+        return None;
+    };
+    if call.optional || !call.arguments.is_empty() {
+        return None;
+    }
+    let (spec, name) = imported(env.semantic, &call.callee)?;
+    let files = &env.library.files;
+    let path = project::resolve(files, &BTreeMap::new(), env.path, spec, false).ok()?;
+    if path == env.path {
+        return None;
+    }
+    let text = files.get(&path)?.text?;
+    let (declaration, request) = exported_request(text, name)?;
     let target = project::resolve(files, &BTreeMap::new(), &path, &request, false).ok()?;
     let declaration_sha256 = sha256(
         text.get(declaration[0] as usize..declaration[1] as usize)?

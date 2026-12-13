@@ -378,6 +378,7 @@
       }
     },
     "routes": { "$ref": "#/$defs/routeInventory" },
+    "loader_checks": { "$ref": "#/$defs/loaderReport" },
     "script_checks": { "$ref": "#/$defs/scriptReport" },
     "registration_checks": { "$ref": "#/$defs/registrationReport" },
     "control_checks": { "$ref": "#/$defs/controlReport" },
@@ -659,6 +660,230 @@
         },
         "tree": {
           "$ref": "#/$defs/pageNode"
+        }
+      },
+      "additionalProperties": false
+    },
+    "loaderSite": {
+      "type": "object",
+      "required": ["kind", "binding", "import", "key", "callback", "selection"],
+      "properties": {
+        "kind": {
+          "enum": ["then", "await"]
+        },
+        "binding": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "import": {
+          "type": "object",
+          "required": [
+            "owner",
+            "specifier",
+            "target",
+            "owner_sha256",
+            "target_sha256",
+            "declaration"
+          ],
+          "properties": {
+            "owner": {
+              "$ref": "urn:parity:emission:v1#/$defs/text"
+            },
+            "specifier": {
+              "$ref": "urn:parity:emission:v1#/$defs/text"
+            },
+            "target": {
+              "$ref": "urn:parity:emission:v1#/$defs/text"
+            },
+            "owner_sha256": {
+              "$ref": "urn:parity:emission:v1#/$defs/sha256"
+            },
+            "target_sha256": {
+              "$ref": "urn:parity:emission:v1#/$defs/sha256"
+            },
+            "declaration": {
+              "$ref": "#/$defs/asyncSpan"
+            }
+          },
+          "additionalProperties": false
+        },
+        "key": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "callback": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "selection": {
+          "$ref": "#/$defs/asyncSpan"
+        }
+      },
+      "additionalProperties": false
+    },
+    "loaderPair": {
+      "type": "object",
+      "required": ["path", "emitted_sha256", "sites"],
+      "properties": {
+        "path": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "emitted_sha256": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "urn:parity:emission:v1#/$defs/sha256"
+          }
+        },
+        "sites": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/loaderSite"
+          },
+          "contains": {
+            "properties": {
+              "kind": {
+                "const": "then"
+              }
+            }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "loaderBinding": {
+      "type": "object",
+      "required": [
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "assumptions",
+        "trusted_computing_base",
+        "model_sha256",
+        "schema_version",
+        "checked_during_emission",
+        "resource_budget",
+        "analysis"
+      ],
+      "properties": {
+        "scope": {
+          "const": "Listed React.lazy loader invocations only. No proof of target implementations, module evaluation, lazy consumers, rendering or application parity."
+        },
+        "input_domain": {
+          "const": "Corresponding zero-argument calls with initialized bindings and a common dynamic import settlement and property lookup, including rejection and pending prefixes."
+        },
+        "observable_equivalence": {
+          "const": "Same import request, promise return, intervening events, export read, and default value or rejection through the reaction job."
+        },
+        "assumptions": {
+          "const": [
+            "Strict ESM with the recorded resolution. Shared import states, loader outcomes, external events, live bindings and property read effects. The target bodies may differ and remain obligations.",
+            "Ordinary same-realm native import promises with unmodified constructors, species, then and FIFO jobs. No synchronous failure starting an import or registering a reaction.",
+            "Fresh plain result records with no inherited thenables, accessors or interfering mutation. Corresponding identities and no observation of allocations.",
+            "Exclude timing, context propagation, promise hooks, rejection tracking, instrumentation, reflection, stack traces and resource observations."
+          ]
+        },
+        "trusted_computing_base": {
+          "const": [
+            "Git, filesystem, SHA-256, pinned TypeScript emission, Oxc AST and bindings",
+            "Parity loader matching, module resolution, ECMAScript import and promise correspondence and proof renderer",
+            "Lean 4.36.0 toolchain and kernel for checked artifacts only"
+          ]
+        },
+        "model_sha256": {
+          "const": "c89b0072ed440ba29bda1158c73ac5e220627e2d065a8c57dba3b6f21f6a58bf"
+        },
+        "schema_version": {
+          "const": "parity.loaders.v1"
+        },
+        "checked_during_emission": {
+          "const": false
+        },
+        "resource_budget": {
+          "const": {
+            "files": 64,
+            "matches": 32,
+            "per_file": 8,
+            "statements": 128,
+            "syntax_units": 8192
+          }
+        },
+        "analysis": {
+          "type": "object",
+          "required": ["scanned", "truncated", "matches"],
+          "properties": {
+            "scanned": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            },
+            "truncated": {
+              "type": "boolean"
+            },
+            "matches": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/loaderPair"
+              },
+              "maxItems": 32
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "loaderReport": {
+      "type": "object",
+      "required": [
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "assumptions",
+        "trusted_computing_base",
+        "model_sha256",
+        "schema_version",
+        "checked_during_emission",
+        "resource_budget",
+        "analysis",
+        "duration_ms"
+      ],
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/loaderBinding/properties/scope"
+        },
+        "input_domain": {
+          "$ref": "#/$defs/loaderBinding/properties/input_domain"
+        },
+        "observable_equivalence": {
+          "$ref": "#/$defs/loaderBinding/properties/observable_equivalence"
+        },
+        "assumptions": {
+          "$ref": "#/$defs/loaderBinding/properties/assumptions"
+        },
+        "trusted_computing_base": {
+          "$ref": "#/$defs/loaderBinding/properties/trusted_computing_base"
+        },
+        "model_sha256": {
+          "$ref": "#/$defs/loaderBinding/properties/model_sha256"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/loaderBinding/properties/schema_version"
+        },
+        "checked_during_emission": {
+          "$ref": "#/$defs/loaderBinding/properties/checked_during_emission"
+        },
+        "resource_budget": {
+          "$ref": "#/$defs/loaderBinding/properties/resource_budget"
+        },
+        "analysis": {
+          "$ref": "#/$defs/loaderBinding/properties/analysis"
+        },
+        "duration_ms": {
+          "type": "number",
+          "minimum": 0
         }
       },
       "additionalProperties": false
