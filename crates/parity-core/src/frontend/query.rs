@@ -8,7 +8,7 @@ use super::{
     string_intrinsic_equivalence,
 };
 use crate::sha256;
-pub use loader::{QueryLoaders, query_analysis};
+pub use loader::{QueryChain, QueryLoaders, QueryPages, query_analysis, query_chain};
 use oxc_ast::{
     AstKind,
     ast::{

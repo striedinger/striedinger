@@ -1,3 +1,4 @@
+mod pages;
 use super::{
     Consumer, Files, QueryProjections, RegExpSite, Span, exported, inspect, module, modules,
     project, query_projections, range, read, sha256, sources, stable, string_intrinsic_equivalence,
@@ -9,6 +10,7 @@ use oxc_ast::{
 };
 use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
+pub use pages::{QueryChain, QueryPages, query_chain};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 

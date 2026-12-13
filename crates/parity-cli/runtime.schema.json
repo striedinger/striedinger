@@ -377,6 +377,7 @@
         "duration_ms": { "type": "number", "minimum": 0 }
       }
     },
+    "query_pages": { "$ref": "#/$defs/queryPages" },
     "query_loaders": { "$ref": "#/$defs/queryLoaders" },
     "query_projections": { "$ref": "#/$defs/queryProjections" },
     "linked_returns": { "$ref": "#/$defs/linkedReturns" },
@@ -389,8 +390,229 @@
       }
     }
   },
-  "dependentRequired": { "query_loaders": ["query_projections"] },
+  "dependentRequired": { "query_pages": ["query_loaders"], "query_loaders": ["query_projections"] },
   "$defs": {
+    "pageNode": {
+      "type": "object",
+      "required": ["site", "tag", "props", "children"],
+      "properties": {
+        "site": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "tag": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65536
+        },
+        "props": {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65536
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pageNode"
+          },
+          "minItems": 0,
+          "maxItems": 31
+        }
+      },
+      "additionalProperties": false
+    },
+    "pageDependency": {
+      "type": "object",
+      "required": ["path", "emitted_sha256", "bindings", "opaque_tag"],
+      "properties": {
+        "path": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "emitted_sha256": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:parity:emission:v1#/$defs/sha256"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "bindings": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 32,
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65536
+          }
+        },
+        "opaque_tag": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "pageLink": {
+      "type": "object",
+      "required": [
+        "path",
+        "emitted_sha256",
+        "declaration",
+        "query_prop",
+        "parameter",
+        "loader",
+        "loader_binding",
+        "suspense_binding",
+        "suspense_path",
+        "dependencies",
+        "tree"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "emitted_sha256": {
+          "$ref": "urn:parity:emission:v1#/$defs/sha256"
+        },
+        "declaration": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "query_prop": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "parameter": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "loader": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "loader_binding": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65536
+        },
+        "suspense_binding": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65536
+        },
+        "suspense_path": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 31
+          },
+          "minItems": 0,
+          "maxItems": 7
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pageDependency"
+          },
+          "minItems": 1,
+          "maxItems": 30
+        },
+        "tree": {
+          "$ref": "#/$defs/pageNode"
+        }
+      },
+      "additionalProperties": false
+    },
+    "queryPages": {
+      "type": "object",
+      "required": [
+        "assumptions",
+        "input_domain",
+        "observable_equivalence",
+        "resource_budget",
+        "rule",
+        "schema_version",
+        "scope",
+        "trusted_computing_base",
+        "analysis"
+      ],
+      "properties": {
+        "assumptions": {
+          "const": [
+            "Initialized strict ESM and standard JSX construction preserving explicit own data props and children.",
+            "No interfering mutation, exotic props, special component defaults or reflection. Sibling components are opaque tokens."
+          ]
+        },
+        "input_domain": {
+          "const": "Arbitrary values of the listed stable page parameter binding on normal return."
+        },
+        "observable_equivalence": {
+          "const": "The selected loader prop is the original query binding under Suspense on both sides."
+        },
+        "resource_budget": {
+          "const": {
+            "bindings": 32,
+            "candidates": 64,
+            "depth": 8,
+            "nodes": 32,
+            "pages": 8,
+            "props_per_node": 32
+          }
+        },
+        "rule": {
+          "const": {
+            "checked_during_emission": false,
+            "model": "query-forwarding-v1",
+            "sha256": "eeaaa91f64974af22478777d9a50f124e69af0f7d56befffca1b917be664a76a",
+            "theorem": "Parity.QueryPage.verify"
+          }
+        },
+        "schema_version": {
+          "const": "parity.query-pages.v1"
+        },
+        "scope": {
+          "const": "Returned descriptor paths only. No framework input, render, invocation, sibling behavior or aggregate verdict."
+        },
+        "trusted_computing_base": {
+          "const": [
+            "Pinned TypeScript emission, Oxc strict syntax and binding resolution",
+            "Parity common page bytes, direct imports, stable reads and descriptor tree extraction"
+          ]
+        },
+        "analysis": {
+          "type": "object",
+          "required": ["candidates", "truncated", "matches"],
+          "properties": {
+            "candidates": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            },
+            "truncated": {
+              "type": "boolean"
+            },
+            "matches": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/pageLink"
+              },
+              "minItems": 0,
+              "maxItems": 8
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+
     "loaderDependency": {
       "type": "object",
       "required": ["path", "export", "emitted_sha256", "import"],
