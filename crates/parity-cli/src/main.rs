@@ -152,7 +152,7 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
         return app::against(args, r);
     }
     if args.len() < 3 || !matches!(args[0].as_str(), "compare" | "check" | "app" | "project") {
-        return Err("usage: parity prove-stderr (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity prove-forms (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity prove-choices (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity prove-props (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity prove-loaders (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity prove-scripts (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity prove-registrations (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity prove-controls (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity prove-interactions (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity prove-pages (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity prove-hosts (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity emission [--runtime [--routes] [--assume-regexp-intrinsics] [--assume-string-intrinsics[=unicode-17]] [--assume-global-undefined] [--assume-data-props] [--assume-array-intrinsics] [--assume-local-esm]] (before after | --against REV [--root path]); parity changes (before after | --against REV [--root path]); parity jsx original.tsx candidate.tsx; parity project (original-dir candidate-dir | --against REV [--root path]) [assumptions]; parity app original-dir candidate-dir [assumptions]; parity check --against REV [--root path] [assumptions]; parity check source-dir emitted-dir [assumptions]; parity compare original.ts candidate.ts [--domain number,number] [--function name] [--assume-immutable-records] [--assume-math-max | --assume-numeric-intrinsics] [--emit-smt path] [--proof certificate.json]; parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|DataProps.lean|ArrayCallbacks.lean|ArrayForward.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|UnicodeRuns.lean|RoleQueries.lean|SubtreeQueries.lean|ListQueries.lean|ListVisits.lean|Discard.lean|SearchParam.lean|QueryLoader.lean|Callback.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]; parity verify-batch [--bind-sources] [--emit-lean fresh.lean] cert.json ...".into());
+        return Err("usage: parity prove-stderr (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity prove-forms (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity prove-choices (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity prove-props (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity prove-loaders (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity prove-scripts (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity prove-registrations (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity prove-controls (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity prove-interactions (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity prove-pages (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity prove-hosts (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity emission [--runtime [--routes] [--assume-regexp-intrinsics] [--assume-string-intrinsics[=unicode-17]] [--assume-global-undefined] [--assume-data-props] [--assume-array-intrinsics] [--assume-local-esm]] (before after | --against REV [--root path]); parity changes (before after | --against REV [--root path]); parity jsx original.tsx candidate.tsx; parity project (original-dir candidate-dir | --against REV [--root path]) [assumptions]; parity app original-dir candidate-dir [assumptions]; parity check --against REV [--root path] [assumptions]; parity check source-dir emitted-dir [assumptions]; parity compare original.ts candidate.ts [--domain number,number] [--function name] [--assume-immutable-records] [--assume-math-max | --assume-numeric-intrinsics | --assume-stable-math] [--emit-smt path] [--proof certificate.json]; parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|DataProps.lean|ArrayCallbacks.lean|ArrayForward.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|UnicodeRuns.lean|RoleQueries.lean|SubtreeQueries.lean|ListQueries.lean|ListVisits.lean|Discard.lean|SearchParam.lean|QueryLoader.lean|Callback.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]; parity verify-batch [--bind-sources] [--emit-lean fresh.lean] cert.json ...".into());
     }
     let options = options(args, r)?;
     if args[0] == "app" || args[0] == "project" {
@@ -290,7 +290,9 @@ fn verify(
                         _ => Value::Number(10.0_f64.to_bits()),
                     })
                     .collect();
-                if !evaluate(a, &example)?.same_value(evaluate(b, &example)?) {
+                if let (Ok(left), Ok(right)) = (evaluate(a, &example), evaluate(b, &example))
+                    && !left.same_value(right)
+                {
                     witnesses.retain(|input| *input != example);
                     witnesses.truncate(7);
                     witnesses.insert(0, example);
@@ -364,10 +366,16 @@ fn solve(
                 json!("Z3 UNSAT; shared ToInt32 overapproximation; no Lean source proof");
         }
         Some("sat") if out.status.success() && out.stderr.is_empty() => {
-            if let Some(inputs) = response::model(&text, domains)
-                && !evaluate(a, &inputs)?.same_value(evaluate(b, &inputs)?)
-            {
-                return report_witnesses(r, a, b, &[inputs], "solver-model", layout);
+            if let Some(inputs) = response::model(&text, domains) {
+                let (Ok(left), Ok(right)) = (evaluate(a, &inputs), evaluate(b, &inputs)) else {
+                    r["diagnostic"] = json!(
+                        "SAT depends on implementation-approximated math. Concrete replay unavailable."
+                    );
+                    return Ok(());
+                };
+                if !left.same_value(right) {
+                    return report_witnesses(r, a, b, &[inputs], "solver-model", layout);
+                }
             }
             r["diagnostic"] = json!(
                 "SAT model was spurious or could not be decoded; abstraction requires refinement"
@@ -415,8 +423,12 @@ fn js(e: &Expr) -> String {
         Expr::Literal(Value::Null) => "null".into(),
         Expr::Input(i) => format!("p[{i}]"),
         Expr::Unary(UnaryOp::IsNumber, a) => format!("(typeof ({}) === 'number')", js(a)),
+        Expr::Unary(UnaryOp::PowerTen, a) => format!("(10 ** ({}))", js(a)),
         Expr::Unary(op, a) => format!("({}({}))", op.as_str(), js(a)),
         Expr::Binary(BinaryOp::Max, a, b) => format!("Math.max({}, {})", js(a), js(b)),
+        Expr::Binary(op @ (BinaryOp::Hypot | BinaryOp::SameValue), a, b) => {
+            format!("{}({}, {})", op.as_str(), js(a), js(b))
+        }
         Expr::Binary(op, a, b) => format!("({} {} {})", js(a), op.as_str(), js(b)),
         Expr::Select(t, a, b) => format!("({} ? {} : {})", js(t), js(a), js(b)),
     }
@@ -524,12 +536,14 @@ fn options<'a>(args: &'a [String], r: &mut Json) -> Result<CompareOptions<'a>, S
                         .collect::<Result<Vec<_>, _>>()?
                 });
             }
-            "--assume-math-max" | "--assume-numeric-intrinsics" => {
+            "--assume-math-max" | "--assume-numeric-intrinsics" | "--assume-stable-math" => {
                 if intrinsics != Intrinsics::None {
                     return Err("choose one intrinsic assumption".into());
                 }
                 intrinsics = if args[i] == "--assume-math-max" {
                     Intrinsics::MathMax
+                } else if args[i] == "--assume-stable-math" {
+                    Intrinsics::StableMath
                 } else {
                     Intrinsics::Numeric
                 };
@@ -605,10 +619,14 @@ fn record_options(options: &CompareOptions<'_>, r: &mut Json) -> Result<(), Stri
     if emit.is_some() && emit == proof_path {
         return Err("artifact paths must differ".into());
     }
-    if intrinsics == Intrinsics::Numeric {
+    if matches!(intrinsics, Intrinsics::Numeric | Intrinsics::StableMath) {
         r["assumptions"] = json!([
             "Pristine Math, Math.max, Math.abs, Math.floor, Math.round, Number, Number.NaN, Number.isFinite and Number.isSafeInteger without getters, proxies or modification"
         ]);
+        if intrinsics == Intrinsics::StableMath {
+            r["limitations"].as_array_mut().expect("limitations").push(json!("stable-math-v1 treats powers of ten and two-argument Math.hypot symbolically. Witnesses requiring concrete results from either operation are skipped."));
+            r["assumptions"].as_array_mut().expect("assumptions").push(json!("Pristine Object, Object.is and Math.hypot. Both programs use the same deterministic numeric implementation. Powers with literal base ten and two-argument Math.hypot are shared arbitrary functions of their ordered binary64 arguments, with NaNs indistinguishable."));
+        }
     } else if intrinsics == Intrinsics::MathMax {
         r["assumptions"] =
             json!(["Math and Math.max are pristine and unmodified; no getters or proxies"]);

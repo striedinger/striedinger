@@ -10,6 +10,8 @@ const PRELUDE: &str = r"
 (define-fun num ((v V)) (_ FloatingPoint 11 53) (ite ((_ is N) v) (number v) (ite ((_ is B) v) (ite (boolean v) one zero) (ite (= v L) zero nan))))
 (define-fun truth ((v V)) Bool (ite ((_ is N) v) (and (not (fp.isNaN (number v))) (not (fp.isZero (number v)))) (ite ((_ is B) v) (boolean v) false)))
 (define-fun nullish ((v V)) Bool (or (= v U) (= v L)))
+(declare-fun powerTen ((_ FloatingPoint 11 53)) (_ FloatingPoint 11 53))
+(declare-fun hypot ((_ FloatingPoint 11 53) (_ FloatingPoint 11 53)) (_ FloatingPoint 11 53))
 (declare-fun int32 ((_ FloatingPoint 11 53)) (_ BitVec 32))
 (define-fun from32 ((v (_ BitVec 32))) V (N ((_ to_fp 11 53) RNE v)))
 (define-fun strict ((left V) (right V)) Bool (ite (and ((_ is N) left) ((_ is N) right)) (fp.eq (number left) (number right)) (= left right)))
@@ -89,6 +91,7 @@ fn emit(expression: &Expr, output: &mut String, nodes: &mut BTreeMap<String, Str
         Expr::Unary(op, left) => {
             let left = emit(left, output, nodes);
             match op {
+                UnaryOp::PowerTen => format!("(N (powerTen (num {left})))"),
                 UnaryOp::IsNumber => format!("(B ((_ is N) {left}))"),
                 UnaryOp::IsSafeInteger => format!(
                     "(B (and ((_ is N) {left}) (fp.lt (fp.abs (number {left})) ((_ to_fp 11 53) #x4340000000000000)) (fp.eq (number {left}) (fp.roundToIntegral RTZ (number {left})))))"
@@ -120,6 +123,11 @@ fn emit(expression: &Expr, output: &mut String, nodes: &mut BTreeMap<String, Str
                 BinaryOp::Or => format!("(ite (truth {left}) {left} {right})"),
                 BinaryOp::Coalesce => format!("(ite (nullish {left}) {right} {left})"),
                 BinaryOp::Add | BinaryOp::Subtract | BinaryOp::Multiply | BinaryOp::Divide => {
+                    let (left, right) = if *op == BinaryOp::Multiply && left > right {
+                        (right, left)
+                    } else {
+                        (left, right)
+                    };
                     let op = match op {
                         BinaryOp::Add => "add",
                         BinaryOp::Subtract => "sub",
@@ -150,6 +158,8 @@ fn emit(expression: &Expr, output: &mut String, nodes: &mut BTreeMap<String, Str
                 }
                 BinaryOp::StrictEqual => format!("(B (strict {left} {right}))"),
                 BinaryOp::StrictUnequal => format!("(B (not (strict {left} {right})))"),
+                BinaryOp::Hypot => format!("(N (hypot (num {left}) (num {right})))"),
+                BinaryOp::SameValue => format!("(B (= {left} {right}))"),
                 BinaryOp::Max => format!("(maximum {left} {right})"),
             }
         }

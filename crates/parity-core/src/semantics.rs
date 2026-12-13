@@ -111,6 +111,7 @@ operators! { UnaryOp {
     Absolute => "Math.abs",
     Floor => "Math.floor",
     Round => "Math.round",
+    PowerTen => "power-ten",
     IsFinite => "Number.isFinite",
     IsSafeInteger => "Number.isSafeInteger",
     IsNumber => "typeof-number",
@@ -133,6 +134,8 @@ operators! { BinaryOp {
     Or => "||",
     Coalesce => "??",
     Max => "max",
+    Hypot => "Math.hypot",
+    SameValue => "Object.is",
 }}
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -230,7 +233,7 @@ fn int32(v: Value) -> i32 {
     num_traits::ToPrimitive::to_i32(&signed).unwrap_or_default()
 }
 
-#[doc = "# Errors\nReturns an error for an arity mismatch or a string input reserved for result labels."]
+#[doc = "# Errors\nRejects arity mismatches, string inputs and paths requiring implementation-approximated math."]
 pub fn evaluate(function: &Function, inputs: &[Value]) -> Result<Value, String> {
     if inputs.len() != function.arity {
         return Err("inputs must match function arity".into());
@@ -238,24 +241,38 @@ pub fn evaluate(function: &Function, inputs: &[Value]) -> Result<Value, String> 
     if inputs.iter().any(|input| matches!(input, Value::String(_))) {
         return Err("return labels cannot be inputs".into());
     }
-    Ok(interpret(&function.result, inputs))
+    interpret(&function.result, inputs)
+        .ok_or_else(|| "implementation-approximated result is symbolic only".into())
 }
 
-fn interpret(expression: &Expr, inputs: &[Value]) -> Value {
-    match expression {
+fn round(n: f64) -> Value {
+    let z = n.trunc();
+    let residual = n - z;
+    Value::number(if residual >= 0.5 {
+        z + 1.0
+    } else if residual < -0.5 {
+        z - 1.0
+    } else {
+        z
+    })
+}
+
+fn interpret(expression: &Expr, inputs: &[Value]) -> Option<Value> {
+    Some(match expression {
         Expr::Literal(v) => *v,
         Expr::Input(i) => inputs[*i],
         Expr::Select(t, left, right) => interpret(
-            if interpret(t, inputs).truthy() {
+            if interpret(t, inputs)?.truthy() {
                 left
             } else {
                 right
             },
             inputs,
-        ),
+        )?,
         Expr::Unary(op, left) => {
-            let left = interpret(left, inputs);
+            let left = interpret(left, inputs)?;
             match op {
+                UnaryOp::PowerTen => return None,
                 UnaryOp::IsNumber => Value::Boolean(matches!(left, Value::Number(_))),
                 UnaryOp::IsSafeInteger => Value::Boolean(matches!(left, Value::Number(bits) if {
                     let n = f64::from_bits(bits);
@@ -263,18 +280,7 @@ fn interpret(expression: &Expr, inputs: &[Value]) -> Value {
                 })),
                 UnaryOp::Absolute => Value::number(left.numeric().abs()),
                 UnaryOp::Floor => Value::number(left.numeric().floor()),
-                UnaryOp::Round => {
-                    let n = left.numeric();
-                    let z = n.trunc();
-                    let residual = n - z;
-                    Value::number(if residual >= 0.5 {
-                        z + 1.0
-                    } else if residual < -0.5 {
-                        z - 1.0
-                    } else {
-                        z
-                    })
-                }
+                UnaryOp::Round => round(left.numeric()),
                 UnaryOp::IsFinite => Value::Boolean(
                     matches!(left, Value::Number(bits) if f64::from_bits(bits).is_finite()),
                 ),
@@ -285,16 +291,16 @@ fn interpret(expression: &Expr, inputs: &[Value]) -> Value {
             }
         }
         Expr::Binary(op, left, right) => {
-            let left = interpret(left, inputs);
+            let left = interpret(left, inputs)?;
             match op {
-                BinaryOp::And if !left.truthy() => return left,
-                BinaryOp::Or if left.truthy() => return left,
+                BinaryOp::And if !left.truthy() => return Some(left),
+                BinaryOp::Or if left.truthy() => return Some(left),
                 BinaryOp::Coalesce if !matches!(left, Value::Undefined | Value::Null) => {
-                    return left;
+                    return Some(left);
                 }
                 _ => (),
             }
-            let right = interpret(right, inputs);
+            let right = interpret(right, inputs)?;
             let left_number = left.numeric();
             let right_number = right.numeric();
             match op {
@@ -324,6 +330,8 @@ fn interpret(expression: &Expr, inputs: &[Value]) -> Value {
                         !eq
                     })
                 }
+                BinaryOp::Hypot => return None,
+                BinaryOp::SameValue => Value::Boolean(left.same_value(right)),
                 BinaryOp::Max => Value::number(if left_number.is_nan() || right_number.is_nan() {
                     f64::NAN
                 } else if left_number == 0.0 && right_number == 0.0 {
@@ -339,10 +347,10 @@ fn interpret(expression: &Expr, inputs: &[Value]) -> Value {
                 }),
             }
         }
-    }
+    })
 }
 
-#[doc = "# Errors\nReturns an error if the domains cannot be enumerated or the functions cannot be evaluated on them."]
+#[doc = "# Errors\nRejects mismatched arities. Skips probes requiring implementation-approximated math."]
 pub fn counterexamples(
     left: &Function,
     right: &Function,
@@ -421,7 +429,10 @@ pub fn counterexamples(
                 v
             })
             .collect();
-        if !interpret(&left.result, &inputs).same_value(interpret(&right.result, &inputs)) {
+        if let Some(a) = interpret(&left.result, &inputs)
+            && let Some(b) = interpret(&right.result, &inputs)
+            && !a.same_value(b)
+        {
             result.push(inputs);
             if result.len() == 8 {
                 break;

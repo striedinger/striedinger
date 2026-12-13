@@ -180,11 +180,17 @@ pub enum Intrinsics {
     None,
     MathMax,
     Numeric,
+    StableMath,
 }
 
 impl Intrinsics {
+    fn numeric(self) -> bool {
+        matches!(self, Self::Numeric | Self::StableMath)
+    }
+
     fn reserved(self) -> &'static [&'static str] {
         match self {
+            Self::StableMath => &["Math", "Number", "Object", "undefined", "NaN", "Infinity"],
             Self::Numeric => &["Math", "Number", "undefined", "NaN", "Infinity"],
             Self::None | Self::MathMax => &["Math", "undefined", "NaN", "Infinity"],
         }
@@ -810,6 +816,12 @@ impl Control<'_, '_> {
     }
 }
 
+fn decimal_power(binary: &oxc_ast::ast::BinaryExpression<'_>, intrinsics: Intrinsics) -> bool {
+    intrinsics == Intrinsics::StableMath
+        && binary.operator.as_str() == "**"
+        && matches!(binary.left.without_parentheses(), Expression::NumericLiteral(n) if n.value.to_bits() == 10.0f64.to_bits())
+}
+
 fn expr(
     expression: &Expression<'_>,
     env: &Env,
@@ -837,7 +849,7 @@ fn expr(
             Expr::Literal(Value::String(text.to_owned().try_into()?))
         }
         Expression::StaticMemberExpression(member)
-            if intrinsics == Intrinsics::Numeric
+            if intrinsics.numeric()
                 && !member.optional
                 && member.property.name == "NaN"
                 && matches!(&member.object, Expression::Identifier(id) if id.name == "Number") =>
@@ -867,6 +879,9 @@ fn expr(
                 && matches!(&binary.right, Expression::StringLiteral(kind) if kind.value.as_str() == Some("number")) =>
         {
             Expr::Unary(UnaryOp::IsNumber, child(&test.argument)?)
+        }
+        Expression::BinaryExpression(binary) if decimal_power(binary, intrinsics) => {
+            Expr::Unary(UnaryOp::PowerTen, child(&binary.right)?)
         }
         Expression::BinaryExpression(binary) => {
             let op = BinaryOp::parse(binary.operator.as_str())?;
@@ -1013,20 +1028,20 @@ fn intrinsic<'a>(
             member.property.name.as_str(),
             call.arguments.len(),
         ) {
+            ("Object", "is", 2) if intrinsics == Intrinsics::StableMath => {
+                Expr::Binary(BinaryOp::SameValue, arg(0)?, arg(1)?)
+            }
+            ("Math", "hypot", 2) if intrinsics == Intrinsics::StableMath => {
+                Expr::Binary(BinaryOp::Hypot, arg(0)?, arg(1)?)
+            }
             ("Math", "max", 2) => Expr::Binary(BinaryOp::Max, arg(0)?, arg(1)?),
-            ("Math", "abs", 1) if intrinsics == Intrinsics::Numeric => {
-                Expr::Unary(UnaryOp::Absolute, arg(0)?)
-            }
-            ("Math", "floor", 1) if intrinsics == Intrinsics::Numeric => {
-                Expr::Unary(UnaryOp::Floor, arg(0)?)
-            }
-            ("Math", "round", 1) if intrinsics == Intrinsics::Numeric => {
-                Expr::Unary(UnaryOp::Round, arg(0)?)
-            }
-            ("Number", "isSafeInteger", 1) if intrinsics == Intrinsics::Numeric => {
+            ("Math", "abs", 1) if intrinsics.numeric() => Expr::Unary(UnaryOp::Absolute, arg(0)?),
+            ("Math", "floor", 1) if intrinsics.numeric() => Expr::Unary(UnaryOp::Floor, arg(0)?),
+            ("Math", "round", 1) if intrinsics.numeric() => Expr::Unary(UnaryOp::Round, arg(0)?),
+            ("Number", "isSafeInteger", 1) if intrinsics.numeric() => {
                 Expr::Unary(UnaryOp::IsSafeInteger, arg(0)?)
             }
-            ("Number", "isFinite", 1) if intrinsics == Intrinsics::Numeric => {
+            ("Number", "isFinite", 1) if intrinsics.numeric() => {
                 Expr::Unary(UnaryOp::IsFinite, arg(0)?)
             }
             _ => return Err("unsupported intrinsic or argument count".into()),

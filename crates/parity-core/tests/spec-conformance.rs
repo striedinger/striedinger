@@ -643,3 +643,162 @@ fn every_half_integer_exponent_and_its_neighbors_match_rust_node_bun_and_smt() {
         );
     }
 }
+
+#[test]
+fn only_the_operands_of_one_numeric_product_commute() {
+    use parity_core::{Intrinsics, lower_module};
+    let parse = |expr: &str| {
+        lower_module(
+            &format!("const f=(x,y,z)=>Math.round({expr});"),
+            Language::JavaScript,
+            None,
+            Intrinsics::Numeric,
+        )
+        .unwrap()
+        .function
+    };
+    let original = parse("(x * y) / z");
+    let swapped = parse("(y * x) / z");
+    assert_ne!(original, swapped);
+    let query = obligation(&original, &swapped, &[Domain::Modeled; 3], 1000).unwrap();
+    assert_eq!(query.matches("(fp.mul ").count(), 1);
+    assert_eq!(query.matches("(fp.div ").count(), 1);
+    let values = [
+        0.,
+        -0.,
+        f64::NAN,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        1.,
+        -1.,
+        f64::MAX,
+        f64::from_bits(1),
+    ]
+    .map(|x| Value::Number(x.to_bits()))
+    .into_iter()
+    .chain([
+        Value::Boolean(true),
+        Value::Boolean(false),
+        Value::Undefined,
+        Value::Null,
+    ])
+    .collect::<Vec<_>>();
+    for x in &values {
+        for y in &values {
+            let inputs = [*x, *y, Value::Number(1f64.to_bits())];
+            assert!(
+                evaluate(&original, &inputs)
+                    .unwrap()
+                    .same_value(evaluate(&swapped, &inputs).unwrap())
+            );
+        }
+    }
+    let inputs = [3.3f64, 5., 3.].map(|x| Value::Number(x.to_bits()));
+    assert_eq!(
+        evaluate(&original, &inputs).unwrap(),
+        Value::Number(6f64.to_bits())
+    );
+    assert_eq!(
+        evaluate(&parse("(x / z) * y"), &inputs).unwrap(),
+        Value::Number(5f64.to_bits())
+    );
+}
+
+#[test]
+fn stable_math_is_extensional_and_preserves_ordered_arguments() {
+    use parity_core::{Intrinsics, lower_module};
+    let parse = |expr: &str| {
+        lower_module(
+            &format!("const f=()=>{expr};"),
+            Language::JavaScript,
+            None,
+            Intrinsics::StableMath,
+        )
+        .unwrap()
+        .function
+    };
+    for (expr, expected) in [
+        ("Object.is(0,-0)", false),
+        ("Object.is(0/0,NaN)", true),
+        ("Object.is(null,undefined)", false),
+        ("Object.is(1,true)", false),
+        ("Object.is(undefined,undefined)", true),
+        ("Object.is(false,false)", true),
+        ("false && Math.hypot(3,4)", false),
+        ("true || 10 ** 2", true),
+    ] {
+        let actual = parse(expr);
+        assert_eq!(evaluate(&actual, &[]).unwrap(), Value::Boolean(expected));
+        assert!(
+            solver(
+                &obligation(
+                    &actual,
+                    &parse(if expected { "true" } else { "false" }),
+                    &[],
+                    1000
+                )
+                .unwrap()
+            )
+            .starts_with("unsat")
+        );
+    }
+    for (a, b, same) in [
+        ("10 ** true", "10 ** 1", true),
+        ("10 ** 2", "100", false),
+        ("10 ** 2", "10 ** 4", false),
+        ("Math.hypot(3,4)", "Math.hypot(4,3)", false),
+        ("Math.hypot(0,1)", "Math.hypot(-0,1)", false),
+        ("Math.hypot(null,+true)", "Math.hypot(0,1)", true),
+        ("Math.hypot(10,2)", "10 ** 2", false),
+    ] {
+        let actual = parse(a);
+        assert!(evaluate(&actual, &[]).is_err());
+        let answer = solver(&obligation(&actual, &parse(b), &[], 1000).unwrap());
+        assert!(
+            answer.starts_with(if same { "unsat" } else { "sat" }),
+            "{a} and {b}: {answer}"
+        );
+    }
+}
+
+#[test]
+fn stable_math_requires_its_own_contract_and_unshadowed_bindings() {
+    use parity_core::{Intrinsics, lower_module};
+    for call in ["Math.hypot(x,2)", "10 ** x", "Object.is(x,-0)"] {
+        for policy in [Intrinsics::None, Intrinsics::MathMax, Intrinsics::Numeric] {
+            assert!(
+                lower_module(
+                    &format!("const f=x=>{call};"),
+                    Language::JavaScript,
+                    None,
+                    policy
+                )
+                .is_err()
+            );
+        }
+    }
+    for source in [
+        "const f=Object=>Object.is(0,1);",
+        "const f=x=>{const Object=x;return Object.is(x,0)};",
+        "const Object=0; function f(x){return Object.is(x,0)}",
+        "const f=x=>Object.is(...x,2);",
+        "const f=x=>Object.is(x);",
+        "const f=x=>Math.hypot(x,2,3);",
+        "const f=x=>Math.hypot?.(x,2);",
+        "const f=x=>Math.hypot(x,'2');",
+        "const f=x=>x ** 10;",
+        "const f=x=>9 ** x;",
+        "const f=x=>10 ** '2';",
+    ] {
+        assert!(
+            lower_module(
+                source,
+                Language::JavaScript,
+                Some("f"),
+                Intrinsics::StableMath
+            )
+            .is_err(),
+            "{source}"
+        );
+    }
+}
