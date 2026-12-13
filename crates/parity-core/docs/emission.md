@@ -160,6 +160,30 @@ By induction on these expressions, every accepted subexpression completes and ea
 
 The [React regression test](../../parity-cli/applications/host_cases.py) uses the server renderer to exercise real hook calls with a throwing setup, a missing intermediate record and an exception in a later sibling. It executes only a fixed test fixture. The verifier never executes the submitted components.
 
+### Detecting stale meter and progress values
+
+An effect can keep updating the same DOM attribute after a rewrite moves the control elsewhere. For example, the original parent has `role="meter"` and a child bar with a ref. The replacement uses a plain wrapper with two children, a native `meter` and the same bar. A write to `bar.parentElement` now reaches the wrapper. If both readings start at zero and a write supplies 100, the original meter reads 100 and the native meter still reads zero.
+
+```sh
+target/release/parity emission --runtime --against 7a3cf79aa607462cf73782ca5bc2a707d70b080a --root apps/web > runtime.json
+jq '. as $r | .range_writes.pairs[]? | . as $w | $r.host_returns.pairs[$w.return_pair] as $p | $r.host_changes.files[$p.file] as $f | {module: $f.runtime_path, component: $f.sites[$p.site].export, transition: $w.transition}' runtime.json
+target/release/parity verify-proof crates/parity-core/proofs/RangeWrite.lean
+```
+
+`range_writes` is an optional `INCONCLUSIVE` diagnostic. A zero-based `return_pair` links to `host_returns.pairs`. Both sites record half-open UTF-8 byte spans in the emitted files for the control and the host carrying the ref. The effect records the ref allocation, setup function, captured `ref.current`, optional frame registration, write call and value argument. The parent is identified by the linked host change. `owner` selects the location read on each side. Array order is original then candidate.
+
+#### What qualifies
+
+- Both sides must already pass the initial render checks. The path goes through children of ordinary div or span hosts and array positions. One layout has an explicit `meter` or `progressbar` role on the parent and a single bar. The other has a wrapper without an explicit role, a direct native `meter` or `progress` and the bar, in either order. The direction may be reversed. The checker requires matching initial values, minimum zero and the same positive maximum. Initial values and bounds must be numeric literals representable as unsigned 16-bit integers.
+- The ref must have precisely two resolved uses, the attachment and a direct constant capture in an effect. The analyzer resolves the receiver of `setAttribute` through that binding. The setup text and relative capture and write positions must match. The supported write is a direct statement in the setup or in a named function passed to an unshadowed `requestAnimationFrame` in the setup. The receiver uses `parentElement` and the first argument is the literal `aria-valuenow`. This analysis can identify an unreachable statement.
+- Assume the indicated hosts mount in this topology. At the selected operation the captured node and parent must still be attached as shown. Assume the same decimal value is supplied to ordinary `setAttribute` on both sides, with no other writes or remounts. Parity substitutes zero and the common maximum. It does **not** evaluate the actual value expression, establish scheduling or infer that either input occurs in the app. These are test inputs for the transition model. Neither probe is a source counterexample.
+
+#### Mathematical claim and tests
+
+The [Lean model](../proofs/RangeWrite.lean) has two independent natural-number locations. `traceCorrect` proves a predictor that tracks only the observed value agrees with the full state machine after every write, for any finite sequence and fixed locations. `agreement` proves that reading different locations after writes to the parent gives identical traces exactly when every write equals the initial child value. The separate `verify-proof` command compares the supplied bytes with the embedded theorem and requires empty axiom reports for both results. Its `PROVEN_EQUIVALENT` verdict applies to the abstract predictor and the state machine. Ordinary runtime comparison never runs Lean for this rule.
+
+The connection to emitted code trusts Oxc, the Rust extraction and the model assumptions. Browser behavior, accessible names, other effects, actual argument evaluation and the application remain outside this theorem. The [React test](../../parity-cli/applications/range_cases.py) mounts a fixed pair, advances queued frames, reads the meter by role and compares the observed values with the probes. This is conformance evidence under jsdom. The verifier never executes candidate code.
+
 ### Independently checked host differences
 
 Use `prove-hosts` when you need evidence that the selected JSX **arguments** must differ, including when some props are dynamic. Use a fresh file outside both compared trees. The artifact is deterministic for the same verifier, snapshots, compiler, policy and selected sites.

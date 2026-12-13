@@ -115,7 +115,8 @@
     "key_probes": { "$ref": "#/$defs/keyProbes" },
     "render_paths": { "$ref": "#/$defs/renderPaths" },
     "host_changes": { "$ref": "#/$defs/hostChanges" },
-    "host_returns": { "$ref": "#/$defs/hostReturns" }
+    "host_returns": { "$ref": "#/$defs/hostReturns" },
+    "range_writes": { "$ref": "#/$defs/rangeWrites" }
   },
   "$defs": {
     "callbackCheck": {
@@ -1943,9 +1944,142 @@
         }
       },
       "additionalProperties": false
+    },
+    "rangeEffect": {
+      "type": "object",
+      "required": ["allocation", "setup", "capture", "frame", "write", "argument"],
+      "properties": {
+        "allocation": { "$ref": "#/$defs/asyncSpan" },
+        "setup": { "$ref": "#/$defs/asyncSpan" },
+        "capture": { "$ref": "#/$defs/asyncSpan" },
+        "frame": { "oneOf": [{ "$ref": "#/$defs/asyncSpan" }, { "type": "null" }] },
+        "write": { "$ref": "#/$defs/asyncSpan" },
+        "argument": { "$ref": "#/$defs/asyncSpan" }
+      },
+      "additionalProperties": false
+    },
+    "rangeSite": {
+      "type": "object",
+      "required": ["owner", "control", "attached", "effect"],
+      "properties": {
+        "owner": { "enum": ["parent", "child"] },
+        "control": { "$ref": "#/$defs/asyncSpan" },
+        "attached": { "$ref": "#/$defs/asyncSpan" },
+        "effect": { "$ref": "#/$defs/rangeEffect" }
+      },
+      "additionalProperties": false
+    },
+    "rangeProbe": {
+      "type": "object",
+      "required": ["write", "observed"],
+      "properties": {
+        "write": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "observed": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "integer", "minimum": 0, "maximum": 65535 }
+        }
+      },
+      "additionalProperties": false
+    },
+    "rangeTransition": {
+      "type": "object",
+      "required": ["role", "initial", "maximum", "sites", "probes"],
+      "properties": {
+        "role": { "enum": ["meter", "progressbar"] },
+        "initial": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "maximum": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "sites": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/rangeSite" },
+          "contains": { "properties": { "owner": { "const": "parent" } } },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        "probes": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/rangeProbe" },
+          "prefixItems": [
+            { "properties": { "write": { "const": 0 } } },
+            { "properties": { "write": { "minimum": 1 } } }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "rangePair": {
+      "type": "object",
+      "required": ["return_pair", "transition"],
+      "properties": {
+        "return_pair": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "transition": { "$ref": "#/$defs/rangeTransition" }
+      },
+      "additionalProperties": false
+    },
+    "rangeWrites": {
+      "type": "object",
+      "required": [
+        "assumptions",
+        "input_domain",
+        "observable_equivalence",
+        "rule",
+        "schema_version",
+        "scope",
+        "status",
+        "trusted_computing_base",
+        "pairs"
+      ],
+      "properties": {
+        "assumptions": {
+          "const": [
+            "Initial render assumptions apply. The indicated hosts mount directly with the detected initial attributes and stable parent relationships.",
+            "The captured ref points at the indicated host. The selected setAttribute operation completes with the same decimal value on each side and only changes the parent attribute.",
+            "No other writes, remounts or user code intervene. The effect and any frame callback may be unreachable."
+          ]
+        },
+        "input_domain": {
+          "const": "Synthetic writes of 0 and maximum to the parent aria-valuenow attribute. Values and bounds are nonnegative 16-bit integers. These probes do not evaluate the source argument."
+        },
+        "observable_equivalence": {
+          "const": "After each write, compare the parent aria-valuenow for an explicit range role with the native child value for the other layout."
+        },
+        "rule": {
+          "const": {
+            "checked_in_this_run": false,
+            "model": "range-write-v1",
+            "sha256": "041fb169fab164a6cc44b0f9c8eed3b638554c0a7a23425e38142f1a8e5c92e6",
+            "theorem": "Parity.RangeWrite.traceCorrect"
+          }
+        },
+        "schema_version": { "const": "parity.range-writes.v1" },
+        "scope": {
+          "const": "Potential stale meter or progress value after moving the control from a parent to a native child or conversely. No claim about execution, accessibility or application behavior."
+        },
+        "status": { "const": "INCONCLUSIVE" },
+        "trusted_computing_base": {
+          "const": [
+            "Pinned TypeScript emission",
+            "Oxc syntax, spans and bindings",
+            "Parity descriptor, hook and write linkage and two-location range model"
+          ]
+        },
+        "pairs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/rangePair" }
+        }
+      },
+      "additionalProperties": false
     }
   },
   "allOf": [
+    { "if": { "required": ["range_writes"] }, "then": { "required": ["host_returns"] } },
     {
       "if": { "required": ["host_returns"] },
       "then": {

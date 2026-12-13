@@ -31,6 +31,7 @@
         "numeric-order-v1",
         "guarded-paths-v1",
         "unicode-scan-v1",
+        "range-write-v1",
         "callback-completion-v1",
         "binary64-bitwise-number-v2",
         "primitive-boolean-v1",
@@ -67,6 +68,7 @@
           "order-position",
           "guarded-program",
           "abstract-unicode-cells",
+          "abstract-range-history",
           "abstract-callback-history",
           "number-boolean-null-undefined",
           "record",
@@ -183,6 +185,7 @@
         "lean-jsx-order",
         "lean-jsx-paths",
         "lean-unicode-scan",
+        "lean-range-write",
         "lean-callback-completion",
         "lean-bitwise-source",
         "lean-number-ir",
@@ -576,6 +579,38 @@
         "input_domain": { "const": ["evaluation-outcome"] },
         "observable_equivalence": {
           "const": "same branch, state, trace and abrupt or divergent outcome"
+        },
+        "translation_validation": false,
+        "output_encoding": false
+      }
+    },
+    {
+      "required": ["evidence_kind", "proof_checking_ms"],
+      "properties": {
+        "status": { "const": "PROVEN_EQUIVALENT" },
+        "evidence_kind": { "const": "lean-range-write" },
+        "semantic_model": { "const": "range-write-v1" },
+        "scope": {
+          "const": "Abstract range value predictor compared to two independent storage locations"
+        },
+        "counterexamples": { "maxItems": 0 },
+        "proof_artifacts": {
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "required": ["sha256"],
+            "properties": {
+              "theorem": { "const": "Parity.RangeWrite.traceCorrect" },
+              "axioms": { "const": [] }
+            }
+          }
+        },
+        "tool_versions": { "required": ["lean"] },
+        "source_mode": false,
+        "source_languages": false,
+        "input_domain": { "const": ["abstract-range-history"] },
+        "observable_equivalence": {
+          "const": "same readings after every write in any finite sequence for a fixed owner and target"
         },
         "translation_validation": false,
         "output_encoding": false

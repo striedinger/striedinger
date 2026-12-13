@@ -1,4 +1,5 @@
 mod obligation;
+mod range;
 mod render;
 use super::{
     continuations::{dynamic, range},
@@ -8,6 +9,7 @@ use super::{
 use oxc_ast::ast::{Argument, CallExpression, Expression, Function, Program, Statement};
 use oxc_semantic::Semantic;
 use oxc_span::{GetSpan, SourceType};
+pub use range::RangeWrite;
 pub use render::InitialRender;
 use serde::Serialize;
 use std::{collections::BTreeMap, sync::Arc};
@@ -106,6 +108,8 @@ pub struct HostChange {
     configs: [obligation::Config; 2],
     #[serde(skip)]
     pub initial_render: Option<Arc<[InitialRender; 2]>>,
+    #[serde(skip)]
+    pub range_write: Option<RangeWrite>,
 }
 
 type Expr<'a> = &'a Expression<'a>;
@@ -262,6 +266,7 @@ impl<'a> Walk<'a, '_> {
                     path: self.path.clone(),
                     hosts: [before, after],
                     initial_render: None,
+                    range_write: None,
                     configs: [original_props.as_ref(), candidate_props.as_ref()]
                         .map(obligation::Config::from_props),
                 });
@@ -340,6 +345,13 @@ pub fn host_changes(sources: [&str; 2]) -> Result<Vec<HostChange>, String> {
                             && renders[1].contains(change.hosts[1].call)
                         {
                             change.initial_render = Some(Arc::clone(&renders));
+                            change.range_write = range::compare(
+                                change,
+                                [original, candidate],
+                                [x, y],
+                                [left, right],
+                                sources,
+                            );
                         }
                     }
                 }

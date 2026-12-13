@@ -12,6 +12,7 @@ from referencing import Registry, Resource
 from host_cases import check_host_changes, check_host_proofs, check_host_returns
 from next_manifest import audit as audit_next
 from producer_cases import check_linked_keys, check_producers, check_render_paths
+from range_cases import check_range_writes
 from resolution import audit
 
 
@@ -1730,9 +1731,9 @@ def check_runtime(cli, folder):
     changes = json.loads((here.parent / "changes.schema.json").read_bytes())
     emission = json.loads((here.parent / "emission.schema.json").read_bytes())
     registry = Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in (changes, emission))
-    schema = json.loads((here.parent / "runtime.schema.json").read_bytes())
-    Draft202012Validator.check_schema(schema)
-    validator = Draft202012Validator(schema, registry=registry)
+    contract = json.loads((here.parent / "runtime.schema.json").read_bytes())
+    Draft202012Validator.check_schema(contract)
+    validator = Draft202012Validator(contract, registry=registry)
     check_callback_modules(cli, folder, validator, emission)
     check_async_probes(cli, folder, validator, emission)
     check_producers(cli, folder, validator, emission)
@@ -1740,9 +1741,10 @@ def check_runtime(cli, folder):
     check_render_paths(cli, folder, validator, emission)
     check_host_changes(cli, folder, validator, emission)
     check_host_returns(cli, folder, validator, emission)
+    check_range_writes(cli, folder, validator, emission, schema)
     proof = json.loads((here.parent / "host-proof.schema.json").read_bytes())
     Draft202012Validator.check_schema(proof)
-    proof_registry = registry.with_resource(schema["$id"], Resource.from_contents(schema))
+    proof_registry = registry.with_resource(contract["$id"], Resource.from_contents(contract))
     check_host_proofs(cli, folder, Draft202012Validator(proof, registry=proof_registry))
     check_string_probes(cli, folder, validator)
     check_comment_lines(cli, folder, validator, emission)
