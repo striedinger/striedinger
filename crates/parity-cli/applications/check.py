@@ -1134,6 +1134,69 @@ def check_emission(cli, folder):
     print("Checked pinned TypeScript emission, mixed solver results and a route mutation against independent output")
 
 
+def check_string_probes(cli, folder, validator):
+    base = folder / "string-probes"
+    roots = [base / name / "source" for name in ("before", "after")]
+    emission = json.loads((here.parent / "emission.schema.json").read_bytes())
+    words = ("key", "ask", "false", "seeds", "books", "skies", "stone", "skills", "s", "k")
+    emitted = []
+    for path, flags in zip(roots, ("i", "iu"), strict=True):
+        path.mkdir(parents=True)
+        lines = [
+            'const decimal = /^\\d+$/;',
+            'function clean(text: string) {return text.trim()}',
+            'export function unchanged(s: string) {return /^A$/i.test(s)}',
+            f'export function cell(text: string) {{ const t = clean(text); if (decimal.test(t)) return Number(t); '
+            f'if (/^false$/{flags}.test(t)) return false; return text }}',
+        ]
+        for i, word in enumerate(words):
+            lines.append(f'export function test{i}(s: string) {{return /^{word}$/{flags}.test(clean(s))}}')
+        (path / "input.mts").write_text("\n".join(lines))
+        config = path.parent / "config.json"
+        config.write_text(json.dumps({"files": ["source/input.mts"],
+                                      "compilerOptions": emission["properties"]["compiler"]["const"]["options"]}))
+        subprocess.run(["pnpm", "exec", "tsc", "--project", config], cwd=root, check=True, timeout=60)
+        emitted.append((path.parent / "out/input.mjs").read_bytes())
+    proc = subprocess.run([cli, "emission", "--runtime", *roots], capture_output=True, timeout=60)
+    report = json.loads(proc.stdout)
+    validator.validate(report)
+    (base / "result.json").write_bytes(proc.stdout)
+    if proc.returncode != 2 or report["status"] != "UNSUPPORTED" or report["coverage"]["unresolved"] != 1:
+        raise RuntimeError("Differential evidence changed verification coverage")
+    probes = report["string_probes"]
+    row, = probes["files"]
+    if probes["status"] != "NOT_EQUIVALENT" or probes["different_exports"] != len(words) + 1:
+        raise RuntimeError(probes)
+    if row["emitted_sha256"] != [hashlib.sha256(data).hexdigest() for data in emitted]:
+        raise RuntimeError("Probe inputs differ from standalone emission")
+    exports = ["cell", *[f"test{i}" for i in range(len(words))]]
+    entries = {e["name"]: e for e in row["entries"]}
+    if entries["unchanged"]["status"] != "TESTED_ONLY" or entries["unchanged"]["counterexamples"]:
+        raise RuntimeError("No witness must never earn verification credit")
+    witnesses = [entries[name]["counterexamples"][0] for name in exports]
+    if witnesses[0]["inputs"][0]["payload"] != "fal\u017fe" or not entries["cell"]["skipped"]:
+        raise RuntimeError(entries["cell"])
+    inputs = [w["inputs"][0]["payload"] for w in witnesses]
+    driver = f'const samples = {json.dumps(inputs)}; console.log(JSON.stringify([{",".join(exports)}].map((f,i)=>f(samples[i]))))'
+    for i, key in enumerate(("original", "candidate")):
+        for name in exports:
+            start, end = entries[name]["declarations"][i]
+            if not emitted[i][start:end].startswith(f"function {name}(".encode()):
+                raise RuntimeError("Witness points at the wrong declaration")
+        expected = [w[key]["payload"] for w in witnesses]
+        for engine in (["node", "--permission", "--input-type=module", "-"], ["bun", "-"]):
+            actual = subprocess.run(engine, input=emitted[i] + driver.encode(), capture_output=True, check=True, timeout=5)
+            if json.loads(actual.stdout) != expected:
+                raise RuntimeError(actual.stdout)
+    for edit in (dict(probes, status="TESTED_ONLY"), dict(probes, files=[]), dict(probes, different_exports=0)):
+        if validator.is_valid(dict(report, string_probes=edit)):
+            raise RuntimeError("Accepted inconsistent export witnesses")
+    entries["cell"]["counterexamples"] = []
+    if validator.is_valid(report):
+        raise RuntimeError("Accepted missing export witness")
+    print(f"Replayed {len(exports)} Unicode string witnesses against independent TypeScript output on Node and Bun")
+
+
 def check_runtime(cli, folder):
     changes = json.loads((here.parent / "changes.schema.json").read_bytes())
     emission = json.loads((here.parent / "emission.schema.json").read_bytes())
@@ -1141,6 +1204,7 @@ def check_runtime(cli, folder):
     schema = json.loads((here.parent / "runtime.schema.json").read_bytes())
     Draft202012Validator.check_schema(schema)
     validator = Draft202012Validator(schema, registry=registry)
+    check_string_probes(cli, folder, validator)
     base = folder / "runtime"
     roots = [base / side / "source" for side in ("original", "candidate")]
     emitted = []

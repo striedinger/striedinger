@@ -41,6 +41,8 @@ The [runtime schema](../../parity-cli/runtime.schema.json) references both emiss
 
 A structural pass using this rule reports `PROVEN_EQUIVALENT` with `runtime_binding_identity`. This depends on Oxc parsing and spans, the grammar rule and Parity byte comparison. It carries no Lean certificate. A pass that also uses Z3 remains `SOLVER_VERIFIED`. Unresolved edits block the aggregate as usual. Verification policy should pin the command and expected schema, since selecting runtime observations changes the claim.
 
+For still-unsupported modules, [string probes](string-probes.md) can find concrete differences in exported functions that use regular expressions. The optional `string_probes` section records these separately and leaves verification coverage unchanged.
+
 ## Compiler boundary
 
 - Git mode compares the selected commit with the tracked working tree and non-ignored untracked files under the root. Directory mode takes dedicated snapshots without `.git` or `node_modules`. Only paths and file bytes are modeled. Require identical inputs outside the root. Symlinks, runtime path collisions and oversize inputs fail closed.

@@ -1,0 +1,39 @@
+# Detecting changed string classification
+
+```sh
+target/release/parity emission --runtime --against main --root apps/web > report.json
+jq '.string_probes.files[] | .runtime_path as $path | .entries[]? | select(.status == "NOT_EQUIVALENT") | {path: $path, name, counterexamples}' report.json
+```
+
+The [runtime emission check](emission.md) automatically tries concrete primitive strings on unresolved pairs of emitted modules. Inspect `string_probes` even when the enclosing command exits 2. Its evidence is separate from structural and solver coverage. No function names or assumed TypeScript parameter types are required.
+
+## A real counterexample
+
+The Web data tools changed `/^false$/i` to `/^false$/iu`. The string `"fal\u017fe"` contains the long s character ſ. In Unicode mode, case-insensitive matching uses simple or common Unicode folding, which maps ſ to s. Legacy case-insensitive matching prevents a non-ASCII character from being converted to an ASCII character in this way. See ECMA-262 [Canonicalize](https://tc39.es/ecma262/#sec-runtime-semantics-canonicalize-ch), [RegExpBuiltinExec](https://tc39.es/ecma262/#sec-regexpbuiltinexec) and [RegExp.prototype.test](https://tc39.es/ecma262/#sec-regexp.prototype.test).
+
+For the Web tree at `c67459fc59bb23edbadb230d3e4129dc9e45e2db` compared to `7a3cf79aa607462cf73782ca5bc2a707d70b080a`, Parity found the following export-level witnesses on that input.
+
+| Function in `data/shared/infer-cell-value.ts` | Original   | Candidate   |
+| --------------------------------------------- | ---------- | ----------- |
+| `classifyCell`                                | `"string"` | `"boolean"` |
+| `inferCellValue`                              | `"falſe"`  | `false`     |
+
+The results describe direct calls to freshly initialized exports. A caller might constrain the input, transform it or ignore the output. Use a separate integration test to establish caller impact.
+
+## Execution boundary
+
+1. Only paired modules with an `UNSUPPORTED` selector comparison and the emitted substring `.test(` on both sides are considered. Oxc checks emitted strict ESM including regex syntax. Lowering requires closed modules containing function declarations, empty statements and optional `const` regex declarations. Imports, other initialization and directives block this pass.
+2. Pair named unary function exports. Require ordinary synchronous declarations and one plain parameter. Resolve each local and helper reference to its declaration using Oxc. Each call has fresh local slots indexed by declaration start byte. Only matching direct functions and ordinary non-stateful regex calls are interpreted. A read of an uninitialized or unknown slot stops that input.
+3. The typed instruction set supports local constants, blocks, branches, returns, local unary calls, Boolean negation, short-circuit operators, strict equality, conditional expressions, primitive string trim, regex test, `Number.NaN` and `Number.isNaN`. Values are strings, booleans, null, undefined and NaN. An unsupported operation produces a stop instruction. Reaching one on either side discards the entire pair of calls for that input. Untaken branches remain lazy. A throw, effect, unsupported coercion or exhausted instruction budget cannot substitute for a return value.
+4. Generate strings from alphanumeric runs in literal patterns, long s and Kelvin sign substitutions for case-insensitive patterns, supplementary characters, whitespace and simple controls. This deterministic corpus is incomplete. It never establishes equivalence, even for a short regex.
+5. Send a bounded JSON batch to a fixed Node interpreter using standard unmodified intrinsics. It receives patterns as data for `new RegExp` and never evaluates application source. The driver compares primitive results with `Object.is` and reruns a differing input before recording it. For a completed export entry, `completed` counts pairs of normal results including the first difference, and `skipped` counts attempted inputs without two supported completions. A search stops at the first difference per export.
+
+## Reading and reproducing evidence
+
+The [runtime schema](../../parity-cli/runtime.schema.json) includes the optional `parity.string-probes.v1` section. Rerun with the same Git trees, CLI, compiler, Node version and assumptions. The interpreter digest binds the trusted JS driver. The IR digest hashes the compact serialized Rust probe for that module, including both modules, export list and input corpus. Source spans are half-open UTF-8 byte ranges in the original emitted modules. Tagged values distinguish Booleans from strings. NaN uses the canonical hex payload `7ff8000000000000` for SameValue comparison.
+
+- `NOT_EQUIVALENT` here identifies a concrete difference on at least one direct unary export. It leaves the surrounding unresolved module and aggregate verification status unchanged.
+- Per-export `TESTED_ONLY` means some pairs completed and no difference was found. `UNSUPPORTED` means no pair completed. An overall probe status of `INCONCLUSIVE` grants no credit. Check diagnostics for worker failures and `truncated` for scheduling or batch limits.
+- The trusted base includes Oxc parsing and symbol resolution, Parity lowering, the trusted tool search path, Linux process limits, the fixed JS interpreter, V8 regex semantics and Unicode tables. No SMT or Lean claim follows from this pass. CI independently compiles trusted fixtures, checks the reported declaration spans and runs the witnesses against the emitted functions on Node and Bun.
+
+Each module has a limit of 8,192 syntax units and 32 functions. Patterns are ASCII with at most 128 bytes and flags from `imsu`. The pass tracks at most 32 patterns per module. Global and sticky flags are excluded because `lastIndex` is observable state. Expression and statement nesting limits are 24 and 12 respectively. A batch covers up to 32 module pairs and 512 KiB of IR with a 10-second scheduling deadline. Each module pair receives up to 256 strings, with 512 instructions and eight call frames per side per attempt. The Node worker uses permission mode with no filesystem grants, cleared environment except PATH, disabled string code generation and interpreted regexes. It has a 64 MiB old-space limit, 4 GiB address space, four CPU seconds and a five-second wall timeout. A failed worker invalidates the batch. These limits do not protect against vulnerabilities in the trusted runtime.
