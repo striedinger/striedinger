@@ -7,6 +7,7 @@ pub use predicate::{KeyProbe, RenderPath};
 mod completion;
 mod producer;
 pub use producer::ProducerProbe;
+mod registration;
 mod wrapper;
 use super::{
     bindings, modules, parse_bounded,
@@ -19,6 +20,7 @@ use oxc_ast::{
 };
 use oxc_semantic::{Scoping, Semantic};
 use oxc_span::{ContentEq, GetSpan, SourceType, Span};
+pub use registration::Registration;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -41,6 +43,8 @@ pub struct Continuation {
     caller_sha256: [String; 2],
     #[serde(skip)]
     pub checks: Vec<CallbackCheck>,
+    #[serde(skip)]
+    pub registration: Option<Registration>,
     #[serde(skip)]
     pub join: Option<JoinPath>,
     #[serde(skip)]
@@ -375,7 +379,10 @@ pub fn continuations(
                     )
                 })
                 .collect();
+            let registration =
+                registration::pair([&original, &candidate], [&x, &y], &producers, &checks);
             result.push(Continuation {
+                registration,
                 caller: path.to_owned(),
                 caller_sha256: digests.clone(),
                 fulfillment_guards: [
