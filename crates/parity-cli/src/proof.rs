@@ -15,6 +15,8 @@ use std::{
     time::Instant,
 };
 
+pub(crate) const DISCARD: &str = include_str!("../../parity-core/proofs/Discard.lean");
+const DISCARD_AUDIT: &str = "'Parity.Discard.sameCalls' does not depend on any axioms";
 pub(crate) const CALLBACK: &str = include_str!("../../parity-core/proofs/Callback.lean");
 const CALLBACK_AUDIT: &str = "'Parity.Callback.sameHistory' does not depend on any axioms";
 pub(crate) const RANGE_WRITE: &str = include_str!("../../parity-core/proofs/RangeWrite.lean");
@@ -213,6 +215,7 @@ enum Theorem {
     UnicodeRuns,
     UnicodeMatches,
     RangeWrite,
+    Discard,
     Callback,
 }
 
@@ -373,6 +376,21 @@ fn describe_effects(result: &mut Json) -> (&'static str, Json) {
     ("Parity.BatchEffects.schedules", json!([]))
 }
 
+fn describe_discard(result: &mut Json) -> (&'static str, Json) {
+    result["scope"] =
+        json!("Private calls with identical recursive bodies and discarded normal results");
+    result["semantic_model"] = json!("discarded-returns-v1");
+    result["evidence_kind"] = json!("lean-discarded-returns");
+    result["input_domain"] = json!(["abstract-discarded-calls"]);
+    result["observable_equivalence"] = json!(
+        "same discarded completions, exceptions, states and traces at every finite call depth"
+    );
+    result["limitations"] = json!([
+        "Abstract theorem only. Shared bodies, inert parameter reads and discarded results assumed. No source correspondence or termination proof."
+    ]);
+    ("Parity.Discard.sameCalls", json!([]))
+}
+
 fn describe_props(result: &mut Json) -> (&'static str, Json) {
     result["scope"] = json!("Read-only continuations of abstract data bindings");
     result["semantic_model"] = json!("data-props-v1");
@@ -431,6 +449,7 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
             ]);
             ("Parity.RangeWrite.traceCorrect", json!([]))
         }
+        Theorem::Discard => describe_discard(result),
         Theorem::Callback => {
             result["scope"] = json!(
                 "Ordinary callback completion over shared body outcomes and an adaptive caller"
@@ -516,6 +535,7 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
 fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), String> {
     let (script, expected) = match selected {
         Theorem::RangeWrite => (RANGE_WRITE, RANGE_WRITE_AUDIT),
+        Theorem::Discard => (DISCARD, DISCARD_AUDIT),
         Theorem::Callback => (CALLBACK, CALLBACK_AUDIT),
         Theorem::Join => (JOIN, JOIN_AUDIT),
         Theorem::RoleQueries => (ROLE_QUERIES, ROLE_QUERIES_AUDIT),
@@ -565,7 +585,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
 
 pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     if args.len() < 2 {
-        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|DataProps.lean|ArrayCallbacks.lean|ArrayForward.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|UnicodeRuns.lean|RoleQueries.lean|SubtreeQueries.lean|ListQueries.lean|ListVisits.lean|Callback.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|DataProps.lean|ArrayCallbacks.lean|ArrayForward.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|UnicodeRuns.lean|RoleQueries.lean|SubtreeQueries.lean|ListQueries.lean|ListVisits.lean|Discard.lean|Callback.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
     }
     let bytes = read_bounded(&args[1], CERTIFICATE_BYTES as u64)?;
     if args
@@ -577,6 +597,7 @@ pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     let selected = match bytes.as_str() {
         LEGACY => Some(Theorem::Bitwise),
         RANGE_WRITE => Some(Theorem::RangeWrite),
+        DISCARD => Some(Theorem::Discard),
         CALLBACK => Some(Theorem::Callback),
         JOIN => Some(Theorem::Join),
         ROLE_QUERIES => Some(Theorem::RoleQueries),
