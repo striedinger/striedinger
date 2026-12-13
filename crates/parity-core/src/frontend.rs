@@ -46,6 +46,8 @@ pub use hosts::{
     FramePaths, HostChange, InitialRender, ListCheck, MappedReturn, RangeWrite, RoleCheck,
     SubtreeCheck, VisitCheck, host_changes,
 };
+mod interactions;
+pub use interactions::{InteractionChecks, interaction_checks};
 mod jsx;
 mod layout_identity;
 pub use jsx::{

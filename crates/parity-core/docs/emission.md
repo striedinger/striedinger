@@ -209,6 +209,27 @@ This trusts TypeScript emission, Oxc resolution, slot extraction, the common tre
 
 At web tree `3b770303` the MTA page returns an `IosToolScreen` descriptor. Its child at index one is the Suspense boundary. `MtaDashboardLoader` receives `searchParams` directly. The changed `JsonLd` at index zero remains an opaque component. Replacing the query with a freshly resolved promise or passing a shadowed value prevents this link.
 
+### Comparing button handlers through an optimistic state provider
+
+```sh
+target/release/parity emission --runtime --against 7a3cf79aa607462cf73782ca5bc2a707d70b080a --root apps/web > /tmp/web.json
+jq '.interaction_checks.analysis.matches[] | {view, provider, component, hook}' /tmp/web.json
+target/release/parity prove-interactions --emit-lean /tmp/Interactions.lean --against 7a3cf79aa607462cf73782ca5bc2a707d70b080a --root apps/web
+target/release/parity prove-interactions --check-lean /tmp/Interactions.lean --against 7a3cf79aa607462cf73782ca5bc2a707d70b080a --root apps/web
+```
+
+**Keep the two observations separate.** The historical pair links `TrainFilter` to `useMtaNavigation` in `mta-navigation-provider.js`. Its root changes from a `div` with explicit role `group` to a `fieldset` without an explicit role. The host proof still records that difference. For the interaction comparison, take the corresponding button closures in isolation after successful initialization. Compare effects and final states for the same sequence of invocations. The surrounding element, dispatch, native form behavior, layout, reconciliation, accessibility and navigation completion are outside this observation. Neither file gets aggregate credit.
+
+The optional `interaction_checks` section identifies pairs before runtime normalization. The view has one directly exported synchronous function with a leading local import call and a final JSX return. Require the direct button and a button returned by a synchronous map callback in that order. Both must have explicit button type, pressed prop and ordinary click functions. Only the exact literal tag and role edit may differ. Check both hooks by named import, resolve the relative provider unambiguously on each side and require an ordinary named export. This establishes a call site, not that the exported hook invokes every function in the provider.
+
+The provider edit replaces an unbound `undefined` argument of the imported React `useOptimistic` with a private leading `const` initialized by unbound `undefined`, or the reverse. Require the declaration to have exactly one reference, the resolved argument, and no writes. Reject `eval`, alias capture, other declaration edits and any changes to the remaining provider bytes. Under [GetBindingValue](https://tc39.es/ecma262/#sec-declarative-environment-records-getbindingvalue-n-s), after initialization both argument reads yield the same value if every unbound `undefined` read is standard and effect-free. A [cycle](https://tc39.es/ecma262/#sec-innermoduleevaluation) can expose a hoisted function before initialization. The local read would throw then. The CI fixture exercises this case on Node. The theorem assumes no such early use or retained effects from it.
+
+A match records half-open UTF-8 byte ranges in each emitted file. `frame` covers the root tag through the start of the first shared prop. The two `handlers` mark function expressions. `alias.erased` includes the declaration and one following LF if present. `argument` marks the identifier. The five `fragments` hash, in order, the view prefix and suffix outside `frame`, then the provider before its first non-import statement, from the end of the optional declaration to the argument, and after the argument. Rust first compares the five pairs of slices byte for byte. The remaining code includes closures and their lexical context, including the URL builder, router arguments, pending update and refresh in the historical pair. Changing even one query key loses the link.
+
+[Interaction.lean](../proofs/Interaction.lean) checks equality of the five fragment identities, handler offsets relative to the common suffix, and initialized seed observations. It also checks inequality of the host tags and hypothetical early read results. The model quantifies over every shared deterministic transition function on these projected continuations, any initial state and every finite event list. Corresponding replies and schedules can be part of the inputs. This is a congruence proof. The kernel does not interpret JavaScript, React or URLs. It trusts hashing, the frontend and the argument that the omitted syntax cannot influence the selected continuation under the [reported assumptions](../../parity-cli/interaction-proof.schema.json). In particular require corresponding imports, ordinary data and no observations through the parent or changed view, including reentry.
+
+Use a fresh artifact outside the inputs. As with pages, a successful proof covers only listed pairs. Check `application_status`, the expected inventory and the pinned artifact. The CLI binds the original and emitted snapshots and exact assumptions, regenerates the expected bytes and audits Lean's output. Limits are 64 candidate views, eight matches, 8192 syntax units per module, 256 KiB per proof, 20 seconds and 2 GiB for Lean. Literal discovery hints can miss other controls. Absent links, truncation and changed certificates cannot pass.
+
 ### Moving a destructuring parameter into the body
 
 ```js

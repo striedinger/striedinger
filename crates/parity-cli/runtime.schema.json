@@ -377,6 +377,7 @@
         "duration_ms": { "type": "number", "minimum": 0 }
       }
     },
+    "interaction_checks": { "$ref": "#/$defs/interactionReport" },
     "query_pages": { "$ref": "#/$defs/queryPages" },
     "query_loaders": { "$ref": "#/$defs/queryLoaders" },
     "query_projections": { "$ref": "#/$defs/queryProjections" },
@@ -526,6 +527,244 @@
         },
         "tree": {
           "$ref": "#/$defs/pageNode"
+        }
+      },
+      "additionalProperties": false
+    },
+    "interactionSide": {
+      "type": "object",
+      "required": [
+        "view_sha256",
+        "provider_sha256",
+        "frame",
+        "fieldset",
+        "handlers",
+        "hook_call",
+        "argument",
+        "alias",
+        "fragments"
+      ],
+      "properties": {
+        "view_sha256": {
+          "$ref": "urn:parity:emission:v1#/$defs/sha256"
+        },
+        "provider_sha256": {
+          "$ref": "urn:parity:emission:v1#/$defs/sha256"
+        },
+        "frame": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "fieldset": {
+          "type": "boolean"
+        },
+        "handlers": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/asyncSpan"
+          }
+        },
+        "hook_call": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "argument": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "alias": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["erased", "declaration", "resolved"],
+              "properties": {
+                "erased": {
+                  "$ref": "#/$defs/asyncSpan"
+                },
+                "declaration": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65536
+                },
+                "resolved": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65536
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fragments": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": {
+            "$ref": "urn:parity:emission:v1#/$defs/sha256"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "interactionPair": {
+      "type": "object",
+      "required": ["view", "component", "hook", "provider", "sides"],
+      "properties": {
+        "view": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "component": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "hook": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "provider": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "sides": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/interactionSide"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "interactionBinding": {
+      "type": "object",
+      "required": [
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "assumptions",
+        "trusted_computing_base",
+        "model_sha256",
+        "schema_version",
+        "checked_during_emission",
+        "resource_budget",
+        "analysis"
+      ],
+      "properties": {
+        "scope": {
+          "const": "Projected button and provider continuations only. Host tag and role differ. No proof of module initialization, actual dispatch, routing, DOM or application equivalence."
+        },
+        "input_domain": {
+          "const": "Finite sequences of corresponding direct or mapped button events and provider actions after successful initialization."
+        },
+        "observable_equivalence": {
+          "const": "Equal handler effects and final states under the shared continuation semantics with the outer host omitted. A pre-initialization read would differ."
+        },
+        "assumptions": {
+          "const": [
+            "Strict ESM with the recorded bindings, no use before initialization, corresponding starting states, imports and globals. Unbound undefined always reads the standard value without effects.",
+            "Ordinary data props, standard React JSX and hooks, dense ordinary arrays with standard map. Corresponding events, scheduling, external inputs and replies.",
+            "Observe the returned button descriptors and corresponding closures in isolation. No observation of the omitted parent, role, ancestry, event targets, DOM, reconciliation or reentry through the changed view.",
+            "No observation of source, locations, timing, resources, weak reachability or instrumentation."
+          ]
+        },
+        "trusted_computing_base": {
+          "const": [
+            "Git, filesystem, SHA-256, pinned TypeScript emission and Oxc bindings",
+            "Parity link resolution, fragment and handler extraction, common continuation argument and Lean renderer",
+            "Lean 4.36.0 toolchain and kernel for independently checked artifacts only"
+          ]
+        },
+        "model_sha256": {
+          "const": "1d2c158f144882b02a781c47d2df0e8bbdb66bdce061f6fe3d3895f0869ff371"
+        },
+        "schema_version": {
+          "const": "parity.interactions.v1"
+        },
+        "checked_during_emission": {
+          "const": false
+        },
+        "resource_budget": {
+          "const": {
+            "candidates": 64,
+            "matches": 8,
+            "syntax_units": 8192
+          }
+        },
+        "analysis": {
+          "type": "object",
+          "required": ["candidates", "truncated", "matches"],
+          "properties": {
+            "candidates": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 64
+            },
+            "truncated": {
+              "type": "boolean"
+            },
+            "matches": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/interactionPair"
+              },
+              "maxItems": 8
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "interactionReport": {
+      "type": "object",
+      "required": [
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "assumptions",
+        "trusted_computing_base",
+        "model_sha256",
+        "schema_version",
+        "checked_during_emission",
+        "resource_budget",
+        "analysis",
+        "duration_ms"
+      ],
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/interactionBinding/properties/scope"
+        },
+        "input_domain": {
+          "$ref": "#/$defs/interactionBinding/properties/input_domain"
+        },
+        "observable_equivalence": {
+          "$ref": "#/$defs/interactionBinding/properties/observable_equivalence"
+        },
+        "assumptions": {
+          "$ref": "#/$defs/interactionBinding/properties/assumptions"
+        },
+        "trusted_computing_base": {
+          "$ref": "#/$defs/interactionBinding/properties/trusted_computing_base"
+        },
+        "model_sha256": {
+          "$ref": "#/$defs/interactionBinding/properties/model_sha256"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/interactionBinding/properties/schema_version"
+        },
+        "checked_during_emission": {
+          "$ref": "#/$defs/interactionBinding/properties/checked_during_emission"
+        },
+        "resource_budget": {
+          "$ref": "#/$defs/interactionBinding/properties/resource_budget"
+        },
+        "analysis": {
+          "$ref": "#/$defs/interactionBinding/properties/analysis"
+        },
+        "duration_ms": {
+          "type": "number",
+          "minimum": 0
         }
       },
       "additionalProperties": false
