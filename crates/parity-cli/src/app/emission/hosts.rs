@@ -14,6 +14,7 @@ pub(super) fn run(
     let start = Instant::now();
     let mut files = Vec::new();
     let mut returns = Vec::new();
+    let mut writes = Vec::new();
     let mut skipped = vec![];
     let mut scanned = 0;
     let mut count = 0;
@@ -47,6 +48,9 @@ pub(super) fn run(
         }
         for (index, row) in rows.iter().enumerate() {
             if let Some(renders) = row.initial_render.as_deref() {
+                if let Some(link) = &row.range_write {
+                    writes.push(json!({"return_pair":returns.len(),"transition":link}));
+                }
                 returns.push(json!({"file":files.len(), "site":index, "renders":renders}));
             }
         }
@@ -60,6 +64,22 @@ pub(super) fn run(
     }
     if scanned == 0 {
         return;
+    }
+    if !writes.is_empty() {
+        parent["range_writes"] = json!({
+            "schema_version":"parity.range-writes.v1","status":"INCONCLUSIVE",
+            "scope":"Potential stale meter or progress value after moving the control from a parent to a native child or conversely. No claim about execution, accessibility or application behavior.",
+            "input_domain":"Synthetic writes of 0 and maximum to the parent aria-valuenow attribute. Values and bounds are nonnegative 16-bit integers. These probes do not evaluate the source argument.",
+            "observable_equivalence":"After each write, compare the parent aria-valuenow for an explicit range role with the native child value for the other layout.",
+            "assumptions":[
+                "Initial render assumptions apply. The indicated hosts mount directly with the detected initial attributes and stable parent relationships.",
+                "The captured ref points at the indicated host. The selected setAttribute operation completes with the same decimal value on each side and only changes the parent attribute.",
+                "No other writes, remounts or user code intervene. The effect and any frame callback may be unreachable."
+            ],
+            "trusted_computing_base":["Pinned TypeScript emission","Oxc syntax, spans and bindings","Parity descriptor, hook and write linkage and two-location range model"],
+            "rule":{"model":"range-write-v1","sha256":super::sha256(crate::proof::RANGE_WRITE.as_bytes()),"theorem":"Parity.RangeWrite.traceCorrect","checked_in_this_run":false},
+            "pairs":writes
+        });
     }
     if !returns.is_empty() {
         parent["host_returns"] = json!({

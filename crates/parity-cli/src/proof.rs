@@ -16,6 +16,10 @@ use std::{
 
 pub(crate) const CALLBACK: &str = include_str!("../../parity-core/proofs/Callback.lean");
 const CALLBACK_AUDIT: &str = "'Parity.Callback.sameHistory' does not depend on any axioms";
+pub(crate) const RANGE_WRITE: &str = include_str!("../../parity-core/proofs/RangeWrite.lean");
+const RANGE_WRITE_AUDIT: &str = "
+'Parity.RangeWrite.traceCorrect' does not depend on any axioms
+'Parity.RangeWrite.agreement' does not depend on any axioms";
 const UNICODE_SCAN: &str = include_str!("../../parity-core/proofs/UnicodeScan.lean");
 const UNICODE_SCAN_AUDIT: &str =
     "'Parity.UnicodeScan.sameFirstMatch' does not depend on any axioms";
@@ -164,11 +168,27 @@ enum Theorem {
     Order,
     Paths,
     UnicodeScan,
+    RangeWrite,
     Callback,
 }
 
 fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json) {
     match selected {
+        Theorem::RangeWrite => {
+            result["scope"] = json!(
+                "Abstract range value predictor compared to two independent storage locations"
+            );
+            result["semantic_model"] = json!("range-write-v1");
+            result["evidence_kind"] = json!("lean-range-write");
+            result["input_domain"] = json!(["abstract-range-history"]);
+            result["observable_equivalence"] = json!(
+                "same readings after every write in any finite sequence for a fixed owner and target"
+            );
+            result["limitations"] = json!([
+                "Predictor correctness only. No equivalence of the two owners, source binding, browser semantics or scheduling guarantee."
+            ]);
+            ("Parity.RangeWrite.traceCorrect", json!([]))
+        }
         Theorem::Callback => {
             result["scope"] = json!(
                 "Ordinary callback completion over shared body outcomes and an adaptive caller"
@@ -253,6 +273,7 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
 
 fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), String> {
     let (script, expected) = match selected {
+        Theorem::RangeWrite => (RANGE_WRITE, RANGE_WRITE_AUDIT),
         Theorem::Callback => (CALLBACK, CALLBACK_AUDIT),
         Theorem::UnicodeScan => (UNICODE_SCAN, UNICODE_SCAN_AUDIT),
         Theorem::Bitwise => (LEGACY, LEGACY_AUDIT),
@@ -289,11 +310,12 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
 
 pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     if args.len() < 2 {
-        return Err("usage: parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|Callback.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+        return Err("usage: parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|Callback.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
     }
     let bytes = read_bounded(&args[1], CERTIFICATE_BYTES as u64)?;
     let selected = match bytes.as_str() {
         LEGACY => Some(Theorem::Bitwise),
+        RANGE_WRITE => Some(Theorem::RangeWrite),
         CALLBACK => Some(Theorem::Callback),
         UNICODE_SCAN => Some(Theorem::UnicodeScan),
         JSX_GUARD => Some(Theorem::Guard),
