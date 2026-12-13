@@ -68,6 +68,15 @@ fn obligation(change: Replacement, budget: &mut Budget) -> Json {
                             .unwrap_or_else(|| json!({"kind":"undefined"}))
                     })
                     .collect();
+                if change.kind == "branch_condition" {
+                    result["branch_difference"] = json!({"inputs":args,"original":witness["original"],"candidate":witness["candidate"],"replay":"Node on validated branch IR. Site reachability and enclosing outcome unknown."});
+                    result["counterexamples"] = json!([]);
+                    result["status"] = json!("INCONCLUSIVE");
+                    result["diagnostic"] = json!(
+                        "The decisions differ for these current bindings. The site may be unreachable or both branches may have the same behavior."
+                    );
+                    return result;
+                }
                 let mut replay = "Node on validated selector IR. Caller reachability unknown.";
                 if let Some(operation) = &change.preserved_operation {
                     if operation.receiver.is_none() {
@@ -277,7 +286,11 @@ fn model(changes: &[Json], report: &mut Json) {
         .iter()
         .filter_map(|c| c["obligations"].as_array())
         .flatten();
-    if entries.clone().any(|entry| entry["kind"] != "function") {
+    if entries.clone().any(|entry| {
+        entry["kind"]
+            .as_str()
+            .is_some_and(|k| k.starts_with("jsx_"))
+    }) {
         report["semantic_model"] = json!("selector-jsx-v4");
         report["assumptions"].as_array_mut().expect("assumption list").push(json!("JSX lowering preserves the surrounding code and evaluation order. JSX inputs are independent current bindings or the value of a preserved evaluation. Their reachability through initializers or callers is unknown."));
     }
@@ -329,5 +342,18 @@ fn model(changes: &[Json], report: &mut Json) {
             .push(json!(
                 "Parity module constant resolution, exact initializer and read-order checks"
             ));
+    }
+    if entries.clone().any(|s| s["kind"] == "branch_condition") {
+        report["semantic_model"] = json!("selector-branches-v1");
+        report["scope"] = json!(
+            "Universal replacement of changed bodies, JSX sites and branch decisions in fixed source context. Reachability and enclosing outcomes are outside this check."
+        );
+        let observable = report["observable_equivalence"]
+            .as_str()
+            .expect("observable equivalence");
+        report["observable_equivalence"] = json!(format!(
+            "{observable} Pure if and ternary tests must preserve ToBoolean for all initialized site bindings."
+        ));
+        report["assumptions"].as_array_mut().expect("assumption list").push(json!("Unchanged surrounding code reaches each branch with the same current bindings. No assumptions on their values, including after an await."));
     }
 }

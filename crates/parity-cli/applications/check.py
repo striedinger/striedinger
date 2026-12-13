@@ -777,6 +777,80 @@ def check_order_changes(cli, folder):
     subprocess.run(["node", "--permission", "--input-type=module", "-"], input=program.encode(), check=True, timeout=5)
 
 
+def check_branch_changes(cli, folder):
+    validator = Draft202012Validator(json.loads((here.parent / "changes.schema.json").read_text()))
+    base = folder / "branches"
+    predicate = 'export function present(x: unknown) { return typeof x === "string" && x.length > 0; }'
+    source = """import {present as test} from './predicate.js';
+export async function record(read, write) {
+    const x = await read();
+    if (test(x)) write(x);
+}
+export function args(x?: string) {
+    return test(x) ? [x] : [];
+}
+export function constant() {return test(undefined) ? [1] : [];}"""
+    files = []
+    for name, guard in [("before", "test(x)"), ("after", 'typeof x === "string" && x !== ""'),
+                        ("broken", 'typeof x === "string"')]:
+        path = base / name / "logic.ts"
+        path.parent.mkdir(parents=True)
+        fixed = {"before": "test(undefined)", "after": "false", "broken": "true"}
+        path.write_text(source.replace("test(x)", guard).replace("test(undefined)", fixed[name]))
+        path.with_name("predicate.ts").write_text(predicate)
+        files.append(str(path))
+    for side, code in [("after", 0), ("broken", 2)]:
+        run = subprocess.run([cli, "changes", base / "before", base / side], capture_output=True, timeout=30)
+        report = json.loads(run.stdout)
+        validator.validate(report)
+        (base / f"{side}.json").write_bytes(run.stdout)
+        if run.returncode != code or report["semantic_model"] != "selector-branches-v1":
+            raise RuntimeError(report)
+        entries = report["changes"][0]["obligations"]
+        if len(entries) != 3 or any(e["kind"] != "branch_condition" or e["counterexamples"] for e in entries):
+            raise RuntimeError(report)
+        if validator.is_valid(dict(report, semantic_model="selector-jsx-v8")):
+            raise RuntimeError("Accepted branch evidence under an older model")
+        if code == 2:
+            for entry in entries:
+                difference = entry["branch_difference"]
+                inputs = [] if entry["name"] == "constant" else [{"kind": "string", "payload": ""}]
+                if (entry["status"] != "INCONCLUSIVE" or difference["inputs"] != inputs
+                        or difference["original"]["payload"] or not difference["candidate"]["payload"]):
+                    raise RuntimeError(entry)
+            entries[0]["status"] = "SOLVER_VERIFIED"
+            if validator.is_valid(report):
+                raise RuntimeError("Accepted a branch disagreement as verified")
+        else:
+            del entries[0]["linked_helpers"]
+            if validator.is_valid(report):
+                raise RuntimeError("Accepted a branch without its import evidence")
+    project = base / "tsconfig.json"
+    project.write_text(json.dumps({"files": files, "compilerOptions": {
+        "module": "ESNext", "target": "ESNext", "types": [], "noCheck": True, "rootDir": ".", "outDir": "output"}}))
+    subprocess.run(["pnpm", "exec", "tsc", "--project", project], cwd=root, check=True, timeout=60)
+    output = (base / "output").resolve()
+    (output / "package.json").write_text('{"type":"module"}')
+    oracle = """
+for (const side of ["before", "after", "broken"]) {
+  const {record, args, constant} = await import("./" + side + "/logic.js");
+  if (constant().length !== Number(side === "broken")) throw Error("wrong constant guard");
+  for (const x of [undefined, null, "", "ok", "💡", -0, NaN, true, 1n, Symbol(), new String("x"),
+                   { get length() { throw Error("unexpected read"); } }]) {
+    const expected = Number(typeof x === "string" && (side === "broken" || x !== ""));
+    const seen = [];
+    let reads = 0;
+    await record(() => { reads++; return x; }, item => seen.push(item));
+    if (reads !== 1 || seen.length !== expected || args(x).length !== expected ||
+        (expected && (seen[0] !== x || args(x)[0] !== x))) throw Error("wrong decision");
+  }
+}
+"""
+    subprocess.run(["node", "--permission", f"--allow-fs-read={output}", "--input-type=module", "-"],
+                   input=oracle.encode(), cwd=output, check=True, timeout=5)
+    print("Checked imported branch guards against TypeScript output for calls after await and array returns")
+
+
 def check_import_changes(cli, folder):
     validator = Draft202012Validator(json.loads((here.parent / "changes.schema.json").read_text()))
     base = folder / "jsx-imports"
@@ -1390,6 +1464,7 @@ def check_build(cli, folder):
     check_guard_effects(cli, folder)
     check_effect_changes(cli, folder)
     check_import_changes(cli, folder)
+    check_branch_changes(cli, folder)
     check_order_changes(cli, folder)
     check_path_changes(cli, folder)
     check_module_thresholds(cli, folder)

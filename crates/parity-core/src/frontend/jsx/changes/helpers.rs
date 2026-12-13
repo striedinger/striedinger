@@ -229,6 +229,10 @@ impl<'a, 'b> Calls<'a, 'b> {
         }
     }
 
+    pub(super) fn has_imports(&self) -> bool {
+        !self.named.is_empty()
+    }
+
     pub(super) fn link<'e>(
         &mut self,
         ctx: &mut Context<'_>,

@@ -200,6 +200,7 @@ fn selector(f: &Function<'_>, scope: &Scoping, linked: bool) -> Result<Component
 }
 
 struct Body<'a> {
+    branch: Option<sites::Site<'a>>,
     sites: Vec<sites::Site<'a>>,
     name: String,
     parameters: Vec<String>,
@@ -210,7 +211,7 @@ struct Body<'a> {
 
 fn bodies<'a>(
     source: &str,
-    program: &oxc_ast::ast::Program<'_>,
+    program: &'a oxc_ast::ast::Program<'a>,
     semantic: &oxc_semantic::Semantic<'_>,
     containers: &[&'a oxc_ast::ast::JSXExpressionContainer<'a>],
     calls: &mut helpers::Calls<'_, '_>,
@@ -256,6 +257,7 @@ fn bodies<'a>(
             sites::find(f, containers, semantic, frames, &program.comments, calls)
         });
         bodies.push(Body {
+            branch: sites::branch(f, semantic.scoping(), &program.comments, calls),
             sites,
             name: id.name.to_string(),
             parameters,
@@ -348,6 +350,14 @@ fn pair_bodies(
         i = a.end;
         j = b.end;
         if original[a.start..i] == candidate[b.start..j] {
+            continue;
+        }
+        if (a.ir.is_err() || b.ir.is_err())
+            && let (Some(x), Some(y)) = (a.branch, b.branch)
+            && let Some(edit) =
+                sites::pair_branch(&a.name, [(a.start, i), (b.start, j)], sources, [x, y])
+        {
+            changes.push(edit);
             continue;
         }
         if (!a.sites.is_empty() || !b.sites.is_empty()) && (a.ir.is_err() || b.ir.is_err()) {

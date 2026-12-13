@@ -47,9 +47,31 @@ A non-string object passes through by identity. Removing the early return fails 
 
 The directory command inventories regular files under dedicated roots. Git mode resolves a commit and compares its selected subtree with tracked and non-ignored untracked working files. Both use the [application snapshot](application.md) limits and reject symlinks and runtime path collisions. Each path and SHA-256 content digest must match or appear in the change list. Renames, extensions, additions, deletions, assets and configuration edits all block success. The manifest hash covers ordered triples of runtime key, actual path and digest. File metadata, empty directories, ignored files and inputs outside the chosen scope are outside this model.
 
-Oxc separately parses each changed JS, MJS, TS, MTS, JSX or TSX module. Parity pairs top-level named function declarations in source order including private, exported and named default declarations. It checks every byte before, between and after paired brace-delimited bodies, including function signatures. Equal bodies can be opaque. Each changed body must lower completely on both sides or contain only the JSX edits described below. Changing code outside the paired declarations, replacing a handler, inserting a directive or adding a comment within a selector fails closed.
+Oxc separately parses each changed JS, MJS, TS, MTS, JSX or TSX module. Parity pairs top-level named function declarations in source order including private, exported and named default declarations. It checks every byte before, between and after paired brace-delimited bodies, including function signatures. Equal bodies can be opaque. Each changed body must lower completely on both sides or contain only the branch or JSX edits described below. Changing code outside the paired declarations, replacing a handler, inserting a directive or adding a comment within a selector fails closed.
 
 For whole-body selector edits the argument for composition is by substitution. The same declaration is installed, retaining its binding, parameter list, name, length and construction behavior. Each changed body terminates without invoking external code, observing mutable state, writing to it or allocating observable objects. Under the assumptions below, replacing any invocation leaves the surrounding computation in the same state with the same result. Applying that step at each call preserves finite prefixes of execution even when unchanged code is effectful. This argument relies on unchanged evaluation contexts and the semantic model. Parity does not execute, typecheck or prove the opaque context.
+
+## Imported predicates in ordinary branches
+
+`selector-branches-v1` extends the [local predicate rule](#linking-a-local-predicate-in-a-jsx-test) to a decision in a named function. For example, given the pure `hasText` implementation in `apps/web/lib/values.ts`, compare
+
+```text
+return hasText(forwardedAddress) ? normalizeClientAddress(forwardedAddress) : "unknown";
+```
+
+with
+
+```text
+return typeof forwardedAddress === "string" && forwardedAddress !== "" ? normalizeClientAddress(forwardedAddress) : "unknown";
+```
+
+Keep whitespace outside the test identical when using `changes`. The [emission check](emission.md) compares the compiler's output and accounts for any changes to emitted imports.
+
+After any leading variable declarations, the first statement must be an [if statement](https://tc39.es/ecma262/#sec-if-statement) or a direct return of a [conditional expression](https://tc39.es/ecma262/#sec-conditional-operator). At least one side must link a supported unary helper with an identifier argument. All reads resolve to initialized parameters or preceding initialized `const` and `let` bindings, apart from the linked import and global `undefined`. Generators, function directives, comments inside the test, unknown calls, getter arguments and changes to the surrounding bytes fail this rule. Both arms can contain opaque operations.
+
+The `branch_condition` obligation compares ToBoolean on both tests for every combination of current values. The tests terminate synchronously without side effects. Under the same history they select the same unchanged continuation if the SMT query is unsatisfiable. An earlier `await` can supply an arbitrary result or reject before the decision. Parity makes no claim about the scheduling of tasks or the values produced by external code.
+
+A replayed disagreement gives `INCONCLUSIVE` with `branch_difference`. Its `inputs` follow `parameters` in order and denote site bindings, which can include local variables. For example, accepting the empty string can change the branch even if every reachable call supplies a nonempty string. The CLI replays the decision IR alone. It does not call the application, infer reachability or conclude that the enclosing return value changed.
 
 ## JSX expressions inside opaque components
 

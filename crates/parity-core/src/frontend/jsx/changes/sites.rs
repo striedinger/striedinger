@@ -28,7 +28,7 @@ pub(super) struct Site<'a> {
 
 fn lower<'a>(
     scope: &Scoping,
-    limits: &Limits,
+    limits: Option<&Limits>,
     available: &Environment<'_>,
     e: &'a Expression<'a>,
     test: bool,
@@ -45,7 +45,8 @@ fn lower<'a>(
         elements: 0,
         mode: super::super::Mode::Site(available, None),
     };
-    let ordered = operation.and_then(|expr| NumericOrder::extract(expr, Some((limits, scope))));
+    let ordered =
+        operation.and_then(|expr| NumericOrder::extract(expr, limits.map(|l| (l, scope))));
     let linked = operation.and_then(|op| calls.link(&mut ctx, op));
     let (helper, operand, substitution) = if let Some((helper, arg)) = linked {
         (
@@ -263,6 +264,59 @@ fn frame(params: &FormalParameters<'_>, start: u32, body: Option<&FunctionBody<'
     available
 }
 
+pub(super) fn branch<'a>(
+    f: &'a Function<'a>,
+    scope: &Scoping,
+    comments: &[oxc_ast::ast::Comment],
+    calls: &mut helpers::Calls<'_, '_>,
+) -> Option<Site<'a>> {
+    let body = f.body.as_ref()?;
+    if !calls.has_imports() || f.declare || f.generator || !body.directives.is_empty() {
+        return None;
+    }
+    let statement = body
+        .statements
+        .iter()
+        .find(|s| !matches!(s, Statement::VariableDeclaration(_)))?;
+    let test = match statement {
+        Statement::IfStatement(branch) => &branch.test,
+        Statement::ReturnStatement(r) => {
+            let Expression::ConditionalExpression(c) = r.argument.as_ref()? else {
+                return None;
+            };
+            &c.test
+        }
+        _ => return None,
+    };
+    if comments
+        .iter()
+        .any(|c| test.span().contains_inclusive(c.span))
+    {
+        return None;
+    }
+    let bindings = frame(&f.params, body.span.start, Some(body));
+    let available = Environment {
+        scopes: vec![(&bindings, true)],
+        position: test.span().start,
+    };
+    let site = lower(scope, None, &available, test, true, calls);
+    (site.ir.is_ok() && site.operand.is_none() && site.order.is_none()).then_some(site)
+}
+
+pub(super) fn pair_branch(
+    name: &str,
+    spans: [(usize, usize); 2],
+    sources: [&str; 2],
+    [a, b]: [Site<'_>; 2],
+) -> Option<Replacement> {
+    if a.helper.is_none() && b.helper.is_none() {
+        return None;
+    }
+    let mut edit = pair(name, spans, sources, [vec![a], vec![b]]).ok()?.pop()?;
+    edit.kind = "branch_condition";
+    Some(edit)
+}
+
 pub(super) fn find<'a>(
     f: &Function<'_>,
     containers: &[&'a JSXExpressionContainer<'a>],
@@ -293,7 +347,14 @@ pub(super) fn find<'a>(
             continue;
         }
         let visible = frames.visible(semantic, container);
-        let mut site = lower(semantic.scoping(), &frames.limits, &visible, e, test, calls);
+        let mut site = lower(
+            semantic.scoping(),
+            Some(&frames.limits),
+            &visible,
+            e,
+            test,
+            calls,
+        );
         if comments
             .iter()
             .any(|c| c.span.start >= site.span.start && c.span.start < site.span.end)

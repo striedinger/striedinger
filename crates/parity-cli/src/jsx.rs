@@ -122,7 +122,7 @@ pub(super) fn solve(comparison: &JsxComparison, result: &mut Json) -> Result<(),
         .ok_or("out-of-domain JSX model")?;
     let simplify = if matches!(
         result["kind"].as_str(),
-        Some("jsx_condition" | "jsx_effect_condition")
+        Some("jsx_condition" | "jsx_effect_condition" | "branch_condition")
     ) {
         json!("boolean")
     } else {
