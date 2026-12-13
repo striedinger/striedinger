@@ -1,4 +1,5 @@
 mod compiler;
+mod probes;
 mod runtime;
 
 use super::{File, Json, Snapshot, changes, identity, json, sha256};
@@ -68,6 +69,7 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     report["coverage"] = checks.coverage;
     if runtime {
         report["coverage"]["binding_identity"] = json!(bindings.len());
+        report["string_probes"] = probes::run(&outputs, &checks.entries);
     }
     report["changes"] = Json::Array(checks.entries);
     report["status"] = json!(checks.status);

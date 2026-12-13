@@ -21,6 +21,8 @@ mod modules;
 use modules::application::Imports;
 pub use modules::application::{Application, Import, ModuleSource};
 mod outputs;
+mod probes;
+pub use probes::{StringProbe, string_probe};
 mod project;
 pub use project::{ProjectFile, ProjectGraph};
 mod records;
@@ -52,6 +54,19 @@ fn syntax_cost(source: &str) -> usize {
     cost
 }
 
+fn parse_module<'a>(
+    allocator: &'a Allocator,
+    source: &'a str,
+    grammar: SourceType,
+) -> oxc_parser::ParserReturn<'a> {
+    Parser::new(allocator, source, grammar)
+        .with_options(oxc_parser::ParseOptions {
+            parse_regular_expression: true,
+            ..Default::default()
+        })
+        .parse()
+}
+
 #[doc = "# Errors\nRejects invalid emitted ECMAScript modules or oversized compiler output."]
 pub fn validate_emission<'a>(
     modules: impl Iterator<Item = (&'a str, &'a str)> + Send,
@@ -66,7 +81,7 @@ pub fn validate_emission<'a>(
                         return Err(format!("oversized emitted module at {path}"));
                     }
                     allocator.reset();
-                    let parsed = Parser::new(&allocator, source, SourceType::mjs()).parse();
+                    let parsed = parse_module(&allocator, source, SourceType::mjs());
                     if !parsed.diagnostics.is_empty() || parsed.fatal_error {
                         return Err(format!("invalid emitted syntax at {path}"));
                     }
@@ -263,8 +278,8 @@ fn parse_bounded<T: Send, const N: usize>(
         let allocator = Allocator::default();
         let mut programs = Vec::with_capacity(N);
         for source in sources {
-            let parsed = Parser::new(&allocator, source, grammar).parse();
-            if !parsed.diagnostics.is_empty() {
+            let parsed = parse_module(&allocator, source, grammar);
+            if !parsed.diagnostics.is_empty() || parsed.fatal_error {
                 return Err(format!("parse errors: {:?}", parsed.diagnostics));
             }
             programs.push(parsed.program);

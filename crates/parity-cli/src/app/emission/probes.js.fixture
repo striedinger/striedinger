@@ -1,0 +1,108 @@
+"use strict";
+const stopped = Symbol();
+function encode(value) {
+  if (value === undefined) return { kind: "undefined" };
+  if (value === null) return { kind: "null" };
+  if (Number.isNaN(value)) return { kind: "number", payload: "7ff8000000000000" };
+  if (typeof value !== "string" && typeof value !== "boolean") throw new Error();
+  return { kind: typeof value, payload: value };
+}
+
+function compileModule(ir) {
+  const patterns = ir.patterns.map(({ text, flags }) => new RegExp(text, flags));
+  return (name, input) => {
+    let budget = 512;
+    function call(slot, arg, depth) {
+      if (depth > 8 || !Object.hasOwn(ir.functions, slot)) throw stopped;
+      const fn = ir.functions[slot];
+      const locals = new Map([[fn.parameter, arg]]);
+      function expr({ op, args }) {
+        if (--budget < 0) throw stopped;
+        switch (op) {
+          case "string":
+          case "boolean": return args;
+          case "null": return null;
+          case "undefined": return undefined;
+          case "nan": return NaN;
+          case "read":
+            if (!locals.has(args)) throw stopped;
+            return locals.get(args);
+          case "is_nan": return Number.isNaN(expr(args));
+          case "not": return !expr(args);
+          case "trim": {
+            const v = expr(args);
+            if (typeof v !== "string") throw stopped;
+            return v.trim();
+          }
+          case "and": return expr(args[0]) && expr(args[1]);
+          case "or": return expr(args[0]) || expr(args[1]);
+          case "equal": return expr(args[0]) === expr(args[1]);
+          case "select": return expr(args[0]) ? expr(args[1]) : expr(args[2]);
+          case "test": {
+            const value = expr(args[1]);
+            if (typeof value !== "string") throw stopped;
+            return patterns[args[0]].test(value);
+          }
+          case "call": return call(args[0], expr(args[1]), depth + 1);
+          default: throw stopped;
+        }
+      }
+      function step({ op, args }) {
+        if (--budget < 0) throw stopped;
+        switch (op) {
+          case "bind":
+            locals.set(args[0],expr(args[1]));
+            return;
+          case "return": return { value: expr(args) };
+          case "if": {
+            const branch = expr(args[0]) ? args[1] : args[2];
+            if (branch) return step(branch);
+            return;
+          }
+          case "block": {
+            for (const instruction of args) {
+              const result = step(instruction);
+              if (result) return result;
+            }
+            return;
+          }
+          default: throw stopped;
+        }
+      }
+      const result = step({ op: "block", args: fn.body });
+      return result?.value;
+    }
+    try {
+      return call(ir.exports[name], input, 1);
+    } catch (e) {
+      if (e !== stopped) throw e;
+      return stopped;
+    }
+  };
+}
+
+function probe({ modules, exports, inputs }) {
+  const [before, after] = modules.map(compileModule);
+  return exports.map(name => {
+    const declarations = modules.map(m => m.functions[m.exports[name]].span);
+    let completed = 0;
+    let skipped = 0;
+    for (const text of inputs) {
+      const a = before(name, text);
+      const b = after(name, text);
+      if (a === stopped || b === stopped) {
+        skipped++;
+        continue;
+      }
+      completed++;
+      if (!Object.is(a, b)) {
+        if (!Object.is(a, before(name, text)) || !Object.is(b, after(name, text))) throw new Error();
+        const witness = { inputs: [encode(text)], original: encode(a), candidate: encode(b) };
+        return { name, declarations, completed, skipped, status: "NOT_EQUIVALENT", counterexamples: [witness] };
+      }
+    }
+    return { name, declarations, completed, skipped, status: completed ? "TESTED_ONLY" : "UNSUPPORTED", counterexamples: [] };
+  });
+}
+const work = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+process.stdout.write(JSON.stringify({ node: process.version, results: work.map(probe) }));
