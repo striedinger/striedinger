@@ -113,7 +113,7 @@ fn selector(f: &Function<'_>, scope: &Scoping) -> Result<Component, String> {
         root: None,
         nodes: 0,
         elements: 0,
-        selector: true,
+        mode: super::Mode::Selector,
     };
     for param in &f.params.items {
         let BindingPattern::BindingIdentifier(id) = &param.pattern else {
@@ -175,67 +175,81 @@ struct Body {
 }
 
 fn bodies(path: &str, source: &str) -> Result<Vec<Body>, String> {
-    parse_bounded(source, grammar(path)?, false, 4096, |program, scope| {
-        let mut bodies = Vec::new();
-        for statement in &program.body {
-            let f = match statement {
-                Statement::FunctionDeclaration(f) => f,
-                Statement::ExportDeclaration(export) => match &export.declaration {
-                    Declaration::FunctionDeclaration(f) => f,
-                    _ => continue,
-                },
-                Statement::ExportDefaultDeclaration(export) => match &export.declaration {
-                    ExportDefaultDeclarationKind::FunctionDeclaration(f) => f,
-                    _ => continue,
-                },
-                _ => continue,
-            };
-            let (Some(id), Some(body)) = (&f.id, &f.body) else {
-                continue;
-            };
-            let start = body.span.start as usize;
-            let end = body.span.end as usize;
-            if bodies.len() >= 128
-                || id.name.len() > 256
-                || source
-                    .get(start..end)
-                    .is_none_or(|text| !text.starts_with('{') || !text.ends_with('}'))
-            {
-                return Err("invalid or excessive function body ranges".into());
-            }
-            let parameters = f
-                .params
-                .items
-                .iter()
-                .filter_map(|p| match &p.pattern {
-                    BindingPattern::BindingIdentifier(name) => Some(name.name.to_string()),
-                    _ => None,
-                })
-                .collect();
-            let sites = if path.ends_with("sx") {
-                sites::find(f, scope, &program.comments)
+    let language = grammar(path)?;
+    parse_bounded(
+        source,
+        language,
+        false,
+        4096,
+        language.is_jsx(),
+        |program, semantic| {
+            let scope = semantic.scoping();
+            let containers = if language.is_jsx() {
+                sites::index(semantic)
             } else {
                 vec![]
             };
-            bodies.push(Body {
-                sites,
-                name: id.name.to_string(),
-                parameters,
-                start,
-                end,
-                ir: if program
-                    .comments
-                    .iter()
-                    .any(|c| c.span.start >= body.span.start && c.span.start < body.span.end)
+            let mut bodies = Vec::new();
+            for statement in &program.body {
+                let f = match statement {
+                    Statement::FunctionDeclaration(f) => f,
+                    Statement::ExportDeclaration(export) => match &export.declaration {
+                        Declaration::FunctionDeclaration(f) => f,
+                        _ => continue,
+                    },
+                    Statement::ExportDefaultDeclaration(export) => match &export.declaration {
+                        ExportDefaultDeclarationKind::FunctionDeclaration(f) => f,
+                        _ => continue,
+                    },
+                    _ => continue,
+                };
+                let (Some(id), Some(body)) = (&f.id, &f.body) else {
+                    continue;
+                };
+                let start = body.span.start as usize;
+                let end = body.span.end as usize;
+                if bodies.len() >= 128
+                    || id.name.len() > 256
+                    || source
+                        .get(start..end)
+                        .is_none_or(|text| !text.starts_with('{') || !text.ends_with('}'))
                 {
-                    Err("comments inside replacement bodies are unsupported".into())
+                    return Err("invalid or excessive function body ranges".into());
+                }
+                let parameters = f
+                    .params
+                    .items
+                    .iter()
+                    .filter_map(|p| match &p.pattern {
+                        BindingPattern::BindingIdentifier(name) => Some(name.name.to_string()),
+                        _ => None,
+                    })
+                    .collect();
+                let sites = if containers.is_empty() {
+                    vec![]
                 } else {
-                    selector(f, scope).map_err(|e| e.replace("JSX", "selector"))
-                },
-            });
-        }
-        Ok(bodies)
-    })
+                    sites::find(f, &containers, scope, &program.comments)
+                };
+                bodies.push(Body {
+                    sites,
+                    name: id.name.to_string(),
+                    parameters,
+                    start,
+                    end,
+                    ir: if program
+                        .comments
+                        .iter()
+                        .any(|c| c.span.start >= body.span.start && c.span.start < body.span.end)
+                    {
+                        Err("comments inside replacement bodies are unsupported".into())
+                    } else {
+                        selector(f, scope).map_err(|e| e.replace("JSX", "selector"))
+                    },
+                });
+            }
+            Ok(bodies)
+        },
+    )
 }
 
 #[doc = "# Errors\nRejects edits outside named function bodies, invalid source and unsupported file kinds."]

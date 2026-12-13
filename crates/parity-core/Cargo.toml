@@ -9,7 +9,6 @@ license.workspace = true
 num-traits = "0.2"
 oxc_allocator = "=0.161.0"
 oxc_ast = "=0.161.0"
-oxc_ast_visit = "=0.161.0"
 oxc_parser = "=0.161.0"
 oxc_span = "=0.161.0"
 oxc_semantic = "=0.161.0"

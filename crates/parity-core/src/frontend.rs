@@ -188,7 +188,14 @@ fn with_grammar<T: Send>(
     small: bool,
     lower: impl FnOnce(&oxc_ast::ast::Program<'_>, &Scoping) -> Result<T, String> + Send,
 ) -> Result<T, String> {
-    parse_bounded(source, grammar, small, SYNTAX_BUDGET, lower)
+    parse_bounded(
+        source,
+        grammar,
+        small,
+        SYNTAX_BUDGET,
+        false,
+        |program, semantic| lower(program, semantic.scoping()),
+    )
 }
 
 fn parse_bounded<T: Send>(
@@ -196,7 +203,9 @@ fn parse_bounded<T: Send>(
     grammar: SourceType,
     small: bool,
     budget: usize,
-    lower: impl FnOnce(&oxc_ast::ast::Program<'_>, &Scoping) -> Result<T, String> + Send,
+    index: bool,
+    lower: impl FnOnce(&oxc_ast::ast::Program<'_>, &oxc_semantic::Semantic<'_>) -> Result<T, String>
+    + Send,
 ) -> Result<T, String> {
     if source.len() > 65536 {
         return Err("source exceeds 64 KiB budget".into());
@@ -211,7 +220,9 @@ fn parse_bounded<T: Send>(
         if !parsed.diagnostics.is_empty() {
             return Err(format!("parse errors: {:?}", parsed.diagnostics));
         }
-        let semantic = SemanticBuilder::new_compiler().build(&parsed.program);
+        let semantic = SemanticBuilder::new_compiler()
+            .with_build_nodes(index)
+            .build(&parsed.program);
         if !semantic.diagnostics.is_empty() {
             return Err(format!(
                 "semantic syntax errors: {:?}",
@@ -219,7 +230,7 @@ fn parse_bounded<T: Send>(
             ));
         }
 
-        lower(&parsed.program, semantic.semantic.scoping())
+        lower(&parsed.program, &semantic.semantic)
     };
     if cost <= 96 && small {
         return parse();
