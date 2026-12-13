@@ -24,6 +24,8 @@ struct Helper {
     name: String,
     parameter: String,
     erased: [u32; 2],
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    early_erased: Vec<[u32; 2]>,
     sides: [Sites; 2],
     #[serde(skip_serializing_if = "Option::is_none")]
     api_witness: Option<witness::Witness>,
@@ -102,6 +104,74 @@ fn sites(
     })
 }
 
+struct EarlyExits<'a> {
+    source: &'a str,
+    scope: &'a oxc_semantic::Scoping,
+    parameter: u32,
+    erased: Vec<[u32; 2]>,
+}
+
+impl EarlyExits<'_> {
+    fn block(&mut self, a: &[Statement<'_>], b: &[Statement<'_>], depth: usize) -> Option<()> {
+        if a.len() != b.len() {
+            return None;
+        }
+        for (left, right) in a.iter().zip(b) {
+            self.statement(left, right, depth)?;
+        }
+        Some(())
+    }
+
+    fn statement(&mut self, a: &Statement<'_>, b: &Statement<'_>, depth: usize) -> Option<()> {
+        if a.content_eq(b) {
+            return Some(());
+        }
+        let next = depth.checked_sub(1)?;
+        match (a, b) {
+            (Statement::BlockStatement(x), Statement::BlockStatement(y)) => {
+                self.block(&x.body, &y.body, next)
+            }
+            (Statement::IfStatement(x), Statement::IfStatement(y))
+                if x.test.content_eq(&y.test) =>
+            {
+                self.statement(&x.consequent, &y.consequent, next)?;
+                match (&x.alternate, &y.alternate) {
+                    (Some(left), Some(right)) => self.statement(left, right, next),
+                    (None, None) => Some(()),
+                    _ => None,
+                }
+            }
+            (Statement::ForStatement(x), Statement::ForStatement(y))
+                if x.init.content_eq(&y.init)
+                    && x.test.content_eq(&y.test)
+                    && x.update.content_eq(&y.update) =>
+            {
+                self.statement(&x.body, &y.body, next)
+            }
+            (Statement::ReturnStatement(x), Statement::ReturnStatement(y))
+                if x.argument.is_none() =>
+            {
+                let Some(expr @ Expression::Identifier(value)) = y.argument.as_ref() else {
+                    return None;
+                };
+                if self.erased.len() >= 16
+                    || read(self.scope, expr)? != self.parameter
+                    || y.span
+                        .source_text(self.source)
+                        .strip_prefix("return ")?
+                        .strip_suffix(';')?
+                        != value.span.source_text(self.source)
+                {
+                    return None;
+                }
+                self.erased.push([value.span.start - 1, value.span.end]);
+                Some(())
+            }
+            _ => None,
+        }
+    }
+}
+
 fn helper(
     source: &str,
     modules: [(&Program<'_>, &Semantic<'_>); 2],
@@ -118,15 +188,7 @@ fn helper(
         return None;
     };
     let start = prefix.last()?.span().end;
-    if a.statements.len() != prefix.len()
-        || !a
-            .statements
-            .iter()
-            .zip(prefix)
-            .all(|(a, b)| a.content_eq(b))
-        || !short.params.content_eq(&long.params)
-        || short.id.as_ref()?.name != long.id.as_ref()?.name
-    {
+    if !short.params.content_eq(&long.params) || short.id.as_ref()?.name != long.id.as_ref()?.name {
         return None;
     }
     let space = source.get(start as usize..ret.span.start as usize)?;
@@ -147,6 +209,17 @@ fn helper(
         .items
         .iter()
         .position(|p| p.pattern.span().start == binding)?;
+    let mut early = EarlyExits {
+        source,
+        scope: modules[1].1.scoping(),
+        parameter: binding,
+        erased: Vec::new(),
+    };
+    let depth = match visibility {
+        Visibility::Private => 16,
+        Visibility::Exported => 0,
+    };
+    early.block(&a.statements, prefix, depth)?;
     let sides = [
         sites(modules[0].0, modules[0].1, short, index)?,
         sites(modules[1].0, modules[1].1, long, index)?,
@@ -160,6 +233,7 @@ fn helper(
         name: long.id.as_ref()?.name.to_string(),
         parameter: value.name.to_string(),
         erased: [start, ret.span.end],
+        early_erased: early.erased,
         api_witness: match visibility {
             Visibility::Private => None,
             Visibility::Exported => witness::check(modules, functions),
@@ -203,9 +277,14 @@ fn compare(sources: [&str; 2], visibility: Visibility) -> Result<Option<Discarde
         .zip(long.bytes())
         .take_while(|(a, b)| a == b)
         .count();
-    if !long.as_bytes()[common..]
-        .trim_ascii_start()
-        .starts_with(b"return ")
+    let early = matches!(visibility, Visibility::Private)
+        && short.as_bytes()[common..].starts_with(b";")
+        && long.as_bytes()[..common].ends_with(b"return")
+        && long.as_bytes()[common..].starts_with(b" ");
+    if !early
+        && !long.as_bytes()[common..]
+            .trim_ascii_start()
+            .starts_with(b"return ")
     {
         return Ok(None);
     }
@@ -240,15 +319,16 @@ fn compare(sources: [&str; 2], visibility: Visibility) -> Result<Option<Discarde
                 if return_side == 0 {
                     proof.sides.reverse();
                 }
-                let [start, end] = proof.erased;
-                let Some(rest) = long
-                    .get(cursor..start as usize)
-                    .and_then(|p| remaining.strip_prefix(p))
-                else {
-                    return Ok(None);
-                };
-                remaining = rest;
-                cursor = end as usize;
+                for &[start, end] in proof.early_erased.iter().chain([&proof.erased]) {
+                    let Some(rest) = long
+                        .get(cursor..start as usize)
+                        .and_then(|p| remaining.strip_prefix(p))
+                    else {
+                        return Ok(None);
+                    };
+                    remaining = rest;
+                    cursor = end as usize;
+                }
                 helpers.push(proof);
             }
             Ok(

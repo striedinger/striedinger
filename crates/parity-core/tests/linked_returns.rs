@@ -181,3 +181,10 @@ fn altered_prefix_or_unsafe_export_is_ineligible() {
         assert!(linked_returns([&a, &pair(&provider, CONSUMER)]).is_none());
     }
 }
+
+#[test]
+fn early_exits_never_extend_public_api_witnesses() {
+    let a = "export function paint(x,y){ if(x.width!==y.width) return; x.put(y); }";
+    let b = changed(&a.replace("return;", "return x;"));
+    assert!(linked_returns([&pair(a, CONSUMER), &pair(&b, CONSUMER)]).is_none());
+}

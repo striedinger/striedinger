@@ -7062,6 +7062,13 @@
                   "name": { "$ref": "urn:parity:emission:v1#/$defs/text" },
                   "parameter": { "$ref": "urn:parity:emission:v1#/$defs/text" },
                   "erased": { "$ref": "#/$defs/asyncSpan" },
+                  "early_erased": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "uniqueItems": true,
+                    "items": { "$ref": "#/$defs/asyncSpan" }
+                  },
                   "sides": {
                     "type": "array",
                     "minItems": 2,
