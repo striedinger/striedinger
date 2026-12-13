@@ -575,6 +575,26 @@ The `before.jsonl` and `after.jsonl` files record SHA-256 of each prerendered HT
 
 [Persistence.lean](../proofs/Persistence.lean) relates direct updates to a FIFO of deferred updates with an arbitrary pure commit function. For every finite trace with no failures, applying the pending commits to the deferred state yields the direct state. The states agree once the queue drains. A single state-changing selection distinguishes them while pending and after a failed commit. The runner checks the pinned model and requires four empty axiom audits. Reproduce independently with `lean -M2048 -T200000 crates/parity-core/proofs/Persistence.lean`. This is a theorem about the abstract transition system. Mapping React, Next, storage and failures to that system remains a separate obligation.
 
+### Prove the server-rendered JSON-LD body
+
+```sh
+base=7a3cf79aa607462cf73782ca5bc2a707d70b080a
+target/release/parity prove-scripts --emit-lean /tmp/scripts.lean --against "$base" --root apps/web
+target/release/parity prove-scripts --check-lean /tmp/scripts.lean --against "$base" --root apps/web
+```
+
+Both commands reconstruct the snapshots, compile and check Lean. Supply a fresh artifact path for emission. Two directories may replace the Git arguments. Read the [proof report](../../parity-cli/script-proof.schema.json) at `binding.script_checks.analysis.matches`. Require the expected path, export, snapshots and assumptions before accepting an obligation. A successful exit covers exactly the listed projections. The independent `application_status` still blocks the web migration.
+
+At the historical homepage, `JsonLd` changed from a raw HTML prop to a string child. The property sets differ and a consumer inspecting the descriptor can distinguish them. This check observes only the server-rendered content inside the script tag. Both computations must reach the same prop read and serialization outcome. Exclude normal non-string results, such as `JSON.stringify(undefined)`. A common thrown or divergent prefix stops before either rendering operation.
+
+**Recognition.** Before normalization, check paired changed modules at the same path. Require one named JSX factory import from `react/jsx-runtime` and one synchronous named function export. Match the exported name and a single static destructured prop, allowing local aliases. Resolve the factory and value by Oxc binding and require a global JSON reference. The function must return a two-argument JSX call for a script with type `application/ld+json`. Require exactly one other prop, either `dangerouslySetInnerHTML` containing just `__html` or `children`, with opposite channels across the pair. Both expressions must be `JSON.stringify(value).replaceAll("<", "\\u003c")`. Check the decoded literals, ordinary calls, arity and data properties. Extra effects, shadowed JSON, spread, computed keys or a replacement that decodes to a literal less-than sign do not qualify.
+
+**Semantics.** [ECMA-262 replaceAll](https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L36527-L36580) takes the primitive string search path. The one-unit pattern matches every U+003C. The six-unit replacement contains no dollar substitutions. In React DOM 19.3.1, `pushScriptImpl` sends raw HTML through `pushInnerHTML` and runs `scriptRegex` over string children. Every match of `/(<\/|<)(s)(cript)/gi` must begin with U+003C. Assume standard, unmodified intrinsics and a renderer with these properties. A custom renderer or mutation during serialization can invalidate this contract.
+
+[Script.lean](../proofs/Script.lean) models UTF-16 units by natural numbers. The induction proves elimination on every finite list, including unpaired surrogates. The second theorem quantifies over every child transformation preserving clean strings. Each generated theorem instantiates both channels, prop key bytes and replacement units. Lean checks the shared key and replacement against the model. The bridge from JavaScript and React to those functions, the parser, binding checks and renderer remain trusted. Transport encoding, streaming, hydration, layout, warnings, metadata and arbitrary JSX consumers remain outside the claim.
+
+**Evidence.** The optional runtime `script_checks` section reports candidates with half-open byte ranges and emitted hashes. It never invokes Lean during ordinary emission. Text hints may miss sites. Scan up to 64 candidate pairs at 8,192 syntax units per module. A truncated scan or more than eight matches blocks proof generation. The artifact namespace binds both source and compiler output snapshots, tool profile, model, assumptions and sites. The 256 KiB script cap, 20-second Lean deadline and 2 GiB memory limit apply. Checking regenerates the entire script before invoking Lean and requires an empty axiom audit. Never evaluate a supplied proof directly. No dynamic input or candidate source code is executed by this check.
+
 ### Reproduce the six acceptance checks
 
 ```sh
