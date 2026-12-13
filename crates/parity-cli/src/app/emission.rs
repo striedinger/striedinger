@@ -1,5 +1,6 @@
 mod async_probes;
 mod compiler;
+mod keys;
 mod probes;
 mod producers;
 mod runtime;

@@ -8,6 +8,7 @@ type Key = [(String, [u32; 2]); 2];
 #[derive(Default)]
 pub(super) struct Producers {
     pairs: BTreeMap<Key, Json>,
+    keys: super::keys::Keys,
 }
 
 impl Producers {
@@ -23,6 +24,8 @@ impl Producers {
             };
             let key = key.map(|(name, span)| (name.to_owned(), span));
             let entry = self.pairs.entry(key).or_insert_with(|| {
+                self.keys
+                    .record(libraries, site, &caller["sites"][index]["producers"]);
                 let (observation, diagnostic) = match site.probe(libraries) {
                     Ok(Some(probe)) => (Some(probe), None),
                     Ok(None) => (None, Some("No supported producer observation")),
@@ -50,6 +53,7 @@ impl Producers {
         if self.pairs.is_empty() {
             return;
         }
+        self.keys.finish(parent);
         let mut report = json!({
             "schema_version":"parity.producer-probes.v1","status":"INCONCLUSIVE",
             "scope":"Changed declarations at matched registrations. Isolated clipboard paths and synthetic iteration only. No caller, browser or application verdict.",

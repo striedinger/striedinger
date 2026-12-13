@@ -126,3 +126,61 @@ for (const row of schedules) {
         if validator.is_valid(dict(report, producer_probes=edit)):
             raise RuntimeError("Inconsistent producer report")
     print("Checked changed producer links, clipboard traces and six async iteration schedules on Node and Bun")
+
+
+def check_linked_keys(cli, folder, validator, emission):
+    roots = [folder / "keys" / side / "source" for side in ("original", "candidate")]
+    for i, path in enumerate(roots):
+        path.mkdir(parents=True)
+        (path / "settle.mts").write_text("""export async function settle(p, ok, fail) {
+           let v; try { v=await p } catch(e){if(!fail) throw e; fail(e);return}
+           await ok(v);
+        }""")
+        flags = "iu" if i else "i"
+        (path / "tags.mts").write_text("""export const names = ["😀"];
+export function reserved(s:string){ return /^mask$/""" + flags + ".test(s) }")
+        predicate = "function pass(key){return matches(key)}" if i else "matches"
+        (path / "read.mts").write_text("""import {reserved as matches} from "./tags.mjs";
+export async function read(raw) { return Object.keys(raw).some(""" + predicate + """); }""")
+        call = "settle(read(raw), function update(v){render(v)})" if i else "read(raw).then(function update(v){render(v)})"
+        (path / "ui.mts").write_text("""import {read} from "./read.mjs";
+import {settle} from "./settle.mjs"; export function show(raw){""" + call + "}")
+        cfg = path.parent / "config.json"
+        cfg.write_text(json.dumps(dict(files=[str(f) for f in sorted(path.glob("*.mts"))],
+                                       compilerOptions=emission["properties"]["compiler"]["const"]["options"])))
+        subprocess.run(["pnpm", "exec", "tsc", "--project", cfg], check=True, timeout=30)
+    proc = subprocess.run([cli, "emission", "--runtime", *roots], capture_output=True, timeout=60)
+    report = json.loads(proc.stdout)
+    validator.validate(report)
+    linked = report["key_probes"]
+    pair, = linked["pairs"]
+    witness = pair["result"]["witness"]
+    if (proc.returncode != 2 or report["status"] != "UNSUPPORTED" or linked["truncated"] or
+            witness not in (dict(key="maſk", original=False, candidate=True), dict(key="masK", original=False, candidate=True))
+            or pair["producers"] != report["producer_probes"]["pairs"][0]["producers"]):
+        raise RuntimeError(linked)
+    for i, path in enumerate(roots):
+        out = path.parent / "out"
+        provider = pair["providers"][i]
+        tags = (out / "tags.mjs").read_bytes()
+        reader = (out / "read.mjs").read_bytes()
+        site = pair["sites"][i]
+        if (hashlib.sha256(tags).hexdigest() != provider["sha256"] or
+                tags[slice(*provider["pattern"])] != ("/^mask$/" + ("iu" if i else "i")).encode() or
+                reader[slice(*site["reference"])] != b"matches" or site["forwarded"] != bool(i)):
+            raise RuntimeError(pair)
+        code = """import {read} from "./read.mjs";
+const raw=Object.create(null);
+raw[key]=null;
+if(await read(raw)!==expected || !(await read({mask:null})) || await read({other:null})) throw Error();
+"""
+        driver = f"const key={json.dumps(witness['key'])},expected={json.dumps(bool(i))};\n" + code
+        for engine in (["node", "--permission", f"--allow-fs-read={out}", "--input-type=module", "-"], ["bun", "-"]):
+            subprocess.run(engine, cwd=out, input=driver, text=True, check=True, timeout=10)
+    fake = dict(pair["result"], witness=dict(witness, original=True))
+    for edit in (dict(linked, status="PROVEN_EQUIVALENT"), dict(linked, status="TIMEOUT"),
+                 dict(linked, scope="module equivalence"), dict(linked, pairs=[dict(pair, result=fake)]),
+                 dict(linked, pairs=[dict(pair, sites=pair["sites"][:1])])):
+        if validator.is_valid(dict(report, key_probes=edit)):
+            raise RuntimeError("Accepted invalid key evidence")
+    print("Checked cross-module metadata key witness on emitted code with Node and Bun")

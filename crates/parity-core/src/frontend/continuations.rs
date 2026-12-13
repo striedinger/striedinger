@@ -1,3 +1,5 @@
+mod predicate;
+pub use predicate::KeyProbe;
 mod completion;
 mod producer;
 pub use producer::ProducerProbe;

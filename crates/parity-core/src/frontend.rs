@@ -17,7 +17,7 @@ mod groups;
 pub use bindings::{BindingIdentity, binding_identity};
 pub use comments::{CommentIdentity, comment_identity};
 pub use continuations::{
-    AsyncLibrary, CallbackCheck, CallbackReplacement, Continuation, ProducerProbe,
+    AsyncLibrary, CallbackCheck, CallbackReplacement, Continuation, KeyProbe, ProducerProbe,
     callback_equivalence, continuations,
 };
 pub use groups::{CallGroupIdentity, call_group_identity};

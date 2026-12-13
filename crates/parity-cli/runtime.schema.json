@@ -111,7 +111,8 @@
     "string_probes": { "$ref": "#/$defs/stringProbes" },
     "assume_global_undefined": { "const": true },
     "assume_regexp_intrinsics": { "const": true },
-    "producer_probes": { "$ref": "#/$defs/producerProbes" }
+    "producer_probes": { "$ref": "#/$defs/producerProbes" },
+    "key_probes": { "$ref": "#/$defs/keyProbes" }
   },
   "$defs": {
     "callbackCheck": {
@@ -1290,9 +1291,169 @@
       },
       "then": { "required": ["iteration_replay"] },
       "else": { "properties": { "iteration_replay": false } }
+    },
+    "keySite": {
+      "type": "object",
+      "required": ["call", "reference", "forwarded", "request", "import", "export"],
+      "properties": {
+        "call": { "$ref": "#/$defs/asyncSpan" },
+        "reference": { "$ref": "#/$defs/asyncSpan" },
+        "forwarded": { "type": "boolean" },
+        "request": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "import": { "$ref": "#/$defs/asyncSpan" },
+        "export": { "$ref": "urn:parity:emission:v1#/$defs/text" }
+      },
+      "additionalProperties": false
+    },
+    "keyProvider": {
+      "type": "object",
+      "required": ["path", "sha256", "declaration", "pattern", "text", "flags"],
+      "properties": {
+        "path": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "declaration": { "$ref": "#/$defs/asyncSpan" },
+        "pattern": { "$ref": "#/$defs/asyncSpan" },
+        "text": { "type": "string", "maxLength": 128 },
+        "flags": { "type": "string", "pattern": "^[imsu]{0,4}$" }
+      },
+      "additionalProperties": false
+    },
+    "keyWitness": {
+      "type": "object",
+      "required": ["key", "original", "candidate"],
+      "properties": {
+        "key": { "type": "string", "maxLength": 128 },
+        "original": { "type": "boolean" },
+        "candidate": { "type": "boolean" }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        { "properties": { "original": { "const": true }, "candidate": { "const": false } } },
+        { "properties": { "original": { "const": false }, "candidate": { "const": true } } }
+      ]
+    },
+    "keyResult": {
+      "type": "object",
+      "required": ["completed", "witness"],
+      "properties": {
+        "completed": { "type": "integer", "minimum": 1, "maximum": 256 },
+        "witness": { "anyOf": [{ "$ref": "#/$defs/keyWitness" }, { "const": null }] }
+      },
+      "additionalProperties": false
+    },
+    "keyPair": {
+      "type": "object",
+      "required": ["sites", "providers", "producers", "input_count", "ir_sha256"],
+      "properties": {
+        "sites": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/keySite" }
+        },
+        "providers": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/keyProvider" }
+        },
+        "producers": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/asyncDeclaration" }
+        },
+        "input_count": { "type": "integer", "minimum": 1, "maximum": 256 },
+        "ir_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "result": { "$ref": "#/$defs/keyResult" }
+      },
+      "additionalProperties": false
+    },
+    "keyProbes": {
+      "type": "object",
+      "required": [
+        "assumptions",
+        "input_domain",
+        "interpreter_sha256",
+        "observable_equivalence",
+        "resource_budget",
+        "schema_version",
+        "scope",
+        "trusted_computing_base",
+        "status",
+        "truncated",
+        "replay_ms",
+        "pairs"
+      ],
+      "properties": {
+        "assumptions": {
+          "const": [
+            "Shared strict ESM environment with successfully initialized, stable named imports via Parity relative resolution.",
+            "Standard unmodified Object.keys, Array.prototype.some, RegExp and related intrinsics. No observation of source text, timing or resource limits."
+          ]
+        },
+        "input_domain": {
+          "const": "Fresh null-prototype records with one own enumerable string key and null value. Up to 256 keys per pair."
+        },
+        "interpreter_sha256": {
+          "const": "8c61a4aa4be085ea9abf52c107441b2d2ebc336cc6523adb556c702afa93d125"
+        },
+        "observable_equivalence": {
+          "const": "Boolean some result on the same record. A null witness grants no verification credit."
+        },
+        "resource_budget": {
+          "const": {
+            "ir_bytes": 524288,
+            "key_count": 256,
+            "node_address_space_mib": 4096,
+            "node_cpu_seconds": 4,
+            "node_heap_mib": 64,
+            "node_seconds": 5,
+            "pairs": 32,
+            "pattern_bytes": 128,
+            "syntax_units": 8192
+          }
+        },
+        "schema_version": { "const": "parity.key-probes.v1" },
+        "scope": {
+          "const": "Isolated Object.keys(...).some(...) expressions with linked unary regular expression predicates. No module initialization, caller reachability or application verdict."
+        },
+        "trusted_computing_base": {
+          "const": [
+            "Oxc syntax and bindings",
+            "Parity linkage, restricted predicate lowering and input generation",
+            "Fixed Node replay and V8 Unicode tables"
+          ]
+        },
+        "status": { "enum": ["INCONCLUSIVE", "TIMEOUT"] },
+        "node": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "diagnostic": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "truncated": { "type": "boolean" },
+        "replay_ms": { "type": "number", "minimum": 0 },
+        "pairs": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/keyPair" }
+        }
+      },
+      "additionalProperties": false,
+      "if": { "required": ["node"] },
+      "then": {
+        "properties": {
+          "status": { "const": "INCONCLUSIVE" },
+          "diagnostic": false,
+          "pairs": { "minItems": 1, "items": { "required": ["result"] } }
+        }
+      },
+      "else": {
+        "required": ["diagnostic"],
+        "properties": { "pairs": { "items": { "properties": { "result": false } } } }
+      }
     }
   },
   "allOf": [
+    { "if": { "required": ["key_probes"] }, "then": { "required": ["producer_probes"] } },
     {
       "if": { "required": ["producer_probes"] },
       "then": { "required": ["async_probes", "callback_checks"] }

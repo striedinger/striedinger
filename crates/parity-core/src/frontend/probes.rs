@@ -7,7 +7,7 @@ use oxc_semantic::Scoping;
 use oxc_span::SourceType;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
-mod samples;
+pub(super) mod samples;
 use samples::Samples;
 
 #[derive(Serialize)]

@@ -33,7 +33,7 @@ fn exported<'a>(p: &'a Program<'a>, span: [u32; 2]) -> Option<&'a Function<'a>> 
     })
 }
 
-fn parameter(f: &Function<'_>, scope: &Scoping, expr: &Expression<'_>) -> Option<usize> {
+pub(super) fn parameter(f: &Function<'_>, scope: &Scoping, expr: &Expression<'_>) -> Option<usize> {
     let Expression::Identifier(id) = expr else {
         return None;
     };
