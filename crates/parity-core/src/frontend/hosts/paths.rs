@@ -4,12 +4,12 @@ mod view;
 use super::{Bytes, Expr, HostChange, range};
 use crate::frontend::{
     emitted_jsx::{
-        binding, children, constant, element, exported, fields, imported, inspect, read, stable,
-        state,
+        binding, call, children, constant, element, exported, fields, imported, inspect, read,
+        stable, state,
     },
     project::{self, ProjectFile},
 };
-use oxc_ast::ast::{CallExpression, Expression, Function, Statement};
+use oxc_ast::ast::{Expression, Function};
 use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
 use serde::Serialize;
@@ -204,16 +204,6 @@ fn button<'a>(module: Module, s: &'a Semantic<'a>, f: &'a Function<'a>) -> Optio
         host: *host,
         forwarded: *forwarded,
     })
-}
-
-fn call<'a>(stmt: &'a Statement<'a>) -> Option<&'a CallExpression<'a>> {
-    let Statement::ExpressionStatement(e) = stmt else {
-        return None;
-    };
-    let Expression::CallExpression(c) = e.expression.without_parentheses() else {
-        return None;
-    };
-    (!c.optional).then_some(c)
 }
 
 impl HostChange {

@@ -245,6 +245,34 @@ lean /tmp/recorder.lean
 
 **Limits.** The search considers up to 128 potential control modules, four matched providers, 256 potential caller files and 128 pairs, with at most 16 panel hints per site. Text filters require the control markers `aria-pressed`, `onClick`, `map` and `react/jsx-runtime`, and the caller must mention the control export and `useState`. `skipped` counts examined candidate callers with missing or unsupported matches. Unchanged pairs are omitted. A truncated search, a missing report or an unsupported shape gives no assurance of agreement.
 
+### Panel presence and delayed fulfillment
+
+The optional `panel_checks` section follows a choice through conditional child imports. It includes changes confined to the direct child even if the control and its caller are unchanged. It does not follow changes confined to indirect dependencies. `analysis.pairs[].choice_pair` indexes `choice_checks.analysis.pairs`. The two `panel_indices` address `caller.sites[i].panels`. `sha256` binds the indicated raw child module bytes on each side. This is a separate projection. A control can emit exactly the same notifications and still show a different panel.
+
+**Pairing.** Match the same resolved path and named import uniquely among the recognized guards on each side. Repeated instances, missing modules and unmatched original guards increase `skipped`. Candidate-only guards do not generate pairs. These checks compare literal strict-equality conditions. A linked child may be a re-export or never mount. Its export is checked directly when extracting an async action. The analysis stops at 128 links and inherits any choice scan truncation. Every source-level panel result is `INCONCLUSIVE`.
+
+**Histories.** Presence starts at the initial selection. Breadth-first search follows both original choice models and tracks first entry and first removal. `distinguished` gives a shortest sequence that disagrees on the condition, possibly before any input. `closed` records all reached choice ID pairs and representative schedules when reachable. `request_after` and `cleanup_after` count committed clicks. Zero means before the first click and null means no cleanup yet. `remounted` means the panel is visible again after removal. Each schedule ends at the hypothetical fulfillment. Unreachable panels have no schedules.
+
+**Pending work.** A non-null `pending` models one successful fulfillment. Both modules need a unique matching local async declaration with a leading constant initialized by awaiting a call, optionally at the beginning of a final try block without a finally clause. On the success path the result goes to a ref and a state setter, both originally null. Before those writes, at least one side needs a supported early exit. Its guard reads a Boolean ref, optionally negated. An empty-dependency React effect writes it during setup and first in cleanup. Only those writes and the guard may reference that binding. An optional short-circuit OR adds a strict equality or inequality between a local and a ref field. The branch calls an imported helper with a singleton array containing the fulfilled value and returns. Sites and helper hashes are evidence of syntax and binding only.
+
+Each `outcomes` row indexes a schedule. `equal` is the supplied equality of the extra operands, or null when absent. Both inputs are explored even when one is infeasible. `early_return` gives the decisions in original and candidate order. A request starts on first entry. Leaving commits cleanup before fulfillment. Re-entry allocates fresh refs and cannot reset the old callback's flag. A null `pending` gives **no fulfillment coverage**. The analysis assumes a stable slot, standard hooks, no competing writes, reached code, inert unmodeled operations and successful effects. It does not establish event delivery, request initiation, cleanup timing, rejection behavior, Strict Mode behavior, helper semantics, disposal, or full React reconciliation.
+
+**Checking a certificate.** For the historical Web comparison above, select the VoiceRecorder model by following the actual pair references. Use a fresh script path.
+
+```sh
+jq -e '. as $r | .panel_checks.analysis.pairs[] | . as $link |
+  select($r.choice_checks.analysis.pairs[$link.choice_pair].caller.sites[0].panels[$link.panel_indices[0]].export == "VoiceRecorder") |
+  .certificate' /tmp/parity-web.json > /tmp/voice-panel.json
+target/release/parity verify-proof /tmp/voice-panel.json --panel --emit-lean /tmp/voice-panel.lean
+lean /tmp/voice-panel.lean
+```
+
+A certificate contains two independent Boolean models. `initial` gives first presence and `selects` marks the one matching option, if any. `switches` is true when clicking a different value sends that value. Otherwise every input keeps the selection. `handler.kind` is `unknown` for presence alone, `retain` for direct retention and `guarded` for the early exit. `extra` is the equality input triggering that exit or null when absent. No action name, import path, span or code enters the proof.
+
+[Panels.lean](../proofs/Panels.lean) compiles each model to an initial value, a pair of transitions per button and two fulfillment tables for active and removed instances. The kernel checks definitional equality of the tables and initial value. Equal machines give identical presence lists and optional final branch decisions for every finite list of natural numbers and either equality input. Out-of-range clicks are inert. No entry or an unknown handler gives no decision. The check is sufficient and can reject equivalent machines that disagree only in unreachable states. A failed check supplies no verdict of difference. Both theorem audits must list no axioms.
+
+`PROVEN_EQUIVALENT` here applies solely to the supplied abstract models. The pinned compiler, Oxc, extraction, the conversion from choice machines to Boolean models, schedule assumptions and the connection to source remain outside the proof. Verify the model digest against the expected input. A proof of a different model provides no evidence for this one. Ordinary scans never invoke this verifier or count these models as resolved files.
+
 ### Independently checked host differences
 
 Use `prove-hosts` when you need evidence that the selected JSX **arguments** must differ, including when some props are dynamic. Use a fresh file outside both compared trees. The artifact is deterministic for the same verifier, snapshots, compiler, policy and selected sites.

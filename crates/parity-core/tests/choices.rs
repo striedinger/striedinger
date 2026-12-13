@@ -25,11 +25,16 @@ export function Page(){
 }";
 
 fn analyze(buttons: [&str; 2], owners: [&str; 2]) -> Value {
+    checks(buttons, owners, ["export function Panel(){}"; 2]).0
+}
+
+fn checks(buttons: [&str; 2], owners: [&str; 2], panels: [&str; 2]) -> (Value, Value) {
     let files = [0, 1].map(|i| {
         [
             ("buttons.js", buttons[i]),
             ("page.js", owners[i]),
-            ("panel.js", "export function Panel(){}"),
+            ("panel.js", panels[i]),
+            ("release.js", "export function release(){}"),
         ]
         .into_iter()
         .map(|(path, text)| {
@@ -43,7 +48,9 @@ fn analyze(buttons: [&str; 2], owners: [&str; 2]) -> Value {
         })
         .collect()
     });
-    json!(choice_checks(&files))
+    let choices = choice_checks(&files);
+    let checks = choices.as_ref().and_then(|c| c.panel_checks(&files));
+    (json!(choices), json!(checks))
 }
 
 #[test]
@@ -180,5 +187,176 @@ fn only_numeric_data_can_reach_the_lean_renderer() {
     ] {
         certificate["outcome"]["relation"] = corrupt;
         assert!(choice_proof(&certificate.to_string()).is_err());
+    }
+}
+
+const ASYNC_PANEL: &str = r"
+import {useEffect as setup, useRef as ref, useState} from 'react';
+import {release as free} from './release';
+export function Panel() {
+ const current=ref(false);
+ const saved=ref(null);
+ const ticket=ref(0);
+ const [value,set]=useState(null);
+ setup(function show(){
+   current.current=true;
+   return function close(){current.current=false;};
+ },[]);
+ async function start() {
+   const n=ticket.current;
+   try {
+     const opened=await resource();
+     if(!current.current){free([opened]);return;}
+     saved.current=opened;
+     set(opened);
+   } catch {}
+ }
+ return null;
+}";
+
+fn panel_change(edit: &str) -> Value {
+    checks([SWITCH; 2], [OWNER; 2], [ASYNC_PANEL, edit]).1["pairs"][0].clone()
+}
+
+#[test]
+fn tracks_the_old_callback_through_remount_and_detects_child_only_changes() {
+    let row = panel_change(&ASYNC_PANEL.replace("current.current=false", "current.current=true"));
+    assert_eq!(
+        row["presence"]["schedules"],
+        json!([
+            {"clicks":[1],"request_after":1,"cleanup_after":null,"remounted":false},
+            {"clicks":[1,0],"request_after":1,"cleanup_after":2,"remounted":false},
+            {"clicks":[1,0,1],"request_after":1,"cleanup_after":2,"remounted":true}
+        ])
+    );
+    let pending = &row["pending"];
+    assert_eq!(pending["sites"][0]["guard"]["export"], "release");
+    assert_eq!(
+        pending["outcomes"],
+        json!([
+            {"schedule":0,"equal":null,"early_return":[false,false]},
+            {"schedule":1,"equal":null,"early_return":[true,false]},
+            {"schedule":2,"equal":null,"early_return":[true,false]}
+        ])
+    );
+    let removed =
+        panel_change(&ASYNC_PANEL.replace("if(!current.current){free([opened]);return;}", ""));
+    assert_eq!(removed["pending"]["outcomes"], pending["outcomes"]);
+    assert!(removed["pending"]["sites"][1]["guard"].is_null());
+}
+
+#[test]
+fn extra_comparison_has_explicit_inputs_and_short_circuits_on_cleanup() {
+    let a = ASYNC_PANEL.replace("!current.current", "!current.current || n!==ticket.current");
+    let b = a.replace("n!==ticket", "n===ticket");
+    let (_, report) = checks([SWITCH; 2], [OWNER; 2], [&a, &b]);
+    let outcomes = &report["pairs"][0]["pending"]["outcomes"];
+    assert_eq!(
+        outcomes[0],
+        json!({"schedule":0,"equal":false,"early_return":[true,false]})
+    );
+    assert_eq!(
+        outcomes[1],
+        json!({"schedule":0,"equal":true,"early_return":[false,true]})
+    );
+    for i in 2..6 {
+        assert_eq!(outcomes[i]["early_return"], json!([true, true]));
+    }
+}
+
+#[test]
+fn closed_choices_do_not_imply_matching_panels_or_reachable_requests() {
+    let diff = OWNER.replace("mode==='b'", "mode==='a'");
+    let (choices, report) = checks([SWITCH; 2], [OWNER, &diff], [ASYNC_PANEL; 2]);
+    assert_eq!(
+        choices["pairs"][0]["comparison"]["outcome"]["kind"],
+        "closed"
+    );
+    assert_eq!(
+        report["pairs"][0]["presence"],
+        json!({"kind":"distinguished","clicks":[],"present":[false,true]})
+    );
+    assert!(report["pairs"][0]["pending"].is_null());
+    let diff = OWNER.replace("mode==='b'", "mode==='c'");
+    let (_, report) = checks([SWITCH; 2], [OWNER, &diff], [ASYNC_PANEL; 2]);
+    assert_eq!(report["pairs"][0]["presence"]["clicks"], json!([1]));
+    let inert = SWITCH.replace("send(entry.value)", "send(current)");
+    let (_, report) = checks(
+        [&inert; 2],
+        [OWNER; 2],
+        [ASYNC_PANEL, &ASYNC_PANEL.replace("Panel()", "Panel( )")],
+    );
+    assert_eq!(report["pairs"][0]["presence"]["schedules"], json!([]));
+    assert!(report["pairs"][0]["pending"].is_null());
+}
+
+#[test]
+fn rejects_ambiguous_panels_and_unmodeled_ref_or_await_behavior() {
+    let repeated = OWNER.replace("mode==='b'?", "mode==='a'?h(Panel,{}):null,mode==='b'?");
+    let (_, report) = checks([SWITCH; 2], [OWNER, &repeated], [ASYNC_PANEL; 2]);
+    assert_eq!(report["skipped"], 1);
+    assert_eq!(report["pairs"], json!([]));
+    for (before, after) in [
+        ("'react'", "'other'"),
+        ("setup(function", "setup(async function"),
+        ("},[]", "},[value]"),
+        ("const n=", "escape(current);const n="),
+        ("current.current=false", "ticket.current=false"),
+        ("function close()", "function close(current)"),
+        ("if(!current.current)", "if(!current?.current)"),
+        (
+            "if(!current.current)",
+            "if(!current.current || arbitrary())",
+        ),
+        ("[opened]", "[value]"),
+        ("./release", "./unknown"),
+        ("free([opened])", "other([opened])"),
+        ("return;}", "return free();}"),
+        ("saved.current=opened", "saved.current=value"),
+        ("set(opened)", "set(value)"),
+        ("set(opened)", "set?.(opened)"),
+        ("await resource()", "await resource?.()"),
+        ("catch {}", "finally {free([value])}"),
+    ] {
+        let report = panel_change(&ASYNC_PANEL.replace(before, after));
+        assert!(!report.is_null() && report["pending"].is_null(), "{after}");
+    }
+}
+
+#[test]
+fn panel_proofs_require_complete_data_only_models() {
+    let report =
+        panel_change(&ASYNC_PANEL.replace("current.current=false", "current.current=true"));
+    let model = &report["certificate"];
+    assert!(
+        parity_core::panel_proof(&model.to_string())
+            .unwrap()
+            .contains(".guarded true false false none")
+    );
+    for key in ["extra", "cleanup", "kind"] {
+        let mut invalid = model.clone();
+        invalid["models"][1]["handler"]
+            .as_object_mut()
+            .unwrap()
+            .remove(key);
+        assert!(parity_core::panel_proof(&invalid.to_string()).is_err());
+    }
+    for edit in [
+        json!({"kind":"unknown"}),
+        json!({"kind":"retain","cleanup":true}),
+        json!({"kind":"#eval panic!"}),
+    ] {
+        let mut invalid = model.clone();
+        invalid["models"][1]["handler"] = edit;
+        assert!(parity_core::panel_proof(&invalid.to_string()).is_err());
+    }
+    for slots in [
+        json!([true, true]),
+        json!([false]),
+        json!([true, false, false]),
+    ] {
+        let mut invalid = model.clone();
+        invalid["models"][0]["selects"] = slots;
+        assert!(parity_core::panel_proof(&invalid.to_string()).is_err());
     }
 }

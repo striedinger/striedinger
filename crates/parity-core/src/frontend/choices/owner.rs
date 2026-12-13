@@ -18,14 +18,14 @@ pub(super) struct Owner {
     literals: Bytes,
     pub initial: String,
     pub values: Vec<String>,
-    panels: Vec<Panel>,
+    pub panels: Vec<Panel>,
 }
 
 #[derive(Serialize)]
-struct Panel {
-    value: String,
-    path: String,
-    export: String,
+pub(super) struct Panel {
+    pub value: String,
+    pub path: String,
+    pub export: String,
     condition: Bytes,
     call: Bytes,
 }

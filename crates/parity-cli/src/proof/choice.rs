@@ -9,12 +9,17 @@ pub(super) fn verify(args: &[String], input: &str, result: &mut Json) -> Result<
         }
         _ => {
             return Err(
-                "usage: parity verify-proof comparison.json --choice [--emit-lean fresh.lean]"
+                "usage: parity verify-proof model.json (--choice | --panel) [--emit-lean fresh.lean]"
                     .into(),
             );
         }
     };
-    let script = parity_core::choice_proof(input)?;
+    let panel = args[2] == "--panel";
+    let (script, module) = if panel {
+        (parity_core::panel_proof(input)?, "Parity.Panels")
+    } else {
+        (parity_core::choice_proof(input)?, "Parity.Choices")
+    };
     let installed = pinned_lean()?;
     result["resource_budget"] =
         json!({"proof_process_seconds":20,"lean_memory_mb":2048,"tool_version_process_seconds":2});
@@ -23,32 +28,47 @@ pub(super) fn verify(args: &[String], input: &str, result: &mut Json) -> Result<
     result["proof_checking_ms"] = json!(now.elapsed().as_secs_f64() * 1000.);
     if output.status.code() == Some(124) {
         result["status"] = json!("TIMEOUT");
-        return Err("Lean choice check exceeded 20 seconds".into());
+        return Err("Lean model check exceeded 20 seconds".into());
     }
+    let theorem = format!("{module}.instanceTraces");
     audit(
         &output,
-        "'Parity.Choices.traces' does not depend on any axioms
-'Parity.Choices.instanceTraces' does not depend on any axioms",
+        &format!(
+            "'{module}.traces' does not depend on any axioms\n'{theorem}' does not depend on any axioms"
+        ),
     )?;
     if let Some(path) = export {
         write_new(path, script.as_bytes())?;
     }
-    result["scope"] = json!("Two abstract finite choice machines supplied in the certificate");
-    result["semantic_model"] = json!("choice-traces-v1");
-    result["evidence_kind"] = json!("lean-choice-traces");
-    result["input_domain"] = json!(["abstract-choice-history"]);
-    result["observable_equivalence"] = json!(
-        "Equal pressed vectors and optional notification IDs for every finite sequence of valid option indices"
-    );
-    result["assumptions"] = json!([
-        "One shared label ID table. Each notification becomes the next state before the next input."
-    ]);
+    if panel {
+        result["scope"] = json!("Two abstract panel models supplied in the certificate");
+        result["semantic_model"] = json!("panel-traces-v1");
+        result["evidence_kind"] = json!("lean-panel-traces");
+        result["input_domain"] = json!(["abstract-panel-history"]);
+        result["observable_equivalence"] = json!(
+            "Equal panel presence history and optional early-return decision for every finite click sequence and shared equality bit"
+        );
+        result["assumptions"] = json!([
+            "A request starts at first presence. Leaving runs cleanup permanently for that instance. Unknown handlers omit fulfillment behavior."
+        ]);
+    } else {
+        result["scope"] = json!("Two abstract finite choice machines supplied in the certificate");
+        result["semantic_model"] = json!("choice-traces-v1");
+        result["evidence_kind"] = json!("lean-choice-traces");
+        result["input_domain"] = json!(["abstract-choice-history"]);
+        result["observable_equivalence"] = json!(
+            "Equal pressed vectors and optional notification IDs for every finite sequence of valid option indices"
+        );
+        result["assumptions"] = json!([
+            "One shared label ID table. Each notification becomes the next state before the next input."
+        ]);
+    }
     result["limitations"] = json!([
         "Model only. No source binding, feasibility, framework, event delivery, DOM or application guarantee."
     ]);
     result["trusted_computing_base"] = json!([
         "Lean 4.36.0 kernel",
-        "Restricted numeric model renderer, SHA-256 and axiom audit",
+        "Restricted data-only model renderer, SHA-256 and axiom audit",
         "Operating system and toolchain"
     ]);
     result["tool_versions"]["lean"] = json!(installed);
@@ -56,7 +76,7 @@ pub(super) fn verify(args: &[String], input: &str, result: &mut Json) -> Result<
         obj.remove("source_mode");
         obj.remove("specification");
     }
-    result["proof_artifacts"] = json!([{"theorem":"Parity.Choices.instanceTraces","axioms":[],"lean":installed,"path":args[1],"sha256":sha256(input.as_bytes()),"script_sha256":sha256(script.as_bytes()),"script_path":export}]);
+    result["proof_artifacts"] = json!([{"theorem":theorem,"axioms":[],"lean":installed,"path":args[1],"sha256":sha256(input.as_bytes()),"script_sha256":sha256(script.as_bytes()),"script_path":export}]);
     result["status"] = json!("PROVEN_EQUIVALENT");
     Ok(())
 }

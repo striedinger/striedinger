@@ -190,3 +190,35 @@ theorem instanceTraces (events : List Nat) (valid : ∀ i ∈ events, i ∈ List
 end Parity.Choices
 ",relation=relation.iter().map(|[a,b]|(*a,*b)).collect::<Vec<_>>()))
 }
+
+impl Comparison {
+    pub(super) fn initial(&self) -> Pair {
+        self.machines.each_ref().map(|m| m.initial)
+    }
+
+    pub(super) fn buttons(&self, index: usize, guard: &str) -> (Vec<bool>, bool) {
+        let m = &self.machines[index];
+        let selects = m
+            .labels
+            .iter()
+            .map(|id| self.labels[*id] == guard)
+            .collect();
+        (selects, m.notify_other && !m.use_current)
+    }
+
+    pub(super) fn arity(&self) -> usize {
+        self.machines[0].labels.len()
+    }
+
+    pub(super) fn next(&self, states: Pair, index: usize) -> Pair {
+        [0, 1].map(|i| {
+            self.machines[i]
+                .notice(states[i], index)
+                .unwrap_or(states[i])
+        })
+    }
+
+    pub(super) fn present(&self, states: Pair, guards: [&str; 2]) -> [bool; 2] {
+        [0, 1].map(|i| self.labels[states[i]] == guards[i])
+    }
+}
