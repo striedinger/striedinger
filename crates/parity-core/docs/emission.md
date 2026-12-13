@@ -521,13 +521,41 @@ target/release/parity emission --runtime --against "$APPROVED_COMMIT" --root app
 
 Only exit 0 clears the gate. Require the expected commit, root, profile and trust assumptions in the freshly generated report. The gate covers substitutions in the emitted program. Framework transforms, the actual UI and production reachability remain outside the claim. A change to a branch decision fails this contract even if the branches happen to render the same content.
 
+### Attribute changes to App Router entries
+
+```sh
+target/release/parity emission --runtime --routes --against "$APPROVED_COMMIT" --root apps/web > report.json
+jq '.routes.by_entry[] | {path, modules, open: (.unresolved | length)}' report.json
+```
+
+`--routes` adds `parity.routes.v1` to the runtime report. It reuses the Oxc module record before normalization. Verification policy, the full change list and the final verdict remain independent of the inventory. Even a row with no outstanding changes cannot certify a route. Check the process exit code and top-level result first.
+
+- `trees[0]` describes the original, `trees[1]` the candidate. Each `entries` key identifies an emitted `page` or `route` under `app/` or `src/app/` with extension `.js` or `.mjs`. `roots` includes the entry itself. For pages it also includes ancestor layouts, loading, template, error, global-error, default, not-found, forbidden and unauthorized modules. These are conservative candidates for inclusion. Handlers do not inherit page shells.
+- `modules` follows relative ESM imports, re-exports and plain quoted dynamic requests transitively, including cycles, on each side. The project resolver supports explicit runtime extensions, extensionless `.js` and `index.js`. Unknown requests, packages, ambiguities and unsupported spellings appear by importer under `boundaries`. An empty dynamic specifier indicates an unrecognized or empty request. No inference of aliases, CommonJS, custom build rules, CSS effects, generated metadata entries, parallel slot composition or actual execution. For trusted Next build outputs see [the manifest audit](projects.md).
+- `by_entry` counts the union of the two module sets. `present` is an original/candidate pair. `changed`, `different` and `unresolved` are sorted paths into the main change list. A changed file can belong to several entries. `unattributed` retains all changes outside the union, including non-module files. Every change still contributes to overall coverage.
+- Per tree the limit is 20,000 modules, 1,024 bytes per path, 100,000 deduplicated requests, 512 entries, 100,000 cumulative visits, 4 MiB of visited path bytes and one million traversed edges. A limit failure blocks the requested comparison. There is no partial success.
+
+### Reproduce the historical homepage differences
+
+```sh
+python3 -B crates/parity-cli/applications/home_gate.py --output /tmp/parity-home
+```
+
+Use a fresh directory, the release CLI and web gate prerequisites below, both historical commits, the unchanged web tree at `c67459fc59bb23edbadb230d3e4129dc9e45e2db`, and trusted workspace dependencies installed with pnpm. This regression fixture expects **exit 1**. The underlying full comparison against `7a3cf79aa607462cf73782ca5bc2a707d70b080a` is `UNSUPPORTED`. The separate `home.json` describes a `NOT_EQUIVALENT` observation in the harness. Missing history, stale snapshots, unexpected code or failed replay assertions block reproduction with exit 2. No application verdict is upgraded.
+
+The runner selects the locale homepage from both native inventories, extracts the corresponding Git blobs and the i18n module, invokes TypeScript with the recorded compiler profile and checks pinned SHA-256 manifests before executing anything emitted. It cross-checks emitted hashes for changed modules. Only these reviewed historical inputs may run. Node uses filesystem permissions, minimal environment, process limits and a timeout. This fixture assumes a trusted checkout, tools and dependencies. It cannot sandbox arbitrary submissions.
+
+React DOM renders the page, translations and layouts for all eight built-in locales, compares server HTML, structured data and metadata, then hydrates the English body and clicks the actual lazy picker. Select, icons, Text, Skeleton, CSS, locale, cookie transport and navigation use controlled adapters. Server actions run locally with a deferred cookie jar. The driver invokes the registered selection callback directly and captures router requests without navigating. The window is jsdom. No Next build, browser storage or network scheduling is simulated beyond the declared choices.
+
+The original updates the document language and requests navigation synchronously. The candidate waits for persistence. For Spanish followed by German, in-order completions agree on the final destination. If both requests can be pending and finish in reverse, the candidate requests Spanish last. The replay checks both cookie paths and preserves the query string and hash. Actual hosts may serialize requests. Separately the mounted locale boundary dispatches window error events where the original logged errors. Equal render samples remain `TESTED_ONLY`. None of these observations establishes production reachability or arbitrary route equivalence.
+
 ### Reproduce the six acceptance checks
 
 ```sh
 python3 -B crates/parity-cli/applications/web_gate.py --output /tmp/parity-web-evidence
 ```
 
-Use a new output directory, a checkout containing Git tree `3b77030365913ef4873f7479dc36d30af97c66ff` (the `apps/web` tree at `c67459fc59bb23edbadb230d3e4129dc9e45e2db`), and Python with `jsonschema` and `referencing`. This benchmark checks temporary copies of the pinned 2,676 files. It does not edit the checkout or evaluate application code. It changes one condition in `NowPlayingQueue` and runs both `changes` and `emission --runtime` with default contracts for every case.
+Use a new output directory, a checkout containing Git tree `3b77030365913ef4873f7479dc36d30af97c66ff` (the `apps/web` tree at `c67459fc59bb23edbadb230d3e4129dc9e45e2db`), and Python with `jsonschema` and `referencing`. This benchmark checks temporary copies of the pinned 2,676 files. It does not edit the checkout or evaluate application code. It changes one condition in `NowPlayingQueue` and runs both `changes` and `emission --runtime` with default contracts for every case. The compiled cases also require attribution to exactly seven podcast entries for all three edits. This checks dependency tracking only.
 
 | Replacement for `queue.length === 0` | Expected in both modes | Required evidence                                                          |
 | ------------------------------------ | ---------------------- | -------------------------------------------------------------------------- |
