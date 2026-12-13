@@ -49,7 +49,7 @@ pub struct Continuation {
     producers: [Option<AsyncDeclaration>; 2],
 }
 
-fn range(span: Span) -> [u32; 2] {
+pub(super) fn range(span: Span) -> [u32; 2] {
     [span.start, span.end]
 }
 
@@ -90,7 +90,7 @@ fn declaration(
     })
 }
 
-fn dynamic(semantic: &Semantic<'_>) -> bool {
+pub(super) fn dynamic(semantic: &Semantic<'_>) -> bool {
     semantic
         .nodes()
         .iter()

@@ -1,5 +1,6 @@
 mod async_probes;
 mod compiler;
+mod hosts;
 mod keys;
 mod probes;
 mod producers;
@@ -92,6 +93,7 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         }
         report["string_probes"] = probes::run(&outputs, &checks.entries);
         async_probes::run(&outputs, &checks.entries, report);
+        hosts::run(&outputs, &checks.entries, report);
     }
     report["changes"] = Json::Array(checks.entries);
     report["status"] = json!(checks.status);

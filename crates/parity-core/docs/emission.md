@@ -104,6 +104,36 @@ For still-unsupported modules, [string probes](string-probes.md) can find concre
 
 [Async probes](async-probes.md) locate potential migrations from direct `.then` registration to an imported `await` helper. The optional `async_probes` report gives declaration hashes and synthetic callback traces. The separate [callback checks](async-probes.md#isolated-callback-verification) compare ordinary handler bodies under shared invocation conditions. [Changed producer probes](async-probes.md#changed-producers) group callers, trace selected clipboard operations and locate loop scheduling changes. None of these sections changes the module verdict.
 
+## JSX tags and explicit roles
+
+The optional `host_changes` section locates differences between literal JSX calls inside unresolved modules. Use it to decide what to exercise in an integration test. For example, a canvas can keep its label but lose its explicit image role. A div with role group can become a fieldset with no explicit role and still match a group query.
+
+```sh
+target/release/parity emission --runtime --against 7a3cf79aa607462cf73782ca5bc2a707d70b080a --root apps/web > report.json
+jq '.host_changes.files[]? | .runtime_path as $file | .sites[] | {file, export, path, hosts: [.hosts[] | {tag: .tag.value, role}]}' report.json
+```
+
+This comparison exits 2. The historical Web migration through `c67459fc` has 121 paired differences across 107 files. At 27 slots a canvas with an explicit image role becomes a canvas with no own role prop. These counts refer to syntactic positions, including conditional branches that might never run. They do not count regressions or distinct rendered elements.
+
+### What is compared
+
+The observation at a reached JSX call is the tag string and, where available, the explicit own `role` property of the config object. This is before React consumes the arguments. The result is always `INCONCLUSIVE` and has no effect on verification coverage or process status. Parity never evaluates application code in this analysis.
+
+- `literal` gives a decoded string and the original byte range, including quotes. An empty role string still counts as present. Only tags of 1 to 128 UTF-8 bytes and role strings of at most 128 bytes are compared.
+- `absent` means the inspected object literal has no own property named role.
+- `unknown` covers dynamic roles and uncertain objects, including spreads, computed or duplicate keys, prototype setters, accessors and methods. If either role is unknown, only differing literal tags can produce an observation.
+
+### Checking a site
+
+1. Check both emitted module digests. Read `declarations` and `hosts` in original and candidate order. Each range is a zero-based half-open UTF-8 span. Start at the last direct return of each same-named, stable, synchronous exported function declaration.
+2. Follow `path` in order. An empty path selects the returned expression itself. Ignore parentheses. `children` follows a JSX children prop and `index` selects a zero-based array slot in equal-length dense arrays without spreads. `prop` follows a same-named prop of a paired imported component, excluding key and ref. A portal step follows the first argument of a named React DOM createPortal import.
+3. `consequent` and `alternate` select conditional arms with matching test text. `right` selects the right operand of matching logical operators with identical left operand text. `map_return` selects the last direct return of same-named ordinary function expressions passed as the sole argument to a direct .map call with the same receiver text. Matching text does not guarantee the same value, invocation or array behavior.
+4. Oxc resolves the JSX helpers to named jsx or jsxs imports from react/jsx-runtime. The walk descends only through matching literal host tags or matching named import requests and exports with inspectable props. It stops at a changed tag. The final `call`, `tag` and any literal role give locations in the corresponding module. The path identifies argument positions. Siblings can move and keys, bindings, parent behavior and data can change.
+
+The scan considers unsupported selector pairs containing the literal React JSX runtime module name in each output. It schedules at most 512 files within ten seconds, records at most 256 sites and reports truncation. Each module has the existing 8,192-unit syntax budget. A path longer than 32 steps or more than 16 differences in a module pair discards that pair. `skipped` lists analysis errors and over-budget pairs. Missing sites and empty reports convey no guarantee. Other props, events, implicit roles, accessible names, portals' destinations, reconciliation, visibility and DOM behavior require separate checks.
+
+The [application fixture](../../parity-cli/applications/host_cases.py) independently compiles trusted TSX, renders it through React DOM and uses Testing Library queries in jsdom for both branches. An explicit role change can preserve an implicit role. The fixture is a test under the installed versions, with no browser or assistive technology claim.
+
 ## Compiler boundary
 
 - Git mode compares the selected commit with the tracked working tree and non-ignored untracked files under the root. Directory mode takes dedicated snapshots without `.git` or `node_modules`. Only paths and file bytes are modeled. Require identical inputs outside the root. Symlinks, runtime path collisions and oversize inputs fail closed.

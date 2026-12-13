@@ -3,6 +3,7 @@ use super::{
     record_slot, stable, view,
 };
 use crate::frontend::continuations::{Continuation, producer::parameter};
+use crate::frontend::emitted_jsx::element;
 use oxc_ast::ast::{
     Argument, BindingPattern, CallExpression, Expression, Function, Program, Statement,
 };
@@ -226,7 +227,7 @@ pub(super) fn link(
         let (read_span, prop) = project_state(body, semantic, slot, &output.record)?;
         let mut targets = vec![];
         view::children(f, semantic, |expr| {
-            let Some((tag, props)) = view::element(semantic, expr) else {
+            let Some((tag, props)) = element(semantic, expr) else {
                 return;
             };
             let Some((request, export)) = imported(semantic, tag) else {
