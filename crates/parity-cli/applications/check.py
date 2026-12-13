@@ -1476,6 +1476,102 @@ def check_comment_lines(cli, folder, validator, emission):
     print("Checked UTF-8 comment ranges and return line breaks against TypeScript, Node and Bun")
 
 
+def check_async_probes(cli, folder, validator, emission):
+    roots = [folder / "async" / side / "source" for side in ("original", "candidate")]
+    helper = """export async function settle(p, success, failure) {
+        let v;
+        try { v = await p; }
+        catch (e) { if (!failure) throw e; failure(e); return; }
+        await success(v);
+    }"""
+    for i, path in enumerate(roots):
+        path.mkdir(parents=True)
+        (path / "helper.mts").write_text(helper)
+        (path / "loader.mts").write_text("export async function load(reject) { if (reject) throw 1; return 1 }")
+        code = 'import {load as read} from "./loader.mjs";\nexport const label = "😀";\n'
+        if i:
+            code += 'import {settle as wait} from "./helper.mjs";\n'
+        for kind, value in [("native", "read(reject)"), ("unknown", "p")]:
+            for n in (1, 2):
+                name = f"{kind}_{n}"
+                callbacks = 'function ok_' + name + '(){ log.push("fulfill") }'
+                if n == 2:
+                    callbacks += ', function(){ log.push("reject") }'
+                registration = f"wait({value}, {callbacks})" if i else f"{value}.then({callbacks})"
+                code += f"export function {name}(p: Promise<number>, reject, log) {{return {registration}}}\n"
+        (path / "entry.mts").write_text(code)
+        config = path.parent / "config.json"
+        config.write_text(json.dumps({"files": ["source/entry.mts", "source/helper.mts", "source/loader.mts"],
+                                      "compilerOptions": emission["properties"]["compiler"]["const"]["options"]}))
+        subprocess.run(["pnpm", "exec", "tsc", "--project", config], cwd=root, check=True, timeout=60)
+    proc = subprocess.run([cli, "emission", "--runtime", *roots], capture_output=True, timeout=60)
+    report = json.loads(proc.stdout)
+    validator.validate(report)
+    probe = report["async_probes"]
+    row, = probe["files"]
+    if (proc.returncode != 2 or report["status"] != "UNSUPPORTED" or report["coverage"]["unresolved"] != 1
+            or probe["truncated"] or probe["skipped"] or len(row["sites"]) != 4):
+        raise RuntimeError(report)
+    traces = probe["profiles"]
+    if set(traces) != {"native_1", "native_2", "unknown_1", "unknown_2"}:
+        raise RuntimeError(traces)
+    for profile, rows in traces.items():
+        for case in rows:
+            if (case["original"] != case["candidate"]) != case["different"] or case["different"] == case["scenario"].startswith("native_"):
+                raise RuntimeError(case)
+    for side, path in enumerate(roots):
+        out = path.parent / "out"
+        data = (out / "entry.mjs").read_bytes()
+        if hashlib.sha256(data).hexdigest() != row["emitted_sha256"][side]:
+            raise RuntimeError(row)
+        for site in row["sites"]:
+            start, end = site["callbacks"][side][0]
+            if not data[start:end].startswith(b"function ok_" + site["profile"].encode() + b"("):
+                raise RuntimeError(site)
+            for decl in (site["helper"], site["producers"][side]):
+                if decl:
+                    provider = (out / decl["path"]).read_bytes()
+                    left, right = decl["declaration"]
+                    if (hashlib.sha256(provider).hexdigest() != decl["sha256"] or
+                            hashlib.sha256(provider[left:right]).hexdigest() != decl["declaration_sha256"] or
+                            not provider[left:right].startswith(b"async function " + decl["name"].encode() + b"(")):
+                        raise RuntimeError(decl)
+        driver = """
+import * as entries from "./entry.mjs";
+for (const [profile, rows] of Object.entries(cases)) {
+  for (const row of rows) {
+    const events = [];
+    const fail = row.scenario === "native_rejection";
+    let p;
+    if (profile.startsWith("unknown")) p = fail ? Promise.reject(1) : Promise.resolve(1);
+    if (row.scenario === "throwing_getter") p = {get then(){events.push("then_get"); throw Error()}};
+    if (row.scenario === "sync_thenable") p = {then(f){events.push("then_call"); f(42); return Promise.resolve()}};
+    const base = Promise.prototype.then;
+    if (row.scenario === "instrumented_then") Promise.prototype.then = function(a,b){
+      events.push("then_call"); return base.call(this,a,b);
+    };
+    try {
+      const result = entries[profile](p,fail,events);
+      events.push("returned");
+      base.call(result,undefined,()=>{});
+    } catch { events.push("threw"); }
+    Promise.prototype.then = base;
+    queueMicrotask(()=>events.push("checkpoint"));
+    await new Promise(resolve=>setTimeout(resolve,0));
+    if (JSON.stringify(events) !== JSON.stringify(row[side])) throw Error(JSON.stringify({row,side,events}));
+  }
+}
+"""
+        program = f"const cases={json.dumps(traces)},side={json.dumps(['original','candidate'][side])};\n" + driver
+        for engine in (["node", "--permission", f"--allow-fs-read={out}", "--input-type=module", "-"], ["bun", "-"]):
+            subprocess.run(engine, input=program, cwd=out, text=True, timeout=15, check=True)
+    for edit in (dict(probe, status="PROVEN_EQUIVALENT"), dict(probe, interpreter_sha256=""),
+                 dict(probe, profiles={}), dict(probe, files=[dict(row, sites=[dict(row["sites"][0], profile="unknown_2")])])):
+        if validator.is_valid(dict(report, async_probes=edit)):
+            raise RuntimeError("Accepted invalid async evidence")
+    print("Checked async registration traces against 16 TypeScript scenarios per side on Node and Bun")
+
+
 def check_runtime(cli, folder):
     changes = json.loads((here.parent / "changes.schema.json").read_bytes())
     emission = json.loads((here.parent / "emission.schema.json").read_bytes())
@@ -1483,6 +1579,7 @@ def check_runtime(cli, folder):
     schema = json.loads((here.parent / "runtime.schema.json").read_bytes())
     Draft202012Validator.check_schema(schema)
     validator = Draft202012Validator(schema, registry=registry)
+    check_async_probes(cli, folder, validator, emission)
     check_string_probes(cli, folder, validator)
     check_comment_lines(cli, folder, validator, emission)
     check_call_groups(cli, folder, validator, emission)

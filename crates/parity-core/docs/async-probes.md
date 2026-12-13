@@ -1,0 +1,54 @@
+# Locating async registration changes
+
+`parity emission --runtime` can report `async_probes` on unsupported emitted modules. A registration change may affect callback ordering even when both variants look like ordinary Promise use. The report helps decide what to inspect. It gives **zero verification credit**. Missing evidence says nothing about the presence or safety of async code.
+
+```sh
+target/release/parity emission --runtime --against 7a3cf79aa607462cf73782ca5bc2a707d70b080a --root apps/web > report.json
+jq '.async_probes.files[] | .runtime_path as $file | .sites[] | select(.producers[0] and .producers[1] and (.producers[0].declaration_sha256 != .producers[1].declaration_sha256)) | [$file, .callback, .producers[1].path]' report.json
+```
+
+This historical comparison exits 2. The filter finds changed producer declarations behind paired callbacks. Equal bytes cannot establish that a function has unchanged dependencies, arguments or effects.
+
+## Matching
+
+The initial rule pairs `pending.then(function done(value) { … })` with `settle(pending, function done(value) { … })`, optionally with a second function on both sides. The imported helper must be the only statement of its module and have the following structure, allowing identifier changes.
+
+```js
+export async function settle(pending, consume, onRejected) {
+  let value;
+  try {
+    value = await pending;
+  } catch (error) {
+    if (!onRejected) throw error;
+    onRejected(error);
+    return;
+  }
+  await consume(value);
+}
+```
+
+The matcher uses Oxc's strict module syntax, references and symbol IDs. Only ordinary function expressions qualify as callbacks. The fulfillment callback needs a unique name among eligible sites per module on each side. Equal handler counts and matching pending expression trees are alignment hints. The same syntax can resolve to unrelated values or appear in different branches. Callback bodies, including returned values and exceptions, can differ.
+
+Local async function declarations and named relative imports of direct async function exports supply producer hints. Lookup rejects generators, redeclarations, references that write the binding and modules referencing `eval`. Relative requests use exact `.js` or `.mjs`, or an unambiguous choice of `.js` and `/index.js` for extensionless paths. No bundler, alias, re-export, package resolution or module initialization guarantee follows. Unresolved producers remain null. Types give no runtime guarantees.
+
+Each `files` entry identifies an emitted caller by path and both SHA-256 digests. Arrays follow original then candidate order. `calls`, `pending` and `callbacks` carry half-open UTF-8 byte ranges, with callbacks in argument order. Each `helper` (candidate) and non-null `producers` entry binds its comparison module (`sha256`) and function slice (`declaration`, `declaration_sha256`). Use the module bytes **after** any recorded runtime normalization for these declaration ranges. The declaration starts at the function, excluding the export prefix.
+
+## Synthetic observations
+
+A profile selects one or two handlers. If either producer resolves to a direct async call, only native controls and the instrumented native case run. `native_1` and `native_2` describe the **experiment**. Check each producer record before drawing conclusions about a caller. `unknown_1` and `unknown_2` additionally try a synchronous thenable and a throwing `then` getter. Neither is presumed reachable.
+
+- [Promise.prototype.then](https://tc39.es/ecma262/#sec-promise.prototype.then) is reached through ordinary property access at a direct call site. A custom method may enter the callback synchronously. A getter may throw before the call.
+- [Await](https://tc39.es/ecma262/#await), [PromiseResolve](https://tc39.es/ecma262/#sec-promise-resolve) and [PerformPromiseThen](https://tc39.es/ecma262/#sec-performpromisethen) permit the wrapper to suspend on an ordinary same-realm promise without calling its public `then` method. The instrumented case replaces `Promise.prototype.then` during registration to make that distinction visible.
+- [Promise resolution](https://tc39.es/ecma262/#sec-promise-resolve-functions) reads a thenable's `then` and rejects on an abrupt lookup. A callable method runs through a [thenable job](https://tc39.es/ecma262/#sec-newpromiseresolvethenablejob). These are different paths from synchronous method invocation.
+
+The fixed [replay program](../../parity-cli/src/app/emission/async.js.fixture) logs return versus throw, selected property operations, handler entry and a microtask checkpoint. It drains the fixed experiments through one Node immediate. It attaches a rejection sink to the synthetic registration result. It does not compare values, continuation completion, rejection tracking, chained calls, host scheduling, effects, React state or rendered output. `different` compares only the two synthetic event arrays. A completed replay always reports `INCONCLUSIVE`. A failed replay provides a diagnostic, with `TIMEOUT` for an exhausted worker budget. Application status, obligations and coverage remain independent.
+
+Only fixed profile names go to Node. No candidate code, source strings or callback names are evaluated. The worker shares the string probe's restricted Node invocation and limits. Trust the parser, matcher, resolver, fixed fixture, local toolchain, Node implementation and OS. This is empirical evidence. The schema checks report shape and selected consistency constraints. It cannot authenticate traces or replace replay.
+
+The prefilter requires `then` in the original and `import` in the candidate. Scheduling stops after 10 seconds, 256 module pairs or 256 sites, with up to 128 provider modules per side. `scanned` counts prefiltered pairs attempted, `skipped` counts caller parse or budget failures and `truncated` flags scheduling, capacity or provider parse limits. Each module has a 64 KiB and 8,192 syntax unit limit. Missing, ambiguous and out-of-scope imports can still prevent matches.
+
+## Application evidence
+
+For the Web snapshot at `c67459fc59bb23edbadb230d3e4129dc9e45e2db` versus the command's baseline, 69 sites matched in 65 modules. Both producers resolved at 25 sites. At nine of those sites the producer declaration bytes changed. The remaining 44 registrations had unknown producers. Two of 93 prefiltered module pairs were skipped. All 600 previously unresolved paths remain unresolved under ordinary runtime settings.
+
+For example, `components/tools/tool-copy-value-row.tsx` calls `copyText`. In a separate controlled replay of the two pinned click handlers and both versions of `lib/copy-text.ts`, Node and Bun recorded the same confirmation update on successful `writeText`. When the clipboard was absent or `writeText` rejected and a simulated `document.execCommand("copy")` succeeded, only the older producer led to `setCopiedAt`. Swapping the two handlers preserved that distinction. This experiment used browser substitutes and a fixed clock. It establishes no browser reachability or UI equivalence. Full verification still needs producer and callback effect summaries, module linkage, host assumptions and a relation over queued jobs.

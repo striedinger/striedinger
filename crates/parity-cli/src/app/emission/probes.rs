@@ -10,7 +10,7 @@ const REPLAY: &str = include_str!("probes.js.fixture");
 const MAX_FILES: usize = 32;
 const MAX_BYTES: usize = 524_288;
 
-fn replay(work: &str, report: &mut Json) -> Result<(), String> {
+pub(super) fn execute(script: &str, work: &str, report: &mut Json) -> Result<Json, String> {
     let child = Command::new("/usr/bin/timeout")
         .args([
             "-k",
@@ -28,7 +28,7 @@ fn replay(work: &str, report: &mut Json) -> Result<(), String> {
             "--regexp-interpret-all",
             "--disallow-code-generation-from-strings",
             "-e",
-            REPLAY,
+            script,
         ])
         .env_clear()
         .env(
@@ -44,12 +44,16 @@ fn replay(work: &str, report: &mut Json) -> Result<(), String> {
     let out = feed(child, work)?;
     if matches!(out.status.code(), Some(124 | 137)) {
         report["status"] = json!("TIMEOUT");
-        return Err("string probe budget exhausted".into());
+        return Err("probe budget exhausted".into());
     }
     if !out.status.success() || !out.stderr.is_empty() {
-        return Err(format!("string probe process failed: {}", out.status));
+        return Err(format!("probe process failed: {}", out.status));
     }
-    let data: Json = serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())?;
+    serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())
+}
+
+fn replay(work: &str, report: &mut Json) -> Result<(), String> {
+    let data = execute(REPLAY, work, report)?;
     let files = report["files"].as_array_mut().expect("probe files");
     let results = data["results"]
         .as_array()
