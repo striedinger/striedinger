@@ -1,0 +1,84 @@
+"use strict";
+function provider(performance) {
+  __PINNED_BATCH__;
+  return { processBatch, range };
+}
+
+async function observe(input, deferred, elapsed) {
+  const events = [];
+  const sentinel = Symbol();
+  const controller = new AbortController();
+  const args = Array.from({ length: input.arity });
+  const source = input.sequence === "items" ? [1] : { numPages: 1 };
+  args[input.source_parameter] = source;
+  function observeCall(value) {
+    if (value !== 1) throw Error("unexpected argument");
+    events.push("call(1)");
+    throw sentinel;
+  }
+  if (input.callback_parameter === null) source.getPage = observeCall;
+  else args[input.callback_parameter] = observeCall;
+  const guarded = input.signal_parameter !== null;
+  if (guarded) args[input.signal_parameter] = controller.signal;
+  let clock = 0;
+  const { processBatch, range } = provider({
+    now() {
+      return clock++ === 0 ? 0 : elapsed;
+    },
+  });
+  function enter(values, item) {
+    if (guarded) values[input.signal_parameter].throwIfAborted();
+    const argument = input.sequence === "indexes" ? item + 1 : item;
+    if (input.callback_parameter === null) return values[input.source_parameter].getPage(argument);
+    const invoke = values[input.callback_parameter];
+    return invoke(argument);
+  }
+  async function prefix(...values) {
+    const items = values[input.source_parameter];
+    if (deferred) {
+      const sequence =
+        input.sequence === "items"
+          ? items
+          : input.sequence === "pages"
+            ? range(1, items.numPages + 1)
+            : range(0, items.numPages);
+      for await (const item of processBatch(sequence)) enter(values, item);
+    } else if (input.sequence === "items") {
+      for (const item of items) enter(values, item);
+    } else if (input.sequence === "pages") {
+      for (let page = 1; page <= items.numPages; page++) enter(values, page);
+    } else {
+      for (let index = 0; index < items.numPages; index++) enter(values, index);
+    }
+  }
+  const pending = prefix(...args);
+  events.push("returned");
+  if (guarded) {
+    controller.abort();
+    events.push("abort");
+  }
+  try {
+    await pending;
+    throw Error("missing rejection");
+  } catch (error) {
+    if (error === sentinel) events.push("observer_rejection");
+    else if (guarded && controller.signal.aborted && error === controller.signal.reason)
+      events.push("abort_rejection");
+    else throw error;
+  }
+  return events;
+}
+
+async function run() {
+  const inputs = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+  const results = [];
+  for (const input of inputs) {
+    const original = await observe(input, false, 0);
+    const candidate = await observe(input, true, 0);
+    const delayed = await observe(input, true, 16);
+    if (candidate.join() !== delayed.join()) throw Error("clock branch mismatch");
+    results.push({ original, candidate });
+  }
+  process.stdout.write(JSON.stringify({ node: process.version, results }));
+}
+void run();

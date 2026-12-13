@@ -1,0 +1,25 @@
+function resumeAfterPaint(item) {
+    return new Promise(function schedule(resolve) {
+        setTimeout(function continueBatch() {
+            resolve(item);
+        }, 0);
+    });
+}
+export async function* processBatch(items) {
+    let deadline = performance.now() + 16;
+    for (const item of items) {
+        if (performance.now() >= deadline) {
+            yield resumeAfterPaint(item);
+            deadline = performance.now() + 16;
+        }
+        else {
+            yield item;
+        }
+    }
+}
+export function* range(start, end, step = 1) {
+    if (step === 0)
+        throw new RangeError("A range needs a nonzero step");
+    for (let value = start; step > 0 ? value < end : value > end; value += step)
+        yield value;
+}

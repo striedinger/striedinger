@@ -36,8 +36,10 @@ const JSX_ORDER_AUDIT: &str =
     "'Parity.NumericOrder.partitionCorrect' does not depend on any axioms";
 const JSX_GUARD: &str = include_str!("../../parity-core/proofs/JsxGuard.lean");
 const STRICT_SWAP: &str = include_str!("../../parity-core/proofs/StrictSwap.lean");
+pub(crate) const BATCH_ENTRY: &str = include_str!("../../parity-core/proofs/BatchEntry.lean");
 const JSX_GUARD_AUDIT: &str = "'Parity.Guard.doubleNegation' does not depend on any axioms";
 const STRICT_SWAP_AUDIT: &str = "'Parity.StrictSwap.exchange' does not depend on any axioms";
+const BATCH_ENTRY_AUDIT: &str = "'Parity.BatchEntry.traces' does not depend on any axioms";
 const LEGACY: &str = include_str!("../../parity-core/proofs/Bitwise.lean");
 const LEGACY_AUDIT: &str = "'Parity.bitwise_equivalence' depends on axioms: [propext, Quot.sound]";
 const SOURCE_AUDIT: &str = "
@@ -174,6 +176,7 @@ enum Theorem {
     Bitwise,
     Guard,
     Swap,
+    BatchEntry,
     Order,
     Paths,
     UnicodeScan,
@@ -227,6 +230,26 @@ fn describe_scan(result: &mut Json) -> (&'static str, Json) {
         "Abstract search only. Regex syntax, matcher correspondence, intrinsics, source pairing and coercions are outside the proof."
     ]);
     ("Parity.UnicodeScan.sameFirstMatch", json!([]))
+}
+
+fn describe_guard(result: &mut Json, swap: bool) -> (&'static str, Json) {
+    result["input_domain"] = json!(["evaluation-outcome"]);
+    result["observable_equivalence"] =
+        json!("same branch, state, trace and abrupt or divergent outcome");
+    result["limitations"] = json!([
+        "Abstract theorem only. Oxc translation, JavaScript semantics and source correspondence are outside the proof."
+    ]);
+    if swap {
+        result["scope"] = json!("Strict comparison complement with exchanged continuations");
+        result["semantic_model"] = json!("strict-swap-v1");
+        result["evidence_kind"] = json!("lean-strict-swap");
+        ("Parity.StrictSwap.exchange", json!([]))
+    } else {
+        result["scope"] = json!("Double negation of a shared evaluation in boolean context");
+        result["semantic_model"] = json!("guard-completion-v1");
+        result["evidence_kind"] = json!("lean-jsx-guard");
+        ("Parity.Guard.doubleNegation", json!([]))
+    }
 }
 
 fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json) {
@@ -290,29 +313,19 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
             ]);
             ("Parity.NumericOrder.partitionCorrect", json!([]))
         }
-        Theorem::Guard => {
-            result["scope"] = json!("Double negation of a shared evaluation in boolean context");
-            result["semantic_model"] = json!("guard-completion-v1");
-            result["evidence_kind"] = json!("lean-jsx-guard");
-            result["input_domain"] = json!(["evaluation-outcome"]);
-            result["observable_equivalence"] =
-                json!("same branch, state, trace and abrupt or divergent outcome");
+        Theorem::Guard | Theorem::Swap => describe_guard(result, matches!(selected, Theorem::Swap)),
+        Theorem::BatchEntry => {
+            result["scope"] = json!("Batch entry forecast versus abstract schedule execution");
+            result["semantic_model"] = json!("batch-forecast-v1");
+            result["evidence_kind"] = json!("lean-batch-forecast");
+            result["input_domain"] = json!(["batch-schedule"]);
+            result["observable_equivalence"] = json!(
+                "Forecast equals the ordered trace pair for every finite delay. The two traces differ."
+            );
             result["limitations"] = json!([
                 "Abstract theorem only. Oxc translation, JavaScript semantics and source correspondence are outside the proof."
             ]);
-            ("Parity.Guard.doubleNegation", json!([]))
-        }
-        Theorem::Swap => {
-            result["scope"] = json!("Strict comparison complement with exchanged continuations");
-            result["semantic_model"] = json!("strict-swap-v1");
-            result["evidence_kind"] = json!("lean-strict-swap");
-            result["input_domain"] = json!(["evaluation-outcome"]);
-            result["observable_equivalence"] =
-                json!("same branch, state, trace and abrupt or divergent outcome");
-            result["limitations"] = json!([
-                "Abstract theorem only. Oxc translation, JavaScript semantics and source correspondence are outside the proof."
-            ]);
-            ("Parity.StrictSwap.exchange", json!([]))
+            ("Parity.BatchEntry.traces", json!([]))
         }
         Theorem::Bitwise => {
             result["scope"] = json!("32-bit bitvector theorem only; not a source-code theorem");
@@ -339,6 +352,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
         Theorem::Bitwise => (LEGACY, LEGACY_AUDIT),
         Theorem::Guard => (JSX_GUARD, JSX_GUARD_AUDIT),
         Theorem::Swap => (STRICT_SWAP, STRICT_SWAP_AUDIT),
+        Theorem::BatchEntry => (BATCH_ENTRY, BATCH_ENTRY_AUDIT),
         Theorem::Paths => (JSX_PATHS, JSX_PATHS_AUDIT),
         Theorem::Order => (JSX_ORDER, JSX_ORDER_AUDIT),
     };
@@ -371,7 +385,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
 
 pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     if args.len() < 2 {
-        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|Callback.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|Callback.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
     }
     let bytes = read_bounded(&args[1], CERTIFICATE_BYTES as u64)?;
     if args
@@ -389,6 +403,7 @@ pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
         UNICODE_SCAN => Some(Theorem::UnicodeScan),
         JSX_GUARD => Some(Theorem::Guard),
         STRICT_SWAP => Some(Theorem::Swap),
+        BATCH_ENTRY => Some(Theorem::BatchEntry),
         JSX_PATHS => Some(Theorem::Paths),
         JSX_ORDER => Some(Theorem::Order),
         _ => None,

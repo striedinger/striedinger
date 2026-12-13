@@ -1,4 +1,5 @@
 mod async_probes;
+mod batch;
 mod compiler;
 mod consumers;
 mod hosts;
@@ -63,6 +64,7 @@ pub(crate) fn compare(
     let started = Instant::now();
     let identities = if runtime {
         choices(&outputs, report);
+        batch::run(&outputs, report);
         runtime::normalize(&trees, &mut outputs, report, policy)
     } else {
         BTreeMap::new()

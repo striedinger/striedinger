@@ -151,6 +151,56 @@ Under [ForIn/OfBodyEvaluation](https://tc39.es/ecma262/#sec-runtime-semantics-fo
 
 The Web comparison above found six changed producer pairs at nine registrations. Four handlers tested the clipboard result. Missing and rejected writes produced true through legacy fallback on the original and false on the candidate in this host model. Successful writes matched. Four loop pairs appeared in Base64 encoding, hashing, audio processing and image redaction. Only the first had the paired abort check. The remaining video producer was outside both models. All these modules remain unresolved.
 
+## Batch iteration at export entry
+
+`emission --runtime` also looks for a batch migration in an exported async function. The optional `batch_checks` section asks whether an isolated caller can distinguish the two declarations. This scan is independent of `.then` registrations and runs on the actual emitted bytes before normalization.
+
+```sh
+jq '.batch_checks.entries[]? | [.runtime_path, .site.export, .site.input, .counterexample]' report.json
+target/release/parity verify-proof crates/parity-core/proofs/BatchEntry.lean
+```
+
+In the historical Web comparison above, 45 changed modules mentioned `processBatch` and `await`. Four modules supported five entry comparisons. The observer logs its argument and throws a fresh sentinel. Its deliberate throw keeps execution within the validated prefix.
+
+| Direct call                                           | Original                                                                           | Batched                                                                                              |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `readPageBoxes`, `readPageTexts`, `extractTextBlocks` | Calls the observer with 1 before returning a promise. Await observes the sentinel. | Returns a promise first. Immediate cancellation skips the observer. Await observes the abort reason. |
+| `findRedactions`, `exportImagesAsZip`                 | Calls the observer with 1 before returning a promise.                              | Returns a promise before calling the observer with 1. Both promises reject with the sentinel.        |
+
+For example, a direct caller can supply `readPageBoxes` with a one-page document and a real signal. The same input construction applies independently to each implementation.
+
+```js
+const controller = new AbortController();
+const sentinel = Symbol();
+const log = [];
+const document = {
+  numPages: 1,
+  getPage(n) {
+    log.push(n);
+    throw sentinel;
+  },
+};
+const pending = readPageBoxes(document, controller.signal);
+log.push("returned");
+controller.abort();
+try {
+  await pending;
+} catch (error) {
+  log.push(
+    error === sentinel ? "observer" : error === controller.signal.reason ? "abort" : "other",
+  );
+}
+```
+
+### Matching and evidence
+
+- Pair direct, stable, named async exports of the same name and arity with up to eight plain parameters. Ignore TypeScript annotations. Exclude generators, default arguments, rest, directives, references to `eval` and prefix operations other than simple empty array constants. Oxc resolution ties each consumed binding to its declaration, including the loop variable. The recorded `prefixes` contain half-open UTF-8 byte ranges into the two emitted modules.
+- Match synchronous `for…of` over a parameter or a counted `let` loop testing `i < doc.numPages` from zero or `i <= doc.numPages` from one. The candidate uses `for await…of` with a direct named import of `processBatch` over that parameter or the corresponding imported `range(0, doc.numPages)` or `range(1, doc.numPages + 1)`. Follow the actual import through unambiguous relative resolution, including aliases. Require the [pinned provider](../../parity-core/src/frontend/continuations/batch.js.fixture) byte for byte. A provider edit requires review. Helper spellings alone cannot establish runtime behavior.
+- The first operation after an optional direct `signal.throwIfAborted()` invokes a distinct parameter or the document's `getPage`. It must be a direct expression statement or the operand of an awaited constant initializer. The argument is the loop variable, plus one for zero-based indexes. The input plan supplies `[1]` for `items` and a document with `numPages: 1` otherwise. A null `callback_parameter` selects the document method. A null `signal_parameter` omits cancellation. Parameter indices are zero-based. Other arguments are undefined. Neither the loop update nor subsequent body statements execute on this input.
+- [Async function evaluation](https://tc39.es/ecma262/#sec-async-functions-abstract-operations-async-function-start) begins synchronously. A direct throw rejects the async function's promise. The original reaches the observer before returning. [Asynchronous iteration](https://tc39.es/ecma262/#sec-runtime-semantics-forin-div-ofbodyevaluation-lhs-stmt-iterator-lhskind-labelset) awaits the iterator result before the first body execution, including when the item is an ordinary number. The caller can abort during this gap. The report records observed rejection identity after awaiting each promise, separately from the synchronous return event.
+- The Rust forecast must agree with [fixed Node replay](../../parity-cli/src/app/emission/batch.js.fixture) on every entry at both 0 and 16 ms of simulated clock advance. This exercises immediate and timer-backed yields. The worker receives input plans only and uses the bundled helper. It never imports the candidate. The existing probe limits apply. Replay disagreement, failure or timeout cannot establish a difference. The scan schedules at most 128 prefiltered modules, 64 pairs and five seconds of frontend work. Missing or truncated results give no assurance about other exports.
+- `NOT_EQUIVALENT` here concerns the isolated export calls under initialized ESM bindings and standard host and realm assumptions. Whole-file status, application coverage, real caller reachability, initialization and UI effects remain separate. The [Lean theorem](../proofs/BatchEntry.lean) proves that execution of the abstract schedule agrees with the forecast and that the traces differ for either guard choice and any finite number of silent steps after return. The standalone `PROVEN_EQUIVALENT` compares the forecast with that schedule. It does not compare the JavaScript programs. TypeScript, Oxc, the prefix matcher, ECMAScript correspondence and concrete replay remain trusted.
+
 ## Imported metadata predicates
 
 A changed async producer can depend on an edited predicate in another module. The optional `key_probes` section checks a specific expression in isolation. It is independent of the direct producer observations above. A producer can have a null direct observation and still have a linked expression witness.

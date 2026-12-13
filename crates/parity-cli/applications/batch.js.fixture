@@ -1,0 +1,35 @@
+import { boxes, text, redact, zip } from "./entry.mjs";
+const results = {};
+for (const name of ["boxes", "text", "redact", "zip"]) {
+  const trace = [];
+  const controller = new AbortController();
+  const stop = Symbol();
+  function record(n) {
+    trace.push("call(" + n + ")");
+    throw stop;
+  }
+  const doc = { numPages: 1, getPage: record };
+  const work = {
+    boxes: () => boxes(doc, controller.signal),
+    text: () => text(controller.signal, record, doc),
+    redact: () => redact(doc),
+    zip: () => zip([1], record),
+  };
+  const pending = work[name]();
+  trace.push("returned");
+  if (name === "boxes" || name === "text") {
+    controller.abort();
+    trace.push("abort");
+  }
+  try {
+    await pending;
+    throw Error("expected rejection");
+  } catch (error) {
+    if (error === stop) trace.push("observer_rejection");
+    else if (controller.signal.aborted && error === controller.signal.reason)
+      trace.push("abort_rejection");
+    else throw error;
+  }
+  results[name] = trace;
+}
+process.stdout.write(JSON.stringify(results));
