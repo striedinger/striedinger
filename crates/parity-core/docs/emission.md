@@ -397,6 +397,25 @@ Both sides must contain one non-optional map with a single inline synchronous ca
 
 At web tree `3b770303` against `7a3cf79aa`, 27 list checks give nine matches for all shared counts, six disagreements for all shared counts and twelve unsupported pairs. `GradientStopBar` keeps one slider per visit. `AnchorPicker` replaces radios with buttons and removes a radio group. `StrengthMeter` keeps one meter but gains a generic container. The report remains `INCONCLUSIVE` and leaves application coverage unchanged.
 
+### Counting independent map visits
+
+`visit_checks` links each supported list formula to its receivers through `list_pair`. The two sides can have different numbers of present indices. A null `observation` means the checker could not derive both counts. It never substitutes a shared count for missing evidence.
+
+```sh
+jq '. as $r | .visit_checks.pairs[]? | $r.list_checks.pairs[.list_pair] as $l | $r.subtree_checks.pairs[$l.subtree_pair] as $s | $r.role_checks.pairs[$s.role_pair] as $p | $r.host_changes.files[$p.file] as $f | [$f.runtime_path, $f.sites[$p.site].export, .check.observation]' report.json
+target/release/parity verify-proof crates/parity-core/proofs/ListVisits.lean
+```
+
+An inline array or a private top-level `const` array can supply `length - holes.length` visits. Elisions are holes. Explicit `undefined` is present. Array literals may contain up to 256 slots and no spreads. For a private binding, Oxc must resolve every reference to a direct, non-optional `.map` invocation, at most 16 uses. The binding cannot be exported or aliased. Each eligible call takes a single synchronous inline function or arrow with at most two simple parameters. A rest parameter, default, destructuring, third parameter or `arguments` reference could expose the receiver and blocks the count. Recorded ranges refer to emitted bytes.
+
+The list and subtree contracts still apply. Require completed strict module initialization and standard array dispatch, species and prototype chains throughout each receiver's lifetime, with no inherited indices, reflection or interference. Each callback must complete normally. For each role, `matches[i]` substitutes that side's visits into the list formula. `equal` compares the resulting role counts under those assumptions. It says nothing about reachability, event handlers, ordering, accessible names or general application behavior.
+
+For an imported binding the checker can link a direct relative import to an exported array initializer. It checks the caller digest, resolves against the corresponding emitted tree and records the provider's path, SHA-256 and initializer. Providers have a 64 KiB and 8,192 syntax-unit budget. Other consumers can mutate exported arrays. Even matching initializers supply no runtime count.
+
+[ListVisits.lean](../proofs/ListVisits.lean) proves the arithmetic reduction for independent finite presence sequences by comparing the counts obtained from visiting present slots with the counts obtained by subtracting holes. The pinned proof is checked separately. Extraction, private use analysis, module resolution, the mapping to JSX queries and Rust evaluation remain trusted.
+
+At web tree `3b770303` against `7a3cf79aa`, five of fifteen pairs have private arrays, six have imported initializers and four remain unresolved. Under the contracts, three of the five agree. `EpisodeListSkeleton` loses one status match and gains one generic match. `StrengthMeter` retains its meter and gains one generic match. This diagnostic stays `INCONCLUSIVE` and changes no file verdict.
+
 ### Which changes survive the initial render?
 
 `emission --runtime` also checks whether a changed host occurs in the tree of descriptors returned by **directly invoking the paired exports**. For example, an image preview may allocate a canvas ref and register a drawing effect before returning a wrapper with a canvas child. Under the initial render model, the drawing callback has not run yet. A throw in the drawing callback does not prevent this return. A throw while evaluating the dependency list or a later sibling could prevent it.

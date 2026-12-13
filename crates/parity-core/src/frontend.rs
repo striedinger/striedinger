@@ -40,7 +40,7 @@ pub use continuations::{
 pub use groups::{CallGroupIdentity, call_group_identity};
 pub use hosts::{
     FramePaths, HostChange, InitialRender, ListCheck, RangeWrite, RoleCheck, SubtreeCheck,
-    host_changes,
+    VisitCheck, host_changes,
 };
 mod jsx;
 pub use jsx::{

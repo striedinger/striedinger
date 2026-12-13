@@ -13,6 +13,7 @@ from host_cases import check_host_changes, check_host_proofs, check_host_returns
 from role_cases import check_role_queries
 from subtree_cases import check_subtree_queries
 from list_cases import check_list_queries
+from visit_cases import check_list_visits
 from join_cases import check_joins
 from array_callback_cases import check_array_callbacks
 from array_composition_cases import check_array_composition
@@ -1789,6 +1790,7 @@ def check_runtime(cli, folder):
     check_role_queries(cli, folder, validator, emission)
     check_subtree_queries(cli, folder, validator)
     check_list_queries(cli, folder, validator)
+    check_list_visits(cli, folder, validator)
     check_range_writes(cli, folder, validator, emission, schema)
     check_choices(cli, folder, validator, emission, schema)
     check_panels(cli, folder, validator, emission, schema)

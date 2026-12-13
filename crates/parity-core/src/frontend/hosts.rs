@@ -14,7 +14,7 @@ use oxc_semantic::Semantic;
 use oxc_span::{GetSpan, SourceType};
 pub use range::RangeWrite;
 pub use render::InitialRender;
-pub use roles::{ListCheck, RoleCheck, SubtreeCheck};
+pub use roles::{ListCheck, RoleCheck, SubtreeCheck, VisitCheck};
 use serde::Serialize;
 use std::{collections::BTreeMap, sync::Arc};
 

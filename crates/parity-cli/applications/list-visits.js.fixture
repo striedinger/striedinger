@@ -1,0 +1,24 @@
+const {createRequire} = require("node:module");
+const {queryAllByRole} = createRequire(require.resolve("@testing-library/react"))("@testing-library/dom");
+const {JSDOM} = require("jsdom");
+const dom = new JSDOM();
+const container = dom.window.document.body;
+function observe(shape, side) {
+  const input = new Array(shape.length);
+  for (const [i, bit] of [...shape].entries()) {
+    if (bit === "1") input[i] = undefined;
+  }
+  const visits = [];
+  const children = input.map(function cell(_, i) {
+    visits.push(i);
+    return "<button></button>";
+  });
+  const body = children.join("");
+  container.innerHTML = side === 0 ? '<div role="group">' + body + "</div>" : "<fieldset>" + body + "</fieldset>";
+  const counts = ["button", "group"].map(role => queryAllByRole(container, role, {hidden: true}).length);
+  return {visits, counts};
+}
+const cases = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+const results = cases.map(pair => pair.map(observe));
+dom.window.close();
+process.stdout.write(JSON.stringify(results));

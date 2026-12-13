@@ -51,7 +51,13 @@ pub(super) fn run(
             truncated = true;
         }
         for (index, row) in rows.iter().enumerate() {
-            queries.push(row, files.len(), index, returns.len());
+            let visits = row.list_check().and_then(|list| {
+                let files = modules.get_or_insert_with(|| {
+                    outputs.each_ref().map(|tree| tree.module_files().collect())
+                });
+                list.visit_check(path, files)
+            });
+            queries.push(row, files.len(), index, returns.len(), visits);
             if let Some(renders) = row.initial_render.as_deref() {
                 if let Some(link) = &row.range_write {
                     if let Some(replay) = &link.replay {
@@ -106,6 +112,7 @@ struct Queries {
     roles: Vec<Json>,
     subtrees: Vec<Json>,
     lists: Vec<Json>,
+    visits: Vec<Json>,
 }
 
 impl Queries {
@@ -115,7 +122,12 @@ impl Queries {
         file: usize,
         site: usize,
         next_return: usize,
+        visits: Option<parity_core::VisitCheck<'_>>,
     ) {
+        if let Some(check) = visits {
+            self.visits
+                .push(json!({"list_pair":self.lists.len(),"check":check}));
+        }
         if let Some(check) = row.list_check() {
             self.lists
                 .push(json!({"subtree_pair":self.subtrees.len(),"check":check}));
@@ -134,10 +146,31 @@ impl Queries {
             parent["role_checks"] = role_report(&self.roles);
             parent["subtree_checks"] = subtree_report(&self.subtrees);
         }
+        if !self.visits.is_empty() {
+            parent["visit_checks"] = visit_report(&self.visits);
+        }
         if !self.lists.is_empty() {
             parent["list_checks"] = list_report(&self.lists);
         }
     }
+}
+
+fn visit_report(pairs: &[Json]) -> Json {
+    json!({
+        "schema_version":"parity.visit-checks.v1","status":"INCONCLUSIVE",
+        "scope":"Visit counts and resulting role counts for supported literal and module-private array receivers at selected JSX maps. Imports supply initializer evidence only. No reachability, effects or application verdict.",
+        "input_domain":"Every completed invocation under the linked list_checks contract with the indicated receiver shape. Each side has its own visit count. Null observation means at least one shape remains unresolved.",
+        "observable_equivalence":"Per-role queryAllByRole counts after substituting independent numbers of present indices. Omitted roles have zero matches. Equal compares counts only.",
+        "assumptions":[
+            "Standard strict modules with completed initialization and standard Array.prototype.map, array species and prototype chains for the entire lifetime of each receiver. No inherited indices, instrumentation, caller inspection or interference.",
+            "All recorded uses execute with standard dispatch if reached. The linked list, subtree and role contracts apply to the selected hosts. Shared visit counts are not required.",
+            "Provider links use direct relative emitted-module resolution only. Exported arrays can escape and are never used to derive visit counts."
+        ],
+        "trusted_computing_base":["Linked JSX list rules","Oxc reference resolution, AST spans, private use checks and Rust arithmetic","Parity relative resolver and provider parsing for initializer diagnostics"],
+        "resource_budget":{"sites":LIMIT,"max_length":256,"max_uses":16,"provider_bytes":65536,"provider_syntax_units":8192},
+        "rule":{"model":"list-visits-v1","theorem":"Parity.ListVisits.sound","sha256":super::sha256(crate::proof::LIST_VISITS.as_bytes()),"checked_during_emission":false},
+        "pairs":pairs
+    })
 }
 
 fn list_report(pairs: &[Json]) -> Json {

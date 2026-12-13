@@ -1,3 +1,4 @@
+mod visits;
 use super::{Bytes, Expr, Pass, ROLES, Tree, range};
 use oxc_ast::ast::{
     ArrowFunctionBody, CallExpression, Expression, FunctionBody, Statement, VariableDeclarationKind,
@@ -5,6 +6,7 @@ use oxc_ast::ast::{
 use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
 use serde::Serialize;
+pub use visits::VisitCheck;
 
 pub(super) fn is_map(call: &CallExpression<'_>) -> bool {
     matches!(&call.callee, Expression::StaticMemberExpression(method) if method.property.name == "map")
@@ -114,6 +116,8 @@ struct Pattern {
     fixed: Tree,
     mapping: Mapping,
     item: Tree,
+    #[serde(skip)]
+    origin: visits::Origin,
 }
 
 impl Pattern {
@@ -152,6 +156,7 @@ impl Pattern {
             fixed,
             mapping,
             item,
+            origin: visits::Origin::read(invocation, semantic),
         })
     }
 }

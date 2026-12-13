@@ -293,7 +293,8 @@
     },
     "role_checks": { "$ref": "#/$defs/roleChecks" },
     "subtree_checks": { "$ref": "#/$defs/subtreeChecks" },
-    "list_checks": { "$ref": "#/$defs/listChecks" }
+    "list_checks": { "$ref": "#/$defs/listChecks" },
+    "visit_checks": { "$ref": "#/$defs/visitChecks" }
   },
   "$defs": {
     "joinChecks": {
@@ -6220,6 +6221,259 @@
           "items": { "$ref": "#/$defs/listPair" }
         }
       }
+    },
+    "visitLiteral": {
+      "type": "object",
+      "required": ["span", "length", "holes"],
+      "additionalProperties": false,
+      "properties": {
+        "span": { "$ref": "#/$defs/asyncSpan" },
+        "length": { "type": "integer", "minimum": 0, "maximum": 256 },
+        "holes": {
+          "uniqueItems": true,
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 256,
+          "items": { "type": "integer", "minimum": 0, "maximum": 255 }
+        }
+      }
+    },
+    "visitUse": {
+      "type": "object",
+      "required": ["call", "callback", "parameters"],
+      "additionalProperties": false,
+      "properties": {
+        "call": { "$ref": "#/$defs/asyncSpan" },
+        "callback": { "$ref": "#/$defs/asyncSpan" },
+        "parameters": { "type": "integer", "minimum": 0, "maximum": 2 }
+      }
+    },
+    "visitOrigin": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "initializer", "invocation"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "literal" },
+            "initializer": { "$ref": "#/$defs/visitLiteral" },
+            "invocation": { "$ref": "#/$defs/visitUse" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "binding", "initializer", "uses"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "private" },
+            "binding": { "$ref": "#/$defs/asyncSpan" },
+            "initializer": { "$ref": "#/$defs/visitLiteral" },
+            "uses": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 16,
+              "items": { "$ref": "#/$defs/visitUse" }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "specifier", "export", "caller_sha256"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "imported" },
+            "specifier": { "type": "string", "maxLength": 1024 },
+            "export": { "type": "string", "maxLength": 256 },
+            "caller_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": { "kind": { "const": "unresolved" } }
+        }
+      ]
+    },
+    "visitObservation": {
+      "type": "object",
+      "required": ["visits", "counts", "equal"],
+      "additionalProperties": false,
+      "properties": {
+        "visits": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "integer", "minimum": 0, "maximum": 256 }
+        },
+        "counts": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 22,
+          "items": {
+            "type": "object",
+            "required": ["role", "matches"],
+            "additionalProperties": false,
+            "properties": {
+              "role": {
+                "enum": [
+                  "button",
+                  "checkbox",
+                  "dialog",
+                  "figure",
+                  "generic",
+                  "grid",
+                  "group",
+                  "img",
+                  "listbox",
+                  "meter",
+                  "presentation",
+                  "progressbar",
+                  "radio",
+                  "radiogroup",
+                  "region",
+                  "row",
+                  "search",
+                  "slider",
+                  "status",
+                  "textbox",
+                  "alert",
+                  "heading"
+                ]
+              },
+              "matches": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": { "type": "integer", "minimum": 0, "maximum": 8224 }
+              }
+            }
+          }
+        },
+        "equal": { "type": "boolean" }
+      }
+    },
+    "visitPair": {
+      "type": "object",
+      "required": ["list_pair", "check"],
+      "additionalProperties": false,
+      "properties": {
+        "list_pair": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "check": {
+          "type": "object",
+          "required": ["origins", "providers", "observation"],
+          "additionalProperties": false,
+          "properties": {
+            "origins": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "$ref": "#/$defs/visitOrigin" }
+            },
+            "providers": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "oneOf": [
+                  { "const": null },
+                  {
+                    "type": "object",
+                    "required": ["path", "emitted_sha256", "initializer"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "path": { "type": "string", "minLength": 1 },
+                      "emitted_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                      "initializer": { "$ref": "#/$defs/visitLiteral" }
+                    }
+                  }
+                ]
+              }
+            },
+            "observation": {}
+          },
+          "if": {
+            "properties": {
+              "origins": {
+                "items": { "properties": { "kind": { "enum": ["literal", "private"] } } }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "observation": { "$ref": "#/$defs/visitObservation" },
+              "providers": { "const": [null, null] }
+            }
+          },
+          "else": { "properties": { "observation": { "const": null } } }
+        }
+      }
+    },
+    "visitChecks": {
+      "type": "object",
+      "required": [
+        "assumptions",
+        "input_domain",
+        "observable_equivalence",
+        "resource_budget",
+        "rule",
+        "schema_version",
+        "scope",
+        "status",
+        "trusted_computing_base",
+        "pairs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "assumptions": {
+          "const": [
+            "Standard strict modules with completed initialization and standard Array.prototype.map, array species and prototype chains for the entire lifetime of each receiver. No inherited indices, instrumentation, caller inspection or interference.",
+            "All recorded uses execute with standard dispatch if reached. The linked list, subtree and role contracts apply to the selected hosts. Shared visit counts are not required.",
+            "Provider links use direct relative emitted-module resolution only. Exported arrays can escape and are never used to derive visit counts."
+          ]
+        },
+        "input_domain": {
+          "const": "Every completed invocation under the linked list_checks contract with the indicated receiver shape. Each side has its own visit count. Null observation means at least one shape remains unresolved."
+        },
+        "observable_equivalence": {
+          "const": "Per-role queryAllByRole counts after substituting independent numbers of present indices. Omitted roles have zero matches. Equal compares counts only."
+        },
+        "resource_budget": {
+          "const": {
+            "max_length": 256,
+            "max_uses": 16,
+            "provider_bytes": 65536,
+            "provider_syntax_units": 8192,
+            "sites": 256
+          }
+        },
+        "rule": {
+          "const": {
+            "checked_during_emission": false,
+            "model": "list-visits-v1",
+            "sha256": "aa460354edfff7d4cf6ae960731dbe43769fcdcf638ea18d8895a8270d7c436c",
+            "theorem": "Parity.ListVisits.sound"
+          }
+        },
+        "schema_version": { "const": "parity.visit-checks.v1" },
+        "scope": {
+          "const": "Visit counts and resulting role counts for supported literal and module-private array receivers at selected JSX maps. Imports supply initializer evidence only. No reachability, effects or application verdict."
+        },
+        "status": { "const": "INCONCLUSIVE" },
+        "trusted_computing_base": {
+          "const": [
+            "Linked JSX list rules",
+            "Oxc reference resolution, AST spans, private use checks and Rust arithmetic",
+            "Parity relative resolver and provider parsing for initializer diagnostics"
+          ]
+        },
+        "pairs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/visitPair" }
+        }
+      }
     }
   },
   "allOf": [
@@ -7406,6 +7660,7 @@
         "then": { "required": ["host_returns"] }
       }
     },
-    { "if": { "required": ["list_checks"] }, "then": { "required": ["subtree_checks"] } }
+    { "if": { "required": ["list_checks"] }, "then": { "required": ["subtree_checks"] } },
+    { "if": { "required": ["visit_checks"] }, "then": { "required": ["list_checks"] } }
   ]
 }
