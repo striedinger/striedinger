@@ -18,7 +18,7 @@
   ],
   "properties": {
     "schema_version": { "const": "parity.changes.v1" },
-    "semantic_model": { "const": "selector-js-v1" },
+    "semantic_model": { "enum": ["selector-js-v1", "selector-jsx-v1"] },
     "status": { "$ref": "#/$defs/status" },
     "scope": { "$ref": "#/$defs/text" },
     "input_domain": { "$ref": "#/$defs/text" },
@@ -37,6 +37,28 @@
     "duration_ms": { "type": "number", "minimum": 0 }
   },
   "allOf": [
+    {
+      "if": {
+        "properties": {
+          "changes": {
+            "contains": {
+              "required": ["obligations"],
+              "properties": {
+                "obligations": {
+                  "contains": {
+                    "type": "object",
+                    "required": ["kind"],
+                    "properties": { "kind": { "enum": ["jsx_value", "jsx_condition"] } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": { "properties": { "semantic_model": { "const": "selector-jsx-v1" } } },
+      "else": { "properties": { "semantic_model": { "const": "selector-js-v1" } } }
+    },
     {
       "if": { "properties": { "status": { "enum": ["SOLVER_VERIFIED", "NOT_EQUIVALENT"] } } },
       "then": {
@@ -131,6 +153,7 @@
       "required": ["status", "name", "parameters", "counterexamples"],
       "properties": {
         "status": { "$ref": "#/$defs/status" },
+        "kind": { "enum": ["function", "jsx_value", "jsx_condition"] },
         "name": { "$ref": "#/$defs/text" },
         "parameters": { "type": "array", "items": { "type": "string" } },
         "query_sha256": { "$ref": "#/$defs/hash" },

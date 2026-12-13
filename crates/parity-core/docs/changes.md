@@ -6,6 +6,8 @@ target/release/parity changes --against main --root apps/web
 target/release/parity changes before-dir after-dir --format json
 python3 crates/parity-cli/applications/check-web.py --change-rewrite
 python3 crates/parity-cli/applications/check-web.py --change-regression
+python3 crates/parity-cli/applications/check-web.py --jsx-change
+python3 crates/parity-cli/applications/check-web.py --jsx-change-regression
 ```
 
 Use this gate when an application has opaque libraries, React components or module effects and the proposed patch only replaces pure decision logic. The claim is **universal substitutability of every changed body in a fixed context**. There is no domain or function-name flag. [Project mode](projects.md) answers a different question about modeled modules, exports and routes. A successful patch check leaves that coverage unchanged.
@@ -29,9 +31,24 @@ A non-string object passes through by identity. Removing the early return fails 
 
 The directory command inventories regular files under dedicated roots. Git mode resolves a commit and compares its selected subtree with tracked and non-ignored untracked working files. Both use the [application snapshot](application.md) limits and reject symlinks and runtime path collisions. Each path and SHA-256 content digest must match or appear in the change list. Renames, extensions, additions, deletions, assets and configuration edits all block success. The manifest hash covers ordered triples of runtime key, actual path and digest. File metadata, empty directories, ignored files and inputs outside the chosen scope are outside this model.
 
-Oxc separately parses each changed JS, MJS, TS, MTS, JSX or TSX module. Parity pairs top-level named function declarations in source order including private, exported and named default declarations. It checks every byte before, between and after paired brace-delimited bodies, including function signatures. Equal bodies can be opaque. Each changed body must lower completely on both sides. Changes in function expressions, arrows, nested helpers, directives or comments in the replacement bodies fail closed.
+Oxc separately parses each changed JS, MJS, TS, MTS, JSX or TSX module. Parity pairs top-level named function declarations in source order including private, exported and named default declarations. It checks every byte before, between and after paired brace-delimited bodies, including function signatures. Equal bodies can be opaque. Each changed body must lower completely on both sides or contain only the JSX edits described below. Changing code outside the paired declarations, replacing a handler, inserting a directive or adding a comment within a selector fails closed.
 
 The argument for composition is by substitution. The same declaration is installed, retaining its binding, parameter list, name, length and construction behavior. Each changed body terminates without invoking external code, observing mutable state, writing to it or allocating observable objects. Under the assumptions below, replacing any invocation leaves the surrounding computation in the same state with the same result. Applying that step at each call preserves finite prefixes of execution even when unchanged code is effectful. This argument relies on unchanged evaluation contexts and the semantic model. Parity does not execute, typecheck or prove the opaque context.
+
+## JSX expressions inside opaque components
+
+For JSX and TSX the gate can pair outer JSX expression containers inside a named declaration. Oxc visits the function body and identifies non-overlapping source ranges. Parity compares every intervening byte, including the surrounding component, event handlers, tag names, attribute names, imports and rendered branches. It skips unchanged expressions and accepts only two kinds of edits.
+
+| Obligation kind | What may change                                                           | What must match                                                |
+| --------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `jsx_condition` | The test of a direct ternary inside a JSX expression container            | ToBoolean result for every binding valuation                   |
+| `jsx_value`     | A supported scalar expression inside a container without a direct ternary | SameValue, including the exact selected object and signed zero |
+
+For example, the episode playback icon uses `{isCurrent && isPlaying ? (...) : (...) }`. Swapping the operands of that condition preserves its truth value for any two JavaScript values. With the same operands in a prop such as `active={isCurrent && isPlaying}`, swapping them can change the returned operand. Returning the same truth value would be insufficient there.
+
+Only identifiers that Oxc resolves to parameters of the enclosing top-level declaration are eligible, including simple names bound by object destructuring. The checker compares binding spans, so a shadowing local with the same spelling fails. The function body is entered after parameter initialization. Destructuring and any getters it invoked are unchanged. At the point of evaluating the expression, the reads are of initialized lexical bindings. The supported expression cannot run user code, suspend, mutate, throw or reenter a getter between those reads. For a conditional, equal truth values therefore select the identical opaque branch in the same state. For a general value, the identical value reaches its unchanged consumer. A container nested inside another JSX expression does not receive its own independent replacement range.
+
+These checks assume the JSX compiler and runtime preserve this substitution, including the evaluation of unchanged expressions. They do not model changes to hooks, React scheduling, memoization, event dispatch or DOM rendering. A rewrite that changes generated code behavior through source-sensitive optimization lies outside the guarantee.
 
 ## Selector IR and verification
 
@@ -52,7 +69,7 @@ Z3 checks existence of distinct results. UNSAT is solver evidence. SAT must repr
 
 ## Evidence and limits
 
-The [parity.changes.v1 schema](../../parity-cli/changes.schema.json) describes the report. `coverage` counts union file keys. Each changed file includes paths, hashes and either a diagnostic or ordered obligations. Witness inputs follow parameter order. Number payloads use big-endian binary64 hex. BigInts use decimal strings.
+The [parity.changes.v1 schema](../../parity-cli/changes.schema.json) describes the report. `coverage` counts union file keys. Each changed file includes paths, hashes and either a diagnostic or ordered obligations. The selector-only semantic model is `selector-js-v1`. Reports containing JSX obligations use `selector-jsx-v1`. For `function` obligations, witness inputs follow parameter order. For JSX sites, `name` names the enclosing function and `parameters` lists the referenced lexical bindings in sorted order. Interpret `inputs` as those bindings at the expression, without assuming a corresponding component call or reachable UI state. Condition witnesses report the two boolean decisions. Node tries boolean inputs and retains them only when they also reproduce a difference. Number payloads use big-endian binary64 hex. BigInts use decimal strings.
 
 - Exit 0 requires a nonempty set of changes with every obligation `SOLVER_VERIFIED`.
 - Exit 1 means at least one replayed universal replacement failure with no unresolved file.

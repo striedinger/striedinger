@@ -1,3 +1,4 @@
+mod sites;
 use super::{
     Bindings, Component, Context, Declaration, ExportDefaultDeclarationKind, Expression, Function,
     JsxComparison, Scalar, Scoping, Statement, Tree, grammar,
@@ -7,6 +8,7 @@ use oxc_ast::ast::{BindingPattern, VariableDeclarationKind};
 use std::collections::BTreeMap;
 
 pub struct Replacement {
+    pub kind: &'static str,
     pub name: String,
     pub parameters: Vec<String>,
     pub comparison: Result<JsxComparison, String>,
@@ -164,6 +166,7 @@ fn selector(f: &Function<'_>, scope: &Scoping) -> Result<Component, String> {
 }
 
 struct Body {
+    sites: Vec<sites::Site>,
     name: String,
     parameters: Vec<String>,
     start: usize,
@@ -209,7 +212,13 @@ fn bodies(path: &str, source: &str) -> Result<Vec<Body>, String> {
                     _ => None,
                 })
                 .collect();
+            let sites = if path.ends_with("sx") {
+                sites::find(f, scope, &program.comments)
+            } else {
+                vec![]
+            };
             bodies.push(Body {
+                sites,
                 name: id.name.to_string(),
                 parameters,
                 start,
@@ -255,12 +264,22 @@ pub fn lower_changes(path: &str, sources: [&str; 2]) -> Result<Vec<Replacement>,
         if original[a.start..i] == candidate[b.start..j] {
             continue;
         }
+        if (!a.sites.is_empty() || !b.sites.is_empty()) && (a.ir.is_err() || b.ir.is_err()) {
+            changes.extend(sites::pair(
+                &a.name,
+                [(a.start, i), (b.start, j)],
+                sources,
+                [a.sites, b.sites],
+            )?);
+            continue;
+        }
         let comparison = match (a.ir, b.ir) {
             (Ok(x), Ok(y)) => JsxComparison::encode([x, y], true),
             (Err(reason), _) => Err(format!("original: {reason}")),
             (_, Err(reason)) => Err(format!("candidate: {reason}")),
         };
         changes.push(Replacement {
+            kind: "function",
             name: a.name,
             parameters: a.parameters,
             comparison,
