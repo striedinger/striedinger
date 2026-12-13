@@ -10,12 +10,12 @@ pub use frontend::{
     Application, AsyncLibrary, BindingIdentity, CallGroupIdentity, CallbackCheck,
     CallbackReplacement, CommentIdentity, Comparison, Continuation, Entry, HelperCall,
     HelperLibrary, Import, Intrinsics, JsxComparison, JsxProject, Language, Layout, Lowered,
-    ModuleSource, Path as RecordPath, PreservedOperation, PreservedTest, ProjectFile, ProjectGraph,
-    Receiver, RegExpEquivalence, RegExpSite, Replacement, SYNTAX_BUDGET, Shape, SiteBinding, Slot,
-    StringProbe, binding_identity, call_group_identity, callback_equivalence, comment_identity,
-    continuations, lower, lower_changes, lower_changes_with_helpers, lower_comparison, lower_jsx,
-    lower_locals, lower_module, lower_records, regexp_intrinsic_equivalence, string_probe,
-    validate_emission,
+    ModuleSource, Path as RecordPath, PreservedOperation, PreservedTest, ProducerProbe,
+    ProjectFile, ProjectGraph, Receiver, RegExpEquivalence, RegExpSite, Replacement, SYNTAX_BUDGET,
+    Shape, SiteBinding, Slot, StringProbe, binding_identity, call_group_identity,
+    callback_equivalence, comment_identity, continuations, lower, lower_changes,
+    lower_changes_with_helpers, lower_comparison, lower_jsx, lower_locals, lower_module,
+    lower_records, regexp_intrinsic_equivalence, string_probe, validate_emission,
 };
 pub use semantics::{
     BinaryOp, Domain, Expr, Function, Label, UnaryOp, Value, counterexamples, evaluate,

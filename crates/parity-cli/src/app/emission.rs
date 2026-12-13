@@ -1,6 +1,7 @@
 mod async_probes;
 mod compiler;
 mod probes;
+mod producers;
 mod runtime;
 
 use super::{File, Json, Snapshot, changes, identity, json, sha256};

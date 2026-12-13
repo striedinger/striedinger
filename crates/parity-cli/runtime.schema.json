@@ -110,7 +110,8 @@
     "async_probes": { "$ref": "#/$defs/asyncProbes" },
     "string_probes": { "$ref": "#/$defs/stringProbes" },
     "assume_global_undefined": { "const": true },
-    "assume_regexp_intrinsics": { "const": true }
+    "assume_regexp_intrinsics": { "const": true },
+    "producer_probes": { "$ref": "#/$defs/producerProbes" }
   },
   "$defs": {
     "callbackCheck": {
@@ -953,9 +954,349 @@
           }
         }
       }
+    },
+    "clipboardTrace": {
+      "type": "object",
+      "required": ["events", "result"],
+      "properties": {
+        "events": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 512,
+          "items": { "enum": ["create", "append", "select", "copy", "remove", "write_text"] }
+        },
+        "result": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "clipboardCase": {
+      "type": "object",
+      "required": ["scenario", "original", "candidate", "different"],
+      "properties": {
+        "scenario": { "enum": ["missing", "success", "rejected"] },
+        "original": { "$ref": "#/$defs/clipboardTrace" },
+        "candidate": { "$ref": "#/$defs/clipboardTrace" },
+        "different": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "clipboard": {
+      "type": "object",
+      "required": ["kind", "cases", "unsupported_scenarios"],
+      "properties": {
+        "kind": { "const": "clipboard" },
+        "cases": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": { "$ref": "#/$defs/clipboardCase" },
+          "allOf": [
+            {
+              "contains": { "properties": { "scenario": { "const": "missing" } } },
+              "minContains": 0,
+              "maxContains": 1
+            },
+            {
+              "contains": { "properties": { "scenario": { "const": "success" } } },
+              "minContains": 0,
+              "maxContains": 1
+            },
+            {
+              "contains": { "properties": { "scenario": { "const": "rejected" } } },
+              "minContains": 0,
+              "maxContains": 1
+            }
+          ]
+        },
+        "unsupported_scenarios": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 2,
+          "items": { "enum": ["missing", "success", "rejected"] },
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "cases": { "contains": { "properties": { "scenario": { "const": "missing" } } } }
+            }
+          },
+          "then": {
+            "properties": {
+              "unsupported_scenarios": { "not": { "contains": { "const": "missing" } } }
+            }
+          },
+          "else": {
+            "properties": { "unsupported_scenarios": { "contains": { "const": "missing" } } }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "cases": { "contains": { "properties": { "scenario": { "const": "success" } } } }
+            }
+          },
+          "then": {
+            "properties": {
+              "unsupported_scenarios": { "not": { "contains": { "const": "success" } } }
+            }
+          },
+          "else": {
+            "properties": { "unsupported_scenarios": { "contains": { "const": "success" } } }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "cases": { "contains": { "properties": { "scenario": { "const": "rejected" } } } }
+            }
+          },
+          "then": {
+            "properties": {
+              "unsupported_scenarios": { "not": { "contains": { "const": "rejected" } } }
+            }
+          },
+          "else": {
+            "properties": { "unsupported_scenarios": { "contains": { "const": "rejected" } } }
+          }
+        }
+      ]
+    },
+    "iteration": {
+      "type": "object",
+      "required": ["kind", "original_loop", "loops", "bodies", "abort_parameter", "abort_calls"],
+      "properties": {
+        "kind": { "const": "iteration" },
+        "original_loop": { "enum": ["for", "for_of"] },
+        "loops": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/asyncSpan" }
+        },
+        "bodies": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/asyncSpan" }
+        },
+        "abort_parameter": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "abort_calls": {
+          "anyOf": [
+            {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "$ref": "#/$defs/asyncSpan" }
+            },
+            { "type": "null" }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "if": { "properties": { "abort_parameter": { "const": null } } },
+      "then": { "properties": { "abort_calls": { "const": null } } },
+      "else": {
+        "properties": {
+          "abort_calls": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "$ref": "#/$defs/asyncSpan" }
+          }
+        }
+      }
+    },
+    "iterationTrace": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 6,
+      "items": {
+        "enum": ["enter", "start", "complete", "cancel", "returned", "fulfilled", "aborted"]
+      }
+    },
+    "iterationCase": {
+      "type": "object",
+      "required": ["guarded", "scenario", "original", "candidate", "different"],
+      "properties": {
+        "guarded": { "type": "boolean" },
+        "scenario": { "enum": ["control", "immediate", "microtask"] },
+        "original": { "$ref": "#/$defs/iterationTrace" },
+        "candidate": { "$ref": "#/$defs/iterationTrace" },
+        "different": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "iterationReplay": {
+      "type": "object",
+      "required": ["status", "fixture_sha256", "duration_ms"],
+      "properties": {
+        "status": { "enum": ["INCONCLUSIVE", "TIMEOUT"] },
+        "fixture_sha256": {
+          "const": "b9d4de1b3bc29a04e1ef33ca6a1d1e6fb68d5148f8142665b6df1a1a89ef0464"
+        },
+        "duration_ms": { "type": "number", "minimum": 0 },
+        "node": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "diagnostic": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "cases": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": { "$ref": "#/$defs/iterationCase" },
+          "prefixItems": [
+            { "properties": { "guarded": { "const": false }, "scenario": { "const": "control" } } },
+            {
+              "properties": { "guarded": { "const": false }, "scenario": { "const": "immediate" } }
+            },
+            {
+              "properties": { "guarded": { "const": false }, "scenario": { "const": "microtask" } }
+            },
+            { "properties": { "guarded": { "const": true }, "scenario": { "const": "control" } } },
+            {
+              "properties": { "guarded": { "const": true }, "scenario": { "const": "immediate" } }
+            },
+            { "properties": { "guarded": { "const": true }, "scenario": { "const": "microtask" } } }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "if": { "required": ["diagnostic"] },
+      "then": { "properties": { "node": false, "cases": false } },
+      "else": {
+        "required": ["node", "cases"],
+        "properties": { "status": { "const": "INCONCLUSIVE" } }
+      }
+    },
+    "registrationHint": {
+      "type": "object",
+      "required": ["runtime_path", "calls", "fulfillment_guards"],
+      "properties": {
+        "runtime_path": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "calls": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/asyncSpan" }
+        },
+        "fulfillment_guards": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "anyOf": [{ "$ref": "#/$defs/asyncSpan" }, { "type": "null" }] }
+        }
+      },
+      "additionalProperties": false
+    },
+    "producerPair": {
+      "type": "object",
+      "required": ["diagnostic", "producers", "registrations", "observation"],
+      "properties": {
+        "diagnostic": {
+          "anyOf": [{ "$ref": "urn:parity:emission:v1#/$defs/text" }, { "type": "null" }]
+        },
+        "producers": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/asyncDeclaration" }
+        },
+        "registrations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/registrationHint" }
+        },
+        "observation": {
+          "anyOf": [
+            { "oneOf": [{ "$ref": "#/$defs/iteration" }, { "$ref": "#/$defs/clipboard" }] },
+            { "type": "null" }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "if": { "properties": { "observation": { "const": null } } },
+      "then": { "properties": { "diagnostic": { "$ref": "urn:parity:emission:v1#/$defs/text" } } },
+      "else": { "properties": { "diagnostic": { "const": null } } }
+    },
+    "producerProbes": {
+      "type": "object",
+      "required": [
+        "assumptions",
+        "input_domain",
+        "observable_equivalence",
+        "resource_budget",
+        "schema_version",
+        "scope",
+        "status",
+        "trusted_computing_base",
+        "pairs"
+      ],
+      "properties": {
+        "assumptions": {
+          "const": [
+            "Same strict ESM, standard intrinsics, stable host and no interleavings within clipboard experiments.",
+            "Clipboard input sample, null active element, successful legacy copy, inert DOM substitutes. No inference of actual arguments or callback reachability.",
+            "Synthetic iteration starts at the loop with a fresh controller and one async generator yield. No claim about the actual iterator, entry, body or cleanup schedule."
+          ]
+        },
+        "input_domain": {
+          "const": "One string sample with missing, successful or rejecting clipboard. Synthetic one-item loops with control, immediate and microtask cleanup."
+        },
+        "observable_equivalence": {
+          "const": "Selected host events and fulfilled booleans for completed clipboard paths. Synthetic entry, work, cancellation and settlement order for loops."
+        },
+        "resource_budget": {
+          "const": {
+            "depth": 32,
+            "node_address_space_mib": 4096,
+            "node_cpu_seconds": 4,
+            "node_heap_mib": 64,
+            "node_seconds": 5,
+            "pairs": 256,
+            "steps_per_path": 512,
+            "syntax_units": 8192
+          }
+        },
+        "schema_version": { "const": "parity.producer-probes.v1" },
+        "scope": {
+          "const": "Changed declarations at matched registrations. Isolated clipboard paths and synthetic iteration only. No caller, browser or application verdict."
+        },
+        "status": { "const": "INCONCLUSIVE" },
+        "trusted_computing_base": {
+          "const": [
+            "Oxc syntax and binding resolution",
+            "Parity producer matching and partial Rust host interpreter",
+            "Fixed iteration fixture and Node for synthetic ordering"
+          ]
+        },
+        "pairs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/producerPair" }
+        },
+        "iteration_replay": { "$ref": "#/$defs/iterationReplay" }
+      },
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "pairs": {
+            "contains": { "properties": { "observation": { "$ref": "#/$defs/iteration" } } }
+          }
+        }
+      },
+      "then": { "required": ["iteration_replay"] },
+      "else": { "properties": { "iteration_replay": false } }
     }
   },
   "allOf": [
+    {
+      "if": { "required": ["producer_probes"] },
+      "then": { "required": ["async_probes", "callback_checks"] }
+    },
     {
       "if": { "required": ["callback_checks"] },
       "then": {

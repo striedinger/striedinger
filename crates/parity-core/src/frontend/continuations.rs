@@ -1,4 +1,6 @@
 mod completion;
+mod producer;
+pub use producer::ProducerProbe;
 mod wrapper;
 use super::{
     bindings, modules, parse_bounded,
@@ -29,6 +31,8 @@ struct AsyncDeclaration {
 pub struct Continuation {
     #[serde(skip)]
     pub checks: Vec<CallbackCheck>,
+    #[serde(skip)]
+    pub fulfillment_guards: [Option<[u32; 2]>; 2],
     handlers: usize,
     pub profile: &'static str,
     callback: String,
@@ -324,6 +328,10 @@ pub fn continuations(
                     env.lookup(c)
                 });
             result.push(Continuation {
+                fulfillment_guards: [
+                    producer::guard(x.callbacks[0], original.semantic.scoping()),
+                    producer::guard(y.callbacks[0], candidate.semantic.scoping()),
+                ],
                 handlers: x.callbacks.len(),
                 profile: match (producers.iter().any(Option::is_some), x.callbacks.len()) {
                     (true, 1) => "native_1",
