@@ -144,7 +144,7 @@ def path_changes(source, output, regression):
     order_changes(source, output, False)
     popular = "!(popular.length > 0)" if regression else "popular.length > 0"
     replace_tests(output, [
-        ("image/optimizer-file-row.tsx", 'onDescribe && item.status === "done"', '(onDescribe ? item.status === "done" : false)'),
+        ("image/optimizer-file-row.tsx", 'onDescribe && item.status === "done"', '!(!onDescribe || !(item.status === "done"))'),
         ("chat/message-list.tsx", "canTranslate && !message.isOwn", "!(!canTranslate || message.isOwn)"),
         ("podcasts/podcasts-listening-shelves.tsx", "isNewListener && popular.length > 0", f"(isNewListener ? {popular} : false)"),
     ])
