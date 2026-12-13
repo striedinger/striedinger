@@ -1,5 +1,6 @@
-use super::{Bindings, range};
+use super::range;
 use oxc_ast::ast::{Expression, Function, Statement, VariableDeclarationKind};
+use oxc_semantic::Scoping;
 use oxc_span::{ContentEq, GetSpan, Span};
 use serde::Serialize;
 
@@ -23,24 +24,20 @@ struct Prefix<'a, 'b> {
     tail: Option<Span>,
 }
 
-fn prefix<'a, 'b>(f: &'a Function<'a>, env: &Bindings<'b, '_, '_>) -> Option<Prefix<'a, 'b>> {
+fn prefix<'a, 'b>(f: &'a Function<'a>, text: &'b str, scope: &Scoping) -> Option<Prefix<'a, 'b>> {
     let body = f.body.as_ref()?;
     let (statements, tail) = match body.statements.split_last() {
-        Some((Statement::ReturnStatement(ret), earlier)) => {
+        Some((Statement::ReturnStatement(ret), earlier))
+            if matches!(ret.span.source_text(text), "return;" | "return undefined;") =>
+        {
             if let Some(argument) = &ret.argument {
                 let Expression::Identifier(id) = argument else {
                     return None;
                 };
-                let reference = env.semantic.scoping().get_reference(id.reference_id.get()?);
+                let reference = scope.get_reference(id.reference_id.get()?);
                 if id.name != "undefined" || reference.symbol_id().is_some() {
                     return None;
                 }
-            }
-            if !matches!(
-                ret.span.source_text(env.text),
-                "return;" | "return undefined;"
-            ) {
-                return None;
             }
             (earlier, Some(ret.span))
         }
@@ -60,8 +57,7 @@ fn prefix<'a, 'b>(f: &'a Function<'a>, env: &Bindings<'b, '_, '_>) -> Option<Pre
         .unwrap_or(body.span.start + 1);
     let close = body.span.end.checked_sub(1)?;
     let blank = |start: u32, stop: u32| {
-        env.text
-            .get(start as usize..stop as usize)
+        text.get(start as usize..stop as usize)
             .is_some_and(|s| s.bytes().all(|b| b.is_ascii_whitespace()))
     };
     if !blank(end, tail.map_or(close, |s| s.start)) || !blank(tail.map_or(close, |s| s.end), close)
@@ -69,7 +65,7 @@ fn prefix<'a, 'b>(f: &'a Function<'a>, env: &Bindings<'b, '_, '_>) -> Option<Pre
         return None;
     }
     Some(Prefix {
-        bytes: env.text.get(f.span.start as usize..end as usize)?,
+        bytes: text.get(f.span.start as usize..end as usize)?,
         statements,
         tail,
     })
@@ -78,11 +74,11 @@ fn prefix<'a, 'b>(f: &'a Function<'a>, env: &Bindings<'b, '_, '_>) -> Option<Pre
 pub(super) fn check<'a>(
     left: &'a Function<'a>,
     right: &'a Function<'a>,
-    original: &Bindings<'_, '_, 'a>,
-    candidate: &Bindings<'_, '_, 'a>,
+    [original, candidate]: [&str; 2],
+    [before, after]: [&Scoping; 2],
 ) -> CallbackCheck {
-    let source = left.span.source_text(original.text);
-    if source == right.span.source_text(candidate.text) && left.content_eq(right) {
+    let source = left.span.source_text(original);
+    if source == right.span.source_text(candidate) && left.content_eq(right) {
         return CallbackCheck::ProvenEquivalent {
             method: "identical",
             common_sha256: crate::sha256(source.as_bytes()),
@@ -90,8 +86,10 @@ pub(super) fn check<'a>(
             tails: [None, None],
         };
     }
-    if let (Some(a), Some(b)) = (prefix(left, original), prefix(right, candidate))
-        && (a.tail.is_some() || b.tail.is_some())
+    if let (Some(a), Some(b)) = (
+        prefix(left, original, before),
+        prefix(right, candidate, after),
+    ) && (a.tail.is_some() || b.tail.is_some())
         && a.bytes == b.bytes
         && a.statements.len() == b.statements.len()
         && a.statements

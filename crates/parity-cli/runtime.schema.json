@@ -26,7 +26,9 @@
         "isolated-esm-runtime-v1",
         "isolated-esm-runtime-v2",
         "isolated-esm-runtime-v3",
-        "isolated-esm-regexp-v1"
+        "isolated-esm-regexp-v1",
+        "isolated-esm-callback-v1",
+        "isolated-esm-regexp-callback-v1"
       ]
     },
     "status": { "$ref": "urn:parity:emission:v1#/properties/status" },
@@ -55,6 +57,7 @@
         "oneOf": [
           { "$ref": "#/$defs/syntax" },
           { "$ref": "#/$defs/regexp" },
+          { "$ref": "#/$defs/callback" },
           {
             "$ref": "urn:parity:emission:v1#/$defs/row",
             "properties": {
@@ -62,6 +65,7 @@
               "canonical_sha256": false,
               "removed_lines": false,
               "group_bytes": false,
+              "callback": false,
               "regexp_sites": false
             }
           }
@@ -75,6 +79,7 @@
         "binding_identity": { "type": "integer", "minimum": 0 },
         "comment_identity": { "type": "integer", "minimum": 0 },
         "call_group_identity": { "type": "integer", "minimum": 0 },
+        "callback_equivalence": { "type": "integer", "minimum": 0 },
         "regexp_equivalence": { "type": "integer", "minimum": 0 }
       }
     },
@@ -92,7 +97,9 @@
         "partial_emission",
         "runtime_binding_identity",
         "runtime_syntax_identity",
-        "runtime_regexp_equivalence"
+        "runtime_regexp_equivalence",
+        "runtime_callback_equivalence",
+        "runtime_regexp_callback_equivalence"
       ]
     },
     "specification_revision": { "const": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1" },
@@ -102,6 +109,7 @@
     "callback_checks": { "$ref": "#/$defs/callbackChecks" },
     "async_probes": { "$ref": "#/$defs/asyncProbes" },
     "string_probes": { "$ref": "#/$defs/stringProbes" },
+    "assume_global_undefined": { "const": true },
     "assume_regexp_intrinsics": { "const": true }
   },
   "$defs": {
@@ -531,6 +539,7 @@
           },
           "contains": { "minItems": 1 }
         },
+        "callback": false,
         "regexp_sites": false
       },
       "if": { "properties": { "method": { "const": "comment_identity" } } },
@@ -827,6 +836,69 @@
         }
       }
     },
+    "callback": {
+      "type": "object",
+      "required": [
+        "status",
+        "paths",
+        "runtime_path",
+        "source_sha256",
+        "emitted_sha256",
+        "method",
+        "canonical_sha256",
+        "callback"
+      ],
+      "properties": {
+        "method": { "const": "callback_equivalence" },
+        "status": { "const": "PROVEN_EQUIVALENT" },
+        "runtime_path": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "paths": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "urn:parity:emission:v1#/$defs/text" }
+        },
+        "source_sha256": { "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256" },
+        "emitted_sha256": { "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256" },
+        "canonical_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "comma_bytes": false,
+        "removed_lines": false,
+        "group_bytes": false,
+        "regexp_sites": false,
+        "callback": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["callbacks", "check", "comma_bytes", "intermediate_sha256"],
+          "properties": {
+            "comma_bytes": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "array",
+                "items": { "type": "integer", "minimum": 0, "maximum": 65535 }
+              }
+            },
+            "intermediate_sha256": {
+              "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256"
+            },
+            "callbacks": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "$ref": "#/$defs/asyncSpan" }
+            },
+            "check": {
+              "$ref": "#/$defs/callbackCheck",
+              "properties": {
+                "status": { "const": "PROVEN_EQUIVALENT" },
+                "method": { "const": "tail_completion" }
+              }
+            }
+          }
+        }
+      }
+    },
     "regexp": {
       "type": "object",
       "required": [
@@ -855,6 +927,7 @@
         "comma_bytes": false,
         "removed_lines": false,
         "group_bytes": false,
+        "callback": false,
         "regexp_sites": {
           "type": "array",
           "minItems": 1,
@@ -923,7 +996,13 @@
       "if": {
         "properties": {
           "semantic_model": {
-            "enum": ["isolated-esm-runtime-v2", "isolated-esm-runtime-v3", "isolated-esm-regexp-v1"]
+            "enum": [
+              "isolated-esm-runtime-v2",
+              "isolated-esm-runtime-v3",
+              "isolated-esm-regexp-v1",
+              "isolated-esm-callback-v1",
+              "isolated-esm-regexp-callback-v1"
+            ]
           }
         }
       },
@@ -958,7 +1037,14 @@
     {
       "if": {
         "properties": {
-          "semantic_model": { "enum": ["isolated-esm-runtime-v3", "isolated-esm-regexp-v1"] }
+          "semantic_model": {
+            "enum": [
+              "isolated-esm-runtime-v3",
+              "isolated-esm-regexp-v1",
+              "isolated-esm-callback-v1",
+              "isolated-esm-regexp-callback-v1"
+            ]
+          }
         }
       },
       "then": { "properties": { "coverage": { "required": ["call_group_identity"] } } },
@@ -1024,46 +1110,74 @@
           "required": ["coverage"],
           "properties": {
             "coverage": {
-              "required": ["regexp_equivalence"],
-              "properties": { "regexp_equivalence": { "minimum": 1 } }
+              "required": ["callback_equivalence"],
+              "properties": { "callback_equivalence": { "minimum": 1 } }
             }
           }
         },
-        "then": { "properties": { "evidence_kind": { "const": "runtime_regexp_equivalence" } } },
+        "then": {
+          "if": {
+            "required": ["coverage"],
+            "properties": {
+              "coverage": {
+                "required": ["regexp_equivalence"],
+                "properties": { "regexp_equivalence": { "minimum": 1 } }
+              }
+            }
+          },
+          "then": {
+            "properties": { "evidence_kind": { "const": "runtime_regexp_callback_equivalence" } }
+          },
+          "else": { "properties": { "evidence_kind": { "const": "runtime_callback_equivalence" } } }
+        },
         "else": {
           "if": {
-            "anyOf": [
-              {
-                "required": ["coverage"],
+            "required": ["coverage"],
+            "properties": {
+              "coverage": {
+                "required": ["regexp_equivalence"],
+                "properties": { "regexp_equivalence": { "minimum": 1 } }
+              }
+            }
+          },
+          "then": { "properties": { "evidence_kind": { "const": "runtime_regexp_equivalence" } } },
+          "else": {
+            "if": {
+              "anyOf": [
+                {
+                  "required": ["coverage"],
+                  "properties": {
+                    "coverage": {
+                      "required": ["comment_identity"],
+                      "properties": { "comment_identity": { "minimum": 1 } }
+                    }
+                  }
+                },
+                {
+                  "required": ["coverage"],
+                  "properties": {
+                    "coverage": {
+                      "required": ["call_group_identity"],
+                      "properties": { "call_group_identity": { "minimum": 1 } }
+                    }
+                  }
+                }
+              ]
+            },
+            "then": { "properties": { "evidence_kind": { "const": "runtime_syntax_identity" } } },
+            "else": {
+              "if": {
                 "properties": {
                   "coverage": {
-                    "required": ["comment_identity"],
-                    "properties": { "comment_identity": { "minimum": 1 } }
+                    "properties": { "binding_identity": { "type": "integer", "minimum": 1 } }
                   }
                 }
               },
-              {
-                "required": ["coverage"],
-                "properties": {
-                  "coverage": {
-                    "required": ["call_group_identity"],
-                    "properties": { "call_group_identity": { "minimum": 1 } }
-                  }
-                }
-              }
-            ]
-          },
-          "then": { "properties": { "evidence_kind": { "const": "runtime_syntax_identity" } } },
-          "else": {
-            "if": {
-              "properties": {
-                "coverage": {
-                  "properties": { "binding_identity": { "type": "integer", "minimum": 1 } }
-                }
-              }
-            },
-            "then": { "properties": { "evidence_kind": { "const": "runtime_binding_identity" } } },
-            "else": { "properties": { "evidence_kind": { "const": "emitted_byte_identity" } } }
+              "then": {
+                "properties": { "evidence_kind": { "const": "runtime_binding_identity" } }
+              },
+              "else": { "properties": { "evidence_kind": { "const": "emitted_byte_identity" } } }
+            }
           }
         }
       }
@@ -1086,7 +1200,13 @@
       }
     },
     {
-      "if": { "properties": { "semantic_model": { "const": "isolated-esm-regexp-v1" } } },
+      "if": {
+        "properties": {
+          "semantic_model": {
+            "enum": ["isolated-esm-regexp-v1", "isolated-esm-regexp-callback-v1"]
+          }
+        }
+      },
       "then": {
         "required": ["assume_regexp_intrinsics"],
         "properties": {
@@ -1128,6 +1248,61 @@
         "properties": {
           "changes": {
             "contains": { "properties": { "method": { "const": "regexp_equivalence" } } }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "semantic_model": {
+            "enum": ["isolated-esm-callback-v1", "isolated-esm-regexp-callback-v1"]
+          }
+        }
+      },
+      "then": {
+        "required": ["assume_global_undefined"],
+        "properties": {
+          "assumptions": {
+            "contains": {
+              "const": "Every unbound undefined reference resolves without observable effects or exceptions to the standard undefined value throughout execution."
+            }
+          },
+          "coverage": { "required": ["callback_equivalence"] }
+        }
+      },
+      "else": {
+        "properties": {
+          "assume_global_undefined": false,
+          "coverage": { "properties": { "callback_equivalence": false } }
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "required": ["coverage"],
+          "properties": {
+            "coverage": {
+              "required": ["callback_equivalence"],
+              "properties": { "callback_equivalence": { "minimum": 1 } }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "changes": {
+            "not": {
+              "contains": { "properties": { "method": { "const": "callback_equivalence" } } }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "changes": {
+            "contains": { "properties": { "method": { "const": "callback_equivalence" } } }
           }
         }
       }
