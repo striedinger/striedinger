@@ -24,6 +24,7 @@ python3 crates/parity-cli/applications/check-web.py --jsx-guards
 target/release/parity verify-proof crates/parity-core/proofs/JsxPaths.lean
 target/release/parity verify-proof crates/parity-core/proofs/JsxOrder.lean
 target/release/parity verify-proof crates/parity-core/proofs/JsxGuard.lean
+target/release/parity verify-proof crates/parity-core/proofs/StrictSwap.lean
 ```
 
 Use this gate when an application has opaque libraries, React components or module effects and the proposed patch replaces pure decision logic or preserves an operation while changing how its result selects a JSX branch. The claim is **universal substitutability of every changed body in a fixed context**. There is no domain or function-name flag. [Project mode](projects.md) answers a different question about modeled modules, exports and routes. A successful patch check leaves that coverage unchanged.
@@ -47,9 +48,42 @@ A non-string object passes through by identity. Removing the early return fails 
 
 The directory command inventories regular files under dedicated roots. Git mode resolves a commit and compares its selected subtree with tracked and non-ignored untracked working files. Both use the [application snapshot](application.md) limits and reject symlinks and runtime path collisions. Each path and SHA-256 content digest must match or appear in the change list. Renames, extensions, additions, deletions, assets and configuration edits all block success. The manifest hash covers ordered triples of runtime key, actual path and digest. File metadata, empty directories, ignored files and inputs outside the chosen scope are outside this model.
 
-Oxc separately parses each changed JS, MJS, TS, MTS, JSX or TSX module. Parity pairs top-level named function declarations in source order including private, exported and named default declarations. It checks every byte before, between and after paired brace-delimited bodies, including function signatures. Equal bodies can be opaque. Each changed body must lower completely on both sides or contain only the branch or JSX edits described below. Changing code outside the paired declarations, replacing a handler, inserting a directive or adding a comment within a selector fails closed.
+Oxc separately parses each changed JS, MJS, TS, MTS, JSX or TSX module. For whole-body comparisons Parity pairs top-level named function declarations in source order including private, exported and named default declarations. It checks every byte before, between and after paired brace-delimited bodies, including function signatures. Equal bodies can be opaque. Each changed body must lower completely on both sides or contain only the branch or JSX edits described below. Except for independently matched site rules, changing code outside the paired declarations, replacing a handler, inserting a directive or adding a comment within a selector fails closed.
 
 For whole-body selector edits the argument for composition is by substitution. The same declaration is installed, retaining its binding, parameter list, name, length and construction behavior. Each changed body terminates without invoking external code, observing mutable state, writing to it or allocating observable objects. Under the assumptions below, replacing any invocation leaves the surrounding computation in the same state with the same result. Applying that step at each call preserves finite prefixes of execution even when unchanged code is effectful. This argument relies on unchanged evaluation contexts and the semantic model. Parity does not execute, typecheck or prove the opaque context.
+
+## Destructured parameters and JSX alternatives
+
+`selector-bindings-v1` adds two independent rules to `changes` and its use on emitted modules. Neither needs the function name, a caller contract or an inferred TypeScript domain.
+
+### One object parameter
+
+```ts
+export function pick({ value: x, fallback }) {
+  return x ? x : fallback;
+}
+```
+
+Changing this return to `x || fallback` preserves the result for every JavaScript argument list. The signature must be byte-identical. [Binding initialization](https://tc39.es/ecma262/#sec-destructuring-binding-patterns-runtime-semantics-bindinginitialization) runs first. Missing, undefined and null arguments throw on both sides. Reads can invoke proxies and getters, throw or diverge. The binding prefix is the same. Once it completes, Parity proves the pure body replacement for **arbitrary** resulting local values, including aliases. It never moves, omits or repeats a read.
+
+An `object_function` has one flat pattern with one to eight distinct static identifier or string keys and unique stable identifier bindings. Defaults, rest, computed names, nested patterns and `__proto__` are outside this rule. Imported predicate inlining still requires a simple parameter. `object_input` maps keys to local names in read order. `parameters` lists these locals. A failing `x ?? fallback` substitution can use `{value: false, fallback: undefined}`. The witness has one `data_record` argument. Create a null-prototype object and install the tagged `fields` as own data properties. The CLI replays the bound values in Node on validated IR. The application suite additionally checks this construction on trusted TypeScript output with Node and Bun.
+
+### Strict comparison with exchanged arms
+
+```tsx
+{
+  detail !== undefined ? <span>{detail}</span> : null;
+}
+{
+  detail === undefined ? null : <span>{detail}</span>;
+}
+```
+
+A `strict_branch_swap` covers one edit per module in a direct JSX expression container or array element, including emitted `children` arrays. The first differing byte must be the strict operator. The rule requires the same parent kind and span, matching expression and operand ranges, matching operand and moved-arm bytes and syntax, a literal `null` changing sides and an unchanged suffix. The other arm must be parenthesized or JSX. Only ASCII whitespace can surround the operator and conditional separators. Reported offsets are half-open UTF-8 byte ranges. `arm_sha256` binds the moved expression.
+
+ECMA-262 [equality evaluation](https://tc39.es/ecma262/#sec-equality-operators-runtime-semantics-evaluation) evaluates the same left then right operand, with GetValue, before complementing [IsStrictlyEqual](https://tc39.es/ecma262/#sec-isstrictlyequal) for `!==`. In particular `NaN` differs from itself and zero signs compare equal. [Conditional evaluation](https://tc39.es/ecma262/#sec-conditional-operator) executes only the selected arm. The IR compares the decision to select the moved arm for arbitrary normal `$left` and `$right` completions. This covers effectful operands by preserving evaluation order and context. It makes no claim that the moved expression returns a non-null value or that React commits a render.
+
+The [Lean theorem](../proofs/StrictSwap.lean) takes arbitrary left evaluation, right continuation, pure Boolean test and arm continuations. It checks preservation of the result, state, trace, abrupt completion and divergence under test complementation and arm exchange. `verify-proof` requires the pinned artifact and an empty axiom audit. The application result remains `SOLVER_VERIFIED`. Oxc matching, ECMAScript correspondence, TypeScript lowering where used, the finite abstraction and Z3 remain trusted. Source text, positions and source-sensitive transforms are excluded.
 
 ## Imported predicates in ordinary branches
 
@@ -194,7 +228,7 @@ These checks assume the JSX compiler and runtime preserve this substitution, inc
 
 ## Selector IR and verification
 
-A replacement accepts up to eight plain parameters. Missing arguments are undefined, extras are ignored and annotations give no evidence about runtime values. Each body consists of leading initialized scalar constants, zero or more `if (test) return value;` decisions, then a final return. Values can use earlier bindings, strings with paired surrogates, unsigned decimal u32 literals, null, booleans, ternaries, `!`, `&&`, `||`, `??` and strict equality or inequality between supported scalar expressions. Unresolved `undefined` denotes the [standard global value](https://tc39.es/ecma262/#sec-undefined). A resolved binding named `undefined` must follow the same rules as any other identifier. Other free variables, arbitrary property access, calls and coercive equality are rejected.
+A replacement accepts one flat object pattern or up to eight plain parameters. For plain parameters, missing arguments are undefined, extras are ignored and annotations give no evidence about runtime values. Each body consists of leading initialized scalar constants, zero or more `if (test) return value;` decisions, then a final return. Values can use earlier bindings, strings with paired surrogates, unsigned decimal u32 literals, null, booleans, ternaries, `!`, `&&`, `||`, `??` and strict equality or inequality between supported scalar expressions. Unresolved `undefined` denotes the [standard global value](https://tc39.es/ecma262/#sec-undefined). A resolved binding named `undefined` must follow the same rules as any other identifier. Other free variables, arbitrary property access, calls and coercive equality are rejected.
 
 `typeof x === "string"` and its strict negation are boolean tests. The exact conjunction `typeof x === "string" && x.length > 0` is one nonempty-string test on the same binding. Only primitive strings reach the length read. Their own length is the UTF-16 code unit count and is zero exactly for the empty string. This rule does not permit reading a getter on an object or a boxed string.
 

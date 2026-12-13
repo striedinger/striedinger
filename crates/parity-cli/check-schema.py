@@ -48,6 +48,9 @@ check(2, "INCONCLUSIVE", *bitwise, "--domain", "number")
 guard = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/JsxGuard.lean")
 if guard["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(guard, scope="source equivalence")):
     raise RuntimeError("unexpected JSX theorem dependencies or scope")
+exchange = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/StrictSwap.lean")
+if exchange["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(exchange, scope="source equivalence")):
+    raise RuntimeError("unexpected swap theorem dependencies or scope")
 order = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/JsxOrder.lean")
 if order["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(order, scope="source equivalence")):
     raise RuntimeError("unexpected numeric order theorem dependencies or scope")
@@ -70,6 +73,8 @@ legacy = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/Bitwise.le
 with tempfile.TemporaryDirectory() as folder:
     modified = Path(folder) / "modified.lean"
     modified.write_text((core / "proofs/JsxGuard.lean").read_text().replace("cases truth value <;> rfl", "sorry"))
+    check(2, "INCONCLUSIVE", "verify-proof", modified)
+    modified.write_text((core / "proofs/StrictSwap.lean").read_text().replace("cases equal a b <;> rfl", "sorry"))
     check(2, "INCONCLUSIVE", "verify-proof", modified)
     modified.write_text((core / "proofs/JsxOrder.lean").read_text().replace("p != 0", "p == 0"))
     check(2, "INCONCLUSIVE", "verify-proof", modified)

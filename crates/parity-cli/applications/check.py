@@ -19,6 +19,7 @@ from panel_cases import check_panels
 from resolution import audit
 from string_cases import check_stored_patterns, check_string_calls
 from consumer_cases import check_consumers
+from prop_cases import check_props
 
 
 here = Path(__file__).resolve().parent
@@ -1902,6 +1903,7 @@ def check_build(cli, folder):
     check_effect_changes(cli, folder)
     check_import_changes(cli, folder)
     check_branch_changes(cli, folder)
+    check_props(cli, folder)
     check_order_changes(cli, folder)
     check_path_changes(cli, folder)
     check_module_thresholds(cli, folder)

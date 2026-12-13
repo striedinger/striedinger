@@ -38,6 +38,12 @@ const MAX_NODES: usize = 131_072;
 
 fn obligation(change: Replacement, budget: &mut Budget) -> Json {
     let mut result = json!({"kind":change.kind,"name":change.name,"parameters":change.parameters,"counterexamples":[],"status":"INCONCLUSIVE"});
+    if let Some(fields) = &change.object_input {
+        result["object_input"] = json!(fields);
+    }
+    if let Some(swap) = change.strict_swap {
+        result["strict_swap"] = json!(swap);
+    }
     if change.linked_helpers.iter().any(Option::is_some) {
         result["linked_helpers"] = json!(change.linked_helpers);
     }
@@ -58,6 +64,13 @@ fn obligation(change: Replacement, budget: &mut Budget) -> Json {
                 return result;
             }
             if let Some(witness) = result["counterexamples"].get_mut(0) {
+                if change.kind == "strict_branch_swap" {
+                    result["counterexamples"] = json!([]);
+                    result["status"] = json!("INCONCLUSIVE");
+                    result["diagnostic"] =
+                        json!("Unexpected strict comparison continuation mismatch");
+                    return result;
+                }
                 let args: Vec<_> = change
                     .parameters
                     .iter()
@@ -97,6 +110,17 @@ fn obligation(change: Replacement, budget: &mut Budget) -> Json {
                         "Node on a synthetic receiver and validated continuation IR. Input is the final getter or call result. Caller reachability unknown."
                     };
                 }
+                let args = if let Some(fields) = &change.object_input {
+                    let entries: Vec<_> = fields
+                        .iter()
+                        .zip(args)
+                        .map(|(field, value)| json!({"key":field.key,"value":value}))
+                        .collect();
+                    replay = "Node on validated selector IR for the bound values. Supply one null-prototype record with these own data fields. Caller reachability unknown.";
+                    vec![json!({"kind":"data_record","fields":entries})]
+                } else {
+                    args
+                };
                 *witness = json!({"inputs":args,"original":witness["original"],"candidate":witness["candidate"],"replay":replay});
             }
         }
@@ -355,5 +379,26 @@ fn model(changes: &[Json], report: &mut Json) {
             "{observable} Pure if and ternary tests must preserve ToBoolean for all initialized site bindings."
         ));
         report["assumptions"].as_array_mut().expect("assumption list").push(json!("Unchanged surrounding code reaches each branch with the same current bindings. No assumptions on their values, including after an await."));
+    }
+    if entries.clone().any(|s| {
+        matches!(
+            s["kind"].as_str(),
+            Some("object_function" | "strict_branch_swap")
+        )
+    }) {
+        report["semantic_model"] = json!("selector-bindings-v1");
+        let observable = report["observable_equivalence"]
+            .as_str()
+            .expect("observable equivalence");
+        report["observable_equivalence"] = json!(format!(
+            "{observable} Identical parameter binding effects and completion before comparing pure bodies. Strict comparison swaps preserve operand order, abrupt outcomes and the selected arm."
+        ));
+        report["assumptions"].as_array_mut().expect("assumption list").push(json!("Identical binding patterns and operand expressions evaluate in the same context. Getters may have effects or throw. Strict inequality complements strict equality. No claim about React rendering or site reachability."));
+        report["trusted_computing_base"]
+            .as_array_mut()
+            .expect("trust list")
+            .push(json!(
+                "Parity object binding correspondence, strict comparison and arm pairing"
+            ));
     }
 }
