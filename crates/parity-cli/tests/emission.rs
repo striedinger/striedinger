@@ -387,3 +387,102 @@ fn async_diagnostics_require_unambiguous_registration_and_linkage() {
     assert_eq!(probe["files"][0]["sites"][0]["callback"], "I");
     assert_eq!(probe["profiles"]["unknown_1"].as_array().unwrap().len(), 5);
 }
+
+#[test]
+fn callback_completion_checks_binding_and_direct_statement_position() {
+    let dir = trees();
+    let root = dir.path();
+    let helper = "export async function settle(p, ok, bad) {
+        let result;
+        try {result=await p}
+        catch(err){if(!bad)throw err; bad(err); return}
+        await ok(result)
+    }";
+    let cases = [
+        ("x", "log(x);return undefined;", "log(x);", true),
+        (
+            "x",
+            "if(x)return 0;log(x);return;",
+            "if(x)return 0;log(x);",
+            true,
+        ),
+        ("x", "throw x;", "throw x;return undefined;", true),
+        ("", "return undefined;", "", true),
+        ("x", "return;", "return undefined;", true),
+        (
+            "x",
+            "try{throw x}finally{observe()} return undefined;",
+            "try{throw x}finally{observe()}",
+            true,
+        ),
+        ("x", "return x;", "return x;", true),
+        ("undefined", "return undefined;", "", false),
+        (
+            "x",
+            "const undefined=x;return undefined;",
+            "const undefined=x;",
+            false,
+        ),
+        ("x", "return (log(x),undefined);", "", false),
+        ("x", "log(x);return undefined;", "log(!x);", false),
+        (
+            "x",
+            "try{return x}finally{return undefined}",
+            "try{return x}finally{}",
+            false,
+        ),
+        ("x", "if(x)return undefined;log(x);", "log(x);", false),
+        ("x", "return -0;", "return;", false),
+        (
+            "x",
+            "using handle = x; return undefined;",
+            "using handle = x;",
+            false,
+        ),
+        ("x", "return undefined;log(x);", "log(x);", false),
+        (
+            "x",
+            "const log=()=>{return undefined;};log();",
+            "const log=()=>{};log();",
+            false,
+        ),
+    ];
+    for (side, original) in [("before", true), ("after", false)] {
+        let folder = root.join(side);
+        fs::write(folder.join("helper.ts"), helper).unwrap();
+        let mut code = String::from("import {settle} from './helper';");
+        let call = if original { "p.then(" } else { "settle(p," };
+        for (i, (param, old, new, _)) in cases.iter().enumerate() {
+            let body = if original { old } else { new };
+            write!(code, "{call}function f{i}({param}){{{body}}});").unwrap();
+        }
+        let tail = if original { "return undefined;" } else { "" };
+        write!(
+            code,
+            "export function outer(undefined){{{call}function nested(){{{tail}}});}}"
+        )
+        .unwrap();
+        fs::write(folder.join("app.tsx"), code).unwrap();
+    }
+    let report = runtime(root, 2);
+    assert_eq!(report["status"], "UNSUPPORTED");
+    assert_eq!(report["async_probes"]["status"], "INCONCLUSIVE");
+    assert_eq!(report["coverage"]["unresolved"], 1);
+    let checks = report["callback_checks"]["files"][0]["sites"]
+        .as_array()
+        .unwrap();
+    assert_eq!(checks.len(), cases.len() + 1);
+    for (site, case) in checks.iter().zip(&cases) {
+        let row = &site["checks"][0];
+        assert_eq!(
+            row["status"],
+            if case.3 {
+                "PROVEN_EQUIVALENT"
+            } else {
+                "UNSUPPORTED"
+            },
+            "{case:?} {site}"
+        );
+    }
+    assert_eq!(checks.last().unwrap()["checks"][0]["status"], "UNSUPPORTED");
+}

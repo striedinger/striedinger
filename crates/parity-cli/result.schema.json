@@ -31,6 +31,7 @@
         "numeric-order-v1",
         "guarded-paths-v1",
         "unicode-scan-v1",
+        "callback-completion-v1",
         "binary64-bitwise-number-v2",
         "primitive-boolean-v1",
         "guarded-binary64-v1",
@@ -66,6 +67,7 @@
           "order-position",
           "guarded-program",
           "abstract-unicode-cells",
+          "abstract-callback-history",
           "number-boolean-null-undefined",
           "record",
           "record-undefined",
@@ -181,6 +183,7 @@
         "lean-jsx-order",
         "lean-jsx-paths",
         "lean-unicode-scan",
+        "lean-callback-completion",
         "lean-bitwise-source",
         "lean-number-ir",
         "lean-boolean-source",
@@ -573,6 +576,38 @@
         "input_domain": { "const": ["evaluation-outcome"] },
         "observable_equivalence": {
           "const": "same branch, state, trace and abrupt or divergent outcome"
+        },
+        "translation_validation": false,
+        "output_encoding": false
+      }
+    },
+    {
+      "required": ["evidence_kind", "proof_checking_ms"],
+      "properties": {
+        "status": { "const": "PROVEN_EQUIVALENT" },
+        "evidence_kind": { "const": "lean-callback-completion" },
+        "semantic_model": { "const": "callback-completion-v1" },
+        "scope": {
+          "const": "Ordinary callback completion over shared body outcomes and an adaptive caller"
+        },
+        "counterexamples": { "maxItems": 0 },
+        "proof_artifacts": {
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "required": ["sha256"],
+            "properties": {
+              "theorem": { "const": "Parity.Callback.sameHistory" },
+              "axioms": { "const": [] }
+            }
+          }
+        },
+        "tool_versions": { "required": ["lean"] },
+        "source_mode": false,
+        "source_languages": false,
+        "input_domain": { "const": ["abstract-callback-history"] },
+        "observable_equivalence": {
+          "const": "same results, exceptions, states and traces through any finite invocation prefix"
         },
         "translation_validation": false,
         "output_encoding": false

@@ -13,6 +13,8 @@ use std::{
     time::Instant,
 };
 
+pub(crate) const CALLBACK: &str = include_str!("../../parity-core/proofs/Callback.lean");
+const CALLBACK_AUDIT: &str = "'Parity.Callback.sameHistory' does not depend on any axioms";
 const UNICODE_SCAN: &str = include_str!("../../parity-core/proofs/UnicodeScan.lean");
 const UNICODE_SCAN_AUDIT: &str =
     "'Parity.UnicodeScan.sameFirstMatch' does not depend on any axioms";
@@ -161,29 +163,26 @@ enum Theorem {
     Order,
     Paths,
     UnicodeScan,
+    Callback,
 }
 
-fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), String> {
-    let (script, expected) = match selected {
-        Theorem::UnicodeScan => (UNICODE_SCAN, UNICODE_SCAN_AUDIT),
-        Theorem::Bitwise => (LEGACY, LEGACY_AUDIT),
-        Theorem::Guard => (JSX_GUARD, JSX_GUARD_AUDIT),
-        Theorem::Paths => (JSX_PATHS, JSX_PATHS_AUDIT),
-        Theorem::Order => (JSX_ORDER, JSX_ORDER_AUDIT),
-    };
-    let installed = pinned_lean()?;
-    result["resource_budget"] =
-        json!({"proof_process_seconds":20,"lean_memory_mb":2048,"tool_version_process_seconds":2});
-    let start = Instant::now();
-    let output = run_lean(script)?;
-    result["proof_checking_ms"] = json!(start.elapsed().as_secs_f64() * 1000.0);
-    if output.status.code() == Some(124) {
-        result["status"] = json!("TIMEOUT");
-        return Err("Lean process exceeded its 20-second deadline".into());
-    }
-    audit(&output, expected)?;
-    result["status"] = json!("PROVEN_EQUIVALENT");
-    let (name, axioms) = match selected {
+fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json) {
+    match selected {
+        Theorem::Callback => {
+            result["scope"] = json!(
+                "Ordinary callback completion over shared body outcomes and an adaptive caller"
+            );
+            result["semantic_model"] = json!("callback-completion-v1");
+            result["evidence_kind"] = json!("lean-callback-completion");
+            result["input_domain"] = json!(["abstract-callback-history"]);
+            result["observable_equivalence"] = json!(
+                "same results, exceptions, states and traces through any finite invocation prefix"
+            );
+            result["limitations"] = json!([
+                "Abstract theorem only. Shared prefix behavior and pure undefined lookup assumed. No source, closure, scheduling or application proof."
+            ]);
+            ("Parity.Callback.sameHistory", json!([]))
+        }
         Theorem::UnicodeScan => {
             result["scope"] = json!(
                 "First-match search over single units and surrogate pairs with a shared nonempty matcher on non-surrogate runs"
@@ -248,7 +247,31 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
                 json!(["propext", "Quot.sound"]),
             )
         }
+    }
+}
+
+fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), String> {
+    let (script, expected) = match selected {
+        Theorem::Callback => (CALLBACK, CALLBACK_AUDIT),
+        Theorem::UnicodeScan => (UNICODE_SCAN, UNICODE_SCAN_AUDIT),
+        Theorem::Bitwise => (LEGACY, LEGACY_AUDIT),
+        Theorem::Guard => (JSX_GUARD, JSX_GUARD_AUDIT),
+        Theorem::Paths => (JSX_PATHS, JSX_PATHS_AUDIT),
+        Theorem::Order => (JSX_ORDER, JSX_ORDER_AUDIT),
     };
+    let installed = pinned_lean()?;
+    result["resource_budget"] =
+        json!({"proof_process_seconds":20,"lean_memory_mb":2048,"tool_version_process_seconds":2});
+    let start = Instant::now();
+    let output = run_lean(script)?;
+    result["proof_checking_ms"] = json!(start.elapsed().as_secs_f64() * 1000.0);
+    if output.status.code() == Some(124) {
+        result["status"] = json!("TIMEOUT");
+        return Err("Lean process exceeded its 20-second deadline".into());
+    }
+    audit(&output, expected)?;
+    result["status"] = json!("PROVEN_EQUIVALENT");
+    let (name, axioms) = describe_theorem(selected, result);
     result["trusted_computing_base"] = json!([
         "Lean 4.36.0 kernel and approved standard axioms",
         "embedded theorem byte check and dependency audit",
@@ -265,11 +288,12 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
 
 pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     if args.len() < 2 {
-        return Err("usage: parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+        return Err("usage: parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|Callback.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
     }
     let bytes = read_bounded(&args[1], CERTIFICATE_BYTES as u64)?;
     let selected = match bytes.as_str() {
         LEGACY => Some(Theorem::Bitwise),
+        CALLBACK => Some(Theorem::Callback),
         UNICODE_SCAN => Some(Theorem::UnicodeScan),
         JSX_GUARD => Some(Theorem::Guard),
         JSX_PATHS => Some(Theorem::Paths),
