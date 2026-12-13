@@ -1,5 +1,5 @@
 mod predicate;
-pub use predicate::KeyProbe;
+pub use predicate::{KeyProbe, RenderPath};
 mod completion;
 mod producer;
 pub use producer::ProducerProbe;
@@ -18,7 +18,7 @@ use oxc_span::{ContentEq, GetSpan, SourceType, Span};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, PartialEq)]
 struct AsyncDeclaration {
     path: String,
     sha256: String,
@@ -31,6 +31,10 @@ struct AsyncDeclaration {
 
 #[derive(Serialize)]
 pub struct Continuation {
+    #[serde(skip)]
+    caller: String,
+    #[serde(skip)]
+    caller_sha256: [String; 2],
     #[serde(skip)]
     pub checks: Vec<CallbackCheck>,
     #[serde(skip)]
@@ -314,6 +318,7 @@ pub fn continuations(
             path,
         });
         let mut after = sites(&mut candidate, true);
+        let digests = sources.map(|s| crate::sha256(s.as_bytes()));
         let mut result = Vec::new();
         for (callback, before) in sites(&mut original, false) {
             let (Some(x), Some(Some(y))) = (before, after.remove(callback)) else {
@@ -330,6 +335,8 @@ pub fn continuations(
                     env.lookup(c)
                 });
             result.push(Continuation {
+                caller: path.to_owned(),
+                caller_sha256: digests.clone(),
                 fulfillment_guards: [
                     producer::guard(x.callbacks[0], original.semantic.scoping()),
                     producer::guard(y.callbacks[0], candidate.semantic.scoping()),

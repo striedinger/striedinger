@@ -7,7 +7,7 @@ type Key = [(String, [u32; 2]); 2];
 
 #[derive(Default)]
 pub(super) struct Producers {
-    pairs: BTreeMap<Key, Json>,
+    pairs: BTreeMap<Key, (Json, Option<usize>)>,
     keys: super::keys::Keys,
 }
 
@@ -15,28 +15,32 @@ impl Producers {
     pub fn record(
         &mut self,
         libraries: &[AsyncLibrary<'_>; 2],
-        sites: &[Continuation],
+        sites: Vec<Continuation>,
         caller: &Json,
     ) {
-        for (index, site) in sites.iter().enumerate() {
+        for (index, site) in sites.into_iter().enumerate() {
             let Some(key) = site.changed_producers() else {
                 continue;
             };
             let key = key.map(|(name, span)| (name.to_owned(), span));
-            let entry = self.pairs.entry(key).or_insert_with(|| {
-                self.keys
-                    .record(libraries, site, &caller["sites"][index]["producers"]);
+            let (entry, probe) = self.pairs.entry(key).or_insert_with(|| {
+                let probe =
+                    self.keys
+                        .record(libraries, &site, &caller["sites"][index]["producers"]);
                 let (observation, diagnostic) = match site.probe(libraries) {
                     Ok(Some(probe)) => (Some(probe), None),
                     Ok(None) => (None, Some("No supported producer observation")),
                     Err(_) => (None, Some("Producer analysis failed or exceeded budget")),
                 };
-                json!({
-                    "producers":caller["sites"][index]["producers"],
-                    "observation":observation,
-                    "diagnostic":diagnostic,
-                    "registrations":[],
-                })
+                (
+                    json!({
+                        "producers":caller["sites"][index]["producers"],
+                        "observation":observation,
+                        "diagnostic":diagnostic,
+                        "registrations":[],
+                    }),
+                    probe,
+                )
             });
             entry["registrations"]
                 .as_array_mut()
@@ -46,14 +50,17 @@ impl Producers {
                     "calls":site.calls,
                     "fulfillment_guards":site.fulfillment_guards,
                 }));
+            if let Some(id) = probe {
+                self.keys.link(*id, site, &caller["runtime_path"]);
+            }
         }
     }
 
-    pub fn finish(self, parent: &mut Json) {
+    pub fn finish(self, parent: &mut Json, libraries: &[AsyncLibrary<'_>; 2]) {
         if self.pairs.is_empty() {
             return;
         }
-        self.keys.finish(parent);
+        self.keys.finish(parent, libraries);
         let mut report = json!({
             "schema_version":"parity.producer-probes.v1","status":"INCONCLUSIVE",
             "scope":"Changed declarations at matched registrations. Isolated clipboard paths and synthetic iteration only. No caller, browser or application verdict.",
@@ -66,11 +73,11 @@ impl Producers {
         if self
             .pairs
             .values()
-            .any(|row| row["observation"]["kind"] == "iteration")
+            .any(|(row, _)| row["observation"]["kind"] == "iteration")
         {
             report["iteration_replay"] = replay();
         }
-        report["pairs"] = Json::Array(self.pairs.into_values().collect());
+        report["pairs"] = Json::Array(self.pairs.into_values().map(|(row, _)| row).collect());
         parent["producer_probes"] = report;
     }
 }

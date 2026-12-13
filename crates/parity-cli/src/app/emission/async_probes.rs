@@ -82,7 +82,7 @@ pub(super) fn run(outputs: &[Snapshot; 2], changes: &[Json], parent: &mut Json) 
         callbacks.push(
             json!({"runtime_path":key,"emitted_sha256":change["emitted_sha256"],"sites":rows}),
         );
-        producers.record(libraries, &sites, &caller);
+        producers.record(libraries, sites, &caller);
         files.push(caller);
     }
     truncated |= cache.iter().flatten().any(AsyncLibrary::truncated);
@@ -115,7 +115,9 @@ pub(super) fn run(outputs: &[Snapshot; 2], changes: &[Json], parent: &mut Json) 
             Err(error) => report["diagnostic"] = json!(error),
         }
     }
-    producers.finish(parent);
+    if let Some(libraries) = cache {
+        producers.finish(parent, &libraries);
+    }
     report["duration_ms"] = json!(started.elapsed().as_secs_f64() * 1000.);
     parent["async_probes"] = report;
     if !callbacks.is_empty() {

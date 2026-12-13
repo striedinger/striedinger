@@ -184,3 +184,113 @@ if(await read(raw)!==expected || !(await read({mask:null})) || await read({other
         if validator.is_valid(dict(report, key_probes=edit)):
             raise RuntimeError("Accepted invalid key evidence")
     print("Checked cross-module metadata key witness on emitted code with Node and Bun")
+
+
+def check_render_paths(cli, folder, validator, emission):
+    roots = [folder / "renders" / side / "source" for side in ("original", "candidate")]
+    for i, path in enumerate(roots):
+        path.mkdir(parents=True)
+        (path / "settle.mts").write_text("""export async function settle(p, ok, fail) {
+          let v; try { v = await p } catch(e){ if (!fail) throw e; fail(e); return }
+          await ok(v);
+        }""")
+        (path / "predicate.mts").write_text("export function match(s){return /^s$/" + ("iu" if i else "i") + ".test(s)}")
+        callback = "function test(s){return match(s)}" if i else "match"
+        (path / "api.mts").write_text("""import {match} from "./predicate.mjs";
+export async function read(input){
+  const data={visible:Object.keys(input).some(""" + callback + """)};
+  return {record:data};
+}""")
+        (path / "view.tsx").write_text("""export function View({item}) {
+          return <div>{!item.visible ? null : <button>Open</button>}</div>;
+        }""")
+        call = "settle(read(input)," if i else "read(input).then("
+        page = """import {useState,useEffect} from "react";
+import {read} from "./api.mjs";
+import {settle} from "./settle.mjs";
+import {View} from "./view.js";
+export const events=[];
+export function Page({input}){
+  const [result,setResult]=useState(null);
+  useEffect(function start(){
+    let live=true;
+    """ + call + """function loaded(value){
+      if(!live){events.push("cancelled");return}
+      setResult(value);
+      events.push("applied");
+    });
+    return function stop(){live=false};
+  },[input]);
+  if(!result)return null;
+  const {record}=result;
+  return <View item={record}/>;
+}"""
+        (path / "page.tsx").write_text(page)
+        (path / "other.tsx").write_text(page.replace("item={record}", "item={{visible:false}}"))
+        cfg = path.parent / "config.json"
+        cfg.write_text(json.dumps(dict(files=[str(f) for f in sorted(path.iterdir())],
+                                       compilerOptions=emission["properties"]["compiler"]["const"]["options"])))
+        subprocess.run(["pnpm", "exec", "tsc", "--project", cfg], check=True, timeout=30)
+    proc = subprocess.run([cli, "emission", "--runtime", *roots], capture_output=True, timeout=60)
+    report = json.loads(proc.stdout)
+    validator.validate(report)
+    section = report["render_paths"]
+    paths = {p["caller"]: p for p in section["paths"]}
+    page = paths["page.js"]
+    pair, = report["key_probes"]["pairs"]
+    if (proc.returncode != 2 or report["status"] != "UNSUPPORTED" or section["truncated"] or
+            len(paths) != 2 or "diagnostic" not in paths["other.js"] or page["key_pair"] != 0 or
+            page["included"] != [False, True] or pair["result"]["witness"]["key"] != "ſ"):
+        raise RuntimeError(section)
+    driver = """
+const peers = require("node:module").createRequire(require.resolve("@testing-library/react"));
+const {JSDOM} = require("jsdom");
+const {window} = new JSDOM("<main></main>");
+global.window = window;
+global.document = window.document;
+global.IS_REACT_ACT_ENVIRONMENT = true;
+const React = peers("react");
+const {createRoot} = peers("react-dom/client");
+const container = document.querySelector("main");
+async function run() {
+  const {Page,events} = await import(entry);
+  for (const key of ["ſ","s","z"]) {
+    const root = createRoot(container);
+    const props = {input:{[key]:null}};
+    await React.act(async () => root.render(React.createElement(React.StrictMode,null,React.createElement(Page,props))));
+    const applied = events.splice(0);
+    console.log(JSON.stringify({applied, included:!!container.querySelector("button")}));
+    await React.act(async () => root.unmount());
+  }
+  window.close();
+}
+run().catch(error => {console.error(error);process.exitCode=1});
+"""
+    for i, trace in enumerate(page["traces"]):
+        out = roots[i].parent / "out"
+        owner, view = trace["owner"], trace["view"]
+        code = (out / owner["path"]).read_bytes()
+        child = (out / owner["target"]["path"]).read_bytes()
+        if (owner["sha256"] != hashlib.sha256(code).hexdigest() or view["sha256"] != hashlib.sha256(child).hexdigest()
+                or owner["registration"] != page["calls"][i] or len(owner["early_exits"]) != 1
+                or code[slice(*owner["update"])] != b"setResult(value)" or child[slice(*view["test"])] != b"!item.visible"):
+            raise RuntimeError(trace)
+        (out / "package.json").write_text('{"type":"module"}')
+        modules = out / "node_modules"
+        modules.mkdir()
+        script = 'const p=require("node:module").createRequire(require.resolve("@testing-library/react"));console.log(p.resolve("react/package.json"))'
+        react = subprocess.check_output(["node", "-e", script], text=True, timeout=10).strip()
+        (modules / "react").symlink_to(react.removesuffix("/package.json"), target_is_directory=True)
+        source = "const entry=" + json.dumps((out / "page.js").as_uri()) + ";\n" + driver
+        rows = subprocess.check_output(["node", "-"], input=source, text=True, timeout=15).splitlines()
+        expected = [dict(applied=["cancelled", "applied"], included=v) for v in (page["included"][i], True, False)]
+        if [json.loads(r) for r in rows] != expected:
+            raise RuntimeError(rows)
+    for edit in (dict(section, status="PROVEN_EQUIVALENT"), dict(section, truncated=True),
+                 dict(section, paths=[dict(page, diagnostic=paths["other.js"]["diagnostic"])]),
+                 dict(section, paths=[dict(page, traces=page["traces"][:1])])):
+        if validator.is_valid(dict(report, render_paths=edit)):
+            raise RuntimeError("Invalid render path accepted")
+    if validator.is_valid({k: v for k, v in report.items() if k != "key_probes"}):
+        raise RuntimeError("Render path accepted without witness report")
+    print("Checked state and JSX projections with cancelled and committed React StrictMode updates")

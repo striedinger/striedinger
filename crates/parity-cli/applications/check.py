@@ -10,7 +10,7 @@ import tempfile
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 from next_manifest import audit as audit_next
-from producer_cases import check_linked_keys, check_producers
+from producer_cases import check_linked_keys, check_producers, check_render_paths
 from resolution import audit
 
 
@@ -1736,6 +1736,7 @@ def check_runtime(cli, folder):
     check_async_probes(cli, folder, validator, emission)
     check_producers(cli, folder, validator, emission)
     check_linked_keys(cli, folder, validator, emission)
+    check_render_paths(cli, folder, validator, emission)
     check_string_probes(cli, folder, validator)
     check_comment_lines(cli, folder, validator, emission)
     check_call_groups(cli, folder, validator, emission)

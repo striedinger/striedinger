@@ -1,5 +1,5 @@
 use super::{Json, json, probes, sha256};
-use parity_core::{AsyncLibrary, Continuation};
+use parity_core::{AsyncLibrary, Continuation, KeyProbe};
 use std::time::Instant;
 
 const REPLAY: &str = include_str!("keys.js.fixture");
@@ -10,6 +10,8 @@ pub(super) struct Keys {
     work: String,
     pairs: Vec<Json>,
     truncated: bool,
+    probes: Vec<KeyProbe>,
+    registrations: Vec<(usize, Continuation, Json)>,
 }
 
 impl Keys {
@@ -18,25 +20,25 @@ impl Keys {
         libraries: &[AsyncLibrary<'_>; 2],
         site: &Continuation,
         producers: &Json,
-    ) {
+    ) -> Option<usize> {
         if self.truncated {
-            return;
+            return None;
         }
         let probe = match site.key_probe(libraries) {
             Ok(Some(probe)) => probe,
-            Ok(None) => return,
+            Ok(None) => return None,
             Err(_) => {
                 self.truncated = true;
-                return;
+                return None;
             }
         };
         let Ok(code) = serde_json::to_string(&probe) else {
             self.truncated = true;
-            return;
+            return None;
         };
         if self.work.len() + code.len() + 2 > MAX_BYTES || self.pairs.len() == 32 {
             self.truncated = true;
-            return;
+            return None;
         }
         self.work
             .push(if self.pairs.is_empty() { '[' } else { ',' });
@@ -47,9 +49,69 @@ impl Keys {
         row["input_count"] = json!(probe.inputs.len());
         row["ir_sha256"] = json!(sha256(code.as_bytes()));
         self.pairs.push(row);
+        self.probes.push(probe);
+        Some(self.probes.len() - 1)
     }
 
-    pub fn finish(mut self, parent: &mut Json) {
+    pub fn link(&mut self, id: usize, site: Continuation, path: &Json) {
+        self.registrations.push((id, site, path.clone()));
+    }
+
+    fn render_paths(&self, parent: &mut Json, libraries: &[AsyncLibrary<'_>; 2]) {
+        const LIMIT: usize = 32;
+        let start = Instant::now();
+        let mut paths = Vec::new();
+        let mut truncated = false;
+        for (id, site, path) in &self.registrations {
+            let witness = &self.pairs[*id]["result"]["witness"];
+            let (Some(a), Some(b)) = (
+                witness["original"].as_bool(),
+                witness["candidate"].as_bool(),
+            ) else {
+                continue;
+            };
+            if a == b || !witness["key"].is_string() {
+                continue;
+            }
+            if paths.len() == LIMIT {
+                truncated = true;
+                break;
+            }
+            let mut row = json!({"key_pair":id,"caller":path,"calls":site.calls});
+            match self.probes[*id].render_path(site, libraries) {
+                Ok(Some([left, right])) => {
+                    row["included"] = json!([left.includes_element(a), right.includes_element(b)]);
+                    row["traces"] = json!([left, right]);
+                }
+                Ok(None) => {
+                    row["diagnostic"] = json!("No matching supported state and JSX projection");
+                }
+                Err(_) => {
+                    row["diagnostic"] = json!("Render path analysis failed or exceeded budget");
+                }
+            }
+            paths.push(row);
+        }
+        if paths.is_empty() {
+            return;
+        }
+        parent["render_paths"] = json!({
+            "schema_version":"parity.render-paths.v1","status":"INCONCLUSIVE",
+            "scope":"Conditional data flow from key_probes witnesses at matched registrations. No reachability, DOM or application verdict.",
+            "input_domain":"The two Boolean results of the referenced one-key experiment, in original and candidate order.",
+            "observable_equivalence":"Whether the selected conditional constructs a JSX descriptor or returns null. No comparison of props, effects or rendered output.",
+            "assumptions":[
+                "All key_probes assumptions. Successful module initialization, stable relative imports, standard React hooks and JSX runtime.",
+                "Both paths reach the identified expressions. The producer fulfills with the identified record, the handler does not exit early and its state update commits.",
+                "The next render reads that update and invokes the identified child with the indicated prop. No mutation, cancellation, replacement, interference or intervening failures."
+            ],
+            "trusted_computing_base":["key_probes replay and its dependencies","Oxc spans and bindings","Parity projection and branch polarity"],
+            "resource_budget":{"registrations":LIMIT,"syntax_units":8192,"early_exits":8},
+            "duration_ms":start.elapsed().as_secs_f64()*1000.,"truncated":truncated,"paths":paths
+        });
+    }
+
+    pub fn finish(mut self, parent: &mut Json, libraries: &[AsyncLibrary<'_>; 2]) {
         if self.pairs.is_empty() && !self.truncated {
             return;
         }
@@ -85,6 +147,7 @@ impl Keys {
             }
         }
         report["replay_ms"] = json!(start.elapsed().as_secs_f64() * 1000.);
+        self.render_paths(parent, libraries);
         report["pairs"] = Json::Array(self.pairs);
         parent["key_probes"] = report;
     }
