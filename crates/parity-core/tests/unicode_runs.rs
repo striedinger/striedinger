@@ -143,3 +143,83 @@ fn stored_runs_require_non_escaping_bindings_and_account_for_every_edit() {
             .is_none()
     );
 }
+
+#[test]
+fn end_anchored_dots_preserve_fixed_delimiters_and_optional_capture() {
+    for (pattern, start, prefix, suffix, captured) in [
+        (r"^\[(.*)\]$", true, 1, 1, true),
+        (r"%.*$", false, 1, 0, false),
+        (r"\x23key=(.*)!!$", false, 5, 2, true),
+        (r"^aa.*aa$", true, 2, 2, false),
+    ] {
+        let a = format!(
+            r#"x.replace(/{pattern}/,"$1");x.match(/{pattern}/);/{pattern}/.test(x);/{pattern}/.exec(x)"#
+        );
+        let b = a.replace("$/", "$/u");
+        for pair in [[a.as_str(), b.as_str()], [&b, &a]] {
+            let proof = string_intrinsic_equivalence(pair).unwrap().unwrap();
+            assert_eq!(proof.canonical, a);
+            assert_eq!(proof.sites.len(), 4);
+            for site in proof.sites {
+                let site = json!(site);
+                assert_eq!(site["run_model"], "unicode-runs-v1");
+                assert_eq!(
+                    site["dot_tail"],
+                    json!({
+                        "from_start":start, "prefix_units":prefix, "suffix_units":suffix, "captured":captured
+                    })
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn reject_ambiguous_dot_boundaries_and_nonstandard_calls() {
+    for pattern in [
+        r"^.*$",
+        r".*$",
+        r"a.*",
+        r"a.*?$",
+        r"a.+$",
+        r"a.{0,1}$",
+        r"a(.)*$",
+        r"a(.*|b)$",
+        r"a(.*)(.)$",
+        r"a.*.$",
+        r"a(.*)\1$",
+        r"a(.*)\n$",
+        r"^😀.*$",
+        r"a.*\uDE00$",
+        r"a.*\d$",
+        r"a.*[x]$",
+        r"a(.*)z$|x",
+        r"a(.*)(?=b)$",
+        r"(?i:a).*$",
+        r"a(?<tail>.*)$",
+        r"a.*b.*$",
+        r"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.*$",
+    ] {
+        let a = format!("x.replace(/{pattern}/,f)");
+        let b = format!("x.replace(/{pattern}/u,f)");
+        assert!(
+            !matches!(unicode17_intrinsic_equivalence([&a, &b]), Ok(Some(_))),
+            "{pattern}"
+        );
+    }
+    for a in [
+        "x.split(/a.*$/)",
+        "x.match(/a.*$/g)",
+        "x.replaceAll(/a.*$/g,f)",
+        "x.replace(/a.*$/i,f)",
+        "/a.*$/s.exec(x)",
+        "/a.*$/m.test(x)",
+        "const r=/a.*$/; x.replace(r,f); r.unicode",
+    ] {
+        let b = a.replace("$/", "$/u");
+        assert!(
+            !matches!(unicode17_intrinsic_equivalence([a, &b]), Ok(Some(_))),
+            "{a}"
+        );
+    }
+}

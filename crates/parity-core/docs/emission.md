@@ -378,6 +378,16 @@ target/release/parity verify-proof crates/parity-core/proofs/UnicodeRuns.lean
 
 Each use is marked `run_model: "unicode-runs-v1"` in `regexp_sites`, including sites inside callback composition. `unicode_run_rule` identifies the available rule and pinned theorem whenever a regex policy is enabled. Emission does not run Lean. The version on individual sites distinguishes these matches from the BMP argument.
 
+#### End-anchored dot runs
+
+Two edits in `lib/client-identifier.ts` change `address.replace(/^\[(.*)\]$/, "$1").replace(/%.*$/, "")` to Unicode matching. Under the existing RegExp or string assumptions Parity recognizes an optional start assertion, a required literal prefix of 1–32 printable ASCII units, greedy `.*` optionally enclosed in one unnamed capture, a literal suffix of 0–32 printable ASCII units and an end assertion. Both Oxc trees and the pattern spelling must agree. The only flag change is between empty flags and `u`. The methods are `test`, `exec`, `match` and `replace` with the existing restrictions on dispatch and escaping bindings.
+
+- The prefix starts on an ASCII unit, so a search skipping the second half of a surrogate pair never skips a possible match. An initial `^` restricts both searches to zero. The prefix ends at a shared code point boundary.
+- Without multiline mode the [end assertion](https://tc39.es/ecma262/#sec-assertion) fixes the end of the suffix at the input length. At a given start there is exactly one possible dot interval. A matching nonempty suffix begins on an ASCII unit. An empty suffix starts at end of input. Either endpoint is a shared boundary, even with unpaired surrogates.
+- The interval must fit without overlapping either delimiter. The empty interval succeeds in both modes. For a nonempty interval the dot run must cover it without a line terminator. The [run lemma](../proofs/UnicodeRuns.lean) gives identical maximal ranges. Greedy backtracking visits the required boundary in both modes if the run reaches it. Intermediate positions inside a pair cannot satisfy the suffix and end assertion. Thus the earliest successful attempt, capture, UTF-16 offsets, replacement arguments and held input agree. Capturing the last iteration instead, as in `a(.)*$`, would expose different substrings and is rejected.
+
+Each eligible site records `dot_tail` with `from_start`, `prefix_units`, `suffix_units` and `captured`, plus the `run_model`. The delimiter and backtracking argument is trusted. Lean checks the abstract run lemma only. The application suite uses an independent delimiter and last-line-break oracle in Node and Bun, including throwing callbacks.
+
 #### Module-private patterns and anchored attempts
 
 Version 2 also checks direct `const` literal initializers in plain module statements. Parity resolves every reference to the binding on each side. It requires 1–128 references, all using the same permitted method and argument position. A write, alias, export, escape, `lastIndex` read or arbitrary property access prevents this rule. Any identifier reference to `eval` anywhere in the module also disables stored-pattern matching. Each `binding` gives the paired declaration identifier and all reference spans in the same intermediate bytes as `literals`. Check receiver assumptions at **every** recorded use.
@@ -534,6 +544,27 @@ jq '.routes.by_entry[] | {path, modules, open: (.unresolved | length)}' report.j
 - `modules` follows relative ESM imports, re-exports and plain quoted dynamic requests transitively, including cycles, on each side. The project resolver supports explicit runtime extensions, extensionless `.js` and `index.js`. Unknown requests, packages, ambiguities and unsupported spellings appear by importer under `boundaries`. An empty dynamic specifier indicates an unrecognized or empty request. No inference of aliases, CommonJS, custom build rules, CSS effects, generated metadata entries, parallel slot composition or actual execution. For trusted Next build outputs see [the manifest audit](projects.md).
 - `by_entry` counts the union of the two module sets. `present` is an original/candidate pair. `changed`, `different` and `unresolved` are sorted paths into the main change list. A changed file can belong to several entries. `unattributed` retains all changes outside the union, including non-module files. Every change still contributes to overall coverage.
 - Per tree the limit is 20,000 modules, 1,024 bytes per path, 100,000 deduplicated requests, 512 entries, 100,000 cumulative visits, 4 MiB of visited path bytes and one million traversed edges. A limit failure blocks the requested comparison. There is no partial success.
+
+### Check the CSP collector as a stateful route
+
+```sh
+cargo build --release --locked -p parity-cli
+python3 -B crates/parity-cli/applications/csp_route.py --output /tmp/parity-csp
+```
+
+Use full history, the pinned web tree, a trusted checkout and dependencies, Python with jsonschema and referencing, Node 26.13.1, Lean, Z3, pnpm and a fresh directory outside `apps/web`. The [runner](../../parity-cli/applications/csp_route.py) compares `7a3cf79aa` with `c67459fc5`. It scans the whole web tree twice, once with runtime defaults and once with `--assume-string-intrinsics --assume-array-intrinsics`. It then checks both abstract Lean lemmas against the rule hashes, independently compiles the six relative modules on each side and requires their source and emitted hashes to match reviewed pins. No user-provided modules are accepted for execution.
+
+Four of the six changed files have identical emission. Under both opt-ins `lib/client-identifier.js` also passes through array forwarding, two end-anchored replacements and a BMP-only IPv4 match. Five route inventories depend on this module. On the historical web pair 588 changes remain unresolved with runtime defaults, 483 with those two opt-ins, and 455 with the original four opt-ins. The handler remains unresolved across all three policies.
+
+The runner writes `verdict.json`, both application reports, Lean check results, `requests.json` and per-step observations in `before.json` and `after.json`. Each sequence starts with fresh ESM instances, no durable credentials and a fixed clock. It calls the emitted `POST` with sequential Fetch requests in a permission-limited Node process. The server-only marker is empty and an ambient Next headers read throws. The real local rate limiter, address parsing and report deduplication run together. The Python driver checks status and expected log transitions, compares response status, header entries, body bytes and framed stderr bytes at every step, and records the first differing prefix.
+
+| Scope                                                                                                  | Result on this pair                                                                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| All 584 nonempty sequences of length at most three over the eight fixed requests, 1,672 POSTs per side | `BOUNDED_EQUIVALENT` for the listed HTTP and stderr observations. Includes malformed and ignored bodies, two equivalent report keys, a reporting batch, a declared oversize and bodies of 65,536 and 65,537 bytes. |
+| Two additional sequences of 33 and 27 requests                                                         | `TESTED_ONLY` for mapped IPv4 bucket sharing, independent clients, expiry at 60 seconds, the 20-report cap and reset after 500 distinct keys.                                                                      |
+| One separate legacy request with a Node `console.warn` diagnostics subscriber                          | `NOT_EQUIVALENT`. Both responses are 204 with the same stderr line. Only the original publishes a warning event. Instrumentation is excluded from the native runtime policy.                                       |
+
+The pinned witness gives exit 1. Missing or unexpected evidence gives exit 2. Neither clears the application. These observations exclude Next transport, remote storage, concurrent requests and arbitrary inputs. The evidence does not establish that a production subscriber exists. The [CI controls](../../parity-cli/applications/csp_cases.py) check the harness and mutations without requiring historical Git objects.
 
 ### Get one homepage verdict
 

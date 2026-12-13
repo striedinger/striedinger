@@ -4556,7 +4556,23 @@
                   "items": { "type": "integer", "minimum": 0, "maximum": 65536 }
                 }
               },
+              "dot_tail": {
+                "type": "object",
+                "required": ["from_start", "prefix_units", "suffix_units", "captured"],
+                "properties": {
+                  "from_start": { "type": "boolean" },
+                  "prefix_units": { "type": "integer", "minimum": 1, "maximum": 32 },
+                  "suffix_units": { "type": "integer", "minimum": 0, "maximum": 32 },
+                  "captured": { "type": "boolean" }
+                },
+                "additionalProperties": false
+              },
               "run_model": { "const": "unicode-runs-v1" }
+            },
+            "if": { "required": ["dot_tail"] },
+            "then": {
+              "required": ["run_model"],
+              "properties": { "method": { "enum": ["test", "exec", "match", "replace"] } }
             },
             "not": { "required": ["case_folding", "run_model"] }
           }
