@@ -85,9 +85,30 @@ def jsx_change(source, output, regression):
     button.write_bytes(text.replace(guard, replacement))
 
 
+def guard_changes(source, output, files):
+    script = Path(__file__).with_name("guard-edits.js.fixture").read_text()
+    paths = [file for file in files if file.endswith(".tsx")]
+    edits = json.loads(subprocess.check_output(["node", "-e", script], cwd=repo,
+                                              input=json.dumps(paths).encode(), timeout=90))
+    shutil.copytree(source, output)
+    for file, ranges in edits.items():
+        target = output / Path(file).relative_to(source)
+        text = target.read_bytes()
+        limit = len(text)
+        for start, end in reversed(ranges):
+            if not 0 <= start < end <= limit:
+                raise ValueError(f"Invalid or overlapping expression range in {file}")
+            text = text[:start] + b"!!(" + text[start:end] + b")" + text[end:]
+            limit = start
+        target.write_bytes(text)
+    print(f"Scanned {len(paths)} TSX files, edited {sum(map(len, edits.values()))} tests in {len(edits)} files",
+          file=sys.stderr)
+
+
 def main():
     parser = argparse.ArgumentParser(description='Compare the tracked web sources with an isolated TypeScript ESNext emission.')
     selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--jsx-guards", action="store_true", help="wrap every direct JSX ternary test in double negation")
     selection.add_argument("--jsx-change", action="store_true", help="check both selectors and the episode playback icon condition")
     selection.add_argument("--jsx-change-regression", action="store_true", help="break the playback icon condition")
     selection.add_argument("--change-rewrite", action="store_true", help="check two selector replacements with all other web source fixed")
@@ -104,6 +125,9 @@ def main():
         output = directory / "output"
         files = snapshot(directory)
         cli = repo / "target/release/parity"
+        if args.jsx_guards:
+            guard_changes(source, output, files)
+            return subprocess.run([cli, "changes", source, output], cwd=repo, timeout=360).returncode
         if args.jsx_change or args.jsx_change_regression:
             jsx_change(source, output, args.jsx_change_regression)
             return subprocess.run([cli, "changes", source, output], cwd=repo, timeout=360).returncode

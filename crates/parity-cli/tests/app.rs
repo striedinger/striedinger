@@ -1038,7 +1038,7 @@ export function Card({active:a,playing:b}: Props){
         .replace("a && !b", "a && (!b)");
     write(root, "b/view.tsx", &rewrite);
     let pass = run(root, &args, 0);
-    assert_eq!(pass["semantic_model"], "selector-jsx-v1");
+    assert_eq!(pass["semantic_model"], "selector-jsx-v2");
     let entries = &pass["changes"][0]["obligations"];
     assert_eq!(entries[0]["kind"], "jsx_value");
     assert_eq!(entries[1]["kind"], "jsx_condition");
@@ -1065,7 +1065,7 @@ export function Card({active:a,playing:b}: Props){
         rewrite.replace("Pause", "Other"),
         rewrite.replace("start(label)", "start()"),
         rewrite.replace("b && a", "b && a.value"),
-        rewrite.replace("b && a", "b && label"),
+        rewrite.replace("b && a", "b && label.value"),
         rewrite.replace("b && a", "b && global"),
         rewrite.replace("b && a", "b && start()"),
         rewrite.replace("b && a", "b && /*x*/ a"),
@@ -1090,6 +1090,173 @@ fn jsx_sites_cannot_read_shadowed_or_uninitialized_bindings() {
     ] {
         write(dir.path(), "a/file.jsx", source);
         write(dir.path(), "b/file.jsx", &source.replace("{a", "{!!a"));
+        assert_eq!(
+            run(dir.path(), &["changes", "a", "b"], 2)["status"],
+            "UNSUPPORTED"
+        );
+    }
+}
+
+#[test]
+fn jsx_bindings_track_completed_declarations_and_current_values() {
+    let dir = tempdir().unwrap();
+    let original = r"export function Card({state:{active=true}},...args){
+const [ready] = useState();
+let {value: label} = read(args);
+label = refresh(label);
+return <button title={label ?? 'none'}>{active && ready ? label : fallback()}</button>
+}";
+    let rewrite = original
+        .replace("active && ready", "ready && active")
+        .replace("label ?? 'none'", "(label ?? 'none')");
+    let root = dir.path();
+    write(root, "before/Card.tsx", original);
+    write(root, "after/Card.tsx", &rewrite);
+    let args = ["changes", "before", "after"];
+    let report = run(root, &args, 0);
+    let entries = report["changes"][0]["obligations"].as_array().unwrap();
+    assert_eq!(entries.len(), 2);
+    for (i, text) in [original, &rewrite].iter().enumerate() {
+        let binding = &entries[0]["site_bindings"][i]["label"];
+        assert_eq!(binding["kind"], "let");
+        let start = usize::try_from(binding["start_byte"].as_u64().unwrap()).unwrap();
+        let end = usize::try_from(binding["end_byte"].as_u64().unwrap()).unwrap();
+        assert_eq!(&text[start..end], "label");
+        assert_eq!(
+            binding["initialized_by_byte"],
+            text.find("\nlabel =").unwrap()
+        );
+        let guard = &entries[1]["site_bindings"][i];
+        assert_eq!(guard["ready"]["kind"], "const");
+        assert_eq!(guard["active"]["kind"], "parameter");
+    }
+    write(
+        root,
+        "after/Card.tsx",
+        &rewrite.replace("ready && active", "ready || active"),
+    );
+    let different = run(root, &args, 1);
+    assert_eq!(
+        different["changes"][0]["obligations"][1]["parameters"],
+        json!(["active", "ready"])
+    );
+}
+
+#[test]
+fn jsx_locals_must_dominate_the_site_even_under_hoisting_and_reentry() {
+    let dir = tempdir().unwrap();
+    for source in [
+        "function F(){const x=<b>{x}</b>; return x}",
+        "function F(){const render=()=> <b>{x}</b>;return render();const x=1}",
+        "function F(){const v=render();const x=1;function render(){return <b>{x}</b>}return v}",
+        "function F(){const v=render();const x=1;function render(){return ()=> <b>{x}</b>}return v}",
+        "function F(){const [x=read(<b>{x}</b>)] = init();return x}",
+        "function F(){const x=1; {return <b>{x}</b>; const x=2}}",
+        "function F(){let x;return <b>{x}</b>}",
+        "function F(){const x=1;return <b>{x.get()}</b>}",
+        "function F(){const x=1;return <b>{x.name}</b>}",
+    ] {
+        write(dir.path(), "a/file.jsx", source);
+        write(
+            dir.path(),
+            "b/file.jsx",
+            &source.replace("<b>{x", "<b>{(x").replace("}</b>", ")}</b>"),
+        );
+        assert_eq!(
+            run(dir.path(), &["changes", "a", "b"], 2)["status"],
+            "UNSUPPORTED",
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn repeated_queries_share_only_unsat_answers_in_one_run() {
+    let dir = tempdir().unwrap();
+    for (name, old, new) in [("a", "x", "x"), ("b", "y", "y"), ("c", "z", "z")] {
+        let input = format!("function F({old}){{return <b>{{{old}?1:2}}</b>}}");
+        write(dir.path(), &format!("before/{name}.jsx"), &input);
+        write(
+            dir.path(),
+            &format!("after/{name}.jsx"),
+            &input.replace(&format!("{old}?"), &format!("!!{new}?")),
+        );
+    }
+    let args = ["changes", "before", "after"];
+    let run1 = run(dir.path(), &args, 0);
+    assert_eq!(run1["resource_usage"]["solver_invocations"], 1);
+    assert_eq!(run1["resource_usage"]["queries_reused"], 2);
+    for (index, name) in ["y", "z"].iter().enumerate() {
+        let file = if index == 0 { "b" } else { "c" };
+        write(
+            dir.path(),
+            &format!("after/{file}.jsx"),
+            &format!("function F({name}){{return <b>{{!{name}?1:2}}</b>}}"),
+        );
+    }
+    let run2 = run(dir.path(), &args, 1);
+    assert_eq!(run2["resource_usage"]["solver_invocations"], 3);
+    assert_eq!(run2["resource_usage"]["queries_reused"], 0);
+    assert_eq!(run2["coverage"]["different"], 2);
+}
+
+#[test]
+fn opaque_conditions_retain_the_exact_operand_and_every_surrounding_byte() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let original = r#"import {next} from "external";
+export const Card=()=> <b>{next().active ? <i>{user?.ok ? "yes":"no"}</i> : load()}</b>"#;
+    let rewrite = original
+        .replace("next().active", "!!(next().active)")
+        .replace("user?.ok", "!!user?.ok");
+    write(root, "a/file.tsx", original);
+    write(root, "b/file.tsx", &rewrite);
+    for (args, negations) in [
+        (["changes", "a", "b"], json!([0, 2])),
+        (["changes", "b", "a"], json!([2, 0])),
+    ] {
+        let report = run(root, &args, 0);
+        let entries = report["changes"][0]["obligations"].as_array().unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(report["resource_usage"]["solver_invocations"], 1);
+        for entry in entries {
+            assert_eq!(entry["kind"], "jsx_guard");
+            assert_eq!(entry["preserved_test"]["negations"], negations);
+            assert!(entry["site_bindings"].is_null());
+        }
+    }
+    for bad in [
+        rewrite.replace("next().active", "next().other"),
+        rewrite.replace("next().active", "next().active && next().active"),
+        rewrite.replace("!!(", "!("),
+        rewrite.replace("!!(", "!!(/*x*/"),
+        rewrite.replace("load()", "skip()"),
+        rewrite.replace("user?.ok", "user.ok"),
+        rewrite.replace("!!user", "!user"),
+        rewrite.replace("from \"external\"", "from \"another\""),
+    ] {
+        write(root, "b/file.tsx", &bad);
+        assert_eq!(
+            run(root, &["changes", "a", "b"], 2)["status"],
+            "UNSUPPORTED"
+        );
+    }
+}
+
+#[test]
+fn preserving_truthiness_does_not_preserve_a_jsx_value() {
+    let dir = tempdir().unwrap();
+    for source in [
+        "const View=()=> <a data-v={read()}/>",
+        "const View=()=> <a>{read()}</a>",
+        "const View=()=> <a>{read() && render()}</a>",
+    ] {
+        write(dir.path(), "a/file.jsx", source);
+        write(
+            dir.path(),
+            "b/file.jsx",
+            &source.replace("read()", "!!(read())"),
+        );
         assert_eq!(
             run(dir.path(), &["changes", "a", "b"], 2)["status"],
             "UNSUPPORTED"

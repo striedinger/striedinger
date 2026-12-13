@@ -10,7 +10,7 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod changes;
-pub use changes::{Replacement, lower_changes};
+pub use changes::{PreservedTest, Replacement, SiteBinding, lower_changes};
 mod hooks;
 mod link;
 pub use link::JsxProject;
@@ -92,7 +92,7 @@ struct Bindings {
 enum Mode<'a> {
     Component,
     Selector,
-    Site(&'a BTreeMap<String, oxc_span::Span>),
+    Site(&'a BTreeMap<String, SiteBinding>),
 }
 
 struct Context<'a> {
@@ -117,14 +117,20 @@ impl Context<'_> {
 
     fn identifier(&mut self, id: &oxc_ast::ast::IdentifierReference<'_>) -> Result<Scalar, String> {
         let name = id.name.as_str();
-        Ok(if let Mode::Site(params) = self.mode {
+        Ok(if let Mode::Site(available) = self.mode {
             let binding = id
                 .reference_id
                 .get()
                 .and_then(|r| self.scope.get_reference(r).symbol_id())
                 .ok_or("unresolved JSX site binding")?;
-            if params.get(name) != Some(&self.scope.symbol_span(binding)) {
-                return Err("expected enclosing function parameter in JSX replacement".into());
+            let span = self.scope.symbol_span(binding);
+            if !available
+                .get(name)
+                .is_some_and(|b| b.start_byte == span.start && b.end_byte == span.end)
+            {
+                return Err(
+                    "expected an initialized parameter or preceding body declaration".into(),
+                );
             }
             self.props.insert(name.to_owned(), name.to_owned());
             Scalar::Prop(name.to_owned())

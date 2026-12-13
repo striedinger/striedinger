@@ -550,11 +550,77 @@ export function Match({value}: {value: string | null}) {
     print("Verified all three linked JSX modules and caught a leaf mutation in the unchanged page after interaction")
 
 
+def check_guard_effects(cli, folder):
+    contract = json.loads((here.parent / "changes.schema.json").read_text())
+    validator = Draft202012Validator(contract)
+    base = folder / "effectful-guards"
+    test = "source().ready"
+    original = 'export const Probe = source => <b>{source().ready ? branch(1) : branch(0)}</b>;'
+    files = []
+    for side, text in [("before", original), ("after", original.replace(test, f"!!({test})"))]:
+        path = base / side / "probe.tsx"
+        path.parent.mkdir(parents=True)
+        path.write_text(text)
+        files.append(str(path))
+    output = subprocess.check_output([cli, "changes", base / "before", base / "after"], timeout=30)
+    (base / "comparison.json").write_bytes(output)
+    report = json.loads(output)
+    validator.validate(report)
+    entry = report["changes"][0]["obligations"][0]
+    if entry["kind"] != "jsx_guard" or entry["preserved_test"]["negations"] != [0, 2]:
+        raise RuntimeError(entry)
+    for path, (start, end) in zip(files, entry["preserved_test"]["operand_ranges"], strict=True):
+        if Path(path).read_bytes()[start:end] != test.encode():
+            raise RuntimeError("Preserved operand range mismatch")
+    del entry["preserved_test"]
+    if validator.is_valid(report):
+        raise RuntimeError("Guard certificate metadata absent")
+    project = base / "tsconfig.json"
+    project.write_text(json.dumps({"files": files, "compilerOptions": {
+        "module": "ESNext", "target": "ESNext", "jsx": "react", "jsxFactory": "make",
+        "types": [], "noCheck": True, "rootDir": ".", "outDir": "output"}}))
+    subprocess.run(["pnpm", "exec", "tsc", "--project", project], cwd=root, check=True, timeout=60)
+    emitted = [(base / "output" / side / "probe.js").read_text().replace("Probe", side)
+               for side in ["before", "after"]]
+    oracle = """
+const trace = [];
+function make(tag, props, child) { trace.push("make"); return child; }
+function branch(value) { trace.push(value); return value; }
+const abrupt = Symbol();
+for (const input of [0, -0, NaN, 1n, 0n, "", false, true, undefined, null, Symbol(), abrupt,
+                     { [Symbol.toPrimitive]() { throw Error(); } }]) {
+  function source() {
+    trace.push("call");
+    return new Proxy({}, {get(target, key) {
+      trace.push(key);
+      if (input === abrupt) throw abrupt;
+      return input;
+    }});
+  }
+  for (const view of [before, after]) {
+    trace.length = 0;
+    try {
+      if (view(source) !== (input ? 1 : 0)) throw Error();
+    } catch (value) {
+      if (value !== abrupt || input !== abrupt) throw value;
+    }
+    const expected = input === abrupt ? ["call","ready"] : ["call","ready",input ? 1 : 0,"make"];
+    if (JSON.stringify(trace) !== JSON.stringify(expected)) throw Error();
+  }
+}
+"""
+    subprocess.run(["node", "--permission", "--input-type=module", "-"],
+                   input=("\n".join(emitted) + oracle).encode(), check=True, timeout=5)
+    print("Checked TypeScript JSX guard emission, proxy access, exceptions and branch effects")
+
+
 def check_jsx_changes(cli, folder):
     contract = json.loads((here.parent / "changes.schema.json").read_text())
     validator = Draft202012Validator(contract)
     base = folder / "jsx-changes"
-    original = """export function Control({current, playing}: Flags) {
+    original = """export function Control(input: Flags) {
+  const {current} = input;
+  const [playing] = read(input);
   return <button active={current && !playing}>{current && playing ? "pause" : "play"}</button>;
 }"""
     rewrite = original.replace("current && playing", "playing && current").replace("!playing", "(!playing)")
@@ -576,6 +642,10 @@ def check_jsx_changes(cli, folder):
             raise RuntimeError(report)
         if validator.is_valid(dict(report, semantic_model="selector-js-v1")):
             raise RuntimeError("JSX expression treated as an isolated function")
+        if validator.is_valid(dict(report, semantic_model="selector-jsx-v1")):
+            raise RuntimeError("Local reads accepted under parameter-only semantics")
+        if any(v["kind"] != "const" for side in entries[1]["site_bindings"] for v in side.values()):
+            raise RuntimeError("Expected two destructured constants")
         if code:
             witness = entries[1]["counterexamples"][0]
             if entries[1]["parameters"] != ["current", "playing"] or any(v["kind"] != "boolean" for v in witness["inputs"]):
@@ -589,12 +659,16 @@ def check_jsx_changes(cli, folder):
                for name in ["original", "rewrite", "mutation"]]
     oracle = """
 function make(tag, props, child) { return [props.active, child]; }
+let reads = 0;
+function read(input) { reads++; return [input.playing]; }
 const values = [undefined, null, false, true, 0, -0, NaN, -1, 0n, Symbol(), "", "ok", {}];
 for (const current of values) for (const playing of values) {
   const input = {current, playing};
   const [a,x] = original(input);
   const [b,y] = rewrite(input);
   const [c,z] = mutation(input);
+  if (reads !== 3) throw Error("changed initializer count");
+  reads = 0;
   if (!Object.is(a,b) || !Object.is(b,c) || x !== y || (x !== z) !== (!!current !== !!playing)) throw Error();
 }
 const [current, playing] = JSON.parse(process.argv[2]);
@@ -671,6 +745,7 @@ def check_build(cli, folder):
     check_linked_views(cli, folder, application_schema)
     check_changes(cli, folder)
     check_jsx_changes(cli, folder)
+    check_guard_effects(cli, folder)
     output = subprocess.check_output([cli, "check", source_tree, folder / "emitted", "--assume-immutable-records"],
                                      cwd=root, timeout=30)
     build = json.loads(output)

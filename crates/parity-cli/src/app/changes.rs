@@ -1,7 +1,10 @@
 use super::{File, Json, Snapshot, identity, json, sha256};
 use crate::jsx;
-use parity_core::{Replacement, lower_changes};
-use std::{collections::BTreeSet, time::Instant};
+use parity_core::{JsxComparison, Replacement, lower_changes};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::Instant,
+};
 
 fn snapshots(args: &[String]) -> Result<(Json, [Snapshot; 2]), String> {
     match args {
@@ -20,15 +23,22 @@ fn snapshots(args: &[String]) -> Result<(Json, [Snapshot; 2]), String> {
     }
 }
 
-fn obligation(change: Replacement) -> Json {
+const MAX_REPLACEMENTS: usize = 4096;
+const MAX_CHECKS: usize = 256;
+const MAX_NODES: usize = 131_072;
+
+fn obligation(change: Replacement, budget: &mut Budget) -> Json {
     let mut result = json!({"kind":change.kind,"name":change.name,"parameters":change.parameters,"counterexamples":[],"status":"INCONCLUSIVE"});
+    if let Some(bindings) = change.site_bindings {
+        result["site_bindings"] = json!(bindings);
+    }
+    if let Some(test) = change.preserved_test {
+        result["preserved_test"] = json!(test);
+    }
     match change.comparison {
         Ok(comparison) => {
             result["query_sha256"] = json!(sha256(comparison.query().as_bytes()));
-            result["ir"] = json!(comparison);
-            if let Err(reason) = jsx::solve(&comparison, &mut result) {
-                result["diagnostic"] = json!(reason);
-            }
+            budget.solve(&comparison, &mut result);
             if let Some(witness) = result["counterexamples"].get_mut(0) {
                 let args: Vec<_> = change
                     .parameters
@@ -69,8 +79,47 @@ fn status(entries: &[Json]) -> &'static str {
 }
 
 struct Budget {
+    checks: usize,
+    reused: usize,
+    nodes: usize,
+    verified: BTreeMap<String, String>,
     remaining: usize,
     start: Instant,
+}
+
+impl Budget {
+    fn solve(&mut self, comparison: &JsxComparison, result: &mut Json) {
+        let cost = comparison.lowering_cost();
+        if cost > MAX_NODES - self.nodes {
+            result["diagnostic"] = json!("combined IR budget exceeded");
+            return;
+        }
+        self.nodes += cost;
+        result["ir"] = json!(comparison);
+        let query = comparison.query();
+        if let Some(version) = self.verified.get(query) {
+            self.reused += 1;
+            result["status"] = json!("SOLVER_VERIFIED");
+            result["z3"] = json!(version);
+            result["query_reused"] = json!(true);
+            return;
+        }
+        if self.checks >= MAX_CHECKS {
+            result["diagnostic"] = json!("solver invocation budget exceeded");
+            return;
+        }
+        self.checks += 1;
+        result["query_reused"] = json!(false);
+        match jsx::solve(comparison, result) {
+            Err(reason) => result["diagnostic"] = json!(reason),
+            Ok(()) if result["status"] == "SOLVER_VERIFIED" => {
+                if let Some(version) = result["z3"].as_str() {
+                    self.verified.insert(query.to_owned(), version.to_owned());
+                }
+            }
+            Ok(()) => (),
+        }
+    }
 }
 
 fn check(files: [Option<&File>; 2], budget: &mut Budget) -> Result<Json, String> {
@@ -99,29 +148,33 @@ fn check(files: [Option<&File>; 2], budget: &mut Budget) -> Result<Json, String>
                 json!({"status":"TIMEOUT","diagnostic":"scheduling deadline exceeded","obligations":entries}),
             );
         }
-        entries.push(obligation(change));
+        entries.push(obligation(change, budget));
     }
     Ok(json!({"status":status(&entries),"obligations":entries}))
 }
 
 pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     let mut budget = Budget {
-        remaining: 256,
+        remaining: MAX_REPLACEMENTS,
+        checks: 0,
+        reused: 0,
+        nodes: 0,
+        verified: BTreeMap::new(),
         start: Instant::now(),
     };
     *report = json!({
         "schema_version":"parity.changes.v1","semantic_model":"selector-js-v1","status":"UNSUPPORTED",
-        "scope":"Universal replacement of every changed function body or JSX site in a fixed source context. A failed substitution need not be reachable in this application.",
-        "observable_equivalence":"SameValue for returns and JSX values, ToBoolean for JSX conditions, termination and absence of effects",
-        "input_domain":"All JavaScript argument lists or arbitrary current parameter bindings at JSX sites, independent of TypeScript annotations",
+        "scope":"Universal replacement of every changed function body or JSX expression in a fixed source context. A failed substitution need not be reachable in this application.",
+        "observable_equivalence":"SameValue for returns and JSX values, ToBoolean for JSX conditions. Pure replacements terminate without effects. Preserved tests evaluate the identical operand once, retaining its effects and completion.",
+        "input_domain":"All JavaScript argument lists, initialized site bindings or normal operand values, independent of TypeScript annotations",
         "assumptions":[
             "Strict ECMAScript modules after type erasure. Valid builds preserve the modeled semantics and unchanged context.",
             "Stable snapshots. Same environment, dependencies, external inputs and files outside the manifest. Only paths and file bytes compared.",
             "No observation of source text, locations, stack, timing, resource use or NaN payloads. No source-sensitive transforms or instrumentation."
         ],
-        "trusted_computing_base":["Git and filesystem snapshot","SHA-256 collision resistance","Oxc 0.161.0 parser and syntax checker","Parity body pairing, lowering and finite abstraction","Z3 for UNSAT","Node for counterexample replay on IR"],
+        "trusted_computing_base":["Git and filesystem snapshot","SHA-256 collision resistance","Oxc 0.161.0 parser and syntax checker","Parity source pairing, preserved operand translation, lowering and finite abstraction","Z3 for UNSAT","Node for counterexample replay on IR"],
         "parity":env!("CARGO_PKG_VERSION"),
-        "resource_budget":{"replacements":256,"scheduling_seconds":120,"solver_ms":5000,"solver_memory_mb":512,"solver_rlimit":10_000_000,"syntax_units":4096,"source_bytes":65536,"parameters":8},
+        "resource_budget":{"replacements":MAX_REPLACEMENTS,"solver_invocations":MAX_CHECKS,"lowered_nodes":MAX_NODES,"scheduling_seconds":120,"solver_ms":5000,"solver_memory_mb":512,"solver_rlimit":10_000_000,"syntax_units":8192,"source_bytes":65536,"parameters":8},
         "changes":[]
     });
     let args = match args {
@@ -153,9 +206,10 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         .flatten()
         .any(|entry| entry["kind"] != "function")
     {
-        report["semantic_model"] = json!("selector-jsx-v1");
-        report["assumptions"].as_array_mut().expect("assumption list").push(json!("JSX lowering preserves the surrounding code and evaluation order. JSX inputs denote bindings at the expression, not component calls."));
+        report["semantic_model"] = json!("selector-jsx-v2");
+        report["assumptions"].as_array_mut().expect("assumption list").push(json!("JSX lowering preserves the surrounding code and evaluation order. JSX inputs are independent current bindings or the value of a preserved evaluation. Their reachability through initializers or callers is unknown."));
     }
+    report["resource_usage"] = json!({"solver_invocations":budget.checks,"queries_reused":budget.reused,"lowered_nodes":budget.nodes});
     report["origin"] = origin;
     report["snapshot_sha256"] = json!(trees.each_ref().map(identity));
     report["coverage"] = json!({"files":keys.len(),"unchanged":keys.len()-changes.len(),"changed":changes.len(),"verified":verified,"different":different,"unresolved":changes.len()-verified-different});

@@ -1,10 +1,10 @@
 use super::{
     Bindings, Component, Context, Expression, Function, JsxComparison, Replacement, Scalar,
-    Scoping, Tree,
+    Scoping, SiteBinding, Statement, Tree,
 };
 use oxc_ast::{
     AstKind,
-    ast::{BindingPattern, JSXExpressionContainer, PropertyKey},
+    ast::{BindingPattern, JSXExpressionContainer, VariableDeclarationKind},
 };
 use oxc_semantic::Semantic;
 use oxc_span::{GetSpan, Span};
@@ -13,11 +13,16 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) struct Site {
     span: Span,
     test: bool,
-    reads: BTreeSet<String>,
+    reads: BTreeMap<String, SiteBinding>,
     ir: Result<Component, String>,
 }
 
-fn lower(scope: &Scoping, params: &BTreeMap<String, Span>, e: &Expression<'_>, test: bool) -> Site {
+fn lower(
+    scope: &Scoping,
+    available: &BTreeMap<String, SiteBinding>,
+    e: &Expression<'_>,
+    test: bool,
+) -> Site {
     let mut ctx = Context {
         scope,
         imports: &BTreeMap::new(),
@@ -26,7 +31,7 @@ fn lower(scope: &Scoping, params: &BTreeMap<String, Span>, e: &Expression<'_>, t
         root: None,
         nodes: 0,
         elements: 0,
-        mode: super::super::Mode::Site(params),
+        mode: super::super::Mode::Site(available),
     };
     let ir = ctx.scalar(e, 0).map(|mut value| {
         if test {
@@ -45,7 +50,14 @@ fn lower(scope: &Scoping, params: &BTreeMap<String, Span>, e: &Expression<'_>, t
     Site {
         span: e.span(),
         test,
-        reads: ctx.props.into_keys().collect(),
+        reads: ctx
+            .props
+            .into_keys()
+            .map(|name| {
+                let binding = available[&name];
+                (name, binding)
+            })
+            .collect(),
         ir,
     }
 }
@@ -63,6 +75,44 @@ pub(super) fn index<'a>(semantic: &Semantic<'a>) -> Vec<&'a JSXExpressionContain
     containers
 }
 
+fn bind(
+    available: &mut BTreeMap<String, SiteBinding>,
+    pattern: &BindingPattern<'_>,
+    kind: &'static str,
+    initialized_by_byte: u32,
+) {
+    for id in pattern.get_binding_identifiers() {
+        available.insert(
+            id.name.to_string(),
+            SiteBinding {
+                kind,
+                start_byte: id.span.start,
+                end_byte: id.span.end,
+                initialized_by_byte,
+            },
+        );
+    }
+}
+
+fn after_statement(available: &mut BTreeMap<String, SiteBinding>, statement: &Statement<'_>) {
+    let Statement::VariableDeclaration(decl) = statement else {
+        return;
+    };
+    if decl.declare {
+        return;
+    }
+    let kind = match decl.kind {
+        VariableDeclarationKind::Const => "const",
+        VariableDeclarationKind::Let => "let",
+        _ => return,
+    };
+    for item in &decl.declarations {
+        if item.init.is_some() {
+            bind(available, &item.id, kind, decl.span.end);
+        }
+    }
+}
+
 pub(super) fn find(
     f: &Function<'_>,
     containers: &[&JSXExpressionContainer<'_>],
@@ -72,24 +122,18 @@ pub(super) fn find(
     let Some(body) = &f.body else { return vec![] };
     let mut params = BTreeMap::new();
     for param in &f.params.items {
-        match &param.pattern {
-            BindingPattern::BindingIdentifier(id) => {
-                params.insert(id.name.to_string(), id.span);
-            }
-            BindingPattern::ObjectPattern(obj) => {
-                for prop in &obj.properties {
-                    if let (
-                        PropertyKey::StaticIdentifier(_),
-                        BindingPattern::BindingIdentifier(id),
-                    ) = (&prop.key, &prop.value)
-                    {
-                        params.insert(id.name.to_string(), id.span);
-                    }
-                }
-            }
-            _ => (),
-        }
+        bind(&mut params, &param.pattern, "parameter", body.span.start);
     }
+    if let Some(rest) = &f.params.rest {
+        bind(
+            &mut params,
+            &rest.rest.argument,
+            "parameter",
+            body.span.start,
+        );
+    }
+    let mut available = params.clone();
+    let mut statements = body.statements.iter().peekable();
     let start = containers.partition_point(|c| c.span.start < body.span.start);
     let mut sites = vec![];
     let mut end = body.span.start;
@@ -108,7 +152,15 @@ pub(super) fn find(
             Expression::ConditionalExpression(c) => (&c.test, true),
             _ => (expr, false),
         };
-        let mut site = lower(scope, &params, e, test);
+        while let Some(statement) = statements.next_if(|s| s.span().end <= container.span.start) {
+            after_statement(&mut available, statement);
+        }
+        let visible = match statements.peek() {
+            Some(Statement::FunctionDeclaration(_)) => &params,
+            Some(statement) if statement.span().contains_inclusive(container.span) => &available,
+            _ => &params,
+        };
+        let mut site = lower(scope, visible, e, test);
         if comments
             .iter()
             .any(|c| c.span.start >= site.span.start && c.span.start < site.span.end)
@@ -149,12 +201,21 @@ pub(super) fn pair(
         if before[start_left..previous_left] == after[start_right..previous_right] {
             continue;
         }
-        let parameters = a.reads.union(&b.reads).cloned().collect::<Vec<_>>();
+        let parameters = a
+            .reads
+            .keys()
+            .chain(b.reads.keys())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .cloned()
+            .collect::<Vec<_>>();
         let comparison = match (a.ir, b.ir) {
             (Ok(original), Ok(candidate)) => JsxComparison::encode([original, candidate], true),
             (Err(reason), _) | (_, Err(reason)) => Err(reason),
         };
         result.push(Replacement {
+            preserved_test: None,
+            site_bindings: Some([a.reads, b.reads]),
             name: name.to_owned(),
             parameters,
             comparison,
