@@ -195,6 +195,8 @@ pub(super) fn pair(
         component(spans[1], b.decision, b.builder.nodes),
     ];
     Some(Replacement {
+        object_input: None,
+        strict_swap: None,
         linked_helpers: [None, None],
         preserved_operation: None,
         preserved_test: None,

@@ -6,6 +6,7 @@ mod helpers;
 pub use helpers::{HelperCall, HelperLibrary};
 pub(super) mod paths;
 mod sites;
+mod swaps;
 use super::{
     Bindings, Component, Context, Declaration, ExportDefaultDeclarationKind, Expression, Function,
     JsxComparison, Scalar, Scoping, Statement, Tree, grammar,
@@ -14,6 +15,7 @@ use crate::frontend::parse_bounded;
 use oxc_ast::ast::{BindingPattern, VariableDeclarationKind};
 pub(super) use sites::Environment;
 use std::collections::BTreeMap;
+pub use swaps::StrictSwap;
 
 #[derive(Clone, Copy, serde::Serialize)]
 pub struct SiteBinding {
@@ -30,7 +32,15 @@ pub struct PreservedTest {
     pub negations: [u8; 2],
 }
 
+#[derive(PartialEq, Eq, serde::Serialize)]
+pub struct PropBinding {
+    pub key: String,
+    pub binding: String,
+}
+
 pub struct Replacement {
+    pub object_input: Option<Vec<PropBinding>>,
+    pub strict_swap: Option<StrictSwap>,
     pub linked_helpers: [Option<HelperCall>; 2],
     pub preserved_operation: Option<PreservedOperation>,
     pub preserved_test: Option<PreservedTest>,
@@ -120,7 +130,50 @@ impl Context<'_> {
     }
 }
 
-fn selector(f: &Function<'_>, scope: &Scoping, linked: bool) -> Result<Component, String> {
+fn object_input(f: &Function<'_>, scope: &Scoping) -> Option<Vec<PropBinding>> {
+    use crate::frontend::emitted_jsx::{name, stable};
+    let [param] = f.params.items.as_slice() else {
+        return None;
+    };
+    let BindingPattern::ObjectPattern(obj) = &param.pattern else {
+        return None;
+    };
+    if f.params.rest.is_some()
+        || param.initializer.is_some()
+        || !param.decorators.is_empty()
+        || obj.rest.is_some()
+        || !(1..=8).contains(&obj.properties.len())
+    {
+        return None;
+    }
+    let mut fields: Vec<PropBinding> = Vec::new();
+    for field in &obj.properties {
+        let BindingPattern::BindingIdentifier(id) = &field.value else {
+            return None;
+        };
+        stable(scope, id)?;
+        let key = name(&field.key)?;
+        let binding = id.name.as_str();
+        if binding.len() > 256
+            || binding == "__proto__"
+            || fields.iter().any(|f| f.key == key || f.binding == binding)
+        {
+            return None;
+        }
+        fields.push(PropBinding {
+            key: key.to_owned(),
+            binding: binding.to_owned(),
+        });
+    }
+    Some(fields)
+}
+
+fn selector(
+    f: &Function<'_>,
+    scope: &Scoping,
+    linked: bool,
+    fields: Option<&[PropBinding]>,
+) -> Result<Component, String> {
     let body = f.body.as_ref().ok_or("missing function body")?;
     if f.r#async
         || f.generator
@@ -142,17 +195,24 @@ fn selector(f: &Function<'_>, scope: &Scoping, linked: bool) -> Result<Component
         elements: 0,
         mode: super::Mode::Selector,
     };
-    for param in &f.params.items {
-        let BindingPattern::BindingIdentifier(id) = &param.pattern else {
-            return Err("destructured input".into());
-        };
-        let name = id.name.to_string();
-        if param.initializer.is_some()
-            || !param.decorators.is_empty()
-            || name.len() > 256
-            || ctx.props.insert(name.clone(), name).is_some()
-        {
-            return Err("expected unique simple parameters".into());
+    if let Some(fields) = fields {
+        for field in fields {
+            ctx.props
+                .insert(field.binding.clone(), field.binding.clone());
+        }
+    } else {
+        for param in &f.params.items {
+            let BindingPattern::BindingIdentifier(id) = &param.pattern else {
+                return Err("destructured input".into());
+            };
+            let name = id.name.to_string();
+            if param.initializer.is_some()
+                || !param.decorators.is_empty()
+                || name.len() > 256
+                || ctx.props.insert(name.clone(), name).is_some()
+            {
+                return Err("expected unique simple parameters".into());
+            }
         }
     }
     if linked {
@@ -200,6 +260,7 @@ fn selector(f: &Function<'_>, scope: &Scoping, linked: bool) -> Result<Component
 }
 
 struct Body<'a> {
+    object_input: Option<Vec<PropBinding>>,
     branch: Option<sites::Site<'a>>,
     sites: Vec<sites::Site<'a>>,
     name: String,
@@ -256,6 +317,7 @@ fn bodies<'a>(
         let sites = frames.as_ref().map_or_else(Vec::new, |frames| {
             sites::find(f, containers, semantic, frames, &program.comments, calls)
         });
+        let object_input = object_input(f, semantic.scoping());
         bodies.push(Body {
             branch: sites::branch(f, semantic.scoping(), &program.comments, calls),
             sites,
@@ -270,8 +332,10 @@ fn bodies<'a>(
             {
                 Err("comments inside replacement bodies are unsupported".into())
             } else {
-                selector(f, semantic.scoping(), false).map_err(|e| e.replace("JSX", "selector"))
+                selector(f, semantic.scoping(), false, object_input.as_deref())
+                    .map_err(|e| e.replace("JSX", "selector"))
             },
+            object_input,
         });
     }
     Ok(bodies)
@@ -296,13 +360,19 @@ pub fn lower_changes_with_helpers(
         return Err("declaration file change".into());
     }
     let language = grammar(path)?;
+    let swap = swaps::offset(sources);
     parse_bounded(
         sources,
         language,
         false,
         8192,
-        language.is_jsx(),
+        language.is_jsx() || swap.is_some(),
         |modules| {
+            if let Some(offset) = swap
+                && let Some(edit) = swaps::compare(sources, modules.map(|(_, s)| s), offset)
+            {
+                return Ok(vec![edit]);
+            }
             let containers = modules.map(|(_, semantic)| {
                 if language.is_jsx() {
                     sites::index(semantic)
@@ -369,6 +439,14 @@ fn pair_bodies(
             )?);
             continue;
         }
+        let input = if a.ir.is_ok() && b.ir.is_ok() {
+            if a.object_input != b.object_input {
+                return Err(error.into());
+            }
+            a.object_input
+        } else {
+            None
+        };
         let comparison = match (a.ir, b.ir) {
             (Ok(x), Ok(y)) => JsxComparison::encode([x, y], true),
             (Err(reason), _) => Err(format!("original: {reason}")),
@@ -376,12 +454,21 @@ fn pair_bodies(
         };
         changes.push(Replacement {
             linked_helpers: [None, None],
-            kind: "function",
+            kind: if input.is_some() {
+                "object_function"
+            } else {
+                "function"
+            },
+            parameters: input.as_ref().map_or(a.parameters, |fields| {
+                fields.iter().map(|f| f.binding.clone()).collect()
+            }),
+            object_input: input,
+            strict_swap: None,
             site_bindings: None,
             preserved_test: None,
             preserved_operation: None,
             name: a.name,
-            parameters: a.parameters,
+
             comparison,
         });
     }

@@ -35,7 +35,9 @@ const JSX_ORDER: &str = include_str!("../../parity-core/proofs/JsxOrder.lean");
 const JSX_ORDER_AUDIT: &str =
     "'Parity.NumericOrder.partitionCorrect' does not depend on any axioms";
 const JSX_GUARD: &str = include_str!("../../parity-core/proofs/JsxGuard.lean");
+const STRICT_SWAP: &str = include_str!("../../parity-core/proofs/StrictSwap.lean");
 const JSX_GUARD_AUDIT: &str = "'Parity.Guard.doubleNegation' does not depend on any axioms";
+const STRICT_SWAP_AUDIT: &str = "'Parity.StrictSwap.exchange' does not depend on any axioms";
 const LEGACY: &str = include_str!("../../parity-core/proofs/Bitwise.lean");
 const LEGACY_AUDIT: &str = "'Parity.bitwise_equivalence' depends on axioms: [propext, Quot.sound]";
 const SOURCE_AUDIT: &str = "
@@ -171,6 +173,7 @@ pub(crate) fn create(
 enum Theorem {
     Bitwise,
     Guard,
+    Swap,
     Order,
     Paths,
     UnicodeScan,
@@ -299,6 +302,18 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
             ]);
             ("Parity.Guard.doubleNegation", json!([]))
         }
+        Theorem::Swap => {
+            result["scope"] = json!("Strict comparison complement with exchanged continuations");
+            result["semantic_model"] = json!("strict-swap-v1");
+            result["evidence_kind"] = json!("lean-strict-swap");
+            result["input_domain"] = json!(["evaluation-outcome"]);
+            result["observable_equivalence"] =
+                json!("same branch, state, trace and abrupt or divergent outcome");
+            result["limitations"] = json!([
+                "Abstract theorem only. Oxc translation, JavaScript semantics and source correspondence are outside the proof."
+            ]);
+            ("Parity.StrictSwap.exchange", json!([]))
+        }
         Theorem::Bitwise => {
             result["scope"] = json!("32-bit bitvector theorem only; not a source-code theorem");
             result["semantic_model"] = json!("bitvector32-v1");
@@ -323,6 +338,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
         Theorem::UnicodeScan => (UNICODE_SCAN, UNICODE_SCAN_AUDIT),
         Theorem::Bitwise => (LEGACY, LEGACY_AUDIT),
         Theorem::Guard => (JSX_GUARD, JSX_GUARD_AUDIT),
+        Theorem::Swap => (STRICT_SWAP, STRICT_SWAP_AUDIT),
         Theorem::Paths => (JSX_PATHS, JSX_PATHS_AUDIT),
         Theorem::Order => (JSX_ORDER, JSX_ORDER_AUDIT),
     };
@@ -355,7 +371,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
 
 pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     if args.len() < 2 {
-        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|Callback.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|Callback.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
     }
     let bytes = read_bounded(&args[1], CERTIFICATE_BYTES as u64)?;
     if args
@@ -372,6 +388,7 @@ pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
         UNICODE_MATCHES => Some(Theorem::UnicodeMatches),
         UNICODE_SCAN => Some(Theorem::UnicodeScan),
         JSX_GUARD => Some(Theorem::Guard),
+        STRICT_SWAP => Some(Theorem::Swap),
         JSX_PATHS => Some(Theorem::Paths),
         JSX_ORDER => Some(Theorem::Order),
         _ => None,

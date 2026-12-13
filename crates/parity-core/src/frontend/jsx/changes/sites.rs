@@ -436,6 +436,8 @@ pub(super) fn pair(
             (Err(reason), _) | (_, Err(reason)) => Err(reason),
         };
         result.push(Replacement {
+            object_input: None,
+            strict_swap: None,
             linked_helpers: [a.helper, b.helper],
             preserved_test: None,
             preserved_operation,

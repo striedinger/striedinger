@@ -2073,3 +2073,107 @@ fn imported_branches_reject_unverified_calls_and_uninitialized_reads() {
         );
     }
 }
+
+#[test]
+fn object_parameters_preserve_binding_and_replay_one_argument() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let compare = |params: &str, a: &str, b: &str, exit| {
+        for (file, value) in [("a/f.ts", a), ("b/f.ts", b)] {
+            write(
+                root,
+                file,
+                &format!("export function f({params}){{return {value}}}"),
+            );
+        }
+        run(root, &["changes", "a", "b"], exit)
+    };
+    let params = "{value: x, fallback: y}: {value: number, fallback: number}";
+    let report = compare(params, "x ? x : y", "x || y", 0);
+    assert_eq!(report["semantic_model"], "selector-bindings-v1");
+    let different = compare(params, "x === y ? x : y", "y", 1);
+    let entry = &different["changes"][0]["obligations"][0];
+    assert_eq!(entry["parameters"], json!(["x", "y"]));
+    let args = entry["counterexamples"][0]["inputs"].as_array().unwrap();
+    assert_eq!(args.len(), 1);
+    let values = &args[0]["fields"];
+    assert_eq!(values[0]["key"], "value");
+    assert_eq!(values[1]["key"], "fallback");
+    let mut bits = [0, 1].map(|i: usize| values[i]["value"]["payload"].as_str().unwrap());
+    bits.sort_unstable();
+    assert_eq!(bits, ["0000000000000000", "8000000000000000"]);
+    compare("{value: undefined}", "undefined", "false", 1);
+    compare("{value: x}", "x===x", "true", 1);
+    compare("{value: x}", "x", "x.p", 2);
+    for rejected in [
+        "{x = side()}",
+        "{x} = init()",
+        "{x, ...rest}",
+        "{x}, y",
+        "{[name]:x}",
+        "{['k']:x}",
+        "{x, x:y}",
+        "{x:{x}}",
+        "{__proto__:x}",
+        "{x,a,b,c,d,e,f,g,h}",
+        "[x]",
+    ] {
+        assert_eq!(
+            compare(rejected, "x", "x||x", 2)["status"],
+            "UNSUPPORTED",
+            "{rejected}"
+        );
+    }
+    write(root, "a/f.ts", "function f({x,y}){return x || y}");
+    write(root, "b/f.ts", "function f({y,x}){return x ? x : y}");
+    assert_eq!(
+        run(root, &["changes", "a", "b"], 2)["status"],
+        "UNSUPPORTED"
+    );
+}
+
+#[test]
+fn strict_swaps_require_both_operands_arm_and_context() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let source = "export function View({a,b}) { return [first(), a.x !== b() ? (render(a)) : null, last()]; }";
+    let good = source.replace(
+        "!== b() ? (render(a)) : null",
+        "=== b() ? null : (render(a))",
+    );
+    let compare = |a: &str, b: &str, exit| {
+        write(root, "a/view.js", a);
+        write(root, "b/view.js", b);
+        run(root, &["changes", "a", "b"], exit)
+    };
+    for (a, b) in [(source, good.as_str()), (good.as_str(), source)] {
+        let result = compare(a, b, 0);
+        let edit = &result["changes"][0]["obligations"][0];
+        assert_eq!(edit["kind"], "strict_branch_swap");
+        let swap = &edit["strict_swap"];
+        for (i, s) in [a, b].iter().enumerate() {
+            let range = &swap["arm_ranges"][i];
+            let [lo, hi] =
+                [0, 1].map(|k: usize| usize::try_from(range[k].as_u64().unwrap()).unwrap());
+            assert_eq!(&s[lo..hi], "(render(a))");
+        }
+    }
+    for changed in [
+        good.replace("===", "=="),
+        good.replace("===", "!=="),
+        good.replace("a.x", "a.y"),
+        good.replace("b()", "c()"),
+        good.replace("render(a)", "render(b)"),
+        good.replace("null", "void 0"),
+        good.replace("last", "lost"),
+        good.replace("first", "frost"),
+        source.replace("!==", "==="),
+        good.replace("a.x === b()", "b() === a.x"),
+    ] {
+        assert_eq!(
+            compare(source, &changed, 2)["status"],
+            "UNSUPPORTED",
+            "{changed}"
+        );
+    }
+}

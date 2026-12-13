@@ -1,0 +1,83 @@
+function decode(value) {
+  switch (value.kind) {
+    case "undefined":
+      return undefined;
+    case "null":
+      return null;
+    case "number":
+      return Buffer.from(value.payload, "hex").readDoubleBE();
+    case "bigint":
+      return BigInt(value.payload);
+    case "boolean":
+    case "string":
+      return value.payload;
+    default:
+      throw Error("unexpected field");
+  }
+}
+const record = Object.create(null);
+for (const { key, value } of witness.fields) record[key] = decode(value);
+if (Object.is(beforeselect(record), mutantselect(record))) throw Error("record witness lost");
+
+const values = [undefined, null, false, true, 0, -0, NaN, Infinity, 1n, "", Symbol(), {}, () => 0];
+const trace = [];
+const failure = Symbol();
+function make(tag, _props, child) {
+  trace.push(tag);
+  return tag === "i" ? tag : child;
+}
+function readField(name, value) {
+  trace.push(name);
+  if (value === failure) throw failure;
+  return value;
+}
+function run(fn, input, expected, order) {
+  trace.length = 0;
+  try {
+    const result = fn(input);
+    if (!Object.is(result, expected)) throw Error("different result");
+  } catch (error) {
+    if (error !== failure || expected !== failure) throw error;
+  }
+  if (trace.join() !== order) throw Error("different effects");
+}
+for (const x of [...values, failure]) {
+  for (const y of [...values, failure]) {
+    const abrupt = x === failure || y === failure;
+    const input = new Proxy(
+      {},
+      {
+        get(_, key) {
+          return readField(key, key === "value" ? x : y);
+        },
+      },
+    );
+    for (const fn of [beforeselect, afterselect]) {
+      run(fn, input, abrupt ? failure : x || y, x === failure ? "value" : "value,other");
+    }
+    for (const fn of [beforeView, afterView]) {
+      run(
+        fn,
+        { a: input, read: () => readField("call", y) },
+        abrupt ? failure : x === y ? null : "i",
+        x === failure
+          ? "value"
+          : y === failure
+            ? "value,call"
+            : x === y
+              ? "value,call,b"
+              : "value,call,i,b",
+      );
+    }
+  }
+}
+for (const fn of [beforeselect, afterselect]) {
+  for (const value of [null, undefined]) {
+    try {
+      fn(value);
+      throw Error("expected failure");
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+    }
+  }
+}
