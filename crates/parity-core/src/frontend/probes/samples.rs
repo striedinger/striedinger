@@ -4,14 +4,19 @@ use oxc_regular_expression::ast::{
 use std::collections::BTreeSet;
 
 #[derive(Default)]
-pub(super) struct Samples(BTreeSet<String>);
+pub(in crate::frontend) struct Samples(BTreeSet<String>);
 
 impl Samples {
     pub(super) fn literal(&mut self, text: &str) {
         self.insert(text, false);
     }
 
-    pub(super) fn add(&mut self, text: &str, insensitive: bool, pattern: &Pattern<'_>) {
+    pub(in crate::frontend) fn add(
+        &mut self,
+        text: &str,
+        insensitive: bool,
+        pattern: &Pattern<'_>,
+    ) {
         for word in text
             .split(|c: char| !c.is_ascii_alphanumeric())
             .filter(|w| !w.is_empty() && w.len() <= 24)
@@ -47,7 +52,7 @@ impl Samples {
         }
     }
 
-    pub(super) fn finish(mut self, other: Self) -> Vec<String> {
+    pub(in crate::frontend) fn finish(mut self, other: Self) -> Vec<String> {
         self.0.extend(other.0);
         let seeds = [
             "", "a", "A", "\u{017f}", "\u{212a}", "😀", "a😀", "0", "1", " ", "\n",

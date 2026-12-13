@@ -1,0 +1,31 @@
+"use strict";
+
+function evaluate(key, { text, flags }, { forwarded }) {
+  const raw = Object.create(null);
+  raw[key] = null;
+  function matches(value) {
+    return new RegExp(text, flags).test(value);
+  }
+  function forward(value) {
+    return matches(value);
+  }
+  return Object.keys(raw).some(forwarded ? forward : matches);
+}
+
+function probe({ inputs, providers, sites }) {
+  let completed = 0;
+  for (const key of inputs) {
+    const run = (side) => evaluate(key, providers[side], sites[side]);
+    const original = run(0);
+    const candidate = run(1);
+    completed++;
+    if (original !== candidate) {
+      if (original !== run(0) || candidate !== run(1)) throw Error();
+      return { completed, witness: { key, original, candidate } };
+    }
+  }
+  return { completed, witness: null };
+}
+
+const work = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+process.stdout.write(JSON.stringify({ node: process.version, results: work.map(probe) }));
