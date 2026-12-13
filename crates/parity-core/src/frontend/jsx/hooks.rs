@@ -35,7 +35,7 @@ impl Scalar {
                     && a.covered_by(dependencies)
                     && b.covered_by(dependencies)
             }
-            Self::Not(a) => a.covered_by(dependencies),
+            Self::Not(a) | Self::StringTest { value: a, .. } => a.covered_by(dependencies),
             Self::And(a, b) | Self::Or(a, b) | Self::Coalesce(a, b) | Self::Equal(a, b) => {
                 a.covered_by(dependencies) && b.covered_by(dependencies)
             }

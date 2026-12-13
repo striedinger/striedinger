@@ -11,7 +11,7 @@ use oxc_span::{GetSpan, SourceType};
 use serde::{Deserialize, Serialize};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 mod jsx;
-pub use jsx::{JsxComparison, JsxProject, lower_jsx};
+pub use jsx::{JsxComparison, JsxProject, Replacement, lower_changes, lower_jsx};
 mod modules;
 use modules::application::Imports;
 pub use modules::application::{Application, Import, ModuleSource};
@@ -188,11 +188,21 @@ fn with_grammar<T: Send>(
     small: bool,
     lower: impl FnOnce(&oxc_ast::ast::Program<'_>, &Scoping) -> Result<T, String> + Send,
 ) -> Result<T, String> {
+    parse_bounded(source, grammar, small, SYNTAX_BUDGET, lower)
+}
+
+fn parse_bounded<T: Send>(
+    source: &str,
+    grammar: SourceType,
+    small: bool,
+    budget: usize,
+    lower: impl FnOnce(&oxc_ast::ast::Program<'_>, &Scoping) -> Result<T, String> + Send,
+) -> Result<T, String> {
     if source.len() > 65536 {
         return Err("source exceeds 64 KiB budget".into());
     }
     let cost = syntax_cost(source);
-    if cost > SYNTAX_BUDGET {
+    if cost > budget {
         return Err("source exceeds pre-parser syntax budget".into());
     }
     let parse = || {
@@ -216,7 +226,11 @@ fn with_grammar<T: Send>(
     }
     std::thread::scope(|scope| {
         std::thread::Builder::new()
-            .stack_size(64 * 1024 * 1024)
+            .stack_size(if budget > SYNTAX_BUDGET {
+                128 * 1024 * 1024
+            } else {
+                64 * 1024 * 1024
+            })
             .spawn_scoped(scope, parse)
             .map_err(|error| error.to_string())?
             .join()

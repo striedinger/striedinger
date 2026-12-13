@@ -1,0 +1,50 @@
+"use strict";
+const assert = require("node:assert/strict");
+const original = [
+  function normalizeRoute(route) {
+    return route === "GS" || route === "FS" || route === "H" ? "S" : route;
+  },
+  function hasText(value) {
+    return typeof value === "string" && value.length > 0;
+  },
+  function select(x, y) {
+    return (x ?? y) || x;
+  },
+];
+const rewrite = [
+  function normalizeRoute(route) {
+    if (route === "H") return "S";
+    return route === "FS" || route === "GS" ? "S" : route;
+  },
+  function hasText(value) {
+    return typeof value === "string" && value !== "";
+  },
+  function select(x, y) {
+    const first = x ?? y;
+    if (first) return first;
+    return x;
+  },
+];
+const mutant = [
+  function normalizeRoute(route) {
+    return route === "FS" || route === "GS" ? "S" : route;
+  },
+  rewrite[1],
+  rewrite[2],
+];
+const revoked = Proxy.revocable({}, {});
+revoked.revoke();
+const values = [
+  null, undefined, false, true, NaN, 0, -0, Infinity, -Infinity, 1, -1, 0n, 1n, Symbol(),
+  "", "H", "GS", "FS", "S", "\ud800", "🚇", "parity-1", {}, [], revoked.proxy,
+  function opaque() {}, {get length() {throw new Error("unexpected property access");}},
+];
+for (const x of values) {
+  for (const y of values) {
+    for (const [index, before] of original.entries()) {
+      assert(Object.is(before(x,y),rewrite[index](x,y)));
+      assert.equal(Object.is(before(x,y),mutant[index](x,y)), index !== 0 || x !== "H");
+    }
+  }
+}
+process.stdout.write(JSON.stringify([original,rewrite,mutant].map(group => group.map(String).join("\n"))));

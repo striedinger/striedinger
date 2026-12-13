@@ -901,3 +901,120 @@ fn redirected_jsx_runtime_cannot_receive_linked_credit() {
         assert!(report["files"][0].get("linked_jsx").is_none());
     }
 }
+
+#[test]
+fn changed_selectors_are_checked_inside_fixed_effectful_context() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let args = [
+        "changes",
+        "--against",
+        "HEAD",
+        "--root",
+        "ui",
+        "--format",
+        "json",
+    ];
+    git(root, &["init", "-q"]);
+    let source = r#"import {boot} from 'opaque'; boot();
+function has(value: unknown){return typeof value === "string" && value.length > 0}
+export default function route(r:string){return r==="H" || r==="GS" ? "S" : r}
+export function App(){return <div>{route(boot())}</div>}"#;
+    let rewritten = source
+        .replace("value.length > 0", r#"value !== """#)
+        .replace(
+            r#"return r==="H" || r==="GS""#,
+            r#"const hit=r==="H"; if(r==="GS") return "S"; return hit"#,
+        );
+    write(root, "ui/file.tsx", source);
+    write(root, "ui/picture.svg", "<svg/>");
+    git(root, &["add", "."]);
+    git(root, &["commit", "-qm", "initial"]);
+    assert_eq!(run(root, &args, 2)["status"], "INCONCLUSIVE");
+    write(root, "ui/file.tsx", &rewritten);
+    let pass = run(root, &args, 0);
+    assert_eq!(
+        pass["coverage"],
+        json!({"files":2,"unchanged":1,"changed":1,"verified":1,"different":0,"unresolved":0})
+    );
+    assert_eq!(
+        pass["changes"][0]["obligations"].as_array().unwrap().len(),
+        2
+    );
+    write(root, "ui/file.tsx", &rewritten.replace('H', "X"));
+    let failure = run(root, &args, 1);
+    assert_eq!(
+        failure["changes"][0]["obligations"][1]["status"],
+        "NOT_EQUIVALENT"
+    );
+    write(root, "ui/extra.css", "");
+    assert_eq!(run(root, &args, 2)["coverage"]["unresolved"], 1);
+    write(root, "ui/picture.svg", "changed");
+    assert_eq!(run(root, &args, 2)["coverage"]["unresolved"], 2);
+}
+
+#[test]
+fn universal_selector_counterexamples_preserve_runtime_distinctions() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    for (a, b) in [
+        ("x", "x===0 ? 0 : x"),
+        ("x ?? false", "x || false"),
+        ("typeof x==='string' && x.length>0", "!!x"),
+        ("typeof x==='string'?false:!!x", "false"),
+        ("x && y", "y && x"),
+        ("x==='parity-1'?true:x", "x==='parity-1'?true:y"),
+        ("x===false ? true : x", "x"),
+        ("x === null", "!x"),
+        ("__proto__", "'test'"),
+        ("x==='😀'", "x==='😁'"),
+    ] {
+        for (path, value) in [("a/file.ts", a), ("b/file.ts", b)] {
+            write(
+                root,
+                path,
+                &format!("function f(x:string,y:string,__proto__:string){{return {value}}}"),
+            );
+        }
+        let result = run(root, &["changes", "a", "b"], 1);
+        let witness = &result["changes"][0]["obligations"][0]["counterexamples"][0];
+        assert_ne!(witness["original"], witness["candidate"]);
+        assert_eq!(witness["inputs"].as_array().unwrap().len(), 3);
+        if b == "x===0 ? 0 : x" {
+            assert_eq!(witness["inputs"][0]["payload"], "8000000000000000");
+        }
+    }
+}
+
+#[test]
+fn unpaired_or_effectful_changes_never_verify() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let args = ["changes", "a", "b"];
+    let original = "export function f(x,y){return x}";
+    write(root, "a/file.js", original);
+    for bad in [
+        "export function f(y,x){return x}",
+        "export function f(x,y){return x} run()",
+        "export function g(x,y){return x}",
+        "export function f(x,y){return",
+        "export function f(x,y){return typeof x==='string' && y.length>0}",
+        "export function f(x,y){return x.length>0 && typeof x==='string'}",
+        "export function f(x,y){const z=z;return x}",
+        "export function f(x,y){return false && y() || x}",
+        "export function f(x,y){return globalThis.x}",
+        "export function f(x,y){return x==null?null:x}",
+        "export function f(x,y){'use server';return x}",
+        "export function f(x,y){return x/*directive*/}",
+        "export function f(x,y){return x===y?x:y}",
+        "export function f(x,y){return this}",
+        "export function f(x,y){return arguments[0]}",
+        "export function f(x,y){return x ?? null} ",
+    ] {
+        write(root, "b/file.js", bad);
+        assert_eq!(run(root, &args, 2)["status"], "UNSUPPORTED", "{bad}");
+    }
+    fs::rename(root.join("b/file.js"), root.join("b/file.ts")).unwrap();
+    write(root, "b/file.ts", original);
+    assert_eq!(run(root, &args, 2)["status"], "UNSUPPORTED");
+}

@@ -44,6 +44,9 @@ impl<'a> Snapshot<'a, '_> {
             Scalar::State(slot) => self.state[*slot],
             Scalar::Pending => pending?,
             Scalar::Local(index) => self.locals[*index]?,
+            Scalar::StringTest { value, nonempty } => {
+                boolean(matches!(eval(value)?,Scalar::Text(text) if !nonempty || !text.is_empty()))
+            }
             Scalar::Not(child) => boolean(!truth(eval(child)?)),
             Scalar::Equal(a, b) => boolean(eval(a)? == eval(b)?),
             Scalar::Choice(test, yes, no) => eval(if truth(eval(test)?) { yes } else { no })?,

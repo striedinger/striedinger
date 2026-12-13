@@ -9,6 +9,8 @@ use oxc_span::GetSpan;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
+mod changes;
+pub use changes::{Replacement, lower_changes};
 mod hooks;
 mod link;
 pub use link::JsxProject;
@@ -33,6 +35,7 @@ enum Scalar {
     Boolean(bool),
     Null,
     Undefined,
+    StringTest { value: Box<Self>, nonempty: bool },
     Not(Box<Self>),
     Equal(Box<Self>, Box<Self>),
 }
@@ -94,6 +97,7 @@ struct Context<'a> {
     root: Option<String>,
     nodes: usize,
     elements: usize,
+    selector: bool,
 }
 
 impl Context<'_> {
@@ -107,6 +111,19 @@ impl Context<'_> {
 
     fn scalar(&mut self, e: &Expression<'_>, depth: usize) -> Result<Scalar, String> {
         self.budget(depth)?;
+        if self.selector
+            && let Some((expression, nonempty, negate)) = changes::string_test(e)
+        {
+            let test = Scalar::StringTest {
+                value: Box::new(self.scalar(expression, depth + 1)?),
+                nonempty,
+            };
+            return Ok(if negate {
+                Scalar::Not(Box::new(test))
+            } else {
+                test
+            });
+        }
         Ok(match e {
             Expression::ParenthesizedExpression(p) => return self.scalar(&p.expression, depth + 1),
             Expression::Identifier(id) => {
@@ -541,6 +558,7 @@ fn components(program: &Program<'_>, scope: &Scoping) -> Result<Components, Stri
                 root: None,
                 nodes: 0,
                 elements: 0,
+                selector: false,
             }
             .component(f)
         };

@@ -57,9 +57,28 @@ def caption_toggle(source, output):
     (output / relative).write_text(original.replace("setVisible(v => !v)", "setVisible(true)"))
 
 
+def selector_changes(source, output, regression):
+    shutil.copytree(source, output)
+    edits = [
+        ("lib/values.ts", 'typeof value === "string" && value.length > 0',
+         'typeof value === "string" && value !== ""'),
+        ("lib/mta/live-arrivals.ts", 'return route === "GS" || route === "FS" || route === "H" ? "S" : route;',
+         ('' if regression else 'if (route === "H") return "S";\n  ') +
+         'return route === "FS" || route === "GS" ? "S" : route;'),
+    ]
+    for path, before, after in edits:
+        target = output / path
+        text = target.read_bytes()
+        if text.count(before.encode()) != 1:
+            raise ValueError(f"Expected one selector in {path}")
+        target.write_bytes(text.replace(before.encode(), after.encode()))
+
+
 def main():
     parser = argparse.ArgumentParser(description='Compare the tracked web sources with an isolated TypeScript ESNext emission.')
     selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--change-rewrite", action="store_true", help="check two selector replacements with all other web source fixed")
+    selection.add_argument("--change-regression", action="store_true", help="remove a route from the selector replacement")
     selection.add_argument("--project", action="store_true", help="resolve both trees with the web project configuration")
     selection.add_argument("--health-regression", action="store_true", help="compare against a temporary one-line mutation")
     selection.add_argument("--clock-regression", action="store_true", help="change a private helper inside a React component")
@@ -71,6 +90,10 @@ def main():
         source = directory / "source"
         output = directory / "output"
         files = snapshot(directory)
+        cli = repo / "target/release/parity"
+        if args.change_rewrite or args.change_regression:
+            selector_changes(source, output, args.change_regression)
+            return subprocess.run([cli, "changes", source, output], cwd=repo, timeout=360).returncode
         if args.state_regression:
             caption_toggle(source, output)
         elif args.jsx_regression:
@@ -100,7 +123,6 @@ def main():
             emit(directory, files)
             if args.project:
                 shutil.copyfile(source / "tsconfig.json", output / "tsconfig.json")
-        cli = repo / "target/release/parity"
         command = "project" if any(vars(args).values()) else "app"
         return subprocess.run([cli, command, source, output, "--assume-immutable-records",
                                "--assume-numeric-intrinsics"], cwd=repo, timeout=360).returncode
