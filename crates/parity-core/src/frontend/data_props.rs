@@ -8,16 +8,16 @@ use oxc_semantic::{Scoping, Semantic};
 use oxc_span::{ContentEq, GetSpan, SourceType};
 use serde::Serialize;
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct DataProps {
-    export: String,
+    pub(super) export: String,
     parameter_side: usize,
-    declarations: [[u32; 2]; 2],
+    pub(super) declarations: [[u32; 2]; 2],
     patterns: [[u32; 2]; 2],
     input: [u32; 2],
     initializer: [u32; 2],
-    properties: Vec<String>,
-    defaults: usize,
+    pub(super) properties: Vec<String>,
+    pub(super) defaults: usize,
     rest: bool,
 }
 
