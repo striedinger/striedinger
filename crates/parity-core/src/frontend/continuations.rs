@@ -1,3 +1,4 @@
+mod join;
 mod predicate;
 pub use predicate::{KeyProbe, RenderPath};
 mod completion;
@@ -39,6 +40,8 @@ pub struct Continuation {
     pub checks: Vec<CallbackCheck>,
     #[serde(skip)]
     pub fulfillment_guards: [Option<[u32; 2]>; 2],
+    await_all: [Option<[u32; 2]>; 2],
+    result_use: [&'static str; 2],
     handlers: usize,
     pub profile: &'static str,
     callback: String,
@@ -218,11 +221,14 @@ struct Site<'a> {
     pending: &'a Expression<'a>,
     callbacks: Vec<&'a Function<'a>>,
     call: Span,
+    await_all: Option<[u32; 2]>,
+    result_use: &'static str,
     helper: Option<AsyncDeclaration>,
 }
 
 fn split<'a>(
     call: &'a CallExpression<'a>,
+    result_use: &'static str,
     helper: Option<AsyncDeclaration>,
 ) -> Option<(&'a str, Site<'a>)> {
     if call.optional {
@@ -260,6 +266,8 @@ fn split<'a>(
             pending,
             callbacks,
             call: call.span,
+            await_all: None,
+            result_use,
             helper,
         },
     ))
@@ -287,7 +295,22 @@ fn sites<'a>(
         } else {
             None
         };
-        if let Some((name, site)) = split(call, helper) {
+        let result_use = match bindings.semantic.nodes().parent_kind(node.id()) {
+            AstKind::ReturnStatement(_) => "return",
+            AstKind::UnaryExpression(e) if e.operator.as_str() == "void" => "void",
+            AstKind::ExpressionStatement(_) => "statement",
+            AstKind::AwaitExpression(_) => "await",
+            AstKind::StaticMemberExpression(m) if !m.optional => match m.property.name.as_str() {
+                "catch" => "catch_property",
+                "then" => "then_property",
+                "finally" => "finally_property",
+                _ => "other",
+            },
+            AstKind::CallExpression(parent) if parent.callee.span() != call.span => "argument",
+            _ => "other",
+        };
+        if let Some((name, mut site)) = split(call, result_use, helper) {
+            site.await_all = join::locate(bindings.semantic, call);
             map.entry(name)
                 .and_modify(|v| *v = None)
                 .or_insert(Some(site));
@@ -342,6 +365,8 @@ pub fn continuations(
                     producer::guard(y.callbacks[0], candidate.semantic.scoping()),
                 ],
                 handlers: x.callbacks.len(),
+                result_use: [x.result_use, y.result_use],
+                await_all: [x.await_all, y.await_all],
                 profile: match (producers.iter().any(Option::is_some), x.callbacks.len()) {
                     (true, 1) => "native_1",
                     (true, _) => "native_2",

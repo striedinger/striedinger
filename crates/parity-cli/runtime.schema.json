@@ -30,7 +30,11 @@
         "isolated-esm-callback-v1",
         "isolated-esm-regexp-callback-v1",
         "isolated-esm-string-v1",
-        "isolated-esm-string-callback-v1"
+        "isolated-esm-string-v2",
+        "isolated-esm-string-u17-v2",
+        "isolated-esm-string-callback-v1",
+        "isolated-esm-string-callback-v2",
+        "isolated-esm-string-u17-callback-v2"
       ]
     },
     "status": { "$ref": "urn:parity:emission:v1#/properties/status" },
@@ -114,6 +118,10 @@
     "assume_global_undefined": { "const": true },
     "assume_regexp_intrinsics": { "const": true },
     "assume_string_intrinsics": { "const": true },
+    "assume_unicode": { "const": "17.0.0" },
+    "case_folding_sha256": {
+      "const": "ff8d8fefbf123574205085d6714c36149eb946d717a0c585c27f0f4ef58c4183"
+    },
     "producer_probes": { "$ref": "#/$defs/producerProbes" },
     "key_probes": { "$ref": "#/$defs/keyProbes" },
     "render_paths": { "$ref": "#/$defs/renderPaths" },
@@ -295,6 +303,35 @@
       ],
       "properties": {
         "handlers": { "enum": [1, 2] },
+        "await_all": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "oneOf": [
+              { "type": "null" },
+              { "$ref": "#/$defs/regexp/properties/regexp_sites/items/properties/literals/items" }
+            ]
+          }
+        },
+        "result_use": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "enum": [
+              "void",
+              "statement",
+              "await",
+              "argument",
+              "return",
+              "catch_property",
+              "then_property",
+              "finally_property",
+              "other"
+            ]
+          }
+        },
         "profile": { "enum": ["native_1", "native_2", "unknown_1", "unknown_2"] },
         "callback": { "$ref": "urn:parity:emission:v1#/$defs/text" },
         "calls": {
@@ -350,6 +387,87 @@
           "then": { "properties": { "profile": { "enum": ["native_1", "native_2"] } } },
           "else": { "properties": { "profile": { "enum": ["unknown_1", "unknown_2"] } } }
         }
+      ]
+    },
+    "observedTrace": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 6,
+      "uniqueItems": true,
+      "items": {
+        "enum": ["returned", "fulfill", "observer", "checkpoint", "checkpoint_2", "checkpoint_3"]
+      }
+    },
+    "observedRow": {
+      "type": "object",
+      "required": ["scenario", "original", "candidate", "different"],
+      "additionalProperties": false,
+      "properties": {
+        "scenario": { "enum": ["observed_fulfillment", "observed_all"] },
+        "original": { "$ref": "#/$defs/observedTrace" },
+        "candidate": { "$ref": "#/$defs/observedTrace" },
+        "different": { "type": "boolean" }
+      },
+      "if": { "properties": { "scenario": { "const": "observed_all" } } },
+      "then": { "properties": { "original": { "minItems": 6 }, "candidate": { "minItems": 6 } } },
+      "else": {
+        "properties": {
+          "original": { "maxItems": 5, "items": { "not": { "const": "checkpoint_3" } } },
+          "candidate": { "maxItems": 5, "items": { "not": { "const": "checkpoint_3" } } }
+        }
+      }
+    },
+    "nativeCases": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/asyncRow",
+          "properties": { "scenario": { "const": "native_fulfillment" } }
+        },
+        {
+          "$ref": "#/$defs/asyncRow",
+          "properties": { "scenario": { "const": "native_rejection" } }
+        },
+        {
+          "$ref": "#/$defs/asyncRow",
+          "properties": { "scenario": { "const": "instrumented_then" } }
+        },
+        {
+          "$ref": "#/$defs/observedRow",
+          "properties": { "scenario": { "const": "observed_fulfillment" } }
+        },
+        { "$ref": "#/$defs/observedRow", "properties": { "scenario": { "const": "observed_all" } } }
+      ]
+    },
+    "unknownCases": {
+      "type": "array",
+      "minItems": 7,
+      "maxItems": 7,
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/asyncRow",
+          "properties": { "scenario": { "const": "native_fulfillment" } }
+        },
+        {
+          "$ref": "#/$defs/asyncRow",
+          "properties": { "scenario": { "const": "native_rejection" } }
+        },
+        {
+          "$ref": "#/$defs/asyncRow",
+          "properties": { "scenario": { "const": "instrumented_then" } }
+        },
+        {
+          "$ref": "#/$defs/observedRow",
+          "properties": { "scenario": { "const": "observed_fulfillment" } }
+        },
+        {
+          "$ref": "#/$defs/observedRow",
+          "properties": { "scenario": { "const": "observed_all" } }
+        },
+        { "$ref": "#/$defs/asyncRow", "properties": { "scenario": { "const": "sync_thenable" } } },
+        { "$ref": "#/$defs/asyncRow", "properties": { "scenario": { "const": "throwing_getter" } } }
       ]
     },
     "asyncTrace": {
@@ -413,7 +531,7 @@
         "duration_ms"
       ],
       "properties": {
-        "schema_version": { "const": "parity.async-probes.v1" },
+        "schema_version": { "enum": ["parity.async-probes.v1", "parity.async-probes.v2"] },
         "status": { "enum": ["INCONCLUSIVE", "TIMEOUT"] },
         "scope": { "$ref": "urn:parity:emission:v1#/$defs/text" },
         "input_domain": { "$ref": "urn:parity:emission:v1#/$defs/text" },
@@ -444,39 +562,72 @@
         "duration_ms": { "type": "number", "minimum": 0 },
         "node": { "$ref": "urn:parity:emission:v1#/$defs/text" },
         "diagnostic": { "$ref": "urn:parity:emission:v1#/$defs/text" },
-        "profiles": {
-          "type": "object",
-          "minProperties": 1,
-          "properties": {
-            "native_1": {
-              "type": "array",
-              "minItems": 3,
-              "maxItems": 3,
-              "items": { "$ref": "#/$defs/asyncRow" }
-            },
-            "native_2": {
-              "type": "array",
-              "minItems": 3,
-              "maxItems": 3,
-              "items": { "$ref": "#/$defs/asyncRow" }
-            },
-            "unknown_1": {
-              "type": "array",
-              "minItems": 5,
-              "maxItems": 5,
-              "items": { "$ref": "#/$defs/asyncRow" }
-            },
-            "unknown_2": {
-              "type": "array",
-              "minItems": 5,
-              "maxItems": 5,
-              "items": { "$ref": "#/$defs/asyncRow" }
-            }
-          },
-          "additionalProperties": false
-        }
+        "profiles": { "type": "object", "minProperties": 1 }
       },
       "additionalProperties": false,
+      "if": { "properties": { "schema_version": { "const": "parity.async-probes.v2" } } },
+      "then": {
+        "properties": {
+          "profiles": {
+            "type": "object",
+            "minProperties": 1,
+            "properties": {
+              "native_1": { "$ref": "#/$defs/nativeCases" },
+              "native_2": { "$ref": "#/$defs/nativeCases" },
+              "unknown_1": { "$ref": "#/$defs/unknownCases" },
+              "unknown_2": { "$ref": "#/$defs/unknownCases" }
+            },
+            "additionalProperties": false
+          },
+          "files": {
+            "items": {
+              "properties": { "sites": { "items": { "required": ["result_use", "await_all"] } } }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "profiles": {
+            "type": "object",
+            "minProperties": 1,
+            "properties": {
+              "native_1": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": { "$ref": "#/$defs/asyncRow" }
+              },
+              "native_2": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": { "$ref": "#/$defs/asyncRow" }
+              },
+              "unknown_1": {
+                "type": "array",
+                "minItems": 5,
+                "maxItems": 5,
+                "items": { "$ref": "#/$defs/asyncRow" }
+              },
+              "unknown_2": {
+                "type": "array",
+                "minItems": 5,
+                "maxItems": 5,
+                "items": { "$ref": "#/$defs/asyncRow" }
+              }
+            },
+            "additionalProperties": false
+          },
+          "files": {
+            "items": {
+              "properties": {
+                "sites": { "items": { "properties": { "result_use": false, "await_all": false } } }
+              }
+            }
+          }
+        }
+      },
       "oneOf": [
         {
           "required": ["node", "profiles"],
@@ -952,6 +1103,30 @@
             "properties": {
               "method": { "enum": ["test", "exec", "match", "split", "replace", "replaceAll"] },
               "unicode_side": { "enum": [0, 1] },
+              "binding": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["declaration", "references"],
+                  "properties": {
+                    "declaration": {
+                      "$ref": "#/$defs/regexp/properties/regexp_sites/items/properties/literals/items"
+                    },
+                    "references": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 128,
+                      "items": {
+                        "$ref": "#/$defs/regexp/properties/regexp_sites/items/properties/literals/items"
+                      }
+                    }
+                  }
+                }
+              },
+              "case_folding": { "const": "17.0.0" },
               "literals": {
                 "type": "array",
                 "minItems": 2,
@@ -3820,7 +3995,11 @@
               "isolated-esm-callback-v1",
               "isolated-esm-regexp-callback-v1",
               "isolated-esm-string-v1",
-              "isolated-esm-string-callback-v1"
+              "isolated-esm-string-v2",
+              "isolated-esm-string-u17-v2",
+              "isolated-esm-string-callback-v1",
+              "isolated-esm-string-callback-v2",
+              "isolated-esm-string-u17-callback-v2"
             ]
           }
         }
@@ -3863,7 +4042,11 @@
               "isolated-esm-callback-v1",
               "isolated-esm-regexp-callback-v1",
               "isolated-esm-string-v1",
-              "isolated-esm-string-callback-v1"
+              "isolated-esm-string-v2",
+              "isolated-esm-string-u17-v2",
+              "isolated-esm-string-callback-v1",
+              "isolated-esm-string-callback-v2",
+              "isolated-esm-string-u17-callback-v2"
             ]
           }
         }
@@ -4028,7 +4211,11 @@
               "isolated-esm-regexp-v1",
               "isolated-esm-regexp-callback-v1",
               "isolated-esm-string-v1",
-              "isolated-esm-string-callback-v1"
+              "isolated-esm-string-v2",
+              "isolated-esm-string-u17-v2",
+              "isolated-esm-string-callback-v1",
+              "isolated-esm-string-callback-v2",
+              "isolated-esm-string-u17-callback-v2"
             ]
           }
         }
@@ -4085,7 +4272,9 @@
             "enum": [
               "isolated-esm-callback-v1",
               "isolated-esm-regexp-callback-v1",
-              "isolated-esm-string-callback-v1"
+              "isolated-esm-string-callback-v1",
+              "isolated-esm-string-callback-v2",
+              "isolated-esm-string-u17-callback-v2"
             ]
           }
         }
@@ -4141,7 +4330,14 @@
       "if": {
         "properties": {
           "semantic_model": {
-            "enum": ["isolated-esm-string-v1", "isolated-esm-string-callback-v1"]
+            "enum": [
+              "isolated-esm-string-v1",
+              "isolated-esm-string-v2",
+              "isolated-esm-string-u17-v2",
+              "isolated-esm-string-callback-v1",
+              "isolated-esm-string-callback-v2",
+              "isolated-esm-string-u17-callback-v2"
+            ]
           }
         }
       },
@@ -4171,6 +4367,69 @@
               }
             }
           }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "semantic_model": {
+            "enum": [
+              "isolated-esm-string-v2",
+              "isolated-esm-string-callback-v2",
+              "isolated-esm-string-u17-v2",
+              "isolated-esm-string-u17-callback-v2"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "resource_budget": {
+            "required": ["references_per_regexp"],
+            "properties": { "references_per_regexp": { "const": 128 } }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "changes": {
+            "items": {
+              "properties": { "regexp_sites": { "items": { "properties": { "binding": false } } } }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "semantic_model": {
+            "enum": ["isolated-esm-string-u17-v2", "isolated-esm-string-u17-callback-v2"]
+          }
+        }
+      },
+      "then": {
+        "required": ["assume_unicode", "case_folding_sha256"],
+        "properties": {
+          "assumptions": {
+            "contains": {
+              "const": "RegExp canonicalization uses Unicode 17.0.0 default case conversion and simple or common case folding."
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "changes": {
+            "items": {
+              "properties": {
+                "regexp_sites": { "items": { "properties": { "case_folding": false } } }
+              }
+            }
+          },
+          "assume_unicode": false,
+          "case_folding_sha256": false
         }
       }
     }

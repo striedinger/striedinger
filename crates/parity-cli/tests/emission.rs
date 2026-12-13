@@ -361,7 +361,10 @@ fn async_diagnostics_require_unambiguous_registration_and_linkage() {
         ),
         ("p.then(function G(){})", "wait(p,function G(){},...other)"),
         ("p?.then(function H(){})", "wait(p,function H(){})"),
-        ("p.then(function I(){})", "wait(p,function I(){})"),
+        (
+            "p.then(function I(){}).catch(log)",
+            "void wait(p,function I(){})",
+        ),
     ]
     .iter()
     .enumerate()
@@ -385,7 +388,19 @@ fn async_diagnostics_require_unambiguous_registration_and_linkage() {
     assert_eq!(probe["status"], "INCONCLUSIVE");
     assert_eq!(probe["files"][0]["sites"].as_array().unwrap().len(), 1);
     assert_eq!(probe["files"][0]["sites"][0]["callback"], "I");
-    assert_eq!(probe["profiles"]["unknown_1"].as_array().unwrap().len(), 5);
+    assert_eq!(
+        probe["files"][0]["sites"][0]["result_use"],
+        json!(["catch_property", "void"])
+    );
+    let traces = probe["profiles"]["unknown_1"].as_array().unwrap();
+    assert_eq!(traces.len(), 7);
+    let observed = traces
+        .iter()
+        .find(|t| t["scenario"] == "observed_fulfillment")
+        .unwrap();
+    assert_eq!(observed["different"], true);
+    assert_eq!(observed["original"][3], "observer");
+    assert_eq!(observed["candidate"][4], "observer");
 }
 
 #[test]
@@ -485,4 +500,67 @@ fn callback_completion_checks_binding_and_direct_statement_position() {
         );
     }
     assert_eq!(checks.last().unwrap()["checks"][0]["status"], "UNSUPPORTED");
+}
+
+#[test]
+fn recognizes_awaited_groups_without_confusing_shadowed_or_escaping_arrays() {
+    let dir = trees();
+    for (side, template) in [
+        ("before", "p.then(function NAME(){})"),
+        ("after", "wait(p,function NAME(){})"),
+    ] {
+        let path = dir.path().join(side);
+        let helper = "export async function settle(p, ok, bad) {
+            let v;
+            try {v = await p}
+            catch(e) {if (!bad) throw e; bad(e); return}
+            await ok(v)
+        }";
+        fs::write(path.join("helper.ts"), helper).unwrap();
+        let mut text = String::from("import {settle as wait} from './helper';");
+        for (name, params, body) in [
+            ("inline", "p", "await Promise.all([SITE])"),
+            ("conditional", "p", "await Promise.all([p ? SITE : 1])"),
+            (
+                "push",
+                "p",
+                "const a=[]; a.push(SITE); await Promise.all(a)",
+            ),
+            (
+                "escape",
+                "p",
+                "const a=[]; a.push(SITE); other(a); await Promise.all(a)",
+            ),
+            ("shadow", "p,Promise", "await Promise.all([SITE])"),
+            ("predicate", "p", "await Promise.all([SITE ? 1 : 2])"),
+            ("unawaited", "p", "Promise.all([SITE])"),
+            ("race", "p", "await Promise.race([SITE])"),
+        ] {
+            let expression = body.replace("SITE", &template.replace("NAME", name));
+            write!(
+                text,
+                "export async function run_{name}({params}){{{expression}}}"
+            )
+            .unwrap();
+        }
+        fs::write(path.join("app.tsx"), text).unwrap();
+    }
+    let result = runtime(dir.path(), 2);
+    let probe = &result["async_probes"];
+    let sites = probe["files"][0]["sites"].as_array().unwrap();
+    assert_eq!(sites.len(), 8);
+    for site in sites {
+        let joined = matches!(
+            site["callback"].as_str(),
+            Some("inline" | "conditional" | "push")
+        );
+        for span in site["await_all"].as_array().unwrap() {
+            assert_eq!(span.is_array(), joined, "{site}");
+        }
+    }
+    assert_eq!(
+        probe["profiles"]["unknown_1"][4]["scenario"],
+        "observed_all"
+    );
+    assert_eq!(probe["profiles"]["unknown_1"][4]["different"], true);
 }

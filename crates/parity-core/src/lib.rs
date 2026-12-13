@@ -18,7 +18,7 @@ pub use frontend::{
     comment_identity, continuations, host_changes, lower, lower_changes,
     lower_changes_with_helpers, lower_comparison, lower_jsx, lower_locals, lower_module,
     lower_records, panel_proof, regexp_intrinsic_equivalence, resource_proof,
-    string_intrinsic_equivalence, string_probe, validate_emission,
+    string_intrinsic_equivalence, string_probe, unicode17_intrinsic_equivalence, validate_emission,
 };
 pub use semantics::{
     BinaryOp, Domain, Expr, Function, Label, UnaryOp, Value, counterexamples, evaluate,

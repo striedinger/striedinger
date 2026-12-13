@@ -90,10 +90,10 @@ pub(super) fn run(outputs: &[Snapshot; 2], changes: &[Json], parent: &mut Json) 
         return;
     }
     let mut report = json!({
-        "schema_version":"parity.async-probes.v1","status":"INCONCLUSIVE",
+        "schema_version":"parity.async-probes.v2","status":"INCONCLUSIVE",
         "scope":"Synthetic registration traces at potential .then to await migrations. No application execution, reachability claim or verification credit.",
         "input_domain":"Fresh same-realm native promises. Additional synthetic thenables only where neither side resolves to a direct async call.",
-        "observable_equivalence":"Synchronous return or throw, instrumented then access or invocation, callback entry and one microtask checkpoint. Excludes callback bodies, arguments, downstream promises and effects.",
+        "observable_equivalence":"Synchronous return or throw, instrumented then access or invocation, callback entry and a microtask checkpoint. Optional controls observe the returned promise with two checkpoints or Promise.all with an already fulfilled sibling and three checkpoints. Excludes real callback bodies, arguments and downstream effects.",
         "assumptions":["Strict ESM and Parity relative module resolution for declaration hints.","Standard Promise intrinsics except the indicated instrumented scenario. Callbacks log entry and return undefined."],
         "trusted_computing_base":["Oxc syntax and symbol resolution","Parity syntactic site matching and fixed replay fixture","Node Promise and microtask implementation"],
         "resource_budget":{"files":MAX_FILES,"sites":MAX_SITES,"providers_per_tree":AsyncLibrary::PROVIDERS,"syntax_units":8192,"scheduling_seconds":SECONDS,"node_seconds":5,"node_cpu_seconds":4,"node_heap_mib":64,"node_address_space_mib":4096},

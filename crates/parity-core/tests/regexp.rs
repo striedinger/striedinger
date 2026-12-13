@@ -161,7 +161,7 @@ fn string_policy_refuses_escaping_patterns_dispatch_ambiguity_and_unrelated_edit
         "x?.split(/x/)",
         "x['split'](/x/)",
         "x.match(f(/x/))",
-        "const re=/x/;x.match(re)",
+        "const re=/x/;x.match(re);read(re)",
         "({match(r){return r.unicode}}).match(/x/)",
         "class C extends B { f(){return super.match(/x/)} }",
         "x.replace(/x/,/x/)",
@@ -192,5 +192,156 @@ fn string_policy_refuses_escaping_patterns_dispatch_ambiguity_and_unrelated_edit
                 .unwrap()
                 .is_none()
         );
+    }
+}
+
+#[test]
+fn module_patterns_require_a_closed_set_of_ordinary_uses() {
+    use parity_core::string_intrinsic_equivalence as compare;
+    assert!(
+        compare(["const re=/x/;x.match(re)", "const re=/x/u;x.match(re)"])
+            .unwrap()
+            .is_some()
+    );
+    let plain = r#"const rx = /[ab]+/; export function f(v){return rx.test(v) && rx.test("a")}"#;
+    let changed = plain.replace("/;", "/u;");
+    let proof = compare([plain, &changed]).unwrap().unwrap();
+    assert_eq!(proof.canonical, plain);
+    let sites = json!(proof.sites);
+    for side in 0..2 {
+        assert_eq!(sites[0]["binding"][side]["declaration"], json!([6, 8]));
+        assert_eq!(
+            sites[0]["binding"][side]["references"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+    }
+    for suffix in [
+        "export {rx}",
+        "export {rx as x}",
+        "export default rx",
+        "export {rx as default}",
+        "console.log(rx)",
+        "const a=rx",
+        "const a={rx}",
+        "const a=()=>rx",
+        "rx.lastIndex=1",
+        "rx.flags",
+        "rx.unicode",
+        "rx.exec(x)",
+        "rx.test.call(rx, x)",
+        "const {test}=rx",
+        "rx.test = other",
+        "const a=rx.test",
+        "eval('rx')",
+        "(eval)('rx')",
+        r"\u0065val('rx')",
+        "function leak(x=rx){return x}",
+        "function leak(){return eval('rx')}",
+        "new rx.test(x)",
+        "rx?.test(x)",
+        "rx.test?.(x)",
+        "rx.test(...x)",
+        "class C{#p=rx}",
+        "export const copy=rx",
+        "rx.test(rx)",
+        "x[rx]",
+        "delete rx.test",
+        "rx.test(x,rx)",
+        "const a={ [rx]: 1 }",
+        "const x=import(rx)",
+        r"export {\u0072x as hidden}",
+    ] {
+        let a = format!("{plain}\n{suffix}");
+        let b = format!("{changed}\n{suffix}");
+        assert!(compare([&a, &b]).unwrap().is_none(), "{suffix}");
+    }
+    for a in [
+        "export const r=/x/; r.test(x)",
+        "let r=/x/; r.test(x)",
+        "const r=/x/;function f(r){return r.test(x)}",
+        "function f(){const r=/x/;return r.test(x)}",
+        "const r=/x/g; r.test(x)",
+        "const r=/x/g; r.exec(x)",
+    ] {
+        let b = a.replace("/;", "/u;").replace("/g;", "/gu;");
+        assert!(compare([a, &b]).unwrap().is_none(), "{a}");
+    }
+    let x = "const r=/x/;".to_owned() + &"r.test(x);".repeat(129);
+    assert!(compare([&x, &x.replace("/;", "/u;")]).unwrap().is_none());
+}
+
+#[test]
+fn allow_only_required_top_level_anchors_for_nullable_direct_scans() {
+    use parity_core::string_intrinsic_equivalence as compare;
+    for a in [
+        r"/^[ \t]*/.exec(x)",
+        r"/a*$/.test(x)",
+        r"const r=/^a*|b*$/; r.test(x)",
+    ] {
+        let b = a.replace("/.", "/u.").replace("/;", "/u;");
+        assert!(compare([a, &b]).unwrap().is_some(), "{a}");
+        assert!(regexp_intrinsic_equivalence([a, &b]).unwrap().is_none());
+    }
+    for a in [
+        "x.split(/^a*/)",
+        "x.match(/^a*/g)",
+        "/a*|b*$/.exec(x)",
+        "/(?:^a)?/.test(x)",
+        "/^.*$/.test(x)",
+    ] {
+        let b = a
+            .replace("/.", "/u.")
+            .replace("/)", "/u)")
+            .replace("/g)", "/gu)");
+        assert!(compare([a, &b]).unwrap().is_none(), "{a}");
+    }
+}
+
+#[test]
+fn case_folding_requires_an_explicit_version_and_checks_every_atom() {
+    use parity_core::{string_intrinsic_equivalence, unicode17_intrinsic_equivalence as compare};
+    for a in [
+        r"/^#[\da-f]{6}$/i.exec(x)",
+        r"const r=/\.jpe?g$/i; r.test(x)",
+        r"x.replaceAll(/[a-j]+/gi,fn)",
+    ] {
+        let b = a
+            .replace("i.", "iu.")
+            .replace("i;", "iu;")
+            .replace("i,", "iu,");
+        assert!(string_intrinsic_equivalence([a, &b]).unwrap().is_none());
+        let proof = compare([&b, a]).unwrap().unwrap();
+        assert_eq!(json!(proof.sites)[0]["case_folding"], "17.0.0");
+    }
+    for pattern in [
+        "k",
+        "K",
+        "s",
+        "S",
+        "ſ",
+        "\u{212a}",
+        "ß",
+        "[a-z]",
+        "[A-Z]",
+        "[r-t]",
+        "[J-L]",
+        "[a-k]",
+        "a(?:S)?",
+        "x|[k]",
+        r"\x6b",
+        r"\u0053",
+        r"[\x61-\x7A]",
+        r"\w",
+        r"[\w]",
+        r"\s",
+        r".",
+        "[一]",
+    ] {
+        let a = format!("/{pattern}/i.test(x)");
+        let b = a.replace("/i.", "/iu.");
+        assert!(compare([&a, &b]).unwrap().is_none(), "{pattern}");
     }
 }
