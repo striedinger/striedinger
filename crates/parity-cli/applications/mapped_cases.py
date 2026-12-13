@@ -13,7 +13,9 @@ def check_mapped_returns(cli, folder, validator, proof_validator, emission):
         role = 'aria-live="polite"' if side else 'role="status"'
         view = ('const rows = [0,1,2,3]; export function View({label}){ return <div aria-label={label} '
                 + role + '>{rows.map(function cell(x){return <div key={x}><span/><span/></div>})}</div> }')
-        (root / "view.tsx").write_text(view)
+        nested = view.replace("rows", "nested").replace("View", "WithStatuses").replace("[0,1,2,3]", "[1,2]")
+        nested = nested.replace("<span/>", '<span role="status"/>', 1)
+        (root / "view.tsx").write_text(view + "\n" + nested)
         (root / "escape.tsx").write_text(view.replace("export function", "publish(rows);export function"))
         (root / "throw.tsx").write_text(view.replace("cell(x){", "cell(x){throw Error();"))
         project = root.parent / "config.json"
@@ -32,7 +34,9 @@ def check_mapped_returns(cli, folder, validator, proof_validator, emission):
 
     result = run(["emission", "--runtime"], (2, "UNSUPPORTED"), validator)
     section = result["mapped_returns"]
-    pair, = section["pairs"]
+    pair, nested_pair = section["pairs"]
+    if nested_pair["witness"]["query"] != "status" or nested_pair["witness"]["matches"] != [3, 2]:
+        raise RuntimeError(nested_pair)
     witness = pair["witness"]
     file = result["host_changes"]["files"][pair["file"]]
     if (file["runtime_path"] != "view.js" or result["coverage"]["unresolved"] != 3
@@ -59,7 +63,7 @@ def check_mapped_returns(cli, folder, validator, proof_validator, emission):
     expected = (1, "NOT_EQUIVALENT")
     proof = run(["prove-hosts", "--emit-lean", artifact], expected, proof_validator)
     verified = run(["prove-hosts", "--check-lean", artifact], expected, proof_validator)
-    if (proof["binding"]["mapped_returns"] != section or proof["proof_artifact"]["mapped_theorems"] != 1
+    if (proof["binding"]["mapped_returns"] != section or proof["proof_artifact"]["mapped_theorems"] != 2
             or verified["binding_sha256"] != proof["binding_sha256"] or "theorem mapped0" not in artifact.read_text()):
         raise RuntimeError(proof)
     artifact.write_text(artifact.read_text().replace(" 1 0 := ⟨rfl", " 1 1 := ⟨rfl"))

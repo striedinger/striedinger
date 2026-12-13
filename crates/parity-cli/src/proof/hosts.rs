@@ -40,7 +40,7 @@ fn obligation(binding: &str, sites: &[HostChange]) -> Result<(String, String), S
         .filter_map(|s| s.mapped_return.as_ref())
         .enumerate()
     {
-        writeln!(script,"\ntheorem mapped{index} : {} := ⟨rfl, rfl, by intro h; cases h⟩\n\n#print axioms mapped{index}",witness.lean_witness()).expect("write witness");
+        writeln!(script,"\ntheorem mapped{index} : {} := ⟨rfl, rfl, of_decide_eq_true rfl⟩\n\n#print axioms mapped{index}",witness.lean_witness()).expect("write witness");
         writeln!(
             expected,
             "'Parity.Hosts.{namespace}.mapped{index}' does not depend on any axioms"
