@@ -1,0 +1,44 @@
+"use strict";
+const assert = require("node:assert/strict");
+function run(wrapped, mode, value) {
+  const trace = [];
+  const Array = {
+    get isArray() {
+      trace.push("lookup");
+      if (mode === "throw") throw Error("lookup");
+      if (mode === "missing") return 1;
+      return function method(arg) {
+        trace.push(this === Array ? "receiver" : "other");
+        return globalThis.Array.isArray(arg);
+      };
+    },
+  };
+  function guard(v) {
+    return Array.isArray(v);
+  }
+  function view(x) {
+    return wrapped ? guard(x) : Array.isArray(x);
+  }
+  try {
+    return [view(value), trace];
+  } catch (e) {
+    return [e.name, e.message === "lookup", trace];
+  }
+}
+const revoked = Proxy.revocable([], {});
+revoked.revoke();
+for (const mode of ["ordinary", "throw", "missing"]) {
+  for (const value of [[], {}, null, undefined, NaN, -0, 1n, new Proxy([], {}), revoked.proxy]) {
+    assert.deepEqual(run(false, mode, value), run(true, mode, value));
+  }
+}
+function mutable(wrapped) {
+  let x = 0;
+  const Array = {get isArray() {x = 1;return v => v}};
+  function guard(v) {
+    return Array.isArray(v);
+  }
+  return wrapped ? guard(x) : Array.isArray(x);
+}
+assert.equal(mutable(false), 1);
+assert.equal(mutable(true), 0);

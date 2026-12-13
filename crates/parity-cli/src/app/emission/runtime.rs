@@ -111,6 +111,7 @@ pub(super) struct Policy {
     pub global_undefined: bool,
     pub data_props: bool,
     pub array_intrinsics: bool,
+    pub local_esm: bool,
 }
 
 pub(super) fn policy<'a>(
@@ -134,6 +135,7 @@ pub(super) fn policy<'a>(
             }
             "--assume-regexp-intrinsics" => &mut selected.regexp,
             "--assume-array-intrinsics" => &mut selected.array_intrinsics,
+            "--assume-local-esm" => &mut selected.local_esm,
             "--assume-data-props" => &mut selected.data_props,
             "--assume-global-undefined" => &mut selected.global_undefined,
             _ => break,
@@ -180,6 +182,9 @@ pub(super) fn policy<'a>(
     if selected.array_intrinsics {
         super::arrays::configure(report);
     }
+    if selected.local_esm {
+        super::forwarding::configure(report);
+    }
     Ok((selected, args))
 }
 
@@ -198,6 +203,11 @@ pub(super) fn normalize(
     };
     let mut arrays =
         super::arrays::scan(inputs, outputs, policy.array_intrinsics, patterns, report);
+    let mut forwards = if policy.local_esm {
+        super::forwarding::scan(inputs, outputs, report)
+    } else {
+        BTreeMap::new()
+    };
     let mut evidence = BTreeMap::new();
     let mut obligations = Vec::new();
     let regex = match policy.strings {
@@ -248,6 +258,13 @@ pub(super) fn normalize(
                 a.clone(),
                 json!({"method":"callback_equivalence","callback":replacement}),
             )
+        } else if let Some(proof) = forwards.remove(key) {
+            let direct = if proof["array_forward"]["helper_side"] == 1 {
+                a.clone()
+            } else {
+                b.clone()
+            };
+            (direct, proof)
         } else if let Some(proof) = arrays.remove(key) {
             (a.clone(), proof)
         } else if let Ok(Some(binding)) = data_props([a, b]) {

@@ -17,6 +17,7 @@ from visit_cases import check_list_visits
 from web_gate import check_emitted_conditions
 from join_cases import check_joins
 from array_callback_cases import check_array_callbacks
+from forward_cases import check_array_forward
 from array_composition_cases import check_array_composition
 from unicode_runs import check_unicode_runs
 from batch_cases import check_batches
@@ -1782,6 +1783,7 @@ def check_runtime(cli, folder):
     check_batch_effects(cli, folder, validator, emission)
     check_data_props(cli, folder, validator, emission)
     check_array_callbacks(cli, folder, validator, emission)
+    check_array_forward(cli, folder, validator, emission)
     check_array_composition(cli, folder, validator, emission)
     check_producers(cli, folder, validator, emission)
     check_linked_keys(cli, folder, validator, emission)
