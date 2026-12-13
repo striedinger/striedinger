@@ -1,0 +1,33 @@
+const assert = require("node:assert/strict");
+const {createRequire} = require("node:module");
+const peers = createRequire(require.resolve("@testing-library/react"));
+const library = createRequire(peers.resolve("@testing-library/dom"));
+const {queryAllByRole} = peers("@testing-library/dom");
+const {JSDOM} = require("jsdom");
+const {pairs, roles, versions} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+assert.equal(peers("@testing-library/dom/package.json").version, versions["@testing-library/dom"]);
+assert.equal(library("aria-query/package.json").version, versions["aria-query"]);
+const dom = new JSDOM();
+const doc = dom.window.document;
+function observe([tag, attrs]) {
+  let cases = [{}];
+  for (const [key, value] of Object.entries(attrs)) {
+    cases = cases.flatMap(row => (value === null ? [null, "", "x"] : [value]).map(v =>
+      v === null ? row : {...row, [key]: v}));
+  }
+  const found = new Set();
+  for (const attributes of cases) {
+    const el = doc.createElement(tag);
+    for (const [k,v] of Object.entries(attributes)) el.setAttribute(k,v);
+    doc.body.replaceChildren(el);
+    for (const hidden of [true,false]) {
+      el.hidden = hidden;
+      const hits = roles.filter(role => queryAllByRole(doc.body,role,{hidden:true}).includes(el));
+      assert(hits.length <= 1);
+      found.add(hits[0] ?? null);
+    }
+  }
+  return Array.from(found);
+}
+console.log(JSON.stringify(pairs.map(pair => pair.map(observe))));
+dom.window.close();

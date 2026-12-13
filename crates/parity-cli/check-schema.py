@@ -78,6 +78,9 @@ if scan["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(scan, scope="
 matches = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/UnicodeMatches.lean")
 if matches["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(matches, scope="source equivalence")):
     raise RuntimeError("unexpected Unicode match sequence dependencies or scope")
+roles = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/RoleQueries.lean")
+if roles["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(roles, scope="application accessibility")):
+    raise RuntimeError("unexpected role classifier dependencies or scope")
 runs = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/UnicodeRuns.lean")
 if runs["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(runs, scope="source equivalence")):
     raise RuntimeError("unexpected Unicode run theorem dependencies or scope")
@@ -104,6 +107,8 @@ with tempfile.TemporaryDirectory() as folder:
     modified.write_text((core / "proofs/JsxPaths.lean").read_text().replace("exact ih _ _", "admit"))
     check(2, "INCONCLUSIVE", "verify-proof", modified)
     modified.write_text((core / "proofs/UnicodeScan.lean").read_text().replace("exact ih (start + 2)", "sorry"))
+    check(2, "INCONCLUSIVE", "verify-proof", modified)
+    modified.write_text((core / "proofs/RoleQueries.lean").read_text().replace("exact h.1 same", "sorry"))
     check(2, "INCONCLUSIVE", "verify-proof", modified)
     modified.write_text((core / "proofs/UnicodeRuns.lean").read_text().replace("cases next <;> exact ih (offset + 1) (beginRun start offset)", "admit"))
     check(2, "INCONCLUSIVE", "verify-proof", modified)

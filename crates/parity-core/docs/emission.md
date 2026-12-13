@@ -301,6 +301,42 @@ The scan considers unsupported selector pairs containing the literal React JSX r
 
 The [application fixture](../../parity-cli/applications/host_cases.py) independently compiles trusted TSX, renders it through React DOM and uses Testing Library queries in jsdom for both branches. An explicit role change can preserve an implicit role. The fixture is a test under the installed versions, with no browser or assistive technology claim.
 
+### Role queries on changed hosts
+
+`emission --runtime` also reports `role_checks` when it finds changed JSX host arguments. This answers a narrower question than accessibility equivalence. If both HTML elements exist below the query container, would each element belong to the result of the same [Testing Library role query](https://testing-library.com/docs/queries/byrole/)? The observation is membership of that element for each supported role. It ignores other nodes and does not count matches.
+
+```js
+queryAllByRole(container, role, { hidden: true }).includes(element);
+```
+
+```sh
+target/release/parity emission --runtime --against 7a3cf79aa --root apps/web > report.json
+jq '. as $r | .role_checks.pairs[]? | select(.check.relation == "different") | $r.host_changes.files[.file] as $f | [$f.runtime_path, $f.sites[.site].export, .return_pair, [.check.sides[].possible]]' report.json
+target/release/parity verify-proof crates/parity-core/proofs/RoleQueries.lean
+```
+
+The web comparison exits 2. `file` and `site` index `host_changes.files[file].sites[site]`. A non-null `return_pair` indexes `host_returns.pairs` and supplies separate evidence about the returned descriptor under the initial-render contract. It does not establish mounting. Each supported side lists its role alternatives in `possible`. A single null means no mapped role. The checker compares the Cartesian product, treating the two sides independently.
+
+| `check.relation` | Meaning under the role contract                             | Example                                                  |
+| ---------------- | ----------------------------------------------------------- | -------------------------------------------------------- |
+| `same`           | Every assignment agrees on every query                      | `<div role="group">` and `<fieldset>`                    |
+| `different`      | Every assignment has at least one distinguishing role query | `<canvas role="img">` and `<canvas>`                     |
+| `undetermined`   | The alternatives permit both agreement and disagreement     | `<div role="region">` and `<section aria-label={label}>` |
+| `unsupported`    | The first unsupported side and reason are recorded          | SVG, spread props or multiple role tokens                |
+
+The quantifier order matters. With dynamic `alt`, an `img` can have role `img` or `presentation`. A `picture` has neither in this model. Some role always distinguishes them even though the distinguishing query depends on the image's attributes. A nested image in the picture may still match.
+
+#### Mapping and trust
+
+The target is [DOM Testing Library 10.4.2](https://github.com/testing-library/dom-testing-library/blob/v10.4.2/src/queries/role.ts) with its resolved `aria-query` 5.3.0 mapping. Assume standard HTML attribute and selector behavior, literal and absent attributes preserved, no overrides, and ordinary query defaults except `hidden: true`. No name, description, value, state or role fallback filters are applied. This deliberately includes hidden elements. Names, visibility, focus, keyboard behavior, descendants, CSS, routing and assistive technology output are outside the observation.
+
+- One recognized lowercase role token overrides implicit matching. Dynamic roles, case aliases for relevant keys, custom `is` attributes and ambiguous objects cannot establish a mapping. See the [finite vocabulary](../src/frontend/hosts/roles.rs).
+- With no explicit role, `div` and `span` map to `generic`, `fieldset` to `group`, `output` to `status`, `progress` to `progressbar`, `tr` to `row` and a literal range input to `slider`. Button, dialog, figure and meter use their tag names. Canvas, label, picture and search have no mapping in this library version.
+- A section matches `region` if either `aria-label` or `aria-labelledby` is nonempty, otherwise `generic`. This tests attribute presence and nonemptiness, without computing a name or resolving references. An image with empty `alt` maps to `presentation`. Missing or nonempty `alt` maps to `img`. Dynamic values cover absence and both string categories. Present attribute expressions carry half-open UTF-8 byte ranges in the emitted caller.
+- [RoleQueries.lean](../proofs/RoleQueries.lean) proves the classifier on abstract role IDs and independent binary choices, duplicating singleton alternatives. It proves that equality of the selected optional role is equivalent to agreement on all role queries. The proof leaves JSX extraction, the HTML mapping, selector behavior and the Rust implementation trusted. Emission records the pinned digest without executing Lean. The application suite checks the mapping against the actual query library with and without hidden attributes.
+
+Against `7a3cf79aa` at web tree `3b770303`, 84 of 121 changed slots differ under this model, 26 agree, five depend on runtime attributes and six are unsupported. Ten differing slots have initial-render evidence. `role_checks` stays `INCONCLUSIVE` and never changes a module verdict or coverage.
+
 ### Which changes survive the initial render?
 
 `emission --runtime` also checks whether a changed host occurs in the tree of descriptors returned by **directly invoking the paired exports**. For example, an image preview may allocate a canvas ref and register a drawing effect before returning a wrapper with a canvas child. Under the initial render model, the drawing callback has not run yet. A throw in the drawing callback does not prevent this return. A throw while evaluating the dependency list or a later sibling could prevent it.

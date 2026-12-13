@@ -38,7 +38,7 @@ pub use continuations::{
     callback_equivalence, continuations,
 };
 pub use groups::{CallGroupIdentity, call_group_identity};
-pub use hosts::{FramePaths, HostChange, InitialRender, RangeWrite, host_changes};
+pub use hosts::{FramePaths, HostChange, InitialRender, RangeWrite, RoleCheck, host_changes};
 mod jsx;
 pub use jsx::{
     HelperCall, HelperLibrary, JsxComparison, JsxProject, PreservedOperation, PreservedTest,
