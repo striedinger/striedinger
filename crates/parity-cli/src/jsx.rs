@@ -128,7 +128,7 @@ pub(super) fn solve(comparison: &JsxComparison, result: &mut Json) -> Result<(),
     } else {
         json!(true)
     };
-    let input = json!({"receiver":result["preserved_operation"]["receiver"],"props":props,"clicks":clicks,"trees":&result["ir"]["declarations"],"simplify":simplify});
+    let input = json!({"orders":result["ir"]["numeric_order"],"receiver":result["preserved_operation"]["receiver"],"props":props,"clicks":clicks,"trees":&result["ir"]["declarations"],"simplify":simplify});
     let child = Command::new("timeout")
         .args([
             "2",
@@ -166,7 +166,7 @@ pub(super) fn solve(comparison: &JsxComparison, result: &mut Json) -> Result<(),
         return Err("spurious JSX model".into());
     }
     result["node"] = json!(version("node", &["--version"]));
-    result["counterexamples"] = json!([{"props":props,"clicks":clicks,"original":a,"candidate":b,"replay":if simplified {"Node confirmed the solver model and a reduced all-empty-string witness on descriptor IR"} else {"Node on validated descriptor IR only"}}]);
+    result["counterexamples"] = json!([{"props":props,"clicks":clicks,"original":a,"candidate":b,"replay":if simplified {"Node confirmed the solver model and a simplified witness on descriptor IR"} else {"Node on validated descriptor IR only"}}]);
     result["status"] = json!("NOT_EQUIVALENT");
     Ok(())
 }

@@ -1714,3 +1714,81 @@ fn rejects_unresolved_or_unstable_predicates() {
         run(sub.path(), args, 2);
     }
 }
+
+#[test]
+fn numeric_order_preserves_a_single_conversion_across_operand_swaps() {
+    for (a, b) in [
+        ("user.length > 0", "0 < user.length"),
+        ("user?.size <= 1", "1 >= user?.size"),
+        ("read() >= 4294967295", "4294967295 <= read()"),
+        ("user[read()] < 1", "1 > user[read()]"),
+        ("!(user > 12)", "(12 < user) === false"),
+        ("$completion >= 0", "($completion >= 0) || false"),
+        ("query(user) > 0", "(0 < query(user)) ?? false"),
+    ] {
+        let r = compare_condition(a, b, 0);
+        let entry = &r["changes"][0]["obligations"][0];
+        assert_eq!(r["semantic_model"], "selector-jsx-v6");
+        assert_eq!(entry["kind"], "jsx_order_condition");
+        assert_eq!(entry["ir"]["numeric_order"].as_array().unwrap().len(), 2);
+        assert_eq!(entry["status"], "SOLVER_VERIFIED");
+    }
+}
+
+#[test]
+fn numeric_order_replays_unordered_fractional_and_boundary_inputs() {
+    for (a, b, value) in [
+        ("user.length > 0", "!(user.length <= 0)", f64::NAN),
+        ("user.length > 1", "0 < user.length", 1.0),
+        ("user > 0", "user >= 1", 0.5),
+        ("user?.size <= 1", "user?.size < 1", 1.0),
+        ("0 <= read()", "read() > 0", 0.0),
+        ("4294967295 > user", "user <= 4294967295", 4_294_967_295.0),
+        ("4294967294 < user", "user >= 4294967295", 4_294_967_294.5),
+        ("!(user < 3)", "user >= 3", f64::NAN),
+        ("user >= 2", "user > 1", 1.5),
+    ] {
+        let r = compare_condition(a, b, 1);
+        let entry = &r["changes"][0]["obligations"][0];
+        let witness = &entry["counterexamples"][0];
+        assert_eq!(
+            witness["inputs"],
+            json!([{"kind":"number","payload":format!("{:016x}",value.to_bits())}])
+        );
+        assert_ne!(witness["original"], witness["candidate"]);
+    }
+    let r = compare_condition("query(user) > 0", "query(user) >= 0", 2);
+    let entry = &r["changes"][0]["obligations"][0];
+    assert_eq!(entry["status"], "INCONCLUSIVE");
+    assert_eq!(entry["counterexamples"], json!([]));
+    assert_eq!(
+        entry["continuation_difference"]["completion"]["payload"],
+        "0000000000000000"
+    );
+}
+
+#[test]
+fn numeric_order_rejects_conditional_repeated_or_different_conversions() {
+    for (a, b) in [
+        ("user.length > 0", "user.length"),
+        ("user.length > 0", "user.length !== 0"),
+        ("user.length > 0", "user?.length > 0"),
+        ("user.length > 0", "user.length > 0 && user.length > 0"),
+        ("user.length > 0", "enabled && user.length > 0"),
+        ("user > 0", "user > 0 || enabled"),
+        ("user > 0", "enabled > 0"),
+        ("user > 0", "user > '0'"),
+        ("user > 0", "user > 0n"),
+        ("user > 0", "user > 0.5"),
+        ("user > 0", "user > 4294967296"),
+        ("user > 0", "user > -0"),
+        ("user > enabled", "enabled < user"),
+        ("user > read()", "read() < user"),
+        ("read() > 0", "read.call(null) > 0"),
+        ("user > 0", "user === 0"),
+        ("user > 0", "true"),
+    ] {
+        let r = compare_condition(a, b, 2);
+        assert_eq!(r["status"], "UNSUPPORTED", "{a} vs {b}");
+    }
+}

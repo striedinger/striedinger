@@ -13,6 +13,9 @@ use std::{
     time::Instant,
 };
 
+const JSX_ORDER: &str = include_str!("../../parity-core/proofs/JsxOrder.lean");
+const JSX_ORDER_AUDIT: &str =
+    "'Parity.NumericOrder.partitionCorrect' does not depend on any axioms";
 const JSX_GUARD: &str = include_str!("../../parity-core/proofs/JsxGuard.lean");
 const JSX_GUARD_AUDIT: &str = "'Parity.Guard.doubleNegation' does not depend on any axioms";
 const LEGACY: &str = include_str!("../../parity-core/proofs/Bitwise.lean");
@@ -146,11 +149,18 @@ pub(crate) fn create(
     Ok(())
 }
 
-fn theorem(path: &str, guard: bool, result: &mut Json) -> Result<(), String> {
-    let (script, expected) = if guard {
-        (JSX_GUARD, JSX_GUARD_AUDIT)
-    } else {
-        (LEGACY, LEGACY_AUDIT)
+#[derive(Clone, Copy)]
+enum Theorem {
+    Bitwise,
+    Guard,
+    Order,
+}
+
+fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), String> {
+    let (script, expected) = match selected {
+        Theorem::Bitwise => (LEGACY, LEGACY_AUDIT),
+        Theorem::Guard => (JSX_GUARD, JSX_GUARD_AUDIT),
+        Theorem::Order => (JSX_ORDER, JSX_ORDER_AUDIT),
     };
     let installed = pinned_lean()?;
     result["resource_budget"] =
@@ -164,28 +174,44 @@ fn theorem(path: &str, guard: bool, result: &mut Json) -> Result<(), String> {
     }
     audit(&output, expected)?;
     result["status"] = json!("PROVEN_EQUIVALENT");
-    let (name, axioms) = if guard {
-        result["scope"] = json!("Double negation of a shared evaluation in boolean context");
-        result["semantic_model"] = json!("guard-completion-v1");
-        result["evidence_kind"] = json!("lean-jsx-guard");
-        result["input_domain"] = json!(["evaluation-outcome"]);
-        result["observable_equivalence"] =
-            json!("same branch, state, trace and abrupt or divergent outcome");
-        result["limitations"] = json!([
-            "Abstract theorem only. Oxc translation, JavaScript semantics and source correspondence are outside the proof."
-        ]);
-        ("Parity.Guard.doubleNegation", json!([]))
-    } else {
-        result["scope"] = json!("32-bit bitvector theorem only; not a source-code theorem");
-        result["semantic_model"] = json!("bitvector32-v1");
-        result["evidence_kind"] = json!("lean-bitvector");
-        result["input_domain"] = json!(["bitvector32", "bitvector32"]);
-        result["observable_equivalence"] = json!("equality of 32-bit result vectors");
-        result["limitations"] = json!(["no source binding or JavaScript number semantics"]);
-        (
-            "Parity.bitwise_equivalence",
-            json!(["propext", "Quot.sound"]),
-        )
+    let (name, axioms) = match selected {
+        Theorem::Order => {
+            result["scope"] =
+                json!("Numeric comparison decisions on the six abstract order positions");
+            result["semantic_model"] = json!("numeric-order-v1");
+            result["evidence_kind"] = json!("lean-jsx-order");
+            result["input_domain"] = json!(["order-position"]);
+            result["observable_equivalence"] =
+                json!("rank comparison agrees with the abstract relational decision");
+            result["limitations"] = json!([
+                "Abstract theorem only. Source pairing, conversion, concrete classification and SMT encoding are outside the proof."
+            ]);
+            ("Parity.NumericOrder.partitionCorrect", json!([]))
+        }
+        Theorem::Guard => {
+            result["scope"] = json!("Double negation of a shared evaluation in boolean context");
+            result["semantic_model"] = json!("guard-completion-v1");
+            result["evidence_kind"] = json!("lean-jsx-guard");
+            result["input_domain"] = json!(["evaluation-outcome"]);
+            result["observable_equivalence"] =
+                json!("same branch, state, trace and abrupt or divergent outcome");
+            result["limitations"] = json!([
+                "Abstract theorem only. Oxc translation, JavaScript semantics and source correspondence are outside the proof."
+            ]);
+            ("Parity.Guard.doubleNegation", json!([]))
+        }
+        Theorem::Bitwise => {
+            result["scope"] = json!("32-bit bitvector theorem only; not a source-code theorem");
+            result["semantic_model"] = json!("bitvector32-v1");
+            result["evidence_kind"] = json!("lean-bitvector");
+            result["input_domain"] = json!(["bitvector32", "bitvector32"]);
+            result["observable_equivalence"] = json!("equality of 32-bit result vectors");
+            result["limitations"] = json!(["no source binding or JavaScript number semantics"]);
+            (
+                "Parity.bitwise_equivalence",
+                json!(["propext", "Quot.sound"]),
+            )
+        }
     };
     result["trusted_computing_base"] = json!([
         "Lean 4.36.0 kernel and approved standard axioms",
@@ -203,14 +229,20 @@ fn theorem(path: &str, guard: bool, result: &mut Json) -> Result<(), String> {
 
 pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     if args.len() < 2 {
-        return Err("usage: parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+        return Err("usage: parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|JsxOrder.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
     }
     let bytes = read_bounded(&args[1], CERTIFICATE_BYTES as u64)?;
-    if bytes == LEGACY || bytes == JSX_GUARD {
+    let selected = match bytes.as_str() {
+        LEGACY => Some(Theorem::Bitwise),
+        JSX_GUARD => Some(Theorem::Guard),
+        JSX_ORDER => Some(Theorem::Order),
+        _ => None,
+    };
+    if let Some(selected) = selected {
         if args.len() != 2 {
             return Err("source binding flags require a source-bound certificate".into());
         }
-        return theorem(&args[1], bytes == JSX_GUARD, result);
+        return theorem(&args[1], selected, result);
     }
     let certificate: Certificate = serde_json::from_str(&bytes)
         .map_err(|error| format!("invalid restricted proof certificate: {error}"))?;

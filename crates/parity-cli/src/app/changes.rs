@@ -67,7 +67,11 @@ fn obligation(change: Replacement, budget: &mut Budget) -> Json {
                         );
                         return result;
                     }
-                    replay = "Node on a synthetic receiver and validated continuation IR. Input is the final getter or call result. Caller reachability unknown.";
+                    replay = if change.kind == "jsx_order_condition" {
+                        "Node on the recorded comparison and continuation. Input is a numeric binding or final read or call result. Caller reachability unknown."
+                    } else {
+                        "Node on a synthetic receiver and validated continuation IR. Input is the final getter or call result. Caller reachability unknown."
+                    };
                 }
                 *witness = json!({"inputs":args,"original":witness["original"],"candidate":witness["candidate"],"replay":replay});
             }
@@ -249,6 +253,16 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
             .push(json!(
                 "Parity local module resolution, helper binding and call-by-value lowering"
             ));
+    }
+    if changes
+        .iter()
+        .filter_map(|c| c["obligations"].as_array())
+        .flatten()
+        .any(|s| s["kind"] == "jsx_order_condition")
+    {
+        report["semantic_model"] = json!("selector-jsx-v6");
+        report["assumptions"].as_array_mut().expect("assumption list").push(json!("Numeric tests retain the same operand evaluation and one ToPrimitive with number hint. The other operand is an exact Number literal. No integer or array precondition."));
+        report["trusted_computing_base"].as_array_mut().expect("trust list").push(json!("Parity IsLessThan ordering partition including unordered results and mixed Number and BigInt comparisons"));
     }
     report["resource_usage"] = json!({"solver_invocations":budget.checks,"queries_reused":budget.reused,"lowered_nodes":budget.nodes});
     report["origin"] = origin;

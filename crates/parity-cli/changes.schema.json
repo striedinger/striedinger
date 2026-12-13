@@ -26,7 +26,8 @@
         "selector-jsx-v2",
         "selector-jsx-v3",
         "selector-jsx-v4",
-        "selector-jsx-v5"
+        "selector-jsx-v5",
+        "selector-jsx-v6"
       ]
     },
     "status": { "$ref": "#/$defs/status" },
@@ -51,7 +52,13 @@
       "if": {
         "properties": {
           "semantic_model": {
-            "enum": ["selector-jsx-v2", "selector-jsx-v3", "selector-jsx-v4", "selector-jsx-v5"]
+            "enum": [
+              "selector-jsx-v2",
+              "selector-jsx-v3",
+              "selector-jsx-v4",
+              "selector-jsx-v5",
+              "selector-jsx-v6"
+            ]
           }
         }
       },
@@ -65,7 +72,14 @@
                     "required": ["kind"],
                     "if": {
                       "properties": {
-                        "kind": { "enum": ["jsx_value", "jsx_condition", "jsx_effect_condition"] }
+                        "kind": {
+                          "enum": [
+                            "jsx_value",
+                            "jsx_condition",
+                            "jsx_effect_condition",
+                            "jsx_order_condition"
+                          ]
+                        }
                       }
                     },
                     "then": { "required": ["site_bindings"] }
@@ -110,7 +124,13 @@
                     "required": ["kind"],
                     "properties": {
                       "kind": {
-                        "enum": ["jsx_value", "jsx_condition", "jsx_guard", "jsx_effect_condition"]
+                        "enum": [
+                          "jsx_value",
+                          "jsx_condition",
+                          "jsx_guard",
+                          "jsx_effect_condition",
+                          "jsx_order_condition"
+                        ]
                       }
                     }
                   }
@@ -128,7 +148,8 @@
               "selector-jsx-v2",
               "selector-jsx-v3",
               "selector-jsx-v4",
-              "selector-jsx-v5"
+              "selector-jsx-v5",
+              "selector-jsx-v6"
             ]
           }
         }
@@ -156,7 +177,9 @@
         }
       },
       "then": {
-        "properties": { "semantic_model": { "enum": ["selector-jsx-v4", "selector-jsx-v5"] } }
+        "properties": {
+          "semantic_model": { "enum": ["selector-jsx-v4", "selector-jsx-v5", "selector-jsx-v6"] }
+        }
       }
     },
     {
@@ -170,8 +193,31 @@
           }
         }
       },
-      "then": { "properties": { "semantic_model": { "const": "selector-jsx-v5" } } },
+      "then": {
+        "properties": { "semantic_model": { "enum": ["selector-jsx-v5", "selector-jsx-v6"] } }
+      },
       "else": { "properties": { "semantic_model": { "not": { "const": "selector-jsx-v5" } } } }
+    },
+    {
+      "if": {
+        "properties": {
+          "changes": {
+            "contains": {
+              "required": ["obligations"],
+              "properties": {
+                "obligations": {
+                  "contains": {
+                    "required": ["kind"],
+                    "properties": { "kind": { "const": "jsx_order_condition" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": { "properties": { "semantic_model": { "const": "selector-jsx-v6" } } },
+      "else": { "properties": { "semantic_model": { "not": { "const": "selector-jsx-v6" } } } }
     },
     {
       "if": { "properties": { "status": { "enum": ["SOLVER_VERIFIED", "NOT_EQUIVALENT"] } } },
@@ -268,7 +314,14 @@
       "properties": {
         "status": { "$ref": "#/$defs/status" },
         "kind": {
-          "enum": ["function", "jsx_value", "jsx_condition", "jsx_guard", "jsx_effect_condition"]
+          "enum": [
+            "function",
+            "jsx_value",
+            "jsx_condition",
+            "jsx_guard",
+            "jsx_effect_condition",
+            "jsx_order_condition"
+          ]
         },
         "query_reused": { "type": "boolean" },
         "preserved_test": {
@@ -310,7 +363,22 @@
         "ir": {
           "type": "object",
           "required": ["props", "declarations"],
-          "properties": { "declarations": { "$ref": "#/$defs/pair" } }
+          "properties": {
+            "declarations": { "$ref": "#/$defs/pair" },
+            "numeric_order": {
+              "$ref": "#/$defs/pair",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["operator", "constant_left", "threshold"],
+                "properties": {
+                  "operator": { "enum": [">", ">=", "<", "<="] },
+                  "threshold": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+                  "constant_left": { "type": "boolean" }
+                }
+              }
+            }
+          }
         },
         "counterexamples": {
           "type": "array",
@@ -338,11 +406,7 @@
                       "maxItems": 16
                     },
                     "invoke": { "type": "boolean" }
-                  },
-                  "anyOf": [
-                    { "properties": { "path": { "minItems": 1 } } },
-                    { "properties": { "invoke": { "const": true } } }
-                  ]
+                  }
                 },
                 { "type": "null" }
               ]
@@ -395,7 +459,7 @@
         {
           "if": {
             "required": ["kind"],
-            "properties": { "kind": { "const": "jsx_effect_condition" } }
+            "properties": { "kind": { "enum": ["jsx_effect_condition", "jsx_order_condition"] } }
           },
           "then": {
             "required": ["preserved_operation", "site_bindings"],
@@ -419,7 +483,7 @@
           "then": {
             "required": ["kind", "ir", "query_sha256", "node", "z3"],
             "properties": {
-              "kind": { "const": "jsx_effect_condition" },
+              "kind": { "enum": ["jsx_effect_condition", "jsx_order_condition"] },
               "status": { "const": "INCONCLUSIVE" },
               "counterexamples": { "maxItems": 0 },
               "preserved_operation": { "properties": { "receiver": { "type": "null" } } }
@@ -431,6 +495,31 @@
           "then": {
             "required": ["kind"],
             "properties": { "kind": { "enum": ["jsx_condition", "jsx_effect_condition"] } }
+          }
+        },
+        {
+          "if": {
+            "required": ["kind"],
+            "properties": { "kind": { "const": "jsx_order_condition" } }
+          },
+          "then": { "properties": { "ir": { "required": ["numeric_order"] } } },
+          "else": {
+            "properties": {
+              "ir": { "not": { "required": ["numeric_order"] } },
+              "preserved_operation": {
+                "properties": {
+                  "receiver": {
+                    "if": { "type": "object" },
+                    "then": {
+                      "anyOf": [
+                        { "properties": { "path": { "minItems": 1 } } },
+                        { "properties": { "invoke": { "const": true } } }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       ]

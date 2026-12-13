@@ -1,0 +1,63 @@
+const trace = [];
+const abrupt = Symbol();
+function make(tag, props, child) {
+  trace.push("make");
+  return child;
+}
+function observe(view, value, mode) {
+  trace.length = 0;
+  const obj = {
+    get length() {
+      trace.push("read");
+      if (mode === "throw") throw abrupt;
+      if (mode === "direct") return value;
+      if (mode === "fallback") return {
+        valueOf() { trace.push("valueOf"); return this; },
+        toString() { trace.push("toString"); return value; }
+      };
+      return {
+        [Symbol.toPrimitive](hint) {
+          trace.push(hint);
+          if (mode === "abrupt") throw abrupt;
+          return value;
+        }
+      };
+    }
+  };
+  try {
+    return [view(obj), trace.slice()];
+  } catch (e) {
+    if (e === abrupt || e instanceof TypeError) return [e === abrupt ? "abrupt" : "TypeError", trace.slice()];
+    throw e;
+  }
+}
+const inputs = [undefined, null, true, false, NaN, -0, 0, 0.5, 1, 2, Infinity, -Infinity,
+  Number.MIN_VALUE, 4294967295, 4294967296, 1n, 2n ** 200n, "", "0.5", "0x10", "no", Symbol()];
+let count = 0;
+for (const [before, after, broken, witness] of cases) {
+  for (const value of inputs) {
+    for (const mode of ["direct", "throw", "primitive", "abrupt", "fallback"]) {
+      const left = observe(before, value, mode);
+      const right = observe(after, value, mode);
+      if (JSON.stringify(left) !== JSON.stringify(right)) throw Error("changed observation");
+      const events = ["read"];
+      if (mode === "primitive" || mode === "abrupt") events.push("number");
+      if (mode === "fallback") events.push("valueOf", "toString");
+      if (mode === "abrupt" || mode === "throw") {
+        if (left[0] !== "abrupt") throw Error("missing throw");
+      } else if (typeof value === "symbol") {
+        if (left[0] !== "TypeError") throw Error("missing symbol exception");
+      } else {
+        events.push("make");
+      }
+      if (JSON.stringify(events) !== JSON.stringify(left[1])) throw Error("changed conversion trace");
+      count++;
+    }
+  }
+  const value = Buffer.from(witness.inputs[0].payload, "hex").readDoubleBE();
+  if (!Number.isNaN(value) || !!before({length:value}) !== witness.original.payload ||
+      !!broken({length:value}) !== witness.candidate.payload || witness.original.payload === witness.candidate.payload) {
+    throw Error("unordered witness mismatch");
+  }
+}
+console.log("Checked", count, "ordered JSX input and conversion traces and", cases.length, "unordered witnesses");
