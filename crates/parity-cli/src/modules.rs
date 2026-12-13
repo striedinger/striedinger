@@ -18,7 +18,7 @@ pub(super) fn aggregate(reports: &[Json]) -> &'static str {
 
 fn assess(
     template: &Json,
-    sources: &[String; 2],
+    sources: &[&str; 2],
     name: Option<&str>,
     entry: Result<Entry, String>,
     options: &CompareOptions<'_>,
@@ -66,7 +66,7 @@ fn assess(
 
 pub(super) fn compare(
     r: &mut Json,
-    sources: &[String; 2],
+    sources: &[&str; 2],
     comparison: Comparison,
     options: &CompareOptions<'_>,
 ) -> Result<(), String> {

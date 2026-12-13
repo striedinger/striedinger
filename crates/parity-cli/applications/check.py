@@ -2,6 +2,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import shutil
 from statistics import median
 import subprocess
 import tempfile
@@ -82,7 +83,70 @@ def module_schema():
     registry = registry.with_resource(contract["$id"], Resource.from_contents(contract))
     build = json.loads((here.parent / "build.schema.json").read_text())
     Draft202012Validator.check_schema(build)
-    return Draft202012Validator(contract, registry=registry), Draft202012Validator(build, registry=registry)
+    app = json.loads((here.parent / "application.schema.json").read_text())
+    Draft202012Validator.check_schema(app)
+    return tuple(Draft202012Validator(schema, registry=registry) for schema in (contract, build, app))
+
+
+def check_application(cli, folder, percentage, validator):
+    source = folder / "checkout"
+    source.mkdir()
+    for name in ("checkout", "pricing"):
+        (source / f"{name}.ts").write_bytes((here / f"{name}.ts.fixture").read_bytes())
+    (source / "percentage.ts").write_bytes((root / percentage).read_bytes())
+    project = folder / "checkout.json"
+    project.write_text(json.dumps({
+        "compilerOptions": {"target": "ESNext", "module": "ESNext", "strict": True, "types": [],
+                            "outDir": "compiled", "rootDir": "checkout"},
+        "include": ["checkout/*.ts"],
+    }))
+    subprocess.run(["pnpm", "exec", "tsc", "--project", project], cwd=root, check=True, timeout=60)
+    compiled = folder / "compiled"
+    rewrite = folder / "rewritten"
+    regression = folder / "broken"
+    shutil.copytree(compiled, rewrite)
+    (rewrite / "pricing.js").write_bytes((here / "pricing-rewrite.js.fixture").read_bytes())
+    shutil.copytree(compiled, regression)
+    library = regression / "percentage.js"
+    library.write_text(library.read_text().replace("/ 100", "/ 10", 1).replace('direction === "increase"', 'direction !== "increase"'))
+    for candidate in (compiled, rewrite, regression):
+        run = subprocess.run([cli, "app", source, candidate, "--assume-numeric-intrinsics"],
+                             cwd=root, capture_output=True, timeout=60)
+        report = json.loads(run.stdout)
+        validator.validate(report)
+        broken = candidate == regression
+        expected = "NOT_EQUIVALENT" if broken else "SOLVER_VERIFIED"
+        if report["status"] != expected or run.returncode != int(broken):
+            raise RuntimeError(report)
+        if report["observation_coverage"]["unresolved"] or report["observation_coverage"]["isolated"]:
+            raise RuntimeError(report["observation_coverage"])
+        if report["coverage"] != dict(total=3, verified=0 if broken else 3,
+                                      different=3 if broken else 0, unresolved=0, observations=11):
+            raise RuntimeError(report["coverage"])
+        files = {f["path"]: f for f in report["files"]}
+        if set(files) != {"checkout.js", "pricing.js", "percentage.js"}:
+            raise RuntimeError("application path mismatch")
+        if any(not all(f["imports"]) for name, f in files.items() if name != "percentage.js"):
+            raise RuntimeError("missing dependency evidence")
+        entries = {e["name"]: e for f in files.values() for e in f["module"]["entries"]}
+        if len(entries) != 9:
+            raise RuntimeError("missing public operation")
+        for name in ("applyPercent", "reversePercent"):
+            observation = entries[name]["observations"][0]
+            if observation["string_predicates"] != {"2": "increase"}:
+                raise RuntimeError("lost percentage direction predicate")
+            if broken:
+                example = [{"kind": "number", "payload": "4024000000000000"}] * 2
+                example.append({"kind": "string", "payload": "increase"})
+                if observation["counterexamples"][0]["inputs"] != example:
+                    raise RuntimeError("expected replay on ordinary numeric inputs and a matching direction")
+        if broken:
+            if entries["quote"]["observations"][0]["status"] != "NOT_EQUIVALENT":
+                raise RuntimeError("indirect regression was missed")
+            if validator.is_valid(dict(report, status="SOLVER_VERIFIED")):
+                raise RuntimeError("incorrect application accepted")
+        (folder / f"application-{candidate.name}.json").write_bytes(run.stdout)
+        print(f'checkout {candidate.name:10} {expected:16} {report["duration_ms"]:8.2f} ms')
 
 
 def check_build(cli, folder):
@@ -104,7 +168,8 @@ def check_build(cli, folder):
         ("playback-regression", playback, here / "playback-regression.js.fixture", 1, (1, 2, 0)),
         ("percentage-build", percentage, (folder / percentage).with_suffix(".js"), 2, (4, 0, 2)),
     ]
-    validator, build_schema = module_schema()
+    validator, build_schema, application_schema = module_schema()
+    check_application(cli, folder, percentage, application_schema)
     output = subprocess.check_output([cli, "check", source_tree, folder / "emitted", "--assume-immutable-records"],
                                      cwd=root, timeout=30)
     build = json.loads(output)

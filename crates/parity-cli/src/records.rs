@@ -11,6 +11,21 @@ fn root(parameter: usize) -> RecordPath {
 }
 
 pub(super) fn describe(report: &mut Json, layout: &Layout) -> Vec<Domain> {
+    if !layout.predicates().is_empty() {
+        report["semantic_model"] = json!("string-predicate-v1");
+        report["string_predicates"] = json!(layout.predicates());
+        report["assumptions"].as_array_mut().expect("array").push(json!("Every argument ranges over binary64 numbers, booleans, null and undefined. String predicate arguments additionally admit every UTF-16 string and are observed only by the reported strict equality test."));
+        report["input_domain"] = json!(
+            (0..layout.arity())
+                .map(|i| if layout.predicates().contains_key(&i) {
+                    json!("number-boolean-null-undefined-string")
+                } else {
+                    json!(Domain::Modeled)
+                })
+                .collect::<Vec<_>>()
+        );
+        return layout.slots().iter().map(|s| s.domain).collect();
+    }
     report["semantic_model"] = json!("immutable-records-v1");
     report["record_layout"] = json!(layout);
     report["resource_budget"]["projection_slots"] = json!(4);
@@ -50,6 +65,9 @@ pub(super) fn projection(layout: &Layout) -> String {
             for key in &slot.path.fields {
                 let _ = write!(read, "?.[{}]", json!(key));
             }
+            if let Some(label) = layout.predicates().get(&slot.path.parameter) {
+                let _ = write!(read, " === {}", json!(label));
+            }
             if slot.presence {
                 read.push_str(" !== undefined");
             }
@@ -81,7 +99,15 @@ fn reconstruct(
             .iter()
             .position(|slot| slot.path == *path)
             .ok_or("missing leaf")?;
-        let value = values[index];
+        let value = if let Some(label) = layout.predicates().get(&path.parameter) {
+            match values[index] {
+                Value::Boolean(true) => Value::String(*label),
+                Value::Boolean(false) => Value::Undefined,
+                _ => return Err("invalid predicate input".into()),
+            }
+        } else {
+            values[index]
+        };
         return Ok((json!(value), js(&Expr::Literal(value))));
     }
     if let Some(i) = layout.presence(path) {

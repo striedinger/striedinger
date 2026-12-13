@@ -11,6 +11,8 @@ use oxc_span::{GetSpan, SourceType};
 use serde::{Deserialize, Serialize};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 mod modules;
+use modules::application::Imports;
+pub use modules::application::{Application, Import, ModuleSource};
 mod outputs;
 mod records;
 pub use modules::{Comparison, Entry, lower_comparison};
@@ -102,6 +104,9 @@ struct Draft {
 
 impl Draft {
     fn finish(self, layout: Option<&Layout>) -> Result<Lowered, String> {
+        if self.state.reads.has_predicates() {
+            return Err("string predicates require joint application lowering".into());
+        }
         self.result
             .into_scalar()
             .and_then(|result| Self::component(self.arity, self.range, &self.state, result, layout))
@@ -142,6 +147,7 @@ struct Context<'a> {
     records: bool,
     body: &'a [Statement<'a>],
     scoping: &'a Scoping,
+    imports: Option<&'a Imports>,
     state: RefCell<State>,
 }
 
@@ -156,7 +162,7 @@ fn parse(
         source,
         language,
         name.is_none() && !records,
-        |program, scoping| draft(program, scoping, name, intrinsics, records),
+        |program, scoping| draft(program, scoping, name, intrinsics, records, None),
     )
 }
 
@@ -212,6 +218,7 @@ fn draft(
     name: Option<&str>,
     intrinsics: Intrinsics,
     records: bool,
+    imports: Option<&Imports>,
 ) -> Result<Draft, String> {
     let declaration = if let Some(name) = name {
         select(&program.body, name)?
@@ -235,6 +242,7 @@ fn draft(
         intrinsics,
         records,
         Target::Declaration(declaration),
+        imports,
     )
 }
 
@@ -251,6 +259,7 @@ fn lower_target(
     intrinsics: Intrinsics,
     records: bool,
     target: Target<'_>,
+    imports: Option<&Imports>,
 ) -> Result<Draft, String> {
     if name.is_some() {
         for &reserved in intrinsics.reserved() {
@@ -269,6 +278,7 @@ fn lower_target(
         records,
         body: &program.body,
         scoping,
+        imports,
         state: RefCell::default(),
     };
     if let Some(name) = name {
@@ -429,7 +439,7 @@ impl Context<'_> {
         if state.retained > 16_384 {
             return Err("retained local IR exceeds 16384 nodes".into());
         }
-        if self.records {
+        if self.records || self.imports.is_some() {
             state.reads.retain(value);
         }
         Ok(size)
@@ -460,7 +470,10 @@ impl Context<'_> {
         {
             return Err(format!("shadowed or reassigned helper {name}"));
         }
-        let declaration = select(self.body, name)?;
+        let imported = self.imports.and_then(|imports| imports.get(name));
+        if imported.is_some() != self.scoping.symbol_flags(root).is_import() {
+            return Err(format!("unresolved or ambiguous helper {name}"));
+        }
         if call.arguments.len() > 4 {
             return Err("unsupported helper signature".into());
         }
@@ -474,6 +487,9 @@ impl Context<'_> {
                 &mut 0,
             )?;
             self.retain(&value)?;
+            if imported.is_some() {
+                self.state.borrow_mut().reads.require_scalar(&value);
+            }
             args.push(value);
         }
         {
@@ -485,7 +501,14 @@ impl Context<'_> {
                 return Err("helper budget exceeded".into());
             }
             state.calls += 1;
+            if let Some(function) = imported {
+                return modules::application::instantiate(function, &args, depth, nodes);
+            }
             state.stack.push(name.to_owned());
+        }
+        let declaration = select(self.body, name)?;
+        {
+            let mut state = self.state.borrow_mut();
             let span = declaration.span();
             state
                 .helpers
@@ -659,11 +682,12 @@ fn expr(
         {
             Expr::Unary(UnaryOp::IsNumber, child(&test.argument)?)
         }
-        Expression::BinaryExpression(right) => Expr::Binary(
-            BinaryOp::parse(right.operator.as_str())?,
-            child(&right.left)?,
-            child(&right.right)?,
-        ),
+        Expression::BinaryExpression(binary) => {
+            let op = BinaryOp::parse(binary.operator.as_str())?;
+            let left = child(&binary.left)?;
+            let right = child(&binary.right)?;
+            binary_expr(op, left, right, context)?
+        }
         Expression::LogicalExpression(binary) => {
             let op = BinaryOp::parse(binary.operator.as_str())?;
             let left = child(&binary.left)?;
@@ -702,6 +726,28 @@ fn expr(
     }
     Ok(result)
 }
+fn binary_expr(
+    op: BinaryOp,
+    left: Box<Expr>,
+    right: Box<Expr>,
+    context: &Context<'_>,
+) -> Result<Expr, String> {
+    if context.imports.is_some()
+        && matches!(op, BinaryOp::StrictEqual | BinaryOp::StrictUnequal)
+        && let (Expr::Input(i), Expr::Literal(Value::String(label)))
+        | (Expr::Literal(Value::String(label)), Expr::Input(i)) = (&*left, &*right)
+    {
+        let flag = context.state.borrow_mut().reads.predicate(*i, *label)?;
+        if op == BinaryOp::StrictEqual {
+            Ok(flag)
+        } else {
+            Ok(Expr::Unary(UnaryOp::Not, Box::new(flag)))
+        }
+    } else {
+        Ok(Expr::Binary(op, left, right))
+    }
+}
+
 fn identifier(id: &oxc_ast::ast::IdentifierReference<'_>, env: &Env) -> Result<Expr, String> {
     Ok(match env.get(id.name.as_str()) {
         Some(binding) => binding.expression.clone(),

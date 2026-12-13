@@ -1,6 +1,8 @@
+pub(super) mod application;
 use super::{
     Draft, Intrinsics, Language, Layout, Lowered, Shape, Target, draft, lower_target, with_module,
 };
+use application::Imports;
 use oxc_ast::ast::{
     BindingPattern, Declaration, ExportDefaultDeclarationKind as DefaultExport, ImportOrExportKind,
     ModuleExportName, Program, Statement,
@@ -121,6 +123,7 @@ fn parse_side(
     name: Option<&str>,
     intrinsics: Intrinsics,
     records: bool,
+    imports: Option<&Imports>,
 ) -> Result<Parsed, String> {
     with_module(source, language, false, |program, scoping| {
         let names = if name.is_none() {
@@ -129,7 +132,7 @@ fn parse_side(
             BTreeMap::new()
         };
         if names.is_empty() {
-            return draft(program, scoping, name, intrinsics, records)
+            return draft(program, scoping, name, intrinsics, records, imports)
                 .map(Box::new)
                 .map(Parsed::Single);
         }
@@ -158,9 +161,10 @@ fn parse_side(
                         intrinsics,
                         records,
                         target,
+                        imports,
                     ),
                     Binding::Local(local) => {
-                        draft(program, scoping, Some(local), intrinsics, records)
+                        draft(program, scoping, Some(local), intrinsics, records, imports)
                     }
                 }
             };
@@ -216,9 +220,13 @@ pub fn lower_comparison(
     intrinsics: Intrinsics,
     records: bool,
 ) -> Result<Comparison, String> {
-    let side = |i: usize| parse_side(sources[i], languages[i], name, intrinsics, records);
+    let side = |i: usize| parse_side(sources[i], languages[i], name, intrinsics, records, None);
     let a = side(0).map_err(|e| format!("original: {e}"))?;
     let b = side(1).map_err(|e| format!("candidate: {e}"))?;
+    compare(a, b, records)
+}
+
+fn compare(a: Parsed, b: Parsed, records: bool) -> Result<Comparison, String> {
     match (a, b) {
         (Parsed::Single(left), Parsed::Single(right)) => {
             pair(*left, *right, records).map(Comparison::Single)
