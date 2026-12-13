@@ -1,7 +1,7 @@
 use super::{BTreeMap, Json, Snapshot, identity, json, sha256};
 use parity_core::{
-    ECMA262_REVISION, binding_identity, call_group_identity, comment_identity,
-    regexp_intrinsic_equivalence,
+    ECMA262_REVISION, binding_identity, call_group_identity, callback_equivalence,
+    comment_identity, regexp_intrinsic_equivalence,
 };
 
 pub(super) fn configure(report: &mut Json) {
@@ -23,7 +23,7 @@ pub(super) fn configure(report: &mut Json) {
         ));
 }
 
-pub(super) fn assume_regexp(report: &mut Json) {
+fn assume_regexp(report: &mut Json) {
     report["semantic_model"] = json!("isolated-esm-regexp-v1");
     report["assume_regexp_intrinsics"] = json!(true);
     report["assumptions"].as_array_mut().expect("assumptions").push(json!("Standard RegExp.prototype.test and RegExp.prototype.exec data properties remain unmodified throughout evaluation, including argument evaluation and coercion. No observation of legacy RegExp statics."));
@@ -38,11 +38,59 @@ pub(super) fn assume_regexp(report: &mut Json) {
     report["resource_budget"]["regexp_pattern_bytes"] = json!(512);
 }
 
+#[derive(Default, Clone, Copy)]
+pub(super) struct Policy {
+    pub regexp: bool,
+    pub global_undefined: bool,
+}
+
+pub(super) fn policy<'a>(
+    report: &mut Json,
+    mut args: &'a [String],
+) -> Result<(Policy, &'a [String]), String> {
+    let mut selected = Policy::default();
+    while let [flag, rest @ ..] = args {
+        let field = match flag.as_str() {
+            "--assume-regexp-intrinsics" => &mut selected.regexp,
+            "--assume-global-undefined" => &mut selected.global_undefined,
+            _ => break,
+        };
+        if *field {
+            return Err(format!("duplicate runtime assumption {flag}"));
+        }
+        *field = true;
+        args = rest;
+    }
+    if selected.regexp {
+        assume_regexp(report);
+    }
+    if selected.global_undefined {
+        report["semantic_model"] = json!(if selected.regexp {
+            "isolated-esm-regexp-callback-v1"
+        } else {
+            "isolated-esm-callback-v1"
+        });
+        report["assume_global_undefined"] = json!(true);
+        report["assumptions"].as_array_mut().expect("assumptions").push(json!("Every unbound undefined reference resolves without observable effects or exceptions to the standard undefined value throughout execution."));
+        report["observable_equivalence"] = json!(format!(
+            "{} Also permits one ordinary callback tail edit in otherwise identical emitted code after validated object binding comma removal.",
+            report["observable_equivalence"]
+                .as_str()
+                .expect("runtime scope")
+        ));
+        report["input_domain"] = json!(
+            "All JavaScript inputs for runtime rules under the recorded assumptions. See selector_evidence for further restrictions."
+        );
+        report["trusted_computing_base"].as_array_mut().expect("trust list").push(json!("Oxc ordinary function boundaries and bindings, Parity callback completion and surrounding byte checks"));
+    }
+    Ok((selected, args))
+}
+
 pub(super) fn normalize(
     inputs: &[Snapshot; 2],
     outputs: &mut [Snapshot; 2],
     report: &mut Json,
-    regexp: bool,
+    policy: Policy,
 ) -> BTreeMap<String, Json> {
     let mut evidence = BTreeMap::new();
     let [before, after] = outputs;
@@ -73,10 +121,19 @@ pub(super) fn normalize(
                 calls.canonical,
                 json!({"method":"call_group_identity","group_bytes":calls.group_bytes}),
             )
-        } else if regexp && let Ok(Some(matched)) = regexp_intrinsic_equivalence([a, b]) {
+        } else if policy.regexp
+            && let Ok(Some(matched)) = regexp_intrinsic_equivalence([a, b])
+        {
             (
                 matched.canonical,
                 json!({"method":"regexp_equivalence","regexp_sites":matched.sites}),
+            )
+        } else if policy.global_undefined
+            && let Ok(Some(replacement)) = callback_equivalence([a, b])
+        {
+            (
+                a.clone(),
+                json!({"method":"callback_equivalence","callback":replacement}),
             )
         } else {
             continue;

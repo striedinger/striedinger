@@ -1636,6 +1636,94 @@ for (const [profile, rows] of Object.entries(cases)) {
     print("Checked async registration traces against 16 TypeScript scenarios per side on Node and Bun")
 
 
+def check_callback_modules(cli, folder, validator, emission):
+    roots = [folder / "callback" / side / "source" for side in ("original", "candidate")]
+    data = []
+    for i, path in enumerate(roots):
+        path.mkdir(parents=True)
+        code = """export function register({p, x}) {
+    const label = '😀';
+    return p.catch(function done() {
+        if (x) throw x;
+        p.log(label);
+        return undefined;
+    });
+}"""
+        if i:
+            code = code.replace("{p, x}", "{p, x,}").replace("return undefined;", "")
+        (path / "entry.mts").write_text(code)
+        config = path.parent / "config.json"
+        config.write_text(json.dumps({"files": ["source/entry.mts"],
+                                      "compilerOptions": emission["properties"]["compiler"]["const"]["options"]}))
+        subprocess.run(["pnpm", "exec", "tsc", "--project", config], cwd=root, check=True, timeout=60)
+        data.append((path.parent / "out/entry.mjs").read_bytes())
+
+    def compare(flags, status):
+        proc = subprocess.run([cli, "emission", "--runtime", *flags, *roots], capture_output=True, timeout=60)
+        report = json.loads(proc.stdout)
+        validator.validate(report)
+        if report["status"] != status or proc.returncode != (0 if status == "PROVEN_EQUIVALENT" else 2):
+            raise RuntimeError(report)
+        return report
+
+    flag, regex = "--assume-global-undefined", "--assume-regexp-intrinsics"
+    compare([], "UNSUPPORTED")
+    compare([regex], "UNSUPPORTED")
+    report = compare([flag], "PROVEN_EQUIVALENT")
+    row, = report["changes"]
+    proof = row["callback"]
+    if (report["coverage"]["callback_equivalence"] != 1 or report["evidence_kind"] != "runtime_callback_equivalence"
+            or not proof["comma_bytes"][1] or row["canonical_sha256"] != row["emitted_sha256"][0]):
+        raise RuntimeError(report)
+    regions = []
+    for side, code in enumerate(data):
+        if hashlib.sha256(code).hexdigest() != row["emitted_sha256"][side]:
+            raise RuntimeError(row)
+        for pos in reversed(proof["comma_bytes"][side]):
+            if code[pos] != 44:
+                raise RuntimeError("Expected binding comma")
+            code = code[:pos] + code[pos + 1:]
+        if hashlib.sha256(code).hexdigest() != proof["intermediate_sha256"][side]:
+            raise RuntimeError(proof)
+        start, end = proof["callbacks"][side]
+        common = code[start:start + proof["check"]["common_bytes"]]
+        if hashlib.sha256(common).hexdigest() != proof["check"]["common_sha256"]:
+            raise RuntimeError(common)
+        regions.append((code[:start], common, code[end:]))
+    if regions[0] != regions[1]:
+        raise RuntimeError("Unverified changes outside callback")
+    driver = """
+const events = [];
+const p = {log(x){events.push(x)},catch(f){
+  if (f.name !== "done" || f.length !== 0 || f.call(null) !== undefined) throw Error();
+  const obj = new f();
+  if (!(obj instanceof f)) throw Error();
+  return f();
+}};
+if (register({p, x:0}) !== undefined || events.join("") !== "😀😀😀") throw Error();
+try { register({p, x:42}); throw Error(); } catch (e) { if(e !== 42)throw e; }
+"""
+    for engine in (["node", "--permission", "--input-type=module", "-"], ["bun", "-"]):
+        for code in data:
+            subprocess.run(engine, input=code + driver.encode(), cwd=folder, check=True, timeout=15)
+    for altered in (dict(report, assume_global_undefined=False), dict(report, assumptions=report["assumptions"][:-1]),
+                    dict(report, semantic_model="isolated-esm-runtime-v3"),
+                    dict(report, coverage=dict(report["coverage"], callback_equivalence=0)),
+                    dict(report, changes=[dict(row, callback=dict(proof, check={"status": "UNSUPPORTED", "diagnostic": "x"}))]),
+                    dict(report, evidence_kind="runtime_syntax_identity")):
+        if validator.is_valid(altered):
+            raise RuntimeError("Accepted inconsistent callback evidence")
+    for i, path in enumerate(roots):
+        (path / "other.mts").write_text("export const test = x => /a/" + ("u" if i else "") + ".test(x)")
+    for flags in ([flag, regex], [regex, flag]):
+        combined = compare(flags, "PROVEN_EQUIVALENT")
+        if combined["evidence_kind"] != "runtime_regexp_callback_equivalence":
+            raise RuntimeError(combined)
+    (roots[1] / "entry.mts").write_text((roots[1] / "entry.mts").read_text() + "\nstart();")
+    compare([flag, regex], "UNSUPPORTED")
+    print("Checked combined callback and comma edits, construction, throws and assumption policies on Node and Bun")
+
+
 def check_runtime(cli, folder):
     changes = json.loads((here.parent / "changes.schema.json").read_bytes())
     emission = json.loads((here.parent / "emission.schema.json").read_bytes())
@@ -1643,6 +1731,7 @@ def check_runtime(cli, folder):
     schema = json.loads((here.parent / "runtime.schema.json").read_bytes())
     Draft202012Validator.check_schema(schema)
     validator = Draft202012Validator(schema, registry=registry)
+    check_callback_modules(cli, folder, validator, emission)
     check_async_probes(cli, folder, validator, emission)
     check_string_probes(cli, folder, validator)
     check_comment_lines(cli, folder, validator, emission)

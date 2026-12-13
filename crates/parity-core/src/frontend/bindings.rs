@@ -44,6 +44,14 @@ fn erase(source: &str, positions: &[u32]) -> Option<String> {
     Some(text)
 }
 
+pub(super) fn without_binding_commas(source: &str, semantic: &Semantic<'_>) -> Option<String> {
+    let positions = offsets(source, semantic);
+    if positions.is_empty() {
+        return None;
+    }
+    erase(source, &positions)
+}
+
 #[doc = "# Errors\nRejects invalid or over-budget strict ESM inputs when checking object binding punctuation."]
 pub fn binding_identity(sources: [&str; 2]) -> Result<Option<BindingIdentity>, String> {
     let [left, right] = sources;

@@ -1,7 +1,7 @@
 mod completion;
 mod wrapper;
 use super::{
-    modules, parse_bounded,
+    bindings, modules, parse_bounded,
     project::{self, ProjectFile},
 };
 pub use completion::CallbackCheck;
@@ -338,7 +338,14 @@ pub fn continuations(
                     .callbacks
                     .iter()
                     .zip(&y.callbacks)
-                    .map(|(left, right)| completion::check(left, right, &original, &candidate))
+                    .map(|(left, right)| {
+                        completion::check(
+                            left,
+                            right,
+                            sources,
+                            [original.semantic.scoping(), candidate.semantic.scoping()],
+                        )
+                    })
                     .collect(),
                 callbacks: [&x.callbacks, &y.callbacks]
                     .map(|args| args.iter().map(|f| range(f.span)).collect()),
@@ -349,4 +356,137 @@ pub fn continuations(
         result.sort_unstable_by_key(|r| r.calls[0][0]);
         Ok(result)
     })
+}
+
+#[derive(Serialize)]
+pub struct CallbackReplacement {
+    comma_bytes: [Vec<u32>; 2],
+    intermediate_sha256: [String; 2],
+    callbacks: [[u32; 2]; 2],
+    check: CallbackCheck,
+}
+
+fn enclosing_handler<'a>(semantic: &Semantic<'a>, offset: u32) -> Option<&'a Function<'a>> {
+    semantic
+        .nodes()
+        .iter()
+        .filter_map(|node| {
+            let AstKind::CallExpression(call) = node.kind() else {
+                return None;
+            };
+            call.arguments.iter().find_map(|arg| {
+                let Argument::FunctionExpression(f) = arg else {
+                    return None;
+                };
+                (!f.r#async && !f.generator && (f.span.start..f.span.end).contains(&offset))
+                    .then_some(f.as_ref())
+            })
+        })
+        .min_by_key(|f| f.span.size())
+}
+
+fn locate(
+    [original, candidate]: [&str; 2],
+    [a, b]: [&Semantic<'_>; 2],
+) -> Option<CallbackReplacement> {
+    if dynamic(a) || dynamic(b) {
+        return None;
+    }
+    let diff = original
+        .bytes()
+        .zip(candidate.bytes())
+        .position(|(x, y)| x != y)?;
+    let offset = u32::try_from(diff).ok()?;
+    let left = enclosing_handler(a, offset)?;
+    let right = enclosing_handler(b, offset)?;
+    if left.span.start != right.span.start
+        || original[left.span.end as usize..] != candidate[right.span.end as usize..]
+    {
+        return None;
+    }
+    let check = completion::check(
+        left,
+        right,
+        [original, candidate],
+        [a.scoping(), b.scoping()],
+    );
+    if !matches!(
+        check,
+        CallbackCheck::ProvenEquivalent {
+            method: "tail_completion",
+            ..
+        }
+    ) {
+        return None;
+    }
+    Some(CallbackReplacement {
+        callbacks: [range(left.span), range(right.span)],
+        comma_bytes: Default::default(),
+        intermediate_sha256: [original, candidate].map(|s| crate::sha256(s.as_bytes())),
+        check,
+    })
+}
+
+#[doc = "Assumes standard effect-free global undefined lookup and no source reflection.\n# Errors\nRejects malformed or over-budget emitted modules."]
+pub fn callback_equivalence(sources: [&str; 2]) -> Result<Option<CallbackReplacement>, String> {
+    let [original, candidate] = sources;
+    if !sources
+        .iter()
+        .any(|s| s.contains("return undefined;") || s.contains("return;"))
+    {
+        return Ok(None);
+    }
+    if original == candidate {
+        return Ok(None);
+    }
+    let (direct, forms) = parse_bounded(
+        sources,
+        SourceType::mjs(),
+        false,
+        8192,
+        true,
+        |[(_, a), (_, b)]| {
+            if let Some(proof) = locate(sources, [a, b]) {
+                return Ok((Some(proof), [None, None]));
+            }
+            Ok((
+                None,
+                [
+                    bindings::without_binding_commas(original, a),
+                    bindings::without_binding_commas(candidate, b),
+                ],
+            ))
+        },
+    )?;
+    if direct.is_some() || forms.iter().all(Option::is_none) {
+        return Ok(direct);
+    }
+    let normalized = [
+        forms[0].as_deref().unwrap_or(original),
+        forms[1].as_deref().unwrap_or(candidate),
+    ];
+    let Some(mut proof) = parse_bounded(
+        normalized,
+        SourceType::mjs(),
+        false,
+        8192,
+        true,
+        |[(_, a), (_, b)]| Ok(locate(normalized, [a, b])),
+    )?
+    else {
+        return Ok(None);
+    };
+    for (side, form) in forms.iter().enumerate() {
+        if let Some(text) = form {
+            let Some(identity) = bindings::binding_identity([sources[side], text])? else {
+                return Ok(None);
+            };
+            if identity.canonical != *text || !identity.comma_bytes[1].is_empty() {
+                return Ok(None);
+            }
+            let [positions, _] = identity.comma_bytes;
+            proof.comma_bytes[side] = positions;
+        }
+    }
+    Ok(Some(proof))
 }
