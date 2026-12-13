@@ -7,6 +7,10 @@ use std::collections::BTreeSet;
 pub(super) struct Samples(BTreeSet<String>);
 
 impl Samples {
+    pub(super) fn literal(&mut self, text: &str) {
+        self.insert(text, false);
+    }
+
     pub(super) fn add(&mut self, text: &str, insensitive: bool, pattern: &Pattern<'_>) {
         for word in text
             .split(|c: char| !c.is_ascii_alphanumeric())
@@ -14,7 +18,7 @@ impl Samples {
         {
             self.insert(word, insensitive);
         }
-        for variant in 0..4 {
+        for variant in 0..16 {
             let mut sample = Sample {
                 text: String::new(),
                 variant,
@@ -53,7 +57,7 @@ impl Samples {
         }
         let mut inputs: Vec<_> = self.0.into_iter().take(256 - seeds.len()).collect();
         inputs.extend(seeds.map(str::to_owned));
-        inputs.sort_unstable();
+        inputs.sort_unstable_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
         inputs
     }
 }
@@ -78,7 +82,7 @@ impl Sample {
             CharacterClassEscapeKind::D => '0',
             CharacterClassEscapeKind::S => ' ',
             CharacterClassEscapeKind::NegativeW => '-',
-            _ => ['s', 'k', 'a', 'z'][self.variant],
+            _ => ['s', 'k', 'a', 'z'][self.variant % 4],
         }
     }
 
@@ -106,7 +110,7 @@ impl Sample {
                 return Some(());
             }
             Term::Character(c) => char::from_u32(c.value)?,
-            Term::Dot(_) => ['a', '😀', 'k', 's'][self.variant],
+            Term::Dot(_) => ['a', '😀', 'k', 's'][self.variant % 4],
             Term::CharacterClassEscape(e) => self.class(e.kind),
             Term::CharacterClass(group) if !group.negative => {
                 let member = group.body.get(self.variant % group.body.len().max(1))?;
@@ -115,7 +119,7 @@ impl Sample {
                     CharacterClassContents::CharacterClassEscape(e) => self.class(e.kind),
                     CharacterClassContents::CharacterClassRange(r) => {
                         let range = r.min.value..=r.max.value;
-                        let target = ['s', 'k', 'S', 'K'][self.variant];
+                        let target = ['s', 'k', 'S', 'K'][self.variant % 4];
                         if range.contains(&u32::from(target)) {
                             target
                         } else {

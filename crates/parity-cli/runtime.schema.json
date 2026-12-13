@@ -178,7 +178,9 @@
         "inputs": {
           "type": "array",
           "minItems": 1,
-          "items": { "$ref": "#/$defs/probeString" },
+          "items": {
+            "oneOf": [{ "$ref": "#/$defs/probeString" }, { "$ref": "#/$defs/probeRecord" }]
+          },
           "maxItems": 1
         },
         "original": { "$ref": "#/$defs/probeValue" },
@@ -209,6 +211,22 @@
           "minItems": 0,
           "items": { "$ref": "#/$defs/probeWitness" },
           "maxItems": 1
+        },
+        "records": {
+          "type": "object",
+          "required": ["fields", "attempted"],
+          "additionalProperties": false,
+          "properties": {
+            "fields": {
+              "type": "array",
+              "maxItems": 4,
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+            },
+            "attempted": { "type": "integer", "minimum": 0, "maximum": 256 }
+          },
+          "if": { "properties": { "attempted": { "minimum": 1 } } },
+          "then": { "properties": { "fields": { "minItems": 1 } } }
         }
       },
       "allOf": [
@@ -221,6 +239,21 @@
           "if": { "properties": { "status": { "const": "UNSUPPORTED" } } },
           "then": { "properties": { "completed": { "const": 0 } } },
           "else": { "properties": { "completed": { "type": "integer", "minimum": 1 } } }
+        },
+        {
+          "if": {
+            "properties": {
+              "counterexamples": {
+                "contains": {
+                  "properties": { "inputs": { "contains": { "$ref": "#/$defs/probeRecord" } } }
+                }
+              }
+            }
+          },
+          "then": {
+            "required": ["records"],
+            "properties": { "records": { "properties": { "attempted": { "minimum": 1 } } } }
+          }
         }
       ]
     },
@@ -261,7 +294,7 @@
         "interpreter_sha256"
       ],
       "properties": {
-        "schema_version": { "const": "parity.string-probes.v1" },
+        "schema_version": { "enum": ["parity.string-probes.v1", "parity.string-probes.v2"] },
         "scope": { "type": "string", "minLength": 1 },
         "status": { "enum": ["NOT_EQUIVALENT", "INCONCLUSIVE", "UNSUPPORTED", "TIMEOUT"] },
         "assumptions": {
@@ -291,6 +324,25 @@
         "different_exports": { "type": "integer", "minimum": 0 }
       },
       "allOf": [
+        {
+          "if": { "properties": { "schema_version": { "const": "parity.string-probes.v2" } } },
+          "then": {
+            "properties": {
+              "files": {
+                "items": { "properties": { "entries": { "items": { "required": ["records"] } } } }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "files": {
+                "items": {
+                  "properties": { "entries": { "items": { "properties": { "records": false } } } }
+                }
+              }
+            }
+          }
+        },
         {
           "if": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } },
           "then": {
@@ -352,6 +404,21 @@
           "then": { "required": ["diagnostic"] }
         }
       ]
+    },
+    "probeRecord": {
+      "type": "object",
+      "required": ["kind", "payload"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "string_record" },
+        "payload": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 4,
+          "propertyNames": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "additionalProperties": { "type": "string", "maxLength": 128 }
+        }
+      }
     }
   },
   "allOf": [

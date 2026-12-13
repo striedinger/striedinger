@@ -51,7 +51,7 @@ Under ECMA-262 [lexical grammar](https://tc39.es/ecma262/#sec-ecmascript-languag
 
 `comment_identity` rows retain the two emitted hashes. `removed_lines` lists the half-open UTF-8 byte ranges in each emitted module. Removing ranges in descending order must give `canonical_sha256` on both sides. A structural pass using any such row reports `runtime_syntax_identity`. This is a grammar argument trusted through Oxc and the Rust span checks. It has no independent Lean certificate.
 
-For still-unsupported modules, [string probes](string-probes.md) can find concrete differences in exported functions in modules with regular expression tests or template literals. The optional `string_probes` section records these separately and leaves verification coverage unchanged.
+For still-unsupported modules, [string probes](string-probes.md) can find concrete differences in exported functions in modules with regular expression tests, string searches or template literals. The optional `string_probes` section records these separately and leaves verification coverage unchanged.
 
 ## Compiler boundary
 

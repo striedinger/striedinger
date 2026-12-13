@@ -8,6 +8,11 @@ function encode(value) {
   return { kind: typeof value, payload: value };
 }
 
+function primitive(value) {
+  if (value !== null && typeof value === "object") throw stopped;
+  return value;
+}
+
 function join(left, right) {
   if (left.length + right.length > 256) throw stopped;
   return left + right;
@@ -36,7 +41,7 @@ function compileModule(ir) {
             const [parts, values] = args;
             let text = parts[0];
             for (let i = 0; i < values.length; i++) {
-              text = join(text, String(expr(values[i])));
+              text = join(text, String(primitive(expr(values[i]))));
               text = join(text, parts[i + 1]);
             }
             return text;
@@ -45,10 +50,27 @@ function compileModule(ir) {
             const left = expr(args[0]);
             const right = expr(args[1]);
             if (typeof left !== "string" && typeof right !== "string") throw stopped;
-            return join(String(left), String(right));
+            return join(String(primitive(left)), String(primitive(right)));
           }
           case "is_nan": return Number.isNaN(expr(args));
           case "not": return !expr(args);
+          case "field": {
+            const value = expr(args[0]);
+            if (typeof input !== "object" || input !== value || !Object.hasOwn(value, args[1])) throw stopped;
+            return value[args[1]];
+          }
+          case "search": {
+            const value = expr(args[1]);
+            if (typeof value !== "string") throw stopped;
+            const needle = expr(args[2]);
+            if (typeof needle !== "string") throw stopped;
+            switch (args[0]) {
+              case "startsWith": return value.startsWith(needle);
+              case "endsWith": return value.endsWith(needle);
+              case "includes": return value.includes(needle);
+              default: throw stopped;
+            }
+          }
           case "trim": {
             const v = expr(args);
             if (typeof v !== "string") throw stopped;
@@ -93,7 +115,7 @@ function compileModule(ir) {
       return result?.value;
     }
     try {
-      return call(ir.exports[name], input, 1);
+      return primitive(call(ir.exports[name], input, 1));
     } catch (e) {
       if (e !== stopped) throw e;
       return stopped;
@@ -101,27 +123,46 @@ function compileModule(ir) {
   };
 }
 
-function probe({ modules, exports, inputs }) {
+function* samples(inputs, fields) {
+  yield* inputs;
+  if (!fields.length) return;
+  let remaining = 256;
+  for (const text of inputs) {
+    const variants = text === "" ? 1 : fields.length + Number(fields.length > 1);
+    for (let i = 0; i < variants; i++) {
+      if (remaining-- === 0) return;
+      const record = Object.create(null);
+      for (const key of fields) record[key] = i === fields.length || key === fields[i] ? text : "";
+      yield Object.freeze(record);
+    }
+  }
+}
+
+function probe({ modules, exports, inputs, record_fields }) {
   const [before, after] = modules.map(compileModule);
   return exports.map(name => {
     const declarations = modules.map(m => m.functions[m.exports[name]].span);
     let completed = 0;
     let skipped = 0;
-    for (const text of inputs) {
-      const a = before(name, text);
-      const b = after(name, text);
+    const fields = Object.hasOwn(record_fields, name) ? record_fields[name] : [];
+    const records = { fields, attempted: 0 };
+    for (const input of samples(inputs, fields)) {
+      if (typeof input === "object") records.attempted++;
+      const a = before(name, input);
+      const b = after(name, input);
       if (a === stopped || b === stopped) {
         skipped++;
         continue;
       }
       completed++;
       if (!Object.is(a, b)) {
-        if (!Object.is(a, before(name, text)) || !Object.is(b, after(name, text))) throw new Error();
-        const witness = { inputs: [encode(text)], original: encode(a), candidate: encode(b) };
-        return { name, declarations, completed, skipped, status: "NOT_EQUIVALENT", counterexamples: [witness] };
+        if (!Object.is(a, before(name, input)) || !Object.is(b, after(name, input))) throw new Error();
+        const argument = typeof input === "string" ? encode(input) : { kind: "string_record", payload: input };
+        const witness = { inputs: [argument], original: encode(a), candidate: encode(b) };
+        return { name, declarations, completed, skipped, records, status: "NOT_EQUIVALENT", counterexamples: [witness] };
       }
     }
-    return { name, declarations, completed, skipped, status: completed ? "TESTED_ONLY" : "UNSUPPORTED", counterexamples: [] };
+    return { name, declarations, completed, skipped, records, status: completed ? "TESTED_ONLY" : "UNSUPPORTED", counterexamples: [] };
   });
 }
 const work = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
