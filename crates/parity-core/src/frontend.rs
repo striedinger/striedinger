@@ -30,11 +30,13 @@ pub use probes::{StringProbe, string_probe};
 mod project;
 pub use project::{ProjectFile, ProjectGraph};
 mod records;
+mod regexp;
 pub use modules::{Comparison, Entry, lower_comparison, lower_locals};
 pub use outputs::Shape;
 use outputs::{Returned, returned};
 use records::Reads;
 pub use records::{Layout, Path, Slot, lower_records};
+pub use regexp::{RegExpEquivalence, RegExpSite, regexp_intrinsic_equivalence};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

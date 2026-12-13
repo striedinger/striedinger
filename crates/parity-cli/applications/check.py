@@ -1292,6 +1292,81 @@ def check_string_probes(cli, folder, validator):
     print(f"Replayed {len(exports)} Unicode, template and record witnesses against independent TypeScript output on Node and Bun")
 
 
+def check_regexp_policy(cli, folder, validator, emission):
+    roots = [folder / "regexp" / side / "source" for side in ("original", "candidate")]
+    data = []
+    source = r"""export function match(x: unknown) {
+  const label = "😀";
+  return [label, /([a-z]+)(\d+)?|(\s+)/.exec(x), /^(?:\w|一)+$/.test(x)];
+}"""
+    for i, path in enumerate(roots):
+        path.mkdir(parents=True)
+        (path / "entry.mts").write_text(source.replace("/.", "/u.") if i else source)
+        config = path.parent / "config.json"
+        config.write_text(json.dumps({"files": ["source/entry.mts"],
+                                      "compilerOptions": emission["properties"]["compiler"]["const"]["options"]}))
+        subprocess.run(["pnpm", "exec", "tsc", "--project", config], cwd=root, check=True, timeout=60)
+        data.append((path.parent / "out/entry.mjs").read_bytes())
+    proc = subprocess.run([cli, "emission", "--runtime", "--assume-regexp-intrinsics", *roots],
+                          capture_output=True, timeout=60, check=True)
+    report = json.loads(proc.stdout)
+    validator.validate(report)
+    row, = report["changes"]
+    if report["evidence_kind"] != "runtime_regexp_equivalence" or row["method"] != "regexp_equivalence":
+        raise RuntimeError(report)
+    sites = row["regexp_sites"]
+    if [s["method"] for s in sites] != ["exec", "test"] or any(s["unicode_side"] != 1 for s in sites):
+        raise RuntimeError(sites)
+    for side, code in enumerate(data):
+        if hashlib.sha256(code).hexdigest() != row["emitted_sha256"][side]:
+            raise RuntimeError("Incorrect source hash")
+        for site in sites:
+            start, end = site["literals"][side]
+            if code[start] != 47 or not code[start:end].endswith(b"/u" if side else b"/"):
+                raise RuntimeError("Wrong literal offsets")
+    clean = data[1]
+    for site in reversed(sites):
+        offset = site["literals"][1][1] - 1
+        clean = clean[:offset] + clean[offset+1:]
+    if clean != data[0] or hashlib.sha256(clean).hexdigest() != row["canonical_sha256"]:
+        raise RuntimeError("Regexp evidence failed to reconstruct the original")
+    for altered in (dict(report, semantic_model="isolated-esm-runtime-v3"),
+                    dict(report, assumptions=report["assumptions"][:-1]),
+                    dict(report, assume_regexp_intrinsics=False),
+                    dict(report, evidence_kind="runtime_syntax_identity"),
+                    dict(report, coverage=dict(report["coverage"], regexp_equivalence=0)),
+                    dict(report, changes=[dict(row, regexp_sites=[])])):
+        if validator.is_valid(altered):
+            raise RuntimeError("Accepted a mislabeled RegExp guarantee")
+    driver = r"""
+function observe(match, value) {
+  const hints = [];
+  const input = {[Symbol.toPrimitive](hint){hints.push(hint); return value}};
+  try {
+    const [label, result, test] = match(input);
+    if (hints.join() !== "string,string") throw Error("coercion count");
+    return JSON.stringify([label,test,result,result?.index,result?.input,result?.groups]);
+  } catch (error) {
+    if (typeof value !== "symbol" || !(error instanceof TypeError) || hints.join() !== "string") throw error;
+    return "threw";
+  }
+}
+const atoms = ["", "a", "0", "a5", " ", "\uFEFF", "\n", "\u017f", "一", "😀", "\ud800", "\udfff"];
+for (const left of atoms) for (const middle of atoms) for (const right of atoms) {
+  const s = left + middle + right;
+  if (observe(before,s) !== observe(after,s)) throw Error("different result");
+}
+if (observe(before, Symbol()) !== observe(after, Symbol())) throw Error("completion");
+if (before("😀a")[1].index !== 2 || after("😀a")[1].index !== 2) throw Error("UTF-16 index");
+RegExp.prototype.exec = function () {return this.unicode ? [] : null};
+if (before("a")[2] === after("a")[2]) throw Error("expected intrinsic dependency");
+"""
+    code = data[0].replace(b"function match(", b"function before(") + data[1].replace(b"function match(", b"function after(")
+    for engine in (["node", "--permission", "--input-type=module", "-"], ["bun", "-"]):
+        subprocess.run(engine, input=code + driver.encode(), check=True, timeout=8)
+    print("Checked 1728 RegExp inputs, captures, UTF-16 offsets, abrupt coercion and overridden exec on Node and Bun")
+
+
 def check_call_groups(cli, folder, validator, emission):
     roots = [folder / "groups" / side / "source" for side in ("original", "candidate")]
     source = """export function view(choose, fail) {
@@ -1411,6 +1486,7 @@ def check_runtime(cli, folder):
     check_string_probes(cli, folder, validator)
     check_comment_lines(cli, folder, validator, emission)
     check_call_groups(cli, folder, validator, emission)
+    check_regexp_policy(cli, folder, validator, emission)
     base = folder / "runtime"
     roots = [base / side / "source" for side in ("original", "candidate")]
     emitted = []

@@ -32,6 +32,13 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         }
         _ => (false, args),
     };
+    let (regexp, args) = match args {
+        [option, rest @ ..] if runtime && option == "--assume-regexp-intrinsics" => {
+            runtime::assume_regexp(report);
+            (true, rest)
+        }
+        _ => (false, args),
+    };
     let (origin, trees) = changes::snapshots(args)?;
     report["origin"] = origin;
     report["snapshot_sha256"] = json!(trees.each_ref().map(identity));
@@ -43,7 +50,7 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     report["emitted_snapshot_sha256"] = json!(outputs.each_ref().map(identity));
     let started = Instant::now();
     let identities = if runtime {
-        runtime::normalize(&trees, &mut outputs, report)
+        runtime::normalize(&trees, &mut outputs, report, regexp)
     } else {
         BTreeMap::new()
     };
@@ -67,23 +74,23 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         report["selector_evidence"] = nested;
     }
     report["coverage"] = checks.coverage;
-    let comments = identities
-        .values()
-        .filter(|row| row["method"] == "comment_identity")
-        .count();
-    let groups = identities
-        .values()
-        .filter(|r| r["method"] == "call_group_identity")
-        .count();
+    let count = |name: &str| identities.values().filter(|r| r["method"] == name).count();
+    let comments = count("comment_identity");
+    let groups = count("call_group_identity");
+    let patterns = count("regexp_equivalence");
     if runtime {
-        report["coverage"]["binding_identity"] = json!(identities.len() - comments - groups);
+        report["coverage"]["binding_identity"] = json!(count("binding_identity"));
         report["coverage"]["call_group_identity"] = json!(groups);
         report["coverage"]["comment_identity"] = json!(comments);
+        if regexp {
+            report["coverage"]["regexp_equivalence"] = json!(patterns);
+        }
         report["string_probes"] = probes::run(&outputs, &checks.entries);
     }
     report["changes"] = Json::Array(checks.entries);
     report["status"] = json!(checks.status);
     report["evidence_kind"] = json!(match checks.status {
+        "PROVEN_EQUIVALENT" if patterns > 0 => "runtime_regexp_equivalence",
         "PROVEN_EQUIVALENT" if comments > 0 || groups > 0 => "runtime_syntax_identity",
         "PROVEN_EQUIVALENT" if !identities.is_empty() => "runtime_binding_identity",
         "PROVEN_EQUIVALENT" => "emitted_byte_identity",

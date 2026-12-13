@@ -1,5 +1,8 @@
 use super::{BTreeMap, Json, Snapshot, identity, json, sha256};
-use parity_core::{ECMA262_REVISION, binding_identity, call_group_identity, comment_identity};
+use parity_core::{
+    ECMA262_REVISION, binding_identity, call_group_identity, comment_identity,
+    regexp_intrinsic_equivalence,
+};
 
 pub(super) fn configure(report: &mut Json) {
     report["schema_version"] = json!("parity.runtime.v1");
@@ -20,10 +23,26 @@ pub(super) fn configure(report: &mut Json) {
         ));
 }
 
+pub(super) fn assume_regexp(report: &mut Json) {
+    report["semantic_model"] = json!("isolated-esm-regexp-v1");
+    report["assume_regexp_intrinsics"] = json!(true);
+    report["assumptions"].as_array_mut().expect("assumptions").push(json!("Standard RegExp.prototype.test and RegExp.prototype.exec data properties remain unmodified throughout evaluation, including argument evaluation and coercion. No observation of legacy RegExp statics."));
+    report["observable_equivalence"] = json!(
+        "Runtime syntax identity, equal direct RegExp test and exec behavior including captures, UTF-16 offsets, argument effects and abrupt completion, and universal replacements under selector_evidence."
+    );
+    report["input_domain"] = json!(
+        "All JavaScript inputs for structural and RegExp comparisons under the recorded assumptions. See selector_evidence for further restrictions."
+    );
+    report["trusted_computing_base"].as_array_mut().expect("trust list").push(json!("Oxc regex AST and Parity nonempty BMP pattern checks, receiver pairing and Unicode matching argument"));
+    report["resource_budget"]["regexp_sites_per_module"] = json!(128);
+    report["resource_budget"]["regexp_pattern_bytes"] = json!(512);
+}
+
 pub(super) fn normalize(
     inputs: &[Snapshot; 2],
     outputs: &mut [Snapshot; 2],
     report: &mut Json,
+    regexp: bool,
 ) -> BTreeMap<String, Json> {
     let mut evidence = BTreeMap::new();
     let [before, after] = outputs;
@@ -53,6 +72,11 @@ pub(super) fn normalize(
             (
                 calls.canonical,
                 json!({"method":"call_group_identity","group_bytes":calls.group_bytes}),
+            )
+        } else if regexp && let Ok(Some(matched)) = regexp_intrinsic_equivalence([a, b]) {
+            (
+                matched.canonical,
+                json!({"method":"regexp_equivalence","regexp_sites":matched.sites}),
             )
         } else {
             continue;

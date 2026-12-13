@@ -54,6 +54,9 @@ if order["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(order, scope
 paths = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/JsxPaths.lean")
 if paths["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(paths, scope="source equivalence")):
     raise RuntimeError("unexpected path theorem dependencies or scope")
+scan = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/UnicodeScan.lean")
+if scan["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(scan, scope="source equivalence")):
+    raise RuntimeError("unexpected Unicode search theorem dependencies or scope")
 legacy = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/Bitwise.lean")
 with tempfile.TemporaryDirectory() as folder:
     modified = Path(folder) / "modified.lean"
@@ -62,6 +65,8 @@ with tempfile.TemporaryDirectory() as folder:
     modified.write_text((core / "proofs/JsxOrder.lean").read_text().replace("p != 0", "p == 0"))
     check(2, "INCONCLUSIVE", "verify-proof", modified)
     modified.write_text((core / "proofs/JsxPaths.lean").read_text().replace("exact ih _ _", "admit"))
+    check(2, "INCONCLUSIVE", "verify-proof", modified)
+    modified.write_text((core / "proofs/UnicodeScan.lean").read_text().replace("exact ih (start + 2)", "sorry"))
     check(2, "INCONCLUSIVE", "verify-proof", modified)
     certificate = Path(folder) / "checked.json"
     check(0, "PROVEN_EQUIVALENT", *bitwise, "--proof", certificate)
