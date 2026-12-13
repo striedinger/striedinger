@@ -17,7 +17,7 @@ enum Hook {
 
 #[derive(Serialize)]
 pub struct InitialRender {
-    record_props: BTreeSet<String>,
+    pub(super) record_props: BTreeSet<String>,
     hooks: Vec<Hook>,
     returned: Bytes,
     constructors: Vec<Bytes>,

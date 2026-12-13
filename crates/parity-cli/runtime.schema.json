@@ -116,7 +116,8 @@
     "render_paths": { "$ref": "#/$defs/renderPaths" },
     "host_changes": { "$ref": "#/$defs/hostChanges" },
     "host_returns": { "$ref": "#/$defs/hostReturns" },
-    "range_writes": { "$ref": "#/$defs/rangeWrites" }
+    "range_writes": { "$ref": "#/$defs/rangeWrites" },
+    "frame_replays": { "$ref": "#/$defs/frameReplays" }
   },
   "$defs": {
     "callbackCheck": {
@@ -1945,6 +1946,247 @@
       },
       "additionalProperties": false
     },
+    "deliveredFrame": {
+      "type": "object",
+      "required": ["write", "observed", "rescheduled", "buffer_length"],
+      "properties": {
+        "write": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "observed": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "rescheduled": { "oneOf": [{ "$ref": "#/$defs/asyncSpan" }, { "type": "null" }] },
+        "buffer_length": {
+          "oneOf": [{ "enum": [32, 64, 128, 256, 512, 1024, 2048] }, { "type": "null" }]
+        }
+      },
+      "additionalProperties": false
+    },
+    "framePair": {
+      "type": "object",
+      "required": ["range_pair", "replay"],
+      "properties": {
+        "range_pair": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "replay": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["prop", "callbacks", "cases"],
+              "properties": {
+                "prop": { "type": "string", "minLength": 1, "maxLength": 256 },
+                "callbacks": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": { "$ref": "#/$defs/asyncSpan" }
+                },
+                "cases": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "object",
+                    "required": ["input", "sides"],
+                    "properties": {
+                      "input": {
+                        "type": "object",
+                        "required": ["kind", "value"],
+                        "properties": {
+                          "kind": { "const": "number" },
+                          "value": { "type": "integer", "minimum": 0, "maximum": 65535 }
+                        },
+                        "additionalProperties": false
+                      },
+                      "sides": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "items": {
+                          "type": "object",
+                          "required": ["steps", "frames"],
+                          "properties": {
+                            "steps": { "type": "integer", "minimum": 1, "maximum": 1000000 },
+                            "frames": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 1,
+                              "items": { "$ref": "#/$defs/deliveredFrame" }
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["prop", "callbacks", "cases"],
+              "properties": {
+                "prop": { "type": "string", "minLength": 1, "maxLength": 256 },
+                "callbacks": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": { "$ref": "#/$defs/asyncSpan" }
+                },
+                "cases": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 1,
+                  "items": {
+                    "type": "object",
+                    "required": ["input", "sides"],
+                    "properties": {
+                      "input": {
+                        "type": "object",
+                        "required": ["kind", "samples"],
+                        "properties": {
+                          "kind": { "const": "audio" },
+                          "samples": { "const": [0, 1, 0] }
+                        },
+                        "additionalProperties": false
+                      },
+                      "sides": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "items": {
+                          "type": "object",
+                          "required": ["steps", "frames"],
+                          "properties": {
+                            "steps": { "type": "integer", "minimum": 1, "maximum": 1000000 },
+                            "frames": {
+                              "type": "array",
+                              "minItems": 3,
+                              "maxItems": 3,
+                              "items": { "$ref": "#/$defs/deliveredFrame" }
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["prop", "callbacks", "cases"],
+              "properties": {
+                "prop": { "const": null },
+                "callbacks": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": { "$ref": "#/$defs/asyncSpan" }
+                },
+                "cases": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 1,
+                  "items": {
+                    "type": "object",
+                    "required": ["input", "sides"],
+                    "properties": {
+                      "input": {
+                        "type": "object",
+                        "required": ["kind"],
+                        "properties": { "kind": { "const": "empty" } },
+                        "additionalProperties": false
+                      },
+                      "sides": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "items": {
+                          "type": "object",
+                          "required": ["steps", "frames"],
+                          "properties": {
+                            "steps": { "type": "integer", "minimum": 1, "maximum": 1000000 },
+                            "frames": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 1,
+                              "items": { "$ref": "#/$defs/deliveredFrame" }
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "frameReplays": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "status",
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "assumptions",
+        "trusted_computing_base",
+        "resource_budget",
+        "pairs"
+      ],
+      "properties": {
+        "schema_version": { "const": "parity.frame-replays.v1" },
+        "status": { "const": "TESTED_ONLY" },
+        "scope": {
+          "const": "Concrete executions of linked effect setups and delivered animation frames in the Parity host model. No route, browser, accessibility or application verdict."
+        },
+        "input_domain": {
+          "const": "Fresh setup per case. The named prop is the indicated number or an opaque media stream. Other required record props are empty. Audio frames fill every sample with the indicated value."
+        },
+        "observable_equivalence": {
+          "const": "Compare range readings after each delivered frame. The write is computed by interpreting the linked call argument. The native child retains its initial value."
+        },
+        "assumptions": {
+          "const": [
+            "Initial render assumptions apply. Descriptors mount directly with stable refs and parents. Run the one effect once, then deliver pending callbacks in order without other work or cleanup.",
+            "Standard globals and prototypes. Frame IDs start at 1. Canvas is initially 300 by 150 with zero client dimensions, device pixel ratio 1, inert drawing and style operations.",
+            "Audio setup succeeds. A connected analyser copies the prescribed samples synchronously. The only range mutation is the recorded parent attribute write. No exceptions or interference."
+          ]
+        },
+        "trusted_computing_base": {
+          "const": [
+            "Pinned TypeScript emission",
+            "Oxc syntax, spans and lexical references",
+            "Parity initial render, range linkage, concrete interpreter and host model"
+          ]
+        },
+        "resource_budget": {
+          "const": {
+            "steps_per_module": 1000000,
+            "depth": 48,
+            "locals": 64,
+            "buffer_length": 2048,
+            "frames_per_case": 3
+          }
+        },
+        "pairs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/framePair" }
+        }
+      },
+      "additionalProperties": false
+    },
     "rangeEffect": {
       "type": "object",
       "required": ["allocation", "setup", "capture", "frame", "write", "argument"],
@@ -2079,6 +2321,7 @@
     }
   },
   "allOf": [
+    { "if": { "required": ["frame_replays"] }, "then": { "required": ["range_writes"] } },
     { "if": { "required": ["range_writes"] }, "then": { "required": ["host_returns"] } },
     {
       "if": { "required": ["host_returns"] },
