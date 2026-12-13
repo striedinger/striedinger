@@ -1,0 +1,139 @@
+mod compiler;
+
+use super::{File, Json, Snapshot, changes, identity, json, sha256};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::Instant,
+};
+
+pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
+    *report = json!({
+        "schema_version":"parity.emission.v1","semantic_model":"isolated-esm-v1",
+        "status":"UNSUPPORTED","parity":env!("CARGO_PKG_VERSION"),
+        "scope":"Pinned TypeScript output and fixed remaining files. No type checking, project configuration, bundler, framework, deployment or public type API guarantee.",
+        "observable_equivalence":"Exact emitted JavaScript bytes at identical paths or universal replacement in emitted code under the nested changes report. An output difference alone is inconclusive.",
+        "input_domain":"All runtime inputs for identical artifacts. See selector_evidence for any changed JavaScript.",
+        "assumptions":["Stable snapshots, standard strict ESM, identical execution environment, dependencies and external inputs.","Only emitted modules and unchanged other files are consumed. No observation of original TypeScript or builds. The specified compiler profile is authoritative."],
+        "trusted_computing_base":["Git, filesystem, OS, SHA-256 and Parity snapshot and byte comparisons","Pinned TypeScript native compiler and libraries","Oxc 0.161.0 emitted ESM syntax checks","Nested selector checks have their own assumptions and trusted components"],
+        "compiler":{"version":"7.0.2","platform":"linux-x64","sha256":compiler::BINARY,"libraries_sha256":compiler::LIBRARIES,"options":compiler::options()},
+        "resource_budget":{"compiler_seconds_per_tree":60,"cpu_seconds_per_tree":45,"address_space_mib":3072,"compiler_threads":2,"files_per_tree":20000,"tree_mib":128,"module_bytes":65536},
+        "compiler_ms":{},"changes":[]
+    });
+    let args = match args {
+        [rest @ .., option, format] if option == "--format" && format == "json" => rest,
+        _ => args,
+    };
+    let (origin, trees) = changes::snapshots(args)?;
+    report["origin"] = origin;
+    report["snapshot_sha256"] = json!(trees.each_ref().map(identity));
+    report["status"] = json!("INCONCLUSIVE");
+    let dir = compiler::prepare().map_err(|e| format!("TypeScript 7.0.2 toolchain: {e}"))?;
+    let before = compiler::compile(&trees[0], dir.path(), "original", report)?;
+    let after = compiler::compile(&trees[1], dir.path(), "candidate", report)?;
+    let outputs = [before, after];
+    report["emitted_snapshot_sha256"] = json!(outputs.each_ref().map(identity));
+    let started = Instant::now();
+    let mut nested = Json::Null;
+    if report["emitted_snapshot_sha256"][0] != report["emitted_snapshot_sha256"][1] {
+        changes::compare(
+            json!({"kind":"typescript-emission","profile":"isolated-esm-v1"}),
+            &outputs,
+            started,
+            &mut nested,
+        );
+        nested["duration_ms"] = json!(started.elapsed().as_secs_f64() * 1000.0);
+    }
+    let checks = results(&trees, &outputs, &nested)?;
+    if !nested.is_null() {
+        report["selector_evidence"] = nested;
+    }
+    report["coverage"] = checks.coverage;
+    report["changes"] = Json::Array(checks.entries);
+    report["status"] = json!(checks.status);
+    report["evidence_kind"] = json!(match checks.status {
+        "PROVEN_EQUIVALENT" => "emitted_byte_identity",
+        "SOLVER_VERIFIED" | "NOT_EQUIVALENT" => "emitted_selectors",
+        _ => "partial_emission",
+    });
+    Ok(())
+}
+
+struct Summary {
+    coverage: Json,
+    entries: Vec<Json>,
+    status: &'static str,
+}
+
+fn identical(pair: [Option<&File>; 2]) -> bool {
+    matches!(pair, [Some(a), Some(b)] if a.path == b.path && a.source.is_ok() && a.source == b.source)
+}
+
+fn results(
+    trees: &[Snapshot; 2],
+    outputs: &[Snapshot; 2],
+    nested: &Json,
+) -> Result<Summary, String> {
+    let mut selectors = BTreeMap::new();
+    for entry in nested["changes"].as_array().into_iter().flatten() {
+        let name = entry["paths"][0]
+            .as_str()
+            .or_else(|| entry["paths"][1].as_str())
+            .ok_or("missing emitted path")?;
+        selectors.insert(name, entry);
+    }
+    let keys: BTreeSet<_> = trees.iter().flat_map(|tree| tree.files.keys()).collect();
+    let mut entries = Vec::new();
+    for key in &keys {
+        let files = trees.each_ref().map(|tree| tree.files.get(*key));
+        let paths = files.map(|f| f.map(|f| &f.path));
+        let hashes = files.map(|f| f.map(|f| &f.digest));
+        let pair = outputs.each_ref().map(|out| out.files.get(*key));
+        let same = identical(pair);
+        if paths[0] == paths[1]
+            && hashes[0] == hashes[1]
+            && (same || pair.iter().all(Option::is_none))
+        {
+            continue;
+        }
+        let mut row = if paths[0] != paths[1] || pair.iter().any(Option::is_none) {
+            json!({"status":"UNSUPPORTED","method":"unhandled","diagnostic":"unpaired source or changed non-module file"})
+        } else if same {
+            json!({"status":"PROVEN_EQUIVALENT","method":"byte_identity"})
+        } else {
+            let entry = selectors
+                .get(key.as_str())
+                .ok_or("missing emitted comparison")?;
+            json!({"status":entry["status"],"method":"selector","diagnostic":entry["diagnostic"]})
+        };
+        row["runtime_path"] = json!(key);
+        row["paths"] = json!(paths);
+        row["source_sha256"] = json!(hashes);
+        row["emitted_sha256"] = json!(pair.map(|f| f.map(|f| &f.digest)));
+        entries.push(row);
+    }
+    let count = |s: &str| entries.iter().filter(|e| e["status"] == s).count();
+    let verified = count("SOLVER_VERIFIED");
+    let exact = count("PROVEN_EQUIVALENT");
+    let different = count("NOT_EQUIVALENT");
+    let coverage = json!({"files":keys.len(),"unchanged":keys.len()-entries.len(),"changed":entries.len(),
+        "identical_emission":exact,"solver_verified":verified,"different":different,"unresolved":entries.len()-verified-exact-different,
+        "modules":outputs.each_ref().map(|out|out.files.len())});
+    let status = [
+        "TIMEOUT",
+        "INCONCLUSIVE",
+        "UNSUPPORTED",
+        "NOT_EQUIVALENT",
+        "SOLVER_VERIFIED",
+    ]
+    .into_iter()
+    .find(|s| count(s) > 0)
+    .unwrap_or("PROVEN_EQUIVALENT");
+    if status == "PROVEN_EQUIVALENT" && !nested.is_null() {
+        return Err("unexpected difference in emitted manifest".into());
+    }
+    Ok(Summary {
+        coverage,
+        entries,
+        status,
+    })
+}

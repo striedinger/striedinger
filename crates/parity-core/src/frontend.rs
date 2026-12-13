@@ -50,6 +50,37 @@ fn syntax_cost(source: &str) -> usize {
     cost
 }
 
+#[doc = "# Errors\nRejects invalid emitted ECMAScript modules or oversized compiler output."]
+pub fn validate_emission<'a>(
+    modules: impl Iterator<Item = (&'a str, &'a str)> + Send,
+) -> Result<(), String> {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .stack_size(256 * 1024 * 1024)
+            .spawn_scoped(scope, move || {
+                let mut allocator = Allocator::default();
+                for (path, source) in modules {
+                    if source.len() > 65536 {
+                        return Err(format!("oversized emitted module at {path}"));
+                    }
+                    allocator.reset();
+                    let parsed = Parser::new(&allocator, source, SourceType::mjs()).parse();
+                    if !parsed.diagnostics.is_empty() || parsed.fatal_error {
+                        return Err(format!("invalid emitted syntax at {path}"));
+                    }
+                    let checked = SemanticBuilder::new_compiler().build(&parsed.program);
+                    if !checked.diagnostics.is_empty() {
+                        return Err(format!("invalid emitted module at {path}"));
+                    }
+                }
+                Ok(())
+            })
+            .map_err(|error| error.to_string())?
+            .join()
+            .map_err(|_| "emission syntax validation failed".to_owned())?
+    })
+}
+
 struct Binding {
     expression: Expr,
     nodes: usize,

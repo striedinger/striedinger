@@ -6,20 +6,29 @@ use std::{
     time::Instant,
 };
 
-fn snapshots(args: &[String]) -> Result<(Json, [Snapshot; 2]), String> {
+pub(super) fn snapshots(args: &[String]) -> Result<(Json, [Snapshot; 2]), String> {
     match args {
         [flag, revision, rest @ ..] if flag == "--against" => {
             let root = match rest {
                 [] => ".",
-                [option, path] if option == "--root" && !path.is_empty() && !path.starts_with("--") => path,
+                [option, path]
+                    if option == "--root" && !path.is_empty() && !path.starts_with("--") =>
+                {
+                    path
+                }
                 _ => return Err("expected --against REV [--root directory]".into()),
             };
             let (commit, left) = Snapshot::revision(root, revision)?;
-            Ok((json!({"kind":"git","commit":commit,"root":root,"candidate":"working tree including non-ignored untracked files"}),[left, Snapshot::worktree(root)?]))
+            Ok((
+                json!({"kind":"git","commit":commit,"root":root,"candidate":"working tree including non-ignored untracked files"}),
+                [left, Snapshot::worktree(root)?],
+            ))
         }
-        [a,b] if !a.starts_with("--") && !b.starts_with("--") =>
-            Ok((json!({"kind":"directories","roots":[a,b]}),[Snapshot::directory(a)?, Snapshot::directory(b)?])),
-        _ => Err("expected parity changes BEFORE AFTER or parity changes --against REV [--root directory]".into()),
+        [a, b] if !a.starts_with("--") && !b.starts_with("--") => Ok((
+            json!({"kind":"directories","roots":[a,b]}),
+            [Snapshot::directory(a)?, Snapshot::directory(b)?],
+        )),
+        _ => Err("expected BEFORE AFTER or --against REV [--root directory]".into()),
     }
 }
 
@@ -187,15 +196,23 @@ fn check(
 }
 
 pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
-    let mut budget = Budget {
-        remaining: MAX_REPLACEMENTS,
-        checks: 0,
-        reused: 0,
-        nodes: 0,
-        verified: BTreeMap::new(),
-        start: Instant::now(),
+    let args = match args {
+        [rest @ .., option, format] if option == "--format" && format == "json" => rest,
+        _ => args,
     };
-    *report = json!({
+    let start = Instant::now();
+    match snapshots(args) {
+        Ok((origin, trees)) => compare(origin, &trees, start, report),
+        Err(reason) => {
+            *report = initial();
+            return Err(reason);
+        }
+    }
+    Ok(())
+}
+
+fn initial() -> Json {
+    json!({
         "schema_version":"parity.changes.v1","semantic_model":"selector-js-v2","status":"UNSUPPORTED",
         "scope":"Universal replacement of every changed function body or JSX expression in a fixed source context. A failed substitution need not be reachable in this application.",
         "observable_equivalence":"SameValue for returns and JSX values, ToBoolean for JSX conditions. Pure replacements terminate without effects. Preserved tests evaluate the identical operand once, retaining its effects and completion.",
@@ -209,12 +226,19 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         "parity":env!("CARGO_PKG_VERSION"),
         "resource_budget":{"replacements":MAX_REPLACEMENTS,"solver_invocations":MAX_CHECKS,"lowered_nodes":MAX_NODES,"scheduling_seconds":120,"solver_ms":5000,"solver_memory_mb":512,"solver_rlimit":10_000_000,"syntax_units":8192,"source_bytes":65536,"parameters":8},
         "changes":[]
-    });
-    let args = match args {
-        [rest @ .., option, format] if option == "--format" && format == "json" => rest,
-        _ => args,
+    })
+}
+
+pub(super) fn compare(origin: Json, trees: &[Snapshot; 2], start: Instant, report: &mut Json) {
+    *report = initial();
+    let mut budget = Budget {
+        remaining: MAX_REPLACEMENTS,
+        checks: 0,
+        reused: 0,
+        nodes: 0,
+        verified: BTreeMap::new(),
+        start,
     };
-    let (origin, trees) = snapshots(args)?;
     let mut libraries = trees
         .each_ref()
         .map(|tree| HelperLibrary::new(tree.module_files().collect()));
@@ -246,7 +270,6 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         report["diagnostic"] = json!("no changed function bodies to verify");
     }
     report["changes"] = Json::Array(changes);
-    Ok(())
 }
 
 fn model(changes: &[Json], report: &mut Json) {

@@ -1,0 +1,142 @@
+use serde_json::{Value, json};
+use std::{fs, path::Path, process::Command};
+use tempfile::tempdir;
+
+fn check(root: &Path, code: i32) -> Value {
+    let output = Command::new(env!("CARGO_BIN_EXE_parity"))
+        .args(["emission", "before", "after", "--format", "json"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(output.status.code(), Some(code), "{report}");
+    assert_eq!(report["schema_version"], "parity.emission.v1");
+    report
+}
+
+fn trees() -> tempfile::TempDir {
+    let dir = tempdir().unwrap();
+    for side in ["before", "after"] {
+        let folder = dir.path().join(side);
+        fs::create_dir(&folder).unwrap();
+        fs::write(
+            folder.join("app.tsx"),
+            "export function App(){return <b>hello</b>}",
+        )
+        .unwrap();
+    }
+    dir
+}
+
+#[test]
+fn automatic_jsx_emission_preserves_type_erasure_but_observes_runtime_imports() {
+    let dir = trees();
+    let target = dir.path().join("after/app.tsx");
+    let typed = r#"import type * as React from "react"; export function App(): React.JSX.Element { return <b>hello</b> }"#;
+    fs::write(&target, typed).unwrap();
+    let report = check(dir.path(), 0);
+    assert_eq!(report["status"], "PROVEN_EQUIVALENT");
+    assert_eq!(report["evidence_kind"], "emitted_byte_identity");
+    assert_eq!(report["coverage"]["identical_emission"], 1);
+    assert_eq!(
+        report["emitted_snapshot_sha256"][0],
+        report["emitted_snapshot_sha256"][1]
+    );
+    assert_ne!(report["snapshot_sha256"][0], report["snapshot_sha256"][1]);
+    assert!(report.get("selector_evidence").is_none());
+    fs::write(
+        &target,
+        r#"import "side-effect"; export function App(){return <b>hello</b>}"#,
+    )
+    .unwrap();
+    let report = check(dir.path(), 2);
+    assert_eq!(report["status"], "UNSUPPORTED");
+    assert_eq!(report["coverage"]["unresolved"], 1);
+    assert_ne!(
+        report["emitted_snapshot_sha256"][0],
+        report["emitted_snapshot_sha256"][1]
+    );
+    fs::write(target, typed.replace("hello", "changed")).unwrap();
+    let report = check(dir.path(), 2);
+    assert_eq!(report["status"], "UNSUPPORTED");
+    assert_eq!(report["coverage"]["identical_emission"], 0);
+}
+
+#[test]
+fn mixed_emission_keeps_solver_witness_and_blocks_credit_for_other_edits() {
+    let dir = trees();
+    let root = dir.path();
+    fs::write(
+        root.join("before/route.mts"),
+        "export function route(x: unknown){return x === 'H' ? 'S' : x}",
+    )
+    .unwrap();
+    fs::write(
+        root.join("after/route.mts"),
+        "export function route(x: string){return x}",
+    )
+    .unwrap();
+    fs::write(
+        root.join("after/app.tsx"),
+        "export function App(): unknown {return <b>hello</b>}",
+    )
+    .unwrap();
+    fs::write(root.join("after/extra.json"), "{}").unwrap();
+    let r = check(root, 2);
+    assert_eq!(r["status"], "UNSUPPORTED");
+    assert_eq!(r["coverage"]["different"], 1);
+    assert_eq!(r["coverage"]["identical_emission"], 1);
+    assert_eq!(r["coverage"]["unresolved"], 1);
+    let difference = &r["selector_evidence"]["changes"][0];
+    assert_eq!(difference["paths"], json!(["route.mjs", "route.mjs"]));
+    let witness = &difference["obligations"][0]["counterexamples"][0];
+    assert_eq!(witness["inputs"][0]["payload"], "H");
+    assert_eq!(witness["original"]["payload"], "S");
+    assert_eq!(witness["candidate"]["payload"], "H");
+}
+
+#[test]
+fn compiler_errors_and_invalid_emitted_bindings_fail_closed() {
+    let dir = trees();
+    for source in [
+        "export const invalid = ;",
+        "const repeated = 1; const repeated = 2;",
+    ] {
+        fs::write(dir.path().join("after/app.tsx"), source).unwrap();
+        let r = check(dir.path(), 2);
+        assert_eq!(r["status"], "INCONCLUSIVE");
+        assert!(r["diagnostic"].as_str().unwrap().contains("candidate"));
+        assert!(r.get("coverage").is_none());
+    }
+}
+
+#[test]
+fn refuses_unpinned_compiler_and_colliding_runtime_paths() {
+    let dir = trees();
+    let root = dir.path();
+    fs::write(root.join("tsc"), "#!/bin/sh\nexit 0\n").unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_parity"))
+        .args(["emission", "before", "after"])
+        .env("PARITY_TYPESCRIPT_LIB", root)
+        .current_dir(root)
+        .output()
+        .unwrap();
+    let report: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(result.status.code(), Some(2));
+    assert_eq!(report["status"], "INCONCLUSIVE");
+    assert!(
+        report["diagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("unrecognized TypeScript executable")
+    );
+    fs::write(root.join("after/app.ts"), "export const value=1").unwrap();
+    let r = check(root, 2);
+    assert_eq!(r["status"], "UNSUPPORTED");
+    assert!(
+        r["diagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("ambiguous runtime module path")
+    );
+}
