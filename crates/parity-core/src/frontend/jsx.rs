@@ -18,6 +18,7 @@ mod hooks;
 mod link;
 pub use link::JsxProject;
 mod machine;
+mod order;
 mod symbolic;
 pub use symbolic::JsxComparison;
 

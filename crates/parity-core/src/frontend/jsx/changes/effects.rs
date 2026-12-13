@@ -29,6 +29,11 @@ pub(super) fn operand<'a>(e: &'a Expression<'a>, depth: usize) -> Option<&'a Exp
         Expression::BinaryExpression(b) if matches!(b.operator.as_str(), "===" | "!==") => {
             next(&b.left).or_else(|| next(&b.right))
         }
+        Expression::BinaryExpression(b)
+            if matches!(b.operator.as_str(), "<" | "<=" | ">" | ">=") =>
+        {
+            Some(e)
+        }
         Expression::LogicalExpression(l) => next(&l.left),
         Expression::ConditionalExpression(c) => next(&c.test),
         Expression::CallExpression(_)
@@ -67,9 +72,7 @@ pub(super) fn receiver(ctx: &mut Context<'_>, e: &Expression<'_>) -> Option<Rece
     let Expression::Identifier(id) = current else {
         return None;
     };
-    if path.is_empty() && call.is_none() {
-        return None;
-    }
+
     let Scalar::Prop(binding) = ctx.identifier(id).ok()? else {
         return None;
     };

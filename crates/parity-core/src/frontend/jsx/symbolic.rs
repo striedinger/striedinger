@@ -1,3 +1,4 @@
+use super::order::Partition;
 use super::{Component, Scalar, Tag, Tree};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -137,6 +138,8 @@ impl Encoder {
 
 #[derive(Serialize)]
 pub struct JsxComparison {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    numeric_order: Option<Partition>,
     declarations: [Component; 2],
     reachable_pairs: usize,
     #[serde(skip)]
@@ -156,6 +159,14 @@ impl JsxComparison {
     }
 
     pub(super) fn encode(declarations: [Component; 2], universal: bool) -> Result<Self, String> {
+        Self::encode_with_order(declarations, universal, None)
+    }
+
+    pub(super) fn encode_with_order(
+        declarations: [Component; 2],
+        universal: bool,
+        numeric_order: Option<Partition>,
+    ) -> Result<Self, String> {
         let mut encoder = Encoder::default();
         let pairs = super::machine::reachable(&declarations)?;
         let reachable_pairs = pairs.len();
@@ -164,6 +175,11 @@ impl JsxComparison {
         for pair in pairs {
             let a = encoder.render(&declarations[0], &pair.states[0]);
             let b = encoder.render(&declarations[1], &pair.states[1]);
+            let (a, b) = if let Some(order) = &numeric_order {
+                (order.render(0, &a), order.render(1, &b))
+            } else {
+                (a, b)
+            };
             differences.push(format!("(distinct {a} {b})"));
             traces.push(pair.trace);
         }
@@ -172,6 +188,11 @@ impl JsxComparison {
         } = encoder;
         if props.len() > 8 {
             return Err("JSX prop budget exceeded".into());
+        }
+        if numeric_order.is_some()
+            && (!universal || props != [super::changes::COMPLETION] || reachable_pairs != 1)
+        {
+            return Err("expected one shared numeric conversion".into());
         }
         let mut fresh = 0;
         for _ in &props {
@@ -211,7 +232,9 @@ impl JsxComparison {
             writeln!(
                 query,
                 "(declare-const p{i} Int)\n(assert (and (<= 0 p{i}) (< p{i} {})))",
-                limit + extra
+                numeric_order
+                    .as_ref()
+                    .map_or(limit + extra, Partition::size)
             )
             .unwrap();
         }
@@ -235,6 +258,7 @@ impl JsxComparison {
             query.push_str("))\n");
         }
         Ok(Self {
+            numeric_order,
             declarations,
             reachable_pairs,
             traces,
@@ -279,6 +303,14 @@ impl JsxComparison {
     pub fn witness(&self, model: &[usize]) -> Option<BTreeMap<&str, Value>> {
         self.trace(model)?;
         let mut props = BTreeMap::new();
+        if let Some(order) = &self.numeric_order {
+            let value = order.representative(*model.first()?)?;
+            props.insert(
+                super::changes::COMPLETION,
+                json!({"kind":"number","payload":format!("{:016x}",value.to_bits())}),
+            );
+            return Some(props);
+        }
         for (key, index) in self.props.iter().zip(model) {
             let value = match *index {
                 0 => json!({"kind":"null"}),

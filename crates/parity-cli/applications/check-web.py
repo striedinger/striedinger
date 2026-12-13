@@ -130,6 +130,21 @@ def import_changes(source, output, regression):
     target.write_bytes(text.replace(test, b"aria-busy={" + guard + b" ?"))
 
 
+def order_changes(source, output, regression):
+    import_changes(source, output, False)
+    edits = [
+        ("image/optimizer-file-list.tsx", "completed.length > 1", "0 < completed.length" if regression else "1 < completed.length"),
+        ("mta/train-icon.tsx", "route.length > 1", "1 < route.length"),
+        ("podcasts/podcasts-home-screen.tsx", "popular.length > 0", "0 < popular.length"),
+    ]
+    for path, before, after in edits:
+        target = output / "app/[locale]" / path
+        text = target.read_bytes()
+        if text.count(before.encode()) != 1:
+            raise ValueError(f"Expected one comparison in {path}")
+        target.write_bytes(text.replace(before.encode(), after.encode()))
+
+
 def guard_changes(source, output, files):
     script = Path(__file__).with_name("guard-edits.js.fixture").read_text()
     paths = [file for file in files if file.endswith(".tsx")]
@@ -153,6 +168,8 @@ def guard_changes(source, output, files):
 def main():
     parser = argparse.ArgumentParser(description='Compare the tracked web sources with an isolated TypeScript ESNext emission.')
     selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--jsx-order", action="store_true", help="swap operands of three JSX length tests alongside the imported predicates")
+    selection.add_argument("--jsx-order-regression", action="store_true", help="allow bulk download with only one completed image")
     selection.add_argument("--jsx-imports", action="store_true", help="inline an imported podcast loading predicate alongside the effect edits")
     selection.add_argument("--jsx-imports-regression", action="store_true", help="treat empty podcast messages as present")
     selection.add_argument("--jsx-effects", action="store_true", help="check selectors, callbacks and preserved operations")
@@ -176,6 +193,9 @@ def main():
         output = directory / "output"
         files = snapshot(directory)
         cli = repo / "target/release/parity"
+        if args.jsx_order or args.jsx_order_regression:
+            order_changes(source, output, args.jsx_order_regression)
+            return subprocess.run([cli, "changes", source, output], cwd=repo, timeout=360).returncode
         if args.jsx_imports or args.jsx_imports_regression:
             import_changes(source, output, args.jsx_imports_regression)
             return subprocess.run([cli, "changes", source, output], cwd=repo, timeout=360).returncode

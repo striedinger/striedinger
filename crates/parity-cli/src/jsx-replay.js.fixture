@@ -1,5 +1,5 @@
 "use strict";
-const {props, trees, simplify, receiver, clicks = []} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+const {props, trees, simplify, receiver, orders, clicks = []} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
 function decode(value) {
   switch (value.kind) {
     case "null": return null;
@@ -43,8 +43,22 @@ function complete(value) {
   }
   return result;
 }
-function render(component) {
-  const completion = receiver ? complete(decode(props.$completion)) : undefined;
+function compareOrder(order, input) {
+  const { operator, threshold, constant_left } = order;
+  const a = constant_left ? threshold : input;
+  const b = constant_left ? input : threshold;
+  switch (operator) {
+    case "<": return a < b;
+    case "<=": return a <= b;
+    case ">": return a > b;
+    case ">=": return a >= b;
+    default: throw new TypeError();
+  }
+}
+function render(component, side) {
+  const value = receiver || orders ? decode(props.$completion) : undefined;
+  const input = receiver ? complete(value) : value;
+  const completion = orders ? compareOrder(orders[side], input) : input;
   let state = [];
   let locals = [];
   function scalar(value, pending) {
@@ -52,7 +66,7 @@ function render(component) {
     if (value === "undefined") return undefined;
     if (value === "pending") return pending;
     if (Object.hasOwn(value,"prop")) {
-      if (receiver && value.prop === "$completion") return completion;
+      if ((receiver || orders) && value.prop === "$completion") return completion;
       return decode(props[value.prop]);
     }
     if (Object.hasOwn(value,"text")) return value.text;
@@ -99,16 +113,21 @@ const run = () => trees.map(render);
 const original = run();
 const differs = ([a,b]) => JSON.stringify(a) !== JSON.stringify(b);
 if (simplify && !differs(original)) throw new Error("unconfirmed model");
-if (simplify && Object.keys(props).length > 0) {
-  for (const key of Object.keys(props)) {
-    props[key] = simplify === "boolean" ? encode(Boolean(decode(props[key]))) : encode("");
+function witness() {
+  if (!simplify) return [false,original];
+  if (orders && receiver) {
+    for (const {threshold} of orders) {
+      props.$completion = encode(threshold);
+      const boundary = run();
+      if (differs(boundary)) return [props,boundary];
+    }
+  } else if (!orders && Object.keys(props).length > 0) {
+    for (const key of Object.keys(props)) {
+      props[key] = simplify === "boolean" ? encode(Boolean(decode(props[key]))) : encode("");
+    }
+    const reduced = run();
+    if (differs(reduced)) return [props,reduced];
   }
-  const reduced = run();
-  if (differs(reduced)) {
-    process.stdout.write(JSON.stringify([props,reduced]));
-  } else {
-    process.stdout.write(JSON.stringify([false,original]));
-  }
-} else {
-  process.stdout.write(JSON.stringify([false,original]));
+  return [false,original];
 }
+process.stdout.write(JSON.stringify(witness()));

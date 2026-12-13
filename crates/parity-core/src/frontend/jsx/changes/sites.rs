@@ -1,3 +1,4 @@
+use super::super::order::{NumericOrder, Partition};
 use super::{
     Bindings, Component, Context, Expression, Function, JsxComparison, Replacement, Scalar,
     Scoping, SiteBinding, Statement, Tree, effects, helpers,
@@ -14,6 +15,7 @@ use oxc_span::{GetSpan, Span};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) struct Site<'a> {
+    order: Option<NumericOrder>,
     helper: Option<helpers::HelperCall>,
     operand: Option<&'a Expression<'a>>,
     receiver: Option<effects::Receiver>,
@@ -41,6 +43,7 @@ fn lower<'a>(
         elements: 0,
         mode: super::super::Mode::Site(available, None),
     };
+    let ordered = operation.and_then(NumericOrder::extract);
     let linked = operation.and_then(|op| calls.link(&mut ctx, op));
     let (helper, operand, substitution) = if let Some((helper, arg)) = linked {
         (
@@ -48,11 +51,20 @@ fn lower<'a>(
             arg,
             Scalar::Local(ctx.bindings.locals.len() - 1),
         )
+    } else if let Some((_, dynamic)) = ordered {
+        (
+            None,
+            Some(dynamic),
+            Scalar::Prop(effects::COMPLETION.into()),
+        )
     } else {
         (None, operation, Scalar::Prop(effects::COMPLETION.into()))
     };
     ctx.mode = super::super::Mode::Site(available, operation.map(|v| (v.span(), substitution)));
     let ir = ctx.scalar(e, 0).and_then(|mut value| {
+        if ordered.is_none() && matches!(operation, Some(Expression::BinaryExpression(_))) {
+            return Err("expected one dynamic operand and an unsigned integer threshold".into());
+        }
         if !matches!(ctx.mode, super::super::Mode::Site(_, None))
             || (operand.is_some() && !ctx.props.is_empty())
         {
@@ -73,6 +85,7 @@ fn lower<'a>(
     });
     let receiver = operand.and_then(|e| effects::receiver(&mut ctx, e));
     Site {
+        order: ordered.map(|(order, _)| order),
         helper,
         operand,
         receiver,
@@ -308,7 +321,9 @@ pub(super) fn pair(
             continue;
         }
         let preserved_operation = match (a.operand, b.operand) {
-            (Some(x), Some(y)) if a.ir.is_ok() && b.ir.is_ok() => {
+            (Some(x), Some(y))
+                if a.ir.is_ok() && b.ir.is_ok() && a.order.is_some() == b.order.is_some() =>
+            {
                 effects::pair([x, y], [a.receiver, b.receiver], sources)
             }
             _ => None,
@@ -326,9 +341,13 @@ pub(super) fn pair(
                 .cloned()
                 .collect::<Vec<_>>()
         };
+        let order = a.order.zip(b.order).map(|(x, y)| Partition([x, y]));
+        let ordered = effect && order.is_some();
         let comparison = match (a.ir, b.ir) {
             (Ok(_), Ok(_)) if unmatched => Err("changed or conditional JSX operation".into()),
-            (Ok(original), Ok(candidate)) => JsxComparison::encode([original, candidate], true),
+            (Ok(original), Ok(candidate)) => {
+                JsxComparison::encode_with_order([original, candidate], true, order)
+            }
             (Err(reason), _) | (_, Err(reason)) => Err(reason),
         };
         result.push(Replacement {
@@ -339,7 +358,9 @@ pub(super) fn pair(
             name: name.to_owned(),
             parameters,
             comparison,
-            kind: if effect {
+            kind: if ordered {
+                "jsx_order_condition"
+            } else if effect {
                 "jsx_effect_condition"
             } else if a.test {
                 "jsx_condition"
