@@ -8,6 +8,11 @@ function encode(value) {
   return { kind: typeof value, payload: value };
 }
 
+function join(left, right) {
+  if (left.length + right.length > 256) throw stopped;
+  return left + right;
+}
+
 function compileModule(ir) {
   const patterns = ir.patterns.map(({ text, flags }) => new RegExp(text, flags));
   return (name, input) => {
@@ -27,6 +32,21 @@ function compileModule(ir) {
           case "read":
             if (!locals.has(args)) throw stopped;
             return locals.get(args);
+          case "template": {
+            const [parts, values] = args;
+            let text = parts[0];
+            for (let i = 0; i < values.length; i++) {
+              text = join(text, String(expr(values[i])));
+              text = join(text, parts[i + 1]);
+            }
+            return text;
+          }
+          case "add": {
+            const left = expr(args[0]);
+            const right = expr(args[1]);
+            if (typeof left !== "string" && typeof right !== "string") throw stopped;
+            return join(String(left), String(right));
+          }
           case "is_nan": return Number.isNaN(expr(args));
           case "not": return !expr(args);
           case "trim": {

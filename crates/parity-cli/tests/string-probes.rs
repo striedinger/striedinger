@@ -155,3 +155,81 @@ fn fallthrough_and_empty_returns_preserve_undefined_and_null() {
     );
     assert_eq!(entry(&r, "shadow")["status"], "TESTED_ONLY");
 }
+
+#[test]
+fn synthesizes_scheme_inputs_and_replays_interpolated_fallbacks() {
+    let before = r"
+        export function normalize(url:string){
+            const t = url.trim();
+            if (!t || /^[a-z][a-z\d+.-]*:/i.test(t)) return t;
+            return `https://${t}`;
+        }
+    ";
+    let after = before.replace("/i.test", "/iu.test");
+    let r = compare(&[
+        ("links.ts", before, &after),
+        (
+            "other.ts",
+            r"export function removed(s){return /^ba[rs]{2}:/i.test(s)}",
+            "export function removed(s){return false}",
+        ),
+    ]);
+    assert_eq!(r["coverage"]["unresolved"], 2);
+    assert_eq!(r["string_probes"]["different_exports"], 2, "{r}");
+    let w = &entry(&r, "normalize")["counterexamples"][0];
+    assert_eq!(w["inputs"][0]["payload"], "ſ:");
+    assert_eq!(w["original"]["payload"], "https://ſ:");
+    assert_eq!(w["candidate"], w["inputs"][0]);
+    assert_eq!(
+        entry(&r, "removed")["counterexamples"][0]["original"]["payload"],
+        true
+    );
+}
+
+#[test]
+fn cooked_templates_and_string_concatenation_preserve_primitive_conversion() {
+    let before = r"
+        export function stable(x){return `prefix:${x}`}
+        export function text(String){return `\u{1F600}\n${true}${null}${undefined}${Number.NaN}${`[${String}]`}`}
+        export function lazy(x){return `${false && effect()}`}
+    ";
+    let after = r"
+        export function stable(x){return 'prefix:' + x}
+        export function text(s){return s}
+        export function lazy(x){return false + ''}
+    ";
+    let r = compare(&[("template.mts", before, after)]);
+    assert_eq!(r["string_probes"]["different_exports"], 1, "{r}");
+    let w = &entry(&r, "text")["counterexamples"][0];
+    assert_eq!(w["inputs"][0]["payload"], "");
+    assert_eq!(w["original"]["payload"], "😀\ntruenullundefinedNaN[]");
+    for name in ["stable", "lazy"] {
+        assert_eq!(entry(&r, name)["status"], "TESTED_ONLY");
+    }
+}
+
+#[test]
+fn stops_on_effects_tags_nonstring_addition_and_excessive_expansion() {
+    let before = format!(
+        r"
+        export function tagged(x){{return tag`${{x}}`}}
+        export function effect(x){{return `${{x}}${{sideEffect()}}`}}
+        export function sum(x){{return `${{true + null}}`}}
+        export function huge(x){{const a=`{}`;return `${{a}}${{a}}`}}
+        export function large(x){{const a=`{}`;return a + a}}
+        export function many(x){{return `{}`}}
+    ",
+        "a".repeat(129),
+        "b".repeat(129),
+        "${x}".repeat(17)
+    );
+    let names = ["tagged", "effect", "sum", "huge", "large", "many"];
+    let after = names
+        .map(|name| format!("export function {name}(s){{return 'changed'}}"))
+        .join("\n");
+    let r = compare(&[("stop.js", &before, &after)]);
+    for name in names {
+        assert_eq!(entry(&r, name)["status"], "UNSUPPORTED", "{name}");
+        assert_eq!(entry(&r, name)["counterexamples"], json!([]));
+    }
+}

@@ -1,4 +1,4 @@
-# Detecting changed string classification
+# Detecting changes to string handling
 
 ```sh
 target/release/parity emission --runtime --against main --root apps/web > report.json
@@ -7,7 +7,7 @@ jq '.string_probes.files[] | .runtime_path as $path | .entries[]? | select(.stat
 
 The [runtime emission check](emission.md) automatically tries concrete primitive strings on unresolved pairs of emitted modules. Inspect `string_probes` even when the enclosing command exits 2. Its evidence is separate from structural and solver coverage. No function names or assumed TypeScript parameter types are required.
 
-## A real counterexample
+## Web counterexamples
 
 The Web data tools changed `/^false$/i` to `/^false$/iu`. The string `"fal\u017fe"` contains the long s character ſ. In Unicode mode, case-insensitive matching uses simple or common Unicode folding, which maps ſ to s. Legacy case-insensitive matching prevents a non-ASCII character from being converted to an ASCII character in this way. See ECMA-262 [Canonicalize](https://tc39.es/ecma262/#sec-runtime-semantics-canonicalize-ch), [RegExpBuiltinExec](https://tc39.es/ecma262/#sec-regexpbuiltinexec) and [RegExp.prototype.test](https://tc39.es/ecma262/#sec-regexp.prototype.test).
 
@@ -18,15 +18,23 @@ For the Web tree at `c67459fc59bb23edbadb230d3e4129dc9e45e2db` compared to `7a3c
 | `classifyCell`                                | `"string"` | `"boolean"` |
 | `inferCellValue`                              | `"falſe"`  | `false`     |
 
+The same comparison changed the URL scheme guard in `utilities/qr-generator/qr-payloads.ts` from `/^[a-z][a-z\d+.-]*:/i` to `/^[a-z][a-z\d+.-]*:/iu`. Parity generated `"ſ:"` from the range and delimiter. The old `normalizeLink` returned `"https://ſ:"` via a template literal. The new guard accepts the input and returns `"ſ:"`. A separate replay of both revisions on Node and Bun also found this difference in `buildQrPayload("url", { ...initialQrFields, url: "ſ:" }).payload`.
+
 The results describe direct calls to freshly initialized exports. A caller might constrain the input, transform it or ignore the output. Use a separate integration test to establish caller impact.
 
 ## Execution boundary
 
-1. Only paired modules with an `UNSUPPORTED` selector comparison and the emitted substring `.test(` on both sides are considered. Oxc checks emitted strict ESM including regex syntax. Lowering requires closed modules containing function declarations, empty statements and optional `const` regex declarations. Imports, other initialization and directives block this pass.
+1. Only paired modules with an `UNSUPPORTED` selector comparison and an emitted `.test(` or backtick on either side are considered. At least one side must lower a regex test or an untagged template. Oxc checks emitted strict ESM including regex syntax. Lowering requires closed modules containing function declarations, empty statements and optional `const` regex declarations. Imports, other initialization and directives block this pass.
 2. Pair named unary function exports. Require ordinary synchronous declarations and one plain parameter. Resolve each local and helper reference to its declaration using Oxc. Each call has fresh local slots indexed by declaration start byte. Only matching direct functions and ordinary non-stateful regex calls are interpreted. A read of an uninitialized or unknown slot stops that input.
 3. The typed instruction set supports local constants, blocks, branches, returns, local unary calls, Boolean negation, short-circuit operators, strict equality, conditional expressions, primitive string trim, regex test, `Number.NaN` and `Number.isNaN`. Values are strings, booleans, null, undefined and NaN. An unsupported operation produces a stop instruction. Reaching one on either side discards the entire pair of calls for that input. Untaken branches remain lazy. A throw, effect, unsupported coercion or exhausted instruction budget cannot substitute for a return value.
-4. Generate strings from alphanumeric runs in literal patterns, long s and Kelvin sign substitutions for case-insensitive patterns, supplementary characters, whitespace and simple controls. This deterministic corpus is incomplete. It never establishes equivalence, even for a short regex.
+4. Generate strings from literal pattern words and simple paths through Oxc's regex AST, including alternatives, ranges, escapes and quantified terms. For case-insensitive patterns, also try replacing each ASCII s or k (either case) with long s or the Kelvin sign. Reserve room for fixed seeds including supplementary characters, whitespace and simple controls. Each of four path attempts visits up to 128 terms at depth below 12, repeats at most 32 times per quantifier and produces at most 32 UTF-8 bytes. A sample need not match its pattern. Only the runtime decides whether it matches. This deterministic corpus is incomplete. It never establishes equivalence, even for a short regex.
 5. Send a bounded JSON batch to a fixed Node interpreter using standard unmodified intrinsics. It receives patterns as data for `new RegExp` and never evaluates application source. The driver compares primitive results with `Object.is` and reruns a differing input before recording it. For a completed export entry, `completed` counts pairs of normal results including the first difference, and `skipped` counts attempted inputs without two supported completions. A search stops at the first difference per export.
+
+### String construction
+
+[Untagged template literals](https://tc39.es/ecma262/#sec-template-literals-runtime-semantics-evaluation) use Oxc's cooked segments. The interpreter evaluates and converts each substitution to a string before evaluating the next. For [binary `+`](https://tc39.es/ecma262/#sec-addition-operator-plus), both operands must be supported primitives and at least one must already be a string. Both are evaluated left to right before conversion. On this domain the standard `String` function agrees with `ToString`. The interpreter never calls an application binding named `String`.
+
+Tagged templates, lone surrogates in cooked segments, object coercion and numeric addition stop a path. Limit each template to 16 substitutions and each cooked segment to 256 UTF-8 bytes. Each concatenation or interpolation must fit in 256 UTF-16 code units, including intermediate results.
 
 ## Reading and reproducing evidence
 
