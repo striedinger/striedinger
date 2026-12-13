@@ -3,6 +3,7 @@ const {props, trees, simplify, clicks = []} = JSON.parse(require("node:fs").read
 function decode(value) {
   switch (value.kind) {
     case "null": return null;
+    case "bigint": return BigInt(value.payload);
     case "undefined": return undefined;
     case "number": return Buffer.from(value.payload, "hex").readDoubleBE();
     case "boolean":
@@ -12,6 +13,7 @@ function decode(value) {
 }
 function encode(value) {
   if (value === null) return {kind:"null"};
+  if (typeof value === "bigint") return {kind:"bigint",payload:String(value)};
   if (value === undefined) return {kind:"undefined"};
   if (typeof value === "number") {
     const buf = Buffer.alloc(8);
@@ -34,6 +36,10 @@ function render(component) {
     if (Object.hasOwn(value,"local")) return locals[value.local];
     if (Object.hasOwn(value,"state")) return state[value.state];
     const read = child => scalar(child, pending);
+    if (value.string_test) {
+      const v = read(value.string_test.value);
+      return typeof v === "string" && (!value.string_test.nonempty || v.length > 0);
+    }
     if (value.choice) return read(value.choice[read(value.choice[0]) ? 1 : 2]);
     if (value.and) return read(value.and[0]) && read(value.and[1]);
     if (value.or) return read(value.or[0]) || read(value.or[1]);

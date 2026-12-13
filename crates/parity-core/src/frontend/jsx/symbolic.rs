@@ -66,6 +66,11 @@ impl Encoder {
             Scalar::Boolean(false) => "2".into(),
             Scalar::Null => "0".into(),
             Scalar::Undefined => "1".into(),
+            Scalar::StringTest { value, nonempty } => format!(
+                "(ite ({} {}) 3 2)",
+                if *nonempty { "nonemptyText" } else { "isText" },
+                self.scalar(value)
+            ),
             Scalar::Not(child) => format!("(ite (truth {}) 2 3)", self.scalar(child)),
             Scalar::Equal(a, b) if matches!(**b, Scalar::Integer(0)) => format!(
                 "(let ((x {})) (ite (or (= x 5) (= x 6)) 3 2))",
@@ -143,10 +148,16 @@ pub struct JsxComparison {
     atoms: Vec<Scalar>,
     #[serde(skip)]
     query: String,
+    #[serde(skip)]
+    extra: usize,
 }
 
 impl JsxComparison {
     pub(super) fn new(declarations: [Component; 2]) -> Result<Self, String> {
+        Self::encode(declarations, false)
+    }
+
+    pub(super) fn encode(declarations: [Component; 2], universal: bool) -> Result<Self, String> {
         let mut encoder = Encoder::default();
         let pairs = super::machine::reachable(&declarations)?;
         let reachable_pairs = pairs.len();
@@ -176,13 +187,30 @@ impl JsxComparison {
             }
         }
         let mut query = String::from(
-            "(set-option :timeout 5000)\n(set-option :rlimit 10000000)\n(set-option :memory_max_size 512)\n(declare-datatypes () ((Tree empty (leaf (val Int)) (element (tag Int) (attrs Tree) (kids Tree)) (attr (key Int) (field Int) (more Tree)) (child (firstChild Tree) (siblings Tree)))))\n(define-fun truth ((v Int)) Bool (or (= v 3) (>= v 8)))\n",
+            "(set-option :timeout 5000)\n(set-option :rlimit 10000000)\n(set-option :memory_max_size 512)\n(declare-datatypes () ((Tree empty (leaf (val Int)) (element (tag Int) (attrs Tree) (kids Tree)) (attr (key Int) (field Int) (more Tree)) (child (firstChild Tree) (siblings Tree)))))\n",
         );
+        let extra = if universal { props.len() } else { 0 };
+        let limit = 8 + atoms.len() + extra;
+        writeln!(
+            query,
+            "(define-fun truth ((v Int)) Bool (or (= v 3) (and (>= v 8) (< v {limit}))))"
+        )
+        .unwrap();
+        if universal {
+            query.push_str("(define-fun nonemptyText ((v Int)) Bool (or false");
+            for (i, atom) in atoms.iter().enumerate() {
+                if matches!(atom, Scalar::Text(_)) {
+                    write!(query, " (= v {})", 8 + i).unwrap();
+                }
+            }
+            query
+                .push_str("))\n(define-fun isText ((v Int)) Bool (or (= v 7) (nonemptyText v)))\n");
+        }
         for i in 0..props.len() {
             writeln!(
                 query,
                 "(declare-const p{i} Int)\n(assert (and (<= 0 p{i}) (< p{i} {})))",
-                8 + atoms.len()
+                limit + extra
             )
             .unwrap();
         }
@@ -212,6 +240,7 @@ impl JsxComparison {
             props,
             atoms,
             query,
+            extra,
         })
     }
 
@@ -253,6 +282,17 @@ impl JsxComparison {
                 5 => json!({"kind":"number","payload":"0000000000000000"}),
                 6 => json!({"kind":"number","payload":"8000000000000000"}),
                 7 => json!({"kind":"string","payload":""}),
+                n if n >= 8 + self.atoms.len() => {
+                    let offset = n - 8 - self.atoms.len();
+                    if offset < self.extra {
+                        let number = -f64::from(u32::try_from(offset + 1).ok()?);
+                        json!({"kind":"number","payload":format!("{:016x}",number.to_bits())})
+                    } else if offset < 2 * self.extra {
+                        json!({"kind":"bigint","payload":"0"})
+                    } else {
+                        return None;
+                    }
+                }
                 n => match self.atoms.get(n - 8)? {
                     Scalar::Text(s) => json!({"kind":"string","payload":s}),
                     Scalar::Integer(i) => {

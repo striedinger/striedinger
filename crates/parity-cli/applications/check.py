@@ -550,6 +550,40 @@ export function Match({value}: {value: string | null}) {
     print("Verified all three linked JSX modules and caught a leaf mutation in the unchanged page after interaction")
 
 
+def check_changes(cli, folder):
+    contract = json.loads((here.parent / "changes.schema.json").read_text())
+    Draft202012Validator.check_schema(contract)
+    validator = Draft202012Validator(contract)
+    sources = json.loads(subprocess.check_output(
+        ["node", "-"], input=(here / "selectors.js.fixture").read_bytes(), timeout=15))
+    base = folder / "changes"
+    for side, source in zip(["original", "rewrite", "mutation"], sources, strict=True):
+        path = base / side
+        path.mkdir(parents=True)
+        (path / "selectors.js").write_text(source)
+        (path / "ui.tsx").write_text("import 'external'; start();")
+    for name, code, status in [("rewrite", 0, "SOLVER_VERIFIED"), ("mutation", 1, "NOT_EQUIVALENT")]:
+        proc = subprocess.run([cli, "changes", base / "original", base / name], capture_output=True, timeout=40)
+        report = json.loads(proc.stdout)
+        validator.validate(report)
+        (base / f"{name}.json").write_bytes(proc.stdout)
+        obligations = report["changes"][0]["obligations"]
+        if proc.returncode != code or report["status"] != status or len(obligations) != 3:
+            raise RuntimeError(report)
+        if code:
+            witness = obligations[0]["counterexamples"][0]
+            if (witness["inputs"] != [{"kind": "string", "payload": "H"}]
+                    or witness["original"]["payload"] != "S" or witness["candidate"]["payload"] != "H"):
+                raise RuntimeError(witness)
+            if validator.is_valid(dict(report, status="SOLVER_VERIFIED")):
+                raise RuntimeError("Failed selector accepted as verified")
+        else:
+            obligations.clear()
+            if validator.is_valid(report):
+                raise RuntimeError("Empty selector evidence accepted as verified")
+    print("Verified three replacements, checked trusted sources in Node and reproduced the H route regression")
+
+
 def check_build(cli, folder):
     source_tree = folder / "source"
     source_tree.mkdir()
@@ -577,6 +611,7 @@ def check_build(cli, folder):
     check_jsx(cli, folder)
     check_hooks(cli, folder)
     check_linked_views(cli, folder, application_schema)
+    check_changes(cli, folder)
     output = subprocess.check_output([cli, "check", source_tree, folder / "emitted", "--assume-immutable-records"],
                                      cwd=root, timeout=30)
     build = json.loads(output)

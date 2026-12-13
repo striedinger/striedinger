@@ -90,6 +90,9 @@ fn language(path: &str) -> Result<Language, String> {
 }
 
 fn run(args: &[String], r: &mut Json) -> Result<(), String> {
+    if args.first().is_some_and(|s| s == "changes") {
+        return app::changes::run(&args[1..], r);
+    }
     if args.first().is_some_and(|s| s == "jsx") {
         r["status"] = json!("UNSUPPORTED");
         if args.len() != 3 {

@@ -87,7 +87,7 @@ fn decode(text: &str, count: usize) -> Option<Vec<usize>> {
     pairs.trim().is_empty().then_some(values)
 }
 
-fn solve(comparison: &JsxComparison, result: &mut Json) -> Result<(), String> {
+pub(super) fn solve(comparison: &JsxComparison, result: &mut Json) -> Result<(), String> {
     result["z3"] = json!(version("z3", &["--version"]));
     let child = Command::new("timeout")
         .args(["7", "z3", "-in", "-smt2"])

@@ -44,7 +44,7 @@ impl Frame<'_> {
             }
             Scalar::State(i) => *i += self.states,
             Scalar::Local(i) => *i += self.locals,
-            Scalar::Not(a) => self.bind(a)?,
+            Scalar::Not(a) | Scalar::StringTest { value: a, .. } => self.bind(a)?,
             Scalar::Choice(test, a, b) => {
                 self.bind(test)?;
                 self.bind(a)?;
