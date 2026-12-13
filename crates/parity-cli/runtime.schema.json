@@ -21,7 +21,9 @@
   ],
   "properties": {
     "schema_version": { "const": "parity.runtime.v1" },
-    "semantic_model": { "enum": ["isolated-esm-runtime-v1", "isolated-esm-runtime-v2"] },
+    "semantic_model": {
+      "enum": ["isolated-esm-runtime-v1", "isolated-esm-runtime-v2", "isolated-esm-runtime-v3"]
+    },
     "status": { "$ref": "urn:parity:emission:v1#/properties/status" },
     "parity": { "$ref": "urn:parity:emission:v1#/properties/parity" },
     "scope": { "$ref": "urn:parity:emission:v1#/properties/scope" },
@@ -52,7 +54,8 @@
             "properties": {
               "comma_bytes": false,
               "canonical_sha256": false,
-              "removed_lines": false
+              "removed_lines": false,
+              "group_bytes": false
             }
           }
         ]
@@ -63,7 +66,8 @@
       "required": ["binding_identity"],
       "properties": {
         "binding_identity": { "type": "integer", "minimum": 0 },
-        "comment_identity": { "type": "integer", "minimum": 0 }
+        "comment_identity": { "type": "integer", "minimum": 0 },
+        "call_group_identity": { "type": "integer", "minimum": 0 }
       }
     },
     "snapshot_sha256": { "$ref": "urn:parity:emission:v1#/properties/snapshot_sha256" },
@@ -101,7 +105,7 @@
         "canonical_sha256"
       ],
       "properties": {
-        "method": { "enum": ["binding_identity", "comment_identity"] },
+        "method": { "enum": ["binding_identity", "comment_identity", "call_group_identity"] },
         "status": { "const": "PROVEN_EQUIVALENT" },
         "runtime_path": { "$ref": "urn:parity:emission:v1#/$defs/text" },
         "paths": {
@@ -137,11 +141,39 @@
             }
           },
           "contains": { "minItems": 1 }
+        },
+        "group_bytes": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "type": "integer", "minimum": 0, "maximum": 65535 }
+            }
+          },
+          "contains": { "minItems": 1 }
         }
       },
       "if": { "properties": { "method": { "const": "comment_identity" } } },
-      "then": { "required": ["removed_lines"], "properties": { "comma_bytes": false } },
-      "else": { "required": ["comma_bytes"], "properties": { "removed_lines": false } }
+      "then": {
+        "required": ["removed_lines"],
+        "properties": { "comma_bytes": false, "group_bytes": false }
+      },
+      "else": {
+        "if": { "properties": { "method": { "const": "call_group_identity" } } },
+        "then": {
+          "required": ["group_bytes"],
+          "properties": { "comma_bytes": false, "removed_lines": false }
+        },
+        "else": {
+          "required": ["comma_bytes"],
+          "properties": { "removed_lines": false, "group_bytes": false }
+        }
+      }
     },
     "probeString": {
       "type": "object",
@@ -433,7 +465,11 @@
       "else": { "properties": { "comparison_snapshot_sha256": false } }
     },
     {
-      "if": { "properties": { "semantic_model": { "const": "isolated-esm-runtime-v2" } } },
+      "if": {
+        "properties": {
+          "semantic_model": { "enum": ["isolated-esm-runtime-v2", "isolated-esm-runtime-v3"] }
+        }
+      },
       "then": { "properties": { "coverage": { "required": ["comment_identity"] } } },
       "else": { "properties": { "coverage": { "properties": { "comment_identity": false } } } }
     },
@@ -459,6 +495,40 @@
       "else": {
         "properties": {
           "changes": { "contains": { "properties": { "method": { "const": "comment_identity" } } } }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "semantic_model": { "const": "isolated-esm-runtime-v3" } } },
+      "then": { "properties": { "coverage": { "required": ["call_group_identity"] } } },
+      "else": { "properties": { "coverage": { "properties": { "call_group_identity": false } } } }
+    },
+    {
+      "if": {
+        "not": {
+          "required": ["coverage"],
+          "properties": {
+            "coverage": {
+              "required": ["call_group_identity"],
+              "properties": { "call_group_identity": { "minimum": 1 } }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "changes": {
+            "not": {
+              "contains": { "properties": { "method": { "const": "call_group_identity" } } }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "changes": {
+            "contains": { "properties": { "method": { "const": "call_group_identity" } } }
+          }
         }
       }
     },
@@ -490,13 +560,26 @@
           "changes": { "items": { "properties": { "status": { "const": "PROVEN_EQUIVALENT" } } } }
         },
         "if": {
-          "required": ["coverage"],
-          "properties": {
-            "coverage": {
-              "required": ["comment_identity"],
-              "properties": { "comment_identity": { "minimum": 1 } }
+          "anyOf": [
+            {
+              "required": ["coverage"],
+              "properties": {
+                "coverage": {
+                  "required": ["comment_identity"],
+                  "properties": { "comment_identity": { "minimum": 1 } }
+                }
+              }
+            },
+            {
+              "required": ["coverage"],
+              "properties": {
+                "coverage": {
+                  "required": ["call_group_identity"],
+                  "properties": { "call_group_identity": { "minimum": 1 } }
+                }
+              }
             }
-          }
+          ]
         },
         "then": { "properties": { "evidence_kind": { "const": "runtime_syntax_identity" } } },
         "else": {

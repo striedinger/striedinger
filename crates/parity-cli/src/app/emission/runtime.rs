@@ -1,12 +1,12 @@
 use super::{BTreeMap, Json, Snapshot, identity, json, sha256};
-use parity_core::{ECMA262_REVISION, binding_identity, comment_identity};
+use parity_core::{ECMA262_REVISION, binding_identity, call_group_identity, comment_identity};
 
 pub(super) fn configure(report: &mut Json) {
     report["schema_version"] = json!("parity.runtime.v1");
-    report["semantic_model"] = json!("isolated-esm-runtime-v2");
+    report["semantic_model"] = json!("isolated-esm-runtime-v3");
     report["specification_revision"] = json!(ECMA262_REVISION);
     report["observable_equivalence"] = json!(
-        "Identical emitted bytes or identical strict module syntax after optional trailing object binding commas or standalone comment lines, plus any universal replacements in selector_evidence."
+        "Identical emitted bytes or identical strict module syntax after optional trailing object binding commas, standalone comment lines or grouping of direct calls in paired value positions, plus any universal replacements in selector_evidence."
     );
     report["input_domain"] = json!(
         "All runtime inputs for structural identity. Additional assumptions for selector replacements are in selector_evidence."
@@ -16,7 +16,7 @@ pub(super) fn configure(report: &mut Json) {
         .as_array_mut()
         .expect("trusted components")
         .push(json!(
-            "Oxc object binding and comment spans, AST comparison and Parity optional comma or standalone line erasure"
+            "Oxc object binding, comment and call spans, AST comparison and Parity punctuation, call position and standalone line checks"
         ));
 }
 
@@ -48,6 +48,11 @@ pub(super) fn normalize(
             (
                 comments.canonical,
                 json!({"method":"comment_identity","removed_lines":comments.removed_lines}),
+            )
+        } else if let Ok(Some(calls)) = call_group_identity([a, b]) {
+            (
+                calls.canonical,
+                json!({"method":"call_group_identity","group_bytes":calls.group_bytes}),
             )
         } else {
             continue;

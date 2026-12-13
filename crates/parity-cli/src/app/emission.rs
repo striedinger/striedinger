@@ -71,15 +71,20 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         .values()
         .filter(|row| row["method"] == "comment_identity")
         .count();
+    let groups = identities
+        .values()
+        .filter(|r| r["method"] == "call_group_identity")
+        .count();
     if runtime {
-        report["coverage"]["binding_identity"] = json!(identities.len() - comments);
+        report["coverage"]["binding_identity"] = json!(identities.len() - comments - groups);
+        report["coverage"]["call_group_identity"] = json!(groups);
         report["coverage"]["comment_identity"] = json!(comments);
         report["string_probes"] = probes::run(&outputs, &checks.entries);
     }
     report["changes"] = Json::Array(checks.entries);
     report["status"] = json!(checks.status);
     report["evidence_kind"] = json!(match checks.status {
-        "PROVEN_EQUIVALENT" if comments > 0 => "runtime_syntax_identity",
+        "PROVEN_EQUIVALENT" if comments > 0 || groups > 0 => "runtime_syntax_identity",
         "PROVEN_EQUIVALENT" if !identities.is_empty() => "runtime_binding_identity",
         "PROVEN_EQUIVALENT" => "emitted_byte_identity",
         "SOLVER_VERIFIED" | "NOT_EQUIVALENT" => "emitted_selectors",

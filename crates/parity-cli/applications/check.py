@@ -1292,6 +1292,68 @@ def check_string_probes(cli, folder, validator):
     print(f"Replayed {len(exports)} Unicode, template and record witnesses against independent TypeScript output on Node and Bun")
 
 
+def check_call_groups(cli, folder, validator, emission):
+    roots = [folder / "groups" / side / "source" for side in ("original", "candidate")]
+    source = """export function view(choose, fail) {
+    const trace = ["😀"];
+    function item(value) {
+        trace.push(value);
+        if (value === fail) throw value;
+        return value;
+    }
+    function render(left, right) {trace.push(left.icon + right)}
+    try {render({icon: item(1)}, choose ? item(2) : item(3))}
+    catch (error) {trace.push(-error)}
+    return trace;
+}"""
+    data = []
+    for i, path in enumerate(roots):
+        path.mkdir(parents=True)
+        code = source
+        for value in [1, 2, 3]:
+            if value % 2 == i:
+                call = f"item({value})"
+                code = code.replace(call, f"({call})")
+        (path / "entry.mts").write_text(code)
+        config = path.parent / "config.json"
+        config.write_text(json.dumps({"files": ["source/entry.mts"],
+                                      "compilerOptions": emission["properties"]["compiler"]["const"]["options"]}))
+        subprocess.run(["pnpm", "exec", "tsc", "--project", config], cwd=root, check=True, timeout=60)
+        data.append((path.parent / "out/entry.mjs").read_bytes())
+    proc = subprocess.run([cli, "emission", "--runtime", *roots], capture_output=True, timeout=60, check=True)
+    report = json.loads(proc.stdout)
+    validator.validate(report)
+    row, = report["changes"]
+    if row["method"] != "call_group_identity" or [len(groups) for groups in row["group_bytes"]] != [1, 2]:
+        raise RuntimeError(report)
+    driver = """
+for (const choose of [false,true]) for (const fail of [0,1,2,3]) {
+  const right = choose ? 2 : 3;
+  const expected = fail === 1 ? ["😀",1,-1] : ["😀",1,right,fail === right ? -fail : 1+right];
+  if (JSON.stringify(view(choose,fail)) !== JSON.stringify(expected)) throw Error("wrong trace");
+}
+"""
+    for i, code in enumerate(data):
+        clean = bytearray(code)
+        for offset in sorted((p for pair in row["group_bytes"][i] for p in pair), reverse=True):
+            if clean.pop(offset) not in b"()":
+                raise RuntimeError("Wrong call group offset")
+        if (hashlib.sha256(code).hexdigest() != row["emitted_sha256"][i]
+                or hashlib.sha256(clean).hexdigest() != row["canonical_sha256"]):
+            raise RuntimeError("Wrong call group digest")
+        for engine in (["node", "--permission", "--input-type=module", "-"], ["bun", "-"]):
+            for body in (code, clean):
+                subprocess.run(engine, input=body + driver.encode(), check=True, timeout=5)
+    for altered in (dict(report, semantic_model="isolated-esm-runtime-v2"),
+                    dict(report, coverage=dict(report["coverage"], call_group_identity=0)),
+                    dict(report, evidence_kind="runtime_binding_identity"),
+                    dict(report, changes=[dict(row, group_bytes=[[], []])]),
+                    dict(report, changes=[dict(row, removed_lines=[[], [[0, 3]]])])):
+        if validator.is_valid(altered):
+            raise RuntimeError("Accepted inconsistent call group evidence")
+    print("Checked grouped call offsets, branch order and abrupt completions on Node and Bun")
+
+
 def check_comment_lines(cli, folder, validator, emission):
     roots = [folder / "comments" / side / "source" for side in ("original", "candidate")]
     data = []
@@ -1348,6 +1410,7 @@ def check_runtime(cli, folder):
     validator = Draft202012Validator(schema, registry=registry)
     check_string_probes(cli, folder, validator)
     check_comment_lines(cli, folder, validator, emission)
+    check_call_groups(cli, folder, validator, emission)
     base = folder / "runtime"
     roots = [base / side / "source" for side in ("original", "candidate")]
     emitted = []
