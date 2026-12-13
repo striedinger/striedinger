@@ -30,7 +30,7 @@ target/release/parity check --against main --root apps/web
 target/release/parity app original-dir candidate-dir
 ```
 
-[TypeScript emission](docs/emission.md) checks every module under a pinned ESNext and React JSX compiler profile. Its structural `PROVEN_EQUIVALENT` result means exact emitted byte identity. A mixed result can also include solver checks on changed JavaScript. The profile excludes framework builds and type checking.
+[TypeScript emission](docs/emission.md) checks every module under a pinned ESNext and React JSX compiler profile. By default its structural `PROVEN_EQUIVALENT` result means exact emitted byte identity. The [optional runtime policy](docs/emission.md#runtime-comparison-of-object-bindings) also recognizes optional trailing commas in destructured objects when source reflection is excluded. A mixed result can also include solver checks on changed JavaScript. The profile excludes framework builds and type checking.
 
 [Change verification](docs/changes.md) checks every edit across a fixed application tree. It accepts pure selector replacements for all JavaScript arguments and checks JSX values and branch conditions over initialized bindings. It can compare branch decisions following a preserved property read or call. A separate double-negation rule has a [standalone Lean theorem](proofs/JsxGuard.lean) for the abstract continuation. A successful result covers those substitutions under explicit context assumptions. Other edits block success.
 

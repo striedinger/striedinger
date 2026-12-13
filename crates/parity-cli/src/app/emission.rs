@@ -1,4 +1,5 @@
 mod compiler;
+mod runtime;
 
 use super::{File, Json, Snapshot, changes, identity, json, sha256};
 use std::{
@@ -23,6 +24,13 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         [rest @ .., option, format] if option == "--format" && format == "json" => rest,
         _ => args,
     };
+    let (runtime, args) = match args {
+        [option, rest @ ..] if option == "--runtime" => {
+            runtime::configure(report);
+            (true, rest)
+        }
+        _ => (false, args),
+    };
     let (origin, trees) = changes::snapshots(args)?;
     report["origin"] = origin;
     report["snapshot_sha256"] = json!(trees.each_ref().map(identity));
@@ -30,27 +38,41 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     let dir = compiler::prepare().map_err(|e| format!("TypeScript 7.0.2 toolchain: {e}"))?;
     let before = compiler::compile(&trees[0], dir.path(), "original", report)?;
     let after = compiler::compile(&trees[1], dir.path(), "candidate", report)?;
-    let outputs = [before, after];
+    let mut outputs = [before, after];
     report["emitted_snapshot_sha256"] = json!(outputs.each_ref().map(identity));
     let started = Instant::now();
+    let bindings = if runtime {
+        runtime::normalize(&trees, &mut outputs, report)
+    } else {
+        BTreeMap::new()
+    };
+    let manifest = if runtime {
+        "comparison_snapshot_sha256"
+    } else {
+        "emitted_snapshot_sha256"
+    };
     let mut nested = Json::Null;
-    if report["emitted_snapshot_sha256"][0] != report["emitted_snapshot_sha256"][1] {
+    if report[manifest][0] != report[manifest][1] {
         changes::compare(
-            json!({"kind":"typescript-emission","profile":"isolated-esm-v1"}),
+            json!({"kind":"typescript-emission","profile":report["semantic_model"]}),
             &outputs,
             started,
             &mut nested,
         );
         nested["duration_ms"] = json!(started.elapsed().as_secs_f64() * 1000.0);
     }
-    let checks = results(&trees, &outputs, &nested)?;
+    let checks = results(&trees, &outputs, &nested, &bindings)?;
     if !nested.is_null() {
         report["selector_evidence"] = nested;
     }
     report["coverage"] = checks.coverage;
+    if runtime {
+        report["coverage"]["binding_identity"] = json!(bindings.len());
+    }
     report["changes"] = Json::Array(checks.entries);
     report["status"] = json!(checks.status);
     report["evidence_kind"] = json!(match checks.status {
+        "PROVEN_EQUIVALENT" if !bindings.is_empty() => "runtime_binding_identity",
         "PROVEN_EQUIVALENT" => "emitted_byte_identity",
         "SOLVER_VERIFIED" | "NOT_EQUIVALENT" => "emitted_selectors",
         _ => "partial_emission",
@@ -72,6 +94,7 @@ fn results(
     trees: &[Snapshot; 2],
     outputs: &[Snapshot; 2],
     nested: &Json,
+    bindings: &BTreeMap<String, Json>,
 ) -> Result<Summary, String> {
     let mut selectors = BTreeMap::new();
     for entry in nested["changes"].as_array().into_iter().flatten() {
@@ -89,7 +112,9 @@ fn results(
         let hashes = files.map(|f| f.map(|f| &f.digest));
         let pair = outputs.each_ref().map(|out| out.files.get(*key));
         let same = identical(pair);
-        if paths[0] == paths[1]
+        let binding = bindings.get(*key);
+        if binding.is_none()
+            && paths[0] == paths[1]
             && hashes[0] == hashes[1]
             && (same || pair.iter().all(Option::is_none))
         {
@@ -97,6 +122,8 @@ fn results(
         }
         let mut row = if paths[0] != paths[1] || pair.iter().any(Option::is_none) {
             json!({"status":"UNSUPPORTED","method":"unhandled","diagnostic":"unpaired source or changed non-module file"})
+        } else if let Some(evidence) = binding {
+            evidence.clone()
         } else if same {
             json!({"status":"PROVEN_EQUIVALENT","method":"byte_identity"})
         } else {
@@ -108,15 +135,21 @@ fn results(
         row["runtime_path"] = json!(key);
         row["paths"] = json!(paths);
         row["source_sha256"] = json!(hashes);
-        row["emitted_sha256"] = json!(pair.map(|f| f.map(|f| &f.digest)));
+        if binding.is_none() {
+            row["emitted_sha256"] = json!(pair.map(|f| f.map(|f| &f.digest)));
+        }
         entries.push(row);
     }
     let count = |s: &str| entries.iter().filter(|e| e["status"] == s).count();
     let verified = count("SOLVER_VERIFIED");
-    let exact = count("PROVEN_EQUIVALENT");
+    let structural = count("PROVEN_EQUIVALENT");
+    let exact = entries
+        .iter()
+        .filter(|e| e["method"] == "byte_identity")
+        .count();
     let different = count("NOT_EQUIVALENT");
     let coverage = json!({"files":keys.len(),"unchanged":keys.len()-entries.len(),"changed":entries.len(),
-        "identical_emission":exact,"solver_verified":verified,"different":different,"unresolved":entries.len()-verified-exact-different,
+        "identical_emission":exact,"solver_verified":verified,"different":different,"unresolved":entries.len()-verified-structural-different,
         "modules":outputs.each_ref().map(|out|out.files.len())});
     let status = [
         "TIMEOUT",

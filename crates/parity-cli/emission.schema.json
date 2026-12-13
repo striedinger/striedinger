@@ -191,10 +191,8 @@
           "else": { "properties": { "status": { "not": { "const": "PROVEN_EQUIVALENT" } } } }
         }
       ]
-    }
-  },
-  "allOf": [
-    {
+    },
+    "completeReport": {
       "if": { "required": ["coverage"] },
       "then": {
         "required": [
@@ -217,7 +215,7 @@
         }
       }
     },
-    {
+    "resolvedChanges": {
       "if": {
         "properties": {
           "status": { "enum": ["PROVEN_EQUIVALENT", "SOLVER_VERIFIED", "NOT_EQUIVALENT"] }
@@ -247,31 +245,14 @@
       },
       "else": { "properties": { "evidence_kind": { "const": "partial_emission" } } }
     },
-    {
-      "if": { "properties": { "status": { "const": "PROVEN_EQUIVALENT" } } },
-      "then": {
-        "properties": {
-          "evidence_kind": { "const": "emitted_byte_identity" },
-          "selector_evidence": false,
-          "coverage": {
-            "properties": { "solver_verified": { "const": 0 }, "different": { "const": 0 } }
-          },
-          "changes": {
-            "type": "array",
-            "minItems": 0,
-            "items": { "properties": { "method": { "const": "byte_identity" } } }
-          }
-        }
-      }
-    },
-    {
+    "selectorResult": {
       "if": { "properties": { "status": { "enum": ["SOLVER_VERIFIED", "NOT_EQUIVALENT"] } } },
       "then": {
         "required": ["selector_evidence"],
         "properties": { "evidence_kind": { "const": "emitted_selectors" } }
       }
     },
-    {
+    "solverResult": {
       "if": { "properties": { "status": { "const": "SOLVER_VERIFIED" } } },
       "then": {
         "properties": {
@@ -293,7 +274,7 @@
         }
       }
     },
-    {
+    "counterexampleResult": {
       "if": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } },
       "then": {
         "properties": {
@@ -303,5 +284,29 @@
         }
       }
     }
+  },
+  "allOf": [
+    { "$ref": "#/$defs/completeReport" },
+    { "$ref": "#/$defs/resolvedChanges" },
+    {
+      "if": { "properties": { "status": { "const": "PROVEN_EQUIVALENT" } } },
+      "then": {
+        "properties": {
+          "evidence_kind": { "const": "emitted_byte_identity" },
+          "selector_evidence": false,
+          "coverage": {
+            "properties": { "solver_verified": { "const": 0 }, "different": { "const": 0 } }
+          },
+          "changes": {
+            "type": "array",
+            "minItems": 0,
+            "items": { "properties": { "method": { "const": "byte_identity" } } }
+          }
+        }
+      }
+    },
+    { "$ref": "#/$defs/selectorResult" },
+    { "$ref": "#/$defs/solverResult" },
+    { "$ref": "#/$defs/counterexampleResult" }
   ]
 }

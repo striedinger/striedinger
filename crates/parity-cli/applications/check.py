@@ -1134,6 +1134,95 @@ def check_emission(cli, folder):
     print("Checked pinned TypeScript emission, mixed solver results and a route mutation against independent output")
 
 
+def check_runtime(cli, folder):
+    changes = json.loads((here.parent / "changes.schema.json").read_bytes())
+    emission = json.loads((here.parent / "emission.schema.json").read_bytes())
+    registry = Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in (changes, emission))
+    schema = json.loads((here.parent / "runtime.schema.json").read_bytes())
+    Draft202012Validator.check_schema(schema)
+    validator = Draft202012Validator(schema, registry=registry)
+    base = folder / "runtime"
+    roots = [base / side / "source" for side in ("original", "candidate")]
+    emitted = []
+    driver = """
+const log = [];
+function key(){log.push("key");return "b"}
+function fallback(){log.push("default");return 2}
+const traces = [];
+for (const mode of ["null","missing","value","throw"]) {
+  log.length = 0;
+  const data = mode === "null" ? null : new Proxy({a: {x: 1}, b: mode === "value" ? 9 : undefined}, {
+    get(obj, k){log.push(k); if (mode === "throw" && k === "b") throw Error("stop"); return obj[k]}
+  });
+  try {log.push(render(data))} catch (error) {log.push(error.name)}
+  traces.push([...log]);
+}
+console.log(JSON.stringify([traces, Function.prototype.toString.call(render)]));
+"""
+    expected = [["TypeError"], ["a", "key", "b", "default", 3], ["a", "key", "b", 10],
+                ["a", "key", "b", "Error"]]
+    reflected = {}
+    for path, comma in zip(roots, ("", ","), strict=True):
+        path.mkdir(parents=True)
+        module = f'export function render({{a: {{x{comma}}}, [key()]: β = fallback(){comma}}}){{return x + β}}'
+        (path / "view.mts").write_text(module)
+        (path / "route.ts").write_text('export function pick(x: unknown){return x === "H" ? "S" : x}')
+        config = path.parent / "config.json"
+        config.write_text(json.dumps({"files": ["source/view.mts"],
+                                      "compilerOptions": emission["properties"]["compiler"]["const"]["options"]}))
+        subprocess.run(["pnpm", "exec", "tsc", "--project", config], cwd=root, check=True, timeout=60)
+        code = (path.parent / "out/view.mjs").read_bytes()
+        emitted.append(code)
+        body = code.decode().removeprefix("export ")
+        program = json.dumps('"use strict";\n' + body + driver)
+        for engine in (["node", "--permission", "-"], ["bun", "-"]):
+            result = subprocess.run(engine, input=f'new Function({program})();'.encode(),
+                                    capture_output=True, check=True, timeout=5)
+            traces, source_text = json.loads(result.stdout)
+            if traces != expected or source_text != body.strip():
+                raise RuntimeError(result.stdout)
+            reflected.setdefault(engine[0], set()).add(source_text)
+    if any(len(texts) != 2 for texts in reflected.values()):
+        raise RuntimeError("Source reflection should distinguish the original and edited functions")
+
+    def compare(name, status, code):
+        result = subprocess.run([cli, "emission", "--runtime", *roots], capture_output=True, timeout=60)
+        report = json.loads(result.stdout)
+        validator.validate(report)
+        (base / f"{name}.json").write_bytes(result.stdout)
+        if report["status"] != status or result.returncode != code:
+            raise RuntimeError(report)
+        return report
+
+    report = compare("structural", "PROVEN_EQUIVALENT", 0)
+    row, = report["changes"]
+    if row["emitted_sha256"] != [hashlib.sha256(js).hexdigest() for js in emitted]:
+        raise RuntimeError("Runtime report lost raw compiler evidence")
+    positions = row["comma_bytes"]
+    if positions[0] or len(positions[1]) != 2:
+        raise RuntimeError(row)
+    restored = bytearray(emitted[1])
+    for offset in reversed(positions[1]):
+        if restored.pop(offset) != ord(","):
+            raise RuntimeError("Incorrect UTF-8 byte position")
+    if restored != emitted[0] or row["canonical_sha256"] != row["emitted_sha256"][0]:
+        raise RuntimeError("Failed to reproduce binding normalization")
+    for altered in (dict(report, evidence_kind="emitted_byte_identity"), dict(report, assumptions=["none"]),
+                    dict(report, changes=[dict(row, comma_bytes=[[], []])]),
+                    dict(report, coverage=dict(report["coverage"], binding_identity=0))):
+        if validator.is_valid(altered):
+            raise RuntimeError("Accepted a mislabeled runtime report")
+    for body, status, code in [('if(x === "H")return "S";return x', "SOLVER_VERIFIED", 0),
+                               ('return x', "NOT_EQUIVALENT", 1)]:
+        (roots[1] / "route.ts").write_text(f'export function pick(x: unknown){{{body}}}')
+        mixed = compare(status, status, code)
+        if mixed["comparison_snapshot_sha256"] != mixed["selector_evidence"]["snapshot_sha256"]:
+            raise RuntimeError("Selector evidence disconnected from normalized modules")
+        if mixed["coverage"]["binding_identity"] != 1 or mixed["coverage"]["changed"] != 2:
+            raise RuntimeError(mixed)
+    print("Checked binding comma offsets, mixed solver evidence and abrupt completions on Node and Bun")
+
+
 def check_build(cli, folder):
     source_tree = folder / "source"
     source_tree.mkdir()
@@ -1163,6 +1252,7 @@ def check_build(cli, folder):
     check_linked_views(cli, folder, application_schema)
     check_changes(cli, folder)
     check_emission(cli, folder)
+    check_runtime(cli, folder)
     check_jsx_changes(cli, folder)
     check_guard_effects(cli, folder)
     check_effect_changes(cli, folder)
