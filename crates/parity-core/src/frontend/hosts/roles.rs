@@ -4,7 +4,7 @@ use oxc_ast::ast::Expression;
 use oxc_span::GetSpan;
 use serde::Serialize;
 pub(in crate::frontend::hosts) use subtree::Projection;
-pub use subtree::SubtreeCheck;
+pub use subtree::{ListCheck, SubtreeCheck};
 
 #[derive(Serialize)]
 pub struct RoleCheck(Outcome);

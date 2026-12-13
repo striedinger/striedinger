@@ -14,7 +14,7 @@ use oxc_semantic::Semantic;
 use oxc_span::{GetSpan, SourceType};
 pub use range::RangeWrite;
 pub use render::InitialRender;
-pub use roles::{RoleCheck, SubtreeCheck};
+pub use roles::{ListCheck, RoleCheck, SubtreeCheck};
 use serde::Serialize;
 use std::{collections::BTreeMap, sync::Arc};
 
@@ -121,6 +121,11 @@ pub struct HostChange {
 }
 
 impl HostChange {
+    #[must_use]
+    pub fn list_check(&self) -> Option<&ListCheck> {
+        self.subtree.list.as_ref()
+    }
+
     #[must_use]
     pub fn subtree_check(&self) -> SubtreeCheck<'_> {
         self.subtree.compare(self.initial_render.as_deref())

@@ -1,0 +1,21 @@
+const {createRequire} = require("node:module");
+const peers = createRequire(require.resolve("@testing-library/react"));
+const {queryAllByRole} = peers("@testing-library/dom");
+const {JSDOM} = require("jsdom");
+const {cases, roles} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+const dom = new JSDOM();
+const container = dom.window.document.body;
+const inputs = [[], [1], [1, 2], new Array(7), [, 1, , 2, , 3], Array.from({length: 35}, (_, i) => i)];
+function render([fixed, item], xs) {
+  let visits = 0;
+  const children = xs.map(function cell() {
+    visits += 1;
+    return item;
+  });
+  container.innerHTML = fixed.replace("@", children.join(""));
+  const counts = roles.map(role => queryAllByRole(container, role, {hidden: true}).length);
+  return {visits, counts};
+}
+const rows = cases.map(pair => inputs.map(xs => pair.map(tree => render(tree, xs))));
+dom.window.close();
+process.stdout.write(JSON.stringify(rows));

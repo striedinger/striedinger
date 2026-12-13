@@ -1,9 +1,12 @@
+mod lists;
 use super::{Bytes, Host, ROLES, Side, side};
 use crate::frontend::hosts::{Expr, InitialRender, descriptor, range};
+pub use lists::ListCheck;
 use oxc_ast::ast::Expression;
 use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
 use serde::Serialize;
+const MAX_HOSTS: usize = 32;
 
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -34,6 +37,15 @@ struct Tree {
     text_inputs: Vec<Bytes>,
 }
 
+#[derive(Default)]
+enum Pass<'a> {
+    #[default]
+    Static,
+    Found,
+    Outer(Option<Expr<'a>>),
+    Item,
+}
+
 impl Tree {
     fn visit<'a>(
         &mut self,
@@ -41,6 +53,7 @@ impl Tree {
         semantic: &'a Semantic<'a>,
         depth: usize,
         fuel: &mut usize,
+        pass: &mut Pass<'a>,
     ) -> Result<(), Reason> {
         *fuel = fuel.checked_sub(1).ok_or(Reason::Budget)?;
         if depth > 16 {
@@ -58,11 +71,19 @@ impl Tree {
             Expression::ArrayExpression(items) => {
                 for element in &items.elements {
                     let child = element.as_expression().ok_or(Reason::UnsupportedChild)?;
-                    self.visit(child, semantic, depth + 1, fuel)?;
+                    self.visit(child, semantic, depth + 1, fuel, pass)?;
                 }
             }
+            Expression::CallExpression(c) if lists::is_map(c) => match pass {
+                Pass::Outer(slot @ None) => *slot = Some(expr),
+                Pass::Static => {
+                    *pass = Pass::Found;
+                    return Err(Reason::UnsupportedChild);
+                }
+                _ => return Err(Reason::UnsupportedChild),
+            },
             Expression::CallExpression(_) => {
-                if self.nodes.len() >= 32 {
+                if self.nodes.len() >= MAX_HOSTS {
                     return Err(Reason::Budget);
                 }
                 let (tag, config) = descriptor(semantic, expr).ok_or(Reason::UnsupportedChild)?;
@@ -81,8 +102,11 @@ impl Tree {
                     mapping,
                 });
                 if let Some(child) = props.get("children") {
-                    self.visit(child, semantic, depth + 1, fuel)?;
+                    self.visit(child, semantic, depth + 1, fuel, pass)?;
                 }
+            }
+            e if matches!(pass, Pass::Item) && lists::text_choice(e) => {
+                self.text_inputs.push(range(e.span()));
             }
             _ => return Err(Reason::UnsupportedChild),
         }
@@ -90,7 +114,10 @@ impl Tree {
     }
 }
 
-pub(in crate::frontend::hosts) struct Projection(Result<[Tree; 2], Failure>);
+pub(in crate::frontend::hosts) struct Projection {
+    trees: Result<[Tree; 2], Failure>,
+    pub(in crate::frontend::hosts) list: Option<ListCheck>,
+}
 
 #[derive(Serialize)]
 struct Switch<'a> {
@@ -181,15 +208,22 @@ impl Projection {
     ) -> Self {
         let mut trees = [Tree::default(), Tree::default()];
         for (i, tree) in trees.iter_mut().enumerate() {
-            if let Err(reason) = tree.visit(pair[i], semantics[i], 0, &mut 128) {
-                return Self(Err(Failure {
-                    side: i,
-                    reason,
-                    span: range(pair[i].span()),
-                }));
+            let mut pass = Pass::Static;
+            if let Err(reason) = tree.visit(pair[i], semantics[i], 0, &mut 128, &mut pass) {
+                return Self {
+                    trees: Err(Failure {
+                        side: i,
+                        reason,
+                        span: range(pair[i].span()),
+                    }),
+                    list: matches!(pass, Pass::Found).then(|| ListCheck::read(pair, semantics)),
+                };
             }
         }
-        Self(Ok(trees))
+        Self {
+            trees: Ok(trees),
+            list: None,
+        }
     }
 
     pub(in crate::frontend::hosts) fn compare<'a>(
@@ -197,7 +231,7 @@ impl Projection {
         renders: Option<&'a [InitialRender; 2]>,
     ) -> SubtreeCheck<'a> {
         let result = self
-            .0
+            .trees
             .as_ref()
             .map_err(|e| *e)
             .and_then(|trees| evaluate(trees, renders));
@@ -213,7 +247,7 @@ fn evaluate<'a>(
     renders: Option<&'a [InitialRender; 2]>,
 ) -> Result<Checked<'a>, Failure> {
     let mut switches: Vec<Switch> = Vec::new();
-    let mut bits = [[0; 32]; 2];
+    let mut bits = [[0; MAX_HOSTS]; 2];
     for (i, tree) in sides.iter().enumerate() {
         for (j, node) in tree.nodes.iter().enumerate() {
             if node.mapping.possible.len() == 1 {

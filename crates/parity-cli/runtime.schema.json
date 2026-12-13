@@ -292,7 +292,8 @@
       }
     },
     "role_checks": { "$ref": "#/$defs/roleChecks" },
-    "subtree_checks": { "$ref": "#/$defs/subtreeChecks" }
+    "subtree_checks": { "$ref": "#/$defs/subtreeChecks" },
+    "list_checks": { "$ref": "#/$defs/listChecks" }
   },
   "$defs": {
     "joinChecks": {
@@ -5973,6 +5974,252 @@
           "items": { "$ref": "#/$defs/subtreePair" }
         }
       }
+    },
+    "listPattern": {
+      "type": "object",
+      "required": ["fixed", "mapping", "item"],
+      "additionalProperties": false,
+      "properties": {
+        "fixed": { "$ref": "#/$defs/subtreeSide" },
+        "mapping": {
+          "type": "object",
+          "required": ["call", "receiver", "callback", "returned"],
+          "additionalProperties": false,
+          "properties": {
+            "call": { "$ref": "#/$defs/asyncSpan" },
+            "receiver": { "$ref": "#/$defs/asyncSpan" },
+            "callback": { "$ref": "#/$defs/asyncSpan" },
+            "returned": { "$ref": "#/$defs/asyncSpan" }
+          }
+        },
+        "item": {
+          "type": "object",
+          "required": ["nodes", "text_inputs"],
+          "additionalProperties": false,
+          "properties": {
+            "nodes": {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "required": ["call", "tag", "mapping"],
+                "additionalProperties": false,
+                "properties": {
+                  "call": { "$ref": "#/$defs/asyncSpan" },
+                  "tag": {
+                    "enum": [
+                      "canvas",
+                      "div",
+                      "span",
+                      "fieldset",
+                      "button",
+                      "dialog",
+                      "figure",
+                      "output",
+                      "meter",
+                      "progress",
+                      "tr",
+                      "label",
+                      "search",
+                      "picture",
+                      "section",
+                      "img",
+                      "input"
+                    ]
+                  },
+                  "mapping": { "$ref": "#/$defs/roleSide" }
+                }
+              }
+            },
+            "text_inputs": {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 128,
+              "items": { "$ref": "#/$defs/asyncSpan" }
+            }
+          }
+        }
+      }
+    },
+    "listSolutions": {
+      "oneOf": [
+        { "const": "all" },
+        {
+          "type": "object",
+          "required": ["finite"],
+          "additionalProperties": false,
+          "properties": {
+            "finite": {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 1,
+              "items": { "type": "integer", "minimum": 0, "maximum": 32 }
+            }
+          }
+        }
+      ]
+    },
+    "listPair": {
+      "type": "object",
+      "required": ["subtree_pair", "check"],
+      "additionalProperties": false,
+      "properties": {
+        "subtree_pair": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "check": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["unsupported"],
+              "additionalProperties": false,
+              "properties": {
+                "unsupported": {
+                  "type": "object",
+                  "required": ["side", "reason", "span"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "side": { "type": "integer", "minimum": 0, "maximum": 1 },
+                    "reason": {
+                      "enum": ["outer_tree", "missing_map", "callback", "item_tree", "dynamic_role"]
+                    },
+                    "span": { "$ref": "#/$defs/asyncSpan" }
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["sides", "counts", "equal_at"],
+              "additionalProperties": false,
+              "properties": {
+                "sides": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": { "$ref": "#/$defs/listPattern" }
+                },
+                "counts": {
+                  "type": "array",
+                  "minItems": 0,
+                  "maxItems": 22,
+                  "items": {
+                    "type": "object",
+                    "required": ["role", "fixed", "per_visit", "equal_at"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "role": {
+                        "enum": [
+                          "button",
+                          "checkbox",
+                          "dialog",
+                          "figure",
+                          "generic",
+                          "grid",
+                          "group",
+                          "img",
+                          "listbox",
+                          "meter",
+                          "presentation",
+                          "progressbar",
+                          "radio",
+                          "radiogroup",
+                          "region",
+                          "row",
+                          "search",
+                          "slider",
+                          "status",
+                          "textbox",
+                          "alert",
+                          "heading"
+                        ]
+                      },
+                      "fixed": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "items": { "type": "integer", "minimum": 0, "maximum": 32 }
+                      },
+                      "per_visit": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "items": { "type": "integer", "minimum": 0, "maximum": 32 }
+                      },
+                      "equal_at": { "$ref": "#/$defs/listSolutions" }
+                    }
+                  }
+                },
+                "equal_at": { "$ref": "#/$defs/listSolutions" }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "listChecks": {
+      "type": "object",
+      "required": [
+        "assumptions",
+        "input_domain",
+        "observable_equivalence",
+        "resource_budget",
+        "rule",
+        "schema_version",
+        "scope",
+        "status",
+        "trusted_computing_base",
+        "pairs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "assumptions": {
+          "const": [
+            "Both calls use standard Array.prototype.map on ordinary arrays with standard species, stable indexed data and no inherited indices or interference. Count present indices, skipping holes.",
+            "Both evaluations and every callback complete normally. Fixed markup mounts once and each returned item mounts once, under the linked subtree contract. Every text_inputs expression contributes only primitive text or no element on every visit.",
+            "Equality sets describe a shared visit parameter only. Receiver identity, lengths and sparsity can differ. Source text does not establish the shared count."
+          ]
+        },
+        "input_domain": {
+          "const": "Fixed hosts plus one item tree per completed callback. Each role count is fixed + visits * per_visit on that side. Omitted roles have zero matches."
+        },
+        "observable_equivalence": {
+          "const": "Equal counts under the linked role_checks queries, including hidden elements. Each equal_at assumes both maps have the same number of visits. All means every such count. Finite lists the exact natural numbers giving equality."
+        },
+        "resource_budget": {
+          "const": {
+            "depth": 16,
+            "expressions_per_part": 128,
+            "hosts_per_part": 32,
+            "prefix_statements": 16,
+            "sites": 256
+          }
+        },
+        "rule": {
+          "const": {
+            "checked_during_emission": false,
+            "model": "list-queries-v1",
+            "sha256": "06a2d84c8d0f8ebab0d8036f35d6ff11c9f5a51fefde17a37b78a29068556ec8",
+            "theorem": "Parity.ListQueries.sound"
+          }
+        },
+        "schema_version": { "const": "parity.list-checks.v1" },
+        "scope": {
+          "const": "Conditional role counts for a single mapped child in each selected JSX subtree. No proof of shared visit count, callback effects, page reachability or application behavior."
+        },
+        "status": { "const": "INCONCLUSIVE" },
+        "trusted_computing_base": {
+          "const": [
+            "Linked JSX subtree and role mappings",
+            "Oxc callback and return extraction, Rust coefficient construction and finite enumeration"
+          ]
+        },
+        "pairs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/listPair" }
+        }
+      }
     }
   },
   "allOf": [
@@ -7158,6 +7405,7 @@
         },
         "then": { "required": ["host_returns"] }
       }
-    }
+    },
+    { "if": { "required": ["list_checks"] }, "then": { "required": ["subtree_checks"] } }
   ]
 }

@@ -14,8 +14,7 @@ pub(super) fn run(
     let start = Instant::now();
     let mut files = Vec::new();
     let mut returns = Vec::new();
-    let mut roles = Vec::new();
-    let mut subtrees = Vec::new();
+    let mut queries = Queries::default();
     let mut writes = Vec::new();
     let mut frames = Vec::new();
     let mut modules = None;
@@ -52,12 +51,7 @@ pub(super) fn run(
             truncated = true;
         }
         for (index, row) in rows.iter().enumerate() {
-            subtrees.push(json!({"role_pair":roles.len(),"check":row.subtree_check()}));
-            roles.push(json!({
-                "file":files.len(), "site":index,
-                "return_pair":row.initial_render.as_ref().map(|_|returns.len()),
-                "check":row.role_check,
-            }));
+            queries.push(row, files.len(), index, returns.len());
             if let Some(renders) = row.initial_render.as_deref() {
                 if let Some(link) = &row.range_write {
                     if let Some(replay) = &link.replay {
@@ -91,10 +85,7 @@ pub(super) fn run(
         parent["frame_paths"] = path_report(&paths, frames.len() > 8);
     }
     range_evidence(parent, &writes, &frames);
-    if !roles.is_empty() {
-        parent["role_checks"] = role_report(&roles);
-        parent["subtree_checks"] = subtree_report(&subtrees);
-    }
+    queries.report(parent);
     if !returns.is_empty() {
         parent["host_returns"] = return_report(&returns);
     }
@@ -108,6 +99,63 @@ pub(super) fn run(
         "resource_budget":{"files":FILES,"sites":LIMIT,"sites_per_file":16,"path_steps":32,"syntax_units":8192,"scheduling_seconds":SECONDS},
         "scanned":scanned,"skipped":skipped,"truncated":truncated,"sites":count,"duration_ms":start.elapsed().as_secs_f64()*1000.,"files":files,
     });
+}
+
+#[derive(Default)]
+struct Queries {
+    roles: Vec<Json>,
+    subtrees: Vec<Json>,
+    lists: Vec<Json>,
+}
+
+impl Queries {
+    fn push(
+        &mut self,
+        row: &parity_core::HostChange,
+        file: usize,
+        site: usize,
+        next_return: usize,
+    ) {
+        if let Some(check) = row.list_check() {
+            self.lists
+                .push(json!({"subtree_pair":self.subtrees.len(),"check":check}));
+        }
+        self.subtrees
+            .push(json!({"role_pair":self.roles.len(),"check":row.subtree_check()}));
+        self.roles.push(json!({
+            "file":file,"site":site,
+            "return_pair":row.initial_render.as_ref().map(|_|next_return),
+            "check":row.role_check,
+        }));
+    }
+
+    fn report(self, parent: &mut Json) {
+        if !self.roles.is_empty() {
+            parent["role_checks"] = role_report(&self.roles);
+            parent["subtree_checks"] = subtree_report(&self.subtrees);
+        }
+        if !self.lists.is_empty() {
+            parent["list_checks"] = list_report(&self.lists);
+        }
+    }
+}
+
+fn list_report(pairs: &[Json]) -> Json {
+    json!({
+        "schema_version":"parity.list-checks.v1","status":"INCONCLUSIVE",
+        "scope":"Conditional role counts for a single mapped child in each selected JSX subtree. No proof of shared visit count, callback effects, page reachability or application behavior.",
+        "input_domain":"Fixed hosts plus one item tree per completed callback. Each role count is fixed + visits * per_visit on that side. Omitted roles have zero matches.",
+        "observable_equivalence":"Equal counts under the linked role_checks queries, including hidden elements. Each equal_at assumes both maps have the same number of visits. All means every such count. Finite lists the exact natural numbers giving equality.",
+        "assumptions":[
+            "Both calls use standard Array.prototype.map on ordinary arrays with standard species, stable indexed data and no inherited indices or interference. Count present indices, skipping holes.",
+            "Both evaluations and every callback complete normally. Fixed markup mounts once and each returned item mounts once, under the linked subtree contract. Every text_inputs expression contributes only primitive text or no element on every visit.",
+            "Equality sets describe a shared visit parameter only. Receiver identity, lengths and sparsity can differ. Source text does not establish the shared count."
+        ],
+        "trusted_computing_base":["Linked JSX subtree and role mappings","Oxc callback and return extraction, Rust coefficient construction and finite enumeration"],
+        "resource_budget":{"sites":LIMIT,"hosts_per_part":32,"expressions_per_part":128,"depth":16,"prefix_statements":16},
+        "rule":{"model":"list-queries-v1","theorem":"Parity.ListQueries.sound","sha256":super::sha256(crate::proof::LIST_QUERIES.as_bytes()),"checked_during_emission":false},
+        "pairs":pairs
+    })
 }
 
 fn return_report(returns: &[Json]) -> Json {

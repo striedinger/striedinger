@@ -78,6 +78,9 @@ if scan["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(scan, scope="
 matches = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/UnicodeMatches.lean")
 if matches["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(matches, scope="source equivalence")):
     raise RuntimeError("unexpected Unicode match sequence dependencies or scope")
+lists = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/ListQueries.lean")
+if lists["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(lists, scope="application behavior")):
+    raise RuntimeError("unexpected list classifier dependencies or scope")
 subtrees = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/SubtreeQueries.lean")
 if subtrees["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(subtrees, scope="application behavior")):
     raise RuntimeError("unexpected subtree classifier dependencies or scope")
@@ -110,6 +113,8 @@ with tempfile.TemporaryDirectory() as folder:
     modified.write_text((core / "proofs/JsxPaths.lean").read_text().replace("exact ih _ _", "admit"))
     check(2, "INCONCLUSIVE", "verify-proof", modified)
     modified.write_text((core / "proofs/UnicodeScan.lean").read_text().replace("exact ih (start + 2)", "sorry"))
+    check(2, "INCONCLUSIVE", "verify-proof", modified)
+    modified.write_text((core / "proofs/ListQueries.lean").read_text().replace("exact h", "sorry"))
     check(2, "INCONCLUSIVE", "verify-proof", modified)
     modified.write_text((core / "proofs/SubtreeQueries.lean").read_text().replace("exact ih", "sorry"))
     check(2, "INCONCLUSIVE", "verify-proof", modified)
