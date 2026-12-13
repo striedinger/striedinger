@@ -45,7 +45,7 @@ fn constant(ctx: &mut Context<'_>, e: &Expression<'_>) -> Option<Scalar> {
 }
 
 fn probe(ctx: &mut Context<'_>, expr: &Expression<'_>) -> Option<Probe> {
-    let (value, predicate) = if let Some((op, value)) = NumericOrder::extract(expr) {
+    let (value, predicate) = if let Some((op, value)) = NumericOrder::extract(expr, None) {
         (value, Predicate::Order(op))
     } else if let Expression::BinaryExpression(b) = expr {
         let (value, literal) = if let Some(k) = constant(ctx, &b.right) {

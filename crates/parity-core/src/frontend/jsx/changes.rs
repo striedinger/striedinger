@@ -216,7 +216,7 @@ fn bodies<'a>(
     calls: &mut helpers::Calls<'_, '_>,
 ) -> Result<Vec<Body<'a>>, String> {
     let mut bodies = Vec::new();
-    let frames = (!containers.is_empty()).then(|| sites::Frames::index(semantic));
+    let frames = (!containers.is_empty()).then(|| sites::Frames::index(program, semantic));
     for statement in &program.body {
         let f = match statement {
             Statement::FunctionDeclaration(f) => f,

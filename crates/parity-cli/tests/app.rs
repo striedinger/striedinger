@@ -1875,3 +1875,111 @@ fn numeric_order_rejects_conditional_repeated_or_different_conversions() {
         assert_eq!(r["status"], "UNSUPPORTED", "{a} vs {b}");
     }
 }
+
+fn module_threshold(source: &str, tests: [&str; 2], code: i32) -> Value {
+    let dir = tempdir().unwrap();
+    for (path, test) in ["a/view.tsx", "b/view.tsx"].into_iter().zip(tests) {
+        write(dir.path(), path, &source.replace("TEST", test));
+    }
+    run(dir.path(), &["changes", "a", "b"], code)
+}
+
+#[test]
+fn module_thresholds_keep_the_exact_binding_and_read_position() {
+    for (declaration, test) in [
+        ("const limit = 500;", "obj.length > limit"),
+        ("export const limit: number = 0;", "limit <= obj?.count"),
+        ("const x=1, limit=4294967295;", "obj() < limit"),
+        ("const limit = 7;", "limit >= obj"),
+    ] {
+        let source =
+            format!("export function View(obj){{return <b>{{TEST ? 1 : 2}}</b>}}{declaration}");
+        let next = format!("({test}) === true");
+        let report = module_threshold(&source, [test, &next], 0);
+        let entry = &report["changes"][0]["obligations"][0];
+        assert_eq!(report["semantic_model"], "selector-jsx-v8");
+        assert_eq!(entry["kind"], "jsx_module_order_condition");
+        for (i, expression) in [test, next.as_str()].into_iter().enumerate() {
+            let text = source.replace("TEST", expression);
+            let order = &entry["ir"]["numeric_order"][i];
+            let read = &order["module_read"];
+            assert_eq!(read["name"], "limit");
+            for key in ["declaration", "reference", "initializer"] {
+                let start = read[key][0].as_u64().unwrap();
+                let end = read[key][1].as_u64().unwrap();
+                let actual = &text[usize::try_from(start).unwrap()..usize::try_from(end).unwrap()];
+                if key == "initializer" {
+                    assert_eq!(actual, order["threshold"].to_string());
+                } else {
+                    assert_eq!(actual, "limit");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn module_thresholds_reject_reordered_removed_or_ambiguous_reads() {
+    let view = "const limit=1, other=1; export function View(obj){return <b>{TEST ? 1 : 2}</b>}";
+    for next in [
+        "limit < obj.length",
+        "obj.length > other",
+        "obj.length > 1",
+        "obj.size > limit",
+        "obj.length > limit && obj.length > limit",
+        "false && obj.length > limit",
+    ] {
+        let report = module_threshold(view, ["obj.length > limit", next], 2);
+        assert_eq!(report["status"], "UNSUPPORTED", "{next}");
+    }
+    for prefix in [
+        "let limit=1;",
+        "var limit=1;",
+        "const limit=1.5;",
+        "const limit=1n;",
+        "const limit=-1;",
+        "const limit=4294967296;",
+        "const limit=init();",
+        "const {limit} = config;",
+        "declare const limit: number;",
+        "import {limit} from './config';",
+    ] {
+        let source = format!("{prefix} function View(obj){{return <p>{{TEST ? 1 : 2}}</p>}}");
+        assert_eq!(
+            module_threshold(&source, ["obj.length > limit", "!(obj.length > limit)"], 2)["status"],
+            "UNSUPPORTED",
+            "{prefix}"
+        );
+    }
+    for local in [
+        "const limit=1; function View(obj){return <p>{TEST ? 1 : 2}</p>;const limit=2;}",
+        "const limit=1; function View(obj,limit){return <p>{TEST ? 1 : 2}</p>}",
+    ] {
+        assert_eq!(
+            module_threshold(local, ["obj.length > limit", "obj.length >= limit"], 2)["status"],
+            "UNSUPPORTED"
+        );
+    }
+}
+
+#[test]
+fn initialized_module_threshold_replay_does_not_assume_caller_reachability() {
+    let view = "const limit=500; function View(obj){return <b>{TEST ? 1 : 2}</b>}";
+    for (candidate, input) in [
+        ("obj.length >= limit", 500.0_f64),
+        ("!(obj.length <= limit)", f64::NAN),
+    ] {
+        let report = module_threshold(view, ["obj.length > limit", candidate], 1);
+        let witness = &report["changes"][0]["obligations"][0]["counterexamples"][0];
+        assert_eq!(
+            witness["inputs"][0]["payload"],
+            format!("{:016x}", input.to_bits())
+        );
+        assert_ne!(witness["original"], witness["candidate"]);
+    }
+    let hint = module_threshold(view, ["lookup(obj) > limit", "lookup(obj) >= limit"], 2);
+    let entry = &hint["changes"][0]["obligations"][0];
+    assert_eq!(entry["status"], "INCONCLUSIVE");
+    assert_eq!(entry["counterexamples"], json!([]));
+    assert!(entry["continuation_difference"].is_object());
+}

@@ -1,4 +1,4 @@
-use super::super::order::{NumericOrder, Partition};
+use super::super::order::{Limits, NumericOrder, Partition};
 use super::{
     Bindings, Component, Context, Expression, Function, JsxComparison, Replacement, Scalar,
     Scoping, SiteBinding, Statement, Tree, effects, helpers, paths,
@@ -28,6 +28,7 @@ pub(super) struct Site<'a> {
 
 fn lower<'a>(
     scope: &Scoping,
+    limits: &Limits,
     available: &Environment<'_>,
     e: &'a Expression<'a>,
     test: bool,
@@ -44,7 +45,7 @@ fn lower<'a>(
         elements: 0,
         mode: super::super::Mode::Site(available, None),
     };
-    let ordered = operation.and_then(NumericOrder::extract);
+    let ordered = operation.and_then(|expr| NumericOrder::extract(expr, Some((limits, scope))));
     let linked = operation.and_then(|op| calls.link(&mut ctx, op));
     let (helper, operand, substitution) = if let Some((helper, arg)) = linked {
         (
@@ -52,10 +53,10 @@ fn lower<'a>(
             arg,
             Scalar::Local(ctx.bindings.locals.len() - 1),
         )
-    } else if let Some((_, dynamic)) = ordered {
+    } else if let Some((_, dynamic)) = &ordered {
         (
             None,
-            Some(dynamic),
+            Some(*dynamic),
             Scalar::Prop(effects::COMPLETION.into()),
         )
     } else {
@@ -163,10 +164,13 @@ fn after_statement(available: &mut BTreeMap<String, SiteBinding>, statement: &St
 
 type Frame = BTreeMap<String, SiteBinding>;
 
-pub(super) struct Frames(BTreeMap<u32, Frame>);
+pub(super) struct Frames {
+    bindings: BTreeMap<u32, Frame>,
+    limits: Limits,
+}
 
 impl Frames {
-    pub(super) fn index(semantic: &Semantic<'_>) -> Self {
+    pub(super) fn index(program: &super::super::Program<'_>, semantic: &Semantic<'_>) -> Self {
         let mut frames = BTreeMap::new();
         for node in semantic.nodes().iter() {
             let (params, start, body) = match node.kind() {
@@ -183,7 +187,10 @@ impl Frames {
             };
             frames.insert(start, frame(params, start, body));
         }
-        Self(frames)
+        Self {
+            bindings: frames,
+            limits: Limits::index(program, semantic.scoping()),
+        }
     }
 
     fn visible<'a>(
@@ -196,14 +203,14 @@ impl Frames {
             if let AstKind::ArrowFunctionExpression(f) = kind
                 && !f.body.is_function_body()
                 && f.body.span().contains_inclusive(container.span)
-                && let Some(bindings) = self.0.get(&f.body.span().start)
+                && let Some(bindings) = self.bindings.get(&f.body.span().start)
             {
                 scopes.push((bindings, false));
             }
             let AstKind::FunctionBody(body) = kind else {
                 continue;
             };
-            let Some(bindings) = self.0.get(&body.span.start) else {
+            let Some(bindings) = self.bindings.get(&body.span.start) else {
                 continue;
             };
             let index = body
@@ -286,7 +293,7 @@ pub(super) fn find<'a>(
             continue;
         }
         let visible = frames.visible(semantic, container);
-        let mut site = lower(semantic.scoping(), &visible, e, test, calls);
+        let mut site = lower(semantic.scoping(), &frames.limits, &visible, e, test, calls);
         if comments
             .iter()
             .any(|c| c.span.start >= site.span.start && c.span.start < site.span.end)
@@ -336,7 +343,9 @@ pub(super) fn pair(
         }
         let preserved_operation = match (a.operand, b.operand) {
             (Some(x), Some(y))
-                if a.ir.is_ok() && b.ir.is_ok() && a.order.is_some() == b.order.is_some() =>
+                if a.ir.is_ok()
+                    && b.ir.is_ok()
+                    && NumericOrder::compatible(a.order.as_ref(), b.order.as_ref()) =>
             {
                 effects::pair([x, y], [a.receiver, b.receiver], sources)
             }
@@ -355,6 +364,7 @@ pub(super) fn pair(
                 .cloned()
                 .collect::<Vec<_>>()
         };
+        let module = effect && a.order.as_ref().is_some_and(NumericOrder::reads_module);
         let order = a.order.zip(b.order).map(|(x, y)| Partition([x, y]));
         let ordered = effect && order.is_some();
         let comparison = match (a.ir, b.ir) {
@@ -372,7 +382,9 @@ pub(super) fn pair(
             name: name.to_owned(),
             parameters,
             comparison,
-            kind: if ordered {
+            kind: if module {
+                "jsx_module_order_condition"
+            } else if ordered {
                 "jsx_order_condition"
             } else if effect {
                 "jsx_effect_condition"

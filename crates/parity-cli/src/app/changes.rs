@@ -70,7 +70,10 @@ fn obligation(change: Replacement, budget: &mut Budget) -> Json {
                         );
                         return result;
                     }
-                    replay = if change.kind == "jsx_order_condition" {
+                    replay = if matches!(
+                        change.kind,
+                        "jsx_order_condition" | "jsx_module_order_condition"
+                    ) {
                         "Node on the recorded comparison and continuation. Input is a numeric binding or final read or call result. Caller reachability unknown."
                     } else {
                         "Node on a synthetic receiver and validated continuation IR. Input is the final getter or call result. Caller reachability unknown."
@@ -265,9 +268,14 @@ fn model(changes: &[Json], report: &mut Json) {
                 "Parity local module resolution, helper binding and call-by-value lowering"
             ));
     }
-    if entries.clone().any(|s| s["kind"] == "jsx_order_condition") {
+    if entries.clone().any(|s| {
+        matches!(
+            s["kind"].as_str(),
+            Some("jsx_order_condition" | "jsx_module_order_condition")
+        )
+    }) {
         report["semantic_model"] = json!("selector-jsx-v6");
-        report["assumptions"].as_array_mut().expect("assumption list").push(json!("Numeric tests retain the same operand evaluation and one ToPrimitive with number hint. The other operand is an exact Number literal. No integer or array precondition."));
+        report["assumptions"].as_array_mut().expect("assumption list").push(json!("Numeric tests retain the same operand evaluation and one ToPrimitive with number hint. The threshold is an exact Number literal or a preserved module constant read. No integer or array precondition."));
         report["trusted_computing_base"].as_array_mut().expect("trust list").push(json!("Parity IsLessThan ordering partition including unordered results and mixed Number and BigInt comparisons"));
     }
     if entries.clone().any(|s| s["kind"] == "jsx_path_condition") {
@@ -285,5 +293,18 @@ fn model(changes: &[Json], report: &mut Json) {
         report["resource_budget"]["path_operands"] = json!(8);
         report["resource_budget"]["path_nodes"] = json!(48);
         report["resource_budget"]["path_depth"] = json!(12);
+    }
+    if entries
+        .clone()
+        .any(|s| s["kind"] == "jsx_module_order_condition")
+    {
+        report["semantic_model"] = json!("selector-jsx-v8");
+        report["assumptions"].as_array_mut().expect("assumption list").push(json!("Standard ESM lexical bindings. The same module constant is read on the same side of the comparison. An uninitialized read throws on both sides. Witnesses use the initialized case."));
+        report["trusted_computing_base"]
+            .as_array_mut()
+            .expect("trust list")
+            .push(json!(
+                "Parity module constant resolution, exact initializer and read-order checks"
+            ));
     }
 }

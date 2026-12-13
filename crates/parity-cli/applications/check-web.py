@@ -150,6 +150,29 @@ def path_changes(source, output, regression):
     ])
 
 
+def threshold_changes(source, output, regression):
+    path_changes(source, output, False)
+    tests = [
+        ("calculators/loan-calculator/amortization-section.tsx", "rows.length > maxRenderedPayments"),
+        ("calculators/price-calculator/unit-price-panel.tsx", "products.length > minProducts"),
+        ("data/json-schema/json-schema-tool.tsx", "result.errors.length > maximumShownErrors"),
+        ("developer/dev-reference/mime-type-section.tsx", "matches.length > maximumShownTypes"),
+        ("files/batch-rename/batch-rename.tsx", "files.length > rowLimit"),
+        ("files/zip-tool/zip-creator.tsx", "files.length > rowLimit"),
+        ("images/gif-frames/gif-frame-extractor.tsx", "frameCount > maxTiles"),
+        ("pdf/pdf-inspector/inspector-pages-section.tsx", "pages.length > maximumTableRows"),
+        ("text/markdown-toolkit/markdown-links-panel.tsx", "entries.length > maximumListedLinks"),
+        ("text/text-redactor/text-redactor.tsx", "matches.length > maximumReviewedMatches"),
+        ("text/whitespace-visualizer/whitespace-visualizer.tsx", "invisibleCharacters.length > maximumListedCharacters"),
+    ]
+    edits = []
+    for path, test in tests:
+        broken = regression and path == "files/batch-rename/batch-rename.tsx"
+        replacement = test.replace(" > ", " >= ") if broken else f"({test}) === true"
+        edits.append(("tools/_tools/" + path, test, replacement))
+    replace_tests(output, edits)
+
+
 def replace_tests(output, edits):
     for path, before, after in edits:
         target = output / "app/[locale]" / path
@@ -182,6 +205,8 @@ def guard_changes(source, output, files):
 def main():
     parser = argparse.ArgumentParser(description='Compare the tracked web sources with an isolated TypeScript ESNext emission.')
     selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--jsx-thresholds", action="store_true", help="rewrite eleven module constant comparisons alongside short-circuit decisions")
+    selection.add_argument("--jsx-thresholds-regression", action="store_true", help="show the partial list notice at exactly 500 files in the batch renamer")
     selection.add_argument("--jsx-paths", action="store_true", help="rewrite short-circuit guards for translation, image descriptions and podcast recommendations")
     selection.add_argument("--jsx-paths-regression", action="store_true", help="invert the popular podcast list check for new listeners")
     selection.add_argument("--jsx-order", action="store_true", help="swap operands of three JSX length tests alongside the imported predicates")
@@ -209,6 +234,9 @@ def main():
         output = directory / "output"
         files = snapshot(directory)
         cli = repo / "target/release/parity"
+        if args.jsx_thresholds or args.jsx_thresholds_regression:
+            threshold_changes(source, output, args.jsx_thresholds_regression)
+            return subprocess.run([cli, "changes", source, output], cwd=repo, timeout=360).returncode
         if args.jsx_paths or args.jsx_paths_regression:
             path_changes(source, output, args.jsx_paths_regression)
             return subprocess.run([cli, "changes", source, output], cwd=repo, timeout=360).returncode

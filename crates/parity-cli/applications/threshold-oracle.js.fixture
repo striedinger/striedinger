@@ -1,0 +1,34 @@
+import { strict as assert } from "node:assert";
+
+const expected = {
+  before: ["get", "tdz"],
+  after: ["get", "tdz"],
+  broken: ["get", "tdz"],
+  moved: ["tdz"],
+  inlined: ["get", "convert", "normal"]
+};
+for (const [variant, trace] of Object.entries(expected)) {
+  const { View } = await import(`./${variant}/view.js`);
+  const { events } = await import(`./${variant}/cycle.mjs`);
+  assert.deepEqual(events, trace);
+  for (const value of [undefined, null, false, NaN, -0, 499.5, 500, 501, 500n, "500", "501", Infinity]) {
+    let reads = 0;
+    let conversions = 0;
+    const result = View({
+      get length() {
+        reads++;
+        return {
+          [Symbol.toPrimitive](hint) {
+            assert.equal(hint, "number");
+            conversions++;
+            return value;
+          }
+        };
+      }
+    });
+    assert.equal(result, Number(variant === "broken" ? value >= 500 : value > 500));
+    assert.equal(reads, 1);
+    assert.equal(conversions, 1);
+  }
+}
+console.log("Checked five cyclic JSX module initializations and 60 post-initialization conversions");
