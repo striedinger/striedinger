@@ -21,6 +21,9 @@ pub(crate) const RANGE_WRITE: &str = include_str!("../../parity-core/proofs/Rang
 const RANGE_WRITE_AUDIT: &str = "
 'Parity.RangeWrite.traceCorrect' does not depend on any axioms
 'Parity.RangeWrite.agreement' does not depend on any axioms";
+const UNICODE_MATCHES: &str = include_str!("../../parity-core/proofs/UnicodeMatches.lean");
+const UNICODE_MATCHES_AUDIT: &str =
+    "'Parity.UnicodeMatches.sameMatches' does not depend on any axioms";
 const UNICODE_SCAN: &str = include_str!("../../parity-core/proofs/UnicodeScan.lean");
 const UNICODE_SCAN_AUDIT: &str =
     "'Parity.UnicodeScan.sameFirstMatch' does not depend on any axioms";
@@ -169,8 +172,39 @@ enum Theorem {
     Order,
     Paths,
     UnicodeScan,
+    UnicodeMatches,
     RangeWrite,
     Callback,
+}
+
+fn describe_matches(result: &mut Json) -> (&'static str, Json) {
+    result["scope"] = json!(
+        "Non-overlapping match sequences over shared nonempty attempts with surrogate pairs blocked"
+    );
+    result["semantic_model"] = json!("unicode-matches-v1");
+    result["evidence_kind"] = json!("lean-unicode-matches");
+    result["input_domain"] = json!(["abstract-match-attempts"]);
+    result["observable_equivalence"] =
+        json!("same ordered UTF-16 start and end offsets and payloads");
+    result["limitations"] = json!([
+        "Abstract scan only. Equal attempts assumed. No proof of regex translation, intrinsic dispatch, substitution, source or application behavior."
+    ]);
+    ("Parity.UnicodeMatches.sameMatches", json!([]))
+}
+
+fn describe_scan(result: &mut Json) -> (&'static str, Json) {
+    result["scope"] = json!(
+        "First-match search over single units and surrogate pairs with a shared nonempty matcher on non-surrogate runs"
+    );
+    result["semantic_model"] = json!("unicode-scan-v1");
+    result["evidence_kind"] = json!("lean-unicode-scan");
+    result["input_domain"] = json!(["abstract-unicode-cells"]);
+    result["observable_equivalence"] =
+        json!("same first result at the same UTF-16 offset or no match");
+    result["limitations"] = json!([
+        "Abstract search only. Regex syntax, matcher correspondence, intrinsics, source pairing and coercions are outside the proof."
+    ]);
+    ("Parity.UnicodeScan.sameFirstMatch", json!([]))
 }
 
 fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json) {
@@ -205,20 +239,8 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
             ]);
             ("Parity.Callback.sameHistory", json!([]))
         }
-        Theorem::UnicodeScan => {
-            result["scope"] = json!(
-                "First-match search over single units and surrogate pairs with a shared nonempty matcher on non-surrogate runs"
-            );
-            result["semantic_model"] = json!("unicode-scan-v1");
-            result["evidence_kind"] = json!("lean-unicode-scan");
-            result["input_domain"] = json!(["abstract-unicode-cells"]);
-            result["observable_equivalence"] =
-                json!("same first result at the same UTF-16 offset or no match");
-            result["limitations"] = json!([
-                "Abstract search only. Regex syntax, matcher correspondence, intrinsics, source pairing and coercions are outside the proof."
-            ]);
-            ("Parity.UnicodeScan.sameFirstMatch", json!([]))
-        }
+        Theorem::UnicodeMatches => describe_matches(result),
+        Theorem::UnicodeScan => describe_scan(result),
         Theorem::Paths => {
             result["scope"] =
                 json!("Ordered operand evaluation with pointwise equal visit guards and decisions");
@@ -276,6 +298,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
     let (script, expected) = match selected {
         Theorem::RangeWrite => (RANGE_WRITE, RANGE_WRITE_AUDIT),
         Theorem::Callback => (CALLBACK, CALLBACK_AUDIT),
+        Theorem::UnicodeMatches => (UNICODE_MATCHES, UNICODE_MATCHES_AUDIT),
         Theorem::UnicodeScan => (UNICODE_SCAN, UNICODE_SCAN_AUDIT),
         Theorem::Bitwise => (LEGACY, LEGACY_AUDIT),
         Theorem::Guard => (JSX_GUARD, JSX_GUARD_AUDIT),
@@ -311,7 +334,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
 
 pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     if args.len() < 2 {
-        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|Callback.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|Callback.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
     }
     let bytes = read_bounded(&args[1], CERTIFICATE_BYTES as u64)?;
     if args
@@ -324,6 +347,7 @@ pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
         LEGACY => Some(Theorem::Bitwise),
         RANGE_WRITE => Some(Theorem::RangeWrite),
         CALLBACK => Some(Theorem::Callback),
+        UNICODE_MATCHES => Some(Theorem::UnicodeMatches),
         UNICODE_SCAN => Some(Theorem::UnicodeScan),
         JSX_GUARD => Some(Theorem::Guard),
         JSX_PATHS => Some(Theorem::Paths),

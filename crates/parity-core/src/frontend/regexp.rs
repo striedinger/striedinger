@@ -1,4 +1,4 @@
-use super::{Expression, parse_bounded};
+use super::{Expression, bindings, parse_bounded};
 use oxc_ast::{AstKind, ast::RegExpLiteral};
 use oxc_regular_expression::ast::{
     BoundaryAssertionKind, CharacterClassContents, CharacterClassContentsKind,
@@ -16,6 +16,7 @@ pub struct RegExpSite {
 }
 
 pub struct RegExpEquivalence {
+    pub binding_commas: Option<[Vec<u32>; 2]>,
     pub sites: Vec<RegExpSite>,
     pub canonical: String,
 }
@@ -88,7 +89,7 @@ fn nonempty(body: &Disjunction<'_>, depth: u8) -> Option<bool> {
 
 type Receiver<'a> = (&'static str, &'a RegExpLiteral<'a>);
 
-fn receivers<'a>(semantic: &Semantic<'a>) -> Vec<Receiver<'a>> {
+fn receivers<'a>(semantic: &Semantic<'a>, strings: bool) -> Vec<Receiver<'a>> {
     let mut result = Vec::new();
     for node in semantic.nodes().iter() {
         let AstKind::CallExpression(call) = node.kind() else {
@@ -97,21 +98,42 @@ fn receivers<'a>(semantic: &Semantic<'a>) -> Vec<Receiver<'a>> {
         let Expression::StaticMemberExpression(m) = &call.callee else {
             continue;
         };
-        let Expression::RegExpLiteral(re) = &m.object else {
-            continue;
-        };
-        if call.optional
-            || m.optional
-            || !matches!(call.arguments.as_slice(), [arg] if arg.as_expression().is_some())
-        {
+        if call.optional || m.optional {
             continue;
         }
-        let method = match m.property.name.as_str() {
-            "test" => "test",
-            "exec" => "exec",
-            _ => continue,
-        };
-        result.push((method, &**re));
+        let args = call.arguments.as_slice();
+        let name = m.property.name.as_str();
+        if let Expression::RegExpLiteral(re) = &m.object
+            && matches!(args, [arg] if arg.as_expression().is_some())
+        {
+            match name {
+                "test" => result.push(("test", &**re)),
+                "exec" => result.push(("exec", &**re)),
+                _ => {}
+            }
+        }
+        if strings
+            && matches!(
+                &m.object,
+                Expression::Identifier(_)
+                    | Expression::StringLiteral(_)
+                    | Expression::TemplateLiteral(_)
+                    | Expression::CallExpression(_)
+                    | Expression::StaticMemberExpression(_)
+                    | Expression::ComputedMemberExpression(_)
+            )
+            && let Some(Expression::RegExpLiteral(re)) =
+                args.first().and_then(|arg| arg.as_expression())
+        {
+            let method = match (name, args) {
+                ("match", [_]) => "match",
+                ("split", [_]) => "split",
+                ("replace", [_, arg]) if arg.as_expression().is_some() => "replace",
+                ("replaceAll", [_, arg]) if arg.as_expression().is_some() => "replaceAll",
+                _ => continue,
+            };
+            result.push((method, &**re));
+        }
     }
     result.sort_unstable_by_key(|(_, r)| r.span.start);
     result
@@ -145,7 +167,12 @@ fn compare(sources: [&str; 2], [left, right]: [Vec<Receiver<'_>>; 2]) -> Option<
         } else {
             return None;
         };
-        if !plain.ends_with('/') || plain.len() > 514 {
+        let pattern = match method {
+            "replaceAll" => plain.strip_suffix("/g"),
+            "replace" | "match" => plain.strip_suffix('/').or_else(|| plain.strip_suffix("/g")),
+            _ => plain.strip_suffix('/'),
+        }?;
+        if pattern.len() > 513 {
             return None;
         }
         let original = a.regex.pattern.pattern.as_deref()?;
@@ -170,7 +197,11 @@ fn compare(sources: [&str; 2], [left, right]: [Vec<Receiver<'_>>; 2]) -> Option<
         return None;
     }
     canonical.push_str(tail);
-    Some(RegExpEquivalence { sites, canonical })
+    Some(RegExpEquivalence {
+        binding_commas: None,
+        sites,
+        canonical,
+    })
 }
 
 #[doc = "Requires standard `RegExp` test and exec intrinsics throughout evaluation.\n# Errors\nRejects invalid or over-budget strict ESM inputs."]
@@ -183,6 +214,24 @@ pub fn regexp_intrinsic_equivalence(
         return Ok(None);
     }
     parse_bounded(sources, SourceType::mjs(), false, 8192, true, |modules| {
-        Ok(compare(sources, modules.map(|(_, s)| receivers(s))))
+        Ok(compare(sources, modules.map(|(_, s)| receivers(s, false))))
     })
+}
+
+#[doc = "Requires primitive string receivers, standard String and `RegExp` intrinsics including species, and no legacy statics or source reflection.
+# Errors
+Rejects invalid or over-budget strict ESM inputs."]
+pub fn string_intrinsic_equivalence(
+    sources: [&str; 2],
+) -> Result<Option<RegExpEquivalence>, String> {
+    let [a, b] = sources;
+    let keep = |x: &u8| !matches!(*x, b'u' | b',');
+    if a == b || !a.bytes().filter(keep).eq(b.bytes().filter(keep)) {
+        return Ok(None);
+    }
+    bindings::with_binding_identity(
+        sources,
+        |text, modules| compare(text, modules.map(|s| receivers(s, true))),
+        |proof, positions| proof.binding_commas = Some(positions),
+    )
 }

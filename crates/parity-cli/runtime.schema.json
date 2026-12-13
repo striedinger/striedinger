@@ -28,7 +28,9 @@
         "isolated-esm-runtime-v3",
         "isolated-esm-regexp-v1",
         "isolated-esm-callback-v1",
-        "isolated-esm-regexp-callback-v1"
+        "isolated-esm-regexp-callback-v1",
+        "isolated-esm-string-v1",
+        "isolated-esm-string-callback-v1"
       ]
     },
     "status": { "$ref": "urn:parity:emission:v1#/properties/status" },
@@ -111,6 +113,7 @@
     "string_probes": { "$ref": "#/$defs/stringProbes" },
     "assume_global_undefined": { "const": true },
     "assume_regexp_intrinsics": { "const": true },
+    "assume_string_intrinsics": { "const": true },
     "producer_probes": { "$ref": "#/$defs/producerProbes" },
     "key_probes": { "$ref": "#/$defs/keyProbes" },
     "render_paths": { "$ref": "#/$defs/renderPaths" },
@@ -935,7 +938,7 @@
         "source_sha256": { "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256" },
         "emitted_sha256": { "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256" },
         "canonical_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
-        "comma_bytes": false,
+        "comma_bytes": { "$ref": "#/$defs/syntax/properties/comma_bytes" },
         "removed_lines": false,
         "group_bytes": false,
         "callback": false,
@@ -947,7 +950,7 @@
             "type": "object",
             "required": ["literals", "method", "unicode_side"],
             "properties": {
-              "method": { "enum": ["test", "exec"] },
+              "method": { "enum": ["test", "exec", "match", "split", "replace", "replaceAll"] },
               "unicode_side": { "enum": [0, 1] },
               "literals": {
                 "type": "array",
@@ -3815,7 +3818,9 @@
               "isolated-esm-runtime-v3",
               "isolated-esm-regexp-v1",
               "isolated-esm-callback-v1",
-              "isolated-esm-regexp-callback-v1"
+              "isolated-esm-regexp-callback-v1",
+              "isolated-esm-string-v1",
+              "isolated-esm-string-callback-v1"
             ]
           }
         }
@@ -3856,7 +3861,9 @@
               "isolated-esm-runtime-v3",
               "isolated-esm-regexp-v1",
               "isolated-esm-callback-v1",
-              "isolated-esm-regexp-callback-v1"
+              "isolated-esm-regexp-callback-v1",
+              "isolated-esm-string-v1",
+              "isolated-esm-string-callback-v1"
             ]
           }
         }
@@ -4017,7 +4024,12 @@
       "if": {
         "properties": {
           "semantic_model": {
-            "enum": ["isolated-esm-regexp-v1", "isolated-esm-regexp-callback-v1"]
+            "enum": [
+              "isolated-esm-regexp-v1",
+              "isolated-esm-regexp-callback-v1",
+              "isolated-esm-string-v1",
+              "isolated-esm-string-callback-v1"
+            ]
           }
         }
       },
@@ -4070,7 +4082,11 @@
       "if": {
         "properties": {
           "semantic_model": {
-            "enum": ["isolated-esm-callback-v1", "isolated-esm-regexp-callback-v1"]
+            "enum": [
+              "isolated-esm-callback-v1",
+              "isolated-esm-regexp-callback-v1",
+              "isolated-esm-string-callback-v1"
+            ]
           }
         }
       },
@@ -4117,6 +4133,43 @@
         "properties": {
           "changes": {
             "contains": { "properties": { "method": { "const": "callback_equivalence" } } }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "semantic_model": {
+            "enum": ["isolated-esm-string-v1", "isolated-esm-string-callback-v1"]
+          }
+        }
+      },
+      "then": {
+        "required": ["assume_string_intrinsics"],
+        "properties": {
+          "assumptions": {
+            "contains": {
+              "const": "At every changed string call the receiver is a primitive string. Standard String and RegExp intrinsics, prototypes, symbol methods, flag accessors, constructor and species remain unmodified throughout execution, including coercions and callbacks."
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "assume_string_intrinsics": false,
+          "changes": {
+            "items": {
+              "if": { "properties": { "method": { "const": "regexp_equivalence" } } },
+              "then": {
+                "properties": {
+                  "comma_bytes": false,
+                  "regexp_sites": {
+                    "items": { "properties": { "method": { "enum": ["test", "exec"] } } }
+                  }
+                }
+              }
+            }
           }
         }
       }

@@ -456,54 +456,7 @@ pub fn callback_equivalence(sources: [&str; 2]) -> Result<Option<CallbackReplace
     if original == candidate {
         return Ok(None);
     }
-    let (direct, forms) = parse_bounded(
-        sources,
-        SourceType::mjs(),
-        false,
-        8192,
-        true,
-        |[(_, a), (_, b)]| {
-            if let Some(proof) = locate(sources, [a, b]) {
-                return Ok((Some(proof), [None, None]));
-            }
-            Ok((
-                None,
-                [
-                    bindings::without_binding_commas(original, a),
-                    bindings::without_binding_commas(candidate, b),
-                ],
-            ))
-        },
-    )?;
-    if direct.is_some() || forms.iter().all(Option::is_none) {
-        return Ok(direct);
-    }
-    let normalized = [
-        forms[0].as_deref().unwrap_or(original),
-        forms[1].as_deref().unwrap_or(candidate),
-    ];
-    let Some(mut proof) = parse_bounded(
-        normalized,
-        SourceType::mjs(),
-        false,
-        8192,
-        true,
-        |[(_, a), (_, b)]| Ok(locate(normalized, [a, b])),
-    )?
-    else {
-        return Ok(None);
-    };
-    for (side, form) in forms.iter().enumerate() {
-        if let Some(text) = form {
-            let Some(identity) = bindings::binding_identity([sources[side], text])? else {
-                return Ok(None);
-            };
-            if identity.canonical != *text || !identity.comma_bytes[1].is_empty() {
-                return Ok(None);
-            }
-            let [positions, _] = identity.comma_bytes;
-            proof.comma_bytes[side] = positions;
-        }
-    }
-    Ok(Some(proof))
+    bindings::with_binding_identity(sources, locate, |proof, positions| {
+        proof.comma_bytes = positions;
+    })
 }

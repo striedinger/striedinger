@@ -83,6 +83,36 @@ Run `target/release/parity verify-proof crates/parity-core/proofs/UnicodeScan.le
 
 Each `regexp_equivalence` row records `regexp_sites` with the method, two half-open UTF-8 literal ranges and `unicode_side` (0 for original, 1 for candidate). On that side delete the byte at the end of the range minus one. Apply all deletions in descending order to recover the common `canonical_sha256`. A structural pass using the rule reports `runtime_regexp_equivalence`. Any solver obligations retain their own evidence and the weaker aggregate status. `assume_regexp_intrinsics` and the assumption text are mandatory in this profile.
 
+### String operations under an explicit receiver assumption
+
+```sh
+target/release/parity emission --runtime --assume-string-intrinsics before/ after/
+target/release/parity verify-proof crates/parity-core/proofs/UnicodeMatches.lean
+```
+
+`--assume-string-intrinsics` selects `isolated-esm-string-v1` and includes the RegExp assumptions above. With `--assume-global-undefined` it selects `isolated-esm-string-callback-v1`. Neither assumption is inferred from TypeScript. Keep the default if these preconditions are uncertain.
+
+Every changed string call must have a primitive string receiver. All relevant String and RegExp intrinsics must retain their standard implementations, including prototype properties, flag accessors, symbol methods, constructor and species, throughout evaluation. This includes evaluation of arguments and replacement callbacks. A custom `match` can read `pattern.unicode` directly. A custom `RegExp[Symbol.species]` can inspect the flags passed by `split`. Either invalidates the guarantee. The application scan records these obligations and does not discharge them. Review the changed sites on both sides, including transitive callers and dependencies.
+
+The following calls must use a fresh first-argument literal from the same nonempty, non-surrogate grammar as `test` and `exec`. Only the final `u` can change. Receivers are limited to identifiers, string and template literals, calls and static or computed member reads. Method names must use ordinary dot access. No spread, optional dispatch, extra arguments, `matchAll`, ignore-case matching, wildcard or zero-width patterns qualify.
+
+| Call                                    | Flag pairs                    |
+| --------------------------------------- | ----------------------------- |
+| `text.match(pattern)`                   | none and `u`, or `g` and `gu` |
+| `text.split(pattern)`                   | none and `u`                  |
+| `text.replace(pattern, replacement)`    | none and `u`, or `g` and `gu` |
+| `text.replaceAll(pattern, replacement)` | `g` and `gu`                  |
+
+The argument above gives the same successful attempts at corresponding boundaries, with the same positive widths and captures. No attempt inside a surrogate pair can succeed. Evaluation order and argument effects agree, and the literal is never exposed to user code under the policy.
+
+- [Global matching](https://tc39.es/ecma262/#sec-regexp.prototype-%symbol.match%) resumes at the end of each nonempty match. Both searches reach the same next UTF-16 boundary. Non-global `match` returns the first result directly.
+- [Splitting](https://tc39.es/ecma262/#sec-regexp.prototype-%symbol.split%) constructs a fresh sticky splitter. After a failure only the legacy scan visits the interior of a pair, where it must fail. Equal successful delimiters give equal slices and interleaved captures, including undefined captures, at the same truncation point. Empty input has no matches.
+- [Replacement](https://tc39.es/ecma262/#sec-regexp.prototype-%symbol.replace%) collects the same matches and consumes the same substrings. The [replaceAll](https://tc39.es/ecma262/#sec-string.prototype.replaceall) global check passes on both sides. Template substitutions receive identical data. Functional replacements receive corresponding arguments in order, including UTF-16 offsets and the input. Coercions, effects and abrupt completions therefore correspond under the shared environment.
+
+[UnicodeMatches.lean](../proofs/UnicodeMatches.lean) checks the abstract scan step for arbitrary finite sequences of aligned attempts. Each success supplies a payload and a width of one plus a natural number. The scan skips attempts until the previous end. Expanding each blocked pair into two blocked code units preserves the entire list of start offsets, end offsets and payloads. Lean checks this without axioms. Equal attempts, regex translation, host dispatch, substitution and the emitted modules remain outside the theorem. Runtime scans use the Rust rule and do not invoke Lean per site.
+
+The report requires both `assume_string_intrinsics` and `assume_regexp_intrinsics`. For `regexp_equivalence` rows with `comma_bytes`, first delete the indicated object binding commas from each raw emission in descending order. Parity reparses and verifies the binding identity independently per side. Apply `regexp_sites` to the intermediate bytes as above, then check the common digest. Without `comma_bytes`, spans address raw emitted bytes.
+
 ### Callback returns under an explicit global assumption
 
 ```sh
@@ -353,5 +383,9 @@ A separate controlled experiment applied only the 745 byte-identical edits to a 
 With `--runtime`, the same historical comparison classified another 298 changed modules across 302 comma offsets. The remaining 611 paths kept the aggregate `UNSUPPORTED`. Independent Acorn parsing of the two TypeScript builds reproduced each offset and canonical hash. With v3, 11 more files matched by call grouping, leaving 600 unresolved and the result `UNSUPPORTED`. Acorn independently confirmed the 11 pairs of syntax trees, byte offsets and hashes. In a controlled comparison applying only those 1,054 supported edits to the older snapshot, all three fresh release processes passed under `--runtime` with a median duration of 7.47 seconds including compilation. Exact emission left 309 unresolved. Adding a top-level `throw` to one grouped module blocked the runtime pass. These selected edits measure composition and latency. They exclude all unresolved changes from the original migration.
 
 In the same historical comparison, opting into standard RegExp intrinsics covered 14 additional calls across 13 files. The 587 unresolved paths still blocked the aggregate and all four export differences from the string probes remained. On just the 1,067 supported edits, three fresh runtime runs with the extra assumption passed in a median 7.73 seconds. Ordinary runtime mode left 13 unresolved. Adding `i` to one changed pattern blocked the conditional pass.
+
+The stronger string policy covered 47 further paths, including six with binding edits, leaving 540 unresolved. With the additional standard `undefined` assumption, 538 of 1,654 changed paths remained unresolved and the aggregate stayed `UNSUPPORTED`. The four string probe differences persisted. The median wall time for that combined run was 7.93 seconds over three release CLI processes after one warmup (AMD EPYC 9V74, four CPU quota, 16 GiB, Rust 1.100.1, TypeScript 7.0.2). An independent Acorn parse verified all 91 accepted regex sites across 60 files.
+
+As a positive control, applying just the 1,116 supported edits to the old Web tree yielded `PROVEN_EQUIVALENT` under those assumptions in a median 7.01 seconds of CLI time over three runs. With only the earlier RegExp and `undefined` assumptions, 47 edits stayed open. Changing the `split` delimiter in both versions of `social-character-counter.tsx` from `\s+` to `.` while keeping the flag change blocked exactly that file. For example, splitting `"😀"` on a wildcard consumes two delimiters in legacy mode and one in Unicode mode.
 
 For the Web cleanup from `261b69f9477b5d0838edd5797c9c7f8c1ddd46f5` to `ea851e399f6583665780842fc352fcd1721e1530`, the compiler produced identical output on 50 of 1,586 changed paths. The standalone comment rule covered 1,136 more. An independent Acorn pass reproduced all 2,196 removed ranges and checked raw tokens and line boundaries across the 1,136 pairs. The remaining 400 paths kept the result `UNSUPPORTED`. This is a different change set from the lint migration above.
