@@ -1,5 +1,5 @@
 mod batch;
-pub use batch::{BATCH_PROVIDER, BatchEntry, batch_entries};
+pub use batch::{BATCH_PROVIDER, BatchEffect, BatchEntry, batch_effects, batch_entries};
 mod join;
 pub use join::JoinPath;
 mod predicate;

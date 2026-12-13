@@ -12,6 +12,7 @@ from referencing import Registry, Resource
 from host_cases import check_host_changes, check_host_proofs, check_host_returns
 from join_cases import check_joins
 from batch_cases import check_batches
+from batch_effect_cases import check_batch_effects
 from next_manifest import audit as audit_next
 from producer_cases import check_linked_keys, check_producers, check_render_paths
 from range_cases import check_range_writes
@@ -1769,6 +1770,7 @@ def check_runtime(cli, folder):
     check_async_probes(cli, folder, validator, emission)
     check_joins(cli, folder, validator, emission)
     check_batches(cli, folder, validator, emission)
+    check_batch_effects(cli, folder, validator, emission)
     check_producers(cli, folder, validator, emission)
     check_linked_keys(cli, folder, validator, emission)
     check_render_paths(cli, folder, validator, emission)

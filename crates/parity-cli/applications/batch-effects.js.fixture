@@ -1,0 +1,64 @@
+const peers = require("node:module").createRequire(require.resolve("@testing-library/react"));
+const { JSDOM } = require("jsdom");
+const { window } = new JSDOM("<main></main>");
+global.window = window;
+global.document = window.document;
+const React = peers("react");
+const { createRoot } = peers("react-dom/client");
+const { flushSync } = peers("react-dom");
+const container = document.querySelector("main");
+async function run() {
+  const { Viewer } = await import(entry);
+  const results = [];
+  for (const strict of [false, true]) {
+    const result = { mount: 0 };
+    for (const scenario of ["immediate", "after_request"]) {
+      const root = createRoot(container);
+      let count = 0;
+      let mark;
+      const started = new Promise((resolve) => {
+        mark = resolve;
+      });
+      const source = {
+        numPages: 1,
+        getPage(n) {
+          if (n !== 1) throw Error("unexpected page");
+          count++;
+          mark();
+          return new Promise(() => {});
+        },
+      };
+      function render(ready) {
+        root.render(
+          React.createElement(
+            strict ? React.StrictMode : React.Fragment,
+            null,
+            React.createElement(Viewer, { source, ready }),
+          ),
+        );
+      }
+      global.IS_REACT_ACT_ENVIRONMENT = true;
+      await React.act(async () => render(false));
+      result.mount += count;
+      if (container.textContent !== "0") throw Error("unexpected mount progress");
+      global.IS_REACT_ACT_ENVIRONMENT = false;
+      flushSync(() => render(true));
+      if (scenario === "after_request") {
+        await started;
+        for (let i = 0; i < 100 && container.textContent !== "1"; i++)
+          await new Promise((resolve) => setTimeout(resolve, 1));
+        result.display = container.textContent;
+      }
+      flushSync(() => root.unmount());
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      result[scenario] = count;
+    }
+    results.push(result);
+  }
+  process.stdout.write(JSON.stringify(results));
+  window.close();
+}
+run().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
