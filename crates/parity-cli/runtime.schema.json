@@ -377,6 +377,7 @@
         "duration_ms": { "type": "number", "minimum": 0 }
       }
     },
+    "query_loaders": { "$ref": "#/$defs/queryLoaders" },
     "query_projections": { "$ref": "#/$defs/queryProjections" },
     "linked_returns": { "$ref": "#/$defs/linkedReturns" },
     "discard_rule": {
@@ -388,7 +389,189 @@
       }
     }
   },
+  "dependentRequired": { "query_loaders": ["query_projections"] },
   "$defs": {
+    "loaderDependency": {
+      "type": "object",
+      "required": ["path", "export", "emitted_sha256", "import"],
+      "properties": {
+        "path": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "export": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "emitted_sha256": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "urn:parity:emission:v1#/$defs/sha256"
+          }
+        },
+        "import": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "regexp_sites": {
+          "$ref": "#/$defs/regexp/properties/regexp_sites"
+        }
+      },
+      "additionalProperties": false
+    },
+    "queryLoader": {
+      "type": "object",
+      "required": [
+        "status",
+        "path",
+        "emitted_sha256",
+        "export",
+        "declaration",
+        "query_prop",
+        "client",
+        "client_call",
+        "client_import",
+        "dependencies",
+        "component",
+        "props",
+        "descriptor"
+      ],
+      "properties": {
+        "status": {
+          "const": "PROVEN_EQUIVALENT"
+        },
+        "path": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "emitted_sha256": {
+          "$ref": "urn:parity:emission:v1#/$defs/sha256"
+        },
+        "export": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "declaration": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "query_prop": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "client": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "client_call": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "client_import": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "dependencies": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 14,
+          "items": {
+            "$ref": "#/$defs/loaderDependency"
+          }
+        },
+        "component": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "props": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "$ref": "urn:parity:emission:v1#/$defs/text"
+          },
+          "uniqueItems": true
+        },
+        "descriptor": {
+          "$ref": "#/$defs/asyncSpan"
+        }
+      },
+      "additionalProperties": false
+    },
+    "queryLoaders": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "assumptions",
+        "trusted_computing_base",
+        "rule",
+        "resource_budget",
+        "analysis"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "parity.query-loaders.v1"
+        },
+        "scope": {
+          "const": "Only the listed initialized loader calls under the query_projections restricted contract. No rendering, framework, module initialization or aggregate verdict."
+        },
+        "input_domain": {
+          "const": "Matching ordinary data props. The query prop is a standard promise with corresponding settlement, yielding a fresh query record on fulfillment."
+        },
+        "observable_equivalence": {
+          "const": "Equal finite effect traces including service requests, and corresponding pending, rejection or fulfillment observations including JSX descriptors when reached."
+        },
+        "assumptions": {
+          "const": [
+            "All query_projections restrictions apply. Each client names its proved consumer path. The same primitive receiver and standard intrinsic requirements apply to changed dependency calls.",
+            "Corresponding initialized bindings and states, transitive imports, host choices including clock and service replies, and deterministic JSX factories. No other observation of changed code or out-of-contract reentry.",
+            "Standard same-realm promises, matching schedules, no interfering jobs, hooks, user thenables, timing or resource observations."
+          ]
+        },
+        "trusted_computing_base": {
+          "const": [
+            "Query projection checks, Oxc binding resolution and TypeScript emission",
+            "Parity direct import and sole awaited input checks, identical loader continuation, direct dependency byte or string equivalence and asynchronous composition"
+          ]
+        },
+        "rule": {
+          "const": {
+            "model": "query-loader-v1",
+            "theorem": "Parity.QueryLoader.sameTrace",
+            "sha256": "3c517db7e1b60f013f773c20221501fbf8013908d625b3f9ba2714032594d8b5",
+            "checked_during_emission": false
+          }
+        },
+        "resource_budget": {
+          "const": {
+            "candidates": 64,
+            "matches": 8,
+            "imports_per_loader": 16,
+            "props": 64,
+            "syntax_units": 8192
+          }
+        },
+        "analysis": {
+          "type": "object",
+          "required": ["candidates", "truncated", "matches"],
+          "properties": {
+            "candidates": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            },
+            "truncated": {
+              "type": "boolean"
+            },
+            "matches": {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 8,
+              "items": {
+                "$ref": "#/$defs/queryLoader"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+
     "queryClient": {
       "type": "object",
       "additionalProperties": false,

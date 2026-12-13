@@ -78,6 +78,9 @@ if discard["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(discard, s
 query = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/SearchParam.lean")
 if query["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(query, scope="source equivalence")):
     raise RuntimeError("unexpected query theorem dependencies or scope")
+loader = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/QueryLoader.lean")
+if loader["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(loader, scope="source equivalence")):
+    raise RuntimeError("unexpected loader theorem dependencies or scope")
 callback = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/Callback.lean")
 if callback["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(callback, scope="source equivalence")):
     raise RuntimeError("unexpected callback theorem dependencies or scope")
@@ -117,6 +120,8 @@ with tempfile.TemporaryDirectory() as folder:
     modified.write_text((core / "proofs/BatchEffects.lean").read_text().replace("rw [head, tail]", "sorry"))
     check(2, "INCONCLUSIVE", "verify-proof", modified)
     modified.write_text((core / "proofs/SearchParam.lean").read_text().replace("apply sameContinuation", "sorry"))
+    check(2, "INCONCLUSIVE", "verify-proof", modified)
+    modified.write_text((core / "proofs/QueryLoader.lean").read_text().replace("exact simulate a b rel step _ _ (client q) answers", "sorry"))
     check(2, "INCONCLUSIVE", "verify-proof", modified)
     modified.write_text((core / "proofs/DataProps.lean").read_text().replace("rw [reads]", "sorry"))
     check(2, "INCONCLUSIVE", "verify-proof", modified)

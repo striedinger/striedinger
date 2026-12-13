@@ -1,3 +1,4 @@
+mod loader;
 use super::{
     RegExpSite,
     continuations::range,
@@ -7,6 +8,7 @@ use super::{
     string_intrinsic_equivalence,
 };
 use crate::sha256;
+pub use loader::{QueryLoaders, query_analysis};
 use oxc_ast::{
     AstKind,
     ast::{
