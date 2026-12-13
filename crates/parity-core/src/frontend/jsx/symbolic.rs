@@ -1,3 +1,5 @@
+mod paths;
+use super::changes::paths::Atom;
 use super::order::Partition;
 use super::{Component, Scalar, Tag, Tree};
 use serde::Serialize;
@@ -138,6 +140,8 @@ impl Encoder {
 
 #[derive(Serialize)]
 pub struct JsxComparison {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    path_atoms: Vec<Atom>,
     #[serde(skip_serializing_if = "Option::is_none")]
     numeric_order: Option<Partition>,
     declarations: [Component; 2],
@@ -249,15 +253,9 @@ impl JsxComparison {
         } else {
             writeln!(query, "(assert {})", differences[0]).unwrap();
         }
-        query.push_str("(check-sat)\n(get-info :reason-unknown)\n");
-        if width > 0 {
-            query.push_str("(get-value (");
-            for i in 0..width {
-                write!(query, " p{i}").unwrap();
-            }
-            query.push_str("))\n");
-        }
+        finish(&mut query, width);
         Ok(Self {
+            path_atoms: vec![],
             numeric_order,
             declarations,
             reachable_pairs,
@@ -303,6 +301,15 @@ impl JsxComparison {
     pub fn witness(&self, model: &[usize]) -> Option<BTreeMap<&str, Value>> {
         self.trace(model)?;
         let mut props = BTreeMap::new();
+        if !self.path_atoms.is_empty() {
+            for (name, &value) in self.props.iter().zip(model) {
+                if value > 1 {
+                    return None;
+                }
+                props.insert(name.as_str(), json!({"kind":"boolean","payload":value==1}));
+            }
+            return Some(props);
+        }
         if let Some(order) = &self.numeric_order {
             let value = order.representative(*model.first()?)?;
             props.insert(
@@ -342,5 +349,16 @@ impl JsxComparison {
             props.insert(key.as_str(), value);
         }
         Some(props)
+    }
+}
+
+fn finish(query: &mut String, width: usize) {
+    query.push_str("(check-sat)\n(get-info :reason-unknown)\n");
+    if width > 0 {
+        query.push_str("(get-value (");
+        for i in 0..width {
+            write!(query, " p{i}").unwrap();
+        }
+        query.push_str("))\n");
     }
 }

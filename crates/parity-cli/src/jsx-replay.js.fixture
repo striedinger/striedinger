@@ -1,5 +1,5 @@
 "use strict";
-const {props, trees, simplify, receiver, orders, clicks = []} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+const {props, trees, pathAtoms, parameters, simplify, receiver, orders, clicks = []} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
 function decode(value) {
   switch (value.kind) {
     case "null": return null;
@@ -109,25 +109,28 @@ function render(component, side) {
   }
   return evaluate(component.tree);
 }
-const run = () => trees.map(render);
-const original = run();
-const differs = ([a,b]) => JSON.stringify(a) !== JSON.stringify(b);
-if (simplify && !differs(original)) throw new Error("unconfirmed model");
-function witness() {
-  if (!simplify) return [false,original];
-  if (orders && receiver) {
-    for (const {threshold} of orders) {
-      props.$completion = encode(threshold);
-      const boundary = run();
-      if (differs(boundary)) return [props,boundary];
+function replayValues() {
+  const run = () => trees.map(render);
+  const original = run();
+  const differs = ([a,b]) => JSON.stringify(a) !== JSON.stringify(b);
+  if (simplify && !differs(original)) throw new Error("unconfirmed model");
+  function witness() {
+    if (!simplify) return [false,original];
+    if (orders && receiver) {
+      for (const {threshold} of orders) {
+        props.$completion = encode(threshold);
+        const boundary = run();
+        if (differs(boundary)) return [props,boundary];
+      }
+    } else if (!orders && Object.keys(props).length > 0) {
+      for (const key of Object.keys(props)) {
+        props[key] = simplify === "boolean" ? encode(Boolean(decode(props[key]))) : encode("");
+      }
+      const reduced = run();
+      if (differs(reduced)) return [props,reduced];
     }
-  } else if (!orders && Object.keys(props).length > 0) {
-    for (const key of Object.keys(props)) {
-      props[key] = simplify === "boolean" ? encode(Boolean(decode(props[key]))) : encode("");
-    }
-    const reduced = run();
-    if (differs(reduced)) return [props,reduced];
+    return [false,original];
   }
-  return [false,original];
+  return witness();
 }
-process.stdout.write(JSON.stringify(witness()));
+process.stdout.write(JSON.stringify(pathAtoms ? replayPaths(pathAtoms, parameters) : replayValues()));

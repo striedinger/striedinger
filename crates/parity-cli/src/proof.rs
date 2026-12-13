@@ -13,6 +13,8 @@ use std::{
     time::Instant,
 };
 
+const JSX_PATHS: &str = include_str!("../../parity-core/proofs/JsxPaths.lean");
+const JSX_PATHS_AUDIT: &str = "'Parity.Paths.preserve' does not depend on any axioms";
 const JSX_ORDER: &str = include_str!("../../parity-core/proofs/JsxOrder.lean");
 const JSX_ORDER_AUDIT: &str =
     "'Parity.NumericOrder.partitionCorrect' does not depend on any axioms";
@@ -154,12 +156,14 @@ enum Theorem {
     Bitwise,
     Guard,
     Order,
+    Paths,
 }
 
 fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), String> {
     let (script, expected) = match selected {
         Theorem::Bitwise => (LEGACY, LEGACY_AUDIT),
         Theorem::Guard => (JSX_GUARD, JSX_GUARD_AUDIT),
+        Theorem::Paths => (JSX_PATHS, JSX_PATHS_AUDIT),
         Theorem::Order => (JSX_ORDER, JSX_ORDER_AUDIT),
     };
     let installed = pinned_lean()?;
@@ -175,6 +179,19 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
     audit(&output, expected)?;
     result["status"] = json!("PROVEN_EQUIVALENT");
     let (name, axioms) = match selected {
+        Theorem::Paths => {
+            result["scope"] =
+                json!("Ordered operand evaluation with pointwise equal visit guards and decisions");
+            result["semantic_model"] = json!("guarded-paths-v1");
+            result["evidence_kind"] = json!("lean-jsx-paths");
+            result["input_domain"] = json!(["guarded-program"]);
+            result["observable_equivalence"] =
+                json!("same branch and final state or same stopping outcome");
+            result["limitations"] = json!([
+                "Abstract theorem only. Shared steps and order assumed. Source lowering, guard construction and SMT discharge are outside the proof."
+            ]);
+            ("Parity.Paths.preserve", json!([]))
+        }
         Theorem::Order => {
             result["scope"] =
                 json!("Numeric comparison decisions on the six abstract order positions");
@@ -229,12 +246,13 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
 
 pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     if args.len() < 2 {
-        return Err("usage: parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|JsxOrder.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+        return Err("usage: parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|JsxOrder.lean|JsxPaths.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
     }
     let bytes = read_bounded(&args[1], CERTIFICATE_BYTES as u64)?;
     let selected = match bytes.as_str() {
         LEGACY => Some(Theorem::Bitwise),
         JSX_GUARD => Some(Theorem::Guard),
+        JSX_PATHS => Some(Theorem::Paths),
         JSX_ORDER => Some(Theorem::Order),
         _ => None,
     };

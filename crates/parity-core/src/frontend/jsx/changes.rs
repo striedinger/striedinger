@@ -4,6 +4,7 @@ pub use effects::{PreservedOperation, Receiver};
 mod guards;
 mod helpers;
 pub use helpers::{HelperCall, HelperLibrary};
+pub(super) mod paths;
 mod sites;
 use super::{
     Bindings, Component, Context, Declaration, ExportDefaultDeclarationKind, Expression, Function,

@@ -1,7 +1,7 @@
 use super::super::order::{NumericOrder, Partition};
 use super::{
     Bindings, Component, Context, Expression, Function, JsxComparison, Replacement, Scalar,
-    Scoping, SiteBinding, Statement, Tree, effects, helpers,
+    Scoping, SiteBinding, Statement, Tree, effects, helpers, paths,
 };
 use oxc_ast::{
     AstKind,
@@ -15,6 +15,7 @@ use oxc_span::{GetSpan, Span};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) struct Site<'a> {
+    plan: Option<paths::Plan<'a>>,
     order: Option<NumericOrder>,
     helper: Option<helpers::HelperCall>,
     operand: Option<&'a Expression<'a>>,
@@ -84,15 +85,21 @@ fn lower<'a>(
         })
     });
     let receiver = operand.and_then(|e| effects::receiver(&mut ctx, e));
+    let reads = std::mem::take(&mut ctx.props);
+    let plan = if test && ir.is_err() {
+        paths::plan(&mut ctx, e)
+    } else {
+        None
+    };
     Site {
+        plan,
         order: ordered.map(|(order, _)| order),
         helper,
         operand,
         receiver,
         span: e.span(),
         test,
-        reads: ctx
-            .props
+        reads: reads
             .into_keys()
             .map(|name| {
                 let binding = *available.get(&name).expect("validated site binding");
@@ -284,6 +291,7 @@ pub(super) fn find<'a>(
             .iter()
             .any(|c| c.span.start >= site.span.start && c.span.start < site.span.end)
         {
+            site.plan = None;
             site.ir = Err("comments inside changed JSX expressions".into());
         }
         sites.push(site);
@@ -318,6 +326,12 @@ pub(super) fn pair(
         previous_left = a.span.end as usize;
         previous_right = b.span.end as usize;
         if before[start_left..previous_left] == after[start_right..previous_right] {
+            continue;
+        }
+        if let (Some(x), Some(y)) = (a.plan, b.plan)
+            && let Some(path) = paths::pair(name, [a.span, b.span], sources, [x, y])
+        {
+            result.push(path);
             continue;
         }
         let preserved_operation = match (a.operand, b.operand) {

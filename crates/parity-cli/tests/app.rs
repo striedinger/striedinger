@@ -1544,6 +1544,80 @@ fn arbitrary_call_results_are_insufficient_evidence_of_a_difference() {
 }
 
 #[test]
+fn short_circuit_rewrites_preserve_order_and_decisions() {
+    for (a, b) in [
+        ("enabled && user.ok", "(enabled ? user.ok : false)"),
+        ("user?.ok && read()", "!(!user?.ok || !read())"),
+        (
+            "user.a && user.b || read()",
+            "(user.a && user.b ? true : read())",
+        ),
+        ("enabled || foo(user)", "!(!enabled && !foo(user))"),
+        (
+            "!enabled || user.count > 4",
+            "(enabled ? user.count > 4 : true)",
+        ),
+    ] {
+        let report = compare_condition(a, b, 0);
+        assert_eq!(report["semantic_model"], "selector-jsx-v7");
+        let entry = &report["changes"][0]["obligations"][0];
+        assert_eq!(entry["kind"], "jsx_path_condition");
+        assert_eq!(entry["status"], "SOLVER_VERIFIED");
+        assert_eq!(entry["counterexamples"], json!([]));
+    }
+}
+
+#[test]
+fn short_circuit_replay_distinguishes_decisions_and_effects() {
+    for (a, b) in [
+        ("enabled && user.ok", "enabled && !user.ok"),
+        ("user && user.ok", "user && !user.ok"),
+        ("enabled && foo(user)", "!(enabled && foo(user))"),
+        ("enabled && user?.load?.()", "enabled && !user?.load?.()"),
+        (
+            "user.role === 'admin' && enabled",
+            "!(user.role === 'admin' && enabled)",
+        ),
+    ] {
+        let report = compare_condition(a, b, 1);
+        let model = &report["changes"][0]["obligations"][0]["counterexamples"][0];
+        assert_ne!(model["original"], model["candidate"]);
+        assert_eq!(model["effects"][0], model["effects"][1]);
+    }
+    for operand in ["user.ok", "read()", "user.api.load()"] {
+        let report = compare_condition(
+            &format!("enabled && {operand} && false"),
+            &format!("(enabled || {operand}) && false"),
+            1,
+        );
+        let model = &report["changes"][0]["obligations"][0]["counterexamples"][0];
+        assert_eq!(model["original"], model["candidate"]);
+        assert_ne!(model["effects"][0], model["effects"][1]);
+        assert_ne!(model["visited"][0], model["visited"][1]);
+    }
+}
+
+#[test]
+fn abstract_paths_do_not_invent_concrete_behavior() {
+    for (a, b) in [
+        ("enabled && foo(user)", "enabled && !foo(user)"),
+        ("enabled && user[read()]", "enabled && !user[read()]"),
+        ("user.a && user.b", "user.a && !user.b"),
+        ("user.ok && user.ok", "user.ok && (user.ok || true)"),
+        (
+            "user.ok && enabled && false",
+            "(user.ok || enabled) && false",
+        ),
+    ] {
+        let report = compare_condition(a, b, 2);
+        let entry = &report["changes"][0]["obligations"][0];
+        assert_eq!(entry["status"], "INCONCLUSIVE");
+        assert!(entry["path_difference"].is_object());
+        assert_eq!(entry["counterexamples"], json!([]));
+    }
+}
+
+#[test]
 fn guard_operations_cannot_be_skipped_repeated_or_substituted() {
     for (a, b) in [
         ("user.ok", "user?.ok"),
@@ -1562,7 +1636,16 @@ fn guard_operations_cannot_be_skipped_repeated_or_substituted() {
         ("read()", "enabled ? read() : read()"),
         ("user.ok === enabled", "enabled === user.ok"),
         ("user.ok === read()", "read() === user.ok"),
-        ("enabled && user.ok", "enabled && !user.ok"),
+        ("enabled && user.ok", "enabled && user?.ok"),
+        (
+            "enabled && user.ok",
+            "enabled && (/* instrument */ user.ok)",
+        ),
+        ("enabled && user.ok", "enabled && user.ok && read()"),
+        (
+            "read() && read() && read() && read() && read() && read() && read() && read() && read()",
+            "!(read() && read() && read() && read() && read() && read() && read() && read() && read())",
+        ),
         ("read() && user.ok", "user.ok && read()"),
         ("read()", "/* special */ (read() || false)"),
     ] {

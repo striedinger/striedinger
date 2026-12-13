@@ -45,6 +45,9 @@ fn obligation(change: Replacement, budget: &mut Budget) -> Json {
         Ok(comparison) => {
             result["query_sha256"] = json!(sha256(comparison.query().as_bytes()));
             budget.solve(&comparison, &mut result);
+            if change.kind == "jsx_path_condition" {
+                return result;
+            }
             if let Some(witness) = result["counterexamples"].get_mut(0) {
                 let args: Vec<_> = change
                     .parameters
@@ -230,40 +233,7 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     let count = |s: &str| changes.iter().filter(|c| c["status"] == s).count();
     let verified = count("SOLVER_VERIFIED");
     let different = count("NOT_EQUIVALENT");
-    if changes
-        .iter()
-        .filter_map(|c| c["obligations"].as_array())
-        .flatten()
-        .any(|entry| entry["kind"] != "function")
-    {
-        report["semantic_model"] = json!("selector-jsx-v4");
-        report["assumptions"].as_array_mut().expect("assumption list").push(json!("JSX lowering preserves the surrounding code and evaluation order. JSX inputs are independent current bindings or the value of a preserved evaluation. Their reachability through initializers or callers is unknown."));
-    }
-    if changes
-        .iter()
-        .filter_map(|c| c["obligations"].as_array())
-        .flatten()
-        .any(|s| s.get("linked_helpers").is_some())
-    {
-        report["semantic_model"] = json!("selector-jsx-v5");
-        report["assumptions"].as_array_mut().expect("assumption list").push(json!("Standard ESM linkage. Relative imports resolve exactly to the recorded case-sensitive providers, without overrides, mocks, transforms or hot replacement."));
-        report["trusted_computing_base"]
-            .as_array_mut()
-            .expect("trust list")
-            .push(json!(
-                "Parity local module resolution, helper binding and call-by-value lowering"
-            ));
-    }
-    if changes
-        .iter()
-        .filter_map(|c| c["obligations"].as_array())
-        .flatten()
-        .any(|s| s["kind"] == "jsx_order_condition")
-    {
-        report["semantic_model"] = json!("selector-jsx-v6");
-        report["assumptions"].as_array_mut().expect("assumption list").push(json!("Numeric tests retain the same operand evaluation and one ToPrimitive with number hint. The other operand is an exact Number literal. No integer or array precondition."));
-        report["trusted_computing_base"].as_array_mut().expect("trust list").push(json!("Parity IsLessThan ordering partition including unordered results and mixed Number and BigInt comparisons"));
-    }
+    model(&changes, report);
     report["resource_usage"] = json!({"solver_invocations":budget.checks,"queries_reused":budget.reused,"lowered_nodes":budget.nodes});
     report["origin"] = origin;
     report["snapshot_sha256"] = json!(trees.each_ref().map(identity));
@@ -274,4 +244,46 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     }
     report["changes"] = Json::Array(changes);
     Ok(())
+}
+
+fn model(changes: &[Json], report: &mut Json) {
+    let entries = changes
+        .iter()
+        .filter_map(|c| c["obligations"].as_array())
+        .flatten();
+    if entries.clone().any(|entry| entry["kind"] != "function") {
+        report["semantic_model"] = json!("selector-jsx-v4");
+        report["assumptions"].as_array_mut().expect("assumption list").push(json!("JSX lowering preserves the surrounding code and evaluation order. JSX inputs are independent current bindings or the value of a preserved evaluation. Their reachability through initializers or callers is unknown."));
+    }
+    if entries.clone().any(|s| s.get("linked_helpers").is_some()) {
+        report["semantic_model"] = json!("selector-jsx-v5");
+        report["assumptions"].as_array_mut().expect("assumption list").push(json!("Standard ESM linkage. Relative imports resolve exactly to the recorded case-sensitive providers, without overrides, mocks, transforms or hot replacement."));
+        report["trusted_computing_base"]
+            .as_array_mut()
+            .expect("trust list")
+            .push(json!(
+                "Parity local module resolution, helper binding and call-by-value lowering"
+            ));
+    }
+    if entries.clone().any(|s| s["kind"] == "jsx_order_condition") {
+        report["semantic_model"] = json!("selector-jsx-v6");
+        report["assumptions"].as_array_mut().expect("assumption list").push(json!("Numeric tests retain the same operand evaluation and one ToPrimitive with number hint. The other operand is an exact Number literal. No integer or array precondition."));
+        report["trusted_computing_base"].as_array_mut().expect("trust list").push(json!("Parity IsLessThan ordering partition including unordered results and mixed Number and BigInt comparisons"));
+    }
+    if entries.clone().any(|s| s["kind"] == "jsx_path_condition") {
+        report["semantic_model"] = json!("selector-jsx-v7");
+        report["observable_equivalence"] = json!(
+            "SameValue for returns and JSX values. ToBoolean for JSX conditions with the same ordered effects and completion, including getter reads and calls."
+        );
+        report["assumptions"].as_array_mut().expect("assumption list").push(json!("Identical operand occurrences have identical evaluation behavior after the same prefix. Short-circuit tests observe truthiness, ordered effects and completion."));
+        report["trusted_computing_base"]
+            .as_array_mut()
+            .expect("trust list")
+            .push(json!(
+                "Parity occurrence pairing, Boolean path guards and concrete trace replay"
+            ));
+        report["resource_budget"]["path_operands"] = json!(8);
+        report["resource_budget"]["path_nodes"] = json!(48);
+        report["resource_budget"]["path_depth"] = json!(12);
+    }
 }

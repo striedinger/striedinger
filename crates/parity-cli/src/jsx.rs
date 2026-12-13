@@ -128,7 +128,31 @@ pub(super) fn solve(comparison: &JsxComparison, result: &mut Json) -> Result<(),
     } else {
         json!(true)
     };
-    let input = json!({"orders":result["ir"]["numeric_order"],"receiver":result["preserved_operation"]["receiver"],"props":props,"clicks":clicks,"trees":&result["ir"]["declarations"],"simplify":simplify});
+    let input = json!({"pathAtoms":result["ir"]["path_atoms"],"parameters":result["parameters"],"orders":result["ir"]["numeric_order"],"receiver":result["preserved_operation"]["receiver"],"props":props,"clicks":clicks,"trees":&result["ir"]["declarations"],"simplify":simplify});
+    let stdout = replay(&input, result)?;
+    result["node"] = json!(version("node", &["--version"]));
+    if !input["pathAtoms"].is_null() {
+        return path_result(&stdout, result);
+    }
+    let (reduced, [a, b]): (Json, [Json; 2]) =
+        serde_json::from_slice(&stdout).map_err(|e| e.to_string())?;
+    let simplified = reduced.is_object();
+    let props = if simplified {
+        reduced
+    } else if reduced == false {
+        json!(props)
+    } else {
+        return Err("unexpected Node replay response".into());
+    };
+    if a == b {
+        return Err("spurious JSX model".into());
+    }
+    result["counterexamples"] = json!([{"props":props,"clicks":clicks,"original":a,"candidate":b,"replay":if simplified {"Node confirmed the solver model and a simplified witness on descriptor IR"} else {"Node on validated descriptor IR only"}}]);
+    result["status"] = json!("NOT_EQUIVALENT");
+    Ok(())
+}
+
+fn replay(input: &Json, result: &mut Json) -> Result<Vec<u8>, String> {
     let child = Command::new("timeout")
         .args([
             "2",
@@ -136,7 +160,11 @@ pub(super) fn solve(comparison: &JsxComparison, result: &mut Json) -> Result<(),
             "--max-old-space-size=64",
             "--permission",
             "-e",
-            include_str!("jsx-replay.js.fixture"),
+            concat!(
+                include_str!("jsx-replay.js.fixture"),
+                "\n",
+                include_str!("jsx-paths.js.fixture")
+            ),
         ])
         .env_remove("NODE_OPTIONS")
         .stdin(Stdio::piped())
@@ -152,21 +180,26 @@ pub(super) fn solve(comparison: &JsxComparison, result: &mut Json) -> Result<(),
     if !out.status.success() || !out.stderr.is_empty() {
         return Err("Node did not confirm JSX difference".into());
     }
-    let (reduced, [a, b]): (Json, [Json; 2]) =
-        serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())?;
-    let simplified = reduced.is_object();
-    let props = if simplified {
-        reduced
-    } else if reduced == false {
-        json!(props)
+    Ok(out.stdout)
+}
+
+fn path_result(stdout: &[u8], result: &mut Json) -> Result<(), String> {
+    let mut data: Json = serde_json::from_slice(stdout).map_err(|e| e.to_string())?;
+    if let Some(witness) = data.get_mut("witness") {
+        if witness["original"] == witness["candidate"]
+            && witness["effects"][0] == witness["effects"][1]
+        {
+            return Err("unconfirmed branch or effect difference".into());
+        }
+        result["counterexamples"] = json!([witness.take()]);
+        result["status"] = json!("NOT_EQUIVALENT");
+    } else if let Some(difference) = data.get_mut("difference") {
+        result["path_difference"] = difference.take();
+        result["diagnostic"] = json!(
+            "Operand outcomes distinguish the abstract paths but no concrete replay was established"
+        );
     } else {
-        return Err("unexpected Node replay response".into());
-    };
-    if a == b {
-        return Err("spurious JSX model".into());
+        return Err("missing path evidence".into());
     }
-    result["node"] = json!(version("node", &["--version"]));
-    result["counterexamples"] = json!([{"props":props,"clicks":clicks,"original":a,"candidate":b,"replay":if simplified {"Node confirmed the solver model and a simplified witness on descriptor IR"} else {"Node on validated descriptor IR only"}}]);
-    result["status"] = json!("NOT_EQUIVALENT");
     Ok(())
 }

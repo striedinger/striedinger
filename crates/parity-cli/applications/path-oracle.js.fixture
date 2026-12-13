@@ -1,0 +1,50 @@
+function make(tag, props, child) {
+  return Boolean(child);
+}
+const abrupt = Symbol();
+function observe(view, enabled, first, second, result) {
+  const effects = [];
+  const obj = {
+    get ok() {
+      const value = effects.length ? second : first;
+      effects.push(["get", "obj", "ok"]);
+      if (value === abrupt) throw abrupt;
+      return value;
+    }
+  };
+  function read() {
+    effects.push(["call", "read"]);
+    if (result === abrupt) throw abrupt;
+    return result;
+  }
+  try {
+    return [view(enabled, obj, read), effects];
+  } catch (error) {
+    if (error !== abrupt) throw error;
+    return ["abrupt", effects];
+  }
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const values = [false, true, NaN, null, undefined, -0, 0n, "", "ok", Symbol(), {}, abrupt];
+let checked = 0;
+for (const [before, after, broken, parameters, witness] of cases) {
+  for (const enabled of values) {
+    for (const first of values) {
+      for (const second of [false, true, abrupt]) {
+        for (const result of values) {
+          const args = [enabled, first, second, result];
+          if (!same(observe(before, ...args), observe(after, ...args))) throw Error("short circuit mismatch");
+          checked++;
+        }
+      }
+    }
+  }
+  const env = Object.fromEntries(parameters.map((name, i) => [name, witness.inputs[i]]));
+  const value = env.obj?.value?.payload;
+  const args = [env.enabled.payload, value, value, env.read?.value?.payload];
+  const left = observe(before, ...args);
+  const right = observe(broken, ...args);
+  if (same(left, right) || !same(left, [witness.original.payload, witness.effects[0]]) ||
+      !same(right, [witness.candidate.payload, witness.effects[1]])) throw Error("invalid path witness");
+}
+console.log("Checked", checked, "short-circuit decisions and traces and", cases.length, "witnesses");

@@ -29,6 +29,7 @@
         "bitvector32-v1",
         "guard-completion-v1",
         "numeric-order-v1",
+        "guarded-paths-v1",
         "binary64-bitwise-number-v2",
         "primitive-boolean-v1",
         "guarded-binary64-v1",
@@ -62,6 +63,7 @@
           "bitvector32",
           "evaluation-outcome",
           "order-position",
+          "guarded-program",
           "number-boolean-null-undefined",
           "record",
           "record-undefined",
@@ -175,6 +177,7 @@
         "lean-bitvector",
         "lean-jsx-guard",
         "lean-jsx-order",
+        "lean-jsx-paths",
         "lean-bitwise-source",
         "lean-number-ir",
         "lean-boolean-source",
@@ -567,6 +570,38 @@
         "input_domain": { "const": ["evaluation-outcome"] },
         "observable_equivalence": {
           "const": "same branch, state, trace and abrupt or divergent outcome"
+        },
+        "translation_validation": false,
+        "output_encoding": false
+      }
+    },
+    {
+      "required": ["evidence_kind", "proof_checking_ms"],
+      "properties": {
+        "status": { "const": "PROVEN_EQUIVALENT" },
+        "evidence_kind": { "const": "lean-jsx-paths" },
+        "semantic_model": { "const": "guarded-paths-v1" },
+        "scope": {
+          "const": "Ordered operand evaluation with pointwise equal visit guards and decisions"
+        },
+        "counterexamples": { "maxItems": 0 },
+        "proof_artifacts": {
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "required": ["sha256"],
+            "properties": {
+              "theorem": { "const": "Parity.Paths.preserve" },
+              "axioms": { "const": [] }
+            }
+          }
+        },
+        "tool_versions": { "required": ["lean"] },
+        "source_mode": false,
+        "source_languages": false,
+        "input_domain": { "const": ["guarded-program"] },
+        "observable_equivalence": {
+          "const": "same branch and final state or same stopping outcome"
         },
         "translation_validation": false,
         "output_encoding": false
