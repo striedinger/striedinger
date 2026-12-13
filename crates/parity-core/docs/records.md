@@ -7,7 +7,7 @@ The model `immutable-records-v1` compares isolated calls that return primitive v
 - Every designated object is an ordinary frozen record with a null prototype and only data properties. Proxies, accessors and mutations are excluded. Fields outside the designated record paths are primitive. Extra fields are unobserved unless read.
 - Each scalar input or leaf can be any binary64 number, either boolean, null or undefined. A missing scalar property and an explicit undefined read identically. The subset cannot test property ownership or enumerate keys.
 - An optional record position may contain a record or undefined, including a missing field. A required record position must contain a record whenever its ancestors exist. Null is excluded at record positions. No arbitrary JavaScript object behavior is claimed.
-- Only direct, static identifier paths and simple aliases are accepted. Computed keys, destructuring, array operations, method calls, record-valued results, record comparisons other than strict undefined checks, object coercion and identity observations are unsupported. Aliasing is unobservable under the restrictions. No exception equivalence is claimed.
+- Direct static identifier paths, simple aliases and [constant numeric indices](modules.md#indexed-inputs) are accepted. Dynamic keys, destructuring, general array operations, method calls, returning input records, record comparisons other than strict undefined checks, object coercion and identity observations are unsupported. Aliasing is unobservable under the restrictions. No exception equivalence is claimed.
 
 ## Baseline and lowering
 

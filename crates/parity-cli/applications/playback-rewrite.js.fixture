@@ -1,0 +1,17 @@
+const preview = (queue) => {
+  const first = queue[0];
+  const next = queue[1];
+  return [first ?? -1, next ?? -1];
+};
+
+export { preview as queuePreview };
+
+export default (active) => (active ? false : true);
+
+export function advance(state, action) {
+  const reset = action.reset;
+  return {
+    position: reset ? 0 : state.position + action.delta,
+    playing: reset ? false : state.playing,
+  };
+}

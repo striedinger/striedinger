@@ -1,6 +1,6 @@
 use parity_core::{
-    BinaryOp, Domain, ECMA262_REVISION, Expr, Function, Intrinsics, Language, Layout, Lowered,
-    SYNTAX_BUDGET, UnaryOp, Value, counterexamples, evaluate, lower_module, lower_records,
+    BinaryOp, Comparison, Domain, ECMA262_REVISION, Expr, Function, Intrinsics, Language, Layout,
+    Lowered, SYNTAX_BUDGET, Shape, UnaryOp, Value, counterexamples, evaluate, lower_comparison,
     obligation, sha256,
 };
 use serde_json::{Value as Json, json};
@@ -11,6 +11,8 @@ use std::{
     time::Instant,
 };
 
+mod build;
+mod modules;
 mod proof;
 mod records;
 mod response;
@@ -92,51 +94,91 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
     if args.first().is_some_and(|s| s == "verify-proof") {
         return proof::verify(args, r);
     }
-    if args.len() < 3 || args[0] != "compare" {
-        return Err("usage: parity compare original.ts candidate.ts [--domain number,number] [--function name] [--assume-immutable-records] [--assume-math-max | --assume-numeric-intrinsics] [--emit-smt path] [--proof certificate.json]; parity verify-proof <certificate.json|Bitwise.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]; parity verify-batch [--bind-sources] [--emit-lean fresh.lean] cert.json ...".into());
+    if args.len() < 3 || !matches!(args[0].as_str(), "compare" | "check") {
+        return Err("usage: parity check source-dir emitted-dir [assumptions]; parity compare original.ts candidate.ts [--domain number,number] [--function name] [--assume-immutable-records] [--assume-math-max | --assume-numeric-intrinsics] [--emit-smt path] [--proof certificate.json]; parity verify-proof <certificate.json|Bitwise.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]; parity verify-batch [--bind-sources] [--emit-lean fresh.lean] cert.json ...".into());
     }
-    let CompareOptions {
-        domains,
-        intrinsics,
-        name,
-        records,
-        emit,
-        proof_path,
-    } = options(args, r)?;
-    let [original, candidate] = [&args[1], &args[2]]
-        .map(|path| language(path).inspect_err(|_| r["status"] = json!("UNSUPPORTED")));
+    let options = options(args, r)?;
+    if args[0] == "check" {
+        return build::check([&args[1], &args[2]], &options, r);
+    }
+    compare_files([&args[1], &args[2]], &options, r, None)
+}
+
+fn compare_files(
+    paths: [&str; 2],
+    options: &CompareOptions<'_>,
+    r: &mut Json,
+    build_budget: Option<&mut usize>,
+) -> Result<(), String> {
+    let [original, candidate] =
+        paths.map(|path| language(path).inspect_err(|_| r["status"] = json!("UNSUPPORTED")));
     let languages = [original?, candidate?];
     r["source_languages"] = json!(languages);
     let parse_start = Instant::now();
-    let sources = [read_source(&args[1], r)?, read_source(&args[2], r)?];
-    r["sources"] = json!(&args[1..3]);
-    let (functions, layout) = if records {
-        match lower_records([&sources[0], &sources[1]], languages, name, intrinsics) {
-            Ok((pair, layout)) => (pair, Some(layout)),
-            Err(e) => {
-                r["status"] = json!("UNSUPPORTED");
-                r["unsupported_behavior"] = json!([{"diagnostic":e}]);
-                return Ok(());
-            }
-        }
-    } else {
-        let mut parse = |i: usize| {
-            lower_module(&sources[i], languages[i], name, intrinsics).inspect_err(|e| {
-                r["status"] = json!("UNSUPPORTED");
-                r["unsupported_behavior"] = json!([{"source":args[1+i],"diagnostic":e}]);
-            })
-        };
-        ([parse(0)?, parse(1)?], None)
-    };
-    describe(r, &functions, &sources);
-    let [a, b] = functions.each_ref().map(|f| &f.function);
-    r["parsing_lowering_ms"] = json!(parse_start.elapsed().as_secs_f64() * 1000.0);
-    r["structural_identity"] = json!(a == b);
-    if a.arity() != b.arity() {
+    r["sources"] = json!(paths);
+    let sources = [read_source(paths[0], r)?, read_source(paths[1], r)?];
+    let comparison = lower_comparison(
+        [&sources[0], &sources[1]],
+        languages,
+        options.name,
+        options.intrinsics,
+        options.records,
+    )
+    .inspect_err(|e| {
         r["status"] = json!("UNSUPPORTED");
-        return Err("original and candidate must have matching arity".into());
+        r["unsupported_behavior"] = json!([{"diagnostic":e}]);
+    })?;
+    r["parsing_lowering_ms"] = json!(parse_start.elapsed().as_secs_f64() * 1000.0);
+    if let Some(budget) = build_budget {
+        let Comparison::Exports(entries) = &comparison else {
+            r["status"] = json!("UNSUPPORTED");
+            return Err("build checks require exported declarations".into());
+        };
+        let observations = entries
+            .values()
+            .flatten()
+            .map(|e| e.components.len())
+            .sum::<usize>();
+        if observations > *budget {
+            r["status"] = json!("UNSUPPORTED");
+            return Err("build exceeds 128 observations".into());
+        }
+        *budget -= observations;
     }
-    let domains = if let Some(layout) = &layout {
+    if let Comparison::Single(entry) = &comparison
+        && entry.shape == Shape::Scalar
+    {
+        describe(r, &entry.components[0], &sources);
+        let domains = verify_domain(
+            r,
+            &entry.components[0],
+            entry.layout.as_ref(),
+            options.domains.clone(),
+        );
+        let query = prepare(r, &entry.components[0], &domains, options.emit)?;
+        if let Some(path) = options.proof_path {
+            return proof::create(&sources[0], &sources[1], languages, &domains, path, r);
+        }
+        return verify(
+            r,
+            &entry.components[0],
+            entry.layout.as_ref(),
+            &domains,
+            &query,
+        );
+    }
+    modules::compare(r, &sources, comparison, options)
+}
+
+fn verify_domain(
+    r: &mut Json,
+    functions: &[Lowered; 2],
+    layout: Option<&Layout>,
+    domains: Option<Vec<Domain>>,
+) -> Vec<Domain> {
+    let [a, b] = functions.each_ref().map(|f| &f.function);
+    r["structural_identity"] = json!(a == b);
+    let domains = if let Some(layout) = layout {
         records::describe(r, layout)
     } else {
         let domains = domains.unwrap_or_else(|| vec![Domain::Modeled; a.arity()]);
@@ -149,22 +191,40 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
             .expect("assumptions array")
             .push(json!(MODELED_INPUTS));
     }
+    domains
+}
+
+fn prepare(
+    r: &mut Json,
+    functions: &[Lowered; 2],
+    domains: &[Domain],
+    emit: Option<&String>,
+) -> Result<String, String> {
+    let [a, b] = functions.each_ref().map(|f| &f.function);
     let query =
-        obligation(a, b, &domains, 5000).inspect_err(|_| r["status"] = json!("UNSUPPORTED"))?;
+        obligation(a, b, domains, 5000).inspect_err(|_| r["status"] = json!("UNSUPPORTED"))?;
     if let Some(path) = emit {
         write_new(path, query.as_bytes())?;
         r["obligations"] = json!([{"smt_lib":path}]);
     }
-    if let Some(path) = proof_path {
-        return proof::create(&sources[0], &sources[1], languages, &domains, path, r);
-    }
+    Ok(query)
+}
+
+fn verify(
+    r: &mut Json,
+    functions: &[Lowered; 2],
+    layout: Option<&Layout>,
+    domains: &[Domain],
+    query: &str,
+) -> Result<(), String> {
+    let [a, b] = functions.each_ref().map(|f| &f.function);
     if a != b {
-        let witnesses = counterexamples(a, b, &domains)?;
+        let witnesses = counterexamples(a, b, domains)?;
         if !witnesses.is_empty() {
-            return report_witnesses(r, a, b, &witnesses, "edge-corpus", layout.as_ref());
+            return report_witnesses(r, a, b, &witnesses, "edge-corpus", layout);
         }
     }
-    solve(r, a, b, &domains, &query, layout.as_ref())
+    solve(r, a, b, domains, query, layout)
 }
 
 fn read_source(path: &str, r: &mut Json) -> Result<String, String> {

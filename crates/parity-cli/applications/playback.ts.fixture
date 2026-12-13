@@ -1,0 +1,15 @@
+type Playback = { position: number; playing: boolean };
+type Action = { reset: boolean; delta: number };
+
+export function advance(state: Playback, action: Action) {
+  if (action.reset) return { position: 0, playing: false };
+  return { position: state.position + action.delta, playing: state.playing };
+}
+
+export function queuePreview(queue: readonly number[]) {
+  return [queue[0] ?? -1, queue[1] ?? -1];
+}
+
+export default function isPaused(playing: boolean) {
+  return !playing;
+}

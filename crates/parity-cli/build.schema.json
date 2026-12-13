@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:parity:build:v1",
+  "title": "Parity ESM build comparison",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "scope", "roots", "status", "coverage", "files", "duration_ms"],
+  "properties": {
+    "schema_version": { "const": "parity.build.v1" },
+    "scope": { "type": "string", "minLength": 1 },
+    "roots": { "$ref": "urn:parity:module:v1#/$defs/pair", "items": { "type": "string" } },
+    "status": { "$ref": "urn:parity:module:v1#/$defs/status" },
+    "coverage": { "$ref": "urn:parity:module:v1#/properties/coverage" },
+    "duration_ms": { "type": "number", "minimum": 0 },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "required": ["path", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "status": { "$ref": "urn:parity:module:v1#/$defs/status" },
+          "module": {
+            "$ref": "urn:parity:module:v1",
+            "properties": { "selection": { "const": "exports" } }
+          },
+          "diagnostic": { "type": "string", "minLength": 1 }
+        },
+        "oneOf": [
+          { "required": ["module"], "properties": { "diagnostic": false } },
+          {
+            "required": ["diagnostic"],
+            "properties": { "module": false, "status": { "enum": ["INCONCLUSIVE", "UNSUPPORTED"] } }
+          }
+        ],
+        "allOf": [
+          {
+            "if": { "$ref": "urn:parity:module:v1#/$defs/pass" },
+            "then": { "properties": { "module": { "$ref": "urn:parity:module:v1#/$defs/pass" } } }
+          },
+          {
+            "if": { "$ref": "urn:parity:module:v1#/$defs/fail" },
+            "then": { "properties": { "module": { "$ref": "urn:parity:module:v1#/$defs/fail" } } }
+          }
+        ]
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "$ref": "urn:parity:module:v1#/$defs/pass" },
+      "then": {
+        "properties": {
+          "files": { "items": { "$ref": "urn:parity:module:v1#/$defs/pass" } },
+          "coverage": {
+            "properties": {
+              "verified": { "minimum": 1 },
+              "different": { "const": 0 },
+              "unresolved": { "const": 0 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "$ref": "urn:parity:module:v1#/$defs/fail" },
+      "then": {
+        "properties": {
+          "files": { "contains": { "$ref": "urn:parity:module:v1#/$defs/fail" } },
+          "coverage": { "properties": { "different": { "minimum": 1 } } }
+        }
+      }
+    }
+  ]
+}
