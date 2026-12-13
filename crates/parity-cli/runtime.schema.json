@@ -117,6 +117,7 @@
     "host_changes": { "$ref": "#/$defs/hostChanges" },
     "host_returns": { "$ref": "#/$defs/hostReturns" },
     "range_writes": { "$ref": "#/$defs/rangeWrites" },
+    "choice_checks": { "$ref": "#/$defs/choiceChecks" },
     "frame_paths": { "$ref": "#/$defs/framePaths" },
     "frame_replays": { "$ref": "#/$defs/frameReplays" }
   },
@@ -1943,6 +1944,308 @@
           "minItems": 1,
           "maxItems": 256,
           "items": { "$ref": "#/$defs/returnPair" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "choiceControl": {
+      "type": "object",
+      "required": [
+        "declaration",
+        "iteration",
+        "comparison",
+        "button",
+        "pressed",
+        "listener",
+        "notification",
+        "pressed_eq",
+        "notify_eq",
+        "notify_other",
+        "use_current"
+      ],
+      "properties": {
+        "declaration": { "$ref": "#/$defs/asyncSpan" },
+        "iteration": { "$ref": "#/$defs/asyncSpan" },
+        "comparison": { "$ref": "#/$defs/asyncSpan" },
+        "button": { "$ref": "#/$defs/asyncSpan" },
+        "pressed": { "$ref": "#/$defs/asyncSpan" },
+        "listener": { "$ref": "#/$defs/asyncSpan" },
+        "notification": { "$ref": "#/$defs/asyncSpan" },
+        "pressed_eq": { "type": "boolean" },
+        "notify_eq": { "type": "boolean" },
+        "notify_other": { "type": "boolean" },
+        "use_current": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "choiceOwner": {
+      "type": "object",
+      "required": [
+        "declaration",
+        "state",
+        "control",
+        "options",
+        "literals",
+        "initial",
+        "values",
+        "panels"
+      ],
+      "properties": {
+        "declaration": { "$ref": "#/$defs/asyncSpan" },
+        "state": { "$ref": "#/$defs/asyncSpan" },
+        "control": { "$ref": "#/$defs/asyncSpan" },
+        "options": { "$ref": "#/$defs/asyncSpan" },
+        "literals": { "$ref": "#/$defs/asyncSpan" },
+        "initial": { "type": "string", "maxLength": 128 },
+        "values": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 16,
+          "items": { "type": "string", "maxLength": 128 },
+          "uniqueItems": true
+        },
+        "panels": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "required": ["value", "path", "export", "condition", "call"],
+            "properties": {
+              "value": { "type": "string", "maxLength": 128 },
+              "path": { "type": "string" },
+              "export": { "type": "string", "maxLength": 256 },
+              "condition": { "$ref": "#/$defs/asyncSpan" },
+              "call": { "$ref": "#/$defs/asyncSpan" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "choiceMachine": {
+      "type": "object",
+      "required": ["labels", "initial", "pressed_eq", "notify_eq", "notify_other", "use_current"],
+      "properties": {
+        "labels": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 16,
+          "items": { "type": "integer", "minimum": 0, "maximum": 31 },
+          "uniqueItems": true
+        },
+        "initial": { "type": "integer", "minimum": 0, "maximum": 31 },
+        "pressed_eq": { "type": "boolean" },
+        "notify_eq": { "type": "boolean" },
+        "notify_other": { "type": "boolean" },
+        "use_current": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "choiceComparison": {
+      "type": "object",
+      "required": ["labels", "machines", "outcome"],
+      "properties": {
+        "labels": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 32,
+          "items": { "type": "string", "maxLength": 128 },
+          "uniqueItems": true
+        },
+        "machines": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/choiceMachine" }
+        },
+        "outcome": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["kind", "relation"],
+              "properties": {
+                "kind": { "const": "closed" },
+                "relation": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "items": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": { "type": "integer", "minimum": 0, "maximum": 31 }
+                  },
+                  "uniqueItems": true
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["kind", "clicks", "pressed", "last_notice"],
+              "properties": {
+                "kind": { "const": "distinguished" },
+                "clicks": {
+                  "type": "array",
+                  "minItems": 0,
+                  "maxItems": 256,
+                  "items": { "type": "integer", "minimum": 0, "maximum": 15 }
+                },
+                "pressed": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 16,
+                    "items": { "type": "boolean" }
+                  }
+                },
+                "last_notice": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "oneOf": [
+                      { "type": "integer", "minimum": 0, "maximum": 31 },
+                      { "type": "null" }
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "choicePair": {
+      "type": "object",
+      "required": ["control", "caller", "comparison"],
+      "properties": {
+        "control": {
+          "type": "object",
+          "required": ["path", "export", "sha256", "sites"],
+          "properties": {
+            "path": { "type": "string" },
+            "export": { "type": "string", "maxLength": 256 },
+            "sha256": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "$ref": "urn:parity:emission:v1#/$defs/sha256" }
+            },
+            "sites": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "$ref": "#/$defs/choiceControl" }
+            }
+          },
+          "additionalProperties": false
+        },
+        "caller": {
+          "type": "object",
+          "required": ["path", "export", "sha256", "sites"],
+          "properties": {
+            "path": { "type": "string" },
+            "export": { "type": "string", "maxLength": 256 },
+            "sha256": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "$ref": "urn:parity:emission:v1#/$defs/sha256" }
+            },
+            "sites": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "$ref": "#/$defs/choiceOwner" }
+            }
+          },
+          "additionalProperties": false
+        },
+        "comparison": { "$ref": "#/$defs/choiceComparison" }
+      },
+      "additionalProperties": false
+    },
+    "choiceChecks": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "status",
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "assumptions",
+        "trusted_computing_base",
+        "resource_budget",
+        "rule",
+        "analysis"
+      ],
+      "properties": {
+        "schema_version": { "const": "parity.choice-checks.v1" },
+        "status": { "const": "INCONCLUSIVE" },
+        "scope": {
+          "const": "Finite controlled choice models extracted from emitted modules before normalization. No source or application verdict."
+        },
+        "input_domain": {
+          "const": "Any finite sequence of shared zero-based option indices. Options are stable unique strings. Each event is delivered to the corresponding enabled button."
+        },
+        "observable_equivalence": {
+          "const": "Equal aria-pressed vectors initially and after every input and equal optional onChange values. Panel hints, labels, other props, effects and DOM behavior are excluded."
+        },
+        "assumptions": {
+          "const": [
+            "Stable imports, ordinary hooks, JSX constructors and array mapping. The indicated control, caller and handler expressions are reached with the listed values.",
+            "Each notification commits synchronously before the next render. No competing updates, remounts, reentry, mutation, failure or interference."
+          ]
+        },
+        "trusted_computing_base": {
+          "const": [
+            "Pinned TypeScript emission",
+            "Oxc syntax, spans and bindings",
+            "Parity relative resolution, extraction and finite relation traversal"
+          ]
+        },
+        "resource_budget": {
+          "const": {
+            "control_files": 128,
+            "providers": 4,
+            "caller_files": 256,
+            "pairs": 128,
+            "options": 16,
+            "panels": 16,
+            "syntax_units": 8192
+          }
+        },
+        "rule": {
+          "const": {
+            "sha256": "b4f6d65967cf93568d5fc5d9befddc0a2c98e41181438464ba780d174f102a56",
+            "theorem": "Parity.Choices.traces",
+            "checked_in_this_run": false
+          }
+        },
+        "analysis": {
+          "type": "object",
+          "required": ["controls_scanned", "callers_scanned", "skipped", "truncated", "pairs"],
+          "properties": {
+            "controls_scanned": { "type": "integer", "minimum": 0, "maximum": 128 },
+            "callers_scanned": { "type": "integer", "minimum": 0, "maximum": 256 },
+            "skipped": { "type": "integer", "minimum": 0, "maximum": 256 },
+            "truncated": { "type": "boolean" },
+            "pairs": {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 128,
+              "items": { "$ref": "#/$defs/choicePair" }
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

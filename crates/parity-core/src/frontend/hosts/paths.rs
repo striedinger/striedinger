@@ -5,10 +5,11 @@ use super::{Bytes, Expr, HostChange, range};
 use crate::frontend::{
     emitted_jsx::{
         binding, children, constant, element, exported, fields, imported, inspect, read, stable,
+        state,
     },
     project::{self, ProjectFile},
 };
-use oxc_ast::ast::{BindingPattern, CallExpression, Expression, Function, Statement};
+use oxc_ast::ast::{CallExpression, Expression, Function, Statement};
 use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
 use serde::Serialize;
@@ -202,42 +203,6 @@ fn button<'a>(module: Module, s: &'a Semantic<'a>, f: &'a Function<'a>) -> Optio
         parameter: range(parameter.span),
         host: *host,
         forwarded: *forwarded,
-    })
-}
-
-struct Cell<'a> {
-    key: u32,
-    setter: u32,
-    site: Bytes,
-    initial: Expr<'a>,
-}
-
-fn state<'a>(s: &'a Semantic<'a>, stmt: &'a Statement<'a>) -> Option<Cell<'a>> {
-    let decl = constant(stmt)?;
-    let BindingPattern::ArrayPattern(pair) = &decl.id else {
-        return None;
-    };
-    let [
-        Some(BindingPattern::BindingIdentifier(key)),
-        Some(BindingPattern::BindingIdentifier(setter)),
-    ] = pair.elements.as_slice()
-    else {
-        return None;
-    };
-    let Expression::CallExpression(c) = decl.init.as_ref()?.without_parentheses() else {
-        return None;
-    };
-    let [initial] = c.arguments.as_slice() else {
-        return None;
-    };
-    if pair.rest.is_some() || c.optional || imported(s, &c.callee)? != ("react", "useState") {
-        return None;
-    }
-    Some(Cell {
-        key: stable(s.scoping(), key)?,
-        setter: stable(s.scoping(), setter)?,
-        site: range(c.span),
-        initial: initial.as_expression()?.without_parentheses(),
     })
 }
 
