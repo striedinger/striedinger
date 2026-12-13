@@ -6,7 +6,9 @@ use oxc_ast::ast::{
 use oxc_semantic::Scoping;
 use oxc_span::SourceType;
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+mod samples;
+use samples::Samples;
 
 #[derive(Serialize)]
 pub struct StringProbe {
@@ -52,6 +54,8 @@ enum Value {
     Stop,
     Read(u32),
     String(String),
+    Template(Vec<String>, Vec<Self>),
+    Add(Box<Self>, Box<Self>),
     Boolean(bool),
     Null,
     Undefined,
@@ -71,7 +75,8 @@ struct Lower<'a> {
     scope: &'a Scoping,
     module: Module,
     constants: BTreeMap<u32, usize>,
-    tests: usize,
+    samples: Samples,
+    eligible: bool,
 }
 
 impl Lower<'_> {
@@ -102,6 +107,11 @@ impl Lower<'_> {
         {
             return None;
         }
+        self.samples.add(
+            text,
+            flags.contains('i'),
+            re.regex.pattern.pattern.as_deref()?,
+        );
         let index = self.module.patterns.len();
         self.module.patterns.push(Pattern {
             text: text.to_owned(),
@@ -133,7 +143,7 @@ impl Lower<'_> {
                 } else {
                     *self.constants.get(&self.symbol(target)?)?
                 };
-                self.tests += 1;
+                self.eligible = true;
                 Some(Value::Test(
                     index,
                     Box::new(self.expr(arg.as_expression()?, depth)),
@@ -146,12 +156,38 @@ impl Lower<'_> {
         }
     }
 
+    fn template(&mut self, t: &oxc_ast::ast::TemplateLiteral<'_>, depth: u8) -> Option<Value> {
+        if t.expressions.len() > 16 || t.quasis.len() != t.expressions.len() + 1 {
+            return None;
+        }
+        let parts = t
+            .quasis
+            .iter()
+            .map(|part| {
+                let cooked = part.value.cooked.as_ref()?.as_str()?;
+                (cooked.len() <= 256).then(|| cooked.to_owned())
+            })
+            .collect::<Option<Vec<_>>>()?;
+        self.eligible = true;
+        let values = t
+            .expressions
+            .iter()
+            .map(|expr| self.expr(expr, depth))
+            .collect();
+        Some(Value::Template(parts, values))
+    }
+
     fn expr(&mut self, expr: &Expression<'_>, depth: u8) -> Value {
         if depth >= 24 {
             return Value::Stop;
         }
         let next = depth + 1;
         match expr {
+            Expression::TemplateLiteral(t) => self.template(t, next).unwrap_or(Value::Stop),
+            Expression::BinaryExpression(e) if e.operator.as_str() == "+" => Value::Add(
+                Box::new(self.expr(&e.left, next)),
+                Box::new(self.expr(&e.right, next)),
+            ),
             Expression::StringLiteral(s) => s
                 .value
                 .as_str()
@@ -258,12 +294,13 @@ impl Lower<'_> {
     }
 }
 
-fn lower(program: &Program<'_>, scope: &Scoping) -> Option<Module> {
+fn lower(program: &Program<'_>, scope: &Scoping) -> Option<(Module, Samples, bool)> {
     let mut context = Lower {
         scope,
         module: Module::default(),
         constants: BTreeMap::new(),
-        tests: 0,
+        samples: Samples::default(),
+        eligible: false,
     };
     let mut functions = Vec::new();
     for stmt in &program.body {
@@ -298,38 +335,7 @@ fn lower(program: &Program<'_>, scope: &Scoping) -> Option<Module> {
     for (f, exported) in functions {
         context.function(f, exported);
     }
-    (context.tests > 0).then_some(context.module)
-}
-
-fn inputs(modules: &[Module; 2]) -> Vec<String> {
-    let mut words = BTreeSet::new();
-    for pattern in modules.iter().flat_map(|m| &m.patterns) {
-        for word in pattern
-            .text
-            .split(|c: char| !c.is_ascii_alphanumeric())
-            .filter(|s| !s.is_empty() && s.len() <= 24)
-        {
-            words.insert(word.to_owned());
-            if pattern.flags.contains('i') {
-                for (i, c) in word.bytes().enumerate() {
-                    let replacement = match c.to_ascii_lowercase() {
-                        b's' => "\u{017f}",
-                        b'k' => "\u{212a}",
-                        _ => continue,
-                    };
-                    let mut variant = word.to_owned();
-                    variant.replace_range(i..=i, replacement);
-                    words.insert(variant);
-                }
-            }
-        }
-    }
-    for seed in [
-        "", "a", "A", "\u{017f}", "\u{212a}", "😀", "a😀", "0", "1", " ", "\n",
-    ] {
-        words.insert(seed.into());
-    }
-    words.into_iter().take(256).collect()
+    Some((context.module, context.samples, context.eligible))
 }
 
 #[doc = "# Errors\nReturns a diagnostic for malformed or oversized strict JavaScript modules."]
@@ -341,9 +347,14 @@ pub fn string_probe(sources: [&str; 2]) -> Result<Option<StringProbe>, String> {
         8192,
         false,
         |[(a, sa), (b, sb)]| {
-            let (Some(left), Some(right)) = (lower(a, sa.scoping()), lower(b, sb.scoping())) else {
+            let (Some((left, x, before)), Some((right, y, after))) =
+                (lower(a, sa.scoping()), lower(b, sb.scoping()))
+            else {
                 return Ok(None);
             };
+            if !before && !after {
+                return Ok(None);
+            }
             let exports: Vec<_> = left
                 .exports
                 .keys()
@@ -354,7 +365,7 @@ pub fn string_probe(sources: [&str; 2]) -> Result<Option<StringProbe>, String> {
                 return Ok(None);
             }
             let modules = [left, right];
-            let inputs = inputs(&modules);
+            let inputs = x.finish(y);
             Ok(Some(StringProbe {
                 modules,
                 exports,

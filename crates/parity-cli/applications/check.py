@@ -1145,6 +1145,10 @@ def check_string_probes(cli, folder, validator):
         lines = [
             'const decimal = /^\\d+$/;',
             'function clean(text: string) {return text.trim()}',
+            r'export function normalize(s: string) {const t=s.trim(); if (!t || /^[a-z][a-z\d+.-]*:/'
+            + flags + r'.test(t)) return t; return `https://${t}`}',
+            r'export function cooked(s: string) {return `\u{1f600}\n${s}${null}${Number.NaN}${false}${undefined}`}'
+            if flags == "i" else "export function cooked(s: string) {return true + s}",
             'export function unchanged(s: string) {return /^A$/i.test(s)}',
             f'export function cell(text: string) {{ const t = clean(text); if (decimal.test(t)) return Number(t); '
             f'if (/^false$/{flags}.test(t)) return false; return text }}',
@@ -1165,11 +1169,11 @@ def check_string_probes(cli, folder, validator):
         raise RuntimeError("Differential evidence changed verification coverage")
     probes = report["string_probes"]
     row, = probes["files"]
-    if probes["status"] != "NOT_EQUIVALENT" or probes["different_exports"] != len(words) + 1:
+    if probes["status"] != "NOT_EQUIVALENT" or probes["different_exports"] != len(words) + 3:
         raise RuntimeError(probes)
     if row["emitted_sha256"] != [hashlib.sha256(data).hexdigest() for data in emitted]:
         raise RuntimeError("Probe inputs differ from standalone emission")
-    exports = ["cell", *[f"test{i}" for i in range(len(words))]]
+    exports = ["cell", "normalize", "cooked", *[f"test{i}" for i in range(len(words))]]
     entries = {e["name"]: e for e in row["entries"]}
     if entries["unchanged"]["status"] != "TESTED_ONLY" or entries["unchanged"]["counterexamples"]:
         raise RuntimeError("No witness must never earn verification credit")
@@ -1194,7 +1198,7 @@ def check_string_probes(cli, folder, validator):
     entries["cell"]["counterexamples"] = []
     if validator.is_valid(report):
         raise RuntimeError("Accepted missing export witness")
-    print(f"Replayed {len(exports)} Unicode string witnesses against independent TypeScript output on Node and Bun")
+    print(f"Replayed {len(exports)} Unicode and template witnesses against independent TypeScript output on Node and Bun")
 
 
 def check_runtime(cli, folder):
