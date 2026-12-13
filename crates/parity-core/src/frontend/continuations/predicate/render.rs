@@ -1,17 +1,13 @@
 mod component;
 mod view;
 
-use super::{AsyncLibrary, Continuation, KeyProbe, dynamic, parse_bounded, project, range};
-use crate::frontend::emitted_jsx::{exported, fields, imported, name, stable};
-use oxc_ast::{
-    AstKind,
-    ast::{
-        BindingIdentifier, BindingPattern, Expression, Program, Statement, VariableDeclarationKind,
-        VariableDeclarator,
-    },
+use super::{AsyncLibrary, Continuation, KeyProbe, project, range};
+use crate::frontend::emitted_jsx::{
+    binding, constant, exported, fields, imported, inspect, read, record_slot, stable,
 };
-use oxc_semantic::{Scoping, Semantic};
-use oxc_span::{GetSpan, SourceType};
+use oxc_ast::ast::{BindingPattern, Expression, Program, Statement};
+use oxc_semantic::Semantic;
+use oxc_span::GetSpan;
 use serde::Serialize;
 
 type Bytes = [u32; 2];
@@ -36,63 +32,6 @@ struct Output {
     field: Bytes,
     record: String,
     returned: Bytes,
-}
-
-fn record_slot(semantic: &Semantic<'_>, binding: &BindingIdentifier<'_>) -> Option<u32> {
-    let scope = semantic.scoping();
-    let slot = stable(scope, binding)?;
-    let nodes = semantic.nodes();
-    for reference in scope.get_resolved_references(binding.symbol_id.get()?) {
-        let id = reference.node_id();
-        let span = nodes.kind(id).span();
-        if nodes.ancestor_kinds(id).any(|node| match node {
-            AstKind::AssignmentExpression(e) => e.left.span().contains_inclusive(span),
-            AstKind::ForOfStatement(e) => e.left.span().contains_inclusive(span),
-            AstKind::ForInStatement(e) => e.left.span().contains_inclusive(span),
-            AstKind::UpdateExpression(_) => true,
-            AstKind::UnaryExpression(e) => e.operator.as_str() == "delete",
-            _ => false,
-        }) {
-            return None;
-        }
-    }
-    Some(slot)
-}
-
-fn read(scope: &Scoping, e: &Expression<'_>) -> Option<u32> {
-    let Expression::Identifier(id) = e.without_parentheses() else {
-        return None;
-    };
-    let symbol = scope.get_reference(id.reference_id.get()?).symbol_id()?;
-    Some(scope.symbol_span(symbol).start)
-}
-
-fn binding<'a>(pattern: &'a BindingPattern<'a>, key: &str) -> Option<&'a BindingIdentifier<'a>> {
-    let BindingPattern::ObjectPattern(obj) = pattern else {
-        return None;
-    };
-    let mut found = None;
-    for p in &obj.properties {
-        if name(&p.key)? == key {
-            let BindingPattern::BindingIdentifier(id) = &p.value else {
-                return None;
-            };
-            if found.replace(id.as_ref()).is_some() {
-                return None;
-            }
-        }
-    }
-    found
-}
-
-fn constant<'a>(stmt: &'a Statement<'a>) -> Option<&'a VariableDeclarator<'a>> {
-    let Statement::VariableDeclaration(d) = stmt else {
-        return None;
-    };
-    let [local] = d.declarations.as_slice() else {
-        return None;
-    };
-    (d.kind == VariableDeclarationKind::Const).then_some(local)
 }
 
 fn output(body: &[Statement<'_>], semantic: &Semantic<'_>, call: Bytes) -> Option<Output> {
@@ -156,26 +95,6 @@ fn projection(
         }
         output(&t.block.body, semantic, call)
     })
-}
-
-fn inspect<T: Send>(
-    text: &str,
-    check: impl for<'a> FnOnce(&'a Program<'a>, &'a Semantic<'a>) -> Option<T> + Send,
-) -> Result<Option<T>, String> {
-    parse_bounded(
-        [text],
-        SourceType::mjs(),
-        false,
-        8192,
-        true,
-        |[(program, semantic)]| {
-            Ok(if dynamic(semantic) {
-                None
-            } else {
-                check(program, semantic)
-            })
-        },
-    )
 }
 
 impl KeyProbe {

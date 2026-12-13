@@ -1,3 +1,5 @@
+mod paths;
+pub use paths::FramePaths;
 mod obligation;
 mod range;
 mod render;

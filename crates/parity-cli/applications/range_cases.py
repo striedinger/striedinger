@@ -56,8 +56,45 @@ export function Wave({stream}) {
   return <div><canvas ref={screen}/>""" + (child if i else parent) + """</div>;
 }
 """)
+        (path / "panel.tsx").write_text("""
+import {useState} from "react";
+import {Wave} from "./level";
+import {useSession} from "./session";
+import {Start} from "./start";
+export function Panel() {
+  const [stream, publish] = useState(null);
+  const session = useSession();
+  async function begin() {
+    try {
+      const input = await navigator.mediaDevices.getUserMedia({audio:true});
+      if (!input) return;
+      publish(input);
+      session.connect(input);
+    } catch {}
+  }
+  const running = session.phase !== "ready";
+  return <div>{running && stream ? <Wave stream={stream}/> : null}
+    {running ? null : <Start onClick={function click(){void begin()}}/>}</div>;
+}
+""")
+        (path / "start.tsx").write_text("""
+export function Start({onClick: handler}) {
+  return <button onClick={handler}>Start</button>;
+}
+""")
+        (path / "session.ts").write_text("""
+import {useState} from "react";
+export function useSession() {
+  const [phase, set] = useState("ready");
+  function connect(input) {
+    consume(input);
+    set("live");
+  }
+  return {phase, connect};
+}
+""")
         cfg = path.parent / "config.json"
-        cfg.write_text(json.dumps(dict(files=["source/level.tsx"],
+        cfg.write_text(json.dumps(dict(files=["source/level.tsx", "source/panel.tsx", "source/start.tsx", "source/session.ts"],
                                        compilerOptions=emission["properties"]["compiler"]["const"]["options"])))
         subprocess.run(["pnpm", "exec", "tsc", "--project", cfg], check=True, timeout=30)
     proc = subprocess.run([cli, "emission", "--runtime", *roots], capture_output=True, timeout=60)
@@ -72,6 +109,13 @@ export function Wave({stream}) {
             or scalar["replay"]["prop"] != "level" or wave["replay"]["prop"] != "stream"
             or record["input"] != {"kind": "audio", "samples": [0, 1, 0]}):
         raise RuntimeError(frames)
+    paths = report["frame_paths"]
+    linked, = paths["pairs"]
+    route, = linked["analysis"]["paths"]
+    if (paths["status"] != "INCONCLUSIVE" or paths["truncated"] or linked["frame_pair"] != 1
+            or linked["analysis"]["truncated"] or linked["analysis"]["skipped"]
+            or route["hook"]["field"] != "phase" or route["hook"]["method"] != "connect"):
+        raise RuntimeError(paths)
     wave_link = report["host_returns"]["pairs"][audio["return_pair"]]
     wave_host = report["host_changes"]["files"][wave_link["file"]]["sites"][wave_link["site"]]
     link = report["host_returns"]["pairs"][pair["return_pair"]]
@@ -81,7 +125,7 @@ export function Wave({stream}) {
     if (proc.returncode != 2 or report["status"] != "UNSUPPORTED" or evidence["status"] != "INCONCLUSIVE"
             or host["export"] != "Level" or trace["role"] != "meter" or trace["initial"] != 4 or trace["maximum"] != 10):
         raise RuntimeError(evidence)
-    driver = """
+    setup = """
 const peers = require("node:module").createRequire(require.resolve("@testing-library/react"));
 const {JSDOM} = require("jsdom");
 const win = new JSDOM("<main></main>").window;
@@ -100,6 +144,14 @@ const read = () => {
   const el = getByRole(main, "meter");
   return el.localName === "meter" ? el.value : Number(el.getAttribute("aria-valuenow"));
 };
+let sample;
+class AudioContext {
+  createMediaStreamSource(){return {connect(){}}}
+  createAnalyser(){return {getFloatTimeDomainData(data){data.fill(sample)}}}
+}
+win.HTMLCanvasElement.prototype.getContext = () => ({moveTo(){}, lineTo(){}});
+"""
+    driver = setup + """
 for (const level of [0,10,7,4]) {
   flushSync(()=>root.render(createElement(Level,{level})));
   if(queue.length!==1)throw Error("frame registration");
@@ -107,12 +159,6 @@ for (const level of [0,10,7,4]) {
   queue.shift()();
   console.log(JSON.stringify([before,read()]));
 }
-let sample;
-class AudioContext {
-  createMediaStreamSource(){return {connect(){}}}
-  createAnalyser(){return {getFloatTimeDomainData(data){data.fill(sample)}}}
-}
-win.HTMLCanvasElement.prototype.getContext = () => ({moveTo(){}, lineTo(){}});
 flushSync(()=>root.render(createElement(Wave,{stream:{}})));
 for (sample of [0, 1, 0]) {
   if(queue.length!==1)throw Error("audio frame registration");
@@ -154,6 +200,13 @@ win.close();
         if (rows != ([[4, 4]] * 4 if i else [[4, 0], [0, 10], [10, 7], [7, 4]])
                 or [probe["observed"][i] for probe in trace["probes"]] != [r[1] for r in rows[:2]]):
             raise RuntimeError(rows)
+        check_button_flow(path, route, code, played, setup)
+    for broken in [dict(paths, status="TESTED_ONLY"), dict(paths, pairs=[])]:
+        if validator.is_valid(dict(report, frame_paths=broken)):
+            raise RuntimeError("Invalid control-flow evidence")
+    if validator.is_valid({key: value for key, value in report.items() if key != "frame_replays"}):
+        raise RuntimeError("Orphaned control-flow evidence")
+    print("Checked button forwarding, microphone rejection and custom hook activation against React DOM")
     proof = Path(__file__).resolve().parents[2] / "parity-core/proofs/RangeWrite.lean"
     checked = json.loads(subprocess.check_output([cli, "verify-proof", proof], timeout=30))
     result_schema.validate(checked)
@@ -175,3 +228,67 @@ win.close();
         raise RuntimeError("Orphaned frame evidence")
     print("Checked effect ref linkage, scheduled parent writes and meter values against React DOM and Lean")
     print("Checked scalar and three-frame audio replays against React DOM")
+
+
+def check_button_flow(path, route, code, frames, setup):
+    for module in [route["parent"], route["button"]["module"], route["hook"]["module"]]:
+        data = (path.parent / "out" / module["path"]).read_bytes()
+        if hashlib.sha256(data).hexdigest() != module["sha256"]:
+            raise RuntimeError(module)
+        code += "\n" + data[slice(*module["declaration"])].decode()
+    harness = setup + """
+const {useState: reactState,act} = peers("react");
+let publishStream;
+function useState(initial){
+  const pair = reactState(initial);
+  if(initial===null) publishStream = pair[1];
+  return pair;
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const stream = {};
+let denied = true;
+let accepted = 0;
+const navigator = {mediaDevices:{async getUserMedia(){
+  if (denied) throw Error("denied");
+  return stream;
+}}};
+function consume(value){
+  if(value!==stream) throw Error("changed stream");
+  accepted++;
+}
+function snapshot(){
+  return {trigger:Boolean(main.querySelector("button")), child:Boolean(main.querySelector("canvas"))};
+}
+(async()=>{
+  await act(async()=>root.render(createElement(Panel)));
+  const initial = snapshot();
+  await act(async()=>getByRole(main,"button").click());
+  const failed = snapshot();
+  if(queue.length!==0 || accepted!==0) throw Error("mount after denial");
+  await act(async()=>publishStream(stream));
+  const waiting = snapshot();
+  await act(async()=>publishStream(null));
+  denied=false;
+  await act(async()=>getByRole(main,"button").click());
+  const active = snapshot();
+  const readings = [];
+  for(sample of [0,1,0]){
+    if(queue.length!==1) throw Error("registration");
+    queue.shift()();
+    readings.push(read());
+  }
+  await act(async()=>publishStream(null));
+  const missing = snapshot();
+  await act(async()=>root.unmount());
+  win.close();
+  console.log(JSON.stringify({initial,failed,waiting,missing,active,accepted,readings}));
+})().catch(e=>{console.error(e);process.exitCode=1});
+"""
+    result = json.loads(subprocess.check_output(
+        ["node", "-"], input='(function(){"use strict";\n' + code + harness + '\n})();',
+        text=True, timeout=15))
+    initial, waiting, missing, active = [{k: p[k] for k in ["child", "trigger"]} for p in route["projections"]]
+    if (result["initial"] != initial or result["failed"] != initial or result["waiting"] != waiting or result["missing"] != missing
+            or result["accepted"] != 1 or result["active"] != active
+            or result["readings"] != [frame["observed"] for frame in frames]):
+        raise RuntimeError(result)

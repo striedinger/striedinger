@@ -16,6 +16,8 @@ pub(super) fn run(
     let mut returns = Vec::new();
     let mut writes = Vec::new();
     let mut frames = Vec::new();
+    let mut modules = None;
+    let mut paths = Vec::new();
     let mut skipped = vec![];
     let mut scanned = 0;
     let mut count = 0;
@@ -51,6 +53,14 @@ pub(super) fn run(
             if let Some(renders) = row.initial_render.as_deref() {
                 if let Some(link) = &row.range_write {
                     if let Some(replay) = &link.replay {
+                        if frames.len() < 8 {
+                            let files = modules.get_or_insert_with(|| {
+                                outputs.each_ref().map(|tree| tree.module_files().collect())
+                            });
+                            if let Some(analysis) = row.frame_paths(path, files) {
+                                paths.push(json!({"frame_pair":frames.len(),"analysis":analysis}));
+                            }
+                        }
                         frames.push(json!({"range_pair":writes.len(),"replay":replay}));
                     }
                     writes.push(json!({"return_pair":returns.len(),"transition":link}));
@@ -68,6 +78,9 @@ pub(super) fn run(
     }
     if scanned == 0 {
         return;
+    }
+    if !paths.is_empty() {
+        parent["frame_paths"] = path_report(&paths, frames.len() > 8);
     }
     range_evidence(parent, &writes, &frames);
     if !returns.is_empty() {
@@ -132,4 +145,22 @@ fn range_evidence(parent: &mut Json, writes: &[Json], frames: &[Json]) {
             "pairs":writes
         });
     }
+}
+
+fn path_report(paths: &[Json], truncated: bool) -> Json {
+    json!({
+        "schema_version":"parity.frame-paths.v1",
+        "status":"INCONCLUSIVE",
+        "scope":"Conditional links from a button handler to an audio frame replay in unchanged parent, trigger and hook modules. No event delivery, permission, route, DOM or application verdict.",
+        "input_domain":"All four combinations of null or fulfilled stream and initial or selected hook state. Each projection is independent. No render ordering is inferred.",
+        "observable_equivalence":"Presence of the trigger and child JSX descriptors at the two selected conditional slots. The child receives the stream used by the referenced frame replay.",
+        "assumptions":[
+            "Successful initialization, stable relative imports, ordinary JSX and React hooks. The selected returns are reached and the button forwards the indicated handler unchanged.",
+            "Assume an enabled click reaches the listener, all recorded early exit tests are false and getUserMedia fulfills with a truthy stream. Other statements, errors and rejection paths are not interpreted.",
+            "The identified action and setters are reached. Each projection assumes the indicated committed values without interference. Running the child additionally requires the frame_replays assumptions."
+        ],
+        "trusted_computing_base":["Pinned TypeScript emission", "Oxc syntax, spans and bindings", "Parity relative resolution, callback linkage and conditional projection"],
+        "resource_budget":{"frame_pairs": 8, "parent_candidates": 32, "paths_per_pair": 8, "early_exits": 8, "syntax_units": 8192},
+        "truncated":truncated,"pairs":paths
+    })
 }

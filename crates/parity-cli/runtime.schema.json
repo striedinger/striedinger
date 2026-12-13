@@ -117,6 +117,7 @@
     "host_changes": { "$ref": "#/$defs/hostChanges" },
     "host_returns": { "$ref": "#/$defs/hostReturns" },
     "range_writes": { "$ref": "#/$defs/rangeWrites" },
+    "frame_paths": { "$ref": "#/$defs/framePaths" },
     "frame_replays": { "$ref": "#/$defs/frameReplays" }
   },
   "$defs": {
@@ -1946,6 +1947,250 @@
       },
       "additionalProperties": false
     },
+    "frameModule": {
+      "type": "object",
+      "required": ["path", "sha256", "export", "declaration"],
+      "properties": {
+        "path": { "type": "string" },
+        "sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "export": { "type": "string", "maxLength": 256 },
+        "declaration": { "$ref": "#/$defs/asyncSpan" }
+      },
+      "additionalProperties": false
+    },
+    "framePath": {
+      "type": "object",
+      "required": ["parent", "view", "handler", "button", "hook", "projections"],
+      "properties": {
+        "parent": { "$ref": "#/$defs/frameModule" },
+        "view": {
+          "type": "object",
+          "required": [
+            "stream_state",
+            "hook_call",
+            "active",
+            "conditional",
+            "child",
+            "forwarded",
+            "trigger_conditional",
+            "trigger"
+          ],
+          "properties": {
+            "stream_state": { "$ref": "#/$defs/asyncSpan" },
+            "hook_call": { "$ref": "#/$defs/asyncSpan" },
+            "active": { "$ref": "#/$defs/asyncSpan" },
+            "conditional": { "$ref": "#/$defs/asyncSpan" },
+            "child": { "$ref": "#/$defs/asyncSpan" },
+            "forwarded": { "$ref": "#/$defs/asyncSpan" },
+            "trigger_conditional": { "$ref": "#/$defs/asyncSpan" },
+            "trigger": { "$ref": "#/$defs/asyncSpan" }
+          },
+          "additionalProperties": false
+        },
+        "handler": {
+          "type": "object",
+          "required": [
+            "listener",
+            "invocation",
+            "declaration",
+            "request",
+            "fulfilled",
+            "stream_commit",
+            "method_call",
+            "retained",
+            "early_exits"
+          ],
+          "properties": {
+            "listener": { "$ref": "#/$defs/asyncSpan" },
+            "invocation": { "$ref": "#/$defs/asyncSpan" },
+            "declaration": { "$ref": "#/$defs/asyncSpan" },
+            "request": { "$ref": "#/$defs/asyncSpan" },
+            "fulfilled": { "$ref": "#/$defs/asyncSpan" },
+            "stream_commit": { "$ref": "#/$defs/asyncSpan" },
+            "method_call": { "$ref": "#/$defs/asyncSpan" },
+            "retained": { "oneOf": [{ "$ref": "#/$defs/asyncSpan" }, { "type": "null" }] },
+            "early_exits": {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 8,
+              "items": { "$ref": "#/$defs/asyncSpan" }
+            }
+          },
+          "additionalProperties": false
+        },
+        "button": {
+          "type": "object",
+          "required": ["module", "parameter", "host", "forwarded"],
+          "properties": {
+            "module": { "$ref": "#/$defs/frameModule" },
+            "parameter": { "$ref": "#/$defs/asyncSpan" },
+            "host": { "$ref": "#/$defs/asyncSpan" },
+            "forwarded": { "$ref": "#/$defs/asyncSpan" }
+          },
+          "additionalProperties": false
+        },
+        "hook": {
+          "type": "object",
+          "required": [
+            "module",
+            "field",
+            "method",
+            "initial",
+            "next",
+            "state",
+            "action",
+            "commit",
+            "returned"
+          ],
+          "properties": {
+            "module": { "$ref": "#/$defs/frameModule" },
+            "field": { "type": "string", "maxLength": 256 },
+            "method": { "type": "string", "maxLength": 256 },
+            "initial": { "type": "string", "maxLength": 256 },
+            "next": { "type": "string", "maxLength": 256 },
+            "state": { "$ref": "#/$defs/asyncSpan" },
+            "action": { "$ref": "#/$defs/asyncSpan" },
+            "commit": { "$ref": "#/$defs/asyncSpan" },
+            "returned": { "$ref": "#/$defs/asyncSpan" }
+          },
+          "additionalProperties": false
+        },
+        "projections": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "prefixItems": [
+            {
+              "type": "object",
+              "required": ["stream", "state", "trigger", "child"],
+              "properties": {
+                "stream": { "const": false },
+                "state": { "type": "string", "maxLength": 256 },
+                "trigger": { "const": true },
+                "child": { "const": false }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["stream", "state", "trigger", "child"],
+              "properties": {
+                "stream": { "const": true },
+                "state": { "type": "string", "maxLength": 256 },
+                "trigger": { "const": true },
+                "child": { "const": false }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["stream", "state", "trigger", "child"],
+              "properties": {
+                "stream": { "const": false },
+                "state": { "type": "string", "maxLength": 256 },
+                "trigger": { "const": false },
+                "child": { "const": false }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["stream", "state", "trigger", "child"],
+              "properties": {
+                "stream": { "const": true },
+                "state": { "type": "string", "maxLength": 256 },
+                "trigger": { "const": false },
+                "child": { "const": true }
+              },
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "framePaths": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "status",
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "assumptions",
+        "trusted_computing_base",
+        "resource_budget",
+        "truncated",
+        "pairs"
+      ],
+      "properties": {
+        "schema_version": { "const": "parity.frame-paths.v1" },
+        "status": { "const": "INCONCLUSIVE" },
+        "scope": {
+          "const": "Conditional links from a button handler to an audio frame replay in unchanged parent, trigger and hook modules. No event delivery, permission, route, DOM or application verdict."
+        },
+        "input_domain": {
+          "const": "All four combinations of null or fulfilled stream and initial or selected hook state. Each projection is independent. No render ordering is inferred."
+        },
+        "observable_equivalence": {
+          "const": "Presence of the trigger and child JSX descriptors at the two selected conditional slots. The child receives the stream used by the referenced frame replay."
+        },
+        "assumptions": {
+          "const": [
+            "Successful initialization, stable relative imports, ordinary JSX and React hooks. The selected returns are reached and the button forwards the indicated handler unchanged.",
+            "Assume an enabled click reaches the listener, all recorded early exit tests are false and getUserMedia fulfills with a truthy stream. Other statements, errors and rejection paths are not interpreted.",
+            "The identified action and setters are reached. Each projection assumes the indicated committed values without interference. Running the child additionally requires the frame_replays assumptions."
+          ]
+        },
+        "trusted_computing_base": {
+          "const": [
+            "Pinned TypeScript emission",
+            "Oxc syntax, spans and bindings",
+            "Parity relative resolution, callback linkage and conditional projection"
+          ]
+        },
+        "resource_budget": {
+          "const": {
+            "frame_pairs": 8,
+            "parent_candidates": 32,
+            "paths_per_pair": 8,
+            "early_exits": 8,
+            "syntax_units": 8192
+          }
+        },
+        "truncated": { "type": "boolean" },
+        "pairs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": ["frame_pair", "analysis"],
+            "properties": {
+              "frame_pair": { "type": "integer", "minimum": 0, "maximum": 7 },
+              "analysis": {
+                "type": "object",
+                "required": ["examined", "skipped", "truncated", "paths"],
+                "properties": {
+                  "examined": { "type": "integer", "minimum": 0, "maximum": 32 },
+                  "skipped": { "type": "integer", "minimum": 0, "maximum": 32 },
+                  "truncated": { "type": "boolean" },
+                  "paths": {
+                    "type": "array",
+                    "minItems": 0,
+                    "maxItems": 8,
+                    "items": { "$ref": "#/$defs/framePath" }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "deliveredFrame": {
       "type": "object",
       "required": ["write", "observed", "rescheduled", "buffer_length"],
@@ -2321,6 +2566,7 @@
     }
   },
   "allOf": [
+    { "if": { "required": ["frame_paths"] }, "then": { "required": ["frame_replays"] } },
     { "if": { "required": ["frame_replays"] }, "then": { "required": ["range_writes"] } },
     { "if": { "required": ["range_writes"] }, "then": { "required": ["host_returns"] } },
     {

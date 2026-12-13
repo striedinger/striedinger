@@ -281,3 +281,177 @@ fn runs_the_sample_loop_preserving_only_captured_frame_state() {
         );
     }
 }
+
+const PARENT: &str = r"
+import {useState as state} from 'react';
+import {jsx as el,jsxs as list} from 'react/jsx-runtime';
+import {Screen as Target} from './scope';
+import {useLive as useChannel} from './provider';
+import {Start as Button} from '../start';
+export function Parent(){
+ const [stream,update]=state(null);
+ const recorder=useChannel();
+ async function open(){
+   try {
+     const input=await navigator.mediaDevices.getUserMedia({audio:true});
+     if(cancelled())return;
+     update(input);
+     recorder.begin(input);
+   } catch(error){failed(error)}
+ }
+ const active=recorder.mode!=='ready';
+ return list('div',{children:[
+   active && stream ? el(Target,{value:stream}):null,
+   active?null:el(Button,{onClick:function(){void open()}})
+ ]});
+}
+";
+const BUTTON: &str = r"
+import {jsx as el} from 'react/jsx-runtime';
+export function Start({onClick:launch}){return el('button',{onClick:launch})}
+";
+const HOOK: &str = r"
+import {useState as cell} from 'react';
+export function useLive(){
+ const [phase,setPhase]=cell('ready');
+ function start(data){attach(data);setPhase('live')}
+ return {mode:phase,begin:start}
+}
+";
+
+fn paths(parents: [&str; 2], buttons: [&str; 2], hooks: [&str; 2], extra: Option<&str>) -> Value {
+    let [a, b] = [BEFORE, AFTER].map(audio);
+    let rows = host_changes([&a, &b]).unwrap();
+    let trees = [0, 1].map(|i| {
+        let mut files = std::collections::BTreeMap::new();
+        for (path, text) in [
+            ("src/scope.js", [a.as_str(), b.as_str()][i]),
+            ("src/panel.js", parents[i]),
+            ("start.js", buttons[i]),
+            ("src/provider.js", hooks[i]),
+        ] {
+            files.insert(
+                path.to_owned(),
+                parity_core::ProjectFile {
+                    path,
+                    text: Some(text),
+                },
+            );
+        }
+        if i == 1
+            && let Some(path) = extra
+        {
+            files.insert(
+                path.to_owned(),
+                parity_core::ProjectFile {
+                    path,
+                    text: Some("changed"),
+                },
+            );
+        }
+        files
+    });
+    json!(rows[0].frame_paths("src/scope.js", &trees))
+}
+
+#[test]
+fn resolves_the_button_and_custom_hook_across_unchanged_modules() {
+    let result = paths([PARENT; 2], [BUTTON; 2], [HOOK; 2], None);
+    assert_eq!(result["skipped"], 0);
+    let path = &result["paths"][0];
+    assert_eq!(path["button"]["module"]["path"], "start.js");
+    assert_eq!(path["hook"]["module"]["export"], "useLive");
+    assert_eq!(path["hook"]["field"], "mode");
+    assert_eq!(path["hook"]["method"], "begin");
+    assert_eq!(
+        path["projections"],
+        json!([
+            {"stream":false,"state":"ready","trigger":true,"child":false},
+            {"stream":true,"state":"ready","trigger":true,"child":false},
+            {"stream":false,"state":"live","trigger":false,"child":false},
+            {"stream":true,"state":"live","trigger":false,"child":true}
+        ])
+    );
+    assert_eq!(path["handler"]["early_exits"].as_array().unwrap().len(), 1);
+    assert!(path["handler"]["retained"].is_null());
+    assert!(paths([PARENT; 2], [BUTTON; 2], [HOOK; 2], Some("src/scope.js")).is_null());
+    for file in [
+        "src/provider/index.js",
+        "src/scope/index.js",
+        "start/index.js",
+    ] {
+        assert_eq!(
+            paths([PARENT; 2], [BUTTON; 2], [HOOK; 2], Some(file))["paths"],
+            json!([])
+        );
+    }
+}
+
+#[test]
+fn withholds_paths_for_ambiguous_or_unlinked_event_and_state_updates() {
+    for (from, to) in [
+        ("state(null)", "state(0)"),
+        ("value:stream", "value:other"),
+        ("open(){", "open(){const navigator=custom;"),
+        ("update(input)", "update(other)"),
+        ("recorder.begin(input)", "recorder.begin(other)"),
+        ("recorder.begin(input)", "other.begin(input)"),
+        ("active &&", "active ||"),
+        ("active?null", "other?null"),
+        ("void open()", "void open(1)"),
+        ("await navigator", "navigator"),
+        ("recorder.mode!==", "recorder.mode==="),
+        (
+            "recorder.mode!==",
+            "recorder.mode='live';const other=recorder.mode!==",
+        ),
+        ("if(cancelled())return;", "if(cancelled())log();"),
+        ("useChannel();", "useChannel();recorder.begin=replace;"),
+        ("el(Target", "el(Other"),
+        ("el(Button", "el('button'"),
+    ] {
+        let edit = PARENT.replace(from, to);
+        assert_eq!(
+            paths([&edit; 2], [BUTTON; 2], [HOOK; 2], None)["paths"],
+            json!([]),
+            "{to}"
+        );
+    }
+    for (from, to) in [
+        ("setPhase('live')", "setPhase('ready')"),
+        ("setPhase('live')", "other('live')"),
+        ("mode:phase", "other:phase"),
+        ("begin:start", "begin:stop"),
+        ("cell('ready')", "cell('stopped')"),
+    ] {
+        let edit = HOOK.replace(from, to);
+        assert_eq!(
+            paths([PARENT; 2], [BUTTON; 2], [&edit; 2], None)["paths"],
+            json!([]),
+            "{to}"
+        );
+    }
+    let changed = BUTTON.replace("onClick:launch})}", "onClick:other})}");
+    assert_eq!(
+        paths([PARENT; 2], [&changed; 2], [HOOK; 2], None)["paths"],
+        json!([])
+    );
+    for row in [
+        paths(
+            [PARENT, &format!("{PARENT} ")],
+            [BUTTON; 2],
+            [HOOK; 2],
+            None,
+        ),
+        paths(
+            [PARENT; 2],
+            [BUTTON, &format!("{BUTTON} ")],
+            [HOOK; 2],
+            None,
+        ),
+        paths([PARENT; 2], [BUTTON; 2], [HOOK, &format!("{HOOK} ")], None),
+    ] {
+        assert_eq!(row["paths"], json!([]));
+        assert_eq!(row["skipped"], 1);
+    }
+}

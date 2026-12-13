@@ -16,6 +16,12 @@ pub struct Replay {
     cases: Vec<Case>,
 }
 
+impl Replay {
+    pub(in crate::frontend::hosts) fn stream_key(&self) -> Option<&str> {
+        matches!(self.cases.first()?.input, Input::Audio { .. }).then_some(self.prop.as_deref()?)
+    }
+}
+
 #[derive(Serialize)]
 struct Case {
     input: Input,
