@@ -1,0 +1,50 @@
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+
+const require = createRequire(import.meta.url);
+const { parse } = createRequire(require.resolve("jsdom"))("parse5");
+const root = process.argv[2];
+const decoder = new TextDecoder("utf-8", { fatal: true });
+const attributes = new Set([
+  "lang", "dir", "role", "title", "alt", "href", "name", "value", "type", "placeholder",
+  "disabled", "checked", "selected", "readonly", "hidden", "required", "open", "multiple",
+]);
+
+function inspect(node, content, jsonLd, inBody = false) {
+  if (node.nodeName === "#text") {
+    if (inBody) content.push(node.value);
+    return;
+  }
+  if (node.tagName === "script") {
+    const type = node.attrs.find(attr => attr.name === "type")?.value;
+    if (type?.trim().toLowerCase() === "application/ld+json") {
+      const data = node.childNodes.map(child => child.value).join("");
+      JSON.parse(data);
+      jsonLd.push(data);
+    }
+    return;
+  }
+  if (node.tagName === "style") return;
+  const include = inBody || node.tagName === "body";
+  const record = include || node.tagName === "html";
+  if (record) {
+    const selected = node.attrs.filter(attr => attributes.has(attr.name) || attr.name.startsWith("aria-"));
+    content.push([node.namespaceURI, node.tagName, selected]);
+  }
+  for (const child of node.childNodes ?? []) {
+    if (child.nodeName !== "#comment") inspect(child, content, jsonLd, include);
+  }
+  if (record) content.push(null);
+}
+
+for (const path of readdirSync(root, { recursive: true }).sort()) {
+  if (!path.endsWith(".html")) continue;
+  const file = readFileSync(join(root, path));
+  const html = createHash("sha256").update(file).digest("hex");
+  const content = [];
+  const jsonLd = [];
+  inspect(parse(decoder.decode(file)), content, jsonLd);
+  console.log(JSON.stringify({path, html, content, jsonLd}));
+}
