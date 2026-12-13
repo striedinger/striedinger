@@ -79,3 +79,53 @@ export function resize(r, x) {
             or witness["candidate"]["payload"] != "0000000000000000"):
         raise RuntimeError("Lost the symbolic negative zero witness")
     print("Checked scale output histories, numeric record projections, rounding and signed-zero SMT replay")
+
+
+def check_products(cli, folder, validator):
+    before, after = [folder / ("products-" + name) for name in ("before", "after")]
+    for path in (before, after):
+        path.mkdir()
+        (path / "tsconfig.json").write_text('{"compilerOptions":{"moduleResolution":"bundler"}}')
+        (path / "sizes.ts").write_text("""
+import { roundTo } from "./rounding";
+export function ratio(x: number, y: number) { return roundTo(x / y, 4); }
+export function pixels(x: number, y: number) { return roundTo((x * y) / 1_000_000, 2); }
+""")
+    provider = """
+export function roundTo(x: number, decimals: number) {
+    const scale = 10 ** decimals;
+    const rounded = Math.round(x * scale) / scale;
+    return Object.is(rounded, -0) ? 0 : rounded;
+}
+"""
+    (before / "rounding.ts").write_text(provider)
+    (after / "rounding.ts").write_text(provider.replace("x * scale", "scale * x"))
+    for flag, code in (("--assume-numeric-intrinsics", 2), ("--assume-stable-math", 0)):
+        result = subprocess.run([cli, "project", before, after, flag], capture_output=True, timeout=40)
+        report = json.loads(result.stdout)
+        validator.validate(report)
+        if (result.returncode != code or report["changed_files"] != 1
+                or report["project"]["affected"] != ["rounding.js", "sizes.js"]
+                or report["status"] != ("UNSUPPORTED" if code else "SOLVER_VERIFIED")):
+            raise RuntimeError("Incorrect imported math policy")
+        if code:
+            continue
+        checks = [o for f in report["files"] for e in f["module"]["entries"] for o in e["observations"]]
+        if (len(checks) != 3 or any(o["structural_identity"] or o["evidence_kind"] != "z3-unsat"
+                or "same deterministic" not in str(o["assumptions"]) for o in checks)):
+            raise RuntimeError("Missing transitive product verification")
+    left, right = before / "rounding.ts", after / "rounding.ts"
+    for a, b, status, code in (("10 ** x", "100", "INCONCLUSIVE", 2),
+                               ("Math.hypot(x,1)", "Math.hypot(1,x)", "INCONCLUSIVE", 2),
+                               ("Object.is(x,-0)", "x === -0", "NOT_EQUIVALENT", 1),
+                               ("x ? 10 ** x : 0", "x ? 10 ** x : 1", "NOT_EQUIVALENT", 1)):
+        left.write_text("const f=x=>" + a)
+        right.write_text("const f=x=>" + b)
+        result = subprocess.run([cli, "compare", left, right, "--assume-stable-math"],
+                                capture_output=True, timeout=30)
+        report = json.loads(result.stdout)
+        if (result.returncode != code or report["status"] != status
+                or (code == 2 and (report["counterexamples"] or "implementation-approximated" not in report["diagnostic"]))
+                or (code == 1 and "Node" not in report["counterexamples"][0]["replay"])):
+            raise RuntimeError("Unvalidated stable math witness")
+    print("Checked imported products, opaque SAT controls and concrete path replay")

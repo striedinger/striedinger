@@ -63,6 +63,23 @@ Read `verdict.json` in the output directory. The following evidence has distinct
 
 A sampled match produces `TESTED_ONLY` with exit 2. A historical browser difference produces `NOT_EQUIVALENT` with exit 1. A missing verdict, `INCONCLUSIVE` or any unexpected exit blocks approval. The rounding control is reported separately. The routine application suite exercises the model, comparison and mutation logic without launching Next.
 
+## Imported calculator arithmetic
+
+With full history, the workspace install, Python jsonschema, Node, Bun, Z3 and a release build, run the following from the repository root.
+
+```sh
+python3 -B crates/parity-cli/applications/product_gate.py --output /tmp/parity-products
+target/release/parity project /tmp/parity-products/baseline /tmp/parity-products/swap --assume-immutable-records --assume-stable-math
+```
+
+The first command runs all cases. The second command repeats the positive refactor with the local CLI. Use a fresh output directory. The runner checks the four Git blob digests before extracting reviewed declarations. It records the original UTF-8 byte ranges and retains the actual relative import and decimal precision constant. This manual selection is part of the trusted boundary. Automatic project discovery and linking apply within the two resulting modules. The [stable math contract](../../parity-core/docs/architecture.md#stable-math-contract) and immutable record contract apply to all comparisons. No TypeScript annotation supplies a domain.
+
+Read `summary.json` alongside the detailed JSON for each comparison. Historical means `7a3cf79aa` to `c67459fc5`. The swap changes one product in the width calculation and one in the imported rounding helper. Require the helper and both of its callers to have changed IR. Each successful run covers 13 return observations across seven calculator functions and one helper. The divide-first control must produce a Node-replayed difference. Separate TypeScript compilation and Node and Bun execution test four outputs per variant, including a floor mutation in the helper. For example, the width target 3.3 on a 3 by 5 ratio produces 6 before and 5 after dividing first.
+
+The calculator also exports two lookup tables, nearest-ratio search, formatting and simplification. The runner omits them and the rest of the color library. It assumes successful initialization and stable bindings. The full color module has changed regexes and a contrast calculation. These checks cannot close its whole-tree obligation. The routine CI suite exercises imported products, policy isolation, signed zero, opaque SAT results and concrete replay without requiring historical Git objects.
+
+On Linux x86-64 with an AMD EPYC 9V74, four CPU quota, Rust 1.100.1 release and Z3 5.5.0, the linked swap took 270 ms and the divide-first control 255 ms in one run. For the solver comparison, use the original unsliced calculator file and a copy of the candidate with only `width * ratio.height` swapped. Run `parity compare before.ts after.ts --assume-immutable-records --assume-numeric-intrinsics` in fresh processes and inspect the height observation of `scaleToWidth`. All three runs at `9674b5169` exhausted the 512 MiB solver budget (2.70–3.52 s). Five runs after product sharing verified the observation in 11.84–14.05 ms of solver time (median 12.49 ms). Other exports still block that unsliced module. These timings include solver process startup and exclude compilation.
+
 ## Partial rollback experiment
 
 Run the [controlled JSX gate](web_gate.py) separately. For the historical homepage and CSP report collector, use a trusted checkout with both pinned commits, the pinned web tree, Node 26.13.1, the workspace dependencies, Linux prlimit and Python with jsonschema. Use a fresh output path outside the app.
