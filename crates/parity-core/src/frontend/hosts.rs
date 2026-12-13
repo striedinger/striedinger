@@ -14,7 +14,7 @@ use oxc_semantic::Semantic;
 use oxc_span::{GetSpan, SourceType};
 pub use range::RangeWrite;
 pub use render::InitialRender;
-pub use roles::RoleCheck;
+pub use roles::{RoleCheck, SubtreeCheck};
 use serde::Serialize;
 use std::{collections::BTreeMap, sync::Arc};
 
@@ -113,9 +113,18 @@ pub struct HostChange {
     #[serde(skip)]
     pub role_check: RoleCheck,
     #[serde(skip)]
+    subtree: roles::Projection,
+    #[serde(skip)]
     pub initial_render: Option<Arc<[InitialRender; 2]>>,
     #[serde(skip)]
     pub range_write: Option<RangeWrite>,
+}
+
+impl HostChange {
+    #[must_use]
+    pub fn subtree_check(&self) -> SubtreeCheck<'_> {
+        self.subtree.compare(self.initial_render.as_deref())
+    }
 }
 
 type Expr<'a> = &'a Expression<'a>;
@@ -274,6 +283,7 @@ impl<'a> Walk<'a, '_> {
                         [&before, &after],
                         [original_props.as_ref(), candidate_props.as_ref()],
                     ),
+                    subtree: roles::Projection::read([x, y], self.semantics),
                     hosts: [before, after],
                     initial_render: None,
                     range_write: None,

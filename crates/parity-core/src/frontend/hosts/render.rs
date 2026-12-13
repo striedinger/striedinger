@@ -5,6 +5,7 @@ use oxc_ast::ast::{
     Statement, VariableDeclarationKind,
 };
 use oxc_semantic::Semantic;
+use oxc_span::GetSpan;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,6 +22,8 @@ pub struct InitialRender {
     hooks: Vec<Hook>,
     returned: Bytes,
     constructors: Vec<Bytes>,
+    #[serde(skip)]
+    pub(super) alt_props: BTreeMap<Bytes, String>,
 }
 
 #[derive(Clone, Copy)]
@@ -142,6 +145,14 @@ impl<'a> Check<'a> {
             if !seen.insert(key) || (config && matches!(key, "key" | "__self" | "__source")) {
                 return None;
             }
+            if config
+                && key == "alt"
+                && let Some(Binding::Prop(prop)) = self.read(&p.value)
+            {
+                self.result
+                    .alt_props
+                    .insert(range(p.value.span()), prop.to_owned());
+            }
             self.value(&p.value, depth + 1, true)?;
         }
         Some(())
@@ -205,6 +216,7 @@ pub(super) fn check<'a>(f: &'a Function<'a>, semantic: &'a Semantic<'a>) -> Opti
             hooks: Vec::new(),
             returned: range(ret.span),
             constructors: Vec::new(),
+            alt_props: BTreeMap::new(),
         },
     };
     check.parameters(f)?;

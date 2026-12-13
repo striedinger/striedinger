@@ -291,7 +291,8 @@
         "checked_during_emission": false
       }
     },
-    "role_checks": { "$ref": "#/$defs/roleChecks" }
+    "role_checks": { "$ref": "#/$defs/roleChecks" },
+    "subtree_checks": { "$ref": "#/$defs/subtreeChecks" }
   },
   "$defs": {
     "joinChecks": {
@@ -5677,6 +5678,301 @@
           "items": { "$ref": "#/$defs/rolePair" }
         }
       }
+    },
+    "subtreeSide": {
+      "type": "object",
+      "required": ["nodes", "text_inputs"],
+      "additionalProperties": false,
+      "properties": {
+        "nodes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "required": ["call", "tag", "mapping"],
+            "additionalProperties": false,
+            "properties": {
+              "call": { "$ref": "#/$defs/asyncSpan" },
+              "tag": {
+                "enum": [
+                  "canvas",
+                  "div",
+                  "span",
+                  "fieldset",
+                  "button",
+                  "dialog",
+                  "figure",
+                  "output",
+                  "meter",
+                  "progress",
+                  "tr",
+                  "label",
+                  "search",
+                  "picture",
+                  "section",
+                  "img",
+                  "input"
+                ]
+              },
+              "mapping": { "$ref": "#/$defs/roleSide" }
+            }
+          }
+        },
+        "text_inputs": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 127,
+          "items": { "$ref": "#/$defs/asyncSpan" }
+        }
+      }
+    },
+    "subtreePair": {
+      "type": "object",
+      "required": ["role_pair", "check"],
+      "additionalProperties": false,
+      "properties": {
+        "role_pair": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "check": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["unsupported"],
+              "additionalProperties": false,
+              "properties": {
+                "unsupported": {
+                  "type": "object",
+                  "required": ["side", "reason", "span"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "side": { "type": "integer", "minimum": 0, "maximum": 1 },
+                    "reason": {
+                      "enum": ["unsupported_child", "unsafe_config", "unknown_mapping", "budget"]
+                    },
+                    "span": { "$ref": "#/$defs/asyncSpan" }
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["sides", "switches", "assignments", "counts", "relation", "witnesses"],
+              "additionalProperties": false,
+              "properties": {
+                "sides": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": { "$ref": "#/$defs/subtreeSide" }
+                },
+                "switches": {
+                  "type": "array",
+                  "minItems": 0,
+                  "maxItems": 8,
+                  "items": {
+                    "type": "object",
+                    "required": ["prop", "nodes"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "prop": {
+                        "oneOf": [
+                          { "const": null },
+                          { "type": "string", "minLength": 1, "maxLength": 256 }
+                        ]
+                      },
+                      "nodes": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 64,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "array",
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "prefixItems": [
+                            { "type": "integer", "minimum": 0, "maximum": 1 },
+                            { "type": "integer", "minimum": 0, "maximum": 31 }
+                          ]
+                        }
+                      }
+                    },
+                    "if": { "properties": { "prop": { "const": null } } },
+                    "then": { "properties": { "nodes": { "maxItems": 1 } } },
+                    "else": { "properties": {} }
+                  }
+                },
+                "assignments": { "enum": [1, 2, 4, 8, 16, 32, 64, 128, 256] },
+                "counts": {
+                  "type": "array",
+                  "minItems": 0,
+                  "maxItems": 22,
+                  "items": {
+                    "type": "object",
+                    "required": ["role", "ranges", "relation"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "role": {
+                        "enum": [
+                          "button",
+                          "checkbox",
+                          "dialog",
+                          "figure",
+                          "generic",
+                          "grid",
+                          "group",
+                          "img",
+                          "listbox",
+                          "meter",
+                          "presentation",
+                          "progressbar",
+                          "radio",
+                          "radiogroup",
+                          "region",
+                          "row",
+                          "search",
+                          "slider",
+                          "status",
+                          "textbox",
+                          "alert",
+                          "heading"
+                        ]
+                      },
+                      "ranges": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "items": {
+                          "type": "array",
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "items": { "type": "integer", "minimum": 0, "maximum": 32 }
+                        }
+                      },
+                      "relation": { "enum": ["same", "different", "undetermined"] }
+                    }
+                  }
+                },
+                "relation": { "enum": ["same", "different", "undetermined"] },
+                "witnesses": {
+                  "type": "object",
+                  "required": ["equal_mask", "different_mask"],
+                  "additionalProperties": false,
+                  "properties": { "equal_mask": {}, "different_mask": {} }
+                }
+              },
+              "allOf": [
+                {
+                  "if": { "properties": { "relation": { "const": "same" } } },
+                  "then": {
+                    "properties": {
+                      "witnesses": {
+                        "properties": {
+                          "equal_mask": { "type": "integer", "minimum": 0, "maximum": 255 },
+                          "different_mask": { "const": null }
+                        }
+                      }
+                    }
+                  },
+                  "else": { "properties": {} }
+                },
+                {
+                  "if": { "properties": { "relation": { "const": "different" } } },
+                  "then": {
+                    "properties": {
+                      "witnesses": {
+                        "properties": {
+                          "equal_mask": { "const": null },
+                          "different_mask": { "type": "integer", "minimum": 0, "maximum": 255 }
+                        }
+                      }
+                    }
+                  },
+                  "else": { "properties": {} }
+                },
+                {
+                  "if": { "properties": { "relation": { "const": "undetermined" } } },
+                  "then": {
+                    "properties": {
+                      "witnesses": {
+                        "properties": {
+                          "equal_mask": { "type": "integer", "minimum": 0, "maximum": 255 },
+                          "different_mask": { "type": "integer", "minimum": 0, "maximum": 255 }
+                        }
+                      }
+                    }
+                  },
+                  "else": { "properties": {} }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "subtreeChecks": {
+      "type": "object",
+      "required": [
+        "assumptions",
+        "input_domain",
+        "observable_equivalence",
+        "resource_budget",
+        "rule",
+        "schema_version",
+        "scope",
+        "status",
+        "trusted_computing_base",
+        "pairs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "assumptions": {
+          "const": [
+            "The linked role_checks contract applies at every host. Both subtrees mount exactly once as listed below separate containers, with no added, removed or moved elements.",
+            "Every listed text_inputs expression produces only primitive text or no element. Static arrays flatten in order. No raw HTML, portals, interference or failed renders.",
+            "A named switch additionally requires the linked host_returns contract. The same direct prop supplies a string or nullish alt on all listed images with identical attribute conversion. Other switches vary independently."
+          ]
+        },
+        "input_domain": {
+          "const": "Every bit assignment to switches. Each [side,node] uses possible[0] for a clear bit and possible[1] for a set bit. Omitted roles have zero matches on both sides."
+        },
+        "observable_equivalence": {
+          "const": "Equal queryAllByRole counts per modeled role with hidden true and no filters. Each witness mask indexes an abstract assignment, with switch zero at the least significant bit."
+        },
+        "resource_budget": {
+          "const": {
+            "depth": 16,
+            "expressions_per_side": 128,
+            "hosts_per_side": 32,
+            "sites": 256,
+            "switches": 8
+          }
+        },
+        "rule": {
+          "const": {
+            "checked_during_emission": false,
+            "model": "subtree-queries-v1",
+            "sha256": "57280fe21176c50b8499e342032d4b61276bf43984c76aeca9c659e72d5d723b",
+            "theorem": "Parity.SubtreeQueries.sound"
+          }
+        },
+        "schema_version": { "const": "parity.subtree-checks.v1" },
+        "scope": {
+          "const": "Root-inclusive role counts for the selected JSX subtree only. No page, identity, ordering, visibility, effect or accessibility verdict."
+        },
+        "status": { "const": "INCONCLUSIVE" },
+        "trusted_computing_base": {
+          "const": [
+            "Linked role and initial render rules",
+            "Oxc child extraction, prop resolution, switch enumeration and Rust counting"
+          ]
+        },
+        "pairs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/subtreePair" }
+        }
+      }
     }
   },
   "allOf": [
@@ -6826,6 +7122,36 @@
             "role_checks": {
               "properties": {
                 "pairs": { "contains": { "properties": { "return_pair": { "type": "integer" } } } }
+              }
+            }
+          }
+        },
+        "then": { "required": ["host_returns"] }
+      }
+    },
+    {
+      "if": { "required": ["subtree_checks"] },
+      "then": {
+        "required": ["role_checks"],
+        "if": {
+          "properties": {
+            "subtree_checks": {
+              "required": ["pairs"],
+              "properties": {
+                "pairs": {
+                  "contains": {
+                    "properties": {
+                      "check": {
+                        "required": ["switches"],
+                        "properties": {
+                          "switches": {
+                            "contains": { "properties": { "prop": { "type": "string" } } }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
               }
             }
           }

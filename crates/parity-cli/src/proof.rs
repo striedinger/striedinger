@@ -24,7 +24,10 @@ const RANGE_WRITE_AUDIT: &str = "
 pub(crate) const JOIN: &str = include_str!("../../parity-core/proofs/Join.lean");
 const JOIN_AUDIT: &str = "'Parity.Join.sameForecast' depends on axioms: [propext]";
 pub(crate) const ROLE_QUERIES: &str = include_str!("../../parity-core/proofs/RoleQueries.lean");
+pub(crate) const SUBTREE_QUERIES: &str =
+    include_str!("../../parity-core/proofs/SubtreeQueries.lean");
 const ROLE_QUERIES_AUDIT: &str = "'Parity.RoleQueries.sound' does not depend on any axioms";
+const SUBTREE_QUERIES_AUDIT: &str = "'Parity.SubtreeQueries.sound' does not depend on any axioms";
 pub(crate) const UNICODE_RUNS: &str = include_str!("../../parity-core/proofs/UnicodeRuns.lean");
 const UNICODE_RUNS_AUDIT: &str = "'Parity.UnicodeRuns.sameRuns' does not depend on any axioms";
 const UNICODE_MATCHES: &str = include_str!("../../parity-core/proofs/UnicodeMatches.lean");
@@ -197,6 +200,7 @@ enum Theorem {
     UnicodeScan,
     Join,
     RoleQueries,
+    SubtreeQueries,
     UnicodeRuns,
     UnicodeMatches,
     RangeWrite,
@@ -233,6 +237,22 @@ fn describe_roles(result: &mut Json) -> (&'static str, Json) {
         "Abstract classifier only. HTML mappings, Testing Library correspondence, mounting, JSX extraction and application behavior are outside the proof."
     ]);
     ("Parity.RoleQueries.sound", json!([]))
+}
+
+fn describe_subtrees(result: &mut Json) -> (&'static str, Json) {
+    result["scope"] = json!(
+        "All finite lists of paired abstract host role sequences and all finite query vocabularies"
+    );
+    result["semantic_model"] = json!("subtree-queries-v1");
+    result["evidence_kind"] = json!("lean-subtree-queries");
+    result["input_domain"] = json!(["abstract-subtree-samples"]);
+    result["observable_equivalence"] = json!(
+        "Uniform equality or uniform inequality of the lengths of role query results across all samples"
+    );
+    result["limitations"] = json!([
+        "Abstract counts only. No proof of extraction, role mapping, switch coverage, Rust implementation, mounting or application behavior."
+    ]);
+    ("Parity.SubtreeQueries.sound", json!([]))
 }
 
 fn describe_runs(result: &mut Json) -> (&'static str, Json) {
@@ -373,6 +393,7 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
         }
         Theorem::Join => describe_join(result),
         Theorem::RoleQueries => describe_roles(result),
+        Theorem::SubtreeQueries => describe_subtrees(result),
         Theorem::UnicodeRuns => describe_runs(result),
         Theorem::UnicodeMatches => describe_matches(result),
         Theorem::UnicodeScan => describe_scan(result),
@@ -440,6 +461,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
         Theorem::Callback => (CALLBACK, CALLBACK_AUDIT),
         Theorem::Join => (JOIN, JOIN_AUDIT),
         Theorem::RoleQueries => (ROLE_QUERIES, ROLE_QUERIES_AUDIT),
+        Theorem::SubtreeQueries => (SUBTREE_QUERIES, SUBTREE_QUERIES_AUDIT),
         Theorem::UnicodeRuns => (UNICODE_RUNS, UNICODE_RUNS_AUDIT),
         Theorem::UnicodeMatches => (UNICODE_MATCHES, UNICODE_MATCHES_AUDIT),
         Theorem::UnicodeScan => (UNICODE_SCAN, UNICODE_SCAN_AUDIT),
@@ -482,7 +504,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
 
 pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     if args.len() < 2 {
-        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|DataProps.lean|ArrayCallbacks.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|UnicodeRuns.lean|RoleQueries.lean|Callback.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|DataProps.lean|ArrayCallbacks.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|UnicodeRuns.lean|RoleQueries.lean|SubtreeQueries.lean|Callback.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
     }
     let bytes = read_bounded(&args[1], CERTIFICATE_BYTES as u64)?;
     if args
@@ -497,6 +519,7 @@ pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
         CALLBACK => Some(Theorem::Callback),
         JOIN => Some(Theorem::Join),
         ROLE_QUERIES => Some(Theorem::RoleQueries),
+        SUBTREE_QUERIES => Some(Theorem::SubtreeQueries),
         UNICODE_RUNS => Some(Theorem::UnicodeRuns),
         UNICODE_MATCHES => Some(Theorem::UnicodeMatches),
         UNICODE_SCAN => Some(Theorem::UnicodeScan),
