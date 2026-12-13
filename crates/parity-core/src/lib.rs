@@ -6,7 +6,10 @@ pub use certificate::{
     Certificate, MAX_BATCH_BYTES, MAX_PROOF_BATCH, PROOF_SOURCE_BYTES, SourceBinding, number_model,
     output_model, sha256,
 };
-pub use frontend::{Intrinsics, Language, Lowered, SYNTAX_BUDGET, lower, lower_module};
+pub use frontend::{
+    Intrinsics, Language, Layout, Lowered, Path as RecordPath, SYNTAX_BUDGET, Slot, lower,
+    lower_module, lower_records,
+};
 pub use semantics::{
     BinaryOp, Domain, Expr, Function, Label, UnaryOp, Value, counterexamples, evaluate,
 };

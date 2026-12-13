@@ -41,3 +41,16 @@ export function percentDifference(a: number, b: number) {
   if (mean === 0) return 0;
   return (Math.abs(a - b) / mean) * 100;
 }
+
+export function getEpisodeDurationSeconds(
+  episode: { durationMilliseconds: number },
+  progress?: { durationSeconds: number },
+) {
+  const saved = progress?.durationSeconds;
+  if (saved !== undefined && saved >= 0) return saved;
+  return episode.durationMilliseconds / 1000;
+}
+
+export function selectLimit(state: Settings) {
+  return state.subscription?.plan?.limit || state.defaultLimit;
+}

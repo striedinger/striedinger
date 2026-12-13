@@ -53,3 +53,27 @@ export function percentDifference(a: number, b: number) {
   const mean = (Math.abs(a) + Math.abs(b)) / 2;
   return mean === 0 ? (a === b ? 0 : NaN) : (Math.abs(a - b) / mean) * 100;
 }
+
+const millisecondsToSeconds = (milliseconds: number) => milliseconds / 1000;
+
+function fallback(episode: { durationMilliseconds: number }) {
+  return millisecondsToSeconds(episode.durationMilliseconds);
+}
+
+export function getEpisodeDurationSeconds(
+  episode: { durationMilliseconds: number },
+  progress?: { durationSeconds: number },
+) {
+  const saved = progress?.durationSeconds;
+  if (saved !== undefined && saved > 0) return saved;
+  return fallback(episode);
+}
+
+function chooseLimit(value: number | undefined, fallback: number) {
+  if (value === undefined || value === null) return fallback;
+  return value;
+}
+
+export function selectLimit(state: Settings) {
+  return chooseLimit(state.subscription?.plan?.limit, state.defaultLimit);
+}

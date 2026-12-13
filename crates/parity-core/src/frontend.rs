@@ -1,14 +1,17 @@
 use crate::{BinaryOp, Expr, Function, UnaryOp, Value};
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
-    ArrowFunctionBody, BindingPattern, CallExpression, Declaration, Expression, FormalParameters,
-    Statement, VariableDeclarationKind,
+    ArrowFunctionBody, BindingPattern, CallExpression, ChainElement, Declaration, Expression,
+    FormalParameters, Statement, StaticMemberExpression, VariableDeclarationKind,
 };
 use oxc_parser::Parser;
-use oxc_semantic::SemanticBuilder;
+use oxc_semantic::{Scoping, SemanticBuilder};
 use oxc_span::{GetSpan, SourceType};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, rc::Rc};
+use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
+mod records;
+use records::Reads;
+pub use records::{Layout, Path, Slot, lower_records};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -59,6 +62,8 @@ pub struct Lowered {
     pub function: Function,
     pub start: u32,
     pub end: u32,
+    /// Direct and transitive helper declarations used, in lexical name order.
+    pub helpers: BTreeMap<String, [u32; 2]>,
 }
 
 #[doc = "# Errors\nReturns an error for invalid syntax or constructs outside the supported expression language."]
@@ -78,6 +83,60 @@ pub fn lower_module(
     name: Option<&str>,
     intrinsics: Intrinsics,
 ) -> Result<Lowered, String> {
+    let draft = parse(source, language, name, intrinsics, false)?;
+    draft.finish(None)
+}
+
+struct Draft {
+    arity: usize,
+    result: Expr,
+    range: [u32; 2],
+    state: State,
+}
+
+impl Draft {
+    fn finish(self, layout: Option<&Layout>) -> Result<Lowered, String> {
+        let (arity, result) = match layout {
+            Some(layout) => (
+                layout.slots().len(),
+                layout.project(&self.result, &self.state.reads)?,
+            ),
+            None => (self.arity, self.result),
+        };
+        result.validate(arity, 1, &mut 4096, true)?;
+        Ok(Lowered {
+            function: Function { arity, result },
+            start: self.range[0],
+            end: self.range[1],
+            helpers: self.state.helpers,
+        })
+    }
+}
+
+#[derive(Default)]
+struct State {
+    calls: usize,
+    retained: usize,
+    stack: Vec<String>,
+    helpers: BTreeMap<String, [u32; 2]>,
+    reads: Reads,
+}
+
+struct Context<'a> {
+    intrinsics: Intrinsics,
+    records: bool,
+    body: &'a [Statement<'a>],
+    scoping: &'a Scoping,
+    state: RefCell<State>,
+}
+
+fn parse(
+    source: &str,
+    language: Language,
+    name: Option<&str>,
+    intrinsics: Intrinsics,
+    records: bool,
+) -> Result<Draft, String> {
     if source.len() > 65536 {
         return Err("source exceeds 64 KiB budget".into());
     }
@@ -85,8 +144,8 @@ pub fn lower_module(
     if cost > SYNTAX_BUDGET {
         return Err("source exceeds pre-parser syntax budget".into());
     }
-    let parse = || parse_module(source, language, name, intrinsics);
-    if cost <= 96 {
+    let parse = || parse_module(source, language, name, intrinsics, records);
+    if cost <= 96 && name.is_none() && !records {
         return parse();
     }
     std::thread::scope(|scope| {
@@ -104,7 +163,8 @@ fn parse_module(
     language: Language,
     name: Option<&str>,
     intrinsics: Intrinsics,
-) -> Result<Lowered, String> {
+    records: bool,
+) -> Result<Draft, String> {
     let grammar = match language {
         Language::JavaScript => SourceType::mjs(),
         Language::TypeScript => SourceType::ts().with_module(true),
@@ -143,7 +203,24 @@ fn parse_module(
             .as_declaration()
             .ok_or("expected an isolated declaration")?
     };
-    lower_declaration(declaration, intrinsics)
+    let context = Context {
+        intrinsics,
+        records,
+        body: &parsed.program.body,
+        scoping: semantic.semantic.scoping(),
+        state: RefCell::default(),
+    };
+    if let Some(name) = name {
+        context.state.borrow_mut().stack.push(name.to_owned());
+    }
+    let (arity, result) = lower_declaration(declaration, &context, None)?;
+    let span = declaration.span();
+    Ok(Draft {
+        arity,
+        result,
+        range: [span.start, span.end],
+        state: context.state.into_inner(),
+    })
 }
 
 fn select<'a>(body: &'a [Statement<'a>], name: &str) -> Result<&'a Declaration<'a>, String> {
@@ -174,8 +251,10 @@ fn select<'a>(body: &'a [Statement<'a>], name: &str) -> Result<&'a Declaration<'
 
 fn lower_declaration(
     declaration: &Declaration<'_>,
-    intrinsics: Intrinsics,
-) -> Result<Lowered, String> {
+    context: &Context<'_>,
+    arguments: Option<Vec<Expr>>,
+) -> Result<(usize, Expr), String> {
+    let intrinsics = context.intrinsics;
     let (params, body, expression) = match declaration {
         Declaration::FunctionDeclaration(f) if !f.r#async && !f.generator && !f.declare => {
             if f.id
@@ -206,67 +285,155 @@ fn lower_declaration(
         }
         s => return Err(format!("unsupported top-level syntax at {:?}", s.span())),
     };
-    let env = parameters(params, intrinsics)?;
+    let arity = params.items.len();
+    if arguments.is_none() {
+        let mut state = context.state.borrow_mut();
+        state.retained = arity;
+        state.reads = Reads::new(arity);
+    }
+    let env = parameters(params, context, arguments)?;
     let result = if let Some(expression) = expression {
-        expr(expression, &env, intrinsics, 0, &mut 0)?
+        expr(expression, &env, context, 0, &mut 0)?
     } else {
         let body = body.ok_or("missing function body")?;
         if !body.directives.is_empty() {
             return Err("directives unsupported".into());
         }
-        Control {
-            intrinsics,
-            nodes: 0,
-            retained: env.len(),
-            arity: env.len(),
-        }
-        .block(&body.statements, env, 0)?
+        Control { context, nodes: 0 }.block(&body.statements, env, 0)?
     };
-    let arity = params.items.len();
-    result.validate(arity, 1, &mut 4096, true)?;
-    let span = declaration.span();
-    Ok(Lowered {
-        function: Function { arity, result },
-        start: span.start,
-        end: span.end,
-    })
+    result.validate(context.state.borrow().reads.len(), 1, &mut 4096, true)?;
+    Ok((arity, result))
 }
-fn parameters(params: &FormalParameters<'_>, intrinsics: Intrinsics) -> Result<Env, String> {
+
+fn parameters(
+    params: &FormalParameters<'_>,
+    context: &Context<'_>,
+    arguments: Option<Vec<Expr>>,
+) -> Result<Env, String> {
     if params.rest.is_some() || params.items.len() > 4 {
         return Err("rest parameters or more than four inputs unsupported".into());
     }
+    if arguments
+        .as_ref()
+        .is_some_and(|args| args.len() != params.items.len())
+    {
+        return Err("helper arity mismatch".into());
+    }
     let mut env = Env::new();
+    let mut arguments = arguments.into_iter().flatten();
     for (i, p) in params.items.iter().enumerate() {
         let BindingPattern::BindingIdentifier(id) = &p.pattern else {
             return Err("parameter patterns unsupported".into());
         };
         if p.initializer.is_some()
             || !p.decorators.is_empty()
-            || intrinsics.reserved().contains(&id.name.as_str())
-            || env
-                .insert(
-                    id.name.to_string(),
-                    Rc::new(Binding {
-                        expression: Expr::Input(i),
-                        nodes: 1,
-                        depth: 1,
-                    }),
-                )
-                .is_some()
+            || context.intrinsics.reserved().contains(&id.name.as_str())
+            || env.contains_key(id.name.as_str())
         {
             return Err("default, reserved, decorated or duplicate parameter".into());
         }
+        let expression = arguments.next().unwrap_or(Expr::Input(i));
+        let (nodes, depth) = metrics(&expression);
+        env.insert(
+            id.name.to_string(),
+            Rc::new(Binding {
+                expression,
+                nodes,
+                depth,
+            }),
+        );
     }
     Ok(env)
 }
-struct Control {
-    arity: usize,
-    intrinsics: Intrinsics,
-    nodes: usize,
-    retained: usize,
+
+impl Context<'_> {
+    fn retain(&self, value: &Expr) -> Result<(usize, usize), String> {
+        let mut state = self.state.borrow_mut();
+        value.validate(state.reads.len(), 1, &mut 4096, false)?;
+        let size = metrics(value);
+        state.retained += size.0;
+        if state.retained > 16_384 {
+            return Err("retained local IR exceeds 16384 nodes".into());
+        }
+        if self.records {
+            state.reads.retain(value);
+        }
+        Ok(size)
+    }
+
+    fn helper(
+        &self,
+        call: &CallExpression<'_>,
+        env: &Env,
+        depth: usize,
+        nodes: &mut usize,
+    ) -> Result<Expr, String> {
+        let Expression::Identifier(id) = &call.callee else {
+            return Err("indirect calls unsupported".into());
+        };
+        let name = id.name.as_str();
+        let root = self
+            .scoping
+            .get_root_binding(id.name)
+            .ok_or("unknown helper")?;
+        let reference = id.reference_id.get().ok_or("unresolved helper")?;
+        if self.scoping.get_reference(reference).symbol_id() != Some(root)
+            || self
+                .scoping
+                .get_resolved_references(root)
+                .any(oxc_semantic::Reference::is_write)
+            || env.contains_key(name)
+        {
+            return Err(format!("shadowed or reassigned helper {name}"));
+        }
+        let declaration = select(self.body, name)?;
+        if call.arguments.len() > 4 {
+            return Err("unsupported helper signature".into());
+        }
+        let mut args = Vec::new();
+        for arg in &call.arguments {
+            let value = expr(
+                arg.as_expression().ok_or("spread unsupported")?,
+                env,
+                self,
+                depth + 1,
+                &mut 0,
+            )?;
+            self.retain(&value)?;
+            args.push(value);
+        }
+        {
+            let mut state = self.state.borrow_mut();
+            if state.stack.is_empty() || state.stack.iter().any(|item| item == name) {
+                return Err("recursive or unselected helper call".into());
+            }
+            if state.calls >= 32 || state.stack.len() > 8 {
+                return Err("helper budget exceeded".into());
+            }
+            state.calls += 1;
+            state.stack.push(name.to_owned());
+            let span = declaration.span();
+            state
+                .helpers
+                .insert(name.to_owned(), [span.start, span.end]);
+        }
+        let (_, result) = lower_declaration(declaration, self, Some(args))?;
+        self.state.borrow_mut().stack.pop();
+        let (size, height) = metrics(&result);
+        *nodes += size - 1;
+        if *nodes > 4096 || depth + height > 128 {
+            return Err("expanded helper exceeds IR budget".into());
+        }
+        Ok(result)
+    }
 }
 
-impl Control {
+struct Control<'a, 'b> {
+    context: &'a Context<'b>,
+    nodes: usize,
+}
+
+impl Control<'_, '_> {
     fn arm(&mut self, statement: &Statement<'_>, env: Env, depth: usize) -> Result<Expr, String> {
         let statements = match statement {
             Statement::BlockStatement(block) => &block.body[..],
@@ -294,7 +461,11 @@ impl Control {
                         let BindingPattern::BindingIdentifier(id) = &d.id else {
                             return Err("binding pattern unsupported".into());
                         };
-                        if self.intrinsics.reserved().contains(&id.name.as_str())
+                        if self
+                            .context
+                            .intrinsics
+                            .reserved()
+                            .contains(&id.name.as_str())
                             || env.contains_key(id.name.as_str())
                         {
                             return Err("shadowing or duplicate local unsupported".into());
@@ -302,16 +473,11 @@ impl Control {
                         let value = expr(
                             d.init.as_ref().ok_or("missing initializer")?,
                             &env,
-                            self.intrinsics,
+                            self.context,
                             0,
                             &mut 0,
                         )?;
-                        value.validate(self.arity, 1, &mut 4096, false)?;
-                        let (nodes, depth) = metrics(&value);
-                        self.retained += nodes;
-                        if self.retained > 16_384 {
-                            return Err("retained local IR exceeds 16384 nodes".into());
-                        }
+                        let (nodes, depth) = self.context.retain(&value)?;
                         env.insert(
                             id.name.to_string(),
                             Rc::new(Binding {
@@ -324,26 +490,28 @@ impl Control {
                 }
                 Statement::ReturnStatement(r) if rest.is_empty() => {
                     if let Some(expression) = &r.argument {
-                        return expr(expression, &env, self.intrinsics, depth, &mut self.nodes);
+                        return expr(expression, &env, self.context, depth, &mut self.nodes);
                     }
                     self.nodes += 1;
                     return Ok(Expr::Literal(Value::Undefined));
                 }
                 Statement::IfStatement(branch) if branch.alternate.is_none() || rest.is_empty() => {
                     self.nodes += 1;
-                    let test = expr(
-                        &branch.test,
-                        &env,
-                        self.intrinsics,
-                        depth + 1,
-                        &mut self.nodes,
-                    )?;
-                    let yes = self.arm(&branch.consequent, env.clone(), depth + 1)?;
-                    let no = if let Some(other) = &branch.alternate {
-                        self.arm(other, env, depth + 1)?
-                    } else {
-                        self.block(rest, env, depth + 1)?
-                    };
+                    let test = expr(&branch.test, &env, self.context, depth + 1, &mut self.nodes)?;
+                    if self.context.records {
+                        self.context.state.borrow_mut().reads.condition(&test);
+                    }
+                    let context = self.context;
+                    let yes = context.guarded(&test, true, || {
+                        self.arm(&branch.consequent, env.clone(), depth + 1)
+                    })?;
+                    let no = context.guarded(&test, false, || {
+                        if let Some(other) = &branch.alternate {
+                            self.arm(other, env, depth + 1)
+                        } else {
+                            self.block(rest, env, depth + 1)
+                        }
+                    })?;
                     return Ok(Expr::Select(Box::new(test), Box::new(yes), Box::new(no)));
                 }
                 _ => return Err(format!("unsupported statement at {:?}", statement.span())),
@@ -356,7 +524,7 @@ impl Control {
 fn expr(
     expression: &Expression<'_>,
     env: &Env,
-    intrinsics: Intrinsics,
+    context: &Context<'_>,
     depth: usize,
     nodes: &mut usize,
 ) -> Result<Expr, String> {
@@ -364,22 +532,11 @@ fn expr(
         return Err("expression depth exceeds 128".into());
     }
     if let Expression::ParenthesizedExpression(group) = expression {
-        return expr(&group.expression, env, intrinsics, depth + 1, nodes);
+        return expr(&group.expression, env, context, depth + 1, nodes);
     }
-    let binding = if let Expression::Identifier(identifier) = expression {
-        env.get(identifier.name.as_str())
-    } else {
-        None
-    };
-    let added_nodes = binding.map_or(1, |binding| binding.nodes);
-    if *nodes + added_nodes > 4096 {
-        return Err("expanded IR exceeds 4096 nodes".into());
-    }
-    if binding.is_some_and(|binding| depth + binding.depth > 128) {
-        return Err("expanded IR depth exceeds 128".into());
-    }
-    *nodes += added_nodes;
-    let mut child = |expression| expr(expression, env, intrinsics, depth + 1, nodes).map(Box::new);
+    reserve(expression, env, depth, nodes)?;
+    let intrinsics = context.intrinsics;
+    let mut child = |expression| expr(expression, env, context, depth + 1, nodes).map(Box::new);
     let result = match expression {
         Expression::NumericLiteral(n) => Expr::Literal(Value::Number(n.value.to_bits())),
         Expression::BooleanLiteral(right) => Expr::Literal(Value::Boolean(right.value)),
@@ -398,16 +555,17 @@ fn expr(
         {
             Expr::Literal(Value::number(f64::NAN))
         }
+        Expression::StaticMemberExpression(member) if context.records => {
+            context.field(member, env)?
+        }
+        Expression::ChainExpression(chain) if context.records => {
+            let ChainElement::StaticMemberExpression(member) = &chain.expression else {
+                return Err("only static optional reads supported".into());
+            };
+            context.field(member, env)?
+        }
         Expression::NullLiteral(_) => Expr::Literal(Value::Null),
-        Expression::Identifier(id) => match env.get(id.name.as_str()) {
-            Some(binding) => binding.expression.clone(),
-            None => match id.name.as_str() {
-                "undefined" => Expr::Literal(Value::Undefined),
-                "NaN" => Expr::Literal(Value::Number(f64::NAN.to_bits())),
-                "Infinity" => Expr::Literal(Value::Number(f64::INFINITY.to_bits())),
-                _ => return Err(format!("unbound identifier at {:?}", id.span)),
-            },
-        },
+        Expression::Identifier(id) => identifier(id, env)?,
         Expression::UnaryExpression(u) => {
             Expr::Unary(UnaryOp::parse(u.operator.as_str())?, child(&u.argument)?)
         }
@@ -424,16 +582,30 @@ fn expr(
             child(&right.left)?,
             child(&right.right)?,
         ),
-        Expression::LogicalExpression(right) => Expr::Binary(
-            BinaryOp::parse(right.operator.as_str())?,
-            child(&right.left)?,
-            child(&right.right)?,
-        ),
-        Expression::ConditionalExpression(call) => Expr::Select(
-            child(&call.test)?,
-            child(&call.consequent)?,
-            child(&call.alternate)?,
-        ),
+        Expression::LogicalExpression(binary) => {
+            let op = BinaryOp::parse(binary.operator.as_str())?;
+            let left = child(&binary.left)?;
+            let right = match op {
+                BinaryOp::And | BinaryOp::Or => {
+                    context.guarded(&left, op == BinaryOp::And, || child(&binary.right))?
+                }
+                _ => child(&binary.right)?,
+            };
+            Expr::Binary(op, left, right)
+        }
+        Expression::ConditionalExpression(choice) => {
+            let test = child(&choice.test)?;
+            let yes = context.guarded(&test, true, || child(&choice.consequent))?;
+            let no = context.guarded(&test, false, || child(&choice.alternate))?;
+            Expr::Select(test, yes, no)
+        }
+        Expression::CallExpression(call)
+            if !call.optional
+                && call.type_arguments.is_none()
+                && matches!(call.callee, Expression::Identifier(_)) =>
+        {
+            context.helper(call, env, depth, nodes)?
+        }
         Expression::CallExpression(call)
             if intrinsics != Intrinsics::None
                 && !call.optional
@@ -443,8 +615,45 @@ fn expr(
         }
         _ => return Err(format!("unsupported expression at {:?}", expression.span())),
     };
+    if context.records {
+        context.state.borrow_mut().reads.observe(&result);
+    }
     Ok(result)
 }
+fn identifier(id: &oxc_ast::ast::IdentifierReference<'_>, env: &Env) -> Result<Expr, String> {
+    Ok(match env.get(id.name.as_str()) {
+        Some(binding) => binding.expression.clone(),
+        None => match id.name.as_str() {
+            "undefined" => Expr::Literal(Value::Undefined),
+            "NaN" => Expr::Literal(Value::Number(f64::NAN.to_bits())),
+            "Infinity" => Expr::Literal(Value::Number(f64::INFINITY.to_bits())),
+            _ => return Err(format!("unbound identifier at {:?}", id.span)),
+        },
+    })
+}
+
+fn reserve(
+    expression: &Expression<'_>,
+    env: &Env,
+    depth: usize,
+    nodes: &mut usize,
+) -> Result<(), String> {
+    let binding = if let Expression::Identifier(identifier) = expression {
+        env.get(identifier.name.as_str())
+    } else {
+        None
+    };
+    let added_nodes = binding.map_or(1, |binding| binding.nodes);
+    if *nodes + added_nodes > 4096 {
+        return Err("expanded IR exceeds 4096 nodes".into());
+    }
+    if binding.is_some_and(|binding| depth + binding.depth > 128) {
+        return Err("expanded IR depth exceeds 128".into());
+    }
+    *nodes += added_nodes;
+    Ok(())
+}
+
 fn intrinsic<'a>(
     call: &'a CallExpression<'a>,
     intrinsics: Intrinsics,

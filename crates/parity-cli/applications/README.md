@@ -1,6 +1,6 @@
 # Checking application logic
 
-The [manifest](modules.json) points at eight live TypeScript declarations in seven web modules. The [refactors](rewrites.ts.fixture) and [deliberate regressions](regressions.ts.fixture) stay outside the web app. No application source needs editing or copying.
+The [manifest](modules.json) points at nine live TypeScript declarations in eight web modules. A separate [subscription selector fixture](settings.ts.fixture) exercises two optional nested records. The [refactors](rewrites.ts.fixture) and [deliberate regressions](regressions.ts.fixture) stay outside the web app. No application source needs editing or copying.
 
 Run from the repository root with [Parity prerequisites](../../parity-core/README.md#run), installed PNPM dependencies and Python jsonschema.
 
@@ -14,23 +14,25 @@ python3 crates/parity-cli/applications/check.py --release --output /tmp/parity-e
 
 The second comparison exits 1. The solver finds binary64 `4039000000000000` (25) where changing `<` to `<=` returns `"healthy"` instead of `"overweight"`. Use a fresh directory for each run. Omit `--output` to keep the results temporary. The suite exits unsuccessfully on a missing declaration, unsupported result, timeout, wrong evidence, changed behavior of a refactor, or missed mutation.
 
-| Application declaration          | Refactor                                                 | Deliberate change detected                                    |
-| -------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------- |
-| Spotify `readNumber`             | Drop a redundant typeof check and return early           | Using `input                                                  |     | 0` loses negative zero |
-| CSP reports `readLine`           | Split the range guard from the integer check             | Finite fractional line numbers pass                           |
-| Apple Podcasts `positiveInteger` | Return early for negative safe integers                  | A strict lower bound drops zero                               |
-| Aspect ratio `isValidSize`       | Reject nonpositive dimensions before checking finiteness | Infinite dimensions pass                                      |
-| Contrast `getApcaLevel`          | Group the thresholds into a decision tree                | Magnitude 90 drops from body-preferred to body                |
-| Health `bmiCategory`             | Partition around 30, then classify each side             | BMI 25 changes category                                       |
-| Percentage `percentChange`       | Flip the guard and name the delta                        | A negative starting value reverses the sign                   |
-| Percentage `percentDifference`   | Replace an early return with a conditional expression    | A zero mean need not imply strict equality, e.g. false and +0 |
+| Application declaration              | Refactor                                                             | Deliberate change detected                                    |
+| ------------------------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Spotify `readNumber`                 | Drop a redundant typeof check and return early                       | A truthiness fallback loses negative zero                     |
+| CSP reports `readLine`               | Split the range guard from the integer check                         | Finite fractional line numbers pass                           |
+| Apple Podcasts `positiveInteger`     | Return early for negative safe integers                              | A strict lower bound drops zero                               |
+| Aspect ratio `isValidSize`           | Reject nonpositive dimensions before checking finiteness             | Infinite dimensions pass                                      |
+| Contrast `getApcaLevel`              | Group the thresholds into a decision tree                            | Magnitude 90 drops from body-preferred to body                |
+| Health `bmiCategory`                 | Partition around 30, then classify each side                         | BMI 25 changes category                                       |
+| Percentage `percentChange`           | Flip the guard and name the delta                                    | A negative starting value reverses the sign                   |
+| Percentage `percentDifference`       | Replace an early return with a conditional expression                | A zero mean need not imply strict equality, e.g. false and +0 |
+| Podcasts `getEpisodeDurationSeconds` | Read optional progress and delegate the fallback to two pure helpers | A saved zero incorrectly suppresses the episode duration      |
+| Fixture `selectLimit`                | Move the nullish fallback into a helper                              | A zero limit incorrectly selects the default                  |
 
 ## What passes
 
-For each declaration the runner first uses the workspace TypeScript compiler to emit ESNext JavaScript with no type checking or import resolution. Parity requires identical lowered IR and Z3 UNSAT for that pair. The runner then requires Z3 UNSAT for the refactor and at least one concretely replayed difference for the regression. Finally it checks the result schema, hashes and byte ranges. The workflow runs this suite on Parity changes and when the selected modules change. A product change that intentionally alters behavior needs review of the corresponding examples.
+For each live declaration the runner first uses the workspace TypeScript compiler to emit ESNext JavaScript with no type checking or import resolution. Parity requires identical lowered IR and Z3 UNSAT for that pair. The runner then requires Z3 UNSAT for the refactor and at least one concretely replayed difference for the regression. Finally it checks the result schema, hashes and byte ranges. The workflow runs this suite on Parity changes and when the selected modules change. A product change that intentionally alters behavior needs review of the corresponding examples.
 
-No run supplies a domain. Each input independently ranges over binary64 numbers, booleans, null and undefined. Even `unknown` parameters exclude strings, objects and other unmodeled values. Except for BMI, these examples explicitly assume pristine numeric intrinsics. The observation is the result of an isolated, exact-arity call. Module initialization, storage, networking, user interface state, live exports and actual caller contracts are outside this check. No test executes arbitrary source files. Node replays the validated IR. Both sides share Oxc and Parity lowering, so agreement after TypeScript emission is a differential check and cannot rule out shared frontend bugs. These are solver results and witnesses. Existing Lean certificates cover a separate grammar.
+No run supplies a domain. Each scalar independently ranges over binary64 numbers, booleans, null and undefined. Even `unknown` parameters exclude strings, objects and other unmodeled values. Seven primitive examples explicitly assume pristine numeric intrinsics. The podcast duration and subscription selectors use the [immutable-record contract](../../parity-core/docs/records.md). The fixture has no compiler-emission check, giving 29 comparisons in total. The observation is the result of an isolated, exact-arity call. Module initialization, storage, networking, user interface state, live exports and actual caller contracts are outside this check. No test executes arbitrary source files. Node replays the validated IR. Both sides share Oxc and Parity lowering, so agreement after TypeScript emission is a differential check and cannot rule out shared frontend bugs. These are solver results and witnesses. Existing Lean certificates cover a separate grammar.
 
-## Measurements
+## Historical primitive measurements
 
 On an AMD EPYC 9V74 x86-64 Linux container limited to four CPU equivalents and 16 GiB, a release run on the application sources at `68aa9cd` used Rust 1.100.1, TypeScript 7.0.2, Node 26.13.1 and Z3 5.5.0. Medians across the eight different declarations were 55.84 ms for emitted JavaScript, 67.75 ms for refactors and 92.23 ms for detecting regressions. Each comparison starts a fresh CLI. These are single-run `duration_ms` values including parsing and tool subprocesses, excluding the outer Python harness, TypeScript compilation and CLI startup. The sample describes these selected functions only. It estimates neither repository coverage nor sustained throughput.

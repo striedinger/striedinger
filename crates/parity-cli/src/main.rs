@@ -1,6 +1,7 @@
 use parity_core::{
-    BinaryOp, Domain, ECMA262_REVISION, Expr, Function, Intrinsics, Language, SYNTAX_BUDGET,
-    UnaryOp, Value, counterexamples, evaluate, lower_module, obligation, sha256,
+    BinaryOp, Domain, ECMA262_REVISION, Expr, Function, Intrinsics, Language, Layout, Lowered,
+    SYNTAX_BUDGET, UnaryOp, Value, counterexamples, evaluate, lower_module, lower_records,
+    obligation, sha256,
 };
 use serde_json::{Value as Json, json};
 use std::{
@@ -11,6 +12,7 @@ use std::{
 };
 
 mod proof;
+mod records;
 mod response;
 
 const MODELED_INPUTS: &str = "Each modeled input ranges independently over all binary64 numbers, both booleans, null and undefined. Strings, BigInts, symbols, functions and objects are excluded.";
@@ -91,12 +93,13 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
         return proof::verify(args, r);
     }
     if args.len() < 3 || args[0] != "compare" {
-        return Err("usage: parity compare original.ts candidate.ts [--domain number,number] [--function name] [--assume-math-max | --assume-numeric-intrinsics] [--emit-smt path] [--proof certificate.json]; parity verify-proof <certificate.json|Bitwise.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]; parity verify-batch [--bind-sources] [--emit-lean fresh.lean] cert.json ...".into());
+        return Err("usage: parity compare original.ts candidate.ts [--domain number,number] [--function name] [--assume-immutable-records] [--assume-math-max | --assume-numeric-intrinsics] [--emit-smt path] [--proof certificate.json]; parity verify-proof <certificate.json|Bitwise.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]; parity verify-batch [--bind-sources] [--emit-lean fresh.lean] cert.json ...".into());
     }
     let CompareOptions {
         domains,
         intrinsics,
         name,
+        records,
         emit,
         proof_path,
     } = options(args, r)?;
@@ -105,47 +108,42 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
     let languages = [original?, candidate?];
     r["source_languages"] = json!(languages);
     let parse_start = Instant::now();
-    let mut functions = Vec::new();
-    let mut sources = Vec::new();
-    let mut declarations = Vec::new();
-    for (path, grammar) in args[1..3].iter().zip(languages) {
-        let metadata = fs::metadata(path).map_err(|e| e.to_string())?;
-        if metadata.len() > 65536 {
-            r["status"] = json!("UNSUPPORTED");
-            return Err("source exceeds 64 KiB budget".into());
-        }
-        let mut source = String::new();
-        fs::File::open(path)
-            .map_err(|e| e.to_string())?
-            .take(65_537)
-            .read_to_string(&mut source)
-            .map_err(|e| e.to_string())?;
-        match lower_module(&source, grammar, name, intrinsics) {
-            Ok(f) => {
-                declarations.push(json!({"sha256":sha256(source.as_bytes()),"start_byte":f.start,"end_byte":f.end}));
-                functions.push(f.function);
-                sources.push(source);
-            }
+    let sources = [read_source(&args[1], r)?, read_source(&args[2], r)?];
+    r["sources"] = json!(&args[1..3]);
+    let (functions, layout) = if records {
+        match lower_records([&sources[0], &sources[1]], languages, name, intrinsics) {
+            Ok((pair, layout)) => (pair, Some(layout)),
             Err(e) => {
                 r["status"] = json!("UNSUPPORTED");
-                r["unsupported_behavior"] = json!([{"source":path,"diagnostic":e}]);
+                r["unsupported_behavior"] = json!([{"diagnostic":e}]);
                 return Ok(());
             }
         }
-    }
-    let a = &functions[0];
-    let b = &functions[1];
+    } else {
+        let mut parse = |i: usize| {
+            lower_module(&sources[i], languages[i], name, intrinsics).inspect_err(|e| {
+                r["status"] = json!("UNSUPPORTED");
+                r["unsupported_behavior"] = json!([{"source":args[1+i],"diagnostic":e}]);
+            })
+        };
+        ([parse(0)?, parse(1)?], None)
+    };
+    describe(r, &functions, &sources);
+    let [a, b] = functions.each_ref().map(|f| &f.function);
     r["parsing_lowering_ms"] = json!(parse_start.elapsed().as_secs_f64() * 1000.0);
-    r["sources"] = json!(&args[1..3]);
-    r["declarations"] = json!(declarations);
     r["structural_identity"] = json!(a == b);
     if a.arity() != b.arity() {
         r["status"] = json!("UNSUPPORTED");
         return Err("original and candidate must have matching arity".into());
     }
-    let domains = domains.unwrap_or_else(|| vec![Domain::Modeled; a.arity()]);
-    r["input_domain"] = json!(domains);
-    if domains.contains(&Domain::Modeled) {
+    let domains = if let Some(layout) = &layout {
+        records::describe(r, layout)
+    } else {
+        let domains = domains.unwrap_or_else(|| vec![Domain::Modeled; a.arity()]);
+        r["input_domain"] = json!(domains);
+        domains
+    };
+    if layout.is_none() && domains.contains(&Domain::Modeled) {
         r["assumptions"]
             .as_array_mut()
             .expect("assumptions array")
@@ -163,10 +161,36 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
     if a != b {
         let witnesses = counterexamples(a, b, &domains)?;
         if !witnesses.is_empty() {
-            return report_witnesses(r, a, b, &witnesses, "edge-corpus");
+            return report_witnesses(r, a, b, &witnesses, "edge-corpus", layout.as_ref());
         }
     }
-    solve(r, a, b, &domains, &query)
+    solve(r, a, b, &domains, &query, layout.as_ref())
+}
+
+fn read_source(path: &str, r: &mut Json) -> Result<String, String> {
+    let mut source = String::new();
+    fs::File::open(path)
+        .map_err(|e| e.to_string())?
+        .take(65_537)
+        .read_to_string(&mut source)
+        .map_err(|e| e.to_string())?;
+    if source.len() > 65536 {
+        r["status"] = json!("UNSUPPORTED");
+        return Err("source exceeds 64 KiB budget".into());
+    }
+    Ok(source)
+}
+
+fn describe(r: &mut Json, functions: &[Lowered; 2], sources: &[String; 2]) {
+    let declarations:Vec<_>=functions.iter().zip(sources).map(|(f,source)|json!({
+        "sha256":sha256(source.as_bytes()),"start_byte":f.start,"end_byte":f.end,"helpers":f.helpers
+    })).collect();
+    r["declarations"] = json!(declarations);
+    if functions.iter().any(|f| !f.helpers.is_empty()) {
+        r["assumptions"].as_array_mut().expect("array").push(json!("Each listed helper binding is initialized and retains its declared implementation throughout the call"));
+        r["resource_budget"]["helper_calls"] = json!(32);
+        r["resource_budget"]["helper_depth"] = json!(8);
+    }
 }
 
 fn solve(
@@ -175,6 +199,7 @@ fn solve(
     b: &Function,
     domains: &[Domain],
     query: &str,
+    layout: Option<&Layout>,
 ) -> Result<(), String> {
     r["tool_versions"]["z3"] = json!(version("z3", &["--version"]));
     let solver_start = Instant::now();
@@ -207,7 +232,7 @@ fn solve(
             if let Some(inputs) = response::model(&text, domains)
                 && !evaluate(a, &inputs)?.same_value(evaluate(b, &inputs)?)
             {
-                return report_witnesses(r, a, b, &[inputs], "solver-model");
+                return report_witnesses(r, a, b, &[inputs], "solver-model", layout);
             }
             r["diagnostic"] = json!(
                 "SAT model was spurious or could not be decoded; abstraction requires refinement"
@@ -267,6 +292,7 @@ fn report_witnesses(
     b: &Function,
     inputs: &[Vec<Value>],
     origin: &str,
+    layout: Option<&Layout>,
 ) -> Result<(), String> {
     r["tool_versions"]["node"] = json!(version("node", &["--version"]));
     let start = Instant::now();
@@ -276,16 +302,24 @@ fn report_witnesses(
         let original = evaluate(a, p)?;
         let candidate = evaluate(b, p)?;
         let literal = |v: Value| js(&Expr::Literal(v));
-        let arguments = p.iter().copied().map(literal).collect::<Vec<_>>().join(",");
+        let (reported, arguments) = if let Some(layout) = layout {
+            records::arguments(layout, p)?
+        } else {
+            (
+                json!(p),
+                p.iter().copied().map(literal).collect::<Vec<_>>().join(","),
+            )
+        };
         cases.push(format!(
             "[[{arguments}],{},{}]",
             literal(original),
             literal(candidate)
         ));
-        reports.push(json!({"inputs":p,"original":original,"candidate":candidate,"origin":origin,"replay":"both outputs confirmed with Object.is on Node using validated pure IR; original source never executed"}));
+        reports.push(json!({"inputs":reported,"original":original,"candidate":candidate,"origin":origin,"replay":"both outputs confirmed with Object.is on Node using validated pure IR; original source never executed"}));
     }
+    let project = layout.map_or_else(|| "args".to_owned(), records::projection);
     let script = format!(
-        "function number(h) {{const d=new DataView(new ArrayBuffer(8));d.setBigUint64(0,BigInt('0x'+h));return d.getFloat64(0);}} const cases=[{}];process.stdout.write(String(cases.every(([p,a,b])=> !Object.is(a,b) && Object.is({},a) && Object.is({},b))));",
+        "function number(h) {{const d=new DataView(new ArrayBuffer(8));d.setBigUint64(0,BigInt('0x'+h));return d.getFloat64(0);}} const cases=[{}];process.stdout.write(String(cases.every(([args,a,b])=>{{ const p={project}; return !Object.is(a,b) && Object.is({},a) && Object.is({},b); }})));",
         cases.join(","),
         js(a.result()),
         js(b.result())
@@ -316,6 +350,7 @@ struct CompareOptions<'a> {
     domains: Option<Vec<Domain>>,
     intrinsics: Intrinsics,
     name: Option<&'a str>,
+    records: bool,
     emit: Option<&'a String>,
     proof_path: Option<&'a String>,
 }
@@ -323,6 +358,7 @@ fn options<'a>(args: &'a [String], r: &mut Json) -> Result<CompareOptions<'a>, S
     let mut domains = None;
     let mut intrinsics = Intrinsics::None;
     let mut name = None;
+    let mut records = false;
     let mut emit = None;
     let mut proof_path = None;
     let mut seen = std::collections::BTreeSet::new();
@@ -363,6 +399,7 @@ fn options<'a>(args: &'a [String], r: &mut Json) -> Result<CompareOptions<'a>, S
                     Intrinsics::Numeric
                 };
             }
+            "--assume-immutable-records" => records = true,
             "--function" => {
                 i += 1;
                 name = Some(path_value(i).ok_or("missing function name")?.as_str());
@@ -389,6 +426,7 @@ fn options<'a>(args: &'a [String], r: &mut Json) -> Result<CompareOptions<'a>, S
         domains,
         intrinsics,
         name,
+        records,
         emit,
         proof_path,
     };
@@ -401,6 +439,7 @@ fn record_options(options: &CompareOptions<'_>, r: &mut Json) -> Result<(), Stri
         ref domains,
         intrinsics,
         name,
+        records,
         emit,
         proof_path,
     } = *options;
@@ -410,6 +449,10 @@ fn record_options(options: &CompareOptions<'_>, r: &mut Json) -> Result<(), Stri
     } else {
         json!("default")
     };
+    if records && (domains.is_some() || proof_path.is_some()) {
+        r["status"] = json!("UNSUPPORTED");
+        return Err("immutable record comparisons require the full scalar domain and do not support Lean certificates".into());
+    }
     if let Some(name) = name {
         r["function"] = json!(name);
         r["scope"] = json!(
