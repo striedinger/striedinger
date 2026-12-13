@@ -22,6 +22,7 @@ from layout_cases import check_layout
 from discard_cases import check_discarded_returns
 from linked_returns import check_linked_returns
 from registration_cases import check_registrations
+from route_cases import check_routes
 from control_cases import check_controls
 from interaction_cases import check_interactions
 from query_cases import check_query_projections
@@ -1823,6 +1824,7 @@ def check_runtime(cli, folder):
     registrations = json.loads((here.parent / "registration-proof.schema.json").read_bytes())
     Draft202012Validator.check_schema(registrations)
     check_registrations(cli, folder, validator, emission, Draft202012Validator(registrations, registry=proof_registry))
+    check_routes(cli, folder, validator)
     controls = json.loads((here.parent / "control-proof.schema.json").read_bytes())
     Draft202012Validator.check_schema(controls)
     check_controls(cli, folder, validator, emission, Draft202012Validator(controls, registry=proof_registry))

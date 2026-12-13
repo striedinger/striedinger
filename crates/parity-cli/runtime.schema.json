@@ -377,6 +377,7 @@
         "duration_ms": { "type": "number", "minimum": 0 }
       }
     },
+    "routes": { "$ref": "#/$defs/routeInventory" },
     "registration_checks": { "$ref": "#/$defs/registrationReport" },
     "control_checks": { "$ref": "#/$defs/controlReport" },
     "interaction_checks": { "$ref": "#/$defs/interactionReport" },
@@ -395,6 +396,134 @@
   },
   "dependentRequired": { "query_pages": ["query_loaders"], "query_loaders": ["query_projections"] },
   "$defs": {
+    "routeInventory": {
+      "type": "object",
+      "required": ["schema_version", "scope", "trees", "by_entry", "unattributed"],
+      "properties": {
+        "schema_version": {
+          "const": "parity.routes.v1"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "trees": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/routeTree"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "by_entry": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/routeRow"
+          },
+          "maxItems": 1024
+        },
+        "unattributed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "routeTree": {
+      "type": "object",
+      "required": ["entries", "boundaries"],
+      "properties": {
+        "entries": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["roots", "modules"],
+            "properties": {
+              "roots": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "modules": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "boundaries": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/routeBoundary"
+            }
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "routeBoundary": {
+      "type": "object",
+      "required": ["kind", "specifier", "diagnostic"],
+      "properties": {
+        "kind": {
+          "enum": ["dynamic", "import", "reexport"]
+        },
+        "specifier": {
+          "type": "string"
+        },
+        "diagnostic": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "routeRow": {
+      "type": "object",
+      "required": ["path", "present", "modules", "changed", "unresolved", "different"],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "present": {
+          "type": "array",
+          "items": {
+            "type": "boolean"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "modules": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "changed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unresolved": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "different": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "pageNode": {
       "type": "object",
       "required": ["site", "tag", "props", "children"],

@@ -3,6 +3,9 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+mod routes;
+pub use routes::{Inventory, RouteIndex};
+
 pub struct ProjectFile<'a> {
     pub path: &'a str,
     pub text: Option<&'a str>,
@@ -185,6 +188,10 @@ fn requests(file: &ProjectFile<'_>) -> Result<Requests, String> {
     if !parsed.diagnostics.is_empty() {
         return Err("dependency scan parse error".into());
     }
+    Ok(dependencies(&parsed, text))
+}
+
+fn dependencies(parsed: &oxc_parser::ParserReturn<'_>, text: &str) -> Requests {
     let mut edges = Vec::new();
     for (name, sites) in &parsed.module_record.requested_modules {
         for site in sites.iter().filter(|s| !s.is_type) {
@@ -205,7 +212,7 @@ fn requests(file: &ProjectFile<'_>) -> Result<Requests, String> {
     }
     edges.sort_unstable();
     edges.dedup();
-    Ok(edges)
+    edges
 }
 
 fn route(path: &str) -> bool {

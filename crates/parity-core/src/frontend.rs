@@ -64,7 +64,7 @@ mod outputs;
 mod probes;
 pub use probes::{StringProbe, string_probe};
 mod project;
-pub use project::{ProjectFile, ProjectGraph};
+pub use project::{Inventory as RouteInventory, ProjectFile, ProjectGraph, RouteIndex};
 mod query;
 pub use query::{
     QueryChain, QueryLoaders, QueryPages, QueryProjections, query_analysis, query_chain,
@@ -121,6 +121,15 @@ fn parse_module<'a>(
 pub fn validate_emission<'a>(
     modules: impl Iterator<Item = (&'a str, &'a str)> + Send,
 ) -> Result<(), String> {
+    index_emission(modules, None)
+}
+
+#[doc = "# Errors
+Rejects invalid emitted modules and requested route indexing beyond the resource budget."]
+pub fn index_emission<'a>(
+    modules: impl Iterator<Item = (&'a str, &'a str)> + Send,
+    mut routes: Option<&mut RouteIndex>,
+) -> Result<(), String> {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .stack_size(256 * 1024 * 1024)
@@ -138,6 +147,9 @@ pub fn validate_emission<'a>(
                     let checked = SemanticBuilder::new_compiler().build(&parsed.program);
                     if !checked.diagnostics.is_empty() {
                         return Err(format!("invalid emitted module at {path}"));
+                    }
+                    if let Some(index) = routes.as_deref_mut() {
+                        index.add(path, source, &parsed)?;
                     }
                 }
                 Ok(())

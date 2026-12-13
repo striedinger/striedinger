@@ -1,0 +1,255 @@
+import { JSDOM } from "jsdom";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { registerHooks } from "node:module";
+import { act, createElement as h, version } from "react";
+import { renderToString } from "react-dom/server";
+
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.endsWith("/site.css"))
+      return { url: "data:text/javascript,export%20%7B%7D", shortCircuit: true };
+    return next(specifier, context);
+  },
+});
+const dom = new JSDOM("<html lang=en><body></body></html>", {
+  url: "https://example.invalid/?from=test#intro",
+});
+const { window } = dom;
+const { document } = window;
+Object.assign(globalThis, {
+  window,
+  document,
+  location: window.location,
+  self: window,
+  HTMLElement: window.HTMLElement,
+  IS_REACT_ACT_ENVIRONMENT: true,
+  reportError: window.reportError.bind(window),
+  requestAnimationFrame: setImmediate,
+  cancelAnimationFrame: clearImmediate,
+});
+const { createRoot, hydrateRoot } = await import("react-dom/client");
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+const hash = (s) => createHash("sha256").update(s).digest("hex");
+const apps = [];
+for (const side of [0, 1]) {
+  const dir = "./" + side + "/app/[locale]/";
+  const { default: Page } = await import(dir + "(site)/page");
+  const { default: Site } = await import(dir + "(site)/layout");
+  const { default: Loading } = await import(dir + "(site)/loading");
+  const { default: Layout, generateMetadata, generateStaticParams } = await import(dir + "layout");
+  const { default: Boundary } = await import(dir + "error");
+  const { default: Global } = await import("./" + side + "/app/global-error");
+  apps.push({
+    Page,
+    Site,
+    Loading,
+    Layout,
+    generateMetadata,
+    generateStaticParams,
+    Boundary,
+    Global,
+  });
+}
+async function render(app, language) {
+  globalThis.locale = language;
+  const page = await app.Page();
+  const body = h(app.Site, null, page);
+  const root = await app.Layout({ children: body, params: Promise.resolve({ locale: language }) });
+  const html = renderToString(root);
+  const metadata = await app.generateMetadata();
+  const parsed = new window.DOMParser().parseFromString(html, "text/html");
+  assert.equal(parsed.documentElement.lang, language);
+  const scripts = parsed.querySelectorAll('script[type="application/ld+json"]');
+  assert.equal(scripts.length, 1);
+  const payload = scripts[0].textContent;
+  const graph = JSON.parse(payload)["@graph"];
+  assert.equal(graph[0].inLanguage, language);
+  assert.equal(graph[2].inLanguage, language);
+  return { body, html, metadata, payload };
+}
+const rendering = [];
+const shells = apps.map((app) => [
+  renderToString(h(app.Loading)),
+  renderToString(h(app.Global, { error: Error("load"), retry() {} })),
+]);
+assert.equal(shells[0][0], shells[1][0]);
+const globalErrors = shells.map(([, html]) => {
+  const page = new window.DOMParser().parseFromString(html, "text/html");
+  return {
+    sha256: hash(html),
+    href: page.querySelector("a").getAttribute("href"),
+    text: page.body.textContent,
+  };
+});
+assert.equal(globalErrors[0].text, globalErrors[1].text);
+assert.equal(globalErrors[0].href, globalErrors[1].href);
+assert.deepEqual(apps[0].generateStaticParams(), apps[1].generateStaticParams());
+for (const { locale } of apps[0].generateStaticParams()) {
+  const [a, b] = [await render(apps[0], locale), await render(apps[1], locale)];
+  assert.equal(a.html, b.html);
+  assert.deepEqual(a.metadata, b.metadata);
+  assert.equal(a.payload, b.payload);
+  rendering.push({
+    locale,
+    html: hash(a.html),
+    metadata: hash(JSON.stringify(a.metadata)),
+    jsonLd: hash(a.payload),
+  });
+}
+assert.equal(rendering.length, 8);
+
+async function select(side, store, schedule) {
+  const pushes = [],
+    pending = [],
+    writes = [];
+  const { body } = await render(apps[side], "en");
+  function defer() {
+    const d = Promise.withResolvers();
+    pending.push(d);
+    return d.promise;
+  }
+  function write(name, value) {
+    writes.push([name, value]);
+    document.cookie = name + "=" + value + "; path=/";
+  }
+  delete window.cookieStore;
+  delete globalThis.cookieStore;
+  if (store) {
+    const cookieStore = {
+      async set(options) {
+        assert.equal(options.path, "/");
+        assert.equal(options.sameSite, "lax");
+        await defer();
+        write(options.name, options.value);
+      },
+    };
+    Object.defineProperty(window, "cookieStore", { configurable: true, value: cookieStore });
+    globalThis.cookieStore = cookieStore;
+  }
+  assert.equal("cookieStore" in window, store);
+  globalThis.jar = async () => {
+    await defer();
+    return {
+      set(name, value, options) {
+        assert.deepEqual(options, { maxAge: 31536000, path: "/", sameSite: "lax" });
+        write(name, value);
+      },
+    };
+  };
+  globalThis.router = {
+    push(path) {
+      pushes.push(path);
+    },
+  };
+  globalThis.choose = undefined;
+  document.cookie = "locale=en; path=/";
+  document.documentElement.lang = "en";
+  document.body.innerHTML = renderToString(body);
+  const errors = [];
+  let root;
+  await act(async () => {
+    root = hydrateRoot(document.body, body, { onRecoverableError: (e) => errors.push(e.message) });
+  });
+  assert.deepEqual(errors, []);
+  await act(async () => {
+    document.querySelector("button[aria-haspopup]").click();
+  });
+  for (let i = 0; i < 100 && !globalThis.choose; i++) await act(tick);
+  assert.equal(typeof globalThis.choose, "function");
+  await act(tick);
+  assert.equal(document.querySelector("[data-open]").dataset.open, "true");
+  const observe = () => ({
+    lang: document.documentElement.lang,
+    cookie: document.cookie,
+    pushes: [...pushes],
+  });
+  await act(async () => {
+    choose(null);
+    choose("invalid");
+  });
+  assert.deepEqual(observe(), { lang: "en", cookie: "locale=en", pushes: [] });
+  const choices = schedule !== "single" ? ["es", "de"] : ["es"];
+  const synchronous = [];
+  for (const selected of choices)
+    await act(async () => {
+      choose(selected);
+      synchronous.push(observe());
+    });
+  assert.deepEqual(
+    synchronous.map((s) => s.lang),
+    side ? choices.map(() => "en") : choices,
+  );
+  const immediate = observe();
+  assert.equal(pending.length, side ? choices.length : 0);
+  if (schedule === "reverse") pending.reverse();
+  for (const d of pending)
+    await act(async () => {
+      d.resolve();
+      await tick();
+    });
+  const final = observe();
+  await act(async () => root.unmount());
+  const expected = side && schedule === "reverse" ? ["de", "es"] : choices;
+  assert.deepEqual(
+    final.pushes,
+    expected.map((lang) => "/" + lang + "?from=test#intro"),
+  );
+  assert.equal(final.lang, expected.at(-1));
+  assert.equal(final.cookie, "locale=" + final.lang);
+  if (side)
+    assert.deepEqual(
+      writes,
+      expected.map((lang) => ["locale", lang]),
+    );
+  return { synchronous, immediate, final, writes };
+}
+
+const selections = [];
+for (const store of [true, false])
+  for (const schedule of ["single", "fifo", "reverse"]) {
+    const before = await select(0, store, schedule);
+    const after = await select(1, store, schedule);
+    assert.notDeepEqual(before.immediate, after.immediate);
+    if (schedule === "reverse") assert.notDeepEqual(before.final, after.final);
+    else assert.deepEqual(before.final, after.final);
+    selections.push({ store, schedule, before, after });
+  }
+
+const events = [];
+window.addEventListener("error", (event) => {
+  event.preventDefault();
+  events.push(event.error);
+});
+const logged = [];
+const report = console.error;
+console.error = (first, ...rest) =>
+  first instanceof Error ? logged.push(first) : report(first, ...rest);
+const errors = [];
+for (const [side, app] of apps.entries()) {
+  const root = createRoot(document.body);
+  const first = Object.assign(Error("first"), { digest: "123" });
+  const second = Error("second");
+  for (const error of [first, first, second]) {
+    await act(async () => root.render(h(app.Boundary, { error, retry() {} })));
+    assert(document.querySelector('[role="alert"]'));
+  }
+  await act(async () => root.unmount());
+  assert.deepEqual(events, side ? [first, second] : []);
+  assert.deepEqual(logged, side ? [] : [first, second]);
+  errors.push({
+    windowErrors: events.splice(0).map((e) => e.message),
+    consoleErrors: logged.splice(0).map((e) => e.message),
+  });
+}
+console.error = report;
+console.log(
+  JSON.stringify({
+    node: process.version,
+    react: version,
+    globalErrors,
+    rendering,
+    selections,
+    errors,
+  }),
+);

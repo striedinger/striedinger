@@ -9,6 +9,7 @@ mod joins;
 mod keys;
 mod probes;
 mod producers;
+mod routes;
 mod runtime;
 
 use super::{File, Json, Snapshot, changes, identity, json, sha256};
@@ -70,10 +71,7 @@ pub(crate) fn compare(
     report["origin"] = origin;
     report["snapshot_sha256"] = json!(trees.each_ref().map(identity));
     report["status"] = json!("INCONCLUSIVE");
-    let dir = compiler::prepare().map_err(|e| format!("TypeScript 7.0.2 toolchain: {e}"))?;
-    let before = compiler::compile(&trees[0], dir.path(), "original", report)?;
-    let after = compiler::compile(&trees[1], dir.path(), "candidate", report)?;
-    let mut outputs = [before, after];
+    let (mut outputs, routes) = compiler::pair(&trees, report, policy.routes)?;
     report["emitted_snapshot_sha256"] = json!(outputs.each_ref().map(identity));
     let started = Instant::now();
     let identities = if runtime {
@@ -100,6 +98,9 @@ pub(crate) fn compare(
         nested["duration_ms"] = json!(started.elapsed().as_secs_f64() * 1000.0);
     }
     let checks = results(&trees, &outputs, &nested, &identities)?;
+    if let Some(index) = routes {
+        report["routes"] = routes::report(index, &checks.entries)?;
+    }
     if !nested.is_null() {
         report["selector_evidence"] = nested;
     }

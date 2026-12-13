@@ -106,6 +106,7 @@ fn assume_strings(report: &mut Json, strings: Strings, callback: bool) {
 
 #[derive(Default, Clone, Copy)]
 pub(super) struct Policy {
+    pub routes: bool,
     pub regexp: bool,
     strings: Option<Strings>,
     pub global_undefined: bool,
@@ -133,6 +134,7 @@ pub(super) fn policy<'a>(
                 args = rest;
                 continue;
             }
+            "--routes" => &mut selected.routes,
             "--assume-regexp-intrinsics" => &mut selected.regexp,
             "--assume-array-intrinsics" => &mut selected.array_intrinsics,
             "--assume-local-esm" => &mut selected.local_esm,

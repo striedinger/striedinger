@@ -83,7 +83,7 @@ def baseline(destination):
 
 def compare(roots, mode, validator, case, output):
     _, status, code = CASES[case]
-    command = ["changes"] if mode == "source" else ["emission", "--runtime"]
+    command = ["changes"] if mode == "source" else ["emission", "--runtime", "--routes"]
     start = perf_counter()
     proc = subprocess.run([ROOT / "target/release/parity", *command, *roots], cwd=ROOT,
                           capture_output=True, timeout=300)
@@ -113,6 +113,18 @@ def compare(roots, mode, validator, case, output):
     result = {"case": case, "mode": mode, "status": status, "exit": code, "wall_s": elapsed,
               "cli_ms": report["duration_ms"], "snapshot": report["snapshot_sha256"][1],
               "report_sha256": hashlib.sha256(proc.stdout).hexdigest()}
+    if mode == "compiled":
+        routes = report["routes"]
+        paths = [edit["runtime_path"]]
+        affected = [entry for entry in routes["by_entry"] if entry["changed"]]
+        if (routes["unattributed"] or len(routes["by_entry"]) != 30 or len(affected) != 7
+                or any(not entry["path"].startswith("app/[locale]/podcasts/")
+                       or entry["changed"] != paths or entry["present"] != [True, True]
+                       or entry["different"] != (paths if code == 1 else [])
+                       or entry["unresolved"] != (paths if code == 2 else [])
+                       for entry in affected)):
+            raise RuntimeError("Unexpected podcast entry attribution")
+        result["entries"] = [entry["path"] for entry in affected]
     if code != 2:
         obligation, = row["obligations"]
         if obligation["kind"] != "jsx_effect_condition" or obligation["status"] != status:
