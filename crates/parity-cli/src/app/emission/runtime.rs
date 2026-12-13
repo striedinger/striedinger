@@ -57,7 +57,11 @@ fn assume_regexp(report: &mut Json) {
     report["input_domain"] = json!(
         "All JavaScript inputs for structural and RegExp comparisons under the recorded assumptions. See selector_evidence for further restrictions."
     );
-    report["trusted_computing_base"].as_array_mut().expect("trust list").push(json!("Oxc regex AST and Parity nonempty BMP pattern checks, receiver pairing and Unicode matching argument"));
+    report["trusted_computing_base"].as_array_mut().expect("trust list").push(json!("Oxc regex AST and Parity BMP and greedy run checks, receiver pairing and Unicode matching argument"));
+    report["unicode_run_rule"] = json!({
+        "model":"unicode-runs-v1", "theorem":"Parity.UnicodeRuns.sameRuns",
+        "sha256":sha256(crate::proof::UNICODE_RUNS.as_bytes()),"checked_during_emission":false
+    });
     report["resource_budget"]["regexp_sites_per_module"] = json!(128);
     report["resource_budget"]["regexp_pattern_bytes"] = json!(512);
 }

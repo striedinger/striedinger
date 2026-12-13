@@ -107,9 +107,9 @@ This additional policy selects `isolated-esm-regexp-v1`. Use it only when `RegEx
 
 For example, `/(\d+):([a-z]+)/.exec(value)` may acquire the `u` flag under this policy. Parity requires a fresh literal as the receiver of a direct `.test` or `.exec` call with one ordinary argument. It checks all changed literals in source order. Each change must toggle only `u` between no flags and exactly `u`. All intervening bytes and both pattern bodies must match exactly. Oxc must produce the same regex AST in both modes, and both trees must pass the grammar check. Calls with a bound regex, optional chains, arbitrary method names and string methods are outside this rule.
 
-The rule accepts only patterns that require consumption on every alternative. Atoms can consume individual non-surrogate BMP characters, positive character classes whose members and entire ranges are within that domain, or `\d`, `\s` and `\w`. The grammar permits `^`, `$`, concatenation, disjunction, unnamed captures, noncapturing groups without modifiers and quantifiers. It rejects wildcard, negated class, case folding, backreference, lookaround and boundary escapes. Limits are 128 changes per module, 512 bytes per pattern, depth 32 and explicit repetition counts up to 65,535. All subexpressions are checked, including optional and zero-count terms.
+The BMP rule requires consumption on every alternative. A separate [maximal run rule](#greedy-maximal-runs) handles a limited set of patterns that accept every surrogate. Atoms can consume individual non-surrogate BMP characters, positive character classes whose members and entire ranges are within that domain, or `\d`, `\s` and `\w`. The grammar permits `^`, `$`, concatenation, disjunction, unnamed captures, noncapturing groups without modifiers and quantifiers. It rejects wildcard, negated class, case folding, backreference, lookaround and boundary escapes. Limits are 128 changes per module, 512 bytes per pattern, depth 32 and explicit repetition counts up to 65,535. All subexpressions are checked, including optional and zero-count terms.
 
-The argument uses [RegExpBuiltinExec](https://tc39.es/ecma262/#sec-regexpbuiltinexec) and [AdvanceStringIndex](https://tc39.es/ecma262/#sec-advancestringindex) at the pinned ECMA-262 revision.
+The BMP argument uses [RegExpBuiltinExec](https://tc39.es/ecma262/#sec-regexpbuiltinexec) and [AdvanceStringIndex](https://tc39.es/ecma262/#sec-advancestringindex) at the pinned ECMA-262 revision.
 
 1. The receiver cannot escape. Both calls evaluate the same argument once. [Test](https://tc39.es/ecma262/#sec-regexp.prototype.test) and [exec](https://tc39.es/ecma262/#sec-regexp.prototype.exec) each perform the same string coercion as their counterpart, including any effects or exceptions. No global or sticky flag is present. Each search starts at zero.
 2. At corresponding UTF-16 boundaries, each allowed consuming atom either fails on both sides or consumes the same single code unit. Neither half of a surrogate pair nor a lone surrogate can match. The start and end assertions agree at those boundaries. The same sequence of successes, failures and captures follows by composition through ordered alternatives, concatenation, groups and greedy or lazy repetition. Zero-progress checks agree because every successful step consumes the same width.
@@ -130,7 +130,7 @@ target/release/parity verify-proof crates/parity-core/proofs/UnicodeMatches.lean
 
 Every changed string call must have a primitive string receiver. All relevant String and RegExp intrinsics must retain their standard implementations, including prototype properties, flag accessors, symbol methods, constructor and species, throughout evaluation. This includes evaluation of arguments and replacement callbacks. A custom `match` can read `pattern.unicode` directly. A custom `RegExp[Symbol.species]` can inspect the flags passed by `split`. Either invalidates the guarantee. The application scan records these obligations and does not discharge them. Review the changed sites on both sides, including transitive callers and dependencies.
 
-The following calls must use a fresh literal or an eligible module constant as the first argument, with a pattern from the same nonempty, non-surrogate grammar as `test` and `exec`. Only the final `u` can change. Receivers are limited to identifiers, string and template literals, calls and static or computed member reads. Method names must use ordinary dot access. No spread, optional dispatch, extra arguments, `matchAll`, ignore-case matching, wildcard or zero-width patterns qualify.
+The following calls must use a fresh literal or an eligible module constant as the first argument, with a pattern from the nonempty BMP or maximal run grammar used by `test` and `exec`. Only the final `u` can change. Receivers are limited to identifiers, string and template literals, calls and static or computed member reads. Method names must use ordinary dot access. No spread, optional dispatch, extra arguments, `matchAll`, ignore-case matching or zero-width patterns qualify under this string policy.
 
 | Call                                    | Flag pairs                    |
 | --------------------------------------- | ----------------------------- |
@@ -139,15 +139,38 @@ The following calls must use a fresh literal or an eligible module constant as t
 | `text.replace(pattern, replacement)`    | none and `u`, or `g` and `gu` |
 | `text.replaceAll(pattern, replacement)` | `g` and `gu`                  |
 
-The argument above gives the same successful attempts at corresponding boundaries, with the same positive widths and captures. No attempt inside a surrogate pair can succeed. Evaluation order and argument effects agree, and the literal is never exposed to user code under the policy.
+The BMP argument gives the same successful attempts at corresponding boundaries, with the same positive widths and captures. For BMP patterns no attempt inside a surrogate pair can succeed. For maximal runs neither scanner attempts a match inside a pair. Evaluation order and argument effects agree, and the literal is never exposed to user code under the policy.
 
 - [Global matching](https://tc39.es/ecma262/#sec-regexp.prototype-%symbol.match%) resumes at the end of each nonempty match. Both searches reach the same next UTF-16 boundary. Non-global `match` returns the first result directly.
-- [Splitting](https://tc39.es/ecma262/#sec-regexp.prototype-%symbol.split%) constructs a fresh sticky splitter. After a failure only the legacy scan visits the interior of a pair, where it must fail. Equal successful delimiters give equal slices and interleaved captures, including undefined captures, at the same truncation point. Empty input has no matches.
+- [Splitting](https://tc39.es/ecma262/#sec-regexp.prototype-%symbol.split%) constructs a fresh sticky splitter. After a failure at the start of a pair with a BMP pattern the legacy scan visits the interior, where it must fail. A maximal run always consumes the whole pair at that position. Equal successful delimiters give equal slices and interleaved captures, including undefined captures, at the same truncation point. Empty input has no matches.
 - [Replacement](https://tc39.es/ecma262/#sec-regexp.prototype-%symbol.replace%) collects the same matches and consumes the same substrings. The [replaceAll](https://tc39.es/ecma262/#sec-string.prototype.replaceall) global check passes on both sides. Template substitutions receive identical data. Functional replacements receive corresponding arguments in order, including UTF-16 offsets and the input. Coercions, effects and abrupt completions therefore correspond under the shared environment.
 
 [UnicodeMatches.lean](../proofs/UnicodeMatches.lean) checks the abstract scan step for arbitrary finite sequences of aligned attempts. Each success supplies a payload and a width of one plus a natural number. The scan skips attempts until the previous end. Expanding each blocked pair into two blocked code units preserves the entire list of start offsets, end offsets and payloads. Lean checks this without axioms. Equal attempts, regex translation, host dispatch, substitution and the emitted modules remain outside the theorem. Runtime scans use the Rust rule and do not invoke Lean per site.
 
 The report requires both `assume_string_intrinsics` and `assume_regexp_intrinsics`. For `regexp_equivalence` rows with `comma_bytes`, first delete the indicated object binding commas from each raw emission in descending order. Parity reparses and verifies the binding identity independently per side. Apply `regexp_sites` to the intermediate bytes as above, then check the common digest. Without `comma_bytes`, spans address raw emitted bytes.
+
+#### Greedy maximal runs
+
+Given `"a🚀b!"`, `replaceAll(/[^a-z]+/g, "_")` and `replaceAll(/[^a-z]+/gu, "_")` both return `"a_b_"`. The first match covers UTF-16 offsets `[1, 3)` in both modes. Remove the `+` and the legacy scan replaces each surrogate separately.
+
+This rule applies only when the **entire pattern** is one greedy `+` over one of these atoms.
+
+- `.` without dotAll, or `\D`, `\W` or `\S` without case folding
+- A nonempty negated class built from non-surrogate BMP characters and ranges, `\d`, `\w` and `\s`
+
+Both Oxc trees must agree and pass those checks. The direct and string method policies still control flags, receiver assumptions and escapes. Groups, alternatives, anchors, backtracking into another term, ignore-case flags, lazy repetition and other quantifiers are outside this rule. For example, `(.)+` can leave different final captures even with the same overall match.
+
+1. Each atom rejects only non-surrogate BMP values, with the same decision in either mode. In particular the [dot atom](https://tc39.es/ecma262/#sec-atom) excludes only line terminators. Every lone surrogate, every half of a pair and every supplementary code point is accepted.
+2. With no following term, [RepeatMatcher](https://tc39.es/ecma262/#sec-runtime-semantics-repeatmatcher-abstract-operation) consumes the entire nonempty accepted run. A rejected unit advances either search by one. At a pair the legacy matcher takes two accepted steps and the Unicode matcher takes one step of width two. Neither can end the run between them. No successful match is empty.
+3. Thus both scans return the same ordered UTF-16 ranges, which determine all match substrings on the shared input. This also covers the sticky attempts internal to split. The ordinary intrinsic arguments for calls, substitutions and exceptions still apply.
+
+```sh
+target/release/parity verify-proof crates/parity-core/proofs/UnicodeRuns.lean
+```
+
+[UnicodeRuns.lean](../proofs/UnicodeRuns.lean) checks the equality of two scanners on arbitrary lists of classified units. `units` consumes individual units. `points` combines only adjacent high and low surrogates. Both track the current offset and an optional open run and flush at end of input. The proof starts with arbitrary offsets and run state, including the initial zero and no open run. It leaves classification, regex parsing, correspondence with ECMAScript and the call policies trusted.
+
+Each use is marked `run_model: "unicode-runs-v1"` in `regexp_sites`, including sites inside callback composition. `unicode_run_rule` identifies the available rule and pinned theorem whenever a regex policy is enabled. Emission does not run Lean. The version on individual sites distinguishes these matches from the BMP argument.
 
 #### Module-private patterns and anchored attempts
 
@@ -223,7 +246,7 @@ Replay `composition` independently on each raw emitted module. All ranges are ha
 
 The Lean forwarding theorem is unchanged. Composition relies on the Rust checks, Oxc token boundaries and syntax comparison, the selected intrinsic assumptions and transitivity under the shared observations. JSON Schema validates the structure and policy fields. Rerun the verifier from both snapshots to validate the edits and hashes.
 
-Against `7a3cf79aa` the Web scan with the array contract alone leaves 570 changes open. Together with data props, Unicode 17 string intrinsics and global undefined it covers 49 callback moves in 35 modules and leaves 472 changes open. The 16 mixed modules include the stock dashboard loader, notes storage and PDF file header. The unflagged scan leaves 598 changes open. A callback supplied by a caller such as the one used in `OptimizerFileList` still lacks a verified target.
+Against `7a3cf79aa` the Web scan with the array contract alone leaves 570 changes open. Together with data props, Unicode 17 string intrinsics and global undefined it covers 49 callback moves in 35 modules. With the maximal run rule the combined scan leaves 467 changes open. The 16 mixed modules include the stock dashboard loader, notes storage and PDF file header. The unflagged scan leaves 598 changes open. A callback supplied by a caller such as the one used in `OptimizerFileList` still lacks a verified target.
 
 ### Callback returns under an explicit global assumption
 

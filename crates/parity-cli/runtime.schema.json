@@ -282,6 +282,14 @@
           }
         }
       }
+    },
+    "unicode_run_rule": {
+      "const": {
+        "model": "unicode-runs-v1",
+        "theorem": "Parity.UnicodeRuns.sameRuns",
+        "sha256": "9aea80d1f0e3216e9249fc214ad5d8958b5970153d67811d4baf62efd48354a2",
+        "checked_during_emission": false
+      }
     }
   },
   "$defs": {
@@ -2457,8 +2465,10 @@
                   "maxItems": 2,
                   "items": { "type": "integer", "minimum": 0, "maximum": 65536 }
                 }
-              }
-            }
+              },
+              "run_model": { "const": "unicode-runs-v1" }
+            },
+            "not": { "required": ["case_folding", "run_model"] }
           }
         },
         "binding": false,
@@ -5971,7 +5981,8 @@
                 }
               }
             }
-          }
+          },
+          "unicode_run_rule": false
         }
       }
     },
@@ -6527,6 +6538,40 @@
       },
       "else": {
         "properties": { "changes": { "items": { "properties": { "composition": false } } } }
+      }
+    },
+    {
+      "if": { "required": ["unicode_run_rule"] },
+      "else": {
+        "properties": {
+          "changes": {
+            "items": {
+              "properties": {
+                "regexp_sites": { "items": { "properties": { "run_model": false } } },
+                "composition": {
+                  "properties": {
+                    "regexp_sites": { "items": { "properties": { "run_model": false } } }
+                  }
+                }
+              }
+            }
+          },
+          "array_callback_scan": {
+            "properties": {
+              "obligations": {
+                "items": {
+                  "properties": {
+                    "composition": {
+                      "properties": {
+                        "regexp_sites": { "items": { "properties": { "run_model": false } } }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
   ]

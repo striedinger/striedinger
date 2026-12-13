@@ -23,6 +23,8 @@ const RANGE_WRITE_AUDIT: &str = "
 'Parity.RangeWrite.agreement' does not depend on any axioms";
 pub(crate) const JOIN: &str = include_str!("../../parity-core/proofs/Join.lean");
 const JOIN_AUDIT: &str = "'Parity.Join.sameForecast' depends on axioms: [propext]";
+pub(crate) const UNICODE_RUNS: &str = include_str!("../../parity-core/proofs/UnicodeRuns.lean");
+const UNICODE_RUNS_AUDIT: &str = "'Parity.UnicodeRuns.sameRuns' does not depend on any axioms";
 const UNICODE_MATCHES: &str = include_str!("../../parity-core/proofs/UnicodeMatches.lean");
 const UNICODE_MATCHES_AUDIT: &str =
     "'Parity.UnicodeMatches.sameMatches' does not depend on any axioms";
@@ -192,6 +194,7 @@ enum Theorem {
     Paths,
     UnicodeScan,
     Join,
+    UnicodeRuns,
     UnicodeMatches,
     RangeWrite,
     Callback,
@@ -211,6 +214,20 @@ fn describe_join(result: &mut Json) -> (&'static str, Json) {
         "Forecast accuracy only. The original and candidate may resume in different rounds. No engine, source or application equivalence."
     ]);
     ("Parity.Join.sameForecast", json!(["propext"]))
+}
+
+fn describe_runs(result: &mut Json) -> (&'static str, Json) {
+    result["scope"] = json!(
+        "Greedy maximal runs on classified UTF-16 units with every surrogate and pair accepted"
+    );
+    result["semantic_model"] = json!("unicode-runs-v1");
+    result["evidence_kind"] = json!("lean-unicode-runs");
+    result["input_domain"] = json!(["classified-utf16-units"]);
+    result["observable_equivalence"] = json!("same sequence of half-open UTF-16 match ranges");
+    result["limitations"] = json!([
+        "Abstract scanners only. Regex recognition, classification, ECMAScript correspondence, intrinsic dispatch and application behavior remain outside the proof."
+    ]);
+    ("Parity.UnicodeRuns.sameRuns", json!([]))
 }
 
 fn describe_matches(result: &mut Json) -> (&'static str, Json) {
@@ -336,6 +353,7 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
             ("Parity.Callback.sameHistory", json!([]))
         }
         Theorem::Join => describe_join(result),
+        Theorem::UnicodeRuns => describe_runs(result),
         Theorem::UnicodeMatches => describe_matches(result),
         Theorem::UnicodeScan => describe_scan(result),
         Theorem::Paths => {
@@ -401,6 +419,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
         Theorem::RangeWrite => (RANGE_WRITE, RANGE_WRITE_AUDIT),
         Theorem::Callback => (CALLBACK, CALLBACK_AUDIT),
         Theorem::Join => (JOIN, JOIN_AUDIT),
+        Theorem::UnicodeRuns => (UNICODE_RUNS, UNICODE_RUNS_AUDIT),
         Theorem::UnicodeMatches => (UNICODE_MATCHES, UNICODE_MATCHES_AUDIT),
         Theorem::UnicodeScan => (UNICODE_SCAN, UNICODE_SCAN_AUDIT),
         Theorem::Bitwise => (LEGACY, LEGACY_AUDIT),
@@ -442,7 +461,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
 
 pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     if args.len() < 2 {
-        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|DataProps.lean|ArrayCallbacks.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|Callback.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|DataProps.lean|ArrayCallbacks.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|UnicodeRuns.lean|Callback.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
     }
     let bytes = read_bounded(&args[1], CERTIFICATE_BYTES as u64)?;
     if args
@@ -456,6 +475,7 @@ pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
         RANGE_WRITE => Some(Theorem::RangeWrite),
         CALLBACK => Some(Theorem::Callback),
         JOIN => Some(Theorem::Join),
+        UNICODE_RUNS => Some(Theorem::UnicodeRuns),
         UNICODE_MATCHES => Some(Theorem::UnicodeMatches),
         UNICODE_SCAN => Some(Theorem::UnicodeScan),
         JSX_GUARD => Some(Theorem::Guard),
