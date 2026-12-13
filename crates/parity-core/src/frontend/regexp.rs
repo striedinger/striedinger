@@ -20,6 +20,8 @@ pub struct RegExpSite {
     #[serde(skip_serializing_if = "Option::is_none")]
     binding: Option<[Uses; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    run_model: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     case_folding: Option<&'static str>,
 }
 
@@ -251,12 +253,47 @@ enum Policy {
     Unicode17,
 }
 
+enum Pattern {
+    Bmp,
+    Folded,
+    GreedyRun,
+}
+
+fn greedy_run(body: &Disjunction<'_>) -> bool {
+    let [branch] = body.body.as_slice() else {
+        return false;
+    };
+    let [Term::Quantifier(q)] = branch.body.as_slice() else {
+        return false;
+    };
+    if !q.greedy || q.min != 1 || q.max.is_some() {
+        return false;
+    }
+    match &q.body {
+        Term::Dot(_) => true,
+        Term::CharacterClassEscape(e) => matches!(
+            e.kind,
+            CharacterClassEscapeKind::NegativeD
+                | CharacterClassEscapeKind::NegativeW
+                | CharacterClassEscapeKind::NegativeS
+        ),
+        Term::CharacterClass(c) => {
+            c.negative
+                && !c.strings
+                && c.kind == CharacterClassContentsKind::Union
+                && !c.body.is_empty()
+                && c.body.iter().all(|item| member(item, false))
+        }
+        _ => false,
+    }
+}
+
 fn grammar(
     plain: &str,
     method: &str,
     policy: Policy,
     [a, b]: [&RegExpLiteral<'_>; 2],
-) -> Option<bool> {
+) -> Option<Pattern> {
     let (pattern, flags) = plain.rsplit_once('/')?;
     let folded = flags.ends_with('i');
     if pattern.len() > 513 || (folded && policy != Policy::Unicode17) {
@@ -274,10 +311,23 @@ fn grammar(
     let anchors = policy != Policy::Direct && matches!(method, "test" | "exec");
     let original = a.regex.pattern.pattern.as_deref()?;
     let candidate = b.regex.pattern.pattern.as_deref()?;
+    if !original.content_eq(candidate) {
+        return None;
+    }
+    if !folded
+        && pattern.ends_with('+')
+        && greedy_run(&original.body)
+        && greedy_run(&candidate.body)
+    {
+        return Some(Pattern::GreedyRun);
+    }
     (required(&original.body, 0, folded, anchors)?
-        && required(&candidate.body, 0, folded, anchors)?
-        && original.content_eq(candidate))
-    .then_some(folded)
+        && required(&candidate.body, 0, folded, anchors)?)
+    .then_some(if folded {
+        Pattern::Folded
+    } else {
+        Pattern::Bmp
+    })
 }
 
 fn compare(
@@ -314,7 +364,7 @@ fn compare(
         } else {
             return None;
         };
-        let folded = grammar(plain, method, policy, patterns)?;
+        let rule = grammar(plain, method, policy, patterns)?;
         let binding = match (first.binding, second.binding) {
             (None, None) => None,
             (Some(x), Some(y)) if x.references.len() == y.references.len() => Some([x, y]),
@@ -328,7 +378,8 @@ fn compare(
             literals,
             unicode_side,
             binding,
-            case_folding: folded.then_some("17.0.0"),
+            run_model: matches!(rule, Pattern::GreedyRun).then_some("unicode-runs-v1"),
+            case_folding: matches!(rule, Pattern::Folded).then_some("17.0.0"),
         });
     }
     let tail = sources[0].get(cursor[0]..)?;

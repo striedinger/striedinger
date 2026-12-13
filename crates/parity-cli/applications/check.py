@@ -13,6 +13,7 @@ from host_cases import check_host_changes, check_host_proofs, check_host_returns
 from join_cases import check_joins
 from array_callback_cases import check_array_callbacks
 from array_composition_cases import check_array_composition
+from unicode_runs import check_unicode_runs
 from batch_cases import check_batches
 from batch_effect_cases import check_batch_effects
 from data_props_cases import check_data_props
@@ -1794,6 +1795,7 @@ def check_runtime(cli, folder):
     check_call_groups(cli, folder, validator, emission)
     check_regexp_policy(cli, folder, validator, emission)
     check_string_calls(cli, folder, validator, emission)
+    check_unicode_runs(cli, folder, validator, emission)
     check_consumers(cli, folder, validator, emission)
     check_stored_patterns(cli, folder, validator, emission)
     base = folder / "runtime"

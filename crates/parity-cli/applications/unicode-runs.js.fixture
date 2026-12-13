@@ -1,0 +1,70 @@
+import * as left from "./left/out/entry.mjs";
+import * as right from "./right/out/entry.mjs";
+import assert from "node:assert/strict";
+
+const allowed = [
+  (c) => !(c >= 97 && c <= 122) && !(c >= 48 && c <= 57),
+  (c) => c >= 0xd800 && c <= 0xdfff,
+  (c) => !(c >= 65 && c <= 90) && !(c >= 97 && c <= 122) && !(c >= 48 && c <= 57) && c !== 95,
+  (c) => !(c >= 48 && c <= 57),
+  (c) => String.fromCharCode(c).trim() !== "",
+  (c) => ![10, 13, 0x2028, 0x2029].includes(c),
+];
+
+function ranges(text, accepts) {
+  const hits = [];
+  let start;
+  for (let i = 0; i <= text.length; i++) {
+    if (i < text.length && accepts(text.charCodeAt(i))) {
+      start ??= i;
+    } else if (start !== undefined) {
+      hits.push([text.slice(start, i), start, text]);
+      start = undefined;
+    }
+  }
+  return hits;
+}
+
+function observe(fn, text, stop) {
+  const trace = [];
+  try {
+    const result = fn(text, (...args) => {
+      trace.push(args);
+      if (trace.length === stop) throw 42;
+      return "X";
+    });
+    return { trace, result };
+  } catch (error) {
+    if (error !== 42) throw error;
+    return { trace, threw: true };
+  }
+}
+
+const samples = ["", "a", "8", "_", "\n", "\u2028", " ", "é", "\ud800", "\udbff", "\udc00", "\udfff", "🚀"];
+let cases = 0;
+for (const a of samples) for (const b of samples) for (const c of samples) {
+  const text = a + b + c;
+  for (const [index, predicate] of allowed.entries()) {
+    const name = "run" + index;
+    const expected = ranges(text, predicate);
+    const before = observe(left[name], text, 0);
+    const after = observe(right[name], text, 0);
+    assert.deepEqual(before, after);
+    assert.deepEqual(before.trace, expected);
+    assert.deepEqual(before.result.slice(0, 4), [
+      !!expected.length, expected[0]?.[1], expected[0]?.[0], expected.length ? expected.map((h) => h[0]) : null,
+    ]);
+    if (expected.length > 1) {
+      const stopped = { trace: expected.slice(0, 2), threw: true };
+      assert.deepEqual(observe(left[name], text, 2), stopped);
+      assert.deepEqual(observe(right[name], text, 2), stopped);
+    }
+    cases++;
+  }
+}
+for (const pattern of ["[^a]", "[^a]+?", "[^a]{1,2}", "[^\\uD800]+", "(.)+"]) {
+  const text = "!\ud800\udc00";
+  const result = (flags) => Array.from(text.matchAll(new RegExp(pattern, flags)), (m) => [m.index, ...m]);
+  assert.notDeepEqual(result("g"), result("gu"));
+}
+console.log("Checked", cases, "greedy Unicode runs, replacement traces and five unsafe controls");
