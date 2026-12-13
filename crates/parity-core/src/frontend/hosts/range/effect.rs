@@ -1,3 +1,4 @@
+pub(super) mod replay;
 use super::{Bytes, Expr, range};
 use crate::frontend::emitted_jsx::{imported, stable};
 use oxc_ast::ast::{

@@ -130,3 +130,154 @@ fn declines_ambiguous_ownership_unsupported_writes_and_different_bounds() {
         );
     }
 }
+
+fn replay(a: &str, b: &str) -> Value {
+    let rows = host_changes([a, b]).unwrap();
+    let [row] = rows.as_slice() else {
+        panic!("expected one host change")
+    };
+    json!(row.range_write.as_ref().expect("static link").replay)
+}
+
+#[test]
+fn interprets_the_argument_in_the_selected_lexical_environment() {
+    let effect = "let count=1;function tick(){ if (!node) return; const delta=value?2:0;count=count+delta;node.parentElement.setAttribute('aria-valuenow',String(Math.round(count+0.5)));}requestAnimationFrame(tick);";
+    let a = view(BEFORE, effect);
+    let b = view(AFTER, effect);
+    let result = replay(&a, &b);
+    assert_eq!(result["prop"], "value");
+    for (i, write) in [2, 4].into_iter().enumerate() {
+        let sides = &result["cases"][i]["sides"];
+        for side in [0, 1] {
+            let frame = &sides[side]["frames"][0];
+            assert_eq!(frame["write"], write);
+            assert_eq!(frame["observed"], if side == 0 { write } else { 4 });
+            assert!(frame["rescheduled"].is_null());
+        }
+    }
+    let reversed = replay(&b, &a);
+    assert_eq!(
+        reversed["cases"][0]["sides"][1],
+        result["cases"][0]["sides"][0]
+    );
+    let fixed = |layout| {
+        view(layout, effect)
+            .replace("{value}", "{}")
+            .replace("[value]", "[]")
+            .replace("value?2:0", "false?unknown():0")
+    };
+    let constant = replay(&fixed(BEFORE), &fixed(AFTER));
+    assert_eq!(constant["cases"][0]["input"], json!({"kind":"empty"}));
+    assert_eq!(constant["cases"][0]["sides"][0]["frames"][0]["write"], 2);
+}
+
+#[test]
+fn refuses_partial_replays_and_keeps_the_static_warning() {
+    for prefix in [
+        "if(value)return;",
+        "throw 0;",
+        "const String=1;",
+        "if(!value)unknown();",
+        "const x=3;x=4;",
+        "const x=x;",
+        "while(false){}",
+        "requestAnimationFrame(tick);requestAnimationFrame(tick);",
+        "const x=1/0;",
+        "const x=Math.log10(2);",
+        "node.parentElement.setAttribute('id',String(value));",
+    ] {
+        let code = format!("function tick(){{{prefix}{SET}}}requestAnimationFrame(tick);");
+        assert!(
+            replay(&view(BEFORE, &code), &view(AFTER, &code)).is_null(),
+            "{prefix}"
+        );
+    }
+    for prefix in [
+        "return;",
+        "const pending=requestAnimationFrame(tick);",
+        "throw 0;",
+    ] {
+        let code = format!("function tick(){{{SET}}}{prefix}requestAnimationFrame(tick);");
+        assert!(
+            replay(&view(BEFORE, &code), &view(AFTER, &code)).is_null(),
+            "{prefix}"
+        );
+    }
+    let code = format!("function tick(){{{SET}}}requestAnimationFrame(tick);");
+    let renamed = view(AFTER, &code).replace("{value}", "{level:value}");
+    assert!(replay(&view(BEFORE, &code), &renamed).is_null());
+    for expr in ["value+1", "value/3", "-1", "value?0:0.5"] {
+        let edit = code.replace("String(value)", &format!("String({expr})"));
+        assert!(
+            replay(&view(BEFORE, &edit), &view(AFTER, &edit)).is_null(),
+            "{expr}"
+        );
+    }
+}
+
+fn audio(layout: &str) -> String {
+    let effect = "
+        const canvas=screen.current;
+        const ctx=canvas?.getContext('2d');
+        if(!ctx)return;
+        const audio=new AudioContext();
+        const input=audio.createMediaStreamSource(value);
+        const device=audio.createAnalyser();
+        device.fftSize=32;
+        input.connect(device);
+        const data=new Float32Array(device.fftSize);
+        let previous=0;
+        function draw(){
+            device.getFloatTimeDomainData(data);
+            let sum=0;
+            for(const [i,x] of data.entries()){
+                const item=x*i;
+                sum=sum+item;
+            }
+            previous=Math.max(sum/496,previous*0.7);
+            node.parentElement.setAttribute('aria-valuenow',String(Math.round(previous*10)));
+            requestAnimationFrame(draw);
+        }
+        requestAnimationFrame(draw);
+        return function cleanup(){unknown()};";
+    view(&format!("[h('canvas',{{ref:screen}}),{layout}]"), effect)
+        .replace("const bar", "const screen=r(null);const bar")
+}
+
+#[test]
+fn runs_the_sample_loop_preserving_only_captured_frame_state() {
+    let a = audio(BEFORE);
+    let b = audio(AFTER);
+    let result = replay(&a, &b);
+    let case = &result["cases"][0];
+    assert_eq!(case["input"], json!({"kind":"audio","samples":[0,1,0]}));
+    for (frame, n) in [0, 10, 7].into_iter().enumerate() {
+        for side in [0, 1] {
+            let event = &case["sides"][side]["frames"][frame];
+            assert_eq!(event["buffer_length"], 32);
+            assert_eq!(event["write"], n);
+            assert_eq!(event["observed"], if side == 0 { n } else { 4 });
+            assert!(event["rescheduled"].is_array());
+        }
+    }
+    for (before, after) in [
+        ("'canvas'", "'div'"),
+        ("ref:screen", "title:screen"),
+        ("input.connect(device);", ""),
+        ("fftSize=32", "fftSize=4096"),
+        ("fftSize=32", "fftSize=31"),
+        ("function draw()", "function draw(timestamp)"),
+        ("requestAnimationFrame(draw);\n        }", "}"),
+        ("const item=x*i;", "const item=x*i;if(x)return;"),
+        (
+            "sum=sum+item;",
+            "for(const [j,y] of data.entries()){for(const [k,z] of data.entries()){for(const [l,w] of data.entries()){sum=sum+item;}}}",
+        ),
+        ("previous*0.7", "previous*2"),
+    ] {
+        assert!(
+            replay(&a.replace(before, after), &b.replace(before, after)).is_null(),
+            "{before} => {after}"
+        );
+    }
+}

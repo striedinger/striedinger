@@ -17,6 +17,8 @@ enum Owner {
 
 #[derive(Serialize)]
 pub struct RangeWrite {
+    #[serde(skip)]
+    pub replay: Option<effect::replay::Replay>,
     role: String,
     initial: u16,
     maximum: u16,
@@ -208,6 +210,7 @@ pub(super) fn compare<'a>(
     roots: [Expr<'a>; 2],
     semantics: [&'a Semantic<'a>; 2],
     sources: [&str; 2],
+    fuel: &mut u32,
 ) -> Option<RangeWrite> {
     if !change.hosts.iter().any(|host| matches!(&host.role,super::Role::Literal(value) if matches!(value.value.as_str(),"meter"|"progressbar"))) {
         return None;
@@ -236,11 +239,22 @@ pub(super) fn compare<'a>(
             }
         }),
     });
+    let sites = [a, b];
+    let replay = effect::replay::run(
+        &sites,
+        &domain,
+        functions,
+        roots,
+        semantics,
+        change.initial_render.as_deref()?,
+        fuel,
+    );
     Some(RangeWrite {
         role: domain.role,
         initial: domain.initial,
         maximum: domain.maximum,
-        sites: [a, b],
+        sites,
+        replay,
         probes,
     })
 }

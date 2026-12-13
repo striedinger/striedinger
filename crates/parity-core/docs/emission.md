@@ -184,6 +184,26 @@ The [Lean model](../proofs/RangeWrite.lean) has two independent natural-number l
 
 The connection to emitted code trusts Oxc, the Rust extraction and the model assumptions. Browser behavior, accessible names, other effects, actual argument evaluation and the application remain outside this theorem. The [React test](../../parity-cli/applications/range_cases.py) mounts a fixed pair, advances queued frames, reads the meter by role and compares the observed values with the probes. This is conformance evidence under jsdom. The verifier never executes candidate code.
 
+#### Replaying scheduled range writes
+
+`emission --runtime` can also produce `frame_replays` with status `TESTED_ONLY`. Each `range_pair` indexes `range_writes.pairs`. Follow `return_pair`, then `file` and `site`, to recover both emitted file hashes and the component export. `callbacks` gives the two function spans. Each case records its input and a trace per side, original first. A frame reports the computed integer `write`, range reading `observed`, sample buffer length if present and span of the next registration if any. All spans are half-open UTF-8 byte offsets. A complete replay can show matching readings. It never upgrades the file or application verdict.
+
+```sh
+target/release/parity emission --runtime --against 7a3cf79aa607462cf73782ca5bc2a707d70b080a --root apps/web > /tmp/parity-web.json
+jq '.frame_replays.pairs[].replay.cases[] | {input, readings: [.sides[].frames | map(.observed)]}' /tmp/parity-web.json
+```
+
+The Web migration ending at `c67459fc59bb23edbadb230d3e4129dc9e45e2db` exits with code 2 (`UNSUPPORTED`). For `LiveAudioMonitor`, the interpreter computes parent writes of 0, 100 and 92 on both sides. The original role is on the parent and follows those values. The replacement native meter reads 0 throughout. A separate run of the reviewed components under React DOM and jsdom reproduced these observations with mocked audio and canvas. CSS, actual audio, scheduling in a browser, screen reader output and reachability from a route remain open.
+
+**Execution model.** Start with the initial render contract and mount the indicated descriptors with stable refs and parent edges. Run one effect setup to completion, then consume one pending animation callback per frame. Frame IDs start at one. Retain setup locals between frames and allocate fresh callback and block locals. The first registration and each write must reach the recorded site. The interpreter executes the remaining statements too. It refuses duplicate pending callbacks or writes. A returned cleanup function stays inert. No other work, errors, teardown or remounts occur.
+
+- Other than required record inputs (empty null-prototype records), the exports may share one destructured prop. With no such prop, try one frame. With a scalar prop, try zero and the common maximum with fresh setups. These inputs are independent of TypeScript annotations.
+- A directly attached canvas ref selects an opaque stream trial with three frames of constant samples 0, 1 and 0. The model has one successful audio context, source, analyser and Float32 buffer. The connected analyser fills it once per frame. Buffer sizes are powers of two from 32 through 2,048. Canvas dimensions start at 300 by 150, client dimensions are zero and pixel ratio is one. Drawing and style changes cannot influence the reading.
+- The Rust interpreter reads resolved Oxc nodes with no source execution in a JavaScript host. It handles selected `const` and `let` declarations, assignments, guards, short-circuiting, arithmetic, direct `for ... of` over buffer entries, and a closed list of calls and properties. Numbers must stay finite. `Math.log10` is accepted only at 1. `Math.round` requires a nonnegative input. Decimal conversions require unsigned 16-bit integers. Writes must stay inside the control bounds. Assume standard globals and prototypes.
+- A module pair shares one million statement and expression steps across all attempts, with depth 48 and at most 64 live bindings per execution. The replay is omitted if any required case on either side exceeds a bound, fails to reach a write, or encounters unsupported behavior. Static evidence remains available. Absence gives no assurance of agreement.
+
+The Lean transition theorem above applies to abstract writes. Neither that theorem nor the separate JSX certificate validates extraction, callback execution or the host model.
+
 ### Independently checked host differences
 
 Use `prove-hosts` when you need evidence that the selected JSX **arguments** must differ, including when some props are dynamic. Use a fresh file outside both compared trees. The artifact is deterministic for the same verifier, snapshots, compiler, policy and selected sites.

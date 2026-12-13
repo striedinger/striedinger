@@ -320,6 +320,7 @@ pub fn host_changes(sources: [&str; 2]) -> Result<Vec<HostChange>, String> {
                 return Ok(vec![]);
             }
             let mut changes = vec![];
+            let mut fuel = 1_000_000;
             let after = roots(b, right);
             for (name, (original, x)) in roots(a, left) {
                 let Some(&(candidate, y)) = after.get(name) else {
@@ -351,6 +352,7 @@ pub fn host_changes(sources: [&str; 2]) -> Result<Vec<HostChange>, String> {
                                 [x, y],
                                 [left, right],
                                 sources,
+                                &mut fuel,
                             );
                         }
                     }
