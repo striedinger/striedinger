@@ -115,6 +115,7 @@
     "callback_checks": { "$ref": "#/$defs/callbackChecks" },
     "join_checks": { "$ref": "#/$defs/joinChecks" },
     "async_probes": { "$ref": "#/$defs/asyncProbes" },
+    "string_consumers": { "$ref": "#/$defs/stringConsumers" },
     "string_probes": { "$ref": "#/$defs/stringProbes" },
     "assume_global_undefined": { "const": true },
     "assume_regexp_intrinsics": { "const": true },
@@ -954,6 +955,385 @@
           "properties": { "removed_lines": false, "group_bytes": false }
         }
       }
+    },
+    "consumerValue": {
+      "oneOf": [
+        { "type": ["string", "boolean"] },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 4,
+          "additionalProperties": { "type": ["string", "boolean"] }
+        }
+      ]
+    },
+    "consumerObservation": {
+      "type": "object",
+      "required": ["scenario", "different", "values"],
+      "properties": {
+        "scenario": {
+          "enum": ["comparison", "singleton", "enabled", "disabled", "first_case", "argument"]
+        },
+        "different": { "type": "boolean" },
+        "values": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "oneOf": [
+              { "$ref": "#/$defs/consumerValue" },
+              {
+                "type": "array",
+                "minItems": 0,
+                "maxItems": 1,
+                "items": { "$ref": "#/$defs/consumerValue" }
+              }
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "consumerUse": {
+      "type": "object",
+      "required": ["file", "entry", "pair", "observations"],
+      "properties": {
+        "file": { "type": "integer", "minimum": 0, "maximum": 31 },
+        "entry": { "type": "integer", "minimum": 0, "maximum": 31 },
+        "pair": {
+          "type": "object",
+          "required": ["provider", "export", "context", "sites"],
+          "properties": {
+            "provider": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+            "export": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "context": {
+              "type": "object",
+              "required": ["owner", "operand", "operation"],
+              "properties": {
+                "owner": { "type": "string", "minLength": 1, "maxLength": 128 },
+                "operand": { "type": "string", "minLength": 1, "maxLength": 128 },
+                "operation": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": ["kind", "literal"],
+                      "properties": {
+                        "kind": { "const": "equals" },
+                        "literal": { "type": "string", "maxLength": 128 }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": ["kind", "guard"],
+                      "properties": {
+                        "kind": { "const": "conditional" },
+                        "guard": { "type": "string", "minLength": 1, "maxLength": 128 }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": ["kind"],
+                      "properties": { "kind": { "enum": ["filter", "map", "push_argument"] } },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": ["kind", "case", "field", "tag", "present", "empty", "payload"],
+                      "properties": {
+                        "kind": { "const": "tagged_return" },
+                        "case": { "type": "string", "maxLength": 128 },
+                        "field": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128,
+                          "not": { "const": "__proto__" }
+                        },
+                        "tag": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128,
+                          "not": { "const": "__proto__" }
+                        },
+                        "present": { "type": "string", "maxLength": 128 },
+                        "empty": { "type": "string", "maxLength": 128 },
+                        "payload": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128,
+                          "not": { "const": "__proto__" }
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "sites": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "object",
+                "required": ["binding", "reference", "expression", "forwarded"],
+                "properties": {
+                  "binding": { "type": "integer", "minimum": 0, "maximum": 65536 },
+                  "reference": { "$ref": "#/$defs/asyncSpan" },
+                  "expression": { "$ref": "#/$defs/asyncSpan" },
+                  "forwarded": { "type": "boolean" }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "observations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/consumerObservation" }
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "pair": {
+                "properties": {
+                  "context": {
+                    "properties": {
+                      "operation": { "properties": { "kind": { "enum": ["conditional"] } } }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "observations": {
+                "minItems": 2,
+                "maxItems": 2,
+                "prefixItems": [
+                  {
+                    "properties": {
+                      "scenario": { "const": "disabled" },
+                      "different": { "const": false }
+                    }
+                  },
+                  { "properties": { "scenario": { "const": "enabled" } } }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "pair": {
+                "properties": {
+                  "context": {
+                    "properties": {
+                      "operation": { "properties": { "kind": { "enum": ["equals"] } } }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "observations": {
+                "minItems": 1,
+                "maxItems": 1,
+                "prefixItems": [
+                  {
+                    "properties": {
+                      "scenario": { "const": "comparison" },
+                      "values": { "items": { "type": "boolean" } }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "pair": {
+                "properties": {
+                  "context": {
+                    "properties": {
+                      "operation": { "properties": { "kind": { "enum": ["map", "filter"] } } }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "observations": {
+                "minItems": 1,
+                "maxItems": 1,
+                "prefixItems": [
+                  {
+                    "properties": {
+                      "scenario": { "const": "singleton" },
+                      "values": { "items": { "type": "array" } }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "pair": {
+                "properties": {
+                  "context": {
+                    "properties": {
+                      "operation": { "properties": { "kind": { "enum": ["push_argument"] } } }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "observations": {
+                "minItems": 1,
+                "maxItems": 1,
+                "prefixItems": [{ "properties": { "scenario": { "const": "argument" } } }]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "pair": {
+                "properties": {
+                  "context": {
+                    "properties": {
+                      "operation": { "properties": { "kind": { "enum": ["tagged_return"] } } }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "observations": {
+                "minItems": 1,
+                "maxItems": 1,
+                "prefixItems": [
+                  {
+                    "properties": {
+                      "scenario": { "const": "first_case" },
+                      "values": { "items": { "type": "object" } }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "stringConsumers": {
+      "type": "object",
+      "required": [
+        "assumptions",
+        "input_domain",
+        "observable_equivalence",
+        "resource_budget",
+        "schema_version",
+        "scope",
+        "semantic_model",
+        "status",
+        "trusted_computing_base",
+        "duration_ms",
+        "scanned",
+        "skipped",
+        "truncated",
+        "files"
+      ],
+      "properties": {
+        "assumptions": {
+          "const": [
+            "The selected expression is reached normally. Inputs, bindings and import resolution match the indicated initialized strict modules.",
+            "Same fresh provider state and intrinsics as string_probes. Standard dense arrays and no observable extra callback arguments.",
+            "Ordinary data properties and stable local reads. No other effects, exceptions or interference during the observation."
+          ]
+        },
+        "input_domain": {
+          "const": "First reported probe witness at each linked call. Independent gate values, singleton arrays or a first switch case with a fresh record as indicated."
+        },
+        "observable_equivalence": {
+          "const": "Primitive values, singleton result elements, push argument or returned own field values. Ignores object identity and property order."
+        },
+        "resource_budget": {
+          "const": {
+            "contexts_per_file": 64,
+            "exports": 32,
+            "files": 256,
+            "pairs": 128,
+            "scheduling_seconds": 5,
+            "syntax_units": 8192
+          }
+        },
+        "schema_version": { "const": "parity.string-consumers.v1" },
+        "scope": {
+          "const": "Paired caller expressions for differing string_probes exports. Conditional local observations only. No caller reachability, module or application verdict."
+        },
+        "semantic_model": { "const": "local-string-observations-v1" },
+        "status": { "const": "INCONCLUSIVE" },
+        "trusted_computing_base": {
+          "const": [
+            "Linked string_probes evidence",
+            "Oxc syntax and bindings",
+            "Parity relative module resolution, consumer matching and projection"
+          ]
+        },
+        "duration_ms": { "type": "number", "minimum": 0 },
+        "scanned": { "type": "integer", "minimum": 0, "maximum": 256 },
+        "skipped": { "type": "integer", "minimum": 0, "maximum": 16384 },
+        "truncated": { "type": "boolean" },
+        "files": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "required": ["runtime_path", "comparison_sha256", "uses"],
+            "properties": {
+              "runtime_path": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+              "comparison_sha256": {
+                "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256"
+              },
+              "uses": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 64,
+                "items": { "$ref": "#/$defs/consumerUse" }
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "probeString": {
       "type": "object",
@@ -4423,6 +4803,20 @@
                 "properties": { "evidence_kind": { "const": "runtime_binding_identity" } }
               },
               "else": { "properties": { "evidence_kind": { "const": "emitted_byte_identity" } } }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "required": ["string_consumers"] },
+      "then": {
+        "required": ["string_probes"],
+        "properties": {
+          "string_probes": {
+            "properties": {
+              "status": { "const": "NOT_EQUIVALENT" },
+              "schema_version": { "const": "parity.string-probes.v2" }
             }
           }
         }

@@ -1,5 +1,6 @@
 mod async_probes;
 mod compiler;
+mod consumers;
 mod hosts;
 mod joins;
 mod keys;
@@ -102,6 +103,7 @@ pub(crate) fn compare(
             report["coverage"]["regexp_equivalence"] = json!(patterns);
         }
         report["string_probes"] = probes::run(&outputs, &checks.entries);
+        consumers::run(&outputs, report);
         async_probes::run(&outputs, &checks.entries, report);
         hosts::run(&outputs, &checks.entries, report, sites);
     }
