@@ -162,3 +162,24 @@ fn traverses_named_props_portals_and_map_return_sites_only_at_matched_positions(
         );
     }
 }
+
+#[test]
+fn lean_ir_preserves_dynamic_uncertainty_and_only_encodes_relevant_strings() {
+    let original = module(r"h('div',{role:'\x00😀',title:'sensitive'})");
+    let candidate = module("h('div',{role:'',title:0})");
+    let rows = host_changes([&original, &candidate]).unwrap();
+    assert_eq!(
+        rows[0].lean_site(),
+        concat!(
+            "⟨⟨0x01646976, some [(0x01726f6c65, some 0x0100f09f9880), (0x017469746c65, none)]⟩, ",
+            "⟨0x01646976, some [(0x01726f6c65, some 0x01), (0x017469746c65, none)]⟩⟩"
+        )
+    );
+    let unknown = module("h('p',{role:input})");
+    let spread = module("h('b',{role:'x', ...input})");
+    let rows = host_changes([&unknown, &spread]).unwrap();
+    assert_eq!(
+        rows[0].lean_site(),
+        "⟨⟨0x0170, some [(0x01726f6c65, none)]⟩, ⟨0x0162, none⟩⟩"
+    );
+}

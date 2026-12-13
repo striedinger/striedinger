@@ -134,6 +134,40 @@ The scan considers unsupported selector pairs containing the literal React JSX r
 
 The [application fixture](../../parity-cli/applications/host_cases.py) independently compiles trusted TSX, renders it through React DOM and uses Testing Library queries in jsdom for both branches. An explicit role change can preserve an implicit role. The fixture is a test under the installed versions, with no browser or assistive technology claim.
 
+### Independently checked host differences
+
+Use `prove-hosts` when you need evidence that the selected JSX **arguments** must differ, including when some props are dynamic. Use a fresh file outside both compared trees. The artifact is deterministic for the same verifier, snapshots, compiler, policy and selected sites.
+
+```sh
+target/release/parity prove-hosts --emit-lean /tmp/WebHosts.lean --against 7a3cf79aa607462cf73782ca5bc2a707d70b080a --root apps/web > proof.json
+target/release/parity prove-hosts --check-lean /tmp/WebHosts.lean --against 7a3cf79aa607462cf73782ca5bc2a707d70b080a --root apps/web > checked.json
+```
+
+Both commands use the runtime emission profile. Two dedicated snapshot directories can replace the Git arguments. The optional runtime assumptions, if required, go after the artifact path and before the comparison inputs. Inspect `status` and `application_status` separately.
+
+| Exit | Status                                     | Meaning                                                                                                                                                                     |
+| ---- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | `NOT_EQUIVALENT`                           | Lean checked a difference in the projected arguments of **every listed pair**, under the recorded assumptions. This is the expected exit for a successful difference proof. |
+| 2    | `UNSUPPORTED`, `INCONCLUSIVE` or `TIMEOUT` | No checked claim. These include empty selections, analysis budget failures, stale artifacts, unavailable Lean and dependency audit failures.                                |
+
+This command can never establish application equivalence. `application_status` is the independent runtime comparison result when available. For example, it stays `UNSUPPORTED` in the Web comparison above. The proof makes no assertion that either site executes. The two conditions selecting a branch could even be mutually exclusive. A downstream component might ignore a changed prop. Use ordinary `emission --runtime` for the aggregate decision.
+
+#### Mathematical statement
+
+The [Lean model](../proofs/JsxHosts.lean) projects a reached JSX call to its literal tag and an optional explicit role. A call contains a tag symbol and either a list of distinct static property keys or an unknown config. Each key has an optional literal value. Only role literals need a value. Values at other keys are erased. Property order has no effect on this lookup because keys are unique and argument evaluation has completed. Neither property evaluation order nor side effects are compared.
+
+The renderer represents each decoded string as the natural number whose hexadecimal digits are `01` followed by its UTF-8 bytes, with two digits per byte. The leading byte distinguishes the empty string and leading zeros. Only valid decoded strings in the supported subset enter the proof. For example the role key is `0x01726f6c65`. Lean searches the keys for this symbol. A known missing key is absent. A known literal is present with that text. An unknown config or a dynamic role permits any role observation, including absence, a string or an arbitrary non-string token.
+
+For each pair, `Separated` quantifies over two independent choices for the unknown observations. The tag must differ or the known role observations must differ. An unknown role is never sufficient to establish a difference by itself. `verify` proves that a successful Boolean check implies this property for every member of the batch by induction. Each generated theorem instantiates it by kernel reduction, with no native evaluation, SMT or axioms. Batches of up to eight follow the flattened file and site order in `binding.host_changes.files`. Theorem `checked0` covers the first batch.
+
+#### Artifact integrity and trust
+
+The [report schema](../../parity-cli/host-proof.schema.json) uses the runtime, emission and changes schema URNs. `binding_sha256` hashes the compact UTF-8 JSON serialization of `binding` in sorted key order. It includes both source, emission and comparison tree identities, the profile, assumptions, tool metadata, digests, ranges and paths. Timings are excluded. The digest names the generated namespace. `model_sha256` covers the Lean template and `proof_artifact.sha256` covers the whole script. Hashing binds metadata in the renderer. Lean does not compute these hashes or prove their relationship to the source.
+
+Use `--check-lean` on received artifacts. It regenerates the complete file from fresh inputs and requires byte equality before invoking Lean on the regenerated text. Never pass an untrusted script directly to Lean. For independent reproduction of a trusted generated artifact, run `lean -M2048 -T200000 /tmp/WebHosts.lean` with Lean 4.36.0. Expect an empty dependency list for the generic theorem and every generated theorem. The CLI enforces a 20-second proof deadline, a 1 MiB script limit and the host scan budgets. It refuses truncated scans and skipped modules. A complete scan still excludes unsupported syntax.
+
+The trust boundary includes TypeScript emission, the Oxc AST, decoded keys and literals, lexical resolution, the Rust path matcher, field extraction, symbol encoding, source binding and closed renderer. Lean independently checks only the supplied projections. The CLI never evaluates a candidate module or interpolates source text into Lean syntax. The artifact encodes property names, tags and role literals reversibly. Apply the same access policy as for these source details.
+
 ## Compiler boundary
 
 - Git mode compares the selected commit with the tracked working tree and non-ignored untracked files under the root. Directory mode takes dedicated snapshots without `.git` or `node_modules`. Only paths and file bytes are modeled. Require identical inputs outside the root. Symlinks, runtime path collisions and oversize inputs fail closed.

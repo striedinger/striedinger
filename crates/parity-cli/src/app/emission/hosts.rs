@@ -5,7 +5,12 @@ const FILES: usize = 512;
 const LIMIT: usize = 256;
 const SECONDS: u64 = 10;
 
-pub(super) fn run(outputs: &[Snapshot; 2], changes: &[Json], parent: &mut Json) {
+pub(super) fn run(
+    outputs: &[Snapshot; 2],
+    changes: &[Json],
+    parent: &mut Json,
+    mut sites: Option<&mut Vec<parity_core::HostChange>>,
+) {
     let start = Instant::now();
     let mut files = Vec::new();
     let mut skipped = vec![];
@@ -43,6 +48,9 @@ pub(super) fn run(outputs: &[Snapshot; 2], changes: &[Json], parent: &mut Json) 
         files.push(
             json!({"runtime_path":path,"emitted_sha256":change["emitted_sha256"],"sites":rows}),
         );
+        if let Some(batch) = sites.as_mut() {
+            batch.extend(rows);
+        }
     }
     if scanned == 0 {
         return;

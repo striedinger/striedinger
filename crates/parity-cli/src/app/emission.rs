@@ -13,6 +13,14 @@ use std::{
 };
 
 pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
+    compare(args, report, None)
+}
+
+pub(crate) fn compare(
+    args: &[String],
+    report: &mut Json,
+    sites: Option<&mut Vec<parity_core::HostChange>>,
+) -> Result<(), String> {
     *report = json!({
         "schema_version":"parity.emission.v1","semantic_model":"isolated-esm-v1",
         "status":"UNSUPPORTED","parity":env!("CARGO_PKG_VERSION"),
@@ -93,7 +101,7 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         }
         report["string_probes"] = probes::run(&outputs, &checks.entries);
         async_probes::run(&outputs, &checks.entries, report);
-        hosts::run(&outputs, &checks.entries, report);
+        hosts::run(&outputs, &checks.entries, report, sites);
     }
     report["changes"] = Json::Array(checks.entries);
     report["status"] = json!(checks.status);

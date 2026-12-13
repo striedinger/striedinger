@@ -90,6 +90,9 @@ fn language(path: &str) -> Result<Language, String> {
 }
 
 fn run(args: &[String], r: &mut Json) -> Result<(), String> {
+    if args.first().is_some_and(|s| s == "prove-hosts") {
+        return proof::hosts::run(&args[1..], r);
+    }
     if args.first().is_some_and(|s| s == "emission") {
         return app::emission::run(&args[1..], r);
     }
@@ -122,7 +125,7 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
         return app::against(args, r);
     }
     if args.len() < 3 || !matches!(args[0].as_str(), "compare" | "check" | "app" | "project") {
-        return Err("usage: parity emission [--runtime [--assume-regexp-intrinsics] [--assume-global-undefined]] (before after | --against REV [--root path]); parity changes (before after | --against REV [--root path]); parity jsx original.tsx candidate.tsx; parity project (original-dir candidate-dir | --against REV [--root path]) [assumptions]; parity app original-dir candidate-dir [assumptions]; parity check --against REV [--root path] [assumptions]; parity check source-dir emitted-dir [assumptions]; parity compare original.ts candidate.ts [--domain number,number] [--function name] [--assume-immutable-records] [--assume-math-max | --assume-numeric-intrinsics] [--emit-smt path] [--proof certificate.json]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|Callback.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]; parity verify-batch [--bind-sources] [--emit-lean fresh.lean] cert.json ...".into());
+        return Err("usage: parity prove-hosts (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--root path]); parity emission [--runtime [--assume-regexp-intrinsics] [--assume-global-undefined]] (before after | --against REV [--root path]); parity changes (before after | --against REV [--root path]); parity jsx original.tsx candidate.tsx; parity project (original-dir candidate-dir | --against REV [--root path]) [assumptions]; parity app original-dir candidate-dir [assumptions]; parity check --against REV [--root path] [assumptions]; parity check source-dir emitted-dir [assumptions]; parity compare original.ts candidate.ts [--domain number,number] [--function name] [--assume-immutable-records] [--assume-math-max | --assume-numeric-intrinsics] [--emit-smt path] [--proof certificate.json]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|Callback.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]; parity verify-batch [--bind-sources] [--emit-lean fresh.lean] cert.json ...".into());
     }
     let options = options(args, r)?;
     if args[0] == "app" || args[0] == "project" {

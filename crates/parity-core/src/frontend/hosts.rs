@@ -1,3 +1,4 @@
+mod obligation;
 use super::{
     continuations::{dynamic, range},
     emitted_jsx::{Props, descriptor, exported, imported, stable},
@@ -99,6 +100,8 @@ pub struct HostChange {
     declarations: [Bytes; 2],
     path: Vec<Step>,
     hosts: [Host; 2],
+    #[serde(skip)]
+    configs: [obligation::Config; 2],
 }
 
 type Expr<'a> = &'a Expression<'a>;
@@ -254,6 +257,8 @@ impl<'a> Walk<'a, '_> {
                     declarations: self.declarations,
                     path: self.path.clone(),
                     hosts: [before, after],
+                    configs: [original_props.as_ref(), candidate_props.as_ref()]
+                        .map(obligation::Config::from_props),
                 });
             }
             if !same_tag {
