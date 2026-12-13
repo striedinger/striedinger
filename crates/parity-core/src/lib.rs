@@ -16,7 +16,7 @@ pub use frontend::{
     Path as RecordPath, PreservedOperation, PreservedTest, ProducerProbe, ProjectFile,
     ProjectGraph, RESOURCE_RULE, RangeWrite, Receiver, RegExpEquivalence, RegExpSite, RenderPath,
     Replacement, ResourceCheck, RoleCheck, SYNTAX_BUDGET, Shape, SiteBinding, Slot, StringProbe,
-    SubtreeCheck, array_callbacks, batch_effects, batch_entries, binding_identity,
+    SubtreeCheck, VisitCheck, array_callbacks, batch_effects, batch_entries, binding_identity,
     call_group_identity, callback_equivalence, choice_checks, choice_proof, comment_identity,
     compose_array_callbacks, continuations, data_props, host_changes, lower, lower_changes,
     lower_changes_with_helpers, lower_comparison, lower_jsx, lower_locals, lower_module,
