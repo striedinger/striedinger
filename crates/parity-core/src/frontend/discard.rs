@@ -1,5 +1,9 @@
+mod linked;
+mod witness;
+pub use linked::{LinkedReturns, linked_returns};
+
 use super::{
-    AstFunction, BindingPattern, Expression, Statement,
+    AstFunction, BindingPattern, Declaration, Expression, Statement,
     continuations::{dynamic, range},
     emitted_jsx::{read, stable},
     modules, parse_bounded,
@@ -21,6 +25,8 @@ struct Helper {
     parameter: String,
     erased: [u32; 2],
     sides: [Sites; 2],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    api_witness: Option<witness::Witness>,
 }
 
 #[derive(Serialize)]
@@ -30,13 +36,11 @@ struct Sites {
     calls: Vec<[u32; 2]>,
 }
 
-fn sites(
+fn calls(
     program: &Program<'_>,
     sem: &Semantic<'_>,
-    f: &AstFunction<'_>,
-    index: usize,
-) -> Option<Sites> {
-    let id = f.id.as_ref()?;
+    id: &oxc_ast::ast::BindingIdentifier<'_>,
+) -> Option<Vec<[u32; 2]>> {
     let scope = sem.scoping();
     let nodes = sem.nodes();
     let symbol = id.symbol_id.get()?;
@@ -67,10 +71,21 @@ fn sites(
         }
         calls.push(range(call.span));
     }
-    if calls.is_empty() || f.generator || f.r#async || f.params.rest.is_some() {
+    calls.sort_unstable();
+    Some(calls)
+}
+
+fn sites(
+    program: &Program<'_>,
+    sem: &Semantic<'_>,
+    f: &AstFunction<'_>,
+    index: usize,
+) -> Option<Sites> {
+    let id = f.id.as_ref()?;
+    let calls = calls(program, sem, id)?;
+    if f.generator || f.r#async || f.params.rest.is_some() {
         return None;
     }
-    calls.sort_unstable();
     for p in &f.params.items {
         if p.initializer.is_some() || !matches!(p.pattern, BindingPattern::BindingIdentifier(_)) {
             return None;
@@ -79,7 +94,7 @@ fn sites(
     let BindingPattern::BindingIdentifier(param) = &f.params.items.get(index)?.pattern else {
         return None;
     };
-    stable(scope, param)?;
+    stable(sem.scoping(), param)?;
     Some(Sites {
         binding: range(id.span),
         parameter: range(param.span),
@@ -91,6 +106,7 @@ fn helper(
     source: &str,
     modules: [(&Program<'_>, &Semantic<'_>); 2],
     functions: [&AstFunction<'_>; 2],
+    visibility: Visibility,
 ) -> Option<Helper> {
     let [short, long] = functions;
     let a = short.body.as_ref()?;
@@ -135,19 +151,48 @@ fn helper(
         sites(modules[0].0, modules[0].1, short, index)?,
         sites(modules[1].0, modules[1].1, long, index)?,
     ];
-    if sides[0].calls.len() != sides[1].calls.len() {
+    if sides[0].calls.len() != sides[1].calls.len()
+        || sides[0].calls.is_empty() != matches!(visibility, Visibility::Exported)
+    {
         return None;
     }
     Some(Helper {
         name: long.id.as_ref()?.name.to_string(),
         parameter: value.name.to_string(),
         erased: [start, ret.span.end],
+        api_witness: match visibility {
+            Visibility::Private => None,
+            Visibility::Exported => witness::check(modules, functions),
+        },
         sides,
     })
 }
 
 #[doc = "# Errors\nRejects invalid or oversized strict modules while checking private direct-call results."]
 pub fn discarded_returns(sources: [&str; 2]) -> Result<Option<DiscardedReturns>, String> {
+    compare(sources, Visibility::Private)
+}
+
+#[derive(Clone, Copy)]
+enum Visibility {
+    Private,
+    Exported,
+}
+
+impl Visibility {
+    fn function<'a>(self, stmt: &'a Statement<'a>) -> Option<&'a AstFunction<'a>> {
+        match (self, stmt) {
+            (Self::Private, Statement::FunctionDeclaration(f)) => Some(f),
+            (Self::Exported, Statement::ExportDeclaration(d)) => match &d.declaration {
+                Declaration::FunctionDeclaration(f) => Some(f),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+}
+
+fn compare(sources: [&str; 2], visibility: Visibility) -> Result<Option<DiscardedReturns>, String> {
     let return_side = usize::from(sources[1].len() > sources[0].len());
     let [short, long] = [sources[1 - return_side], sources[return_side]];
     if short.len() == long.len() {
@@ -182,15 +227,14 @@ pub fn discarded_returns(sources: [&str; 2]) -> Result<Option<DiscardedReturns>,
                 if left.content_eq(right) {
                     continue;
                 }
-                let (Statement::FunctionDeclaration(f), Statement::FunctionDeclaration(g)) =
-                    (left, right)
+                let (Some(f), Some(g)) = (visibility.function(left), visibility.function(right))
                 else {
                     return Ok(None);
                 };
                 if helpers.len() >= 16 {
                     return Ok(None);
                 }
-                let Some(mut proof) = helper(long, modules, [f, g]) else {
+                let Some(mut proof) = helper(long, modules, [f, g], visibility) else {
                     return Ok(None);
                 };
                 if return_side == 0 {

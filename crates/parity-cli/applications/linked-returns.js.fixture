@@ -1,0 +1,22 @@
+import assert from "node:assert/strict";
+import {paint} from "./api.mjs";
+import {update} from "./page.mjs";
+const [witness, returnsObject] = JSON.parse(process.argv[2]);
+const receiver = Object.create(null);
+const calls = [];
+for (const key of new Set(witness.calls)) {
+  receiver[key] = function () {
+    assert.equal(this, receiver);
+    calls.push(key);
+    return receiver;
+  };
+}
+const args = Array(witness.arguments).fill(receiver);
+assert.equal(paint(...args), returnsObject ? receiver : undefined);
+assert.deepEqual(calls, witness.calls);
+calls.length = 0;
+assert.equal(update(...args), "done");
+assert.deepEqual(calls, witness.calls);
+const token = {};
+receiver.put = function () { throw token; };
+assert.throws(() => update(...args), (error) => error === token);

@@ -96,6 +96,40 @@ The [Lean theorem](../proofs/Discard.lean) models a common body that can invoke 
 
 At web tree `3b770303` against `7a3cf79aa`, this resolves `sumFolder`, `drawText` and the group `drawMesh`, `drawGradient`, `drawGrain`. The three modules bring the default unresolved count to 591 of 1,654. The four original assumptions leave 460 unresolved, local ESM alone leaves 588, and all five leave 457. The exported `paintImageData` still blocks.
 
+### Linked calls and public return values
+
+An exported function can change what an external caller sees while a specific application call still discards its result. `emission --runtime` records these two questions separately in `linked_returns`. A link never allows a provider or caller to pass the file check. A direct invocation witness does not establish page reachability or change the overall exit code. The section is omitted without a qualifying link or witness.
+
+```sh
+target/release/parity emission --runtime --against 7a3cf79aa607462cf73782ca5bc2a707d70b080a --root apps/web > /tmp/runtime.json
+jq '.linked_returns.analysis.providers[] | {path, helpers: .change.helpers, links: [.links[] | {caller, export, status}]}' /tmp/runtime.json
+```
+
+**Call observation.** The provider must differ only by the parameter returns described above, this time in direct named exported declarations without local references to those functions. The same byte reconstruction and synchronous function checks apply. `change.return_side` is the index of the longer module. Raw emitted digests and byte spans precede any normalization. All positions are half-open UTF-8 byte ranges in the corresponding emitted file.
+
+For a listed `links` entry, each module has one selected named import of that export, with no attributes or import phase. Resolve the relative path independently in each tree, rejecting ambiguous file and index matches. All references to the local import must be direct call statements. Match call text exactly in source order. Resolve bindings through Oxc, including aliases, and reject dynamic evaluation or escapes of the selected binding. Discovery uses literal export name hints. It is incomplete for escaped spellings, namespace access, re-exports, dynamic imports and other clients. It checks up to 16 matching providers and 256 candidate import pairs. `skipped` counts errors parsing candidate callers. The scan does not classify the whole import graph.
+
+`PROVEN_EQUIVALENT` on a link refers to discarding a normal return **after corresponding calls have been reached with the same receiver, arguments and state**. The shared function prefix executes under the same dependencies and choices. No other observer may expose the changed export results to this execution. Observable effects, exceptions and divergence remain significant. This does not equate the argument expressions, callers, their control flow, actual loader behavior or the exported function values. The abstract rule is the separately checkable `Parity.Discard.sameCalls` above. The link check relies on Rust extraction and the reported ESM assumptions.
+
+**Direct API observation.** A helper may have an independent `api_witness` marked `NOT_EQUIVALENT`. The witness checker constructs one fresh ordinary object with null prototype, aliased in every parameter position. Each name in `calls` is an own inert method returning the object. Accessing the same static field through any two arguments therefore yields the same value and the listed strict inequality guards are false. The checker follows up to 16 statements, recognizing only such skipped branches, direct method calls and a single helper level. The latter requires an exported unary synchronous function that stores a method result in a constant, throws only when it is falsy and returns that constant. Method arguments are parameter reads, supported primitive literals or flat literal records. No getters, spreads or imported calls are evaluated. Unrecognized paths yield no witness. The verifier never executes candidate code.
+
+For reviewed fixtures, replay the direct call on each side after successful initialization, choosing the named function and witness from its emitted module report.
+
+```js
+function replay(fn, witness) {
+  const shared = Object.create(null);
+  for (const key of new Set(witness.calls)) {
+    shared[key] = function () {
+      return shared;
+    };
+  }
+  const result = fn(...Array(witness.arguments).fill(shared));
+  return { returnedArgument: result === shared, returnedUndefined: result === undefined };
+}
+```
+
+At web tree `3b770303` against `7a3cf79aa`, `paintImageData` has two arguments, false guards on `width` and `height`, and calls `getContext` and `putImageData`. It returns undefined on side 0 and the shared object on side 1. These are possible JavaScript inputs regardless of TypeScript annotations. The four recorded caller statements discard that distinction. The two callers of `drawFramedImage` and `drawProfilePicture` contribute four more statements. Imported drawing dependencies leave their direct API paths outside the witness checker. All surrounding file changes retain their independent verdicts.
+
 ### Moving a destructuring parameter into the body
 
 ```js

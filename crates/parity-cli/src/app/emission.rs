@@ -77,6 +77,7 @@ pub(crate) fn compare(
     report["emitted_snapshot_sha256"] = json!(outputs.each_ref().map(identity));
     let started = Instant::now();
     let identities = if runtime {
+        runtime::linked_returns(&outputs, report);
         choices(&outputs, report);
         batch::run(&outputs, report);
         runtime::normalize(&trees, &mut outputs, report, policy)

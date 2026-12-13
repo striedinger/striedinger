@@ -30,7 +30,7 @@ mod continuations;
 mod data_props;
 pub use data_props::{DataProps, data_props};
 mod discard;
-pub use discard::{DiscardedReturns, discarded_returns};
+pub use discard::{DiscardedReturns, LinkedReturns, discarded_returns, linked_returns};
 mod emitted_jsx;
 mod groups;
 mod hosts;
