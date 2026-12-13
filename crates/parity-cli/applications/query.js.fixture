@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { first } from "./query.mjs";
 import { page } from "./page.mjs";
+import Route from "./entry.mjs";
+import { Suspense } from "react";
 import { load } from "./loader.mjs";
 
 const nullResult = process.argv[2];
@@ -31,7 +33,13 @@ function select(value) {
 }
 for (const [name, result] of [["BX", "B"], ["😀X", "😀"], ["empty", undefined], ["reject", "offline"]]) {
   const query = Promise.resolve({ name: [name, "ignore"], id: "42" });
-  assert.deepEqual(await load({ query, select }), { result, index: 42 });
+  const pageElement = await Route({ query });
+  const boundary = pageElement.props.children[1];
+  assert.equal(boundary.type, Suspense);
+  assert.equal(boundary.props.children.type, load);
+  assert.equal(boundary.props.children.props.query, query);
+  const value = await load({ ...boundary.props.children.props, select });
+  assert.deepEqual(value.props, { result, index: 42 });
 }
 await assert.rejects(load({ query: Promise.reject(error), select }), (caught) => caught === error);
 let settled = false;

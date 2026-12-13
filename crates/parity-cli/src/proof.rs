@@ -1,6 +1,7 @@
 mod batch;
 mod choice;
 pub(crate) mod hosts;
+pub(crate) mod pages;
 pub(crate) use batch::verify as verify_batch;
 
 use crate::{feed, language, version, write_new};

@@ -1,0 +1,273 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:parity:page-proof:v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "semantic_model",
+    "scope",
+    "input_domain",
+    "observable_equivalence",
+    "assumptions",
+    "trusted_computing_base",
+    "resource_budget",
+    "model_sha256",
+    "status",
+    "duration_ms"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "parity.page-proof.v1"
+    },
+    "semantic_model": {
+      "const": "query-forwarding-v1"
+    },
+    "scope": {
+      "const": "Only query forwarding in the common returned descriptor tree of each listed page. No proof of page completion, loader behavior, rendering or application equivalence."
+    },
+    "input_domain": {
+      "const": "Arbitrary values of the listed stable page parameter binding on normal return."
+    },
+    "observable_equivalence": {
+      "const": "The sole loader child of the selected Suspense descriptor receives exactly the original query value on both sides."
+    },
+    "assumptions": {
+      "const": [
+        "Initialized strict ESM with the recorded bindings, ordinary data props and standard JSX construction preserving explicit own data props and children.",
+        "No interfering mutation, exotic props, special component defaults or reflection. Sibling components are opaque tokens."
+      ]
+    },
+    "trusted_computing_base": {
+      "const": [
+        "Git, filesystem, SHA-256, pinned TypeScript emission and Oxc bindings",
+        "Parity page selection, common byte comparison, descriptor and symbol extraction, UTF-8 keys and numeric Lean renderer",
+        "Lean 4.36.0 toolchain and kernel"
+      ]
+    },
+    "resource_budget": {
+      "const": {
+        "lean_memory_mb": 2048,
+        "pages": 8,
+        "proof_bytes": 262144,
+        "proof_process_seconds": 20
+      }
+    },
+    "model_sha256": {
+      "const": "eeaaa91f64974af22478777d9a50f124e69af0f7d56befffca1b917be664a76a"
+    },
+    "status": {
+      "enum": ["PROVEN_EQUIVALENT", "UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"]
+    },
+    "duration_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "application_status": {
+      "$ref": "urn:parity:emission:v1#/properties/status"
+    },
+    "origin": {
+      "$ref": "urn:parity:emission:v1#/properties/origin"
+    },
+    "scan_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "binding": {
+      "$ref": "#/$defs/binding"
+    },
+    "binding_sha256": {
+      "$ref": "urn:parity:emission:v1#/$defs/sha256"
+    },
+    "proof_checking_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "proof_artifact": {
+      "$ref": "#/$defs/artifact"
+    },
+    "diagnostic": {
+      "$ref": "urn:parity:emission:v1#/$defs/text"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "binding": {
+      "type": "object",
+      "required": [
+        "assumptions",
+        "compiler",
+        "emitted_snapshot_sha256",
+        "parity",
+        "query_loaders",
+        "query_pages",
+        "semantic_model",
+        "snapshot_sha256",
+        "specification_revision",
+        "query_projections"
+      ],
+      "properties": {
+        "assumptions": {
+          "$ref": "urn:parity:runtime:v1#/properties/assumptions"
+        },
+        "compiler": {
+          "$ref": "urn:parity:runtime:v1#/properties/compiler"
+        },
+        "emitted_snapshot_sha256": {
+          "$ref": "urn:parity:runtime:v1#/properties/emitted_snapshot_sha256"
+        },
+        "parity": {
+          "$ref": "urn:parity:runtime:v1#/properties/parity"
+        },
+        "query_loaders": {
+          "$ref": "urn:parity:runtime:v1#/properties/query_loaders",
+          "properties": {
+            "analysis": {
+              "properties": {
+                "truncated": {
+                  "const": false
+                },
+                "matches": {
+                  "minItems": 1
+                }
+              }
+            }
+          }
+        },
+        "query_pages": {
+          "$ref": "urn:parity:runtime:v1#/properties/query_pages",
+          "properties": {
+            "analysis": {
+              "properties": {
+                "truncated": {
+                  "const": false
+                },
+                "matches": {
+                  "minItems": 1
+                }
+              }
+            }
+          }
+        },
+        "semantic_model": {
+          "$ref": "urn:parity:runtime:v1#/properties/semantic_model"
+        },
+        "snapshot_sha256": {
+          "$ref": "urn:parity:runtime:v1#/properties/snapshot_sha256"
+        },
+        "specification_revision": {
+          "$ref": "urn:parity:runtime:v1#/properties/specification_revision"
+        },
+        "query_projections": {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "scope",
+            "restricted",
+            "witness_scope",
+            "trusted_computing_base",
+            "rule",
+            "resource_budget",
+            "analysis"
+          ],
+          "properties": {
+            "schema_version": {
+              "$ref": "urn:parity:runtime:v1#/$defs/queryProjections/properties/schema_version"
+            },
+            "scope": {
+              "$ref": "urn:parity:runtime:v1#/$defs/queryProjections/properties/scope"
+            },
+            "restricted": {
+              "$ref": "urn:parity:runtime:v1#/$defs/queryProjections/properties/restricted"
+            },
+            "witness_scope": {
+              "$ref": "urn:parity:runtime:v1#/$defs/queryProjections/properties/witness_scope"
+            },
+            "trusted_computing_base": {
+              "$ref": "urn:parity:runtime:v1#/$defs/queryProjections/properties/trusted_computing_base"
+            },
+            "rule": {
+              "$ref": "urn:parity:runtime:v1#/$defs/queryProjections/properties/rule"
+            },
+            "resource_budget": {
+              "$ref": "urn:parity:runtime:v1#/$defs/queryProjections/properties/resource_budget"
+            },
+            "analysis": {
+              "$ref": "urn:parity:runtime:v1#/$defs/queryProjections/properties/analysis",
+              "properties": {
+                "truncated": {
+                  "const": false
+                }
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "artifact": {
+      "type": "object",
+      "required": ["path", "action", "sha256", "lean", "axioms", "theorems", "namespace"],
+      "properties": {
+        "path": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "action": {
+          "enum": ["--emit-lean", "--check-lean"]
+        },
+        "sha256": {
+          "$ref": "urn:parity:emission:v1#/$defs/sha256"
+        },
+        "lean": {
+          "type": "string",
+          "pattern": "^Lean \\(version 4\\.36\\.0,"
+        },
+        "axioms": {
+          "const": []
+        },
+        "theorems": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "namespace": {
+          "type": "string",
+          "pattern": "^Parity\\.QueryPage\\.B[a-f0-9]{64}$"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "dependentRequired": {
+    "binding": ["binding_sha256", "scan_ms", "application_status", "origin"],
+    "binding_sha256": ["binding"],
+    "proof_checking_ms": ["binding"]
+  },
+  "if": {
+    "properties": {
+      "status": {
+        "const": "PROVEN_EQUIVALENT"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "origin",
+      "application_status",
+      "scan_ms",
+      "proof_checking_ms",
+      "binding",
+      "binding_sha256",
+      "proof_artifact"
+    ],
+    "properties": {
+      "diagnostic": false
+    }
+  },
+  "else": {
+    "required": ["diagnostic"],
+    "properties": {
+      "proof_artifact": false
+    }
+  }
+}

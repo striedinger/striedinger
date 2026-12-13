@@ -306,3 +306,106 @@ fn optional_replace_requires_the_same_short_circuit_and_fresh_literal() {
         );
     }
 }
+
+const ROUTE: &str = r"import {jsx as h, jsxs as group} from 'react/jsx-runtime';
+import {Suspense as Wait} from 'react';
+import {load as view} from './loader';
+import {Card} from './card';
+import {extra} from './extra';
+export default async function Page({query:incoming}){
+    const name=await title();
+    return group(Card,{children:[h(extra,{}),h(Wait,{fallback:null,children:h(view,{query:incoming,name})})]});
+}";
+
+fn pages(left: &str, right: &str) -> Value {
+    let mut pair = [files(ARRAY, PAGE, DEP), files(STRING, PAGE, DEP)];
+    attach(&mut pair[0], left, "export function extra(){return 1}");
+    attach(&mut pair[1], right, "export function extra(){return 2}");
+    json!(parity_core::query_chain(pair.each_ref()).unwrap().pages)
+}
+
+fn attach<'a>(fs: &mut BTreeMap<String, ProjectFile<'a>>, route: &'a str, extra: &'a str) {
+    add_loader(fs, LOADER, SERVICE);
+    for (path, text) in [("entry.js", route), ("extra.js", extra)] {
+        fs.insert(
+            path.to_owned(),
+            ProjectFile {
+                path,
+                text: Some(text),
+            },
+        );
+    }
+}
+
+#[test]
+fn suspense_child_receives_the_original_page_binding() {
+    let r = pages(ROUTE, ROUTE);
+    let link = &r["matches"][0];
+    assert_eq!(link["query_prop"], "query");
+    assert_eq!(link["suspense_path"], json!([1]));
+    let parent = &link["tree"]["children"][1];
+    assert_eq!(parent["tag"], link["suspense_binding"]);
+    let target = &parent["children"][0];
+    assert_eq!(target["tag"], link["loader_binding"]);
+    assert_eq!(target["props"]["query"], link["parameter"][0]);
+    assert_eq!(link["dependencies"][2]["opaque_tag"], true);
+}
+
+#[test]
+fn page_proof_cannot_follow_substitutions_or_unstable_aliases() {
+    for edit in [
+        ROUTE.replace("query:incoming,name", "query:name,name"),
+        ROUTE.replace("query:incoming,name", "query:await incoming,name"),
+        ROUTE.replace("query:incoming,name", "query:incoming,...other"),
+        ROUTE.replace("query:incoming,name", "query:incoming,key:name"),
+        ROUTE.replace("query:incoming,name", "query:incoming,query:name"),
+        ROUTE.replace("query:incoming,name", "query:incoming,children:incoming"),
+        ROUTE.replace("query:incoming,name", "['query']:incoming,name"),
+        ROUTE.replace("query:incoming,name", "query:incoming,get name(){return 0}"),
+        ROUTE.replace("query:incoming}", "query:incoming=null}"),
+        ROUTE.replace("query:incoming}", "query:incoming,...other}"),
+        ROUTE.replace("query:incoming}", "changed:incoming}"),
+        ROUTE.replace("await title()", "incoming=other"),
+        ROUTE.replace("await title()", "eval('incoming=null')"),
+        ROUTE.replace("await title()", "other(incoming)"),
+        ROUTE.replace("await title()", "arguments[0]"),
+        ROUTE.replace("await title()", "view"),
+        ROUTE.replace("await title()", "extra()"),
+        ROUTE.replace("await title()", "import('./extra')"),
+        ROUTE.replace("const name", "const view=other; const name"),
+        ROUTE.replace("const name", "const Wait=other; const name"),
+        ROUTE.replace("const name", "if (skip) return null; const name"),
+        ROUTE.replace("h(view,", "h?.(view,"),
+        ROUTE.replace("h(Wait,", "h(Card,"),
+        ROUTE.replace("children:h(view", "child:h(view"),
+        ROUTE.replace("h(extra,{}),", "...items,"),
+        ROUTE.replace("from 'react'", "from 'fake'"),
+        ROUTE.replace("./loader", "./missing"),
+        ROUTE.replace("load as", "different as"),
+        ROUTE.replace("default async", "default"),
+        ROUTE.replace("function Page", "function* Page"),
+    ] {
+        assert!(pages(&edit, &edit).is_null(), "{edit}");
+    }
+    assert!(pages(ROUTE, &ROUTE.replace("name})", "name:0})")).is_null());
+}
+
+#[test]
+fn dense_paths_are_bounded_and_distinguish_array_siblings() {
+    for amount in [29, 30] {
+        let text = ROUTE.replace("h(extra,{}),", &"h(extra,{}),".repeat(amount));
+        assert_eq!(pages(&text, &text).is_null(), amount == 30);
+    }
+    for depth in [6, 7] {
+        let text = ROUTE
+            .replace(
+                "h(Wait,{fallback:null,",
+                &format!(
+                    "{}h(Wait,{{fallback:null,",
+                    "h(Card,{children:".repeat(depth)
+                ),
+            )
+            .replace("})]});", &format!("}}){}]}});", "})".repeat(depth)));
+        assert_eq!(pages(&text, &text).is_null(), depth == 7);
+    }
+}

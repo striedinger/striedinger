@@ -186,6 +186,29 @@ Require identical emitted loader bytes, one named async export, a simple object 
 
 For the web pair above the loader is `MtaDashboardLoader`. The proof composes `getInitialState` with location search, station loading and construction of six dashboard props. Direct edits in `searchLocations` and `getNearbyStations` pass the string rule at three sites. This leaves transitive dependencies, network and cache behavior, React rendering and framework delivery outside the proof. A null latitude still changes the station request outside the query domain.
 
+### Checking a page's query binding through Suspense
+
+```sh
+target/release/parity emission --runtime --against 7a3cf79aa607462cf73782ca5bc2a707d70b080a --root apps/web > /tmp/web.json
+jq '.query_pages.analysis.matches[] | {path, suspense_path, loader, query_prop}' /tmp/web.json
+target/release/parity prove-pages --emit-lean /tmp/Pages.lean --against 7a3cf79aa607462cf73782ca5bc2a707d70b080a --root apps/web
+target/release/parity prove-pages --check-lean /tmp/Pages.lean --against 7a3cf79aa607462cf73782ca5bc2a707d70b080a --root apps/web
+```
+
+The optional `query_pages` section in the runtime report links a default async page to an already matched query loader. Its scan is included in `query_projections.duration_ms`. To independently check the forwarding obligation, use `prove-pages` with a fresh artifact outside the compared directories. Two directories can replace the Git arguments. See [the page proof schema](../../parity-cli/page-proof.schema.json).
+
+**Read both statuses.** The historical comparison returns `UNSUPPORTED`. Exit 0 from `prove-pages` means Lean checked the selected page links. `application_status` still describes the full comparison. An invocation without eligible links, with a truncated query scan, or with a stale or modified artifact exits 2. Discovery uses literal hints and can omit unrecognized pages. A successful proof over a newly discovered set cannot certify an expected page inventory. Pin the artifact and check the expected paths. No page proof changes file coverage.
+
+For a normal return under the report assumptions, the selected loader descriptor contains the original page binding in its query prop. This preserves identity even for a pending promise. An identical descriptor path must exist in the shared emitted bytes. Require a default async function with one stable destructured input, a sequence of single `const` declarations and a final JSX return. The query argument must occur just once and use the loader's query key. Reject additional reads, writes, defaults, computed keys, dynamic imports, `eval`, `this` and `arguments`. Link named imports by Oxc symbol and unambiguous resolution in both snapshots. Only `react` for Suspense and `react/jsx-runtime` for factories may be external. Changed direct dependencies may appear solely as opaque tag references. This does not verify their implementations.
+
+The tree records named component tags and prop reads as UTF-8 declaration byte offsets within the shared emitted module. A null prop entry represents an opaque expression. Only direct identifier reads qualify for forwarding. Children are ordered lists with a single element for one direct child. An array must be dense and statically enumerated. Exclude spread, duplicate, special and non-data props. `suspense_path` contains zero-based child indices from the root to the boundary. Require a single child there with the resolved loader binding. The scan limits are 64 candidates, eight pages, 32 import bindings, 32 nodes, depth eight, 32 fields per descriptor and the standard parser budget.
+
+[QueryPage.lean](../proofs/QueryPage.lean) follows each concrete path and checks the boundary, loader, UTF-8 key and parameter slot. A generated theorem proves that for every assignment of values to slots the selected lookup returns the value assigned to the original parameter. Both sides share the tree because the emitted page bytes agree exactly. Source strings cannot inject Lean syntax. The renderer emits keys as numeric byte lists. The namespace digest binds the source and emitted snapshots, tool and model metadata, assumptions and the three query reports without timings. Checking reconstructs the artifact before invoking pinned Lean on regenerated text and auditing the theorem dependencies. The limit is 256 KiB and the same 20-second and 2 GiB Lean limits as the host proofs.
+
+This trusts TypeScript emission, Oxc resolution, slot extraction, the common tree, hashing, the renderer and standard JSX behavior preserving explicit props and children. Assume ordinary initialized bindings and no interfering mutation, component defaults, reflection or exotic props. The theorem does not establish successful page evaluation, actual child invocation, query decoding, framework routing or rendered output. The loader's stronger contract still requires valid query records and matching schedules and services.
+
+At web tree `3b770303` the MTA page returns an `IosToolScreen` descriptor. Its child at index one is the Suspense boundary. `MtaDashboardLoader` receives `searchParams` directly. The changed `JsonLd` at index zero remains an opaque component. Replacing the query with a freshly resolved promise or passing a shadowed value prevents this link.
+
 ### Moving a destructuring parameter into the body
 
 ```js

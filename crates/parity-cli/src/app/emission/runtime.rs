@@ -194,7 +194,25 @@ pub(super) fn linked_checks(outputs: &[Snapshot; 2], report: &mut Json) {
     }
     let files = outputs.each_ref().map(|s| s.module_files().collect());
     let start = std::time::Instant::now();
-    if let Some((analysis, loaders)) = parity_core::query_analysis(files.each_ref()) {
+    if let Some(chain) = parity_core::query_chain(files.each_ref()) {
+        let parity_core::QueryChain {
+            projections: analysis,
+            loaders,
+            pages,
+        } = chain;
+        if let Some(pages) = pages {
+            report["query_pages"] = json!({
+                "schema_version":"parity.query-pages.v1",
+                "scope":"Returned descriptor paths only. No framework input, render, invocation, sibling behavior or aggregate verdict.",
+                "input_domain":"Arbitrary values of the listed stable page parameter binding on normal return.",
+                "observable_equivalence":"The selected loader prop is the original query binding under Suspense on both sides.",
+                "assumptions":["Initialized strict ESM and standard JSX construction preserving explicit own data props and children.","No interfering mutation, exotic props, special component defaults or reflection. Sibling components are opaque tokens."],
+                "trusted_computing_base":["Pinned TypeScript emission, Oxc strict syntax and binding resolution","Parity common page bytes, direct imports, stable reads and descriptor tree extraction"],
+                "rule":{"model":"query-forwarding-v1","theorem":"Parity.QueryPage.verify","sha256":sha256(crate::proof::pages::MODEL.as_bytes()),"checked_during_emission":false},
+                "resource_budget":{"candidates":64,"pages":8,"bindings":32,"nodes":32,"depth":8,"props_per_node":32},
+                "analysis":pages
+            });
+        }
         if let Some(items) = loaders {
             report["query_loaders"] = json!({
             "schema_version":"parity.query-loaders.v1",
