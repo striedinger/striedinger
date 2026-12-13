@@ -35,6 +35,7 @@
         "bitvector32-v1",
         "guard-completion-v1",
         "strict-swap-v1",
+        "batch-forecast-v1",
         "numeric-order-v1",
         "guarded-paths-v1",
         "unicode-scan-v1",
@@ -77,6 +78,7 @@
           "boolean",
           "bitvector32",
           "evaluation-outcome",
+          "batch-schedule",
           "order-position",
           "guarded-program",
           "abstract-unicode-cells",
@@ -200,6 +202,7 @@
         "lean-bitvector",
         "lean-jsx-guard",
         "lean-strict-swap",
+        "lean-batch-forecast",
         "lean-jsx-order",
         "lean-jsx-paths",
         "lean-unicode-scan",
@@ -632,6 +635,36 @@
         "input_domain": { "const": ["evaluation-outcome"] },
         "observable_equivalence": {
           "const": "same branch, state, trace and abrupt or divergent outcome"
+        },
+        "translation_validation": false,
+        "output_encoding": false
+      }
+    },
+    {
+      "required": ["evidence_kind", "proof_checking_ms"],
+      "properties": {
+        "status": { "const": "PROVEN_EQUIVALENT" },
+        "evidence_kind": { "const": "lean-batch-forecast" },
+        "semantic_model": { "const": "batch-forecast-v1" },
+        "scope": { "const": "Batch entry forecast versus abstract schedule execution" },
+        "counterexamples": { "maxItems": 0 },
+        "proof_artifacts": {
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "required": ["sha256"],
+            "properties": {
+              "theorem": { "const": "Parity.BatchEntry.traces" },
+              "axioms": { "const": [] }
+            }
+          }
+        },
+        "tool_versions": { "required": ["lean"] },
+        "source_mode": false,
+        "source_languages": false,
+        "input_domain": { "const": ["batch-schedule"] },
+        "observable_equivalence": {
+          "const": "Forecast equals the ordered trace pair for every finite delay. The two traces differ."
         },
         "translation_validation": false,
         "output_encoding": false

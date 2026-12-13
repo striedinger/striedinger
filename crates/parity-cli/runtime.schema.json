@@ -115,6 +115,7 @@
     "callback_checks": { "$ref": "#/$defs/callbackChecks" },
     "join_checks": { "$ref": "#/$defs/joinChecks" },
     "async_probes": { "$ref": "#/$defs/asyncProbes" },
+    "batch_checks": { "$ref": "#/$defs/batchChecks" },
     "string_consumers": { "$ref": "#/$defs/stringConsumers" },
     "string_probes": { "$ref": "#/$defs/stringProbes" },
     "assume_global_undefined": { "const": true },
@@ -500,6 +501,225 @@
           "minItems": 1,
           "maxItems": 256,
           "items": { "$ref": "#/$defs/callbackFile" }
+        }
+      }
+    },
+    "batchPrefix": {
+      "type": "object",
+      "required": ["declaration", "loop_header", "abort_check", "operation"],
+      "properties": {
+        "declaration": { "$ref": "#/$defs/asyncSpan" },
+        "loop_header": { "$ref": "#/$defs/asyncSpan" },
+        "abort_check": { "anyOf": [{ "$ref": "#/$defs/asyncSpan" }, { "type": "null" }] },
+        "operation": { "$ref": "#/$defs/asyncSpan" }
+      },
+      "additionalProperties": false
+    },
+    "batchInput": {
+      "type": "object",
+      "required": [
+        "arity",
+        "sequence",
+        "source_parameter",
+        "signal_parameter",
+        "callback_parameter"
+      ],
+      "properties": {
+        "arity": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "sequence": { "enum": ["items", "pages", "indexes"] },
+        "source_parameter": { "type": "integer", "minimum": 0, "maximum": 7 },
+        "signal_parameter": {
+          "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 7 }, { "type": "null" }]
+        },
+        "callback_parameter": {
+          "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 7 }, { "type": "null" }]
+        }
+      },
+      "additionalProperties": false,
+      "if": { "properties": { "sequence": { "const": "items" } } },
+      "then": {
+        "properties": { "callback_parameter": { "type": "integer", "minimum": 0, "maximum": 7 } }
+      }
+    },
+    "batchEntry": {
+      "type": "object",
+      "required": ["runtime_path", "emitted_sha256", "site"],
+      "properties": {
+        "runtime_path": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "emitted_sha256": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "urn:parity:emission:v1#/$defs/sha256" }
+        },
+        "site": {
+          "type": "object",
+          "required": ["export", "provider", "input", "prefixes"],
+          "properties": {
+            "export": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+            "provider": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+            "input": { "$ref": "#/$defs/batchInput" },
+            "prefixes": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "$ref": "#/$defs/batchPrefix" }
+            }
+          },
+          "additionalProperties": false
+        },
+        "counterexample": { "type": "object" }
+      },
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "site": {
+            "properties": { "input": { "properties": { "signal_parameter": { "const": null } } } }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "counterexample": {
+            "const": {
+              "candidate": ["returned", "call(1)", "observer_rejection"],
+              "original": ["call(1)", "returned", "observer_rejection"]
+            }
+          },
+          "site": {
+            "properties": {
+              "prefixes": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": { "properties": { "abort_check": { "const": null } } }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "counterexample": {
+            "const": {
+              "candidate": ["returned", "abort", "abort_rejection"],
+              "original": ["call(1)", "returned", "abort", "observer_rejection"]
+            }
+          },
+          "site": {
+            "properties": {
+              "prefixes": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": { "properties": { "abort_check": { "$ref": "#/$defs/asyncSpan" } } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "batchChecks": {
+      "type": "object",
+      "required": [
+        "assumptions",
+        "clock_deltas_ms",
+        "input_domain",
+        "observable_equivalence",
+        "provider_sha256",
+        "resource_budget",
+        "schema_version",
+        "abstract_rule",
+        "scope",
+        "semantic_model",
+        "trusted_computing_base",
+        "duration_ms",
+        "status",
+        "truncated",
+        "scanned",
+        "skipped",
+        "entries"
+      ],
+      "properties": {
+        "assumptions": {
+          "const": [
+            "Strict ESM with recorded named imports, unchanged export bindings and exact relative resolution.",
+            "Standard realm intrinsics, AbortController and timers. Clock readings of 0 then 0 or 16 milliseconds. No other interleaving, instrumentation or source inspection."
+          ]
+        },
+        "clock_deltas_ms": { "const": [0, 16] },
+        "input_domain": {
+          "const": "Positional arguments with unspecified slots undefined. Source is [1] for items or an own numPages field of 1. The callback or the document's own getPage logs its argument and throws a fresh sentinel. A present signal is a fresh AbortSignal aborted immediately after return."
+        },
+        "observable_equivalence": {
+          "const": "Observer call order relative to synchronous promise return, immediate cancellation and rejection identity."
+        },
+        "provider_sha256": {
+          "const": "5c0efc94bfe05bad4926e72dd084a9a98513b60b2369334710d05896087e1800"
+        },
+        "resource_budget": {
+          "const": {
+            "entries": 64,
+            "files": 128,
+            "node_address_space_mib": 4096,
+            "node_cpu_seconds": 4,
+            "node_heap_mib": 64,
+            "node_seconds": 5,
+            "scheduling_seconds": 5,
+            "syntax_units": 8192
+          }
+        },
+        "abstract_rule": {
+          "type": "object",
+          "required": ["theorem", "sha256", "checked_during_emission"],
+          "additionalProperties": false,
+          "properties": {
+            "theorem": { "const": "Parity.BatchEntry.traces" },
+            "sha256": {
+              "const": "e3f3b56626629a5acce4409db29d8008c03a43cb297d14f0049f203aff62e53a"
+            },
+            "checked_during_emission": { "const": false }
+          }
+        },
+        "schema_version": { "const": "parity.batch-checks.v1" },
+        "scope": {
+          "const": "Isolated direct calls to the matched initialized async exports. No application reachability, module initialization or whole-file verdict."
+        },
+        "semantic_model": { "const": "batch-entry-v1" },
+        "trusted_computing_base": {
+          "const": [
+            "Pinned TypeScript emission",
+            "Oxc syntax and symbol resolution",
+            "Parity prefix lowering and trace forecast",
+            "Node replay of validated IR with the pinned helper, without executing candidate modules"
+          ]
+        },
+        "duration_ms": { "type": "number", "minimum": 0 },
+        "status": { "enum": ["NOT_EQUIVALENT", "INCONCLUSIVE", "TIMEOUT"] },
+        "truncated": { "type": "boolean" },
+        "scanned": { "type": "integer", "minimum": 0, "maximum": 128 },
+        "skipped": { "type": "integer", "minimum": 0, "maximum": 128 },
+        "entries": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/batchEntry" } },
+        "node": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "interpreter_sha256": {
+          "const": "acc10be770f7b47d60c8569272e244c95d295e14ed027e4c8f2dbc64aefc949e"
+        },
+        "diagnostic": { "$ref": "urn:parity:emission:v1#/$defs/text" }
+      },
+      "additionalProperties": false,
+      "if": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } },
+      "then": {
+        "required": ["node", "interpreter_sha256"],
+        "properties": {
+          "diagnostic": false,
+          "entries": { "minItems": 1, "items": { "required": ["counterexample"] } }
+        }
+      },
+      "else": {
+        "required": ["diagnostic"],
+        "properties": {
+          "node": false,
+          "entries": { "items": { "properties": { "counterexample": false } } }
         }
       }
     },
@@ -4504,6 +4724,12 @@
     }
   },
   "allOf": [
+    {
+      "if": { "required": ["batch_checks"] },
+      "then": {
+        "properties": { "status": { "not": { "enum": ["PROVEN_EQUIVALENT", "SOLVER_VERIFIED"] } } }
+      }
+    },
     { "if": { "required": ["resource_checks"] }, "then": { "required": ["panel_checks"] } },
     { "if": { "required": ["panel_checks"] }, "then": { "required": ["choice_checks"] } },
     { "if": { "required": ["frame_paths"] }, "then": { "required": ["frame_replays"] } },
