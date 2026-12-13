@@ -1,6 +1,8 @@
 pub use model::{CHOICE_RULE, choice_proof};
 mod control;
 mod model;
+mod panels;
+pub use panels::{PANEL_RULE, PanelChecks, panel_proof};
 mod owner;
 use super::{
     continuations::range,
@@ -108,9 +110,7 @@ impl ChoiceChecks {
                 self.skipped += 1;
                 continue;
             };
-            if digests[0] == digests[1] && texts[0] == texts[1] {
-                continue;
-            }
+            let unchanged = digests[0] == digests[1] && texts[0] == texts[1];
             let owners = paired(texts, |i, p, s, f| {
                 owner::Context {
                     files: &files[i],
@@ -122,6 +122,14 @@ impl ChoiceChecks {
             });
             let mut matched = false;
             for (export, sites) in owners.into_iter().flatten() {
+                if unchanged
+                    && !sites[0]
+                        .panels
+                        .iter()
+                        .any(|panel| sources(files, &panel.path).is_some_and(|[a, b]| a != b))
+                {
+                    continue;
+                }
                 let Some(comparison) = model::compare(controls, &sites) else {
                     continue;
                 };
@@ -146,7 +154,7 @@ impl ChoiceChecks {
                     comparison,
                 });
             }
-            if !matched {
+            if !matched && !unchanged {
                 self.skipped += 1;
             }
         }

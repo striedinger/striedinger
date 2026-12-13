@@ -12,7 +12,9 @@ use serde::{Deserialize, Serialize};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 mod bindings;
 mod choices;
-pub use choices::{CHOICE_RULE, ChoiceChecks, choice_checks, choice_proof};
+pub use choices::{
+    CHOICE_RULE, ChoiceChecks, PANEL_RULE, PanelChecks, choice_checks, choice_proof, panel_proof,
+};
 mod comments;
 mod continuations;
 mod emitted_jsx;

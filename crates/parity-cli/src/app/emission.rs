@@ -214,6 +214,23 @@ fn results(
 fn choices(outputs: &[Snapshot; 2], report: &mut Json) {
     let files = outputs.each_ref().map(|tree| tree.module_files().collect());
     if let Some(checks) = parity_core::choice_checks(&files) {
+        if let Some(panels) = checks.panel_checks(&files) {
+            report["panel_checks"] = json!({
+                "schema_version":"parity.panel-checks.v1","status":"INCONCLUSIVE",
+                "scope":"Individual imported panel guards and optional fulfillment branches. No proof of mounting, resource disposal, source equivalence or application behavior.",
+                "input_domain":"Finite choice histories. One successful pending call initiated on first entry. Optional shared strict equality input at fulfillment.",
+                "observable_equivalence":"Panel presence after each commit. When modeled, compare taking the early return versus reaching retention and the setter.",
+                "assumptions":[
+                    "Use the choice inputs and hook assumptions for the persistent caller. A true guard mounts one stable child. A false guard removes it.",
+                    "Effects finish before the next action. Each mount has fresh refs. The pending callback retains its initiating instance. No interference or exceptions.",
+                    "Assume the indicated calls and statements are reached. Other code is inert for this projection. Equality inputs need not be feasible."
+                ],
+                "trusted_computing_base":["Pinned TypeScript emission","Oxc syntax, spans and bindings","Parity relative resolution, panel extraction and finite state traversal"],
+                "resource_budget":{"pairs":128,"syntax_units":8192,"pending_calls":1},
+                "rule":{"sha256":sha256(parity_core::PANEL_RULE.as_bytes()),"theorem":"Parity.Panels.checked","checked_in_this_run":false},
+                "analysis":panels
+            });
+        }
         report["choice_checks"] = json!({
             "schema_version":"parity.choice-checks.v1","status":"INCONCLUSIVE",
             "scope":"Finite controlled choice models extracted from emitted modules before normalization. No source or application verdict.",

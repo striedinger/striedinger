@@ -6,13 +6,13 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 #[serde(deny_unknown_fields)]
 pub(super) struct Comparison {
     labels: Vec<String>,
-    machines: [Machine; 2],
+    pub(super) machines: [Machine; 2],
     outcome: Outcome,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Machine {
+pub(super) struct Machine {
     labels: Vec<usize>,
     initial: usize,
     pressed_eq: bool,
@@ -126,7 +126,7 @@ pub(super) fn compare(controls: &[Control; 2], owners: &[Owner; 2]) -> Option<Co
 pub const CHOICE_RULE: &str = include_str!("../../../proofs/Choices.lean");
 
 impl Machine {
-    fn term(&self, count: usize) -> Option<String> {
+    pub(super) fn term(&self, count: usize) -> Option<String> {
         if !(2..=16).contains(&self.labels.len())
             || self.labels.iter().any(|&id| id >= count)
             || !self.labels.contains(&self.initial)
@@ -189,4 +189,40 @@ theorem instanceTraces (events : List Nat) (valid : ∀ i ∈ events, i ∈ List
 #print axioms instanceTraces
 end Parity.Choices
 ",relation=relation.iter().map(|[a,b]|(*a,*b)).collect::<Vec<_>>()))
+}
+
+impl Comparison {
+    pub(super) fn initial(&self) -> Pair {
+        self.machines.each_ref().map(|m| m.initial)
+    }
+
+    pub(super) fn guard_id(&self, guard: &str) -> usize {
+        self.labels.iter().position(|s| s == guard).unwrap_or(32)
+    }
+
+    pub(super) fn buttons(&self, index: usize, guard: &str) -> (Vec<bool>, bool) {
+        let m = &self.machines[index];
+        let selects = m
+            .labels
+            .iter()
+            .map(|id| self.labels[*id] == guard)
+            .collect();
+        (selects, m.notify_other && !m.use_current)
+    }
+
+    pub(super) fn arity(&self) -> usize {
+        self.machines[0].labels.len()
+    }
+
+    pub(super) fn next(&self, states: Pair, index: usize) -> Pair {
+        [0, 1].map(|i| {
+            self.machines[i]
+                .notice(states[i], index)
+                .unwrap_or(states[i])
+        })
+    }
+
+    pub(super) fn present(&self, states: Pair, guards: [&str; 2]) -> [bool; 2] {
+        [0, 1].map(|i| self.labels[states[i]] == guards[i])
+    }
 }

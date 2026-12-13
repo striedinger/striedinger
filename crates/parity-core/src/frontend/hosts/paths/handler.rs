@@ -1,8 +1,8 @@
 use super::{
     Bytes, Expr, Hook, Module, call, constant, fields, range, read, stable, state, view::Edge,
 };
-use crate::frontend::emitted_jsx::imported;
-use oxc_ast::ast::{AssignmentTarget, BindingPattern, Expression, Function, Statement};
+use crate::frontend::emitted_jsx::retain;
+use oxc_ast::ast::{BindingPattern, Expression, Function, Statement};
 use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
 use serde::Serialize;
@@ -106,45 +106,6 @@ fn listener_call(listener: Expr<'_>) -> Option<Expr<'_>> {
             u.argument.without_parentheses()
         }
         e => e,
-    })
-}
-
-fn retain<'a>(
-    s: &Semantic<'_>,
-    body: &'a [Statement<'a>],
-    stmt: &'a Statement<'a>,
-    value: u32,
-) -> Option<Bytes> {
-    let Statement::ExpressionStatement(statement) = stmt else {
-        return None;
-    };
-    let Expression::AssignmentExpression(a) = statement.expression.without_parentheses() else {
-        return None;
-    };
-    let AssignmentTarget::StaticMemberExpression(m) = &a.left else {
-        return None;
-    };
-    let scope = s.scoping();
-    if a.operator.as_str() != "=" || m.property.name != "current" || read(scope, &a.right)? != value
-    {
-        return None;
-    }
-    let key = read(scope, &m.object)?;
-    body.iter().filter_map(constant).find_map(|decl| {
-        let BindingPattern::BindingIdentifier(id) = &decl.id else {
-            return None;
-        };
-        let Expression::CallExpression(c) = decl.init.as_ref()?.without_parentheses() else {
-            return None;
-        };
-        let [arg] = c.arguments.as_slice() else {
-            return None;
-        };
-        (stable(scope, id)? == key
-            && !c.optional
-            && imported(s, &c.callee)? == ("react", "useRef")
-            && matches!(arg.as_expression()?, Expression::NullLiteral(_)))
-        .then_some(range(a.span))
     })
 }
 

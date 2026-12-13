@@ -2,9 +2,9 @@ use super::{continuations::dynamic, modules, parse_bounded};
 use oxc_ast::{
     AstKind,
     ast::{
-        BindingIdentifier, BindingPattern, Declaration, Expression, Function, ObjectExpression,
-        ObjectMethodKind, ObjectPropertyKind, Program, PropertyKey, Statement,
-        VariableDeclarationKind, VariableDeclarator,
+        AssignmentTarget, BindingIdentifier, BindingPattern, CallExpression, Declaration,
+        Expression, Function, ObjectExpression, ObjectMethodKind, ObjectPropertyKind, Program,
+        PropertyKey, Statement, VariableDeclarationKind, VariableDeclarator,
     },
 };
 use oxc_semantic::{Scoping, Semantic};
@@ -280,5 +280,54 @@ pub(super) fn state<'a>(s: &'a Semantic<'a>, stmt: &'a Statement<'a>) -> Option<
         setter: stable(s.scoping(), setter)?,
         site: super::continuations::range(c.span),
         initial: initial.as_expression()?.without_parentheses(),
+    })
+}
+
+pub(super) fn call<'a>(stmt: &'a Statement<'a>) -> Option<&'a CallExpression<'a>> {
+    let Statement::ExpressionStatement(e) = stmt else {
+        return None;
+    };
+    let Expression::CallExpression(c) = e.expression.without_parentheses() else {
+        return None;
+    };
+    (!c.optional).then_some(c)
+}
+
+pub(super) fn retain<'a>(
+    s: &Semantic<'_>,
+    body: &'a [Statement<'a>],
+    stmt: &'a Statement<'a>,
+    value: u32,
+) -> Option<[u32; 2]> {
+    let Statement::ExpressionStatement(statement) = stmt else {
+        return None;
+    };
+    let Expression::AssignmentExpression(a) = statement.expression.without_parentheses() else {
+        return None;
+    };
+    let AssignmentTarget::StaticMemberExpression(m) = &a.left else {
+        return None;
+    };
+    let scope = s.scoping();
+    if a.operator.as_str() != "=" || m.property.name != "current" || read(scope, &a.right)? != value
+    {
+        return None;
+    }
+    let key = read(scope, &m.object)?;
+    body.iter().filter_map(constant).find_map(|decl| {
+        let BindingPattern::BindingIdentifier(id) = &decl.id else {
+            return None;
+        };
+        let Expression::CallExpression(c) = decl.init.as_ref()?.without_parentheses() else {
+            return None;
+        };
+        let [arg] = c.arguments.as_slice() else {
+            return None;
+        };
+        (stable(scope, id)? == key
+            && !c.optional
+            && imported(s, &c.callee)? == ("react", "useRef")
+            && matches!(arg.as_expression()?, Expression::NullLiteral(_)))
+        .then_some(super::continuations::range(a.span))
     })
 }
