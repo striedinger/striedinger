@@ -1,4 +1,5 @@
 """Compare the tracked web sources with an isolated TypeScript ESNext emission."""
+import argparse
 from pathlib import Path
 import json
 import shutil
@@ -11,7 +12,7 @@ repo = Path(__file__).resolve().parents[3]
 web = repo / "apps/web"
 
 
-def emit(directory):
+def snapshot(directory):
     source = directory / "source"
     source.mkdir()
     names = subprocess.check_output(["git", "ls-files", "-z", "--", "."], cwd=web)
@@ -28,6 +29,10 @@ def emit(directory):
         shutil.copyfile(original, target)
         if relative.suffix in {".ts", ".tsx", ".js", ".jsx", ".mjs", ".mts"} and not name.endswith((b".d.ts", b".d.mts")):
             files.append(str(target))
+    return files
+
+
+def emit(directory, files):
     project = directory / "tsconfig.json"
     options = {"target": "ESNext", "module": "ESNext", "jsx": "react-jsx", "allowJs": True,
                "noCheck": True, "noResolve": True, "types": [], "rootDir": "source", "outDir": "output"}
@@ -37,13 +42,32 @@ def emit(directory):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--project", action="store_true", help="resolve both trees with the web project configuration")
+    selection.add_argument("--health-regression", action="store_true", help="compare against a temporary one-line mutation")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
-        emit(directory)
+        source = directory / "source"
+        output = directory / "output"
+        files = snapshot(directory)
+        if args.health_regression:
+            shutil.copytree(source, output)
+            health = output / "app/[locale]/tools/_tools/calculators/health-calculator/health.ts"
+            original = health.read_text()
+            declaration = "kilocaloriesPerKilogram = 7700"
+            if original.count(declaration) != 1:
+                raise ValueError("Expected one health conversion constant")
+            health.write_text(original.replace(declaration, "kilocaloriesPerKilogram = 7000"))
+        else:
+            emit(directory, files)
+            if args.project:
+                shutil.copyfile(source / "tsconfig.json", output / "tsconfig.json")
         cli = repo / "target/release/parity"
-        return subprocess.run([cli, "app", directory / "source", directory / "output",
-                               "--assume-immutable-records", "--assume-numeric-intrinsics"],
-                              cwd=repo, timeout=360).returncode
+        command = "project" if args.project or args.health_regression else "app"
+        return subprocess.run([cli, command, source, output, "--assume-immutable-records",
+                               "--assume-numeric-intrinsics"], cwd=repo, timeout=360).returncode
 
 
 if __name__ == "__main__":

@@ -494,3 +494,48 @@ fn nested_optional_selections_match_real_property_reads_on_both_engines() {
         assert_eq!(engine(tool, &script), "ok");
     }
 }
+
+#[test]
+fn initialized_primitive_exports_match_the_specification_corpus() {
+    use parity_core::{Application, Comparison, Intrinsics, ModuleSource, Shape};
+    for case in corpus().cases {
+        let code = format!(
+            "const initial={};export const observed=initial;",
+            case.expression
+        );
+        let snapshot = |language| {
+            Application::new(
+                [(
+                    String::from("init.js"),
+                    ModuleSource {
+                        text: &code,
+                        language,
+                    },
+                )]
+                .into(),
+                Intrinsics::Numeric,
+            )
+        };
+        let mut js = snapshot(Language::JavaScript);
+        let mut ts = snapshot(Language::TypeScript);
+        let result = js.compare(&mut ts, "init.js", false);
+        if case.expression.starts_with("Math.max(") {
+            assert!(result.is_err(), "{}", case.id);
+            continue;
+        }
+        let Comparison::Exports(mut entries) = result.unwrap() else {
+            panic!()
+        };
+        let entry = entries.remove("observed").unwrap().unwrap();
+        assert_eq!(entry.shape, Shape::Constant);
+        for side in &entry.components[0] {
+            assert!(
+                evaluate(&side.function, &[])
+                    .unwrap()
+                    .same_value(case.expected),
+                "{}",
+                case.id
+            );
+        }
+    }
+}

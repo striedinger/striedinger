@@ -31,6 +31,10 @@ The second comparison exits 1. The solver finds binary64 `4039000000000000` (25)
 
 The suite also checks [checkout](checkout.ts.fixture), [pricing](pricing.ts.fixture) and the live percentage calculator as one strict TypeScript application. It compares emitted JavaScript, a [pricing rewrite](pricing-rewrite.js.fixture) and a deliberately broken library. The [application checker](../../parity-core/docs/application.md) must follow imports through both callers and resolve all eleven observations. This mode supports strict direction predicates. The isolated module check below retains its smaller grammar. Run `python3 crates/parity-cli/applications/check-web.py > web-build.json` for a separate full web emission coverage report after a release build. It exits 2 while unsupported files remain.
 
+## Project resolution
+
+The same suite checks a three-file session timeout with an alias, an extensionless import and a derived constant. It requires agreement with TypeScript resolution, accepts the equivalent 300,000 ms initializer and detects the 300,001 ms regression in both unchanged callers. The [project guide](../../parity-core/docs/projects.md) covers reproducing the full web scan, compiler cross-check and temporary health calculator mutation.
+
 ## Automatic selection
 
 The runner also typechecks and emits the [playback fixture](playback.ts.fixture) with strict TypeScript. It compares the source and output directories and checks the module against the emitted code, [rewrite](playback-rewrite.js.fixture) and [regression](playback-regression.js.fixture). All three exports must pass on emission and rewrite. The regression must change exactly the reducer’s `playing` field and the first preview element. The live percentage calculator is a coverage test. Four exported functions verify against the build. The two functions that compare string directions remain unsupported and the module must exit 2. These checks supply no function names. See [build checks](../../parity-core/docs/modules.md).

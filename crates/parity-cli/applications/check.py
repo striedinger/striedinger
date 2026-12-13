@@ -9,6 +9,7 @@ import tempfile
 
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
+from resolution import audit
 
 
 here = Path(__file__).resolve().parent
@@ -149,6 +150,42 @@ def check_application(cli, folder, percentage, validator):
         print(f'checkout {candidate.name:10} {expected:16} {report["duration_ms"]:8.2f} ms')
 
 
+def check_project(cli, folder, validator):
+    source = folder / "project"
+    source.mkdir()
+    config = {"compilerOptions": {"module": "ESNext", "moduleResolution": "bundler",
+                                   "paths": {"@/*": ["./*"]}, "strict": True, "types": []}}
+    (source / "tsconfig.json").write_text(json.dumps(config))
+    (source / "limits.ts").write_text("const minute = 60 * 1000; export const windowMs = 5 * minute;")
+    (source / "policy.ts").write_text("import {windowMs} from '@/limits'; export const expired=(elapsed:number)=>elapsed>=windowMs;")
+    (source / "screen.ts").write_text("import {expired} from './policy'; export const showLogin=(age:number)=>expired(age);")
+    for value in (300000, 300001):
+        candidate = folder / f"project-{value}"
+        shutil.copytree(source, candidate)
+        (candidate / "limits.ts").write_text(f"export const windowMs = {value};")
+        run = subprocess.run([cli, "project", source, candidate], cwd=root, capture_output=True, timeout=60)
+        report = json.loads(run.stdout)
+        validator.validate(report)
+        changed = value != 300000
+        expected = "NOT_EQUIVALENT" if changed else "SOLVER_VERIFIED"
+        if report["status"] != expected or run.returncode != int(changed):
+            raise RuntimeError(report)
+        if report["changed_files"] != 1 or report["coverage"]["different" if changed else "verified"] != 3:
+            raise RuntimeError("missed constant or caller")
+        if report["project"]["affected"] != ["limits.js", "policy.js", "screen.js"]:
+            raise RuntimeError("incomplete affected graph")
+        if changed:
+            witness = report["files"][2]["module"]["entries"][0]["observations"][0]["counterexamples"][0]
+            if witness["original"]["payload"] is not True or witness["candidate"]["payload"] is not False:
+                raise RuntimeError(witness)
+            result = audit(report, candidate)
+            if result["matched"] != 2:
+                raise RuntimeError(result)
+            (folder / "resolution.json").write_text(json.dumps(result, indent=2))
+        (folder / f"project-{value}.json").write_bytes(run.stdout)
+        print(f'project {value} {expected} {report["duration_ms"]:.2f} ms')
+
+
 def check_build(cli, folder):
     source_tree = folder / "source"
     source_tree.mkdir()
@@ -170,6 +207,7 @@ def check_build(cli, folder):
     ]
     validator, build_schema, application_schema = module_schema()
     check_application(cli, folder, percentage, application_schema)
+    check_project(cli, folder, application_schema)
     output = subprocess.check_output([cli, "check", source_tree, folder / "emitted", "--assume-immutable-records"],
                                      cwd=root, timeout=30)
     build = json.loads(output)

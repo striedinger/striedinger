@@ -206,3 +206,210 @@ fn symlinks_cannot_import_files_outside_a_snapshot() {
     let r = run(dir.path(), &["app", "a", "b"], 2);
     assert!(r["diagnostic"].as_str().unwrap().contains("symlink"));
 }
+
+#[test]
+fn imported_constants_are_observed_as_values_and_in_unchanged_callers() {
+    let dir = tempdir().unwrap();
+    for root in ["a", "b"] {
+        let app = dir.path().join(root);
+        write(
+            &app,
+            "quote.ts",
+            "import {rate} from './rate.js'; export const total=x=>x*rate;",
+        );
+        write(&app, "rate.ts", "const base=10;export const rate=base/100;");
+    }
+    let args = ["app", "a", "b"];
+    assert_eq!(run(dir.path(), &args, 0)["coverage"]["verified"], 2);
+    write(dir.path(), "b/rate.ts", "export const rate=0.2;");
+    let report = run(dir.path(), &args, 1);
+    assert_eq!(report["coverage"]["different"], 2);
+    assert_eq!(report["changed_files"], 1);
+    let value = &report["files"][1]["module"]["entries"][0];
+    assert_eq!(value["shape"]["kind"], "constant");
+    assert_eq!(
+        value["observations"][0]["counterexamples"][0]["inputs"],
+        json!([])
+    );
+    write(dir.path(), "a/rate.ts", "export const rate=0;");
+    write(dir.path(), "b/rate.ts", "export const rate=-0;");
+    assert_eq!(run(dir.path(), &args, 1)["coverage"]["different"], 2);
+}
+
+fn config(path: &Path, target: &str) {
+    write(
+        path,
+        "tsconfig.json",
+        &json!({"compilerOptions":{"moduleResolution":"bundler","paths":{"@/*":[target]}}})
+            .to_string(),
+    );
+}
+
+#[test]
+fn project_config_retargeting_invalidates_unchanged_callers() {
+    let dir = tempdir().unwrap();
+    for root in ["a", "b"] {
+        let path = dir.path().join(root);
+        config(&path, "./left/*");
+        write(&path, "left/rules/index.ts", "export const age=18;");
+        write(&path, "right/rules/index.ts", "export const age=21;");
+        write(
+            &path,
+            "pricing.ts",
+            "import {age} from '@/rules';export const allowed=x=>x>=age;",
+        );
+        write(
+            &path,
+            "entry.ts",
+            "import {allowed as check} from './pricing'; export const run=x=>check(x);",
+        );
+    }
+    let args = ["project", "a", "b"];
+    let r = run(dir.path(), &args, 0);
+    assert_eq!(r["coverage"]["verified"], 4);
+    assert_eq!(r["project"]["graphs"][0]["resolved"], 2);
+    assert_eq!(r["project"]["affected"], json!([]));
+    config(&dir.path().join("b"), "./right/*");
+    let r = run(dir.path(), &args, 1);
+    assert_eq!(r["changed_files"], 1);
+    assert_eq!(r["coverage"]["different"], 2);
+    assert_eq!(r["project"]["affected"].as_array().unwrap().len(), 5);
+    assert_eq!(r["files"][0]["status"], "NOT_EQUIVALENT");
+    assert_ne!(
+        r["project"]["config_sha256"][0],
+        r["project"]["config_sha256"][1]
+    );
+    run(dir.path(), &["app", "a", "b"], 2);
+}
+
+#[test]
+fn graph_indexes_jsx_reexports_and_dynamic_literals_without_verifying_them() {
+    let dir = tempdir().unwrap();
+    for root in ["a", "b"] {
+        let path = dir.path().join(root);
+        config(&path, "./*");
+        write(
+            &path,
+            "app/page.tsx",
+            "import type {T} from './type';import {x} from '@/lib';import React from 'react';export default function Page(){return <p>{x}</p>}",
+        );
+        write(
+            &path,
+            "lib.ts",
+            "export {x} from './const';export const load=()=>import('./lazy');export const unknown=n=>import(n);",
+        );
+        write(&path, "const.ts", "export const x=1;");
+        write(&path, "lazy.ts", "export const one=()=>1;");
+        write(
+            &path,
+            "unit.test.ts",
+            "import {x} from './const';export const read=()=>x;",
+        );
+    }
+    write(dir.path(), "b/const.ts", "export const x=2;");
+    let r = run(dir.path(), &["project", "a", "b"], 2);
+    let graph = &r["project"]["graphs"][0];
+    assert_eq!(
+        graph["reachable"],
+        json!(["app/page.js", "const.js", "lazy.js", "lib.js"])
+    );
+    assert_eq!(graph["test_files"], 1);
+    assert_eq!(graph["resolved"], 4);
+    assert_eq!(graph["unresolved"], 2);
+    assert_eq!(
+        r["project"]["affected"],
+        json!(["app/page.js", "const.js", "lib.js", "unit.test.js"])
+    );
+    assert_eq!(r["coverage"]["different"], 2);
+    assert_eq!(r["files"][0]["status"], "UNSUPPORTED");
+}
+
+#[test]
+fn project_rejects_ambiguous_or_unvalidated_resolution() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("a");
+    let args = ["project", "a", "a"];
+    write(&path, "api.ts", "export const x=1;");
+    write(
+        &path,
+        "main.ts",
+        "import {x} from './api'; export const get=()=>x;",
+    );
+    run(dir.path(), &args, 2);
+    for target in ["../*", "./../*", "./sub/../../*", "https://external/*"] {
+        config(&path, target);
+        run(dir.path(), &args, 2);
+    }
+    write(
+        &path,
+        "tsconfig.json",
+        r#"{"extends":"../base.json","compilerOptions":{"moduleResolution":"bundler"}}"#,
+    );
+    let inherited = run(dir.path(), &args, 2);
+    assert_eq!(inherited["coverage"]["unresolved"], 1);
+    config(&path, "./*");
+    write(&path, "api/index.ts", "export const x=2;");
+    let r = run(dir.path(), &args, 2);
+    assert_eq!(
+        r["project"]["graphs"][0]["modules"]["main.js"]["requests"][0]["diagnostic"],
+        "ambiguous file and index"
+    );
+}
+
+#[test]
+fn git_project_mode_tracks_transitive_dependencies_even_in_unmodified_pages() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    git(root, &["init", "-q"]);
+    config(root, "./*");
+    write(root, "math.ts", "export const rate=1;");
+    write(
+        root,
+        "price.ts",
+        "import {rate} from './math';export const cost=x=>x*rate;",
+    );
+    write(
+        root,
+        "app/page.tsx",
+        "import {cost} from '@/price';export default function Page(){return <span>{cost(1)}</span>}",
+    );
+    git(root, &["add", "."]);
+    git(root, &["commit", "-qm", "initial"]);
+    write(root, "math.ts", "export const rate=2;");
+    let r = run(root, &["project", "--against", "HEAD"], 2);
+    assert_eq!(r["changed_files"], 1);
+    assert_eq!(
+        r["project"]["affected"],
+        json!(["app/page.js", "math.js", "price.js"])
+    );
+    assert_eq!(r["coverage"]["different"], 2);
+}
+
+#[test]
+fn a_new_ambiguous_resolution_marks_unchanged_importers_and_their_callers() {
+    let dir = tempdir().unwrap();
+    for name in ["a", "b"] {
+        let path = dir.path().join(name);
+        config(&path, "./*");
+        write(&path, "rules/index.ts", "export const rate=1;");
+        write(
+            &path,
+            "quote.ts",
+            "import {rate} from './rules';export const cost=x=>x*rate;",
+        );
+        write(
+            &path,
+            "app/page.tsx",
+            "import {cost} from '@/quote';export default function Page(){return <p>{cost(1)}</p>}",
+        );
+    }
+    write(dir.path(), "b/rules.ts", "export const rate=2;");
+    for (a, b) in [("a", "b"), ("b", "a")] {
+        let r = run(dir.path(), &["project", a, b], 2);
+        assert_eq!(
+            r["project"]["affected"],
+            json!(["app/page.js", "quote.js", "rules.js"])
+        );
+        assert_eq!(r["changed_files"], 1);
+    }
+}

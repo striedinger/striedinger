@@ -115,3 +115,71 @@ fn no_boolean_surrogate_can_leak_into_general_string_semantics() {
     let eager = "export function run(x){const ignored=x+x;return x==='up';}";
     assert!(pair(a, eager, "").is_err());
 }
+
+#[test]
+fn module_constants_obey_initialization_order_and_keep_their_kind() {
+    let source = "import {limit as max} from './dep.js';const step=2;const cap=max*step;export const run=x=>x>=cap;";
+    let equivalent = "export const run=n=>n>=20;";
+    let entry = pair(source, equivalent, "export const limit=10;").unwrap();
+    assert_eq!(
+        entry.components[0][0].function,
+        entry.components[0][1].function
+    );
+    for bad in [
+        "const y=z; const z=1; export const run=x=>x;",
+        "const y=y; export const run=x=>x;",
+        "const y=read(); export const run=x=>x;",
+        "const y=1; export function run(x){const y=y;return y;}",
+        "const y=1; export function run(x){const z=y;const y=3;return z;}",
+        "const y=1; export const run=x=>y();",
+        "let y=1;export const run=x=>y;",
+        "const y={k:effect()};export const run=x=>x;",
+        "const y='1'+1; export const run=x=>y;",
+        "import {limit} from './dep.js'; export const run=x=>limit();",
+    ] {
+        assert!(pair(bad, bad, "export const limit=42;").is_err(), "{bad}");
+    }
+    assert!(pair("export const run=1;", "export const run=()=>1;", "").is_err());
+}
+
+#[test]
+fn constants_preserve_number_rounding_and_parameter_shadowing() {
+    let a = "const k=9007199254740992;export const run=(x)=>k+1-k;";
+    let b = "export const run=(x)=>0;";
+    let entry = pair(a, b, "").unwrap();
+    assert_eq!(
+        evaluate(&entry.components[0][0].function, &[Value::Null]).unwrap(),
+        Value::Number(0)
+    );
+    let shadow = pair(
+        "const k=42;export const run=k=>k;",
+        "export const run=x=>x;",
+        "",
+    )
+    .unwrap();
+    assert_eq!(
+        shadow.components[0][0].function,
+        shadow.components[0][1].function
+    );
+}
+
+#[test]
+fn literal_tables_can_initialize_but_cannot_escape_or_execute_code() {
+    let data = "const table={x:[-1,'ok'],y:{a:true}} as const;export const run=x=>x;";
+    assert!(pair(data, data, "").is_ok());
+    for init in [
+        "{[effect()]:1}",
+        "{get x(){return 1;}}",
+        "{...other}",
+        "[...xs]",
+        "[effect()]",
+        "{x:{y:read()}}",
+    ] {
+        let source = format!("const table={init};export const run=x=>x;");
+        assert!(pair(&source, &source, "").is_err(), "{source}");
+    }
+    for body in ["table", "table.x", "table[x]", "!!table"] {
+        let source = format!("const table={{x:1}};export const run=x=>{body};");
+        assert!(pair(&source, &source, "").is_err());
+    }
+}

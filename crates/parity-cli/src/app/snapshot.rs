@@ -1,4 +1,6 @@
-use parity_core::{Language, ModuleSource, sha256};
+use parity_core::{
+    Application, Intrinsics, Language, ModuleSource, ProjectFile, ProjectGraph, sha256,
+};
 use std::{
     collections::BTreeMap,
     fs,
@@ -16,6 +18,7 @@ pub(super) struct File {
     pub path: String,
     pub digest: String,
     pub source: Result<(Language, String)>,
+    auxiliary: Option<String>,
 }
 impl File {
     pub fn source(&self) -> Result<ModuleSource<'_>> {
@@ -36,6 +39,34 @@ pub(super) struct Snapshot {
 }
 
 impl Snapshot {
+    pub fn project(&self, intrinsics: Intrinsics) -> Result<(Application<'_>, ProjectGraph)> {
+        let config = self
+            .files
+            .get("tsconfig.json")
+            .and_then(|f| f.auxiliary.as_deref())
+            .ok_or("expected a UTF-8 tsconfig.json at the project root, at most 64 KiB")?;
+        let sources = self
+            .files
+            .iter()
+            .filter(|(key, _)| matches!(key.rsplit_once('.'), Some((_, "js" | "mjs"))))
+            .map(|(key, f)| {
+                (
+                    key.clone(),
+                    ProjectFile {
+                        path: &f.path,
+                        text: f
+                            .source
+                            .as_ref()
+                            .ok()
+                            .map(|(_, t)| t.as_str())
+                            .or(f.auxiliary.as_deref()),
+                    },
+                )
+            })
+            .collect();
+        Application::project(config, &sources, intrinsics)
+    }
+
     fn insert(&mut self, name: &str, data: Vec<u8>) -> Result<()> {
         self.bytes += data.len();
         if self.files.len() >= MAX_FILES || self.bytes > MAX_TREE || data.len() > MAX_FILE {
@@ -51,6 +82,13 @@ impl Snapshot {
             Some("tsx" | "jsx") => path.with_extension("js"),
             _ => path.to_owned(),
         };
+        let auxiliary = if (name == "tsconfig.json" || matches!(ext, Some("tsx" | "jsx")))
+            && data.len() <= 65536
+        {
+            std::str::from_utf8(&data).ok().map(str::to_owned)
+        } else {
+            None
+        };
         let source = match ext {
             Some("tsx" | "jsx") => Err("JSX rendering and effects are unsupported".into()),
             Some("ts" | "mts" | "mjs" | "js") if data.len() <= 65536 => language.and_then(|lang| {
@@ -63,6 +101,7 @@ impl Snapshot {
         };
         let file = File {
             path: name.to_owned(),
+            auxiliary,
             digest,
             source,
         };

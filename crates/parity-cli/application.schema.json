@@ -86,6 +86,27 @@
       "type": "object",
       "required": ["verified", "different", "unresolved", "isolated"],
       "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 2048 }
+    },
+    "project": {
+      "type": "object",
+      "required": ["config_sha256", "graphs", "affected", "scope"],
+      "properties": {
+        "config_sha256": {
+          "$ref": "urn:parity:module:v1#/$defs/pair",
+          "items": { "$ref": "#/$defs/hash" }
+        },
+        "graphs": {
+          "$ref": "urn:parity:module:v1#/$defs/pair",
+          "items": { "$ref": "#/$defs/graph" }
+        },
+        "affected": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "scope": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false,
@@ -156,6 +177,75 @@
         }
       ],
       "additionalProperties": false
+    },
+    "request": {
+      "type": "object",
+      "required": ["kind", "specifier", "target", "diagnostic"],
+      "properties": {
+        "kind": { "enum": ["import", "reexport", "dynamic"] },
+        "specifier": { "type": "string" },
+        "target": {},
+        "diagnostic": {}
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "target": { "type": "string", "minLength": 1 },
+            "diagnostic": { "type": "null" }
+          }
+        },
+        {
+          "properties": {
+            "target": { "type": "null" },
+            "diagnostic": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    },
+    "dependencies": {
+      "type": "object",
+      "required": ["source", "requests", "diagnostic"],
+      "properties": {
+        "source": { "type": "string", "minLength": 1 },
+        "requests": { "type": "array", "items": { "$ref": "#/$defs/request" } },
+        "diagnostic": { "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    },
+    "graph": {
+      "type": "object",
+      "required": [
+        "aliases",
+        "modules",
+        "indexed",
+        "resolved",
+        "unresolved",
+        "test_files",
+        "route_roots",
+        "reachable",
+        "inherited"
+      ],
+      "properties": {
+        "aliases": { "type": "object", "additionalProperties": { "type": "string" } },
+        "modules": { "type": "object", "additionalProperties": { "$ref": "#/$defs/dependencies" } },
+        "indexed": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "resolved": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "unresolved": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "test_files": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "route_roots": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "reachable": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "inherited": { "type": "boolean" }
+      },
+      "additionalProperties": false
     }
   },
   "allOf": [
@@ -178,6 +268,11 @@
               "different": { "const": 0 },
               "unresolved": { "const": 0 },
               "isolated": { "const": 0 }
+            }
+          },
+          "project": {
+            "properties": {
+              "graphs": { "items": { "properties": { "inherited": { "const": false } } } }
             }
           }
         }
