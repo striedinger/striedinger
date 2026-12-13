@@ -166,14 +166,24 @@ fn compare(
     r: &mut Json,
 ) -> Result<(), String> {
     let started = Instant::now();
-    let graphs = if project {
-        let [a, b] = trees.map(Snapshot::project);
-        Some([
-            a.map_err(|e| format!("original: {e}"))?,
-            b.map_err(|e| format!("candidate: {e}"))?,
-        ])
+    let (apps, graphs) = if project {
+        let [a, b] = trees.map(|tree| tree.project(opts.intrinsics));
+        let (left, lgraph) = a.map_err(|e| format!("original: {e}"))?;
+        let (right, rgraph) = b.map_err(|e| format!("candidate: {e}"))?;
+        ([left, right], Some([lgraph, rgraph]))
     } else {
-        None
+        let apps = trees.map(|tree| {
+            Application::new(
+                tree.files
+                    .iter()
+                    .filter_map(|(key, file)| {
+                        file.source().ok().map(|source| (key.clone(), source))
+                    })
+                    .collect(),
+                opts.intrinsics,
+            )
+        });
+        (apps, None)
     };
     let mut keys: BTreeSet<_> = trees
         .iter()
@@ -188,17 +198,6 @@ fn compare(
     if keys.is_empty() {
         return Err("empty application".into());
     }
-    let apps = [0, 1].map(|i| {
-        let tree = trees[i];
-        Application::linked(
-            tree.files
-                .iter()
-                .filter_map(|(key, file)| file.source().ok().map(|source| (key.clone(), source)))
-                .collect(),
-            opts.intrinsics,
-            graphs.as_ref().map(|g| &g[i]),
-        )
-    });
     let mut run = Run {
         apps,
         remaining: 2048,

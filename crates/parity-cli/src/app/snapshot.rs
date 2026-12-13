@@ -1,4 +1,6 @@
-use parity_core::{Language, ModuleSource, ProjectFile, ProjectGraph, sha256};
+use parity_core::{
+    Application, Intrinsics, Language, ModuleSource, ProjectFile, ProjectGraph, sha256,
+};
 use std::{
     collections::BTreeMap,
     fs,
@@ -37,7 +39,7 @@ pub(super) struct Snapshot {
 }
 
 impl Snapshot {
-    pub fn project(&self) -> Result<ProjectGraph> {
+    pub fn project(&self, intrinsics: Intrinsics) -> Result<(Application<'_>, ProjectGraph)> {
         let config = self
             .files
             .get("tsconfig.json")
@@ -62,7 +64,7 @@ impl Snapshot {
                 )
             })
             .collect();
-        ProjectGraph::new(config, &sources)
+        Application::project(config, &sources, intrinsics)
     }
 
     fn insert(&mut self, name: &str, data: Vec<u8>) -> Result<()> {

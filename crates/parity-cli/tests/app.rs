@@ -384,3 +384,32 @@ fn git_project_mode_tracks_transitive_dependencies_even_in_unmodified_pages() {
     );
     assert_eq!(r["coverage"]["different"], 2);
 }
+
+#[test]
+fn a_new_ambiguous_resolution_marks_unchanged_importers_and_their_callers() {
+    let dir = tempdir().unwrap();
+    for name in ["a", "b"] {
+        let path = dir.path().join(name);
+        config(&path, "./*");
+        write(&path, "rules/index.ts", "export const rate=1;");
+        write(
+            &path,
+            "quote.ts",
+            "import {rate} from './rules';export const cost=x=>x*rate;",
+        );
+        write(
+            &path,
+            "app/page.tsx",
+            "import {cost} from '@/quote';export default function Page(){return <p>{cost(1)}</p>}",
+        );
+    }
+    write(dir.path(), "b/rules.ts", "export const rate=2;");
+    for (a, b) in [("a", "b"), ("b", "a")] {
+        let r = run(dir.path(), &["project", a, b], 2);
+        assert_eq!(
+            r["project"]["affected"],
+            json!(["app/page.js", "quote.js", "rules.js"])
+        );
+        assert_eq!(r["changed_files"], 1);
+    }
+}

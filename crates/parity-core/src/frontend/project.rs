@@ -14,7 +14,7 @@ pub struct ProjectFile<'a> {
 
 type Files<'a> = BTreeMap<String, ProjectFile<'a>>;
 
-#[derive(Serialize)]
+#[derive(Serialize, PartialEq, Eq)]
 struct Request {
     kind: &'static str,
     specifier: String,
@@ -340,6 +340,13 @@ impl ProjectGraph {
     #[must_use]
     pub fn affected(&self, other: &Self, mut changed: BTreeSet<String>) -> BTreeSet<String> {
         let mut reverse = BTreeMap::<&str, Vec<&str>>::new();
+        for (path, before) in &self.modules {
+            if let Some(after) = other.modules.get(path)
+                && before.requests != after.requests
+            {
+                changed.insert(path.clone());
+            }
+        }
         for graph in [self, other] {
             if changed.contains("tsconfig.json") {
                 changed.extend(graph.modules.keys().cloned());

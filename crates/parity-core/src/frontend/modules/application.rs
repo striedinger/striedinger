@@ -2,7 +2,7 @@ use super::{
     Comparison, DefaultExport, ImportOrExportKind, Intrinsics, Parsed, compare, identifier,
     parse_side, with_module,
 };
-use crate::{Expr, Function, Language, ProjectGraph, Shape, Value};
+use crate::{Expr, Function, Language, ProjectFile, ProjectGraph, Shape, Value};
 use oxc_ast::ast::{
     Declaration, Expression, ImportDeclarationSpecifier as Specifier, Program, Statement,
     VariableDeclarationKind,
@@ -288,9 +288,41 @@ impl<'a> Application<'a> {
         Self::linked(sources, intrinsics, None)
     }
 
-    /// Link a snapshot under the reported project resolution assumptions.
-    #[must_use]
-    pub fn linked(
+    /// Derive the resolution graph and semantic sources from the same snapshot.
+    ///
+    /// # Errors
+    /// Rejects invalid project configuration and inconsistent runtime paths.
+    pub fn project(
+        config: &str,
+        files: &BTreeMap<String, ProjectFile<'a>>,
+        intrinsics: Intrinsics,
+    ) -> Result<(Self, ProjectGraph), String> {
+        let graph = ProjectGraph::new(config, files)?;
+        let mut sources = BTreeMap::new();
+        for (key, file) in files {
+            let path = std::path::Path::new(file.path);
+            let (extension, language) = match path.extension().and_then(std::ffi::OsStr::to_str) {
+                Some("ts") => ("js", Some(Language::TypeScript)),
+                Some("mts") => ("mjs", Some(Language::TypeScript)),
+                Some("js") => ("js", Some(Language::JavaScript)),
+                Some("mjs") => ("mjs", Some(Language::JavaScript)),
+                Some("tsx" | "jsx") => ("js", None),
+                _ => return Err("unrecognized project module".into()),
+            };
+            if path.with_extension(extension).to_str() != Some(key.as_str())
+                || file.path.ends_with(".d.ts")
+                || file.path.ends_with(".d.mts")
+            {
+                return Err(format!("invalid runtime mapping for {}", file.path));
+            }
+            if let (Some(text), Some(language)) = (file.text, language) {
+                sources.insert(key.clone(), ModuleSource { text, language });
+            }
+        }
+        Ok((Self::linked(sources, intrinsics, Some(&graph)), graph))
+    }
+
+    fn linked(
         sources: BTreeMap<String, ModuleSource<'a>>,
         intrinsics: Intrinsics,
         graph: Option<&ProjectGraph>,
