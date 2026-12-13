@@ -89,7 +89,7 @@ The report includes `preserved_operation` with the exact operand digest and both
 - For a chain of static properties rooted in an initialized site binding, the report records the binding and path in `receiver`. The path admits optional access and a final zero-argument call. The Node replay constructs a fresh null-prototype object at each step with a getter for the specified property. Optional accesses take the non-null path. For a call the final value is a function returning the proposed completion. Parity checks the getter and invocation counts and replays both decisions. A direct call on a binding needs no path. The limit is 16 properties of up to 256 UTF-8 bytes each. The witness describes a possible value of the binding at the site. It makes no claim about whether an initializer or caller actually supplies it.
 - Otherwise `receiver` is null. For instance, an imported predicate may always return false. If the continuations disagree only for certain results, Parity records a `continuation_difference` and reports `INCONCLUSIVE` with no source counterexample. The same restriction applies when the operation may never complete normally.
 
-The `--jsx-effects` workload extends the nested patch with the image optimizer, podcast playback sheet and MTA location controls. The regression changes two optimizer decisions from completed to failed status.
+The `--jsx-effects` workload extends the nested patch with the image optimizer, podcast playback sheet and MTA location controls. The regression changes two optimizer decisions from completed to queued status.
 
 ### Preserving a test under double negation
 
