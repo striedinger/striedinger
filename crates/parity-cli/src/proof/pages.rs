@@ -1,8 +1,11 @@
-use super::{Json, audit, json, pinned_lean, read_bounded, run_lean, sha256, write_new};
-use std::{fmt::Write, time::Instant};
+use super::{
+    Json, json,
+    links::{self, LIMIT},
+    sha256,
+};
+use std::fmt::Write;
 
 pub(crate) const MODEL: &str = include_str!("../../../parity-core/proofs/QueryPage.lean");
-const LIMIT: usize = 262_144;
 
 fn number(v: &Json) -> u64 {
     v.as_u64().expect("query page unsigned index")
@@ -83,48 +86,6 @@ fn obligation(digest: &str, pages: &[Json]) -> Result<(String, String), String> 
     Ok((script, expected))
 }
 
-fn bind(args: &[String], report: &mut Json) -> Result<(), String> {
-    let mut runtime = Json::Null;
-    let options: Vec<_> = std::iter::once("--runtime".to_owned())
-        .chain(args.iter().cloned())
-        .collect();
-    crate::app::emission::compare(&options, &mut runtime, None)?;
-    report["application_status"] = runtime["status"].take();
-    report["origin"] = runtime["origin"].take();
-    if runtime["query_pages"].is_null() {
-        report["status"] = json!("UNSUPPORTED");
-        return Err("no supported query page links".into());
-    }
-    for key in ["query_projections", "query_loaders", "query_pages"] {
-        if runtime[key]["analysis"]["truncated"] != false {
-            return Err(format!("incomplete {key} scan"));
-        }
-    }
-    let mut binding = json!({});
-    report["scan_ms"] = runtime["query_projections"]
-        .as_object_mut()
-        .expect("query report")
-        .remove("duration_ms")
-        .expect("scan time");
-    for key in [
-        "parity",
-        "compiler",
-        "semantic_model",
-        "specification_revision",
-        "snapshot_sha256",
-        "emitted_snapshot_sha256",
-        "assumptions",
-        "query_projections",
-        "query_loaders",
-        "query_pages",
-    ] {
-        binding[key] = runtime[key].take();
-    }
-    report["binding_sha256"] = json!(sha256(binding.to_string().as_bytes()));
-    report["binding"] = binding;
-    Ok(())
-}
-
 pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     *report = json!({
         "schema_version":"parity.page-proof.v1","status":"INCONCLUSIVE","semantic_model":"query-forwarding-v1",
@@ -136,46 +97,15 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         "model_sha256":sha256(MODEL.as_bytes()),
         "resource_budget":{"proof_process_seconds":20,"lean_memory_mb":2048,"proof_bytes":LIMIT,"pages":8}
     });
-    let [action, path, rest @ ..] = args else {
-        return Err("expected a proof option, artifact path and comparison inputs".into());
-    };
-    let verify = match action.as_str() {
-        "--emit-lean" => false,
-        "--check-lean" => true,
-        _ => return Err("expected --emit-lean or --check-lean".into()),
-    };
-    if path.is_empty() {
-        return Err("empty page proof path".into());
-    }
-    bind(rest, report)?;
-    let digest = report["binding_sha256"]
-        .as_str()
-        .expect("page digest")
-        .to_owned();
-    let pages = report["binding"]["query_pages"]["analysis"]["matches"]
-        .as_array()
-        .expect("page matches");
-    let count = pages.len();
-    if count == 0 || count > 8 {
-        return Err("expected one to eight page links".into());
-    }
-    let (script, expected) = obligation(&digest, pages)?;
-    if verify && read_bounded(path, LIMIT as u64)? != script {
-        return Err("artifact differs from regenerated page proof".into());
-    }
-    let lean = pinned_lean()?;
-    let start = Instant::now();
-    let output = run_lean(&script)?;
-    report["proof_checking_ms"] = json!(start.elapsed().as_secs_f64() * 1000.);
-    if output.status.code() == Some(124) {
-        report["status"] = json!("TIMEOUT");
-        return Err("Lean page proof exceeded deadline".into());
-    }
-    audit(&output, &expected)?;
-    if !verify {
-        write_new(path, script.as_bytes())?;
-    }
-    report["proof_artifact"] = json!({"path":path,"action":action,"sha256":sha256(script.as_bytes()),"lean":lean,"axioms":[],"theorems":count,"namespace":format!("Parity.QueryPage.B{digest}")});
-    report["status"] = json!("PROVEN_EQUIVALENT");
-    Ok(())
+    links::run(
+        &links::Spec {
+            name: "query page",
+            namespace: "QueryPage",
+            sections: &["query_projections", "query_loaders", "query_pages"],
+            section: "query_pages",
+            obligation,
+        },
+        args,
+        report,
+    )
 }

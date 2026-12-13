@@ -1,6 +1,8 @@
 mod batch;
 mod choice;
 pub(crate) mod hosts;
+pub(crate) mod interactions;
+mod links;
 pub(crate) mod pages;
 pub(crate) use batch::verify as verify_batch;
 
