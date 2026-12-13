@@ -36,6 +36,8 @@ pub struct ProjectGraph {
     route_roots: BTreeSet<String>,
     reachable: BTreeSet<String>,
     pub inherited: bool,
+    #[serde(skip)]
+    pub(super) react_jsx: bool,
 }
 
 fn safe(path: &str) -> bool {
@@ -260,6 +262,16 @@ impl ProjectGraph {
             route_roots: BTreeSet::new(),
             reachable: BTreeSet::new(),
             inherited: config.get("extends").is_some(),
+            react_jsx: options["jsx"] == "react-jsx"
+                && [
+                    "jsxImportSource",
+                    "jsxFactory",
+                    "jsxFragmentFactory",
+                    "plugins",
+                    "outFile",
+                ]
+                .iter()
+                .all(|key| options.get(key).is_none()),
         };
         std::thread::scope(|scope| {
             std::thread::Builder::new()

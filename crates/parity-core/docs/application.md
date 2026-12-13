@@ -20,7 +20,7 @@ target/release/parity app /tmp/evidence/compiled /tmp/evidence/broken --assume-n
 
 The rewrite verifies all nine public functions and eleven result components. In the last command only the percentage library changes. Changing a divisor from 100 to 10 makes the unchanged caller's `quote(1, 10, 0, 0).payable` return false instead of true. Inverting the direction test also changes the calculator's behavior. Eight observations differ across three files. Node replays generated code for validated IR with reconstructed inputs, never the application itself.
 
-For extensionless imports, aliases, JSX dependency discovery and TypeScript trace validation see [project checks](projects.md).
+For [complete linked JSX applications](projects.md#complete-jsx-applications), extensionless imports, aliases, JSX dependency discovery and TypeScript trace validation see [project checks](projects.md).
 
 ## What a pass means
 

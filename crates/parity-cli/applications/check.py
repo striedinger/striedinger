@@ -437,6 +437,117 @@ function run(Component) {
             if labels != [item["text"], outputs[i][step]["text"]]:
                 raise RuntimeError((step, i, labels, outputs))
     print("Checked three React StrictMode components across eight renders with batched clicks, prop changes and reset")
+    check_instances(cli, view, original, rewrite, driver, replay)
+
+
+def check_instances(cli, folder, original, rewrite, driver, replay):
+    projects = [folder / "before", folder / "after"]
+    page = """import {Panel} from "./panel";
+export default function Page() {
+  return <div><Panel title="left"/><Panel title="right"/></div>;
+}"""
+    for project, source in zip(projects, (original, rewrite), strict=True):
+        project.mkdir()
+        (project / "tsconfig.json").write_text('{"compilerOptions":{"moduleResolution":"bundler","jsx":"react-jsx"}}')
+        (project / "panel.tsx").write_text(source.replace("function Panel", "export function Panel"))
+        (project / "page.tsx").write_text(page)
+    result = subprocess.run([cli, "project", *projects], check=True, capture_output=True, timeout=30)
+    report = json.loads(result.stdout)
+    if report["coverage"]["verified"] != 2:
+        raise RuntimeError(report["coverage"])
+    entry = report["files"][0]["linked_jsx"]["entries"][0]
+    if entry["ir"]["reachable_pairs"] != 9:
+        raise RuntimeError("Expected independent state slots")
+    twins = """
+const outputs = [];
+const clicks = [];
+const child = title => React.createElement(Panel, {title});
+React.act(() => root.render(React.createElement(React.StrictMode, null,
+  React.createElement("div", null, child("left"), child("right")))));
+for (const index of [null,0,2,0,3,2,2,1,3]) {
+  if (index !== null) {
+    React.act(() => container.querySelectorAll("button")[index].click());
+    clicks.push(index);
+  }
+  outputs.push({clicks:[...clicks], labels:[...container.querySelectorAll("button")].map(b => b.textContent)});
+}
+console.log(JSON.stringify(outputs));
+"""
+    emitted = (folder / "original.js").read_text()
+    script = driver + "(function(require,exports) {\n" + emitted + twins + "\n})(peers,{});"
+    output = subprocess.run(["node", "-"], input=script.encode(), cwd=root, capture_output=True, timeout=15)
+    if output.returncode or output.stderr:
+        raise RuntimeError(output.stderr)
+    for item in json.loads(output.stdout):
+        data = {"trees": entry["ir"]["declarations"], "props": {}, "clicks": item["clicks"]}
+        actual = subprocess.run(["node", "--permission", "-e", replay], input=json.dumps(data).encode(),
+                                check=True, capture_output=True, timeout=5)
+        for tree in json.loads(actual.stdout)[1]:
+            labels = [button["children"][0]["payload"] for child in tree["children"] for button in child["children"]]
+            if labels != item["labels"]:
+                raise RuntimeError((item, labels))
+    print("Compared two independent mounted instances with React across nine renders")
+
+
+def check_linked_views(cli, folder, validator):
+    views = folder / "linked-views"
+    views.mkdir()
+    root_component = """import {Match} from "../match";
+export default function Page({first, second}: {first: string | null, second: string | null}) {
+  return <main><Match value={first}/><Match value={second}/></main>;
+}
+"""
+    match = """import {useMemo, useState} from "react";
+import {RegexGroupValue} from "./regex-group-value";
+export function Match({value}: {value: string | null}) {
+  const [shown, setShown] = useState(false);
+  const label = useMemo(() => shown ? "Hide" : "Show", [shown]);
+  return <section>
+    <button type="button" onClick={() => setShown(v => !v)}>{label}</button>
+    {shown ? <RegexGroupValue unmatchedLabel="unmatched" value={value}/> : null}
+  </section>;
+}
+"""
+    path = root / "apps/web/app/[locale]/tools/_tools/developer/regex-tester/regex-group-value.tsx"
+    group = path.read_text()
+    if group.count('value === "" ? "∅" : value') != 1:
+        raise RuntimeError("Expected empty group presentation")
+    config = {"compilerOptions": {"moduleResolution": "bundler", "module": "ESNext", "jsx": "react-jsx"}}
+    for name in ("original", "rewrite", "mutant"):
+        side = views / name
+        (side / "app").mkdir(parents=True)
+        (side / "tsconfig.json").write_text(json.dumps(config))
+        (side / "app/page.tsx").write_text(root_component)
+        (side / "match.tsx").write_text(match.replace("v => !v", "!shown") if name == "rewrite" else match)
+        if name == "original":
+            (side / "regex-group-value.tsx").write_text(group)
+            continue
+        replacement = 'value !== "" ? value : "∅"' if name == "rewrite" else 'value'
+        (side / "regex-group-value.tsx").write_text(group.replace('value === "" ? "∅" : value', replacement))
+        proc = subprocess.run([cli, "project", views / "original", side], capture_output=True, timeout=45)
+        report = json.loads(proc.stdout)
+        validator.validate(report)
+        (views / f"{name}.json").write_bytes(proc.stdout)
+        different = name == "mutant"
+        if proc.returncode != int(different) or report["coverage"] != {
+                "total": 3, "different": 3 if different else 0, "unresolved": 0,
+                "observations": 3, "verified": 0 if different else 3}:
+            raise RuntimeError(report["coverage"])
+        page = report["files"][0]
+        entry = page["linked_jsx"]["entries"][0]
+        if entry["ir"]["reachable_pairs"] != 4 or page["snapshots"][0] != page["snapshots"][1]:
+            raise RuntimeError("Expected two independent component instances in an unchanged page")
+        if different:
+            witness = entry["counterexamples"][0]
+            if report["project"]["affected_routes"] != ["app/page.js"] or not witness["clicks"]:
+                raise RuntimeError(witness)
+            if report["changed_files"] != 1 or len(report["project"]["differences"]) != 3:
+                raise RuntimeError("Expected one changed file and three observed differences")
+        else:
+            page["linked_jsx"].pop("linkage")
+            if validator.is_valid(report):
+                raise RuntimeError("Isolated observations cannot verify a linked application")
+    print("Verified all three linked JSX modules and caught a leaf mutation in the unchanged page after interaction")
 
 
 def check_build(cli, folder):
@@ -465,6 +576,7 @@ def check_build(cli, folder):
     check_next(cli, folder, application_schema)
     check_jsx(cli, folder)
     check_hooks(cli, folder)
+    check_linked_views(cli, folder, application_schema)
     output = subprocess.check_output([cli, "check", source_tree, folder / "emitted", "--assume-immutable-records"],
                                      cwd=root, timeout=30)
     build = json.loads(output)

@@ -11,7 +11,7 @@ jq '.project | {jsx, differences, affected_routes}' web.json
 
 Exit 0 on the focused command requires a nonempty selection and Z3 UNSAT for every selected declaration. A confirmed difference exits 1. Unsupported, inconclusive and timeout results without a confirmed difference exit 2. A change in exports or the addition of a component written in an unselected form can escape this comparison. The JSX report is now `parity.jsx.v2`, including inside project reports. Consumers of v1 should update their schema and read `scope` in the [JSON contract](../../parity-cli/jsx.schema.json).
 
-Project mode automatically considers paired JSX and TSX sources in unsupported files, after the linked and isolated function checks. Inspect `files[].jsx.entries` and `project.differences` with scope `jsx`. The JSX and local passes count some of the same names under different contracts. Do not add their coverage numbers. JSX results never upgrade a file or application verdict. An emitted JS file with JSX already compiled away is outside this pass.
+[Project mode](projects.md#complete-jsx-applications) first attempts to verify all exports of closed component modules when both projects explicitly select the standard React JSX transform. The isolated pass then considers paired JSX and TSX sources in unsupported files, after the linked and isolated function checks. Inspect `files[].jsx.entries` and `project.differences` with scope `jsx`. The JSX and local passes count some of the same names under different contracts. Do not add their coverage numbers. Isolated JSX results never upgrade a file or application verdict. Linked results appear separately in `files[].linked_jsx`. An emitted JS file with JSX already compiled away is outside this pass.
 
 ## Observation and assumptions
 
@@ -93,4 +93,4 @@ jq '.files[].jsx.entries[]? | select(.status == "NOT_EQUIVALENT") | {name, click
 
 This adds a synthetic comment toggle to both temporary copies of the real CaptionPreview component. One side always sets visibility to true. The other inverts the pending value. Both show the comment after one click when it is present. After two clicks the button labels differ even if the comment is empty. The tracked web sources stay unchanged.
 
-The next useful extensions are validated immutable record reads, prop-dependent transitions with explicit input histories and effect traces for callbacks. Imported component implementations need validated dependency links before any claims about their rendered output.
+The next useful extensions are validated immutable record reads, prop-dependent transitions with explicit input histories and effect traces for callbacks. External component implementations still need validated dependency links.

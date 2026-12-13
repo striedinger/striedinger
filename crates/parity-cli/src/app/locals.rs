@@ -36,7 +36,7 @@ pub(super) fn scan(
     let mut different = 0;
     let mut work: Vec<_> = files
         .iter_mut()
-        .filter(|f| f["status"] == "UNSUPPORTED")
+        .filter(|f| f["status"] == "UNSUPPORTED" && f["linked_jsx"].is_null())
         .collect();
     work.sort_by_key(|f| f["snapshots"][0] == f["snapshots"][1]);
     for file in work {
