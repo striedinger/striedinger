@@ -378,6 +378,7 @@
       }
     },
     "routes": { "$ref": "#/$defs/routeInventory" },
+    "script_checks": { "$ref": "#/$defs/scriptReport" },
     "registration_checks": { "$ref": "#/$defs/registrationReport" },
     "control_checks": { "$ref": "#/$defs/controlReport" },
     "interaction_checks": { "$ref": "#/$defs/interactionReport" },
@@ -658,6 +659,199 @@
         },
         "tree": {
           "$ref": "#/$defs/pageNode"
+        }
+      },
+      "additionalProperties": false
+    },
+    "scriptSite": {
+      "type": "object",
+      "required": ["export", "prop", "channel", "function", "payload", "replacement"],
+      "properties": {
+        "export": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "prop": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "channel": {
+          "enum": ["raw", "children"]
+        },
+        "function": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "payload": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "replacement": {
+          "const": [92, 117, 48, 48, 51, 99]
+        }
+      },
+      "additionalProperties": false
+    },
+    "scriptPair": {
+      "type": "object",
+      "required": ["path", "emitted_sha256", "sites"],
+      "properties": {
+        "path": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "emitted_sha256": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "urn:parity:emission:v1#/$defs/sha256"
+          }
+        },
+        "sites": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/scriptSite"
+          },
+          "contains": {
+            "properties": {
+              "channel": {
+                "const": "raw"
+              }
+            }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "scriptBinding": {
+      "type": "object",
+      "required": [
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "assumptions",
+        "trusted_computing_base",
+        "model_sha256",
+        "schema_version",
+        "checked_during_emission",
+        "resource_budget",
+        "analysis"
+      ],
+      "properties": {
+        "scope": {
+          "const": "JSON-LD script body at matched server render sites only. No component, props, client, framework or application equivalence."
+        },
+        "input_domain": {
+          "const": "Same prop read and serialization outcome. Any UTF-16 string including lone surrogates, or a shared abrupt or divergent prefix. Excludes normal non-string serialization results."
+        },
+        "observable_equivalence": {
+          "const": "Same serialized script text after replacing every less-than code unit, or the same stopped prefix."
+        },
+        "assumptions": {
+          "const": [
+            "Standard strict ESM and unmodified JSON.stringify and String.prototype.replaceAll. Shared inputs, serialization effects and scheduling. No interference, reflection or resource observations.",
+            "Standard JSX factory with ordinary data props, no interception or extra props. Only observe server script content, never the JSX descriptor.",
+            "Raw __html strings pass through unchanged. The child renderer preserves strings without U+003C as in React DOM 19.3.1 pushScriptImpl.",
+            "No observation of client rendering, hydration, transport, warnings, resource hoisting, metadata or other output."
+          ]
+        },
+        "trusted_computing_base": {
+          "const": [
+            "Git, filesystem, SHA-256, pinned TypeScript emission, Oxc AST and bindings",
+            "Parity script extraction, ECMAScript and React DOM correspondence, UTF-16 encoding and proof renderer",
+            "Lean 4.36.0 toolchain and kernel for checked artifacts only"
+          ]
+        },
+        "model_sha256": {
+          "const": "8e035294de2d147d95fed73d22d64899cf1f89ac6b6cd79fb9645b8911736f49"
+        },
+        "schema_version": {
+          "const": "parity.scripts.v1"
+        },
+        "checked_during_emission": {
+          "const": false
+        },
+        "resource_budget": {
+          "const": {
+            "files": 64,
+            "matches": 8,
+            "syntax_units": 8192
+          }
+        },
+        "analysis": {
+          "type": "object",
+          "required": ["scanned", "truncated", "matches"],
+          "properties": {
+            "scanned": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            },
+            "truncated": {
+              "type": "boolean"
+            },
+            "matches": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/scriptPair"
+              },
+              "maxItems": 8
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "scriptReport": {
+      "type": "object",
+      "required": [
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "assumptions",
+        "trusted_computing_base",
+        "model_sha256",
+        "schema_version",
+        "checked_during_emission",
+        "resource_budget",
+        "analysis",
+        "duration_ms"
+      ],
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/scriptBinding/properties/scope"
+        },
+        "input_domain": {
+          "$ref": "#/$defs/scriptBinding/properties/input_domain"
+        },
+        "observable_equivalence": {
+          "$ref": "#/$defs/scriptBinding/properties/observable_equivalence"
+        },
+        "assumptions": {
+          "$ref": "#/$defs/scriptBinding/properties/assumptions"
+        },
+        "trusted_computing_base": {
+          "$ref": "#/$defs/scriptBinding/properties/trusted_computing_base"
+        },
+        "model_sha256": {
+          "$ref": "#/$defs/scriptBinding/properties/model_sha256"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/scriptBinding/properties/schema_version"
+        },
+        "checked_during_emission": {
+          "$ref": "#/$defs/scriptBinding/properties/checked_during_emission"
+        },
+        "resource_budget": {
+          "$ref": "#/$defs/scriptBinding/properties/resource_budget"
+        },
+        "analysis": {
+          "$ref": "#/$defs/scriptBinding/properties/analysis"
+        },
+        "duration_ms": {
+          "type": "number",
+          "minimum": 0
         }
       },
       "additionalProperties": false

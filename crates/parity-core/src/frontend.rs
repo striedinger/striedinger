@@ -71,6 +71,8 @@ pub use query::{
     query_projections,
 };
 mod records;
+mod scripts;
+pub use scripts::{ScriptSite, script_pair};
 mod regexp;
 pub use modules::{Comparison, Entry, lower_comparison, lower_locals};
 pub use outputs::Shape;

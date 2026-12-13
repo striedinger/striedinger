@@ -32,6 +32,8 @@ target/release/parity app original-dir candidate-dir
 
 [The web PR gate](docs/emission.md#a-web-pr-gate-for-compiled-jsx-conditions) checks compiled JSX child decisions and includes a reproducible whole-web acceptance benchmark.
 
+[Server script proofs](docs/emission.md#prove-the-server-rendered-json-ld-body) compare JSON-LD payloads across raw HTML and JSX children with a source-bound Lean artifact.
+
 [TypeScript emission](docs/emission.md) checks every module under a pinned ESNext and React JSX compiler profile. By default its structural `PROVEN_EQUIVALENT` result means exact emitted byte identity. The [optional runtime policy](docs/emission.md#runtime-comparison-of-object-bindings) also recognizes optional trailing commas in destructured objects when source reflection is excluded. A mixed result can also include solver checks on changed JavaScript. The profile excludes framework builds and type checking.
 
 [Change verification](docs/changes.md) checks every edit across a fixed application tree. It accepts pure selector replacements for all JavaScript arguments and checks JSX values and branch conditions over initialized bindings. It can compare branch decisions following a preserved property read or call. A separate double-negation rule has a [standalone Lean theorem](proofs/JsxGuard.lean) for the abstract continuation. A successful result covers those substitutions under explicit context assumptions. Other edits block success.
