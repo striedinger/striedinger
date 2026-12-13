@@ -9,6 +9,7 @@ pub(super) struct Spec {
     pub namespace: &'static str,
     pub sections: &'static [&'static str],
     pub section: &'static str,
+    pub max_matches: usize,
     pub obligation: Obligation,
 }
 
@@ -75,8 +76,11 @@ pub(super) fn run(spec: &Spec, args: &[String], report: &mut Json) -> Result<(),
         .as_array()
         .expect("analysis matches");
     let count = matches.len();
-    if count == 0 || count > 8 {
-        return Err(format!("expected one to eight {} links", spec.name));
+    if count == 0 || count > spec.max_matches {
+        return Err(format!(
+            "expected one to {} {} links",
+            spec.max_matches, spec.name
+        ));
     }
     let (script, expected) = (spec.obligation)(&digest, matches)?;
     if verify && read_bounded(path, LIMIT as u64)? != script {

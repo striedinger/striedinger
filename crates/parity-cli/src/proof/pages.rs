@@ -99,6 +99,7 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     });
     links::run(
         &links::Spec {
+            max_matches: 8,
             name: "query page",
             namespace: "QueryPage",
             sections: &["query_projections", "query_loaders", "query_pages"],

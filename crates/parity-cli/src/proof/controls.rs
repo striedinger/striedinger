@@ -85,6 +85,7 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         json!({"proof_process_seconds":20,"lean_memory_mb":2048,"proof_bytes":LIMIT,"matches":8});
     links::run(
         &links::Spec {
+            max_matches: 8,
             name: "control",
             namespace: "Control",
             section: "control_checks",

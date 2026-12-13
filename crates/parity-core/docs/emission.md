@@ -595,6 +595,26 @@ At the historical homepage, `JsonLd` changed from a raw HTML prop to a string ch
 
 **Evidence.** The optional runtime `script_checks` section reports candidates with half-open byte ranges and emitted hashes. It never invokes Lean during ordinary emission. Text hints may miss sites. Scan up to 64 candidate pairs at 8,192 syntax units per module. A truncated scan or more than eight matches blocks proof generation. The artifact namespace binds both source and compiler output snapshots, tool profile, model, assumptions and sites. The 256 KiB script cap, 20-second Lean deadline and 2 GiB memory limit apply. Checking regenerates the entire script before invoking Lean and requires an empty axiom audit. Never evaluate a supplied proof directly. No dynamic input or candidate source code is executed by this check.
 
+### Prove lazy import callbacks
+
+```sh
+base=7a3cf79aa607462cf73782ca5bc2a707d70b080a
+target/release/parity prove-loaders --emit-lean /tmp/loaders.lean --against "$base" --root apps/web
+target/release/parity prove-loaders --check-lean /tmp/loaders.lean --against "$base" --root apps/web
+```
+
+The [proof report](../../parity-cli/loader-proof.schema.json) covers only the callbacks in `binding.loader_checks.analysis.matches`. Match the intended paths, bindings, snapshot hashes and assumptions before consuming the result. Proof generation needs a fresh output file. Either command accepts two directory arguments in place of Git inputs. In ordinary `emission --runtime`, `loader_checks` records candidate sites before normalization without checking Lean or granting any coverage.
+
+**Observation.** Compare one initialized loader invocation per side. Record the dynamic request, return of a promise, any common finite intervening events, the selected property read on fulfillment and the final resolution with a fresh single-property default record or rejection with the same reason. This includes pending prefixes and a throwing property read. Assume the same import settlement and corresponding live binding reads and effects. Even identical target bytes leave initialization and transitive dependencies open. In particular the language picker can load the same export from a changed module. This says nothing about React caching, invocation count, Suspense, rendering or the behavior of the component returned.
+
+**Recognition.** Oxc resolves a named React `lazy` import and a top-level constant at the same path with the same binding name. Require ordinary function expressions for `function () { return request.then(function (m) { return {default: m.X} }) }` and `async function () { const m = await request; return {default: m.X} }` in either direction. The selected identifier must resolve to the fulfillment parameter or awaited constant. Require the same static export name, literal request, importing module and resolved target. Permit direct imports and calls of stable, synchronous, zero-parameter helpers whose sole statement returns the import. Imported helpers must be the only declaration in their module. No optional calls, dynamic specifiers, destructuring, additional properties, arbitrary promise producers or extra effects qualify.
+
+**Correspondence.** [ImportCall](https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L19938-L19980) returns an intrinsic promise. [Promise.prototype.then](https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L51273-L51330) installs the projection and propagates rejection. [Await](https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L52484-L52510) uses PromiseResolve and PerformPromiseThen. With a native same-realm promise and unmodified intrinsics, the async function resumes in the corresponding reaction job. The fresh record must have no inherited thenable or interfering accessor. Exclude hooks, timing, stack inspection, resource failure and rejection tracking. [Node and Bun controls](../../parity-cli/applications/loader_cases.py) expose the callback through a test adapter. A custom thenable distinguishes the two implementations even when both eventually produce the same value.
+
+[Lazy.lean](../proofs/Lazy.lean) checks equality of traces across all common import outcomes, property lookups and finite interleavings in this model. Each theorem embeds both request triples and property keys as UTF-8 bytes. The ECMAScript correspondence, host resolution and extraction remain trusted. Source and emitted snapshots, site spans, hashes, tool profile and assumptions bind the namespace. Verification regenerates the exact artifact before invoking Lean and requires zero axioms. No candidate code is executed.
+
+Discovery considers changed .js and .mjs pairs containing the literal hints `lazy`, `react` and `default:` on both sides. Unrecognized forms can be missed. Limits are 64 candidate pairs, 128 top-level statements and eight recognized sites per caller, 8,192 syntax units per parsed module and 32 paired obligations. A truncated caller scan blocks proof generation. The same limits of 256 KiB, 20 seconds and 2 GiB apply to proof checking.
+
 ### Reproduce the six acceptance checks
 
 ```sh
