@@ -47,6 +47,7 @@
         "unicode-runs-v1",
         "role-queries-v1",
         "subtree-queries-v1",
+        "list-queries-v1",
         "range-write-v1",
         "choice-traces-v1",
         "panel-traces-v1",
@@ -96,6 +97,7 @@
           "classified-utf16-units",
           "abstract-role-choices",
           "abstract-subtree-samples",
+          "abstract-list-patterns",
           "abstract-range-history",
           "abstract-choice-history",
           "abstract-panel-history",
@@ -226,6 +228,7 @@
         "lean-unicode-runs",
         "lean-role-queries",
         "lean-subtree-queries",
+        "lean-list-queries",
         "lean-range-write",
         "lean-choice-traces",
         "lean-panel-traces",
@@ -1095,6 +1098,38 @@
         "input_domain": { "const": ["abstract-subtree-samples"] },
         "observable_equivalence": {
           "const": "Uniform equality or uniform inequality of the lengths of role query results across all samples"
+        },
+        "translation_validation": false,
+        "output_encoding": false
+      }
+    },
+    {
+      "required": ["evidence_kind", "proof_checking_ms"],
+      "properties": {
+        "status": { "const": "PROVEN_EQUIVALENT" },
+        "evidence_kind": { "const": "lean-list-queries" },
+        "semantic_model": { "const": "list-queries-v1" },
+        "scope": {
+          "const": "All finite lists of paired count patterns with bounded fixed terms and arbitrary natural visit counts"
+        },
+        "counterexamples": { "maxItems": 0 },
+        "proof_artifacts": {
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "required": ["sha256"],
+            "properties": {
+              "theorem": { "const": "Parity.ListQueries.sound" },
+              "axioms": { "const": [] }
+            }
+          }
+        },
+        "tool_versions": { "required": ["lean"] },
+        "source_mode": false,
+        "source_languages": false,
+        "input_domain": { "const": ["abstract-list-patterns"] },
+        "observable_equivalence": {
+          "const": "Exact shared visit counts giving equal recursively accumulated totals for every query"
         },
         "translation_validation": false,
         "output_encoding": false

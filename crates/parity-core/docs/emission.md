@@ -364,6 +364,39 @@ Parity enumerates up to eight switches per pair. Bit zero controls the first swi
 
 At web tree `3b770303` against `7a3cf79aa`, 60 of 121 paired slots support this projection. Nine preserve all counts, 45 differ, six depend on the choices and 61 are unsupported. `BlobImage` preserves image and presentation counts for each shared `alt`. `LiveAudioMonitor` retains one meter but gains a generic container. Matching counts leave the separate meter value and effect checks intact. The subtree report stays `INCONCLUSIVE` and adds no credit to the application verdict.
 
+### Repeated children from Array.prototype.map
+
+`list_checks` continues an earlier `subtree_checks` walk when the first blocker is a direct `.map(...)` child call. The original unsupported subtree observation remains available. Follow `subtree_pair` to its `role_pair` for the export, path and emitted hashes. A missing list entry gives no evidence, including when an earlier opaque child or budget prevented the walker from reaching a map.
+
+```sh
+jq '. as $r | .list_checks.pairs[]? | $r.subtree_checks.pairs[.subtree_pair] as $s | $r.role_checks.pairs[$s.role_pair] as $p | $r.host_changes.files[$p.file] as $f | [$f.runtime_path, $f.sites[$p.site].export, .check]' report.json
+target/release/parity verify-proof crates/parity-core/proofs/ListQueries.lean
+```
+
+#### What the counts mean
+
+For each role, side `i` has `fixed[i] + nᵢ * per_visit[i]` matches. The fixed part includes the selected host and all recognized siblings outside the map. The item part describes a single callback return. Both list their host and text evidence independently. Each mapping records emitted byte ranges for the call, receiver, callback and returned expression.
+
+Here `nᵢ` is the number of completed visits on that side. Under [standard array map semantics](https://tc39.es/ecma262/#sec-array.prototype.map), an absent index skips the callback unless it is inherited. The model requires ordinary arrays, standard species and methods, stable data properties, no inherited indices and no interference. Two arrays of length three can have different visit counts. For instance, `[1,,3]` gives two visits and `[1,2,3]` gives three.
+
+`equal_at` answers a **conditional** question. If both counts are the same natural number `n`, at which values of `n` do the observed counts agree? The field appears for the entire role vector and for each role that can contribute a match.
+
+| Value             | Meaning                                       |
+| ----------------- | --------------------------------------------- |
+| `"all"`           | Counts agree for every shared visit count     |
+| `{"finite": []}`  | Counts disagree for every shared visit count  |
+| `{"finite": [2]}` | Counts agree only for two visits on each side |
+
+Equal visit counts are never inferred from receiver spelling, TypeScript types or array lengths. The checker does not establish which values of `n` are reachable. Use the two separate formulas when the visit counts differ. No conclusions about order, identity, content, handlers, initialization, failure or effects follow from these results.
+
+#### Extraction limits and trust
+
+Both sides must contain one non-optional map with a single inline synchronous callback. Accept expression arrows or a final return preceded by at most 16 `const` declarations. The callback must complete normally on every visit. The returned markup must have fixed structure and constant role choices. All recorded text inputs, including supported template strings and choices between simple reads, must contribute no elements on every visit. Calls in initializers and other props are outside the observation. Assume successful mounting and the same role query and subtree contracts as above. The pass excludes additional mapped child groups, opaque component children, early exits, arbitrary calls as children and ambiguous roles. A failed extraction reports the first failing side and range. Each fixed and item part allows 32 hosts, depth 16 and 128 expressions.
+
+[ListQueries.lean](../proofs/ListQueries.lean) checks the reduction from repeatedly adding one item's matches to the linear formula. If the rates differ, a crossing at `n` implies that one fixed count is at least `n`. With at most 32 fixed hosts, every possible crossing lies in 0 through 32. Equal rates imply either identical totals or a permanent difference. Thus the finite search plus the identical-coefficient check is exact over all natural visit counts for every finite list of queries. The theorem leaves extraction, role mapping, host budgets, array assumptions and Rust enumeration trusted. Emission records the proof digest and `verify-proof` checks the pinned bytes separately.
+
+At web tree `3b770303` against `7a3cf79aa`, 27 list checks give nine matches for all shared counts, six disagreements for all shared counts and twelve unsupported pairs. `GradientStopBar` keeps one slider per visit. `AnchorPicker` replaces radios with buttons and removes a radio group. `StrengthMeter` keeps one meter but gains a generic container. The report remains `INCONCLUSIVE` and leaves application coverage unchanged.
+
 ### Which changes survive the initial render?
 
 `emission --runtime` also checks whether a changed host occurs in the tree of descriptors returned by **directly invoking the paired exports**. For example, an image preview may allocate a canvas ref and register a drawing effect before returning a wrapper with a canvas child. Under the initial render model, the drawing callback has not run yet. A throw in the drawing callback does not prevent this return. A throw while evaluating the dependency list or a later sibling could prevent it.
