@@ -142,7 +142,7 @@
             "properties": {
               "name": { "type": "string", "minLength": 1 },
               "path": { "type": "string", "minLength": 1 },
-              "scope": { "enum": ["module", "isolated", "locals", "jsx"] }
+              "scope": { "enum": ["module", "isolated", "locals", "jsx", "linked_jsx"] }
             },
             "additionalProperties": false
           }
@@ -216,7 +216,8 @@
           "properties": { "selection": { "const": "locals" } }
         },
         "local_diagnostic": { "type": "string", "minLength": 1 },
-        "jsx": { "$ref": "urn:parity:jsx:v2" },
+        "jsx": { "$ref": "urn:parity:jsx:v2", "not": { "required": ["linkage"] } },
+        "linked_jsx": { "$ref": "urn:parity:jsx:v2", "required": ["linkage"] },
         "jsx_diagnostic": { "type": "string", "minLength": 1 }
       },
       "oneOf": [
@@ -225,11 +226,24 @@
           "properties": {
             "status": { "enum": ["TIMEOUT", "UNSUPPORTED", "INCONCLUSIVE"] },
             "module": false,
+            "linked_jsx": false,
             "imports": false
           }
         },
         {
-          "required": ["module", "imports"],
+          "required": ["imports"],
+          "oneOf": [
+            { "required": ["module"] },
+            {
+              "required": ["linked_jsx"],
+              "properties": {
+                "jsx": false,
+                "jsx_diagnostic": false,
+                "locals": false,
+                "local_diagnostic": false
+              }
+            }
+          ],
           "properties": {
             "diagnostic": false,
             "isolated": false,
@@ -240,11 +254,21 @@
       "allOf": [
         {
           "if": { "$ref": "urn:parity:module:v1#/$defs/pass" },
-          "then": { "properties": { "module": { "$ref": "urn:parity:module:v1#/$defs/pass" } } }
+          "then": {
+            "properties": {
+              "module": { "$ref": "urn:parity:module:v1#/$defs/pass" },
+              "linked_jsx": { "$ref": "urn:parity:module:v1#/$defs/pass" }
+            }
+          }
         },
         {
           "if": { "$ref": "urn:parity:module:v1#/$defs/fail" },
-          "then": { "properties": { "module": { "$ref": "urn:parity:module:v1#/$defs/fail" } } }
+          "then": {
+            "properties": {
+              "module": { "$ref": "urn:parity:module:v1#/$defs/fail" },
+              "linked_jsx": { "$ref": "urn:parity:module:v1#/$defs/fail" }
+            }
+          }
         },
         {
           "if": { "anyOf": [{ "required": ["locals"] }, { "required": ["local_diagnostic"] }] },
@@ -340,6 +364,10 @@
     }
   },
   "allOf": [
+    {
+      "if": { "properties": { "files": { "contains": { "required": ["linked_jsx"] } } } },
+      "then": { "required": ["project"] }
+    },
     {
       "if": { "$ref": "urn:parity:module:v1#/$defs/pass" },
       "then": {

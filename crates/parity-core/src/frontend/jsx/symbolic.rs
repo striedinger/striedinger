@@ -65,6 +65,7 @@ impl Encoder {
             Scalar::Boolean(true) => "3".into(),
             Scalar::Boolean(false) => "2".into(),
             Scalar::Null => "0".into(),
+            Scalar::Undefined => "1".into(),
             Scalar::Not(child) => format!("(ite (truth {}) 2 3)", self.scalar(child)),
             Scalar::Equal(a, b) if matches!(**b, Scalar::Integer(0)) => format!(
                 "(let ((x {})) (ite (or (= x 5) (= x 6)) 3 2))",

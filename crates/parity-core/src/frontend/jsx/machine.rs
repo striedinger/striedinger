@@ -12,7 +12,7 @@ fn truth(value: &Scalar) -> bool {
     match value {
         Scalar::Boolean(v) => *v,
         Scalar::Text(s) => !s.is_empty(),
-        Scalar::Null => false,
+        Scalar::Null | Scalar::Undefined => false,
         Scalar::Integer(v) => *v != 0,
         _ => unreachable!("only closed primitive states"),
     }
@@ -36,7 +36,11 @@ impl<'a> Snapshot<'a, '_> {
         let eval = |child| self.evaluate(child, pending);
         Some(match expr {
             Scalar::Prop(_) | Scalar::Handler(_) => return None,
-            Scalar::Boolean(_) | Scalar::Integer(_) | Scalar::Text(_) | Scalar::Null => expr,
+            Scalar::Boolean(_)
+            | Scalar::Integer(_)
+            | Scalar::Text(_)
+            | Scalar::Null
+            | Scalar::Undefined => expr,
             Scalar::State(slot) => self.state[*slot],
             Scalar::Pending => pending?,
             Scalar::Local(index) => self.locals[*index]?,
@@ -53,7 +57,7 @@ impl<'a> Snapshot<'a, '_> {
             }
             Scalar::Coalesce(a, b) => {
                 let left = eval(a)?;
-                if matches!(left, Scalar::Null) {
+                if matches!(left, Scalar::Null | Scalar::Undefined) {
                     eval(b)?
                 } else {
                     left

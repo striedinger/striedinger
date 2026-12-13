@@ -23,16 +23,44 @@ The [application schema](../../parity-cli/application.schema.json) includes `pro
 - `affected` starts at additions, removals, renames, byte changes and changes in import resolution, then follows reverse edges in the union of the two graphs. A configuration change seeds all source modules. A listed caller might behave identically. A missing edge can hide a caller. Verification still examines every file, including tests and unreachable modules.
 - `test_files` counts conventional `.test.js` and `.spec.js` runtime paths. `indexed` counts sources whose requests could be read. Neither count measures semantic verification. Graph discovery allows 4,096 syntax units and 64 KiB per file, plus 100,000 requests per snapshot. Verification retains its stricter 2,048-unit limit.
 
+## Complete JSX applications
+
+When both root configurations explicitly select `"jsx": "react-jsx"` and bundler resolution, `project` attempts to link local TSX and JSX components automatically. The model compares **expanded host descriptors**, including button transitions, for every public component. A file can receive a verdict only after validation of its module and reachable value imports. The [isolated JSX pass](jsx.md) remains separate.
+
+The [application suite](../../parity-cli/applications/check.py) assembles a small interactive app from the web app’s actual RegexGroupValue and two fixture modules. One page mounts two independent expandable matches. Run from the repository root with the [CLI prerequisites](../README.md#run), pnpm dependencies and Python jsonschema. Choose an unused evidence directory.
+
+```sh
+cargo build --release --locked -p parity-cli
+python3 crates/parity-cli/applications/check.py --release --output /tmp/parity-views
+views=/tmp/parity-views/linked-views
+target/release/parity project "$views/original" "$views/rewrite" > rewrite.json
+target/release/parity project "$views/original" "$views/mutant" > mutant.json
+jq '.files[] | {path, status, exports: [.linked_jsx.entries[] | {name, pairs:.ir.reachable_pairs, clicks:.counterexamples[0].clicks}]}' mutant.json
+```
+
+The first comparison exits 0. It checks a direct setter against a functional update and an inverted conditional in the leaf. The second exits 1. The mutant removes the ∅ marker for an empty match. The leaf differs immediately, while the parent and page require opening a match. All three exports have witnesses even though the page and parent sources are unchanged. A different public export set, unresolved initialization or unsupported file prevents a whole-project pass.
+
+### What the linker validates
+
+- Use a self-contained root config without `extends`, compiler plugins, aliases for `react/jsx-runtime`, custom JSX settings or `outFile`. The recorded bundler resolution and standard automatic React transform are assumptions. Source pragmas containing `@jsx` fail closed. No loaders, server directives, bootstrap effects or package code are evaluated.
+- Each JSX module has only direct, named, uppercase function component declarations exported by name or as a named default, explicit erased types, supported imports and empty statements. Local value imports must resolve to JSX components in this snapshot. Reject cycles, missing exports, side-effect imports, unmodeled runtime statements, namespace imports and re-exports. The only allowed external value imports are direct `useState` and `useMemo` imports from `react`. The static graph still counts these as external requests. The component linker records those bindings in `files[].imports` and assumes the standard hook runtime. No arbitrary package resolution is inferred.
+- Pair the same runtime module and public export on both sides. Expand every local component reference in each snapshot separately. Primitive attributes and an optional single primitive child become immutable local slots before the child's own calculations. Omitted fields read as undefined. Reject special and inherited prop names. Assume ordinary data props and pristine Object.prototype. Import aliases and local names of default exports can change.
+- Every static instance gets separate state and pending writes. Reindex its handlers in preorder in the expanded tree. Conditional descendants with state are rejected. Stateless descendants can be expanded under a choice because their computations are pure and total. No component identity, component boundaries or memo invocation count is observed. The [state relation and limits](jsx.md) apply to the entire expanded export. Each export allows 256 lowering steps summed over instances, 262,144 bytes of function spans, tree depth 32, four slots and eight click targets. Exploration has to close within 64 state pairs.
+- The reasoning is by induction on the acyclic import graph. In each instance, substituting the caller’s evaluated fields preserves every scalar read. The instance’s state slots are disjoint from all other instances, so one handler updates exactly its own slots. The resulting expanded tree and transitions reduce the export comparison to the existing JSX solver obligation. Rust substitution and linking, the hook model, Oxc and Z3 are trusted. There is no independently checked Lean proof of this translation.
+
+A linked observation is one exported component with all reachable paired states. See `files[].linked_jsx` with `linkage` equal to `closed-react-jsx-v1`. Each such observation consumes one of the 2,048 project observations. Pure non-JSX modules continue to use their scalar contracts. The snapshot digests bind both graphs, while the nested source hashes identify the two roots. Never reuse a root verdict based only on its source hashes. The application result covers public operations under their stated contracts. It makes no claim about browser events, DOM behavior, CSS, network access, bundler output, deployment or arbitrary external consumers.
+
 ## Finding changes inside a partial check
 
 Read `project.differences` even when the overall result is `UNSUPPORTED`. Each entry has a runtime path, name and scope. Look up `files[].<scope>.entries[]` by path and name for observations, exact domains, assumptions, source byte ranges and replayed inputs.
 
-| Scope      | What changed                                                         |
-| ---------- | -------------------------------------------------------------------- |
-| `module`   | An operation or primitive export under the linked module contract    |
-| `isolated` | A public declaration checked separately after linking failed         |
-| `locals`   | A named function paired by local binding in an unsupported file      |
-| `jsx`      | A [JSX descriptor](jsx.md) constructed by a named function component |
+| Scope        | What changed                                                          |
+| ------------ | --------------------------------------------------------------------- |
+| `module`     | An operation or primitive export under the linked module contract     |
+| `isolated`   | A public declaration checked separately after linking failed          |
+| `locals`     | A named function paired by local binding in an unsupported file       |
+| `linked_jsx` | An exported component after expansion of local component dependencies |
+| `jsx`        | A [JSX descriptor](jsx.md) constructed by a named function component  |
 
 `project.affected_routes` intersects the affected set with route roots from either snapshot. This list includes potential consumers of all changes. It cannot show that a particular input reaches a changed function. An empty difference list can simply mean a change was outside the supported semantics.
 

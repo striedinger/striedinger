@@ -21,6 +21,17 @@ pub(super) fn compare(
         return Err("expected JSX or TSX sources".into());
     }
     let components = lower_jsx(paths, texts)?;
+    Ok(verify(paths, texts, components, remaining, started, start))
+}
+
+pub(super) fn verify(
+    paths: [&str; 2],
+    texts: [&str; 2],
+    components: std::collections::BTreeMap<String, Result<JsxComparison, String>>,
+    remaining: &mut usize,
+    started: Instant,
+    start: Instant,
+) -> Json {
     let mut entries = Vec::new();
     for (name, component) in components {
         let mut result = json!({"name":name,"status":"UNSUPPORTED","counterexamples":[]});
@@ -49,7 +60,7 @@ pub(super) fn compare(
     } else {
         modules::aggregate(&entries)
     };
-    Ok(json!({
+    json!({
         "schema_version":"parity.jsx.v2","status":status,
         "scope":"Named uppercase function declarations paired by local name, independently mounted with one props record per render. No module, browser event, DOM or React runtime guarantee.",
         "observable_equivalence":"Equal ordered pre-render trees of host tags, fragments or symbolic imported tags, explicit attributes and children. Object.is on primitive leaves at mount and after every finite sequence of indexed button handler invocations. Handler tokens compare by position.",
@@ -59,7 +70,7 @@ pub(super) fn compare(
         "resource_budget":{"syntax_units":2048,"bytes":65536,"props":8,"state_slots":4,"click_targets":8,"updates_per_click":8,"reachable_pairs":64,"nodes":256,"depth":32,"solver_ms":5000,"solver_memory_mb":512,"solver_rlimit":10_000_000,"max_name_bytes":256,"max_import_bytes":1024,"replay_ms":2000,"replay_heap_mb":64},
         "sources":paths,"source_sha256":texts.map(|text|sha256(text.as_bytes())),
         "duration_ms":start.elapsed().as_secs_f64()*1000.0,"entries":entries
-    }))
+    })
 }
 
 fn decode(text: &str, count: usize) -> Option<Vec<usize>> {

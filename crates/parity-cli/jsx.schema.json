@@ -17,6 +17,7 @@
     "entries"
   ],
   "properties": {
+    "linkage": { "const": "closed-react-jsx-v1" },
     "schema_version": { "const": "parity.jsx.v2" },
     "status": {
       "enum": ["SOLVER_VERIFIED", "NOT_EQUIVALENT", "INCONCLUSIVE", "TIMEOUT", "UNSUPPORTED"]
@@ -234,6 +235,7 @@
       "oneOf": [
         { "$ref": "#/$defs/literal" },
         { "const": "pending" },
+        { "const": "undefined" },
         {
           "type": "object",
           "required": ["prop"],

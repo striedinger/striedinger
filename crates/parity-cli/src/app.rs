@@ -1,5 +1,6 @@
 mod locals;
 mod snapshot;
+mod views;
 
 use self::snapshot::{File, Snapshot};
 use super::{CompareOptions, modules, options};
@@ -208,6 +209,9 @@ fn compare(
         .into_iter()
         .map(|key| run.file(key, trees.map(|t| t.files.get(key)), opts, r))
         .collect();
+    if let Some(graphs) = &graphs {
+        views::check(&mut files, trees, graphs, &mut run.remaining, started);
+    }
     let diagnostics = project.then(|| locals::scan(&mut files, trees, opts, r, started));
     let views = project.then(|| scan_jsx(&mut files, trees, started));
     finish(r, trees, origin, files, run.remaining, graphs.as_ref());
@@ -282,6 +286,14 @@ fn finish(
         r["assumptions"][0] = json!(
             "Stable snapshots. Runtime resolves local imports exactly as recorded under the case-sensitive bundler model. Only root paths and local files participate. No inherited overrides, host transforms, external modules or caller reflection."
         );
+        if r["files"]
+            .as_array()
+            .expect("files")
+            .iter()
+            .any(|f| f["linked_jsx"].is_object())
+        {
+            views::contract(r);
+        }
         r["trusted_computing_base"].as_array_mut().expect("array").push(json!("Parity project configuration, Oxc module records and local resolver. Independently validate the recorded resolution against the intended build."));
     }
 }
@@ -289,7 +301,7 @@ fn finish(
 fn differences(files: &[Json]) -> Vec<Json> {
     let mut changes = Vec::new();
     for file in files {
-        for scope in ["module", "isolated", "locals", "jsx"] {
+        for scope in ["module", "isolated", "locals", "jsx", "linked_jsx"] {
             for entry in file[scope]["entries"].as_array().into_iter().flatten() {
                 if entry["status"] == "NOT_EQUIVALENT" {
                     changes.push(json!({"path":file["path"],"scope":scope,"name":entry["name"]}));
@@ -306,6 +318,16 @@ fn observation_counts(files: &[Json]) -> Json {
     let mut unresolved = 0;
     let mut isolated = 0;
     for file in files {
+        if let Some(entries) = file["linked_jsx"]["entries"].as_array() {
+            for entry in entries {
+                match entry["status"].as_str() {
+                    Some("SOLVER_VERIFIED") => verified += 1,
+                    Some("NOT_EQUIVALENT") => different += 1,
+                    _ => unresolved += 1,
+                }
+            }
+            continue;
+        }
         let linked = file["module"].is_object();
         let module = if linked {
             &file["module"]
@@ -337,7 +359,7 @@ fn scan_jsx(files: &mut [Json], trees: [&Snapshot; 2], started: Instant) -> Json
     let mut skipped = 0;
     let mut work: Vec<_> = files
         .iter_mut()
-        .filter(|f| f["status"] == "UNSUPPORTED")
+        .filter(|f| f["status"] == "UNSUPPORTED" && f["linked_jsx"].is_null())
         .collect();
     work.sort_by_key(|f| f["snapshots"][0] == f["snapshots"][1]);
     for file in work {

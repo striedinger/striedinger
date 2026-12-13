@@ -36,6 +36,8 @@ pub struct ProjectGraph {
     route_roots: BTreeSet<String>,
     reachable: BTreeSet<String>,
     pub inherited: bool,
+    #[serde(skip)]
+    pub(super) react_jsx: bool,
 }
 
 fn safe(path: &str) -> bool {
@@ -250,6 +252,9 @@ impl ProjectGraph {
             Some(Value::Bool(true)) if options["noEmit"] == true => true,
             _ => return Err("allowImportingTsExtensions requires noEmit".into()),
         };
+        let runtime_alias = aliases
+            .keys()
+            .any(|prefix| "react/jsx-runtime".starts_with(prefix));
         let mut graph = Self {
             aliases,
             modules: BTreeMap::new(),
@@ -260,6 +265,17 @@ impl ProjectGraph {
             route_roots: BTreeSet::new(),
             reachable: BTreeSet::new(),
             inherited: config.get("extends").is_some(),
+            react_jsx: !runtime_alias
+                && options["jsx"] == "react-jsx"
+                && [
+                    "jsxImportSource",
+                    "jsxFactory",
+                    "jsxFragmentFactory",
+                    "plugins",
+                    "outFile",
+                ]
+                .iter()
+                .all(|key| options.get(key).is_none()),
         };
         std::thread::scope(|scope| {
             std::thread::Builder::new()

@@ -619,3 +619,285 @@ fn explicit_typescript_imports_require_the_exact_source_in_no_emit_projects() {
             .contains("requires noEmit")
     );
 }
+
+fn view_config(root: &Path) {
+    write(
+        root,
+        "tsconfig.json",
+        r#"{"compilerOptions":{"moduleResolution":"bundler","jsx":"react-jsx","paths":{"@/*":["./*"]}}}"#,
+    );
+}
+
+#[test]
+fn linked_components_preserve_instances_and_replay_an_unchanged_parent() {
+    let dir = tempdir().unwrap();
+    let panel = r#"import {useState, useMemo} from "react";
+        export function Panel({title}) {
+            const [open, setOpen] = useState(false);
+            const display = useMemo(() => open ? title : "hidden",[open,title]);
+            return <button onClick={() => setOpen(v => !v)}>{display}</button>
+        }"#;
+    for side in ["a", "b"] {
+        let root = dir.path().join(side);
+        view_config(&root);
+        write(
+            &root,
+            "app/page.tsx",
+            r#"import {Panel as Item} from "@/panel";
+          import {useState as state} from "react";
+          export default function Page({x}) {
+            const [visible,toggle] = state(true);
+            const heading = visible ? x : "gone";
+            return <><Item title="one"/><button onClick={()=>toggle(!visible)}/><Item title={heading}/></>
+          }"#,
+        );
+        write(
+            &root,
+            "panel.tsx",
+            &if side == "a" {
+                panel.to_owned()
+            } else {
+                panel.replace("v => !v", "!open")
+            },
+        );
+    }
+    let r = run(dir.path(), &["project", "a", "b"], 0);
+    assert_eq!(r["status"], "SOLVER_VERIFIED");
+    assert_eq!(r["coverage"]["verified"], 2);
+    assert_eq!(r["observation_coverage"]["verified"], 2);
+    assert_eq!(r["project"]["jsx"]["verified"], 0);
+    let page = &r["files"][0]["linked_jsx"]["entries"][0];
+    assert_eq!(page["name"], "default");
+    assert_eq!(page["ir"]["reachable_pairs"], 8);
+    let original = &page["ir"]["declarations"][0];
+    assert_eq!(original["events"][0][0]["slot"], 1);
+    assert_eq!(original["events"][1][0]["slot"], 0);
+    assert_eq!(original["events"][2][0]["slot"], 2);
+    write(
+        &dir.path().join("b"),
+        "panel.tsx",
+        &panel.replace("v => !v", "true"),
+    );
+    let r = run(dir.path(), &["project", "a", "b"], 1);
+    assert_eq!(r["coverage"]["different"], 2);
+    assert_eq!(r["changed_files"], 1);
+    assert_eq!(r["project"]["affected_routes"], json!(["app/page.js"]));
+    assert_eq!(r["project"]["differences"][0]["scope"], "linked_jsx");
+    let clicks = &r["files"][0]["linked_jsx"]["entries"][0]["counterexamples"][0]["clicks"];
+    assert!(clicks.as_array().unwrap().len() >= 2);
+}
+
+#[test]
+fn linked_views_compare_export_names_and_substitute_missing_and_child_props() {
+    let dir = tempdir().unwrap();
+    for (side, name) in [("a", "A"), ("b", "B")] {
+        let root = dir.path().join(side);
+        view_config(&root);
+        write(
+            &root,
+            "title.tsx",
+            r"export function Title({children,sub}){return <h1 title={sub}>{children}</h1>}",
+        );
+        write(
+            &root,
+            "app/page.tsx",
+            &format!(
+                r#"import {{Title}} from "../title";
+            export default function {name}(p){{return <Title>{{p.label}}</Title>}}"#
+            ),
+        );
+    }
+    let r = run(dir.path(), &["project", "a", "b"], 0);
+    assert_eq!(r["coverage"]["verified"], 2);
+    let root = dir.path().join("b");
+    write(
+        &root,
+        "app/page.tsx",
+        r#"import {Title} from "../title";
+        export default function B(p){return <Title sub={null}>{p.label}</Title>}"#,
+    );
+    let r = run(dir.path(), &["project", "a", "b"], 1);
+    let witness = &r["files"][0]["linked_jsx"]["entries"][0]["counterexamples"][0];
+    assert_eq!(witness["original"]["attributes"][0][1]["kind"], "undefined");
+    assert_eq!(witness["candidate"]["attributes"][0][1]["kind"], "null");
+    write(&root, "title.tsx", "export function Other(){return <h1/>}");
+    let r = run(dir.path(), &["project", "a", "b"], 2);
+    assert_eq!(r["coverage"]["verified"], 0);
+}
+
+#[test]
+fn linked_view_never_ignores_module_or_component_effects() {
+    for source in [
+        "throw Error(); export function View(){return <p/>}",
+        "export function View(){return <p/>} export const counter=0;",
+        "export function View(){return <p/>} function helper(){}",
+        "import './effect';export function View(){return <p/>}",
+        "import {Missing} from 'missing';export function View(){return <p/>}",
+        "import {useEffect} from 'react';export function View(){return <p/>}",
+        "import {View as Self} from './view';export function View(){return <Self/>}",
+        "export function View(p){return <p>{p.constructor}</p>}",
+        "export function View(){return <p/>} export default 1;",
+        "export function View(){return <p/>} export * from './other';",
+        "export default () => <p/>",
+        "export function View(){return <span>{window.x}</span>}",
+        "'use server';export function View(){return <p/>}",
+        "export function View(){return <span>@jsxImportSource</span>}",
+    ] {
+        let dir = tempdir().unwrap();
+        let root = dir.path().join("a");
+        view_config(&root);
+        write(&root, "view.tsx", source);
+        let r = run(dir.path(), &["project", "a", "a"], 2);
+        assert_eq!(r["coverage"]["verified"], 0, "{source}");
+        assert!(r["files"][0].get("linked_jsx").is_none());
+    }
+}
+
+#[test]
+fn conditional_stateful_descendants_and_ambiguous_jsx_resolution_fail_closed() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("a");
+    view_config(&root);
+    write(
+        &root,
+        "app/page.tsx",
+        "import {Item} from '../item';export default function Page({x}){return x ? <Item/> : null}",
+    );
+    write(
+        &root,
+        "item.tsx",
+        "import {useState} from 'react';export function Item(){const [x,set]=useState(true);return <p>{x}</p>}",
+    );
+    let r = run(dir.path(), &["project", "a", "a"], 2);
+    assert_eq!(r["coverage"]["verified"], 1);
+    assert!(
+        r["files"][0]["diagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("conditional stateful")
+    );
+    write(&root, "item.tsx", "export function Item(){return <p/>}");
+    run(dir.path(), &["project", "a", "a"], 0);
+    write(
+        &root,
+        "item/index.tsx",
+        "export function Item(){return <p/>}",
+    );
+    let r = run(dir.path(), &["project", "a", "a"], 2);
+    assert!(
+        r["files"][0]["diagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("ambiguous")
+    );
+}
+
+#[test]
+fn linked_views_resolve_the_same_specifier_in_each_snapshot() {
+    let dir = tempdir().unwrap();
+    for (side, target) in [("a", "light"), ("b", "dark")] {
+        let root = dir.path().join(side);
+        let options = json!({"moduleResolution":"bundler","jsx":"react-jsx","paths":{"@/*":[format!("./{target}/*")]}});
+        write(
+            &root,
+            "tsconfig.json",
+            &json!({"compilerOptions":options}).to_string(),
+        );
+        write(
+            &root,
+            "app/page.tsx",
+            "import Theme from '@/theme';export default function Page(){return <Theme/>}",
+        );
+        for name in ["light", "dark"] {
+            write(
+                &root,
+                &format!("{name}/theme.tsx"),
+                &format!("export default function Theme(){{return <b>{name}</b>}}"),
+            );
+        }
+    }
+    let r = run(dir.path(), &["project", "a", "b"], 1);
+    assert_eq!(r["changed_files"], 1);
+    assert_eq!(r["coverage"]["verified"], 2);
+    assert_eq!(r["coverage"]["different"], 1);
+    let page = &r["files"][0];
+    assert_eq!(page["snapshots"][0], page["snapshots"][1]);
+    let w = &page["linked_jsx"]["entries"][0]["counterexamples"][0];
+    assert_eq!(w["original"]["children"][0]["payload"], "light");
+    assert_eq!(w["candidate"]["children"][0]["payload"], "dark");
+}
+
+#[test]
+fn linked_view_limits_apply_to_the_expanded_export() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("a");
+    view_config(&root);
+    write(
+        &root,
+        "child.tsx",
+        "import {useState} from 'react';export function Child(){const [x,set]=useState(false);return <button onClick={()=>set(!x)}>{x}</button>}",
+    );
+    for (instances, code) in [(4, 0), (5, 2)] {
+        let children = "<Child/>".repeat(instances);
+        write(
+            &root,
+            "app/page.tsx",
+            &format!(
+                "import {{Child}} from '../child';export default function Page(){{return <div>{children}</div>}}"
+            ),
+        );
+        let r = run(dir.path(), &["project", "a", "a"], code);
+        let page = &r["files"][0];
+        if code == 0 {
+            assert_eq!(
+                page["linked_jsx"]["entries"][0]["ir"]["reachable_pairs"],
+                16
+            );
+        } else {
+            assert!(page.get("linked_jsx").is_none());
+            assert!(
+                page["diagnostic"]
+                    .as_str()
+                    .unwrap()
+                    .contains("expanded component budget")
+            );
+            assert_eq!(page["jsx"]["status"], "SOLVER_VERIFIED");
+            assert_eq!(page["status"], "UNSUPPORTED");
+        }
+    }
+}
+
+#[test]
+fn redirected_jsx_runtime_cannot_receive_linked_credit() {
+    let dir = tempdir().unwrap();
+    for side in ["a", "b"] {
+        let root = dir.path().join(side);
+        view_config(&root);
+        write(
+            &root,
+            "view.tsx",
+            "export default function View(){return <b>ok</b>}",
+        );
+    }
+    for setting in [
+        json!({"paths":{"react/*":["./shim/*"]}}),
+        json!({"jsxImportSource":"custom"}),
+        json!({"jsx":"preserve"}),
+        json!({"plugins":[{"name":"custom"}]}),
+    ] {
+        let mut options = json!({"moduleResolution":"bundler","jsx":"react-jsx"});
+        options
+            .as_object_mut()
+            .unwrap()
+            .extend(setting.as_object().unwrap().clone());
+        write(
+            dir.path(),
+            "b/tsconfig.json",
+            &json!({"compilerOptions":options}).to_string(),
+        );
+        let report = run(dir.path(), &["project", "a", "b"], 2);
+        assert_eq!(report["files"][0]["jsx"]["status"], "SOLVER_VERIFIED");
+        assert_eq!(report["coverage"]["verified"], 0);
+        assert!(report["files"][0].get("linked_jsx").is_none());
+    }
+}

@@ -39,7 +39,9 @@ impl Scalar {
             Self::And(a, b) | Self::Or(a, b) | Self::Coalesce(a, b) | Self::Equal(a, b) => {
                 a.covered_by(dependencies) && b.covered_by(dependencies)
             }
-            Self::Null | Self::Integer(_) | Self::Boolean(_) | Self::Text(_) => true,
+            Self::Null | Self::Undefined | Self::Integer(_) | Self::Boolean(_) | Self::Text(_) => {
+                true
+            }
             Self::Handler(_) | Self::Pending => false,
         }
     }

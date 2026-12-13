@@ -10,6 +10,8 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod hooks;
+mod link;
+pub use link::JsxProject;
 mod machine;
 mod symbolic;
 pub use symbolic::JsxComparison;
@@ -30,11 +32,12 @@ enum Scalar {
     Integer(u32),
     Boolean(bool),
     Null,
+    Undefined,
     Not(Box<Self>),
     Equal(Box<Self>, Box<Self>),
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Tag {
     Host(String),
@@ -42,7 +45,7 @@ enum Tag {
     Imported { module: String, export: String },
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Tree {
     Leaf(Scalar),
@@ -56,6 +59,8 @@ enum Tree {
 
 #[derive(Debug, Serialize)]
 struct Component {
+    #[serde(skip)]
+    cost: usize,
     locals: Vec<Scalar>,
     initial: Vec<Scalar>,
     events: Vec<Vec<Update>>,
@@ -436,6 +441,7 @@ impl Context<'_> {
             return Err("no JSX element".into());
         }
         Ok(Component {
+            cost: self.nodes,
             locals: self.bindings.locals,
             initial: self.bindings.initial,
             events: self.bindings.events,
@@ -555,10 +561,17 @@ pub fn lower_jsx(
             components(program, scope)
         })
     };
-    let mut left = parse(0).map_err(|e| format!("original: {e}"))?;
-    let mut right = parse(1).map_err(|e| format!("candidate: {e}"))?;
+    let left = parse(0).map_err(|e| format!("original: {e}"))?;
+    let right = parse(1).map_err(|e| format!("candidate: {e}"))?;
+    Ok(pair(left, right))
+}
+
+fn pair(
+    mut left: Components,
+    mut right: Components,
+) -> BTreeMap<String, Result<JsxComparison, String>> {
     let names: BTreeSet<_> = left.keys().chain(right.keys()).cloned().collect();
-    Ok(names
+    names
         .into_iter()
         .map(|name| {
             let value = match (left.remove(&name), right.remove(&name)) {
@@ -569,5 +582,5 @@ pub fn lower_jsx(
             };
             (name, value)
         })
-        .collect())
+        .collect()
 }
