@@ -1,0 +1,160 @@
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tarfile
+import tempfile
+from time import perf_counter
+
+from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
+
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+WEB_TREE = "3b77030365913ef4873f7479dc36d30af97c66ff"
+BASELINE = "95e65eadc4b2ef846a60de412c5bcc1460d7dfd02db319dda382e9fc150b1185"
+QUEUE = "app/[locale]/podcasts/now-playing-queue.tsx"
+CONDITION = b"queue.length === 0"
+CASES = {
+    "safe": (b"0 === queue.length", "SOLVER_VERIFIED", 0),
+    "regression": (b"queue.length === 1", "NOT_EQUIVALENT", 1),
+    "opaque": (b"globalThis.confirm()", "UNSUPPORTED", 2),
+}
+
+
+def queue_witness(obligation):
+    receiver = obligation["preserved_operation"]["receiver"]
+    witness, = obligation["counterexamples"]
+    if (receiver != {"binding": "queue", "invoke": False, "path": ["length"]}
+            or witness["inputs"] != [{"kind": "number", "payload": "0000000000000000"}]
+            or witness["original"] != {"kind": "boolean", "payload": True}
+            or witness["candidate"] != {"kind": "boolean", "payload": False}
+            or "Node" not in witness["replay"]):
+        raise RuntimeError((receiver, witness))
+    return witness
+
+
+def check_emitted_conditions(cli, folder, validator):
+    roots = [folder / "compiled-children" / name for name in ("before", "after")]
+    template = (b"export function View({queue}){return <section><h3>Queue</h3>"
+                b"{queue.length === 0 ? <i>Empty</i> : <ul/>}</section>}")
+    for i, directory in enumerate(roots):
+        directory.mkdir(parents=True)
+        for name, (test, _, _) in CASES.items():
+            (directory / f"{name}.tsx").write_bytes(template.replace(CONDITION, test) if i else template)
+    proc = subprocess.run([cli, "emission", "--runtime", *roots], capture_output=True, timeout=90)
+    report = json.loads(proc.stdout)
+    validator.validate(report)
+    coverage = report["coverage"]
+    if (proc.returncode != 2 or report["status"] != "UNSUPPORTED"
+            or [coverage[k] for k in ("changed", "solver_verified", "different", "unresolved")] != [3, 1, 1, 1]):
+        raise RuntimeError(coverage)
+    entries = {row["runtime_path"]: row["status"] for row in report["changes"]}
+    if entries != {f"{name}.js": case[1] for name, case in CASES.items()}:
+        raise RuntimeError(entries)
+    for edit in report["selector_evidence"]["changes"]:
+        if edit["paths"][0] == "regression.js":
+            queue_witness(edit["obligations"][0])
+            break
+    else:
+        raise RuntimeError("Missing emitted queue counterexample")
+    print("Checked compiled JSX queue decisions and blocked the mixed patch")
+
+
+def baseline(destination):
+    archive = destination.parent / "web.tar"
+    subprocess.run(["git", "--no-replace-objects", "archive", "--format=tar",
+                    f"--output={archive}", WEB_TREE], cwd=ROOT, check=True, timeout=60)
+    with tarfile.open(archive, "r:") as tree:
+        for entry in tree:
+            if entry.isdir():
+                continue
+            path = Path(entry.name)
+            if not entry.isfile() or path.is_absolute() or ".." in path.parts:
+                raise RuntimeError(entry.name)
+            target = destination / path
+            target.parent.mkdir(exist_ok=True, parents=True)
+            with tree.extractfile(entry) as source, target.open("xb") as output:
+                shutil.copyfileobj(source, output)
+
+
+def compare(roots, mode, validator, case, output):
+    _, status, code = CASES[case]
+    command = ["changes"] if mode == "source" else ["emission", "--runtime"]
+    start = perf_counter()
+    proc = subprocess.run([ROOT / "target/release/parity", *command, *roots], cwd=ROOT,
+                          capture_output=True, timeout=300)
+    elapsed = perf_counter() - start
+    if output:
+        (output / f"{mode}-{case}.json").write_bytes(proc.stdout)
+    report = json.loads(proc.stdout)
+    validator.validate(report)
+    if proc.returncode != code or report["status"] != status:
+        raise RuntimeError((case, mode, proc.returncode, report["status"]))
+    coverage = report["coverage"]
+    expected = {"files": 2676, "changed": 1, "unchanged": 2675, "unresolved": int(code == 2),
+                "different": int(code == 1), "verified" if mode == "source" else "solver_verified": int(code == 0)}
+    if any(coverage[k] != n for k, n in expected.items()):
+        raise RuntimeError(coverage)
+    edit, = report["changes"]
+    if edit["paths"] != [QUEUE, QUEUE] or edit["status"] != status or report["snapshot_sha256"][0] != BASELINE:
+        raise RuntimeError("Unexpected queue snapshots or verdict")
+    evidence = report
+    if mode == "compiled":
+        if edit["emitted_sha256"][0] == edit["emitted_sha256"][1] or edit["method"] != "selector":
+            raise RuntimeError("Expected distinct emitted modules and selector evidence")
+        evidence = report["selector_evidence"]
+    row, = evidence["changes"]
+    if row["status"] != status:
+        raise RuntimeError(row)
+    result = {"case": case, "mode": mode, "status": status, "exit": code, "wall_s": elapsed,
+              "cli_ms": report["duration_ms"], "snapshot": report["snapshot_sha256"][1],
+              "report_sha256": hashlib.sha256(proc.stdout).hexdigest()}
+    if code != 2:
+        obligation, = row["obligations"]
+        if obligation["kind"] != "jsx_effect_condition" or obligation["status"] != status:
+            raise RuntimeError(obligation)
+        result["query"] = obligation["query_sha256"]
+        if code == 1:
+            result["witness"] = queue_witness(obligation)
+    return result
+
+
+def run(folder, output):
+    schemas = [json.loads((HERE.parent / f"{key}.schema.json").read_bytes())
+               for key in ("changes", "emission", "runtime")]
+    registry = Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in schemas)
+    validators = {"source": Draft202012Validator(schemas[0], registry=registry),
+                  "compiled": Draft202012Validator(schemas[2], registry=registry)}
+    roots = [folder / side for side in ("before", "after")]
+    baseline(roots[0])
+    shutil.copytree(*roots)
+    original = (roots[0] / QUEUE).read_bytes()
+    if original.count(CONDITION) != 1:
+        raise RuntimeError("Missing or ambiguous queue test")
+    checks = []
+    for name, (replacement, _, _) in CASES.items():
+        (roots[1] / QUEUE).write_bytes(original.replace(CONDITION, replacement))
+        pair = [compare(roots, mode, v, name, output) for mode, v in validators.items()]
+        if any(pair[0].get(k) != pair[1].get(k) for k in ("snapshot", "query", "witness")):
+            raise RuntimeError("Source and compiled evidence disagree")
+        checks.extend(pair)
+    return {"web_tree": WEB_TREE, "baseline": BASELINE, "files": 2676, "passed": len(checks),
+            "scope": "Controlled single-condition edits. No UI reachability or application equivalence claim.",
+            "checks": checks}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Exercise the pinned whole-web JSX gate with six expected outcomes.")
+    parser.add_argument("--output", type=Path, help="Create a new directory for reports")
+    args = parser.parse_args()
+    if args.output:
+        args.output.mkdir(parents=True)
+    with tempfile.TemporaryDirectory() as temp:
+        summary = json.dumps(run(Path(temp), args.output), indent=2)
+    if args.output:
+        (args.output / "summary.json").write_text(summary + "\n")
+    print(summary)

@@ -273,10 +273,12 @@ struct Body<'a> {
 fn bodies<'a>(
     source: &str,
     program: &'a oxc_ast::ast::Program<'a>,
-    semantic: &oxc_semantic::Semantic<'_>,
+    semantic: &'a oxc_semantic::Semantic<'a>,
+    runtime: bool,
     containers: &[&'a oxc_ast::ast::JSXExpressionContainer<'a>],
     calls: &mut helpers::Calls<'_, '_>,
 ) -> Result<Vec<Body<'a>>, String> {
+    let runtime = runtime && !crate::frontend::continuations::dynamic(semantic);
     let mut bodies = Vec::new();
     let frames = (!containers.is_empty()).then(|| sites::Frames::index(program, semantic));
     for statement in &program.body {
@@ -314,9 +316,13 @@ fn bodies<'a>(
                 _ => None,
             })
             .collect();
-        let sites = frames.as_ref().map_or_else(Vec::new, |frames| {
+        let sites = if let Some(frames) = &frames {
             sites::find(f, containers, semantic, frames, &program.comments, calls)
-        });
+        } else if runtime {
+            sites::emitted(f, semantic, &program.comments, calls)
+        } else {
+            vec![]
+        };
         let object_input = object_input(f, semantic.scoping());
         bodies.push(Body {
             branch: sites::branch(f, semantic.scoping(), &program.comments, calls),
@@ -361,12 +367,17 @@ pub fn lower_changes_with_helpers(
     }
     let language = grammar(path)?;
     let swap = swaps::offset(sources);
+    let runtime = language.is_javascript()
+        && !language.is_jsx()
+        && sources
+            .iter()
+            .all(|s| s.contains("react/jsx-runtime") && s.contains('?'));
     parse_bounded(
         sources,
         language,
         false,
         8192,
-        language.is_jsx() || swap.is_some(),
+        language.is_jsx() || swap.is_some() || runtime,
         |modules| {
             if let Some(offset) = swap
                 && let Some(edit) = swaps::compare(sources, modules.map(|(_, s)| s), offset)
@@ -389,11 +400,12 @@ pub fn lower_changes_with_helpers(
                     sources[i],
                     modules[i].0,
                     modules[i].1,
+                    runtime,
                     &containers[i],
                     &mut calls,
                 )
             });
-            pair_bodies(sources, left?, right?)
+            pair_bodies(sources, left?, right?, runtime)
         },
     )
 }
@@ -402,6 +414,7 @@ fn pair_bodies(
     sources: [&str; 2],
     left: Vec<Body<'_>>,
     right: Vec<Body<'_>>,
+    runtime: bool,
 ) -> Result<Vec<Replacement>, String> {
     let error = "source differs outside paired function bodies";
     if left.len() != right.len() {
@@ -431,13 +444,16 @@ fn pair_bodies(
             continue;
         }
         if (!a.sites.is_empty() || !b.sites.is_empty()) && (a.ir.is_err() || b.ir.is_err()) {
-            changes.extend(sites::pair(
+            let edits = sites::pair(
                 &a.name,
                 [(a.start, i), (b.start, j)],
                 sources,
                 [a.sites, b.sites],
-            )?);
-            continue;
+            );
+            if !runtime || edits.is_ok() {
+                changes.extend(edits?);
+                continue;
+            }
         }
         let input = if a.ir.is_ok() && b.ir.is_ok() {
             if a.object_input != b.object_input {

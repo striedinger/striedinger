@@ -271,6 +271,40 @@ For still-unsupported modules, [string probes](string-probes.md) can find concre
 
 [Async probes](async-probes.md) locate potential migrations from direct `.then` registration to an imported `await` helper. The optional `async_probes` report gives declaration hashes and synthetic callback traces. The separate [callback checks](async-probes.md#isolated-callback-verification) compare ordinary handler bodies under shared invocation conditions. [Changed producer probes](async-probes.md#changed-producers) group callers, trace selected clipboard operations and locate loop scheduling changes. None of these sections changes the module verdict.
 
+## A web PR gate for compiled JSX conditions
+
+Build the trusted release CLI using the prerequisites above. Use an externally approved Git commit for the baseline, a stable working tree for the candidate, and a verifier and policy independent of the candidate. This checks the whole root and discovers edits without function names, type assumptions or a list of changed paths.
+
+```sh
+target/release/parity emission --runtime --against "$APPROVED_COMMIT" --root apps/web > report.json
+```
+
+Only exit 0 clears the gate. Require the expected commit, root, profile and trust assumptions in the freshly generated report. The gate covers substitutions in the emitted program. Framework transforms, the actual UI and production reachability remain outside the claim. A change to a branch decision fails this contract even if the branches happen to render the same content.
+
+### Reproduce the six acceptance checks
+
+```sh
+python3 -B crates/parity-cli/applications/web_gate.py --output /tmp/parity-web-evidence
+```
+
+Use a new output directory, a checkout containing Git tree `3b77030365913ef4873f7479dc36d30af97c66ff` (the `apps/web` tree at `c67459fc59bb23edbadb230d3e4129dc9e45e2db`), and Python with `jsonschema` and `referencing`. This benchmark checks temporary copies of the pinned 2,676 files. It does not edit the checkout or evaluate application code. It changes one condition in `NowPlayingQueue` and runs both `changes` and `emission --runtime` with default contracts for every case.
+
+| Replacement for `queue.length === 0` | Expected in both modes | Required evidence                                                          |
+| ------------------------------------ | ---------------------- | -------------------------------------------------------------------------- |
+| `0 === queue.length`                 | `SOLVER_VERIFIED`      | Distinct emitted bytes, one verified edit, zero unresolved                 |
+| `queue.length === 1`                 | `NOT_EQUIVALENT`       | A replayed zero length changes the empty-state decision from true to false |
+| `globalThis.confirm()`               | `UNSUPPORTED`          | An unmodeled call blocks the edit                                          |
+
+The script validates the source snapshot digest, schemas, exit codes, file coverage, matching solver queries and replay evidence. It saves six reports with their digests and fresh-process timings in `summary.json`. Its own success means all expected outcomes occurred, including the blocked cases. Never use this benchmark's exit code to approve a candidate. The CI application suite also puts all three edits into a single patch and checks that the unresolved edit blocks the aggregate while retaining the witness.
+
+### How a compiled condition is checked
+
+Oxc resolves a direct named `jsx` or `jsxs` import from `react/jsx-runtime`, including aliases. For JS and MJS the checker visits the final return of a synchronous named top-level function declaration. It descends through ordinary JSX props objects and `children` arrays. A ternary child's test can compare one static property read from a bound identifier with a supported literal. Strict equality and inequality accept null, booleans, strings and unsigned decimal u32 numbers. Relational comparisons accept those numbers only. No array, length or integer assumption applies to the property value.
+
+The [existing JSX substitution rules](changes.md) require the same resolved property expression, byte-for-byte and structurally, evaluated once on each side. Only the test ranges can change within this substitution. Both arms, siblings, props and all other context must remain identical. Swapping a literal across a read adds no effects. Abrupt reads abort both sides. Order comparisons preserve conversion with numeric hint and use the existing order partition. A read can never switch between an order comparison and strict equality under this rule. Optional and computed reads, extra calls, unsupported props, dynamic evaluation and unresolved constructors provide no evidence here.
+
+`selector_evidence` records emitted offsets, the preserved operand digest, binding spans, receiver and solver evidence. The observation is the branch decision for all normal read completions. Node replays a counterexample on a synthetic receiver and validated continuation. Trust the compiler profile, Oxc binding and range extraction, Rust lowering, finite abstraction and SMT solver. This is a solver result. There is no Lean proof of React behavior.
+
 ## JSX tags and explicit roles
 
 The optional `host_changes` section locates differences between literal JSX calls inside unresolved modules. Use it to decide what to exercise in an integration test. For example, a canvas can keep its label but lose its explicit image role. A div with role group can become a fieldset with no explicit role and still match a group query.
