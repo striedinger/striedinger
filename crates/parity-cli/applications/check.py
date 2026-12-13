@@ -9,7 +9,7 @@ import tempfile
 
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
-from host_cases import check_host_changes, check_host_proofs
+from host_cases import check_host_changes, check_host_proofs, check_host_returns
 from next_manifest import audit as audit_next
 from producer_cases import check_linked_keys, check_producers, check_render_paths
 from resolution import audit
@@ -1739,6 +1739,7 @@ def check_runtime(cli, folder):
     check_linked_keys(cli, folder, validator, emission)
     check_render_paths(cli, folder, validator, emission)
     check_host_changes(cli, folder, validator, emission)
+    check_host_returns(cli, folder, validator, emission)
     proof = json.loads((here.parent / "host-proof.schema.json").read_bytes())
     Draft202012Validator.check_schema(proof)
     proof_registry = registry.with_resource(schema["$id"], Resource.from_contents(schema))

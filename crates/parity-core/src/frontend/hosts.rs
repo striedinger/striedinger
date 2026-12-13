@@ -1,14 +1,16 @@
 mod obligation;
+mod render;
 use super::{
     continuations::{dynamic, range},
     emitted_jsx::{Props, descriptor, exported, imported, stable},
     parse_bounded,
 };
-use oxc_ast::ast::{Argument, CallExpression, Expression, Program, Statement};
+use oxc_ast::ast::{Argument, CallExpression, Expression, Function, Program, Statement};
 use oxc_semantic::Semantic;
 use oxc_span::{GetSpan, SourceType};
+pub use render::InitialRender;
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 type Bytes = [u32; 2];
 
@@ -102,6 +104,8 @@ pub struct HostChange {
     hosts: [Host; 2],
     #[serde(skip)]
     configs: [obligation::Config; 2],
+    #[serde(skip)]
+    pub initial_render: Option<Arc<[InitialRender; 2]>>,
 }
 
 type Expr<'a> = &'a Expression<'a>;
@@ -109,7 +113,7 @@ type Expr<'a> = &'a Expression<'a>;
 fn roots<'a>(
     program: &'a Program<'a>,
     semantic: &Semantic<'a>,
-) -> BTreeMap<&'a str, (Bytes, Expr<'a>)> {
+) -> BTreeMap<&'a str, (&'a Function<'a>, Expr<'a>)> {
     exported(program)
         .filter_map(|f| {
             let id = f.id.as_ref()?;
@@ -120,7 +124,7 @@ fn roots<'a>(
             let Statement::ReturnStatement(ret) = f.body.as_ref()?.statements.last()? else {
                 return None;
             };
-            Some((id.name.as_str(), (range(f.span), ret.argument.as_ref()?)))
+            Some((id.name.as_str(), (f, ret.argument.as_ref()?)))
         })
         .collect()
 }
@@ -257,6 +261,7 @@ impl<'a> Walk<'a, '_> {
                     declarations: self.declarations,
                     path: self.path.clone(),
                     hosts: [before, after],
+                    initial_render: None,
                     configs: [original_props.as_ref(), candidate_props.as_ref()]
                         .map(obligation::Config::from_props),
                 });
@@ -315,15 +320,29 @@ pub fn host_changes(sources: [&str; 2]) -> Result<Vec<HostChange>, String> {
                 let Some(&(candidate, y)) = after.get(name) else {
                     continue;
                 };
+                let start = changes.len();
                 Walk {
                     name,
-                    declarations: [original, candidate],
+                    declarations: [range(original.span), range(candidate.span)],
                     texts: sources,
                     semantics: [left, right],
                     path: Vec::new(),
                     changes: &mut changes,
                 }
                 .visit([x, y])?;
+                if changes.len() > start
+                    && let Some(a) = render::check(original, left)
+                    && let Some(b) = render::check(candidate, right)
+                {
+                    let renders = Arc::new([a, b]);
+                    for change in &mut changes[start..] {
+                        if renders[0].contains(change.hosts[0].call)
+                            && renders[1].contains(change.hosts[1].call)
+                        {
+                            change.initial_render = Some(Arc::clone(&renders));
+                        }
+                    }
+                }
             }
             Ok(changes)
         },

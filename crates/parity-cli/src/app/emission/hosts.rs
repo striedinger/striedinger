@@ -13,6 +13,7 @@ pub(super) fn run(
 ) {
     let start = Instant::now();
     let mut files = Vec::new();
+    let mut returns = Vec::new();
     let mut skipped = vec![];
     let mut scanned = 0;
     let mut count = 0;
@@ -44,6 +45,11 @@ pub(super) fn run(
             rows.truncate(LIMIT - count);
             truncated = true;
         }
+        for (index, row) in rows.iter().enumerate() {
+            if let Some(renders) = row.initial_render.as_deref() {
+                returns.push(json!({"file":files.len(), "site":index, "renders":renders}));
+            }
+        }
         count += rows.len();
         files.push(
             json!({"runtime_path":path,"emitted_sha256":change["emitted_sha256"],"sites":rows}),
@@ -54,6 +60,22 @@ pub(super) fn run(
     }
     if scanned == 0 {
         return;
+    }
+    if !returns.is_empty() {
+        parent["host_returns"] = json!({
+            "schema_version":"parity.host-returns.v1","status":"NOT_EQUIVALENT",
+            "scope":"Only the listed descriptor paths on direct initial invocation of each paired export. No application, effect, DOM or accessibility verdict.",
+            "input_domain":"Same ordinary null-prototype data record as props on both sides. Each key in either record_props list must hold another such record. Other data values are unrestricted.",
+            "observable_equivalence":"Equal tag and explicit own role at the indexed host_changes path in the returned descriptor tree. Every listed pair differs.",
+            "assumptions":[
+                "Both modules and imported bindings are initialized and stable. Direct invocation uses a fresh hook dispatcher with sufficient resources.",
+                "useRef(null) returns a fresh ref. useEffect registers its setup without invoking it. Neither operation throws or runs user code.",
+                "jsx and jsxs are total, inert constructors preserving tag and own config fields, including children. Imported element types are opaque. No defaults, rendering, commit or ref callbacks."
+            ],
+            "trusted_computing_base":["Pinned TypeScript emission","Oxc spans, syntax and binding resolution","Parity initial render rules, descriptor path matching and literal extraction"],
+            "resource_budget":{"props":32,"hooks":16,"depth":32,"expressions":256},
+            "pairs":returns
+        });
     }
     parent["host_changes"] = json!({
         "schema_version":"parity.host-changes.v1","status":"INCONCLUSIVE",

@@ -96,10 +96,10 @@ pub(super) fn exported<'a>(program: &'a Program<'a>) -> impl Iterator<Item = &'a
 
 pub(super) type Props<'a> = BTreeMap<&'a str, &'a Expression<'a>>;
 
-pub(super) fn descriptor<'a>(
+pub(super) fn constructor<'a>(
     semantic: &'a Semantic<'a>,
     expr: &'a Expression<'a>,
-) -> Option<(&'a Expression<'a>, Option<Props<'a>>)> {
+) -> Option<(&'a Expression<'a>, &'a ObjectExpression<'a>)> {
     let Expression::CallExpression(call) = expr.without_parentheses() else {
         return None;
     };
@@ -118,8 +118,16 @@ pub(super) fn descriptor<'a>(
     let Expression::ObjectExpression(obj) = call.arguments[1].as_expression()? else {
         return None;
     };
+    Some((call.arguments[0].as_expression()?, obj))
+}
+
+pub(super) fn descriptor<'a>(
+    semantic: &'a Semantic<'a>,
+    expr: &'a Expression<'a>,
+) -> Option<(&'a Expression<'a>, Option<Props<'a>>)> {
+    let (tag, obj) = constructor(semantic, expr)?;
     let props = fields(obj).filter(|props| props.len() == obj.properties.len());
-    Some((call.arguments[0].as_expression()?, props))
+    Some((tag, props))
 }
 
 pub(super) fn element<'a>(
