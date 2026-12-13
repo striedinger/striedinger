@@ -77,21 +77,23 @@ def scan(folder, opted_in):
 
 def compile_route(root, compiler, names, index):
     ref = (ORIGINAL, CANDIDATE)[index]
-    files = []
-    source = {}
-    for name in names:
-        path = name.removesuffix(".js") + ".ts"
-        raw = git("cat-file", "blob", ref + ":apps/web/" + path)
-        source[name] = digest(raw)
-        files.append("source/" + path)
-        write(root / files[-1], raw.decode())
-    if pin(source) != PINS[index][0]:
+    sources = {name: git("cat-file", "blob", ref + ":apps/web/" + name.removesuffix(".js") + ".ts")
+               for name in names}
+    return compile_pinned(root, compiler, sources, PINS[index])
+
+
+def compile_pinned(root, compiler, sources, pins):
+    if pin({name: digest(raw) for name, raw in sources.items()}) != pins[0]:
         raise ValueError("Unexpected route source")
+    files = []
+    for name, raw in sources.items():
+        files.append("source/" + name.removesuffix(".js") + ".ts")
+        write(root / files[-1], raw.decode())
     store(root / "tsconfig.json", {"files": files, "compilerOptions": compiler["options"]})
     subprocess.run(["pnpm", "exec", "tsc", "-p", root / "tsconfig.json"],
                    check=True, cwd=ROOT, timeout=60, stdout=subprocess.PIPE)
-    modules = {name: root / "out" / name for name in names}
-    if pin({name: digest(path.read_bytes()) for name, path in modules.items()}) != PINS[index][1]:
+    modules = {name: root / "out" / name for name in sources}
+    if pin({name: digest(path.read_bytes()) for name, path in modules.items()}) != pins[1]:
         raise ValueError("Unexpected replay bytes")
     return modules
 
@@ -134,6 +136,11 @@ def validate_traces(schedule, sides):
             or any(step["warnings"] for side in sides for steps in side["results"][:-1] for step in steps)):
         raise ValueError("Unexpected warning trace")
     return witness
+
+
+def group_schedule(schedule):
+    return {"sequences": [["legacy"]], "requests": {"legacy": schedule["requests"]["legacy"]},
+            "subscriber": None, "grouped": True}
 
 
 def grouped_witness(grouped, sides):
@@ -207,8 +214,7 @@ def run(folder):
     schedule = plan()
     store(folder / "requests.json", schedule)
     harness = (HERE / "csp.mjs.fixture").read_bytes()
-    grouped_plan = {"sequences": [["legacy"]], "requests": {"legacy": schedule["requests"]["legacy"]},
-                    "subscriber": None, "grouped": True}
+    grouped_plan = group_schedule(schedule)
     store(folder / "grouped.json", grouped_plan)
     sides = []
     grouped = []

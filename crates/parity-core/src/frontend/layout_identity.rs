@@ -10,6 +10,7 @@ enum Kind {
     ObjectComma,
     ArrayComma,
     MemberBreak,
+    PropertyComment,
 }
 
 #[derive(Serialize)]
@@ -19,6 +20,7 @@ pub struct LayoutEdit {
 }
 
 pub struct LayoutIdentity {
+    pub model: &'static str,
     pub canonical: String,
     pub edits: [Vec<LayoutEdit>; 2],
 }
@@ -88,6 +90,39 @@ fn erase(source: &str, edits: &[LayoutEdit]) -> Option<String> {
     Some(text)
 }
 
+fn property_gap(source: &str, start: u32, end: u32) -> Option<LayoutEdit> {
+    let gap = source.get(start as usize..end as usize)?;
+    let line = gap
+        .strip_prefix(", \n")?
+        .trim_start_matches([' ', '\t'])
+        .strip_prefix("//")?;
+    let (comment, indent) = line.split_once('\n')?;
+    if comment.contains(['\r', '\u{2028}', '\u{2029}'])
+        || !indent.trim_matches([' ', '\t']).is_empty()
+    {
+        return None;
+    }
+    Some(LayoutEdit {
+        kind: Kind::PropertyComment,
+        span: [start + 2, end],
+    })
+}
+
+fn property_comments(src: &str, sem: &Semantic<'_>) -> Vec<LayoutEdit> {
+    let mut gaps = Vec::new();
+    for node in sem.nodes().iter() {
+        if let AstKind::ObjectExpression(obj) = node.kind() {
+            for fields in obj.properties.windows(2) {
+                let start = fields[0].span().end;
+                let end = fields[1].span().start;
+                gaps.extend(property_gap(src, start, end));
+            }
+        }
+    }
+    gaps.sort_unstable_by_key(|e| e.span[0]);
+    gaps
+}
+
 fn significant(source: &str) -> impl Iterator<Item = u8> + '_ {
     source
         .bytes()
@@ -97,7 +132,10 @@ fn significant(source: &str) -> impl Iterator<Item = u8> + '_ {
 #[doc = "# Errors\nRejects invalid or oversized strict modules when checking array binding commas and line breaks before member access."]
 pub fn layout_identity(sources: [&str; 2]) -> Result<Option<LayoutIdentity>, String> {
     let [a, b] = sources;
-    if a == b || !significant(a).eq(significant(b)) {
+    let comments = sources
+        .iter()
+        .any(|s| s.contains(", \n") && s.contains("//"));
+    if a == b || (!comments && !significant(a).eq(significant(b))) {
         return Ok(None);
     }
     parse_bounded(
@@ -110,6 +148,19 @@ pub fn layout_identity(sources: [&str; 2]) -> Result<Option<LayoutIdentity>, Str
             if !left.content_eq(right) {
                 return Ok(None);
             }
+            if comments && left.hashbang.is_none() && right.hashbang.is_none() {
+                let changes = [property_comments(a, sa), property_comments(b, sb)];
+                if changes.iter().any(|edits| !edits.is_empty())
+                    && let Some(canonical) = erase(a, &changes[0])
+                    && erase(b, &changes[1]).as_ref() == Some(&canonical)
+                {
+                    return Ok(Some(LayoutIdentity {
+                        model: "esm-property-comment-v1",
+                        canonical,
+                        edits: changes,
+                    }));
+                }
+            }
             let changes = [edits(a, sa), edits(b, sb)];
             if changes
                 .iter()
@@ -121,6 +172,7 @@ pub fn layout_identity(sources: [&str; 2]) -> Result<Option<LayoutIdentity>, Str
             Ok(erase(a, &changes[0])
                 .filter(|canonical| erase(b, &changes[1]).as_ref() == Some(canonical))
                 .map(|canonical| LayoutIdentity {
+                    model: "esm-layout-v1",
                     canonical,
                     edits: changes,
                 }))

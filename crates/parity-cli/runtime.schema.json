@@ -4159,7 +4159,7 @@
           "additionalProperties": false,
           "required": ["model", "edits"],
           "properties": {
-            "model": { "const": "esm-layout-v1" },
+            "model": { "enum": ["esm-layout-v1", "esm-property-comment-v1"] },
             "edits": {
               "type": "array",
               "minItems": 2,
@@ -4171,7 +4171,7 @@
                   "additionalProperties": false,
                   "required": ["kind", "span"],
                   "properties": {
-                    "kind": { "enum": ["array_comma", "object_comma", "member_break"] },
+                    "kind": { "type": "string" },
                     "span": {
                       "type": "array",
                       "minItems": 2,
@@ -4180,10 +4180,32 @@
                     }
                   }
                 }
-              },
-              "contains": {
+              }
+            }
+          },
+          "if": { "properties": { "model": { "const": "esm-property-comment-v1" } } },
+          "then": {
+            "properties": {
+              "edits": {
+                "contains": { "minItems": 1 },
+                "items": { "items": { "properties": { "kind": { "const": "property_comment" } } } }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "edits": {
+                "items": {
+                  "items": {
+                    "properties": {
+                      "kind": { "enum": ["array_comma", "object_comma", "member_break"] }
+                    }
+                  }
+                },
                 "contains": {
-                  "properties": { "kind": { "enum": ["array_comma", "member_break"] } }
+                  "contains": {
+                    "properties": { "kind": { "enum": ["array_comma", "member_break"] } }
+                  }
                 }
               }
             }

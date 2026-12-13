@@ -81,3 +81,49 @@ fn reject(a: &str, b: &str) {
         assert!(!matches!(layout_identity(pair), Ok(Some(_))), "{pair:?}");
     }
 }
+
+#[test]
+fn verify_only_inter_property_comment_gaps() {
+    let a = "const o = { β: 1, \n  // 😀\n  [next()]: { a, \n// ok\n b }, ...more };";
+    let b = "const o = { β: 1, [next()]: { a, b }, ...more };";
+    for pair in [[a, b], [b, a]] {
+        let found = layout_identity(pair).unwrap().unwrap();
+        assert_eq!(found.model, "esm-property-comment-v1");
+        assert_eq!(found.canonical, b);
+        for (src, edits) in pair.into_iter().zip(found.edits) {
+            let mut raw = src.to_owned();
+            for edit in edits.into_iter().rev() {
+                let edit = json!(edit);
+                let [start, end]: [usize; 2] =
+                    serde_json::from_value(edit["span"].clone()).unwrap();
+                assert_eq!(edit["kind"], "property_comment");
+                assert!(matches!(&src[start..end], "\n  // 😀\n  " | "\n// ok\n "));
+                raw.replace_range(start..end, "");
+            }
+            assert_eq!(raw, b);
+        }
+    }
+    for altered in [
+        b.replace("next()", "next"),
+        b.replace("a, b", "b, a"),
+        b.replace("1,", "2,"),
+        b.replace("...more", "more"),
+    ] {
+        reject(a, &altered);
+    }
+    for (a, b) in [
+        ("f(x, \n// s\n y)", "f(x, y)"),
+        ("let v=[x, \n// s\n y]", "let v=[x, y]"),
+        ("let {x, \n// s\n y}=z", "let {x, y}=z"),
+        ("let v={x, \n// s\u{2028} z,\n y}", "let v={x, y}"),
+        ("let v={x, \n// s\n // t\n y}", "let v={x, y}"),
+        ("let v={x, \n/* s */\n y}", "let v={x, y}"),
+        (
+            "function f(){return\n// x\n{a, \n// y\n b}}",
+            "function f(){return {a, b}}",
+        ),
+        ("let v={x, \n// s\n y: 'a'}", "let v={x, y: 'b'}"),
+    ] {
+        reject(a, b);
+    }
+}
