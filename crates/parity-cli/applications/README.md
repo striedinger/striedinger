@@ -41,6 +41,28 @@ python3 -B crates/parity-cli/applications/choice_gate.py --output /tmp/choice-ch
 
 Read `proof.json` for all listed abstract models and `verdict.json` for the browser observations. The first historical run visited every transition of the first group on ten tools using pointer, Enter and Space. Each build took 294 actions. Agreement is `TESTED_ONLY` and exits 2. This cannot approve the app. The routine application suite runs proof regeneration, tampering, provider change and trace checks without production builds.
 
+## Production Aspect Ratio check
+
+Use the trusted historical checkout, full Git history, the workspace install and Parity prerequisites including Lean 4.36.0, Z3, Python jsonschema, Playwright and Chromium on PATH. Build-time fonts require network access. Run from the repository root and specify a fresh output directory outside the application.
+
+```sh
+cargo build --release --locked -p parity-cli
+python3 -B crates/parity-cli/applications/scale_gate.py --output /tmp/parity-scale
+```
+
+The runner compares the original `7a3cf79aa` and the web tree at `c67459fc5`. A third Next build uses the reviewed candidate with one controlled edit to the width calculation. The test changes rounding to floor. The harness rejects a different starting file by SHA-256. These temporary builds use the installed workspace dependencies. Run only against the reviewed sources. This harness cannot safely execute untrusted PRs.
+
+Read `verdict.json` in the output directory. The following evidence has distinct scopes.
+
+- `runtime.json` is the default whole-tree comparison. The calculator, parent component and number input have identical TypeScript emission in the pinned pair. The selector, copy row and shared color module remain unresolved. The app still blocks.
+- `forms.lean` and `proof.json` bind the [abstract form theorem](../../parity-core/docs/emission.md#interleaving-edits-and-selection) to the listed controls. The site index in `links` identifies the calculator instance. This theorem requires identical data updates and output functions. Changing a calculation can violate that premise even when every button behaves identically.
+- `candidate.json` and `floor.json` compare all exports of the two calculator variants with the baseline using explicit numeric intrinsic and immutable record assumptions. The solver checks each scaled dimension separately, including primitive conversion and signed zero. These conditional results do not establish the assumptions on actual React objects. In particular, the solver models frozen null-prototype records. The real calculator constructs ordinary object literals. The native witness is replayed on the checked IR in Node.
+- Each build gets a fresh Chromium context in English and UTC. A fixed sequence of 57 edits, swaps and clicks includes each axis, empty and zero fields, ties, and size changes. Observe the initial state and each subsequent state after two animation frames. Compare button labels and pressed values, numeric field labels and input strings, and the scaled-size button text or absence. Browser requests are restricted to same-origin GET and HEAD. Clipboard behavior, other outputs, timing, error paths, untested locales and arbitrary event delivery remain outside this comparison.
+- The independent reference uses integer quotient and remainder for this small input set. It substitutes 16 by 9 for invalid source dimensions and hides invalid results. Positive inputs are integers at most 65,535. Reducing the ratio by its GCD preserves the exact fraction. Products fit in 32 unsigned bits. A non-tie is at least 1/(2 × 65,535) from a half integer, larger than the maximum rounding error for binary64 division at this magnitude. Exact half integers here are representable. This reasoning does not generalize to arbitrary binary64 inputs.
+- The first edit changes the width target to 8. In the original 16 by 9 ratio the result is 8 × 5. The controlled edit produces 8 × 4. See `before/rounding.png`, `after/rounding.png` and `floor/rounding.png`. Require a reproduced control and the complete scheduled histories. The browser witness and the native witness can use different inputs.
+
+A sampled match produces `TESTED_ONLY` with exit 2. A historical browser difference produces `NOT_EQUIVALENT` with exit 1. A missing verdict, `INCONCLUSIVE` or any unexpected exit blocks approval. The rounding control is reported separately. The routine application suite exercises the model, comparison and mutation logic without launching Next.
+
 ## Partial rollback experiment
 
 Run the [controlled JSX gate](web_gate.py) separately. For the historical homepage and CSP report collector, use a trusted checkout with both pinned commits, the pinned web tree, Node 26.13.1, the workspace dependencies, Linux prlimit and Python with jsonschema. Use a fresh output path outside the app.

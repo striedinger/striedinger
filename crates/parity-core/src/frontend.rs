@@ -1017,6 +1017,12 @@ fn intrinsic<'a>(
             ("Math", "abs", 1) if intrinsics == Intrinsics::Numeric => {
                 Expr::Unary(UnaryOp::Absolute, arg(0)?)
             }
+            ("Math", "floor", 1) if intrinsics == Intrinsics::Numeric => {
+                Expr::Unary(UnaryOp::Floor, arg(0)?)
+            }
+            ("Math", "round", 1) if intrinsics == Intrinsics::Numeric => {
+                Expr::Unary(UnaryOp::Round, arg(0)?)
+            }
             ("Number", "isSafeInteger", 1) if intrinsics == Intrinsics::Numeric => {
                 Expr::Unary(UnaryOp::IsSafeInteger, arg(0)?)
             }

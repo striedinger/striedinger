@@ -94,6 +94,15 @@ fn emit(expression: &Expr, output: &mut String, nodes: &mut BTreeMap<String, Str
                     "(B (and ((_ is N) {left}) (fp.lt (fp.abs (number {left})) ((_ to_fp 11 53) #x4340000000000000)) (fp.eq (number {left}) (fp.roundToIntegral RTZ (number {left})))))"
                 ),
                 UnaryOp::Absolute => format!("(N (fp.abs (num {left})))"),
+                UnaryOp::Floor => format!("(N (fp.roundToIntegral RTN (num {left})))"),
+                UnaryOp::Round => format!(
+                    "(let ((x (num {left})))
+                      (let ((bits (fp.to_ieee_bv x)))
+                        (let ((sig (concat #b1 ((_ extract 51 0) bits)))
+                              (shift ((_ zero_extend 42) (bvsub ((_ extract 62 52) bits) (_ bv1022 11)))))
+                          (N (ite (and (fp.isNegative x) (= (bvshl sig shift) (_ bv4503599627370496 53)))
+                             (fp.roundToIntegral RTP x) (fp.roundToIntegral RNA x))))))"
+                ),
                 UnaryOp::IsFinite => format!(
                     "(B (and ((_ is N) {left}) (not (fp.isNaN (number {left}))) (not (fp.isInfinite (number {left})))))"
                 ),

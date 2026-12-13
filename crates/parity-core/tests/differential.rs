@@ -14,8 +14,7 @@ fn literal(value: Value) -> String {
         Value::Undefined => "undefined".into(),
     }
 }
-#[test]
-fn generated_programs_match_javascript_engine() {
+fn inputs() -> Vec<Value> {
     let mut values = vec![
         Value::Number(0),
         Value::Number((-0.0_f64).to_bits()),
@@ -23,6 +22,11 @@ fn generated_programs_match_javascript_engine() {
         Value::Number(f64::INFINITY.to_bits()),
         Value::Number(f64::NEG_INFINITY.to_bits()),
         Value::Number(0.5_f64.to_bits()),
+        Value::Number((-0.5_f64).to_bits()),
+        Value::Number(0.5_f64.next_down().to_bits()),
+        Value::Number((-0.5_f64).next_down().to_bits()),
+        Value::Number((-1.5_f64).to_bits()),
+        Value::Number(4_503_599_627_370_495.5_f64.to_bits()),
         Value::Number(9_007_199_254_740_991.0_f64.to_bits()),
         Value::Number((-9_007_199_254_740_992.0_f64).to_bits()),
         Value::Boolean(false),
@@ -37,6 +41,12 @@ fn generated_programs_match_javascript_engine() {
         state ^= state << 17;
         values.push(Value::Number(state));
     }
+    values
+}
+
+#[test]
+fn generated_programs_match_javascript_engine() {
+    let values = inputs();
     let mut program = String::from(
         "function number(h){const d=new DataView(new ArrayBuffer(8));d.setBigUint64(0,BigInt('0x'+h));return d.getFloat64(0);} let failures=0;\n",
     );
@@ -62,6 +72,9 @@ fn generated_programs_match_javascript_engine() {
         "Math.max(x,y)",
         "x?y:x",
         "Math.abs(x)",
+        "Math.floor(x)",
+        "Math.round(x)",
+        "Math.round((x * 9) / 16)",
         "Number.isFinite(x)",
         "Number.isSafeInteger(x)",
         "typeof x === 'number'",
