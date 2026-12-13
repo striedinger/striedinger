@@ -614,14 +614,79 @@ for (const input of [0, -0, NaN, 1n, 0n, "", false, true, undefined, null, Symbo
     print("Checked TypeScript JSX guard emission, proxy access, exceptions and branch effects")
 
 
-def emit_views(base, files):
+def compile_views(base, files):
     project = base / "tsconfig.json"
     project.write_text(json.dumps({"files": list(map(str, files)), "compilerOptions": {
         "module": "ESNext", "target": "ESNext", "jsx": "react", "jsxFactory": "make",
         "types": [], "noCheck": True, "rootDir": ".", "outDir": "output"}}))
     subprocess.run(["pnpm", "exec", "tsc", "--project", project], cwd=root, check=True, timeout=60)
+
+
+def emit_views(base, files):
+    compile_views(base, files)
     return [(base / "output" / side / "view.js").read_text().replace("function View", f"function {side}")
-               for side in ["before", "after", "broken"]]
+            for side in ["before", "after", "broken"]]
+
+
+def check_module_thresholds(cli, folder):
+    validator = Draft202012Validator(json.loads((here.parent / "changes.schema.json").read_text()))
+    base = folder / "jsx-thresholds"
+    files = []
+    variants = {
+        "before": "obj.length > limit",
+        "after": "(obj.length > limit) === true",
+        "broken": "obj.length >= limit",
+        "moved": "limit < obj.length",
+        "inlined": "obj.length > 500",
+    }
+    for side, test in variants.items():
+        path = base / side / "view.tsx"
+        path.parent.mkdir(parents=True)
+        path.write_text(f'''import "./cycle.mjs";
+export function View(obj) {{ return <b>{{{test} ? 1 : 0}}</b> }}
+export const limit = 500;
+function make(tag, props, child) {{ return child }}
+''')
+        files.append(path)
+    for side, code in [("after", 0), ("broken", 1), ("moved", 2), ("inlined", 2)]:
+        result = subprocess.run([cli, "changes", base / "before", base / side], capture_output=True, timeout=30)
+        report = json.loads(result.stdout)
+        validator.validate(report)
+        if result.returncode != code or report["status"] != ["SOLVER_VERIFIED", "NOT_EQUIVALENT", "UNSUPPORTED"][code]:
+            raise RuntimeError(report)
+        if code == 2:
+            continue
+        entry, = report["changes"][0]["obligations"]
+        if entry["kind"] != "jsx_module_order_condition" or validator.is_valid(dict(report, semantic_model="selector-jsx-v7")):
+            raise RuntimeError(entry)
+        if code == 1:
+            witness, = entry["counterexamples"]
+            if witness["inputs"] != [{"kind": "number", "payload": "407f400000000000"}]:
+                raise RuntimeError(witness)
+        del entry["ir"]["numeric_order"][1]["module_read"]
+        if validator.is_valid(report):
+            raise RuntimeError("Accepted missing module constant reference")
+    compile_views(base, files)
+    output = base / "output"
+    (output / "package.json").write_text('{"type":"module"}')
+    for side in variants:
+        (output / side / "cycle.mjs").write_text('''import {View} from "./view.js";
+const events = [];
+try {
+  View({get length() {
+    events.push("get");
+    return {valueOf() { events.push("convert"); return 501 }};
+  }});
+  events.push("normal");
+} catch (err) {
+  if (!(err instanceof ReferenceError)) throw err;
+  events.push("tdz");
+}
+export {events};
+''')
+    script = output / "run.mjs"
+    script.write_text((here / "threshold-oracle.js.fixture").read_text())
+    subprocess.run(["node", "--permission", f"--allow-fs-read={output}", script], check=True, timeout=5)
 
 
 def check_path_changes(cli, folder):
@@ -1036,6 +1101,7 @@ def check_build(cli, folder):
     check_import_changes(cli, folder)
     check_order_changes(cli, folder)
     check_path_changes(cli, folder)
+    check_module_thresholds(cli, folder)
     output = subprocess.check_output([cli, "check", source_tree, folder / "emitted", "--assume-immutable-records"],
                                      cwd=root, timeout=30)
     build = json.loads(output)

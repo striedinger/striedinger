@@ -18,6 +18,8 @@ python3 crates/parity-cli/applications/check-web.py --jsx-order
 python3 crates/parity-cli/applications/check-web.py --jsx-order-regression
 python3 crates/parity-cli/applications/check-web.py --jsx-paths
 python3 crates/parity-cli/applications/check-web.py --jsx-paths-regression
+python3 crates/parity-cli/applications/check-web.py --jsx-thresholds
+python3 crates/parity-cli/applications/check-web.py --jsx-thresholds-regression
 python3 crates/parity-cli/applications/check-web.py --jsx-guards
 target/release/parity verify-proof crates/parity-core/proofs/JsxPaths.lean
 target/release/parity verify-proof crates/parity-core/proofs/JsxOrder.lean
@@ -128,6 +130,16 @@ The [Lean theorem](../proofs/JsxOrder.lean) checks the guarded rank formula agai
 
 The `--jsx-order` workload adds comparisons from the image optimizer, transit route icon and podcast home screen to the imported predicate patch. The regression makes the bulk download button appear with just one completed image.
 
+### Same-module comparison limits
+
+A `jsx_module_order_condition` retains a read of an immutable top-level binding. For example, a file list can replace `files.length > rowLimit` with `(files.length > rowLimit) === true` when the module declares `const rowLimit = 500`. The binding must be a direct, possibly exported, simple `const` with an exact unsigned decimal Number literal in the u32 range. Parity resolves the identifier with Oxc on both sides, checks the root binding and declaration span, and excludes redeclarations, ambient declarations, imports and shadowed names. It records the name and UTF-8 byte ranges for the binding identifier, initializer and use in each `ir.numeric_order[].module_read`. Module declarations remain in the fixed source context.
+
+[Module GetBindingValue](https://tc39.es/ecma262/#sec-module-environment-records-getbindingvalue-n-s) can throw before initialization. A cyclic import can call an exported function before the module evaluates even its first statement. Parity therefore requires both comparisons to read the same binding in the same operand position, even for a constant textually above the function. It rejects inlining and swapping the read past a getter. The fixed CI fixture exercises a real ESM cycle in Node with TypeScript-emitted JSX.
+
+By [ECMA-262 evaluation order](https://tc39.es/ecma262/#sec-relational-operators-runtime-semantics-evaluation), the left operand is evaluated and its value obtained before the right, and both precede conversion. If the dynamic operand runs first, its effects, abrupt completion or divergence are shared. If the binding is uninitialized at the read, both sides throw at that same point. Otherwise it produces the recorded primitive Number. Only this last case reaches the rank comparison and witness replay described above. A witness assumes an initialized binding at the site. The [Lean rank proof](../proofs/JsxOrder.lean) covers the comparison abstraction. Module initialization, name resolution and evaluation order remain outside that proof.
+
+The `--jsx-thresholds` workload adds eleven checks in calculators, data and file tools, developer references, image processing, PDFs and text tools to the short-circuit patch. The regression changes the batch renamer’s notice from `>` to `>=` at exactly 500 files.
+
 ### Short-circuit decisions and effects
 
 A direct JSX ternary test can change from `enabled && item.ready` to `(enabled ? item.ready : false)`. The parentheses group the new test. Either expression reads `item.ready` precisely when `enabled` is truthy. Returning the same decision alone is insufficient. Both `enabled && item.ready && false` and `(enabled || item.ready) && false` select the false branch on normal completion, but they run a getter under opposite conditions.
@@ -177,7 +189,7 @@ Z3 checks existence of distinct results. UNSAT is solver evidence. SAT must repr
 
 ## Evidence and limits
 
-The [parity.changes.v1 schema](../../parity-cli/changes.schema.json) describes the report. `coverage` counts union file keys. Each changed file includes paths, hashes and either a diagnostic or ordered obligations. The selector-only semantic model is `selector-js-v2`. Reports with short-circuit paths use `selector-jsx-v7`. Otherwise reports with numeric comparisons use `selector-jsx-v6`. Otherwise reports with linked helpers use `selector-jsx-v5`. Other JSX reports use `selector-jsx-v4`. The schema also accepts prior versions of the evidence. For scalar JSX obligations `site_bindings` lists the binding kind, declaration identifier byte span and initialization boundary on each side. For a preserved test `preserved_test` records the source correspondence instead. For `function` obligations, witness inputs follow parameter order. For scalar JSX sites, `name` names the enclosing function and `parameters` lists the referenced lexical bindings in sorted order. For operation continuations, the only input is the binding value or final getter or call result. Interpret `inputs` as those bindings at the expression, without assuming a corresponding component call or reachable UI state. Condition witnesses report the two boolean decisions. Node tries boolean inputs and retains them only when they also reproduce a difference. Number payloads use big-endian binary64 hex. BigInts use decimal strings.
+The [parity.changes.v1 schema](../../parity-cli/changes.schema.json) describes the report. `coverage` counts union file keys. Each changed file includes paths, hashes and either a diagnostic or ordered obligations. The selector-only semantic model is `selector-js-v2`. Reports with module comparison limits use `selector-jsx-v8`. Otherwise reports with short-circuit paths use `selector-jsx-v7`. Otherwise reports with numeric comparisons use `selector-jsx-v6`. Otherwise reports with linked helpers use `selector-jsx-v5`. Other JSX reports use `selector-jsx-v4`. The schema also accepts prior versions of the evidence. For scalar JSX obligations `site_bindings` lists the binding kind, declaration identifier byte span and initialization boundary on each side. For a preserved test `preserved_test` records the source correspondence instead. For `function` obligations, witness inputs follow parameter order. For scalar JSX sites, `name` names the enclosing function and `parameters` lists the referenced lexical bindings in sorted order. For operation continuations, the only input is the binding value or final getter or call result. Interpret `inputs` as those bindings at the expression, without assuming a corresponding component call or reachable UI state. Condition witnesses report the two boolean decisions. Node tries boolean inputs and retains them only when they also reproduce a difference. Number payloads use big-endian binary64 hex. BigInts use decimal strings.
 
 - Exit 0 requires a nonempty set of changes with every obligation `SOLVER_VERIFIED`.
 - Exit 1 means at least one replayed universal replacement failure with no unresolved file.
