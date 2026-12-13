@@ -163,12 +163,12 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         start: Instant::now(),
     };
     *report = json!({
-        "schema_version":"parity.changes.v1","semantic_model":"selector-js-v1","status":"UNSUPPORTED",
+        "schema_version":"parity.changes.v1","semantic_model":"selector-js-v2","status":"UNSUPPORTED",
         "scope":"Universal replacement of every changed function body or JSX expression in a fixed source context. A failed substitution need not be reachable in this application.",
         "observable_equivalence":"SameValue for returns and JSX values, ToBoolean for JSX conditions. Pure replacements terminate without effects. Preserved tests evaluate the identical operand once, retaining its effects and completion.",
         "input_domain":"All JavaScript argument lists, initialized site bindings or normal operand values, independent of TypeScript annotations",
         "assumptions":[
-            "Strict ECMAScript modules after type erasure. Valid builds preserve the modeled semantics and unchanged context.",
+            "Strict ECMAScript modules after type erasure with the standard global undefined binding. Valid builds preserve the modeled semantics and unchanged context.",
             "Stable snapshots. Same environment, dependencies, external inputs and files outside the manifest. Only paths and file bytes compared.",
             "No observation of source text, locations, stack, timing, resource use or NaN payloads. No source-sensitive transforms or instrumentation."
         ],
@@ -206,7 +206,7 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         .flatten()
         .any(|entry| entry["kind"] != "function")
     {
-        report["semantic_model"] = json!("selector-jsx-v2");
+        report["semantic_model"] = json!("selector-jsx-v3");
         report["assumptions"].as_array_mut().expect("assumption list").push(json!("JSX lowering preserves the surrounding code and evaluation order. JSX inputs are independent current bindings or the value of a preserved evaluation. Their reachability through initializers or callers is unknown."));
     }
     report["resource_usage"] = json!({"solver_invocations":budget.checks,"queries_reused":budget.reused,"lowered_nodes":budget.nodes});

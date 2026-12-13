@@ -959,6 +959,7 @@ fn universal_selector_counterexamples_preserve_runtime_distinctions() {
     let root = dir.path();
     for (a, b) in [
         ("x", "x===0 ? 0 : x"),
+        ("x", "x===y?x:y"),
         ("x ?? false", "x || false"),
         ("typeof x==='string' && x.length>0", "!!x"),
         ("typeof x==='string'?false:!!x", "false"),
@@ -1006,7 +1007,7 @@ fn unpaired_or_effectful_changes_never_verify() {
         "export function f(x,y){return x==null?null:x}",
         "export function f(x,y){'use server';return x}",
         "export function f(x,y){return x/*directive*/}",
-        "export function f(x,y){return x===y?x:y}",
+        "export function f(x,y){return x===y.value?x:y}",
         "export function f(x,y){return this}",
         "export function f(x,y){return arguments[0]}",
         "export function f(x,y){return x ?? null} ",
@@ -1038,7 +1039,7 @@ export function Card({active:a,playing:b}: Props){
         .replace("a && !b", "a && (!b)");
     write(root, "b/view.tsx", &rewrite);
     let pass = run(root, &args, 0);
-    assert_eq!(pass["semantic_model"], "selector-jsx-v2");
+    assert_eq!(pass["semantic_model"], "selector-jsx-v3");
     let entries = &pass["changes"][0]["obligations"];
     assert_eq!(entries[0]["kind"], "jsx_value");
     assert_eq!(entries[1]["kind"], "jsx_condition");
@@ -1261,5 +1262,190 @@ fn preserving_truthiness_does_not_preserve_a_jsx_value() {
             run(dir.path(), &["changes", "a", "b"], 2)["status"],
             "UNSUPPORTED"
         );
+    }
+}
+
+#[test]
+fn strict_equality_preserves_aliases_but_not_nan_or_the_sign_of_zero() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let compare = |a: &str, b: &str, exit| {
+        for (path, value) in [("a/file.js", a), ("b/file.js", b)] {
+            write(
+                root,
+                path,
+                &format!("function choose(x,y){{return {value}}}"),
+            );
+        }
+        run(root, &["changes", "a", "b"], exit)
+    };
+    for (a, b) in [
+        ("x===y", "!(y!==x)"),
+        ("x===x", "!(x!==x)"),
+        ("(x??y)===y", "y===(x??y)"),
+        ("x===0 && y===0 && x===y", "x===0 && y===0"),
+        ("(x||y)!==(y??x)", "!((y??x)===(x||y))"),
+    ] {
+        assert_eq!(compare(a, b, 0)["semantic_model"], "selector-js-v2");
+    }
+    let nan = compare("x===x", "true", 1);
+    assert_eq!(
+        nan["changes"][0]["obligations"][0]["counterexamples"][0]["inputs"][0]["payload"],
+        "7ff8000000000000"
+    );
+    let zeros = compare("x===y ? x : y", "y", 1);
+    let inputs = zeros["changes"][0]["obligations"][0]["counterexamples"][0]["inputs"]
+        .as_array()
+        .unwrap();
+    let mut bits: Vec<_> = inputs
+        .iter()
+        .map(|v| v["payload"].as_str().unwrap())
+        .collect();
+    bits.sort_unstable();
+    assert_eq!(bits, ["0000000000000000", "8000000000000000"]);
+}
+
+#[test]
+fn nested_jsx_sites_are_disjoint_and_keep_the_entire_wrapper_fixed() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let original = r#"export function List({current, active, ready}){
+  const target = read();
+  return <section>{active && ready ?
+    <ul>{rows.map(row => <li data-id={current ?? target}>
+      {current === target ? <On /> : <Off />}
+    </li>)}</ul> : <i>{current && ready ? "ok" : "wait"}</i>}
+  </section>
+}"#;
+    let rewrite = original
+        .replace("active && ready", "ready && active")
+        .replace("current ?? target", "(current ?? target)")
+        .replace("current === target", "target === current")
+        .replace("current && ready", "ready && current");
+    write(root, "a/view.tsx", original);
+    let compare = |candidate: &str, code| {
+        write(root, "b/view.tsx", candidate);
+        run(root, &["changes", "a", "b"], code)
+    };
+    let report = compare(&rewrite, 0);
+    let sites = report["changes"][0]["obligations"].as_array().unwrap();
+    assert_eq!(sites.len(), 4);
+    for (i, source) in [original, rewrite.as_str()].iter().enumerate() {
+        let mut end = 0;
+        for site in sites {
+            let span = &site["ir"]["declarations"][i];
+            let start = usize::try_from(span["start_byte"].as_u64().unwrap()).unwrap();
+            assert!(start >= end);
+            end = usize::try_from(span["end_byte"].as_u64().unwrap()).unwrap();
+            assert!(start < end && end <= source.len());
+        }
+    }
+    let mutation = compare(
+        &rewrite.replace("target === current", "target !== current"),
+        1,
+    );
+    assert_eq!(
+        mutation["changes"][0]["obligations"][2]["status"],
+        "NOT_EQUIVALENT"
+    );
+    for bad in [
+        rewrite.replace("rows.map", "items.map"),
+        rewrite.replace("rows.map", "rows.filter"),
+        rewrite.replace("row =>", "current =>"),
+        rewrite.replace("target === current", "row.id === target"),
+        rewrite.replace("target === current", "target === current.id"),
+        rewrite.replace("target === current", "target === current()"),
+        rewrite.replace("<On />", "<Off />"),
+        rewrite.replace("read()", "skip()"),
+        rewrite.replace("<li ", "<li extra={active} "),
+    ] {
+        assert_eq!(compare(&bad, 2)["status"], "UNSUPPORTED", "{bad}");
+    }
+}
+
+#[test]
+fn callbacks_require_initialized_bindings_from_each_enclosing_invocation() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let args = ["changes", "a", "b"];
+    let original = r#"function Menu({selected}) {
+  return <ul>{rows.map(function render({id}, i) {
+    const link = getLink(id);
+    return <li>{actions.map(action => <a current={link === selected ? "page" : undefined}>
+      {action === i ? <Tick/> : null}
+    </a>)}</li>
+  })}</ul>
+}"#;
+    let rewrite = original
+        .replace("link === selected", "selected === link")
+        .replace("action === i", "i === action");
+    write(root, "a/view.tsx", original);
+    write(root, "b/view.tsx", &rewrite);
+    let report = run(root, &args, 0);
+    let sites = report["changes"][0]["obligations"].as_array().unwrap();
+    assert_eq!(sites.len(), 2);
+    assert_eq!(sites[0]["site_bindings"][0]["link"]["kind"], "const");
+    assert_eq!(sites[0]["parameters"], json!(["link", "selected"]));
+    assert_eq!(sites[1]["parameters"], json!(["action", "i"]));
+    for source in [
+        "function F(){return <a>{xs.map((x=<b>{x}</b>)=>x)}</a>}",
+        "function F(){return <a>{xs.map(function g(x=<b>{x}</b>){return x})}</a>}",
+        "function F(){return <a>{xs.map(()=>{const x=<b>{x}</b>;return x})}</a>}",
+        "function F(){return <a>{xs.map(()=>{const y=f();const x=1;function f(){return <b>{x}</b>}return y})}</a>}",
+        "function F(){return <a>{xs.map(x=>x)}{xs.map(y=><b>{x}</b>)}</a>}",
+        "function F(x){return <a>{xs.map(x=><b>{x}</b>)}</a>}",
+        "function F(){return <a>{xs.map(y=>{return <b>{x}</b>;let x=1;})}</a>}",
+    ] {
+        write(root, "a/view.tsx", source);
+        write(root, "b/view.tsx", &source.replace("<b>{x}", "<b>{(x)}"));
+        assert_eq!(run(root, &args, 2)["status"], "UNSUPPORTED", "{source}");
+    }
+}
+
+#[test]
+fn global_undefined_must_be_distinguished_from_bound_reads_and_tdz() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    for (source, replacement, code) in [
+        (
+            "function F(x){return <b>{x === undefined ? 1 : 0}</b>}",
+            "undefined === x",
+            0,
+        ),
+        (
+            "function F(x){return <b>{x === undefined ? 1 : 0}</b>}",
+            "x === null",
+            1,
+        ),
+        (
+            "function F(undefined){return <b>{undefined === undefined ? 1 : 0}</b>}",
+            "true",
+            1,
+        ),
+        (
+            "function F(){return <b>{undefined === undefined ? 1 : 0}</b>;const undefined=1}",
+            "true",
+            2,
+        ),
+        ("function F(){return undefined === undefined}", "true", 0),
+        (
+            "function F(undefined){return undefined === undefined}",
+            "true",
+            1,
+        ),
+        (
+            "import {undefined} from 'x';function F(){return undefined === undefined}",
+            "true",
+            2,
+        ),
+    ] {
+        write(root, "a/view.jsx", source);
+        let test = if source.contains("x === undefined") {
+            "x === undefined"
+        } else {
+            "undefined === undefined"
+        };
+        write(root, "b/view.jsx", &source.replace(test, replacement));
+        run(root, &["changes", "a", "b"], code);
     }
 }

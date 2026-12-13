@@ -92,7 +92,7 @@ struct Bindings {
 enum Mode<'a> {
     Component,
     Selector,
-    Site(&'a BTreeMap<String, SiteBinding>),
+    Site(&'a changes::Environment<'a>),
 }
 
 struct Context<'a> {
@@ -117,6 +117,15 @@ impl Context<'_> {
 
     fn identifier(&mut self, id: &oxc_ast::ast::IdentifierReference<'_>) -> Result<Scalar, String> {
         let name = id.name.as_str();
+        if !matches!(self.mode, Mode::Component)
+            && name == "undefined"
+            && id
+                .reference_id
+                .get()
+                .is_some_and(|reference| self.scope.get_reference(reference).symbol_id().is_none())
+        {
+            return Ok(Scalar::Undefined);
+        }
         Ok(if let Mode::Site(available) = self.mode {
             let binding = id
                 .reference_id
@@ -210,10 +219,12 @@ impl Context<'_> {
             Expression::BinaryExpression(b) if matches!(b.operator.as_str(), "===" | "!==") => {
                 let left = self.scalar(&b.left, depth + 1)?;
                 let right = self.scalar(&b.right, depth + 1)?;
-                if !matches!(
-                    right,
-                    Scalar::Text(_) | Scalar::Integer(_) | Scalar::Boolean(_) | Scalar::Null
-                ) {
+                if matches!(self.mode, Mode::Component)
+                    && !matches!(
+                        right,
+                        Scalar::Text(_) | Scalar::Integer(_) | Scalar::Boolean(_) | Scalar::Null
+                    )
+                {
                     return Err("JSX equality requires a literal RHS".into());
                 }
                 let equal = Scalar::Equal(Box::new(left), Box::new(right));

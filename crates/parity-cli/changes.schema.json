@@ -18,7 +18,15 @@
   ],
   "properties": {
     "schema_version": { "const": "parity.changes.v1" },
-    "semantic_model": { "enum": ["selector-js-v1", "selector-jsx-v1", "selector-jsx-v2"] },
+    "semantic_model": {
+      "enum": [
+        "selector-js-v1",
+        "selector-js-v2",
+        "selector-jsx-v1",
+        "selector-jsx-v2",
+        "selector-jsx-v3"
+      ]
+    },
     "status": { "$ref": "#/$defs/status" },
     "scope": { "$ref": "#/$defs/text" },
     "input_domain": { "$ref": "#/$defs/text" },
@@ -38,7 +46,9 @@
   },
   "allOf": [
     {
-      "if": { "properties": { "semantic_model": { "const": "selector-jsx-v2" } } },
+      "if": {
+        "properties": { "semantic_model": { "enum": ["selector-jsx-v2", "selector-jsx-v3"] } }
+      },
       "then": {
         "properties": {
           "changes": {
@@ -100,9 +110,13 @@
         }
       },
       "then": {
-        "properties": { "semantic_model": { "enum": ["selector-jsx-v1", "selector-jsx-v2"] } }
+        "properties": {
+          "semantic_model": { "enum": ["selector-jsx-v1", "selector-jsx-v2", "selector-jsx-v3"] }
+        }
       },
-      "else": { "properties": { "semantic_model": { "const": "selector-js-v1" } } }
+      "else": {
+        "properties": { "semantic_model": { "enum": ["selector-js-v1", "selector-js-v2"] } }
+      }
     },
     {
       "if": { "properties": { "status": { "enum": ["SOLVER_VERIFIED", "NOT_EQUIVALENT"] } } },
