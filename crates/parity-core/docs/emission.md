@@ -85,6 +85,8 @@ Each `regexp_equivalence` row records `regexp_sites` with the method, two half-o
 
 For still-unsupported modules, [string probes](string-probes.md) can find concrete differences in exported functions in modules with regular expression tests, string searches or template literals. The optional `string_probes` section records these separately and leaves verification coverage unchanged.
 
+[Async probes](async-probes.md) locate potential migrations from direct `.then` registration to an imported `await` helper. The optional `async_probes` report gives declaration hashes and synthetic callback traces without changing any verification result.
+
 ## Compiler boundary
 
 - Git mode compares the selected commit with the tracked working tree and non-ignored untracked files under the root. Directory mode takes dedicated snapshots without `.git` or `node_modules`. Only paths and file bytes are modeled. Require identical inputs outside the root. Symlinks, runtime path collisions and oversize inputs fail closed.

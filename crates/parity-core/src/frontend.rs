@@ -12,9 +12,11 @@ use serde::{Deserialize, Serialize};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 mod bindings;
 mod comments;
+mod continuations;
 mod groups;
 pub use bindings::{BindingIdentity, binding_identity};
 pub use comments::{CommentIdentity, comment_identity};
+pub use continuations::{AsyncLibrary, Continuation, continuations};
 pub use groups::{CallGroupIdentity, call_group_identity};
 mod jsx;
 pub use jsx::{

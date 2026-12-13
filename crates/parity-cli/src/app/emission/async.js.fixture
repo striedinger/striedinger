@@ -1,0 +1,78 @@
+"use strict";
+async function settle(pending, consume, onRejected) {
+  let value;
+  try {
+    value = await pending;
+  } catch (error) {
+    if (!onRejected) throw error;
+    onRejected(error);
+    return;
+  }
+  await consume(value);
+}
+
+async function trace(scenario, two, candidate) {
+  const events = [];
+  function fulfill() {
+    events.push("fulfill");
+  }
+  function reject() {
+    events.push("reject");
+  }
+  const handlers = two ? [fulfill, reject] : [fulfill];
+  const pending =
+    scenario === "native_rejection"
+      ? Promise.reject(1)
+      : scenario === "sync_thenable"
+        ? {
+            then(ok) {
+              events.push("then_call");
+              ok(1);
+              return Promise.resolve();
+            },
+          }
+        : scenario === "throwing_getter"
+          ? {
+              get then() {
+                events.push("then_get");
+                throw 1;
+              },
+            }
+          : Promise.resolve(1);
+  const then = Promise.prototype.then;
+  if (scenario === "instrumented_then") {
+    Promise.prototype.then = function (...args) {
+      events.push("then_call");
+      return then.apply(this, args);
+    };
+  }
+  try {
+    const result = candidate ? settle(pending, ...handlers) : pending.then(...handlers);
+    events.push("returned");
+    then.call(result, undefined, () => {});
+  } catch {
+    events.push("threw");
+  } finally {
+    Promise.prototype.then = then;
+  }
+  queueMicrotask(() => events.push("checkpoint"));
+  await new Promise((resolve) => setImmediate(resolve));
+  return events;
+}
+
+async function run() {
+  const profiles = {};
+  for (const profile of JSON.parse(require("node:fs").readFileSync(0, "utf8"))) {
+    const scenarios = ["native_fulfillment", "native_rejection", "instrumented_then"];
+    if (profile.startsWith("unknown_")) scenarios.push("sync_thenable", "throwing_getter");
+    const rows = [];
+    for (const scenario of scenarios) {
+      const original = await trace(scenario, profile.endsWith("_2"), false);
+      const candidate = await trace(scenario, profile.endsWith("_2"), true);
+      rows.push({ scenario, original, candidate, different: original.join() !== candidate.join() });
+    }
+    profiles[profile] = rows;
+  }
+  process.stdout.write(JSON.stringify({ node: process.version, profiles }));
+}
+void run();

@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use std::{fs, path::Path, process::Command};
+use std::{fmt::Write, fs, path::Path, process::Command};
 use tempfile::tempdir;
 
 fn check(root: &Path, code: i32) -> Value {
@@ -304,4 +304,86 @@ fn regexp_verification_needs_an_explicit_runtime_policy() {
     let blocked = invoke(&opt_in, 2);
     assert_eq!(blocked["coverage"]["regexp_equivalence"], 0);
     assert_eq!(blocked["coverage"]["unresolved"], 1);
+}
+
+#[test]
+fn async_diagnostics_require_unambiguous_registration_and_linkage() {
+    let dir = trees();
+    let root = dir.path();
+    let helper = "export async function settle(p, ok, bad) {
+        let result;
+        try {result=await p}
+        catch(err){if(!bad)throw err; bad(err); return}
+        await ok(result)
+    }";
+    for side in ["before", "after"] {
+        let path = root.join(side);
+        fs::write(path.join("helper.ts"), helper).unwrap();
+        fs::write(
+            path.join("wrong.ts"),
+            helper.replace("await ok(result)", "await ok(p)"),
+        )
+        .unwrap();
+        fs::write(
+            path.join("shadow.ts"),
+            helper
+                .replace("catch(err)", "catch(bad)")
+                .replace("throw err; bad(err)", "throw bad; bad(bad)"),
+        )
+        .unwrap();
+        fs::write(
+            path.join("reassigned.ts"),
+            format!("{helper}; settle=other;"),
+        )
+        .unwrap();
+        fs::create_dir(path.join("both")).unwrap();
+        for name in ["both.ts", "both/index.ts"] {
+            fs::write(path.join(name), helper).unwrap();
+        }
+    }
+    let mut before = String::new();
+    let mut after = String::from("import {settle as wait} from './helper';");
+    for (i, (left, right)) in [
+        ("p.then(function A(){})", "wait(q,function A(){})"),
+        (
+            "p.then(function B(){})",
+            "wait(p,function B(){},function(){})",
+        ),
+        ("p.then(function C(){})", "wait?.(p,function C(){})"),
+        ("p.then(function D(){})", "wait(p,async function D(){})"),
+        (
+            "p.then(function E(){})",
+            "wait(p,function E(){}); wait(p,function E(){})",
+        ),
+        (
+            "p.then(function F(){})",
+            "function shadow(wait){wait(p,function F(){})}",
+        ),
+        ("p.then(function G(){})", "wait(p,function G(){},...other)"),
+        ("p?.then(function H(){})", "wait(p,function H(){})"),
+        ("p.then(function I(){})", "wait(p,function I(){})"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        write!(before, "export function before{i}(p){{{left}}}").unwrap();
+        write!(after, "export function after{i}(p){{{right}}}").unwrap();
+    }
+    for (i, provider) in ["wrong", "shadow", "reassigned", "both"].iter().enumerate() {
+        write!(before, "p.then(function X{i}(){{}});").unwrap();
+        write!(
+            after,
+            "import {{settle as s{i}}} from './{provider}';s{i}(p,function X{i}(){{}});"
+        )
+        .unwrap();
+    }
+    fs::write(root.join("before/app.tsx"), before).unwrap();
+    fs::write(root.join("after/app.tsx"), after).unwrap();
+    let report = runtime(root, 2);
+    assert_eq!(report["status"], "UNSUPPORTED");
+    let probe = &report["async_probes"];
+    assert_eq!(probe["status"], "INCONCLUSIVE");
+    assert_eq!(probe["files"][0]["sites"].as_array().unwrap().len(), 1);
+    assert_eq!(probe["files"][0]["sites"][0]["callback"], "I");
+    assert_eq!(probe["profiles"]["unknown_1"].as_array().unwrap().len(), 5);
 }

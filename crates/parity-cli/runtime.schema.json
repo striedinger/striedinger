@@ -99,10 +99,237 @@
     "comparison_snapshot_sha256": {
       "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256"
     },
+    "async_probes": { "$ref": "#/$defs/asyncProbes" },
     "string_probes": { "$ref": "#/$defs/stringProbes" },
     "assume_regexp_intrinsics": { "const": true }
   },
   "$defs": {
+    "asyncSpan": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "integer", "minimum": 0, "maximum": 65536 }
+    },
+    "asyncDeclaration": {
+      "type": "object",
+      "required": ["path", "sha256", "name", "declaration", "declaration_sha256"],
+      "properties": {
+        "path": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "name": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "declaration": { "$ref": "#/$defs/asyncSpan" },
+        "declaration_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" }
+      },
+      "additionalProperties": false
+    },
+    "asyncSite": {
+      "type": "object",
+      "required": [
+        "handlers",
+        "profile",
+        "callback",
+        "calls",
+        "pending",
+        "callbacks",
+        "helper",
+        "producers"
+      ],
+      "properties": {
+        "handlers": { "enum": [1, 2] },
+        "profile": { "enum": ["native_1", "native_2", "unknown_1", "unknown_2"] },
+        "callback": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "calls": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/asyncSpan" }
+        },
+        "pending": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/asyncSpan" }
+        },
+        "callbacks": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 2,
+            "items": { "$ref": "#/$defs/asyncSpan" }
+          }
+        },
+        "helper": { "$ref": "#/$defs/asyncDeclaration" },
+        "producers": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "anyOf": [{ "$ref": "#/$defs/asyncDeclaration" }, { "type": "null" }] }
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "handlers": { "const": 1 } } },
+          "then": {
+            "properties": {
+              "profile": { "enum": ["native_1", "unknown_1"] },
+              "callbacks": { "items": { "maxItems": 1 } }
+            }
+          },
+          "else": {
+            "properties": {
+              "profile": { "enum": ["native_2", "unknown_2"] },
+              "callbacks": { "items": { "minItems": 2 } }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "producers": { "contains": { "type": "object" } } } },
+          "then": { "properties": { "profile": { "enum": ["native_1", "native_2"] } } },
+          "else": { "properties": { "profile": { "enum": ["unknown_1", "unknown_2"] } } }
+        }
+      ]
+    },
+    "asyncTrace": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 5,
+      "items": {
+        "enum": ["returned", "threw", "fulfill", "reject", "checkpoint", "then_call", "then_get"]
+      }
+    },
+    "asyncRow": {
+      "type": "object",
+      "required": ["scenario", "original", "candidate", "different"],
+      "properties": {
+        "scenario": {
+          "enum": [
+            "native_fulfillment",
+            "native_rejection",
+            "instrumented_then",
+            "sync_thenable",
+            "throwing_getter"
+          ]
+        },
+        "original": { "$ref": "#/$defs/asyncTrace" },
+        "candidate": { "$ref": "#/$defs/asyncTrace" },
+        "different": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "asyncFile": {
+      "type": "object",
+      "required": ["runtime_path", "emitted_sha256", "sites"],
+      "properties": {
+        "runtime_path": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "emitted_sha256": { "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256" },
+        "sites": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/asyncSite" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "asyncProbes": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "status",
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "assumptions",
+        "trusted_computing_base",
+        "resource_budget",
+        "interpreter_sha256",
+        "scanned",
+        "skipped",
+        "truncated",
+        "files",
+        "duration_ms"
+      ],
+      "properties": {
+        "schema_version": { "const": "parity.async-probes.v1" },
+        "status": { "enum": ["INCONCLUSIVE", "TIMEOUT"] },
+        "scope": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "input_domain": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "observable_equivalence": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "assumptions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": { "$ref": "urn:parity:emission:v1#/$defs/text" }
+        },
+        "trusted_computing_base": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": { "$ref": "urn:parity:emission:v1#/$defs/text" }
+        },
+        "resource_budget": { "type": "object" },
+        "interpreter_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "scanned": { "type": "integer", "minimum": 0, "maximum": 256 },
+        "skipped": { "type": "integer", "minimum": 0, "maximum": 256 },
+        "truncated": { "type": "boolean" },
+        "files": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/asyncFile" }
+        },
+        "duration_ms": { "type": "number", "minimum": 0 },
+        "node": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "diagnostic": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "profiles": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "native_1": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": { "$ref": "#/$defs/asyncRow" }
+            },
+            "native_2": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": { "$ref": "#/$defs/asyncRow" }
+            },
+            "unknown_1": {
+              "type": "array",
+              "minItems": 5,
+              "maxItems": 5,
+              "items": { "$ref": "#/$defs/asyncRow" }
+            },
+            "unknown_2": {
+              "type": "array",
+              "minItems": 5,
+              "maxItems": 5,
+              "items": { "$ref": "#/$defs/asyncRow" }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": ["node", "profiles"],
+          "properties": {
+            "status": { "const": "INCONCLUSIVE" },
+            "files": { "minItems": 1 },
+            "diagnostic": false
+          }
+        },
+        { "required": ["diagnostic"], "properties": { "node": false, "profiles": false } }
+      ]
+    },
     "syntax": {
       "type": "object",
       "required": [
@@ -519,6 +746,25 @@
     }
   },
   "allOf": [
+    {
+      "if": { "required": ["async_probes"] },
+      "then": {
+        "required": ["coverage"],
+        "properties": {
+          "coverage": { "properties": { "unresolved": { "minimum": 1 } } },
+          "status": { "enum": ["UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"] },
+          "changes": {
+            "contains": {
+              "required": ["method", "status"],
+              "properties": {
+                "method": { "const": "selector" },
+                "status": { "const": "UNSUPPORTED" }
+              }
+            }
+          }
+        }
+      }
+    },
     { "$ref": "urn:parity:emission:v1#/$defs/completeReport" },
     { "$ref": "urn:parity:emission:v1#/$defs/resolvedChanges" },
     { "$ref": "urn:parity:emission:v1#/$defs/selectorResult" },
@@ -684,6 +930,7 @@
         "required": ["coverage"],
         "if": {
           "properties": {
+            "async_probes": { "$ref": "#/$defs/asyncProbes" },
             "string_probes": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } }
           }
         },

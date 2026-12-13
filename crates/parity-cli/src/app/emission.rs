@@ -1,3 +1,4 @@
+mod async_probes;
 mod compiler;
 mod probes;
 mod runtime;
@@ -86,6 +87,9 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
             report["coverage"]["regexp_equivalence"] = json!(patterns);
         }
         report["string_probes"] = probes::run(&outputs, &checks.entries);
+        if let Some(evidence) = async_probes::run(&outputs, &checks.entries) {
+            report["async_probes"] = evidence;
+        }
     }
     report["changes"] = Json::Array(checks.entries);
     report["status"] = json!(checks.status);
