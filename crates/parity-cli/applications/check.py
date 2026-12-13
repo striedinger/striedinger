@@ -1149,6 +1149,10 @@ def check_string_probes(cli, folder, validator):
             + flags + r'.test(t)) return t; return `https://${t}`}',
             r'export function cooked(s: string) {return `\u{1f600}\n${s}${null}${Number.NaN}${false}${undefined}`}'
             if flags == "i" else "export function cooked(s: string) {return true + s}",
+            r'export function image(f: File) {return f.type.startsWith("image/") || '
+            + r'/\.(?:png|jpe?g|webp|gif|bmp|avif|svg|ico|tiff?)$/' + flags + r'.test(f.name)}',
+            'export function special(f: any) {return f.constructor.endsWith("yes") || f.__proto__.includes("'
+            + ("old" if flags == "i" else "new") + '")}',
             'export function unchanged(s: string) {return /^A$/i.test(s)}',
             f'export function cell(text: string) {{ const t = clean(text); if (decimal.test(t)) return Number(t); '
             f'if (/^false$/{flags}.test(t)) return false; return text }}',
@@ -1169,11 +1173,11 @@ def check_string_probes(cli, folder, validator):
         raise RuntimeError("Differential evidence changed verification coverage")
     probes = report["string_probes"]
     row, = probes["files"]
-    if probes["status"] != "NOT_EQUIVALENT" or probes["different_exports"] != len(words) + 3:
+    if probes["status"] != "NOT_EQUIVALENT" or probes["different_exports"] != len(words) + 5:
         raise RuntimeError(probes)
     if row["emitted_sha256"] != [hashlib.sha256(data).hexdigest() for data in emitted]:
         raise RuntimeError("Probe inputs differ from standalone emission")
-    exports = ["cell", "normalize", "cooked", *[f"test{i}" for i in range(len(words))]]
+    exports = ["cell", "normalize", "cooked", "image", "special", *[f"test{i}" for i in range(len(words))]]
     entries = {e["name"]: e for e in row["entries"]}
     if entries["unchanged"]["status"] != "TESTED_ONLY" or entries["unchanged"]["counterexamples"]:
         raise RuntimeError("No witness must never earn verification credit")
@@ -1181,7 +1185,12 @@ def check_string_probes(cli, folder, validator):
     if witnesses[0]["inputs"][0]["payload"] != "fal\u017fe" or not entries["cell"]["skipped"]:
         raise RuntimeError(entries["cell"])
     inputs = [w["inputs"][0]["payload"] for w in witnesses]
-    driver = f'const samples = {json.dumps(inputs)}; console.log(JSON.stringify([{",".join(exports)}].map((f,i)=>f(samples[i]))))'
+    if inputs[3] != {"name": ".ſvg", "type": ""} or "__proto__" not in inputs[4]:
+        raise RuntimeError("Expected file and own property witnesses")
+    driver = f'const samples = JSON.parse({json.dumps(json.dumps(inputs))}).map(s => typeof s === "string" ? s : '
+    driver += 'Object.freeze(Object.assign(Object.create(null),s)));'
+    driver += 'if(image(new File([],samples[3].name,{type:samples[3].type}))!==image(samples[3])) throw Error("File");'
+    driver += f'console.log(JSON.stringify([{",".join(exports)}].map((f,i)=>f(samples[i]))))'
     for i, key in enumerate(("original", "candidate")):
         for name in exports:
             start, end = entries[name]["declarations"][i]
@@ -1195,10 +1204,18 @@ def check_string_probes(cli, folder, validator):
     for edit in (dict(probes, status="TESTED_ONLY"), dict(probes, files=[]), dict(probes, different_exports=0)):
         if validator.is_valid(dict(report, string_probes=edit)):
             raise RuntimeError("Accepted inconsistent export witnesses")
+    if validator.is_valid(dict(report, string_probes=dict(probes, schema_version="parity.string-probes.v1"))):
+        raise RuntimeError("Accepted records under the legacy string-only profile")
+    argument = witnesses[3]["inputs"][0]
+    for payload in ({}, {"name": None}, {"name": {"value": "nested"}}, {str(i): "" for i in range(5)}):
+        argument["payload"] = payload
+        if validator.is_valid(report):
+            raise RuntimeError("Accepted malformed record")
+    argument["payload"] = inputs[3]
     entries["cell"]["counterexamples"] = []
     if validator.is_valid(report):
         raise RuntimeError("Accepted missing export witness")
-    print(f"Replayed {len(exports)} Unicode and template witnesses against independent TypeScript output on Node and Bun")
+    print(f"Replayed {len(exports)} Unicode, template and record witnesses against independent TypeScript output on Node and Bun")
 
 
 def check_comment_lines(cli, folder, validator, emission):

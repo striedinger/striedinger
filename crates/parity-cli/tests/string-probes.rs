@@ -233,3 +233,92 @@ fn stops_on_effects_tags_nonstring_addition_and_excessive_expansion() {
         assert_eq!(entry(&r, name)["counterexamples"], json!([]));
     }
 }
+
+#[test]
+fn fields_follow_helpers_and_short_circuit_guards_without_a_type_contract() {
+    let before = r"
+        const extensions = /\.(?:png|jpe?g|webp|gif|bmp|avif|svg|ico|tiff?)$/i;
+        function allowed(f){ return extensions.test(f.name); }
+        export function image(x:unknown){
+            const file=x;
+            return file.type.startsWith('image/') || allowed(file);
+        }
+        export function unrelated(x:unknown){return x.title.includes('abc')}
+        export function plain(s:string){return s.endsWith('png')}
+    ";
+    let after = before.replace("/i;", "/iu;");
+    let r = compare(&[("filter.ts", before, &after)]);
+    assert_eq!(
+        r["string_probes"]["schema_version"],
+        "parity.string-probes.v2"
+    );
+    assert_eq!(r["coverage"]["unresolved"], 1);
+    assert_eq!(r["string_probes"]["different_exports"], 1, "{r}");
+    let image = entry(&r, "image");
+    assert_eq!(image["records"]["fields"], json!(["name", "type"]));
+    assert!(image["records"]["attempted"].as_u64().unwrap() > 0);
+    let w = &image["counterexamples"][0];
+    assert_eq!(
+        w["inputs"][0],
+        json!({"kind":"string_record","payload":{"type":"","name":".ſvg"}})
+    );
+    assert_eq!(w["original"], json!({"kind":"boolean","payload":false}));
+    assert_eq!(w["candidate"], json!({"kind":"boolean","payload":true}));
+    assert_eq!(
+        entry(&r, "unrelated")["records"]["fields"],
+        json!(["title"])
+    );
+    assert_eq!(
+        entry(&r, "plain")["records"],
+        json!({"fields":[],"attempted":0})
+    );
+}
+
+#[test]
+fn record_reads_are_own_data_only_and_record_values_never_become_primitive_witnesses() {
+    let before = r"
+        export function __proto__(r){return r.__proto__.includes('abc')}
+        export function special(r){return r.constructor.endsWith('abc')}
+        export function itself(r){return r.x && r}
+        export function direct(r){return r.x ? r : r}
+        export function template(r){return `${r.x}${r}`}
+        export function concat(r){return r.x + r}
+        export function nested(r){return r.x.y.startsWith('abc')}
+        export function computed(r){return r['x'].includes('abc')}
+        export function mutation(r){r.x='changed';return r.x}
+        export function argumentsStop(r){return r.x.startsWith('abc',sideEffect())}
+        export function receiver(r){return r.x && r.includes('abc')}
+        export function limit(r){return r.a || r.b || r.c || r.d || r.e.startsWith('abc')}
+    ";
+    let after = before
+        .replace("'abc'", "'def'")
+        .replace("return r.x && r}", "return r.x && false}")
+        .replace("return r.x ? r : r", "return false")
+        .replace("`${r.x}${r}`", "false")
+        .replace("r.x + r", "false");
+    let r = compare(&[("records.js", before, &after)]);
+    assert_eq!(r["string_probes"]["different_exports"], 2, "{r}");
+    for (name, key) in [("__proto__", "__proto__"), ("special", "constructor")] {
+        let w = &entry(&r, name)["counterexamples"][0];
+        assert_eq!(w["inputs"][0]["payload"][key], "abc");
+        assert_eq!(w["original"]["payload"], true);
+        assert_eq!(w["candidate"]["payload"], false);
+    }
+    for name in [
+        "direct",
+        "template",
+        "concat",
+        "nested",
+        "computed",
+        "mutation",
+        "argumentsStop",
+        "limit",
+    ] {
+        assert_eq!(entry(&r, name)["status"], "UNSUPPORTED", "{name}");
+    }
+    for name in ["itself", "receiver"] {
+        assert_eq!(entry(&r, name)["status"], "TESTED_ONLY", "{name}");
+        assert!(entry(&r, name)["skipped"].as_u64().unwrap() > 0);
+    }
+    assert_eq!(entry(&r, "limit")["records"]["attempted"], 0);
+}

@@ -6,7 +6,7 @@ use oxc_ast::ast::{
 use oxc_semantic::Scoping;
 use oxc_span::SourceType;
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 mod samples;
 use samples::Samples;
 
@@ -15,6 +15,7 @@ pub struct StringProbe {
     modules: [Module; 2],
     exports: Vec<String>,
     inputs: Vec<String>,
+    record_fields: BTreeMap<String, BTreeSet<String>>,
 }
 
 #[derive(Default, Serialize)]
@@ -36,6 +37,44 @@ struct Procedure {
     parameter: u32,
     span: [u32; 2],
     body: Vec<Step>,
+    #[serde(skip)]
+    access: Access,
+}
+
+#[derive(Default)]
+struct Access {
+    fields: BTreeSet<String>,
+    calls: BTreeSet<u32>,
+}
+
+fn fields(modules: &[Module; 2], name: &str) -> Option<BTreeSet<String>> {
+    let mut result = BTreeSet::new();
+    for module in modules {
+        let mut pending = vec![*module.exports.get(name)?];
+        let mut seen = BTreeSet::new();
+        while let Some(id) = pending.pop() {
+            if seen.insert(id)
+                && let Some(procedure) = module.functions.get(&id)
+            {
+                for key in &procedure.access.fields {
+                    result.insert(key.clone());
+                    if result.len() > 4 {
+                        return None;
+                    }
+                }
+                pending.extend(&procedure.access.calls);
+            }
+        }
+    }
+    (!result.is_empty()).then_some(result)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Search {
+    StartsWith,
+    EndsWith,
+    Includes,
 }
 
 #[derive(Serialize)]
@@ -61,6 +100,8 @@ enum Value {
     Undefined,
     Nan,
     Trim(Box<Self>),
+    Field(Box<Self>, String),
+    Search(Search, Box<Self>, Box<Self>),
     IsNan(Box<Self>),
     Not(Box<Self>),
     And(Box<Self>, Box<Self>),
@@ -76,6 +117,7 @@ struct Lower<'a> {
     module: Module,
     constants: BTreeMap<u32, usize>,
     samples: Samples,
+    access: Access,
     eligible: bool,
 }
 
@@ -126,6 +168,7 @@ impl Lower<'_> {
         let Expression::StaticMemberExpression(member) = &call.callee else {
             let symbol = self.symbol(&call.callee)?;
             let [arg] = args else { return None };
+            self.access.calls.insert(symbol);
             return Some(Value::Call(
                 symbol,
                 Box::new(self.expr(arg.as_expression()?, depth)),
@@ -137,6 +180,23 @@ impl Lower<'_> {
         let target = &member.object;
         match (member.property.name.as_str(), args) {
             ("trim", []) => Some(Value::Trim(Box::new(self.expr(target, depth)))),
+            (method @ ("startsWith" | "endsWith" | "includes"), [arg]) => {
+                let operation = match method {
+                    "startsWith" => Search::StartsWith,
+                    "endsWith" => Search::EndsWith,
+                    _ => Search::Includes,
+                };
+                let needle = self.expr(arg.as_expression()?, depth);
+                if let Value::String(text) = &needle {
+                    self.samples.literal(text);
+                }
+                self.eligible = true;
+                Some(Value::Search(
+                    operation,
+                    Box::new(self.expr(target, depth)),
+                    Box::new(needle),
+                ))
+            }
             ("test", [arg]) => {
                 let index = if let Expression::RegExpLiteral(re) = target {
                     self.pattern(re)?
@@ -202,6 +262,13 @@ impl Lower<'_> {
                 if !m.optional && m.property.name == "NaN" && self.global(&m.object, "Number") =>
             {
                 Value::Nan
+            }
+            Expression::StaticMemberExpression(m)
+                if !m.optional && m.property.name.len() <= 128 =>
+            {
+                let key = m.property.name.to_string();
+                self.access.fields.insert(key.clone());
+                Value::Field(Box::new(self.expr(&m.object, next)), key)
             }
             Expression::UnaryExpression(u) if u.operator.as_str() == "!" => {
                 Value::Not(Box::new(self.expr(&u.argument, next)))
@@ -284,6 +351,7 @@ impl Lower<'_> {
             parameter: arg.span.start,
             span: [f.span.start, f.span.end],
             body: body.statements.iter().map(|s| self.step(s, 0)).collect(),
+            access: std::mem::take(&mut self.access),
         };
         self.module.functions.insert(id.span.start, procedure);
         if exported {
@@ -300,6 +368,7 @@ fn lower(program: &Program<'_>, scope: &Scoping) -> Option<(Module, Samples, boo
         module: Module::default(),
         constants: BTreeMap::new(),
         samples: Samples::default(),
+        access: Access::default(),
         eligible: false,
     };
     let mut functions = Vec::new();
@@ -366,10 +435,15 @@ pub fn string_probe(sources: [&str; 2]) -> Result<Option<StringProbe>, String> {
             }
             let modules = [left, right];
             let inputs = x.finish(y);
+            let record_fields = exports
+                .iter()
+                .filter_map(|name| Some((name.clone(), fields(&modules, name)?)))
+                .collect();
             Ok(Some(StringProbe {
                 modules,
                 exports,
                 inputs,
+                record_fields,
             }))
         },
     )
