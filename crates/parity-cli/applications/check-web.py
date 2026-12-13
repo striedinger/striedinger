@@ -74,9 +74,22 @@ def selector_changes(source, output, regression):
         target.write_bytes(text.replace(before.encode(), after.encode()))
 
 
+def jsx_change(source, output, regression):
+    selector_changes(source, output, False)
+    button = output / "app/[locale]/podcasts/episode-play-button.tsx"
+    text = button.read_bytes()
+    guard = b"{isCurrent && isPlaying ? ("
+    if text.count(guard) != 1:
+        raise ValueError("Expected one playback icon condition")
+    replacement = b"{isPlaying || isCurrent ? (" if regression else b"{isPlaying && isCurrent ? ("
+    button.write_bytes(text.replace(guard, replacement))
+
+
 def main():
     parser = argparse.ArgumentParser(description='Compare the tracked web sources with an isolated TypeScript ESNext emission.')
     selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--jsx-change", action="store_true", help="check both selectors and the episode playback icon condition")
+    selection.add_argument("--jsx-change-regression", action="store_true", help="break the playback icon condition")
     selection.add_argument("--change-rewrite", action="store_true", help="check two selector replacements with all other web source fixed")
     selection.add_argument("--change-regression", action="store_true", help="remove a route from the selector replacement")
     selection.add_argument("--project", action="store_true", help="resolve both trees with the web project configuration")
@@ -91,6 +104,9 @@ def main():
         output = directory / "output"
         files = snapshot(directory)
         cli = repo / "target/release/parity"
+        if args.jsx_change or args.jsx_change_regression:
+            jsx_change(source, output, args.jsx_change_regression)
+            return subprocess.run([cli, "changes", source, output], cwd=repo, timeout=360).returncode
         if args.change_rewrite or args.change_regression:
             selector_changes(source, output, args.change_regression)
             return subprocess.run([cli, "changes", source, output], cwd=repo, timeout=360).returncode

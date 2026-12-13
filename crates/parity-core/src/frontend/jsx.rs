@@ -89,6 +89,12 @@ struct Bindings {
     pending: Option<String>,
 }
 
+enum Mode<'a> {
+    Component,
+    Selector,
+    Site(&'a BTreeMap<String, oxc_span::Span>),
+}
+
 struct Context<'a> {
     bindings: Bindings,
     scope: &'a Scoping,
@@ -97,7 +103,7 @@ struct Context<'a> {
     root: Option<String>,
     nodes: usize,
     elements: usize,
-    selector: bool,
+    mode: Mode<'a>,
 }
 
 impl Context<'_> {
@@ -109,9 +115,36 @@ impl Context<'_> {
         Ok(())
     }
 
+    fn identifier(&mut self, id: &oxc_ast::ast::IdentifierReference<'_>) -> Result<Scalar, String> {
+        let name = id.name.as_str();
+        Ok(if let Mode::Site(params) = self.mode {
+            let binding = id
+                .reference_id
+                .get()
+                .and_then(|r| self.scope.get_reference(r).symbol_id())
+                .ok_or("unresolved JSX site binding")?;
+            if params.get(name) != Some(&self.scope.symbol_span(binding)) {
+                return Err("expected enclosing function parameter in JSX replacement".into());
+            }
+            self.props.insert(name.to_owned(), name.to_owned());
+            Scalar::Prop(name.to_owned())
+        } else if self.bindings.pending.as_deref() == Some(name) {
+            Scalar::Pending
+        } else if let Some(value) = self.bindings.values.get(name) {
+            value.clone()
+        } else {
+            Scalar::Prop(
+                self.props
+                    .get(name)
+                    .ok_or("expected initialized JSX binding")?
+                    .clone(),
+            )
+        })
+    }
+
     fn scalar(&mut self, e: &Expression<'_>, depth: usize) -> Result<Scalar, String> {
         self.budget(depth)?;
-        if self.selector
+        if !matches!(self.mode, Mode::Component)
             && let Some((expression, nonempty, negate)) = changes::string_test(e)
         {
             let test = Scalar::StringTest {
@@ -126,21 +159,7 @@ impl Context<'_> {
         }
         Ok(match e {
             Expression::ParenthesizedExpression(p) => return self.scalar(&p.expression, depth + 1),
-            Expression::Identifier(id) => {
-                let name = id.name.as_str();
-                if self.bindings.pending.as_deref() == Some(name) {
-                    Scalar::Pending
-                } else if let Some(value) = self.bindings.values.get(name) {
-                    value.clone()
-                } else {
-                    Scalar::Prop(
-                        self.props
-                            .get(name)
-                            .ok_or("expected initialized JSX binding")?
-                            .clone(),
-                    )
-                }
-            }
+            Expression::Identifier(id) => self.identifier(id)?,
             Expression::ConditionalExpression(c) => Scalar::Choice(
                 Box::new(self.scalar(&c.test, depth + 1)?),
                 Box::new(self.scalar(&c.consequent, depth + 1)?),
@@ -558,7 +577,7 @@ fn components(program: &Program<'_>, scope: &Scoping) -> Result<Components, Stri
                 root: None,
                 nodes: 0,
                 elements: 0,
-                selector: false,
+                mode: Mode::Component,
             }
             .component(f)
         };

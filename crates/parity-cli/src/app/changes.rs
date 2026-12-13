@@ -21,7 +21,7 @@ fn snapshots(args: &[String]) -> Result<(Json, [Snapshot; 2]), String> {
 }
 
 fn obligation(change: Replacement) -> Json {
-    let mut result = json!({"name":change.name,"parameters":change.parameters,"counterexamples":[],"status":"INCONCLUSIVE"});
+    let mut result = json!({"kind":change.kind,"name":change.name,"parameters":change.parameters,"counterexamples":[],"status":"INCONCLUSIVE"});
     match change.comparison {
         Ok(comparison) => {
             result["query_sha256"] = json!(sha256(comparison.query().as_bytes()));
@@ -111,9 +111,9 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     };
     *report = json!({
         "schema_version":"parity.changes.v1","semantic_model":"selector-js-v1","status":"UNSUPPORTED",
-        "scope":"Universal replacement of every changed function body in a fixed source context. A failed substitution need not be reachable in this application.",
-        "observable_equivalence":"SameValue returns including object identity, termination and absence of effects",
-        "input_domain":"All JavaScript argument lists, independent of TypeScript annotations",
+        "scope":"Universal replacement of every changed function body or JSX site in a fixed source context. A failed substitution need not be reachable in this application.",
+        "observable_equivalence":"SameValue for returns and JSX values, ToBoolean for JSX conditions, termination and absence of effects",
+        "input_domain":"All JavaScript argument lists or arbitrary current parameter bindings at JSX sites, independent of TypeScript annotations",
         "assumptions":[
             "Strict ECMAScript modules after type erasure. Valid builds preserve the modeled semantics and unchanged context.",
             "Stable snapshots. Same environment, dependencies, external inputs and files outside the manifest. Only paths and file bytes compared.",
@@ -147,6 +147,15 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     let count = |s: &str| changes.iter().filter(|c| c["status"] == s).count();
     let verified = count("SOLVER_VERIFIED");
     let different = count("NOT_EQUIVALENT");
+    if changes
+        .iter()
+        .filter_map(|c| c["obligations"].as_array())
+        .flatten()
+        .any(|entry| entry["kind"] != "function")
+    {
+        report["semantic_model"] = json!("selector-jsx-v1");
+        report["assumptions"].as_array_mut().expect("assumption list").push(json!("JSX lowering preserves the surrounding code and evaluation order. JSX inputs denote bindings at the expression, not component calls."));
+    }
     report["origin"] = origin;
     report["snapshot_sha256"] = json!(trees.each_ref().map(identity));
     report["coverage"] = json!({"files":keys.len(),"unchanged":keys.len()-changes.len(),"changed":changes.len(),"verified":verified,"different":different,"unresolved":changes.len()-verified-different});

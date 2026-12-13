@@ -1,3 +1,4 @@
+mod sites;
 use super::{
     Bindings, Component, Context, Declaration, ExportDefaultDeclarationKind, Expression, Function,
     JsxComparison, Scalar, Scoping, Statement, Tree, grammar,
@@ -7,6 +8,7 @@ use oxc_ast::ast::{BindingPattern, VariableDeclarationKind};
 use std::collections::BTreeMap;
 
 pub struct Replacement {
+    pub kind: &'static str,
     pub name: String,
     pub parameters: Vec<String>,
     pub comparison: Result<JsxComparison, String>,
@@ -111,7 +113,7 @@ fn selector(f: &Function<'_>, scope: &Scoping) -> Result<Component, String> {
         root: None,
         nodes: 0,
         elements: 0,
-        selector: true,
+        mode: super::Mode::Selector,
     };
     for param in &f.params.items {
         let BindingPattern::BindingIdentifier(id) = &param.pattern else {
@@ -164,6 +166,7 @@ fn selector(f: &Function<'_>, scope: &Scoping) -> Result<Component, String> {
 }
 
 struct Body {
+    sites: Vec<sites::Site>,
     name: String,
     parameters: Vec<String>,
     start: usize,
@@ -172,61 +175,81 @@ struct Body {
 }
 
 fn bodies(path: &str, source: &str) -> Result<Vec<Body>, String> {
-    parse_bounded(source, grammar(path)?, false, 4096, |program, scope| {
-        let mut bodies = Vec::new();
-        for statement in &program.body {
-            let f = match statement {
-                Statement::FunctionDeclaration(f) => f,
-                Statement::ExportDeclaration(export) => match &export.declaration {
-                    Declaration::FunctionDeclaration(f) => f,
-                    _ => continue,
-                },
-                Statement::ExportDefaultDeclaration(export) => match &export.declaration {
-                    ExportDefaultDeclarationKind::FunctionDeclaration(f) => f,
-                    _ => continue,
-                },
-                _ => continue,
+    let language = grammar(path)?;
+    parse_bounded(
+        source,
+        language,
+        false,
+        4096,
+        language.is_jsx(),
+        |program, semantic| {
+            let scope = semantic.scoping();
+            let containers = if language.is_jsx() {
+                sites::index(semantic)
+            } else {
+                vec![]
             };
-            let (Some(id), Some(body)) = (&f.id, &f.body) else {
-                continue;
-            };
-            let start = body.span.start as usize;
-            let end = body.span.end as usize;
-            if bodies.len() >= 128
-                || id.name.len() > 256
-                || source
-                    .get(start..end)
-                    .is_none_or(|text| !text.starts_with('{') || !text.ends_with('}'))
-            {
-                return Err("invalid or excessive function body ranges".into());
-            }
-            let parameters = f
-                .params
-                .items
-                .iter()
-                .filter_map(|p| match &p.pattern {
-                    BindingPattern::BindingIdentifier(name) => Some(name.name.to_string()),
-                    _ => None,
-                })
-                .collect();
-            bodies.push(Body {
-                name: id.name.to_string(),
-                parameters,
-                start,
-                end,
-                ir: if program
-                    .comments
-                    .iter()
-                    .any(|c| c.span.start >= body.span.start && c.span.start < body.span.end)
+            let mut bodies = Vec::new();
+            for statement in &program.body {
+                let f = match statement {
+                    Statement::FunctionDeclaration(f) => f,
+                    Statement::ExportDeclaration(export) => match &export.declaration {
+                        Declaration::FunctionDeclaration(f) => f,
+                        _ => continue,
+                    },
+                    Statement::ExportDefaultDeclaration(export) => match &export.declaration {
+                        ExportDefaultDeclarationKind::FunctionDeclaration(f) => f,
+                        _ => continue,
+                    },
+                    _ => continue,
+                };
+                let (Some(id), Some(body)) = (&f.id, &f.body) else {
+                    continue;
+                };
+                let start = body.span.start as usize;
+                let end = body.span.end as usize;
+                if bodies.len() >= 128
+                    || id.name.len() > 256
+                    || source
+                        .get(start..end)
+                        .is_none_or(|text| !text.starts_with('{') || !text.ends_with('}'))
                 {
-                    Err("comments inside replacement bodies are unsupported".into())
+                    return Err("invalid or excessive function body ranges".into());
+                }
+                let parameters = f
+                    .params
+                    .items
+                    .iter()
+                    .filter_map(|p| match &p.pattern {
+                        BindingPattern::BindingIdentifier(name) => Some(name.name.to_string()),
+                        _ => None,
+                    })
+                    .collect();
+                let sites = if containers.is_empty() {
+                    vec![]
                 } else {
-                    selector(f, scope).map_err(|e| e.replace("JSX", "selector"))
-                },
-            });
-        }
-        Ok(bodies)
-    })
+                    sites::find(f, &containers, scope, &program.comments)
+                };
+                bodies.push(Body {
+                    sites,
+                    name: id.name.to_string(),
+                    parameters,
+                    start,
+                    end,
+                    ir: if program
+                        .comments
+                        .iter()
+                        .any(|c| c.span.start >= body.span.start && c.span.start < body.span.end)
+                    {
+                        Err("comments inside replacement bodies are unsupported".into())
+                    } else {
+                        selector(f, scope).map_err(|e| e.replace("JSX", "selector"))
+                    },
+                });
+            }
+            Ok(bodies)
+        },
+    )
 }
 
 #[doc = "# Errors\nRejects edits outside named function bodies, invalid source and unsupported file kinds."]
@@ -255,12 +278,22 @@ pub fn lower_changes(path: &str, sources: [&str; 2]) -> Result<Vec<Replacement>,
         if original[a.start..i] == candidate[b.start..j] {
             continue;
         }
+        if (!a.sites.is_empty() || !b.sites.is_empty()) && (a.ir.is_err() || b.ir.is_err()) {
+            changes.extend(sites::pair(
+                &a.name,
+                [(a.start, i), (b.start, j)],
+                sources,
+                [a.sites, b.sites],
+            )?);
+            continue;
+        }
         let comparison = match (a.ir, b.ir) {
             (Ok(x), Ok(y)) => JsxComparison::encode([x, y], true),
             (Err(reason), _) => Err(format!("original: {reason}")),
             (_, Err(reason)) => Err(format!("candidate: {reason}")),
         };
         changes.push(Replacement {
+            kind: "function",
             name: a.name,
             parameters: a.parameters,
             comparison,

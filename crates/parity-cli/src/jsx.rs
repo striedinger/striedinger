@@ -120,7 +120,12 @@ pub(super) fn solve(comparison: &JsxComparison, result: &mut Json) -> Result<(),
     let props = comparison
         .witness(&values)
         .ok_or("out-of-domain JSX model")?;
-    let input = json!({"props":props,"clicks":clicks,"trees":&result["ir"]["declarations"],"simplify":true});
+    let simplify = if result["kind"] == "jsx_condition" {
+        json!("boolean")
+    } else {
+        json!(true)
+    };
+    let input = json!({"props":props,"clicks":clicks,"trees":&result["ir"]["declarations"],"simplify":simplify});
     let child = Command::new("timeout")
         .args([
             "2",
@@ -144,15 +149,15 @@ pub(super) fn solve(comparison: &JsxComparison, result: &mut Json) -> Result<(),
     if !out.status.success() || !out.stderr.is_empty() {
         return Err("Node did not confirm JSX difference".into());
     }
-    let (simplified, [a, b]): (bool, [Json; 2]) =
+    let (reduced, [a, b]): (Json, [Json; 2]) =
         serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())?;
+    let simplified = reduced.is_object();
     let props = if simplified {
-        props
-            .into_keys()
-            .map(|key| (key, json!({"kind":"string","payload":""})))
-            .collect()
+        reduced
+    } else if reduced == false {
+        json!(props)
     } else {
-        props
+        return Err("unexpected Node replay response".into());
     };
     if a == b {
         return Err("spurious JSX model".into());

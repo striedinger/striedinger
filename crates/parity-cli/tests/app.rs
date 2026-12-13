@@ -1018,3 +1018,81 @@ fn unpaired_or_effectful_changes_never_verify() {
     write(root, "b/file.ts", original);
     assert_eq!(run(root, &args, 2)["status"], "UNSUPPORTED");
 }
+
+#[test]
+fn jsx_decision_keeps_opaque_effects_branches_and_binding_identity_fixed() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let args = ["changes", "a", "b"];
+    let source = r#"import {start} from "external";
+start();
+export function Card({active:a,playing:b}: Props){
+  const label=start();
+  return <button disabled={a && !b} onClick={()=>start(label)}>
+    {a && b ? <Pause /> : <Play />}
+  </button>
+}"#;
+    write(root, "a/view.tsx", source);
+    let rewrite = source
+        .replace("a && b", "b && a")
+        .replace("a && !b", "a && (!b)");
+    write(root, "b/view.tsx", &rewrite);
+    let pass = run(root, &args, 0);
+    assert_eq!(pass["semantic_model"], "selector-jsx-v1");
+    let entries = &pass["changes"][0]["obligations"];
+    assert_eq!(entries[0]["kind"], "jsx_value");
+    assert_eq!(entries[1]["kind"], "jsx_condition");
+    assert_eq!(entries[1]["parameters"], json!(["a", "b"]));
+    for (bad, kind) in [
+        (source.replace("a && b", "a || b"), "jsx_condition"),
+        (source.replace("a && !b", "!!a && !b"), "jsx_value"),
+    ] {
+        write(root, "b/view.tsx", &bad);
+        let report = run(root, &args, 1);
+        let entry = &report["changes"][0]["obligations"][0];
+        assert_eq!(entry["kind"], kind);
+        if kind == "jsx_condition" {
+            let values = entry["counterexamples"][0]["inputs"].as_array().unwrap();
+            assert!(values.iter().all(|value| value["kind"] == "boolean"));
+            assert_ne!(values[0], values[1]);
+        }
+        assert_ne!(
+            entry["counterexamples"][0]["original"],
+            entry["counterexamples"][0]["candidate"]
+        );
+    }
+    for bad in [
+        rewrite.replace("Pause", "Other"),
+        rewrite.replace("start(label)", "start()"),
+        rewrite.replace("b && a", "b && a.value"),
+        rewrite.replace("b && a", "b && label"),
+        rewrite.replace("b && a", "b && global"),
+        rewrite.replace("b && a", "b && start()"),
+        rewrite.replace("b && a", "b && /*x*/ a"),
+        rewrite.replace("active:a", "active:c"),
+        rewrite.replace("b && a", "b && a ? <Other/> : b"),
+    ] {
+        write(root, "b/view.tsx", &bad);
+        assert_eq!(run(root, &args, 2)["status"], "UNSUPPORTED");
+    }
+}
+
+#[test]
+fn jsx_sites_cannot_read_shadowed_or_uninitialized_bindings() {
+    let dir = tempdir().unwrap();
+    for source in [
+        "function F(a){return function g(a){return <b>{a}</b>}}",
+        "function F(a){ {return <b>{a}</b>;let a} }",
+        "function F(){return <b>{a}</b>}",
+        "function F(a){return <b>{a.length}</b>}",
+        "function F(a){return <b>{a?.length}</b>}",
+        "function F(a){return <b>{a()}</b>}",
+    ] {
+        write(dir.path(), "a/file.jsx", source);
+        write(dir.path(), "b/file.jsx", &source.replace("{a", "{!!a"));
+        assert_eq!(
+            run(dir.path(), &["changes", "a", "b"], 2)["status"],
+            "UNSUPPORTED"
+        );
+    }
+}

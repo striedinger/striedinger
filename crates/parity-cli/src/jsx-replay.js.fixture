@@ -75,10 +75,12 @@ const original = run();
 const differs = ([a,b]) => JSON.stringify(a) !== JSON.stringify(b);
 if (simplify && !differs(original)) throw new Error("unconfirmed model");
 if (simplify && Object.keys(props).length > 0) {
-  for (const key of Object.keys(props)) props[key] = {kind:"string",payload:""};
+  for (const key of Object.keys(props)) {
+    props[key] = simplify === "boolean" ? encode(Boolean(decode(props[key]))) : encode("");
+  }
   const reduced = run();
   if (differs(reduced)) {
-    process.stdout.write(JSON.stringify([true,reduced]));
+    process.stdout.write(JSON.stringify([props,reduced]));
   } else {
     process.stdout.write(JSON.stringify([false,original]));
   }

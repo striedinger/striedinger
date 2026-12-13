@@ -550,6 +550,64 @@ export function Match({value}: {value: string | null}) {
     print("Verified all three linked JSX modules and caught a leaf mutation in the unchanged page after interaction")
 
 
+def check_jsx_changes(cli, folder):
+    contract = json.loads((here.parent / "changes.schema.json").read_text())
+    validator = Draft202012Validator(contract)
+    base = folder / "jsx-changes"
+    original = """export function Control({current, playing}: Flags) {
+  return <button active={current && !playing}>{current && playing ? "pause" : "play"}</button>;
+}"""
+    rewrite = original.replace("current && playing", "playing && current").replace("!playing", "(!playing)")
+    mutation = rewrite.replace("playing && current", "playing || current")
+    files = []
+    for name, text in [("original", original), ("rewrite", rewrite), ("mutation", mutation)]:
+        directory = base / name
+        directory.mkdir(parents=True)
+        file = directory / "control.tsx"
+        file.write_text(text)
+        files.append(str(file))
+    for name, code in [("rewrite", 0), ("mutation", 1)]:
+        proc = subprocess.run([cli, "changes", base / "original", base / name], capture_output=True, timeout=30)
+        report = json.loads(proc.stdout)
+        validator.validate(report)
+        (base / f"{name}.json").write_bytes(proc.stdout)
+        entries = report["changes"][0]["obligations"]
+        if proc.returncode != code or [e["kind"] for e in entries] != ["jsx_value", "jsx_condition"]:
+            raise RuntimeError(report)
+        if validator.is_valid(dict(report, semantic_model="selector-js-v1")):
+            raise RuntimeError("JSX expression treated as an isolated function")
+        if code:
+            witness = entries[1]["counterexamples"][0]
+            if entries[1]["parameters"] != ["current", "playing"] or any(v["kind"] != "boolean" for v in witness["inputs"]):
+                raise RuntimeError(witness)
+    project = base / "tsconfig.json"
+    project.write_text(json.dumps({"files": files, "compilerOptions": {
+        "module": "ESNext", "target": "ESNext", "jsx": "react", "jsxFactory": "make",
+        "types": [], "noCheck": True, "rootDir": ".", "outDir": "output"}}))
+    subprocess.run(["pnpm", "exec", "tsc", "--project", project], cwd=root, check=True, timeout=60)
+    emitted = [(base / "output" / name / "control.js").read_text().replace("Control", name)
+               for name in ["original", "rewrite", "mutation"]]
+    oracle = """
+function make(tag, props, child) { return [props.active, child]; }
+const values = [undefined, null, false, true, 0, -0, NaN, -1, 0n, Symbol(), "", "ok", {}];
+for (const current of values) for (const playing of values) {
+  const input = {current, playing};
+  const [a,x] = original(input);
+  const [b,y] = rewrite(input);
+  const [c,z] = mutation(input);
+  if (!Object.is(a,b) || !Object.is(b,c) || x !== y || (x !== z) !== (!!current !== !!playing)) throw Error();
+}
+const [current, playing] = JSON.parse(process.argv[2]);
+process.stdout.write(JSON.stringify([original({current, playing})[1], mutation({current, playing})[1]]));
+"""
+    inputs = json.dumps([v["payload"] for v in witness["inputs"]])
+    result = subprocess.check_output(["node", "--permission", "--input-type=module", "-", inputs],
+                                     input=("\n".join(emitted) + oracle).encode(), timeout=5)
+    if json.loads(result) != ["play", "pause"]:
+        raise RuntimeError(result)
+    print("Verified JSX sites and checked 169 input pairs and the reported counterexample against TypeScript emission")
+
+
 def check_changes(cli, folder):
     contract = json.loads((here.parent / "changes.schema.json").read_text())
     Draft202012Validator.check_schema(contract)
@@ -612,6 +670,7 @@ def check_build(cli, folder):
     check_hooks(cli, folder)
     check_linked_views(cli, folder, application_schema)
     check_changes(cli, folder)
+    check_jsx_changes(cli, folder)
     output = subprocess.check_output([cli, "check", source_tree, folder / "emitted", "--assume-immutable-records"],
                                      cwd=root, timeout=30)
     build = json.loads(output)
