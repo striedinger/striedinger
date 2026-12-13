@@ -76,3 +76,36 @@ For an ordinary call, a normally completed body produces undefined under [ECMASc
 The [Lean theorem](../proofs/Callback.lean) represents the shared prefix by a completion carrying arbitrary state and trace, including divergent traces. `sameCompletion` proves equality after the final statement and ordinary call boundary. `sameHistory` extends this by induction to any finite number of calls. A common driver may stop or choose the next prefix outcome using prior observations. History lists put the latest observation first. This models cancellation only when both sides make the same decision from the same history. It supplies no promise or host queue semantics. The CLI's separate proof command pins the theorem bytes, checks the kernel result and requires an empty axiom audit. Emission records the theorem digest and does not invoke Lean. Translation from JavaScript and correspondence of the formal model to ECMAScript remain trusted.
 
 On the historical Web pair, 63 terminal returns matched and two rejection callbacks were identical. Ten handlers remained unsupported. All handlers at 59 of the 69 registrations passed the isolated check. Acorn reproduced the prefix ranges and hashes, and separate lexical analysis confirmed the 63 global references. The clipboard and cancellation examples illustrate why this leaves whole-file verification coverage unchanged.
+
+## Changed producers
+
+The optional `producer_probes` section groups paired registrations by their two resolved producer paths and declaration ranges. It includes only sites with both declarations resolved and different declaration digests. Use `runtime_path` and the two `calls` spans to join a registration to `async_probes` and `callback_checks`. An identical declaration can depend on changed code, so absence from this list provides no guarantee.
+
+```sh
+jq '.producer_probes.pairs[] | {producer: .producers[0].name, callers: [.registrations[].runtime_path], observation, diagnostic}' report.json
+jq '.producer_probes.iteration_replay.cases[] | select(.guarded and .scenario == "immediate")' report.json
+```
+
+The section always reports `INCONCLUSIVE`. There is no change to exit codes or verification coverage. The existing async scan limits and truncation indicators apply. Each distinct pair gets one analysis on the same comparison module bytes, checked against the recorded module digests. Only direct async function exports are analyzed. A null observation has a diagnostic. Each non-null `fulfillment_guards` span identifies the test of a leading `if (parameter)` in the fulfillment handler. Oxc must resolve it to the first plain parameter with no redeclarations or writes. The caller might supply a different value or never run that handler.
+
+### Clipboard host model
+
+For single-function modules with a unary async export, the Rust interpreter calls each side with the string `"sample"`. At least one completed path must read the unbound global navigator's clipboard. It tries three stable host configurations.
+
+| Scenario | Clipboard                                                   |
+| -------- | ----------------------------------------------------------- |
+| missing  | The property is undefined.                                  |
+| success  | An awaited writeText of the sample fulfills with undefined. |
+| rejected | That write rejects and can enter an enclosing catch.        |
+
+The model supplies a document with null active element and a body, a single inert textarea, an HTMLElement constructor and a successful legacy copy command. It records write attempts, textarea creation, append, select, legacy copy and removal in order. Inert attributes and field writes are unobserved. Reads of those written fields are unsupported. The result comparison requires two fulfilled booleans. `different` compares those booleans and the recorded event sequences. This experiment does not compare clipboard contents, focus, DOM state, argument conversion, permissions or scheduling.
+
+The interpreter follows Oxc bindings for simple parameters and constants. It handles selected primitive expressions, static properties, direct modeled calls, blocks, if, return and [try completion](https://tc39.es/ecma262/#sec-try-statement) including finally. Awaited writes use the fixed outcome with no intervening changes to state. A reached unknown operation, uncaught rejection, unsupported completion, more than 512 steps or depth above 32 excludes the scenario. An unsupported operation cannot be caught or overridden by a finally return. Partial results list `unsupported_scenarios`. A missed path gives no evidence of agreement. The CLI executes no candidate source.
+
+### Loop scheduling
+
+An iteration observation identifies a synchronous `for` or `for…of` statement replaced at the same top-level statement index by a for-await-of statement with matching Oxc body content. The matcher requires a unique such pair. This gives a place to inspect, with no guarantee that loop bounds, bindings, evaluation or iteration count match. If both bodies start with a direct call to `parameter.throwIfAborted()` on the same stable parameter index, the report includes its zero-based index and the call ranges. Method spelling alone cannot establish AbortSignal behavior.
+
+Under [ForIn/OfBodyEvaluation](https://tc39.es/ecma262/#sec-runtime-semantics-forin-div-ofbodyevaluation-lhs-stmt-iterator-lhskind-labelset), asynchronous iteration awaits the next iterator result before entering the body. The fixed [Node experiment](../../parity-cli/src/app/emission/iteration.js.fixture) compares one ordinary iteration with one value yielded by an async generator. It starts at loop entry. It logs entry, optionally checks a real abort signal, starts work, awaits the item and logs completion. The driver records return, requests no cancellation, immediate cancellation or microtask cancellation, then waits for settlement. This is one shared synthetic experiment per report under the same Node restrictions as the registration worker. It receives no source data. A missing or failed worker reports a diagnostic and no cases. A process timeout is reported separately.
+
+The Web comparison above found six changed producer pairs at nine registrations. Four handlers tested the clipboard result. Missing and rejected writes produced true through legacy fallback on the original and false on the candidate in this host model. Successful writes matched. Four loop pairs appeared in Base64 encoding, hashing, audio processing and image redaction. Only the first had the paired abort check. The remaining video producer was outside both models. All these modules remain unresolved.

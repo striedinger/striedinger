@@ -1,0 +1,58 @@
+"use strict";
+
+async function trace(deferred, guarded, scenario) {
+  const events = [];
+  const control = new AbortController();
+  function cancel() {
+    events.push("cancel");
+    control.abort();
+  }
+  function begin() {
+    events.push("enter");
+    if (guarded) control.signal.throwIfAborted();
+    events.push("start");
+  }
+  async function* items() {
+    yield 0;
+  }
+  async function work() {
+    if (deferred) {
+      for await (const item of items()) {
+        begin();
+        await item;
+        events.push("complete");
+      }
+    } else {
+      for (let item = 0; item < 1; item++) {
+        begin();
+        await item;
+        events.push("complete");
+      }
+    }
+  }
+  const pending = work();
+  events.push("returned");
+  if (scenario === "immediate") cancel();
+  if (scenario === "microtask") queueMicrotask(cancel);
+  try {
+    await pending;
+    events.push("fulfilled");
+  } catch (error) {
+    if (!control.signal.aborted || error !== control.signal.reason) throw error;
+    events.push("aborted");
+  }
+  return events;
+}
+
+async function run() {
+  const cases = [];
+  for (const guarded of [false, true]) {
+    for (const scenario of ["control", "immediate", "microtask"]) {
+      const original = await trace(false, guarded, scenario);
+      const candidate = await trace(true, guarded, scenario);
+      cases.push({ guarded, scenario, original, candidate, different: original.join() !== candidate.join() });
+    }
+  }
+  process.stdout.write(JSON.stringify({ node: process.version, cases }));
+}
+void run();
