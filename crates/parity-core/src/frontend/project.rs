@@ -252,6 +252,9 @@ impl ProjectGraph {
             Some(Value::Bool(true)) if options["noEmit"] == true => true,
             _ => return Err("allowImportingTsExtensions requires noEmit".into()),
         };
+        let runtime_alias = aliases
+            .keys()
+            .any(|prefix| "react/jsx-runtime".starts_with(prefix));
         let mut graph = Self {
             aliases,
             modules: BTreeMap::new(),
@@ -262,7 +265,8 @@ impl ProjectGraph {
             route_roots: BTreeSet::new(),
             reachable: BTreeSet::new(),
             inherited: config.get("extends").is_some(),
-            react_jsx: options["jsx"] == "react-jsx"
+            react_jsx: !runtime_alias
+                && options["jsx"] == "react-jsx"
                 && [
                     "jsxImportSource",
                     "jsxFactory",

@@ -866,3 +866,38 @@ fn linked_view_limits_apply_to_the_expanded_export() {
         }
     }
 }
+
+#[test]
+fn redirected_jsx_runtime_cannot_receive_linked_credit() {
+    let dir = tempdir().unwrap();
+    for side in ["a", "b"] {
+        let root = dir.path().join(side);
+        view_config(&root);
+        write(
+            &root,
+            "view.tsx",
+            "export default function View(){return <b>ok</b>}",
+        );
+    }
+    for setting in [
+        json!({"paths":{"react/*":["./shim/*"]}}),
+        json!({"jsxImportSource":"custom"}),
+        json!({"jsx":"preserve"}),
+        json!({"plugins":[{"name":"custom"}]}),
+    ] {
+        let mut options = json!({"moduleResolution":"bundler","jsx":"react-jsx"});
+        options
+            .as_object_mut()
+            .unwrap()
+            .extend(setting.as_object().unwrap().clone());
+        write(
+            dir.path(),
+            "b/tsconfig.json",
+            &json!({"compilerOptions":options}).to_string(),
+        );
+        let report = run(dir.path(), &["project", "a", "b"], 2);
+        assert_eq!(report["files"][0]["jsx"]["status"], "SOLVER_VERIFIED");
+        assert_eq!(report["coverage"]["verified"], 0);
+        assert!(report["files"][0].get("linked_jsx").is_none());
+    }
+}
