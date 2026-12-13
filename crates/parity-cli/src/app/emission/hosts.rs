@@ -113,6 +113,7 @@ struct Queries {
     subtrees: Vec<Json>,
     lists: Vec<Json>,
     visits: Vec<Json>,
+    mapped: Vec<Json>,
 }
 
 impl Queries {
@@ -125,6 +126,9 @@ impl Queries {
         visits: Option<parity_core::VisitCheck<'_>>,
     ) {
         if let Some(check) = visits {
+            if let Some(witness) = &row.mapped_return {
+                self.mapped.push(json!({"file":file,"site":site,"visit_pair":self.visits.len(),"witness":witness}));
+            }
             self.visits
                 .push(json!({"list_pair":self.lists.len(),"check":check}));
         }
@@ -146,6 +150,9 @@ impl Queries {
             parent["role_checks"] = role_report(&self.roles);
             parent["subtree_checks"] = subtree_report(&self.subtrees);
         }
+        if !self.mapped.is_empty() {
+            parent["mapped_returns"] = mapped_report(&self.mapped);
+        }
         if !self.visits.is_empty() {
             parent["visit_checks"] = visit_report(&self.visits);
         }
@@ -153,6 +160,24 @@ impl Queries {
             parent["list_checks"] = list_report(&self.lists);
         }
     }
+}
+
+fn mapped_report(pairs: &[Json]) -> Json {
+    json!({
+        "schema_version":"parity.mapped-returns.v1","status":"NOT_EQUIVALENT",
+        "scope":"Only direct invocation of each indexed export with the recorded props and the returned descriptor tree. No route, browser, assistive technology or application verdict.",
+        "input_domain":"The witness props are own string data fields of an ordinary null-prototype record, equal on both sides.",
+        "observable_equivalence":"Number of occurrences of the queried role in the returned host descriptors, including the root. For a DOM interpretation use Testing Library DOM 10.4.2 and aria-query 5.3.0 with hidden true and no other filters.",
+        "assumptions":[
+            "Strict modules have completed initialization with stable imports. Standard Array.prototype.map, species and prototype chains throughout the private array lifetime. No interference or resource exhaustion.",
+            "jsx and jsxs are inert total constructors preserving the host tag, fields and children with ordinary numeric keys. No defaults, instrumentation or user callbacks.",
+            "Only for a DOM interpretation, each descriptor mounts once below an HTML query container, preserving attributes and structure with no other elements or mutations."
+        ],
+        "trusted_computing_base":["Pinned TypeScript emission and Oxc syntax, binding and reference resolution","Parity direct return, private receiver, key, callback and host role extraction","Parity count arithmetic. Lean checks the extracted witness only when prove-hosts succeeds."],
+        "resource_budget":{"sites":LIMIT,"props_per_side":16,"keys":32,"hosts_per_item":32,"mapped_hosts":128},
+        "rule":{"model":"jsx-mapped-returns-v1","sha256":super::sha256(crate::proof::hosts::MAPPED.as_bytes()),"checked_during_emission":false},
+        "pairs":pairs
+    })
 }
 
 fn visit_report(pairs: &[Json]) -> Json {

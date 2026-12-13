@@ -1,7 +1,7 @@
 mod lists;
 use super::{Bytes, Host, ROLES, Side, side};
 use crate::frontend::hosts::{Expr, InitialRender, descriptor, range};
-pub use lists::{ListCheck, VisitCheck};
+pub use lists::{ListCheck, MappedReturn, VisitCheck};
 use oxc_ast::ast::Expression;
 use oxc_semantic::Semantic;
 use oxc_span::GetSpan;

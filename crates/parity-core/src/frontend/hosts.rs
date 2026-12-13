@@ -14,7 +14,7 @@ use oxc_semantic::Semantic;
 use oxc_span::{GetSpan, SourceType};
 pub use range::RangeWrite;
 pub use render::InitialRender;
-pub use roles::{ListCheck, RoleCheck, SubtreeCheck, VisitCheck};
+pub use roles::{ListCheck, MappedReturn, RoleCheck, SubtreeCheck, VisitCheck};
 use serde::Serialize;
 use std::{collections::BTreeMap, sync::Arc};
 
@@ -116,6 +116,8 @@ pub struct HostChange {
     subtree: roles::Projection,
     #[serde(skip)]
     pub initial_render: Option<Arc<[InitialRender; 2]>>,
+    #[serde(skip)]
+    pub mapped_return: Option<MappedReturn>,
     #[serde(skip)]
     pub range_write: Option<RangeWrite>,
 }
@@ -291,6 +293,7 @@ impl<'a> Walk<'a, '_> {
                     subtree: roles::Projection::read([x, y], self.semantics),
                     hosts: [before, after],
                     initial_render: None,
+                    mapped_return: None,
                     range_write: None,
                     configs: [original_props.as_ref(), candidate_props.as_ref()]
                         .map(obligation::Config::from_props),
@@ -361,6 +364,12 @@ pub fn host_changes(sources: [&str; 2]) -> Result<Vec<HostChange>, String> {
                     changes: &mut changes,
                 }
                 .visit([x, y])?;
+                if let Some(change) = changes.get_mut(start)
+                    && change.path.is_empty()
+                    && let Some(list) = change.list_check()
+                {
+                    change.mapped_return = list.mapped_return([original, candidate], [left, right]);
+                }
                 if changes.len() > start
                     && let Some(a) = render::check(original, left)
                     && let Some(b) = render::check(candidate, right)

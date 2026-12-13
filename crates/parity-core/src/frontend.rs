@@ -41,8 +41,8 @@ pub use continuations::{
 };
 pub use groups::{CallGroupIdentity, call_group_identity};
 pub use hosts::{
-    FramePaths, HostChange, InitialRender, ListCheck, RangeWrite, RoleCheck, SubtreeCheck,
-    VisitCheck, host_changes,
+    FramePaths, HostChange, InitialRender, ListCheck, MappedReturn, RangeWrite, RoleCheck,
+    SubtreeCheck, VisitCheck, host_changes,
 };
 mod jsx;
 mod layout_identity;

@@ -1,3 +1,5 @@
+mod mapped;
+pub use mapped::MappedReturn;
 mod visits;
 use super::{Bytes, Expr, Pass, ROLES, Tree, range};
 use oxc_ast::ast::{

@@ -330,3 +330,47 @@ impl ListCheck {
         })
     }
 }
+
+impl Origin {
+    pub(super) fn private_keys(
+        &self,
+        call: &CallExpression<'_>,
+        sem: &Semantic<'_>,
+    ) -> Option<(Bytes, Vec<u32>)> {
+        let Self::Private(p) = self else { return None };
+        let [usage] = p.uses.as_slice() else {
+            return None;
+        };
+        if usage.call != range(call.span) || !(1..=32).contains(&p.initializer.length) {
+            return None;
+        }
+        let Expression::StaticMemberExpression(m) = &call.callee else {
+            return None;
+        };
+        let Expression::Identifier(id) = m.object.without_parentheses() else {
+            return None;
+        };
+        let symbol = sem
+            .scoping()
+            .get_reference(id.reference_id.get()?)
+            .symbol_id()?;
+        let AstKind::VariableDeclarator(decl) = sem.symbol_declaration(symbol).kind() else {
+            return None;
+        };
+        let Expression::ArrayExpression(array) = decl.init.as_ref()?.without_parentheses() else {
+            return None;
+        };
+        let mut values = Vec::new();
+        for item in &array.elements {
+            let Expression::NumericLiteral(n) = item.as_expression()? else {
+                return None;
+            };
+            let key = n.span.source_text(sem.source_text()).parse::<u32>().ok()?;
+            if values.contains(&key) {
+                return None;
+            }
+            values.push(key);
+        }
+        Some((p.initializer.span, values))
+    }
+}

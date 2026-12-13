@@ -19,7 +19,10 @@
     "schema_version": { "const": "parity.host-proof.v1" },
     "semantic_model": { "const": "jsx-host-arguments-v1" },
     "scope": {
-      "const": "Only the paired JSX call argument projections in binding.host_changes.files, conditional on reaching both calls. No component, DOM, accessibility or application verdict."
+      "enum": [
+        "Only the paired JSX call argument projections in binding.host_changes.files, conditional on reaching both calls. No component, DOM, accessibility or application verdict.",
+        "Paired JSX argument projections conditional on reaching both calls. Separately, the mapped theorems check concrete returned role counts under binding.mapped_returns. No route, accessibility or application verdict."
+      ]
     },
     "input_domain": {
       "const": "All independent completions of unknown role values on each side, including absence and arbitrary non-string values."
@@ -140,6 +143,7 @@
           "$ref": "urn:parity:runtime:v1#/properties/emitted_snapshot_sha256"
         },
         "host_changes": { "$ref": "#/$defs/hosts" },
+        "mapped_returns": { "$ref": "urn:parity:runtime:v1#/$defs/mappedReturns" },
         "parity": { "$ref": "urn:parity:runtime:v1#/properties/parity" },
         "semantic_model": { "$ref": "urn:parity:runtime:v1#/properties/semantic_model" },
         "snapshot_sha256": { "$ref": "urn:parity:runtime:v1#/properties/snapshot_sha256" },
@@ -159,12 +163,37 @@
         "lean": { "type": "string", "pattern": "^Lean \\(version 4\\.36\\.0," },
         "axioms": { "const": [] },
         "sites": { "type": "integer", "minimum": 1, "maximum": 256 },
+        "mapped_theorems": { "type": "integer", "minimum": 1, "maximum": 256 },
         "theorems": { "type": "integer", "minimum": 1, "maximum": 32 },
         "namespace": { "type": "string", "pattern": "^Parity\\.Hosts\\.B[a-f0-9]{64}$" }
       },
       "additionalProperties": false
     }
   },
+  "allOf": [
+    {
+      "if": {
+        "required": ["binding"],
+        "properties": { "binding": { "required": ["mapped_returns"] } }
+      },
+      "then": {
+        "properties": {
+          "scope": {
+            "const": "Paired JSX argument projections conditional on reaching both calls. Separately, the mapped theorems check concrete returned role counts under binding.mapped_returns. No route, accessibility or application verdict."
+          },
+          "proof_artifact": { "required": ["mapped_theorems"] }
+        }
+      },
+      "else": {
+        "properties": {
+          "scope": {
+            "const": "Only the paired JSX call argument projections in binding.host_changes.files, conditional on reaching both calls. No component, DOM, accessibility or application verdict."
+          },
+          "proof_artifact": { "properties": { "mapped_theorems": false } }
+        }
+      }
+    }
+  ],
   "dependentRequired": {
     "binding": ["binding_sha256", "scan_ms", "application_status", "origin"],
     "binding_sha256": ["binding"],

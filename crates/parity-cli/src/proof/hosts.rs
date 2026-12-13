@@ -3,12 +3,18 @@ use parity_core::HostChange;
 use std::{fmt::Write, time::Instant};
 
 const MODEL: &str = include_str!("../../../parity-core/proofs/JsxHosts.lean");
+pub(crate) const MAPPED: &str = include_str!("../../../parity-core/proofs/MappedReturns.lean");
 const CHUNK: usize = 8;
 const MAX_BYTES: usize = 1_048_576;
 
 fn obligation(binding: &str, sites: &[HostChange]) -> Result<(String, String), String> {
     let namespace = format!("B{binding}");
-    let mut script = format!("{MODEL}\nnamespace Parity.Hosts.{namespace}\n");
+    let model = if sites.iter().any(|s| s.mapped_return.is_some()) {
+        MAPPED
+    } else {
+        ""
+    };
+    let mut script = format!("{MODEL}\n{model}namespace Parity.Hosts.{namespace}\n");
     let mut expected = String::from("'Parity.Hosts.verify' does not depend on any axioms\n");
     for (index, group) in sites.chunks(CHUNK).enumerate() {
         writeln!(script, "\ndef sites{index} : List Site := [").expect("write script");
@@ -28,6 +34,21 @@ fn obligation(binding: &str, sites: &[HostChange]) -> Result<(String, String), S
             "'Parity.Hosts.{namespace}.checked{index}' does not depend on any axioms"
         )
         .expect("write audit");
+    }
+    for (index, witness) in sites
+        .iter()
+        .filter_map(|s| s.mapped_return.as_ref())
+        .enumerate()
+    {
+        writeln!(script,"\ntheorem mapped{index} : {} := ⟨rfl, rfl, of_decide_eq_true rfl⟩\n\n#print axioms mapped{index}",witness.lean_witness()).expect("write witness");
+        writeln!(
+            expected,
+            "'Parity.Hosts.{namespace}.mapped{index}' does not depend on any axioms"
+        )
+        .expect("write audit");
+        if script.len() > MAX_BYTES {
+            return Err("host proof exceeds byte budget".into());
+        }
     }
     writeln!(script, "\nend Parity.Hosts.{namespace}").expect("write script");
     if script.len() > MAX_BYTES {
@@ -57,13 +78,24 @@ fn compare(args: &[String], report: &mut Json) -> Result<Vec<HostChange>, String
         .expect("scan time");
     let incomplete = hosts["truncated"] != false || hosts["skipped"] != json!([]);
     let matches = hosts["sites"] == sites.len();
-    let binding = json!({
+    let mut binding = json!({
         "parity":runtime["parity"],"compiler":runtime["compiler"],"semantic_model":runtime["semantic_model"],
         "specification_revision":runtime["specification_revision"],
         "snapshot_sha256":runtime["snapshot_sha256"],"emitted_snapshot_sha256":runtime["emitted_snapshot_sha256"],
         "comparison_snapshot_sha256":runtime["comparison_snapshot_sha256"],
         "assumptions":runtime["assumptions"],"host_changes":hosts
     });
+    let count = sites.iter().filter(|s| s.mapped_return.is_some()).count();
+    if count != 0 {
+        let mapped = runtime["mapped_returns"].take();
+        if mapped["pairs"].as_array().map(Vec::len) != Some(count) {
+            return Err("incomplete mapped witnesses".into());
+        }
+        report["scope"] = json!(
+            "Paired JSX argument projections conditional on reaching both calls. Separately, the mapped theorems check concrete returned role counts under binding.mapped_returns. No route, accessibility or application verdict."
+        );
+        binding["mapped_returns"] = mapped;
+    }
     let digest = sha256(binding.to_string().as_bytes());
     report["binding"] = binding;
     report["binding_sha256"] = json!(digest);
@@ -126,6 +158,9 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         "path":path,"action":action,"sha256":sha256(script.as_bytes()),"lean":lean,"axioms":[],
         "sites":sites.len(),"theorems":sites.len().div_ceil(CHUNK),"namespace":format!("Parity.Hosts.B{digest}")
     });
+    if let Some(pairs) = report["binding"]["mapped_returns"]["pairs"].as_array() {
+        report["proof_artifact"]["mapped_theorems"] = json!(pairs.len());
+    }
     report["status"] = json!("NOT_EQUIVALENT");
     Ok(())
 }
