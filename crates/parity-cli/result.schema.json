@@ -55,6 +55,7 @@
         "panel-traces-v1",
         "resource-traces-v1",
         "discarded-returns-v1",
+        "search-param-v1",
         "callback-completion-v1",
         "binary64-bitwise-number-v2",
         "primitive-boolean-v1",
@@ -108,6 +109,7 @@
           "abstract-panel-history",
           "bounded-resource-history",
           "abstract-discarded-calls",
+          "abstract-query-values",
           "abstract-callback-history",
           "number-boolean-null-undefined",
           "record",
@@ -242,6 +244,7 @@
         "lean-panel-traces",
         "lean-resource-traces",
         "lean-discarded-returns",
+        "lean-search-param",
         "lean-callback-completion",
         "lean-bitwise-source",
         "lean-number-ir",
@@ -977,6 +980,38 @@
         "input_domain": { "const": ["abstract-discarded-calls"] },
         "observable_equivalence": {
           "const": "same discarded completions, exceptions, states and traces at every finite call depth"
+        },
+        "translation_validation": false,
+        "output_encoding": false
+      }
+    },
+    {
+      "required": ["evidence_kind", "proof_checking_ms"],
+      "properties": {
+        "status": { "const": "PROVEN_EQUIVALENT" },
+        "evidence_kind": { "const": "lean-search-param" },
+        "semantic_model": { "const": "search-param-v1" },
+        "scope": {
+          "const": "Abstract query buckets with a shared observation of return or index read"
+        },
+        "counterexamples": { "maxItems": 0 },
+        "proof_artifacts": {
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "required": ["sha256"],
+            "properties": {
+              "theorem": { "const": "Parity.SearchParam.query" },
+              "axioms": { "const": [] }
+            }
+          }
+        },
+        "tool_versions": { "required": ["lean"] },
+        "source_mode": false,
+        "source_languages": false,
+        "input_domain": { "const": ["abstract-query-values"] },
+        "observable_equivalence": {
+          "const": "same action for zero, one or multiple UTF-16 values of one query key"
         },
         "translation_validation": false,
         "output_encoding": false

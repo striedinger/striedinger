@@ -188,12 +188,35 @@ pub(super) fn policy<'a>(
     Ok((selected, args))
 }
 
-pub(super) fn linked_returns(outputs: &[Snapshot; 2], report: &mut Json) {
+pub(super) fn linked_checks(outputs: &[Snapshot; 2], report: &mut Json) {
     if report["emitted_snapshot_sha256"][0] == report["emitted_snapshot_sha256"][1] {
         return;
     }
-    let start = std::time::Instant::now();
     let files = outputs.each_ref().map(|s| s.module_files().collect());
+    let start = std::time::Instant::now();
+    if let Some(analysis) = parity_core::query_projections(files.each_ref()) {
+        report["query_projections"] = json!({
+            "schema_version":"parity.query-projections.v1",
+            "scope":"Listed initialized exports only. No framework delivery, route reachability, whole module or application verdict. No change to aggregate coverage.",
+            "restricted":{
+                "status": "PROVEN_EQUIVALENT",
+                "input_domain": "One URL query bucket per key. Missing gives undefined, one occurrence gives a primitive string, repeats give a dense ordinary array of strings in order. Consumers receive a fresh ordinary data record with these lookups and no external aliases.",
+                "observable_equivalence": "Same projected value or index-zero read. Paired consumer calls preserve results, effects and abrupt completion in corresponding states.",
+                "assumptions": [
+                    "Successful strict ESM initialization with the listed relative bindings, corresponding dependencies, state and choices. No other observation of changed exports or source, stacks, timing, resources or instrumentation.",
+                    "Standard Array.isArray throughout. Standard String and RegExp intrinsics including species, primitive receivers at changed string calls, no legacy RegExp statics.",
+                    "Ordinary calls with stable query data and no reentry outside this contract. The verifier does not establish these inputs from TypeScript or a web framework."
+                ]
+            },
+            "witness_scope":"Call the helper directly with null under standard Array.isArray. The array-test side returns null and the string-test side returns undefined.",
+            "trusted_computing_base":["Pinned TypeScript emission, Oxc strict syntax and bindings, relative module resolution", "Projection recognition, direct argument checks, dependency equality and existing String and RegExp equivalence rules"],
+            "rule":{"model": "search-param-v1", "theorem": "Parity.SearchParam.query", "sha256": sha256(crate::proof::SEARCH_PARAM.as_bytes()), "checked_during_emission": false},
+            "resource_budget":{"providers": 8, "candidates": 128, "imports_per_consumer": 16, "calls_per_consumer": 32, "syntax_units": 8192},
+            "analysis":analysis,
+            "duration_ms":start.elapsed().as_secs_f64()*1000.0
+        });
+    }
+    let start = std::time::Instant::now();
     let Some(analysis) = parity_core::linked_returns(files.each_ref()) else {
         return;
     };

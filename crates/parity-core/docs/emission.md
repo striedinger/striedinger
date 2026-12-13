@@ -132,6 +132,42 @@ function replay(fn, witness) {
 
 At web tree `3b770303` against `7a3cf79aa`, `paintImageData` has two arguments, false guards on `width` and `height`, and calls `getContext` and `putImageData`. It returns undefined on side 0 and the shared object on side 1. These are possible JavaScript inputs regardless of TypeScript annotations. The four recorded caller statements discard that distinction. The two callers of `drawFramedImage` and `drawProfilePicture` contribute four more statements. Imported drawing dependencies leave their direct API paths outside the witness checker. All surrounding file changes retain their independent verdicts.
 
+### Query projections and page state
+
+The optional `query_projections` section of `emission --runtime` distinguishes two observations. The restricted result concerns decoded URL query values and listed consumer calls. A separate `null_witness` concerns direct JavaScript invocation of the helper. Neither claim changes the unrestricted comparison, its assumptions, exit code or file counts.
+
+```sh
+target/release/parity emission --runtime --against 7a3cf79aa607462cf73782ca5bc2a707d70b080a --root apps/web > /tmp/web.json
+jq '.query_projections | {restricted, providers: [.analysis.providers[] | {export, null_witness, consumers: [.consumers[].sides[0] | {export, keys: [.calls[].key]}]}]}' /tmp/web.json
+target/release/parity verify-proof crates/parity-core/proofs/SearchParam.lean
+```
+
+```js
+export function first(value) {
+  return Array.isArray(value) ? value[0] : value;
+}
+```
+
+```js
+export function first(value) {
+  return typeof value === "string" ? value : value?.[0];
+}
+```
+
+**Input contract.** For a given key, no occurrence means undefined. A single occurrence gives its decoded primitive string, including an empty string. Multiple occurrences give an ordinary dense array of those strings in order. Consumers receive a fresh record with exactly these lookup semantics for the recorded keys. Require stable ordinary data, no interfering aliases and standard intrinsics throughout, including the global Array binding and its isArray data property. Type annotations supply no evidence. The checker makes no claim about arbitrary search parameter objects, middleware, custom servers, proxies or unreachable routes.
+
+Both helpers return a single string unchanged. Both perform the same index-zero read on an array, and both return undefined for a missing key. By [IsArray](https://tc39.es/ecma262/#sec-isarray), [typeof](https://tc39.es/ecma262/#sec-typeof-operator) and [optional chaining](https://tc39.es/ecma262/#sec-optional-chains), passing JavaScript null directly instead returns null on the array-test side and undefined on the other. `array_side` indexes the pair from zero. Reproduce the witness by calling each initialized helper with `null`. The URL spelling `?key=null` supplies a string.
+
+**Source checks.** Require one named unary synchronous export and the exact emitted return statement shape above on each side. Reject shadowed Array, defaults, additional statements, generators, direct eval and other exports. The pure Rust check evaluates no candidate code. Pair relative named imports through independent unambiguous ESM resolution. For a listed consumer, every reference to that import must be a direct call in the same named synchronous export. Each argument must read a literal key from its stable parameter. Reject other parameter uses, arguments references, changed keys, nested callback reads, dynamic imports, unsupported re-exports and external dependencies. Remaining imports must resolve to byte-identical leaf modules. Record raw SHA-256 digests and half-open UTF-8 byte ranges before other normalization.
+
+Apart from identical consumer bytes, only the [string intrinsic rules](#string-operations-under-an-explicit-receiver-assumption) can justify changed consumer code. The nested contract requires primitive string receivers for those changed calls and standard String and RegExp behavior including species and no legacy statics. The helper contract substitutes an equal observation at every permitted call. The surrounding code must run with corresponding initialized state, choices and dependencies under the runtime exclusions, without other observation of the changed exports or reentry outside the contract. This does not certify all importers, control flow reaching a page, initialization, or the framework.
+
+The scan checks up to eight providers, 128 candidate modules across provider and consumer searches, 16 imports and 32 direct calls per consumer, 64 KiB and 8,192 syntax units per parsed module. Discovery uses literal text hints and can miss escaped spellings, different formatting or unsupported constructs. `truncated` records a provider or candidate limit. Absence of a link carries no credit.
+
+The [Lean query theorem](../proofs/SearchParam.lean) proves equal actions for every finite list of UTF-16 values of one key under any common observation, including the same lookup of a shared array identity. It does not prove the decoder, JavaScript correspondence, caller code or regex changes. Emission records the digest and does not run Lean. Trust includes TypeScript emission, Oxc syntax and bindings, the exact return match, import resolution, consumer validation and the existing regex rule.
+
+At web tree `3b770303` against `7a3cf79aa`, `singleSearchParam` feeds five keys in `getInitialState` and four in `getStockPageState`. These are the state computations after their loaders await search parameters. Next.js 16.5.0's `parseUrl` uses `searchParamsToUrlQuery` for relative and absolute URLs. For these keys on a clean ordinary object it collects strings in order and promotes duplicates to arrays. The proof starts at the decoded input. Direct invocation with `{latitude: null, longitude: "-73"}` chooses zero latitude on the baseline and fallback coordinates on the candidate. With `{list: null}` the baseline stock state throws and the candidate returns a null list. Neither witness establishes URL reachability.
+
 ### Moving a destructuring parameter into the body
 
 ```js
