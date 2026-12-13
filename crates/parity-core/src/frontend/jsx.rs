@@ -10,7 +10,7 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod changes;
-pub use changes::{Replacement, SiteBinding, lower_changes};
+pub use changes::{PreservedTest, Replacement, SiteBinding, lower_changes};
 mod hooks;
 mod link;
 pub use link::JsxProject;

@@ -32,6 +32,9 @@ fn obligation(change: Replacement, budget: &mut Budget) -> Json {
     if let Some(bindings) = change.site_bindings {
         result["site_bindings"] = json!(bindings);
     }
+    if let Some(test) = change.preserved_test {
+        result["preserved_test"] = json!(test);
+    }
     match change.comparison {
         Ok(comparison) => {
             result["query_sha256"] = json!(sha256(comparison.query().as_bytes()));
@@ -161,17 +164,17 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     };
     *report = json!({
         "schema_version":"parity.changes.v1","semantic_model":"selector-js-v1","status":"UNSUPPORTED",
-        "scope":"Universal replacement of every changed function body or JSX site in a fixed source context. A failed substitution need not be reachable in this application.",
-        "observable_equivalence":"SameValue for returns and JSX values, ToBoolean for JSX conditions, termination and absence of effects",
-        "input_domain":"All JavaScript argument lists or arbitrary current initialized bindings at JSX sites, independent of TypeScript annotations",
+        "scope":"Universal replacement of every changed function body or JSX expression in a fixed source context. A failed substitution need not be reachable in this application.",
+        "observable_equivalence":"SameValue for returns and JSX values, ToBoolean for JSX conditions. Pure replacements terminate without effects. Preserved tests evaluate the identical operand once, retaining its effects and completion.",
+        "input_domain":"All JavaScript argument lists, initialized site bindings or normal operand values, independent of TypeScript annotations",
         "assumptions":[
             "Strict ECMAScript modules after type erasure. Valid builds preserve the modeled semantics and unchanged context.",
             "Stable snapshots. Same environment, dependencies, external inputs and files outside the manifest. Only paths and file bytes compared.",
             "No observation of source text, locations, stack, timing, resource use or NaN payloads. No source-sensitive transforms or instrumentation."
         ],
-        "trusted_computing_base":["Git and filesystem snapshot","SHA-256 collision resistance","Oxc 0.161.0 parser and syntax checker","Parity body pairing, lowering and finite abstraction","Z3 for UNSAT","Node for counterexample replay on IR"],
+        "trusted_computing_base":["Git and filesystem snapshot","SHA-256 collision resistance","Oxc 0.161.0 parser and syntax checker","Parity source pairing, preserved operand translation, lowering and finite abstraction","Z3 for UNSAT","Node for counterexample replay on IR"],
         "parity":env!("CARGO_PKG_VERSION"),
-        "resource_budget":{"replacements":MAX_REPLACEMENTS,"solver_invocations":MAX_CHECKS,"lowered_nodes":MAX_NODES,"scheduling_seconds":120,"solver_ms":5000,"solver_memory_mb":512,"solver_rlimit":10_000_000,"syntax_units":4096,"source_bytes":65536,"parameters":8},
+        "resource_budget":{"replacements":MAX_REPLACEMENTS,"solver_invocations":MAX_CHECKS,"lowered_nodes":MAX_NODES,"scheduling_seconds":120,"solver_ms":5000,"solver_memory_mb":512,"solver_rlimit":10_000_000,"syntax_units":8192,"source_bytes":65536,"parameters":8},
         "changes":[]
     });
     let args = match args {
@@ -204,7 +207,7 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         .any(|entry| entry["kind"] != "function")
     {
         report["semantic_model"] = json!("selector-jsx-v2");
-        report["assumptions"].as_array_mut().expect("assumption list").push(json!("JSX lowering preserves the surrounding code and evaluation order. JSX inputs are independent current bindings. Their reachability through initializers or callers is unknown."));
+        report["assumptions"].as_array_mut().expect("assumption list").push(json!("JSX lowering preserves the surrounding code and evaluation order. JSX inputs are independent current bindings or the value of a preserved evaluation. Their reachability through initializers or callers is unknown."));
     }
     report["resource_usage"] = json!({"solver_invocations":budget.checks,"queries_reused":budget.reused,"lowered_nodes":budget.nodes});
     report["origin"] = origin;

@@ -61,7 +61,16 @@
           "changes": {
             "items": {
               "properties": {
-                "obligations": { "items": { "not": { "required": ["site_bindings"] } } }
+                "obligations": {
+                  "items": {
+                    "not": {
+                      "anyOf": [
+                        { "required": ["site_bindings"] },
+                        { "required": ["preserved_test"] }
+                      ]
+                    }
+                  }
+                }
               }
             }
           }
@@ -80,7 +89,9 @@
                   "contains": {
                     "type": "object",
                     "required": ["kind"],
-                    "properties": { "kind": { "enum": ["jsx_value", "jsx_condition"] } }
+                    "properties": {
+                      "kind": { "enum": ["jsx_value", "jsx_condition", "jsx_guard"] }
+                    }
                   }
                 }
               }
@@ -187,7 +198,25 @@
       "required": ["status", "name", "parameters", "counterexamples"],
       "properties": {
         "status": { "$ref": "#/$defs/status" },
-        "kind": { "enum": ["function", "jsx_value", "jsx_condition"] },
+        "kind": { "enum": ["function", "jsx_value", "jsx_condition", "jsx_guard"] },
+        "query_reused": { "type": "boolean" },
+        "preserved_test": {
+          "type": "object",
+          "required": ["operand_sha256", "operand_ranges", "negations"],
+          "properties": {
+            "operand_sha256": { "$ref": "#/$defs/hash" },
+            "negations": {
+              "enum": [
+                [0, 2],
+                [2, 0]
+              ]
+            },
+            "operand_ranges": {
+              "$ref": "#/$defs/pair",
+              "items": { "$ref": "#/$defs/pair", "items": { "type": "integer", "minimum": 0 } }
+            }
+          }
+        },
         "site_bindings": {
           "$ref": "#/$defs/pair",
           "items": {
@@ -218,6 +247,24 @@
         }
       },
       "allOf": [
+        {
+          "if": { "required": ["kind"], "properties": { "kind": { "const": "jsx_guard" } } },
+          "then": {
+            "required": ["preserved_test"],
+            "properties": {
+              "parameters": { "maxItems": 0 },
+              "status": { "not": { "const": "NOT_EQUIVALENT" } }
+            }
+          },
+          "else": { "not": { "required": ["preserved_test"] } }
+        },
+        {
+          "if": {
+            "required": ["query_reused"],
+            "properties": { "query_reused": { "const": true } }
+          },
+          "then": { "$ref": "#/$defs/pass" }
+        },
         {
           "if": { "$ref": "#/$defs/pass" },
           "then": {

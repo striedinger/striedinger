@@ -214,6 +214,7 @@ pub(super) fn pair(
             (Err(reason), _) | (_, Err(reason)) => Err(reason),
         };
         result.push(Replacement {
+            preserved_test: None,
             site_bindings: Some([a.reads, b.reads]),
             name: name.to_owned(),
             parameters,

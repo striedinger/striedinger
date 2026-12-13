@@ -13,6 +13,8 @@ use std::{
     time::Instant,
 };
 
+const JSX_GUARD: &str = include_str!("../../parity-core/proofs/JsxGuard.lean");
+const JSX_GUARD_AUDIT: &str = "'Parity.Guard.doubleNegation' does not depend on any axioms";
 const LEGACY: &str = include_str!("../../parity-core/proofs/Bitwise.lean");
 const LEGACY_AUDIT: &str = "'Parity.bitwise_equivalence' depends on axioms: [propext, Quot.sound]";
 const SOURCE_AUDIT: &str = "
@@ -144,44 +146,71 @@ pub(crate) fn create(
     Ok(())
 }
 
-pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
-    if args.len() < 2 {
-        return Err("usage: parity verify-proof <certificate.json|Bitwise.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+fn theorem(path: &str, guard: bool, result: &mut Json) -> Result<(), String> {
+    let (script, expected) = if guard {
+        (JSX_GUARD, JSX_GUARD_AUDIT)
+    } else {
+        (LEGACY, LEGACY_AUDIT)
+    };
+    let installed = pinned_lean()?;
+    result["resource_budget"] =
+        json!({"proof_process_seconds":20,"lean_memory_mb":2048,"tool_version_process_seconds":2});
+    let start = Instant::now();
+    let output = run_lean(script)?;
+    result["proof_checking_ms"] = json!(start.elapsed().as_secs_f64() * 1000.0);
+    if output.status.code() == Some(124) {
+        result["status"] = json!("TIMEOUT");
+        return Err("Lean process exceeded its 20-second deadline".into());
     }
-    let bytes = read_bounded(&args[1], CERTIFICATE_BYTES as u64)?;
-    if bytes == LEGACY {
-        if args.len() != 2 {
-            return Err("source binding flags require a source-bound certificate".into());
-        }
-        let installed = pinned_lean()?;
-        result["resource_budget"] = json!({"proof_process_seconds":20,"lean_memory_mb":2048,"tool_version_process_seconds":2});
-        let start = Instant::now();
-        let output = run_lean(LEGACY)?;
-        result["proof_checking_ms"] = json!(start.elapsed().as_secs_f64() * 1000.0);
-        if output.status.code() == Some(124) {
-            result["status"] = json!("TIMEOUT");
-            return Err("Lean process exceeded its 20-second deadline".into());
-        }
-        audit(&output, LEGACY_AUDIT)?;
-        result["status"] = json!("PROVEN_EQUIVALENT");
+    audit(&output, expected)?;
+    result["status"] = json!("PROVEN_EQUIVALENT");
+    let (name, axioms) = if guard {
+        result["scope"] = json!("Double negation of a shared evaluation in boolean context");
+        result["semantic_model"] = json!("guard-completion-v1");
+        result["evidence_kind"] = json!("lean-jsx-guard");
+        result["input_domain"] = json!(["evaluation-outcome"]);
+        result["observable_equivalence"] =
+            json!("same branch, state, trace and abrupt or divergent outcome");
+        result["limitations"] = json!([
+            "Abstract theorem only. Oxc translation, JavaScript semantics and source correspondence are outside the proof."
+        ]);
+        ("Parity.Guard.doubleNegation", json!([]))
+    } else {
         result["scope"] = json!("32-bit bitvector theorem only; not a source-code theorem");
         result["semantic_model"] = json!("bitvector32-v1");
         result["evidence_kind"] = json!("lean-bitvector");
         result["input_domain"] = json!(["bitvector32", "bitvector32"]);
         result["observable_equivalence"] = json!("equality of 32-bit result vectors");
-        result["trusted_computing_base"] = json!([
-            "Lean 4.36.0 kernel and approved standard axioms",
-            "embedded theorem byte check and dependency audit",
-            "toolchain and operating system"
-        ]);
         result["limitations"] = json!(["no source binding or JavaScript number semantics"]);
-        result["tool_versions"]["lean"] = json!(installed);
-        if let Some(object) = result.as_object_mut() {
-            object.remove("source_mode");
-            object.remove("specification");
+        (
+            "Parity.bitwise_equivalence",
+            json!(["propext", "Quot.sound"]),
+        )
+    };
+    result["trusted_computing_base"] = json!([
+        "Lean 4.36.0 kernel and approved standard axioms",
+        "embedded theorem byte check and dependency audit",
+        "toolchain and operating system"
+    ]);
+    result["tool_versions"]["lean"] = json!(installed);
+    if let Some(object) = result.as_object_mut() {
+        object.remove("source_mode");
+        object.remove("specification");
+    }
+    result["proof_artifacts"] = json!([{"path":path,"theorem":name,"axioms":axioms,"lean":installed,"sha256":sha256(script.as_bytes())}]);
+    Ok(())
+}
+
+pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
+    if args.len() < 2 {
+        return Err("usage: parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+    }
+    let bytes = read_bounded(&args[1], CERTIFICATE_BYTES as u64)?;
+    if bytes == LEGACY || bytes == JSX_GUARD {
+        if args.len() != 2 {
+            return Err("source binding flags require a source-bound certificate".into());
         }
-        result["proof_artifacts"] = json!([{"path":args[1],"theorem":"Parity.bitwise_equivalence","axioms":["propext","Quot.sound"],"lean":installed,"sha256":sha256(LEGACY.as_bytes())}]);
-        return Ok(());
+        return theorem(&args[1], bytes == JSX_GUARD, result);
     }
     let certificate: Certificate = serde_json::from_str(&bytes)
         .map_err(|error| format!("invalid restricted proof certificate: {error}"))?;

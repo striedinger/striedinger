@@ -550,6 +550,70 @@ export function Match({value}: {value: string | null}) {
     print("Verified all three linked JSX modules and caught a leaf mutation in the unchanged page after interaction")
 
 
+def check_guard_effects(cli, folder):
+    contract = json.loads((here.parent / "changes.schema.json").read_text())
+    validator = Draft202012Validator(contract)
+    base = folder / "effectful-guards"
+    test = "source().ready"
+    original = 'export const Probe = source => <b>{source().ready ? branch(1) : branch(0)}</b>;'
+    files = []
+    for side, text in [("before", original), ("after", original.replace(test, f"!!({test})"))]:
+        path = base / side / "probe.tsx"
+        path.parent.mkdir(parents=True)
+        path.write_text(text)
+        files.append(str(path))
+    output = subprocess.check_output([cli, "changes", base / "before", base / "after"], timeout=30)
+    (base / "comparison.json").write_bytes(output)
+    report = json.loads(output)
+    validator.validate(report)
+    entry = report["changes"][0]["obligations"][0]
+    if entry["kind"] != "jsx_guard" or entry["preserved_test"]["negations"] != [0, 2]:
+        raise RuntimeError(entry)
+    for path, (start, end) in zip(files, entry["preserved_test"]["operand_ranges"], strict=True):
+        if Path(path).read_bytes()[start:end] != test.encode():
+            raise RuntimeError("Preserved operand range mismatch")
+    del entry["preserved_test"]
+    if validator.is_valid(report):
+        raise RuntimeError("Guard certificate metadata absent")
+    project = base / "tsconfig.json"
+    project.write_text(json.dumps({"files": files, "compilerOptions": {
+        "module": "ESNext", "target": "ESNext", "jsx": "react", "jsxFactory": "make",
+        "types": [], "noCheck": True, "rootDir": ".", "outDir": "output"}}))
+    subprocess.run(["pnpm", "exec", "tsc", "--project", project], cwd=root, check=True, timeout=60)
+    emitted = [(base / "output" / side / "probe.js").read_text().replace("Probe", side)
+               for side in ["before", "after"]]
+    oracle = """
+const trace = [];
+function make(tag, props, child) { trace.push("make"); return child; }
+function branch(value) { trace.push(value); return value; }
+const abrupt = Symbol();
+for (const input of [0, -0, NaN, 1n, 0n, "", false, true, undefined, null, Symbol(), abrupt,
+                     { [Symbol.toPrimitive]() { throw Error(); } }]) {
+  function source() {
+    trace.push("call");
+    return new Proxy({}, {get(target, key) {
+      trace.push(key);
+      if (input === abrupt) throw abrupt;
+      return input;
+    }});
+  }
+  for (const view of [before, after]) {
+    trace.length = 0;
+    try {
+      if (view(source) !== (input ? 1 : 0)) throw Error();
+    } catch (value) {
+      if (value !== abrupt || input !== abrupt) throw value;
+    }
+    const expected = input === abrupt ? ["call","ready"] : ["call","ready",input ? 1 : 0,"make"];
+    if (JSON.stringify(trace) !== JSON.stringify(expected)) throw Error();
+  }
+}
+"""
+    subprocess.run(["node", "--permission", "--input-type=module", "-"],
+                   input=("\n".join(emitted) + oracle).encode(), check=True, timeout=5)
+    print("Checked TypeScript JSX guard emission, proxy access, exceptions and branch effects")
+
+
 def check_jsx_changes(cli, folder):
     contract = json.loads((here.parent / "changes.schema.json").read_text())
     validator = Draft202012Validator(contract)
@@ -681,6 +745,7 @@ def check_build(cli, folder):
     check_linked_views(cli, folder, application_schema)
     check_changes(cli, folder)
     check_jsx_changes(cli, folder)
+    check_guard_effects(cli, folder)
     output = subprocess.check_output([cli, "check", source_tree, folder / "emitted", "--assume-immutable-records"],
                                      cwd=root, timeout=30)
     build = json.loads(output)

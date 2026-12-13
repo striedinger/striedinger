@@ -1,3 +1,4 @@
+mod guards;
 mod sites;
 use super::{
     Bindings, Component, Context, Declaration, ExportDefaultDeclarationKind, Expression, Function,
@@ -15,7 +16,15 @@ pub struct SiteBinding {
     pub initialized_by_byte: u32,
 }
 
+#[derive(serde::Serialize)]
+pub struct PreservedTest {
+    pub operand_sha256: String,
+    pub operand_ranges: [[u32; 2]; 2],
+    pub negations: [u8; 2],
+}
+
 pub struct Replacement {
+    pub preserved_test: Option<PreservedTest>,
     pub site_bindings: Option<[BTreeMap<String, SiteBinding>; 2]>,
     pub kind: &'static str,
     pub name: String,
@@ -183,82 +192,71 @@ struct Body {
     ir: Result<Component, String>,
 }
 
-fn bodies(path: &str, source: &str) -> Result<Vec<Body>, String> {
-    let language = grammar(path)?;
-    parse_bounded(
-        source,
-        language,
-        false,
-        4096,
-        language.is_jsx(),
-        |program, semantic| {
-            let scope = semantic.scoping();
-            let containers = if language.is_jsx() {
-                sites::index(semantic)
+fn bodies(
+    source: &str,
+    program: &oxc_ast::ast::Program<'_>,
+    scope: &Scoping,
+    containers: &[&oxc_ast::ast::JSXExpressionContainer<'_>],
+) -> Result<Vec<Body>, String> {
+    let mut bodies = Vec::new();
+    for statement in &program.body {
+        let f = match statement {
+            Statement::FunctionDeclaration(f) => f,
+            Statement::ExportDeclaration(export) => match &export.declaration {
+                Declaration::FunctionDeclaration(f) => f,
+                _ => continue,
+            },
+            Statement::ExportDefaultDeclaration(export) => match &export.declaration {
+                ExportDefaultDeclarationKind::FunctionDeclaration(f) => f,
+                _ => continue,
+            },
+            _ => continue,
+        };
+        let (Some(id), Some(body)) = (&f.id, &f.body) else {
+            continue;
+        };
+        let start = body.span.start as usize;
+        let end = body.span.end as usize;
+        if bodies.len() >= 128
+            || id.name.len() > 256
+            || source
+                .get(start..end)
+                .is_none_or(|text| !text.starts_with('{') || !text.ends_with('}'))
+        {
+            return Err("invalid or excessive function body ranges".into());
+        }
+        let parameters = f
+            .params
+            .items
+            .iter()
+            .filter_map(|p| match &p.pattern {
+                BindingPattern::BindingIdentifier(name) => Some(name.name.to_string()),
+                _ => None,
+            })
+            .collect();
+        let sites = if containers.is_empty() {
+            vec![]
+        } else {
+            sites::find(f, containers, scope, &program.comments)
+        };
+        bodies.push(Body {
+            sites,
+            name: id.name.to_string(),
+            parameters,
+            start,
+            end,
+            ir: if program
+                .comments
+                .iter()
+                .any(|c| c.span.start >= body.span.start && c.span.start < body.span.end)
+            {
+                Err("comments inside replacement bodies are unsupported".into())
             } else {
-                vec![]
-            };
-            let mut bodies = Vec::new();
-            for statement in &program.body {
-                let f = match statement {
-                    Statement::FunctionDeclaration(f) => f,
-                    Statement::ExportDeclaration(export) => match &export.declaration {
-                        Declaration::FunctionDeclaration(f) => f,
-                        _ => continue,
-                    },
-                    Statement::ExportDefaultDeclaration(export) => match &export.declaration {
-                        ExportDefaultDeclarationKind::FunctionDeclaration(f) => f,
-                        _ => continue,
-                    },
-                    _ => continue,
-                };
-                let (Some(id), Some(body)) = (&f.id, &f.body) else {
-                    continue;
-                };
-                let start = body.span.start as usize;
-                let end = body.span.end as usize;
-                if bodies.len() >= 128
-                    || id.name.len() > 256
-                    || source
-                        .get(start..end)
-                        .is_none_or(|text| !text.starts_with('{') || !text.ends_with('}'))
-                {
-                    return Err("invalid or excessive function body ranges".into());
-                }
-                let parameters = f
-                    .params
-                    .items
-                    .iter()
-                    .filter_map(|p| match &p.pattern {
-                        BindingPattern::BindingIdentifier(name) => Some(name.name.to_string()),
-                        _ => None,
-                    })
-                    .collect();
-                let sites = if containers.is_empty() {
-                    vec![]
-                } else {
-                    sites::find(f, &containers, scope, &program.comments)
-                };
-                bodies.push(Body {
-                    sites,
-                    name: id.name.to_string(),
-                    parameters,
-                    start,
-                    end,
-                    ir: if program
-                        .comments
-                        .iter()
-                        .any(|c| c.span.start >= body.span.start && c.span.start < body.span.end)
-                    {
-                        Err("comments inside replacement bodies are unsupported".into())
-                    } else {
-                        selector(f, scope).map_err(|e| e.replace("JSX", "selector"))
-                    },
-                });
-            }
-            Ok(bodies)
-        },
-    )
+                selector(f, scope).map_err(|e| e.replace("JSX", "selector"))
+            },
+        });
+    }
+    Ok(bodies)
 }
 
 #[doc = "# Errors\nRejects edits outside named function bodies, invalid source and unsupported file kinds."]
@@ -266,8 +264,42 @@ pub fn lower_changes(path: &str, sources: [&str; 2]) -> Result<Vec<Replacement>,
     if path.ends_with(".d.ts") || path.ends_with(".d.mts") {
         return Err("declaration file change".into());
     }
-    let [before, after] = sources.map(|text| bodies(path, text));
-    let (left, right) = (before?, after?);
+    let language = grammar(path)?;
+    parse_bounded(
+        sources,
+        language,
+        false,
+        8192,
+        language.is_jsx(),
+        |modules| {
+            let containers = modules.map(|(_, semantic)| {
+                if language.is_jsx() {
+                    sites::index(semantic)
+                } else {
+                    vec![]
+                }
+            });
+            if let Some(edits) = guards::compare(sources, &containers) {
+                return Ok(edits);
+            }
+            let [left, right] = [0, 1].map(|i| {
+                bodies(
+                    sources[i],
+                    modules[i].0,
+                    modules[i].1.scoping(),
+                    &containers[i],
+                )
+            });
+            pair_bodies(sources, left?, right?)
+        },
+    )
+}
+
+fn pair_bodies(
+    sources: [&str; 2],
+    left: Vec<Body>,
+    right: Vec<Body>,
+) -> Result<Vec<Replacement>, String> {
     let error = "source differs outside paired function bodies";
     if left.len() != right.len() {
         return Err(error.into());
@@ -304,6 +336,7 @@ pub fn lower_changes(path: &str, sources: [&str; 2]) -> Result<Vec<Replacement>,
         changes.push(Replacement {
             kind: "function",
             site_bindings: None,
+            preserved_test: None,
             name: a.name,
             parameters: a.parameters,
             comparison,

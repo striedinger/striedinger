@@ -11,7 +11,9 @@ use oxc_span::{GetSpan, SourceType};
 use serde::{Deserialize, Serialize};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 mod jsx;
-pub use jsx::{JsxComparison, JsxProject, Replacement, SiteBinding, lower_changes, lower_jsx};
+pub use jsx::{
+    JsxComparison, JsxProject, PreservedTest, Replacement, SiteBinding, lower_changes, lower_jsx,
+};
 mod modules;
 use modules::application::Imports;
 pub use modules::application::{Application, Import, ModuleSource};
@@ -189,48 +191,64 @@ fn with_grammar<T: Send>(
     lower: impl FnOnce(&oxc_ast::ast::Program<'_>, &Scoping) -> Result<T, String> + Send,
 ) -> Result<T, String> {
     parse_bounded(
-        source,
+        [source],
         grammar,
         small,
         SYNTAX_BUDGET,
         false,
-        |program, semantic| lower(program, semantic.scoping()),
+        |[(program, semantic)]| lower(program, semantic.scoping()),
     )
 }
 
-fn parse_bounded<T: Send>(
-    source: &str,
+fn parse_bounded<T: Send, const N: usize>(
+    sources: [&str; N],
     grammar: SourceType,
     small: bool,
     budget: usize,
     index: bool,
-    lower: impl FnOnce(&oxc_ast::ast::Program<'_>, &oxc_semantic::Semantic<'_>) -> Result<T, String>
+    lower: impl for<'a> FnOnce(
+        [(
+            &'a oxc_ast::ast::Program<'a>,
+            &'a oxc_semantic::Semantic<'a>,
+        ); N],
+    ) -> Result<T, String>
     + Send,
 ) -> Result<T, String> {
-    if source.len() > 65536 {
+    if sources.iter().any(|s| s.len() > 65536) {
         return Err("source exceeds 64 KiB budget".into());
     }
-    let cost = syntax_cost(source);
+    let cost = sources
+        .iter()
+        .map(|s| syntax_cost(s))
+        .max()
+        .unwrap_or_default();
     if cost > budget {
         return Err("source exceeds pre-parser syntax budget".into());
     }
     let parse = || {
         let allocator = Allocator::default();
-        let parsed = Parser::new(&allocator, source, grammar).parse();
-        if !parsed.diagnostics.is_empty() {
-            return Err(format!("parse errors: {:?}", parsed.diagnostics));
+        let mut programs = Vec::with_capacity(N);
+        for source in sources {
+            let parsed = Parser::new(&allocator, source, grammar).parse();
+            if !parsed.diagnostics.is_empty() {
+                return Err(format!("parse errors: {:?}", parsed.diagnostics));
+            }
+            programs.push(parsed.program);
         }
-        let semantic = SemanticBuilder::new_compiler()
-            .with_build_nodes(index)
-            .build(&parsed.program);
-        if !semantic.diagnostics.is_empty() {
-            return Err(format!(
-                "semantic syntax errors: {:?}",
-                semantic.diagnostics
-            ));
+        let mut semantics = Vec::with_capacity(N);
+        for program in &programs {
+            let semantic = SemanticBuilder::new_compiler()
+                .with_build_nodes(index)
+                .build(program);
+            if !semantic.diagnostics.is_empty() {
+                return Err(format!(
+                    "semantic syntax errors: {:?}",
+                    semantic.diagnostics
+                ));
+            }
+            semantics.push(semantic.semantic);
         }
-
-        lower(&parsed.program, &semantic.semantic)
+        lower(std::array::from_fn(|i| (&programs[i], &semantics[i])))
     };
     if cost <= 96 && small {
         return parse();
@@ -238,7 +256,7 @@ fn parse_bounded<T: Send>(
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .stack_size(if budget > SYNTAX_BUDGET {
-                128 * 1024 * 1024
+                256 * 1024 * 1024
             } else {
                 64 * 1024 * 1024
             })

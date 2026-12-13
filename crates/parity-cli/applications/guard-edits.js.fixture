@@ -1,0 +1,23 @@
+"use strict";
+const fs = require("node:fs");
+const {parseSync, Visitor} = require("oxc-parser");
+const paths = JSON.parse(fs.readFileSync(0, "utf8"));
+const edits = {};
+for (const file of paths) {
+  const text = fs.readFileSync(file, "utf8");
+  const parsed = parseSync(file, text);
+  if (parsed.errors.length) throw Error(file);
+  const ranges = [];
+  new Visitor({
+    JSXExpressionContainer(node) {
+      const expression = node.expression;
+      if (expression.type === "ConditionalExpression") {
+        const {start, end} = expression.test;
+        if (end <= start || end > text.length) throw Error(file);
+        ranges.push([Buffer.byteLength(text.slice(0,start)), Buffer.byteLength(text.slice(0,end))]);
+      }
+    }
+  }).visit(parsed.program);
+  if (ranges.length) edits[file] = ranges;
+}
+process.stdout.write(JSON.stringify(edits));

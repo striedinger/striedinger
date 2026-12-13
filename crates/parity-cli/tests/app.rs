@@ -1199,3 +1199,67 @@ fn repeated_queries_share_only_unsat_answers_in_one_run() {
     assert_eq!(run2["resource_usage"]["queries_reused"], 0);
     assert_eq!(run2["coverage"]["different"], 2);
 }
+
+#[test]
+fn opaque_conditions_retain_the_exact_operand_and_every_surrounding_byte() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let original = r#"import {next} from "external";
+export const Card=()=> <b>{next().active ? <i>{user?.ok ? "yes":"no"}</i> : load()}</b>"#;
+    let rewrite = original
+        .replace("next().active", "!!(next().active)")
+        .replace("user?.ok", "!!user?.ok");
+    write(root, "a/file.tsx", original);
+    write(root, "b/file.tsx", &rewrite);
+    for (args, negations) in [
+        (["changes", "a", "b"], json!([0, 2])),
+        (["changes", "b", "a"], json!([2, 0])),
+    ] {
+        let report = run(root, &args, 0);
+        let entries = report["changes"][0]["obligations"].as_array().unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(report["resource_usage"]["solver_invocations"], 1);
+        for entry in entries {
+            assert_eq!(entry["kind"], "jsx_guard");
+            assert_eq!(entry["preserved_test"]["negations"], negations);
+            assert!(entry["site_bindings"].is_null());
+        }
+    }
+    for bad in [
+        rewrite.replace("next().active", "next().other"),
+        rewrite.replace("next().active", "next().active && next().active"),
+        rewrite.replace("!!(", "!("),
+        rewrite.replace("!!(", "!!(/*x*/"),
+        rewrite.replace("load()", "skip()"),
+        rewrite.replace("user?.ok", "user.ok"),
+        rewrite.replace("!!user", "!user"),
+        rewrite.replace("from \"external\"", "from \"another\""),
+    ] {
+        write(root, "b/file.tsx", &bad);
+        assert_eq!(
+            run(root, &["changes", "a", "b"], 2)["status"],
+            "UNSUPPORTED"
+        );
+    }
+}
+
+#[test]
+fn preserving_truthiness_does_not_preserve_a_jsx_value() {
+    let dir = tempdir().unwrap();
+    for source in [
+        "const View=()=> <a data-v={read()}/>",
+        "const View=()=> <a>{read()}</a>",
+        "const View=()=> <a>{read() && render()}</a>",
+    ] {
+        write(dir.path(), "a/file.jsx", source);
+        write(
+            dir.path(),
+            "b/file.jsx",
+            &source.replace("read()", "!!(read())"),
+        );
+        assert_eq!(
+            run(dir.path(), &["changes", "a", "b"], 2)["status"],
+            "UNSUPPORTED"
+        );
+    }
+}

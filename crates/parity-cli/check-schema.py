@@ -45,8 +45,14 @@ if automatic["domain_source"] != "default" or validator.is_valid(dict(automatic,
     raise RuntimeError("a default comparison must cover every modeled primitive")
 check(1, "NOT_EQUIVALENT", *pair("nullish", "number-undefined")[:-2])
 check(2, "INCONCLUSIVE", *bitwise, "--domain", "number")
+guard = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/JsxGuard.lean")
+if guard["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(guard, scope="source equivalence")):
+    raise RuntimeError("unexpected JSX theorem dependencies or scope")
 legacy = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/Bitwise.lean")
 with tempfile.TemporaryDirectory() as folder:
+    modified = Path(folder) / "modified.lean"
+    modified.write_text((core / "proofs/JsxGuard.lean").read_text().replace("cases truth value <;> rfl", "sorry"))
+    check(2, "INCONCLUSIVE", "verify-proof", modified)
     certificate = Path(folder) / "checked.json"
     check(0, "PROVEN_EQUIVALENT", *bitwise, "--proof", certificate)
     bound = check(0, "PROVEN_EQUIVALENT", "verify-proof", certificate, "--emit-lean", Path(folder) / "Checked.lean")
