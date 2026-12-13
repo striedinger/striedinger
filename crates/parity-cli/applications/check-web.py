@@ -101,6 +101,24 @@ def nested_changes(source, output, regression):
         target.write_bytes(text.replace(before.encode(), after.encode()))
 
 
+def effect_changes(source, output, regression):
+    nested_changes(source, output, False)
+    edits = [
+        ("app/[locale]/image/optimizer-file-row.tsx", '{item.status === "done" ?',
+         '{"queued" === item.status ?' if regression else '{"done" === item.status ?', 2),
+        ("app/[locale]/podcasts/now-playing-sheet.tsx", "{player.isPlaying ?",
+         "{player.isPlaying ?? false ?", 2),
+        ("app/[locale]/mta/mta-location-controls.tsx", "{hasText(message) ?",
+         "{hasText(message) && true ?", 1),
+    ]
+    for path, before, after, count in edits:
+        target = output / path
+        text = target.read_bytes()
+        if text.count(before.encode()) != count:
+            raise ValueError(f"Expected {count} conditions in {path}")
+        target.write_bytes(text.replace(before.encode(), after.encode()))
+
+
 def guard_changes(source, output, files):
     script = Path(__file__).with_name("guard-edits.js.fixture").read_text()
     paths = [file for file in files if file.endswith(".tsx")]
@@ -124,6 +142,8 @@ def guard_changes(source, output, files):
 def main():
     parser = argparse.ArgumentParser(description='Compare the tracked web sources with an isolated TypeScript ESNext emission.')
     selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--jsx-effects", action="store_true", help="check selectors, callbacks and preserved operations")
+    selection.add_argument("--jsx-effects-regression", action="store_true", help="confuse completed and queued image optimizations")
     selection.add_argument("--jsx-nested", action="store_true", help="check selectors, playback, chart rank and nested link and dialog decisions")
     selection.add_argument("--jsx-nested-regression", action="store_true", help="invert the app switcher current link condition")
     selection.add_argument("--jsx-guards", action="store_true", help="wrap every direct JSX ternary test in double negation")
@@ -143,6 +163,9 @@ def main():
         output = directory / "output"
         files = snapshot(directory)
         cli = repo / "target/release/parity"
+        if args.jsx_effects or args.jsx_effects_regression:
+            effect_changes(source, output, args.jsx_effects_regression)
+            return subprocess.run([cli, "changes", source, output], cwd=repo, timeout=360).returncode
         if args.jsx_nested or args.jsx_nested_regression:
             nested_changes(source, output, args.jsx_nested_regression)
             return subprocess.run([cli, "changes", source, output], cwd=repo, timeout=360).returncode

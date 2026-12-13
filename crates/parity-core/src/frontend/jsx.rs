@@ -10,7 +10,9 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod changes;
-pub use changes::{PreservedTest, Replacement, SiteBinding, lower_changes};
+pub use changes::{
+    PreservedOperation, PreservedTest, Receiver, Replacement, SiteBinding, lower_changes,
+};
 mod hooks;
 mod link;
 pub use link::JsxProject;
@@ -92,7 +94,7 @@ struct Bindings {
 enum Mode<'a> {
     Component,
     Selector,
-    Site(&'a changes::Environment<'a>),
+    Site(&'a changes::Environment<'a>, Option<oxc_span::Span>),
 }
 
 struct Context<'a> {
@@ -126,7 +128,7 @@ impl Context<'_> {
         {
             return Ok(Scalar::Undefined);
         }
-        Ok(if let Mode::Site(available) = self.mode {
+        Ok(if let Mode::Site(available, _) = self.mode {
             let binding = id
                 .reference_id
                 .get()
@@ -159,6 +161,12 @@ impl Context<'_> {
 
     fn scalar(&mut self, e: &Expression<'_>, depth: usize) -> Result<Scalar, String> {
         self.budget(depth)?;
+        if let Mode::Site(_, slot) = &mut self.mode
+            && *slot == Some(e.span())
+        {
+            *slot = None;
+            return Ok(Scalar::Prop(changes::COMPLETION.into()));
+        }
         if !matches!(self.mode, Mode::Component)
             && let Some((expression, nonempty, negate)) = changes::string_test(e)
         {

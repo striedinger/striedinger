@@ -71,6 +71,7 @@ fn replacement(tests: [&Expression<'_>; 2], sources: [&str; 2]) -> Option<Replac
         kind: "jsx_guard",
         parameters: vec![],
         site_bindings: None,
+        preserved_operation: None,
         preserved_test: Some(PreservedTest {
             operand_sha256,
             operand_ranges: operands.map(|s| [s.start, s.end]),

@@ -1039,7 +1039,7 @@ export function Card({active:a,playing:b}: Props){
         .replace("a && !b", "a && (!b)");
     write(root, "b/view.tsx", &rewrite);
     let pass = run(root, &args, 0);
-    assert_eq!(pass["semantic_model"], "selector-jsx-v3");
+    assert_eq!(pass["semantic_model"], "selector-jsx-v4");
     let entries = &pass["changes"][0]["obligations"];
     assert_eq!(entries[0]["kind"], "jsx_value");
     assert_eq!(entries[1]["kind"], "jsx_condition");
@@ -1447,5 +1447,129 @@ fn global_undefined_must_be_distinguished_from_bound_reads_and_tdz() {
         };
         write(root, "b/view.jsx", &source.replace(test, replacement));
         run(root, &["changes", "a", "b"], code);
+    }
+}
+
+fn compare_condition(before: &str, after: &str, code: i32) -> Value {
+    let dir = tempdir().unwrap();
+    for (path, source) in [("a/view.tsx", before), ("b/view.tsx", after)] {
+        write(
+            dir.path(),
+            path,
+            &format!(
+                "function View(user,enabled,read,$completion){{return <p>{{{source} ? <Yes/> : <No/>}}</p>}}"
+            ),
+        );
+    }
+    run(dir.path(), &["changes", "a", "b"], code)
+}
+
+#[test]
+fn unchanged_effects_can_feed_equivalent_closed_decisions() {
+    for (a, b) in [
+        ("user.role === 'admin'", "'admin' === user.role"),
+        ("user?.profile?.active", "user?.profile?.active ?? false"),
+        ("user.get() !== null", "!(user.get() === null)"),
+        ("request(user.id)", "request(user.id) || false"),
+        ("load().items[select()]", "load().items[select()] && true"),
+        ("$completion.ready", "($completion.ready ? true : false)"),
+        ("user[read()] === undefined", "undefined === user[read()]"),
+    ] {
+        let report = compare_condition(a, b, 0);
+        let entry = &report["changes"][0]["obligations"][0];
+        assert_eq!(entry["kind"], "jsx_effect_condition");
+        assert_eq!(entry["parameters"], json!(["$completion"]));
+        let proof = &entry["preserved_operation"];
+        assert_eq!(proof["operand_ranges"].as_array().unwrap().len(), 2);
+        assert_eq!(entry["status"], "SOLVER_VERIFIED");
+    }
+}
+
+#[test]
+fn receiver_witness_replays_a_single_getter_or_call_including_optional_paths() {
+    for (test, path, invoke) in [
+        ("user.role === 'admin'", json!(["role"]), false),
+        ("user?.profile?.active", json!(["profile", "active"]), false),
+        (
+            "user.__proto__.constructor",
+            json!(["__proto__", "constructor"]),
+            false,
+        ),
+        ("read()", json!([]), true),
+        ("user.api.load?.()", json!(["api", "load"]), true),
+    ] {
+        let report = compare_condition(test, &format!("!({test})"), 1);
+        let entry = &report["changes"][0]["obligations"][0];
+        let receiver = &entry["preserved_operation"]["receiver"];
+        assert_eq!(receiver["path"], path);
+        assert_eq!(receiver["invoke"], invoke);
+        assert_eq!(
+            entry["site_bindings"][0][receiver["binding"].as_str().unwrap()]["kind"],
+            "parameter"
+        );
+        let model = &entry["counterexamples"][0];
+        assert_ne!(model["original"], model["candidate"]);
+        assert!(
+            model["replay"]
+                .as_str()
+                .unwrap()
+                .contains("synthetic receiver")
+        );
+    }
+    let report = compare_condition("user.value === 0", "false || user.value === 0", 2);
+    assert_eq!(report["status"], "UNSUPPORTED");
+    let report = compare_condition("user.value === 0", "user.value === 1", 1);
+    let model = &report["changes"][0]["obligations"][0]["counterexamples"][0];
+    assert_eq!(model["inputs"][0]["kind"], "number");
+}
+
+#[test]
+fn arbitrary_call_results_are_insufficient_evidence_of_a_difference() {
+    for test in [
+        "hasText(user)",
+        "Math.random()",
+        "read(enabled)",
+        "user[read()]",
+        "global.value",
+        "(()=>true)()",
+    ] {
+        let report = compare_condition(test, &format!("!({test})"), 2);
+        let entry = &report["changes"][0]["obligations"][0];
+        assert_eq!(entry["status"], "INCONCLUSIVE");
+        assert_eq!(entry["counterexamples"], json!([]));
+        assert!(entry["preserved_operation"]["receiver"].is_null());
+        let hint = &entry["continuation_difference"];
+        assert_ne!(hint["original"], hint["candidate"]);
+    }
+}
+
+#[test]
+fn guard_operations_cannot_be_skipped_repeated_or_substituted() {
+    for (a, b) in [
+        ("user.ok", "user?.ok"),
+        ("user.ok", "user.ok && user.ok"),
+        ("user.ok", "enabled && user.ok"),
+        ("user.ok", "user.ok || enabled"),
+        ("user.ok", "user.ok === $completion"),
+        ("user.ok", "false && user.ok"),
+        ("user.ok", "user[read()]"),
+        ("user.ok", "user.other"),
+        ("user.ok", "true"),
+        ("read()", "read() && read()"),
+        ("read()", "read.call(null)"),
+        ("read()", "read(1)"),
+        ("read()", "user.read()"),
+        ("read()", "enabled ? read() : read()"),
+        ("user.ok === enabled", "enabled === user.ok"),
+        ("user.ok === read()", "read() === user.ok"),
+        ("enabled && user.ok", "enabled && !user.ok"),
+        ("read() && user.ok", "user.ok && read()"),
+        ("read()", "/* special */ (read() || false)"),
+    ] {
+        assert_eq!(
+            compare_condition(a, b, 2)["status"],
+            "UNSUPPORTED",
+            "{a} vs {b}"
+        );
     }
 }

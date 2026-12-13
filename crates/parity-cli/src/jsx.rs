@@ -120,12 +120,15 @@ pub(super) fn solve(comparison: &JsxComparison, result: &mut Json) -> Result<(),
     let props = comparison
         .witness(&values)
         .ok_or("out-of-domain JSX model")?;
-    let simplify = if result["kind"] == "jsx_condition" {
+    let simplify = if matches!(
+        result["kind"].as_str(),
+        Some("jsx_condition" | "jsx_effect_condition")
+    ) {
         json!("boolean")
     } else {
         json!(true)
     };
-    let input = json!({"props":props,"clicks":clicks,"trees":&result["ir"]["declarations"],"simplify":simplify});
+    let input = json!({"receiver":result["preserved_operation"]["receiver"],"props":props,"clicks":clicks,"trees":&result["ir"]["declarations"],"simplify":simplify});
     let child = Command::new("timeout")
         .args([
             "2",

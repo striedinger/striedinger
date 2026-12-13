@@ -24,7 +24,8 @@
         "selector-js-v2",
         "selector-jsx-v1",
         "selector-jsx-v2",
-        "selector-jsx-v3"
+        "selector-jsx-v3",
+        "selector-jsx-v4"
       ]
     },
     "status": { "$ref": "#/$defs/status" },
@@ -47,7 +48,9 @@
   "allOf": [
     {
       "if": {
-        "properties": { "semantic_model": { "enum": ["selector-jsx-v2", "selector-jsx-v3"] } }
+        "properties": {
+          "semantic_model": { "enum": ["selector-jsx-v2", "selector-jsx-v3", "selector-jsx-v4"] }
+        }
       },
       "then": {
         "properties": {
@@ -57,7 +60,11 @@
                 "obligations": {
                   "items": {
                     "required": ["kind"],
-                    "if": { "properties": { "kind": { "enum": ["jsx_value", "jsx_condition"] } } },
+                    "if": {
+                      "properties": {
+                        "kind": { "enum": ["jsx_value", "jsx_condition", "jsx_effect_condition"] }
+                      }
+                    },
                     "then": { "required": ["site_bindings"] }
                   }
                 }
@@ -87,7 +94,6 @@
         }
       }
     },
-
     {
       "if": {
         "properties": {
@@ -100,7 +106,9 @@
                     "type": "object",
                     "required": ["kind"],
                     "properties": {
-                      "kind": { "enum": ["jsx_value", "jsx_condition", "jsx_guard"] }
+                      "kind": {
+                        "enum": ["jsx_value", "jsx_condition", "jsx_guard", "jsx_effect_condition"]
+                      }
                     }
                   }
                 }
@@ -111,12 +119,34 @@
       },
       "then": {
         "properties": {
-          "semantic_model": { "enum": ["selector-jsx-v1", "selector-jsx-v2", "selector-jsx-v3"] }
+          "semantic_model": {
+            "enum": ["selector-jsx-v1", "selector-jsx-v2", "selector-jsx-v3", "selector-jsx-v4"]
+          }
         }
       },
       "else": {
         "properties": { "semantic_model": { "enum": ["selector-js-v1", "selector-js-v2"] } }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "changes": {
+            "contains": {
+              "required": ["obligations"],
+              "properties": {
+                "obligations": {
+                  "contains": {
+                    "required": ["kind"],
+                    "properties": { "kind": { "const": "jsx_effect_condition" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": { "properties": { "semantic_model": { "const": "selector-jsx-v4" } } }
     },
     {
       "if": { "properties": { "status": { "enum": ["SOLVER_VERIFIED", "NOT_EQUIVALENT"] } } },
@@ -212,7 +242,9 @@
       "required": ["status", "name", "parameters", "counterexamples"],
       "properties": {
         "status": { "$ref": "#/$defs/status" },
-        "kind": { "enum": ["function", "jsx_value", "jsx_condition", "jsx_guard"] },
+        "kind": {
+          "enum": ["function", "jsx_value", "jsx_condition", "jsx_guard", "jsx_effect_condition"]
+        },
         "query_reused": { "type": "boolean" },
         "preserved_test": {
           "type": "object",
@@ -258,6 +290,43 @@
         "counterexamples": {
           "type": "array",
           "items": { "type": "object", "required": ["inputs", "original", "candidate", "replay"] }
+        },
+        "preserved_operation": {
+          "type": "object",
+          "required": ["operand_ranges", "operand_sha256", "receiver"],
+          "properties": {
+            "operand_ranges": {
+              "$ref": "#/$defs/pair",
+              "items": { "$ref": "#/$defs/pair", "items": { "type": "integer", "minimum": 0 } }
+            },
+            "operand_sha256": { "$ref": "#/$defs/hash" },
+            "receiver": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "required": ["binding", "path", "invoke"],
+                  "properties": {
+                    "binding": { "$ref": "#/$defs/text" },
+                    "path": {
+                      "type": "array",
+                      "items": { "$ref": "#/$defs/text" },
+                      "maxItems": 16
+                    },
+                    "invoke": { "type": "boolean" }
+                  },
+                  "anyOf": [
+                    { "properties": { "path": { "minItems": 1 } } },
+                    { "properties": { "invoke": { "const": true } } }
+                  ]
+                },
+                { "type": "null" }
+              ]
+            }
+          }
+        },
+        "continuation_difference": {
+          "type": "object",
+          "required": ["completion", "original", "candidate"]
         }
       },
       "allOf": [
@@ -291,6 +360,40 @@
           "then": {
             "required": ["ir", "query_sha256", "z3", "node"],
             "properties": { "counterexamples": { "minItems": 1 } }
+          }
+        },
+        {
+          "if": {
+            "required": ["kind"],
+            "properties": { "kind": { "const": "jsx_effect_condition" } }
+          },
+          "then": {
+            "required": ["preserved_operation", "site_bindings"],
+            "properties": { "parameters": { "const": ["$completion"] } },
+            "if": { "$ref": "#/$defs/fail" },
+            "then": {
+              "properties": {
+                "preserved_operation": { "properties": { "receiver": { "type": "object" } } },
+                "counterexamples": {
+                  "items": {
+                    "properties": { "inputs": { "type": "array", "minItems": 1, "maxItems": 1 } }
+                  }
+                }
+              }
+            }
+          },
+          "else": { "not": { "required": ["preserved_operation"] } }
+        },
+        {
+          "if": { "required": ["continuation_difference"] },
+          "then": {
+            "required": ["kind", "ir", "query_sha256", "node", "z3"],
+            "properties": {
+              "kind": { "const": "jsx_effect_condition" },
+              "status": { "const": "INCONCLUSIVE" },
+              "counterexamples": { "maxItems": 0 },
+              "preserved_operation": { "properties": { "receiver": { "type": "null" } } }
+            }
           }
         }
       ]

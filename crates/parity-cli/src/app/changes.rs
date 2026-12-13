@@ -32,6 +32,9 @@ fn obligation(change: Replacement, budget: &mut Budget) -> Json {
     if let Some(bindings) = change.site_bindings {
         result["site_bindings"] = json!(bindings);
     }
+    if let Some(operation) = &change.preserved_operation {
+        result["preserved_operation"] = json!(operation);
+    }
     if let Some(test) = change.preserved_test {
         result["preserved_test"] = json!(test);
     }
@@ -50,7 +53,20 @@ fn obligation(change: Replacement, budget: &mut Budget) -> Json {
                             .unwrap_or_else(|| json!({"kind":"undefined"}))
                     })
                     .collect();
-                *witness = json!({"inputs":args,"original":witness["original"],"candidate":witness["candidate"],"replay":"Node on validated selector IR. Caller reachability unknown."});
+                let mut replay = "Node on validated selector IR. Caller reachability unknown.";
+                if let Some(operation) = &change.preserved_operation {
+                    if operation.receiver.is_none() {
+                        result["continuation_difference"] = json!({"completion":args[0],"original":witness["original"],"candidate":witness["candidate"]});
+                        result["counterexamples"] = json!([]);
+                        result["status"] = json!("INCONCLUSIVE");
+                        result["diagnostic"] = json!(
+                            "Normal results distinguish the continuations, but the preserved operation may never produce that result"
+                        );
+                        return result;
+                    }
+                    replay = "Node on a synthetic receiver and validated continuation IR. Input is the final getter or call result. Caller reachability unknown.";
+                }
+                *witness = json!({"inputs":args,"original":witness["original"],"candidate":witness["candidate"],"replay":replay});
             }
         }
         Err(reason) => {
@@ -206,7 +222,7 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         .flatten()
         .any(|entry| entry["kind"] != "function")
     {
-        report["semantic_model"] = json!("selector-jsx-v3");
+        report["semantic_model"] = json!("selector-jsx-v4");
         report["assumptions"].as_array_mut().expect("assumption list").push(json!("JSX lowering preserves the surrounding code and evaluation order. JSX inputs are independent current bindings or the value of a preserved evaluation. Their reachability through initializers or callers is unknown."));
     }
     report["resource_usage"] = json!({"solver_invocations":budget.checks,"queries_reused":budget.reused,"lowered_nodes":budget.nodes});

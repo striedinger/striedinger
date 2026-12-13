@@ -10,11 +10,13 @@ python3 crates/parity-cli/applications/check-web.py --jsx-change
 python3 crates/parity-cli/applications/check-web.py --jsx-change-regression
 python3 crates/parity-cli/applications/check-web.py --jsx-nested
 python3 crates/parity-cli/applications/check-web.py --jsx-nested-regression
+python3 crates/parity-cli/applications/check-web.py --jsx-effects
+python3 crates/parity-cli/applications/check-web.py --jsx-effects-regression
 python3 crates/parity-cli/applications/check-web.py --jsx-guards
 target/release/parity verify-proof crates/parity-core/proofs/JsxGuard.lean
 ```
 
-Use this gate when an application has opaque libraries, React components or module effects and the proposed patch replaces pure decision logic or preserves a JSX test evaluation under double negation. The claim is **universal substitutability of every changed body in a fixed context**. There is no domain or function-name flag. [Project mode](projects.md) answers a different question about modeled modules, exports and routes. A successful patch check leaves that coverage unchanged.
+Use this gate when an application has opaque libraries, React components or module effects and the proposed patch replaces pure decision logic or preserves an operation while changing how its result selects a JSX branch. The claim is **universal substitutability of every changed body in a fixed context**. There is no domain or function-name flag. [Project mode](projects.md) answers a different question about modeled modules, exports and routes. A successful patch check leaves that coverage unchanged.
 
 For example, a helper used from any number of routes can replace
 
@@ -41,7 +43,7 @@ For whole-body selector edits the argument for composition is by substitution. T
 
 ## JSX expressions inside opaque components
 
-For JSX and TSX the gate can pair nested and top-level JSX expression containers inside a named declaration. Oxc visits the function body and identifies non-overlapping source ranges. Parity compares every intervening byte, including the surrounding component, event handlers, tag names, attribute names, imports and rendered branches. It skips unchanged expressions. There are two ways to check scalar substitutions, plus a separate rule for preserved evaluations below.
+For JSX and TSX the gate can pair nested and top-level JSX expression containers inside a named declaration. Oxc visits the function body and identifies non-overlapping source ranges. Parity compares every intervening byte, including the surrounding component, event handlers, tag names, attribute names, imports and rendered branches. It skips unchanged expressions. There are two ways to check scalar substitutions, plus the preserved evaluation rules below.
 
 | Obligation kind | What may change                                                           | What must match                                                |
 | --------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------- |
@@ -74,7 +76,22 @@ The comparison can become `currentHref === href`. The current callback’s initi
 
 The `--jsx-nested` workload edits two selectors, podcast playback and rank, the current link and two preferred-action checks in the alert dialog. The regression variant reverses the current-link decision. These are temporary patches to the tracked application.
 
-### Preserving a test with effects
+### Comparing decisions after the same operation
+
+A `jsx_effect_condition` obligation compares two direct JSX ternary tests inside a paired function. For example, an image optimizer can change `item.status === "done"` to `"done" === item.status`. A podcast player can replace the test `player.isPlaying` with `player.isPlaying ?? false`. In both cases there is exactly one read, even if it invokes a proxy. A call such as `hasText(message)` can also become `hasText(message) && true` in a test. The value produced by that last expression may differ when used directly as a prop, so the rule applies only to branch selection.
+
+Parity looks for one shared expression that must always execute. It follows parentheses and logical NOT, either operand of strict equality or inequality, the left operand of a logical expression, or the test of a conditional expression. This follows the evaluation rules for [equality](https://tc39.es/ecma262/#sec-equality-operators), [short-circuiting](https://tc39.es/ecma262/#sec-binary-logical-operators) and [conditionals](https://tc39.es/ecma262/#sec-conditional-operator). A property access, call or optional chain ends the search. Everything inside that expression is opaque, including argument evaluation and method binding. Both its source bytes and its Oxc tree must match. Other expressions in the test must lower completely as closed pure scalars. Reading even a previously initialized local outside the operation could observe a mutation made by a getter and is excluded.
+
+The shared operation runs once in the same state. If it throws, suspends or diverges, both versions share that behavior. On normal completion the remaining calculation is total and effect-free. Parity substitutes a single symbolic `$completion` input for the operation and asks Z3 whether the two decisions differ for any result. The slot must be consumed exactly once. The proof for this rule trusts source pairing, ECMAScript evaluation order and the scalar encoding. It is independent of any particular implementation of the operation. Changing `obj.ready` into `enabled && obj.ready`, changing the property, repeating a call or replacing a method call with an unbound call fails closed.
+
+The report includes `preserved_operation` with the exact operand digest and both byte ranges. A satisfying model alone need not exhibit a possible result of the operation.
+
+- For a chain of static properties rooted in an initialized site binding, the report records the binding and path in `receiver`. The path admits optional access and a final zero-argument call. The Node replay constructs a fresh null-prototype object at each step with a getter for the specified property. Optional accesses take the non-null path. For a call the final value is a function returning the proposed completion. Parity checks the getter and invocation counts and replays both decisions. A direct call on a binding needs no path. The limit is 16 properties of up to 256 UTF-8 bytes each. The witness describes a possible value of the binding at the site. It makes no claim about whether an initializer or caller actually supplies it.
+- Otherwise `receiver` is null. For instance, an imported predicate may always return false. If the continuations disagree only for certain results, Parity records a `continuation_difference` and reports `INCONCLUSIVE` with no source counterexample. The same restriction applies when the operation may never complete normally.
+
+The `--jsx-effects` workload extends the nested patch with the image optimizer, podcast playback sheet and MTA location controls. The regression changes two optimizer decisions from completed to queued status.
+
+### Preserving a test under double negation
 
 A distinct whole-file rule recognizes insertion or removal of `!!` or `!!(...)` around the **test** of a direct JSX ternary. It can cover an arrow component, a top-level JSX initializer or nested JSX, including tests involving opaque calls and property access. For example, `{next().ready ? <Go /> : <Wait />}` may use `!!(next().ready)` instead. The same rule cannot justify wrapping a prop or a child value where the selected value itself is observable.
 
@@ -105,7 +122,7 @@ Z3 checks existence of distinct results. UNSAT is solver evidence. SAT must repr
 
 ## Evidence and limits
 
-The [parity.changes.v1 schema](../../parity-cli/changes.schema.json) describes the report. `coverage` counts union file keys. Each changed file includes paths, hashes and either a diagnostic or ordered obligations. The selector-only semantic model is `selector-js-v2`. Reports containing JSX obligations use `selector-jsx-v3`. The schema also accepts prior versions of the evidence. For scalar JSX obligations `site_bindings` lists the binding kind, declaration identifier byte span and initialization boundary on each side. For a preserved test `preserved_test` records the source correspondence instead. For `function` obligations, witness inputs follow parameter order. For JSX sites, `name` names the enclosing function and `parameters` lists the referenced lexical bindings in sorted order. Interpret `inputs` as those bindings at the expression, without assuming a corresponding component call or reachable UI state. Condition witnesses report the two boolean decisions. Node tries boolean inputs and retains them only when they also reproduce a difference. Number payloads use big-endian binary64 hex. BigInts use decimal strings.
+The [parity.changes.v1 schema](../../parity-cli/changes.schema.json) describes the report. `coverage` counts union file keys. Each changed file includes paths, hashes and either a diagnostic or ordered obligations. The selector-only semantic model is `selector-js-v2`. Reports containing JSX obligations use `selector-jsx-v4`. The schema also accepts prior versions of the evidence. For scalar JSX obligations `site_bindings` lists the binding kind, declaration identifier byte span and initialization boundary on each side. For a preserved test `preserved_test` records the source correspondence instead. For `function` obligations, witness inputs follow parameter order. For scalar JSX sites, `name` names the enclosing function and `parameters` lists the referenced lexical bindings in sorted order. For operation continuations, the only input is the final getter or call result. Interpret `inputs` as those bindings at the expression, without assuming a corresponding component call or reachable UI state. Condition witnesses report the two boolean decisions. Node tries boolean inputs and retains them only when they also reproduce a difference. Number payloads use big-endian binary64 hex. BigInts use decimal strings.
 
 - Exit 0 requires a nonempty set of changes with every obligation `SOLVER_VERIFIED`.
 - Exit 1 means at least one replayed universal replacement failure with no unresolved file.
