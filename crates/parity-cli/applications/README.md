@@ -31,6 +31,23 @@ The second comparison exits 1. The solver finds binary64 `4039000000000000` (25)
 
 The suite also checks [checkout](checkout.ts.fixture), [pricing](pricing.ts.fixture) and the live percentage calculator as one strict TypeScript application. It compares emitted JavaScript, a [pricing rewrite](pricing-rewrite.js.fixture) and a deliberately broken library. The [application checker](../../parity-core/docs/application.md) must follow imports through both callers and resolve all eleven observations. This mode supports strict direction predicates. The isolated module check below retains its smaller grammar. Run `python3 crates/parity-cli/applications/check-web.py > web-build.json` for a separate full web emission coverage report after a release build. It exits 2 while unsupported files remain.
 
+## Partial rollback experiment
+
+Run the [controlled JSX gate](web_gate.py) separately. For the historical homepage and CSP report collector, use a trusted checkout with both pinned commits, the pinned web tree, Node 26.13.1, the workspace dependencies, Linux prlimit and Python with jsonschema. Use a fresh output path outside the app.
+
+```sh
+cargo build --release --locked -p parity-cli
+python3 -B crates/parity-cli/applications/repair_routes.py --output /tmp/route-repair
+```
+
+The expected exit is 2. Require a completed `verdict.json` using `parity.route-repair.v1`. A missing verdict or `INCONCLUSIVE` means the experiment failed. Both native application verdicts remain `UNSUPPORTED`. This command never edits the checkout. It reads `7a3cf79aa` and the web tree from `c67459fc5`, checks the live comparison snapshot, and proposes edits in temporary directories only.
+
+- Discover unresolved changes in the two local dependency inventories. Omit the added save-locale server action from the temporary proposal. The six paired files are limited to 64 KiB and 2,048 lines each. Enumerate subsets of at most eight line edits per file, splitting inserted import lines. Skip restored linter directives, exact source reversions, unchanged proposals and an unused React namespace import pattern. The search accepts at most eight files and 32 MiB of aggregate trial inputs. A parser filter discards malformed proposals. No trial is executed.
+- The first successful trial per file in order of increasing restored edits and then source position wins. Only identical emission, comment identity or [inter-property comment layout](../../parity-core/docs/emission.md#comments-between-object-literal-properties) qualifies. These local checks guide search only. The proposal must pass a separate whole-tree recheck at real paths with the same assumptions, compiler, expected snapshot, unchanged unrelated rows and the original local dependency sets for both entries. Check the two full reports in `runtime.json` and `repair-runtime.json`.
+- Inspect `sources.json` and `selected` in the verdict. Each restored range is a pair of half-open, zero-based line intervals in original and candidate order. This bounded search has no global optimality guarantee. The included sources are review data. The harness executes only the three explicitly pinned CSP source and emission sets. It replays 1,734 sequential POSTs each, requires the historical subscriber and console-group differences, and checks exact agreement of observed results for the proposed repair. See `requests.json`, `grouped.json` and the three trace files. These samples exclude production transport and concurrency.
+
+The historical comparison still has 588 unresolved changes. Restoring behavior and omitting one addition leaves 581 in a **different** comparison. The trial closes 14 changed homepage modules and six CSP modules with one shared module, under the default emitted-ESM contract. This provides no evidence of whole-app equivalence, browser behavior or release readiness. The proposal reintroduces policy violations including console calls, direct cookie writes and raw HTML insertion. Keep the app gate blocked.
+
 ## Project resolution
 
 The same suite checks a three-file session timeout with an alias, an extensionless import and a derived constant. It requires agreement with TypeScript resolution, accepts the equivalent 300,000 ms initializer and detects the 300,001 ms regression in both unchanged callers. The [project guide](../../parity-core/docs/projects.md) covers reproducing the full web scan, compiler cross-check and temporary health calculator mutation.

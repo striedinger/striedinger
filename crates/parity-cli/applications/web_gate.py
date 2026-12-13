@@ -65,9 +65,13 @@ def check_emitted_conditions(cli, folder, validator):
 
 
 def baseline(destination):
-    archive = destination.parent / "web.tar"
+    export_tree(destination, WEB_TREE)
+
+
+def export_tree(destination, tree_id):
+    archive = destination.with_suffix(".tar")
     subprocess.run(["git", "--no-replace-objects", "archive", "--format=tar",
-                    f"--output={archive}", WEB_TREE], cwd=ROOT, check=True, timeout=60)
+                    f"--output={archive}", tree_id], cwd=ROOT, check=True, timeout=60)
     with tarfile.open(archive, "r:") as tree:
         for entry in tree:
             if entry.isdir():

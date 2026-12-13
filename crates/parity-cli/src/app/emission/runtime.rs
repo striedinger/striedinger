@@ -297,9 +297,9 @@ pub(super) fn record_layout(report: &mut Json, layouts: usize) {
         .as_str()
         .expect("runtime scope");
     report["observable_equivalence"] = json!(format!(
-        "{observation} Also permits terminal commas in nonempty array and object bindings without rest or elisions and line breaks before a simple member dot."
+        "{observation} Also permits terminal commas in nonempty array and object bindings without rest or elisions, line breaks before a simple member dot, or standalone line comments and indentation after an object literal comma."
     ));
-    report["trusted_computing_base"].as_array_mut().expect("runtime trust").push(json!("Oxc array and object binding and member spans, AST comparison and Parity strict ESM layout checks"));
+    report["trusted_computing_base"].as_array_mut().expect("runtime trust").push(json!("Oxc array and object binding, property and member spans, AST comparison and Parity strict ESM layout checks"));
 }
 
 pub(super) fn record_discard(report: &mut Json, count: usize) {
@@ -333,7 +333,7 @@ fn syntax(a: &str, b: &str) -> Option<(String, Json)> {
     } else if let Ok(Some(layout)) = layout_identity([a, b]) {
         (
             layout.canonical,
-            json!({"method":"layout_identity","layout":{"model":"esm-layout-v1","edits":layout.edits}}),
+            json!({"method":"layout_identity","layout":{"model":layout.model,"edits":layout.edits}}),
         )
     } else {
         return None;

@@ -22,6 +22,7 @@ from join_cases import check_joins
 from array_callback_cases import check_array_callbacks
 from forward_cases import check_array_forward
 from layout_cases import check_layout
+from repair_cases import check_repair
 from discard_cases import check_discarded_returns
 from linked_returns import check_linked_returns
 from registration_cases import check_registrations
@@ -1822,6 +1823,7 @@ def check_runtime(cli, folder):
     check_comment_lines(cli, folder, validator, emission)
     check_call_groups(cli, folder, validator, emission)
     check_layout(cli, folder, validator, emission)
+    check_repair(cli, folder, validator)
     check_discarded_returns(cli, folder, validator, emission)
     check_linked_returns(cli, folder, validator, emission)
     pages = json.loads((here.parent / "page-proof.schema.json").read_bytes())
