@@ -247,7 +247,7 @@ lean /tmp/recorder.lean
 
 ### Panel presence and delayed fulfillment
 
-The optional `panel_checks` section follows a choice through conditional child imports. It includes changes confined to the direct child even if the control and its caller are unchanged. It does not follow changes confined to indirect dependencies. `analysis.pairs[].choice_pair` indexes `choice_checks.analysis.pairs`. The two `panel_indices` address `caller.sites[i].panels`. `sha256` binds the indicated raw child module bytes on each side. This is a separate projection. A control can emit exactly the same notifications and still show a different panel.
+The optional `panel_checks` section follows a choice through conditional child imports. It includes changes confined to the direct child even if the control and its caller are unchanged. The resource pass below also considers unchanged owners of async panels. Other indirect changes may be missed. `analysis.pairs[].choice_pair` indexes `choice_checks.analysis.pairs`. The two `panel_indices` address `caller.sites[i].panels`. `sha256` binds the indicated raw child module bytes on each side. This is a separate projection. A control can emit exactly the same notifications and still show a different panel.
 
 **Pairing.** Match the same resolved path and named import uniquely among the recognized guards on each side. Repeated instances, missing modules and unmatched original guards increase `skipped`. Candidate-only guards do not generate pairs. These checks compare literal strict-equality conditions. A linked child may be a re-export or never mount. Its export is checked directly when extracting an async action. The analysis stops at 128 links and inherits any choice scan truncation. Every source-level panel result is `INCONCLUSIVE`.
 
@@ -272,6 +272,33 @@ A certificate contains the two numeric choice controls, two guard IDs and two Bo
 [Panels.lean](../proofs/Panels.lean) compiles each model to an initial value, a pair of transitions per button and two fulfillment tables for active and removed instances. [PanelProjection.lean](../proofs/PanelProjection.lean) proves by induction that projecting the [choice semantics](../proofs/Choices.lean) to the guard preserves the full visibility history. The kernel checks that each supplied Boolean model matches the projection from its numeric control and guard, then checks definitional equality of the tables and initial value. Equal machines give identical presence lists and optional final branch decisions for every finite list of natural numbers and either equality input. Out-of-range clicks are inert. No entry or an unknown handler gives no decision. The check is sufficient and can reject equivalent machines that disagree only in unreachable states. A failed check supplies no verdict of difference. All five theorem audits must list no axioms.
 
 `PROVEN_EQUIVALENT` here applies solely to the supplied abstract models. The pinned compiler, Oxc, extraction, the mapping of strings to numeric IDs, schedule assumptions and the connection to source remain outside the proof. Verify the model digest against the expected input. A proof of a different model provides no evidence for this one. Ordinary scans never invoke this verifier or count these models as resolved files.
+
+### Bounded track cleanup and overlapping requests
+
+An optional `resource_checks` section follows imported cleanup calls from `panel_checks`. The scan also examines unchanged controls and owners with a directly referenced panel containing `await`, `useRef` and `useEffect`. This lets the check cover helper-only edits and shared cleanup failures. Missing links remain unresolved. In particular, absence of a resource check gives no evidence about cleanup.
+
+**Two separate questions.** `first_difference` indexes the first schedule with unequal ordered stop calls between the two models. `first_incomplete` gives a schedule index for each model where a granted track was missed or stopped more than once. Null means no such schedule in this enumeration. `certificate.complete` reports whether all granted tracks were stopped exactly once under every enumerated schedule on each side. This tests the number of calls through the modeled helper. It makes no statement about whether the track has actually ended.
+
+Use the Web report from above to retrieve a shared failure. The indices are zero-based. The historical VoiceRecorder pair has both values of `complete` false even though the stop sequences agree.
+
+```sh
+jq '.resource_checks.pairs[] | select(.first_incomplete[0] != null) |
+  .schedules[.first_incomplete[0]]' /tmp/parity-web.json
+
+jq -e '. as $r | .resource_checks.pairs[] |
+  select($r.panel_checks.analysis.pairs[.panel_pair].pending.sites[0].action == "startRecording") |
+  .certificate' /tmp/parity-web.json > /tmp/voice-resource.json
+target/release/parity verify-proof /tmp/voice-resource.json --resource --emit-lean /tmp/voice-resource.lean
+lean /tmp/voice-resource.lean
+```
+
+**Bounds.** One fresh panel instance starts one or two requests before any settles. Each settles once, either rejecting or granting a distinct resource with two distinct tracks. One removal with synchronous cleanup occurs before, between or after settlements. There are 4 single-request schedules and 24 two-request schedules. The initial retained slot is empty. No remount, further request, explicit stop, cancellation, partial settlement, shared stream, or failed stop is modeled. This is separate from the previous arbitrary-length visibility theorem.
+
+**Replay.** `panel_pair` indexes the panel evidence. Read its pending sites for the handlers and the helper path, export and raw emitted SHA-256. Each resource site's helper spans refer to that module. Remaining spans refer to its panel. `grants` is indexed by request ID in launch order. `order` lists IDs in settlement order. `leave_after` counts settlements before removal. Each `stops` entry is `[step, request, track]` in call order. Steps count settlements and removal from zero. `missing` and `repeated` contain `[request, track]` pairs. The Web witness starts two Voice requests, grants both, then leaves the panel. Each fulfillment overwrites the single retained slot. Only the most recently resolved stream reaches cleanup, in either order.
+
+**Lowering.** This requires the panel's early exit on both sides. Each side must use a uniquely bound retained ref, clear it on removal and clear the corresponding state. The helper may also be called on the retained value before clearing it. The optional ticket pattern requires an initial zero ref, a unit increment before snapshot and strict comparisons on fulfillment and rejection. A request's ticket equals the current value exactly when it was issued last. A simple rejection can leave the retained resource alone or call a local function that clears it with optional release. A state update on rejection is distinct from a write to the retained ref. The helper accepts a singleton array. Supported bodies are empty or nested synchronous `for...of` loops over the input and `item?.getTracks() ?? []`. The inner loop calls `track.stop()` once, twice or once followed by an unconditional break. Normal returns, standard arrays and iterators, stable imports, ordinary hooks and methods and no other effects on the modeled resources are assumed. Calls such as recorder startup, abort, refresh and error reporting are outside the projection and must not fail, reenter or interfere. Rejection here means failure of the awaited acquisition itself.
+
+**Proof.** The [Lean model](../proofs/Resources.lean) generates its own schedules and stop histories. Lean checks equality of the two tables, proves equality for every member and computes both claimed completeness flags. The CLI accepts at most 4 KiB of data with no proof code, pins Lean and audits both theorems for zero axioms. A successful run returns `BOUNDED_EQUIVALENT` and exits 2, preserving the strict unbounded gate. Check `release_complete` separately. A false claim or failed proof is inconclusive. The theorem concerns the supplied numeric and Boolean models and traversal choices. It does not validate Rust extraction, the displayed Rust traces, JSX reachability, actual device behavior or the whole application. The source report remains `INCONCLUSIVE` and adds no equivalence credit. The CI replay checks all 28 inputs on two fixture implementations using React DOM.
 
 ### Independently checked host differences
 

@@ -311,12 +311,12 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
 
 pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     if args.len() < 2 {
-        return Err("usage: parity verify-proof model.json (--choice | --panel) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|Callback.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|Callback.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
     }
     let bytes = read_bounded(&args[1], CERTIFICATE_BYTES as u64)?;
     if args
         .get(2)
-        .is_some_and(|flag| matches!(flag.as_str(), "--choice" | "--panel"))
+        .is_some_and(|flag| matches!(flag.as_str(), "--choice" | "--panel" | "--resource"))
     {
         return choice::verify(args, &bytes, result);
     }

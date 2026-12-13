@@ -1,5 +1,6 @@
 import json
 import subprocess
+from resource_cases import check_resources
 
 
 def check_panels(cli, folder, runtime, emission, schema):
@@ -77,6 +78,7 @@ export function Panel() {
     if runtime.is_valid(dict(report, panel_checks=dict(section, status="PROVEN_EQUIVALENT"))):
         raise RuntimeError("overstated panel evidence")
     verify_models(cli, folder, pair["certificate"], schema)
+    check_resources(cli, roots, runtime, schema)
     print("Checked delayed fulfillment, replaced requests and old refs after remount against React DOM")
 
 

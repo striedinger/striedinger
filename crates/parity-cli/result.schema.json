@@ -22,6 +22,12 @@
     "schema_version": {
       "const": "parity.result.v2"
     },
+    "release_complete": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "boolean" }
+    },
     "semantic_model": {
       "enum": [
         "primitive-js-v1",
@@ -34,6 +40,7 @@
         "range-write-v1",
         "choice-traces-v1",
         "panel-traces-v1",
+        "resource-traces-v1",
         "callback-completion-v1",
         "binary64-bitwise-number-v2",
         "primitive-boolean-v1",
@@ -73,6 +80,7 @@
           "abstract-range-history",
           "abstract-choice-history",
           "abstract-panel-history",
+          "bounded-resource-history",
           "abstract-callback-history",
           "number-boolean-null-undefined",
           "record",
@@ -192,6 +200,7 @@
         "lean-range-write",
         "lean-choice-traces",
         "lean-panel-traces",
+        "lean-resource-traces",
         "lean-callback-completion",
         "lean-bitwise-source",
         "lean-number-ir",
@@ -585,6 +594,40 @@
         "input_domain": { "const": ["evaluation-outcome"] },
         "observable_equivalence": {
           "const": "same branch, state, trace and abrupt or divergent outcome"
+        },
+        "translation_validation": false,
+        "output_encoding": false
+      }
+    },
+    {
+      "required": ["evidence_kind", "proof_checking_ms", "release_complete"],
+      "properties": {
+        "status": { "const": "BOUNDED_EQUIVALENT" },
+        "evidence_kind": { "const": "lean-resource-traces" },
+        "semantic_model": { "const": "resource-traces-v1" },
+        "scope": {
+          "const": "Two abstract resource models across 28 schedules with one or two requests, two tracks per grant and one removal"
+        },
+        "counterexamples": { "maxItems": 0 },
+        "proof_artifacts": {
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "required": ["sha256", "script_sha256", "script_path"],
+            "properties": {
+              "theorem": { "const": "Parity.Resources.instanceTraces" },
+              "axioms": { "const": [] },
+              "script_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+              "script_path": { "type": ["string", "null"] }
+            }
+          }
+        },
+        "tool_versions": { "required": ["lean"] },
+        "source_mode": false,
+        "source_languages": false,
+        "input_domain": { "const": ["bounded-resource-history"] },
+        "observable_equivalence": {
+          "const": "Equal ordered stop calls by step, request and track. Equality permits shared missing or repeated calls."
         },
         "translation_validation": false,
         "output_encoding": false
@@ -1208,6 +1251,12 @@
       }
     }
   ],
+  "dependentSchemas": {
+    "release_complete": {
+      "required": ["evidence_kind"],
+      "properties": { "evidence_kind": { "const": "lean-resource-traces" } }
+    }
+  },
   "if": {
     "required": ["domain_source"],
     "properties": {

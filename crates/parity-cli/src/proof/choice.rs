@@ -9,13 +9,16 @@ pub(super) fn verify(args: &[String], input: &str, result: &mut Json) -> Result<
         }
         _ => {
             return Err(
-                "usage: parity verify-proof model.json (--choice | --panel) [--emit-lean fresh.lean]"
+                "usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]"
                     .into(),
             );
         }
     };
     let panel = args[2] == "--panel";
-    let (script, module) = if panel {
+    let resource = args[2] == "--resource";
+    let (script, module) = if resource {
+        (parity_core::resource_proof(input)?, "Parity.Resources")
+    } else if panel {
         (parity_core::panel_proof(input)?, "Parity.Panels")
     } else {
         (parity_core::choice_proof(input)?, "Parity.Choices")
@@ -31,7 +34,9 @@ pub(super) fn verify(args: &[String], input: &str, result: &mut Json) -> Result<
         return Err("Lean model check exceeded 20 seconds".into());
     }
     let theorem = format!("{module}.instanceTraces");
-    let names: &[&str] = if panel {
+    let names: &[&str] = if resource {
+        &["Parity.Resources.traces", &theorem]
+    } else if panel {
         &[
             "Parity.Choices.traces",
             "Parity.Panels.traces",
@@ -51,7 +56,46 @@ pub(super) fn verify(args: &[String], input: &str, result: &mut Json) -> Result<
     if let Some(path) = export {
         write_new(path, script.as_bytes())?;
     }
-    if panel {
+    describe(&args[2], input, result)?;
+    result["limitations"] = json!([
+        "Model only. No source binding, feasibility, framework, event delivery, DOM or application guarantee."
+    ]);
+    result["trusted_computing_base"] = json!([
+        "Lean 4.36.0 kernel",
+        "Restricted data-only model renderer, SHA-256 and axiom audit",
+        "Operating system and toolchain"
+    ]);
+    result["tool_versions"]["lean"] = json!(installed);
+    if let Some(obj) = result.as_object_mut() {
+        obj.remove("source_mode");
+        obj.remove("specification");
+    }
+    result["proof_artifacts"] = json!([{"theorem":theorem,"axioms":[],"lean":installed,"path":args[1],"sha256":sha256(input.as_bytes()),"script_sha256":sha256(script.as_bytes()),"script_path":export}]);
+    result["status"] = if resource {
+        json!("BOUNDED_EQUIVALENT")
+    } else {
+        json!("PROVEN_EQUIVALENT")
+    };
+    Ok(())
+}
+
+fn describe(mode: &str, input: &str, result: &mut Json) -> Result<(), String> {
+    if mode == "--resource" {
+        result["scope"] = json!(
+            "Two abstract resource models across 28 schedules with one or two requests, two tracks per grant and one removal"
+        );
+        result["semantic_model"] = json!("resource-traces-v1");
+        result["evidence_kind"] = json!("lean-resource-traces");
+        result["input_domain"] = json!(["bounded-resource-history"]);
+        result["observable_equivalence"] = json!(
+            "Equal ordered stop calls by step, request and track. Equality permits shared missing or repeated calls."
+        );
+        result["assumptions"] = json!([
+            "All requests start before settlement and removal. Grants are distinct. Calls succeed without interference."
+        ]);
+        let cert: Json = serde_json::from_str(input).map_err(|e| e.to_string())?;
+        result["release_complete"] = cert["complete"].clone();
+    } else if mode == "--panel" {
         result["scope"] = json!("Two abstract panel models supplied in the certificate");
         result["semantic_model"] = json!("panel-traces-v1");
         result["evidence_kind"] = json!("lean-panel-traces");
@@ -74,20 +118,5 @@ pub(super) fn verify(args: &[String], input: &str, result: &mut Json) -> Result<
             "One shared label ID table. Each notification becomes the next state before the next input."
         ]);
     }
-    result["limitations"] = json!([
-        "Model only. No source binding, feasibility, framework, event delivery, DOM or application guarantee."
-    ]);
-    result["trusted_computing_base"] = json!([
-        "Lean 4.36.0 kernel",
-        "Restricted data-only model renderer, SHA-256 and axiom audit",
-        "Operating system and toolchain"
-    ]);
-    result["tool_versions"]["lean"] = json!(installed);
-    if let Some(obj) = result.as_object_mut() {
-        obj.remove("source_mode");
-        obj.remove("specification");
-    }
-    result["proof_artifacts"] = json!([{"theorem":theorem,"axioms":[],"lean":installed,"path":args[1],"sha256":sha256(input.as_bytes()),"script_sha256":sha256(script.as_bytes()),"script_path":export}]);
-    result["status"] = json!("PROVEN_EQUIVALENT");
     Ok(())
 }

@@ -29,12 +29,23 @@ fn analyze(buttons: [&str; 2], owners: [&str; 2]) -> Value {
 }
 
 fn checks(buttons: [&str; 2], owners: [&str; 2], panels: [&str; 2]) -> (Value, Value) {
+    let (choices, checks, _) =
+        analyze_modules(buttons, owners, panels, ["export function release(){}"; 2]);
+    (choices, checks)
+}
+
+fn analyze_modules(
+    buttons: [&str; 2],
+    owners: [&str; 2],
+    panels: [&str; 2],
+    helpers: [&str; 2],
+) -> (Value, Value, Value) {
     let files = [0, 1].map(|i| {
         [
             ("buttons.js", buttons[i]),
             ("page.js", owners[i]),
             ("panel.js", panels[i]),
-            ("release.js", "export function release(){}"),
+            ("release.js", helpers[i]),
         ]
         .into_iter()
         .map(|(path, text)| {
@@ -50,7 +61,10 @@ fn checks(buttons: [&str; 2], owners: [&str; 2], panels: [&str; 2]) -> (Value, V
     });
     let choices = choice_checks(&files);
     let checks = choices.as_ref().and_then(|c| c.panel_checks(&files));
-    (json!(choices), json!(checks))
+    let resources = checks
+        .as_ref()
+        .map_or_else(Value::default, |c| json!(c.resource_checks()));
+    (json!(choices), json!(checks), resources)
 }
 
 #[test]
@@ -358,5 +372,109 @@ fn panel_proofs_require_complete_data_only_models() {
         let mut invalid = model.clone();
         invalid["models"][0]["selects"] = slots;
         assert!(parity_core::panel_proof(&invalid.to_string()).is_err());
+    }
+}
+
+const DISPOSE: &str = r"export function release(items) {
+  for(const item of items){
+    for(const track of item?.getTracks() ?? []) { track.stop(); }
+  }
+}";
+
+fn owning_panel() -> String {
+    ASYNC_PANEL.replace(
+        "current.current=false;",
+        "current.current=false;free([saved.current]);saved.current=null;set(null);",
+    )
+}
+
+fn resources(panel: &str, helper: &str) -> Value {
+    let base = owning_panel();
+    analyze_modules([SWITCH; 2], [OWNER; 2], [&base, panel], [DISPOSE, helper]).2
+}
+
+#[test]
+fn matching_models_can_both_lose_the_first_granted_resource() {
+    let report = resources(&owning_panel(), DISPOSE);
+    let row = &report[0];
+    assert_eq!(row["certificate"]["complete"], json!([false, false]));
+    assert!(row["first_difference"].is_null());
+    assert_eq!(row["first_incomplete"], json!([15, 15]));
+    let schedules = row["schedules"].as_array().unwrap();
+    assert_eq!(schedules.len(), 28);
+    let gaps: Vec<_> = schedules
+        .iter()
+        .filter(|s| s["traces"][0]["missing"] != json!([]))
+        .collect();
+    assert_eq!(gaps.len(), 2);
+    for (i, case) in gaps.iter().enumerate() {
+        assert_eq!(case["grants"], json!([true, true]));
+        assert_eq!(case["order"], json!([i, 1 - i]));
+        assert_eq!(case["leave_after"], 2);
+        assert_eq!(case["traces"][0]["missing"], json!([[i, 0], [i, 1]]));
+        assert_eq!(
+            case["traces"][0]["stops"],
+            json!([[2, 1 - i, 0], [2, 1 - i, 1]])
+        );
+    }
+}
+
+#[test]
+fn catches_changed_helpers_and_dropped_cleanup_through_unchanged_callers() {
+    let panel = owning_panel();
+    for (helper, stops) in [
+        ("export function release(items){}".to_owned(), json!([])),
+        (
+            DISPOSE.replace("track.stop();", "track.stop();break;"),
+            json!([[1, 0, 0]]),
+        ),
+        (
+            DISPOSE.replace("track.stop();", "track.stop();track.stop();"),
+            json!([[1, 0, 0], [1, 0, 0], [1, 0, 1], [1, 0, 1]]),
+        ),
+    ] {
+        let report = resources(&panel, &helper);
+        assert_eq!(report[0]["first_difference"], 2);
+        assert_eq!(report[0]["schedules"][2]["traces"][1]["stops"], stops);
+    }
+    let removed = resources(&panel.replace("free([saved.current]);", ""), DISPOSE);
+    assert_eq!(removed[0]["first_difference"], 3);
+    assert_eq!(
+        removed[0]["schedules"][3]["traces"][1]["missing"],
+        json!([[0, 0], [0, 1]])
+    );
+}
+
+#[test]
+fn rejects_unsupported_track_iteration_and_untracked_ownership() {
+    let panel = owning_panel();
+    for (from, to) in [
+        ("track.stop()", "other.stop()"),
+        ("track.stop()", "track.stop(1)"),
+        ("track.stop()", "track?.stop()"),
+        ("of items", "of other"),
+        ("item?.getTracks()", "item.getTracks()"),
+        ("[]", "[extra]"),
+        ("for(const track", "for await(const track"),
+        ("function release", "async function release"),
+        ("track.stop();", "track.stop();effect();"),
+        ("track.stop();", "if(flag)track.stop();"),
+    ] {
+        assert_eq!(
+            resources(&panel, &DISPOSE.replace(from, to)),
+            json!([]),
+            "{to}"
+        );
+    }
+    for edit in [
+        panel.replace("free([saved.current])", "free([ticket.current])"),
+        panel.replace("saved.current=null", "saved.current=value"),
+        panel.replace("set(opened);", "set(opened);saved.current=null;"),
+        panel.replace("catch {}", "catch {unknown();}"),
+        panel.replace("set(opened);", "set(opened);free([opened]);"),
+        panel.replace("set(opened);", "set(opened);await escape(opened);"),
+        panel.replace("free([saved.current])", "other([saved.current])"),
+    ] {
+        assert_eq!(resources(&edit, DISPOSE), json!([]));
     }
 }
