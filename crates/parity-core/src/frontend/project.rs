@@ -1,14 +1,10 @@
-//! Static dependency discovery. Only resolved, direct imports can enter semantic lowering.
 use super::{Allocator, Parser, SourceType, syntax_cost};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-/// A project source, before type erasure. Missing text counts as an indexing gap.
 pub struct ProjectFile<'a> {
-    /// Source path relative to the project root.
     pub path: &'a str,
-    /// Bounded source text in the snapshot.
     pub text: Option<&'a str>,
 }
 
@@ -29,7 +25,6 @@ struct Dependencies {
     diagnostic: Option<String>,
 }
 
-/// Local source graph under explicit case-sensitive bundler assumptions.
 #[derive(Serialize)]
 pub struct ProjectGraph {
     aliases: BTreeMap<String, String>,
@@ -40,7 +35,6 @@ pub struct ProjectGraph {
     test_files: usize,
     route_roots: BTreeSet<String>,
     reachable: BTreeSet<String>,
-    /// An inherited configuration cannot be validated within this root.
     pub inherited: bool,
 }
 
@@ -236,10 +230,7 @@ fn closure(mut reached: BTreeSet<String>, edges: &BTreeMap<&str, Vec<&str>>) -> 
 }
 
 impl ProjectGraph {
-    /// Resolve static requests and simple literal dynamic imports for diagnostics.
-    ///
-    /// # Errors
-    /// Rejects unsupported configuration, excessive requests, or an indexing failure.
+    #[doc = "# Errors\nRejects unsupported configuration, excessive requests, or an indexing failure."]
     pub fn new(config: &str, files: &Files<'_>) -> Result<Self, String> {
         let config: Value = serde_json::from_str(config)
             .map_err(|e| format!("expected strict JSON tsconfig: {e}"))?;
@@ -341,13 +332,11 @@ impl ProjectGraph {
         })
     }
 
-    /// Potential Next.js entry points discovered by filename convention.
     #[must_use]
     pub const fn route_roots(&self) -> &BTreeSet<String> {
         &self.route_roots
     }
 
-    /// Diagnostic reverse reachability across both snapshots, never used to skip verification.
     #[must_use]
     pub fn affected(&self, other: &Self, mut changed: BTreeSet<String>) -> BTreeSet<String> {
         let mut reverse = BTreeMap::<&str, Vec<&str>>::new();

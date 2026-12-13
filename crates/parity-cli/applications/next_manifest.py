@@ -1,4 +1,3 @@
-"""Audit candidate Next.js App Router entry points against a trusted Parity project report."""
 import argparse
 from hashlib import sha256
 import json
@@ -148,7 +147,7 @@ def audit(report, directory):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description='Audit candidate Next.js App Router entry points against a trusted Parity project report.')
     parser.add_argument("report", type=Path)
     parser.add_argument("candidate", type=Path)
     args = parser.parse_args()

@@ -1,4 +1,3 @@
-//! Static path resolution, runtime presence and exact helper inlining.
 use parity_core::{
     Domain, Intrinsics, Language, Layout, Lowered, Value, counterexamples, evaluate, lower_module,
     lower_records,

@@ -1,4 +1,3 @@
-//! Rejection of observable shape, purity and input-contract changes.
 use parity_core::{Comparison, Intrinsics, Language, Value, evaluate, lower_comparison};
 
 fn accepted(a: &str, b: &str, records: bool) -> bool {

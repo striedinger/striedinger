@@ -72,7 +72,6 @@ pub struct Lowered {
     pub function: Function,
     pub start: u32,
     pub end: u32,
-    /// Direct and transitive helper declarations used, in lexical name order.
     pub helpers: BTreeMap<String, [u32; 2]>,
 }
 

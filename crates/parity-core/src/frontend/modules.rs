@@ -10,21 +10,14 @@ use oxc_ast::ast::{
 use oxc_span::GetSpan;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Matched positional functions, sharing a single input contract for all observations.
 pub struct Entry {
-    /// Return observations in order.
     pub shape: Shape,
-    /// Original and candidate for each primitive component.
     pub components: Vec<[Lowered; 2]>,
-    /// Projection from source arguments, if required.
     pub layout: Option<Layout>,
 }
 
-/// One isolated comparison or the union of named runtime exports.
 pub enum Comparison {
-    /// Explicit local selection or isolated declaration.
     Single(Entry),
-    /// Sorted by decoded public name. Any error represents a coverage gap.
     Exports(BTreeMap<String, Result<Entry, String>>),
 }
 
@@ -259,11 +252,7 @@ fn local_side(
     )
 }
 
-/// Pair named top-level functions by local binding, including in JSX and TSX.
-/// These isolated calls assume initialized, stable bindings. They cannot certify a module.
-///
-/// # Errors
-/// Rejects parse errors, ambiguous bindings and budgets. Individual failures remain per name.
+#[doc = "# Errors\nRejects parse errors, ambiguous bindings and budgets. Individual failures remain per name."]
 pub fn lower_locals(
     paths: [&str; 2],
     sources: [&str; 2],
@@ -314,10 +303,7 @@ fn pair(left: Draft, right: Draft, require_records: bool) -> Result<Entry, Strin
     })
 }
 
-/// Parse each module once and match its public declarations without evaluating it.
-///
-/// # Errors
-/// Rejects unsupported export surfaces, invalid source or oversized comparison sets.
+#[doc = "# Errors\nRejects unsupported export surfaces, invalid source or oversized comparison sets."]
 pub fn lower_comparison(
     sources: [&str; 2],
     languages: [Language; 2],

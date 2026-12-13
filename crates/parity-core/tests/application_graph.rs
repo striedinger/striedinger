@@ -1,4 +1,3 @@
-//! Closed module initialization, cross-module contracts and exact string predicates.
 use parity_core::{
     Application, Comparison, Entry, Intrinsics, Language, ModuleSource, Value, evaluate,
 };

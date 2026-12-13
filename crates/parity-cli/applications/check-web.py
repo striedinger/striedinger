@@ -1,4 +1,3 @@
-"""Compare the tracked web sources with an isolated TypeScript ESNext emission."""
 import argparse
 from pathlib import Path
 import json
@@ -42,7 +41,7 @@ def emit(directory, files):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description='Compare the tracked web sources with an isolated TypeScript ESNext emission.')
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--project", action="store_true", help="resolve both trees with the web project configuration")
     selection.add_argument("--health-regression", action="store_true", help="compare against a temporary one-line mutation")

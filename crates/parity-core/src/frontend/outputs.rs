@@ -2,24 +2,13 @@ use super::{Context, Env, Expr, Expression, expr, metrics};
 use oxc_ast::ast::{ObjectPropertyKind, PropertyKey};
 use serde::Serialize;
 
-/// Terminal observation. Products have one primitive component per key or index.
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Shape {
-    /// A primitive export observed after initialization, without a call.
     Constant,
-    /// One `SameValue` comparison.
     Scalar,
-    /// Fresh data properties in creation order.
-    Record {
-        /// Distinct non-index keys.
-        keys: Vec<String>,
-    },
-    /// Fresh dense array.
-    Array {
-        /// Number of elements.
-        length: usize,
-    },
+    Record { keys: Vec<String> },
+    Array { length: usize },
 }
 
 pub(super) struct Returned {
