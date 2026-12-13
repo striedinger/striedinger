@@ -1,12 +1,12 @@
 use super::{BTreeMap, Json, Snapshot, identity, json, sha256};
-use parity_core::{ECMA262_REVISION, binding_identity};
+use parity_core::{ECMA262_REVISION, binding_identity, comment_identity};
 
 pub(super) fn configure(report: &mut Json) {
     report["schema_version"] = json!("parity.runtime.v1");
-    report["semantic_model"] = json!("isolated-esm-runtime-v1");
+    report["semantic_model"] = json!("isolated-esm-runtime-v2");
     report["specification_revision"] = json!(ECMA262_REVISION);
     report["observable_equivalence"] = json!(
-        "Identical emitted bytes or identical strict module syntax after optional trailing object binding commas, plus any universal replacements in selector_evidence."
+        "Identical emitted bytes or identical strict module syntax after optional trailing object binding commas or standalone comment lines, plus any universal replacements in selector_evidence."
     );
     report["input_domain"] = json!(
         "All runtime inputs for structural identity. Additional assumptions for selector replacements are in selector_evidence."
@@ -16,7 +16,7 @@ pub(super) fn configure(report: &mut Json) {
         .as_array_mut()
         .expect("trusted components")
         .push(json!(
-            "Oxc object binding spans, AST comparison and Parity optional comma erasure"
+            "Oxc object binding and comment spans, AST comparison and Parity optional comma or standalone line erasure"
         ));
 }
 
@@ -39,20 +39,26 @@ pub(super) fn normalize(
         let (Ok((_, a)), Ok((_, b))) = (&mut left.source, &mut right.source) else {
             continue;
         };
-        let Ok(Some(binding)) = binding_identity([a, b]) else {
+        let (canonical, mut row) = if let Ok(Some(binding)) = binding_identity([a, b]) {
+            (
+                binding.canonical,
+                json!({"method":"binding_identity","comma_bytes":binding.comma_bytes}),
+            )
+        } else if let Ok(Some(comments)) = comment_identity([a, b]) {
+            (
+                comments.canonical,
+                json!({"method":"comment_identity","removed_lines":comments.removed_lines}),
+            )
+        } else {
             continue;
         };
-        let common = sha256(binding.canonical.as_bytes());
-        evidence.insert(
-            key.clone(),
-            json!({
-                "status":"PROVEN_EQUIVALENT","method":"binding_identity",
-                "comma_bytes":binding.comma_bytes,"canonical_sha256":common,
-                "emitted_sha256":[left.digest,right.digest]
-            }),
-        );
-        a.clone_from(&binding.canonical);
-        *b = binding.canonical;
+        let common = sha256(canonical.as_bytes());
+        row["status"] = json!("PROVEN_EQUIVALENT");
+        row["canonical_sha256"] = json!(common);
+        row["emitted_sha256"] = json!([left.digest, right.digest]);
+        evidence.insert(key.clone(), row);
+        a.clone_from(&canonical);
+        *b = canonical;
         left.digest.clone_from(&common);
         right.digest = common;
     }

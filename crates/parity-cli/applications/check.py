@@ -1201,6 +1201,53 @@ def check_string_probes(cli, folder, validator):
     print(f"Replayed {len(exports)} Unicode and template witnesses against independent TypeScript output on Node and Bun")
 
 
+def check_comment_lines(cli, folder, validator, emission):
+    roots = [folder / "comments" / side / "source" for side in ("original", "candidate")]
+    data = []
+    for i, path in enumerate(roots):
+        path.mkdir(parents=True)
+        comment = ("// café 😀\n", "/* old\n * text */\n")[i]
+        source = comment + 'export function value(x: string) {\n return\n' + comment + ' x;\n}\n'
+        (path / "entry.mts").write_text(source)
+        config = path.parent / "config.json"
+        config.write_text(json.dumps({"files": ["source/entry.mts"],
+                                      "compilerOptions": emission["properties"]["compiler"]["const"]["options"]}))
+        subprocess.run(["pnpm", "exec", "tsc", "--project", config], cwd=root, check=True, timeout=60)
+        data.append((path.parent / "out/entry.mjs").read_bytes())
+    proc = subprocess.run([cli, "emission", "--runtime", *roots], capture_output=True, timeout=60, check=True)
+    report = json.loads(proc.stdout)
+    validator.validate(report)
+    row, = report["changes"]
+    if report["coverage"]["comment_identity"] != 1 or row["method"] != "comment_identity":
+        raise RuntimeError(report)
+    for i, code in enumerate(data):
+        if hashlib.sha256(code).hexdigest() != row["emitted_sha256"][i]:
+            raise RuntimeError("Lost original compiler output")
+        clean = code
+        if not row["removed_lines"][i]:
+            raise RuntimeError("Missing standalone comment")
+        for start, end in reversed(row["removed_lines"][i]):
+            if (start and code[start - 1] != 10) or code[end - 1] != 10:
+                raise RuntimeError("Incomplete line")
+            if not code[start:end].strip().startswith((b"//", b"/*")):
+                raise RuntimeError("Wrong byte offsets")
+            clean = clean[:start] + clean[end:]
+        if hashlib.sha256(clean).hexdigest() != row["canonical_sha256"]:
+            raise RuntimeError("Different normalized bytes")
+        for engine in (["node", "--permission", "--input-type=module", "-"], ["bun", "-"]):
+            for body in (code, clean):
+                subprocess.run(engine, input=body + b'\nif (value("x") !== undefined) throw Error("ASI");',
+                               check=True, timeout=5)
+    for altered in (dict(report, semantic_model="isolated-esm-runtime-v1"),
+                    dict(report, coverage=dict(report["coverage"], comment_identity=0)),
+                    dict(report, evidence_kind="runtime_binding_identity"),
+                    dict(report, changes=[dict(row, removed_lines=[[], []])]),
+                    dict(report, changes=[dict(row, comma_bytes=[[2], []])])):
+        if validator.is_valid(altered):
+            raise RuntimeError("Accepted inconsistent standalone comment evidence")
+    print("Checked UTF-8 comment ranges and return line breaks against TypeScript, Node and Bun")
+
+
 def check_runtime(cli, folder):
     changes = json.loads((here.parent / "changes.schema.json").read_bytes())
     emission = json.loads((here.parent / "emission.schema.json").read_bytes())
@@ -1209,6 +1256,7 @@ def check_runtime(cli, folder):
     Draft202012Validator.check_schema(schema)
     validator = Draft202012Validator(schema, registry=registry)
     check_string_probes(cli, folder, validator)
+    check_comment_lines(cli, folder, validator, emission)
     base = folder / "runtime"
     roots = [base / side / "source" for side in ("original", "candidate")]
     emitted = []

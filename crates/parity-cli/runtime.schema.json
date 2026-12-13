@@ -21,7 +21,7 @@
   ],
   "properties": {
     "schema_version": { "const": "parity.runtime.v1" },
-    "semantic_model": { "const": "isolated-esm-runtime-v1" },
+    "semantic_model": { "enum": ["isolated-esm-runtime-v1", "isolated-esm-runtime-v2"] },
     "status": { "$ref": "urn:parity:emission:v1#/properties/status" },
     "parity": { "$ref": "urn:parity:emission:v1#/properties/parity" },
     "scope": { "$ref": "urn:parity:emission:v1#/properties/scope" },
@@ -46,10 +46,14 @@
       "type": "array",
       "items": {
         "oneOf": [
-          { "$ref": "#/$defs/binding" },
+          { "$ref": "#/$defs/syntax" },
           {
             "$ref": "urn:parity:emission:v1#/$defs/row",
-            "properties": { "comma_bytes": false, "canonical_sha256": false }
+            "properties": {
+              "comma_bytes": false,
+              "canonical_sha256": false,
+              "removed_lines": false
+            }
           }
         ]
       }
@@ -57,7 +61,10 @@
     "coverage": {
       "$ref": "urn:parity:emission:v1#/properties/coverage",
       "required": ["binding_identity"],
-      "properties": { "binding_identity": { "type": "integer", "minimum": 0 } }
+      "properties": {
+        "binding_identity": { "type": "integer", "minimum": 0 },
+        "comment_identity": { "type": "integer", "minimum": 0 }
+      }
     },
     "snapshot_sha256": { "$ref": "urn:parity:emission:v1#/properties/snapshot_sha256" },
     "emitted_snapshot_sha256": {
@@ -71,7 +78,8 @@
         "emitted_byte_identity",
         "emitted_selectors",
         "partial_emission",
-        "runtime_binding_identity"
+        "runtime_binding_identity",
+        "runtime_syntax_identity"
       ]
     },
     "specification_revision": { "const": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1" },
@@ -81,7 +89,7 @@
     "string_probes": { "$ref": "#/$defs/stringProbes" }
   },
   "$defs": {
-    "binding": {
+    "syntax": {
       "type": "object",
       "required": [
         "status",
@@ -90,11 +98,10 @@
         "source_sha256",
         "emitted_sha256",
         "method",
-        "canonical_sha256",
-        "comma_bytes"
+        "canonical_sha256"
       ],
       "properties": {
-        "method": { "const": "binding_identity" },
+        "method": { "enum": ["binding_identity", "comment_identity"] },
         "status": { "const": "PROVEN_EQUIVALENT" },
         "runtime_path": { "$ref": "urn:parity:emission:v1#/$defs/text" },
         "paths": {
@@ -115,8 +122,26 @@
             "items": { "type": "integer", "minimum": 0, "maximum": 65535 }
           },
           "contains": { "minItems": 1 }
+        },
+        "removed_lines": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "type": "integer", "minimum": 0, "maximum": 65536 }
+            }
+          },
+          "contains": { "minItems": 1 }
         }
-      }
+      },
+      "if": { "properties": { "method": { "const": "comment_identity" } } },
+      "then": { "required": ["removed_lines"], "properties": { "comma_bytes": false } },
+      "else": { "required": ["comma_bytes"], "properties": { "removed_lines": false } }
     },
     "probeString": {
       "type": "object",
@@ -341,6 +366,36 @@
       "else": { "properties": { "comparison_snapshot_sha256": false } }
     },
     {
+      "if": { "properties": { "semantic_model": { "const": "isolated-esm-runtime-v2" } } },
+      "then": { "properties": { "coverage": { "required": ["comment_identity"] } } },
+      "else": { "properties": { "coverage": { "properties": { "comment_identity": false } } } }
+    },
+    {
+      "if": {
+        "not": {
+          "required": ["coverage"],
+          "properties": {
+            "coverage": {
+              "required": ["comment_identity"],
+              "properties": { "comment_identity": { "minimum": 1 } }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "changes": {
+            "not": { "contains": { "properties": { "method": { "const": "comment_identity" } } } }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "changes": { "contains": { "properties": { "method": { "const": "comment_identity" } } } }
+        }
+      }
+    },
+    {
       "if": {
         "properties": { "coverage": { "properties": { "binding_identity": { "const": 0 } } } }
       },
@@ -368,14 +423,26 @@
           "changes": { "items": { "properties": { "status": { "const": "PROVEN_EQUIVALENT" } } } }
         },
         "if": {
+          "required": ["coverage"],
           "properties": {
             "coverage": {
-              "properties": { "binding_identity": { "type": "integer", "minimum": 1 } }
+              "required": ["comment_identity"],
+              "properties": { "comment_identity": { "minimum": 1 } }
             }
           }
         },
-        "then": { "properties": { "evidence_kind": { "const": "runtime_binding_identity" } } },
-        "else": { "properties": { "evidence_kind": { "const": "emitted_byte_identity" } } }
+        "then": { "properties": { "evidence_kind": { "const": "runtime_syntax_identity" } } },
+        "else": {
+          "if": {
+            "properties": {
+              "coverage": {
+                "properties": { "binding_identity": { "type": "integer", "minimum": 1 } }
+              }
+            }
+          },
+          "then": { "properties": { "evidence_kind": { "const": "runtime_binding_identity" } } },
+          "else": { "properties": { "evidence_kind": { "const": "emitted_byte_identity" } } }
+        }
       }
     },
     {
