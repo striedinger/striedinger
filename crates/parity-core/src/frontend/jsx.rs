@@ -9,14 +9,25 @@ use oxc_span::GetSpan;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
+mod hooks;
+mod machine;
 mod symbolic;
 pub use symbolic::JsxComparison;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Scalar {
     Prop(String),
+    Local(usize),
+    State(usize),
+    Pending,
+    Handler(usize),
+    Choice(Box<Self>, Box<Self>, Box<Self>),
+    And(Box<Self>, Box<Self>),
+    Or(Box<Self>, Box<Self>),
+    Coalesce(Box<Self>, Box<Self>),
     Text(String),
+    Integer(u32),
     Boolean(bool),
     Null,
     Not(Box<Self>),
@@ -27,6 +38,7 @@ enum Scalar {
 #[serde(rename_all = "snake_case")]
 enum Tag {
     Host(String),
+    Fragment,
     Imported { module: String, export: String },
 }
 
@@ -44,12 +56,33 @@ enum Tree {
 
 #[derive(Debug, Serialize)]
 struct Component {
+    locals: Vec<Scalar>,
+    initial: Vec<Scalar>,
+    events: Vec<Vec<Update>>,
     start_byte: u32,
     end_byte: u32,
     tree: Tree,
 }
 
+#[derive(Clone, Debug, Serialize)]
+struct Update {
+    slot: usize,
+    value: Scalar,
+}
+
+#[derive(Default)]
+struct Bindings {
+    values: BTreeMap<String, Scalar>,
+    locals: Vec<Scalar>,
+    initial: Vec<Scalar>,
+    setters: BTreeMap<String, usize>,
+    handlers: BTreeMap<String, Vec<Update>>,
+    events: Vec<Vec<Update>>,
+    pending: Option<String>,
+}
+
 struct Context<'a> {
+    bindings: Bindings,
     scope: &'a Scoping,
     imports: &'a BTreeMap<String, (String, String)>,
     props: BTreeMap<String, String>,
@@ -71,18 +104,50 @@ impl Context<'_> {
         self.budget(depth)?;
         Ok(match e {
             Expression::ParenthesizedExpression(p) => return self.scalar(&p.expression, depth + 1),
-            Expression::Identifier(id) => Scalar::Prop(
-                self.props
-                    .get(id.name.as_str())
-                    .ok_or("expected a prop binding")?
-                    .clone(),
+            Expression::Identifier(id) => {
+                let name = id.name.as_str();
+                if self.bindings.pending.as_deref() == Some(name) {
+                    Scalar::Pending
+                } else if let Some(value) = self.bindings.values.get(name) {
+                    value.clone()
+                } else {
+                    Scalar::Prop(
+                        self.props
+                            .get(name)
+                            .ok_or("expected initialized JSX binding")?
+                            .clone(),
+                    )
+                }
+            }
+            Expression::ConditionalExpression(c) => Scalar::Choice(
+                Box::new(self.scalar(&c.test, depth + 1)?),
+                Box::new(self.scalar(&c.consequent, depth + 1)?),
+                Box::new(self.scalar(&c.alternate, depth + 1)?),
             ),
+            Expression::LogicalExpression(l) => {
+                let a = Box::new(self.scalar(&l.left, depth + 1)?);
+                let b = Box::new(self.scalar(&l.right, depth + 1)?);
+                match l.operator.as_str() {
+                    "&&" => Scalar::And(a, b),
+                    "||" => Scalar::Or(a, b),
+                    "??" => Scalar::Coalesce(a, b),
+                    _ => return Err("unsupported logical operator".into()),
+                }
+            }
             Expression::StaticMemberExpression(m)
                 if m.property.name.len() <= 256
                     && !m.optional
                     && matches!(&m.object,Expression::Identifier(id) if self.root.as_deref()==Some(id.name.as_str())) =>
             {
                 Scalar::Prop(m.property.name.to_string())
+            }
+            Expression::NumericLiteral(n) => {
+                let value = n
+                    .raw
+                    .and_then(|raw| raw.parse::<u32>().ok())
+                    .filter(|i| f64::from(*i).to_bits() == n.value.to_bits())
+                    .ok_or("expected unsigned decimal JSX literal")?;
+                Scalar::Integer(value)
             }
             Expression::NullLiteral(_) => Scalar::Null,
             Expression::BooleanLiteral(b) => Scalar::Boolean(b.value),
@@ -98,7 +163,10 @@ impl Context<'_> {
             Expression::BinaryExpression(b) if matches!(b.operator.as_str(), "===" | "!==") => {
                 let left = self.scalar(&b.left, depth + 1)?;
                 let right = self.scalar(&b.right, depth + 1)?;
-                if !matches!(right, Scalar::Text(_) | Scalar::Boolean(_) | Scalar::Null) {
+                if !matches!(
+                    right,
+                    Scalar::Text(_) | Scalar::Integer(_) | Scalar::Boolean(_) | Scalar::Null
+                ) {
                     return Err("JSX equality requires a literal RHS".into());
                 }
                 let equal = Scalar::Equal(Box::new(left), Box::new(right));
@@ -116,6 +184,7 @@ impl Context<'_> {
         self.budget(depth)?;
         Ok(match e {
             Expression::ParenthesizedExpression(p) => return self.tree(&p.expression, depth + 1),
+            Expression::JSXFragment(f) => self.fragment(&f.children, depth + 1)?,
             Expression::JSXElement(element) => self.element(element, depth + 1)?,
             Expression::ConditionalExpression(c) => Tree::Choice(
                 self.scalar(&c.test, depth + 1)?,
@@ -174,6 +243,41 @@ impl Context<'_> {
         }
     }
 
+    fn attribute(
+        &mut self,
+        tag: &Tag,
+        key: &str,
+        value: Option<&JSXAttributeValue<'_>>,
+        depth: usize,
+    ) -> Result<Scalar, String> {
+        Ok(if key == "onClick" {
+            let (Tag::Host(host), Some(JSXAttributeValue::ExpressionContainer(c))) = (tag, value)
+            else {
+                return Err("expected host click handler".into());
+            };
+            if host != "button" {
+                return Err("only button handlers are supported".into());
+            }
+            self.event(c.expression.as_expression().ok_or("empty handler")?)?
+        } else {
+            match value {
+                None => Scalar::Boolean(true),
+                Some(JSXAttributeValue::StringLiteral(text)) => {
+                    let text = text.value.as_str().ok_or("invalid JSX attribute")?;
+                    if text.contains(['&', '\r', '\n']) {
+                        return Err("JSX entities or multiline attributes unsupported".into());
+                    }
+                    Scalar::Text(text.to_owned())
+                }
+                Some(JSXAttributeValue::ExpressionContainer(c)) => self.scalar(
+                    c.expression.as_expression().ok_or("empty attribute")?,
+                    depth + 1,
+                )?,
+                _ => return Err("unsupported JSX attribute".into()),
+            }
+        })
+    }
+
     fn element(&mut self, element: &JSXElement<'_>, depth: usize) -> Result<Tree, String> {
         self.budget(depth)?;
         self.elements += 1;
@@ -218,29 +322,33 @@ impl Context<'_> {
                         | "children"
                         | "dangerouslySetInnerHTML"
                 )
-                || key.to_ascii_lowercase().starts_with("on")
+                || (key != "onClick" && key.to_ascii_lowercase().starts_with("on"))
             {
                 return Err(format!("reserved, event or duplicate JSX attribute {key}"));
             }
-            let value = match &attr.value {
-                None => Scalar::Boolean(true),
-                Some(JSXAttributeValue::StringLiteral(text)) => {
-                    let text = text.value.as_str().ok_or("invalid JSX attribute")?;
-                    if text.contains(['&', '\r', '\n']) {
-                        return Err("JSX entities or multiline attributes unsupported".into());
-                    }
-                    Scalar::Text(text.to_owned())
-                }
-                Some(JSXAttributeValue::ExpressionContainer(c)) => self.scalar(
-                    c.expression.as_expression().ok_or("empty attribute")?,
-                    depth + 1,
-                )?,
-                _ => return Err("unsupported JSX attribute".into()),
-            };
+            let value = self.attribute(&tag, key, attr.value.as_ref(), depth)?;
             attributes.push((key.to_owned(), value));
         }
+        Ok(Tree::Element {
+            tag,
+            attributes,
+            children: self.children(&element.children, depth)?,
+        })
+    }
+
+    fn fragment(&mut self, items: &[JSXChild<'_>], depth: usize) -> Result<Tree, String> {
+        self.budget(depth)?;
+        self.elements += 1;
+        Ok(Tree::Element {
+            tag: Tag::Fragment,
+            attributes: Vec::new(),
+            children: self.children(items, depth)?,
+        })
+    }
+
+    fn children(&mut self, items: &[JSXChild<'_>], depth: usize) -> Result<Vec<Tree>, String> {
         let mut children = Vec::new();
-        for child in &element.children {
+        for child in items {
             match child {
                 JSXChild::Text(t) => {
                     let s = t.value.as_str();
@@ -255,19 +363,18 @@ impl Context<'_> {
                     self.budget(depth)?;
                     children.push(Tree::Leaf(Scalar::Text(s.to_owned())));
                 }
+                JSXChild::Fragment(child) => {
+                    children.push(self.fragment(&child.children, depth + 1)?);
+                }
                 JSXChild::Element(child) => children.push(self.element(child, depth + 1)?),
                 JSXChild::ExpressionContainer(c) => children.push(self.tree(
                     c.expression.as_expression().ok_or("empty JSX expression")?,
                     depth + 1,
                 )?),
-                _ => return Err("JSX fragments and spreads unsupported".into()),
+                JSXChild::Spread(_) => return Err("JSX spread children unsupported".into()),
             }
         }
-        Ok(Tree::Element {
-            tag,
-            attributes,
-            children,
-        })
+        Ok(children)
     }
 
     fn component(mut self, f: &Function<'_>) -> Result<Component, String> {
@@ -316,11 +423,22 @@ impl Context<'_> {
         if !body.directives.is_empty() {
             return Err("component directives unsupported".into());
         }
-        let tree = self.block(&body.statements, 0)?;
+        let mut statements = body.statements.as_slice();
+        while let [Statement::VariableDeclaration(d), rest @ ..] = statements {
+            self.declaration(d)?;
+            statements = rest;
+        }
+        let tree = self.block(statements, 0)?;
+        if !tree.static_events(false) {
+            return Err("conditional click targets unsupported".into());
+        }
         if self.elements == 0 {
             return Err("no JSX element".into());
         }
         Ok(Component {
+            locals: self.bindings.locals,
+            initial: self.bindings.initial,
+            events: self.bindings.events,
             start_byte: f.span.start,
             end_byte: f.span.end,
             tree,
@@ -412,6 +530,7 @@ fn components(program: &Program<'_>, scope: &Scoping) -> Result<Components, Stri
             Context {
                 scope,
                 imports: &imports,
+                bindings: Bindings::default(),
                 props: BTreeMap::new(),
                 root: None,
                 nodes: 0,

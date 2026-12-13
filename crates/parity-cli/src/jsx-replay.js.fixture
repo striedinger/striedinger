@@ -1,5 +1,5 @@
 "use strict";
-const {props, trees, simplify} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+const {props, trees, simplify, clicks = []} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
 function decode(value) {
   switch (value.kind) {
     case "null": return null;
@@ -20,22 +20,50 @@ function encode(value) {
   }
   return {kind:typeof value,payload:value};
 }
-function scalar(value) {
-  if (value === "null") return null;
-  if (Object.hasOwn(value,"prop")) return decode(props[value.prop]);
-  if (Object.hasOwn(value,"text")) return value.text;
-  if (Object.hasOwn(value,"boolean")) return value.boolean;
-  if (Object.hasOwn(value,"not")) return !scalar(value.not);
-  if (Object.hasOwn(value,"equal")) return scalar(value.equal[0]) === scalar(value.equal[1]);
-  throw new TypeError();
+function render(component) {
+  let state = [];
+  let locals = [];
+  function scalar(value, pending) {
+    if (value === "null") return null;
+    if (value === "pending") return pending;
+    if (Object.hasOwn(value,"prop")) return decode(props[value.prop]);
+    if (Object.hasOwn(value,"text")) return value.text;
+    if (Object.hasOwn(value,"integer")) return value.integer;
+    if (Object.hasOwn(value,"boolean")) return value.boolean;
+    if (Object.hasOwn(value,"local")) return locals[value.local];
+    if (Object.hasOwn(value,"state")) return state[value.state];
+    const read = child => scalar(child, pending);
+    if (value.choice) return read(value.choice[read(value.choice[0]) ? 1 : 2]);
+    if (value.and) return read(value.and[0]) && read(value.and[1]);
+    if (value.or) return read(value.or[0]) || read(value.or[1]);
+    if (value.coalesce) return read(value.coalesce[0]) ?? read(value.coalesce[1]);
+    if (Object.hasOwn(value,"not")) return !read(value.not);
+    if (value.equal) return read(value.equal[0]) === read(value.equal[1]);
+    throw new TypeError();
+  }
+  function evaluate(tree) {
+    if (Object.hasOwn(tree,"leaf")) return encode(scalar(tree.leaf));
+    if (tree.choice) return evaluate(tree.choice[scalar(tree.choice[0]) ? 1 : 2]);
+    const {tag, attributes, children} = tree.element;
+    return {tag, attributes:attributes.map(([name, value])=>
+      [name,name === "onClick" ? {kind:"handler",payload:value.handler} : encode(scalar(value))]),
+      children:children.map(evaluate)};
+  }
+  function compute() {
+    locals = [];
+    for (const value of component.locals) locals.push(scalar(value));
+  }
+  state = component.initial.map(value => scalar(value));
+  compute();
+  for (const index of clicks) {
+    const next = state.slice();
+    for (const {slot,value} of component.events[index]) next[slot] = scalar(value,next[slot]);
+    state = next;
+    compute();
+  }
+  return evaluate(component.tree);
 }
-function evaluate(tree) {
-  if (Object.hasOwn(tree,"leaf")) return encode(scalar(tree.leaf));
-  if (tree.choice) return evaluate(tree.choice[scalar(tree.choice[0]) ? 1 : 2]);
-  const {tag, attributes, children} = tree.element;
-  return {tag, attributes:attributes.map(([name, value])=>[name,encode(scalar(value))]), children:children.map(evaluate)};
-}
-const run = () => trees.map(d => evaluate(d.tree));
+const run = () => trees.map(render);
 const original = run();
 const differs = ([a,b]) => JSON.stringify(a) !== JSON.stringify(b);
 if (simplify && !differs(original)) throw new Error("unconfirmed model");

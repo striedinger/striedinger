@@ -50,13 +50,13 @@ pub(super) fn compare(
         modules::aggregate(&entries)
     };
     Ok(json!({
-        "schema_version":"parity.jsx.v1","status":status,
-        "scope":"Named uppercase function declarations paired by local name, called with one props record. No module, runtime component, event, DOM or rendering guarantee.",
-        "observable_equivalence":"Equal ordered pre-render trees of host or symbolic imported tags, explicit attributes and children. Object.is on primitive leaves.",
-        "assumptions":["Stable initialized module bindings and direct imports identified by specifier and export name. No transforms changing the selected expressions.","Frozen null-prototype props with own data fields. No proxies, getters or mutation."],
-        "input_domain":"Each listed prop independently ranges over all strings, binary64 numbers, booleans, null and undefined.",
-        "trusted_computing_base":["Oxc parser and semantic analysis","Parity JSX lowering, primitive partition and tree encoding","Z3 for UNSAT","Node for witness replay"],
-        "resource_budget":{"syntax_units":2048,"bytes":65536,"props":8,"nodes":256,"depth":32,"solver_ms":5000,"solver_memory_mb":512,"solver_rlimit":10_000_000,"max_name_bytes":256,"max_import_bytes":1024,"replay_ms":2000,"replay_heap_mb":64},
+        "schema_version":"parity.jsx.v2","status":status,
+        "scope":"Named uppercase function declarations paired by local name, independently mounted with one props record per render. No module, browser event, DOM or React runtime guarantee.",
+        "observable_equivalence":"Equal ordered pre-render trees of host tags, fragments or symbolic imported tags, explicit attributes and children. Object.is on primitive leaves at mount and after every finite sequence of indexed button handler invocations. Handler tokens compare by position.",
+        "assumptions":["Stable initialized module bindings and direct imports identified by specifier and export name. No transforms changing the selected expressions.","Frozen null-prototype props with own data fields. No proxies, getters or mutation.","Standard React useState and useMemo semantics. Invoke one current handler at a time, flush all updates before the next render, preserve hook slots. Exclude event delivery, handler identity, effects and scheduling."],
+        "input_domain":"Each listed prop independently ranges over all strings, binary64 numbers, booleans, null and undefined on each render. Click indices are zero-based in descriptor traversal order.",
+        "trusted_computing_base":["Oxc parser and semantic analysis","Parity JSX lowering, hook model, reachable states, primitive partition and tree encoding","Z3 for UNSAT","Node for witness replay"],
+        "resource_budget":{"syntax_units":2048,"bytes":65536,"props":8,"state_slots":4,"click_targets":8,"updates_per_click":8,"reachable_pairs":64,"nodes":256,"depth":32,"solver_ms":5000,"solver_memory_mb":512,"solver_rlimit":10_000_000,"max_name_bytes":256,"max_import_bytes":1024,"replay_ms":2000,"replay_heap_mb":64},
         "sources":paths,"source_sha256":texts.map(|text|sha256(text.as_bytes())),
         "duration_ms":start.elapsed().as_secs_f64()*1000.0,"entries":entries
     }))
@@ -87,7 +87,7 @@ fn solve(comparison: &JsxComparison, result: &mut Json) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let out = feed(child, comparison.query())?;
     let text = String::from_utf8_lossy(&out.stdout);
-    let requested = !comparison.props().is_empty();
+    let requested = comparison.model_width() > 0;
     if out.status.code() == Some(124) || text.contains("timeout") {
         result["status"] = json!("TIMEOUT");
         return Err("Z3 timeout".into());
@@ -104,11 +104,12 @@ fn solve(comparison: &JsxComparison, result: &mut Json) -> Result<(), String> {
     if !out.status.success() {
         return Err("Z3 did not complete".into());
     }
-    let values = decode(&text, comparison.props().len()).ok_or("no valid Z3 model")?;
+    let values = decode(&text, comparison.model_width()).ok_or("no valid Z3 model")?;
+    let clicks = comparison.trace(&values).ok_or("invalid reachable state")?;
     let props = comparison
         .witness(&values)
         .ok_or("out-of-domain JSX model")?;
-    let input = json!({"props":props,"trees":&result["ir"]["declarations"],"simplify":true});
+    let input = json!({"props":props,"clicks":clicks,"trees":&result["ir"]["declarations"],"simplify":true});
     let child = Command::new("timeout")
         .args([
             "2",
@@ -146,7 +147,7 @@ fn solve(comparison: &JsxComparison, result: &mut Json) -> Result<(), String> {
         return Err("spurious JSX model".into());
     }
     result["node"] = json!(version("node", &["--version"]));
-    result["counterexamples"] = json!([{"props":props,"original":a,"candidate":b,"replay":if simplified {"Node confirmed the solver model and a reduced all-empty-string witness on descriptor IR"} else {"Node on validated descriptor IR only"}}]);
+    result["counterexamples"] = json!([{"props":props,"clicks":clicks,"original":a,"candidate":b,"replay":if simplified {"Node confirmed the solver model and a reduced all-empty-string witness on descriptor IR"} else {"Node on validated descriptor IR only"}}]);
     result["status"] = json!("NOT_EQUIVALENT");
     Ok(())
 }

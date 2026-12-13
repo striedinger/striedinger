@@ -216,7 +216,7 @@
           "properties": { "selection": { "const": "locals" } }
         },
         "local_diagnostic": { "type": "string", "minLength": 1 },
-        "jsx": { "$ref": "urn:parity:jsx:v1" },
+        "jsx": { "$ref": "urn:parity:jsx:v2" },
         "jsx_diagnostic": { "type": "string", "minLength": 1 }
       },
       "oneOf": [
