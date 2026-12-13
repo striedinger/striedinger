@@ -24,8 +24,8 @@ mod hosts;
 pub use bindings::{BindingIdentity, binding_identity};
 pub use comments::{CommentIdentity, comment_identity};
 pub use continuations::{
-    AsyncLibrary, CallbackCheck, CallbackReplacement, Continuation, KeyProbe, ProducerProbe,
-    RenderPath, callback_equivalence, continuations,
+    AsyncLibrary, CallbackCheck, CallbackReplacement, Continuation, JoinPath, KeyProbe,
+    ProducerProbe, RenderPath, callback_equivalence, continuations,
 };
 pub use groups::{CallGroupIdentity, call_group_identity};
 pub use hosts::{FramePaths, HostChange, InitialRender, RangeWrite, host_changes};

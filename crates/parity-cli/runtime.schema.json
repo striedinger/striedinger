@@ -113,6 +113,7 @@
       "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256"
     },
     "callback_checks": { "$ref": "#/$defs/callbackChecks" },
+    "join_checks": { "$ref": "#/$defs/joinChecks" },
     "async_probes": { "$ref": "#/$defs/asyncProbes" },
     "string_probes": { "$ref": "#/$defs/stringProbes" },
     "assume_global_undefined": { "const": true },
@@ -135,6 +136,236 @@
     "frame_replays": { "$ref": "#/$defs/frameReplays" }
   },
   "$defs": {
+    "joinChecks": {
+      "type": "object",
+      "properties": {
+        "abstract_rule": {
+          "const": {
+            "checked_during_emission": false,
+            "sha256": "3e96ee2ff292561e0a6c0854eb97f77e0fb106febbc623084f6f0136aaa4c50f",
+            "theorem": "Parity.Join.sameForecast"
+          }
+        },
+        "assumptions": {
+          "const": [
+            "Same synchronous registration, selected branch, group membership and readiness rounds on both sides.",
+            "Unmodified same-realm Promise, Array and iterator intrinsics. No thenable assimilation, hooks or host interleaving.",
+            "Synchronous callbacks complete normally with undefined. Standard global undefined. Effects do not alter the schedule."
+          ]
+        },
+        "forecasts": {
+          "const": [
+            {
+              "marker": 2,
+              "observations": [
+                [2, false],
+                [2, false]
+              ],
+              "pending": [],
+              "resume": [1, 1],
+              "sibling": null
+            },
+            {
+              "marker": 4,
+              "observations": [
+                [4, false],
+                [5, true]
+              ],
+              "pending": [0],
+              "resume": [3, 4],
+              "sibling": null
+            },
+            {
+              "marker": 6,
+              "observations": [
+                [6, false],
+                [7, true]
+              ],
+              "pending": [2, 0, 1],
+              "resume": [5, 6],
+              "sibling": null
+            },
+            {
+              "marker": 2,
+              "observations": [
+                [2, false],
+                [2, false]
+              ],
+              "pending": [],
+              "resume": [2, 2],
+              "sibling": 0
+            },
+            {
+              "marker": 3,
+              "observations": [
+                [3, false],
+                [4, true]
+              ],
+              "pending": [0],
+              "resume": [3, 4],
+              "sibling": 0
+            },
+            {
+              "marker": 3,
+              "observations": [
+                [3, false],
+                [4, true]
+              ],
+              "pending": [0],
+              "resume": [3, 4],
+              "sibling": 1
+            },
+            {
+              "marker": 4,
+              "observations": [
+                [4, false],
+                [4, false]
+              ],
+              "pending": [0],
+              "resume": [4, 4],
+              "sibling": 2
+            },
+            {
+              "marker": 5,
+              "observations": [
+                [5, false],
+                [6, true]
+              ],
+              "pending": [2],
+              "resume": [5, 6],
+              "sibling": 3
+            },
+            {
+              "marker": 6,
+              "observations": [
+                [6, false],
+                [6, false]
+              ],
+              "pending": [2],
+              "resume": [6, 6],
+              "sibling": 4
+            }
+          ]
+        },
+        "input_domain": {
+          "const": "Finite successful groups. Each pending or sibling promise is ready at setup (0) or in a later FIFO microtask round."
+        },
+        "interpreter_sha256": {
+          "const": "e117a3174b66fb82dfdd751cd6d5375d2a699682662960e38b802ee01c37626b"
+        },
+        "observable_equivalence": {
+          "const": "Group resume round and downstream read of a flag set at the end of the original observer round. No within-round ordering guarantee."
+        },
+        "resource_budget": {
+          "const": {
+            "node_address_space_mib": 4096,
+            "node_cpu_seconds": 4,
+            "node_heap_mib": 64,
+            "node_seconds": 5
+          }
+        },
+        "schema_version": { "const": "parity.join-checks.v1" },
+        "scope": {
+          "const": "Conditional schedules at matched async_probes sites. Synthetic replay only. No application reachability, timing or equivalence verdict."
+        },
+        "semantic_model": { "const": "join-forecast-v1" },
+        "status": { "enum": ["INCONCLUSIVE", "TIMEOUT"] },
+        "trusted_computing_base": {
+          "const": [
+            "Pinned TypeScript emission",
+            "Oxc syntax and symbol resolution",
+            "Parity matching, forecast and correspondence to ECMAScript",
+            "Node Promise and microtask implementation for fixed replay"
+          ]
+        },
+        "paths": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "properties": {
+              "file": { "type": "integer", "minimum": 0, "maximum": 255 },
+              "site": { "type": "integer", "minimum": 0, "maximum": 255 },
+              "path": {
+                "type": "object",
+                "properties": {
+                  "group": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": { "$ref": "#/$defs/asyncSpan" }
+                  },
+                  "observer": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": { "$ref": "#/$defs/asyncSpan" }
+                  },
+                  "shape": {},
+                  "caller_await": {}
+                },
+                "required": ["group", "observer", "shape", "caller_await"],
+                "additionalProperties": false,
+                "oneOf": [
+                  {
+                    "properties": {
+                      "shape": { "const": "guarded_call" },
+                      "caller_await": { "const": [null, null] }
+                    }
+                  },
+                  {
+                    "properties": {
+                      "shape": { "const": "collected_return" },
+                      "caller_await": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "items": { "$ref": "#/$defs/asyncSpan" }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "required": ["file", "site", "path"],
+            "additionalProperties": false
+          }
+        },
+        "replay_matched": { "const": true },
+        "node": { "type": "string", "minLength": 1 },
+        "diagnostic": { "type": "string", "minLength": 1 },
+        "actual": {}
+      },
+      "required": [
+        "abstract_rule",
+        "assumptions",
+        "forecasts",
+        "input_domain",
+        "interpreter_sha256",
+        "observable_equivalence",
+        "resource_budget",
+        "schema_version",
+        "scope",
+        "semantic_model",
+        "status",
+        "trusted_computing_base",
+        "paths"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": ["replay_matched", "node"],
+          "properties": {
+            "status": { "const": "INCONCLUSIVE" },
+            "diagnostic": false,
+            "actual": false
+          }
+        },
+        { "required": ["diagnostic"], "properties": { "node": false, "replay_matched": false } }
+      ]
+    },
     "callbackCheck": {
       "oneOf": [
         {
@@ -3939,6 +4170,17 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "if": { "required": ["join_checks"] },
+      "then": {
+        "required": ["async_probes", "callback_checks"],
+        "properties": {
+          "async_probes": {
+            "properties": { "schema_version": { "const": "parity.async-probes.v2" } }
           }
         }
       }

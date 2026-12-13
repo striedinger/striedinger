@@ -1,0 +1,70 @@
+"use strict";
+async function settle(pending, consume, onRejected) {
+  let value;
+  try {
+    value = await pending;
+  } catch (error) {
+    if (!onRejected) throw error;
+    onRejected(error);
+    return;
+  }
+  await consume(value);
+}
+
+function ready(delay) {
+  return new Promise((resolve) => {
+    function step() {
+      if (delay === 0) resolve();
+      else {
+        delay--;
+        queueMicrotask(step);
+      }
+    }
+    step();
+  });
+}
+
+async function run({ pending, sibling, marker }, candidate) {
+  let round = 1;
+  let crossed = false;
+  let observed;
+  function tick() {
+    if (round === marker) crossed = true;
+    if (round++ < marker + 1) queueMicrotask(tick);
+  }
+  function observe() {
+    observed = [round, crossed];
+  }
+  function consume() {}
+  function register(delay) {
+    const promise = ready(delay);
+    return candidate ? settle(promise, consume) : promise.then(consume);
+  }
+  async function collect() {
+    const sends = [];
+    for (const delay of pending) sends.push(register(delay));
+    await Promise.all(sends);
+  }
+  async function send() {
+    await collect();
+    observe();
+    return true;
+  }
+  async function convert() {
+    await Promise.all([ready(sibling), pending.length ? register(pending[0]) : Promise.resolve()]);
+    await observe();
+  }
+  const task = sibling === null ? send() : convert();
+  queueMicrotask(tick);
+  await task;
+  return observed;
+}
+
+async function main() {
+  const results = [];
+  for (const schedule of JSON.parse(require("node:fs").readFileSync(0, "utf8"))) {
+    results.push([await run(schedule, false), await run(schedule, true)]);
+  }
+  process.stdout.write(JSON.stringify({ node: process.version, results }));
+}
+void main();
