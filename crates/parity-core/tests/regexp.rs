@@ -307,6 +307,10 @@ fn case_folding_requires_an_explicit_version_and_checks_every_atom() {
         r"/^#[\da-f]{6}$/i.exec(x)",
         r"const r=/\.jpe?g$/i; r.test(x)",
         r"x.replaceAll(/[a-j]+/gi,fn)",
+        r"/^<\/head\s{0,64}>/i.exec(x)",
+        r"/^(?:na|n\/a|null|none|nan|-|—|\?)$/i.test(x)",
+        r"/[×÷\s\u2000-\u206f]+/i.test(x)",
+        r"/[\xa0-\xb4\xb6-\xbf]/i.test(x)",
     ] {
         let b = a
             .replace("i.", "iu.")
@@ -336,7 +340,14 @@ fn case_folding_requires_an_explicit_version_and_checks_every_atom() {
         r"[\x61-\x7A]",
         r"\w",
         r"[\w]",
-        r"\s",
+        r"\S",
+        r"[\S]",
+        r"[\xb4-\xb6]",
+        r"\xb5",
+        r"[\u2000-\u2070]",
+        r"[\u1fff-\u206f]",
+        r"[×-÷]",
+        "—|a[K]",
         r".",
         "[一]",
     ] {

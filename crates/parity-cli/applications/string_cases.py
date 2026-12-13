@@ -107,8 +107,13 @@ def check_stored_patterns(cli, folder, validator, emission):
     roots = [folder / "private" / side / "source" for side in ("original", "candidate")]
     source = r"""const hex = /^#[\da-f]{6}$/i;
 const spaces = /\s+/g;
+const placeholder = /^(?:na|n\/a|null|none|nan|-|—|\?)$/i;
+const head = /<\/head\s{0,64}>/i;
+const prefix = /^Bearer\s+/i;
 export function inspect(a,b) {
-    return [hex.test(a), hex.test(b), a.replaceAll(spaces, " "), /[ \t]*$/.exec(a)?.index];
+    const end = head.exec(a);
+    return [hex.test(a), hex.test(b), placeholder.test(b), a.replace(prefix, ""), end?.index, end?.[0],
+            a.replaceAll(spaces, " "), /[ \t]*$/.exec(a)?.index];
 }"""
     data = []
     for side, path in enumerate(roots):
@@ -128,13 +133,17 @@ export function inspect(a,b) {
         if result.returncode != code or report["coverage"]["unresolved"] != int(bool(code)):
             raise RuntimeError(report)
     row, = report["changes"]
-    hex_site, space_site, anchor = row["regexp_sites"]
+    hex_site, space_site, placeholder, head, prefix, anchor = row["regexp_sites"]
+    if (any(site["case_folding"] != "17.0.0" for site in (placeholder, head, prefix))
+            or "case-invariant-v1" not in str(report["trusted_computing_base"])):
+        raise RuntimeError("Missing singleton audit")
     if hex_site["case_folding"] != "17.0.0" or "case_folding" in space_site or "binding" in anchor:
         raise RuntimeError(row)
     for side, js in enumerate(data):
         if hashlib.sha256(js).hexdigest() != row["emitted_sha256"][side]:
             raise RuntimeError("Wrong emission hash")
-        for site, name, count in [(hex_site, b"hex", 2), (space_site, b"spaces", 1)]:
+        for site, name, count in [(hex_site, b"hex", 2), (space_site, b"spaces", 1),
+                                  (placeholder, b"placeholder", 1), (head, b"head", 1), (prefix, b"prefix", 1)]:
             use = site["binding"][side]
             if len(use["references"]) != count or any(js[a:b] != name for a, b in [use["declaration"], *use["references"]]):
                 raise RuntimeError(use)
@@ -147,19 +156,27 @@ export function inspect(a,b) {
             raise RuntimeError("Mislabelled case folding or binding")
     driver = r"""
 const values = ["","#bbC123","#000000","#KKsſ00","a b\n c","😀\t ","\ud800 ","\udfff"];
+values.push("BEARER\t\u00a0value","Bearer\u200bvalue","Bearer\ufeffvalue");
+values.push("—","–","n/A","NONE","😀</HeAD\ufeff>","\ud800</head\n>","</head"+" ".repeat(64)+">","</head"+" ".repeat(65)+">");
 for(const a of values) for(const b of values) {
   const expected = JSON.stringify(before(a,b));
   if(expected!==JSON.stringify(after(a,b)) || expected!==JSON.stringify(after(a,b))) throw Error("reuse");
 }
 const ascii = /[\x00-\x7f]/iu;
-for(let cp=128;cp<=0x10ffff;cp++) {
+const plain = /[\xa0-\xb4\xb6-\xbf×÷\u2000-\u206f]/i;
+const unicode = /[\xa0-\xb4\xb6-\xbf×÷\u2000-\u206f]/iu;
+for(let cp=0;cp<=0x10ffff;cp++) {
   const ch=String.fromCodePoint(cp);
-  if(ascii.test(ch)!==(cp===0x17f || cp===0x212a)) throw Error("unexpected fold "+cp);
+  if(cp>=128 && ascii.test(ch)!==(cp===0x17f || cp===0x212a)) throw Error("unexpected fold "+cp);
+  const inert = (cp>=160 && cp<=191 && cp!==181) || cp===215 || cp===247 || (cp>=8192 && cp<=8303);
+  if(plain.test(ch)!==inert || unicode.test(ch)!==inert) throw Error("unexpected singleton "+cp);
+  if(/\s/i.test(ch)!==/\s/iu.test(ch) || /\s/i.test(ch)!==/\s/.test(ch)) throw Error("space "+cp);
 }
+if(/\w/i.test("K") || !/\w/iu.test("K")) throw Error("unsafe word escape");
 if (/k/i.test("K") || /s/i.test("ſ") || !/k/iu.test("K") || !/s/iu.test("ſ")) throw Error("unsafe fold");
 """
     code = b"\n".join(b"const " + name + b"=(()=>{" + js.replace(b"export function", b"function") + b"return inspect;})();"
                       for name, js in zip((b"before", b"after"), data, strict=True))
     for engine in (["node", "--permission", "--input-type=module", "-"], ["bun", "-"]):
         subprocess.run(engine, input=code + driver.encode(), check=True, timeout=15)
-    print("Checked stored pattern reuse, nullable anchors and every non-ASCII code point on Node and Bun")
+    print("Checked stored patterns, singleton ranges and whitespace across every code point on Node and Bun")
