@@ -1,10 +1,28 @@
 from copy import deepcopy
 import json
+import os
 import subprocess
 
 from browser_cases import reject
 from browser_scale import PATH
+from home_gate import ROOT, digest
 from scale_gate import compare, expected
+
+
+def check_ties():
+    rule = (ROOT / "crates/parity-core/proofs/RoundTies.lean").read_bytes()
+    if digest(rule) != "44bb8491633372c6f8b32ad0c98d51af82c1e16444e2c3ab0bd0ae65aab6d603":
+        raise RuntimeError("Unexpected rounding proof")
+    version = subprocess.check_output(["lean", "--version"], timeout=10)
+    if not version.startswith(b"Lean (version 4.36.0,"):
+        raise RuntimeError("Unpinned Lean")
+    proc = subprocess.run(["lean", "-M2048", "-T200000", "--stdin"], input=rule, timeout=20,
+                          env={k: v for k, v in os.environ.items() if k != "LEAN_PATH"},
+                          check=True, capture_output=True)
+    audit = "'Parity.Round.exactTie' depends on axioms: [propext, Classical.choice, Quot.sound]"
+    if proc.stderr or proc.stdout.decode().splitlines() != [audit]:
+        raise RuntimeError("Unexpected rounding theorem dependencies")
+    print("Checked binary64 half-integer detector in Lean")
 
 
 def check_scale_observations():
@@ -27,6 +45,7 @@ def check_scale_observations():
 
 
 def check_rounding(cli, folder, validator):
+    check_ties()
     check_scale_observations()
     original, candidate = [folder / ("scale-" + suffix + ".ts") for suffix in ("original", "candidate")]
     source = """
