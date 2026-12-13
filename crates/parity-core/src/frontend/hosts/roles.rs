@@ -1,7 +1,10 @@
+mod subtree;
 use super::{Bytes, Host, Props, Role, range};
 use oxc_ast::ast::Expression;
 use oxc_span::GetSpan;
 use serde::Serialize;
+pub(in crate::frontend::hosts) use subtree::Projection;
+pub use subtree::SubtreeCheck;
 
 #[derive(Serialize)]
 pub struct RoleCheck(Outcome);

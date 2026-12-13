@@ -337,6 +337,33 @@ The target is [DOM Testing Library 10.4.2](https://github.com/testing-library/do
 
 Against `7a3cf79aa` at web tree `3b770303`, 84 of 121 changed slots differ under this model, 26 agree, five depend on runtime attributes and six are unsupported. Ten differing slots have initial-render evidence. `role_checks` stays `INCONCLUSIVE` and never changes a module verdict or coverage.
 
+### Counting role matches in a subtree
+
+`subtree_checks` accompanies `role_checks`. A wrapper can replace an image at the selected slot while retaining it as a descendant. Compare the **number of matches per role** across the root and all its descendants, below separate query containers. Two images count twice. A move or reordering that preserves counts is invisible to this observation. The report says nothing about the returned node identities, individual names, values, focus, visibility or other page content.
+
+```sh
+jq '. as $r | .subtree_checks.pairs[]? | select(.check.relation) | $r.role_checks.pairs[.role_pair] as $p | $r.host_changes.files[$p.file] as $f | [$f.runtime_path, $f.sites[$p.site].export, $p.check.relation, .check.relation, .check.counts]' report.json
+target/release/parity verify-proof crates/parity-core/proofs/SubtreeQueries.lean
+```
+
+The `role_pair` index links to the element observation and its existing host, source and optional initial-return evidence. Only changed tag or explicit role slots previously paired by that pass are candidates. Equal roots with arbitrary edits deeper in a tree do not trigger a general subtree scan. Consult `host_changes.skipped` and `truncated` for upstream limits.
+
+#### Extraction and assumptions
+
+Each side lists literal HTML hosts in preorder with emitted call ranges and their individual role mappings. The projection follows the resolved JSX runtime constructors, static arrays and the `children` field only. It requires successful evaluation, both trees mounted once as listed and no extra elements or effects on the observation. String, number, boolean and null literals contribute no matches. A direct identifier or property read used as a child is **assumed** to supply primitive text or no element. Each such restriction is recorded under `text_inputs` as a half-open UTF-8 range. A prop carrying another JSX element is outside that domain.
+
+Unknown components, control flow in children, raw HTML, spreads, unrecognized mappings and ambiguous configurations block the whole pair. An `unsupported` object points to the failing side and subtree range, or to the host exceeding the switch budget. Per side, the walker accepts at most 32 hosts, 128 visited child expressions including the root, and depth 16. It never counts a partial tree.
+
+#### Joint choices and witnesses
+
+For ambiguous roles, each switch selects alternative zero or one on the listed `[side, node]` pairs. Null `prop` denotes a fresh independent choice. A named switch requires the direct initial invocation contract below. Both sides receive the same data record. The checker follows stable parameter bindings through destructuring aliases, and shares an image choice only for a direct read of the same prop with string or nullish value and identical conversion. An empty string selects `presentation`, a missing or nonempty string selects `img`. Record-valued props, unrecognized reads and missing initial-return evidence cannot justify sharing. Independent choices may overapproximate the jointly reachable cases.
+
+Parity enumerates up to eight switches per pair. Bit zero controls the first switch. Each role's `ranges` gives inclusive minimum and maximum counts per side, omitting roles that never match. Classification compares actual joint counts under **each assignment**. Equal ranges alone would miss independent changes. `same` means every assignment agrees, `different` means every assignment differs and `undetermined` means both occur. The overall relation applies to the full count vector. Two different roles can witness disagreement on different assignments. `witnesses` gives the first agreeing and differing abstract masks or null when absent. These are model assignments without an application reachability claim.
+
+[SubtreeQueries.lean](../proofs/SubtreeQueries.lean) proves that counting selected role IDs yields the lengths of the matching lists. It checks uniform agreement and disagreement across arbitrary finite sequences of paired samples and queries. The trusted boundary includes extraction, mapping, shared prop identity, enumeration completeness and the Rust implementation. Emission records the rule digest. Proof verification is a separate command.
+
+At web tree `3b770303` against `7a3cf79aa`, 60 of 121 paired slots support this projection. Nine preserve all counts, 45 differ, six depend on the choices and 61 are unsupported. `BlobImage` preserves image and presentation counts for each shared `alt`. `LiveAudioMonitor` retains one meter but gains a generic container. Matching counts leave the separate meter value and effect checks intact. The subtree report stays `INCONCLUSIVE` and adds no credit to the application verdict.
+
 ### Which changes survive the initial render?
 
 `emission --runtime` also checks whether a changed host occurs in the tree of descriptors returned by **directly invoking the paired exports**. For example, an image preview may allocate a canvas ref and register a drawing effect before returning a wrapper with a canvas child. Under the initial render model, the drawing callback has not run yet. A throw in the drawing callback does not prevent this return. A throw while evaluating the dependency list or a later sibling could prevent it.

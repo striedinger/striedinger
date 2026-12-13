@@ -15,6 +15,7 @@ pub(super) fn run(
     let mut files = Vec::new();
     let mut returns = Vec::new();
     let mut roles = Vec::new();
+    let mut subtrees = Vec::new();
     let mut writes = Vec::new();
     let mut frames = Vec::new();
     let mut modules = None;
@@ -51,6 +52,7 @@ pub(super) fn run(
             truncated = true;
         }
         for (index, row) in rows.iter().enumerate() {
+            subtrees.push(json!({"role_pair":roles.len(),"check":row.subtree_check()}));
             roles.push(json!({
                 "file":files.len(), "site":index,
                 "return_pair":row.initial_render.as_ref().map(|_|returns.len()),
@@ -91,6 +93,7 @@ pub(super) fn run(
     range_evidence(parent, &writes, &frames);
     if !roles.is_empty() {
         parent["role_checks"] = role_report(&roles);
+        parent["subtree_checks"] = subtree_report(&subtrees);
     }
     if !returns.is_empty() {
         parent["host_returns"] = return_report(&returns);
@@ -121,6 +124,24 @@ fn return_report(returns: &[Json]) -> Json {
         "trusted_computing_base":["Pinned TypeScript emission","Oxc spans, syntax and binding resolution","Parity initial render rules, descriptor path matching and literal extraction"],
         "resource_budget":{"props":32,"hooks":16,"depth":32,"expressions":256},
         "pairs":returns
+    })
+}
+
+fn subtree_report(pairs: &[Json]) -> Json {
+    json!({
+        "schema_version":"parity.subtree-checks.v1","status":"INCONCLUSIVE",
+        "scope":"Root-inclusive role counts for the selected JSX subtree only. No page, identity, ordering, visibility, effect or accessibility verdict.",
+        "input_domain":"Every bit assignment to switches. Each [side,node] uses possible[0] for a clear bit and possible[1] for a set bit. Omitted roles have zero matches on both sides.",
+        "observable_equivalence":"Equal queryAllByRole counts per modeled role with hidden true and no filters. Each witness mask indexes an abstract assignment, with switch zero at the least significant bit.",
+        "assumptions":[
+            "The linked role_checks contract applies at every host. Both subtrees mount exactly once as listed below separate containers, with no added, removed or moved elements.",
+            "Every listed text_inputs expression produces only primitive text or no element. Static arrays flatten in order. No raw HTML, portals, interference or failed renders.",
+            "A named switch additionally requires the linked host_returns contract. The same direct prop supplies a string or nullish alt on all listed images with identical attribute conversion. Other switches vary independently."
+        ],
+        "trusted_computing_base":["Linked role and initial render rules","Oxc child extraction, prop resolution, switch enumeration and Rust counting"],
+        "rule":{"model":"subtree-queries-v1","theorem":"Parity.SubtreeQueries.sound","sha256":super::sha256(crate::proof::SUBTREE_QUERIES.as_bytes()),"checked_during_emission":false},
+        "resource_budget":{"sites":LIMIT,"hosts_per_side":32,"expressions_per_side":128,"depth":16,"switches":8},
+        "pairs":pairs
     })
 }
 

@@ -1,0 +1,21 @@
+const {createRequire} = require("node:module");
+const peers = createRequire(require.resolve("@testing-library/react"));
+const {queryAllByRole} = peers("@testing-library/dom");
+const {JSDOM} = require("jsdom");
+const {cases, roles} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+const dom = new JSDOM();
+const container = dom.window.document.body;
+function counts(html, mask, names) {
+  container.innerHTML = html.replace(/(alt|aria-label)=\{([ab])\}/g, (_, name, key) => {
+    const set = (mask & (1 << names.indexOf(key))) !== 0;
+    const value = set === (name === "alt") ? "" : "example";
+    return name + '="' + value + '"';
+  });
+  return roles.map(role => queryAllByRole(container, role, {hidden: true}).length);
+}
+const rows = cases.map(([names, a, b]) => Array.from(
+  {length: 1 << names.length},
+  (_, mask) => [counts(a, mask, names), counts(b, mask, names)],
+));
+dom.window.close();
+process.stdout.write(JSON.stringify(rows));
