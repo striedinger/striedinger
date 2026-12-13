@@ -1,4 +1,5 @@
 mod batch;
+mod choice;
 pub(crate) mod hosts;
 pub(crate) use batch::verify as verify_batch;
 
@@ -310,9 +311,12 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
 
 pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     if args.len() < 2 {
-        return Err("usage: parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|Callback.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+        return Err("usage: parity verify-proof comparison.json --choice [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|Callback.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
     }
     let bytes = read_bounded(&args[1], CERTIFICATE_BYTES as u64)?;
+    if args.get(2).is_some_and(|flag| flag == "--choice") {
+        return choice::verify(args, &bytes, result);
+    }
     let selected = match bytes.as_str() {
         LEGACY => Some(Theorem::Bitwise),
         RANGE_WRITE => Some(Theorem::RangeWrite),

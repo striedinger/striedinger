@@ -220,6 +220,31 @@ Each path identifies an unchanged parent, a button wrapper and a custom hook by 
 jq '.frame_paths.pairs[].analysis.paths[] | {component:.parent.export, guards:.handler.early_exits, projections}' /tmp/parity-web.json
 ```
 
+### Controlled choices over arbitrary click sequences
+
+`emission --runtime` looks for paired controls with an array of options, a current value and a change handler. It also searches for callers that supply those props directly from a string-valued React state cell. This check runs before normalization. It can find an unchanged caller of a changed control and a changed caller of an unchanged control. Pairing requires matching emitted paths and named exports. `choice_checks` is optional and always `INCONCLUSIVE` at the source level. No model result changes a file verdict.
+
+For the historical Web comparison above, save a comparison and check it independently. Use a fresh output path for the Lean script. The application command exits 2 because it still has unresolved changes.
+
+```sh
+jq -e '.choice_checks.analysis.pairs[] | select(.caller.export == "Recorder") | .comparison' /tmp/parity-web.json > /tmp/recorder.json
+target/release/parity verify-proof /tmp/recorder.json --choice --emit-lean /tmp/recorder.lean
+lean /tmp/recorder.lean
+```
+
+**Projection.** An input is a zero-based position in the ordered options list. The observations are the ordered `aria-pressed` booleans at the start and after every input, plus the optional value sent to `onChange` at each input. The checker assumes successful delivery to the corresponding enabled button, stable data and standard mapping, stable imports and hooks, reached expressions, and one committed update per notification before the next input. No competition, mutation, failure, reentry or remount occurs. It excludes labels, keys, focus, animation, layout, CSS, DOM, other JSX props, child effects and all other behavior.
+
+**Extraction.** Each pair records the SHA-256 of both raw emitted control modules and both callers. Sites use half-open UTF-8 byte ranges within the corresponding files. The two sides are original then candidate. Named relative imports must resolve without ambiguity. The control maps its `options` to literal buttons. The supported callback compares `option.value` with `value` using strict equality or inequality. The selected flag or its negation feeds the pressed prop. The click function sends the option value or current value, unconditionally or guarded by the flag or its negation. Callers must give the matching state setter, a literal initial member, and 2 through 16 unique string values of at most 128 UTF-8 bytes each. These come from literal records or a literal string array mapped to records with the same value. A referenced module array must be a single-use constant. Direct conditional panels selected by strict equality are reported separately as import hints. Panel names, existence and behavior are outside the equivalence relation.
+
+**Model.** `comparison.labels` is the sorted union of both option value sets. IDs in the two machines index that one table. These IDs represent strings, independent of visible button text. Each machine lists its IDs in option order. A slot is pressed if equality with the current ID agrees with `pressed_eq`. `notify_eq` and `notify_other` say when to send a notification. `use_current` selects the current ID as payload in place of the clicked ID. The next state equals the payload when present and stays unchanged otherwise. Machines must have equal arity. The search explores reachable state pairs breadth-first, starting with the two initial IDs and checking positions in increasing order.
+
+- `distinguished` contains a shortest `clicks` sequence, the two final pressed vectors and the last two notifications. An empty sequence means the initial observations differ. A null notice indicates no notification. This is a model witness under the stated assumptions.
+- `closed` contains a sorted relation of reached state pairs. The [Lean rule](../proofs/Choices.lean) checks that the relation includes the initial pair, pressed vectors agree, and every valid position gives equal notifications and related successor states. Induction then covers **all finite input sequences**, with no length bound. Ordinary emission reports the relation and rule digest without invoking Lean.
+
+**Trust boundary.** `verify-proof comparison.json --choice` accepts a closed comparison of at most 64 KiB. The renderer inserts numeric IDs, booleans, state pairs and a hexadecimal digest into a fixed script. No option text or submitted tactics enter the proof. Lean reduces the concrete closure check and applies the general rule. Both the rule and instance must report zero axioms. `PROVEN_EQUIVALENT` applies only to those two abstract machines. The certificate and script hashes identify the checked bytes. This command does not establish authorship, bind a certificate to source files, validate Oxc extraction, or prove that clicks occur. To review the link, compare the submitted JSON to the freshly extracted pair, check the four module digests and inspect the spans.
+
+**Limits.** The search considers up to 128 potential control modules, four matched providers, 256 potential caller files and 128 pairs, with at most 16 panel hints per site. Text filters require the control markers `aria-pressed`, `onClick`, `map` and `react/jsx-runtime`, and the caller must mention the control export and `useState`. `skipped` counts examined candidate callers with missing or unsupported matches. Unchanged pairs are omitted. A truncated search, a missing report or an unsupported shape gives no assurance of agreement.
+
 ### Independently checked host differences
 
 Use `prove-hosts` when you need evidence that the selected JSX **arguments** must differ, including when some props are dynamic. Use a fresh file outside both compared trees. The artifact is deterministic for the same verifier, snapshots, compiler, policy and selected sites.

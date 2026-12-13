@@ -13,6 +13,7 @@ from host_cases import check_host_changes, check_host_proofs, check_host_returns
 from next_manifest import audit as audit_next
 from producer_cases import check_linked_keys, check_producers, check_render_paths
 from range_cases import check_range_writes
+from choice_cases import check_choices
 from resolution import audit
 
 
@@ -1742,6 +1743,7 @@ def check_runtime(cli, folder):
     check_host_changes(cli, folder, validator, emission)
     check_host_returns(cli, folder, validator, emission)
     check_range_writes(cli, folder, validator, emission, schema)
+    check_choices(cli, folder, validator, emission, schema)
     proof = json.loads((here.parent / "host-proof.schema.json").read_bytes())
     Draft202012Validator.check_schema(proof)
     proof_registry = registry.with_resource(contract["$id"], Resource.from_contents(contract))

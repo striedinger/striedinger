@@ -60,6 +60,7 @@ pub(crate) fn compare(
     report["emitted_snapshot_sha256"] = json!(outputs.each_ref().map(identity));
     let started = Instant::now();
     let identities = if runtime {
+        choices(&outputs, report);
         runtime::normalize(&trees, &mut outputs, report, policy)
     } else {
         BTreeMap::new()
@@ -208,4 +209,24 @@ fn results(
         entries,
         status,
     })
+}
+
+fn choices(outputs: &[Snapshot; 2], report: &mut Json) {
+    let files = outputs.each_ref().map(|tree| tree.module_files().collect());
+    if let Some(checks) = parity_core::choice_checks(&files) {
+        report["choice_checks"] = json!({
+            "schema_version":"parity.choice-checks.v1","status":"INCONCLUSIVE",
+            "scope":"Finite controlled choice models extracted from emitted modules before normalization. No source or application verdict.",
+            "input_domain":"Any finite sequence of shared zero-based option indices. Options are stable unique strings. Each event is delivered to the corresponding enabled button.",
+            "observable_equivalence":"Equal aria-pressed vectors initially and after every input and equal optional onChange values. Panel hints, labels, other props, effects and DOM behavior are excluded.",
+            "assumptions":[
+                "Stable imports, ordinary hooks, JSX constructors and array mapping. The indicated control, caller and handler expressions are reached with the listed values.",
+                "Each notification commits synchronously before the next render. No competing updates, remounts, reentry, mutation, failure or interference."
+            ],
+            "trusted_computing_base":["Pinned TypeScript emission","Oxc syntax, spans and bindings","Parity relative resolution, extraction and finite relation traversal"],
+            "resource_budget":{"control_files":128,"providers":4,"caller_files":256,"pairs":128,"options":16,"panels":16,"syntax_units":8192},
+            "rule":{"sha256":sha256(parity_core::CHOICE_RULE.as_bytes()),"theorem":"Parity.Choices.traces","checked_in_this_run":false},
+            "analysis":checks
+        });
+    }
 }

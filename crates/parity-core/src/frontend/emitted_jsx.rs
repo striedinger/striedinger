@@ -246,3 +246,39 @@ pub(super) fn children<'a>(
     }
     Some(())
 }
+
+pub(super) struct Cell<'a> {
+    pub(super) key: u32,
+    pub(super) setter: u32,
+    pub(super) site: [u32; 2],
+    pub(super) initial: &'a Expression<'a>,
+}
+
+pub(super) fn state<'a>(s: &'a Semantic<'a>, stmt: &'a Statement<'a>) -> Option<Cell<'a>> {
+    let decl = constant(stmt)?;
+    let BindingPattern::ArrayPattern(pair) = &decl.id else {
+        return None;
+    };
+    let [
+        Some(BindingPattern::BindingIdentifier(key)),
+        Some(BindingPattern::BindingIdentifier(setter)),
+    ] = pair.elements.as_slice()
+    else {
+        return None;
+    };
+    let Expression::CallExpression(c) = decl.init.as_ref()?.without_parentheses() else {
+        return None;
+    };
+    let [initial] = c.arguments.as_slice() else {
+        return None;
+    };
+    if pair.rest.is_some() || c.optional || imported(s, &c.callee)? != ("react", "useState") {
+        return None;
+    }
+    Some(Cell {
+        key: stable(s.scoping(), key)?,
+        setter: stable(s.scoping(), setter)?,
+        site: super::continuations::range(c.span),
+        initial: initial.as_expression()?.without_parentheses(),
+    })
+}
