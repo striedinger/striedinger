@@ -185,7 +185,15 @@ pub(super) fn normalize(
     report: &mut Json,
     policy: Policy,
 ) -> BTreeMap<String, Json> {
-    let mut arrays = super::arrays::scan(inputs, outputs, policy.array_intrinsics, report);
+    use parity_core::ArrayPatterns;
+    let patterns = match policy.strings {
+        Some(Strings::Standard) => ArrayPatterns::Strings,
+        Some(Strings::Unicode17) => ArrayPatterns::Unicode17,
+        None if policy.regexp => ArrayPatterns::Regexp,
+        None => ArrayPatterns::Disabled,
+    };
+    let mut arrays =
+        super::arrays::scan(inputs, outputs, policy.array_intrinsics, patterns, report);
     let mut evidence = BTreeMap::new();
     let mut obligations = Vec::new();
     let regex = match policy.strings {

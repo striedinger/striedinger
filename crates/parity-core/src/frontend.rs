@@ -11,7 +11,10 @@ use oxc_span::{GetSpan, SourceType};
 use serde::{Deserialize, Serialize};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 mod array_callbacks;
-pub use array_callbacks::{ArrayCallback, array_callbacks};
+pub use array_callbacks::{
+    ArrayCallback, ArrayComparison, ArrayComposition, ArrayPatterns, array_callbacks,
+    compose_array_callbacks,
+};
 mod bindings;
 mod choices;
 pub use choices::{

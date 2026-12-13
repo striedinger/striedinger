@@ -13,6 +13,9 @@ use oxc_span::{GetSpan, SourceType, Span};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+mod composition;
+pub use composition::{ArrayComparison, ArrayComposition, ArrayPatterns, compose_array_callbacks};
+
 type Bytes = [u32; 2];
 type Files<'a> = BTreeMap<String, ProjectFile<'a>>;
 
@@ -169,7 +172,12 @@ struct Pending {
     resolutions: [Resolution; 2],
 }
 
-fn match_sites(sources: [&str; 2], sem: [&Semantic<'_>; 2]) -> Option<Vec<Pending>> {
+struct Candidate {
+    changes: Vec<Pending>,
+    exact: bool,
+}
+
+fn match_sites(sources: [&str; 2], sem: [&Semantic<'_>; 2]) -> Option<Candidate> {
     if sem.into_iter().any(dynamic) {
         return None;
     }
@@ -177,6 +185,7 @@ fn match_sites(sources: [&str; 2], sem: [&Semantic<'_>; 2]) -> Option<Vec<Pendin
     if a.len() != b.len() {
         return None;
     }
+    let mut exact = true;
     let mut changes = Vec::new();
     let mut cursor = [0, 0];
     for (left, right) in a.into_iter().zip(b) {
@@ -185,18 +194,19 @@ fn match_sites(sources: [&str; 2], sem: [&Semantic<'_>; 2]) -> Option<Vec<Pendin
         if spans[0].source_text(sources[0]) == spans[1].source_text(sources[1]) {
             continue;
         }
-        if changes.len() >= 32
-            || left.method != right.method
-            || sources[0].get(cursor[0]..spans[0].start as usize)?
-                != sources[1].get(cursor[1]..spans[1].start as usize)?
-        {
+        if changes.len() >= 32 || left.method != right.method {
             return None;
         }
         let (side, wrapper) = match args {
             [Expression::Identifier(_), Expression::FunctionExpression(f)] => (1, f),
             [Expression::FunctionExpression(f), Expression::Identifier(_)] => (0, f),
-            _ => return None,
+            _ => {
+                exact = false;
+                continue;
+            }
         };
+        exact &= sources[0].get(cursor[0]..spans[0].start as usize)?
+            == sources[1].get(cursor[1]..spans[1].start as usize)?;
         let mut refs = args;
         refs[side] = forwarded(sem[side], wrapper)?;
         let [Expression::Identifier(x), Expression::Identifier(y)] = refs else {
@@ -216,8 +226,8 @@ fn match_sites(sources: [&str; 2], sem: [&Semantic<'_>; 2]) -> Option<Vec<Pendin
         });
         cursor = spans.map(|s| s.end as usize);
     }
-    (!changes.is_empty() && sources[0].get(cursor[0]..)? == sources[1].get(cursor[1]..)?)
-        .then_some(changes)
+    exact &= sources[0].get(cursor[0]..)? == sources[1].get(cursor[1]..)?;
+    (!changes.is_empty()).then_some(Candidate { changes, exact })
 }
 
 fn provider(
@@ -280,6 +290,14 @@ pub fn array_callbacks(
     path: &str,
     files: [&Files<'_>; 2],
 ) -> Result<Option<Vec<ArrayCallback>>, String> {
+    Ok(compare(path, files, None)?.map(|result| result.callbacks))
+}
+
+fn compare(
+    path: &str,
+    files: [&Files<'_>; 2],
+    patterns: Option<ArrayPatterns>,
+) -> Result<Option<ArrayComparison>, String> {
     let [a, b] = files.map(|tree| tree.get(path).and_then(|f| f.text));
     let (Some(left), Some(right)) = (a, b) else {
         return Err("missing array callback caller".into());
@@ -292,11 +310,31 @@ pub fn array_callbacks(
         return Ok(None);
     }
     let sources = [left, right];
-    let Some(changes) = parse_bounded(sources, SourceType::mjs(), false, 8192, true, |modules| {
-        Ok(match_sites(sources, modules.map(|(_, s)| s)))
-    })?
+    let Some(candidate) =
+        parse_bounded(sources, SourceType::mjs(), false, 8192, true, |modules| {
+            Ok(match_sites(sources, modules.map(|(_, s)| s)))
+        })?
     else {
         return Ok(None);
     };
-    Ok(changes.into_iter().map(|p| p.finish(path, files)).collect())
+    let composition = if candidate.exact {
+        None
+    } else {
+        let Some(profile) = patterns else {
+            return Ok(None);
+        };
+        let Some(steps) = composition::check(sources, &candidate.changes, profile)? else {
+            return Ok(None);
+        };
+        Some(steps)
+    };
+    let callbacks = candidate
+        .changes
+        .into_iter()
+        .map(|p| p.finish(path, files))
+        .collect::<Option<_>>();
+    Ok(callbacks.map(|callbacks| ArrayComparison {
+        callbacks,
+        composition,
+    }))
 }
