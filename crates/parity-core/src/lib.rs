@@ -11,7 +11,7 @@ pub use frontend::{
     JsxProject, Language, Layout, Lowered, ModuleSource, Path as RecordPath, PreservedOperation,
     PreservedTest, ProjectFile, ProjectGraph, Receiver, Replacement, SYNTAX_BUDGET, Shape,
     SiteBinding, Slot, lower, lower_changes, lower_changes_with_helpers, lower_comparison,
-    lower_jsx, lower_locals, lower_module, lower_records,
+    lower_jsx, lower_locals, lower_module, lower_records, validate_emission,
 };
 pub use semantics::{
     BinaryOp, Domain, Expr, Function, Label, UnaryOp, Value, counterexamples, evaluate,

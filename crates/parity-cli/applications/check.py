@@ -1067,6 +1067,73 @@ def check_changes(cli, folder):
     print("Verified three replacements, checked trusted sources in Node and reproduced the H route regression")
 
 
+def check_emission(cli, folder):
+    changes = json.loads((here.parent / "changes.schema.json").read_text())
+    registry = Registry().with_resource(changes["$id"], Resource.from_contents(changes))
+    contract = json.loads((here.parent / "emission.schema.json").read_text())
+    Draft202012Validator.check_schema(contract)
+    validator = Draft202012Validator(contract, registry=registry)
+    base = folder / "emission"
+    selectors = {
+        "original": 'return route === "H" ? "S" : route',
+        "same": 'return route === "H" ? "S" : route',
+        "rewrite": 'if (route === "H") return "S"; return route',
+        "broken": 'return route',
+    }
+    outputs = {}
+    for side, body in selectors.items():
+        source = base / side / "source"
+        source.mkdir(parents=True)
+        files = {
+            "page.tsx": 'export function Page(){return <main>hello</main>}' if side == "original" else (
+                'import type * as React from "react"; export function Page(): React.JSX.Element {return <main>hello</main>}'),
+            "route.mts": f'export function normalize(route: string){{{body}}}',
+            "effect.js": 'throw new Error("do not evaluate")',
+            "index.ts": 'import "./effect.js"; export { Page } from "./page.js"',
+            "layout.jsx": 'export default function Layout(){return <section/>}',
+            "extra.mjs": 'export const name = "extra"',
+        }
+        for name, text in files.items():
+            (source / name).write_text(text)
+        (source / "tsconfig.json").write_text('{"extends":"./absent.json"}')
+        project = source.parent / "manual.json"
+        project.write_text(json.dumps({"files": [f"source/{name}" for name in files], "compilerOptions": {
+            "module": "ESNext", "target": "ESNext", "moduleDetection": "force", "jsx": "react-jsx",
+            "verbatimModuleSyntax": True, "isolatedModules": True, "allowJs": True, "noCheck": True,
+            "noResolve": True, "types": [], "noEmitOnError": True, "newLine": "lf",
+            "rootDir": "source", "outDir": "out"}}))
+        subprocess.run(["pnpm", "exec", "tsc", "--project", project], cwd=root, check=True, timeout=60)
+        outputs[side] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (source.parent / "out").iterdir()}
+        if side == "original":
+            continue
+        proc = subprocess.run([cli, "emission", base / "original/source", source], capture_output=True, timeout=60)
+        report = json.loads(proc.stdout)
+        validator.validate(report)
+        (base / f"{side}.json").write_bytes(proc.stdout)
+        wanted = {"same": "PROVEN_EQUIVALENT", "rewrite": "SOLVER_VERIFIED", "broken": "NOT_EQUIVALENT"}
+        if proc.returncode != int(side == "broken") or report["status"] != wanted[side]:
+            raise RuntimeError(report)
+        if report["coverage"]["modules"] != [6, 6] or report["coverage"]["identical_emission"] != 1:
+            raise RuntimeError(report)
+        for row in report["changes"]:
+            if row["emitted_sha256"] != [outputs[k][row["runtime_path"]] for k in ("original", side)]:
+                raise RuntimeError(row)
+        if side == "same":
+            if outputs["original"] != outputs[side] or "selector_evidence" in report:
+                raise RuntimeError("Identity must match independent TypeScript emission")
+        else:
+            if validator.is_valid(dict(report, status="PROVEN_EQUIVALENT")):
+                raise RuntimeError("Accepted a selector result as output identity")
+            without_evidence = report.copy()
+            del without_evidence["selector_evidence"]
+            if validator.is_valid(without_evidence):
+                raise RuntimeError("Accepted a missing solver report")
+        report["compiler"]["options"]["jsx"] = "preserve"
+        if validator.is_valid(report):
+            raise RuntimeError("Accepted a modified compiler profile")
+    print("Checked pinned TypeScript emission, mixed solver results and a route mutation against independent output")
+
+
 def check_build(cli, folder):
     source_tree = folder / "source"
     source_tree.mkdir()
@@ -1095,6 +1162,7 @@ def check_build(cli, folder):
     check_hooks(cli, folder)
     check_linked_views(cli, folder, application_schema)
     check_changes(cli, folder)
+    check_emission(cli, folder)
     check_jsx_changes(cli, folder)
     check_guard_effects(cli, folder)
     check_effect_changes(cli, folder)

@@ -1,4 +1,5 @@
 pub(super) mod changes;
+pub(super) mod emission;
 mod locals;
 mod snapshot;
 mod views;

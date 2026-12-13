@@ -1,0 +1,307 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:parity:emission:v1",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": "parity.emission.v1" },
+    "semantic_model": { "const": "isolated-esm-v1" },
+    "status": {
+      "enum": [
+        "PROVEN_EQUIVALENT",
+        "SOLVER_VERIFIED",
+        "NOT_EQUIVALENT",
+        "UNSUPPORTED",
+        "INCONCLUSIVE",
+        "TIMEOUT"
+      ]
+    },
+    "parity": { "$ref": "#/$defs/text" },
+    "scope": { "$ref": "#/$defs/text" },
+    "observable_equivalence": { "$ref": "#/$defs/text" },
+    "input_domain": { "$ref": "#/$defs/text" },
+    "assumptions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/text" } },
+    "trusted_computing_base": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/text" }
+    },
+    "compiler": {
+      "const": {
+        "libraries_sha256": "5ea718c4cb8821451f1c65518847d16124f5cf75a466681bd1c0b0f653917e56",
+        "options": {
+          "allowJs": true,
+          "isolatedModules": true,
+          "jsx": "react-jsx",
+          "module": "ESNext",
+          "moduleDetection": "force",
+          "newLine": "lf",
+          "noCheck": true,
+          "noEmitOnError": true,
+          "noResolve": true,
+          "outDir": "out",
+          "rootDir": "source",
+          "target": "ESNext",
+          "types": [],
+          "verbatimModuleSyntax": true
+        },
+        "platform": "linux-x64",
+        "sha256": "4f2de678286401759b3fb4475bafe35b8f32b4b3a07d92642bbf37eadc9b34a4",
+        "version": "7.0.2"
+      }
+    },
+    "compiler_ms": { "type": "object", "additionalProperties": { "type": "number", "minimum": 0 } },
+    "duration_ms": { "type": "number", "minimum": 0 },
+    "resource_budget": { "type": "object" },
+    "changes": { "type": "array", "minItems": 0, "items": { "$ref": "#/$defs/row" } },
+    "coverage": {
+      "type": "object",
+      "properties": {
+        "files": { "type": "integer", "minimum": 1 },
+        "changed": { "type": "integer", "minimum": 0 },
+        "unchanged": { "type": "integer", "minimum": 0 },
+        "identical_emission": { "type": "integer", "minimum": 0 },
+        "solver_verified": { "type": "integer", "minimum": 0 },
+        "different": { "type": "integer", "minimum": 0 },
+        "unresolved": { "type": "integer", "minimum": 0 },
+        "modules": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "type": "integer", "minimum": 1 },
+          "maxItems": 2
+        }
+      },
+      "required": [
+        "files",
+        "changed",
+        "unchanged",
+        "identical_emission",
+        "solver_verified",
+        "different",
+        "unresolved",
+        "modules"
+      ]
+    },
+    "snapshot_sha256": {
+      "type": "array",
+      "minItems": 2,
+      "items": { "$ref": "#/$defs/sha256" },
+      "maxItems": 2
+    },
+    "emitted_snapshot_sha256": {
+      "type": "array",
+      "minItems": 2,
+      "items": { "$ref": "#/$defs/sha256" },
+      "maxItems": 2
+    },
+    "origin": { "type": "object" },
+    "diagnostic": { "$ref": "#/$defs/text" },
+    "selector_evidence": { "$ref": "urn:parity:changes:v1" },
+    "evidence_kind": { "enum": ["emitted_byte_identity", "emitted_selectors", "partial_emission"] }
+  },
+  "required": [
+    "schema_version",
+    "semantic_model",
+    "status",
+    "parity",
+    "scope",
+    "observable_equivalence",
+    "input_domain",
+    "assumptions",
+    "trusted_computing_base",
+    "compiler",
+    "compiler_ms",
+    "duration_ms",
+    "resource_budget",
+    "changes"
+  ],
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "row": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "enum": [
+            "PROVEN_EQUIVALENT",
+            "SOLVER_VERIFIED",
+            "NOT_EQUIVALENT",
+            "UNSUPPORTED",
+            "INCONCLUSIVE",
+            "TIMEOUT"
+          ]
+        },
+        "paths": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/text" }] },
+          "maxItems": 2
+        },
+        "runtime_path": { "$ref": "#/$defs/text" },
+        "source_sha256": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/sha256" }] },
+          "maxItems": 2
+        },
+        "emitted_sha256": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/sha256" }] },
+          "maxItems": 2
+        },
+        "method": { "enum": ["byte_identity", "selector", "unhandled"] }
+      },
+      "required": ["status", "paths", "runtime_path", "source_sha256", "emitted_sha256", "method"],
+      "allOf": [
+        {
+          "if": { "properties": { "method": { "const": "unhandled" } } },
+          "then": {
+            "required": ["diagnostic"],
+            "properties": {
+              "status": { "const": "UNSUPPORTED" },
+              "diagnostic": { "$ref": "#/$defs/text" }
+            }
+          },
+          "else": {
+            "properties": {
+              "paths": {
+                "type": "array",
+                "minItems": 2,
+                "items": { "$ref": "#/$defs/text" },
+                "maxItems": 2
+              },
+              "source_sha256": {
+                "type": "array",
+                "minItems": 2,
+                "items": { "$ref": "#/$defs/sha256" },
+                "maxItems": 2
+              },
+              "emitted_sha256": {
+                "type": "array",
+                "minItems": 2,
+                "items": { "$ref": "#/$defs/sha256" },
+                "maxItems": 2
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "byte_identity" } } },
+          "then": { "properties": { "status": { "const": "PROVEN_EQUIVALENT" } } },
+          "else": { "properties": { "status": { "not": { "const": "PROVEN_EQUIVALENT" } } } }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["coverage"] },
+      "then": {
+        "required": [
+          "origin",
+          "snapshot_sha256",
+          "emitted_snapshot_sha256",
+          "compiler_ms",
+          "coverage",
+          "evidence_kind"
+        ],
+        "properties": { "compiler_ms": { "required": ["original", "candidate"] } }
+      },
+      "else": {
+        "required": ["diagnostic"],
+        "properties": {
+          "status": { "enum": ["TIMEOUT", "UNSUPPORTED", "INCONCLUSIVE"] },
+          "changes": { "maxItems": 0 },
+          "evidence_kind": false,
+          "selector_evidence": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": { "enum": ["PROVEN_EQUIVALENT", "SOLVER_VERIFIED", "NOT_EQUIVALENT"] }
+        }
+      },
+      "then": {
+        "required": [
+          "origin",
+          "snapshot_sha256",
+          "emitted_snapshot_sha256",
+          "compiler_ms",
+          "coverage",
+          "evidence_kind"
+        ],
+        "properties": {
+          "coverage": { "properties": { "unresolved": { "const": 0 } } },
+          "changes": {
+            "type": "array",
+            "minItems": 0,
+            "items": {
+              "properties": {
+                "status": { "enum": ["PROVEN_EQUIVALENT", "SOLVER_VERIFIED", "NOT_EQUIVALENT"] }
+              }
+            }
+          }
+        }
+      },
+      "else": { "properties": { "evidence_kind": { "const": "partial_emission" } } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "PROVEN_EQUIVALENT" } } },
+      "then": {
+        "properties": {
+          "evidence_kind": { "const": "emitted_byte_identity" },
+          "selector_evidence": false,
+          "coverage": {
+            "properties": { "solver_verified": { "const": 0 }, "different": { "const": 0 } }
+          },
+          "changes": {
+            "type": "array",
+            "minItems": 0,
+            "items": { "properties": { "method": { "const": "byte_identity" } } }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "enum": ["SOLVER_VERIFIED", "NOT_EQUIVALENT"] } } },
+      "then": {
+        "required": ["selector_evidence"],
+        "properties": { "evidence_kind": { "const": "emitted_selectors" } }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "const": "SOLVER_VERIFIED" } } },
+      "then": {
+        "properties": {
+          "selector_evidence": { "properties": { "status": { "const": "SOLVER_VERIFIED" } } },
+          "coverage": {
+            "properties": {
+              "solver_verified": { "type": "integer", "minimum": 1 },
+              "different": { "const": 0 }
+            }
+          },
+          "changes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "properties": { "status": { "enum": ["PROVEN_EQUIVALENT", "SOLVER_VERIFIED"] } }
+            },
+            "contains": { "properties": { "status": { "const": "SOLVER_VERIFIED" } } }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } },
+      "then": {
+        "properties": {
+          "selector_evidence": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } },
+          "coverage": { "properties": { "different": { "type": "integer", "minimum": 1 } } },
+          "changes": { "contains": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } } }
+        }
+      }
+    }
+  ]
+}
