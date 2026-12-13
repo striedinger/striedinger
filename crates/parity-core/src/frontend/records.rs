@@ -4,12 +4,9 @@ use oxc_ast::ast::Expression;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Identity of a static property chain, independent of parameter names.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct Path {
-    /// Zero-based parameter position.
     pub parameter: usize,
-    /// Decoded static keys in access order.
     pub fields: Vec<String>,
 }
 
@@ -29,18 +26,13 @@ impl Path {
     }
 }
 
-/// A scalar solver variable shared across both sides of a comparison.
 #[derive(Debug, Serialize)]
 pub struct Slot {
-    /// Position and field path.
     pub path: Path,
-    /// True for an optional record's existence bit, false for a scalar value.
     pub presence: bool,
-    /// Runtime range of the projected variable.
     pub domain: Domain,
 }
 
-/// Baseline record contract and deterministic shared projection.
 #[derive(Debug, Serialize)]
 pub struct Layout {
     arity: usize,
@@ -260,11 +252,7 @@ impl Context<'_> {
     }
 }
 
-/// Lower both declarations against the immutable shape observed in the baseline.
-/// Scalar fields range over the full primitive input domain, including undefined.
-///
-/// # Errors
-/// Rejects new record preconditions, possible unguarded reads and oversized projections.
+#[doc = "# Errors\nRejects new record preconditions, possible unguarded reads and oversized projections."]
 pub fn lower_records(
     sources: [&str; 2],
     languages: [Language; 2],
@@ -376,37 +364,31 @@ impl Layout {
         })
     }
 
-    /// Strict string equality tests represented by Boolean solver inputs.
     #[must_use]
     pub const fn predicates(&self) -> &BTreeMap<usize, Label> {
         &self.predicates
     }
 
-    /// Source argument count before projection.
     #[must_use]
     pub const fn arity(&self) -> usize {
         self.arity
     }
 
-    /// Positional arguments to the two lowered scalar functions.
     #[must_use]
     pub fn slots(&self) -> &[Slot] {
         &self.slots
     }
 
-    /// All paths required to be records when present.
     #[must_use]
     pub const fn records(&self) -> &BTreeSet<Path> {
         &self.records
     }
 
-    /// Record paths which must be frozen arrays with a null prototype.
     #[must_use]
     pub const fn arrays(&self) -> &BTreeSet<Path> {
         &self.arrays
     }
 
-    /// Index of an optional record's existence variable, if any.
     #[must_use]
     pub fn presence(&self, path: &Path) -> Option<usize> {
         self.slots

@@ -11,23 +11,16 @@ use oxc_span::GetSpan;
 use serde::Serialize;
 use std::{collections::BTreeMap, sync::Arc};
 
-/// One immutable snapshot file, keyed by its relative runtime ESM path.
 #[derive(Clone, Copy)]
 pub struct ModuleSource<'a> {
-    /// Source text before erasure.
     pub text: &'a str,
-    /// Grammar of this snapshot.
     pub language: Language,
 }
 
-/// A statically resolved runtime import.
 #[derive(Clone, Debug, Serialize)]
 pub struct Import {
-    /// Resolved path in this snapshot.
     pub module: String,
-    /// Public binding in the dependency.
     pub export: String,
-    /// Local alias.
     pub local: String,
 }
 
@@ -47,7 +40,6 @@ struct Linked {
     depth: usize,
 }
 
-/// Closed, acyclic module graph for one snapshot. No cross-snapshot cache.
 pub struct Application<'a> {
     sources: BTreeMap<String, ModuleSource<'a>>,
     modules: BTreeMap<String, Result<Module, String>>,
@@ -317,16 +309,12 @@ fn initialize(source: ModuleSource<'_>, mut bindings: Imports) -> Result<Imports
 }
 
 impl<'a> Application<'a> {
-    /// Index static import edges and check initialization independently of export lowering.
     #[must_use]
     pub fn new(sources: BTreeMap<String, ModuleSource<'a>>, intrinsics: Intrinsics) -> Self {
         Self::linked(sources, intrinsics, None)
     }
 
-    /// Derive the resolution graph and semantic sources from the same snapshot.
-    ///
-    /// # Errors
-    /// Rejects invalid project configuration and inconsistent runtime paths.
+    #[doc = "# Errors\nRejects invalid project configuration and inconsistent runtime paths."]
     pub fn project(
         config: &str,
         files: &BTreeMap<String, ProjectFile<'a>>,
@@ -381,7 +369,6 @@ impl<'a> Application<'a> {
         }
     }
 
-    /// Direct bindings in source order when the initialization check succeeded.
     #[must_use]
     pub fn imports(&self, path: &str) -> Option<&[Import]> {
         Some(&self.modules.get(path)?.as_ref().ok()?.edges)
@@ -486,10 +473,7 @@ impl<'a> Application<'a> {
         Ok(())
     }
 
-    /// Resolve both graphs independently before comparing the public operations at a path.
-    ///
-    /// # Errors
-    /// Rejects unresolved or cyclic imports and any unverified initialization.
+    #[doc = "# Errors\nRejects unresolved or cyclic imports and any unverified initialization."]
     pub fn compare(
         &mut self,
         other: &mut Self,

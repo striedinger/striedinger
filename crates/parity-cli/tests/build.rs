@@ -1,4 +1,3 @@
-//! Matching emitted modules, incomplete inventories and fail-closed scope.
 use serde_json::{Value, json};
 use std::{fs, process::Command};
 use tempfile::{TempDir, tempdir};

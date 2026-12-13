@@ -1,4 +1,3 @@
-//! End-to-end solver, reconstructed witness and policy tests.
 use serde_json::{Value, json};
 use std::{fs, process::Command};
 use tempfile::tempdir;

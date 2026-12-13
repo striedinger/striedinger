@@ -1,4 +1,3 @@
-"""Cross-check candidate local edges with a trusted workspace TypeScript installation."""
 import argparse
 from hashlib import sha256
 import json
@@ -67,7 +66,7 @@ def audit(report, directory):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description='Cross-check candidate local edges with a trusted workspace TypeScript installation.')
     parser.add_argument("report", type=Path)
     parser.add_argument("candidate", type=Path)
     args = parser.parse_args()

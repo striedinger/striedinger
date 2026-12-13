@@ -1,4 +1,3 @@
-//! Source and emitted module comparisons, coverage gaps and proof boundaries.
 use serde_json::{Value, json};
 use std::{fs, process::Command};
 use tempfile::tempdir;

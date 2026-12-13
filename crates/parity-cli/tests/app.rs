@@ -1,4 +1,3 @@
-//! End-to-end application checks across source trees and immutable Git baselines.
 use serde_json::{Value, json};
 use std::{fs, path::Path, process::Command};
 use tempfile::tempdir;
