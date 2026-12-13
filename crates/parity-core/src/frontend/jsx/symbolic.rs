@@ -245,6 +245,11 @@ impl JsxComparison {
     }
 
     #[must_use]
+    pub fn lowering_cost(&self) -> usize {
+        self.declarations.iter().map(|item| item.cost).sum()
+    }
+
+    #[must_use]
     pub fn props(&self) -> &[String] {
         &self.props
     }

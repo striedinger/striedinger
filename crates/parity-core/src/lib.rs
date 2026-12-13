@@ -9,8 +9,8 @@ pub use certificate::{
 pub use frontend::{
     Application, Comparison, Entry, Import, Intrinsics, JsxComparison, JsxProject, Language,
     Layout, Lowered, ModuleSource, Path as RecordPath, ProjectFile, ProjectGraph, Replacement,
-    SYNTAX_BUDGET, Shape, Slot, lower, lower_changes, lower_comparison, lower_jsx, lower_locals,
-    lower_module, lower_records,
+    SYNTAX_BUDGET, Shape, SiteBinding, Slot, lower, lower_changes, lower_comparison, lower_jsx,
+    lower_locals, lower_module, lower_records,
 };
 pub use semantics::{
     BinaryOp, Domain, Expr, Function, Label, UnaryOp, Value, counterexamples, evaluate,

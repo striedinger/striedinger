@@ -554,7 +554,9 @@ def check_jsx_changes(cli, folder):
     contract = json.loads((here.parent / "changes.schema.json").read_text())
     validator = Draft202012Validator(contract)
     base = folder / "jsx-changes"
-    original = """export function Control({current, playing}: Flags) {
+    original = """export function Control(input: Flags) {
+  const {current} = input;
+  const [playing] = read(input);
   return <button active={current && !playing}>{current && playing ? "pause" : "play"}</button>;
 }"""
     rewrite = original.replace("current && playing", "playing && current").replace("!playing", "(!playing)")
@@ -576,6 +578,10 @@ def check_jsx_changes(cli, folder):
             raise RuntimeError(report)
         if validator.is_valid(dict(report, semantic_model="selector-js-v1")):
             raise RuntimeError("JSX expression treated as an isolated function")
+        if validator.is_valid(dict(report, semantic_model="selector-jsx-v1")):
+            raise RuntimeError("Local reads accepted under parameter-only semantics")
+        if any(v["kind"] != "const" for side in entries[1]["site_bindings"] for v in side.values()):
+            raise RuntimeError("Expected two destructured constants")
         if code:
             witness = entries[1]["counterexamples"][0]
             if entries[1]["parameters"] != ["current", "playing"] or any(v["kind"] != "boolean" for v in witness["inputs"]):
@@ -589,12 +595,16 @@ def check_jsx_changes(cli, folder):
                for name in ["original", "rewrite", "mutation"]]
     oracle = """
 function make(tag, props, child) { return [props.active, child]; }
+let reads = 0;
+function read(input) { reads++; return [input.playing]; }
 const values = [undefined, null, false, true, 0, -0, NaN, -1, 0n, Symbol(), "", "ok", {}];
 for (const current of values) for (const playing of values) {
   const input = {current, playing};
   const [a,x] = original(input);
   const [b,y] = rewrite(input);
   const [c,z] = mutation(input);
+  if (reads !== 3) throw Error("changed initializer count");
+  reads = 0;
   if (!Object.is(a,b) || !Object.is(b,c) || x !== y || (x !== z) !== (!!current !== !!playing)) throw Error();
 }
 const [current, playing] = JSON.parse(process.argv[2]);

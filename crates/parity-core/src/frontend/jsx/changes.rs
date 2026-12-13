@@ -7,7 +7,16 @@ use crate::frontend::parse_bounded;
 use oxc_ast::ast::{BindingPattern, VariableDeclarationKind};
 use std::collections::BTreeMap;
 
+#[derive(Clone, Copy, serde::Serialize)]
+pub struct SiteBinding {
+    pub kind: &'static str,
+    pub start_byte: u32,
+    pub end_byte: u32,
+    pub initialized_by_byte: u32,
+}
+
 pub struct Replacement {
+    pub site_bindings: Option<[BTreeMap<String, SiteBinding>; 2]>,
     pub kind: &'static str,
     pub name: String,
     pub parameters: Vec<String>,
@@ -294,6 +303,7 @@ pub fn lower_changes(path: &str, sources: [&str; 2]) -> Result<Vec<Replacement>,
         };
         changes.push(Replacement {
             kind: "function",
+            site_bindings: None,
             name: a.name,
             parameters: a.parameters,
             comparison,

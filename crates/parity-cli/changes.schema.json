@@ -18,7 +18,7 @@
   ],
   "properties": {
     "schema_version": { "const": "parity.changes.v1" },
-    "semantic_model": { "enum": ["selector-js-v1", "selector-jsx-v1"] },
+    "semantic_model": { "enum": ["selector-js-v1", "selector-jsx-v1", "selector-jsx-v2"] },
     "status": { "$ref": "#/$defs/status" },
     "scope": { "$ref": "#/$defs/text" },
     "input_domain": { "$ref": "#/$defs/text" },
@@ -38,6 +38,38 @@
   },
   "allOf": [
     {
+      "if": { "properties": { "semantic_model": { "const": "selector-jsx-v2" } } },
+      "then": {
+        "properties": {
+          "changes": {
+            "items": {
+              "properties": {
+                "obligations": {
+                  "items": {
+                    "required": ["kind"],
+                    "if": { "properties": { "kind": { "enum": ["jsx_value", "jsx_condition"] } } },
+                    "then": { "required": ["site_bindings"] }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "changes": {
+            "items": {
+              "properties": {
+                "obligations": { "items": { "not": { "required": ["site_bindings"] } } }
+              }
+            }
+          }
+        }
+      }
+    },
+
+    {
       "if": {
         "properties": {
           "changes": {
@@ -56,7 +88,9 @@
           }
         }
       },
-      "then": { "properties": { "semantic_model": { "const": "selector-jsx-v1" } } },
+      "then": {
+        "properties": { "semantic_model": { "enum": ["selector-jsx-v1", "selector-jsx-v2"] } }
+      },
       "else": { "properties": { "semantic_model": { "const": "selector-js-v1" } } }
     },
     {
@@ -154,6 +188,22 @@
       "properties": {
         "status": { "$ref": "#/$defs/status" },
         "kind": { "enum": ["function", "jsx_value", "jsx_condition"] },
+        "site_bindings": {
+          "$ref": "#/$defs/pair",
+          "items": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": ["kind", "start_byte", "end_byte", "initialized_by_byte"],
+              "properties": {
+                "kind": { "enum": ["const", "let", "parameter"] },
+                "start_byte": { "type": "integer", "minimum": 0 },
+                "end_byte": { "type": "integer", "minimum": 0 },
+                "initialized_by_byte": { "type": "integer", "minimum": 0 }
+              }
+            }
+          }
+        },
         "name": { "$ref": "#/$defs/text" },
         "parameters": { "type": "array", "items": { "type": "string" } },
         "query_sha256": { "$ref": "#/$defs/hash" },
