@@ -9,6 +9,7 @@ import tempfile
 
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
+from next_manifest import audit as audit_next
 from resolution import audit
 
 
@@ -222,6 +223,62 @@ def check_clock(cli, folder, validator):
         print(f'clock {case} {expected} {report["duration_ms"]:.2f} ms')
 
 
+def check_next(cli, folder, validator):
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        project = Path(tmp)
+        app = project / "app"
+        app.mkdir()
+        (project / "tsconfig.json").write_text(json.dumps({"compilerOptions": {"moduleResolution": "bundler"}}))
+        (app / "page.tsx").write_text("import {read} from './data'; export default function Page(){return <p>{read(1)}</p>}")
+        (app / "data.ts").write_text("export function read(x:number){return x+1}")
+        (app / "robots.ts").write_text("export default function robots(){return {ok:true}}")
+        (app / "icon.svg").write_text("<svg/>")
+        run = subprocess.run([cli, "project", project, project], cwd=root, capture_output=True, timeout=60)
+        report = json.loads(run.stdout)
+        validator.validate(report)
+        if run.returncode != 2 or report["status"] != "UNSUPPORTED":
+            raise RuntimeError("Expected partial application coverage")
+        types = project / ".next/types"
+        server = project / ".next/server"
+        types.mkdir(parents=True)
+        server.mkdir()
+        (types / "validator.ts").write_text('type Page = typeof import("../../app/page.js")')
+        manifest = server / "app-paths-manifest.json"
+        entries = {"/page": "app/page.js", "/robots.txt/route": "app/robots.txt/route.js",
+                   "/icon.svg/route": "app/icon.svg/route.js", "/_not-found/page": "app/_not-found/page.js"}
+        manifest.write_text(json.dumps(entries))
+        result = audit_next(report, project)
+        route = result["routes"]["/page"]
+        if (result["counts"] != {"direct": 1, "metadata_convention": 1, "asset_convention": 1, "unmatched": 1}
+                or route["file_status"] != "UNSUPPORTED" or route["static_imports"]["verified_modules"] != ["app/data.js"]
+                or result["missing_from_typegen"] or result["missing_from_graph"] or result["missing_from_manifest"]):
+            raise RuntimeError(result)
+        manifest.write_text('{"/page":"app/page.js","/page":"app/else.js"}')
+        try:
+            audit_next(report, project)
+        except ValueError as error:
+            if "Duplicate JSON key" not in str(error):
+                raise
+        else:
+            raise RuntimeError("Duplicate manifest entry accepted")
+        manifest.write_text(json.dumps(entries))
+        (app / "data.ts").write_text("export const read = x => 0")
+        try:
+            audit_next(report, project)
+        except ValueError as error:
+            if "changed candidate" not in str(error):
+                raise
+        else:
+            raise RuntimeError("Stale candidate accepted")
+        (app / "robots.txt").mkdir()
+        (app / "robots.txt/route.ts").write_text("export function GET(){return 0}")
+        fresh = subprocess.run([cli, "project", project, project], cwd=root, capture_output=True, timeout=60)
+        ambiguous = audit_next(json.loads(fresh.stdout), project)
+        if ambiguous["routes"]["/robots.txt/route"]["mapping"] != "ambiguous":
+            raise RuntimeError("Conflicting metadata route resolved silently")
+        print("Next inventory checked direct, metadata, asset, generated, duplicate, ambiguous and stale inputs")
+
+
 def check_build(cli, folder):
     source_tree = folder / "source"
     source_tree.mkdir()
@@ -245,6 +302,7 @@ def check_build(cli, folder):
     check_application(cli, folder, percentage, application_schema)
     check_project(cli, folder, application_schema)
     check_clock(cli, folder, application_schema)
+    check_next(cli, folder, application_schema)
     output = subprocess.check_output([cli, "check", source_tree, folder / "emitted", "--assume-immutable-records"],
                                      cwd=root, timeout=30)
     build = json.loads(output)
