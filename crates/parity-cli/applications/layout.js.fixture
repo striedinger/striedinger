@@ -1,0 +1,42 @@
+for (const failure of ["", "next", "value", "close", "get", "call"]) {
+  const trace = [];
+  function mark(event) {
+    trace.push(event);
+    if (event === failure) throw new Error(event);
+  }
+  const items = {
+    [Symbol.iterator]() {
+      return {
+        next() {
+          mark("next");
+          return { done: false, get value() { mark("value"); return undefined; } };
+        },
+        return() {
+          mark("close");
+          return {};
+        },
+      };
+    },
+  };
+  const receiver = {
+    get read() {
+      mark("get");
+      return function (value) {
+        mark("call");
+        if (this !== receiver) throw new Error("receiver");
+        return value;
+      };
+    },
+  };
+  let outcome;
+  try {
+    outcome = read({items}, receiver);
+  } catch (error) {
+    outcome = error.message;
+  }
+  const all = ["next", "value", "close", "get", "call"];
+  const expected = failure ? all.slice(0, all.indexOf(failure) + 1) : all;
+  if (outcome !== (failure || "fallback") || String(trace) !== String(expected)) {
+    throw new Error(JSON.stringify({outcome, trace}));
+  }
+}

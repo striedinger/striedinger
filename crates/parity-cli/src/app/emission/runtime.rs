@@ -1,8 +1,8 @@
 use super::{BTreeMap, Json, Snapshot, identity, json, sha256};
 use parity_core::{
     ECMA262_REVISION, binding_identity, call_group_identity, callback_equivalence,
-    comment_identity, data_props, regexp_intrinsic_equivalence, string_intrinsic_equivalence,
-    unicode17_intrinsic_equivalence,
+    comment_identity, data_props, layout_identity, regexp_intrinsic_equivalence,
+    string_intrinsic_equivalence, unicode17_intrinsic_equivalence,
 };
 
 const DATA_PROPS: &str = "Every invocation of each relocated export on either side, including construction, receives a non-null ordinary object as its first argument. All own properties are data properties and the prototype is null or an unmodified intrinsic Object.prototype. No observation of weak reachability or garbage collection.";
@@ -188,6 +188,32 @@ pub(super) fn policy<'a>(
     Ok((selected, args))
 }
 
+fn syntax(a: &str, b: &str) -> Option<(String, Json)> {
+    Some(if let Ok(Some(binding)) = binding_identity([a, b]) {
+        (
+            binding.canonical,
+            json!({"method":"binding_identity","comma_bytes":binding.comma_bytes}),
+        )
+    } else if let Ok(Some(comments)) = comment_identity([a, b]) {
+        (
+            comments.canonical,
+            json!({"method":"comment_identity","removed_lines":comments.removed_lines}),
+        )
+    } else if let Ok(Some(calls)) = call_group_identity([a, b]) {
+        (
+            calls.canonical,
+            json!({"method":"call_group_identity","group_bytes":calls.group_bytes}),
+        )
+    } else if let Ok(Some(layout)) = layout_identity([a, b]) {
+        (
+            layout.canonical,
+            json!({"method":"layout_identity","layout":{"model":"esm-layout-v1","edits":layout.edits}}),
+        )
+    } else {
+        return None;
+    })
+}
+
 pub(super) fn normalize(
     inputs: &[Snapshot; 2],
     outputs: &mut [Snapshot; 2],
@@ -228,21 +254,8 @@ pub(super) fn normalize(
         let (Ok((_, a)), Ok((_, b))) = (&mut left.source, &mut right.source) else {
             continue;
         };
-        let (canonical, mut row) = if let Ok(Some(binding)) = binding_identity([a, b]) {
-            (
-                binding.canonical,
-                json!({"method":"binding_identity","comma_bytes":binding.comma_bytes}),
-            )
-        } else if let Ok(Some(comments)) = comment_identity([a, b]) {
-            (
-                comments.canonical,
-                json!({"method":"comment_identity","removed_lines":comments.removed_lines}),
-            )
-        } else if let Ok(Some(calls)) = call_group_identity([a, b]) {
-            (
-                calls.canonical,
-                json!({"method":"call_group_identity","group_bytes":calls.group_bytes}),
-            )
+        let (canonical, mut row) = if let Some(proof) = syntax(a, b) {
+            proof
         } else if policy.regexp
             && let Ok(Some(matched)) = regex([a, b])
         {

@@ -8,7 +8,7 @@ pub struct BindingIdentity {
     pub canonical: String,
 }
 
-fn offsets(source: &str, semantic: &Semantic<'_>) -> Vec<u32> {
+pub(super) fn offsets(source: &str, semantic: &Semantic<'_>) -> Vec<u32> {
     let mut positions = Vec::new();
     for node in semantic.nodes().iter() {
         let AstKind::ObjectPattern(pattern) = node.kind() else {

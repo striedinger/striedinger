@@ -18,6 +18,7 @@ from web_gate import check_emitted_conditions
 from join_cases import check_joins
 from array_callback_cases import check_array_callbacks
 from forward_cases import check_array_forward
+from layout_cases import check_layout
 from array_composition_cases import check_array_composition
 from unicode_runs import check_unicode_runs
 from batch_cases import check_batches
@@ -1805,6 +1806,7 @@ def check_runtime(cli, folder):
     check_string_probes(cli, folder, validator)
     check_comment_lines(cli, folder, validator, emission)
     check_call_groups(cli, folder, validator, emission)
+    check_layout(cli, folder, validator, emission)
     check_regexp_policy(cli, folder, validator, emission)
     check_string_calls(cli, folder, validator, emission)
     check_unicode_runs(cli, folder, validator, emission)

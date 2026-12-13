@@ -154,7 +154,14 @@
               "array_forward": false
             }
           }
-        ]
+        ],
+        "if": {
+          "not": {
+            "required": ["method"],
+            "properties": { "method": { "const": "layout_identity" } }
+          }
+        },
+        "then": { "properties": { "layout": false } }
       }
     },
     "coverage": {
@@ -168,7 +175,8 @@
         "regexp_equivalence": { "type": "integer", "minimum": 0 },
         "data_props_equivalence": { "type": "integer", "minimum": 0 },
         "array_callback_equivalence": { "type": "integer", "minimum": 0, "maximum": 256 },
-        "array_forward_equivalence": { "type": "integer", "minimum": 0, "maximum": 256 }
+        "array_forward_equivalence": { "type": "integer", "minimum": 0, "maximum": 256 },
+        "layout_identity": { "type": "integer", "minimum": 1 }
       }
     },
     "snapshot_sha256": { "$ref": "urn:parity:emission:v1#/properties/snapshot_sha256" },
@@ -1663,7 +1671,9 @@
         "canonical_sha256"
       ],
       "properties": {
-        "method": { "enum": ["binding_identity", "comment_identity", "call_group_identity"] },
+        "method": {
+          "enum": ["binding_identity", "comment_identity", "call_group_identity", "layout_identity"]
+        },
         "status": { "const": "PROVEN_EQUIVALENT" },
         "runtime_path": { "$ref": "urn:parity:emission:v1#/$defs/text" },
         "paths": {
@@ -1720,7 +1730,42 @@
         "binding": false,
         "array_callbacks": false,
         "composition": false,
-        "array_forward": false
+        "array_forward": false,
+        "layout": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["model", "edits"],
+          "properties": {
+            "model": { "const": "esm-layout-v1" },
+            "edits": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind", "span"],
+                  "properties": {
+                    "kind": { "enum": ["array_comma", "object_comma", "member_break"] },
+                    "span": {
+                      "type": "array",
+                      "minItems": 2,
+                      "maxItems": 2,
+                      "items": { "type": "integer", "minimum": 0, "maximum": 65536 }
+                    }
+                  }
+                }
+              },
+              "contains": {
+                "contains": {
+                  "properties": { "kind": { "enum": ["array_comma", "member_break"] } }
+                }
+              }
+            }
+          }
+        }
       },
       "if": { "properties": { "method": { "const": "comment_identity" } } },
       "then": {
@@ -1734,8 +1779,15 @@
           "properties": { "comma_bytes": false, "removed_lines": false }
         },
         "else": {
-          "required": ["comma_bytes"],
-          "properties": { "removed_lines": false, "group_bytes": false }
+          "if": { "properties": { "method": { "const": "layout_identity" } } },
+          "then": {
+            "required": ["layout"],
+            "properties": { "comma_bytes": false, "removed_lines": false, "group_bytes": false }
+          },
+          "else": {
+            "required": ["comma_bytes"],
+            "properties": { "removed_lines": false, "group_bytes": false }
+          }
         }
       }
     },
@@ -7108,6 +7160,10 @@
                             "properties": { "call_group_identity": { "minimum": 1 } }
                           }
                         }
+                      },
+                      {
+                        "required": ["coverage"],
+                        "properties": { "coverage": { "required": ["layout_identity"] } }
                       }
                     ]
                   },
@@ -8072,6 +8128,23 @@
           "coverage": { "properties": { "array_forward_equivalence": false } }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "changes": {
+            "contains": {
+              "required": ["method"],
+              "properties": { "method": { "const": "layout_identity" } }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": ["coverage"],
+        "properties": { "coverage": { "required": ["layout_identity", "call_group_identity"] } }
+      },
+      "else": { "properties": { "coverage": { "properties": { "layout_identity": false } } } }
     }
   ]
 }
