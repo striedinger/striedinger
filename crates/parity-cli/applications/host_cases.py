@@ -134,3 +134,72 @@ def check_host_proofs(cli, folder, validator):
     if absent.exists():
         raise RuntimeError("Empty proof created")
     print("Checked source-bound JSX host certificates, Lean audit, tamper rejection and stale source handling")
+
+
+def check_host_returns(cli, folder, validator, emission):
+    roots = [folder / "host-return" / side / "source" for side in ("original", "candidate")]
+    for i, path in enumerate(roots):
+        path.mkdir(parents=True)
+        canvas = '<canvas ref={ref}>{label}</canvas>' if i else '<canvas ref={ref} role="img"/>'
+        (path / "preview.tsx").write_text("""
+import {useRef as cell, useEffect as register} from "react"
+export function Preview({size:dimensions,label}) {
+  const ref = cell(null)
+  register(function draw(){throw Error("commit only")},[dimensions.width])
+  return <main>🎨""" + canvas + """</main>
+}
+export function Throwing({label}) {
+  return <main>""" + canvas.replace(" ref={ref}", "") + """{fail()}</main>
+}
+""")
+        cfg = path.parent / "config.json"
+        cfg.write_text(json.dumps(dict(files=["source/preview.tsx"],
+                                       compilerOptions=emission["properties"]["compiler"]["const"]["options"])))
+        subprocess.run(["pnpm", "exec", "tsc", "--project", cfg], check=True, timeout=30)
+    proc = subprocess.run([cli, "emission", "--runtime", *roots], capture_output=True, timeout=60)
+    report = json.loads(proc.stdout)
+    validator.validate(report)
+    returns = report["host_returns"]
+    pair, = returns["pairs"]
+    file = report["host_changes"]["files"][pair["file"]]
+    site = file["sites"][pair["site"]]
+    if (report["status"] != "UNSUPPORTED" or proc.returncode != 2 or returns["status"] != "NOT_EQUIVALENT"
+            or len(file["sites"]) != 2 or site["export"] != "Preview" or site["path"] != ["children", {"index": 1}]):
+        raise RuntimeError(returns)
+    driver = """
+const peers = require("node:module").createRequire(require.resolve("@testing-library/react"));
+const {jsx:_jsx,jsxs:_jsxs} = peers("react/jsx-runtime");
+const {useRef:cell,useEffect:register,createElement} = peers("react");
+const {renderToStaticMarkup} = peers("react-dom/server");
+const assert = require("node:assert/strict");
+function fail(){throw Error("sibling")}
+for (const width of [0, -0, NaN, 2, undefined]) {
+  const props = {__proto__:null, size:{__proto__:null,width}, label:"Test"};
+  function Harness(){
+    const result = Preview(props).props.children[1];
+    console.log(JSON.stringify([result.type, Object.hasOwn(result.props,"role"), result.props.role]));
+    return null;
+  }
+  renderToStaticMarkup(createElement(Harness));
+  assert.throws(()=>Throwing(props), /sibling/);
+}
+assert.throws(()=>renderToStaticMarkup(createElement(()=>Preview(Object.create(null)))), TypeError);
+"""
+    for i, path in enumerate(roots):
+        emitted = (path.parent / "out" / "preview.js").read_bytes()
+        trace = pair["renders"][i]
+        host = site["hosts"][i]
+        if (hashlib.sha256(emitted).hexdigest() != file["emitted_sha256"][i] or trace["record_props"] != ["size"]
+                or [h["kind"] for h in trace["hooks"]] != ["ref", "effect"]
+                or trace["constructors"][0] != host["call"] or len(trace["constructors"]) != 2):
+            raise RuntimeError(trace)
+        body = "\n".join(emitted[slice(*s["declarations"][i])].decode() for s in file["sites"])
+        lines = subprocess.check_output(["node", "-"], input='"use strict";\n' + body + driver,
+                                        text=True, timeout=15).splitlines()
+        if [json.loads(v) for v in lines] != [[host["tag"]["value"], not i, host["role"].get("value")]] * 5:
+            raise RuntimeError(lines)
+    for edit in [dict(returns, status="PROVEN_EQUIVALENT"), dict(returns, assumptions=[]),
+                 dict(returns, pairs=[]), dict(returns, pairs=[dict(pair, renders=[])])]:
+        if validator.is_valid(dict(report, host_returns=edit)):
+            raise RuntimeError("Invalid initial render evidence")
+    print("Checked JSX initial render paths with React hooks, record requirements and a throwing sibling")

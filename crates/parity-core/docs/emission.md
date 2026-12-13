@@ -134,6 +134,32 @@ The scan considers unsupported selector pairs containing the literal React JSX r
 
 The [application fixture](../../parity-cli/applications/host_cases.py) independently compiles trusted TSX, renders it through React DOM and uses Testing Library queries in jsdom for both branches. An explicit role change can preserve an implicit role. The fixture is a test under the installed versions, with no browser or assistive technology claim.
 
+### Which changes survive the initial render?
+
+`emission --runtime` also checks whether a changed host occurs in the tree of descriptors returned by **directly invoking the paired exports**. For example, an image preview may allocate a canvas ref and register a drawing effect before returning a wrapper with a canvas child. Under the initial render model, the drawing callback has not run yet. A throw in the drawing callback does not prevent this return. A throw while evaluating the dependency list or a later sibling could prevent it.
+
+```sh
+jq '. as $r | .host_returns.pairs[]? | . as $p | $r.host_changes.files[$p.file] as $f | {module: $f.runtime_path, site: $f.sites[$p.site], renders: $p.renders}' report.json
+```
+
+`host_returns` is optional. It uses `parity.host-returns.v1`. The zero-based `file` and `site` indices refer to `host_changes.files[file].sites[site]` in this report. The two `renders` follow original and candidate order. Each records hook calls in order, the setup function span for effects, the return statement and the JSX constructor calls in evaluation order. Spans are half-open UTF-8 byte ranges in the identified emitted module. A missing entry gives no evidence either way. Limits of the host scan still apply.
+
+#### Contract
+
+For every listed pair and every input in its domain, both invocations return normally and the tag or explicit own role differs at the indicated path. The nested `NOT_EQUIVALENT` applies only to that observation. The application status and coverage do not change. Nothing here establishes that a route invokes these functions, that another component consumes its children, or that a DOM or accessibility difference follows.
+
+- Invoke each export on the same ordinary data record with null prototype and no getters, setters or proxies. For each name in the **union** of both `record_props` lists, the corresponding own value must also be such a record. This restriction is inferred from reads such as `dimensions.width`, including aliases. Other values may be arbitrary. A concrete witness is `Object.create(null)` with an empty null-prototype record assigned to every required name. No TypeScript annotation establishes this domain.
+- Assume initialized stable module bindings, sufficient resources, a fresh hook dispatcher and total inert JSX factories. `useRef(null)` returns a fresh ref. `useEffect` registers its setup without running user code. `jsx` and `jsxs` retain the supplied tag and own fields including children. Imported component types are opaque. These assumptions exclude default prop merging, development checks, ref callbacks, rendering children and commit work.
+- Only synchronous named exports with no parameters or one flat object binding qualify. Rest, defaults and computed bindings are excluded. Before the final return only constant ref declarations and direct effect registrations with ordinary function expressions and explicit dependency arrays are allowed. Imports are resolved lexically. The pass checks at most 32 bindings, 16 hooks and 256 value expressions with depth at most 32 per side.
+
+#### Why the result follows
+
+The checker tracks initialized bindings in statement order. Destructuring and one-level static member reads are total on the specified records. Missing leaves produce undefined. A missing intermediate record is outside the domain. Dependency expressions must complete before registration. Creating a function value does not evaluate its body. Allowed data expressions consist of literals, initialized reads, dormant functions and dense arrays, plus plain object data and JSX constructors in the return expression. No spread, accessors, computed keys, coercions, arbitrary calls or branches are accepted. Configs with key, __self or __source and calls with a third argument are excluded.
+
+By induction on these expressions, every accepted subexpression completes and each constructor is evaluated once. The checker inspects all siblings and preserves source order, including nested calls before their enclosing call. It then requires each changed site to appear in the corresponding constructor list. The remaining paths consist of child fields, ordinary props and array indices. Distinct static keys and inert factories preserve these paths into the returned tree. This is a structural argument trusted through TypeScript emission, Oxc binding resolution and the Rust checks. The separate Lean certificate below covers projected arguments only. It does not certify this initial render argument.
+
+The [React regression test](../../parity-cli/applications/host_cases.py) uses the server renderer to exercise real hook calls with a throwing setup, a missing intermediate record and an exception in a later sibling. It executes only a fixed test fixture. The verifier never executes the submitted components.
+
 ### Independently checked host differences
 
 Use `prove-hosts` when you need evidence that the selected JSX **arguments** must differ, including when some props are dynamic. Use a fresh file outside both compared trees. The artifact is deterministic for the same verifier, snapshots, compiler, policy and selected sites.

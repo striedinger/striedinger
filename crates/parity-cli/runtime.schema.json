@@ -114,7 +114,8 @@
     "producer_probes": { "$ref": "#/$defs/producerProbes" },
     "key_probes": { "$ref": "#/$defs/keyProbes" },
     "render_paths": { "$ref": "#/$defs/renderPaths" },
-    "host_changes": { "$ref": "#/$defs/hostChanges" }
+    "host_changes": { "$ref": "#/$defs/hostChanges" },
+    "host_returns": { "$ref": "#/$defs/hostReturns" }
   },
   "$defs": {
     "callbackCheck": {
@@ -1829,9 +1830,129 @@
       "if": { "properties": { "sites": { "const": 0 } } },
       "then": { "properties": { "files": { "maxItems": 0 } } },
       "else": { "properties": { "files": { "minItems": 1 } } }
+    },
+    "initialHook": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "call"],
+          "properties": { "kind": { "const": "ref" }, "call": { "$ref": "#/$defs/asyncSpan" } },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind", "call", "setup"],
+          "properties": {
+            "kind": { "const": "effect" },
+            "call": { "$ref": "#/$defs/asyncSpan" },
+            "setup": { "$ref": "#/$defs/asyncSpan" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "initialRender": {
+      "type": "object",
+      "required": ["record_props", "hooks", "returned", "constructors"],
+      "properties": {
+        "record_props": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 32,
+          "items": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "uniqueItems": true
+        },
+        "hooks": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/initialHook" }
+        },
+        "returned": { "$ref": "#/$defs/asyncSpan" },
+        "constructors": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/asyncSpan" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "returnPair": {
+      "type": "object",
+      "required": ["file", "site", "renders"],
+      "properties": {
+        "file": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "site": { "type": "integer", "minimum": 0, "maximum": 15 },
+        "renders": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/initialRender" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "hostReturns": {
+      "type": "object",
+      "required": [
+        "assumptions",
+        "input_domain",
+        "observable_equivalence",
+        "resource_budget",
+        "schema_version",
+        "scope",
+        "status",
+        "trusted_computing_base",
+        "pairs"
+      ],
+      "properties": {
+        "assumptions": {
+          "const": [
+            "Both modules and imported bindings are initialized and stable. Direct invocation uses a fresh hook dispatcher with sufficient resources.",
+            "useRef(null) returns a fresh ref. useEffect registers its setup without invoking it. Neither operation throws or runs user code.",
+            "jsx and jsxs are total, inert constructors preserving tag and own config fields, including children. Imported element types are opaque. No defaults, rendering, commit or ref callbacks."
+          ]
+        },
+        "input_domain": {
+          "const": "Same ordinary null-prototype data record as props on both sides. Each key in either record_props list must hold another such record. Other data values are unrestricted."
+        },
+        "observable_equivalence": {
+          "const": "Equal tag and explicit own role at the indexed host_changes path in the returned descriptor tree. Every listed pair differs."
+        },
+        "resource_budget": {
+          "const": { "depth": 32, "expressions": 256, "hooks": 16, "props": 32 }
+        },
+        "schema_version": { "const": "parity.host-returns.v1" },
+        "scope": {
+          "const": "Only the listed descriptor paths on direct initial invocation of each paired export. No application, effect, DOM or accessibility verdict."
+        },
+        "status": { "const": "NOT_EQUIVALENT" },
+        "trusted_computing_base": {
+          "const": [
+            "Pinned TypeScript emission",
+            "Oxc spans, syntax and binding resolution",
+            "Parity initial render rules, descriptor path matching and literal extraction"
+          ]
+        },
+        "pairs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/returnPair" }
+        }
+      },
+      "additionalProperties": false
     }
   },
   "allOf": [
+    {
+      "if": { "required": ["host_returns"] },
+      "then": {
+        "required": ["host_changes"],
+        "properties": { "host_changes": { "properties": { "sites": { "minimum": 1 } } } }
+      }
+    },
     {
       "if": { "required": ["host_changes"] },
       "then": {
