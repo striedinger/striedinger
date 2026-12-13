@@ -3,6 +3,7 @@ pub use paths::FramePaths;
 mod obligation;
 mod range;
 mod render;
+mod roles;
 use super::{
     continuations::{dynamic, range},
     emitted_jsx::{Props, descriptor, exported, imported, stable},
@@ -13,6 +14,7 @@ use oxc_semantic::Semantic;
 use oxc_span::{GetSpan, SourceType};
 pub use range::RangeWrite;
 pub use render::InitialRender;
+pub use roles::RoleCheck;
 use serde::Serialize;
 use std::{collections::BTreeMap, sync::Arc};
 
@@ -108,6 +110,8 @@ pub struct HostChange {
     hosts: [Host; 2],
     #[serde(skip)]
     configs: [obligation::Config; 2],
+    #[serde(skip)]
+    pub role_check: RoleCheck,
     #[serde(skip)]
     pub initial_render: Option<Arc<[InitialRender; 2]>>,
     #[serde(skip)]
@@ -266,6 +270,10 @@ impl<'a> Walk<'a, '_> {
                     export: self.name.to_owned(),
                     declarations: self.declarations,
                     path: self.path.clone(),
+                    role_check: roles::compare(
+                        [&before, &after],
+                        [original_props.as_ref(), candidate_props.as_ref()],
+                    ),
                     hosts: [before, after],
                     initial_render: None,
                     range_write: None,

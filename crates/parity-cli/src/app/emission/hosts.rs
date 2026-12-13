@@ -14,6 +14,7 @@ pub(super) fn run(
     let start = Instant::now();
     let mut files = Vec::new();
     let mut returns = Vec::new();
+    let mut roles = Vec::new();
     let mut writes = Vec::new();
     let mut frames = Vec::new();
     let mut modules = None;
@@ -50,6 +51,11 @@ pub(super) fn run(
             truncated = true;
         }
         for (index, row) in rows.iter().enumerate() {
+            roles.push(json!({
+                "file":files.len(), "site":index,
+                "return_pair":row.initial_render.as_ref().map(|_|returns.len()),
+                "check":row.role_check,
+            }));
             if let Some(renders) = row.initial_render.as_deref() {
                 if let Some(link) = &row.range_write {
                     if let Some(replay) = &link.replay {
@@ -83,21 +89,11 @@ pub(super) fn run(
         parent["frame_paths"] = path_report(&paths, frames.len() > 8);
     }
     range_evidence(parent, &writes, &frames);
+    if !roles.is_empty() {
+        parent["role_checks"] = role_report(&roles);
+    }
     if !returns.is_empty() {
-        parent["host_returns"] = json!({
-            "schema_version":"parity.host-returns.v1","status":"NOT_EQUIVALENT",
-            "scope":"Only the listed descriptor paths on direct initial invocation of each paired export. No application, effect, DOM or accessibility verdict.",
-            "input_domain":"Same ordinary null-prototype data record as props on both sides. Each key in either record_props list must hold another such record. Other data values are unrestricted.",
-            "observable_equivalence":"Equal tag and explicit own role at the indexed host_changes path in the returned descriptor tree. Every listed pair differs.",
-            "assumptions":[
-                "Both modules and imported bindings are initialized and stable. Direct invocation uses a fresh hook dispatcher with sufficient resources.",
-                "useRef(null) returns a fresh ref. useEffect registers its setup without invoking it. Neither operation throws or runs user code.",
-                "jsx and jsxs are total, inert constructors preserving tag and own config fields, including children. Imported element types are opaque. No defaults, rendering, commit or ref callbacks."
-            ],
-            "trusted_computing_base":["Pinned TypeScript emission","Oxc spans, syntax and binding resolution","Parity initial render rules, descriptor path matching and literal extraction"],
-            "resource_budget":{"props":32,"hooks":16,"depth":32,"expressions":256},
-            "pairs":returns
-        });
+        parent["host_returns"] = return_report(&returns);
     }
     parent["host_changes"] = json!({
         "schema_version":"parity.host-changes.v1","status":"INCONCLUSIVE",
@@ -109,6 +105,42 @@ pub(super) fn run(
         "resource_budget":{"files":FILES,"sites":LIMIT,"sites_per_file":16,"path_steps":32,"syntax_units":8192,"scheduling_seconds":SECONDS},
         "scanned":scanned,"skipped":skipped,"truncated":truncated,"sites":count,"duration_ms":start.elapsed().as_secs_f64()*1000.,"files":files,
     });
+}
+
+fn return_report(returns: &[Json]) -> Json {
+    json!({
+        "schema_version":"parity.host-returns.v1","status":"NOT_EQUIVALENT",
+        "scope":"Only the listed descriptor paths on direct initial invocation of each paired export. No application, effect, DOM or accessibility verdict.",
+        "input_domain":"Same ordinary null-prototype data record as props on both sides. Each key in either record_props list must hold another such record. Other data values are unrestricted.",
+        "observable_equivalence":"Equal tag and explicit own role at the indexed host_changes path in the returned descriptor tree. Every listed pair differs.",
+        "assumptions":[
+            "Both modules and imported bindings are initialized and stable. Direct invocation uses a fresh hook dispatcher with sufficient resources.",
+            "useRef(null) returns a fresh ref. useEffect registers its setup without invoking it. Neither operation throws or runs user code.",
+            "jsx and jsxs are total, inert constructors preserving tag and own config fields, including children. Imported element types are opaque. No defaults, rendering, commit or ref callbacks."
+        ],
+        "trusted_computing_base":["Pinned TypeScript emission","Oxc spans, syntax and binding resolution","Parity initial render rules, descriptor path matching and literal extraction"],
+        "resource_budget":{"props":32,"hooks":16,"depth":32,"expressions":256},
+        "pairs":returns
+    })
+}
+
+fn role_report(pairs: &[Json]) -> Json {
+    json!({
+        "schema_version":"parity.role-checks.v1","status":"INCONCLUSIVE",
+        "scope":"Only the selected HTML element in each host_changes slot. No reachability, mounting, browser accessibility, name, visibility or application verdict.",
+        "input_domain":"Every independent combination of recorded role alternatives. Dynamic alt and label attributes may be absent, empty or nonempty.",
+        "observable_equivalence":"Membership of this element in queryAllByRole for each modeled role, with hidden true and no other filters. Null denotes no matching role.",
+        "assumptions":[
+            "Both calls are reached and each host exists in the HTML namespace below the query container. Standard HTML and selector behavior. The element is queried directly, without shadow boundaries.",
+            "Literal role, alt, aria-label, aria-labelledby and range type attributes are preserved as recorded. Absent attributes stay absent. No unmodeled overrides or mutations.",
+            "Testing Library defaults except hidden true. No role fallbacks, name, description, state or value filters."
+        ],
+        "trusted_computing_base":["Pinned TypeScript emission and Oxc JSX extraction","Parity role mapping, literal attribute checks and finite comparison","Testing Library DOM and aria-query selector semantics"],
+        "versions":{"@testing-library/dom":"10.4.2","aria-query":"5.3.0"},
+        "rule":{"model":"role-queries-v1","theorem":"Parity.RoleQueries.sound","sha256":super::sha256(crate::proof::ROLE_QUERIES.as_bytes()),"checked_during_emission":false},
+        "resource_budget":{"sites":LIMIT,"alternatives_per_side":2},
+        "pairs":pairs
+    })
 }
 
 fn range_evidence(parent: &mut Json, writes: &[Json], frames: &[Json]) {

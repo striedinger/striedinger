@@ -290,7 +290,8 @@
         "sha256": "9aea80d1f0e3216e9249fc214ad5d8958b5970153d67811d4baf62efd48354a2",
         "checked_during_emission": false
       }
-    }
+    },
+    "role_checks": { "$ref": "#/$defs/roleChecks" }
   },
   "$defs": {
     "joinChecks": {
@@ -5435,6 +5436,247 @@
         { "required": ["comma_bytes"] },
         { "properties": { "removed": { "contains": { "minItems": 1 } } } }
       ]
+    },
+    "roleAttribute": {
+      "type": "object",
+      "required": ["name", "state", "span"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "enum": ["alt", "type", "aria-label", "aria-labelledby"] },
+        "state": { "enum": ["absent", "dynamic", "nonempty", "empty"] },
+        "span": {}
+      },
+      "if": { "properties": { "state": { "const": "absent" } } },
+      "then": { "properties": { "span": { "const": null } } },
+      "else": { "properties": { "span": { "$ref": "#/$defs/asyncSpan" } } }
+    },
+    "roleSide": {
+      "type": "object",
+      "required": ["basis", "possible", "attributes"],
+      "additionalProperties": false,
+      "properties": {
+        "basis": { "enum": ["explicit", "implicit", "unmapped"] },
+        "possible": {},
+        "attributes": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/roleAttribute" }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "basis": { "const": "unmapped" } } },
+          "then": {
+            "properties": { "possible": { "const": [null] }, "attributes": { "const": [] } }
+          },
+          "else": { "properties": {} }
+        },
+        {
+          "if": { "properties": { "basis": { "const": "explicit" } } },
+          "then": {
+            "properties": {
+              "possible": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "items": {
+                  "enum": [
+                    "button",
+                    "checkbox",
+                    "dialog",
+                    "figure",
+                    "generic",
+                    "grid",
+                    "group",
+                    "img",
+                    "listbox",
+                    "meter",
+                    "presentation",
+                    "progressbar",
+                    "radio",
+                    "radiogroup",
+                    "region",
+                    "row",
+                    "search",
+                    "slider",
+                    "status",
+                    "textbox",
+                    "alert",
+                    "heading"
+                  ]
+                }
+              },
+              "attributes": { "const": [] }
+            }
+          },
+          "else": { "properties": {} }
+        },
+        {
+          "if": { "properties": { "basis": { "const": "implicit" } } },
+          "then": {
+            "properties": {
+              "possible": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 1,
+                    "items": {
+                      "enum": [
+                        "button",
+                        "dialog",
+                        "figure",
+                        "generic",
+                        "group",
+                        "img",
+                        "meter",
+                        "presentation",
+                        "progressbar",
+                        "region",
+                        "row",
+                        "slider",
+                        "status"
+                      ]
+                    }
+                  },
+                  { "const": ["generic", "region"] },
+                  { "const": ["img", "presentation"] }
+                ]
+              }
+            }
+          },
+          "else": { "properties": {} }
+        }
+      ]
+    },
+    "rolePair": {
+      "type": "object",
+      "required": ["file", "site", "return_pair", "check"],
+      "additionalProperties": false,
+      "properties": {
+        "file": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "site": { "type": "integer", "minimum": 0, "maximum": 15 },
+        "return_pair": {
+          "oneOf": [{ "const": null }, { "type": "integer", "minimum": 0, "maximum": 255 }]
+        },
+        "check": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["relation", "side", "reason"],
+              "additionalProperties": false,
+              "properties": {
+                "relation": { "const": "unsupported" },
+                "side": { "type": "integer", "minimum": 0, "maximum": 1 },
+                "reason": {
+                  "enum": [
+                    "unknown_props",
+                    "unknown_role",
+                    "unsupported_tag",
+                    "attribute_conflict",
+                    "unsupported_input_type"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["relation", "sides"],
+              "additionalProperties": false,
+              "properties": {
+                "relation": { "enum": ["same", "different", "undetermined"] },
+                "sides": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": { "$ref": "#/$defs/roleSide" }
+                }
+              },
+              "allOf": [
+                {
+                  "if": { "properties": { "relation": { "const": "same" } } },
+                  "then": {
+                    "properties": {
+                      "sides": { "items": { "properties": { "possible": { "maxItems": 1 } } } }
+                    }
+                  },
+                  "else": { "properties": {} }
+                },
+                {
+                  "if": { "properties": { "relation": { "const": "undetermined" } } },
+                  "then": {
+                    "properties": {
+                      "sides": { "contains": { "properties": { "possible": { "minItems": 2 } } } }
+                    }
+                  },
+                  "else": { "properties": {} }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "roleChecks": {
+      "type": "object",
+      "required": [
+        "assumptions",
+        "input_domain",
+        "observable_equivalence",
+        "resource_budget",
+        "rule",
+        "schema_version",
+        "scope",
+        "status",
+        "trusted_computing_base",
+        "versions",
+        "pairs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "assumptions": {
+          "const": [
+            "Both calls are reached and each host exists in the HTML namespace below the query container. Standard HTML and selector behavior. The element is queried directly, without shadow boundaries.",
+            "Literal role, alt, aria-label, aria-labelledby and range type attributes are preserved as recorded. Absent attributes stay absent. No unmodeled overrides or mutations.",
+            "Testing Library defaults except hidden true. No role fallbacks, name, description, state or value filters."
+          ]
+        },
+        "input_domain": {
+          "const": "Every independent combination of recorded role alternatives. Dynamic alt and label attributes may be absent, empty or nonempty."
+        },
+        "observable_equivalence": {
+          "const": "Membership of this element in queryAllByRole for each modeled role, with hidden true and no other filters. Null denotes no matching role."
+        },
+        "resource_budget": { "const": { "alternatives_per_side": 2, "sites": 256 } },
+        "rule": {
+          "const": {
+            "checked_during_emission": false,
+            "model": "role-queries-v1",
+            "sha256": "636ae667553cea5116160c3a0f6d0c198bf18501b08a6a5e41ba0b285dc1028a",
+            "theorem": "Parity.RoleQueries.sound"
+          }
+        },
+        "schema_version": { "const": "parity.role-checks.v1" },
+        "scope": {
+          "const": "Only the selected HTML element in each host_changes slot. No reachability, mounting, browser accessibility, name, visibility or application verdict."
+        },
+        "status": { "const": "INCONCLUSIVE" },
+        "trusted_computing_base": {
+          "const": [
+            "Pinned TypeScript emission and Oxc JSX extraction",
+            "Parity role mapping, literal attribute checks and finite comparison",
+            "Testing Library DOM and aria-query selector semantics"
+          ]
+        },
+        "versions": { "const": { "@testing-library/dom": "10.4.2", "aria-query": "5.3.0" } },
+        "pairs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/rolePair" }
+        }
+      }
     }
   },
   "allOf": [
@@ -6572,6 +6814,23 @@
             }
           }
         }
+      }
+    },
+    {
+      "if": { "required": ["role_checks"] },
+      "then": {
+        "required": ["host_changes"],
+        "properties": { "host_changes": { "properties": { "sites": { "minimum": 1 } } } },
+        "if": {
+          "properties": {
+            "role_checks": {
+              "properties": {
+                "pairs": { "contains": { "properties": { "return_pair": { "type": "integer" } } } }
+              }
+            }
+          }
+        },
+        "then": { "required": ["host_returns"] }
       }
     }
   ]
