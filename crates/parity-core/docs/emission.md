@@ -535,6 +535,31 @@ jq '.routes.by_entry[] | {path, modules, open: (.unresolved | length)}' report.j
 - `by_entry` counts the union of the two module sets. `present` is an original/candidate pair. `changed`, `different` and `unresolved` are sorted paths into the main change list. A changed file can belong to several entries. `unattributed` retains all changes outside the union, including non-module files. Every change still contributes to overall coverage.
 - Per tree the limit is 20,000 modules, 1,024 bytes per path, 100,000 deduplicated requests, 512 entries, 100,000 cumulative visits, 4 MiB of visited path bytes and one million traversed edges. A limit failure blocks the requested comparison. There is no partial success.
 
+### Get one homepage verdict
+
+```sh
+cargo build --release --locked -p parity-cli
+python3 -B crates/parity-cli/applications/home_verdict.py --output /tmp/parity-home-verdict
+```
+
+This is a regression check for two reviewed revisions. Use a fresh output directory outside `apps/web`, the full history and dependencies described below for the [Next builds](#check-both-historical-next-production-builds) and [home replay](#reproduce-the-historical-homepage-differences), plus Bun 1.4.5. Budget several minutes for production builds, local browsers, pinned emission and Lean. Never run this fixture with untrusted sources or dependencies. It cannot accept arbitrary refs, approved results, compiled code, reports or proofs from a caller.
+
+**Exit 1** reproduces a real homepage difference. Inspect `verdict.json` or stdout using the [schema](../../parity-cli/home-verdict.schema.json). `status` describes the observed production scenario. `application_status`, `modules[].status` and `unresolved` keep the native runtime verdicts intact. Exit 2 means the witness or its evidence could not be established. The runner has no success path that clears a migration. To gate a new edit, use the native command above.
+
+The runner builds both production trees and records the three language-selection cases described below. With Cookie Store missing and a failed Next action request, the original reaches Spanish and the candidate remains in English at observation. `components/language-select.js` links to this joint workflow witness. It does not assign the cause to a single module. Each build also visits eight localized homepages in fresh Chromium contexts and opens each picker. `locales` compares the captured language, translated metadata, heading, main text, links, structured data, locale cookie and picker labels and options. Each payload must match the independent server-rendered sample for that locale. Equal samples receive `TESTED_ONLY`.
+
+For this pair the ESM inventory includes 29 modules and 15 changes. The runner requires matching source and emitted snapshots, compiler, default assumptions, exact entry, replay manifests and changed output hashes. Ten changes have runtime identity. Read `observation` and `residual` on the other five rows.
+
+| Path in components   | Evidence and limits                                                                                                                                                                                                                                                                                                                                                        |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `json-ld.js`         | Fresh Lean theorem for the server script body. The browser and server examples also compare actual payloads.                                                                                                                                                                                                                                                               |
+| `language-picker.js` | Fresh Lean theorem for the callback that selects LanguageSelect. Check the target path and both target hashes against the changed module. The theorem assumes common import outcomes.                                                                                                                                                                                      |
+| `language-select.js` | The production witness above, plus separate controlled reversal of two writes in `node.json`. The controlled schedule makes no assertion about Next scheduling.                                                                                                                                                                                                            |
+| `save-locale.js`     | Candidate-only tests against a controlled cookie jar. Check eight writes, ten invalid values rejected before jar access, and propagation of the original error for a failed read or write. There is no corresponding original export.                                                                                                                                      |
+| `tool-error.js`      | Bundle each pinned emitted route error export with production React and Next Link. Three offline Chromium mounts per side use English route parameters, a fresh error and a retry callback. Check object identity, listener delivery, retry, text and href. The harness cancels window error events. It does not establish that the production router mounts the boundary. |
+
+The `files_sha256` manifest covers the raw native report, browser report, isolated Node and Chromium observations and both Lean reports and artifacts. Resolve paths relative to the output directory. The two proof reports name their exact conditions. The command accepts no imported evidence. Rerun from trusted inputs for a decision. A saved checksum or a schema match cannot authenticate an edited report.
+
 ### Reproduce the historical homepage differences
 
 ```sh
