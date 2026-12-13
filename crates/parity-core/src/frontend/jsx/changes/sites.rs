@@ -4,7 +4,10 @@ use super::{
 };
 use oxc_ast::{
     AstKind,
-    ast::{BindingPattern, JSXExpressionContainer, VariableDeclarationKind},
+    ast::{
+        BindingPattern, FormalParameters, FunctionBody, JSXExpressionContainer,
+        VariableDeclarationKind,
+    },
 };
 use oxc_semantic::Semantic;
 use oxc_span::{GetSpan, Span};
@@ -17,12 +20,7 @@ pub(super) struct Site {
     ir: Result<Component, String>,
 }
 
-fn lower(
-    scope: &Scoping,
-    available: &BTreeMap<String, SiteBinding>,
-    e: &Expression<'_>,
-    test: bool,
-) -> Site {
+fn lower(scope: &Scoping, available: &Environment<'_>, e: &Expression<'_>, test: bool) -> Site {
     let mut ctx = Context {
         scope,
         imports: &BTreeMap::new(),
@@ -54,7 +52,7 @@ fn lower(
             .props
             .into_keys()
             .map(|name| {
-                let binding = available[&name];
+                let binding = *available.get(&name).expect("validated site binding");
                 (name, binding)
             })
             .collect(),
@@ -113,38 +111,116 @@ fn after_statement(available: &mut BTreeMap<String, SiteBinding>, statement: &St
     }
 }
 
+type Frame = BTreeMap<String, SiteBinding>;
+
+pub(super) struct Frames(BTreeMap<u32, Frame>);
+
+impl Frames {
+    pub(super) fn index(semantic: &Semantic<'_>) -> Self {
+        let mut frames = BTreeMap::new();
+        for node in semantic.nodes().iter() {
+            let (params, start, body) = match node.kind() {
+                AstKind::Function(f) => {
+                    let Some(body) = f.body.as_deref() else {
+                        continue;
+                    };
+                    (&*f.params, body.span.start, Some(body))
+                }
+                AstKind::ArrowFunctionExpression(f) => {
+                    (&*f.params, f.body.span().start, f.body.as_function_body())
+                }
+                _ => continue,
+            };
+            frames.insert(start, frame(params, start, body));
+        }
+        Self(frames)
+    }
+
+    fn visible<'a>(
+        &'a self,
+        semantic: &Semantic<'_>,
+        container: &JSXExpressionContainer<'_>,
+    ) -> Environment<'a> {
+        let mut scopes = Vec::new();
+        for kind in semantic.nodes().ancestor_kinds(container.node_id.get()) {
+            if let AstKind::ArrowFunctionExpression(f) = kind
+                && !f.body.is_function_body()
+                && f.body.span().contains_inclusive(container.span)
+                && let Some(bindings) = self.0.get(&f.body.span().start)
+            {
+                scopes.push((bindings, false));
+            }
+            let AstKind::FunctionBody(body) = kind else {
+                continue;
+            };
+            let Some(bindings) = self.0.get(&body.span.start) else {
+                continue;
+            };
+            let index = body
+                .statements
+                .partition_point(|s| s.span().end <= container.span.start);
+            let locals = body.statements.get(index).is_some_and(|statement| {
+                !matches!(statement, Statement::FunctionDeclaration(_))
+                    && statement.span().contains_inclusive(container.span)
+            });
+            scopes.push((bindings, locals));
+        }
+        Environment {
+            scopes,
+            position: container.span.start,
+        }
+    }
+}
+
+pub(in super::super) struct Environment<'a> {
+    scopes: Vec<(&'a Frame, bool)>,
+    position: u32,
+}
+
+impl Environment<'_> {
+    pub(in super::super) fn get(&self, name: &str) -> Option<&SiteBinding> {
+        let mut matching = self.scopes.iter().filter_map(|(frame, locals)| {
+            let binding = frame.get(name)?;
+            (binding.initialized_by_byte <= self.position
+                && (*locals || binding.kind == "parameter"))
+                .then_some(binding)
+        });
+        let first = matching.next()?;
+        matching.next().is_none().then_some(first)
+    }
+}
+
+fn frame(params: &FormalParameters<'_>, start: u32, body: Option<&FunctionBody<'_>>) -> Frame {
+    let mut available = BTreeMap::new();
+    for param in &params.items {
+        bind(&mut available, &param.pattern, "parameter", start);
+    }
+    if let Some(rest) = &params.rest {
+        bind(&mut available, &rest.rest.argument, "parameter", start);
+    }
+    if let Some(body) = body {
+        for statement in &body.statements {
+            after_statement(&mut available, statement);
+        }
+    }
+    available
+}
+
 pub(super) fn find(
     f: &Function<'_>,
     containers: &[&JSXExpressionContainer<'_>],
-    scope: &Scoping,
+    semantic: &Semantic<'_>,
+    frames: &Frames,
     comments: &[oxc_ast::ast::Comment],
 ) -> Vec<Site> {
     let Some(body) = &f.body else { return vec![] };
-    let mut params = BTreeMap::new();
-    for param in &f.params.items {
-        bind(&mut params, &param.pattern, "parameter", body.span.start);
-    }
-    if let Some(rest) = &f.params.rest {
-        bind(
-            &mut params,
-            &rest.rest.argument,
-            "parameter",
-            body.span.start,
-        );
-    }
-    let mut available = params.clone();
-    let mut statements = body.statements.iter().peekable();
     let start = containers.partition_point(|c| c.span.start < body.span.start);
     let mut sites = vec![];
-    let mut end = body.span.start;
-    for container in &containers[start..] {
+    let mut nested = containers[start..].iter().peekable();
+    while let Some(container) = nested.next() {
         if !body.span.contains_inclusive(container.span) {
             break;
         }
-        if container.span.start < end {
-            continue;
-        }
-        end = container.span.end;
         let Some(expr) = container.expression.as_expression() else {
             continue;
         };
@@ -152,15 +228,14 @@ pub(super) fn find(
             Expression::ConditionalExpression(c) => (&c.test, true),
             _ => (expr, false),
         };
-        while let Some(statement) = statements.next_if(|s| s.span().end <= container.span.start) {
-            after_statement(&mut available, statement);
+        if nested
+            .peek()
+            .is_some_and(|next| next.span.start < e.span().end)
+        {
+            continue;
         }
-        let visible = match statements.peek() {
-            Some(Statement::FunctionDeclaration(_)) => &params,
-            Some(statement) if statement.span().contains_inclusive(container.span) => &available,
-            _ => &params,
-        };
-        let mut site = lower(scope, visible, e, test);
+        let visible = frames.visible(semantic, container);
+        let mut site = lower(semantic.scoping(), &visible, e, test);
         if comments
             .iter()
             .any(|c| c.span.start >= site.span.start && c.span.start < site.span.end)

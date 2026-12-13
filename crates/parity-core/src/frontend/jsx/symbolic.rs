@@ -72,11 +72,9 @@ impl Encoder {
                 self.scalar(value)
             ),
             Scalar::Not(child) => format!("(ite (truth {}) 2 3)", self.scalar(child)),
-            Scalar::Equal(a, b) if matches!(**b, Scalar::Integer(0)) => format!(
-                "(let ((x {})) (ite (or (= x 5) (= x 6)) 3 2))",
-                self.scalar(a)
-            ),
-            Scalar::Equal(a, b) => format!("(ite (= {} {}) 3 2)", self.scalar(a), self.scalar(b)),
+            Scalar::Equal(a, b) => {
+                format!("(ite (strictEq {} {}) 3 2)", self.scalar(a), self.scalar(b))
+            }
         }
     }
 
@@ -188,6 +186,9 @@ impl JsxComparison {
         }
         let mut query = String::from(
             "(set-option :timeout 5000)\n(set-option :rlimit 10000000)\n(set-option :memory_max_size 512)\n(declare-datatypes () ((Tree empty (leaf (val Int)) (element (tag Int) (attrs Tree) (kids Tree)) (attr (key Int) (field Int) (more Tree)) (child (firstChild Tree) (siblings Tree)))))\n",
+        );
+        query.push_str(
+            "(define-fun isZero ((v Int)) Bool (or (= v 5) (= v 6)))\n(define-fun strictEq ((x Int) (y Int)) Bool (or (and (= x y) (distinct x 4)) (and (isZero x) (isZero y))))\n",
         );
         let extra = if universal { props.len() } else { 0 };
         let limit = 8 + atoms.len() + extra;

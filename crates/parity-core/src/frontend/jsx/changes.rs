@@ -6,6 +6,7 @@ use super::{
 };
 use crate::frontend::parse_bounded;
 use oxc_ast::ast::{BindingPattern, VariableDeclarationKind};
+pub(super) use sites::Environment;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, serde::Serialize)]
@@ -195,10 +196,11 @@ struct Body {
 fn bodies(
     source: &str,
     program: &oxc_ast::ast::Program<'_>,
-    scope: &Scoping,
+    semantic: &oxc_semantic::Semantic<'_>,
     containers: &[&oxc_ast::ast::JSXExpressionContainer<'_>],
 ) -> Result<Vec<Body>, String> {
     let mut bodies = Vec::new();
+    let frames = (!containers.is_empty()).then(|| sites::Frames::index(semantic));
     for statement in &program.body {
         let f = match statement {
             Statement::FunctionDeclaration(f) => f,
@@ -234,11 +236,9 @@ fn bodies(
                 _ => None,
             })
             .collect();
-        let sites = if containers.is_empty() {
-            vec![]
-        } else {
-            sites::find(f, containers, scope, &program.comments)
-        };
+        let sites = frames.as_ref().map_or_else(Vec::new, |frames| {
+            sites::find(f, containers, semantic, frames, &program.comments)
+        });
         bodies.push(Body {
             sites,
             name: id.name.to_string(),
@@ -252,7 +252,7 @@ fn bodies(
             {
                 Err("comments inside replacement bodies are unsupported".into())
             } else {
-                selector(f, scope).map_err(|e| e.replace("JSX", "selector"))
+                selector(f, semantic.scoping()).map_err(|e| e.replace("JSX", "selector"))
             },
         });
     }
@@ -282,14 +282,8 @@ pub fn lower_changes(path: &str, sources: [&str; 2]) -> Result<Vec<Replacement>,
             if let Some(edits) = guards::compare(sources, &containers) {
                 return Ok(edits);
             }
-            let [left, right] = [0, 1].map(|i| {
-                bodies(
-                    sources[i],
-                    modules[i].0,
-                    modules[i].1.scoping(),
-                    &containers[i],
-                )
-            });
+            let [left, right] =
+                [0, 1].map(|i| bodies(sources[i], modules[i].0, modules[i].1, &containers[i]));
             pair_bodies(sources, left?, right?)
         },
     )

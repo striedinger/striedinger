@@ -8,6 +8,8 @@ python3 crates/parity-cli/applications/check-web.py --change-rewrite
 python3 crates/parity-cli/applications/check-web.py --change-regression
 python3 crates/parity-cli/applications/check-web.py --jsx-change
 python3 crates/parity-cli/applications/check-web.py --jsx-change-regression
+python3 crates/parity-cli/applications/check-web.py --jsx-nested
+python3 crates/parity-cli/applications/check-web.py --jsx-nested-regression
 python3 crates/parity-cli/applications/check-web.py --jsx-guards
 target/release/parity verify-proof crates/parity-core/proofs/JsxGuard.lean
 ```
@@ -39,7 +41,7 @@ For whole-body selector edits the argument for composition is by substitution. T
 
 ## JSX expressions inside opaque components
 
-For JSX and TSX the gate can pair outer JSX expression containers inside a named declaration. Oxc visits the function body and identifies non-overlapping source ranges. Parity compares every intervening byte, including the surrounding component, event handlers, tag names, attribute names, imports and rendered branches. It skips unchanged expressions. There are two ways to check scalar substitutions, plus a separate rule for preserved evaluations below.
+For JSX and TSX the gate can pair nested and top-level JSX expression containers inside a named declaration. Oxc visits the function body and identifies non-overlapping source ranges. Parity compares every intervening byte, including the surrounding component, event handlers, tag names, attribute names, imports and rendered branches. It skips unchanged expressions. There are two ways to check scalar substitutions, plus a separate rule for preserved evaluations below.
 
 | Obligation kind | What may change                                                           | What must match                                                |
 | --------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------- |
@@ -48,14 +50,29 @@ For JSX and TSX the gate can pair outer JSX expression containers inside a named
 
 For example, the episode playback icon uses `{isCurrent && isPlaying ? (...) : (...) }`. Swapping the operands of that condition preserves its truth value for any two JavaScript values. With the same operands in a prop such as `active={isCurrent && isPlaying}`, swapping them can change the returned operand. Returning the same truth value would be insufficient there.
 
-Each scalar identifier must resolve by Oxc symbol and binding span to one of the following.
+Except for the standard global `undefined`, each scalar identifier must resolve by Oxc symbol and binding span to one of the following.
 
-- A parameter of the top-level function, including bindings introduced by rest, defaults and destructuring. Its body can only run after parameter initialization.
-- A binding from a directly preceding function-body `const` or `let` statement with an initializer. All declarators in that statement must precede the statement containing the JSX. This includes destructuring such as `const [active] = useState(false)`. Reaching the next statement implies completion of the whole declaration. Parity excludes reads from inside hoisted function declarations because those functions can run earlier. For example, `const v = render(); const x = 1; function render() { return <b>{x}</b> }` can throw before initializing `x`.
+- A parameter of an enclosing function or arrow whose body contains the expression, including bindings introduced by rest, defaults and destructuring. Its body can only run after parameter initialization.
+- A binding from an enclosing function’s directly preceding body-level `const` or `let` statement with an initializer. All declarators in that statement must precede the statement containing the JSX. This includes destructuring such as `const [active] = useState(false)`. Reaching the next statement implies completion of the whole declaration. Parity excludes reads of enclosing body locals from inside directly hoisted function declarations because those functions can run earlier. For example, `const v = render(); const x = 1; function render() { return <b>{x}</b> }` can throw before initializing `x`.
 
 Initializers and any getters, hooks or calls they execute stay fixed. At each expression, Parity quantifies independently over the **current** values, including after assignments. No relation between two values is inferred from the initializer. Earlier bindings can have changed, and not every witness is reachable. Same-name shadowing, ambient declarations, imported bindings, reads during initialization and unmodeled block scope cannot justify a scalar substitution. See ECMA-262 [block evaluation](https://tc39.es/ecma262/#sec-block) and [lexical declarations](https://tc39.es/ecma262/#sec-let-and-const-declarations).
 
-A supported scalar cannot run user code, suspend, mutate, throw or reenter a getter between reads. Equal decisions select the same branch in the same state. For a value, the identical value reaches its unchanged consumer. Under these rules a container nested inside another JSX expression does not receive an independent replacement range.
+A supported scalar cannot run user code, suspend, mutate, throw or reenter a getter between reads. Equal decisions select the same branch in the same state. For a value, the identical value reaches its unchanged consumer. Parity indexes containers in source order. For a direct ternary it considers only the test, otherwise the entire expression. When this range contains another JSX container, only the inner sites are eligible. The remaining ranges are disjoint. Every gap and the trailing bytes must match, including surrounding callbacks, property access, branches and attributes. An outer test and edits nested in its branches can therefore be compared independently.
+
+For example, the app switcher uses the following pattern.
+
+```tsx
+{
+  tools.map(function renderTool(entry) {
+    const href = getToolHref(entry);
+    return <Link aria-current={href === currentHref ? "page" : undefined} />;
+  });
+}
+```
+
+The comparison can become `currentHref === href`. The current callback’s initialized `href` and the enclosing function’s parameter `currentHref` are arbitrary values. Reading either binding is pure. Parity checks the decision at every invocation, leaving the call to `getToolHref` and the behavior of `map` fixed. It cannot use this reasoning to swap a pair of property reads. Each body has its own initialization check, including the exclusion for hoisted functions. A site in a parameter default cannot rely on that function’s body bindings. Oxc must resolve each reference to the exact eligible declaration.
+
+The `--jsx-nested` workload edits two selectors, podcast playback and rank, the current link and two preferred-action checks in the alert dialog. The regression variant reverses the current-link decision. These are temporary patches to the tracked application.
 
 ### Preserving a test with effects
 
@@ -71,7 +88,7 @@ These checks assume the JSX compiler and runtime preserve this substitution, inc
 
 ## Selector IR and verification
 
-A replacement accepts up to eight plain parameters. Missing arguments are undefined, extras are ignored and annotations give no evidence about runtime values. Each body consists of leading initialized scalar constants, zero or more `if (test) return value;` decisions, then a final return. Values can use earlier bindings, strings with paired surrogates, unsigned decimal u32 literals, null, booleans, ternaries, `!`, `&&`, `||`, `??` and strict equality or inequality with a literal on the right. Free variables, arbitrary property access, calls and coercive equality are rejected.
+A replacement accepts up to eight plain parameters. Missing arguments are undefined, extras are ignored and annotations give no evidence about runtime values. Each body consists of leading initialized scalar constants, zero or more `if (test) return value;` decisions, then a final return. Values can use earlier bindings, strings with paired surrogates, unsigned decimal u32 literals, null, booleans, ternaries, `!`, `&&`, `||`, `??` and strict equality or inequality between supported scalar expressions. Unresolved `undefined` denotes the [standard global value](https://tc39.es/ecma262/#sec-undefined). A resolved binding named `undefined` must follow the same rules as any other identifier. Other free variables, arbitrary property access, calls and coercive equality are rejected.
 
 `typeof x === "string"` and its strict negation are boolean tests. The exact conjunction `typeof x === "string" && x.length > 0` is one nonempty-string test on the same binding. Only primitive strings reach the length read. Their own length is the UTF-16 code unit count and is zero exactly for the empty string. This rule does not permit reading a getter on an object or a boxed string.
 
@@ -79,7 +96,7 @@ The JSON IR reuses the scalar part of the [JSX model](jsx.md). The two declarati
 
 The abstraction preserves every observable distinction for this grammar.
 
-- Null, undefined, false, true, NaN, positive zero, negative zero and the empty string have separate codes. Strict equality to zero matches both signs. Return equality distinguishes them.
+- Null, undefined, false, true, NaN, positive zero, negative zero and the empty string have separate codes. Strict equality matches equal codes except NaN, and also matches the two zero codes to one another. SameValue on returns and props distinguishes zero signs and equates NaN with itself. For instance, `x === y ? x : y` can differ from `y` precisely when the inputs are opposite signed zeros.
 - Each distinct named nonempty string and positive numeric literal gets a separate code. With n referenced parameters, n fresh nonempty strings suffice for all unnamed strings, including those with lone surrogates.
 - There are also n fresh truthy non-string codes and n falsy non-nullish non-string codes. These include room for all distinct argument identities, including objects, functions, symbols, BigInts and legacy browser objects with IsHTMLDDA. Aliases may share a code.
 - For any one call, map the other distinct inputs in each class injectively to fresh codes. The language can only select existing values, produce named constants or return booleans. Each allowed test preserves this map. Induction over locals and expressions gives the same selected code as concrete evaluation. Thus a concrete SameValue difference implies a satisfying assignment. See ECMA-262 [ToBoolean](https://tc39.es/ecma262/#sec-toboolean), [SameValue](https://tc39.es/ecma262/#sec-samevalue), [strict equality](https://tc39.es/ecma262/#sec-isstrictlyequal) and [String exotic objects](https://tc39.es/ecma262/#sec-string-exotic-objects).
@@ -88,7 +105,7 @@ Z3 checks existence of distinct results. UNSAT is solver evidence. SAT must repr
 
 ## Evidence and limits
 
-The [parity.changes.v1 schema](../../parity-cli/changes.schema.json) describes the report. `coverage` counts union file keys. Each changed file includes paths, hashes and either a diagnostic or ordered obligations. The selector-only semantic model is `selector-js-v1`. Reports containing JSX obligations use `selector-jsx-v2`. The schema also accepts prior parameter-only v1 evidence. For scalar JSX obligations `site_bindings` lists the binding kind, declaration identifier byte span and initialization boundary on each side. For a preserved test `preserved_test` records the source correspondence instead. For `function` obligations, witness inputs follow parameter order. For JSX sites, `name` names the enclosing function and `parameters` lists the referenced lexical bindings in sorted order. Interpret `inputs` as those bindings at the expression, without assuming a corresponding component call or reachable UI state. Condition witnesses report the two boolean decisions. Node tries boolean inputs and retains them only when they also reproduce a difference. Number payloads use big-endian binary64 hex. BigInts use decimal strings.
+The [parity.changes.v1 schema](../../parity-cli/changes.schema.json) describes the report. `coverage` counts union file keys. Each changed file includes paths, hashes and either a diagnostic or ordered obligations. The selector-only semantic model is `selector-js-v2`. Reports containing JSX obligations use `selector-jsx-v3`. The schema also accepts prior versions of the evidence. For scalar JSX obligations `site_bindings` lists the binding kind, declaration identifier byte span and initialization boundary on each side. For a preserved test `preserved_test` records the source correspondence instead. For `function` obligations, witness inputs follow parameter order. For JSX sites, `name` names the enclosing function and `parameters` lists the referenced lexical bindings in sorted order. Interpret `inputs` as those bindings at the expression, without assuming a corresponding component call or reachable UI state. Condition witnesses report the two boolean decisions. Node tries boolean inputs and retains them only when they also reproduce a difference. Number payloads use big-endian binary64 hex. BigInts use decimal strings.
 
 - Exit 0 requires a nonempty set of changes with every obligation `SOLVER_VERIFIED`.
 - Exit 1 means at least one replayed universal replacement failure with no unresolved file.
