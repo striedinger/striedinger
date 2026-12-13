@@ -44,6 +44,7 @@ from producer_cases import check_linked_keys, check_producers, check_render_path
 from range_cases import check_range_writes
 from choice_cases import check_choices
 from choice_gate_cases import check_choice_proofs
+from scale_cases import check_rounding
 from panel_cases import check_panels
 from resolution import audit
 from string_cases import check_stored_patterns, check_string_calls
@@ -1960,6 +1961,7 @@ def check_build(cli, folder):
         ("percentage-build", percentage, (folder / percentage).with_suffix(".js"), 2, (4, 0, 2)),
     ]
     validator, build_schema, application_schema = module_schema()
+    check_rounding(cli, folder, validator)
     check_application(cli, folder, percentage, application_schema)
     check_project(cli, folder, application_schema)
     check_clock(cli, folder, application_schema)

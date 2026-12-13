@@ -121,24 +121,56 @@ fn describe(mode: &str, input: &str, result: &mut Json) -> Result<(), String> {
     Ok(())
 }
 
-fn obligations(digest: &str, pairs: &[Json]) -> Result<(String, String), String> {
+const FORMS: &str = include_str!("../../../parity-core/proofs/ChoiceForms.lean");
+
+fn obligations<const FORM: bool>(digest: &str, pairs: &[Json]) -> Result<(String, String), String> {
     use std::fmt::Write;
-    let ns = format!("Parity.Choices.B{digest}");
+    let ns = format!(
+        "Parity.{}.B{digest}",
+        if FORM { "Forms" } else { "Choices" }
+    );
     let mut script = format!("{}\nnamespace {ns}\n", parity_core::CHOICE_RULE);
     let mut expected = String::from("'Parity.Choices.traces' does not depend on any axioms\n");
+    if FORM {
+        script = format!(
+            "{}{FORMS}\nnamespace {ns}\nopen Parity.Choices\n",
+            parity_core::CHOICE_RULE
+        );
+        expected.push_str("'Parity.Choices.composition' does not depend on any axioms\n");
+    }
     let mut earlier = std::collections::BTreeMap::new();
     for (i, pair) in pairs.iter().enumerate() {
         let term = parity_core::choice_instance(&pair["comparison"].to_string())
             .map_err(|error| format!("choice pair {i}: {error}"))?;
-        let proof = earlier.get(&term).map_or_else(
-            || format!("traces _ _ model{i}.2.2 rfl"),
-            |index| format!("checked{index}"),
-        );
-        writeln!(script,"def model{i} : Control × Control × Relation := {term}
+        let first = earlier.get(&term);
+        if FORM {
+            let controls = &pair["comparison"]["machines"];
+            if controls[0]["initial"] != controls[1]["initial"] {
+                return Err(format!("form pair {i} requires a shared initial selection"));
+            }
+            let proof = first.map_or_else(
+                || format!("composition _ _ rfl (traces _ _ model{i}.2.2 rfl)"),
+                |index| format!("checked{index}"),
+            );
+            writeln!(
+                script,
+                "def model{i} : Control × Control × Relation := {term}
+theorem checked{i} : Agreement model{i}.1 model{i}.2.1 :=
+  {proof}
+#print axioms checked{i}"
+            )
+            .expect("form proof");
+        } else {
+            let proof = first.map_or_else(
+                || format!("traces _ _ model{i}.2.2 rfl"),
+                |index| format!("checked{index}"),
+            );
+            writeln!(script,"def model{i} : Control × Control × Relation := {term}
 theorem checked{i} (events : List Nat) (valid : ∀ j ∈ events, j ∈ List.range model{i}.1.labels.length) :
     run model{i}.1 model{i}.1.initial events = run model{i}.2.1 model{i}.2.1.initial events :=
   {proof} events valid
 #print axioms checked{i}").expect("choice proof");
+        }
         earlier.entry(term).or_insert(i);
         writeln!(expected, "'{ns}.checked{i}' does not depend on any axioms")
             .expect("choice audit");
@@ -150,7 +182,7 @@ theorem checked{i} (events : List Nat) (valid : ∀ j ∈ events, j ∈ List.ran
     Ok((script, expected))
 }
 
-pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
+pub(crate) fn run(args: &[String], report: &mut Json, forms: bool) -> Result<(), String> {
     use super::links;
     *report = json!({
         "schema_version":"parity.choice-proof.v1","semantic_model":"jsx-choice-links-v1","status":"INCONCLUSIVE",
@@ -164,14 +196,35 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         "model_sha256":sha256(parity_core::CHOICE_RULE.as_bytes()),
         "resource_budget":{"proof_process_seconds":20,"lean_memory_mb":2048,"proof_bytes":links::LIMIT,"pairs":128}
     });
+    if forms {
+        report["schema_version"] = json!("parity.form-proof.v1");
+        report["semantic_model"] = json!("jsx-choice-forms-v1");
+        report["scope"] = json!(
+            "All listed abstract form pairs. Excludes source equality of update and view, unmatched sites, reachability, DOM and application."
+        );
+        report["input_domain"] = json!(
+            "Every finite interleaving of valid picks and shared edits from equal initial data and selection."
+        );
+        report["observable_equivalence"] = json!(
+            "Equal initial and successive outputs for every shared pure data update and view of data and selected value."
+        );
+        report["assumptions"].as_array_mut().expect("assumptions").push(json!("Picks update only the selected value. Edits update only the data. The same total deterministic update and view apply on each side."));
+        report["model_sha256"] = json!(sha256(
+            format!("{}{FORMS}", parity_core::CHOICE_RULE).as_bytes()
+        ));
+    }
     links::run_list(
         &links::Spec {
-            name: "choice",
-            namespace: "Choices",
+            name: if forms { "form" } else { "choice" },
+            namespace: if forms { "Forms" } else { "Choices" },
             sections: &["choice_checks"],
             section: "choice_checks",
             max_matches: 128,
-            obligation: obligations,
+            obligation: if forms {
+                obligations::<true>
+            } else {
+                obligations::<false>
+            },
         },
         args,
         report,

@@ -109,6 +109,8 @@ operators! { UnaryOp {
     ToNumber => "+",
     BitNot => "~",
     Absolute => "Math.abs",
+    Floor => "Math.floor",
+    Round => "Math.round",
     IsFinite => "Number.isFinite",
     IsSafeInteger => "Number.isSafeInteger",
     IsNumber => "typeof-number",
@@ -260,6 +262,19 @@ fn interpret(expression: &Expr, inputs: &[Value]) -> Value {
                     n.abs() < 9_007_199_254_740_992.0 && n.fract() == 0.0
                 })),
                 UnaryOp::Absolute => Value::number(left.numeric().abs()),
+                UnaryOp::Floor => Value::number(left.numeric().floor()),
+                UnaryOp::Round => {
+                    let n = left.numeric();
+                    let z = n.trunc();
+                    let residual = n - z;
+                    Value::number(if residual >= 0.5 {
+                        z + 1.0
+                    } else if residual < -0.5 {
+                        z - 1.0
+                    } else {
+                        z
+                    })
+                }
                 UnaryOp::IsFinite => Value::Boolean(
                     matches!(left, Value::Number(bits) if f64::from_bits(bits).is_finite()),
                 ),

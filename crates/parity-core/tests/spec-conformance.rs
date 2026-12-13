@@ -362,6 +362,34 @@ fn application_operations_agree_with_both_engines_and_z3() {
 
     let mut script = String::from(NUMBER);
     for (expression, expected) in [
+        ("Math.floor(-0)", "-0"),
+        ("Math.floor(-5e-324)", "-1"),
+        ("Math.floor(-1.5)", "-2"),
+        ("Math.floor(0.9999999999999999)", "0"),
+        ("Math.floor(undefined)", "NaN"),
+        ("Math.floor(-Infinity)", "-Infinity"),
+        ("Math.floor(null)", "0"),
+        ("Math.round(-0)", "-0"),
+        ("Math.round(-5e-324)", "-0"),
+        ("Math.round(-0.5)", "-0"),
+        ("Math.round(-0.5000000000000001)", "-1"),
+        ("Math.round(-1.5)", "-1"),
+        ("Math.round(-1.5000000000000002)", "-2"),
+        ("Math.round(0.49999999999999994)", "0"),
+        ("Math.round(0.5)", "1"),
+        ("Math.round(4503599627370495.5)", "4503599627370496"),
+        ("Math.round(-4503599627370495.5)", "-4503599627370495"),
+        ("Math.round(4503599627370497)", "4503599627370497"),
+        (
+            "Math.round(1.7976931348623157e308)",
+            "1.7976931348623157e308",
+        ),
+        ("Math.round(Infinity)", "Infinity"),
+        ("Math.round(-Infinity)", "-Infinity"),
+        ("Math.round(NaN)", "NaN"),
+        ("Math.round(true)", "1"),
+        ("Math.round(null)", "0"),
+        ("Math.round(undefined)", "NaN"),
         ("Math.abs(-0)", "0"),
         ("Math.abs(null)", "0"),
         ("Math.abs(undefined)", "NaN"),
@@ -537,5 +565,81 @@ fn initialized_primitive_exports_match_the_specification_corpus() {
                 case.id
             );
         }
+    }
+}
+
+#[test]
+fn rounding_requires_pristine_intrinsics_and_a_single_primitive_argument() {
+    use parity_core::{Intrinsics, lower_module};
+    let lower =
+        |source: &str, intrinsics| lower_module(source, Language::JavaScript, None, intrinsics);
+    for method in ["floor", "round"] {
+        let source = format!("const f=x=>Math.{method}(x);");
+        for intrinsics in [Intrinsics::None, Intrinsics::MathMax] {
+            assert!(lower(&source, intrinsics).is_err());
+        }
+        for call in [
+            format!("const f=Math=>Math.{method}(0);"),
+            format!("const f=x=>Math.{method}(x,0);"),
+            format!("const f=x=>Math.{method}(...x);"),
+            format!("const f=x=>Math.{method}('1');"),
+            format!("const f=x=>Math?.{method}(x);"),
+            format!("const f=x=>Math.{method}();"),
+        ] {
+            assert!(lower(&call, Intrinsics::Numeric).is_err(), "{call}");
+        }
+    }
+}
+
+#[test]
+fn every_half_integer_exponent_and_its_neighbors_match_rust_node_bun_and_smt() {
+    use parity_core::{Intrinsics, lower_module};
+    let mut script = String::from(NUMBER);
+    let mut queries = Vec::new();
+    for exponent in -1..=51 {
+        let tie = if exponent == -1 {
+            0.5
+        } else {
+            2.0_f64.powi(exponent) + 0.5
+        };
+        for x in [tie, -tie] {
+            for value in [x.next_down(), x, x.next_up()] {
+                let expression = format!("Math.round({value})");
+                let actual = lower_module(
+                    &format!("const f=()=>{expression};"),
+                    Language::JavaScript,
+                    None,
+                    Intrinsics::Numeric,
+                )
+                .unwrap()
+                .function;
+                let expected = evaluate(&actual, &[]).unwrap();
+                writeln!(
+                    script,
+                    "if(!Object.is({expression},{}))throw Error('{expression}');",
+                    literal(expected)
+                )
+                .unwrap();
+                let result = lower(
+                    &format!("const f=()=>{};", constant(expected)),
+                    Language::JavaScript,
+                    false,
+                )
+                .unwrap();
+                queries.push(obligation(&actual, &result, &[], 1000).unwrap());
+            }
+        }
+    }
+    script.push_str("process.stdout.write('ok');");
+    for tool in ["node", "bun"] {
+        assert_eq!(engine(tool, &script), "ok");
+    }
+    for chunk in queries.chunks(24) {
+        let answer = solver(&chunk.join("(reset)\n"));
+        assert_eq!(
+            answer.lines().filter(|s| *s == "unsat").count(),
+            chunk.len(),
+            "{answer}"
+        );
     }
 }

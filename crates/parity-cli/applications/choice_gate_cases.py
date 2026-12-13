@@ -76,10 +76,13 @@ export function Other(){
 }
 """)
 
-    def run(action, status):
-        process = subprocess.run([cli, "prove-choices", action, artifact, *roots], capture_output=True, timeout=75)
+    forms = proof_validator(forms=True)
+
+    def run(action, status, form=False):
+        command = "prove-forms" if form else "prove-choices"
+        process = subprocess.run([cli, command, action, artifact, *roots], capture_output=True, timeout=75)
         result = json.loads(process.stdout)
-        validator.validate(result)
+        (forms if form else validator).validate(result)
         if result["status"] != status or process.returncode != (0 if status == "PROVEN_EQUIVALENT" else 2):
             raise RuntimeError(result.get("diagnostic", result["status"]))
         return result
@@ -98,6 +101,18 @@ export function Other(){
     for key in ("proof_artifact", "binding_sha256", "assumptions"):
         if validator.is_valid({k: v for k, v in checked.items() if k != key}):
             raise RuntimeError("Accepted missing " + key)
+    run("--check-lean", "INCONCLUSIVE", True)
+    original_artifact = artifact
+    artifact = folder / "forms-batch.lean"
+    form = run("--emit-lean", "PROVEN_EQUIVALENT", True)
+    replay = run("--check-lean", "PROVEN_EQUIVALENT", True)
+    if (form["binding"] != checked["binding"] or form["binding"] != replay["binding"]
+            or form["proof_artifact"]["theorems"] != 2 or validator.is_valid(form)
+            or forms.is_valid(checked) or form["proof_artifact"]["axioms"]):
+        raise RuntimeError("Missing agreement for every listed form")
+    artifact.write_bytes(artifact.read_bytes().replace(b"composition _ _ rfl", b"sorry"))
+    run("--check-lean", "INCONCLUSIVE", True)
+    artifact = original_artifact
     artifact.write_bytes(raw.replace(b"rfl events valid", b"sorry"))
     run("--check-lean", "INCONCLUSIVE")
     artifact.write_bytes(raw)

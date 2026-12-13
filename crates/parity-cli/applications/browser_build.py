@@ -100,6 +100,12 @@ def build(root, revision, log, home):
     start = perf_counter()
     source = stage(root, revision)
     web = root / "apps/web"
+    compile_web(web, log, home)
+    return {"revision": revision, "source_listing_sha256": source, "build_seconds": perf_counter() - start,
+            **manifest(web)}
+
+
+def compile_web(web, log, home):
     env = environment(home)
     env.update({key: os.environ[key] for key in ("HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE")
                 if key in os.environ})
@@ -108,8 +114,6 @@ def build(root, revision, log, home):
         for args in (["node", "scripts/sync-runtime-assets.mts"], [*NEXT, "build"]):
             subprocess.run(args, env=env, cwd=web, stdin=subprocess.DEVNULL,
                            stdout=stream, stderr=subprocess.STDOUT, timeout=900, check=True)
-    return {"revision": revision, "source_listing_sha256": source, "build_seconds": perf_counter() - start,
-            **manifest(web)}
 
 
 MODEL = ROOT / "crates/parity-core/proofs/Persistence.lean"

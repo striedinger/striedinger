@@ -1038,6 +1038,20 @@ The [report schema](../../parity-cli/choice-proof.schema.json) references the ru
 
 A mapped string array may also come from a named import of a direct exported `const` array in a third local module. Resolve aliases by binding on each side. Require a single declarator with no references in the provider and the same literal restrictions as a local array. A mapped callback must return the element itself in the value slot. Reject mutable declarations, ambiguous imports, holes, computed elements, duplicates and barrel re-exports. In this case `site.literals` locates the imported identifier in the caller and `site.provider` identifies the provider path, export, emitted SHA-256 and the array's own `literals` span. A changed provider triggers analysis even with unchanged caller and control bytes. The unchanged-option assumption includes other consumers that could otherwise mutate an exported array. Neither immutability nor invocation is inferred from TypeScript.
 
+#### Interleaving edits and selection
+
+```sh
+base=7a3cf79aa607462cf73782ca5bc2a707d70b080a
+target/release/parity prove-forms --emit-lean /tmp/forms.lean --against "$base" --root apps/web
+target/release/parity prove-forms --check-lean /tmp/forms.lean --against "$base" --root apps/web
+```
+
+The [form contract](../../parity-cli/form-proof.schema.json) references the choice, runtime, emission and change schemas. The same source binding and proof budgets apply. The namespaces and scripts are distinct. A choice artifact cannot satisfy a form request. A form pair additionally requires the same initial selection ID on both sides.
+
+[ChoiceForms.lean](../proofs/ChoiceForms.lean) defines a state with selected value and data. A pick delivers an option index to the control and commits any notification. An edit updates the data using its previous value, current selection and an arbitrary input. The view receives the data and selected value after every action, including the initial state. For any shared total update and view and equal initial data, the theorem proves identical output sequences for every finite interleaving with valid indices. Removing edits gives a valid control history. The choice theorem gives equal notifications along this history. Induction lifts this equality through each edit and pick. The kernel checks the composition and each instance with no reported axioms.
+
+The equality of the update and view functions is a premise. The proof does not detect differences inside these functions. A pick that also resets form data, an edit that selects a different mode, or a render with competing side effects lies outside this model. Inspect the source and [production scale comparison](../../parity-cli/applications/README.md#production-aspect-ratio-check) separately. Skipped sites and module-level changes receive no credit.
+
 #### Exercise the production choice controls
 
 ```sh

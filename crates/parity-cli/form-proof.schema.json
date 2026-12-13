@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:parity:form-proof:v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "semantic_model",
+    "scope",
+    "input_domain",
+    "observable_equivalence",
+    "assumptions",
+    "trusted_computing_base",
+    "resource_budget",
+    "model_sha256",
+    "status",
+    "duration_ms"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "parity.form-proof.v1"
+    },
+    "semantic_model": {
+      "const": "jsx-choice-forms-v1"
+    },
+    "scope": {
+      "const": "All listed abstract form pairs. Excludes source equality of update and view, unmatched sites, reachability, DOM and application."
+    },
+    "input_domain": {
+      "const": "Every finite interleaving of valid picks and shared edits from equal initial data and selection."
+    },
+    "observable_equivalence": {
+      "const": "Equal initial and successive outputs for every shared pure data update and view of data and selected value."
+    },
+    "assumptions": {
+      "const": [
+        "Successful initialization, stable imports, ordinary hooks, JSX and array mapping. All listed option values remain unchanged, including imported arrays.",
+        "Corresponding enabled events reach the modeled expressions. Each notification commits before the next input. No competing updates, remounts, mutation, failure or interference.",
+        "Picks update only the selected value. Edits update only the data. The same total deterministic update and view apply on each side."
+      ]
+    },
+    "trusted_computing_base": {
+      "$ref": "urn:parity:choice-proof:v1#/properties/trusted_computing_base"
+    },
+    "resource_budget": {
+      "$ref": "urn:parity:choice-proof:v1#/properties/resource_budget"
+    },
+    "model_sha256": {
+      "const": "6f335b88887a68f013c719a0935a53803e51f58d5271e8f06200105ba2bfa15d"
+    },
+    "status": {
+      "$ref": "urn:parity:choice-proof:v1#/properties/status"
+    },
+    "duration_ms": {
+      "$ref": "urn:parity:choice-proof:v1#/properties/duration_ms"
+    },
+    "application_status": {
+      "$ref": "urn:parity:choice-proof:v1#/properties/application_status"
+    },
+    "origin": {
+      "$ref": "urn:parity:choice-proof:v1#/properties/origin"
+    },
+    "scan_ms": {
+      "$ref": "urn:parity:choice-proof:v1#/properties/scan_ms"
+    },
+    "binding": {
+      "$ref": "urn:parity:choice-proof:v1#/$defs/binding"
+    },
+    "binding_sha256": {
+      "$ref": "urn:parity:choice-proof:v1#/properties/binding_sha256"
+    },
+    "proof_checking_ms": {
+      "$ref": "urn:parity:choice-proof:v1#/properties/proof_checking_ms"
+    },
+    "proof_artifact": {
+      "$ref": "#/$defs/artifact"
+    },
+    "diagnostic": {
+      "$ref": "urn:parity:choice-proof:v1#/properties/diagnostic"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "artifact": {
+      "type": "object",
+      "required": ["path", "action", "sha256", "lean", "axioms", "theorems", "namespace"],
+      "properties": {
+        "path": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "action": {
+          "enum": ["--emit-lean", "--check-lean"]
+        },
+        "sha256": {
+          "$ref": "urn:parity:emission:v1#/$defs/sha256"
+        },
+        "lean": {
+          "type": "string",
+          "pattern": "^Lean \\(version 4\\.36\\.0,"
+        },
+        "axioms": {
+          "const": []
+        },
+        "theorems": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        },
+        "namespace": {
+          "type": "string",
+          "pattern": "^Parity\\.Forms\\.B[a-f0-9]{64}$"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "dependentRequired": {
+    "binding": ["binding_sha256", "scan_ms", "application_status", "origin"],
+    "binding_sha256": ["binding"],
+    "proof_checking_ms": ["binding"]
+  },
+  "if": {
+    "properties": {
+      "status": {
+        "const": "PROVEN_EQUIVALENT"
+      }
+    }
+  },
+  "then": {
+    "$ref": "urn:parity:choice-proof:v1#/then"
+  },
+  "else": {
+    "$ref": "urn:parity:choice-proof:v1#/else"
+  }
+}

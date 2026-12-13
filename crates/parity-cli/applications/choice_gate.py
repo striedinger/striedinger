@@ -15,22 +15,26 @@ from home_verdict import store
 SCHEMA = "parity.browser-choices.v1"
 
 
-def proof_validator():
+def proof_validator(forms=False):
+    names = ["changes", "emission", "runtime", "choice-proof"]
+    if forms:
+        names.append("form-proof")
     schemas = [json.loads((HERE.parent / (key + ".schema.json")).read_bytes())
-               for key in ("changes", "emission", "runtime", "choice-proof")]
+               for key in names]
     registry = Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in schemas[:-1])
     Draft202012Validator.check_schema(schemas[-1])
     return Draft202012Validator(schemas[-1], registry=registry)
 
 
-def prove(output):
-    artifact = output / "choices.lean"
-    cmd = [ROOT / "target/release/parity", "prove-choices", "--emit-lean", artifact,
+def prove(output, forms=False):
+    name = "forms" if forms else "choices"
+    artifact = output / (name + ".lean")
+    cmd = [ROOT / "target/release/parity", "prove-" + name, "--emit-lean", artifact,
            "--against", ORIGINAL, "--root", "apps/web"]
     process = subprocess.run(cmd, cwd=ROOT, capture_output=True, timeout=300)
     (output / "proof.json").write_bytes(process.stdout)
     proof = json.loads(process.stdout)
-    proof_validator().validate(proof)
+    proof_validator(forms).validate(proof)
     if (process.returncode or proof["status"] != "PROVEN_EQUIVALENT"
             or proof["application_status"] != "UNSUPPORTED" or proof["origin"]["commit"] != ORIGINAL
             or proof["binding"]["snapshot_sha256"] != SNAPSHOTS
