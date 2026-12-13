@@ -49,7 +49,9 @@ pub use outputs::Shape;
 use outputs::{Returned, returned};
 use records::Reads;
 pub use records::{Layout, Path, Slot, lower_records};
-pub use regexp::{RegExpEquivalence, RegExpSite, regexp_intrinsic_equivalence};
+pub use regexp::{
+    RegExpEquivalence, RegExpSite, regexp_intrinsic_equivalence, string_intrinsic_equivalence,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

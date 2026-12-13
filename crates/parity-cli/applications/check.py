@@ -16,6 +16,7 @@ from range_cases import check_range_writes
 from choice_cases import check_choices
 from panel_cases import check_panels
 from resolution import audit
+from string_cases import check_string_calls
 
 
 here = Path(__file__).resolve().parent
@@ -1754,6 +1755,7 @@ def check_runtime(cli, folder):
     check_comment_lines(cli, folder, validator, emission)
     check_call_groups(cli, folder, validator, emission)
     check_regexp_policy(cli, folder, validator, emission)
+    check_string_calls(cli, folder, validator, emission)
     base = folder / "runtime"
     roots = [base / side / "source" for side in ("original", "candidate")]
     emitted = []

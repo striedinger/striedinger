@@ -37,6 +37,7 @@
         "numeric-order-v1",
         "guarded-paths-v1",
         "unicode-scan-v1",
+        "unicode-matches-v1",
         "range-write-v1",
         "choice-traces-v1",
         "panel-traces-v1",
@@ -77,6 +78,7 @@
           "order-position",
           "guarded-program",
           "abstract-unicode-cells",
+          "abstract-match-attempts",
           "abstract-range-history",
           "abstract-choice-history",
           "abstract-panel-history",
@@ -197,6 +199,7 @@
         "lean-jsx-order",
         "lean-jsx-paths",
         "lean-unicode-scan",
+        "lean-unicode-matches",
         "lean-range-write",
         "lean-choice-traces",
         "lean-panel-traces",
@@ -756,6 +759,38 @@
         "input_domain": { "const": ["abstract-callback-history"] },
         "observable_equivalence": {
           "const": "same results, exceptions, states and traces through any finite invocation prefix"
+        },
+        "translation_validation": false,
+        "output_encoding": false
+      }
+    },
+    {
+      "required": ["evidence_kind", "proof_checking_ms"],
+      "properties": {
+        "status": { "const": "PROVEN_EQUIVALENT" },
+        "evidence_kind": { "const": "lean-unicode-matches" },
+        "semantic_model": { "const": "unicode-matches-v1" },
+        "scope": {
+          "const": "Non-overlapping match sequences over shared nonempty attempts with surrogate pairs blocked"
+        },
+        "counterexamples": { "maxItems": 0 },
+        "proof_artifacts": {
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "required": ["sha256"],
+            "properties": {
+              "theorem": { "const": "Parity.UnicodeMatches.sameMatches" },
+              "axioms": { "const": [] }
+            }
+          }
+        },
+        "tool_versions": { "required": ["lean"] },
+        "source_mode": false,
+        "source_languages": false,
+        "input_domain": { "const": ["abstract-match-attempts"] },
+        "observable_equivalence": {
+          "const": "same ordered UTF-16 start and end offsets and payloads"
         },
         "translation_validation": false,
         "output_encoding": false

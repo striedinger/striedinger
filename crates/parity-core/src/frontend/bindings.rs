@@ -44,7 +44,7 @@ fn erase(source: &str, positions: &[u32]) -> Option<String> {
     Some(text)
 }
 
-pub(super) fn without_binding_commas(source: &str, semantic: &Semantic<'_>) -> Option<String> {
+fn without_binding_commas(source: &str, semantic: &Semantic<'_>) -> Option<String> {
     let positions = offsets(source, semantic);
     if positions.is_empty() {
         return None;
@@ -85,4 +85,64 @@ pub fn binding_identity(sources: [&str; 2]) -> Result<Option<BindingIdentity>, S
             Ok(None)
         },
     )
+}
+
+pub(super) fn with_binding_identity<T: Send>(
+    sources: [&str; 2],
+    locate: impl Fn([&str; 2], [&Semantic<'_>; 2]) -> Option<T> + Sync,
+    record: impl FnOnce(&mut T, [Vec<u32>; 2]),
+) -> Result<Option<T>, String> {
+    let [original, candidate] = sources;
+    let (direct, forms) = parse_bounded(
+        sources,
+        SourceType::mjs(),
+        false,
+        8192,
+        true,
+        |[(_, a), (_, b)]| {
+            if let Some(proof) = locate(sources, [a, b]) {
+                return Ok((Some(proof), [None, None]));
+            }
+            Ok((
+                None,
+                [
+                    without_binding_commas(original, a),
+                    without_binding_commas(candidate, b),
+                ],
+            ))
+        },
+    )?;
+    if direct.is_some() || forms.iter().all(Option::is_none) {
+        return Ok(direct);
+    }
+    let normalized = [
+        forms[0].as_deref().unwrap_or(original),
+        forms[1].as_deref().unwrap_or(candidate),
+    ];
+    let Some(mut proof) = parse_bounded(
+        normalized,
+        SourceType::mjs(),
+        false,
+        8192,
+        true,
+        |[(_, a), (_, b)]| Ok(locate(normalized, [a, b])),
+    )?
+    else {
+        return Ok(None);
+    };
+    let mut commas = <[Vec<u32>; 2]>::default();
+    for (side, form) in forms.iter().enumerate() {
+        if let Some(text) = form {
+            let Some(identity) = binding_identity([sources[side], text])? else {
+                return Ok(None);
+            };
+            if identity.canonical != *text || !identity.comma_bytes[1].is_empty() {
+                return Ok(None);
+            }
+            let [positions, _] = identity.comma_bytes;
+            commas[side] = positions;
+        }
+    }
+    record(&mut proof, commas);
+    Ok(Some(proof))
 }
