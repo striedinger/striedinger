@@ -1,0 +1,52 @@
+import * as original from "./original/out/entry.mjs";
+import * as candidate from "./candidate/out/entry.mjs";
+import assert from "node:assert/strict";
+
+function observe(view, method, mask, mode) {
+  const events = [];
+  const sentinel = {};
+  const source = new Array(4);
+  const values = [undefined, -0, NaN, "🐠"];
+  for (let i = 0; i < values.length; i++) {
+    if (!(mask & (1 << i))) continue;
+    Object.defineProperty(source, i, {
+      configurable: true,
+      get() {
+        events.push(["read", i]);
+        if (mode === "getter" && i === 2) throw sentinel;
+        return values[i];
+      },
+    });
+  }
+  view.configure(function observeValue(value, receiver) {
+    assert.equal(receiver, undefined);
+    events.push(["call", value]);
+    if (mode === "throw" && events.length > 2) throw sentinel;
+    if (mode === "mutate") {
+      delete source[2];
+      source.push("extra");
+    }
+    if (method === "flatMap") return [value, , value];
+    if (method === "map") return value;
+    return Object.is(value, -0) || value === "🐠";
+  });
+  try {
+    return [events, view["run_" + method](source), source.length];
+  } catch (error) {
+    assert.equal(error, sentinel);
+    return [events, "threw", source.length];
+  }
+}
+
+const calls = Object.keys(original).filter((key) => key.startsWith("run_"));
+assert.equal(calls.length, 9);
+for (const key of calls) {
+  for (let mask = 0; mask < 16; mask++) {
+    for (const mode of ["normal", "throw", "getter", "mutate"]) {
+      const args = [key.slice(4), mask, mode];
+      assert.deepStrictEqual(observe(original, ...args), observe(candidate, ...args));
+    }
+  }
+}
+const custom = { map: (callback) => callback.name };
+assert.notEqual(original.run_map(custom), candidate.run_map(custom));

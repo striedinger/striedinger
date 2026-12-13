@@ -106,6 +106,7 @@ pub(super) struct Policy {
     strings: Option<Strings>,
     pub global_undefined: bool,
     pub data_props: bool,
+    pub array_intrinsics: bool,
 }
 
 pub(super) fn policy<'a>(
@@ -128,6 +129,7 @@ pub(super) fn policy<'a>(
                 continue;
             }
             "--assume-regexp-intrinsics" => &mut selected.regexp,
+            "--assume-array-intrinsics" => &mut selected.array_intrinsics,
             "--assume-data-props" => &mut selected.data_props,
             "--assume-global-undefined" => &mut selected.global_undefined,
             _ => break,
@@ -171,6 +173,9 @@ pub(super) fn policy<'a>(
     if selected.data_props {
         assume_data_props(report);
     }
+    if selected.array_intrinsics {
+        super::arrays::configure(report);
+    }
     Ok((selected, args))
 }
 
@@ -180,6 +185,7 @@ pub(super) fn normalize(
     report: &mut Json,
     policy: Policy,
 ) -> BTreeMap<String, Json> {
+    let mut arrays = super::arrays::scan(inputs, outputs, policy.array_intrinsics, report);
     let mut evidence = BTreeMap::new();
     let mut obligations = Vec::new();
     let regex = match policy.strings {
@@ -230,6 +236,8 @@ pub(super) fn normalize(
                 a.clone(),
                 json!({"method":"callback_equivalence","callback":replacement}),
             )
+        } else if let Some(proof) = arrays.remove(key) {
+            (a.clone(), proof)
         } else if let Ok(Some(binding)) = data_props([a, b]) {
             if !policy.data_props {
                 obligations.push(json!({"runtime_path":key,"emitted_sha256":[left.digest,right.digest],"binding":binding,"required_assumption":DATA_PROPS}));
