@@ -3,6 +3,7 @@ use super::{
     Bindings, Component, Context, Expression, Function, JsxComparison, Replacement, Scalar,
     Scoping, SiteBinding, Statement, Tree, effects, helpers, paths,
 };
+use crate::frontend::emitted_jsx;
 use oxc_ast::{
     AstKind,
     ast::{
@@ -315,6 +316,77 @@ pub(super) fn pair_branch(
     let mut edit = pair(name, spans, sources, [vec![a], vec![b]]).ok()?.pop()?;
     edit.kind = "branch_condition";
     Some(edit)
+}
+
+fn member_test(test: &Expression<'_>) -> bool {
+    let Expression::BinaryExpression(b) = test else {
+        return false;
+    };
+    if !matches!(b.operator.as_str(), "===" | "!==" | "<" | "<=" | ">" | ">=") {
+        return false;
+    }
+    let ((Expression::StaticMemberExpression(member), literal)
+    | (literal, Expression::StaticMemberExpression(member))) = (&b.left, &b.right)
+    else {
+        return false;
+    };
+    !member.optional
+        && matches!(member.object, Expression::Identifier(_))
+        && (matches!(literal, Expression::NumericLiteral(_))
+            || (matches!(b.operator.as_str(), "===" | "!==")
+                && matches!(
+                    literal,
+                    Expression::NullLiteral(_)
+                        | Expression::BooleanLiteral(_)
+                        | Expression::StringLiteral(_)
+                )))
+}
+
+pub(super) fn emitted<'a>(
+    f: &'a Function<'a>,
+    semantic: &'a Semantic<'a>,
+    comments: &[oxc_ast::ast::Comment],
+    calls: &mut helpers::Calls<'_, '_>,
+) -> Vec<Site<'a>> {
+    let Some(body) = &f.body else { return vec![] };
+    let Some(Statement::ReturnStatement(ret)) = body.statements.last() else {
+        return vec![];
+    };
+    if f.r#async
+        || f.generator
+        || ret
+            .argument
+            .as_ref()
+            .and_then(|arg| emitted_jsx::element(semantic, arg))
+            .is_none()
+    {
+        return vec![];
+    }
+    let bindings = frame(&f.params, body.span.start, Some(body));
+    let mut sites = vec![];
+    emitted_jsx::children(f, semantic, |child| {
+        let Expression::ConditionalExpression(c) = child else {
+            return;
+        };
+        let span = c.test.span();
+        if !member_test(&c.test)
+            || comments
+                .iter()
+                .any(|comment| span.contains_inclusive(comment.span))
+        {
+            return;
+        }
+        let available = Environment {
+            scopes: vec![(&bindings, true)],
+            position: span.start,
+        };
+        let site = lower(semantic.scoping(), None, &available, &c.test, true, calls);
+        if site.ir.is_ok() && site.receiver.is_some() {
+            sites.push(site);
+        }
+    });
+    sites.sort_unstable_by_key(|s| s.span.start);
+    sites
 }
 
 pub(super) fn find<'a>(
