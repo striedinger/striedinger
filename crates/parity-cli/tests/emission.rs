@@ -140,3 +140,70 @@ fn refuses_unpinned_compiler_and_colliding_runtime_paths() {
             .contains("ambiguous runtime module path")
     );
 }
+
+fn runtime(root: &Path, code: i32) -> Value {
+    let output = Command::new(env!("CARGO_BIN_EXE_parity"))
+        .args([
+            "emission",
+            "--runtime",
+            "before",
+            "after",
+            "--format",
+            "json",
+        ])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(output.status.code(), Some(code), "{report}");
+    assert_eq!(report["schema_version"], "parity.runtime.v1");
+    report
+}
+
+#[test]
+fn runtime_punctuation_requires_opt_in_and_preserves_real_artifact_hashes() {
+    let dir = trees();
+    let root = dir.path();
+    let original = "export function App({x = read()}) {return <b>{x}</b>}";
+    fs::write(root.join("before/app.tsx"), original).unwrap();
+    let path = root.join("after/app.tsx");
+    let candidate = original.replace("read()", "read(),");
+    fs::write(&path, &candidate).unwrap();
+    let strict = check(root, 2);
+    let result = runtime(root, 0);
+    assert_eq!(result["status"], "PROVEN_EQUIVALENT");
+    assert_eq!(result["evidence_kind"], "runtime_binding_identity");
+    assert_eq!(result["coverage"]["identical_emission"], 0);
+    assert_eq!(result["coverage"]["binding_identity"], 1);
+    assert_eq!(
+        strict["emitted_snapshot_sha256"],
+        result["emitted_snapshot_sha256"]
+    );
+    let row = &result["changes"][0];
+    assert_eq!(row["method"], "binding_identity");
+    assert_eq!(
+        row["emitted_sha256"],
+        strict["changes"][0]["emitted_sha256"]
+    );
+    assert_ne!(row["emitted_sha256"][0], row["emitted_sha256"][1]);
+    assert_eq!(row["canonical_sha256"], row["emitted_sha256"][0]);
+    assert_eq!(
+        result["comparison_snapshot_sha256"][0],
+        result["comparison_snapshot_sha256"][1]
+    );
+    assert_eq!(row["comma_bytes"][0], json!([]));
+    assert_eq!(row["comma_bytes"][1].as_array().unwrap().len(), 1);
+    fs::write(&path, candidate.replace("read()", "other()")).unwrap();
+    let result = runtime(root, 2);
+    assert_eq!(result["coverage"]["binding_identity"], 0);
+    assert_eq!(result["coverage"]["unresolved"], 1);
+    fs::rename(path, root.join("after/app.jsx")).unwrap();
+    fs::write(root.join("after/app.jsx"), candidate).unwrap();
+    let renamed = runtime(root, 2);
+    assert_eq!(renamed["coverage"]["binding_identity"], 0);
+    assert_eq!(renamed["changes"][0]["method"], "unhandled");
+    assert_eq!(
+        renamed["changes"][0]["emitted_sha256"],
+        row["emitted_sha256"]
+    );
+}

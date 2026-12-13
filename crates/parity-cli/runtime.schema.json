@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:parity:runtime:v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "semantic_model",
+    "status",
+    "parity",
+    "scope",
+    "observable_equivalence",
+    "input_domain",
+    "assumptions",
+    "trusted_computing_base",
+    "compiler",
+    "compiler_ms",
+    "duration_ms",
+    "resource_budget",
+    "changes",
+    "specification_revision"
+  ],
+  "properties": {
+    "schema_version": { "const": "parity.runtime.v1" },
+    "semantic_model": { "const": "isolated-esm-runtime-v1" },
+    "status": { "$ref": "urn:parity:emission:v1#/properties/status" },
+    "parity": { "$ref": "urn:parity:emission:v1#/properties/parity" },
+    "scope": { "$ref": "urn:parity:emission:v1#/properties/scope" },
+    "observable_equivalence": {
+      "$ref": "urn:parity:emission:v1#/properties/observable_equivalence"
+    },
+    "input_domain": { "$ref": "urn:parity:emission:v1#/properties/input_domain" },
+    "assumptions": {
+      "$ref": "urn:parity:emission:v1#/properties/assumptions",
+      "contains": {
+        "const": "No observation of emitted source text, including Function.prototype.toString, locations, stack, timing, resources, instrumentation or source-sensitive transforms."
+      }
+    },
+    "trusted_computing_base": {
+      "$ref": "urn:parity:emission:v1#/properties/trusted_computing_base"
+    },
+    "compiler": { "$ref": "urn:parity:emission:v1#/properties/compiler" },
+    "compiler_ms": { "$ref": "urn:parity:emission:v1#/properties/compiler_ms" },
+    "duration_ms": { "$ref": "urn:parity:emission:v1#/properties/duration_ms" },
+    "resource_budget": { "$ref": "urn:parity:emission:v1#/properties/resource_budget" },
+    "changes": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/binding" },
+          {
+            "$ref": "urn:parity:emission:v1#/$defs/row",
+            "properties": { "comma_bytes": false, "canonical_sha256": false }
+          }
+        ]
+      }
+    },
+    "coverage": {
+      "$ref": "urn:parity:emission:v1#/properties/coverage",
+      "required": ["binding_identity"],
+      "properties": { "binding_identity": { "type": "integer", "minimum": 0 } }
+    },
+    "snapshot_sha256": { "$ref": "urn:parity:emission:v1#/properties/snapshot_sha256" },
+    "emitted_snapshot_sha256": {
+      "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256"
+    },
+    "origin": { "$ref": "urn:parity:emission:v1#/properties/origin" },
+    "diagnostic": { "$ref": "urn:parity:emission:v1#/properties/diagnostic" },
+    "selector_evidence": { "$ref": "urn:parity:emission:v1#/properties/selector_evidence" },
+    "evidence_kind": {
+      "enum": [
+        "emitted_byte_identity",
+        "emitted_selectors",
+        "partial_emission",
+        "runtime_binding_identity"
+      ]
+    },
+    "specification_revision": { "const": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1" },
+    "comparison_snapshot_sha256": {
+      "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256"
+    }
+  },
+  "$defs": {
+    "binding": {
+      "type": "object",
+      "required": [
+        "status",
+        "paths",
+        "runtime_path",
+        "source_sha256",
+        "emitted_sha256",
+        "method",
+        "canonical_sha256",
+        "comma_bytes"
+      ],
+      "properties": {
+        "method": { "const": "binding_identity" },
+        "status": { "const": "PROVEN_EQUIVALENT" },
+        "runtime_path": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "paths": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "urn:parity:emission:v1#/$defs/text" }
+        },
+        "source_sha256": { "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256" },
+        "emitted_sha256": { "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256" },
+        "canonical_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "comma_bytes": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 0, "maximum": 65535 }
+          },
+          "contains": { "minItems": 1 }
+        }
+      }
+    }
+  },
+  "allOf": [
+    { "$ref": "urn:parity:emission:v1#/$defs/completeReport" },
+    { "$ref": "urn:parity:emission:v1#/$defs/resolvedChanges" },
+    { "$ref": "urn:parity:emission:v1#/$defs/selectorResult" },
+    { "$ref": "urn:parity:emission:v1#/$defs/solverResult" },
+    { "$ref": "urn:parity:emission:v1#/$defs/counterexampleResult" },
+    {
+      "if": { "required": ["coverage"] },
+      "then": { "required": ["comparison_snapshot_sha256"] },
+      "else": { "properties": { "comparison_snapshot_sha256": false } }
+    },
+    {
+      "if": {
+        "properties": { "coverage": { "properties": { "binding_identity": { "const": 0 } } } }
+      },
+      "then": {
+        "properties": {
+          "changes": {
+            "not": { "contains": { "properties": { "method": { "const": "binding_identity" } } } }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "changes": { "contains": { "properties": { "method": { "const": "binding_identity" } } } }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "const": "PROVEN_EQUIVALENT" } } },
+      "then": {
+        "properties": {
+          "selector_evidence": false,
+          "coverage": {
+            "properties": { "solver_verified": { "const": 0 }, "different": { "const": 0 } }
+          },
+          "changes": { "items": { "properties": { "status": { "const": "PROVEN_EQUIVALENT" } } } }
+        },
+        "if": {
+          "properties": {
+            "coverage": {
+              "properties": { "binding_identity": { "type": "integer", "minimum": 1 } }
+            }
+          }
+        },
+        "then": { "properties": { "evidence_kind": { "const": "runtime_binding_identity" } } },
+        "else": { "properties": { "evidence_kind": { "const": "emitted_byte_identity" } } }
+      }
+    }
+  ]
+}
