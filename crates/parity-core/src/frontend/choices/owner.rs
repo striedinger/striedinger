@@ -1,9 +1,13 @@
 use super::{Bytes, Expr, Files, control, range};
 use crate::frontend::{
-    emitted_jsx::{children, constant, element, fields, imported, read, record_slot, state},
+    emitted_jsx::{
+        children, constant, element, fields, imported, inspect, read, record_slot, state,
+    },
     project,
 };
-use oxc_ast::ast::{BindingPattern, Expression, Function, Program, Statement};
+use oxc_ast::ast::{
+    BindingPattern, Declaration, Expression, Function, Program, Statement, VariableDeclarationKind,
+};
 use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
 use serde::Serialize;
@@ -16,9 +20,25 @@ pub(super) struct Owner {
     control: Bytes,
     options: Bytes,
     literals: Bytes,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provider: Option<Provider>,
     pub initial: String,
     pub values: Vec<String>,
     pub panels: Vec<Panel>,
+}
+
+struct Options {
+    values: Vec<String>,
+    literals: Bytes,
+    provider: Option<Provider>,
+}
+
+#[derive(PartialEq, Serialize)]
+pub(super) struct Provider {
+    path: String,
+    export: String,
+    sha256: String,
+    literals: Bytes,
 }
 
 #[derive(Serialize)]
@@ -114,7 +134,11 @@ impl Context<'_, '_> {
             .find(|c| c.key == slot && c.setter == setter)?;
         let initial = literal(cell.initial)?;
         let options = props.get("options")?.without_parentheses();
-        let (values, literals) = options_list(s, p, options)?;
+        let Options {
+            values,
+            literals,
+            provider,
+        } = self.options_list(s, p, options)?;
         if !values.contains(&initial) {
             return None;
         }
@@ -134,49 +158,109 @@ impl Context<'_, '_> {
             control: range(node.span()),
             options: range(options.span()),
             literals,
+            provider,
             initial,
             values,
             panels,
         })
     }
-}
 
-fn options_list<'a>(
-    s: &'a Semantic<'a>,
-    p: &'a Program<'a>,
-    options: Expr<'a>,
-) -> Option<(Vec<String>, Bytes)> {
-    let (source, mapped) = if let Some((obj, key, body)) = control::mapping(s, options) {
-        let [Statement::ReturnStatement(ret)] = body else {
-            return None;
-        };
-        let Expression::ObjectExpression(record) = ret.argument.as_ref()?.without_parentheses()
-        else {
-            return None;
-        };
-        if read(s.scoping(), fields(record)?.get("value")?)? != key {
+    fn imported_options(&self, path: String, export: String, site: Bytes) -> Option<Options> {
+        if path == self.path || path == self.widget {
             return None;
         }
-        (obj.without_parentheses(), true)
-    } else {
-        (options, false)
-    };
-    let array = if let Expression::Identifier(_) = source {
-        let slot = read(s.scoping(), source)?;
-        p.body.iter().filter_map(constant).find_map(|decl| {
-            let BindingPattern::BindingIdentifier(id) = &decl.id else {
+        let text = self.files.get(&path)?.text?;
+        let (values, literals) = inspect(text, |program, sem| {
+            program.body.iter().find_map(|stmt| {
+                let Statement::ExportDeclaration(named) = stmt else {
+                    return None;
+                };
+                let Declaration::VariableDeclaration(decl) = &named.declaration else {
+                    return None;
+                };
+                let [item] = decl.declarations.as_slice() else {
+                    return None;
+                };
+                let BindingPattern::BindingIdentifier(id) = &item.id else {
+                    return None;
+                };
+                if decl.kind != VariableDeclarationKind::Const
+                    || id.name.as_str() != export
+                    || sem
+                        .scoping()
+                        .get_resolved_references(id.symbol_id.get()?)
+                        .next()
+                        .is_some()
+                {
+                    return None;
+                }
+                record_slot(sem, id)?;
+                array_values(item.init.as_ref()?.without_parentheses(), true)
+            })
+        })
+        .ok()??;
+        Some(Options {
+            values,
+            literals: site,
+            provider: Some(Provider {
+                path,
+                export,
+                literals,
+                sha256: crate::sha256(text.as_bytes()),
+            }),
+        })
+    }
+
+    fn options_list<'a>(
+        &self,
+        s: &'a Semantic<'a>,
+        p: &'a Program<'a>,
+        options: Expr<'a>,
+    ) -> Option<Options> {
+        let (source, mapped) = if let Some((obj, key, body)) = control::mapping(s, options) {
+            let [Statement::ReturnStatement(ret)] = body else {
                 return None;
             };
-            (record_slot(s, id)? == slot
-                && s.scoping()
-                    .get_resolved_references(id.symbol_id.get()?)
-                    .count()
-                    == 1)
-                .then_some(decl.init.as_ref()?.without_parentheses())
-        })?
-    } else {
-        source
-    };
+            let Expression::ObjectExpression(record) = ret.argument.as_ref()?.without_parentheses()
+            else {
+                return None;
+            };
+            if read(s.scoping(), fields(record)?.get("value")?)? != key {
+                return None;
+            }
+            (obj.without_parentheses(), true)
+        } else {
+            (options, false)
+        };
+        let array = if let Expression::Identifier(_) = source {
+            if mapped && let Some((path, export)) = self.target(s, source) {
+                return self.imported_options(path, export, range(source.span()));
+            }
+            let slot = read(s.scoping(), source)?;
+            p.body.iter().filter_map(constant).find_map(|decl| {
+                let BindingPattern::BindingIdentifier(id) = &decl.id else {
+                    return None;
+                };
+                (record_slot(s, id)? == slot
+                    && s.scoping()
+                        .get_resolved_references(id.symbol_id.get()?)
+                        .count()
+                        == 1)
+                    .then_some(decl.init.as_ref()?.without_parentheses())
+            })?
+        } else {
+            source
+        };
+        let (values, literals) = array_values(array, mapped)?;
+        Some(Options {
+            values,
+            literals,
+            provider: None,
+        })
+    }
+}
+
+fn array_values(array: Expr<'_>, mapped: bool) -> Option<(Vec<String>, Bytes)> {
     let Expression::ArrayExpression(items) = array else {
         return None;
     };

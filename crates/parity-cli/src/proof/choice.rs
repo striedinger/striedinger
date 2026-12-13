@@ -120,3 +120,61 @@ fn describe(mode: &str, input: &str, result: &mut Json) -> Result<(), String> {
     }
     Ok(())
 }
+
+fn obligations(digest: &str, pairs: &[Json]) -> Result<(String, String), String> {
+    use std::fmt::Write;
+    let ns = format!("Parity.Choices.B{digest}");
+    let mut script = format!("{}\nnamespace {ns}\n", parity_core::CHOICE_RULE);
+    let mut expected = String::from("'Parity.Choices.traces' does not depend on any axioms\n");
+    let mut earlier = std::collections::BTreeMap::new();
+    for (i, pair) in pairs.iter().enumerate() {
+        let term = parity_core::choice_instance(&pair["comparison"].to_string())
+            .map_err(|error| format!("choice pair {i}: {error}"))?;
+        let proof = earlier.get(&term).map_or_else(
+            || format!("traces _ _ model{i}.2.2 rfl"),
+            |index| format!("checked{index}"),
+        );
+        writeln!(script,"def model{i} : Control × Control × Relation := {term}
+theorem checked{i} (events : List Nat) (valid : ∀ j ∈ events, j ∈ List.range model{i}.1.labels.length) :
+    run model{i}.1 model{i}.1.initial events = run model{i}.2.1 model{i}.2.1.initial events :=
+  {proof} events valid
+#print axioms checked{i}").expect("choice proof");
+        earlier.entry(term).or_insert(i);
+        writeln!(expected, "'{ns}.checked{i}' does not depend on any axioms")
+            .expect("choice audit");
+    }
+    writeln!(script, "end {ns}").expect("choice namespace");
+    if script.len() > super::links::LIMIT {
+        return Err("choice proof exceeds byte budget".into());
+    }
+    Ok((script, expected))
+}
+
+pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
+    use super::links;
+    *report = json!({
+        "schema_version":"parity.choice-proof.v1","semantic_model":"jsx-choice-links-v1","status":"INCONCLUSIVE",
+        "scope":"All listed abstract choice pairs only. Excludes unmatched sites, reachability, DOM, application and deployment.",
+        "input_domain":"Every finite sequence of shared valid option indices, starting at the listed initial states.",
+        "observable_equivalence":"Equal ordered pressed vectors and optional notification values at each step.",
+        "assumptions":["Successful initialization, stable imports, ordinary hooks, JSX and array mapping. All listed option values remain unchanged, including imported arrays.",
+        "Corresponding enabled events reach the modeled expressions. Each notification commits before the next input. No competing updates, remounts, mutation, failure or interference."],
+        "trusted_computing_base":["Git, filesystem, SHA-256, pinned TypeScript emission, Oxc syntax and binding resolution",
+        "Parity link extraction, mapping to abstract models and restricted Lean rendering","Lean 4.36.0 kernel, toolchain and operating system"],
+        "model_sha256":sha256(parity_core::CHOICE_RULE.as_bytes()),
+        "resource_budget":{"proof_process_seconds":20,"lean_memory_mb":2048,"proof_bytes":links::LIMIT,"pairs":128}
+    });
+    links::run_list(
+        &links::Spec {
+            name: "choice",
+            namespace: "Choices",
+            sections: &["choice_checks"],
+            section: "choice_checks",
+            max_matches: 128,
+            obligation: obligations,
+        },
+        args,
+        report,
+        "pairs",
+    )
+}

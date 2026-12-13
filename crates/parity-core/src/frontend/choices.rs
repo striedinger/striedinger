@@ -1,4 +1,4 @@
-pub use model::{CHOICE_RULE, choice_proof};
+pub use model::{CHOICE_RULE, choice_instance, choice_proof};
 mod control;
 mod model;
 mod panels;
@@ -125,6 +125,7 @@ impl ChoiceChecks {
             let mut matched = false;
             for (export, sites) in owners.into_iter().flatten() {
                 if unchanged
+                    && sites[0].provider == sites[1].provider
                     && !sites[0].panels.iter().any(|panel| {
                         sources(files, &panel.path).is_some_and(|[a, b]| {
                             a != b

@@ -14,6 +14,7 @@ pub(super) struct Spec {
 }
 
 fn bind(spec: &Spec, args: &[String], report: &mut Json) -> Result<(), String> {
+    let started = Instant::now();
     let mut runtime = Json::Null;
     let options: Vec<_> = std::iter::once("--runtime".to_owned())
         .chain(args.iter().cloned())
@@ -35,7 +36,7 @@ fn bind(spec: &Spec, args: &[String], report: &mut Json) -> Result<(), String> {
         .as_object_mut()
         .expect("analysis report")
         .remove("duration_ms")
-        .expect("scan time");
+        .unwrap_or_else(|| json!(started.elapsed().as_secs_f64() * 1000.));
     for key in [
         "parity",
         "compiler",
@@ -56,6 +57,15 @@ fn bind(spec: &Spec, args: &[String], report: &mut Json) -> Result<(), String> {
 }
 
 pub(super) fn run(spec: &Spec, args: &[String], report: &mut Json) -> Result<(), String> {
+    run_list(spec, args, report, "matches")
+}
+
+pub(super) fn run_list(
+    spec: &Spec,
+    args: &[String],
+    report: &mut Json,
+    field: &str,
+) -> Result<(), String> {
     let [action, path, rest @ ..] = args else {
         return Err("expected a proof option, artifact path and comparison inputs".into());
     };
@@ -72,9 +82,9 @@ pub(super) fn run(spec: &Spec, args: &[String], report: &mut Json) -> Result<(),
         .as_str()
         .expect("binding digest")
         .to_owned();
-    let matches = report["binding"][spec.section]["analysis"]["matches"]
+    let matches = report["binding"][spec.section]["analysis"][field]
         .as_array()
-        .expect("analysis matches");
+        .ok_or("missing proof entries")?;
     let count = matches.len();
     if count == 0 || count > spec.max_matches {
         return Err(format!(
