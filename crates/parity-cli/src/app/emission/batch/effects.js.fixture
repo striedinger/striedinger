@@ -1,0 +1,82 @@
+"use strict";
+function provider(performance) {
+  __PINNED_BATCH__;
+  return { processBatch, range };
+}
+
+async function runCase({ progress, enabled, cached }, scenario, deferred, delta) {
+  const events = [];
+  let notify;
+  const started = new Promise((resolve) => {
+    notify = resolve;
+  });
+  const pending = new Promise(() => {});
+  const document =
+    scenario === "mount"
+      ? undefined
+      : {
+          numPages: 1,
+          getPage(n) {
+            events.push("getPage(" + n + ")");
+            notify();
+            return pending;
+          },
+        };
+  if (!document || (enabled && scenario === "disabled") || (cached && scenario === "cached")) {
+    return ["guard_exit"];
+  }
+  const control = new AbortController();
+  let clock = 0;
+  const { processBatch, range } = provider({
+    now() {
+      return clock++ === 0 ? 0 : delta;
+    },
+  });
+  function enter(n) {
+    control.signal.throwIfAborted();
+    if (progress) events.push("progress(" + n + ")");
+    return document.getPage(n);
+  }
+  async function read() {
+    if (deferred) {
+      for await (const n of processBatch(range(1, document.numPages + 1))) await enter(n);
+    } else {
+      for (let n = 1; n <= document.numPages; n++) await enter(n);
+    }
+  }
+  const job = read();
+  if (scenario === "after_request") await started;
+  events.push("cleanup");
+  control.abort();
+  if (deferred && scenario === "immediate") {
+    try {
+      await job;
+      throw Error("expected abort");
+    } catch (error) {
+      if (error !== control.signal.reason) throw error;
+      events.push("aborted");
+    }
+  }
+  return events;
+}
+
+async function check() {
+  const plans = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+  const results = [];
+  for (const plan of plans) {
+    const rows = [];
+    const cases = ["mount", "immediate", "after_request"];
+    if (plan.enabled) cases.push("disabled");
+    if (plan.cached) cases.push("cached");
+    for (const scenario of cases) {
+      const original = await runCase(plan, scenario, false, 0);
+      const candidate = await runCase(plan, scenario, true, 0);
+      const delayed = await runCase(plan, scenario, true, 16);
+      if (candidate.join() !== delayed.join()) throw Error("clock mismatch");
+      rows.push({ scenario, original, candidate });
+    }
+    results.push(rows);
+  }
+  process.stdout.write(JSON.stringify({ results, node: process.version }));
+}
+void check();

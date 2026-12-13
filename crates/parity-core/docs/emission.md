@@ -153,7 +153,7 @@ A `callback_equivalence` row records `callback.comma_bytes` in the raw emitted f
 
 For still-unsupported modules, [string probes](string-probes.md) can find concrete differences in exported functions in modules with regular expression tests, string searches or template literals. The optional `string_probes` section records these separately and leaves verification coverage unchanged.
 
-[Batch entry checks](async-probes.md#batch-iteration-at-export-entry) report direct async export counterexamples for changed first-iteration order and cancellation. These isolated calls leave whole-file verdicts unchanged.
+[Batch entry checks](async-probes.md#batch-iteration-at-export-entry) report direct async export counterexamples for changed first-iteration order and cancellation. [React effect traces](async-probes.md#batch-effects-in-react-callers) follow selected guarded readers into document hooks, progress setters and cleanup. Both sections leave whole-file verdicts unchanged.
 
 [Async probes](async-probes.md) locate potential migrations from direct `.then` registration to an imported `await` helper. The optional `async_probes` report gives declaration hashes and synthetic callback traces. The separate [callback checks](async-probes.md#isolated-callback-verification) compare ordinary handler bodies under shared invocation conditions. [Changed producer probes](async-probes.md#changed-producers) group callers, trace selected clipboard operations and locate loop scheduling changes. None of these sections changes the module verdict.
 

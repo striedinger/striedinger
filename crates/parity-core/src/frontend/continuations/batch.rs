@@ -14,6 +14,9 @@ use oxc_span::{GetSpan, SourceType};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+mod effects;
+pub use effects::{BatchEffect, batch_effects};
+
 pub const BATCH_PROVIDER: &str = include_str!("batch.js.fixture");
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
@@ -35,6 +38,8 @@ struct Input {
 
 #[derive(Serialize)]
 struct Prefix {
+    #[serde(skip)]
+    page_request: Option<[u32; 2]>,
     declaration: [u32; 2],
     loop_header: [u32; 2],
     abort_check: Option<[u32; 2]>,
@@ -43,6 +48,10 @@ struct Prefix {
 
 #[derive(Serialize)]
 pub struct BatchEntry {
+    #[serde(skip)]
+    path: String,
+    #[serde(skip)]
+    hashes: [String; 2],
     export: String,
     provider: String,
     input: Input,
@@ -231,6 +240,30 @@ fn awaited<'a>(stmt: &'a Statement<'a>) -> Option<&'a CallExpression<'a>> {
     (!c.optional).then_some(c)
 }
 
+fn page_request(
+    f: &Function<'_>,
+    scope: &Scoping,
+    it: &Iteration<'_>,
+    statements: &[Statement<'_>],
+    progress: bool,
+) -> Option<[u32; 2]> {
+    if it.sequence != Sequence::Pages || (progress && call(statements.first()?).is_none()) {
+        return None;
+    }
+    let c = awaited(statements.get(usize::from(progress))?)?;
+    let Expression::StaticMemberExpression(m) = &c.callee else {
+        return None;
+    };
+    let [arg] = c.arguments.as_slice() else {
+        return None;
+    };
+    (!m.optional
+        && m.property.name == "getPage"
+        && parameter(f, scope, &m.object)? == it.source
+        && read(scope, arg.as_expression()?)? == it.variable)
+        .then_some(range(c.span))
+}
+
 fn lower(
     f: &Function<'_>,
     scope: &Scoping,
@@ -293,6 +326,7 @@ fn lower(
             callback_parameter: callback,
         },
         Prefix {
+            page_request: page_request(f, scope, it, statements, callback.is_some()),
             declaration: range(f.span),
             loop_header: [stmt.span().start, block.span.start],
             abort_check,
@@ -320,6 +354,7 @@ pub fn batch_entries(
             let targets: BTreeMap<_, _> = exported(after)
                 .filter_map(|f| Some((f.id.as_ref()?.name.as_str(), f)))
                 .collect();
+            let hashes = sources.map(|text| crate::sha256(text.as_bytes()));
             let pair = |a: &Function<'_>| {
                 let id = a.id.as_ref()?;
                 let name = id.name.as_str();
@@ -344,6 +379,8 @@ pub fn batch_entries(
                     return None;
                 }
                 Some(BatchEntry {
+                    path: path.to_owned(),
+                    hashes: hashes.clone(),
                     export: name.to_owned(),
                     provider,
                     input,

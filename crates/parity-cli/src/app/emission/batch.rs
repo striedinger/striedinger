@@ -1,3 +1,4 @@
+mod effects;
 use super::{Json, Snapshot, json, probes, sha256};
 use parity_core::{BATCH_PROVIDER, batch_entries};
 use std::time::Instant;
@@ -42,6 +43,7 @@ pub(super) fn run(outputs: &[Snapshot; 2], parent: &mut Json) {
     }
     let mut files = None;
     let mut entries = Vec::new();
+    let mut targets = Vec::new();
     let (mut scanned, mut skipped) = (0, 0);
     let mut truncated = false;
     for (path, right) in &after.files {
@@ -74,7 +76,8 @@ pub(super) fn run(outputs: &[Snapshot; 2], parent: &mut Json) {
             truncated = true;
             pairs.truncate(MAX_ENTRIES - entries.len());
         }
-        entries.extend(pairs.into_iter().map(|site|json!({"runtime_path":path,"emitted_sha256":[left.digest,right.digest],"site":site})));
+        entries.extend(pairs.iter().map(|site|json!({"runtime_path":path,"emitted_sha256":[left.digest,right.digest],"site":site})));
+        targets.extend(pairs);
     }
     if entries.is_empty() && !truncated && skipped == 0 {
         return;
@@ -96,7 +99,10 @@ pub(super) fn run(outputs: &[Snapshot; 2], parent: &mut Json) {
     } else {
         replay(&mut report, &mut entries);
     }
-    report["entries"] = Json::Array(entries);
     report["duration_ms"] = json!(start.elapsed().as_secs_f64() * 1000.);
+    if report["status"] == "NOT_EQUIVALENT" {
+        effects::run(outputs, &targets, &entries, parent);
+    }
+    report["entries"] = Json::Array(entries);
     parent["batch_checks"] = report;
 }

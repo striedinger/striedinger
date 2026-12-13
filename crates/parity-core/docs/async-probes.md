@@ -201,6 +201,33 @@ try {
 - The Rust forecast must agree with [fixed Node replay](../../parity-cli/src/app/emission/batch.js.fixture) on every entry at both 0 and 16 ms of simulated clock advance. This exercises immediate and timer-backed yields. The worker receives input plans only and uses the bundled helper. It never imports the candidate. The existing probe limits apply. Replay disagreement, failure or timeout cannot establish a difference. The scan schedules at most 128 prefiltered modules, 64 pairs and five seconds of frontend work. Missing or truncated results give no assurance about other exports.
 - `NOT_EQUIVALENT` here concerns the isolated export calls under initialized ESM bindings and standard host and realm assumptions. Whole-file status, application coverage, real caller reachability, initialization and UI effects remain separate. The [Lean theorem](../proofs/BatchEntry.lean) proves that execution of the abstract schedule agrees with the forecast and that the traces differ for either guard choice and any finite number of silent steps after return. The standalone `PROVEN_EQUIVALENT` compares the forecast with that schedule. It does not compare the JavaScript programs. TypeScript, Oxc, the prefix matcher, ECMAScript correspondence and concrete replay remain trusted.
 
+## Batch effects in React callers
+
+Which export differences could reach a page request from a component? `batch_effects` follows successful `batch_checks` comparisons into direct callers, including unchanged modules. It reports conditional traces. A separate effect setup is considered for each row. A page request need never occur on initial mount.
+
+```sh
+target/release/parity emission --runtime --against 7a3cf79aa607462cf73782ca5bc2a707d70b080a --root apps/web > report.json
+jq '. as $r | .batch_effects.pairs[]? | [.link.component, .link.effect, $r.batch_checks.entries[.link.batch_index].site.export, .schedules]' report.json
+target/release/parity verify-proof crates/parity-core/proofs/BatchEffects.lean
+```
+
+For the historical comparison (exit 2, `UNSUPPORTED`), the three linked effects give twelve paired scenarios. `PdfToTextTool.extractText` and `PdfViewerTool.indexText` invoke progress setters. `PdfViewerTool.loadPageBoxes` only requests the page. The two unguarded exports from the preceding section have no such link.
+
+| Setup and cleanup                                                          | Original                                   | Batched                                    |
+| -------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------ |
+| Fresh state, disabled indexing or already cached document where applicable | Guard exits                                | Guard exits                                |
+| Ready, enabled and uncached. Cleanup before any microtask                  | Optional progress, request page 1, cleanup | Cleanup, abort at reader guard             |
+| Same inputs. Cleanup after request                                         | Optional progress, request page 1, cleanup | Optional progress, request page 1, cleanup |
+
+The `mount` row relies on the imported document hook starting with an empty `useState()`. Its final flag starts with `opened !== undefined && …` and the returned document is `undefined` on the false arm. Replaying that setup during [Strict Mode](https://react.dev/reference/react/StrictMode) cannot by itself give the ready-document counterexample. The other rows assume the indicated bindings at a committed registration. React [cleans up](https://react.dev/reference/react/useEffect) on unmount and before setup with changed dependencies. Whether a particular user action causes cleanup in this window remains open.
+
+### Checking the connection
+
+- Pair a named effect by exported component, effect name, reader index and guard shape. Follow the document from the destructured hook result through the guard, dependency array, worker launch and awaited reader. Match an optional `useRef(undefined)` cache and `useState(false)` enable flag. Require the worker to pass the new controller's signal and the returned cleanup to abort that same controller. A progress function must call the matching state setter with the worker's document and the reader's page number. The reader must reach `await document.getPage(page)` directly or immediately after reporting progress.
+- `link.sites` holds original and candidate half-open UTF-8 byte ranges into the emitted caller under `runtime_path`. Read `document_hook` ranges in its own `path` and `page_request` in the reader selected by zero-based `batch_index`. Check each against its recorded SHA-256. The scans allow 64 prefiltered callers, 32 pairs, 32 top-level function-body expression statements per caller module, an 8,192-unit caller syntax budget and five seconds to schedule work. Skipped, unmatched and truncated sites confer no guarantees.
+- The [fixed Node replay](../../parity-cli/src/app/emission/batch/effects.js.fixture) uses a single-page document whose request never settles. It executes validated plans at both clock advances, with the preceding probe limits. Disagreement with the Rust forecast withholds traces. A separate [React DOM test](../../parity-cli/applications/batch_effect_cases.py) runs a trusted compiled fixture with and without Strict Mode. It checks initial inactivity, request counts on immediate unmount and visible progress before late cleanup.
+- [Lean](../proofs/BatchEffects.lean) checks that the two abstract lists of event traces agree for any shared finite sequence of setups exactly when no active setup has immediate cleanup. This theorem assumes the event definitions and shared setup inputs. The CLI checks it separately. Emission trusts TypeScript, Oxc, import resolution, symbol and prefix checks, standard bindings, hook behavior, no interfering effects and the fixed replay. `INCONCLUSIVE` preserves the file verdict and coverage. It leaves reachability, state commits, subsequent fulfillment, rejection handlers and UI behavior unresolved.
+
 ## Imported metadata predicates
 
 A changed async producer can depend on an edited predicate in another module. The optional `key_probes` section checks a specific expression in isolation. It is independent of the direct producer observations above. A producer can have a null direct observation and still have a linked expression witness.
