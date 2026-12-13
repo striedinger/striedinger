@@ -234,8 +234,57 @@ fn inert_data(expression: &Expression<'_>, depth: usize) -> bool {
     }
 }
 
-fn initialize(source: ModuleSource<'_>, mut bindings: Imports) -> Result<Imports, String> {
+fn erased<'a>(init: &'a Expression<'a>) -> &'a Expression<'a> {
+    match init {
+        Expression::TSAsExpression(cast) => &cast.expression,
+        Expression::TSSatisfiesExpression(check) => &check.expression,
+        _ => init,
+    }
+}
+
+fn primitive(
+    init: &Expression<'_>,
+    scoping: &oxc_semantic::Scoping,
+    bindings: &Imports,
+) -> Result<Value, String> {
     use super::super::{Context, Env, expr};
+    let context = Context {
+        intrinsics: Intrinsics::None,
+        records: false,
+        body: &[],
+        scoping,
+        imports: Some(bindings),
+        state: std::cell::RefCell::default(),
+    };
+    let result = expr(init, &Env::new(), &context, 0, &mut 0)?;
+    result.validate(0, 1, &mut 4096, true)?;
+    crate::evaluate(&Function { arity: 0, result }, &[])
+}
+
+pub(super) fn local_constants(program: &Program<'_>, scoping: &oxc_semantic::Scoping) -> Imports {
+    let mut bindings = Imports::default();
+    for declaration in program.body.iter().filter_map(variables) {
+        if declaration.declare || declaration.kind != VariableDeclarationKind::Const {
+            continue;
+        }
+        for item in &declaration.declarations {
+            if let oxc_ast::ast::BindingPattern::BindingIdentifier(id) = &item.id
+                && let Some(init) = &item.init
+                && let Some(symbol) = id.symbol_id.get()
+                && scoping.get_root_binding(id.name) == Some(symbol)
+                && !scoping
+                    .get_resolved_references(symbol)
+                    .any(oxc_semantic::Reference::is_write)
+                && let Ok(value) = primitive(erased(init), scoping, &bindings)
+            {
+                bindings.constants.insert(id.name.to_string(), value);
+            }
+        }
+    }
+    bindings
+}
+
+fn initialize(source: ModuleSource<'_>, mut bindings: Imports) -> Result<Imports, String> {
     with_module(source.text, source.language, false, |program, scoping| {
         for reserved in Intrinsics::None.reserved() {
             if scoping.get_root_binding((*reserved).into()).is_some() {
@@ -248,26 +297,12 @@ fn initialize(source: ModuleSource<'_>, mut bindings: Imports) -> Result<Imports
                     return Err("expected a simple constant".into());
                 };
                 let init = item.init.as_ref().ok_or("missing initializer")?;
-                let init = match init {
-                    Expression::TSAsExpression(cast) => &cast.expression,
-                    Expression::TSSatisfiesExpression(check) => &check.expression,
-                    _ => init,
-                };
+                let init = erased(init);
                 if matches!(init, Expression::ArrowFunctionExpression(_)) || inert_data(init, 0) {
                     continue;
                 }
-                let context = Context {
-                    intrinsics: Intrinsics::None,
-                    records: false,
-                    body: &[],
-                    scoping,
-                    imports: Some(&bindings),
-                    state: std::cell::RefCell::default(),
-                };
-                let result = expr(init, &Env::new(), &context, 0, &mut 0)
+                let value = primitive(init, scoping, &bindings)
                     .map_err(|e| format!("unverified initializer for {}: {e}", id.name))?;
-                result.validate(0, 1, &mut 4096, true)?;
-                let value = crate::evaluate(&Function { arity: 0, result }, &[])?;
                 if bindings
                     .constants
                     .insert(id.name.to_string(), value)

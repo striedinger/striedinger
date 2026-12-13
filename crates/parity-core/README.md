@@ -27,7 +27,7 @@ target/release/parity check --against main --root apps/web
 target/release/parity app original-dir candidate-dir
 ```
 
-[Project checks](docs/projects.md) trace local bundler imports, config changes and potentially affected callers, including TSX consumers. [Application checks](docs/application.md) inventory the whole selected tree, follow supported local ESM imports and compare all exported operations. A change in a library can affect an unchanged caller. Read the per-file coverage and diagnostics. The web app includes JSX and effects and currently exits 2. The complete checkout example verifies under its stated input and numeric contracts.
+[Project checks](docs/projects.md) trace local bundler imports, config changes and potentially affected callers, including TSX consumers. Project mode also discovers isolated named functions inside unsupported modules and indexes counterexamples in `project.differences`. [Application checks](docs/application.md) inventory the whole selected tree, follow supported local ESM imports and compare all exported operations. A change in a library can affect an unchanged caller. Read the per-file coverage and diagnostics. The web app includes JSX and effects and currently exits 2. The complete checkout example verifies under its stated input and numeric contracts.
 
 ## Checking a build or module
 

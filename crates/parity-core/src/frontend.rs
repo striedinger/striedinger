@@ -17,7 +17,7 @@ mod outputs;
 mod project;
 pub use project::{ProjectFile, ProjectGraph};
 mod records;
-pub use modules::{Comparison, Entry, lower_comparison};
+pub use modules::{Comparison, Entry, lower_comparison, lower_locals};
 pub use outputs::Shape;
 use outputs::{Returned, returned};
 use records::Reads;
@@ -174,6 +174,19 @@ fn with_module<T: Send>(
     small: bool,
     lower: impl FnOnce(&oxc_ast::ast::Program<'_>, &Scoping) -> Result<T, String> + Send,
 ) -> Result<T, String> {
+    let grammar = match language {
+        Language::JavaScript => SourceType::mjs(),
+        Language::TypeScript => SourceType::ts().with_module(true),
+    };
+    with_grammar(source, grammar, small, lower)
+}
+
+fn with_grammar<T: Send>(
+    source: &str,
+    grammar: SourceType,
+    small: bool,
+    lower: impl FnOnce(&oxc_ast::ast::Program<'_>, &Scoping) -> Result<T, String> + Send,
+) -> Result<T, String> {
     if source.len() > 65536 {
         return Err("source exceeds 64 KiB budget".into());
     }
@@ -182,10 +195,6 @@ fn with_module<T: Send>(
         return Err("source exceeds pre-parser syntax budget".into());
     }
     let parse = || {
-        let grammar = match language {
-            Language::JavaScript => SourceType::mjs(),
-            Language::TypeScript => SourceType::ts().with_module(true),
-        };
         let allocator = Allocator::default();
         let parsed = Parser::new(&allocator, source, grammar).parse();
         if !parsed.diagnostics.is_empty() {

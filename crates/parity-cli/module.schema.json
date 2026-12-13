@@ -19,7 +19,7 @@
   ],
   "properties": {
     "schema_version": { "const": "parity.module.v1" },
-    "selection": { "enum": ["exports", "single"] },
+    "selection": { "enum": ["exports", "single", "locals"] },
     "status": { "$ref": "#/$defs/status" },
     "scope": { "type": "string", "minLength": 1 },
     "observable_equivalence": { "type": "string", "minLength": 1 },
@@ -57,7 +57,7 @@
   "additionalProperties": false,
   "allOf": [
     {
-      "if": { "properties": { "selection": { "const": "exports" } } },
+      "if": { "properties": { "selection": { "enum": ["exports", "locals"] } } },
       "then": {
         "properties": { "entries": { "items": { "properties": { "name": { "type": "string" } } } } }
       },

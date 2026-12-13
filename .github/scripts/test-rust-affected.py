@@ -22,7 +22,7 @@ class AffectedTests(unittest.TestCase):
         root = Path(__file__).parents[2]
         crates, dependencies = module.workspace_crates(root)
         modules = json.loads((root / "crates/parity-cli/applications/modules.json").read_text())
-        for path in modules:
+        for path in [*modules, "apps/web/app/[locale]/tools/_tools/utilities/world-clock/zone-converter.tsx"]:
             with self.subTest(path=path):
                 self.assertEqual(module.affected_packages([path], crates, dependencies), ["parity-cli"])
 

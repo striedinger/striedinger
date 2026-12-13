@@ -321,6 +321,11 @@ fn graph_indexes_jsx_reexports_and_dynamic_literals_without_verifying_them() {
         json!(["app/page.js", "const.js", "lib.js", "unit.test.js"])
     );
     assert_eq!(r["coverage"]["different"], 2);
+    assert_eq!(r["project"]["affected_routes"], json!(["app/page.js"]));
+    assert_eq!(
+        r["project"]["differences"][0],
+        json!({"path":"const.js","scope":"module","name":"x"})
+    );
     assert_eq!(r["files"][0]["status"], "UNSUPPORTED");
 }
 
@@ -412,4 +417,145 @@ fn a_new_ambiguous_resolution_marks_unchanged_importers_and_their_callers() {
         );
         assert_eq!(r["changed_files"], 1);
     }
+}
+
+#[test]
+fn private_tsx_predicate_tracks_closed_constants_without_claiming_ui_parity() {
+    let dir = tempdir().unwrap();
+    for (side, limit) in [("a", "9 * 2"), ("b", "19")] {
+        let path = dir.path().join(side);
+        config(&path, "./*");
+        write(
+            &path,
+            "page.tsx",
+            &format!(
+                r#"
+            "use client";
+            import {{ useMemo }} from "react";
+            const start = 9 as const;
+            const end = {limit};
+            const beforeEnd = (hour: number) => hour < end;
+            function open(hour: number) {{ return hour >= start && beforeEnd(hour); }}
+            export default function Page() {{ return <p>{{useMemo(() => open(18), [])}}</p>; }}
+        "#
+            ),
+        );
+    }
+    let report = run(dir.path(), &["project", "a", "b"], 2);
+    assert_eq!(report["status"], "UNSUPPORTED");
+    assert_eq!(report["coverage"]["observations"], 0);
+    assert_eq!(report["project"]["locals"]["different"], 2);
+    assert_eq!(
+        report["project"]["differences"][1],
+        json!({"path":"page.js","scope":"locals","name":"open"})
+    );
+    let file = &report["files"][0];
+    assert_eq!(file["status"], "UNSUPPORTED");
+    assert!(file.get("module").is_none());
+    assert_eq!(file["locals"]["selection"], "locals");
+    let entries = &file["locals"]["entries"];
+    assert_eq!(entries[0]["name"], "Page");
+    assert_eq!(entries[0]["status"], "UNSUPPORTED");
+    let observation = &entries[2]["observations"][0];
+    assert_eq!(observation["function"], "open");
+    assert!(observation["declarations"][0]["helpers"]["beforeEnd"].is_array());
+    let witness = &observation["counterexamples"][0];
+    assert_eq!(witness["original"]["payload"], false);
+    assert_eq!(witness["candidate"]["payload"], true);
+    let plain = run(dir.path(), &["app", "a", "b"], 2);
+    assert!(plain["files"][0].get("locals").is_none());
+}
+
+#[test]
+fn local_checks_do_not_trust_effects_annotations_or_ambiguous_bindings() {
+    let dir = tempdir().unwrap();
+    for side in ["a", "b"] {
+        let path = dir.path().join(side);
+        config(&path, "./*");
+        write(
+            &path,
+            "view.jsx",
+            r#"
+            import {rate} from "services";
+            let threshold = 4;
+            const saved = rate();
+            function changed(x) {return x;}
+            changed = rate;
+            const direct = x => rate(x);
+            const effect = x => x + saved;
+            const mutable = x => x < threshold;
+            const shadow = x => { const threshold = x; return threshold; };
+            const wrapped = x => changed(x);
+            export default function Page() { return <div/>; }
+        "#,
+        );
+        write(&path, "bad.tsx", "const broken = x => <");
+        let mut many = String::new();
+        for i in 0..33 {
+            use std::fmt::Write;
+            write!(many, "const f{i}=x=>x;").unwrap();
+        }
+        write(&path, "many.tsx", &many);
+        write(
+            &path,
+            "other.tsx",
+            if side == "a" {
+                "function f(x:number){return x || 1;}"
+            } else {
+                "const f = (x:number) => x ?? 1; const g = () => 0;"
+            },
+        );
+    }
+    let report = run(dir.path(), &["project", "a", "b"], 2);
+    let summary = &report["project"]["locals"];
+    assert_eq!(summary["skipped_files"], 2);
+    assert_eq!(summary["verified"], 1);
+    assert_eq!(summary["different"], 1);
+    assert_eq!(
+        report["files"][2]["locals"]["entries"][1]["diagnostic"],
+        "candidate-only local function"
+    );
+    for entry in report["files"][3]["locals"]["entries"].as_array().unwrap() {
+        let expected = if entry["name"] == "shadow" {
+            "SOLVER_VERIFIED"
+        } else {
+            "UNSUPPORTED"
+        };
+        assert_eq!(entry["status"], expected, "{entry}");
+    }
+}
+
+#[test]
+fn local_records_are_opt_in_and_export_aliases_are_not_double_counted() {
+    let dir = tempdir().unwrap();
+    for side in ["a", "b"] {
+        let path = dir.path().join(side);
+        config(&path, "./*");
+        write(
+            &path,
+            "data.ts",
+            r"
+            boot();
+            function value(x: number) { return x; }
+            export { value as read };
+            const select = state => state.count;
+        ",
+        );
+    }
+    let report = run(dir.path(), &["project", "a", "b"], 2);
+    assert_eq!(report["observation_coverage"]["isolated"], 1);
+    assert_eq!(report["project"]["locals"]["observations"], 0);
+    let report = run(
+        dir.path(),
+        &["project", "a", "b", "--assume-immutable-records"],
+        2,
+    );
+    let locals = &report["files"][0]["locals"];
+    assert_eq!(locals["coverage"]["total"], 1);
+    assert_eq!(locals["coverage"]["verified"], 1);
+    assert_eq!(locals["entries"][0]["name"], "select");
+    assert_eq!(
+        locals["entries"][0]["observations"][0]["semantic_model"],
+        "immutable-records-v1"
+    );
 }

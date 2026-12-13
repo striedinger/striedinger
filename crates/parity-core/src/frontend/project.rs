@@ -158,18 +158,23 @@ fn resolve(
 
 type Requests = Vec<(&'static str, String)>;
 
+pub(super) fn grammar(path: &str) -> Result<SourceType, String> {
+    Ok(match path.rsplit_once('.').map(|(_, ext)| ext) {
+        Some("tsx") => SourceType::tsx(),
+        Some("jsx") => SourceType::jsx(),
+        Some("ts" | "mts") => SourceType::ts(),
+        Some("js" | "mjs") => SourceType::mjs(),
+        _ => return Err("expected a project source".into()),
+    }
+    .with_module(true))
+}
+
 fn requests(file: &ProjectFile<'_>) -> Result<Requests, String> {
     let text = file.text.ok_or("missing, oversized or invalid source")?;
     if text.len() > 65536 || syntax_cost(text) > 4096 {
         return Err("dependency scan syntax budget exceeded".into());
     }
-    let grammar = match file.path.rsplit_once('.').map(|(_, ext)| ext) {
-        Some("tsx") => SourceType::tsx(),
-        Some("jsx") => SourceType::jsx(),
-        Some("ts" | "mts") => SourceType::ts(),
-        _ => SourceType::mjs(),
-    }
-    .with_module(true);
+    let grammar = grammar(file.path)?;
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, text, grammar).parse();
     if !parsed.diagnostics.is_empty() {
@@ -334,6 +339,12 @@ impl ProjectGraph {
                 edge.diagnostic.as_deref().unwrap_or("unresolved import")
             )
         })
+    }
+
+    /// Potential Next.js entry points discovered by filename convention.
+    #[must_use]
+    pub const fn route_roots(&self) -> &BTreeSet<String> {
+        &self.route_roots
     }
 
     /// Diagnostic reverse reachability across both snapshots, never used to skip verification.

@@ -21,6 +21,21 @@ pub(super) struct File {
     auxiliary: Option<String>,
 }
 impl File {
+    pub(super) fn declaration_source(&self) -> Option<ModuleSource<'_>> {
+        if let Ok(source) = self.source() {
+            return Some(source);
+        }
+        let language = match self.path.rsplit_once('.')?.1 {
+            "tsx" => Language::TypeScript,
+            "jsx" => Language::JavaScript,
+            _ => return None,
+        };
+        Some(ModuleSource {
+            language,
+            text: self.auxiliary.as_deref()?,
+        })
+    }
+
     pub fn source(&self) -> Result<ModuleSource<'_>> {
         self.source
             .as_ref()

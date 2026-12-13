@@ -9,7 +9,7 @@ pub use certificate::{
 pub use frontend::{
     Application, Comparison, Entry, Import, Intrinsics, Language, Layout, Lowered, ModuleSource,
     Path as RecordPath, ProjectFile, ProjectGraph, SYNTAX_BUDGET, Shape, Slot, lower,
-    lower_comparison, lower_module, lower_records,
+    lower_comparison, lower_locals, lower_module, lower_records,
 };
 pub use semantics::{
     BinaryOp, Domain, Expr, Function, Label, UnaryOp, Value, counterexamples, evaluate,
