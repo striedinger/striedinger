@@ -227,7 +227,7 @@ fn choices(outputs: &[Snapshot; 2], report: &mut Json) {
                 ],
                 "trusted_computing_base":["Pinned TypeScript emission","Oxc syntax, spans and bindings","Parity relative resolution, panel extraction and finite state traversal"],
                 "resource_budget":{"pairs":128,"syntax_units":8192,"pending_calls":1},
-                "rule":{"sha256":sha256(parity_core::PANEL_RULE.as_bytes()),"theorem":"Parity.Panels.traces","checked_in_this_run":false},
+                "rule":{"sha256":sha256(parity_core::PANEL_RULE.as_bytes()),"theorem":"Parity.Panels.checked","checked_in_this_run":false},
                 "analysis":panels
             });
         }

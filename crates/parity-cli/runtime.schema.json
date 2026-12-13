@@ -2532,7 +2532,7 @@
         },
         "certificate": {
           "type": "object",
-          "required": ["models"],
+          "required": ["models", "controls", "guards"],
           "properties": {
             "models": {
               "type": "array",
@@ -2541,6 +2541,24 @@
               },
               "minItems": 2,
               "maxItems": 2
+            },
+            "controls": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "$ref": "#/$defs/choiceMachine"
+              }
+            },
+            "guards": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32
+              }
             }
           },
           "additionalProperties": false
@@ -2624,8 +2642,8 @@
         },
         "rule": {
           "const": {
-            "sha256": "231dc7f0f2887e3a698870700aef0d0ad5b927e73b70bc1b483d5c9e03ec60b3",
-            "theorem": "Parity.Panels.traces",
+            "sha256": "12d7e5af5a814ac3ab03e2cad0b99652c9ff88c2dceb2dc860a6c6e0dec221f7",
+            "theorem": "Parity.Panels.checked",
             "checked_in_this_run": false
           }
         }

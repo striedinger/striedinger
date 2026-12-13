@@ -31,12 +31,23 @@ pub(super) fn verify(args: &[String], input: &str, result: &mut Json) -> Result<
         return Err("Lean model check exceeded 20 seconds".into());
     }
     let theorem = format!("{module}.instanceTraces");
-    audit(
-        &output,
-        &format!(
-            "'{module}.traces' does not depend on any axioms\n'{theorem}' does not depend on any axioms"
-        ),
-    )?;
+    let names: &[&str] = if panel {
+        &[
+            "Parity.Choices.traces",
+            "Parity.Panels.traces",
+            "Parity.Panels.projection",
+            "Parity.Panels.checked",
+            &theorem,
+        ]
+    } else {
+        &["Parity.Choices.traces", &theorem]
+    };
+    let expected = names
+        .iter()
+        .map(|name| format!("'{name}' does not depend on any axioms"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    audit(&output, &expected)?;
     if let Some(path) = export {
         write_new(path, script.as_bytes())?;
     }

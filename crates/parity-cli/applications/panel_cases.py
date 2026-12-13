@@ -148,5 +148,6 @@ def verify_models(cli, folder, cert, schema):
     right = cert["models"][1]
     right["handler"].update(setup=False, cleanup=True, branch_on=True)
     run(True)
-    right["selects"].reverse()
+    for model in cert["models"]:
+        model["selects"].reverse()
     run(False)
