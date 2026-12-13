@@ -1,8 +1,10 @@
+mod completion;
 mod wrapper;
 use super::{
     modules, parse_bounded,
     project::{self, ProjectFile},
 };
+pub use completion::CallbackCheck;
 use oxc_ast::{
     AstKind,
     ast::{Argument, CallExpression, Declaration, Expression, Function, Statement},
@@ -25,12 +27,14 @@ struct AsyncDeclaration {
 
 #[derive(Serialize)]
 pub struct Continuation {
+    #[serde(skip)]
+    pub checks: Vec<CallbackCheck>,
     handlers: usize,
     pub profile: &'static str,
     callback: String,
-    calls: [[u32; 2]; 2],
+    pub calls: [[u32; 2]; 2],
     pending: [[u32; 2]; 2],
-    callbacks: [Vec<[u32; 2]>; 2],
+    pub callbacks: [Vec<[u32; 2]>; 2],
     helper: AsyncDeclaration,
     producers: [Option<AsyncDeclaration>; 2],
 }
@@ -202,7 +206,7 @@ impl Bindings<'_, '_, '_> {
 
 struct Site<'a> {
     pending: &'a Expression<'a>,
-    callbacks: Vec<[u32; 2]>,
+    callbacks: Vec<&'a Function<'a>>,
     call: Span,
     helper: Option<AsyncDeclaration>,
 }
@@ -226,32 +230,25 @@ fn split<'a>(
         }
         (&m.object, call.arguments.as_slice())
     };
-    if !matches!(
-        callbacks,
-        [Argument::FunctionExpression(_)]
-            | [
-                Argument::FunctionExpression(_),
-                Argument::FunctionExpression(_)
-            ]
-    ) {
+    if !(1..=2).contains(&callbacks.len()) {
         return None;
     }
-    let Argument::FunctionExpression(f) = &callbacks[0] else {
-        return None;
-    };
-    let name = f.id.as_ref()?.name.as_str();
-    if name.len() > 256
-        || callbacks
-            .iter()
-            .any(|arg| matches!(arg, Argument::FunctionExpression(g) if g.generator || g.r#async))
-    {
+    let callbacks = callbacks
+        .iter()
+        .map(|arg| match arg {
+            Argument::FunctionExpression(f) if !f.generator && !f.r#async => Some(f.as_ref()),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let name = callbacks[0].id.as_ref()?.name.as_str();
+    if name.len() > 256 {
         return None;
     }
     Some((
         name,
         Site {
             pending,
-            callbacks: callbacks.iter().map(|arg| range(arg.span())).collect(),
+            callbacks,
             call: call.span,
             helper,
         },
@@ -337,7 +334,14 @@ pub fn continuations(
                 callback: callback.into(),
                 calls: [range(x.call), range(y.call)],
                 pending: [range(x.pending.span()), range(y.pending.span())],
-                callbacks: [x.callbacks, y.callbacks],
+                checks: x
+                    .callbacks
+                    .iter()
+                    .zip(&y.callbacks)
+                    .map(|(left, right)| completion::check(left, right, &original, &candidate))
+                    .collect(),
+                callbacks: [&x.callbacks, &y.callbacks]
+                    .map(|args| args.iter().map(|f| range(f.span)).collect()),
                 helper: y.helper.ok_or("missing wrapper")?,
                 producers,
             });

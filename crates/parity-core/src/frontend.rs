@@ -16,7 +16,7 @@ mod continuations;
 mod groups;
 pub use bindings::{BindingIdentity, binding_identity};
 pub use comments::{CommentIdentity, comment_identity};
-pub use continuations::{AsyncLibrary, Continuation, continuations};
+pub use continuations::{AsyncLibrary, CallbackCheck, Continuation, continuations};
 pub use groups::{CallGroupIdentity, call_group_identity};
 mod jsx;
 pub use jsx::{

@@ -54,6 +54,9 @@ if order["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(order, scope
 paths = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/JsxPaths.lean")
 if paths["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(paths, scope="source equivalence")):
     raise RuntimeError("unexpected path theorem dependencies or scope")
+callback = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/Callback.lean")
+if callback["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(callback, scope="source equivalence")):
+    raise RuntimeError("unexpected callback theorem dependencies or scope")
 scan = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/UnicodeScan.lean")
 if scan["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(scan, scope="source equivalence")):
     raise RuntimeError("unexpected Unicode search theorem dependencies or scope")
@@ -67,6 +70,8 @@ with tempfile.TemporaryDirectory() as folder:
     modified.write_text((core / "proofs/JsxPaths.lean").read_text().replace("exact ih _ _", "admit"))
     check(2, "INCONCLUSIVE", "verify-proof", modified)
     modified.write_text((core / "proofs/UnicodeScan.lean").read_text().replace("exact ih (start + 2)", "sorry"))
+    check(2, "INCONCLUSIVE", "verify-proof", modified)
+    modified.write_text((core / "proofs/Callback.lean").read_text().replace("exact ih _", "sorry"))
     check(2, "INCONCLUSIVE", "verify-proof", modified)
     certificate = Path(folder) / "checked.json"
     check(0, "PROVEN_EQUIVALENT", *bitwise, "--proof", certificate)

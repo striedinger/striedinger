@@ -7,10 +7,30 @@ const MAX_FILES: usize = 256;
 const MAX_SITES: usize = 256;
 const SECONDS: u64 = 10;
 
-pub(super) fn run(outputs: &[Snapshot; 2], changes: &[Json]) -> Option<Json> {
+fn callback_report(files: Vec<Json>) -> Json {
+    let mut report = json!({
+        "schema_version":"parity.callback-checks.v1",
+        "semantic_model":"callback-completion-v1",
+        "scope":"Isolated ordinary callback bodies at the paired async_probes sites. No registration, scheduling, producer, module or application verdict.",
+        "input_domain":"All ordinary calls under the same invocation context, including abrupt completion and divergence.",
+        "observable_equivalence":"Same callback result or throw, state and effect trace through callback exit, or the same divergent trace.",
+        "assumptions":[
+            "Same strict realm, bindings, private names, module context, receiver, arguments, initial heap and external choices. Corresponding fresh identities.",
+            "A removed or inserted global undefined read is effect-free and yields undefined.",
+            "No observation of source text, stack, locations, timing, resource limits or instrumentation."
+        ],
+        "trusted_computing_base":["Pinned TypeScript emission","Oxc spans, binding resolution and syntax","Parity callback pairing, prefix checks and ECMAScript correspondence"],
+        "abstract_rule":{"theorem":"Parity.Callback.sameHistory","sha256":sha256(crate::proof::CALLBACK.as_bytes()),"checked_during_emission":false}
+    });
+    report["files"] = Json::Array(files);
+    report
+}
+
+pub(super) fn run(outputs: &[Snapshot; 2], changes: &[Json], parent: &mut Json) {
     let started = Instant::now();
     let mut cache = None;
     let mut files = Vec::new();
+    let mut callbacks = Vec::new();
     let mut profiles = BTreeSet::new();
     let (mut scanned, mut skipped, mut count) = (0, 0, 0);
     let mut truncated = false;
@@ -48,13 +68,24 @@ pub(super) fn run(outputs: &[Snapshot; 2], changes: &[Json]) -> Option<Json> {
         }
         count += sites.len();
         profiles.extend(sites.iter().map(|s| s.profile));
-        files.push(
-            json!({"runtime_path":key,"emitted_sha256":change["emitted_sha256"],"sites":sites}),
+        let caller =
+            json!({"runtime_path":key,"emitted_sha256":change["emitted_sha256"],"sites":sites});
+        let rows: Vec<_> = sites
+            .iter()
+            .map(|site| {
+                json!({
+                    "calls":site.calls,"callbacks":site.callbacks,"checks":site.checks
+                })
+            })
+            .collect();
+        callbacks.push(
+            json!({"runtime_path":key,"emitted_sha256":change["emitted_sha256"],"sites":rows}),
         );
+        files.push(caller);
     }
     truncated |= cache.iter().flatten().any(AsyncLibrary::truncated);
     if files.is_empty() && !truncated && skipped == 0 {
-        return None;
+        return;
     }
     let mut report = json!({
         "schema_version":"parity.async-probes.v1","status":"INCONCLUSIVE",
@@ -83,5 +114,8 @@ pub(super) fn run(outputs: &[Snapshot; 2], changes: &[Json]) -> Option<Json> {
         }
     }
     report["duration_ms"] = json!(started.elapsed().as_secs_f64() * 1000.);
-    Some(report)
+    parent["async_probes"] = report;
+    if !callbacks.is_empty() {
+        parent["callback_checks"] = callback_report(callbacks);
+    }
 }

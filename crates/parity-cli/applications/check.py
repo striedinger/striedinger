@@ -1476,6 +1476,66 @@ def check_comment_lines(cli, folder, validator, emission):
     print("Checked UTF-8 comment ranges and return line breaks against TypeScript, Node and Bun")
 
 
+def check_callback_completion(report, validator, roots):
+    evidence = report["callback_checks"]
+    proof = here.parents[1] / "parity-core/proofs/Callback.lean"
+    if hashlib.sha256(proof.read_bytes()).hexdigest() != evidence["abstract_rule"]["sha256"]:
+        raise RuntimeError("Callback theorem digest mismatch")
+    source, = report["async_probes"]["files"]
+    row, = evidence["files"]
+    for key in ("runtime_path", "emitted_sha256"):
+        if source[key] != row[key]:
+            raise RuntimeError("Unbound callback file")
+    data = [(path.parent / "out/entry.mjs").read_bytes() for path in roots]
+    for site, baseline in zip(row["sites"], source["sites"], strict=True):
+        if site["calls"] != baseline["calls"] or site["callbacks"] != baseline["callbacks"]:
+            raise RuntimeError("Unbound callback locations")
+        for index, check in enumerate(site["checks"]):
+            if check["method"] != ("identical" if index else "tail_completion"):
+                raise RuntimeError(site)
+            for side, code in enumerate(data):
+                start, end = site["callbacks"][side][index]
+                common = code[start:start + check["common_bytes"]]
+                if hashlib.sha256(common).hexdigest() != check["common_sha256"]:
+                    raise RuntimeError("Wrong callback prefix")
+                tail = check["tails"][side]
+                if side or index:
+                    if tail is not None:
+                        raise RuntimeError("Unexpected tail edit")
+                elif not (start < tail[0] < tail[1] < end and code[slice(*tail)] == b"return undefined;"):
+                    raise RuntimeError(tail)
+    for edit in (dict(evidence, assumptions=[]), dict(evidence, files=[]),
+                 dict(evidence, abstract_rule=dict(evidence["abstract_rule"], checked_during_emission=True)),
+                 dict(evidence, files=[dict(row, sites=[dict(row["sites"][0], checks=[])])])):
+        if validator.is_valid(dict(report, callback_checks=edit)):
+            raise RuntimeError("Accepted unscoped callback evidence")
+    isolated = []
+    for side, code in enumerate(data):
+        start, end = row["sites"][0]["callbacks"][side][0]
+        isolated.append(code[start:end].decode())
+    driver = 'const pair = [' + ','.join(isolated) + '];\n' + """
+const log = [];
+const token = {};
+let total = 0;
+for (const callback of pair) {
+  for (const input of [0, -0, NaN, Infinity, undefined, null, false, token]) {
+    const x = {get value(){ log.push("read"); if (input === token) throw token; return input; }};
+    log.length = 0;
+    let value;
+    try { value = callback(x); }
+    catch(e){ if(e !== token || input !== token) throw e; value = token; }
+    if (!Object.is(value, input === 0 || input === token ? input : undefined)) throw Error("return");
+    if (log.join() !== (input === 0 || input === token ? "read,finally" : "read,finally,fulfill")) throw Error("effects");
+    total++;
+  }
+}
+if(total !== 16)throw Error("missing callback cases");
+"""
+    for engine in (["node", "--permission", "--input-type=module", "-"], ["bun", "-"]):
+        subprocess.run(engine, input=driver, cwd=roots[0].parent, text=True, timeout=15, check=True)
+    print("Checked callback completion, signed zero, effects, throwing getters and finally on Node and Bun")
+
+
 def check_async_probes(cli, folder, validator, emission):
     roots = [folder / "async" / side / "source" for side in ("original", "candidate")]
     helper = """export async function settle(p, success, failure) {
@@ -1494,7 +1554,10 @@ def check_async_probes(cli, folder, validator, emission):
         for kind, value in [("native", "read(reject)"), ("unknown", "p")]:
             for n in (1, 2):
                 name = f"{kind}_{n}"
-                callbacks = 'function ok_' + name + '(){ log.push("fulfill") }'
+                tail = "" if i else "return undefined;"
+                callbacks = ("function ok_" + name + "(x){"
+                             "if (x && typeof x === 'object') {try {const v=x.value; if(v===0)return v;}"
+                             "finally {log.push('finally')}} log.push('fulfill');" + tail + "}")
                 if n == 2:
                     callbacks += ', function(){ log.push("reject") }'
                 registration = f"wait({value}, {callbacks})" if i else f"{value}.then({callbacks})"
@@ -1512,6 +1575,7 @@ def check_async_probes(cli, folder, validator, emission):
     if (proc.returncode != 2 or report["status"] != "UNSUPPORTED" or report["coverage"]["unresolved"] != 1
             or probe["truncated"] or probe["skipped"] or len(row["sites"]) != 4):
         raise RuntimeError(report)
+    check_callback_completion(report, validator, roots)
     traces = probe["profiles"]
     if set(traces) != {"native_1", "native_2", "unknown_1", "unknown_2"}:
         raise RuntimeError(traces)
