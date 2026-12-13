@@ -1983,3 +1983,93 @@ fn initialized_module_threshold_replay_does_not_assume_caller_reachability() {
     assert_eq!(entry["counterexamples"], json!([]));
     assert!(entry["continuation_difference"].is_object());
 }
+
+#[test]
+fn imported_branch_decisions_preserve_an_opaque_context() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let caller = "import {ok as check} from './lib/p';export async function sign(request){const value = await read(request); if(TEST) record(value); return request;}";
+    let args = &["changes", "a", "b"];
+    predicate_case(
+        root,
+        PREDICATE,
+        caller,
+        ["check(value)", "typeof value === 'string' && value !== ''"],
+    );
+    let pass = run(root, args, 0);
+    let entry = &pass["changes"][0]["obligations"][0];
+    assert_eq!(entry["kind"], "branch_condition");
+    assert_eq!(entry["site_bindings"][0]["value"]["kind"], "const");
+    assert_eq!(entry["linked_helpers"][0]["export"], "ok");
+    assert_eq!(entry["parameters"], json!(["value"]));
+    for change in ["record(value)", "read(request)", "return request"] {
+        write(
+            root,
+            "b/view.tsx",
+            &caller
+                .replace("TEST", "check(value) === true")
+                .replace(change, "other(request)"),
+        );
+        assert_eq!(run(root, args, 2)["status"], "UNSUPPORTED");
+    }
+    let unreachable = "import {ok as check} from './lib/p';function badge(){const value='fixed';return TEST ? content() : content()}";
+    predicate_case(
+        root,
+        PREDICATE,
+        unreachable,
+        ["check(value)", "typeof value === 'string'"],
+    );
+    let fail = run(root, args, 2);
+    let entry = &fail["changes"][0]["obligations"][0];
+    assert_eq!(entry["status"], "INCONCLUSIVE");
+    assert_eq!(entry["counterexamples"], json!([]));
+    let difference = &entry["branch_difference"];
+    assert_eq!(
+        difference["inputs"],
+        json!([{"kind":"string","payload":""}])
+    );
+    assert_eq!(difference["original"]["payload"], false);
+    assert_eq!(difference["candidate"]["payload"], true);
+}
+
+#[test]
+fn imported_branches_reject_unverified_calls_and_uninitialized_reads() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let caller = "import {ok as check} from './lib/p';function f(value){if(TEST) return send(value);const later=value;}";
+    for (source, test) in [
+        (caller.to_owned(), "check(later)"),
+        (caller.to_owned(), "check(value.key)"),
+        (caller.to_owned(), "check(read())"),
+        (caller.to_owned(), "check(value) && check(value)"),
+        (caller.to_owned(), "check(/* special */value)"),
+        (caller.to_owned(), "check?.(value)"),
+        (caller.replace("f(value)", "f(value,check)"), "check(value)"),
+        (
+            caller.replace("if(TEST)", "let check=value; if(TEST)"),
+            "check(value)",
+        ),
+        (
+            caller.replace("if(TEST)", "if(value) if(TEST)"),
+            "check(value)",
+        ),
+    ] {
+        predicate_case(root, PREDICATE, &source, [test, &format!("!!({test})")]);
+        assert_eq!(
+            run(root, &["changes", "a", "b"], 2)["status"],
+            "UNSUPPORTED",
+            "{source} {test}"
+        );
+    }
+    for provider in [
+        format!("init();{PREDICATE}"),
+        PREDICATE.replace("const s", "trace();const s"),
+        PREDICATE.replace("function ok", "async function ok"),
+    ] {
+        predicate_case(root, &provider, caller, ["check(value)", "!!check(value)"]);
+        assert_eq!(
+            run(root, &["changes", "a", "b"], 2)["status"],
+            "UNSUPPORTED"
+        );
+    }
+}

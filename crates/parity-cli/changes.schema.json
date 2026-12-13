@@ -29,7 +29,8 @@
         "selector-jsx-v5",
         "selector-jsx-v6",
         "selector-jsx-v7",
-        "selector-jsx-v8"
+        "selector-jsx-v8",
+        "selector-branches-v1"
       ]
     },
     "status": { "$ref": "#/$defs/status" },
@@ -61,7 +62,8 @@
               "selector-jsx-v5",
               "selector-jsx-v6",
               "selector-jsx-v7",
-              "selector-jsx-v8"
+              "selector-jsx-v8",
+              "selector-branches-v1"
             ]
           }
         }
@@ -83,7 +85,8 @@
                             "jsx_effect_condition",
                             "jsx_order_condition",
                             "jsx_path_condition",
-                            "jsx_module_order_condition"
+                            "jsx_module_order_condition",
+                            "branch_condition"
                           ]
                         }
                       }
@@ -137,7 +140,8 @@
                           "jsx_effect_condition",
                           "jsx_order_condition",
                           "jsx_path_condition",
-                          "jsx_module_order_condition"
+                          "jsx_module_order_condition",
+                          "branch_condition"
                         ]
                       }
                     }
@@ -159,7 +163,8 @@
               "selector-jsx-v5",
               "selector-jsx-v6",
               "selector-jsx-v7",
-              "selector-jsx-v8"
+              "selector-jsx-v8",
+              "selector-branches-v1"
             ]
           }
         }
@@ -194,7 +199,8 @@
               "selector-jsx-v5",
               "selector-jsx-v6",
               "selector-jsx-v7",
-              "selector-jsx-v8"
+              "selector-jsx-v8",
+              "selector-branches-v1"
             ]
           }
         }
@@ -214,7 +220,13 @@
       "then": {
         "properties": {
           "semantic_model": {
-            "enum": ["selector-jsx-v5", "selector-jsx-v6", "selector-jsx-v7", "selector-jsx-v8"]
+            "enum": [
+              "selector-jsx-v5",
+              "selector-jsx-v6",
+              "selector-jsx-v7",
+              "selector-jsx-v8",
+              "selector-branches-v1"
+            ]
           }
         }
       },
@@ -240,7 +252,14 @@
       },
       "then": {
         "properties": {
-          "semantic_model": { "enum": ["selector-jsx-v6", "selector-jsx-v7", "selector-jsx-v8"] }
+          "semantic_model": {
+            "enum": [
+              "selector-jsx-v6",
+              "selector-jsx-v7",
+              "selector-jsx-v8",
+              "selector-branches-v1"
+            ]
+          }
         }
       },
       "else": { "properties": { "semantic_model": { "not": { "const": "selector-jsx-v6" } } } }
@@ -264,7 +283,11 @@
         }
       },
       "then": {
-        "properties": { "semantic_model": { "enum": ["selector-jsx-v7", "selector-jsx-v8"] } }
+        "properties": {
+          "semantic_model": {
+            "enum": ["selector-jsx-v7", "selector-jsx-v8", "selector-branches-v1"]
+          }
+        }
       },
       "else": { "properties": { "semantic_model": { "not": { "const": "selector-jsx-v7" } } } }
     },
@@ -286,8 +309,31 @@
           }
         }
       },
-      "then": { "properties": { "semantic_model": { "const": "selector-jsx-v8" } } },
+      "then": {
+        "properties": { "semantic_model": { "enum": ["selector-jsx-v8", "selector-branches-v1"] } }
+      },
       "else": { "properties": { "semantic_model": { "not": { "const": "selector-jsx-v8" } } } }
+    },
+    {
+      "if": {
+        "properties": {
+          "changes": {
+            "contains": {
+              "required": ["obligations"],
+              "properties": {
+                "obligations": {
+                  "contains": {
+                    "required": ["kind"],
+                    "properties": { "kind": { "const": "branch_condition" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": { "properties": { "semantic_model": { "const": "selector-branches-v1" } } },
+      "else": { "properties": { "semantic_model": { "not": { "const": "selector-branches-v1" } } } }
     },
     {
       "if": { "properties": { "status": { "enum": ["SOLVER_VERIFIED", "NOT_EQUIVALENT"] } } },
@@ -392,7 +438,8 @@
             "jsx_effect_condition",
             "jsx_order_condition",
             "jsx_path_condition",
-            "jsx_module_order_condition"
+            "jsx_module_order_condition",
+            "branch_condition"
           ]
         },
         "query_reused": { "type": "boolean" },
@@ -506,6 +553,24 @@
               }
             }
           }
+        },
+        "branch_difference": {
+          "type": "object",
+          "required": ["inputs", "original", "candidate", "replay"],
+          "properties": {
+            "inputs": { "type": "array" },
+            "replay": { "$ref": "#/$defs/text" },
+            "original": {
+              "type": "object",
+              "required": ["kind", "payload"],
+              "properties": { "kind": { "const": "boolean" }, "payload": { "type": "boolean" } }
+            },
+            "candidate": {
+              "type": "object",
+              "required": ["kind", "payload"],
+              "properties": { "kind": { "const": "boolean" }, "payload": { "type": "boolean" } }
+            }
+          }
         }
       },
       "allOf": [
@@ -593,7 +658,9 @@
           "if": { "required": ["linked_helpers"] },
           "then": {
             "required": ["kind"],
-            "properties": { "kind": { "enum": ["jsx_condition", "jsx_effect_condition"] } }
+            "properties": {
+              "kind": { "enum": ["jsx_condition", "jsx_effect_condition", "branch_condition"] }
+            }
           }
         },
         {
@@ -688,6 +755,26 @@
           "else": {
             "not": { "required": ["path_difference"] },
             "properties": { "ir": { "not": { "required": ["path_atoms"] } } }
+          }
+        },
+        {
+          "if": { "required": ["kind"], "properties": { "kind": { "const": "branch_condition" } } },
+          "then": {
+            "required": ["linked_helpers", "site_bindings"],
+            "properties": {
+              "counterexamples": { "maxItems": 0 },
+              "status": { "not": { "const": "NOT_EQUIVALENT" } }
+            }
+          }
+        },
+        {
+          "if": { "required": ["branch_difference"] },
+          "then": {
+            "required": ["kind", "ir", "query_sha256", "node", "z3"],
+            "properties": {
+              "kind": { "const": "branch_condition" },
+              "status": { "const": "INCONCLUSIVE" }
+            }
           }
         }
       ]
