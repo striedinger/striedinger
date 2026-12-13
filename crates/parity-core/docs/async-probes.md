@@ -60,6 +60,34 @@ Only fixed profile names go to Node. No candidate code, source strings or callba
 
 The prefilter requires `then` in the original and `import` in the candidate. Scheduling stops after 10 seconds, 256 module pairs or 256 sites, with up to 128 provider modules per side. `scanned` counts prefiltered pairs attempted, `skipped` counts caller parse or budget failures and `truncated` flags scheduling, capacity or provider parse limits. Each module has a 64 KiB and 8,192 syntax unit limit. Missing, ambiguous and out-of-scope imports can still prevent matches.
 
+## Following a successful group
+
+If `join_checks` is present, each `paths` entry points to zero-based `file` and `site` indices in `async_probes.files` and `callback_checks.files`. The linked `group`, `caller_await` and `observer` ranges use the same original and candidate emitted bytes. The matcher requires one successful callback check. Before an optional checked tail the handler must contain just a call statement, possibly under a single if with no else. On normal completion the callback returns undefined. Both sides must agree on the surrounding group bytes outside the registration, caller await if present and observer. The check rejects nested awaits and yields in the group. Two forms qualify.
+
+- `guarded_call` pairs a sibling call and a conditional registration in a two-element array. The inactive arm calls an unshadowed `Promise.resolve()`. Here `group` is the group await. The next statement in the same block awaits a zero-argument member call, such as `output.finalize()`.
+- `collected_return` links the push into a fresh local array described above to an enclosing synchronous for-of loop in an async function ending at its group await. Here `group` is that function body. A unique matching direct await of the resolved function binding is immediately followed by `return true;`. Other call sites may exist. Reaching this return statement takes one more reaction after the group resumes.
+
+### What Lean checks
+
+```sh
+target/release/parity verify-proof crates/parity-core/proofs/Join.lean
+jq '.async_probes.files as $files | .join_checks.paths[] | [$files[.file].runtime_path, $files[.file].sites[.site].callback, .path]' report.json
+```
+
+[Join.lean](../proofs/Join.lean) defines a round forecast and checks its equality with a separate list computation. `Parity.Join.sameForecast` quantifies over arbitrary finite lists of successful readiness rounds. The kernel audit permits only `propext` here. The CLI verifies the exact pinned script. `PROVEN_EQUIVALENT` on that command applies solely to the **two computations of the candidate round**. Emission records the script digest without invoking Lean. A matched source path stays `INCONCLUSIVE` even if the forecasts agree with Node.
+
+Round zero is synchronous registration. Round one drains the initial FIFO microtask queue, and jobs enqueued by one round run in the next. These are logical generations within a microtask checkpoint. They measure neither wall time nor browser event loop turns. Assume identical group membership, readiness rounds, standard same-realm promises, untouched built-ins and iterators, ordinary values without thenable assimilation, no hooks or intervening host tasks and no schedule-changing callback effects. All operations succeed. On these assumptions the [reaction job](https://tc39.es/ecma262/#sec-newpromisereactionjob) runs one round after readiness. A direct handler returns undefined then. Awaiting that undefined under the wrapper adds a reaction. The final [resolve element](https://tc39.es/ecma262/#sec-promise.all-resolve-element-functions) collects the last fulfillment one round later. The group await resumes after another round.
+
+For a nonempty list of migrated chains let P be the last input readiness round and S the latest unchanged sibling readiness round, using zero without siblings. Original resumption is `max(P + 1, S) + 2`. The candidate resumes one round later exactly when `S ≤ P + 1`. With no migrated chains, both sides agree on this metric. In particular an empty group is already fulfilled and its await resumes in round one. Equal rounds say nothing about within-round order.
+
+### Concrete observations
+
+In the nine fixed `forecasts`, `pending` lists input readiness rounds. A null `sibling` selects collection. A numeric sibling selects the guarded form, with an empty pending list for the inactive branch. `resume` gives original and candidate group rounds. Each pair in `observations` contains the downstream round and the value read from a flag set at the end of round `marker`. A [fixed Node worker](../../parity-cli/src/app/emission/join.js.fixture) queues one sentinel last in each relevant round. Only matching observed pairs produce `replay_matched`. A failed or timed-out replay leaves the forecasts as predictions. The worker never runs application code.
+
+The [application suite](../../parity-cli/applications/join_cases.py) independently compiles trusted TypeScript fragments and checks them on Node and Bun with controlled producers. For a ready track and conversion the original calls finalize in round three, before a competing write. The candidate calls in round four, after that write. If conversion becomes ready in round two, both calls occur in round four. In chat with one ready send the return statements execute in rounds four and five. A caller awaiting the boolean can clear its draft in rounds five and six respectively. A competing microtask writing the draft at the end of round five leaves different final values.
+
+Neither that microtask nor the chosen readiness rounds are known to occur in production. A browser dispatching a later input task is outside the experiment. Real encryption, media processing, producer changes, rejection, cancellation, framework scheduling and React commits remain open. To establish an application difference, first show a reachable producer schedule and a competing observer in the same environment.
+
 ## Application evidence
 
 For the Web snapshot at `c67459fc59bb23edbadb230d3e4129dc9e45e2db` versus the command's baseline, 69 sites matched in 65 modules. Both producers resolved at 25 sites. At nine of those sites the producer declaration bytes changed. The remaining 44 registrations had unknown producers. Two of 93 prefiltered module pairs were skipped. All 600 previously unresolved paths remain unresolved under ordinary runtime settings.

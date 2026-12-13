@@ -1,4 +1,5 @@
 mod join;
+pub use join::JoinPath;
 mod predicate;
 pub use predicate::{KeyProbe, RenderPath};
 mod completion;
@@ -38,6 +39,8 @@ pub struct Continuation {
     caller_sha256: [String; 2],
     #[serde(skip)]
     pub checks: Vec<CallbackCheck>,
+    #[serde(skip)]
+    pub join: Option<JoinPath>,
     #[serde(skip)]
     pub fulfillment_guards: [Option<[u32; 2]>; 2],
     await_all: [Option<[u32; 2]>; 2],
@@ -220,7 +223,7 @@ impl Bindings<'_, '_, '_> {
 struct Site<'a> {
     pending: &'a Expression<'a>,
     callbacks: Vec<&'a Function<'a>>,
-    call: Span,
+    call: &'a CallExpression<'a>,
     await_all: Option<[u32; 2]>,
     result_use: &'static str,
     helper: Option<AsyncDeclaration>,
@@ -265,7 +268,7 @@ fn split<'a>(
         Site {
             pending,
             callbacks,
-            call: call.span,
+            call,
             await_all: None,
             result_use,
             helper,
@@ -357,6 +360,19 @@ pub fn continuations(
                     };
                     env.lookup(c)
                 });
+            let checks: Vec<_> = x
+                .callbacks
+                .iter()
+                .zip(&y.callbacks)
+                .map(|(left, right)| {
+                    completion::check(
+                        left,
+                        right,
+                        sources,
+                        [original.semantic.scoping(), candidate.semantic.scoping()],
+                    )
+                })
+                .collect();
             result.push(Continuation {
                 caller: path.to_owned(),
                 caller_sha256: digests.clone(),
@@ -374,21 +390,15 @@ pub fn continuations(
                     (false, _) => "unknown_2",
                 },
                 callback: callback.into(),
-                calls: [range(x.call), range(y.call)],
+                calls: [range(x.call.span), range(y.call.span)],
                 pending: [range(x.pending.span()), range(y.pending.span())],
-                checks: x
-                    .callbacks
-                    .iter()
-                    .zip(&y.callbacks)
-                    .map(|(left, right)| {
-                        completion::check(
-                            left,
-                            right,
-                            sources,
-                            [original.semantic.scoping(), candidate.semantic.scoping()],
-                        )
-                    })
-                    .collect(),
+                join: join::pair(
+                    [&x, &y],
+                    [original.semantic, candidate.semantic],
+                    sources,
+                    &checks,
+                ),
+                checks,
                 callbacks: [&x.callbacks, &y.callbacks]
                     .map(|args| args.iter().map(|f| range(f.span)).collect()),
                 helper: y.helper.ok_or("missing wrapper")?,

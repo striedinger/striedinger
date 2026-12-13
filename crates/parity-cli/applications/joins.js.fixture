@@ -1,0 +1,90 @@
+import { create } from "./entry.mjs";
+
+function ready(delay) {
+  let resolve;
+  const result = new Promise((done) => {
+    resolve = done;
+  });
+  function advance() {
+    if (--delay > 0) queueMicrotask(advance);
+    else resolve(1);
+  }
+  if (delay) queueMicrotask(advance);
+  else resolve(1);
+  return result;
+}
+
+async function check(name, pending, sibling, expected) {
+  const chat = name === "sendMessage";
+  let round = 1;
+  let draft = "initial";
+  let observed;
+  const effects = [];
+  const peers = pending.map((key, id) => ({
+    key,
+    id,
+    channel: {
+      readyState: "open",
+      send() {
+        effects.push(round);
+      },
+    },
+  }));
+  peers.push({ id: -1, channel: { readyState: "closed" } });
+  const app = create({
+    peers: { current: peers },
+    encryptMessage: ready,
+    conversion: { execute: () => ready(sibling) },
+    output: {
+      finalize() {
+        observed = [round, draft === "edited"];
+      },
+    },
+    audioSource: {
+      close() {
+        effects.push(round);
+      },
+    },
+    stretched: pending.length > 0,
+    addClipSamples: () => ready(pending[0]),
+    subtitles: pending.length
+      ? {
+          add: () => ready(pending[0]),
+          close() {
+            effects.push(round);
+          },
+        }
+      : null,
+    captionsToWebVtt: () => "",
+    request: {},
+  });
+  const marker = expected.marker + Number(chat);
+  function checkpoint() {
+    if (round === marker) draft = "edited";
+    if (++round <= marker + 2) queueMicrotask(checkpoint);
+  }
+  const task = app[name]("message");
+  queueMicrotask(checkpoint);
+  if (await task) {
+    observed = [round, draft === "edited"];
+    draft = "";
+  }
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const [when, crossed] = expected.observations[side];
+  const times = pending.map((p) => p + 1).sort((a, b) => a - b);
+  if (
+    observed[0] !== when + Number(chat) ||
+    observed[1] !== crossed ||
+    effects.join() !== times.join() ||
+    (chat && draft !== (crossed ? "" : "edited"))
+  )
+    throw Error(
+      JSON.stringify({ name, side, pending, sibling, observed, effects, draft, expected }),
+    );
+}
+
+for (const forecast of forecasts) {
+  for (const name of forecast.sibling === null ? ["sendMessage"] : ["convert", "exportVideo"]) {
+    await check(name, forecast.pending, forecast.sibling, forecast);
+  }
+}

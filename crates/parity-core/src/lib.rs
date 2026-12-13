@@ -9,7 +9,7 @@ pub use certificate::{
 pub use frontend::{
     Application, AsyncLibrary, BindingIdentity, CHOICE_RULE, CallGroupIdentity, CallbackCheck,
     CallbackReplacement, ChoiceChecks, CommentIdentity, Comparison, Continuation, Entry,
-    FramePaths, HelperCall, HelperLibrary, HostChange, Import, InitialRender, Intrinsics,
+    FramePaths, HelperCall, HelperLibrary, HostChange, Import, InitialRender, Intrinsics, JoinPath,
     JsxComparison, JsxProject, KeyProbe, Language, Layout, Lowered, ModuleSource, PANEL_RULE,
     PanelChecks, Path as RecordPath, PreservedOperation, PreservedTest, ProducerProbe, ProjectFile,
     ProjectGraph, RESOURCE_RULE, RangeWrite, Receiver, RegExpEquivalence, RegExpSite, RenderPath,

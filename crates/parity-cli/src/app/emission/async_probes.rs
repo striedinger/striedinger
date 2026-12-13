@@ -32,6 +32,7 @@ pub(super) fn run(outputs: &[Snapshot; 2], changes: &[Json], parent: &mut Json) 
     let mut producers = super::producers::Producers::default();
     let mut files = Vec::new();
     let mut callbacks = Vec::new();
+    let mut joins = Vec::new();
     let mut profiles = BTreeSet::new();
     let (mut scanned, mut skipped, mut count) = (0, 0, 0);
     let mut truncated = false;
@@ -82,6 +83,11 @@ pub(super) fn run(outputs: &[Snapshot; 2], changes: &[Json], parent: &mut Json) 
         callbacks.push(
             json!({"runtime_path":key,"emitted_sha256":change["emitted_sha256"],"sites":rows}),
         );
+        for (index, site) in sites.iter().enumerate() {
+            if let Some(path) = &site.join {
+                joins.push(json!({"file":files.len(),"site":index,"path":path}));
+            }
+        }
         producers.record(libraries, sites, &caller);
         files.push(caller);
     }
@@ -99,11 +105,26 @@ pub(super) fn run(outputs: &[Snapshot; 2], changes: &[Json], parent: &mut Json) 
         "resource_budget":{"files":MAX_FILES,"sites":MAX_SITES,"providers_per_tree":AsyncLibrary::PROVIDERS,"syntax_units":8192,"scheduling_seconds":SECONDS,"node_seconds":5,"node_cpu_seconds":4,"node_heap_mib":64,"node_address_space_mib":4096},
         "interpreter_sha256":sha256(REPLAY.as_bytes()),"scanned":scanned,"skipped":skipped,"truncated":truncated,"files":files
     });
+    replay(&profiles, &mut report);
+    if let Some(libraries) = cache {
+        producers.finish(parent, &libraries);
+    }
+    if !joins.is_empty() {
+        parent["join_checks"] = super::joins::report(&joins);
+    }
+    report["duration_ms"] = json!(started.elapsed().as_secs_f64() * 1000.);
+    parent["async_probes"] = report;
+    if !callbacks.is_empty() {
+        parent["callback_checks"] = callback_report(callbacks);
+    }
+}
+
+fn replay(profiles: &BTreeSet<&str>, report: &mut Json) {
     if profiles.is_empty() {
         report["diagnostic"] = json!("no matched sites in processed modules");
     } else {
         let work = json!(profiles).to_string();
-        match probes::execute(REPLAY, &work, &mut report) {
+        match probes::execute(REPLAY, &work, report) {
             Ok(mut data)
                 if data["node"].is_string()
                     && profiles.iter().all(|p| data["profiles"][p].is_array()) =>
@@ -114,13 +135,5 @@ pub(super) fn run(outputs: &[Snapshot; 2], changes: &[Json], parent: &mut Json) 
             Ok(_) => report["diagnostic"] = json!("invalid async probe output"),
             Err(error) => report["diagnostic"] = json!(error),
         }
-    }
-    if let Some(libraries) = cache {
-        producers.finish(parent, &libraries);
-    }
-    report["duration_ms"] = json!(started.elapsed().as_secs_f64() * 1000.);
-    parent["async_probes"] = report;
-    if !callbacks.is_empty() {
-        parent["callback_checks"] = callback_report(callbacks);
     }
 }
