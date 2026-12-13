@@ -1,7 +1,7 @@
 use super::{BTreeMap, Json, Snapshot, identity, json, sha256};
 use parity_core::{
     ECMA262_REVISION, binding_identity, call_group_identity, callback_equivalence,
-    comment_identity, data_props, layout_identity, regexp_intrinsic_equivalence,
+    comment_identity, data_props, discarded_returns, layout_identity, regexp_intrinsic_equivalence,
     string_intrinsic_equivalence, unicode17_intrinsic_equivalence,
 };
 
@@ -188,6 +188,29 @@ pub(super) fn policy<'a>(
     Ok((selected, args))
 }
 
+pub(super) fn record_layout(report: &mut Json, layouts: usize) {
+    report["coverage"]["layout_identity"] = json!(layouts);
+    let observation = report["observable_equivalence"]
+        .as_str()
+        .expect("runtime scope");
+    report["observable_equivalence"] = json!(format!(
+        "{observation} Also permits terminal commas in nonempty array and object bindings without rest or elisions and line breaks before a simple member dot."
+    ));
+    report["trusted_computing_base"].as_array_mut().expect("runtime trust").push(json!("Oxc array and object binding and member spans, AST comparison and Parity strict ESM layout checks"));
+}
+
+pub(super) fn record_discard(report: &mut Json, count: usize) {
+    report["coverage"]["discarded_returns"] = json!(count);
+    let observation = report["observable_equivalence"]
+        .as_str()
+        .expect("runtime scope");
+    report["observable_equivalence"] = json!(format!(
+        "{observation} Also permits a final parameter return in private synchronous helpers used only as direct call statements. Normal call values are discarded. Effects and throws remain observable."
+    ));
+    report["trusted_computing_base"].as_array_mut().expect("runtime trust").push(json!("Oxc symbol resolution and spans, Parity private call, parameter read and exact prefix checks"));
+    report["discard_rule"] = json!({"model":"discarded-returns-v1","theorem":"Parity.Discard.sameCalls","sha256":sha256(crate::proof::DISCARD.as_bytes()),"checked_during_emission":false});
+}
+
 fn syntax(a: &str, b: &str) -> Option<(String, Json)> {
     Some(if let Ok(Some(binding)) = binding_identity([a, b]) {
         (
@@ -256,6 +279,16 @@ pub(super) fn normalize(
         };
         let (canonical, mut row) = if let Some(proof) = syntax(a, b) {
             proof
+        } else if let Ok(Some(proof)) = discarded_returns([a, b]) {
+            let canonical = if proof.return_side == 1 {
+                a.clone()
+            } else {
+                b.clone()
+            };
+            (
+                canonical,
+                json!({"method":"discarded_returns","discard":proof}),
+            )
         } else if policy.regexp
             && let Ok(Some(matched)) = regex([a, b])
         {

@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+for (const depth of [0, 1, 4, 32]) {
+  for (let fail = -1; fail <= depth; fail++) {
+    const events = [];
+    const token = {};
+    const receiver = new Proxy({
+      push(value) {
+        assert.equal(this, receiver);
+        events.push(value);
+        if (fail === value) throw token;
+      },
+    }, {
+      get(target, key, self) {
+        assert.equal(key, "push");
+        return Reflect.get(target, key, self);
+      },
+    });
+    if (fail < 0) assert.equal(start(receiver, depth), "😀");
+    else assert.throws(() => start(receiver, depth), (error) => error === token);
+    const count = 1 + (fail < 0 ? depth : fail);
+    assert.deepEqual(events, Array.from({length: count}, (_, i) => i));
+  }
+}

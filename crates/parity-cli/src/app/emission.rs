@@ -107,6 +107,7 @@ pub(crate) fn compare(
     let comments = count("comment_identity");
     let groups = count("call_group_identity");
     let layouts = count("layout_identity");
+    let discarded = count("discarded_returns");
     let patterns = count("regexp_equivalence");
     let forwards = count("array_forward_equivalence");
     let array_sites = count("array_callback_equivalence");
@@ -116,15 +117,11 @@ pub(crate) fn compare(
         report["coverage"]["binding_identity"] = json!(count("binding_identity"));
         report["coverage"]["call_group_identity"] = json!(groups);
         report["coverage"]["comment_identity"] = json!(comments);
+        if discarded > 0 {
+            runtime::record_discard(report, discarded);
+        }
         if layouts > 0 {
-            report["coverage"]["layout_identity"] = json!(layouts);
-            let observation = report["observable_equivalence"]
-                .as_str()
-                .expect("runtime scope");
-            report["observable_equivalence"] = json!(format!(
-                "{observation} Also permits terminal commas in nonempty array and object bindings without rest or elisions and line breaks before a simple member dot."
-            ));
-            report["trusted_computing_base"].as_array_mut().expect("runtime trust").push(json!("Oxc array and object binding and member spans, AST comparison and Parity strict ESM layout checks"));
+            runtime::record_layout(report, layouts);
         }
         if policy.local_esm {
             report["coverage"]["array_forward_equivalence"] = json!(forwards);
@@ -156,6 +153,7 @@ pub(crate) fn compare(
             "runtime_regexp_callback_equivalence",
         "PROVEN_EQUIVALENT" if callbacks > 0 => "runtime_callback_equivalence",
         "PROVEN_EQUIVALENT" if patterns > 0 => "runtime_regexp_equivalence",
+        "PROVEN_EQUIVALENT" if discarded > 0 => "runtime_discarded_returns",
         "PROVEN_EQUIVALENT" if comments > 0 || groups > 0 || layouts > 0 =>
             "runtime_syntax_identity",
         "PROVEN_EQUIVALENT" if !identities.is_empty() => "runtime_binding_identity",

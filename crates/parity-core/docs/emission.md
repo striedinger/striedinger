@@ -68,6 +68,34 @@ A `layout_identity` row records `layout.model` as `esm-layout-v1` and `layout.ed
 
 At web tree `3b770303` against `7a3cf79aa`, this check resolves four emitted modules. The runtime comparison leaves 594 of 1,654 changes unresolved with default assumptions, 463 with the array, data props, Unicode 17 string and global undefined assumptions, and 460 with local ESM added.
 
+### Discarded results of private helper calls
+
+`emission --runtime` checks whether adding or removing a final `return parameter;` changes any observable behavior. This rule permits effects in the existing body. It requires an ordinary synchronous function declaration at module scope and **every** resolved use must be a direct call in an expression statement. A return from a helper exported as part of a module API is observable even if today's application callers all ignore it.
+
+```js
+function update(item) {
+  item.commit();
+  return item;
+}
+export function save(next) {
+  update(next);
+}
+```
+
+In this example the version without `return item;` has the same observable behavior for `save`. If `item.commit()` throws, neither reaches the tail. If it completes normally, reading a simple initialized parameter invokes no getter, coercion or promise resolution. The caller does not consume the value. In particular, `return item.result;`, `return update(next);`, `const f = update;` and `export { update };` are outside this rule.
+
+- Both strict modules must parse with valid bindings. Reject references to `eval`, reassignments of the helper or returned parameter, defaults, destructuring, rest, async and generator helpers. Check module export specifiers and the resolved use of every changed declaration on each side. The ordinary [function call](https://tc39.es/ecma262/#sec-ecmascript-function-objects-call-thisargument-argumentslist) produces a different normal value. Its [expression statement](https://tc39.es/ecma262/#sec-expression-statement) may carry that completion value through enclosing statements, but standard function bodies and modules do not expose an implicit last expression result. Dynamic evaluation of the source as a script and reflection on the modified code remain excluded by the runtime policy.
+- Require identical AST content for common statements, a nonempty common body prefix and exact module bytes after erasing only the recorded tails, including their leading line break and indentation. At most 16 helpers may change in one direction with 1–64 uses each. Mixed edits, aliasing, construction, passing the function to another call and use in a concise arrow body all block this rule. The existing 64 KiB and 8,192 syntax unit limits apply.
+- A `discarded_returns` row records `discard.return_side` (0 for original, 1 for candidate). Each entry of `discard.helpers` has an `erased` half-open UTF-8 byte range in that side, and two sets of declaration, parameter and call spans in source order. Delete ranges from highest to lowest. The result must equal the other module byte for byte and match `canonical_sha256`. `coverage.discarded_returns` counts modules. This is a structural argument checked by Rust and depends on TypeScript emission, Oxc resolution and the restrictions above.
+
+```sh
+target/release/parity verify-proof crates/parity-core/proofs/Discard.lean
+```
+
+The [Lean theorem](../proofs/Discard.lean) models a common body that can invoke other helpers and resume from the observed state, trace, exception, divergence or depth cutoff. The normal return value is hidden from the continuation. Induction proves agreement for every finite call depth, including recursive calls. The theorem assumes identical bodies in this model and inert parameter reads. It establishes neither termination nor the translation from a particular JavaScript program. `discard_rule` identifies the separately checkable theorem and its digest. Emission never runs Lean.
+
+At web tree `3b770303` against `7a3cf79aa`, this resolves `sumFolder`, `drawText` and the group `drawMesh`, `drawGradient`, `drawGrain`. The three modules bring the default unresolved count to 591 of 1,654. The four original assumptions leave 460 unresolved, local ESM alone leaves 588, and all five leave 457. The exported `paintImageData` still blocks.
+
 ### Moving a destructuring parameter into the body
 
 ```js
