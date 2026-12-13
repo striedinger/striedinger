@@ -1,7 +1,8 @@
 use super::{
-    AsyncLibrary, Bytes, Output, binding, component::Owner, exported, fields, imported, project,
-    range, read, record_slot, stable,
+    AsyncLibrary, Bytes, Output, binding, component::Owner, exported, imported, project, range,
+    read, record_slot, stable,
 };
+use crate::frontend::emitted_jsx::element;
 use oxc_ast::ast::{Expression, Function, Program, Statement};
 use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
@@ -28,33 +29,6 @@ pub(super) struct View {
 
 pub(super) fn span(expr: &Expression<'_>) -> Bytes {
     range(expr.without_parentheses().span())
-}
-
-type Props<'a> = BTreeMap<&'a str, &'a Expression<'a>>;
-
-pub(super) fn element<'a>(
-    semantic: &'a Semantic<'a>,
-    expr: &'a Expression<'a>,
-) -> Option<(&'a Expression<'a>, Props<'a>)> {
-    let Expression::CallExpression(call) = expr.without_parentheses() else {
-        return None;
-    };
-    if call.optional
-        || !(2..=3).contains(&call.arguments.len())
-        || !matches!(
-            imported(semantic, &call.callee),
-            Some(("react/jsx-runtime", "jsx" | "jsxs"))
-        )
-    {
-        return None;
-    }
-    if call.arguments.len() == 3 {
-        call.arguments[2].as_expression()?;
-    }
-    let Expression::ObjectExpression(obj) = call.arguments[1].as_expression()? else {
-        return None;
-    };
-    Some((call.arguments[0].as_expression()?, fields(obj)?))
 }
 
 pub(super) fn children<'a>(

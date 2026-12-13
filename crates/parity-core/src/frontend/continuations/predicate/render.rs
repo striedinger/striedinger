@@ -1,21 +1,18 @@
 mod component;
 mod view;
 
-use super::{
-    AsyncLibrary, Continuation, KeyProbe, dynamic, modules, parse_bounded, project, range,
-};
+use super::{AsyncLibrary, Continuation, KeyProbe, dynamic, parse_bounded, project, range};
+use crate::frontend::emitted_jsx::{exported, fields, imported, name, stable};
 use oxc_ast::{
     AstKind,
     ast::{
-        BindingIdentifier, BindingPattern, Declaration, Expression, Function, ObjectExpression,
-        ObjectMethodKind, ObjectPropertyKind, Program, PropertyKey, Statement,
-        VariableDeclarationKind, VariableDeclarator,
+        BindingIdentifier, BindingPattern, Expression, Program, Statement, VariableDeclarationKind,
+        VariableDeclarator,
     },
 };
 use oxc_semantic::{Scoping, Semantic};
 use oxc_span::{GetSpan, SourceType};
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
 
 type Bytes = [u32; 2];
 
@@ -39,15 +36,6 @@ struct Output {
     field: Bytes,
     record: String,
     returned: Bytes,
-}
-
-fn stable(scope: &Scoping, b: &BindingIdentifier<'_>) -> Option<u32> {
-    let id = b.symbol_id.get()?;
-    (scope.symbol_redeclarations(id).is_empty()
-        && !scope
-            .get_resolved_references(id)
-            .any(oxc_semantic::Reference::is_write))
-    .then(|| scope.symbol_span(id).start)
 }
 
 fn record_slot(semantic: &Semantic<'_>, binding: &BindingIdentifier<'_>) -> Option<u32> {
@@ -79,65 +67,6 @@ fn read(scope: &Scoping, e: &Expression<'_>) -> Option<u32> {
     Some(scope.symbol_span(symbol).start)
 }
 
-fn imported<'a>(semantic: &'a Semantic<'a>, e: &Expression<'_>) -> Option<(&'a str, &'a str)> {
-    let Expression::Identifier(id) = e.without_parentheses() else {
-        return None;
-    };
-    let symbol = semantic
-        .scoping()
-        .get_reference(id.reference_id.get()?)
-        .symbol_id()?;
-    let node = semantic.symbol_declaration(symbol);
-    let AstKind::ImportSpecifier(spec) = node.kind() else {
-        return None;
-    };
-    let AstKind::ImportDeclaration(import) = semantic.nodes().parent_kind(node.id()) else {
-        return None;
-    };
-    if spec.local.symbol_id.get() != Some(symbol)
-        || import.phase.is_some()
-        || import.with_clause.is_some()
-    {
-        return None;
-    }
-    stable(semantic.scoping(), &spec.local)?;
-    Some((
-        import.source.value.as_str()?,
-        modules::identifier(&spec.imported).ok()?,
-    ))
-}
-
-fn name<'a>(key: &'a PropertyKey<'a>) -> Option<&'a str> {
-    let text = match key {
-        PropertyKey::StaticIdentifier(id) => id.name.as_str(),
-        PropertyKey::StaticStringLiteral(s) => s.value.as_str()?,
-        _ => return None,
-    };
-    (!text.is_empty() && text.len() <= 256 && text != "__proto__").then_some(text)
-}
-
-fn fields<'a>(obj: &'a ObjectExpression<'a>) -> Option<BTreeMap<&'a str, &'a Expression<'a>>> {
-    let mut seen = BTreeSet::new();
-    let mut map = BTreeMap::new();
-    for property in &obj.properties {
-        let key = match property {
-            ObjectPropertyKind::ObjectProperty(p) => {
-                let key = name(&p.key)?;
-                map.insert(key, &p.value);
-                key
-            }
-            ObjectPropertyKind::MethodProperty(m) if m.kind == ObjectMethodKind::Method => {
-                name(&m.key)?
-            }
-            _ => return None,
-        };
-        if !seen.insert(key) {
-            return None;
-        }
-    }
-    Some(map)
-}
-
 fn binding<'a>(pattern: &'a BindingPattern<'a>, key: &str) -> Option<&'a BindingIdentifier<'a>> {
     let BindingPattern::ObjectPattern(obj) = pattern else {
         return None;
@@ -164,18 +93,6 @@ fn constant<'a>(stmt: &'a Statement<'a>) -> Option<&'a VariableDeclarator<'a>> {
         return None;
     };
     (d.kind == VariableDeclarationKind::Const).then_some(local)
-}
-
-fn exported<'a>(program: &'a Program<'a>) -> impl Iterator<Item = &'a Function<'a>> {
-    program.body.iter().filter_map(|s| {
-        let Statement::ExportDeclaration(d) = s else {
-            return None;
-        };
-        let Declaration::FunctionDeclaration(f) = &d.declaration else {
-            return None;
-        };
-        (!f.generator && f.id.is_some()).then_some(f.as_ref())
-    })
 }
 
 fn output(body: &[Statement<'_>], semantic: &Semantic<'_>, call: Bytes) -> Option<Output> {

@@ -113,7 +113,8 @@
     "assume_regexp_intrinsics": { "const": true },
     "producer_probes": { "$ref": "#/$defs/producerProbes" },
     "key_probes": { "$ref": "#/$defs/keyProbes" },
-    "render_paths": { "$ref": "#/$defs/renderPaths" }
+    "render_paths": { "$ref": "#/$defs/renderPaths" },
+    "host_changes": { "$ref": "#/$defs/hostChanges" }
   },
   "$defs": {
     "callbackCheck": {
@@ -1651,9 +1652,203 @@
       "additionalProperties": false,
       "if": { "properties": { "truncated": { "const": true } } },
       "then": { "properties": { "paths": { "minItems": 32 } } }
+    },
+    "hostStep": {
+      "oneOf": [
+        { "enum": ["children", "consequent", "alternate", "right", "portal", "map_return"] },
+        {
+          "type": "object",
+          "required": ["prop"],
+          "properties": { "prop": { "$ref": "urn:parity:emission:v1#/$defs/text" } },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["index"],
+          "properties": { "index": { "type": "integer", "minimum": 0 } },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "hostTag": {
+      "type": "object",
+      "required": ["span", "value"],
+      "properties": {
+        "span": { "$ref": "#/$defs/asyncSpan" },
+        "value": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "additionalProperties": false
+    },
+    "hostRole": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["state"],
+          "properties": { "state": { "enum": ["absent", "unknown"] } },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["state", "span", "value"],
+          "properties": {
+            "state": { "const": "literal" },
+            "span": { "$ref": "#/$defs/asyncSpan" },
+            "value": { "type": "string", "maxLength": 128 }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "hostProjection": {
+      "type": "object",
+      "required": ["call", "tag", "role"],
+      "properties": {
+        "call": { "$ref": "#/$defs/asyncSpan" },
+        "tag": { "$ref": "#/$defs/hostTag" },
+        "role": { "$ref": "#/$defs/hostRole" }
+      },
+      "additionalProperties": false
+    },
+    "hostSite": {
+      "type": "object",
+      "required": ["export", "declarations", "path", "hosts"],
+      "properties": {
+        "export": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "declarations": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/asyncSpan" }
+        },
+        "path": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/hostStep" }
+        },
+        "hosts": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/hostProjection" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "hostFile": {
+      "type": "object",
+      "required": ["runtime_path", "emitted_sha256", "sites"],
+      "properties": {
+        "runtime_path": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "emitted_sha256": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "urn:parity:emission:v1#/$defs/sha256" }
+        },
+        "sites": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/hostSite" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "hostChanges": {
+      "type": "object",
+      "required": [
+        "assumptions",
+        "input_domain",
+        "observable_equivalence",
+        "resource_budget",
+        "schema_version",
+        "scope",
+        "status",
+        "trusted_computing_base",
+        "truncated",
+        "duration_ms",
+        "scanned",
+        "skipped",
+        "sites",
+        "files"
+      ],
+      "properties": {
+        "assumptions": {
+          "const": [
+            "Successful module initialization, stable imports and ordinary JSX runtime calls with completed argument evaluation.",
+            "Paths label corresponding syntax slots only. Matching conditions need not produce the same value."
+          ]
+        },
+        "input_domain": {
+          "const": "Any executions reaching both selected calls with their literal arguments intact."
+        },
+        "observable_equivalence": {
+          "const": "Equality of the JSX tag string and, when known on both sides, the presence and exact string value of the explicit own role prop. Other props, keys, effects, DOM and implicit roles are outside this projection."
+        },
+        "resource_budget": {
+          "const": {
+            "files": 512,
+            "path_steps": 32,
+            "scheduling_seconds": 10,
+            "sites": 256,
+            "sites_per_file": 16,
+            "syntax_units": 8192
+          }
+        },
+        "schema_version": { "const": "parity.host-changes.v1" },
+        "scope": {
+          "const": "Literal host differences at paired JSX call sites in unresolved emitted modules. No reachability, rendering, accessibility or application verdict."
+        },
+        "status": { "const": "INCONCLUSIVE" },
+        "trusted_computing_base": {
+          "const": [
+            "Pinned TypeScript emission",
+            "Oxc spans, syntax and bindings",
+            "Parity JSX path pairing and literal extraction"
+          ]
+        },
+        "truncated": { "type": "boolean" },
+        "duration_ms": { "type": "number", "minimum": 0 },
+        "scanned": { "type": "integer", "minimum": 1, "maximum": 512 },
+        "skipped": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 512,
+          "items": { "$ref": "urn:parity:emission:v1#/$defs/text" }
+        },
+        "sites": { "type": "integer", "minimum": 0, "maximum": 256 },
+        "files": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/hostFile" }
+        }
+      },
+      "additionalProperties": false,
+      "if": { "properties": { "sites": { "const": 0 } } },
+      "then": { "properties": { "files": { "maxItems": 0 } } },
+      "else": { "properties": { "files": { "minItems": 1 } } }
     }
   },
   "allOf": [
+    {
+      "if": { "required": ["host_changes"] },
+      "then": {
+        "required": ["selector_evidence"],
+        "properties": {
+          "changes": {
+            "contains": {
+              "required": ["status", "method"],
+              "properties": {
+                "status": { "const": "UNSUPPORTED" },
+                "method": { "const": "selector" }
+              }
+            }
+          }
+        }
+      }
+    },
     {
       "if": { "required": ["render_paths"] },
       "then": {

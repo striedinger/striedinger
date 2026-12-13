@@ -13,7 +13,9 @@ use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 mod bindings;
 mod comments;
 mod continuations;
+mod emitted_jsx;
 mod groups;
+mod hosts;
 pub use bindings::{BindingIdentity, binding_identity};
 pub use comments::{CommentIdentity, comment_identity};
 pub use continuations::{
@@ -21,6 +23,7 @@ pub use continuations::{
     RenderPath, callback_equivalence, continuations,
 };
 pub use groups::{CallGroupIdentity, call_group_identity};
+pub use hosts::{HostChange, host_changes};
 mod jsx;
 pub use jsx::{
     HelperCall, HelperLibrary, JsxComparison, JsxProject, PreservedOperation, PreservedTest,
