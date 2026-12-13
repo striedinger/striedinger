@@ -1,0 +1,628 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:parity:home-verdict:v1",
+  "$defs": {
+    "module": {
+      "type": "object",
+      "required": ["runtime_path", "status", "method", "source_sha256", "emitted_sha256"],
+      "properties": {
+        "runtime_path": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "status": {
+          "enum": ["PROVEN_EQUIVALENT", "UNSUPPORTED"]
+        },
+        "method": {
+          "enum": ["byte_identity", "binding_identity", "selector", "unhandled"]
+        },
+        "source_sha256": {
+          "$ref": "#/$defs/hashPair"
+        },
+        "emitted_sha256": {
+          "$ref": "#/$defs/hashPair"
+        },
+        "observation": {},
+        "residual": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "status": {
+              "const": "PROVEN_EQUIVALENT"
+            },
+            "observation": false,
+            "residual": false,
+            "method": {
+              "enum": ["byte_identity", "binding_identity"]
+            },
+            "runtime_path": {
+              "not": {
+                "enum": [
+                  "components/json-ld.js",
+                  "components/language-picker.js",
+                  "components/language-select.js",
+                  "components/save-locale.js",
+                  "components/tool-error.js"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "required": ["observation", "residual"],
+          "properties": {
+            "runtime_path": {
+              "const": "components/json-ld.js"
+            },
+            "status": {
+              "const": "UNSUPPORTED"
+            },
+            "observation": {
+              "$ref": "#/$defs/proof",
+              "properties": {
+                "report": {
+                  "const": "script.json"
+                }
+              }
+            },
+            "residual": {
+              "const": "Client props, hydration and other consumers of the descriptor."
+            }
+          }
+        },
+        {
+          "required": ["observation", "residual"],
+          "properties": {
+            "runtime_path": {
+              "const": "components/language-picker.js"
+            },
+            "status": {
+              "const": "UNSUPPORTED"
+            },
+            "observation": {
+              "$ref": "#/$defs/proof",
+              "properties": {
+                "report": {
+                  "const": "loader.json"
+                }
+              }
+            },
+            "residual": {
+              "const": "Preload, focus, rendering, cache and rejection behavior beyond the sampled interactions."
+            }
+          }
+        },
+        {
+          "required": ["observation", "residual"],
+          "properties": {
+            "runtime_path": {
+              "const": "components/language-select.js"
+            },
+            "status": {
+              "const": "UNSUPPORTED"
+            },
+            "observation": {
+              "type": "object",
+              "required": ["status", "scope", "evidence", "input", "observed", "scenarios"],
+              "properties": {
+                "status": {
+                  "const": "NOT_EQUIVALENT"
+                },
+                "scope": {
+                  "$ref": "urn:parity:emission:v1#/$defs/text"
+                },
+                "evidence": {
+                  "const": "production/browser.json"
+                },
+                "input": {
+                  "$ref": "urn:parity:emission:v1#/$defs/text"
+                },
+                "observed": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["lang", "path", "locale_cookies", "heading"],
+                    "properties": {
+                      "lang": {
+                        "$ref": "urn:parity:emission:v1#/$defs/text"
+                      },
+                      "path": {
+                        "$ref": "urn:parity:emission:v1#/$defs/text"
+                      },
+                      "locale_cookies": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "urn:parity:emission:v1#/$defs/text"
+                        },
+                        "minItems": 0
+                      },
+                      "heading": {
+                        "$ref": "urn:parity:emission:v1#/$defs/text"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "scenarios": {
+                  "type": "object",
+                  "required": ["native", "fallback", "abort"],
+                  "properties": {
+                    "native": {
+                      "$ref": "#/$defs/scenario"
+                    },
+                    "fallback": {
+                      "$ref": "#/$defs/scenario"
+                    },
+                    "abort": {
+                      "$ref": "#/$defs/scenario",
+                      "properties": {
+                        "final": {
+                          "const": "NOT_EQUIVALENT"
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            "residual": {
+              "const": "All input and completion schedules, error recovery and navigation."
+            }
+          }
+        },
+        {
+          "required": ["observation", "residual"],
+          "properties": {
+            "runtime_path": {
+              "const": "components/save-locale.js"
+            },
+            "status": {
+              "const": "UNSUPPORTED"
+            },
+            "observation": {
+              "type": "object",
+              "required": ["status", "scope", "evidence"],
+              "properties": {
+                "status": {
+                  "const": "TESTED_ONLY"
+                },
+                "scope": {
+                  "$ref": "urn:parity:emission:v1#/$defs/text"
+                },
+                "evidence": {
+                  "const": "node.json#/observations/action"
+                }
+              },
+              "additionalProperties": false
+            },
+            "residual": {
+              "const": "New server entry point, transport, authority, persistence and arbitrary failures."
+            }
+          }
+        },
+        {
+          "required": ["observation", "residual"],
+          "properties": {
+            "runtime_path": {
+              "const": "components/tool-error.js"
+            },
+            "status": {
+              "const": "UNSUPPORTED"
+            },
+            "observation": {
+              "type": "object",
+              "required": ["status", "scope", "evidence", "trace"],
+              "properties": {
+                "status": {
+                  "const": "NOT_EQUIVALENT"
+                },
+                "scope": {
+                  "$ref": "urn:parity:emission:v1#/$defs/text"
+                },
+                "evidence": {
+                  "const": "boundary.json"
+                },
+                "trace": {
+                  "const": [
+                    [["console", true], ["retry"]],
+                    [["window", true, true], ["retry"]]
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "residual": {
+              "const": "Error reachability, navigation, retries and observation beyond the mounted sample."
+            }
+          }
+        }
+      ]
+    },
+    "hashPair": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "urn:parity:emission:v1#/$defs/sha256"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "proof": {
+      "type": "object",
+      "required": ["status", "scope", "assumptions", "report", "binding_sha256", "theorem"],
+      "properties": {
+        "status": {
+          "const": "PROVEN_EQUIVALENT"
+        },
+        "scope": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "assumptions": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:parity:emission:v1#/$defs/text"
+          },
+          "minItems": 1
+        },
+        "report": {
+          "enum": ["script.json", "loader.json"]
+        },
+        "binding_sha256": {
+          "$ref": "urn:parity:emission:v1#/$defs/sha256"
+        },
+        "theorem": {
+          "type": "string",
+          "pattern": "^Parity\\.(Script|Lazy)\\.B[a-f0-9]{64}\\.checked[0-9]+$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "scenario": {
+      "type": "object",
+      "required": ["events", "actions", "errors", "final"],
+      "properties": {
+        "events": {
+          "const": "NOT_EQUIVALENT"
+        },
+        "actions": {
+          "enum": ["TESTED_ONLY", "NOT_EQUIVALENT"]
+        },
+        "errors": {
+          "enum": ["TESTED_ONLY", "NOT_EQUIVALENT"]
+        },
+        "final": {
+          "enum": ["TESTED_ONLY", "NOT_EQUIVALENT"]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["schema_version", "status", "diagnostic"],
+      "properties": {
+        "schema_version": {
+          "const": "parity.home-verdict.v1"
+        },
+        "status": {
+          "const": "INCONCLUSIVE"
+        },
+        "diagnostic": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "status",
+        "scope",
+        "commits",
+        "snapshot_sha256",
+        "entry",
+        "application_status",
+        "application_coverage",
+        "runtime_assumptions",
+        "unresolved",
+        "modules",
+        "locales",
+        "trusted_computing_base",
+        "limitations",
+        "files_sha256",
+        "duration_ms"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "parity.home-verdict.v1"
+        },
+        "status": {
+          "const": "NOT_EQUIVALENT"
+        },
+        "scope": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "commits": {
+          "const": [
+            "7a3cf79aa607462cf73782ca5bc2a707d70b080a",
+            "c67459fc59bb23edbadb230d3e4129dc9e45e2db"
+          ]
+        },
+        "snapshot_sha256": {
+          "const": [
+            "103bebbc037f81f49d62f1b859facd794b4eda4d139b05c432f6fc45bd38f35b",
+            "95e65eadc4b2ef846a60de412c5bcc1460d7dfd02db319dda382e9fc150b1185"
+          ]
+        },
+        "entry": {
+          "const": "app/[locale]/(site)/page.js"
+        },
+        "application_status": {
+          "const": "UNSUPPORTED"
+        },
+        "application_coverage": {
+          "$ref": "urn:parity:runtime:v1#/properties/coverage"
+        },
+        "runtime_assumptions": {
+          "$ref": "urn:parity:runtime:v1#/properties/assumptions"
+        },
+        "unresolved": {
+          "const": [
+            "components/json-ld.js",
+            "components/language-picker.js",
+            "components/language-select.js",
+            "components/save-locale.js",
+            "components/tool-error.js"
+          ]
+        },
+        "modules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/module"
+          },
+          "minItems": 15,
+          "maxItems": 15,
+          "allOf": [
+            {
+              "contains": {
+                "properties": {
+                  "runtime_path": {
+                    "const": "components/json-ld.js"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "properties": {
+                  "runtime_path": {
+                    "const": "components/language-picker.js"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "properties": {
+                  "runtime_path": {
+                    "const": "components/language-select.js"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "properties": {
+                  "runtime_path": {
+                    "const": "components/save-locale.js"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "properties": {
+                  "runtime_path": {
+                    "const": "components/tool-error.js"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          ]
+        },
+        "locales": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["locale", "status", "changed_fields"],
+            "properties": {
+              "locale": {
+                "enum": ["en", "es", "de", "it", "fr", "pt", "zh", "ja"]
+              },
+              "status": {
+                "enum": ["TESTED_ONLY", "NOT_EQUIVALENT"]
+              },
+              "changed_fields": {
+                "type": "array",
+                "items": {
+                  "$ref": "urn:parity:emission:v1#/$defs/text"
+                },
+                "minItems": 0
+              }
+            },
+            "additionalProperties": false,
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "TESTED_ONLY"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "changed_fields": {
+                  "maxItems": 0
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "changed_fields": {
+                  "minItems": 1
+                }
+              }
+            }
+          },
+          "minItems": 8,
+          "maxItems": 8,
+          "allOf": [
+            {
+              "prefixItems": [
+                {
+                  "properties": {
+                    "locale": {
+                      "const": "en"
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "locale": {
+                      "const": "es"
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "locale": {
+                      "const": "de"
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "locale": {
+                      "const": "it"
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "locale": {
+                      "const": "fr"
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "locale": {
+                      "const": "pt"
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "locale": {
+                      "const": "zh"
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "locale": {
+                      "const": "ja"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "trusted_computing_base": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:parity:emission:v1#/$defs/text"
+          },
+          "minItems": 1
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:parity:emission:v1#/$defs/text"
+          },
+          "minItems": 1
+        },
+        "files_sha256": {
+          "type": "object",
+          "required": [
+            "production/browser.json",
+            "production/runtime.json",
+            "boundary.json",
+            "node.json",
+            "script.json",
+            "script.lean",
+            "loader.json",
+            "loader.lean"
+          ],
+          "properties": {
+            "production/browser.json": {
+              "$ref": "urn:parity:emission:v1#/$defs/sha256"
+            },
+            "production/runtime.json": {
+              "$ref": "urn:parity:emission:v1#/$defs/sha256"
+            },
+            "boundary.json": {
+              "$ref": "urn:parity:emission:v1#/$defs/sha256"
+            },
+            "node.json": {
+              "$ref": "urn:parity:emission:v1#/$defs/sha256"
+            },
+            "script.json": {
+              "$ref": "urn:parity:emission:v1#/$defs/sha256"
+            },
+            "script.lean": {
+              "$ref": "urn:parity:emission:v1#/$defs/sha256"
+            },
+            "loader.json": {
+              "$ref": "urn:parity:emission:v1#/$defs/sha256"
+            },
+            "loader.lean": {
+              "$ref": "urn:parity:emission:v1#/$defs/sha256"
+            }
+          },
+          "additionalProperties": false
+        },
+        "duration_ms": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

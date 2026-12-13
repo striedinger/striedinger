@@ -11,6 +11,7 @@ from time import monotonic, sleep
 
 from browser_build import (MODEL, MODES, NEXT, build, check_model, classify, compare_pages,
                            dependencies, environment, inventory, project)
+from home_locales import LOCALES, visit
 from home_gate import CANDIDATE, ORIGINAL, ROOT, digest
 
 
@@ -135,7 +136,7 @@ def selection(browser, url, mode, image):
 SCHEMA = "parity.browser-home.v1"
 
 
-def run(output):
+def run(output, locales=False):
     from playwright.sync_api import sync_playwright
 
     start = monotonic()
@@ -154,6 +155,8 @@ def run(output):
                 try:
                     info["chromium"] = browser.version
                     info["runs"] = [selection(browser, url, mode, output / f"{name}-{mode}.png") for mode in MODES]
+                    if locales:
+                        info["locales"] = [visit(browser, url, locale) for locale in LOCALES]
                 finally:
                     browser.close()
             report["builds"].append(info)
@@ -170,7 +173,9 @@ def run(output):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Build and replay the trusted, pinned production pair on localhost")
     parser.add_argument("--output", type=Path, required=True, help="Fresh evidence directory outside apps/web")
-    output = parser.parse_args().output.resolve()
+    parser.add_argument("--locales", action="store_true", help="Also capture each localized homepage and open its picker")
+    args = parser.parse_args()
+    output = args.output.resolve()
     try:
         from playwright.sync_api import Error
     except ImportError as error:
@@ -180,7 +185,7 @@ if __name__ == "__main__":
         if output.is_relative_to(ROOT / "apps/web"):
             raise ValueError("Evidence must be outside the compared tree")
         output.mkdir(parents=True)
-        result = run(output)
+        result = run(output, args.locales)
         (output / "browser.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     except (Error, OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as error:
         print(json.dumps({"schema_version": SCHEMA, "status": "INCONCLUSIVE", "diagnostic": str(error)}))

@@ -243,11 +243,52 @@ for (const [side, app] of apps.entries()) {
   });
 }
 console.error = report;
+
+async function exerciseAction() {
+  const { saveLocale } = await import("./1/components/save-locale");
+  const writes = [];
+  let reads = 0;
+  globalThis.jar = async () => {
+    reads++;
+    return {
+      set(...args) {
+        writes.push(args);
+      },
+    };
+  };
+  const invalid = [null, undefined, true, 1, {}, ["en"], "EN", "en-US", "", "unknown"];
+  for (const value of invalid)
+    await assert.rejects(saveLocale(value), { name: "TypeError", message: "Unsupported locale" });
+  assert.equal(reads, 0);
+  const valid = apps[1].generateStaticParams().map(({ locale }) => locale);
+  for (const value of valid) assert.equal(await saveLocale(value), undefined);
+  assert.equal(reads, valid.length);
+  assert.deepEqual(
+    writes,
+    valid.map((value) => ["locale", value, { maxAge: 31536000, path: "/", sameSite: "lax" }]),
+  );
+  const failure = Error("controlled");
+  for (const phase of ["get", "set"]) {
+    globalThis.jar = async () => {
+      if (phase === "get") throw failure;
+      return {
+        set() {
+          throw failure;
+        },
+      };
+    };
+    await assert.rejects(saveLocale("es"), (error) => error === failure);
+  }
+  return { invalidRejectedBeforeRead: invalid.length, writes, propagated: ["get", "set"] };
+}
+
+const action = await exerciseAction();
 console.log(
   JSON.stringify({
     node: process.version,
     react: version,
     globalErrors,
+    action,
     rendering,
     selections,
     errors,

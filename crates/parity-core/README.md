@@ -32,6 +32,8 @@ target/release/parity app original-dir candidate-dir
 
 [The web PR gate](docs/emission.md#a-web-pr-gate-for-compiled-jsx-conditions) checks compiled JSX child decisions and includes a reproducible whole-web acceptance benchmark.
 
+[The homepage verdict](docs/emission.md#get-one-homepage-verdict) combines the pinned production replay, module inventory, checked Lean obligations and unresolved behaviors in a single report.
+
 [Server script proofs](docs/emission.md#prove-the-server-rendered-json-ld-body) compare JSON-LD payloads across raw HTML and JSX children with a source-bound Lean artifact.
 
 [Lazy import proofs](docs/emission.md#prove-lazy-import-callbacks) compare promise chaining and async loaders under shared import outcomes. The loaded components remain separate obligations.
