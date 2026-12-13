@@ -2,8 +2,9 @@ use super::{
     AsyncLibrary, Bytes, Output, binding, component::Owner, exported, imported, project, range,
     read, record_slot, stable,
 };
+pub(super) use crate::frontend::emitted_jsx::children;
 use crate::frontend::emitted_jsx::element;
-use oxc_ast::ast::{Expression, Function, Program, Statement};
+use oxc_ast::ast::{Expression, Program};
 use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
 use serde::Serialize;
@@ -29,33 +30,6 @@ pub(super) struct View {
 
 pub(super) fn span(expr: &Expression<'_>) -> Bytes {
     range(expr.without_parentheses().span())
-}
-
-pub(super) fn children<'a>(
-    f: &'a Function<'a>,
-    semantic: &'a Semantic<'a>,
-    mut visit: impl FnMut(&'a Expression<'a>),
-) -> Option<()> {
-    let Statement::ReturnStatement(ret) = f.body.as_ref()?.statements.last()? else {
-        return None;
-    };
-    let mut pending = vec![ret.argument.as_ref()?];
-    while let Some(expr) = pending.pop() {
-        let item = expr.without_parentheses();
-        visit(item);
-        if let Some((_, props)) = element(semantic, item)
-            && let Some(child) = props.get("children")
-        {
-            pending.push(*child);
-        } else if let Expression::ArrayExpression(list) = item {
-            for entry in &list.elements {
-                if let Some(e) = entry.as_expression() {
-                    pending.push(e);
-                }
-            }
-        }
-    }
-    Some(())
 }
 
 fn choice<'a>(

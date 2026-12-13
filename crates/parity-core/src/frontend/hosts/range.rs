@@ -18,6 +18,8 @@ enum Owner {
 #[derive(Serialize)]
 pub struct RangeWrite {
     #[serde(skip)]
+    pub(super) source_hashes: [String; 2],
+    #[serde(skip)]
     pub replay: Option<effect::replay::Replay>,
     role: String,
     initial: u16,
@@ -250,6 +252,7 @@ pub(super) fn compare<'a>(
         fuel,
     );
     Some(RangeWrite {
+        source_hashes: sources.map(|source| crate::sha256(source.as_bytes())),
         role: domain.role,
         initial: domain.initial,
         maximum: domain.maximum,

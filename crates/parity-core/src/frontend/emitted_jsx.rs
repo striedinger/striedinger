@@ -1,12 +1,14 @@
-use super::modules;
+use super::{continuations::dynamic, modules, parse_bounded};
 use oxc_ast::{
     AstKind,
     ast::{
-        BindingIdentifier, Declaration, Expression, Function, ObjectExpression, ObjectMethodKind,
-        ObjectPropertyKind, Program, PropertyKey, Statement,
+        BindingIdentifier, BindingPattern, Declaration, Expression, Function, ObjectExpression,
+        ObjectMethodKind, ObjectPropertyKind, Program, PropertyKey, Statement,
+        VariableDeclarationKind, VariableDeclarator,
     },
 };
 use oxc_semantic::{Scoping, Semantic};
+use oxc_span::{GetSpan, SourceType};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn stable(scope: &Scoping, b: &BindingIdentifier<'_>) -> Option<u32> {
@@ -136,4 +138,111 @@ pub(super) fn element<'a>(
 ) -> Option<(&'a Expression<'a>, Props<'a>)> {
     let (tag, props) = descriptor(semantic, expr)?;
     Some((tag, props?))
+}
+
+pub(super) fn record_slot(semantic: &Semantic<'_>, binding: &BindingIdentifier<'_>) -> Option<u32> {
+    let scope = semantic.scoping();
+    let slot = stable(scope, binding)?;
+    let nodes = semantic.nodes();
+    for reference in scope.get_resolved_references(binding.symbol_id.get()?) {
+        let id = reference.node_id();
+        let span = nodes.kind(id).span();
+        if nodes.ancestor_kinds(id).any(|node| match node {
+            AstKind::AssignmentExpression(e) => e.left.span().contains_inclusive(span),
+            AstKind::ForOfStatement(e) => e.left.span().contains_inclusive(span),
+            AstKind::ForInStatement(e) => e.left.span().contains_inclusive(span),
+            AstKind::UpdateExpression(_) => true,
+            AstKind::UnaryExpression(e) => e.operator.as_str() == "delete",
+            _ => false,
+        }) {
+            return None;
+        }
+    }
+    Some(slot)
+}
+
+pub(super) fn read(scope: &Scoping, e: &Expression<'_>) -> Option<u32> {
+    let Expression::Identifier(id) = e.without_parentheses() else {
+        return None;
+    };
+    let symbol = scope.get_reference(id.reference_id.get()?).symbol_id()?;
+    Some(scope.symbol_span(symbol).start)
+}
+
+pub(super) fn binding<'a>(
+    pattern: &'a BindingPattern<'a>,
+    key: &str,
+) -> Option<&'a BindingIdentifier<'a>> {
+    let BindingPattern::ObjectPattern(obj) = pattern else {
+        return None;
+    };
+    let mut found = None;
+    for p in &obj.properties {
+        if name(&p.key)? == key {
+            let BindingPattern::BindingIdentifier(id) = &p.value else {
+                return None;
+            };
+            if found.replace(id.as_ref()).is_some() {
+                return None;
+            }
+        }
+    }
+    found
+}
+
+pub(super) fn constant<'a>(stmt: &'a Statement<'a>) -> Option<&'a VariableDeclarator<'a>> {
+    let Statement::VariableDeclaration(d) = stmt else {
+        return None;
+    };
+    let [local] = d.declarations.as_slice() else {
+        return None;
+    };
+    (d.kind == VariableDeclarationKind::Const).then_some(local)
+}
+
+pub(super) fn inspect<T: Send>(
+    text: &str,
+    check: impl for<'a> FnOnce(&'a Program<'a>, &'a Semantic<'a>) -> Option<T> + Send,
+) -> Result<Option<T>, String> {
+    parse_bounded(
+        [text],
+        SourceType::mjs(),
+        false,
+        8192,
+        true,
+        |[(program, semantic)]| {
+            Ok(if dynamic(semantic) {
+                None
+            } else {
+                check(program, semantic)
+            })
+        },
+    )
+}
+
+pub(super) fn children<'a>(
+    f: &'a Function<'a>,
+    semantic: &'a Semantic<'a>,
+    mut visit: impl FnMut(&'a Expression<'a>),
+) -> Option<()> {
+    let Statement::ReturnStatement(ret) = f.body.as_ref()?.statements.last()? else {
+        return None;
+    };
+    let mut pending = vec![ret.argument.as_ref()?];
+    while let Some(expr) = pending.pop() {
+        let item = expr.without_parentheses();
+        visit(item);
+        if let Some((_, props)) = element(semantic, item)
+            && let Some(child) = props.get("children")
+        {
+            pending.push(*child);
+        } else if let Expression::ArrayExpression(list) = item {
+            for entry in &list.elements {
+                if let Some(e) = entry.as_expression() {
+                    pending.push(e);
+                }
+            }
+        }
+    }
+    Some(())
 }

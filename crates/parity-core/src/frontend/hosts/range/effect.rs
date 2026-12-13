@@ -1,5 +1,6 @@
 pub(super) mod replay;
 use super::{Bytes, Expr, range};
+pub(super) use crate::frontend::emitted_jsx::read;
 use crate::frontend::emitted_jsx::{imported, stable};
 use oxc_ast::ast::{
     BindingIdentifier, BindingPattern, CallExpression, ChainElement, Expression, Function,
@@ -27,14 +28,6 @@ impl Link {
             && self.write[0] - a == other.write[0] - c
             && sources[0][a as usize..b as usize] == sources[1][c as usize..d as usize]
     }
-}
-
-fn read(scope: &Scoping, e: Expr<'_>) -> Option<u32> {
-    let Expression::Identifier(id) = e.without_parentheses() else {
-        return None;
-    };
-    let binding = scope.get_reference(id.reference_id.get()?).symbol_id()?;
-    Some(scope.symbol_span(binding).start)
 }
 
 fn constant<'a>(stmt: &'a Statement<'a>) -> Option<(&'a BindingIdentifier<'a>, Expr<'a>)> {

@@ -204,6 +204,22 @@ The Web migration ending at `c67459fc59bb23edbadb230d3e4129dc9e45e2db` exits wit
 
 The Lean transition theorem above applies to abstract writes. Neither that theorem nor the separate JSX certificate validates extraction, callback execution or the host model.
 
+#### From a button to an audio replay
+
+`frame_paths` searches both emitted snapshots for callers of audio components in `frame_replays`. It runs automatically, including for unchanged callers. Use `frame_pair` as a zero-based index into `frame_replays.pairs`. Each analysis lists the number of parent candidates examined and skipped, a truncation flag and any supported paths. Every result is `INCONCLUSIVE`. No path is required to exist. Neither an empty search nor a matching projection earns verification credit.
+
+Each path identifies an unchanged parent, a button wrapper and a custom hook by emitted path, SHA-256, named export and function declaration. Positions in `view` and `handler` refer to the parent. Positions in `button` and `hook` refer to their respective modules. Spans are half-open UTF-8 byte offsets. The child is identified by the linked replay. Parity checks both child digests, resolves named relative imports in each snapshot and requires the other three emitted files to be byte-identical in both. That check covers only those files, excluding transitive dependency behavior.
+
+- The button must forward a destructured `onClick` binding to one literal button in the returned JSX children. The parent supplies an inline function that invokes a local async declaration. Parity records the unshadowed `navigator.mediaDevices.getUserMedia` request and early exit tests on the selected path. The fulfilled binding can be retained in a ref. It must supply both the stream setter and the adjacent hook method call.
+- The hook returns a literal object exposing the method and a string-valued state cell. The method must end with a direct setter call changing the initial string. The parent computes the active flag by comparing that field with its initial literal using `!==`. It offers the trigger in the inactive branch and selects the child on `active && stream`. The same stream must be passed through the replay's prop.
+- `projections` evaluates both conditionals for all four combinations of the two state values and stream presence. For `VoiceRecorder`, the button descriptor appears in the idle cases. The meter descriptor appears only with a stream and the recording state. React can batch updates. These four rows do not imply four commits.
+- This is conditional data flow. Assume an enabled button, a delivered handler, false early exit tests, a successful request, reached setters and the indicated committed values. The analysis leaves errors, rejection, unmount, concurrent changes, unrelated statements, provider initialization, route activation and browser scheduling open. In particular a recorded guard can prevent execution. The React DOM test separately checks denial and retry using simulated media devices.
+- The search considers audio trials among the first eight replay pairs, up to 32 potential parents and eight linked paths per pair. The text prefilter requires the child export spelling and `getUserMedia`. Each module has the existing 64 KiB and 8,192 syntax unit bounds. The extractor records at most eight early exit conditions and declines ambiguous matches.
+
+```sh
+jq '.frame_paths.pairs[].analysis.paths[] | {component:.parent.export, guards:.handler.early_exits, projections}' /tmp/parity-web.json
+```
+
 ### Independently checked host differences
 
 Use `prove-hosts` when you need evidence that the selected JSX **arguments** must differ, including when some props are dynamic. Use a fresh file outside both compared trees. The artifact is deterministic for the same verifier, snapshots, compiler, policy and selected sites.

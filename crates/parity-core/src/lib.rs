@@ -8,7 +8,7 @@ pub use certificate::{
 };
 pub use frontend::{
     Application, AsyncLibrary, BindingIdentity, CallGroupIdentity, CallbackCheck,
-    CallbackReplacement, CommentIdentity, Comparison, Continuation, Entry, HelperCall,
+    CallbackReplacement, CommentIdentity, Comparison, Continuation, Entry, FramePaths, HelperCall,
     HelperLibrary, HostChange, Import, InitialRender, Intrinsics, JsxComparison, JsxProject,
     KeyProbe, Language, Layout, Lowered, ModuleSource, Path as RecordPath, PreservedOperation,
     PreservedTest, ProducerProbe, ProjectFile, ProjectGraph, RangeWrite, Receiver,
