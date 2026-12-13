@@ -1,12 +1,19 @@
 from copy import deepcopy
 import json
+import subprocess
+
+from jsonschema import Draft202012Validator
 
 from browser_cases import reject
-from csp_route import HERE, ROUTE, execute
+from csp_route import HERE, ROUTE, execute, grouped_witness
 from csp_traces import compare, parse, plan
+from home_evidence import matched_site
+from home_gate import ROOT, digest
+from home_verdict import validators
 
 
-def check_csp(folder):
+def check_csp(cli, folder):
+    check_stderr(cli, folder)
     schedule = plan()
     sequences = schedule["sequences"]
     bound = schedule["complete"]
@@ -49,3 +56,85 @@ export async function POST(request) {
                 or witness["step"] != 2 or witness["sequence_index"] != bound - 1):
             raise RuntimeError(json.dumps(witness))
     print("Checked CSP finite trace completeness, fresh module state, clock, stderr framing and effect differences")
+
+
+def check_stderr(cli, folder):
+    roots = [folder / name / "source" for name in ("warn", "write")]
+    original = 'console.warn(JSON.stringify({ event: "☃", ...record }));'
+    direct = r'process.stderr.write(`${JSON.stringify({ event: "☃", ...record })}\n`);'
+    template = """
+export async function POST() {
+    const record = { text: "%s 🚀\\n\\ud800" };
+    LOG
+    return new Response(null, { status: 204 });
+}
+"""
+    ordinary = []
+    grouped = []
+    harness = (HERE / "csp.mjs.fixture").read_bytes()
+    schedule = {"sequences": [["legacy"]], "requests": plan()["requests"], "subscriber": None}
+    options = json.loads((HERE.parent / "emission.schema.json").read_bytes())["properties"]["compiler"]["const"]["options"]
+    emitted_paths = []
+    for i, root in enumerate(roots):
+        root.mkdir(parents=True)
+        path = root / ROUTE
+        path.parent.mkdir(parents=True)
+        path.write_text(template.replace("LOG", (original, direct)[i]))
+        (root / "reverse.js").write_text(template.replace("LOG", (direct, original)[i]))
+        config = root.parent / "config.json"
+        config.write_text(json.dumps({"compilerOptions": options, "files": ["source/" + ROUTE]}))
+        subprocess.run(["pnpm", "exec", "tsc", "-p", config], cwd=ROOT, check=True, timeout=60)
+        path = root.parent / "out" / ROUTE
+        emitted_paths.append(path)
+        ordinary.append(execute(folder / f"plain-{i}", {ROUTE: path}, schedule, harness))
+        grouped.append(execute(folder / f"grouped-{i}", {ROUTE: path}, dict(schedule, grouped=True), harness))
+    if ordinary[0] != ordinary[1]:
+        raise RuntimeError("Single string stderr writes disagree")
+    grouped_witness(grouped, ordinary)
+    reject(grouped_witness, ordinary, ordinary)
+    reject(grouped_witness, grouped[::-1], ordinary)
+    schema = validators()
+    proof = folder / "stderr.lean"
+    Draft202012Validator.check_schema(schema["stderr-proof"].schema)
+
+    def run(action, status):
+        proc = subprocess.run([cli, "prove-stderr", action, proof, *roots], capture_output=True, timeout=90)
+        report = json.loads(proc.stdout)
+        schema["stderr-proof"].validate(report)
+        if (report["status"] != status or proc.returncode != (0 if status == "PROVEN_EQUIVALENT" else 2)
+                or report["application_status"] != "UNSUPPORTED"):
+            raise RuntimeError(report)
+        return report
+
+    proc = subprocess.run([cli, "emission", "--runtime", *roots], capture_output=True, timeout=60)
+    runtime = json.loads(proc.stdout)
+    schema["runtime"].validate(runtime)
+    if proc.returncode != 2 or runtime["coverage"]["unresolved"] != 2:
+        raise RuntimeError("An unchecked stderr substitution closed a module")
+    emitted = run("--emit-lean", "PROVEN_EQUIVALENT")
+    checked = run("--check-lean", "PROVEN_EQUIVALENT")
+    if checked["binding"] != emitted["binding"] or checked["proof_artifact"]["theorems"] != 2:
+        raise RuntimeError("Unstable stderr proof")
+    edits = {c["runtime_path"]: c for c in runtime["changes"]}
+    raw = proof.read_bytes()
+    sites, _ = matched_site(runtime, edits, "stderr", emitted, raw, ROUTE)
+    if [digest(p.read_bytes()) for p in emitted_paths] != edits[ROUTE]["emitted_sha256"]:
+        raise RuntimeError("Different TypeScript output")
+    for i, site in enumerate(sites):
+        start, end = site["statement"]
+        if emitted_paths[i].read_bytes()[start:end].decode() != (original, direct)[i]:
+            raise RuntimeError("Stale stderr statement location")
+    altered = deepcopy(emitted)
+    altered["binding"]["stderr_checks"]["analysis"]["matches"][0]["sites"][1]["suffix"] = [13, 10]
+    if schema["stderr-proof"].is_valid(altered):
+        raise RuntimeError("Accepted another line ending")
+    reject(matched_site, runtime, edits, "stderr", emitted, raw + b"extra", ROUTE)
+    proof.write_bytes(raw.replace(b"rfl", b"sorry"))
+    run("--check-lean", "INCONCLUSIVE")
+    proof.write_bytes(raw)
+    for root in roots:
+        (root / "reverse.js").write_text("export const changed = true;")
+    run("--check-lean", "INCONCLUSIVE")
+    (roots[1] / ROUTE).write_text(template.replace("LOG", direct.replace("record", "different")))
+    run("--check-lean", "UNSUPPORTED")
+    print("Checked stderr proof in both directions, grouped Node output, tampering, stale evidence and changed payloads")

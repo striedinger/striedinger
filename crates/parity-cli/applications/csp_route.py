@@ -10,11 +10,13 @@ from time import monotonic
 from jsonschema import ValidationError
 
 from csp_traces import ACTIONS, DEPTH, check_reference, compare, parse, plan
+from home_evidence import matched_site
 from home_gate import CANDIDATE, HERE, ORIGINAL, ROOT, SNAPSHOTS, digest, git, write
 from home_verdict import store, validators
 
 
-SCHEMA = "parity.csp-route.v1"
+SCHEMA = "parity.csp-route.v2"
+FLAGS = ["--routes", "--assume-string-intrinsics", "--assume-array-intrinsics"]
 ROUTE = "app/csp-report/route.js"
 CLIENT = "lib/client-identifier.js"
 PINS = (
@@ -61,8 +63,8 @@ def inventory(report, opted_in):
 
 
 def scan(folder, opted_in):
-    flags = ["--assume-string-intrinsics", "--assume-array-intrinsics"] if opted_in else []
-    proc = subprocess.run([ROOT / "target/release/parity", "emission", "--runtime", "--routes",
+    flags = FLAGS if opted_in else ["--routes"]
+    proc = subprocess.run([ROOT / "target/release/parity", "emission", "--runtime",
                            *flags, "--against", ORIGINAL, "--root", "apps/web"],
                           cwd=ROOT, stdout=subprocess.PIPE, timeout=300)
     report = json.loads(proc.stdout)
@@ -134,6 +136,20 @@ def validate_traces(schedule, sides):
     return witness
 
 
+def grouped_witness(grouped, sides):
+    left, right = grouped
+    ((a,),) = left["results"]
+    ((b,),) = right["results"]
+    baseline = sides[0]["results"][0][0]
+    line = base64.b64decode(baseline["stderr_base64"], validate=True)
+    if (not line.startswith(b"{") or not line.endswith(b"\n") or b != baseline or baseline["warnings"]
+            or a != dict(b, stderr_base64=base64.b64encode(b"  " + line).decode())
+            or any(result["node"] != sides[0]["node"] for result in grouped)):
+        raise ValueError("Expected only two additional spaces on grouped console output")
+    return {"status": "NOT_EQUIVALENT", "actions": ["legacy"], "subscriber": False, "grouped": True,
+            "original": a, "candidate": b}
+
+
 def verify_rules(folder, alternate):
     artifacts = []
     for key, name in (("unicode_run_rule", "UnicodeRuns"), ("array_callback_rule", "ArrayCallbacks")):
@@ -151,6 +167,33 @@ def verify_rules(folder, alternate):
     return artifacts
 
 
+def trace_proof(folder, report, entry):
+    artifact = folder / "stderr.lean"
+    proc = subprocess.run([ROOT / "target/release/parity", "prove-stderr", "--emit-lean", artifact,
+                           *FLAGS, "--against", ORIGINAL, "--root", "apps/web"],
+                          stdout=subprocess.PIPE, cwd=ROOT, timeout=300, check=True)
+    proof = json.loads(proc.stdout)
+    validators()["stderr-proof"].validate(proof)
+    (folder / "stderr.json").write_bytes(proc.stdout)
+    edits = {row["runtime_path"]: row for row in report["changes"] if row["runtime_path"] in entry["changed"]}
+    sites, receipt = matched_site(report, edits, "stderr", proof, artifact.read_bytes(), ROUTE)
+    if ([s["sink"] for s in sites] != ["warn", "write"] or [s["suffix"] for s in sites] != [[], [10]]
+            or entry["unresolved"] != [ROUTE] or sorted(edits) != entry["changed"]):
+        raise ValueError("Expected the pinned warning and a single LF write")
+    return {
+        "scope": "Sequential POST module under the modeled no-subscriber stream contract. No Next transport.",
+        "observable_equivalence": "Same modeled completion, external events, stderr lines and state for every finite prefix.",
+        "input_domain": "Corresponding requests, initial state and common environment steps, including external choices.",
+        "assumptions": report["assumptions"] + proof["assumptions"],
+        "methods": {k: "stderr_trace" if k == ROUTE else v["method"] for k, v in edits.items()},
+        "trace": receipt, "model_sha256": proof["model_sha256"],
+        "trusted_computing_base": report["trusted_computing_base"] + proof["trusted_computing_base"],
+        "limitations": ["The kernel checks the logging substitution over a shared machine.",
+                        "Module composition, the shared machine abstraction and the stream contract are trusted.",
+                        "No proof that production meets those assumptions. The subscriber case violates the contract."],
+    }
+
+
 def run(folder):
     start = monotonic()
     default, entry = scan(folder, False)
@@ -159,11 +202,16 @@ def run(folder):
         raise ValueError("Different compiler outputs")
     scanned = monotonic()
     artifacts = verify_rules(folder, alternate)
+    ordinary = trace_proof(folder, alternate, conditional)
     checked = monotonic()
     schedule = plan()
     store(folder / "requests.json", schedule)
     harness = (HERE / "csp.mjs.fixture").read_bytes()
+    grouped_plan = {"sequences": [["legacy"]], "requests": {"legacy": schedule["requests"]["legacy"]},
+                    "subscriber": None, "grouped": True}
+    store(folder / "grouped.json", grouped_plan)
     sides = []
+    grouped = []
     for i, name in enumerate(("before", "after")):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -171,14 +219,17 @@ def run(folder):
             result = execute(root / "replay", modules, schedule, harness)
             store(folder / (name + ".json"), result)
             sides.append(result)
+            grouped.append(execute(root / "grouped", modules, grouped_plan, harness))
     witness = validate_traces(schedule, sides)
+    if sides[0]["node"] != "v26.13.1":
+        raise ValueError("Expected the modeled Node runtime")
     return {
         "schema_version": SCHEMA, "status": witness["status"], "application_status": default["status"],
-        "scope": "Pinned POST module entry with a Node console.warn diagnostics subscriber.",
+        "scope": "Pinned POST module with either a Node console.warn subscriber or one active console group.",
         "commits": [ORIGINAL, CANDIDATE], "snapshot_sha256": SNAPSHOTS,
         "default_entry": entry, "conditional_entry": conditional,
         "default_assumptions": default["assumptions"], "conditional_assumptions": alternate["assumptions"],
-        "counterexample": witness, "node": sides[0]["node"],
+        "counterexample": witness, "grouped_counterexample": grouped_witness(grouped, sides), "node": sides[0]["node"],
         "bounded": {"status": "BOUNDED_EQUIVALENT", "alphabet": ACTIONS, "max_requests": DEPTH,
                     "sequences": schedule["complete"], "requests": sum(map(len, schedule["sequences"][:schedule["complete"]])),
                     "observables": ["status", "response headers", "response bytes", "stderr bytes per request"]},
@@ -186,15 +237,15 @@ def run(folder):
         "assumptions": [
             "Fresh ESM instances per sequence, sequential Fetch Requests, fixed clock and local rate limit only.",
             "Production server-only marker erased and ambient next/headers unavailable.",
-            "Only the final separate sequence subscribes to console.warn. Instrumentation is outside the runtime policy."
+            "Only the last sequence in requests.json subscribes to console.warn. A different fresh process opens a group without subscribing."
         ],
         "limitations": ["No Next transport, production deployment, durable rate limiter, concurrency or general route proof.",
                         "Lean checks abstract runs and forwarding. Rust extraction and the end anchor argument remain trusted."],
         "trusted_computing_base": ["Git and pinned sources", "Parity, TypeScript, Oxc and Lean 4 kernel", "Node, Python and the replay harness"],
-        "abstract_lemmas": artifacts,
+        "abstract_lemmas": artifacts, "conditional_projection": ordinary,
         "harness_sha256": digest(harness),
         "files_sha256": {p.name: digest(p.read_bytes()) for p in sorted(folder.glob("*.json"))},
-        "seconds": {"scans": scanned - start, "lean": checked - scanned, "compile_and_replay": monotonic() - checked},
+        "seconds": {"scans": scanned - start, "proofs_including_rescan": checked - scanned, "compile_and_replay": monotonic() - checked},
     }
 
 

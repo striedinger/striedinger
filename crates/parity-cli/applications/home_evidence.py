@@ -51,7 +51,7 @@ def changed_modules(runtime, emitted):
     return changes
 
 
-def link_proof(runtime, changes, name, proof, artifact):
+def matched_site(runtime, changes, name, proof, artifact, path):
     section = name + "_checks"
     expected = {k: runtime[k] for k in ("assumptions", "compiler", "emitted_snapshot_sha256", "parity",
                                         "semantic_model", "snapshot_sha256", "specification_revision")}
@@ -59,18 +59,25 @@ def link_proof(runtime, changes, name, proof, artifact):
     analysis = expected[section]["analysis"]
     matches = analysis["matches"]
     certificate = proof["proof_artifact"]
-    namespace = "Parity." + {"script": "Script", "loader": "Lazy"}[name] + ".B" + evidence_id(expected)
+    namespace = "Parity." + {"script": "Script", "loader": "Lazy", "stderr": "Stderr"}[name] + ".B" + evidence_id(expected)
     if (certificate["namespace"] != namespace or proof["status"] != "PROVEN_EQUIVALENT" or proof["origin"] != runtime["origin"]
             or proof["application_status"] != runtime["status"] or proof["binding"] != expected
             or proof["binding_sha256"] != evidence_id(expected) or analysis["truncated"]
             or certificate["sha256"] != digest(artifact) or certificate["axioms"] != []
             or certificate["theorems"] != len(matches) or certificate["action"] != "--emit-lean"):
         raise ValueError("Unexpected proof binding for " + name)
-    path = {"script": SCRIPT, "loader": PICKER}[name]
     (index, match), = [(i, pair) for i, pair in enumerate(matches) if pair["path"] == path]
     if match["emitted_sha256"] != changes[path]["emitted_sha256"]:
         raise ValueError("Different proof site")
-    for i, site in enumerate(match["sites"]):
+    return match["sites"], {"status": proof["status"], "scope": proof["scope"], "assumptions": proof["assumptions"],
+            "report": name + ".json", "binding_sha256": proof["binding_sha256"],
+            "theorem": certificate["namespace"] + ".checked" + str(index)}
+
+
+def link_proof(runtime, changes, name, proof, artifact):
+    path = {"script": SCRIPT, "loader": PICKER}[name]
+    sites, receipt = matched_site(runtime, changes, name, proof, artifact, path)
+    for i, site in enumerate(sites):
         if name == "script":
             if (site["export"], site["prop"], site["channel"]) != ("JsonLd", "value", ("raw", "children")[i]):
                 raise ValueError("Different script export or channel")
@@ -79,12 +86,10 @@ def link_proof(runtime, changes, name, proof, artifact):
             if (site["binding"] != "LanguageSelect" or site["key"] != "LanguageSelect"
                     or site["kind"] != ("then", "await")[i] or request["target"] != SELECT
                     or request["owner"] != PICKER or request["specifier"] != "./language-select"
-                    or request["owner_sha256"] != match["emitted_sha256"][i]
+                    or request["owner_sha256"] != changes[path]["emitted_sha256"][i]
                     or request["target_sha256"] != changes[SELECT]["emitted_sha256"][i]):
                 raise ValueError("Different lazy import")
-    return {"status": proof["status"], "scope": proof["scope"], "assumptions": proof["assumptions"],
-            "report": name + ".json", "binding_sha256": proof["binding_sha256"],
-            "theorem": certificate["namespace"] + ".checked" + str(index)}
+    return receipt
 
 
 def compare_locales(builds, rendering):

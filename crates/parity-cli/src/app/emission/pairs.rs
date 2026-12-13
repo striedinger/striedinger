@@ -1,7 +1,39 @@
 use super::{Instant, Json, Snapshot, json};
-use parity_core::script_pair;
+use parity_core::{script_pair, stderr_pair};
 
 pub(super) fn scan(outputs: &[Snapshot; 2], report: &mut Json) {
+    scan_pairs(
+        outputs,
+        report,
+        "script_checks",
+        crate::proof::scripts::analysis,
+        |pair| {
+            pair.iter().any(|s| s.contains("dangerouslySetInnerHTML"))
+                && pair.iter().all(|s| s.contains("replaceAll"))
+        },
+        |pair| script_pair(pair).map(|result| result.map(|sites| json!(sites))),
+    );
+    scan_pairs(
+        outputs,
+        report,
+        "stderr_checks",
+        crate::proof::stderr::analysis,
+        |pair| {
+            pair.iter().any(|s| s.contains("console.warn("))
+                && pair.iter().any(|s| s.contains("process.stderr.write("))
+        },
+        |pair| stderr_pair(pair).map(|result| result.map(|sites| json!(sites))),
+    );
+}
+
+fn scan_pairs(
+    outputs: &[Snapshot; 2],
+    report: &mut Json,
+    section: &str,
+    analysis: fn(&[Json], usize, bool, f64) -> Json,
+    candidate: fn([&str; 2]) -> bool,
+    extract: fn([&str; 2]) -> Result<Option<Json>, String>,
+) {
     let start = Instant::now();
     let mut scanned = 0;
     let mut matches = Vec::new();
@@ -14,10 +46,7 @@ pub(super) fn scan(outputs: &[Snapshot; 2], report: &mut Json) {
             continue;
         };
         let pair = [left.text, right.text];
-        if pair[0] == pair[1]
-            || !pair.iter().any(|s| s.contains("dangerouslySetInnerHTML"))
-            || !pair.iter().all(|s| s.contains("replaceAll"))
-        {
+        if pair[0] == pair[1] || !candidate(pair) {
             continue;
         }
         if scanned == 64 {
@@ -25,7 +54,7 @@ pub(super) fn scan(outputs: &[Snapshot; 2], report: &mut Json) {
             break;
         }
         scanned += 1;
-        match script_pair(pair) {
+        match extract(pair) {
             Ok(Some(sites)) if matches.len() < 8 => {
                 matches
                     .push(json!({"path":path,"emitted_sha256":[a.digest,b.digest],"sites":sites}));
@@ -38,7 +67,7 @@ pub(super) fn scan(outputs: &[Snapshot; 2], report: &mut Json) {
         }
     }
     if truncated || !matches.is_empty() {
-        report["script_checks"] = crate::proof::scripts::analysis(
+        report[section] = analysis(
             &matches,
             scanned,
             truncated,
