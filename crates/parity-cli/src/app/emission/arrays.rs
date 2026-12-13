@@ -38,26 +38,27 @@ fn possible(a: &str, b: &str) -> bool {
 }
 
 fn wrappers(source: &str) -> impl Iterator<Item = &str> {
-    source.match_indices("(function").filter_map(|(at, _)| {
-        let prefix = source.get(..at)?;
-        let start = at.saturating_sub(14);
-        let (_, name) = prefix
-            .get(source.ceil_char_boundary(start)..)?
-            .rsplit_once('.')?;
-        matches!(
-            name,
-            "map"
-                | "filter"
-                | "some"
-                | "every"
-                | "find"
-                | "findIndex"
-                | "findLast"
-                | "findLastIndex"
-                | "flatMap"
-        )
-        .then_some(name)
-    })
+    const METHODS: [&str; 9] = [
+        ".map",
+        ".filter",
+        ".some",
+        ".every",
+        ".find",
+        ".findIndex",
+        ".findLast",
+        ".findLastIndex",
+        ".flatMap",
+    ];
+    source
+        .match_indices("(function")
+        .filter_map(|(at, keyword)| {
+            let next = source.as_bytes().get(at + keyword.len())?;
+            if !next.is_ascii_whitespace() && *next != b'(' {
+                return None;
+            }
+            let prefix = source.get(..at)?;
+            METHODS.into_iter().find(|name| prefix.ends_with(name))
+        })
 }
 
 pub(super) fn scan(

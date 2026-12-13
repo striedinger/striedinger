@@ -9,15 +9,15 @@ def check_array_composition(cli, folder, validator, emission):
     roots = [base / side / "source" for side in ("left", "right")]
     array = "--assume-array-intrinsics"
     regexp = "--assume-regexp-intrinsics"
-    wrapper = "function forward(value) {return visit(value)}"
+    wrapper = "function forward(value) {return functionality(value)}"
     for i, root in enumerate(roots):
         root.mkdir(parents=True)
-        arg, flag = (wrapper, "u") if i else ("visit", "")
+        arg, flag = (wrapper, "u") if i else ("functionality", "")
         chain = f"xs.filter({arg})"
         if i:
             chain = chain.replace(".", "\n  .")
         source = f"""
-function visit(x: string) {{return /[0-9]/{flag}.test(x)}}
+function functionality(x: string) {{return /[0-9]/{flag}.test(x)}}
 export function run(xs: string[]) {{
   return {chain}
 }}
