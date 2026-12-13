@@ -60,6 +60,33 @@ Only fixed profile names go to Node. No candidate code, source strings or callba
 
 The prefilter requires `then` in the original and `import` in the candidate. Scheduling stops after 10 seconds, 256 module pairs or 256 sites, with up to 128 provider modules per side. `scanned` counts prefiltered pairs attempted, `skipped` counts caller parse or budget failures and `truncated` flags scheduling, capacity or provider parse limits. Each module has a 64 KiB and 8,192 syntax unit limit. Missing, ambiguous and out-of-scope imports can still prevent matches.
 
+## Proving discarded two-handler registrations
+
+```sh
+base=7a3cf79aa607462cf73782ca5bc2a707d70b080a
+target/release/parity prove-registrations --emit-lean /tmp/Registrations.lean --against "$base" --root apps/web > /tmp/registrations.json
+jq '{status,application_status,sites:[.binding.registration_checks.analysis.matches[] | [.runtime_path,.path.owner,.path.sides[0].dynamic_target]]}' /tmp/registrations.json
+target/release/parity prove-registrations --check-lean /tmp/Registrations.lean --against "$base" --root apps/web
+```
+
+The optional `registration_checks` section reuses the async probe scan. Three historical functions qualify. QR logo selection calls `readLogo`, the QR scanner calls `decodeImageFile` and the iOS app switcher calls `importAppSwitcherSheet`. A successful [registration proof](../../parity-cli/registration-proof.schema.json) applies only to the listed registrations. Check the inventory and pin the artifact. The sheet implementation changed and remains a separate obligation. This check never changes `application_status` or whole-file coverage.
+
+### Source requirements
+
+- Require a synchronous named ordinary function ending with a direct registration expression statement, optionally under `void`. Match the parameters, exact prefix through the preceding guards, pending expression and both callback prefixes. The earlier check only pairs registration candidates. For a proof the helper must have the recognized standalone implementation, both callbacks must pass the completion checks, and every explicit return within each callback span must be a final bare or unshadowed `undefined` return. Nested returns can therefore block discovery. Throwing or diverging bodies are permitted.
+- Require the same resolved producer path, name and declaration digest. Accept a direct stable async declaration on both sides, or a named import from a module containing only one stable zero-argument export returning a literal dynamic import with no options. In the second case, resolve the dynamic targets to the same local path. Reject unknown thenables, getters posing as producers, ambiguous resolution and observed promise results. In particular, returning a promise or chaining a handler can expose the extra suspension.
+- The two `sides` carry emitted UTF-8 byte ranges for the owner and final statement, hashes for the prefix and pending expression, producer declarations, dynamic target paths or null, and the two callback exits in fulfillment then rejection order. `calls`, `pending` and `callbacks` are paired ranges. `checks` identifies the common handler fragments. Array positions are original then replacement. The helper is on the replacement side only.
+
+### Observable jobs
+
+Start after corresponding registrations succeed, assuming initialized strict modules and corresponding ordinary native promises in one realm. [Promise.prototype.then](https://tc39.es/ecma262/#sec-promise.prototype.then) and [Await](https://tc39.es/ecma262/#await) both attach reactions under standard intrinsics, constructors and species. Assume the same settlement, handler environments, external choices and FIFO scheduling. A custom thenable can call a direct handler synchronously and fails the producer rule. Even native promises with an overridden constructor or `then` are outside the assumptions. The source check does not establish those intrinsic invariants.
+
+[Registration.lean](../proofs/Registration.lean) is appended to [Callback.lean](../proofs/Callback.lean). The generated theorem compares two records containing the owner prefix, pending expression, producer declaration and both callback prefix digests, plus the exit forms and discarded-result flags. Lean checks fragment identity and requires both results to be discarded. An arbitrary common transition can update state, record effects, enqueue jobs, throw or diverge. After a normal fulfillment handler, the helper awaits `undefined` and queues a private resumption. Its rejection branch invokes the rejection handler and returns directly. A throw skips the extra await. The proof erases the private resumption and compares jobs, arguments, effects, state and completion for every finite visible prefix by induction. Fuel counts visible jobs, with no fixed depth bound. It does not prove progress, fairness or the initial settlement order.
+
+Trust includes Oxc, pinned emission, relative links, hash and callback extraction, the unchanged-prefix argument, ECMAScript-to-job correspondence, script generation and the Lean toolchain and kernel. Exclude rejected-promise tracking, observation of discarded promises, async hooks and context, timing, resource effects, source inspection and stack observation. In particular a thrown callback is visible as an abrupt completion, but identity and host reporting of the discarded rejected promise are outside the proof. No producer effects, component reachability, rendering, imported module behavior or application execution are proved. Synthetic probe output is excluded from the proof binding.
+
+The scan shares the existing 256-file, 256-site, 128-provider and 10-second limits. `scanned` and `skipped` describe that scan and `duration_ms` includes shared analysis. Only positive links are listed. Skipped modules get no credit. Truncation, more than eight qualifying links, a changed snapshot or a modified proof prevents a successful recheck. Proof bounds are 256 KiB of source, 20 seconds and 2 GiB for Lean.
+
 ## Following a successful group
 
 If `join_checks` is present, each `paths` entry points to zero-based `file` and `site` indices in `async_probes.files` and `callback_checks.files`. The linked `group`, `caller_await` and `observer` ranges use the same original and candidate emitted bytes. The matcher requires one successful callback check. Before an optional checked tail the handler must contain just a call statement, possibly under a single if with no else. On normal completion the callback returns undefined. Both sides must agree on the surrounding group bytes outside the registration, caller await if present and observer. The check rejects nested awaits and yields in the group. Two forms qualify.

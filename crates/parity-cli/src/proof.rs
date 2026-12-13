@@ -5,6 +5,7 @@ pub(crate) mod hosts;
 pub(crate) mod interactions;
 mod links;
 pub(crate) mod pages;
+pub(crate) mod registrations;
 pub(crate) use batch::verify as verify_batch;
 
 use crate::{feed, language, version, write_new};

@@ -1,5 +1,5 @@
 use super::{Json, Snapshot, json, probes, sha256};
-use parity_core::{AsyncLibrary, continuations};
+use parity_core::{AsyncLibrary, Continuation, continuations};
 use std::{collections::BTreeSet, time::Instant};
 
 const REPLAY: &str = include_str!("async.js.fixture");
@@ -26,12 +26,37 @@ fn callback_report(files: Vec<Json>) -> Json {
     report
 }
 
+fn registration_sites(caller: &Json, sites: &[Continuation]) -> Vec<Json> {
+    sites
+        .iter()
+        .enumerate()
+        .filter_map(|(index, site)| {
+            let path = site.registration.as_ref()?;
+            Some(json!({
+                "runtime_path":caller["runtime_path"],"emitted_sha256":caller["emitted_sha256"],
+                "calls":site.calls,"pending":caller["sites"][index]["pending"],
+                "result_use":caller["sites"][index]["result_use"],
+                "callbacks":site.callbacks,"checks":site.checks,"path":path
+            }))
+        })
+        .collect()
+}
+
+fn callback_sites(key: &str, change: &Json, sites: &[Continuation]) -> Json {
+    let rows: Vec<_> = sites
+        .iter()
+        .map(|site| json!({"calls":site.calls,"callbacks":site.callbacks,"checks":site.checks}))
+        .collect();
+    json!({"runtime_path":key,"emitted_sha256":change["emitted_sha256"],"sites":rows})
+}
+
 pub(super) fn run(outputs: &[Snapshot; 2], changes: &[Json], parent: &mut Json) {
     let started = Instant::now();
     let mut cache = None;
     let mut producers = super::producers::Producers::default();
     let mut files = Vec::new();
     let mut callbacks = Vec::new();
+    let mut registrations = Vec::new();
     let mut joins = Vec::new();
     let mut profiles = BTreeSet::new();
     let (mut scanned, mut skipped, mut count) = (0, 0, 0);
@@ -72,17 +97,8 @@ pub(super) fn run(outputs: &[Snapshot; 2], changes: &[Json], parent: &mut Json) 
         profiles.extend(sites.iter().map(|s| s.profile));
         let caller =
             json!({"runtime_path":key,"emitted_sha256":change["emitted_sha256"],"sites":sites});
-        let rows: Vec<_> = sites
-            .iter()
-            .map(|site| {
-                json!({
-                    "calls":site.calls,"callbacks":site.callbacks,"checks":site.checks
-                })
-            })
-            .collect();
-        callbacks.push(
-            json!({"runtime_path":key,"emitted_sha256":change["emitted_sha256"],"sites":rows}),
-        );
+        registrations.extend(registration_sites(&caller, &sites));
+        callbacks.push(callback_sites(key, change, &sites));
         for (index, site) in sites.iter().enumerate() {
             if let Some(path) = &site.join {
                 joins.push(json!({"file":files.len(),"site":index,"path":path}));
@@ -94,6 +110,15 @@ pub(super) fn run(outputs: &[Snapshot; 2], changes: &[Json], parent: &mut Json) 
     truncated |= cache.iter().flatten().any(AsyncLibrary::truncated);
     if files.is_empty() && !truncated && skipped == 0 {
         return;
+    }
+    if !registrations.is_empty() {
+        parent["registration_checks"] = crate::proof::registrations::analysis(
+            registrations,
+            scanned,
+            skipped,
+            truncated,
+            started.elapsed().as_secs_f64() * 1000.,
+        );
     }
     let mut report = json!({
         "schema_version":"parity.async-probes.v2","status":"INCONCLUSIVE",

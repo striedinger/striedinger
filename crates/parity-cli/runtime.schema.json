@@ -377,6 +377,7 @@
         "duration_ms": { "type": "number", "minimum": 0 }
       }
     },
+    "registration_checks": { "$ref": "#/$defs/registrationReport" },
     "control_checks": { "$ref": "#/$defs/controlReport" },
     "interaction_checks": { "$ref": "#/$defs/interactionReport" },
     "query_pages": { "$ref": "#/$defs/queryPages" },
@@ -528,6 +529,288 @@
         },
         "tree": {
           "$ref": "#/$defs/pageNode"
+        }
+      },
+      "additionalProperties": false
+    },
+    "registrationSide": {
+      "type": "object",
+      "required": [
+        "function",
+        "statement",
+        "prefix_sha256",
+        "pending_sha256",
+        "producer",
+        "dynamic_target",
+        "tails"
+      ],
+      "properties": {
+        "function": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "statement": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "prefix_sha256": {
+          "$ref": "urn:parity:emission:v1#/$defs/sha256"
+        },
+        "pending_sha256": {
+          "$ref": "urn:parity:emission:v1#/$defs/sha256"
+        },
+        "producer": {
+          "$ref": "#/$defs/asyncDeclaration"
+        },
+        "dynamic_target": {
+          "anyOf": [
+            {
+              "$ref": "urn:parity:emission:v1#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tails": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "enum": ["fallthrough", "bare_return", "return_undefined"]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "registrationPair": {
+      "type": "object",
+      "required": [
+        "runtime_path",
+        "emitted_sha256",
+        "calls",
+        "result_use",
+        "pending",
+        "callbacks",
+        "checks",
+        "path"
+      ],
+      "properties": {
+        "runtime_path": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "emitted_sha256": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "urn:parity:emission:v1#/$defs/sha256"
+          }
+        },
+        "calls": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/asyncSpan"
+          }
+        },
+        "result_use": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "enum": ["statement", "void"]
+          }
+        },
+        "pending": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/asyncSpan"
+          }
+        },
+        "callbacks": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "$ref": "#/$defs/asyncSpan"
+            }
+          }
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/callbackCheck/oneOf/0"
+          }
+        },
+        "path": {
+          "type": "object",
+          "required": ["owner", "helper", "sides"],
+          "properties": {
+            "owner": {
+              "$ref": "urn:parity:emission:v1#/$defs/text"
+            },
+            "helper": {
+              "$ref": "#/$defs/asyncDeclaration"
+            },
+            "sides": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "$ref": "#/$defs/registrationSide"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "registrationBinding": {
+      "type": "object",
+      "required": [
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "assumptions",
+        "trusted_computing_base",
+        "model_sha256",
+        "schema_version",
+        "checked_during_emission",
+        "resource_budget",
+        "analysis"
+      ],
+      "properties": {
+        "scope": {
+          "const": "Paired two-handler registrations with discarded results inside the recorded functions. No proof of callers, producer behavior, loaded modules, UI or application equivalence."
+        },
+        "input_domain": {
+          "const": "Corresponding successful native promise registrations after initialization. Any finite visible FIFO job prefix including fulfillment, rejection, unrelated jobs or no settlement."
+        },
+        "observable_equivalence": {
+          "const": "Equal ordered callback entries, arguments, effects, state and completion including thrown values and divergence. Erase private resumptions of the discarded helper promise."
+        },
+        "assumptions": {
+          "const": [
+            "Strict ESM with the recorded links, same realm and corresponding bindings, private names, inputs, initial state, imports, producer effects and settlement. Global undefined is standard and effect-free.",
+            "Ordinary native promises and unmodified Promise intrinsics, then, constructors and species. Standard FIFO jobs with corresponding external choices and no host interaction through private resumptions.",
+            "No observation of discarded promises, rejection tracking, async context, hooks, stack, source, timing, instrumentation, weak reachability or resources.",
+            "Shared transitions for byte-identical callback prefixes in corresponding lexical contexts. Dynamic import target behavior is outside this proof."
+          ]
+        },
+        "trusted_computing_base": {
+          "const": [
+            "Git, filesystem, SHA-256, pinned TypeScript emission and Oxc bindings",
+            "Parity relative module resolution, producer, wrapper and callback extraction, ECMAScript job correspondence and Lean renderer",
+            "Lean 4.36.0 toolchain and kernel for independently checked artifacts only"
+          ]
+        },
+        "model_sha256": {
+          "const": "a1db2722b89f068d0c72421b7f6b13186f58cf74fcf319e1cdd41be931891def"
+        },
+        "schema_version": {
+          "const": "parity.registrations.v1"
+        },
+        "checked_during_emission": {
+          "const": false
+        },
+        "resource_budget": {
+          "const": {
+            "files": 256,
+            "matches": 8,
+            "providers_per_tree": 128,
+            "scheduling_seconds": 10,
+            "sites": 256,
+            "syntax_units": 8192
+          }
+        },
+        "analysis": {
+          "type": "object",
+          "required": ["scanned", "skipped", "truncated", "matches"],
+          "properties": {
+            "scanned": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 256
+            },
+            "skipped": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 256
+            },
+            "truncated": {
+              "type": "boolean"
+            },
+            "matches": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/registrationPair"
+              },
+              "maxItems": 8
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "registrationReport": {
+      "type": "object",
+      "required": [
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "assumptions",
+        "trusted_computing_base",
+        "model_sha256",
+        "schema_version",
+        "checked_during_emission",
+        "resource_budget",
+        "analysis",
+        "duration_ms"
+      ],
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/registrationBinding/properties/scope"
+        },
+        "input_domain": {
+          "$ref": "#/$defs/registrationBinding/properties/input_domain"
+        },
+        "observable_equivalence": {
+          "$ref": "#/$defs/registrationBinding/properties/observable_equivalence"
+        },
+        "assumptions": {
+          "$ref": "#/$defs/registrationBinding/properties/assumptions"
+        },
+        "trusted_computing_base": {
+          "$ref": "#/$defs/registrationBinding/properties/trusted_computing_base"
+        },
+        "model_sha256": {
+          "$ref": "#/$defs/registrationBinding/properties/model_sha256"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/registrationBinding/properties/schema_version"
+        },
+        "checked_during_emission": {
+          "$ref": "#/$defs/registrationBinding/properties/checked_during_emission"
+        },
+        "resource_budget": {
+          "$ref": "#/$defs/registrationBinding/properties/resource_budget"
+        },
+        "analysis": {
+          "$ref": "#/$defs/registrationBinding/properties/analysis"
+        },
+        "duration_ms": {
+          "type": "number",
+          "minimum": 0
         }
       },
       "additionalProperties": false
