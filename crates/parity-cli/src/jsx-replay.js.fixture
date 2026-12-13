@@ -1,0 +1,52 @@
+"use strict";
+const {props, trees, simplify} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+function decode(value) {
+  switch (value.kind) {
+    case "null": return null;
+    case "undefined": return undefined;
+    case "number": return Buffer.from(value.payload, "hex").readDoubleBE();
+    case "boolean":
+    case "string": return value.payload;
+    default: throw new TypeError();
+  }
+}
+function encode(value) {
+  if (value === null) return {kind:"null"};
+  if (value === undefined) return {kind:"undefined"};
+  if (typeof value === "number") {
+    const buf = Buffer.alloc(8);
+    buf.writeDoubleBE(value);
+    return {kind:"number",payload:buf.toString("hex")};
+  }
+  return {kind:typeof value,payload:value};
+}
+function scalar(value) {
+  if (value === "null") return null;
+  if (Object.hasOwn(value,"prop")) return decode(props[value.prop]);
+  if (Object.hasOwn(value,"text")) return value.text;
+  if (Object.hasOwn(value,"boolean")) return value.boolean;
+  if (Object.hasOwn(value,"not")) return !scalar(value.not);
+  if (Object.hasOwn(value,"equal")) return scalar(value.equal[0]) === scalar(value.equal[1]);
+  throw new TypeError();
+}
+function evaluate(tree) {
+  if (Object.hasOwn(tree,"leaf")) return encode(scalar(tree.leaf));
+  if (tree.choice) return evaluate(tree.choice[scalar(tree.choice[0]) ? 1 : 2]);
+  const {tag, attributes, children} = tree.element;
+  return {tag, attributes:attributes.map(([name, value])=>[name,encode(scalar(value))]), children:children.map(evaluate)};
+}
+const run = () => trees.map(d => evaluate(d.tree));
+const original = run();
+const differs = ([a,b]) => JSON.stringify(a) !== JSON.stringify(b);
+if (simplify && !differs(original)) throw new Error("unconfirmed model");
+if (simplify && Object.keys(props).length > 0) {
+  for (const key of Object.keys(props)) props[key] = {kind:"string",payload:""};
+  const reduced = run();
+  if (differs(reduced)) {
+    process.stdout.write(JSON.stringify([true,reduced]));
+  } else {
+    process.stdout.write(JSON.stringify([false,original]));
+  }
+} else {
+  process.stdout.write(JSON.stringify([false,original]));
+}

@@ -10,6 +10,8 @@ use oxc_semantic::{Scoping, SemanticBuilder};
 use oxc_span::{GetSpan, SourceType};
 use serde::{Deserialize, Serialize};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
+mod jsx;
+pub use jsx::{JsxComparison, lower_jsx};
 mod modules;
 use modules::application::Imports;
 pub use modules::application::{Application, Import, ModuleSource};

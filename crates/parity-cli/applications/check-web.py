@@ -46,13 +46,21 @@ def main():
     selection.add_argument("--project", action="store_true", help="resolve both trees with the web project configuration")
     selection.add_argument("--health-regression", action="store_true", help="compare against a temporary one-line mutation")
     selection.add_argument("--clock-regression", action="store_true", help="change a private helper inside a React component")
+    selection.add_argument("--jsx-regression", action="store_true", help="add a fallback to the caption preview")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
         source = directory / "source"
         output = directory / "output"
         files = snapshot(directory)
-        if args.clock_regression:
+        if args.jsx_regression:
+            shutil.copytree(source, output)
+            caption = output / "app/[locale]/tools/_tools/social/caption-formatter/caption-preview.tsx"
+            original = caption.read_text()
+            if original.count(") : null}") != 1:
+                raise ValueError("Expected one conditional comment")
+            caption.write_text(original.replace(") : null}", ') : firstComment === "" ? "No comments" : null}'))
+        elif args.clock_regression:
             shutil.copytree(source, output)
             clock = output / "app/[locale]/tools/_tools/utilities/world-clock/zone-converter.tsx"
             original = clock.read_text()
@@ -73,7 +81,7 @@ def main():
             if args.project:
                 shutil.copyfile(source / "tsconfig.json", output / "tsconfig.json")
         cli = repo / "target/release/parity"
-        command = "project" if args.project or args.health_regression or args.clock_regression else "app"
+        command = "project" if args.project or args.health_regression or args.clock_regression or args.jsx_regression else "app"
         return subprocess.run([cli, command, source, output, "--assume-immutable-records",
                                "--assume-numeric-intrinsics"], cwd=repo, timeout=360).returncode
 

@@ -25,7 +25,7 @@ pub(super) fn model(text: &str, domains: &[Domain]) -> Option<Vec<Value>> {
     pairs.trim().is_empty().then_some(inputs)
 }
 
-fn binding<'a>(pairs: &mut &'a str, name: &str) -> Option<&'a str> {
+pub(super) fn binding<'a>(pairs: &mut &'a str, name: &str) -> Option<&'a str> {
     let (pair, rest) = pairs.trim_start().strip_prefix('(')?.split_once(')')?;
     let mut parts = pair.split_ascii_whitespace();
     if parts.next()? != name {

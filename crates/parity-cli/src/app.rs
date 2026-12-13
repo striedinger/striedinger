@@ -209,7 +209,11 @@ fn compare(
         .map(|key| run.file(key, trees.map(|t| t.files.get(key)), opts, r))
         .collect();
     let diagnostics = project.then(|| locals::scan(&mut files, trees, opts, r, started));
+    let views = project.then(|| scan_jsx(&mut files, trees, started));
     finish(r, trees, origin, files, run.remaining, graphs.as_ref());
+    if let Some(summary) = views {
+        r["project"]["jsx"] = summary;
+    }
     if let Some(summary) = diagnostics {
         r["project"]["locals"] = summary;
     }
@@ -285,7 +289,7 @@ fn finish(
 fn differences(files: &[Json]) -> Vec<Json> {
     let mut changes = Vec::new();
     for file in files {
-        for scope in ["module", "isolated", "locals"] {
+        for scope in ["module", "isolated", "locals", "jsx"] {
             for entry in file[scope]["entries"].as_array().into_iter().flatten() {
                 if entry["status"] == "NOT_EQUIVALENT" {
                     changes.push(json!({"path":file["path"],"scope":scope,"name":entry["name"]}));
@@ -323,4 +327,63 @@ fn observation_counts(files: &[Json]) -> Json {
         }
     }
     json!({"verified":verified,"different":different,"unresolved":unresolved,"isolated":isolated})
+}
+
+fn scan_jsx(files: &mut [Json], trees: [&Snapshot; 2], started: Instant) -> Json {
+    let mut remaining = 256;
+    let mut verified = 0;
+    let mut different = 0;
+    let mut unresolved = 0;
+    let mut skipped = 0;
+    let mut work: Vec<_> = files
+        .iter_mut()
+        .filter(|f| f["status"] == "UNSUPPORTED")
+        .collect();
+    work.sort_by_key(|f| f["snapshots"][0] == f["snapshots"][1]);
+    for file in work {
+        let key = file["path"].as_str().expect("runtime path");
+        let [Some(a), Some(b)] = trees.map(|tree| tree.files.get(key)) else {
+            continue;
+        };
+        let paths = [a.path.as_str(), b.path.as_str()];
+        if !paths.iter().all(|path| super::jsx::supported(path)) {
+            continue;
+        }
+        let Some(texts) = a
+            .declaration_source()
+            .zip(b.declaration_source())
+            .map(|(a, b)| [a.text, b.text])
+        else {
+            file["jsx_diagnostic"] = json!("missing or oversized JSX input");
+            skipped += 1;
+            continue;
+        };
+        if started.elapsed().as_secs() >= 120 || remaining == 0 {
+            file["jsx_diagnostic"] = json!("JSX scheduling budget exhausted");
+            skipped += 1;
+            continue;
+        }
+        match super::jsx::compare(paths, texts, &mut remaining, started) {
+            Ok(report) => {
+                let entries = report["entries"].as_array().expect("entries");
+                if entries.is_empty() {
+                    continue;
+                }
+                for e in entries {
+                    match e["status"].as_str() {
+                        Some("SOLVER_VERIFIED") => verified += 1,
+                        Some("NOT_EQUIVALENT") => different += 1,
+                        _ => unresolved += 1,
+                    }
+                }
+                file["jsx"] = report;
+            }
+            Err(error) => {
+                file["jsx_diagnostic"] = json!(error);
+                skipped += 1;
+            }
+        }
+    }
+    json!({"verified":verified,"different":different,"unresolved":unresolved,"skipped_files":skipped,"queries":256-remaining,"query_limit":256,
+       "scope":"Isolated JSX descriptor comparisons only. Excludes React rendering and effects. No module credit."})
 }

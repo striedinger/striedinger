@@ -27,11 +27,12 @@ The [application schema](../../parity-cli/application.schema.json) includes `pro
 
 Read `project.differences` even when the overall result is `UNSUPPORTED`. Each entry has a runtime path, name and scope. Look up `files[].<scope>.entries[]` by path and name for observations, exact domains, assumptions, source byte ranges and replayed inputs.
 
-| Scope      | What changed                                                      |
-| ---------- | ----------------------------------------------------------------- |
-| `module`   | An operation or primitive export under the linked module contract |
-| `isolated` | A public declaration checked separately after linking failed      |
-| `locals`   | A named function paired by local binding in an unsupported file   |
+| Scope      | What changed                                                         |
+| ---------- | -------------------------------------------------------------------- |
+| `module`   | An operation or primitive export under the linked module contract    |
+| `isolated` | A public declaration checked separately after linking failed         |
+| `locals`   | A named function paired by local binding in an unsupported file      |
+| `jsx`      | A [JSX descriptor](jsx.md) constructed by a named function component |
 
 `project.affected_routes` intersects the affected set with route roots from either snapshot. This list includes potential consumers of all changes. It cannot show that a particular input reaches a changed function. An empty difference list can simply mean a change was outside the supported semantics.
 
@@ -45,7 +46,7 @@ The verifier assumes successful initialization, stable bindings and an isolated 
 
 ## Resolution contract
 
-Trust a stable tree and a runtime that resolves each modeled request to the recorded target. The root configuration must be strict JSON, at most 64 KiB, with explicit `compilerOptions.moduleResolution` set to `bundler`. Disjoint wildcard prefixes such as `"@/*": ["./*"]` map to single root-relative targets. Relative imports support explicit JS and MJS paths and extensionless JS files or directory indexes. An ambiguous file and index, a path escape, unsupported resolution options, external packages and missing modules fail closed. Only direct named and default imports can enter semantic linking. No candidate build scripts or configuration code execute.
+Trust a stable tree and a runtime that resolves each modeled request to the recorded target. The root configuration must be strict JSON, at most 64 KiB, with explicit `compilerOptions.moduleResolution` set to `bundler`. Disjoint wildcard prefixes such as `"@/*": ["./*"]` map to single root-relative targets. Relative imports support explicit JS and MJS paths and extensionless JS files or directory indexes. With both `allowImportingTsExtensions` and `noEmit` set to true, TS, TSX and MTS requests require an exact source path match. A similarly named emitted JS file cannot satisfy that request. An ambiguous file and index, a path escape, unsupported resolution options, external packages and missing modules fail closed. Only direct named and default imports can enter semantic linking. No candidate build scripts or configuration code execute.
 
 The root configuration is metadata. Both hashes are retained in the snapshot manifests and `config_sha256`. A config change counts in `changed_files` even when the config is excluded from file coverage. If either root uses `extends`, inherited options are outside the snapshot contract. The configuration remains an unsupported file and prevents an aggregate pass. Local observations then assume the inherited options do not override the recorded resolution. Nested configurations, package export conditions, loaders, plugins and host transforms are outside this model. For exact ESM resolution without these assumptions use `app` or `check --against`.
 
@@ -96,4 +97,4 @@ The additional pass scanned 2,607 pairs in both the Git and emission checks. Ano
 
 Single release CLI runs took 5.06 seconds against Git, 5.15 seconds against emission, 5.17 seconds against the health mutation and 4.94 seconds against the clock mutation. These measurements include the diagnostic pass and exclude TypeScript compilation and the separate trace audit. Linux AMD EPYC 9V74, four CPU quota, Rust 1.100.1, Node 26.13.1 and Z3 5.5.0. Rust tests were running concurrently. No persistent cache was used.
 
-The next coverage priorities are validating inherited configuration and workspace package targets against build artifacts, extending bounded indexing, and handling immutable destructured inputs without assuming getters, defaults or property reads are pure.
+The [JSX pass](jsx.md) handles a subset of immutable destructured inputs separately. Other priorities include checking inherited configuration and workspace targets against build artifacts and expanding bounded indexing.
