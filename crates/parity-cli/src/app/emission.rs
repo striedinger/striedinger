@@ -19,12 +19,8 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     compare(args, report, None)
 }
 
-pub(crate) fn compare(
-    args: &[String],
-    report: &mut Json,
-    sites: Option<&mut Vec<parity_core::HostChange>>,
-) -> Result<(), String> {
-    *report = json!({
+fn initial_report() -> Json {
+    json!({
         "schema_version":"parity.emission.v1","semantic_model":"isolated-esm-v1",
         "status":"UNSUPPORTED","parity":env!("CARGO_PKG_VERSION"),
         "scope":"Pinned TypeScript output and fixed remaining files. No type checking, project configuration, bundler, framework, deployment or public type API guarantee.",
@@ -35,7 +31,15 @@ pub(crate) fn compare(
         "compiler":{"version":"7.0.2","platform":"linux-x64","sha256":compiler::BINARY,"libraries_sha256":compiler::LIBRARIES,"options":compiler::options()},
         "resource_budget":{"compiler_seconds_per_tree":60,"cpu_seconds_per_tree":45,"address_space_mib":3072,"compiler_threads":2,"files_per_tree":20000,"tree_mib":128,"module_bytes":65536},
         "compiler_ms":{},"changes":[]
-    });
+    })
+}
+
+pub(crate) fn compare(
+    args: &[String],
+    report: &mut Json,
+    sites: Option<&mut Vec<parity_core::HostChange>>,
+) -> Result<(), String> {
+    *report = initial_report();
     let args = match args {
         [rest @ .., option, format] if option == "--format" && format == "json" => rest,
         _ => args,
@@ -93,11 +97,15 @@ pub(crate) fn compare(
     let comments = count("comment_identity");
     let groups = count("call_group_identity");
     let patterns = count("regexp_equivalence");
+    let props = count("data_props_equivalence");
     let callbacks = count("callback_equivalence");
     if runtime {
         report["coverage"]["binding_identity"] = json!(count("binding_identity"));
         report["coverage"]["call_group_identity"] = json!(groups);
         report["coverage"]["comment_identity"] = json!(comments);
+        if policy.data_props {
+            report["coverage"]["data_props_equivalence"] = json!(props);
+        }
         if policy.global_undefined {
             report["coverage"]["callback_equivalence"] = json!(callbacks);
         }
@@ -112,6 +120,7 @@ pub(crate) fn compare(
     report["changes"] = Json::Array(checks.entries);
     report["status"] = json!(checks.status);
     report["evidence_kind"] = json!(match checks.status {
+        "PROVEN_EQUIVALENT" if props > 0 => "runtime_data_props_equivalence",
         "PROVEN_EQUIVALENT" if callbacks > 0 && patterns > 0 =>
             "runtime_regexp_callback_equivalence",
         "PROVEN_EQUIVALENT" if callbacks > 0 => "runtime_callback_equivalence",

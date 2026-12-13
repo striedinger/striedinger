@@ -41,6 +41,42 @@ The [runtime schema](../../parity-cli/runtime.schema.json) references both emiss
 
 A structural pass using this rule reports `PROVEN_EQUIVALENT` with `runtime_binding_identity`. This depends on Oxc parsing and spans, the grammar rule and Parity byte comparison. It carries no Lean certificate. A pass that also uses Z3 remains `SOLVER_VERIFIED`. Unresolved edits block the aggregate as usual. Verification policy should pin the command and expected schema, since selecting runtime observations changes the claim.
 
+### Moving a destructuring parameter into the body
+
+```js
+export function Card({ title, count = 1, ...rest }) {
+  return render(title, count, rest);
+}
+```
+
+```js
+export function Card(input) {
+  const { title, count = 1, ...rest } = input;
+  return render(title, count, rest);
+}
+```
+
+`emission --runtime` finds these moves in either direction without a function name or type annotations. Review `data_props_obligations` on the default runtime report. They carry no verification credit. For example, catching `Card(null)` in Node can reveal whether the diagnostic identifies the argument as `input`. Nullish calls can also throw identical messages for some patterns. TypeScript props declarations do not prevent either outcome.
+
+```sh
+target/release/parity emission --runtime --against HEAD~1 --root apps/web > review.json
+jq '.data_props_obligations[]? | [.runtime_path, .binding.export, .required_assumption]' review.json
+target/release/parity emission --runtime --assume-data-props before/ after/
+target/release/parity verify-proof crates/parity-core/proofs/DataProps.lean
+```
+
+Use `--assume-data-props` only under the following caller contract. On both sides **every** invocation of every relocated export, including aliases, construction, re-entry and calls outside the tree, receives a non-null ordinary first argument object. All own properties are data properties. Its prototype is null or an unmodified intrinsic `Object.prototype`. This excludes proxies, accessors and exotic objects. No observation of weak reachability or garbage collection is permitted. The other runtime assumptions still apply. The objects need no declared schema. Property values can include `undefined`, functions, symbols, aliases, signed zero or any other JavaScript value. Parity does not infer this contract from JSX or prove callers satisfy it.
+
+#### Rule and trust boundary
+
+- Match one directly exported ordinary function declaration per changed module, with one argument, a nonempty flat pattern of up to 64 shorthand properties, optional primitive literal defaults (number, boolean, string or null) and optional identifier rest. Reject computed keys, aliases, `__proto__`, rebindings, parameter initializers, body directives, references to `eval` and additional edits. Both modules must pass strict ESM syntax and semantic checks within the 8,192-unit parser budget.
+- Compare pattern bytes and ASTs, remaining statement ASTs, and the surrounding bytes including the rest of the module. Permit ASCII indentation changes at the insertion point. On the local side require a single leading `const` initialized by the simple parameter. Its only reference must be that initializer. Check symbol redeclarations and writes on both sides, including assignments in nested functions. The parameter version allows assignment and the `const` version would throw. A captured outer `input` could also silently change the result.
+- Under [FunctionDeclarationInstantiation](https://tc39.es/ecma262/#sec-functiondeclarationinstantiation), both functions have length one and strict unmapped arguments. Parameter and [lexical declaration](https://tc39.es/ecma262/#sec-let-and-const-declarations) initialization use the same [BindingInitialization](https://tc39.es/ecma262/#sec-runtime-semantics-bindinginitialization). The extra parameter read is initialized and local. The supported pattern cannot execute user code during initialization. The declared names receive the same property values, literal fallbacks exactly for `undefined`, and a corresponding fresh rest object via [CopyDataProperties](https://tc39.es/ecma262/#sec-copydataproperties) in the same key order, including enumerable symbols. The shared body can observe the values and mutate objects through them. It cannot reassign the moved slots or access the extra argument binding.
+- The [Lean theorem](../proofs/DataProps.lean) proves agreement for a common read-only continuation over abstract bindings with either writability, ordered enumerable entries and a shared rest operation. It models `undefined` by `none`. It assumes a common lookup and ordered entries. It does not model JavaScript object allocation, function instantiation, scopes or the body. Run `verify-proof` separately. Emission checks the structural rule in Rust and records the theorem digest with `checked_during_emission: false`. Trust includes the domain contract, TypeScript, Oxc syntax, spans, name and write resolution, the rule implementation and its correspondence to ECMAScript.
+- The flag adds `+data-props-v1` to the selected runtime profile. A `data_props_equivalence` row stores both emitted hashes and uses the original emitted bytes as the common representative. `binding.parameter_side` selects the zero-based side with the destructured parameter. `patterns` and `declarations` give half-open UTF-8 ranges in each emitted module. `input` and `initializer` locate the parameter identifier and leading declaration on the other side. The aggregate `runtime_data_props_equivalence` evidence kind allows mixed structural rules. Inspect all rows and assumptions. Unrelated unresolved changes still block the aggregate.
+
+In the historical Web comparison against `7a3cf79aa`, this contract discharges twelve component changes including `IosScreen`, `PairingButton` and `EpisodeMenu`. With this flag alone the unresolved count drops from 598 to 586. Combined with `--assume-string-intrinsics=unicode-17 --assume-global-undefined` it drops from 519 to 507. The extra body changes in `IosSearchField` remain unresolved.
+
 ### Standalone comment lines
 
 `--runtime` emits `isolated-esm-runtime-v3` in the `semantic_model` field of `parity.runtime.v1`. The schema continues to read v1 and v2 model reports. Standalone comment lines are supported from v2 onward. Consumers pinning the earlier rule set should reject the new model until reviewed. The observation exclusions above remain necessary, including for licenses, build annotations, source maps, coverage tools or optimizers that read comments.

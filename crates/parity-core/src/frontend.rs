@@ -20,6 +20,8 @@ mod comments;
 mod consumers;
 pub use consumers::{Consumer, ConsumerPair, string_consumers};
 mod continuations;
+mod data_props;
+pub use data_props::{DataProps, data_props};
 mod emitted_jsx;
 mod groups;
 mod hosts;

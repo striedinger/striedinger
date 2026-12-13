@@ -1,0 +1,47 @@
+const token = Symbol("token");
+const shared = { id: 17 };
+const values = [undefined, null, false, true, 0, -0, NaN, Infinity, "📘", shared, token, 10n];
+let calls = 0;
+for (const title of values) {
+  for (const count of values) {
+    for (const value of values) {
+      const props = Object.create(calls % 2 ? Object.prototype : null);
+      props[7] = count;
+      props.title = title;
+      props.count = count;
+      props.other = value;
+      props[token] = shared;
+      Object.defineProperty(props, "hidden", { value: true });
+      Object.defineProperty(props, "__proto__", { value, enumerable: true });
+      Object.freeze(props);
+      const result = (calls % 3 ? View(props, shared) : new View(props, shared))();
+      const [t, n, rest, arity, second] = result;
+      if (
+        !Object.is(t, title === undefined ? "💡" : title) ||
+        !Object.is(n, count === undefined ? 1 : count) ||
+        arity !== 2 ||
+        second !== shared ||
+        View.length !== 1 ||
+        rest === props ||
+        Object.getPrototypeOf(rest) !== Object.prototype ||
+        !Object.is(rest[7], count) ||
+        !Object.is(rest.other, value) ||
+        !Object.is(rest.__proto__, value) ||
+        rest[token] !== shared ||
+        Reflect.ownKeys(rest).length !== 4 ||
+        !Reflect.ownKeys(rest).every((key, i) => key === ["7", "other", "__proto__", token][i])
+      ) throw Error("unexpected bindings");
+      calls++;
+    }
+  }
+}
+if (calls !== 1728 || View({})()[0] !== "💡") throw Error("missing props case");
+for (const arg of [undefined, null]) {
+  try {
+    View(arg);
+    throw Error("expected destructuring to throw");
+  } catch (e) {
+    if (!(e instanceof TypeError)) throw e;
+    console.log(e.message);
+  }
+}
