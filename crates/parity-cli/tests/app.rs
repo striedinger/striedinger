@@ -1573,3 +1573,144 @@ fn guard_operations_cannot_be_skipped_repeated_or_substituted() {
         );
     }
 }
+
+fn predicate_case(root: &Path, provider: &str, caller: &str, tests: [&str; 2]) {
+    for (side, test) in ["a", "b"].into_iter().zip(tests) {
+        write(&root.join(side), "lib/p.ts", provider);
+        write(&root.join(side), "view.tsx", &caller.replace("TEST", test));
+    }
+}
+
+const VIEW: &str =
+    "import {ok as check} from './lib/p';export function View(value){return <b>{TEST ? 1 : 2}</b>}";
+const PREDICATE: &str = "export function ok(x: unknown){const s=typeof x==='string'; if(!s)return false; return x!=='';}";
+
+#[test]
+fn links_imports_by_binding_and_snapshot() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    predicate_case(
+        root,
+        PREDICATE,
+        VIEW,
+        ["check(value)", "typeof value === 'string' && value!==''"],
+    );
+    let args = &["changes", "a", "b"];
+    let r = run(root, args, 0);
+    let entry = &r["changes"][0]["obligations"][0];
+    assert_eq!(r["semantic_model"], "selector-jsx-v5");
+    assert_eq!(entry["parameters"], json!(["value"]));
+    assert_eq!(entry["linked_helpers"][0]["provider"], "lib/p.ts");
+    assert_eq!(entry["linked_helpers"][0]["export"], "ok");
+    assert!(entry["linked_helpers"][1].is_null());
+    predicate_case(
+        root,
+        PREDICATE,
+        VIEW,
+        ["check(value)", "check(value) === true"],
+    );
+    let pass = run(root, args, 0);
+    write(root, "b/lib/p.ts", &PREDICATE.replace("x!==''", "true"));
+    let r = run(root, args, 1);
+    let changed = &r["changes"][1]["obligations"][0];
+    assert_eq!(changed["status"], "NOT_EQUIVALENT");
+    assert_eq!(
+        changed["counterexamples"][0]["inputs"],
+        json!([{"kind":"string","payload":""}])
+    );
+    assert_ne!(
+        changed["query_sha256"],
+        pass["changes"][0]["obligations"][0]["query_sha256"]
+    );
+    let helpers = changed["linked_helpers"].as_array().unwrap();
+    assert_ne!(helpers[0]["provider_sha256"], helpers[1]["provider_sha256"]);
+}
+
+#[test]
+fn linked_call_preserves_a_single_argument_evaluation() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let args = &["changes", "a", "b"];
+    let before = "check(value?.title)";
+    predicate_case(
+        root,
+        PREDICATE,
+        VIEW,
+        [before, "check(value?.title) === true"],
+    );
+    let r = run(root, args, 0);
+    let entry = &r["changes"][0]["obligations"][0];
+    assert_eq!(entry["kind"], "jsx_effect_condition");
+    assert_eq!(
+        entry["preserved_operation"]["receiver"]["path"],
+        json!(["title"])
+    );
+    for after in [
+        "check(value.title)",
+        "check(value?.title) && check(value?.title)",
+        "typeof value?.title==='string' && value?.title!==''",
+    ] {
+        predicate_case(root, PREDICATE, VIEW, [before, after]);
+        run(root, args, 2);
+    }
+    predicate_case(root, PREDICATE, VIEW, [before, "!check(value?.title)"]);
+    let r = run(root, args, 1);
+    assert_eq!(
+        r["changes"][0]["obligations"][0]["parameters"],
+        json!(["$completion"])
+    );
+}
+
+#[test]
+fn rejects_unresolved_or_unstable_predicates() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let args = &["changes", "a", "b"];
+    let tests = ["check(value)", "typeof value === 'string' && value!==''"];
+    for caller in [
+        VIEW.replace("View(value)", "View(value,check)"),
+        VIEW.replace("import {", "import type {"),
+        VIEW.replace("./lib/p", "external"),
+        VIEW.replace("./lib/p", "./lib/p/."),
+        VIEW.replace("{ok as", "{type ok as"),
+    ] {
+        predicate_case(root, PREDICATE, &caller, tests);
+        run(root, args, 2);
+    }
+    for other in [
+        "function rewrite(){ok=x=>true}",
+        "function change(){eval('ok=()=>false')}",
+        "sideEffect()",
+        "export {other} from './other'",
+    ] {
+        predicate_case(root, &format!("{PREDICATE}\n{other}"), VIEW, tests);
+        run(root, args, 2);
+    }
+    for source in [
+        "export async function ok(x){return true}",
+        "export function ok(x=1){return true}",
+        "export function ok(x,y){return true}",
+        "export function ok(x){return x.title}",
+        "export function ok(x){return unknown(x)}",
+    ] {
+        predicate_case(root, source, VIEW, tests);
+        run(root, args, 2);
+    }
+    predicate_case(root, PREDICATE, VIEW, ["check(value,1)", tests[1]]);
+    run(root, args, 2);
+    for file in [
+        "p/index.ts",
+        "p/index.mts",
+        "p.json",
+        "p",
+        "p.mjs",
+        "p/package.json",
+    ] {
+        let sub = tempdir().unwrap();
+        predicate_case(sub.path(), PREDICATE, VIEW, tests);
+        for side in ["a", "b"] {
+            write(&sub.path().join(side).join("lib"), file, "{}");
+        }
+        run(sub.path(), args, 2);
+    }
+}

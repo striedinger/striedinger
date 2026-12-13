@@ -7,10 +7,11 @@ pub use certificate::{
     output_model, sha256,
 };
 pub use frontend::{
-    Application, Comparison, Entry, Import, Intrinsics, JsxComparison, JsxProject, Language,
-    Layout, Lowered, ModuleSource, Path as RecordPath, PreservedOperation, PreservedTest,
-    ProjectFile, ProjectGraph, Receiver, Replacement, SYNTAX_BUDGET, Shape, SiteBinding, Slot,
-    lower, lower_changes, lower_comparison, lower_jsx, lower_locals, lower_module, lower_records,
+    Application, Comparison, Entry, HelperCall, HelperLibrary, Import, Intrinsics, JsxComparison,
+    JsxProject, Language, Layout, Lowered, ModuleSource, Path as RecordPath, PreservedOperation,
+    PreservedTest, ProjectFile, ProjectGraph, Receiver, Replacement, SYNTAX_BUDGET, Shape,
+    SiteBinding, Slot, lower, lower_changes, lower_changes_with_helpers, lower_comparison,
+    lower_jsx, lower_locals, lower_module, lower_records,
 };
 pub use semantics::{
     BinaryOp, Domain, Expr, Function, Label, UnaryOp, Value, counterexamples, evaluate,

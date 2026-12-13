@@ -1,6 +1,6 @@
 use super::{
     Bindings, Component, Context, Expression, Function, JsxComparison, Replacement, Scalar,
-    Scoping, SiteBinding, Statement, Tree, effects,
+    Scoping, SiteBinding, Statement, Tree, effects, helpers,
 };
 use oxc_ast::{
     AstKind,
@@ -14,6 +14,7 @@ use oxc_span::{GetSpan, Span};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) struct Site<'a> {
+    helper: Option<helpers::HelperCall>,
     operand: Option<&'a Expression<'a>>,
     receiver: Option<effects::Receiver>,
     span: Span,
@@ -27,8 +28,9 @@ fn lower<'a>(
     available: &Environment<'_>,
     e: &'a Expression<'a>,
     test: bool,
+    calls: &mut helpers::Calls<'_, '_>,
 ) -> Site<'a> {
-    let operand = test.then(|| effects::operand(e, 0)).flatten();
+    let operation = test.then(|| effects::operand(e, 0)).flatten();
     let mut ctx = Context {
         scope,
         imports: &BTreeMap::new(),
@@ -37,11 +39,22 @@ fn lower<'a>(
         root: None,
         nodes: 0,
         elements: 0,
-        mode: super::super::Mode::Site(available, operand.map(GetSpan::span)),
+        mode: super::super::Mode::Site(available, None),
     };
+    let linked = operation.and_then(|op| calls.link(&mut ctx, op));
+    let (helper, operand, substitution) = if let Some((helper, arg)) = linked {
+        (
+            Some(helper),
+            arg,
+            Scalar::Local(ctx.bindings.locals.len() - 1),
+        )
+    } else {
+        (None, operation, Scalar::Prop(effects::COMPLETION.into()))
+    };
+    ctx.mode = super::super::Mode::Site(available, operation.map(|v| (v.span(), substitution)));
     let ir = ctx.scalar(e, 0).and_then(|mut value| {
-        if operand.is_some()
-            && (!ctx.props.is_empty() || !matches!(ctx.mode, super::super::Mode::Site(_, None)))
+        if !matches!(ctx.mode, super::super::Mode::Site(_, None))
+            || (operand.is_some() && !ctx.props.is_empty())
         {
             return Err("expected a closed continuation of one operation".into());
         }
@@ -50,7 +63,7 @@ fn lower<'a>(
         }
         Ok(Component {
             cost: ctx.nodes,
-            locals: vec![],
+            locals: std::mem::take(&mut ctx.bindings.locals),
             initial: vec![],
             events: vec![],
             start_byte: e.span().start,
@@ -60,6 +73,7 @@ fn lower<'a>(
     });
     let receiver = operand.and_then(|e| effects::receiver(&mut ctx, e));
     Site {
+        helper,
         operand,
         receiver,
         span: e.span(),
@@ -228,6 +242,7 @@ pub(super) fn find<'a>(
     semantic: &Semantic<'_>,
     frames: &Frames,
     comments: &[oxc_ast::ast::Comment],
+    calls: &mut helpers::Calls<'_, '_>,
 ) -> Vec<Site<'a>> {
     let Some(body) = &f.body else { return vec![] };
     let start = containers.partition_point(|c| c.span.start < body.span.start);
@@ -251,7 +266,7 @@ pub(super) fn find<'a>(
             continue;
         }
         let visible = frames.visible(semantic, container);
-        let mut site = lower(semantic.scoping(), &visible, e, test);
+        let mut site = lower(semantic.scoping(), &visible, e, test, calls);
         if comments
             .iter()
             .any(|c| c.span.start >= site.span.start && c.span.start < site.span.end)
@@ -317,6 +332,7 @@ pub(super) fn pair(
             (Err(reason), _) | (_, Err(reason)) => Err(reason),
         };
         result.push(Replacement {
+            linked_helpers: [a.helper, b.helper],
             preserved_test: None,
             preserved_operation,
             site_bindings: Some([a.reads, b.reads]),

@@ -61,25 +61,27 @@ impl Snapshot {
             .and_then(|f| f.auxiliary.as_deref())
             .ok_or("expected a UTF-8 tsconfig.json at the project root, at most 64 KiB")?;
         let sources = self
-            .files
-            .iter()
+            .module_files()
             .filter(|(key, _)| matches!(key.rsplit_once('.'), Some((_, "js" | "mjs"))))
-            .map(|(key, f)| {
-                (
-                    key.clone(),
-                    ProjectFile {
-                        path: &f.path,
-                        text: f
-                            .source
-                            .as_ref()
-                            .ok()
-                            .map(|(_, t)| t.as_str())
-                            .or(f.auxiliary.as_deref()),
-                    },
-                )
-            })
             .collect();
         Application::project(config, &sources, intrinsics)
+    }
+
+    pub(super) fn module_files(&self) -> impl Iterator<Item = (String, ProjectFile<'_>)> {
+        self.files.iter().map(|(key, f)| {
+            (
+                key.clone(),
+                ProjectFile {
+                    path: &f.path,
+                    text: f
+                        .source
+                        .as_ref()
+                        .ok()
+                        .map(|(_, t)| t.as_str())
+                        .or(f.auxiliary.as_deref()),
+                },
+            )
+        })
     }
 
     fn insert(&mut self, name: &str, data: Vec<u8>) -> Result<()> {

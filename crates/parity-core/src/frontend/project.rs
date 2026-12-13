@@ -92,7 +92,7 @@ fn aliases(options: &Value) -> Result<BTreeMap<String, String>, String> {
     Ok(aliases)
 }
 
-fn resolve(
+pub(super) fn resolve(
     files: &Files<'_>,
     aliases: &BTreeMap<String, String>,
     path: &str,
