@@ -207,3 +207,32 @@ fn runtime_punctuation_requires_opt_in_and_preserves_real_artifact_hashes() {
         row["emitted_sha256"]
     );
 }
+
+#[test]
+fn standalone_comment_lines_preserve_compiler_evidence_and_do_not_hide_changes() {
+    let dir = trees();
+    let root = dir.path();
+    let text = "export function App(){return <b>old</b>}";
+    fs::write(root.join("before/app.tsx"), format!("// β\n{text}")).unwrap();
+    let target = root.join("after/app.tsx");
+    fs::write(&target, text).unwrap();
+    let strict = check(root, 2);
+    let result = runtime(root, 0);
+    assert_eq!(result["semantic_model"], "isolated-esm-runtime-v2");
+    assert_eq!(result["coverage"]["comment_identity"], 1);
+    assert_eq!(result["coverage"]["binding_identity"], 0);
+    assert_eq!(result["evidence_kind"], "runtime_syntax_identity");
+    assert_eq!(
+        result["emitted_snapshot_sha256"],
+        strict["emitted_snapshot_sha256"]
+    );
+    let row = &result["changes"][0];
+    assert_eq!(row["method"], "comment_identity");
+    assert_eq!(row["removed_lines"][0].as_array().unwrap().len(), 1);
+    assert_eq!(row["removed_lines"][1], json!([]));
+    assert_eq!(row["canonical_sha256"], row["emitted_sha256"][1]);
+    fs::write(target, text.replace("old", "new")).unwrap();
+    let failed = runtime(root, 2);
+    assert_eq!(failed["coverage"]["comment_identity"], 0);
+    assert_eq!(failed["coverage"]["unresolved"], 1);
+}

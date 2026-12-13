@@ -24,7 +24,7 @@ The [report schema](../../parity-cli/emission.schema.json) references [parity.ch
 
 The argument for byte identity is reflexivity. Under the same runtime, dependencies, initial state and external inputs, the two sides provide the very same program to the consumer. This works even for unchanged code with effects, proxies, closures or hooks. For different emitted bytes the [change verifier](changes.md) instead checks permitted substitutions in a fixed surrounding context. Its exclusions include source reflection, locations, timing and instrumentation. Locations in the nested report refer to **emitted JavaScript**. For example, changing a JSX child from `hello` to `changed` leaves different JSX runtime calls. Without a supported substitution, that difference blocks verification.
 
-## Runtime comparison of object bindings
+## Runtime comparison of bindings and standalone comments
 
 ```sh
 target/release/parity emission --runtime --against main --root apps/web
@@ -40,6 +40,16 @@ The rule follows the [object binding grammar](https://tc39.es/ecma262/#sec-destr
 The [runtime schema](../../parity-cli/runtime.schema.json) references both emission and changes schemas. Register all three by URN. A `binding_identity` row retains both raw emitted hashes, two lists of zero-based UTF-8 byte offsets (`comma_bytes`) and a common `canonical_sha256`. Delete the listed commas in descending order to reproduce the canonical bytes. Only matched pairs are replaced in memory. `emitted_snapshot_sha256` identifies the actual compiler results. `comparison_snapshot_sha256` identifies the exact trees passed to any nested selector checks. Their locations refer to the unmodified modules in which those checks ran.
 
 A structural pass using this rule reports `PROVEN_EQUIVALENT` with `runtime_binding_identity`. This depends on Oxc parsing and spans, the grammar rule and Parity byte comparison. It carries no Lean certificate. A pass that also uses Z3 remains `SOLVER_VERIFIED`. Unresolved edits block the aggregate as usual. Verification policy should pin the command and expected schema, since selecting runtime observations changes the claim.
+
+### Standalone comment lines
+
+`--runtime` now emits `isolated-esm-runtime-v2` in the `semantic_model` field of `parity.runtime.v1`. The schema continues to read v1 model reports. Consumers pinning the earlier rule set should reject the new model until reviewed. The observation exclusions above remain necessary, including for licenses, build annotations, source maps, coverage tools or optimizers that read comments.
+
+On modules the comma rule does not match, Parity checks strict ESM syntax and Oxc AST content equality, rejects hashbangs and takes comment spans from the parser. It may remove a line or block comment only when it starts at the beginning of the file or after LF, with optional spaces or tabs, and ends before an LF with optional spaces or tabs. The range includes the following LF. Both remaining byte sequences must match exactly. These two rules do not combine within a single module. No rule ignores arbitrary whitespace, inline comments or embedded text in strings, regexes or template literals.
+
+Under ECMA-262 [lexical grammar](https://tc39.es/ecma262/#sec-ecmascript-language-lexical-grammar), [comments](https://tc39.es/ecma262/#sec-comments) can contribute a line terminator, which matters for [automatic semicolon insertion](https://tc39.es/ecma262/#sec-automatic-semicolon-insertion) and restricted productions. For example, a line break inside a block comment between `return` and an expression causes an empty return. Here a preceding LF remains between any surrounding tokens, even for consecutive removed lines. At the start of the file there is no preceding token. Oxc recognizes the comment in its original lexical context. The rule preserves the token spellings, their order and the presence of line terminators between them. AST comparison is an additional check.
+
+`comment_identity` rows retain the two emitted hashes. `removed_lines` lists the half-open UTF-8 byte ranges in each emitted module. Removing ranges in descending order must give `canonical_sha256` on both sides. A structural pass using any such row reports `runtime_syntax_identity`. This is a grammar argument trusted through Oxc and the Rust span checks. It has no independent Lean certificate.
 
 For still-unsupported modules, [string probes](string-probes.md) can find concrete differences in exported functions in modules with regular expression tests or template literals. The optional `string_probes` section records these separately and leaves verification coverage unchanged.
 
@@ -60,3 +70,5 @@ This profile defines the observation boundary. It does not establish type correc
 A separate controlled experiment applied only the 745 byte-identical edits to a copy of the old tree. The complete 2,668-file comparison passed in a median 10.56 seconds across three fresh processes. Adding a branch reorder in `lib/mta/live-arrivals.ts` passed by solver in 10.20 seconds (one run). Dropping the H route exception returned a replayed H → S versus H → H difference in all three runs, median 12.77 seconds. These are release CLI durations on a shared AMD EPYC 9V74 host with four CPUs of quota and 16 GiB memory, including both compiles. The selected subset measures cost and composition. Use the unfiltered run to assess coverage.
 
 With `--runtime`, the same historical comparison classified another 298 changed modules across 302 comma offsets. The remaining 611 paths kept the aggregate `UNSUPPORTED`. Independent Acorn parsing of the two TypeScript builds reproduced each offset and canonical hash. The expression `coverage.identical_emission + coverage.binding_identity` counts paths established by the two structural rules.
+
+For the Web cleanup from `261b69f9477b5d0838edd5797c9c7f8c1ddd46f5` to `ea851e399f6583665780842fc352fcd1721e1530`, the compiler produced identical output on 50 of 1,586 changed paths. The standalone comment rule covered 1,136 more. An independent Acorn pass reproduced all 2,196 removed ranges and checked raw tokens and line boundaries across the 1,136 pairs. The remaining 400 paths kept the result `UNSUPPORTED`. This is a different change set from the lint migration above.

@@ -42,7 +42,7 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     let mut outputs = [before, after];
     report["emitted_snapshot_sha256"] = json!(outputs.each_ref().map(identity));
     let started = Instant::now();
-    let bindings = if runtime {
+    let identities = if runtime {
         runtime::normalize(&trees, &mut outputs, report)
     } else {
         BTreeMap::new()
@@ -62,19 +62,25 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         );
         nested["duration_ms"] = json!(started.elapsed().as_secs_f64() * 1000.0);
     }
-    let checks = results(&trees, &outputs, &nested, &bindings)?;
+    let checks = results(&trees, &outputs, &nested, &identities)?;
     if !nested.is_null() {
         report["selector_evidence"] = nested;
     }
     report["coverage"] = checks.coverage;
+    let comments = identities
+        .values()
+        .filter(|row| row["method"] == "comment_identity")
+        .count();
     if runtime {
-        report["coverage"]["binding_identity"] = json!(bindings.len());
+        report["coverage"]["binding_identity"] = json!(identities.len() - comments);
+        report["coverage"]["comment_identity"] = json!(comments);
         report["string_probes"] = probes::run(&outputs, &checks.entries);
     }
     report["changes"] = Json::Array(checks.entries);
     report["status"] = json!(checks.status);
     report["evidence_kind"] = json!(match checks.status {
-        "PROVEN_EQUIVALENT" if !bindings.is_empty() => "runtime_binding_identity",
+        "PROVEN_EQUIVALENT" if comments > 0 => "runtime_syntax_identity",
+        "PROVEN_EQUIVALENT" if !identities.is_empty() => "runtime_binding_identity",
         "PROVEN_EQUIVALENT" => "emitted_byte_identity",
         "SOLVER_VERIFIED" | "NOT_EQUIVALENT" => "emitted_selectors",
         _ => "partial_emission",
@@ -96,7 +102,7 @@ fn results(
     trees: &[Snapshot; 2],
     outputs: &[Snapshot; 2],
     nested: &Json,
-    bindings: &BTreeMap<String, Json>,
+    identities: &BTreeMap<String, Json>,
 ) -> Result<Summary, String> {
     let mut selectors = BTreeMap::new();
     for entry in nested["changes"].as_array().into_iter().flatten() {
@@ -114,8 +120,8 @@ fn results(
         let hashes = files.map(|f| f.map(|f| &f.digest));
         let pair = outputs.each_ref().map(|out| out.files.get(*key));
         let same = identical(pair);
-        let binding = bindings.get(*key);
-        if binding.is_none()
+        let evidence = identities.get(*key);
+        if evidence.is_none()
             && paths[0] == paths[1]
             && hashes[0] == hashes[1]
             && (same || pair.iter().all(Option::is_none))
@@ -124,8 +130,8 @@ fn results(
         }
         let mut row = if paths[0] != paths[1] || pair.iter().any(Option::is_none) {
             json!({"status":"UNSUPPORTED","method":"unhandled","diagnostic":"unpaired source or changed non-module file"})
-        } else if let Some(evidence) = binding {
-            evidence.clone()
+        } else if let Some(row) = evidence {
+            row.clone()
         } else if same {
             json!({"status":"PROVEN_EQUIVALENT","method":"byte_identity"})
         } else {
@@ -137,7 +143,7 @@ fn results(
         row["runtime_path"] = json!(key);
         row["paths"] = json!(paths);
         row["source_sha256"] = json!(hashes);
-        if binding.is_none() {
+        if evidence.is_none() {
             row["emitted_sha256"] = json!(pair.map(|f| f.map(|f| &f.digest)));
         }
         entries.push(row);
