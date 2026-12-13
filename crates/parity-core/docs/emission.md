@@ -170,6 +170,42 @@ The only additional flag pairs are `i` to `iu` and `gi` to `giu`, in either dire
 
 Under [ECMA-262 Canonicalize](https://tc39.es/ecma262/#sec-runtime-semantics-canonicalize-ch), legacy ignore-case mode uses default uppercase conversion and prevents a non-ASCII character from canonicalizing to ASCII. Unicode mode uses common or simple folds. Both identify exactly the same ASCII letter pairs within ASCII. The audit script checks the SHA-256 of [Unicode 17 CaseFolding.txt](https://github.com/unicode-org/icu/blob/release-78.1/icu4c/source/data/unidata/CaseFolding.txt), verifies all ASCII mappings and enumerates all non-ASCII preimages of ASCII. The two extras are U+017F (long s) and U+212A (Kelvin sign), folding to `s` and `k`. Consequently the admitted atoms match the same single code units in both modes. A range such as `[a-z]` is unsafe even if the source contains neither `s` nor `k`. The data audit is reproducible offline given the pinned file. Parity uses this derived exclusion set and does not fetch tables at runtime.
 
+### Unary callbacks passed to array methods
+
+```js
+function keep(row) {
+  return row.visible;
+}
+const before = rows.filter(keep);
+const after = rows.filter(function check(row) {
+  return keep(row);
+});
+```
+
+`emission --runtime` discovers qualifying callback edits and lists the unresolved dispatch contracts in `array_callback_scan.obligations`. Use `--assume-array-intrinsics` only when every changed dispatch that runs on either side invokes the indicated standard `Array.prototype` method directly and recorded ESM links resolve as shown. A custom `filter` could read `callback.name` or keep the wrapper. The receiver type alone cannot establish the contract. No observation of caller frames, allocation, GC or weak reachability is allowed in addition to the ordinary runtime exclusions.
+
+```sh
+target/release/parity emission --runtime before/ after/ > review.json
+jq '.array_callback_scan.obligations[]? | [.runtime_path, .array_callbacks[].target]' review.json
+target/release/parity emission --runtime --assume-array-intrinsics before/ after/
+target/release/parity verify-proof crates/parity-core/proofs/ArrayCallbacks.lean
+```
+
+#### Dispatch and binding checks
+
+- Match direct nonoptional static calls to `map`, `filter`, `flatMap`, `some`, `every`, `find`, `findIndex`, `findLast` or `findLastIndex` with one argument. On one side require a bare identifier. On the other require an ordinary function expression with one plain parameter and only `return target(parameter)`. Match identifiers by binding and require the same target spelling. Support either direction and multiple sites, with identical surrounding emitted bytes. An unrelated body or formatting edit can prevent a match.
+- Resolve the reference on **each** side to a stable function declaration with one non-defaulted formal parameter. Reject generator targets, rest parameters, references to `arguments` within the declaration, modules with references to `eval`, redeclarations and writes to the target binding. This permits closures, mutation of referenced objects, destructuring, async targets and thrown errors. For named imports follow the relative link to the same unambiguous module and named direct export in both snapshots. Check the emitted providers before normalization. A provider body change has its own separate module verdict.
+- [Strict function instantiation](https://tc39.es/ecma262/#sec-functiondeclarationinstantiation) and [ESM initialization](https://tc39.es/ecma262/#sec-source-text-module-record-initialize-environment) supply initialized function declarations. Evaluating their stable references adds no user code or observable failure. The [array algorithms](https://tc39.es/ecma262/#sec-properties-of-the-array-prototype-object), including [FindViaPredicate](https://tc39.es/ecma262/#sec-findviapredicate), check callability and invoke the callback with the element, index and receiver. With no explicit `thisArg`, both paths invoke the target with `undefined` as `this`. Only the element binds to the target parameter. The extra arguments cannot be observed under these checks. The ordinary wrapper returns the result directly, including a promise by identity, and propagates a throw. Both paths therefore expose the same completion and state to the next intrinsic step. Sparse slots, mutations during iteration, species creation, proxy traps and early exits follow the shared intrinsic. Parity assumes the dispatch contract and does not replace a method with a hand-written array loop.
+- [Lean](../proofs/ArrayCallbacks.lean) proves agreement for a shared abstract driver whose future requests can depend on callback values and state. It compares direct and singleton argument lists for a unary target, tracking events, normal results, errors and a divergent callback outcome. This assumes the driver's behavior depends on the callback only through those observations. The proof covers inductive request sequences. ECMAScript correspondence, TypeScript, Oxc resolution, the intrinsic contract and module linking remain trusted. Run the proof separately. Emission records the pinned theorem hash and `checked_during_emission: false`.
+
+#### Evidence and limits
+
+The flag appends `+array-callbacks-v1` to the runtime profile. Each `array_callback_equivalence` row records `array_callbacks` with zero-based `wrapped_side` and original/candidate half-open UTF-8 ranges. Read `calls`, `arguments` and `references` in the raw emitted caller and `declarations` in the listed `provider` or the caller when null. Check the provider's emitted digests independently. The common representative uses the original caller bytes. A subsequent [async probe](async-probes.md#matching) uses normalized comparison bytes for linked declarations. `runtime_array_callback_equivalence` can include other structural checks. Inspect the individual rows and assumptions.
+
+The scan looks for a function keyword at the first byte difference. It schedules at most 256 caller modules over five seconds, with up to 32 changed sites per module and an 8,192-unit syntax budget per parsed module. Failure, absence or truncation gives no verification credit for unprocessed changes.
+
+Against `7a3cf79aa` the Web scan covers 25 callback moves in 19 modules, including imported PDF predicates and local render functions. The array contract alone leaves 579 changes open. Together with data props, Unicode 17 string intrinsics and global undefined it leaves 488. For `openVideo` the normalized producer matches and its caller remains unresolved. `OptimizerFileList` passes a callback supplied by its caller, so this rule cannot establish the target's behavior there.
+
 ### Callback returns under an explicit global assumption
 
 ```sh
