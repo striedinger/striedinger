@@ -13,6 +13,9 @@ use std::{
     time::Instant,
 };
 
+const UNICODE_SCAN: &str = include_str!("../../parity-core/proofs/UnicodeScan.lean");
+const UNICODE_SCAN_AUDIT: &str =
+    "'Parity.UnicodeScan.sameFirstMatch' does not depend on any axioms";
 const JSX_PATHS: &str = include_str!("../../parity-core/proofs/JsxPaths.lean");
 const JSX_PATHS_AUDIT: &str = "'Parity.Paths.preserve' does not depend on any axioms";
 const JSX_ORDER: &str = include_str!("../../parity-core/proofs/JsxOrder.lean");
@@ -157,10 +160,12 @@ enum Theorem {
     Guard,
     Order,
     Paths,
+    UnicodeScan,
 }
 
 fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), String> {
     let (script, expected) = match selected {
+        Theorem::UnicodeScan => (UNICODE_SCAN, UNICODE_SCAN_AUDIT),
         Theorem::Bitwise => (LEGACY, LEGACY_AUDIT),
         Theorem::Guard => (JSX_GUARD, JSX_GUARD_AUDIT),
         Theorem::Paths => (JSX_PATHS, JSX_PATHS_AUDIT),
@@ -179,6 +184,20 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
     audit(&output, expected)?;
     result["status"] = json!("PROVEN_EQUIVALENT");
     let (name, axioms) = match selected {
+        Theorem::UnicodeScan => {
+            result["scope"] = json!(
+                "First-match search over single units and surrogate pairs with a shared nonempty matcher on non-surrogate runs"
+            );
+            result["semantic_model"] = json!("unicode-scan-v1");
+            result["evidence_kind"] = json!("lean-unicode-scan");
+            result["input_domain"] = json!(["abstract-unicode-cells"]);
+            result["observable_equivalence"] =
+                json!("same first result at the same UTF-16 offset or no match");
+            result["limitations"] = json!([
+                "Abstract search only. Regex syntax, matcher correspondence, intrinsics, source pairing and coercions are outside the proof."
+            ]);
+            ("Parity.UnicodeScan.sameFirstMatch", json!([]))
+        }
         Theorem::Paths => {
             result["scope"] =
                 json!("Ordered operand evaluation with pointwise equal visit guards and decisions");
@@ -246,11 +265,12 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
 
 pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     if args.len() < 2 {
-        return Err("usage: parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|JsxOrder.lean|JsxPaths.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+        return Err("usage: parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
     }
     let bytes = read_bounded(&args[1], CERTIFICATE_BYTES as u64)?;
     let selected = match bytes.as_str() {
         LEGACY => Some(Theorem::Bitwise),
+        UNICODE_SCAN => Some(Theorem::UnicodeScan),
         JSX_GUARD => Some(Theorem::Guard),
         JSX_PATHS => Some(Theorem::Paths),
         JSX_ORDER => Some(Theorem::Order),
