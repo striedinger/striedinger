@@ -232,9 +232,9 @@ pub(super) fn record_discard(report: &mut Json, count: usize) {
         .as_str()
         .expect("runtime scope");
     report["observable_equivalence"] = json!(format!(
-        "{observation} Also permits a final parameter return in private synchronous helpers used only as direct call statements. Normal call values are discarded. Effects and throws remain observable."
+        "{observation} Also permits a final parameter return and the same parameter on existing bare exits in private synchronous helpers used only as direct call statements. Normal call values are discarded. Effects and throws remain observable."
     ));
-    report["trusted_computing_base"].as_array_mut().expect("runtime trust").push(json!("Oxc symbol resolution and spans, Parity private call, parameter read and exact prefix checks"));
+    report["trusted_computing_base"].as_array_mut().expect("runtime trust").push(json!("Oxc symbol resolution and spans, Parity private call, parameter binding, exit pairing and exact byte reconstruction checks"));
     report["discard_rule"] = json!({"model":"discarded-returns-v1","theorem":"Parity.Discard.sameCalls","sha256":sha256(crate::proof::DISCARD.as_bytes()),"checked_during_emission":false});
 }
 
