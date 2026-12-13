@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { first } from "./query.mjs";
 import { page } from "./page.mjs";
+import { load } from "./loader.mjs";
 
 const nullResult = process.argv[2];
 assert.equal(first(null), nullResult === "null" ? null : undefined);
@@ -18,3 +19,23 @@ for (const query of cases) {
   const name = params.getAll("name")[0]?.trim().replaceAll(/\s+/g, " ") ?? "missing";
   assert.deepEqual(page(record), [name, Number.isFinite(id) ? id : -1]);
 }
+
+const error = new Error("offline");
+const requests = [];
+function select(value) {
+  requests.push(value);
+  if (value === "reject") throw error;
+  if (value === "replacement") return "";
+  if (value === "empty") return undefined;
+  return value;
+}
+for (const [name, result] of [["BX", "B"], ["😀X", "😀"], ["empty", undefined], ["reject", "offline"]]) {
+  const query = Promise.resolve({ name: [name, "ignore"], id: "42" });
+  assert.deepEqual(await load({ query, select }), { result, index: 42 });
+}
+await assert.rejects(load({ query: Promise.reject(error), select }), (caught) => caught === error);
+let settled = false;
+load({ query: new Promise(() => {}), select }).then(() => { settled = true; });
+await new Promise((resolve) => setTimeout(resolve, 0));
+assert.equal(settled, false);
+assert.deepEqual(requests, ["BX", "replacement", "😀X", "replacement", "empty", "reject"]);

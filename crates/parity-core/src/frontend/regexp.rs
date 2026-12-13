@@ -130,7 +130,7 @@ fn operand<'a>(
     let Expression::StaticMemberExpression(m) = &call.callee else {
         return None;
     };
-    if call.optional || m.optional {
+    if call.optional || (m.optional && m.property.name != "replace") {
         return None;
     }
     let args = call.arguments.as_slice();
@@ -162,7 +162,11 @@ fn operand<'a>(
         ("replaceAll", [_, arg]) if arg.as_expression().is_some() => "replaceAll",
         _ => return None,
     };
-    Some((method, args.first()?.as_expression()?))
+    let operand = args.first()?.as_expression()?;
+    if m.optional && !matches!(operand, Expression::RegExpLiteral(_)) {
+        return None;
+    }
+    Some((method, operand))
 }
 
 fn stored<'a>(

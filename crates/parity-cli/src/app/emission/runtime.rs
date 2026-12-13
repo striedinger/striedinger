@@ -194,7 +194,20 @@ pub(super) fn linked_checks(outputs: &[Snapshot; 2], report: &mut Json) {
     }
     let files = outputs.each_ref().map(|s| s.module_files().collect());
     let start = std::time::Instant::now();
-    if let Some(analysis) = parity_core::query_projections(files.each_ref()) {
+    if let Some((analysis, loaders)) = parity_core::query_analysis(files.each_ref()) {
+        if let Some(items) = loaders {
+            report["query_loaders"] = json!({
+            "schema_version":"parity.query-loaders.v1",
+            "scope":"Only the listed initialized loader calls under the query_projections restricted contract. No rendering, framework, module initialization or aggregate verdict.",
+            "input_domain":"Matching ordinary data props. The query prop is a standard promise with corresponding settlement, yielding a fresh query record on fulfillment.",
+            "observable_equivalence":"Equal finite effect traces including service requests, and corresponding pending, rejection or fulfillment observations including JSX descriptors when reached.",
+            "assumptions":["All query_projections restrictions apply. Each client names its proved consumer path. The same primitive receiver and standard intrinsic requirements apply to changed dependency calls.", "Corresponding initialized bindings and states, transitive imports, host choices including clock and service replies, and deterministic JSX factories. No other observation of changed code or out-of-contract reentry.", "Standard same-realm promises, matching schedules, no interfering jobs, hooks, user thenables, timing or resource observations."],
+            "trusted_computing_base":["Query projection checks, Oxc binding resolution and TypeScript emission", "Parity direct import and sole awaited input checks, identical loader continuation, direct dependency byte or string equivalence and asynchronous composition"],
+            "rule":{"model": "query-loader-v1", "theorem": "Parity.QueryLoader.sameTrace", "sha256": sha256(crate::proof::QUERY_LOADER.as_bytes()), "checked_during_emission": false},
+            "resource_budget":{"candidates": 64, "matches": 8, "imports_per_loader": 16, "props": 64, "syntax_units": 8192},
+            "analysis":items
+            });
+        }
         report["query_projections"] = json!({
             "schema_version":"parity.query-projections.v1",
             "scope":"Listed initialized exports only. No framework delivery, route reachability, whole module or application verdict. No change to aggregate coverage.",

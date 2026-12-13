@@ -16,7 +16,9 @@ use std::{
 };
 
 pub(crate) const SEARCH_PARAM: &str = include_str!("../../parity-core/proofs/SearchParam.lean");
+pub(crate) const QUERY_LOADER: &str = include_str!("../../parity-core/proofs/QueryLoader.lean");
 const SEARCH_PARAM_AUDIT: &str = "'Parity.SearchParam.query' does not depend on any axioms";
+const QUERY_LOADER_AUDIT: &str = "'Parity.QueryLoader.sameTrace' does not depend on any axioms";
 pub(crate) const DISCARD: &str = include_str!("../../parity-core/proofs/Discard.lean");
 const DISCARD_AUDIT: &str = "'Parity.Discard.sameCalls' does not depend on any axioms";
 pub(crate) const CALLBACK: &str = include_str!("../../parity-core/proofs/Callback.lean");
@@ -219,6 +221,7 @@ enum Theorem {
     RangeWrite,
     Discard,
     SearchParam,
+    QueryLoader,
     Callback,
 }
 
@@ -393,6 +396,22 @@ fn describe_search_param(result: &mut Json) -> (&'static str, Json) {
     ("Parity.SearchParam.query", json!([]))
 }
 
+fn describe_query_loader(result: &mut Json) -> (&'static str, Json) {
+    result["scope"] = json!(
+        "Abstract asynchronous loader simulation with related initial states and matching steps"
+    );
+    result["semantic_model"] = json!("query-loader-v1");
+    result["evidence_kind"] = json!("lean-query-loader");
+    result["input_domain"] = json!(["abstract-loader-traces"]);
+    result["observable_equivalence"] = json!(
+        "same request trace and optional outcome for every finite sequence of corresponding replies"
+    );
+    result["limitations"] = json!([
+        "Abstract theorem only. Assumes the client relation and step simulation. No proof of source correspondence, scheduling or service semantics."
+    ]);
+    ("Parity.QueryLoader.sameTrace", json!([]))
+}
+
 fn describe_discard(result: &mut Json) -> (&'static str, Json) {
     result["scope"] =
         json!("Private calls with identical recursive bodies and discarded normal results");
@@ -468,6 +487,7 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
         }
         Theorem::Discard => describe_discard(result),
         Theorem::SearchParam => describe_search_param(result),
+        Theorem::QueryLoader => describe_query_loader(result),
         Theorem::Callback => {
             result["scope"] = json!(
                 "Ordinary callback completion over shared body outcomes and an adaptive caller"
@@ -555,6 +575,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
         Theorem::RangeWrite => (RANGE_WRITE, RANGE_WRITE_AUDIT),
         Theorem::Discard => (DISCARD, DISCARD_AUDIT),
         Theorem::SearchParam => (SEARCH_PARAM, SEARCH_PARAM_AUDIT),
+        Theorem::QueryLoader => (QUERY_LOADER, QUERY_LOADER_AUDIT),
         Theorem::Callback => (CALLBACK, CALLBACK_AUDIT),
         Theorem::Join => (JOIN, JOIN_AUDIT),
         Theorem::RoleQueries => (ROLE_QUERIES, ROLE_QUERIES_AUDIT),
@@ -604,7 +625,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
 
 pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     if args.len() < 2 {
-        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|DataProps.lean|ArrayCallbacks.lean|ArrayForward.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|UnicodeRuns.lean|RoleQueries.lean|SubtreeQueries.lean|ListQueries.lean|ListVisits.lean|Discard.lean|SearchParam.lean|Callback.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|DataProps.lean|ArrayCallbacks.lean|ArrayForward.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|UnicodeRuns.lean|RoleQueries.lean|SubtreeQueries.lean|ListQueries.lean|ListVisits.lean|Discard.lean|SearchParam.lean|QueryLoader.lean|Callback.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
     }
     let bytes = read_bounded(&args[1], CERTIFICATE_BYTES as u64)?;
     if args
@@ -618,6 +639,7 @@ pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
         RANGE_WRITE => Some(Theorem::RangeWrite),
         DISCARD => Some(Theorem::Discard),
         SEARCH_PARAM => Some(Theorem::SearchParam),
+        QUERY_LOADER => Some(Theorem::QueryLoader),
         CALLBACK => Some(Theorem::Callback),
         JOIN => Some(Theorem::Join),
         ROLE_QUERIES => Some(Theorem::RoleQueries),

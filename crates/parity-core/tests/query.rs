@@ -170,3 +170,139 @@ fn consumer_budget_cannot_return_a_partial_call_list() {
         assert_eq!(blocked(&compare(&p, &p)), n > 32);
     }
 }
+
+const LOADER: &str = r"import {jsx as h} from 'react/jsx-runtime';
+import {page as state} from './page';
+import {Card} from './card';
+import {get} from './service';
+export async function load({query:q, locale}) {
+    const value = state(await q);
+    const data = await get(value);
+    return h(Card, {locale, data});
+}";
+const SERVICE: &str = "export function get(s){return s?.replace(/X$/,'')}";
+const UPDATED: &str = "export function get(s){return s?.replace(/X$/u,'')}";
+
+fn loaders(a: &str, b: &str, service: &str) -> Value {
+    let mut pair = [files(ARRAY, PAGE, DEP), files(STRING, PAGE, DEP)];
+    add_loader(&mut pair[0], a, SERVICE);
+    add_loader(&mut pair[1], b, service);
+    let (_, matched) = parity_core::query_analysis(pair.each_ref()).unwrap();
+    json!(matched)
+}
+
+fn add_loader<'a>(fs: &mut BTreeMap<String, ProjectFile<'a>>, loader: &'a str, api: &'a str) {
+    for (path, text) in [
+        ("loader.js", loader),
+        ("card.js", "export function Card(){}"),
+        ("service.js", api),
+    ] {
+        fs.insert(
+            path.to_owned(),
+            ProjectFile {
+                path,
+                text: Some(text),
+            },
+        );
+    }
+}
+
+#[test]
+fn loader_links_the_awaited_query_slot_and_all_direct_imports() {
+    let report = loaders(LOADER, LOADER, UPDATED);
+    let row = &report["matches"][0];
+    assert_eq!(row["query_prop"], "query");
+    assert_eq!(row["client"], "page.js");
+    assert_eq!(row["props"], json!(["data", "locale"]));
+    assert_eq!(row["component"], "Card");
+    let deps = &row["dependencies"];
+    assert_eq!(deps[0]["export"], "Card");
+    assert_eq!(deps[1]["regexp_sites"][0]["method"], "replace");
+    assert_eq!(
+        deps[1]["emitted_sha256"][1],
+        parity_core::sha256(UPDATED.as_bytes())
+    );
+}
+
+#[test]
+fn a_common_loader_must_isolate_the_query_and_client() {
+    for mutation in [
+        LOADER.replace("query:q", "query:q=null"),
+        LOADER.replace("query:q", "['query']:q"),
+        LOADER.replace("query:q", "query:q,query:other"),
+        LOADER.replace("query:q", "query:q,...rest"),
+        LOADER.replace("await q", "await other"),
+        LOADER.replace("await q", "(await q)??{}"),
+        LOADER.replace("await q", "await q,0"),
+        LOADER.replace("state(await", "state?.(await"),
+        LOADER.replace("state(await", "state.call(null,await"),
+        LOADER.replace("get(value)", "get(q)"),
+        LOADER.replace("get(value)", "get(state)"),
+        LOADER.replace("get(value)", "get(arguments)"),
+        LOADER.replace("get(value)", "get(load)"),
+        LOADER.replace("get(value)", "get(eval('state'))"),
+        LOADER.replace("get(value)", "get(import('./query'))"),
+        LOADER.replace("get(value)", "get(this)"),
+        LOADER.replace("locale})", "state})"),
+        LOADER.replace("page as", "other as"),
+        LOADER.replace("./card", "./absent"),
+        LOADER.replace("react/jsx-runtime", "custom"),
+        LOADER.replace("locale, data", "...data"),
+        format!("{LOADER} export {{state}}"),
+        format!("{LOADER} const extra=state"),
+        format!("{LOADER} function run(){{return state(null)}}"),
+    ] {
+        assert!(
+            loaders(&mutation, &mutation, UPDATED).is_null(),
+            "{mutation}"
+        );
+    }
+}
+
+#[test]
+fn loader_and_service_mutations_cannot_inherit_the_query_proof() {
+    for edit in [
+        LOADER.replace("locale, data", "locale, data:0"),
+        LOADER.replace("await get", "get"),
+        LOADER.replace("get(value)", "get(null)"),
+    ] {
+        assert!(loaders(LOADER, &edit, UPDATED).is_null());
+    }
+    for edit in [
+        UPDATED.replace('X', "."),
+        UPDATED.replace('X', "Y"),
+        UPDATED.replace("''", "'Z'"),
+        UPDATED.replace("?.", "."),
+        format!("{UPDATED} throw 0;"),
+    ] {
+        assert!(loaders(LOADER, LOADER, &edit).is_null(), "{edit}");
+    }
+}
+
+#[test]
+fn optional_replace_requires_the_same_short_circuit_and_fresh_literal() {
+    use parity_core::string_intrinsic_equivalence;
+    let expr = "entity.tripUpdate?.trip.routeId?.replace(/X$/,'')";
+    let candidate = expr.replace("/,", "/u,");
+    for pair in [[expr, candidate.as_str()], [candidate.as_str(), expr]] {
+        assert!(string_intrinsic_equivalence(pair).unwrap().is_some());
+        assert!(
+            parity_core::regexp_intrinsic_equivalence(pair)
+                .unwrap()
+                .is_none()
+        );
+    }
+    for bad in [
+        "s?.replace(/./,'')",
+        "s?.replace?.(/X/,'')",
+        "const re=/X/;s?.replace(re,'')",
+        "s?.replace(/X/,...args)",
+    ] {
+        let other = bad.replace("/,", "/u,").replace("/;", "/u;");
+        assert!(
+            string_intrinsic_equivalence([bad, &other])
+                .unwrap()
+                .is_none()
+        );
+    }
+}
