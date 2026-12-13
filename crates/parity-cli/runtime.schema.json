@@ -378,6 +378,7 @@
       }
     },
     "routes": { "$ref": "#/$defs/routeInventory" },
+    "prop_links": { "$ref": "#/$defs/propLinkReport" },
     "loader_checks": { "$ref": "#/$defs/loaderReport" },
     "script_checks": { "$ref": "#/$defs/scriptReport" },
     "registration_checks": { "$ref": "#/$defs/registrationReport" },
@@ -714,6 +715,241 @@
         },
         "selection": {
           "$ref": "#/$defs/asyncSpan"
+        }
+      },
+      "additionalProperties": false
+    },
+    "propSite": {
+      "type": "object",
+      "required": ["import", "specifier", "factory", "call", "config", "supplied"],
+      "properties": {
+        "import": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "specifier": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "factory": {
+          "enum": ["jsx", "jsxs"]
+        },
+        "call": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "config": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "supplied": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:parity:emission:v1#/$defs/text",
+            "maxLength": 256,
+            "pattern": "^[^0-9]",
+            "not": {
+              "enum": ["key", "ref", "__proto__", "__source", "__self"]
+            }
+          },
+          "minItems": 0,
+          "maxItems": 32,
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "propLink": {
+      "type": "object",
+      "required": [
+        "caller",
+        "caller_sha256",
+        "provider",
+        "component",
+        "local",
+        "call_sha256",
+        "sites"
+      ],
+      "properties": {
+        "caller": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "caller_sha256": {
+          "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256"
+        },
+        "provider": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "component": {
+          "type": "object",
+          "required": ["emitted_sha256", "binding"],
+          "properties": {
+            "emitted_sha256": {
+              "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256"
+            },
+            "binding": {
+              "$ref": "#/$defs/propsBinding"
+            }
+          },
+          "additionalProperties": false
+        },
+        "local": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "call_sha256": {
+          "$ref": "urn:parity:emission:v1#/$defs/sha256"
+        },
+        "sites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/propSite"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      },
+      "additionalProperties": false
+    },
+    "propLinkBinding": {
+      "type": "object",
+      "required": [
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "assumptions",
+        "trusted_computing_base",
+        "model_sha256",
+        "schema_version",
+        "checked_during_emission",
+        "resource_budget",
+        "analysis"
+      ],
+      "properties": {
+        "scope": {
+          "const": "Component binding relocation at listed direct JSX calls only. No proof of caller evaluation, reachability, all uses, rendering, modules or application parity."
+        },
+        "input_domain": {
+          "const": "Both listed calls reached after corresponding field evaluations, with arbitrary paired values, aliasing and initialized bindings."
+        },
+        "observable_equivalence": {
+          "const": "The ordinary keyless config passes through, giving the same bound values, defaults and ordered rest entries to the unchanged component continuation."
+        },
+        "assumptions": {
+          "const": [
+            "Standard strict ESM and recorded import resolution. Corresponding live dependencies, globals and external choices.",
+            "Production React jsx and jsxs pass an ordinary keyless config through. No prototype changes, defaultProps, cloning, mutation, intercepted dispatch or prop substitution before invocation.",
+            "Same continuation for unchanged code, with corresponding states and identities. No other use exposes the modified declarations.",
+            "Exclude source, locations, stack frames, instrumentation, allocation, timing, resources and weak reachability."
+          ]
+        },
+        "trusted_computing_base": {
+          "const": [
+            "Git, filesystem, SHA-256, pinned TypeScript emission, Oxc AST and bindings",
+            "Parity provider relocation, import resolution, literal property checks, key interning, React and ECMAScript correspondence and Lean renderer",
+            "Lean 4.36.0 toolchain and kernel for checked artifacts only"
+          ]
+        },
+        "model_sha256": {
+          "const": "954d22b74f3cb44c1b804c01857ee1bc6fa9d498f614b3a234d227ff196a1cbd"
+        },
+        "schema_version": {
+          "const": "parity.prop-links.v1"
+        },
+        "checked_during_emission": {
+          "const": false
+        },
+        "resource_budget": {
+          "const": {
+            "provider_candidates": 512,
+            "caller_candidates": 512,
+            "providers": 32,
+            "matches": 256,
+            "references_per_binding": 32,
+            "fields": 32,
+            "syntax_units": 8192
+          }
+        },
+        "analysis": {
+          "type": "object",
+          "required": ["providers_scanned", "callers_scanned", "skipped", "truncated", "matches"],
+          "properties": {
+            "providers_scanned": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            },
+            "callers_scanned": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            },
+            "skipped": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1024
+            },
+            "truncated": {
+              "type": "boolean"
+            },
+            "matches": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/propLink"
+              },
+              "minItems": 0,
+              "maxItems": 256
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "propLinkReport": {
+      "type": "object",
+      "required": [
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "assumptions",
+        "trusted_computing_base",
+        "model_sha256",
+        "schema_version",
+        "checked_during_emission",
+        "resource_budget",
+        "analysis",
+        "duration_ms"
+      ],
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/propLinkBinding/properties/scope"
+        },
+        "input_domain": {
+          "$ref": "#/$defs/propLinkBinding/properties/input_domain"
+        },
+        "observable_equivalence": {
+          "$ref": "#/$defs/propLinkBinding/properties/observable_equivalence"
+        },
+        "assumptions": {
+          "$ref": "#/$defs/propLinkBinding/properties/assumptions"
+        },
+        "trusted_computing_base": {
+          "$ref": "#/$defs/propLinkBinding/properties/trusted_computing_base"
+        },
+        "model_sha256": {
+          "$ref": "#/$defs/propLinkBinding/properties/model_sha256"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/propLinkBinding/properties/schema_version"
+        },
+        "checked_during_emission": {
+          "$ref": "#/$defs/propLinkBinding/properties/checked_during_emission"
+        },
+        "resource_budget": {
+          "$ref": "#/$defs/propLinkBinding/properties/resource_budget"
+        },
+        "analysis": {
+          "$ref": "#/$defs/propLinkBinding/properties/analysis"
+        },
+        "duration_ms": {
+          "type": "number",
+          "minimum": 0
         }
       },
       "additionalProperties": false
