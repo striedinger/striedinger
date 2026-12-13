@@ -90,11 +90,11 @@ target/release/parity emission --runtime --assume-string-intrinsics before/ afte
 target/release/parity verify-proof crates/parity-core/proofs/UnicodeMatches.lean
 ```
 
-`--assume-string-intrinsics` selects `isolated-esm-string-v1` and includes the RegExp assumptions above. With `--assume-global-undefined` it selects `isolated-esm-string-callback-v1`. Neither assumption is inferred from TypeScript. Keep the default if these preconditions are uncertain.
+`--assume-string-intrinsics` selects `isolated-esm-string-v2` and includes the RegExp assumptions above. With `--assume-global-undefined` it selects `isolated-esm-string-callback-v2`. Neither assumption is inferred from TypeScript. Keep the default if these preconditions are uncertain.
 
 Every changed string call must have a primitive string receiver. All relevant String and RegExp intrinsics must retain their standard implementations, including prototype properties, flag accessors, symbol methods, constructor and species, throughout evaluation. This includes evaluation of arguments and replacement callbacks. A custom `match` can read `pattern.unicode` directly. A custom `RegExp[Symbol.species]` can inspect the flags passed by `split`. Either invalidates the guarantee. The application scan records these obligations and does not discharge them. Review the changed sites on both sides, including transitive callers and dependencies.
 
-The following calls must use a fresh first-argument literal from the same nonempty, non-surrogate grammar as `test` and `exec`. Only the final `u` can change. Receivers are limited to identifiers, string and template literals, calls and static or computed member reads. Method names must use ordinary dot access. No spread, optional dispatch, extra arguments, `matchAll`, ignore-case matching, wildcard or zero-width patterns qualify.
+The following calls must use a fresh literal or an eligible module constant as the first argument, with a pattern from the same nonempty, non-surrogate grammar as `test` and `exec`. Only the final `u` can change. Receivers are limited to identifiers, string and template literals, calls and static or computed member reads. Method names must use ordinary dot access. No spread, optional dispatch, extra arguments, `matchAll`, ignore-case matching, wildcard or zero-width patterns qualify.
 
 | Call                                    | Flag pairs                    |
 | --------------------------------------- | ----------------------------- |
@@ -112,6 +112,27 @@ The argument above gives the same successful attempts at corresponding boundarie
 [UnicodeMatches.lean](../proofs/UnicodeMatches.lean) checks the abstract scan step for arbitrary finite sequences of aligned attempts. Each success supplies a payload and a width of one plus a natural number. The scan skips attempts until the previous end. Expanding each blocked pair into two blocked code units preserves the entire list of start offsets, end offsets and payloads. Lean checks this without axioms. Equal attempts, regex translation, host dispatch, substitution and the emitted modules remain outside the theorem. Runtime scans use the Rust rule and do not invoke Lean per site.
 
 The report requires both `assume_string_intrinsics` and `assume_regexp_intrinsics`. For `regexp_equivalence` rows with `comma_bytes`, first delete the indicated object binding commas from each raw emission in descending order. Parity reparses and verifies the binding identity independently per side. Apply `regexp_sites` to the intermediate bytes as above, then check the common digest. Without `comma_bytes`, spans address raw emitted bytes.
+
+#### Module-private patterns and anchored attempts
+
+Version 2 also checks direct `const` literal initializers in plain module statements. Parity resolves every reference to the binding on each side. It requires 1–128 references, all using the same permitted method and argument position. A write, alias, export, escape, `lastIndex` read or arbitrary property access prevents this rule. Any identifier reference to `eval` anywhere in the module also disables stored-pattern matching. Each `binding` gives the paired declaration identifier and all reference spans in the same intermediate bytes as `literals`. Check receiver assumptions at **every** recorded use.
+
+A successful binding check confines the regex object to that set of operations. Non-global, non-sticky executions leave its index alone. Global string operations reset the index before scanning. Replacement may evaluate user code, but it collects matches before invoking a functional replacement. Reentrant calls only have access to the same permitted operations. Under the intrinsic policy there is no way for a caller to inspect the differing flag through these uses. Module cycles can expose an uninitialized binding on both sides. The argument relies on Oxc's complete reference resolution, the strict ESM environment and the absence of reflective access already required by the runtime policy.
+
+For non-global `test` and `exec` only, a top-level `^` or `$` in an alternative may satisfy that alternative's consumption requirement. A successful zero-width path must then be at the start or end of the input. Neither is inside a surrogate pair. Thus the additional legacy search position still cannot succeed. All other terms are still checked, even inside optional groups. The abstract nonempty Lean search theorem does not cover zero-width matches.
+
+#### Optional Unicode 17 case folding
+
+```sh
+target/release/parity emission --runtime --assume-string-intrinsics=unicode-17 before/ after/
+python3 crates/parity-core/conformance/check-folding.py CaseFolding.txt
+```
+
+This alternative selects `isolated-esm-string-u17-v2` or `isolated-esm-string-u17-callback-v2`. It includes the string and RegExp requirements and assumes **Unicode 17.0.0** default case conversion and simple or common case folding. A report carries `assume_unicode`, `case_folding_sha256` and a `case_folding` version at each affected literal. Use only if that is the actual target runtime contract. Use the unversioned string flag to keep case-insensitive edits unsupported.
+
+The only additional flag pairs are `i` to `iu` and `gi` to `giu`, in either direction, with the same per-method global restrictions. In this mode the allowed consuming atoms are ASCII literals and positive ASCII ranges excluding all of `KkSs`, plus `\d`. The checks apply recursively. The verifier rejects `\w`, non-ASCII atoms and ranges touching any excluded letter.
+
+Under [ECMA-262 Canonicalize](https://tc39.es/ecma262/#sec-runtime-semantics-canonicalize-ch), legacy ignore-case mode uses default uppercase conversion and prevents a non-ASCII character from canonicalizing to ASCII. Unicode mode uses common or simple folds. Both identify exactly the same ASCII letter pairs within ASCII. The audit script checks the SHA-256 of [Unicode 17 CaseFolding.txt](https://github.com/unicode-org/icu/blob/release-78.1/icu4c/source/data/unidata/CaseFolding.txt), verifies all ASCII mappings and enumerates all non-ASCII preimages of ASCII. The two extras are U+017F (long s) and U+212A (Kelvin sign), folding to `s` and `k`. Consequently the admitted atoms match the same single code units in both modes. A range such as `[a-z]` is unsafe even if the source contains neither `s` nor `k`. The data audit is reproducible offline given the pinned file. Parity uses this derived exclusion set and does not fetch tables at runtime.
 
 ### Callback returns under an explicit global assumption
 
@@ -384,8 +405,10 @@ With `--runtime`, the same historical comparison classified another 298 changed 
 
 In the same historical comparison, opting into standard RegExp intrinsics covered 14 additional calls across 13 files. The 587 unresolved paths still blocked the aggregate and all four export differences from the string probes remained. On just the 1,067 supported edits, three fresh runtime runs with the extra assumption passed in a median 7.73 seconds. Ordinary runtime mode left 13 unresolved. Adding `i` to one changed pattern blocked the conditional pass.
 
-The stronger string policy covered 47 further paths, including six with binding edits, leaving 540 unresolved. With the additional standard `undefined` assumption, 538 of 1,654 changed paths remained unresolved and the aggregate stayed `UNSUPPORTED`. The four string probe differences persisted. The median wall time for that combined run was 7.93 seconds over three release CLI processes after one warmup (AMD EPYC 9V74, four CPU quota, 16 GiB, Rust 1.100.1, TypeScript 7.0.2). An independent Acorn parse verified all 91 accepted regex sites across 60 files.
+The original v1 string policy covered 47 further paths, including six with binding edits, leaving 540 unresolved. With the additional standard `undefined` assumption, 538 of 1,654 changed paths remained unresolved and the aggregate stayed `UNSUPPORTED`. The four string probe differences persisted. The median wall time for that combined run was 7.93 seconds over three release CLI processes after one warmup (AMD EPYC 9V74, four CPU quota, 16 GiB, Rust 1.100.1, TypeScript 7.0.2). An independent Acorn parse verified all 91 accepted regex sites across 60 files.
 
 As a positive control, applying just the 1,116 supported edits to the old Web tree yielded `PROVEN_EQUIVALENT` under those assumptions in a median 7.01 seconds of CLI time over three runs. With only the earlier RegExp and `undefined` assumptions, 47 edits stayed open. Changing the `split` delimiter in both versions of `social-character-counter.tsx` from `\s+` to `.` while keeping the flag change blocked exactly that file. For example, splitting `"😀"` on a wildcard consumes two delimiters in legacy mode and one in Unicode mode.
+
+Version 2 of the string check covered four more files. Explicitly selecting Unicode 17 covered another 13. With the standard `undefined` assumption also enabled, the scan covered 1,133 changed paths and left 521 unresolved. All four differing export witnesses remained. The default `--runtime` policy still leaves 600 unresolved.
 
 For the Web cleanup from `261b69f9477b5d0838edd5797c9c7f8c1ddd46f5` to `ea851e399f6583665780842fc352fcd1721e1530`, the compiler produced identical output on 50 of 1,586 changed paths. The standalone comment rule covered 1,136 more. An independent Acorn pass reproduced all 2,196 removed ranges and checked raw tokens and line boundaries across the 1,136 pairs. The remaining 400 paths kept the result `UNSUPPORTED`. This is a different change set from the lint migration above.

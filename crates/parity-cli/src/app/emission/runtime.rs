@@ -2,6 +2,7 @@ use super::{BTreeMap, Json, Snapshot, identity, json, sha256};
 use parity_core::{
     ECMA262_REVISION, binding_identity, call_group_identity, callback_equivalence,
     comment_identity, regexp_intrinsic_equivalence, string_intrinsic_equivalence,
+    unicode17_intrinsic_equivalence,
 };
 
 pub(super) fn configure(report: &mut Json) {
@@ -38,10 +39,48 @@ fn assume_regexp(report: &mut Json) {
     report["resource_budget"]["regexp_pattern_bytes"] = json!(512);
 }
 
+#[derive(Clone, Copy)]
+enum Strings {
+    Standard,
+    Unicode17,
+}
+
+fn assume_strings(report: &mut Json, strings: Strings, callback: bool) {
+    report["semantic_model"] = json!(match (strings, callback) {
+        (Strings::Standard, false) => "isolated-esm-string-v2",
+        (Strings::Standard, true) => "isolated-esm-string-callback-v2",
+        (Strings::Unicode17, false) => "isolated-esm-string-u17-v2",
+        (Strings::Unicode17, true) => "isolated-esm-string-u17-callback-v2",
+    });
+    report["assume_string_intrinsics"] = json!(true);
+    report["assumptions"].as_array_mut().expect("assumptions").push(json!("At every changed string call the receiver is a primitive string. Standard String and RegExp intrinsics, prototypes, symbol methods, flag accessors, constructor and species remain unmodified throughout execution, including coercions and callbacks."));
+    report["input_domain"] = json!(
+        "Primitive strings at changed string calls. Other inputs subject to the recorded assumptions and selector_evidence."
+    );
+    report["observable_equivalence"] = json!(
+        "Runtime syntax identity, equal direct RegExp test and exec behavior and string match, split, replace and replaceAll results, UTF-16 offsets, captures, callback effects and abrupt completion. Further replacements under selector_evidence."
+    );
+    report["trusted_computing_base"].as_array_mut().expect("trust list").push(json!("Oxc module binding resolution, Parity pattern use and anchor checks, string call pairing, binding comma composition, repeated match and substitution semantics"));
+
+    report["resource_budget"]["references_per_regexp"] = json!(128);
+    if matches!(strings, Strings::Unicode17) {
+        report["assume_unicode"] = json!("17.0.0");
+        report["case_folding_sha256"] =
+            json!("ff8d8fefbf123574205085d6714c36149eb946d717a0c585c27f0f4ef58c4183");
+        report["assumptions"].as_array_mut().expect("assumptions").push(json!("RegExp canonicalization uses Unicode 17.0.0 default case conversion and simple or common case folding."));
+        report["trusted_computing_base"]
+            .as_array_mut()
+            .expect("trust list")
+            .push(json!(
+                "Unicode 17.0.0 CaseFolding.txt and Parity ASCII range exclusions"
+            ));
+    }
+}
+
 #[derive(Default, Clone, Copy)]
 pub(super) struct Policy {
     pub regexp: bool,
-    strings: bool,
+    strings: Option<Strings>,
     pub global_undefined: bool,
 }
 
@@ -52,7 +91,18 @@ pub(super) fn policy<'a>(
     let mut selected = Policy::default();
     while let [flag, rest @ ..] = args {
         let field = match flag.as_str() {
-            "--assume-string-intrinsics" => &mut selected.strings,
+            "--assume-string-intrinsics" | "--assume-string-intrinsics=unicode-17" => {
+                if selected.strings.is_some() {
+                    return Err(format!("duplicate runtime assumption {flag}"));
+                }
+                selected.strings = Some(if flag.ends_with("=unicode-17") {
+                    Strings::Unicode17
+                } else {
+                    Strings::Standard
+                });
+                args = rest;
+                continue;
+            }
             "--assume-regexp-intrinsics" => &mut selected.regexp,
             "--assume-global-undefined" => &mut selected.global_undefined,
             _ => break,
@@ -63,30 +113,21 @@ pub(super) fn policy<'a>(
         *field = true;
         args = rest;
     }
-    selected.regexp |= selected.strings;
+    selected.regexp |= selected.strings.is_some();
     if selected.regexp {
         assume_regexp(report);
     }
-    if selected.strings {
-        report["semantic_model"] = json!("isolated-esm-string-v1");
-        report["assume_string_intrinsics"] = json!(true);
-        report["assumptions"].as_array_mut().expect("assumptions").push(json!("At every changed string call the receiver is a primitive string. Standard String and RegExp intrinsics, prototypes, symbol methods, flag accessors, constructor and species remain unmodified throughout execution, including coercions and callbacks."));
-        report["input_domain"] = json!(
-            "Primitive strings at changed string calls. Other inputs subject to the recorded assumptions and selector_evidence."
-        );
-        report["observable_equivalence"] = json!(
-            "Runtime syntax identity, equal direct RegExp test and exec behavior and string match, split, replace and replaceAll results, UTF-16 offsets, captures, callback effects and abrupt completion. Further replacements under selector_evidence."
-        );
-        report["trusted_computing_base"].as_array_mut().expect("trust list").push(json!("Parity string call pairing, binding comma composition, repeated match and substitution semantics"));
+    if let Some(strings) = selected.strings {
+        assume_strings(report, strings, selected.global_undefined);
     }
     if selected.global_undefined {
-        report["semantic_model"] = json!(if selected.strings {
-            "isolated-esm-string-callback-v1"
-        } else if selected.regexp {
-            "isolated-esm-regexp-callback-v1"
-        } else {
-            "isolated-esm-callback-v1"
-        });
+        if selected.strings.is_none() {
+            report["semantic_model"] = json!(if selected.regexp {
+                "isolated-esm-regexp-callback-v1"
+            } else {
+                "isolated-esm-callback-v1"
+            });
+        }
         report["assume_global_undefined"] = json!(true);
         report["assumptions"].as_array_mut().expect("assumptions").push(json!("Every unbound undefined reference resolves without observable effects or exceptions to the standard undefined value throughout execution."));
         report["observable_equivalence"] = json!(format!(
@@ -95,7 +136,7 @@ pub(super) fn policy<'a>(
                 .as_str()
                 .expect("runtime scope")
         ));
-        if !selected.strings {
+        if selected.strings.is_none() {
             report["input_domain"] = json!(
                 "All JavaScript inputs for runtime rules under the recorded assumptions. See selector_evidence for further restrictions."
             );
@@ -112,10 +153,10 @@ pub(super) fn normalize(
     policy: Policy,
 ) -> BTreeMap<String, Json> {
     let mut evidence = BTreeMap::new();
-    let regex = if policy.strings {
-        string_intrinsic_equivalence
-    } else {
-        regexp_intrinsic_equivalence
+    let regex = match policy.strings {
+        Some(Strings::Standard) => string_intrinsic_equivalence,
+        Some(Strings::Unicode17) => unicode17_intrinsic_equivalence,
+        None => regexp_intrinsic_equivalence,
     };
     let [before, after] = outputs;
     for (key, left) in &mut before.files {

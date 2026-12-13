@@ -49,13 +49,25 @@ async function trace(scenario, two, candidate) {
   try {
     const result = candidate ? settle(pending, ...handlers) : pending.then(...handlers);
     events.push("returned");
-    then.call(result, undefined, () => {});
+    const observed = scenario.startsWith("observed_") ? () => events.push("observer") : undefined;
+    then.call(
+      scenario === "observed_all" ? Promise.all([Promise.resolve(), result]) : result,
+      observed,
+      () => {},
+    );
   } catch {
     events.push("threw");
   } finally {
     Promise.prototype.then = then;
   }
-  queueMicrotask(() => events.push("checkpoint"));
+  queueMicrotask(() => {
+    events.push("checkpoint");
+    if (scenario.startsWith("observed_"))
+      queueMicrotask(() => {
+        events.push("checkpoint_2");
+        if (scenario === "observed_all") queueMicrotask(() => events.push("checkpoint_3"));
+      });
+  });
   await new Promise((resolve) => setImmediate(resolve));
   return events;
 }
@@ -63,7 +75,13 @@ async function trace(scenario, two, candidate) {
 async function run() {
   const profiles = {};
   for (const profile of JSON.parse(require("node:fs").readFileSync(0, "utf8"))) {
-    const scenarios = ["native_fulfillment", "native_rejection", "instrumented_then"];
+    const scenarios = [
+      "native_fulfillment",
+      "native_rejection",
+      "instrumented_then",
+      "observed_fulfillment",
+      "observed_all",
+    ];
     if (profile.startsWith("unknown_")) scenarios.push("sync_thenable", "throwing_getter");
     const rows = [];
     for (const scenario of scenarios) {

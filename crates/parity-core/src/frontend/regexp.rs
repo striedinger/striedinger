@@ -1,4 +1,7 @@
-use super::{Expression, bindings, parse_bounded};
+use super::{
+    BindingPattern, Expression, Statement, VariableDeclarationKind, bindings, continuations,
+    parse_bounded,
+};
 use oxc_ast::{AstKind, ast::RegExpLiteral};
 use oxc_regular_expression::ast::{
     BoundaryAssertionKind, CharacterClassContents, CharacterClassContentsKind,
@@ -7,12 +10,23 @@ use oxc_regular_expression::ast::{
 use oxc_semantic::Semantic;
 use oxc_span::{ContentEq, SourceType};
 use serde::Serialize;
+use std::collections::BTreeMap;
 
 #[derive(Serialize)]
 pub struct RegExpSite {
     method: &'static str,
     literals: [[u32; 2]; 2],
     unicode_side: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    binding: Option<[Uses; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    case_folding: Option<&'static str>,
+}
+
+#[derive(Serialize)]
+struct Uses {
+    declaration: [u32; 2],
+    references: Vec<[u32; 2]>,
 }
 
 pub struct RegExpEquivalence {
@@ -21,27 +35,38 @@ pub struct RegExpEquivalence {
     pub canonical: String,
 }
 
-fn units(min: u32, max: u32) -> bool {
+fn units(min: u32, max: u32, folded: bool) -> bool {
+    if folded {
+        return min <= max
+            && max < 128
+            && b"KkSs"
+                .iter()
+                .copied()
+                .all(|c| !(min..=max).contains(&u32::from(c)));
+    }
     min <= max && max <= 0xffff && (max < 0xd800 || min > 0xdfff)
 }
 
-fn positive(kind: CharacterClassEscapeKind) -> bool {
+fn positive(kind: CharacterClassEscapeKind, folded: bool) -> bool {
+    if folded {
+        return matches!(kind, CharacterClassEscapeKind::D);
+    }
     matches!(
         kind,
         CharacterClassEscapeKind::D | CharacterClassEscapeKind::W | CharacterClassEscapeKind::S
     )
 }
 
-fn member(item: &CharacterClassContents<'_>) -> bool {
+fn member(item: &CharacterClassContents<'_>, folded: bool) -> bool {
     match item {
-        CharacterClassContents::Character(c) => units(c.value, c.value),
-        CharacterClassContents::CharacterClassRange(r) => units(r.min.value, r.max.value),
-        CharacterClassContents::CharacterClassEscape(e) => positive(e.kind),
+        CharacterClassContents::Character(c) => units(c.value, c.value, folded),
+        CharacterClassContents::CharacterClassRange(r) => units(r.min.value, r.max.value, folded),
+        CharacterClassContents::CharacterClassEscape(e) => positive(e.kind, folded),
         _ => false,
     }
 }
 
-fn consumes(term: &Term<'_>, depth: u8) -> Option<bool> {
+fn consumes(term: &Term<'_>, depth: u8, folded: bool) -> Option<bool> {
     if depth > 32 {
         return None;
     }
@@ -54,103 +79,225 @@ fn consumes(term: &Term<'_>, depth: u8) -> Option<bool> {
         {
             Some(false)
         }
-        Term::Character(c) if units(c.value, c.value) => Some(true),
-        Term::CharacterClassEscape(e) if positive(e.kind) => Some(true),
+        Term::Character(c) if units(c.value, c.value, folded) => Some(true),
+        Term::CharacterClassEscape(e) if positive(e.kind, folded) => Some(true),
         Term::CharacterClass(c)
             if !c.negative
                 && !c.strings
                 && c.kind == CharacterClassContentsKind::Union
                 && !c.body.is_empty()
-                && c.body.iter().all(member) =>
+                && c.body.iter().all(|item| member(item, folded)) =>
         {
             Some(true)
         }
-        Term::IgnoreGroup(g) if g.modifiers.is_none() => nonempty(&g.body, depth + 1),
-        Term::CapturingGroup(g) if g.name.is_none() => nonempty(&g.body, depth + 1),
+        Term::IgnoreGroup(g) if g.modifiers.is_none() => {
+            required(&g.body, depth + 1, folded, false)
+        }
+        Term::CapturingGroup(g) if g.name.is_none() => required(&g.body, depth + 1, folded, false),
         Term::Quantifier(q) if q.min <= 65535 && q.max.is_none_or(|n| n <= 65535) => {
-            let mandatory = consumes(&q.body, depth + 1)?;
+            let mandatory = consumes(&q.body, depth + 1, folded)?;
             Some(mandatory && q.min > 0)
         }
         _ => None,
     }
 }
 
-fn nonempty(body: &Disjunction<'_>, depth: u8) -> Option<bool> {
+fn required(body: &Disjunction<'_>, depth: u8, folded: bool, anchors: bool) -> Option<bool> {
     let mut all = !body.body.is_empty();
     for branch in &body.body {
         let mut required = false;
         for term in &branch.body {
-            required |= consumes(term, depth)?;
+            required |= consumes(term, depth, folded)?
+                || (anchors && matches!(term, Term::BoundaryAssertion(_)));
         }
         all &= required;
     }
     Some(all)
 }
 
-type Receiver<'a> = (&'static str, &'a RegExpLiteral<'a>);
+struct Receiver<'a> {
+    method: &'static str,
+    literal: &'a RegExpLiteral<'a>,
+    binding: Option<Uses>,
+}
+
+fn operand<'a>(
+    call: &'a super::CallExpression<'a>,
+    strings: bool,
+) -> Option<(&'static str, &'a Expression<'a>)> {
+    let Expression::StaticMemberExpression(m) = &call.callee else {
+        return None;
+    };
+    if call.optional || m.optional {
+        return None;
+    }
+    let args = call.arguments.as_slice();
+    let name = m.property.name.as_str();
+    if matches!(args, [arg] if arg.as_expression().is_some()) {
+        match name {
+            "test" => return Some(("test", &m.object)),
+            "exec" => return Some(("exec", &m.object)),
+            _ => {}
+        }
+    }
+    if !strings
+        || !matches!(
+            &m.object,
+            Expression::Identifier(_)
+                | Expression::StringLiteral(_)
+                | Expression::TemplateLiteral(_)
+                | Expression::CallExpression(_)
+                | Expression::StaticMemberExpression(_)
+                | Expression::ComputedMemberExpression(_)
+        )
+    {
+        return None;
+    }
+    let method = match (name, args) {
+        ("match", [_]) => "match",
+        ("split", [_]) => "split",
+        ("replace", [_, arg]) if arg.as_expression().is_some() => "replace",
+        ("replaceAll", [_, arg]) if arg.as_expression().is_some() => "replaceAll",
+        _ => return None,
+    };
+    Some((method, args.first()?.as_expression()?))
+}
+
+fn stored<'a>(
+    semantic: &Semantic<'a>,
+    allowed: &BTreeMap<u32, &'static str>,
+    decl: &'a oxc_ast::ast::VariableDeclarator<'a>,
+) -> Option<Receiver<'a>> {
+    let BindingPattern::BindingIdentifier(id) = &decl.id else {
+        return None;
+    };
+    let Expression::RegExpLiteral(literal) = decl.init.as_ref()? else {
+        return None;
+    };
+    let symbol = id.symbol_id.get()?;
+    let scope = semantic.scoping();
+    if !scope.symbol_redeclarations(symbol).is_empty() {
+        return None;
+    }
+    let mut method = None;
+    let mut references = Vec::new();
+    for r in scope.get_resolved_references(symbol) {
+        if r.is_write() || references.len() >= 128 {
+            return None;
+        }
+        let AstKind::IdentifierReference(reference) = semantic.nodes().kind(r.node_id()) else {
+            return None;
+        };
+        let current = *allowed.get(&reference.span.start)?;
+        if method.is_some_and(|previous| previous != current) {
+            return None;
+        }
+        method = Some(current);
+        references.push([reference.span.start, reference.span.end]);
+    }
+    references.sort_unstable();
+    Some(Receiver {
+        method: method?,
+        literal,
+        binding: Some(Uses {
+            declaration: [id.span.start, id.span.end],
+            references,
+        }),
+    })
+}
 
 fn receivers<'a>(semantic: &Semantic<'a>, strings: bool) -> Vec<Receiver<'a>> {
     let mut result = Vec::new();
+    let mut allowed = BTreeMap::new();
     for node in semantic.nodes().iter() {
         let AstKind::CallExpression(call) = node.kind() else {
             continue;
         };
-        let Expression::StaticMemberExpression(m) = &call.callee else {
-            continue;
-        };
-        if call.optional || m.optional {
-            continue;
-        }
-        let args = call.arguments.as_slice();
-        let name = m.property.name.as_str();
-        if let Expression::RegExpLiteral(re) = &m.object
-            && matches!(args, [arg] if arg.as_expression().is_some())
-        {
-            match name {
-                "test" => result.push(("test", &**re)),
-                "exec" => result.push(("exec", &**re)),
+        if let Some((method, expr)) = operand(call, strings) {
+            match expr {
+                Expression::RegExpLiteral(literal) => result.push(Receiver {
+                    method,
+                    literal,
+                    binding: None,
+                }),
+                Expression::Identifier(id) if strings => {
+                    allowed.insert(id.span.start, method);
+                }
                 _ => {}
             }
         }
-        if strings
-            && matches!(
-                &m.object,
-                Expression::Identifier(_)
-                    | Expression::StringLiteral(_)
-                    | Expression::TemplateLiteral(_)
-                    | Expression::CallExpression(_)
-                    | Expression::StaticMemberExpression(_)
-                    | Expression::ComputedMemberExpression(_)
-            )
-            && let Some(Expression::RegExpLiteral(re)) =
-                args.first().and_then(|arg| arg.as_expression())
-        {
-            let method = match (name, args) {
-                ("match", [_]) => "match",
-                ("split", [_]) => "split",
-                ("replace", [_, arg]) if arg.as_expression().is_some() => "replace",
-                ("replaceAll", [_, arg]) if arg.as_expression().is_some() => "replaceAll",
-                _ => continue,
-            };
-            result.push((method, &**re));
+    }
+    if !allowed.is_empty() && !continuations::dynamic(semantic) {
+        for statement in &semantic.nodes().program().body {
+            if let Statement::VariableDeclaration(vars) = statement
+                && vars.kind == VariableDeclarationKind::Const
+            {
+                result.extend(
+                    vars.declarations
+                        .iter()
+                        .filter_map(|d| stored(semantic, &allowed, d)),
+                );
+            }
         }
     }
-    result.sort_unstable_by_key(|(_, r)| r.span.start);
+    result.sort_unstable_by_key(|r| r.literal.span.start);
     result
 }
 
-fn compare(sources: [&str; 2], [left, right]: [Vec<Receiver<'_>>; 2]) -> Option<RegExpEquivalence> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Policy {
+    Direct,
+    Strings,
+    Unicode17,
+}
+
+fn grammar(
+    plain: &str,
+    method: &str,
+    policy: Policy,
+    [a, b]: [&RegExpLiteral<'_>; 2],
+) -> Option<bool> {
+    let (pattern, flags) = plain.rsplit_once('/')?;
+    let folded = flags.ends_with('i');
+    if pattern.len() > 513 || (folded && policy != Policy::Unicode17) {
+        return None;
+    }
+    let base = flags.strip_suffix('i').unwrap_or(flags);
+    let valid = match method {
+        "replaceAll" => base == "g",
+        "replace" | "match" => matches!(base, "" | "g"),
+        _ => base.is_empty(),
+    };
+    if !valid {
+        return None;
+    }
+    let anchors = policy != Policy::Direct && matches!(method, "test" | "exec");
+    let original = a.regex.pattern.pattern.as_deref()?;
+    let candidate = b.regex.pattern.pattern.as_deref()?;
+    (required(&original.body, 0, folded, anchors)?
+        && required(&candidate.body, 0, folded, anchors)?
+        && original.content_eq(candidate))
+    .then_some(folded)
+}
+
+fn compare(
+    sources: [&str; 2],
+    [left, right]: [Vec<Receiver<'_>>; 2],
+    policy: Policy,
+) -> Option<RegExpEquivalence> {
     if left.len() != right.len() {
         return None;
     }
     let mut sites = Vec::new();
     let mut canonical = String::with_capacity(sources[0].len());
     let mut cursor = [0, 0];
-    for ((method, a), (other, b)) in left.into_iter().zip(right) {
-        if method != other {
+    for (first, second) in left.into_iter().zip(right) {
+        let method = first.method;
+        let patterns = [first.literal, second.literal];
+        if method != second.method {
             return None;
         }
-        let literals = [a, b].map(|r| [r.span.start, r.span.end]);
+        let literals = patterns.map(|r| [r.span.start, r.span.end]);
         let [[x, y], [u, v]] = literals.map(|span| span.map(|i| i as usize));
         let before = sources[0].get(x..y)?;
         let after = sources[1].get(u..v)?;
@@ -167,22 +314,12 @@ fn compare(sources: [&str; 2], [left, right]: [Vec<Receiver<'_>>; 2]) -> Option<
         } else {
             return None;
         };
-        let pattern = match method {
-            "replaceAll" => plain.strip_suffix("/g"),
-            "replace" | "match" => plain.strip_suffix('/').or_else(|| plain.strip_suffix("/g")),
-            _ => plain.strip_suffix('/'),
-        }?;
-        if pattern.len() > 513 {
-            return None;
-        }
-        let original = a.regex.pattern.pattern.as_deref()?;
-        let candidate = b.regex.pattern.pattern.as_deref()?;
-        if !nonempty(&original.body, 0)?
-            || !nonempty(&candidate.body, 0)?
-            || !original.content_eq(candidate)
-        {
-            return None;
-        }
+        let folded = grammar(plain, method, policy, patterns)?;
+        let binding = match (first.binding, second.binding) {
+            (None, None) => None,
+            (Some(x), Some(y)) if x.references.len() == y.references.len() => Some([x, y]),
+            _ => return None,
+        };
         canonical.push_str(sources[0].get(cursor[0]..x)?);
         canonical.push_str(plain);
         cursor = [y, v];
@@ -190,6 +327,8 @@ fn compare(sources: [&str; 2], [left, right]: [Vec<Receiver<'_>>; 2]) -> Option<
             method,
             literals,
             unicode_side,
+            binding,
+            case_folding: folded.then_some("17.0.0"),
         });
     }
     let tail = sources[0].get(cursor[0]..)?;
@@ -214,7 +353,11 @@ pub fn regexp_intrinsic_equivalence(
         return Ok(None);
     }
     parse_bounded(sources, SourceType::mjs(), false, 8192, true, |modules| {
-        Ok(compare(sources, modules.map(|(_, s)| receivers(s, false))))
+        Ok(compare(
+            sources,
+            modules.map(|(_, s)| receivers(s, false)),
+            Policy::Direct,
+        ))
     })
 }
 
@@ -224,6 +367,17 @@ Rejects invalid or over-budget strict ESM inputs."]
 pub fn string_intrinsic_equivalence(
     sources: [&str; 2],
 ) -> Result<Option<RegExpEquivalence>, String> {
+    strings(sources, Policy::Strings)
+}
+
+#[doc = "As for `string_intrinsic_equivalence` with Unicode 17.0.0 case conversion and folding tables.\n# Errors\nRejects invalid or over-budget strict ESM inputs."]
+pub fn unicode17_intrinsic_equivalence(
+    sources: [&str; 2],
+) -> Result<Option<RegExpEquivalence>, String> {
+    strings(sources, Policy::Unicode17)
+}
+
+fn strings(sources: [&str; 2], policy: Policy) -> Result<Option<RegExpEquivalence>, String> {
     let [a, b] = sources;
     let keep = |x: &u8| !matches!(*x, b'u' | b',');
     if a == b || !a.bytes().filter(keep).eq(b.bytes().filter(keep)) {
@@ -231,7 +385,7 @@ pub fn string_intrinsic_equivalence(
     }
     bindings::with_binding_identity(
         sources,
-        |text, modules| compare(text, modules.map(|s| receivers(s, true))),
+        |text, modules| compare(text, modules.map(|s| receivers(s, true)), policy),
         |proof, positions| proof.binding_commas = Some(positions),
     )
 }

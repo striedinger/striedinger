@@ -16,7 +16,7 @@ from range_cases import check_range_writes
 from choice_cases import check_choices
 from panel_cases import check_panels
 from resolution import audit
-from string_cases import check_string_calls
+from string_cases import check_stored_patterns, check_string_calls
 
 
 here = Path(__file__).resolve().parent
@@ -1586,6 +1586,14 @@ def check_async_probes(cli, folder, validator, emission):
     if set(traces) != {"native_1", "native_2", "unknown_1", "unknown_2"}:
         raise RuntimeError(traces)
     for profile, rows in traces.items():
+        grouped, = [case for case in rows if case["scenario"] == "observed_all"]
+        if (grouped["original"][-2:] != ["observer", "checkpoint_3"] or
+                grouped["candidate"][-2:] != ["checkpoint_3", "observer"]):
+            raise RuntimeError(grouped)
+        observed, = [case for case in rows if case["scenario"] == "observed_fulfillment"]
+        if (observed["original"] != ["returned", "fulfill", "checkpoint", "observer", "checkpoint_2"]
+                or observed["candidate"] != ["returned", "fulfill", "checkpoint", "checkpoint_2", "observer"]):
+            raise RuntimeError(observed)
         for case in rows:
             if (case["original"] != case["candidate"]) != case["different"] or case["different"] == case["scenario"].startswith("native_"):
                 raise RuntimeError(case)
@@ -1595,6 +1603,8 @@ def check_async_probes(cli, folder, validator, emission):
         if hashlib.sha256(data).hexdigest() != row["emitted_sha256"][side]:
             raise RuntimeError(row)
         for site in row["sites"]:
+            if site["result_use"] != ["return", "return"]:
+                raise RuntimeError(site)
             start, end = site["callbacks"][side][0]
             if not data[start:end].startswith(b"function ok_" + site["profile"].encode() + b"("):
                 raise RuntimeError(site)
@@ -1623,10 +1633,24 @@ for (const [profile, rows] of Object.entries(cases)) {
     try {
       const result = entries[profile](p,fail,events);
       events.push("returned");
-      base.call(result,undefined,()=>{});
+      const observe=row.scenario.startsWith("observed_");
+      if (row.scenario==="observed_all") {
+        void (async () => {
+          await Promise.all([Promise.resolve(), result]);
+          events.push("observer");
+        })();
+      } else {
+        base.call(result,observe ? ()=>events.push("observer") : undefined,()=>{});
+      }
     } catch { events.push("threw"); }
     Promise.prototype.then = base;
-    queueMicrotask(()=>events.push("checkpoint"));
+    queueMicrotask(()=>{
+      events.push("checkpoint");
+      if(row.scenario.startsWith("observed_")) queueMicrotask(()=>{
+        events.push("checkpoint_2");
+        if(row.scenario==="observed_all") queueMicrotask(()=>events.push("checkpoint_3"));
+      });
+    });
     await new Promise(resolve=>setTimeout(resolve,0));
     if (JSON.stringify(events) !== JSON.stringify(row[side])) throw Error(JSON.stringify({row,side,events}));
   }
@@ -1639,7 +1663,7 @@ for (const [profile, rows] of Object.entries(cases)) {
                  dict(probe, profiles={}), dict(probe, files=[dict(row, sites=[dict(row["sites"][0], profile="unknown_2")])])):
         if validator.is_valid(dict(report, async_probes=edit)):
             raise RuntimeError("Accepted invalid async evidence")
-    print("Checked async registration traces against 16 TypeScript scenarios per side on Node and Bun")
+    print("Checked async registration traces against 24 TypeScript scenarios per side on Node and Bun")
 
 
 def check_callback_modules(cli, folder, validator, emission):
@@ -1756,6 +1780,7 @@ def check_runtime(cli, folder):
     check_call_groups(cli, folder, validator, emission)
     check_regexp_policy(cli, folder, validator, emission)
     check_string_calls(cli, folder, validator, emission)
+    check_stored_patterns(cli, folder, validator, emission)
     base = folder / "runtime"
     roots = [base / side / "source" for side in ("original", "candidate")]
     emitted = []

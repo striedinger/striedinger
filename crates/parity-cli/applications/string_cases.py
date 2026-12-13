@@ -101,3 +101,65 @@ if(flags.length!==2 || flags[0]===flags[1]) throw Error("expected species depend
     for engine in (["node", "--permission", "--input-type=module", "-"], ["bun", "-"]):
         subprocess.run(engine, input=code + driver.encode(), check=True, timeout=10)
     print("Checked 3000 string cases, UTF-16 offsets, replacement traces, receiver and species dependencies on Node and Bun")
+
+
+def check_stored_patterns(cli, folder, validator, emission):
+    roots = [folder / "private" / side / "source" for side in ("original", "candidate")]
+    source = r"""const hex = /^#[\da-f]{6}$/i;
+const spaces = /\s+/g;
+export function inspect(a,b) {
+    return [hex.test(a), hex.test(b), a.replaceAll(spaces, " "), /[ \t]*$/.exec(a)?.index];
+}"""
+    data = []
+    for side, path in enumerate(roots):
+        path.mkdir(parents=True)
+        changed = source.replace("/i;", "/iu;").replace("/g;", "/gu;").replace("/.", "/u.")
+        (path / "entry.mts").write_text(changed if side else source)
+        config = path.parent / "config.json"
+        config.write_text(json.dumps({"files": ["source/entry.mts"],
+                                      "compilerOptions": emission["properties"]["compiler"]["const"]["options"]}))
+        subprocess.run(["pnpm", "exec", "tsc", "--project", config], check=True, timeout=60)
+        data.append((path.parent / "out/entry.mjs").read_bytes())
+    flag = "--assume-string-intrinsics"
+    for option, code in [(flag, 2), (flag + "=unicode-17", 0)]:
+        result = subprocess.run([cli, "emission", "--runtime", option, *roots], capture_output=True, timeout=60)
+        report = json.loads(result.stdout)
+        validator.validate(report)
+        if result.returncode != code or report["coverage"]["unresolved"] != int(bool(code)):
+            raise RuntimeError(report)
+    row, = report["changes"]
+    hex_site, space_site, anchor = row["regexp_sites"]
+    if hex_site["case_folding"] != "17.0.0" or "case_folding" in space_site or "binding" in anchor:
+        raise RuntimeError(row)
+    for side, js in enumerate(data):
+        if hashlib.sha256(js).hexdigest() != row["emitted_sha256"][side]:
+            raise RuntimeError("Wrong emission hash")
+        for site, name, count in [(hex_site, b"hex", 2), (space_site, b"spaces", 1)]:
+            use = site["binding"][side]
+            if len(use["references"]) != count or any(js[a:b] != name for a, b in [use["declaration"], *use["references"]]):
+                raise RuntimeError(use)
+    weaker = dict(report, semantic_model="isolated-esm-string-v2")
+    del weaker["assume_unicode"], weaker["case_folding_sha256"]
+    for altered in (weaker, dict(report, assumptions=report["assumptions"][:-1]),
+                    dict(report, case_folding_sha256="0"*64), dict(report, assume_unicode="16.0.0"),
+                    dict(report, changes=[dict(row, regexp_sites=[dict(hex_site, binding=[])])])):
+        if validator.is_valid(altered):
+            raise RuntimeError("Mislabelled case folding or binding")
+    driver = r"""
+const values = ["","#bbC123","#000000","#KKsſ00","a b\n c","😀\t ","\ud800 ","\udfff"];
+for(const a of values) for(const b of values) {
+  const expected = JSON.stringify(before(a,b));
+  if(expected!==JSON.stringify(after(a,b)) || expected!==JSON.stringify(after(a,b))) throw Error("reuse");
+}
+const ascii = /[\x00-\x7f]/iu;
+for(let cp=128;cp<=0x10ffff;cp++) {
+  const ch=String.fromCodePoint(cp);
+  if(ascii.test(ch)!==(cp===0x17f || cp===0x212a)) throw Error("unexpected fold "+cp);
+}
+if (/k/i.test("K") || /s/i.test("ſ") || !/k/iu.test("K") || !/s/iu.test("ſ")) throw Error("unsafe fold");
+"""
+    code = b"\n".join(b"const " + name + b"=(()=>{" + js.replace(b"export function", b"function") + b"return inspect;})();"
+                      for name, js in zip((b"before", b"after"), data, strict=True))
+    for engine in (["node", "--permission", "--input-type=module", "-"], ["bun", "-"]):
+        subprocess.run(engine, input=code + driver.encode(), check=True, timeout=15)
+    print("Checked stored pattern reuse, nullable anchors and every non-ASCII code point on Node and Bun")
