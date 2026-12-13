@@ -74,3 +74,63 @@ for (const show of [true,false]) {
         if validator.is_valid(dict(report, host_changes=edit)):
             raise RuntimeError("Invalid JSX host evidence")
     print("Checked JSX host changes, hidden branches and explicit versus implicit roles with React DOM")
+
+
+def check_host_proofs(cli, folder, validator):
+    roots = [folder / "host-proof" / side for side in ("original", "candidate")]
+    for i, path in enumerate(roots):
+        path.mkdir(parents=True)
+        group = "<fieldset {...props}/>" if i else '<div role="group" {...props}/>'
+        image = '<canvas role=""/>' if i else '<canvas role="img"/>'
+        card = "<div/>" if i else '<div role="img"/>'
+        (path / "page.tsx").write_text(
+            'export function Page(props){return <main title="#eval">📷' + group + image + (card * 7) + '</main>}'
+        )
+    artifact = folder / "hosts.lean"
+
+    def run(option, file, expected):
+        proc = subprocess.run([cli, "prove-hosts", option, file, *roots], capture_output=True, timeout=60)
+        report = json.loads(proc.stdout)
+        validator.validate(report)
+        if report["status"] != expected or proc.returncode != (1 if expected == "NOT_EQUIVALENT" else 2):
+            raise RuntimeError(report)
+        if "binding" in report:
+            canonical = json.dumps(report["binding"], sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+            if hashlib.sha256(canonical.encode()).hexdigest() != report["binding_sha256"]:
+                raise RuntimeError("Invalid host proof binding")
+        return report
+
+    initial = run("--emit-lean", artifact, "NOT_EQUIVALENT")
+    evidence = initial["proof_artifact"]
+    script = artifact.read_bytes()
+    if (evidence["sites"] != 9 or evidence["theorems"] != 2 or b"#eval" in script or
+            evidence["sha256"] != hashlib.sha256(script).hexdigest() or initial["application_status"] != "UNSUPPORTED"):
+        raise RuntimeError(evidence)
+    checked = run("--check-lean", artifact, "NOT_EQUIVALENT")
+    if checked["binding"] != initial["binding"] or checked["proof_artifact"]["sha256"] != evidence["sha256"]:
+        raise RuntimeError("Non-reproducible JSX host proof")
+    run("--emit-lean", artifact, "INCONCLUSIVE")
+    if artifact.read_bytes() != script:
+        raise RuntimeError("Clobbered existing proof")
+    untrusted = folder / "altered.lean"
+    untrusted.write_bytes(script + b"\nexample : False := by sorry\n")
+    rejected = run("--check-lean", untrusted, "INCONCLUSIVE")
+    if "proof_checking_ms" in rejected or "regenerated" not in rejected["diagnostic"]:
+        raise RuntimeError("Unexpected Lean execution on modified input")
+    path = roots[1] / "page.tsx"
+    path.write_text(path.read_text() + "\ntype Extra = string;")
+    stale = run("--check-lean", artifact, "INCONCLUSIVE")
+    if (stale["binding"]["emitted_snapshot_sha256"] != initial["binding"]["emitted_snapshot_sha256"]
+            or stale["binding_sha256"] == initial["binding_sha256"] or "proof_checking_ms" in stale):
+        raise RuntimeError("Type-only source edit did not invalidate proof")
+    for edit in (dict(initial, status="PROVEN_EQUIVALENT"), dict(initial, application_status="PROVEN_EQUIVALENT"),
+                 dict(initial, proof_artifact=dict(evidence, axioms=["sorryAx"])),
+                 dict(initial, binding=dict(initial["binding"], host_changes=dict(initial["binding"]["host_changes"], truncated=True)))):
+        if validator.is_valid(edit):
+            raise RuntimeError("Invalid proof report accepted")
+    path.write_bytes((roots[0] / "page.tsx").read_bytes())
+    absent = folder / "absent.lean"
+    run("--emit-lean", absent, "UNSUPPORTED")
+    if absent.exists():
+        raise RuntimeError("Empty proof created")
+    print("Checked source-bound JSX host certificates, Lean audit, tamper rejection and stale source handling")
