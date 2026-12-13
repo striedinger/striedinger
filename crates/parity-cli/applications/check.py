@@ -11,6 +11,7 @@ from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 from browser_cases import check_browser
 from home_cases import check_home
+from csp_cases import check_csp
 from host_cases import check_host_changes, check_host_proofs, check_host_returns
 from role_cases import check_role_queries
 from subtree_cases import check_subtree_queries
@@ -1931,6 +1932,7 @@ console.log(JSON.stringify([traces, Function.prototype.toString.call(render)]));
 def check_build(cli, folder):
     check_browser()
     check_home()
+    check_csp(folder)
     source_tree = folder / "source"
     source_tree.mkdir()
     playback = source_tree / "playback.ts"

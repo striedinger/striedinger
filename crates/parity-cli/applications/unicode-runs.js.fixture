@@ -68,3 +68,45 @@ for (const pattern of ["[^a]", "[^a]+?", "[^a]{1,2}", "[^\\uD800]+", "(.)+"]) {
   assert.notDeepEqual(result("g"), result("gu"));
 }
 console.log("Checked", cases, "greedy Unicode runs, replacement traces and five unsafe controls");
+
+const frames = [
+  ["[", "]", true, true],
+  ["%", "", false, false],
+  ["id=", "!", false, true],
+  ["ab", "ab", false, false],
+];
+
+function tailObservation(text, [prefix, suffix, anchored, capture]) {
+  const lastBreak = Math.max(...["\r", "\n", "\u2028", "\u2029"].map((c) => text.lastIndexOf(c)));
+  const start = text.indexOf(prefix, lastBreak + 1);
+  const end = text.length - suffix.length;
+  if (start < 0 || (anchored && start !== 0) || start + prefix.length > end || !text.endsWith(suffix)) {
+    return { trace: [], result: [undefined, undefined, undefined, text] };
+  }
+  const whole = text.slice(start);
+  const middle = text.slice(start + prefix.length, end);
+  const args = capture ? [whole, middle, start, text] : [whole, start, text];
+  return { trace: [args], result: [start, whole, capture ? middle : undefined, text.slice(0, start) + "X"] };
+}
+
+let checks = 0;
+for (const [index, frame] of frames.entries()) {
+  const [prefix, suffix] = frame;
+  const name = "tail" + index;
+  const units = [...samples, "\r", "\u2029", suffix, prefix, "%", "]"];
+  for (const a of units) for (const b of units) {
+    const inside = a + b;
+    const full = prefix + inside + suffix;
+    for (const text of [inside, full, "🚀" + full, prefix + "\n" + full, full + "\r"]) {
+      const expected = tailObservation(text, frame);
+      for (const engine of [left, right]) {
+        assert.deepEqual(observe(engine[name], text, 0), expected);
+        if (expected.trace.length) {
+          assert.deepEqual(observe(engine[name], text, 1), { trace: expected.trace, threw: true });
+        }
+      }
+      checks++;
+    }
+  }
+}
+console.log("Checked", checks, "end-anchored matches, UTF-16 captures, offsets and abrupt replacements");

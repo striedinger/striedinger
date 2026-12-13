@@ -9,6 +9,9 @@ here = Path(__file__).resolve().parent
 patterns = [r"[^a-z\d]+", r"[^\u0000-\uD7FF\uE000-\uFFFF]+", r"\W+", r"\D+", r"\S+", ".+"]
 
 
+tails = [r"^\[(.*)\]$", r"%.*$", r"id=(.*)!$", r"ab.*ab$"]
+
+
 def check_unicode_runs(cli, folder, validator, emission):
     base = folder / "unicode-runs"
     roots = [base / side / "source" for side in ("left", "right")]
@@ -27,6 +30,14 @@ export function run{n}(s: string, sub) {{
     const hit = {local}.exec(s);
     return [{local}.test(s), hit?.index, hit?.[0], s.match({repeated}), s.split({local}),
             s.replace({local}, "[$&]"), s.replaceAll({repeated}, sub)];
+}}
+""")
+        for n, pattern in enumerate(tails):
+            local = f"/{pattern}/{flag}"
+            source.append(f"""
+export function tail{n}(s: string, sub) {{
+    const hit = {local}.exec(s);
+    return [hit?.index, hit?.[0], hit?.[1], s.replace({local}, sub)];
 }}
 """)
         (root / "entry.mts").write_text("".join(source))
@@ -49,8 +60,16 @@ export function run{n}(s: string, sub) {{
     proof = compare(string, verified=True)
     row, = proof["changes"]
     sites = row["regexp_sites"]
-    if len(sites) != 6 * len(patterns) or any(site.get("run_model") != "unicode-runs-v1" for site in sites):
+    if len(sites) != 6 * len(patterns) + 2 * len(tails) or any(site.get("run_model") != "unicode-runs-v1" for site in sites):
         raise RuntimeError(sites)
+    matched = [s for s in sites if "dot_tail" in s]
+    if len(matched) != 2 * len(tails):
+        raise RuntimeError(matched)
+    for edit in ({"prefix_units": 0}, {"suffix_units": 33}, {"captured": None}):
+        altered = deepcopy(proof)
+        altered["changes"][0]["regexp_sites"][-1]["dot_tail"].update(edit)
+        if validator.is_valid(altered):
+            raise RuntimeError(edit)
     script = here.parents[1] / "parity-core/proofs/UnicodeRuns.lean"
     if proof["unicode_run_rule"]["sha256"] != hashlib.sha256(script.read_bytes()).hexdigest():
         raise RuntimeError(proof["unicode_run_rule"])

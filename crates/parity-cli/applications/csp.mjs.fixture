@@ -1,0 +1,31 @@
+import { subscribe } from "node:diagnostics_channel";
+import { readFileSync } from "node:fs";
+
+const plan = JSON.parse(readFileSync("requests.json", "utf8"));
+const warnings = [];
+let now = 0;
+Date.now = () => now;
+const results = [];
+for (const [index, actions] of plan.sequences.entries()) {
+  if (index === plan.subscriber) {
+    subscribe("console.warn", (args) => warnings.push([...args]));
+  }
+  now = 1700000000000;
+  const { POST } = await import("./" + index + "/app/csp-report/route");
+  const steps = [];
+  for (const name of actions) {
+    const { headers, body, advance } = plan.requests[name];
+    now += advance;
+    const request = new Request("https://example.invalid/csp-report", { method: "POST", headers, body });
+    const response = await POST(request);
+    steps.push({
+      status: response.status,
+      headers: Array.from(response.headers),
+      body: Buffer.from(await response.arrayBuffer()).toString("base64"),
+      warnings: warnings.splice(0),
+    });
+    process.stderr.write("\x1e");
+  }
+  results.push(steps);
+}
+console.log(JSON.stringify({ node: process.version, results }));

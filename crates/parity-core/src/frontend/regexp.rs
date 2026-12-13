@@ -20,6 +20,8 @@ pub struct RegExpSite {
     #[serde(skip_serializing_if = "Option::is_none")]
     binding: Option<[Uses; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    dot_tail: Option<DotTail>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     run_model: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     case_folding: Option<&'static str>,
@@ -261,6 +263,66 @@ enum Pattern {
     Bmp,
     Folded,
     GreedyRun,
+    DotTail(DotTail),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+struct DotTail {
+    from_start: bool,
+    prefix_units: usize,
+    suffix_units: usize,
+    captured: bool,
+}
+
+fn dot_tail(body: &Disjunction<'_>) -> Option<DotTail> {
+    let [branch] = body.body.as_slice() else {
+        return None;
+    };
+    let [terms @ .., Term::BoundaryAssertion(end)] = branch.body.as_slice() else {
+        return None;
+    };
+    if end.kind != BoundaryAssertionKind::End {
+        return None;
+    }
+    let (from_start, terms) = match terms {
+        [Term::BoundaryAssertion(start), rest @ ..]
+            if start.kind == BoundaryAssertionKind::Start =>
+        {
+            (true, rest)
+        }
+        _ => (false, terms),
+    };
+    let literal = |t: &Term<'_>| matches!(t, Term::Character(c) if (32..=126).contains(&c.value));
+    let prefix_units = terms.iter().position(|term| !literal(term))?;
+    let [middle, suffix @ ..] = &terms[prefix_units..] else {
+        return None;
+    };
+    if !(1..=32).contains(&prefix_units) || suffix.len() > 32 || !suffix.iter().all(literal) {
+        return None;
+    }
+    let (captured, repeat) = match middle {
+        Term::CapturingGroup(group) if group.name.is_none() => {
+            let [single] = group.body.body.as_slice() else {
+                return None;
+            };
+            let [Term::Quantifier(q)] = single.body.as_slice() else {
+                return None;
+            };
+            (true, q)
+        }
+        Term::Quantifier(q) => (false, q),
+        _ => return None,
+    };
+    (repeat.greedy
+        && repeat.min == 0
+        && repeat.max.is_none()
+        && matches!(repeat.body, Term::Dot(_)))
+    .then_some(DotTail {
+        from_start,
+        prefix_units,
+        suffix_units: suffix.len(),
+        captured,
+    })
 }
 
 fn greedy_run(body: &Disjunction<'_>) -> bool {
@@ -317,6 +379,13 @@ fn grammar(
     let candidate = b.regex.pattern.pattern.as_deref()?;
     if !original.content_eq(candidate) {
         return None;
+    }
+    if flags.is_empty()
+        && matches!(method, "test" | "exec" | "match" | "replace")
+        && let Some(tail) = dot_tail(&original.body)
+        && dot_tail(&candidate.body) == Some(tail)
+    {
+        return Some(Pattern::DotTail(tail));
     }
     if !folded
         && pattern.ends_with('+')
@@ -382,7 +451,12 @@ fn compare(
             literals,
             unicode_side,
             binding,
-            run_model: matches!(rule, Pattern::GreedyRun).then_some("unicode-runs-v1"),
+            dot_tail: match rule {
+                Pattern::DotTail(tail) => Some(tail),
+                _ => None,
+            },
+            run_model: matches!(rule, Pattern::GreedyRun | Pattern::DotTail(_))
+                .then_some("unicode-runs-v1"),
             case_folding: matches!(rule, Pattern::Folded).then_some("17.0.0"),
         });
     }
