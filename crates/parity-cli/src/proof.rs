@@ -38,10 +38,12 @@ const JSX_GUARD: &str = include_str!("../../parity-core/proofs/JsxGuard.lean");
 const STRICT_SWAP: &str = include_str!("../../parity-core/proofs/StrictSwap.lean");
 pub(crate) const BATCH_ENTRY: &str = include_str!("../../parity-core/proofs/BatchEntry.lean");
 pub(crate) const BATCH_EFFECTS: &str = include_str!("../../parity-core/proofs/BatchEffects.lean");
+pub(crate) const DATA_PROPS: &str = include_str!("../../parity-core/proofs/DataProps.lean");
 const JSX_GUARD_AUDIT: &str = "'Parity.Guard.doubleNegation' does not depend on any axioms";
 const STRICT_SWAP_AUDIT: &str = "'Parity.StrictSwap.exchange' does not depend on any axioms";
 const BATCH_ENTRY_AUDIT: &str = "'Parity.BatchEntry.traces' does not depend on any axioms";
 const BATCH_EFFECTS_AUDIT: &str = "'Parity.BatchEffects.schedules' does not depend on any axioms";
+const DATA_PROPS_AUDIT: &str = "'Parity.DataProps.relocation' does not depend on any axioms";
 const LEGACY: &str = include_str!("../../parity-core/proofs/Bitwise.lean");
 const LEGACY_AUDIT: &str = "'Parity.bitwise_equivalence' depends on axioms: [propext, Quot.sound]";
 const SOURCE_AUDIT: &str = "
@@ -180,6 +182,7 @@ enum Theorem {
     Swap,
     BatchEntry,
     BatchEffects,
+    DataProps,
     Order,
     Paths,
     UnicodeScan,
@@ -268,6 +271,19 @@ fn describe_effects(result: &mut Json) -> (&'static str, Json) {
     ("Parity.BatchEffects.schedules", json!([]))
 }
 
+fn describe_props(result: &mut Json) -> (&'static str, Json) {
+    result["scope"] = json!("Read-only continuations of abstract data bindings");
+    result["semantic_model"] = json!("data-props-v1");
+    result["evidence_kind"] = json!("lean-data-props");
+    result["input_domain"] = json!(["data-object"]);
+    result["observable_equivalence"] =
+        json!("Binding values and ordered rest entries agree for either writability choice.");
+    result["limitations"] = json!([
+        "Abstract theorem only. Oxc translation, JavaScript semantics and source correspondence are outside the proof."
+    ]);
+    ("Parity.DataProps.relocation", json!([]))
+}
+
 fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json) {
     match selected {
         Theorem::RangeWrite => {
@@ -344,6 +360,7 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
             ("Parity.BatchEntry.traces", json!([]))
         }
         Theorem::BatchEffects => describe_effects(result),
+        Theorem::DataProps => describe_props(result),
         Theorem::Bitwise => {
             result["scope"] = json!("32-bit bitvector theorem only; not a source-code theorem");
             result["semantic_model"] = json!("bitvector32-v1");
@@ -371,6 +388,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
         Theorem::Swap => (STRICT_SWAP, STRICT_SWAP_AUDIT),
         Theorem::BatchEntry => (BATCH_ENTRY, BATCH_ENTRY_AUDIT),
         Theorem::BatchEffects => (BATCH_EFFECTS, BATCH_EFFECTS_AUDIT),
+        Theorem::DataProps => (DATA_PROPS, DATA_PROPS_AUDIT),
         Theorem::Paths => (JSX_PATHS, JSX_PATHS_AUDIT),
         Theorem::Order => (JSX_ORDER, JSX_ORDER_AUDIT),
     };
@@ -403,7 +421,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
 
 pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     if args.len() < 2 {
-        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|Callback.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|DataProps.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|Callback.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
     }
     let bytes = read_bounded(&args[1], CERTIFICATE_BYTES as u64)?;
     if args
@@ -423,6 +441,7 @@ pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
         STRICT_SWAP => Some(Theorem::Swap),
         BATCH_ENTRY => Some(Theorem::BatchEntry),
         BATCH_EFFECTS => Some(Theorem::BatchEffects),
+        DATA_PROPS => Some(Theorem::DataProps),
         JSX_PATHS => Some(Theorem::Paths),
         JSX_ORDER => Some(Theorem::Order),
         _ => None,

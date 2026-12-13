@@ -1,9 +1,32 @@
 use super::{BTreeMap, Json, Snapshot, identity, json, sha256};
 use parity_core::{
     ECMA262_REVISION, binding_identity, call_group_identity, callback_equivalence,
-    comment_identity, regexp_intrinsic_equivalence, string_intrinsic_equivalence,
+    comment_identity, data_props, regexp_intrinsic_equivalence, string_intrinsic_equivalence,
     unicode17_intrinsic_equivalence,
 };
+
+const DATA_PROPS: &str = "Every invocation of each relocated export on either side, including construction, receives a non-null ordinary object as its first argument. All own properties are data properties and the prototype is null or an unmodified intrinsic Object.prototype. No observation of weak reachability or garbage collection.";
+
+fn assume_data_props(report: &mut Json) {
+    let model = report["semantic_model"].as_str().expect("runtime profile");
+    report["semantic_model"] = json!(format!("{model}+data-props-v1"));
+    report["assume_data_props"] = json!(true);
+    report["assumptions"]
+        .as_array_mut()
+        .expect("assumptions")
+        .push(json!(DATA_PROPS));
+    report["input_domain"] = json!(
+        "Ordinary data objects at relocated destructuring exports. Other inputs subject to the recorded assumptions and selector_evidence."
+    );
+    let observation = report["observable_equivalence"]
+        .as_str()
+        .expect("runtime scope");
+    report["observable_equivalence"] = json!(format!(
+        "{observation} Also permits moving a read-only object parameter pattern to or from a leading const binding under the data props assumption."
+    ));
+    report["trusted_computing_base"].as_array_mut().expect("trust list").push(json!("Oxc strict function syntax, symbol and write resolution, Parity binding relocation and unchanged context checks"));
+    report["data_props_rule"] = json!({"theorem":"Parity.DataProps.relocation","sha256":sha256(crate::proof::DATA_PROPS.as_bytes()),"checked_during_emission":false});
+}
 
 pub(super) fn configure(report: &mut Json) {
     report["schema_version"] = json!("parity.runtime.v1");
@@ -82,6 +105,7 @@ pub(super) struct Policy {
     pub regexp: bool,
     strings: Option<Strings>,
     pub global_undefined: bool,
+    pub data_props: bool,
 }
 
 pub(super) fn policy<'a>(
@@ -104,6 +128,7 @@ pub(super) fn policy<'a>(
                 continue;
             }
             "--assume-regexp-intrinsics" => &mut selected.regexp,
+            "--assume-data-props" => &mut selected.data_props,
             "--assume-global-undefined" => &mut selected.global_undefined,
             _ => break,
         };
@@ -143,6 +168,9 @@ pub(super) fn policy<'a>(
         }
         report["trusted_computing_base"].as_array_mut().expect("trust list").push(json!("Oxc ordinary function boundaries and bindings, Parity callback completion and surrounding byte checks"));
     }
+    if selected.data_props {
+        assume_data_props(report);
+    }
     Ok((selected, args))
 }
 
@@ -153,6 +181,7 @@ pub(super) fn normalize(
     policy: Policy,
 ) -> BTreeMap<String, Json> {
     let mut evidence = BTreeMap::new();
+    let mut obligations = Vec::new();
     let regex = match policy.strings {
         Some(Strings::Standard) => string_intrinsic_equivalence,
         Some(Strings::Unicode17) => unicode17_intrinsic_equivalence,
@@ -201,6 +230,15 @@ pub(super) fn normalize(
                 a.clone(),
                 json!({"method":"callback_equivalence","callback":replacement}),
             )
+        } else if let Ok(Some(binding)) = data_props([a, b]) {
+            if !policy.data_props {
+                obligations.push(json!({"runtime_path":key,"emitted_sha256":[left.digest,right.digest],"binding":binding,"required_assumption":DATA_PROPS}));
+                continue;
+            }
+            (
+                a.clone(),
+                json!({"method":"data_props_equivalence","binding":binding}),
+            )
         } else {
             continue;
         };
@@ -213,6 +251,9 @@ pub(super) fn normalize(
         *b = canonical;
         left.digest.clone_from(&common);
         right.digest = common;
+    }
+    if !obligations.is_empty() {
+        report["data_props_obligations"] = json!(obligations);
     }
     report["comparison_snapshot_sha256"] = json!(outputs.each_ref().map(identity));
     evidence
