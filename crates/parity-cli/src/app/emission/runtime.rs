@@ -188,6 +188,33 @@ pub(super) fn policy<'a>(
     Ok((selected, args))
 }
 
+pub(super) fn linked_returns(outputs: &[Snapshot; 2], report: &mut Json) {
+    if report["emitted_snapshot_sha256"][0] == report["emitted_snapshot_sha256"][1] {
+        return;
+    }
+    let start = std::time::Instant::now();
+    let files = outputs.each_ref().map(|s| s.module_files().collect());
+    let Some(analysis) = parity_core::linked_returns(files.each_ref()) else {
+        return;
+    };
+    report["linked_returns"] = json!({
+        "schema_version":"parity.linked-returns.v1",
+        "semantic_model":"exported-parameter-tail-v1",
+        "scope":"Only listed import call boundaries and separate direct export witnesses. No exhaustive consumer scan, caller equivalence, reachability or application verdict.",
+        "input_domain":"For links, corresponding initialized calls after equal operand evaluation. For each API witness pass one fresh null-prototype object in every argument position. Give it exactly one own method per distinct name in calls, each returning the object.",
+        "observable_equivalence":"Linked call statements discard normal values and preserve effects, thrown values and divergence. For an API witness the return_side yields the argument object and the other side yields undefined.",
+        "assumptions":[
+            "Successful strict ESM initialization with the recorded static bindings, resolutions and stable function declarations.",
+            "For links, corresponding initial state, arguments, unchanged dependencies and external choices during the shared body. Reentrant contexts cannot otherwise observe the changed exports."
+        ],
+        "trusted_computing_base":["Pinned TypeScript emission and Oxc binding and syntax resolution","Parity relative resolution, byte comparison, direct use checks and concrete object witness evaluator"],
+        "rule":{"model":"discarded-returns-v1","theorem":"Parity.Discard.sameCalls","sha256":sha256(crate::proof::DISCARD.as_bytes()),"checked_during_emission":false},
+        "resource_budget":{"providers":16,"bindings":256,"exports_per_provider":16,"calls_per_binding":64,"syntax_units":8192},
+        "analysis":analysis,
+        "duration_ms":start.elapsed().as_secs_f64()*1000.0
+    });
+}
+
 pub(super) fn record_layout(report: &mut Json, layouts: usize) {
     report["coverage"]["layout_identity"] = json!(layouts);
     let observation = report["observable_equivalence"]
