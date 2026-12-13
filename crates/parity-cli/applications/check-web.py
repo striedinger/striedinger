@@ -40,6 +40,23 @@ def emit(directory, files):
                    stdout=sys.stderr, check=True, timeout=300)
 
 
+def caption_toggle(source, output):
+    relative = Path("app/[locale]/tools/_tools/social/caption-formatter/caption-preview.tsx")
+    text = (source / relative).read_text()
+    if any(text.count(marker) != 1 for marker in ("  return (", "{firstComment ? (")):
+        raise ValueError("Expected one preview and comment")
+    hooks = """  const [visible, setVisible] = useState(false);
+  const label = useMemo(() => visible ? "Hide" : "Show", [visible]);
+  const showComment = visible && firstComment;
+  return ("""
+    button = """<button type="button" onClick={() => setVisible(v => !v)}>{label}</button>
+      {showComment ? ("""
+    original = 'import {useState, useMemo} from "react";\n' + text.replace("  return (", hooks).replace("{firstComment ? (", button)
+    (source / relative).write_text(original)
+    shutil.copytree(source, output)
+    (output / relative).write_text(original.replace("setVisible(v => !v)", "setVisible(true)"))
+
+
 def main():
     parser = argparse.ArgumentParser(description='Compare the tracked web sources with an isolated TypeScript ESNext emission.')
     selection = parser.add_mutually_exclusive_group()
@@ -47,13 +64,16 @@ def main():
     selection.add_argument("--health-regression", action="store_true", help="compare against a temporary one-line mutation")
     selection.add_argument("--clock-regression", action="store_true", help="change a private helper inside a React component")
     selection.add_argument("--jsx-regression", action="store_true", help="add a fallback to the caption preview")
+    selection.add_argument("--state-regression", action="store_true", help="add a temporary caption toggle and break its second click")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
         source = directory / "source"
         output = directory / "output"
         files = snapshot(directory)
-        if args.jsx_regression:
+        if args.state_regression:
+            caption_toggle(source, output)
+        elif args.jsx_regression:
             shutil.copytree(source, output)
             caption = output / "app/[locale]/tools/_tools/social/caption-formatter/caption-preview.tsx"
             original = caption.read_text()
@@ -81,7 +101,7 @@ def main():
             if args.project:
                 shutil.copyfile(source / "tsconfig.json", output / "tsconfig.json")
         cli = repo / "target/release/parity"
-        command = "project" if args.project or args.health_regression or args.clock_regression or args.jsx_regression else "app"
+        command = "project" if any(vars(args).values()) else "app"
         return subprocess.run([cli, command, source, output, "--assume-immutable-records",
                                "--assume-numeric-intrinsics"], cwd=repo, timeout=360).returncode
 

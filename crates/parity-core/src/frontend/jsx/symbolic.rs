@@ -6,9 +6,10 @@ use std::{collections::BTreeMap, fmt::Write};
 #[derive(Default)]
 struct Encoder {
     props: Vec<String>,
-    texts: Vec<String>,
+    atoms: Vec<Scalar>,
     tags: Vec<String>,
     keys: Vec<String>,
+    state: Vec<String>,
 }
 
 fn intern(values: &mut Vec<String>, key: &str) -> usize {
@@ -22,15 +23,66 @@ fn intern(values: &mut Vec<String>, key: &str) -> usize {
 impl Encoder {
     fn scalar(&mut self, value: &Scalar) -> String {
         match value {
+            Scalar::Local(i) => format!("l{i}"),
+            Scalar::State(i) => self.state[*i].clone(),
+            Scalar::Pending => unreachable!("updaters cannot appear in renders"),
+            Scalar::Handler(i) => format!("(- {})", i + 1),
+            Scalar::Choice(test, yes, no) => format!(
+                "(ite (truth {}) {} {})",
+                self.scalar(test),
+                self.scalar(yes),
+                self.scalar(no)
+            ),
+            Scalar::And(a, b) => format!(
+                "(let ((v {})) (ite (truth v) {} v))",
+                self.scalar(a),
+                self.scalar(b)
+            ),
+            Scalar::Or(a, b) => format!(
+                "(let ((v {})) (ite (truth v) v {}))",
+                self.scalar(a),
+                self.scalar(b)
+            ),
+            Scalar::Coalesce(a, b) => format!(
+                "(let ((v {})) (ite (< v 2) {} v))",
+                self.scalar(a),
+                self.scalar(b)
+            ),
             Scalar::Prop(name) => format!("p{}", intern(&mut self.props, name)),
             Scalar::Text(text) if text.is_empty() => "7".into(),
-            Scalar::Text(text) => (8 + intern(&mut self.texts, text)).to_string(),
+            Scalar::Integer(0) => "5".into(),
+            Scalar::Text(_) | Scalar::Integer(_) => {
+                let i = self
+                    .atoms
+                    .iter()
+                    .position(|v| v == value)
+                    .unwrap_or_else(|| {
+                        self.atoms.push(value.clone());
+                        self.atoms.len() - 1
+                    });
+                (8 + i).to_string()
+            }
             Scalar::Boolean(true) => "3".into(),
             Scalar::Boolean(false) => "2".into(),
             Scalar::Null => "0".into(),
             Scalar::Not(child) => format!("(ite (truth {}) 2 3)", self.scalar(child)),
+            Scalar::Equal(a, b) if matches!(**b, Scalar::Integer(0)) => format!(
+                "(let ((x {})) (ite (or (= x 5) (= x 6)) 3 2))",
+                self.scalar(a)
+            ),
             Scalar::Equal(a, b) => format!("(ite (= {} {}) 3 2)", self.scalar(a), self.scalar(b)),
         }
+    }
+
+    fn render(&mut self, component: &Component, state: &[&Scalar]) -> String {
+        self.state = state.iter().map(|value| self.scalar(value)).collect();
+        let mut output = String::new();
+        for (i, local) in component.locals.iter().enumerate() {
+            write!(output, "(let ((l{i} {})) ", self.scalar(local)).unwrap();
+        }
+        output.push_str(&self.tree(&component.tree));
+        output.push_str(&")".repeat(component.locals.len()));
+        output
     }
 
     fn tree(&mut self, node: &Tree) -> String {
@@ -48,6 +100,7 @@ impl Encoder {
                 children,
             } => {
                 let name = match tag {
+                    Tag::Fragment => "fragment".to_owned(),
                     Tag::Host(host) => format!("host:{host}"),
                     Tag::Imported { module, export } => {
                         format!("import:{}:{module}{export}", module.len())
@@ -81,9 +134,12 @@ impl Encoder {
 #[derive(Serialize)]
 pub struct JsxComparison {
     declarations: [Component; 2],
+    reachable_pairs: usize,
+    #[serde(skip)]
+    traces: Vec<Vec<usize>>,
     props: Vec<String>,
     #[serde(skip)]
-    texts: Vec<String>,
+    atoms: Vec<Scalar>,
     #[serde(skip)]
     query: String,
 }
@@ -91,9 +147,18 @@ pub struct JsxComparison {
 impl JsxComparison {
     pub(super) fn new(declarations: [Component; 2]) -> Result<Self, String> {
         let mut encoder = Encoder::default();
-        let [a, b] = declarations.each_ref().map(|d| encoder.tree(&d.tree));
+        let pairs = super::machine::reachable(&declarations)?;
+        let reachable_pairs = pairs.len();
+        let mut traces = Vec::new();
+        let mut differences = Vec::new();
+        for pair in pairs {
+            let a = encoder.render(&declarations[0], &pair.states[0]);
+            let b = encoder.render(&declarations[1], &pair.states[1]);
+            differences.push(format!("(distinct {a} {b})"));
+            traces.push(pair.trace);
+        }
         let Encoder {
-            props, mut texts, ..
+            props, mut atoms, ..
         } = encoder;
         if props.len() > 8 {
             return Err("JSX prop budget exceeded".into());
@@ -102,9 +167,9 @@ impl JsxComparison {
         for _ in &props {
             loop {
                 fresh += 1;
-                let s = format!("parity-{fresh}");
-                if !texts.contains(&s) {
-                    texts.push(s);
+                let s = Scalar::Text(format!("parity-{fresh}"));
+                if !atoms.contains(&s) {
+                    atoms.push(s);
                     break;
                 }
             }
@@ -116,26 +181,35 @@ impl JsxComparison {
             writeln!(
                 query,
                 "(declare-const p{i} Int)\n(assert (and (<= 0 p{i}) (< p{i} {})))",
-                8 + texts.len()
+                8 + atoms.len()
             )
             .unwrap();
         }
-        writeln!(
-            query,
-            "(assert (distinct {a} {b}))\n(check-sat)\n(get-info :reason-unknown)"
-        )
-        .unwrap();
-        if !props.is_empty() {
+        let selector = props.len();
+        let width = selector + usize::from(reachable_pairs > 1);
+        if reachable_pairs > 1 {
+            writeln!(query, "(declare-const p{selector} Int)\n(assert (or").unwrap();
+            for (i, difference) in differences.iter().enumerate() {
+                writeln!(query, "(and (= p{selector} {i}) {difference})").unwrap();
+            }
+            query.push_str("))\n");
+        } else {
+            writeln!(query, "(assert {})", differences[0]).unwrap();
+        }
+        query.push_str("(check-sat)\n(get-info :reason-unknown)\n");
+        if width > 0 {
             query.push_str("(get-value (");
-            for i in 0..props.len() {
+            for i in 0..width {
                 write!(query, " p{i}").unwrap();
             }
             query.push_str("))\n");
         }
         Ok(Self {
             declarations,
+            reachable_pairs,
+            traces,
             props,
-            texts,
+            atoms,
             query,
         })
     }
@@ -151,10 +225,23 @@ impl JsxComparison {
     }
 
     #[must_use]
-    pub fn witness(&self, model: &[usize]) -> Option<BTreeMap<&str, Value>> {
-        if model.len() != self.props.len() {
+    pub fn model_width(&self) -> usize {
+        self.props.len() + usize::from(self.reachable_pairs > 1)
+    }
+
+    #[must_use]
+    pub fn trace(&self, model: &[usize]) -> Option<&[usize]> {
+        if model.len() != self.model_width() {
             return None;
         }
+        self.traces
+            .get(model.get(self.props.len()).copied().unwrap_or(0))
+            .map(Vec::as_slice)
+    }
+
+    #[must_use]
+    pub fn witness(&self, model: &[usize]) -> Option<BTreeMap<&str, Value>> {
+        self.trace(model)?;
         let mut props = BTreeMap::new();
         for (key, index) in self.props.iter().zip(model) {
             let value = match *index {
@@ -165,7 +252,13 @@ impl JsxComparison {
                 5 => json!({"kind":"number","payload":"0000000000000000"}),
                 6 => json!({"kind":"number","payload":"8000000000000000"}),
                 7 => json!({"kind":"string","payload":""}),
-                n => json!({"kind":"string","payload":self.texts.get(n-8)?}),
+                n => match self.atoms.get(n - 8)? {
+                    Scalar::Text(s) => json!({"kind":"string","payload":s}),
+                    Scalar::Integer(i) => {
+                        json!({"kind":"number","payload":format!("{:016x}", f64::from(*i).to_bits())})
+                    }
+                    _ => return None,
+                },
             };
             props.insert(key.as_str(), value);
         }

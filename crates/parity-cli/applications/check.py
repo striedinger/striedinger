@@ -351,6 +351,94 @@ console.log(JSON.stringify(inputs.map(x=>[encode(x),Banner({label:"name",x})])))
     print("JSX descriptor rewrite, mutation and 13 TypeScript emitter inputs checked")
 
 
+def check_hooks(cli, folder):
+    view = folder / "hooks"
+    view.mkdir()
+    original = """import {useState, useMemo} from "react";
+    function Panel({title}) {
+      const [open, setOpen] = useState(false);
+      const [seen, setSeen] = useState(() => false);
+      const label = title ?? "empty";
+      const text = useMemo(() => seen ? label : "hidden", [seen, label]);
+      const toggle = () => {setOpen(!open); setOpen(!open); setSeen(open)};
+      return <>
+        <button onClick={toggle}>{text}</button>
+        <button onClick={() => {setOpen(false); setSeen(false)}}>reset</button>
+      </>;
+    }"""
+    rewrite = original.replace("setOpen(!open); setOpen(!open)", "setOpen(v => !v)").replace(
+        'useMemo(() => seen ? label : "hidden", [seen, label])', 'seen ? label : "hidden"')
+    mutant = rewrite.replace("setSeen(open)", "setSeen(false)")
+    sources = [view / f"{name}.tsx" for name in ("original", "rewrite", "mutant")]
+    for source, text in zip(sources, (original, rewrite, mutant), strict=True):
+        source.write_text(text)
+    validator = Draft202012Validator(json.loads((here.parent / "jsx.schema.json").read_text()))
+    replay = (here.parent / "src/jsx-replay.js.fixture").read_text()
+    results = []
+    for source, code in zip(sources[1:], (0, 1), strict=True):
+        process = subprocess.run([cli, "jsx", sources[0], source], capture_output=True, timeout=20)
+        report = json.loads(process.stdout)
+        validator.validate(report)
+        if process.returncode != code:
+            raise RuntimeError(report)
+        results.append(report["entries"][0])
+        (view / source.with_suffix(".json").name).write_bytes(process.stdout)
+    if results[0]["ir"]["reachable_pairs"] != 3:
+        raise RuntimeError("Expected three reachable pairs")
+    witness = results[1]["counterexamples"][0]
+    if witness["clicks"][:2] != [0, 0]:
+        raise RuntimeError(witness)
+    config = view / "tsconfig.json"
+    config.write_text(json.dumps({"compilerOptions": {"jsx": "react-jsx", "target": "ESNext",
+        "module": "CommonJS", "noResolve": True, "noCheck": True, "types": []},
+        "files": [source.name for source in sources]}))
+    subprocess.run(["pnpm", "exec", "tsc", "--project", config], cwd=root, check=True, timeout=60)
+    driver = """
+const peers = require("node:module").createRequire(require.resolve("@testing-library/react"));
+const {JSDOM} = require("jsdom");
+const dom = new JSDOM("<main></main>");
+global.window = dom.window;
+global.document = window.document;
+global.IS_REACT_ACT_ENVIRONMENT = true;
+const React = peers("react");
+const {createRoot} = peers("react-dom/client");
+const container = document.querySelector("main");
+const root = createRoot(container);
+function run(Component) {
+  const clicks = [];
+  const output = [];
+  for (const [index,title] of [[null,"one"],[0,"one"],[0,"one"],[0,"two"],[1,null],[0,null],[0,null],[1,""]]) {
+    React.act(() => root.render(React.createElement(React.StrictMode, null, React.createElement(Component,{title}))));
+    if (index !== null) {
+      React.act(() => container.children[index].click());
+      clicks.push(index);
+    }
+    output.push({title, clicks:[...clicks], text:container.firstChild.textContent});
+  }
+  return output;
+}
+"""
+    outputs = []
+    for source in sources:
+        emitted = source.with_suffix(".js").read_text()
+        script = driver + "(function(require,exports) {\n" + emitted + "\nconsole.log(JSON.stringify(run(Panel)));\n})(peers,{});"
+        output = subprocess.run(["node", "-"], input=script.encode(), cwd=root, capture_output=True, timeout=15)
+        if output.returncode or output.stderr:
+            raise RuntimeError(output.stderr)
+        outputs.append(json.loads(output.stdout))
+    for step, item in enumerate(outputs[0]):
+        title = item["title"]
+        prop = {"kind": "null"} if title is None else {"kind": "string", "payload": title}
+        for i, entry in enumerate(results, 1):
+            data = {"trees": entry["ir"]["declarations"], "props": {"title": prop}, "clicks": item["clicks"]}
+            actual = subprocess.run(["node", "--permission", "-e", replay], input=json.dumps(data).encode(),
+                                    check=True, capture_output=True, timeout=5)
+            labels = [tree["children"][0]["children"][0]["payload"] for tree in json.loads(actual.stdout)[1]]
+            if labels != [item["text"], outputs[i][step]["text"]]:
+                raise RuntimeError((step, i, labels, outputs))
+    print("Checked three React StrictMode components across eight renders with batched clicks, prop changes and reset")
+
+
 def check_build(cli, folder):
     source_tree = folder / "source"
     source_tree.mkdir()
@@ -376,6 +464,7 @@ def check_build(cli, folder):
     check_clock(cli, folder, application_schema)
     check_next(cli, folder, application_schema)
     check_jsx(cli, folder)
+    check_hooks(cli, folder)
     output = subprocess.check_output([cli, "check", source_tree, folder / "emitted", "--assume-immutable-records"],
                                      cwd=root, timeout=30)
     build = json.loads(output)
