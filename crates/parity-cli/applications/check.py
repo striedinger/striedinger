@@ -85,6 +85,9 @@ def module_schema():
     registry = registry.with_resource(contract["$id"], Resource.from_contents(contract))
     build = json.loads((here.parent / "build.schema.json").read_text())
     Draft202012Validator.check_schema(build)
+    jsx = json.loads((here.parent / "jsx.schema.json").read_text())
+    Draft202012Validator.check_schema(jsx)
+    registry = registry.with_resource(jsx["$id"], Resource.from_contents(jsx))
     app = json.loads((here.parent / "application.schema.json").read_text())
     Draft202012Validator.check_schema(app)
     return tuple(Draft202012Validator(schema, registry=registry) for schema in (contract, build, app))
@@ -231,6 +234,7 @@ def check_next(cli, folder, validator):
         (project / "tsconfig.json").write_text(json.dumps({"compilerOptions": {"moduleResolution": "bundler"}}))
         (app / "page.tsx").write_text("import {read} from './data'; export default function Page(){return <p>{read(1)}</p>}")
         (app / "data.ts").write_text("export function read(x:number){return x+1}")
+        (app / "view.tsx").write_text("export function View({name}: Props){return <b>{name}</b>}")
         (app / "robots.ts").write_text("export default function robots(){return {ok:true}}")
         (app / "icon.svg").write_text("<svg/>")
         run = subprocess.run([cli, "project", project, project], cwd=root, capture_output=True, timeout=60)
@@ -238,6 +242,8 @@ def check_next(cli, folder, validator):
         validator.validate(report)
         if run.returncode != 2 or report["status"] != "UNSUPPORTED":
             raise RuntimeError("Expected partial application coverage")
+        if report["project"]["jsx"]["verified"] != 1:
+            raise RuntimeError("Expected one isolated JSX descriptor")
         types = project / ".next/types"
         server = project / ".next/server"
         types.mkdir(parents=True)
@@ -279,6 +285,72 @@ def check_next(cli, folder, validator):
         print("Next inventory checked direct, metadata, asset, generated, duplicate, ambiguous and stale inputs")
 
 
+def check_jsx(cli, folder):
+    view = folder / "view"
+    view.mkdir()
+    source = view / "original.tsx"
+    candidate = view / "candidate.tsx"
+    text = """function Banner({label, x}: Props) {
+        return <div hidden={!x} title={label}>
+            <span>{x === "ok" ? "yes" : label}</span>
+            {x && <b>{x}</b>}
+        </div>;
+    }"""
+    source.write_text(text)
+    candidate.write_text(text.replace("!x", "!!!x").replace('x === "ok" ? "yes" : label', 'x !== "ok" ? label : "yes"'))
+    contract = json.loads((here.parent / "jsx.schema.json").read_text())
+    validator = Draft202012Validator(contract)
+    result = subprocess.run([cli, "jsx", source, candidate], check=True, capture_output=True, timeout=30)
+    report = json.loads(result.stdout)
+    validator.validate(report)
+    if report["status"] != "SOLVER_VERIFIED":
+        raise RuntimeError(report)
+    declarations = report["entries"][0]["ir"]["declarations"]
+    config = view / "tsconfig.json"
+    config.write_text(json.dumps({"compilerOptions": {"jsx": "react", "jsxFactory": "h", "target": "ESNext",
+                                 "module": "ESNext", "noResolve": True, "noCheck": True, "types": []},
+                                 "files": ["original.tsx"]}))
+    subprocess.run(["pnpm", "exec", "tsc", "--project", config], cwd=root, check=True, timeout=60)
+    reference = """
+function encode(value) {
+  if (value === null) return {kind:"null"};
+  if (value === undefined) return {kind:"undefined"};
+  if (typeof value === "object") return value;
+  if (typeof value === "number") {
+    const bytes = new DataView(new ArrayBuffer(8));
+    bytes.setFloat64(0, value);
+    return {kind:"number",payload:bytes.getBigUint64(0).toString(16).padStart(16,"0")};
+  }
+  return {kind:typeof value, payload:value};
+}
+function h(host, attributes, ...children) {
+  return {tag:{host},attributes:Object.entries(attributes ?? {}).map(([k,v])=>[k,encode(v)]),children:children.map(encode)};
+}
+const inputs = [null, undefined, false, true, 0, -0, NaN, Infinity, -1, 1, "", "ok", "🦀"];
+console.log(JSON.stringify(inputs.map(x=>[encode(x),Banner({label:"name",x})])));
+"""
+    emitted = (view / "original.js").read_text()
+    cases = subprocess.run(["timeout", "3", "node", "--permission", "--max-old-space-size=64", "--input-type=module", "-"],
+                           input=(emitted + reference).encode(), capture_output=True, check=True, timeout=5)
+    replay = (here.parent / "src/jsx-replay.js.fixture").read_text()
+    for value, expected in json.loads(cases.stdout):
+        data = {"props": {"label": {"kind": "string", "payload": "name"}, "x": value}, "trees": declarations}
+        actual = subprocess.run(["timeout", "3", "node", "--permission", "--max-old-space-size=64", "-e", replay],
+                                input=json.dumps(data).encode(), check=True, capture_output=True, timeout=5)
+        if json.loads(actual.stdout) != [False, [expected, expected]]:
+            raise RuntimeError((value, expected, actual.stdout))
+    candidate.write_text(text.replace('x === "ok"', 'x === "changed"'))
+    run = subprocess.run([cli, "jsx", source, candidate], capture_output=True, timeout=30)
+    regression = json.loads(run.stdout)
+    validator.validate(regression)
+    if run.returncode != 1 or regression["status"] != "NOT_EQUIVALENT":
+        raise RuntimeError(regression)
+    regression["entries"][0]["counterexamples"] = []
+    if validator.is_valid(regression):
+        raise RuntimeError("Accepted a difference with no witness")
+    print("JSX descriptor rewrite, mutation and 13 TypeScript emitter inputs checked")
+
+
 def check_build(cli, folder):
     source_tree = folder / "source"
     source_tree.mkdir()
@@ -303,6 +375,7 @@ def check_build(cli, folder):
     check_project(cli, folder, application_schema)
     check_clock(cli, folder, application_schema)
     check_next(cli, folder, application_schema)
+    check_jsx(cli, folder)
     output = subprocess.check_output([cli, "check", source_tree, folder / "emitted", "--assume-immutable-records"],
                                      cwd=root, timeout=30)
     build = json.loads(output)

@@ -558,3 +558,64 @@ fn local_records_are_opt_in_and_export_aliases_are_not_double_counted() {
         "immutable-records-v1"
     );
 }
+
+#[test]
+fn jsx_witness_is_indexed_without_verifying_the_page() {
+    let dir = tempdir().unwrap();
+    for (side, child) in [("a", "x"), ("b", "!x")] {
+        let root = dir.path().join(side);
+        config(&root, "./*");
+        write(
+            &root,
+            "app/page.tsx",
+            &format!("export default function Page({{x}}){{return <main>{{{child}}}</main>}}"),
+        );
+    }
+    let report = run(dir.path(), &["project", "a", "b"], 2);
+    assert_eq!(report["status"], "UNSUPPORTED");
+    assert_eq!(report["coverage"]["verified"], 0);
+    assert_eq!(report["project"]["jsx"]["different"], 1);
+    assert_eq!(
+        report["project"]["differences"],
+        json!([{"scope":"jsx","path":"app/page.js","name":"Page"}])
+    );
+    assert_eq!(report["project"]["affected_routes"], json!(["app/page.js"]));
+    assert_eq!(
+        report["files"][0]["jsx"]["entries"][0]["status"],
+        "NOT_EQUIVALENT"
+    );
+}
+
+#[test]
+fn explicit_typescript_imports_require_the_exact_source_in_no_emit_projects() {
+    let dir = tempdir().unwrap();
+    let config = r#"{"compilerOptions":{"moduleResolution":"bundler","allowImportingTsExtensions":true,"noEmit":true}}"#;
+    for side in ["a", "b"] {
+        let root = dir.path().join(side);
+        write(&root, "tsconfig.json", config);
+        write(
+            &root,
+            "app.mts",
+            "import {fee} from './fee.mts';export function total(x){return x+fee;}",
+        );
+        write(&root, "fee.mts", "export const fee=2;");
+    }
+    let args = ["project", "a", "b"];
+    assert_eq!(run(dir.path(), &args, 0)["coverage"]["verified"], 2);
+    fs::rename(dir.path().join("b/fee.mts"), dir.path().join("b/fee.mjs")).unwrap();
+    assert_eq!(
+        run(dir.path(), &args, 2)["project"]["graphs"][1]["unresolved"],
+        1
+    );
+    write(
+        dir.path(),
+        "b/tsconfig.json",
+        &config.replace("\"noEmit\":true", "\"noEmit\":false"),
+    );
+    assert!(
+        run(dir.path(), &args, 2)["diagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("requires noEmit")
+    );
+}

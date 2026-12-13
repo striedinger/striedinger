@@ -1,0 +1,152 @@
+use super::{feed, modules, response, valid_unsat_response, version};
+use parity_core::{JsxComparison, lower_jsx, sha256};
+use serde_json::{Value as Json, json};
+use std::{
+    process::{Command, Stdio},
+    time::Instant,
+};
+
+pub(super) fn supported(path: &str) -> bool {
+    matches!(path.rsplit_once('.'), Some((_, "tsx" | "jsx")))
+}
+
+pub(super) fn compare(
+    paths: [&str; 2],
+    texts: [&str; 2],
+    remaining: &mut usize,
+    started: Instant,
+) -> Result<Json, String> {
+    let start = Instant::now();
+    if !paths.into_iter().all(supported) {
+        return Err("expected JSX or TSX sources".into());
+    }
+    let components = lower_jsx(paths, texts)?;
+    let mut entries = Vec::new();
+    for (name, component) in components {
+        let mut result = json!({"name":name,"status":"UNSUPPORTED","counterexamples":[]});
+        match component {
+            Err(error) => result["diagnostic"] = json!(error),
+            Ok(_) if *remaining == 0 || started.elapsed().as_secs() >= 120 => {
+                result["status"] = json!("TIMEOUT");
+                result["diagnostic"] = json!("JSX scheduling budget exhausted");
+            }
+            Ok(comparison) => {
+                *remaining -= 1;
+                let clock = Instant::now();
+                result["status"] = json!("INCONCLUSIVE");
+                result["ir"] = json!(comparison);
+                result["query_sha256"] = json!(sha256(comparison.query().as_bytes()));
+                if let Err(reason) = solve(&comparison, &mut result) {
+                    result["diagnostic"] = json!(reason);
+                }
+                result["duration_ms"] = json!(clock.elapsed().as_secs_f64() * 1000.0);
+            }
+        }
+        entries.push(result);
+    }
+    let status = if entries.is_empty() {
+        "UNSUPPORTED"
+    } else {
+        modules::aggregate(&entries)
+    };
+    Ok(json!({
+        "schema_version":"parity.jsx.v1","status":status,
+        "scope":"Named uppercase function declarations paired by local name, called with one props record. No module, runtime component, event, DOM or rendering guarantee.",
+        "observable_equivalence":"Equal ordered pre-render trees of host or symbolic imported tags, explicit attributes and children. Object.is on primitive leaves.",
+        "assumptions":["Stable initialized module bindings and direct imports identified by specifier and export name. No transforms changing the selected expressions.","Frozen null-prototype props with own data fields. No proxies, getters or mutation."],
+        "input_domain":"Each listed prop independently ranges over all strings, binary64 numbers, booleans, null and undefined.",
+        "trusted_computing_base":["Oxc parser and semantic analysis","Parity JSX lowering, primitive partition and tree encoding","Z3 for UNSAT","Node for witness replay"],
+        "resource_budget":{"syntax_units":2048,"bytes":65536,"props":8,"nodes":256,"depth":32,"solver_ms":5000,"solver_memory_mb":512,"solver_rlimit":10_000_000,"max_name_bytes":256,"max_import_bytes":1024,"replay_ms":2000,"replay_heap_mb":64},
+        "sources":paths,"source_sha256":texts.map(|text|sha256(text.as_bytes())),
+        "duration_ms":start.elapsed().as_secs_f64()*1000.0,"entries":entries
+    }))
+}
+
+fn decode(text: &str, count: usize) -> Option<Vec<usize>> {
+    let rest = text.strip_prefix("sat\n(:reason-unknown \"\")")?.trim();
+    if count == 0 {
+        return rest.is_empty().then(Vec::new);
+    }
+    let mut pairs = rest.strip_prefix('(')?.strip_suffix(')')?;
+    let mut values = Vec::new();
+    for i in 0..count {
+        let value = response::binding(&mut pairs, &format!("p{i}"))?;
+        values.push(value.parse().ok()?);
+    }
+    pairs.trim().is_empty().then_some(values)
+}
+
+fn solve(comparison: &JsxComparison, result: &mut Json) -> Result<(), String> {
+    result["z3"] = json!(version("z3", &["--version"]));
+    let child = Command::new("timeout")
+        .args(["7", "z3", "-in", "-smt2"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let out = feed(child, comparison.query())?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let requested = !comparison.props().is_empty();
+    if out.status.code() == Some(124) || text.contains("timeout") {
+        result["status"] = json!("TIMEOUT");
+        return Err("Z3 timeout".into());
+    }
+    if !out.stderr.is_empty() {
+        return Err("unexpected Z3 diagnostics".into());
+    }
+    if (out.status.success() || requested && out.status.code() == Some(1))
+        && valid_unsat_response(&text, requested)
+    {
+        result["status"] = json!("SOLVER_VERIFIED");
+        return Ok(());
+    }
+    if !out.status.success() {
+        return Err("Z3 did not complete".into());
+    }
+    let values = decode(&text, comparison.props().len()).ok_or("no valid Z3 model")?;
+    let props = comparison
+        .witness(&values)
+        .ok_or("out-of-domain JSX model")?;
+    let input = json!({"props":props,"trees":&result["ir"]["declarations"],"simplify":true});
+    let child = Command::new("timeout")
+        .args([
+            "2",
+            "node",
+            "--max-old-space-size=64",
+            "--permission",
+            "-e",
+            include_str!("jsx-replay.js.fixture"),
+        ])
+        .env_remove("NODE_OPTIONS")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let out = feed(child, &input.to_string())?;
+    if out.status.code() == Some(124) {
+        result["status"] = json!("TIMEOUT");
+        return Err("JSX replay timeout".into());
+    }
+    if !out.status.success() || !out.stderr.is_empty() {
+        return Err("Node did not confirm JSX difference".into());
+    }
+    let (simplified, [a, b]): (bool, [Json; 2]) =
+        serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())?;
+    let props = if simplified {
+        props
+            .into_keys()
+            .map(|key| (key, json!({"kind":"string","payload":""})))
+            .collect()
+    } else {
+        props
+    };
+    if a == b {
+        return Err("spurious JSX model".into());
+    }
+    result["node"] = json!(version("node", &["--version"]));
+    result["counterexamples"] = json!([{"props":props,"original":a,"candidate":b,"replay":if simplified {"Node confirmed the solver model and a reduced all-empty-string witness on descriptor IR"} else {"Node on validated descriptor IR only"}}]);
+    result["status"] = json!("NOT_EQUIVALENT");
+    Ok(())
+}

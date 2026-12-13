@@ -142,10 +142,32 @@
             "properties": {
               "name": { "type": "string", "minLength": 1 },
               "path": { "type": "string", "minLength": 1 },
-              "scope": { "enum": ["module", "isolated", "locals"] }
+              "scope": { "enum": ["module", "isolated", "locals", "jsx"] }
             },
             "additionalProperties": false
           }
+        },
+        "jsx": {
+          "type": "object",
+          "required": [
+            "verified",
+            "different",
+            "unresolved",
+            "skipped_files",
+            "queries",
+            "query_limit",
+            "scope"
+          ],
+          "properties": {
+            "verified": { "type": "integer", "minimum": 0 },
+            "different": { "type": "integer", "minimum": 0 },
+            "unresolved": { "type": "integer", "minimum": 0 },
+            "skipped_files": { "type": "integer", "minimum": 0 },
+            "queries": { "type": "integer", "minimum": 0, "maximum": 256 },
+            "query_limit": { "const": 256 },
+            "scope": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -193,7 +215,9 @@
           "$ref": "urn:parity:module:v1",
           "properties": { "selection": { "const": "locals" } }
         },
-        "local_diagnostic": { "type": "string", "minLength": 1 }
+        "local_diagnostic": { "type": "string", "minLength": 1 },
+        "jsx": { "$ref": "urn:parity:jsx:v1" },
+        "jsx_diagnostic": { "type": "string", "minLength": 1 }
       },
       "oneOf": [
         {
@@ -230,6 +254,16 @@
               "snapshots": { "items": { "type": "object" } }
             },
             "not": { "required": ["locals", "local_diagnostic"] }
+          }
+        },
+        {
+          "if": { "anyOf": [{ "required": ["jsx"] }, { "required": ["jsx_diagnostic"] }] },
+          "then": {
+            "properties": {
+              "status": { "const": "UNSUPPORTED" },
+              "snapshots": { "items": { "type": "object" } }
+            },
+            "not": { "required": ["jsx", "jsx_diagnostic"] }
           }
         }
       ],
@@ -339,6 +373,15 @@
                   "observations": { "const": 0 },
                   "scanned_files": { "const": 0 },
                   "skipped_files": { "const": 0 }
+                }
+              },
+              "jsx": {
+                "properties": {
+                  "verified": { "const": 0 },
+                  "different": { "const": 0 },
+                  "unresolved": { "const": 0 },
+                  "skipped_files": { "const": 0 },
+                  "queries": { "const": 0 }
                 }
               }
             }

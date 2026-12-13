@@ -54,7 +54,6 @@ fn aliases(options: &Value) -> Result<BTreeMap<String, String>, String> {
         "moduleSuffixes",
         "rootDirs",
         "customConditions",
-        "allowImportingTsExtensions",
         "rewriteRelativeImportExtensions",
     ] {
         if options.get(key).is_some() {
@@ -96,6 +95,7 @@ fn resolve(
     aliases: &BTreeMap<String, String>,
     path: &str,
     specifier: &str,
+    source_extensions: bool,
 ) -> Result<String, String> {
     if !safe(specifier) {
         return Err("unsupported specifier".into());
@@ -128,6 +128,15 @@ fn resolve(
         }
     }
     let base = parts.join("/");
+    if source_extensions && let Some((stem, ext @ ("mts" | "ts" | "tsx"))) = base.rsplit_once('.') {
+        let suffix = if ext == "mts" { "mjs" } else { "js" };
+        let key = format!("{stem}.{suffix}");
+        return files
+            .get(&key)
+            .filter(|source| source.path == base)
+            .map(|_| key)
+            .ok_or_else(|| "missing exact TypeScript source".into());
+    }
     if matches!(base.rsplit_once('.'), Some((_, "js" | "mjs"))) {
         return files
             .contains_key(&base)
@@ -235,6 +244,12 @@ impl ProjectGraph {
         let config: Value = serde_json::from_str(config)
             .map_err(|e| format!("expected strict JSON tsconfig: {e}"))?;
         let aliases = aliases(&config["compilerOptions"])?;
+        let options = &config["compilerOptions"];
+        let source_extensions = match options.get("allowImportingTsExtensions") {
+            None | Some(Value::Bool(false)) => false,
+            Some(Value::Bool(true)) if options["noEmit"] == true => true,
+            _ => return Err("allowImportingTsExtensions requires noEmit".into()),
+        };
         let mut graph = Self {
             aliases,
             modules: BTreeMap::new(),
@@ -249,7 +264,7 @@ impl ProjectGraph {
         std::thread::scope(|scope| {
             std::thread::Builder::new()
                 .stack_size(128 * 1024 * 1024)
-                .spawn_scoped(scope, || graph.index(files))
+                .spawn_scoped(scope, || graph.index(files, source_extensions))
                 .map_err(|e| e.to_string())?
                 .join()
                 .map_err(|_| "project scan failed")?
@@ -269,7 +284,7 @@ impl ProjectGraph {
         Ok(graph)
     }
 
-    fn index(&mut self, files: &Files<'_>) -> Result<(), String> {
+    fn index(&mut self, files: &Files<'_>, source_extensions: bool) -> Result<(), String> {
         for (path, file) in files {
             if route(path) {
                 self.route_roots.insert(path.clone());
@@ -288,7 +303,8 @@ impl ProjectGraph {
                         if self.resolved + self.unresolved >= 100_000 {
                             return Err("project exceeds 100000 import requests".into());
                         }
-                        let result = resolve(files, &self.aliases, path, &specifier);
+                        let result =
+                            resolve(files, &self.aliases, path, &specifier, source_extensions);
                         let (target, diagnostic) = match result {
                             Ok(key) => {
                                 self.resolved += 1;

@@ -26,7 +26,7 @@ enum Parsed {
     Exports(BTreeMap<String, Result<Draft, String>>),
 }
 
-fn identifier<'a>(name: &'a ModuleExportName<'_>) -> Result<&'a str, String> {
+pub(super) fn identifier<'a>(name: &'a ModuleExportName<'_>) -> Result<&'a str, String> {
     match name {
         ModuleExportName::IdentifierName(id) => Ok(id.name.as_str()),
         ModuleExportName::IdentifierReference(id) => Ok(id.name.as_str()),

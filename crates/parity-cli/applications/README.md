@@ -39,6 +39,8 @@ The suite also reads the live world-clock TSX file, rewrites the comparisons in 
 
 The suite exercises the [Next.js inventory audit](../../parity-core/docs/projects.md#compare-the-inventory-with-a-nextjs-build) using a small project and generated manifest fixtures. It checks missing and ambiguous mappings and rejects stale files and duplicate keys. Production build comparison is a separate local command for trusted checkouts.
 
+The [JSX checks](../../parity-core/docs/jsx.md) compare two forms of a conditional component, confirm a string mutation and cross-check descriptor construction against the TypeScript JSX emitter. The only emitted code executed is a fixed synthetic fixture from the test suite. To exercise an empty-string regression on a temporary copy of the live caption preview, use `python3 crates/parity-cli/applications/check-web.py --jsx-regression > changed.json`.
+
 ## Automatic selection
 
 The runner also typechecks and emits the [playback fixture](playback.ts.fixture) with strict TypeScript. It compares the source and output directories and checks the module against the emitted code, [rewrite](playback-rewrite.js.fixture) and [regression](playback-regression.js.fixture). All three exports must pass on emission and rewrite. The regression must change exactly the reducer’s `playing` field and the first preview element. The live percentage calculator is a coverage test. Four exported functions verify against the build. The two functions that compare string directions remain unsupported and the module must exit 2. These checks supply no function names. See [build checks](../../parity-core/docs/modules.md).
