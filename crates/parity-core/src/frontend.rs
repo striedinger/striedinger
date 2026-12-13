@@ -61,6 +61,8 @@ mod probes;
 pub use probes::{StringProbe, string_probe};
 mod project;
 pub use project::{ProjectFile, ProjectGraph};
+mod query;
+pub use query::{QueryProjections, query_projections};
 mod records;
 mod regexp;
 pub use modules::{Comparison, Entry, lower_comparison, lower_locals};

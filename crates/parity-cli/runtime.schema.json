@@ -377,6 +377,7 @@
         "duration_ms": { "type": "number", "minimum": 0 }
       }
     },
+    "query_projections": { "$ref": "#/$defs/queryProjections" },
     "linked_returns": { "$ref": "#/$defs/linkedReturns" },
     "discard_rule": {
       "const": {
@@ -388,6 +389,254 @@
     }
   },
   "$defs": {
+    "queryClient": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["export", "declaration", "parameter", "import", "calls", "dependencies"],
+      "properties": {
+        "export": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "declaration": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "parameter": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "import": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "calls": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key", "span"],
+            "properties": {
+              "key": {
+                "$ref": "urn:parity:emission:v1#/$defs/text"
+              },
+              "span": {
+                "$ref": "#/$defs/asyncSpan"
+              }
+            }
+          }
+        },
+        "dependencies": {
+          "type": "object",
+          "maxProperties": 15,
+          "additionalProperties": {
+            "$ref": "urn:parity:emission:v1#/$defs/sha256"
+          }
+        }
+      }
+    },
+    "queryConsumer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "emitted_sha256", "sides"],
+      "properties": {
+        "path": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "emitted_sha256": {
+          "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256"
+        },
+        "sides": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/queryClient"
+          }
+        },
+        "regexp_sites": {
+          "$ref": "#/$defs/regexp/properties/regexp_sites"
+        }
+      }
+    },
+    "queryProvider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "emitted_sha256",
+        "export",
+        "declarations",
+        "array_side",
+        "null_witness",
+        "consumers"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "emitted_sha256": {
+          "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256"
+        },
+        "export": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "declarations": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/asyncSpan"
+          }
+        },
+        "array_side": {
+          "enum": [0, 1]
+        },
+        "null_witness": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "input", "returns"],
+          "properties": {
+            "status": {
+              "const": "NOT_EQUIVALENT"
+            },
+            "input": {
+              "const": "null"
+            },
+            "returns": {
+              "enum": [
+                ["null", "undefined"],
+                ["undefined", "null"]
+              ]
+            }
+          }
+        },
+        "consumers": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/queryConsumer"
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "array_side": {
+              "const": 0
+            },
+            "null_witness": {
+              "properties": {
+                "returns": {
+                  "const": ["null", "undefined"]
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "array_side": {
+              "const": 1
+            },
+            "null_witness": {
+              "properties": {
+                "returns": {
+                  "const": ["undefined", "null"]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "queryProjections": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "scope",
+        "restricted",
+        "witness_scope",
+        "trusted_computing_base",
+        "rule",
+        "resource_budget",
+        "analysis",
+        "duration_ms"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "parity.query-projections.v1"
+        },
+        "scope": {
+          "const": "Listed initialized exports only. No framework delivery, route reachability, whole module or application verdict. No change to aggregate coverage."
+        },
+        "restricted": {
+          "const": {
+            "status": "PROVEN_EQUIVALENT",
+            "input_domain": "One URL query bucket per key. Missing gives undefined, one occurrence gives a primitive string, repeats give a dense ordinary array of strings in order. Consumers receive a fresh ordinary data record with these lookups and no external aliases.",
+            "observable_equivalence": "Same projected value or index-zero read. Paired consumer calls preserve results, effects and abrupt completion in corresponding states.",
+            "assumptions": [
+              "Successful strict ESM initialization with the listed relative bindings, corresponding dependencies, state and choices. No other observation of changed exports or source, stacks, timing, resources or instrumentation.",
+              "Standard Array.isArray throughout. Standard String and RegExp intrinsics including species, primitive receivers at changed string calls, no legacy RegExp statics.",
+              "Ordinary calls with stable query data and no reentry outside this contract. The verifier does not establish these inputs from TypeScript or a web framework."
+            ]
+          }
+        },
+        "witness_scope": {
+          "const": "Call the helper directly with null under standard Array.isArray. The array-test side returns null and the string-test side returns undefined."
+        },
+        "trusted_computing_base": {
+          "const": [
+            "Pinned TypeScript emission, Oxc strict syntax and bindings, relative module resolution",
+            "Projection recognition, direct argument checks, dependency equality and existing String and RegExp equivalence rules"
+          ]
+        },
+        "rule": {
+          "const": {
+            "model": "search-param-v1",
+            "theorem": "Parity.SearchParam.query",
+            "sha256": "b76a2b593efe80fc07909654a34db9813e060005b49fb8b7c7dbeb3358411310",
+            "checked_during_emission": false
+          }
+        },
+        "resource_budget": {
+          "const": {
+            "providers": 8,
+            "candidates": 128,
+            "imports_per_consumer": 16,
+            "calls_per_consumer": 32,
+            "syntax_units": 8192
+          }
+        },
+        "analysis": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["providers", "candidates", "truncated"],
+          "properties": {
+            "providers": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "items": {
+                "$ref": "#/$defs/queryProvider"
+              }
+            },
+            "candidates": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 128
+            },
+            "truncated": {
+              "type": "boolean"
+            }
+          }
+        },
+        "duration_ms": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
     "joinChecks": {
       "type": "object",
       "properties": {
