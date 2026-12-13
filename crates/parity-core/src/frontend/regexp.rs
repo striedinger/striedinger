@@ -39,21 +39,37 @@ pub struct RegExpEquivalence {
     pub canonical: String,
 }
 
+const CASE_INVARIANT_RANGES: [(u32, u32); 5] = [
+    (0xa0, 0xb4),
+    (0xb6, 0xbf),
+    (0xd7, 0xd7),
+    (0xf7, 0xf7),
+    (0x2000, 0x206f),
+];
+
 fn units(min: u32, max: u32, folded: bool) -> bool {
-    if folded {
-        return min <= max
-            && max < 128
-            && b"KkSs"
-                .iter()
-                .copied()
-                .all(|c| !(min..=max).contains(&u32::from(c)));
+    if min > max {
+        return false;
     }
-    min <= max && max <= 0xffff && (max < 0xd800 || min > 0xdfff)
+    if !folded {
+        return max <= 0xffff && (max < 0xd800 || min > 0xdfff);
+    }
+    if max < 128 {
+        return b"KkSs"
+            .iter()
+            .all(|&c| !(min..=max).contains(&u32::from(c)));
+    }
+    CASE_INVARIANT_RANGES
+        .iter()
+        .any(|&(lo, hi)| lo <= min && max <= hi)
 }
 
 fn positive(kind: CharacterClassEscapeKind, folded: bool) -> bool {
     if folded {
-        return matches!(kind, CharacterClassEscapeKind::D);
+        return matches!(
+            kind,
+            CharacterClassEscapeKind::D | CharacterClassEscapeKind::S
+        );
     }
     matches!(
         kind,

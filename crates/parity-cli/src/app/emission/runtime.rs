@@ -99,7 +99,7 @@ fn assume_strings(report: &mut Json, strings: Strings, callback: bool) {
             .as_array_mut()
             .expect("trust list")
             .push(json!(
-                "Unicode 17.0.0 CaseFolding.txt and Parity ASCII range exclusions"
+                "Unicode 17.0.0 CaseFolding.txt, UnicodeData.txt and SpecialCasing.txt. Parity ASCII exclusions and audited singleton ranges (case-invariant-v1)."
             ));
     }
 }
