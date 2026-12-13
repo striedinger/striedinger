@@ -47,6 +47,8 @@ def check_mapped_returns(cli, folder, validator, proof_validator, emission):
     if visits["visits"] != [4, 4] or {"role": "status", "matches": [1, 0]} not in visits["counts"]:
         raise RuntimeError(visits)
     driver = Path(__file__).with_name("mapped.js.fixture").read_text()
+    testing_library = subprocess.check_output(
+        ["node", "-p", "require.resolve('@testing-library/react')"], text=True, timeout=10)
     for i, code in enumerate(data):
         view = witness["sides"][i]
         if (hashlib.sha256(code).hexdigest() != file["emitted_sha256"][i]
@@ -57,7 +59,7 @@ def check_mapped_returns(cli, folder, validator, proof_validator, emission):
             raise RuntimeError(view)
         args = json.dumps({"witness": witness, "side": i})
         subprocess.run(["node", "--input-type=module", "-", args], check=True, timeout=20, text=True,
-                       cwd=Path(__file__).resolve().parents[3] / "apps/web", input=code.decode() + driver)
+                       cwd=Path(testing_library.strip()).parent, input=code.decode() + driver)
 
     artifact = folder / "mapped.lean"
     expected = (1, "NOT_EQUIVALENT")
