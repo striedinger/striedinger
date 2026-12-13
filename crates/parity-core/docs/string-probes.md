@@ -28,7 +28,37 @@ The image filter in `images/batch-shared/is-image-file.ts` tests the MIME type b
 
 In a separate replay, Node and Bun agreed both on the reported data record and on `new File([], ".ſvg", { type: "" })`. An `image/png` type made the first condition true on both sides, masking the difference. The interpreter does not implement `File`, image decoding or React state.
 
-The results describe direct calls to freshly initialized exports. A caller might constrain the input, transform it or ignore the output. Use a separate integration test to establish caller impact.
+## Following witnesses into callers
+
+When `string_probes` finds a differing export, `emission --runtime` also searches modules that may consume it. This includes unchanged files. A change in an imported binding can affect a caller even when its own emitted bytes are identical. The optional `string_consumers` report is always `INCONCLUSIVE`. It projects a concrete witness through an identified expression under stated assumptions and gives no application verification credit.
+
+```sh
+jq '.string_consumers.files[] | .runtime_path as $caller | .uses[] | [$caller, .pair.context, .observations]' report.json
+```
+
+Each use links to `string_probes.files[file].entries[entry].counterexamples[0]` using zero-based indices. Compare `pair.provider` and `pair.export` against that entry. The caller's `comparison_sha256` identifies the two runtime comparison modules after any reported normalization. `sites` gives original and candidate locations in those bytes. `binding` is the byte offset of the local import name. `reference` and `expression` are half-open UTF-8 byte ranges of the use and the observed syntax. For a push the latter spans both statements, and for a tagged return it spans the first case.
+
+Oxc resolves named imports and local references. Requests use relative ESM resolution with exact JS or MJS paths, or unambiguous extensionless JS files or directory indexes. The matcher rejects modules referencing `eval`, writes to the import and duplicate matches for a provider, export, enclosing function name, operand and operation. The operand is a bound name or one static field read. Matching names do not prove matching runtime bindings, inputs or control flow. Independent guard values and ordinary, effect-free property reads are assumptions. Some fixed arguments are rejected syntactically. There is no general reachability or alias analysis.
+
+| Operation       | What is compared                                                                                                                                                                                                                                                                                                                                                                              |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `conditional`   | A gate chooses the imported call or the same input binding. Report both enabled and disabled controls.                                                                                                                                                                                                                                                                                        |
+| `equals`        | [Strict equality](https://tc39.es/ecma262/#sec-isstrictlyequal) with the same literal string on the right.                                                                                                                                                                                                                                                                                    |
+| `filter`, `map` | Dense singleton [filter](https://tc39.es/ecma262/#sec-array.prototype.filter) or [map](https://tc39.es/ecma262/#sec-array.prototype.map) results. A direct callback or an ordinary function returning the imported call on its sole parameter qualifies. `forwarded` records the latter. Assume standard arrays and species, no callback observation of additional arguments and no mutation. |
+| `push_argument` | The argument passed to `push` immediately after storing the imported call result in a constant. No assertion about later array contents.                                                                                                                                                                                                                                                      |
+| `tagged_return` | A synchronous exported function switches on parameter one. A matching first string case calls the import on an own field of parameter two and returns a tagged record selected by [truthiness](https://tc39.es/ecma262/#sec-toboolean) of the local result. Supply the indicated case and a fresh record containing the witness in the indicated field.                                       |
+
+`values` lists the two projected observations. `different` compares primitive values, array elements and own fields, excluding identity and property order. Only boolean or string provider results qualify. No caller source is executed. Failure to find a match gives no safety information. The scan takes up to 32 differing exports and 256 caller pairs with literal import and export-name text in the original. Escaped spellings may be missed. Each module has the 64 KiB and 8,192 syntax unit bounds with at most 64 distinct matching contexts. The scan stops scheduling after five seconds or 128 reported pairs. `skipped` counts failed module pairs or unsupported witness values. `truncated` indicates an outer budget limit.
+
+### Historical Web comparison
+
+The four witnesses above linked to eight expressions in seven modules. The ten local observations include controls.
+
+- `buildQrPayload("url", {url: "ſ:"})` returns ready records with different payloads. In a separate replay the project's `uqr` encoder at error correction M and border 4 produced two matrices. Rasterizing their square modules and decoding with `jsQR` recovered `https://ſ:` and `ſ:` respectively.
+- The CSV and XML conversion gates pass through `"falſe"` when inference is disabled. When enabled the original yields a string and the candidate yields boolean false. The analyzer pushes different column kinds, and the chart maps different kinds. Both chart comparisons against `"date"` still produce false.
+- On the single record `{name: ".ſvg", type: ""}` the image filter changes from an empty array to a one-element array. With a second PNG and one free slot, the first file eligible for decoding can change. Decoding and UI state remain outside this model.
+
+The [integration test](../../parity-cli/applications/consumer_cases.py) compiles trusted fixtures independently with TypeScript and replays the projected values on Node and Bun. The QR decoding and two-file controls are separate experiments. No end-to-end browser or framework guarantee follows.
 
 ## Execution boundary
 

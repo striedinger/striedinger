@@ -18,6 +18,7 @@ from choice_cases import check_choices
 from panel_cases import check_panels
 from resolution import audit
 from string_cases import check_stored_patterns, check_string_calls
+from consumer_cases import check_consumers
 
 
 here = Path(__file__).resolve().parent
@@ -1782,6 +1783,7 @@ def check_runtime(cli, folder):
     check_call_groups(cli, folder, validator, emission)
     check_regexp_policy(cli, folder, validator, emission)
     check_string_calls(cli, folder, validator, emission)
+    check_consumers(cli, folder, validator, emission)
     check_stored_patterns(cli, folder, validator, emission)
     base = folder / "runtime"
     roots = [base / side / "source" for side in ("original", "candidate")]

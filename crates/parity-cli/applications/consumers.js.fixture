@@ -1,0 +1,22 @@
+import { deepStrictEqual } from "node:assert";
+
+import * as caller from "./caller.mjs";
+for (const [name, [input, rows]] of Object.entries(cases)) {
+  for (const { scenario, values } of rows) {
+    const args =
+      name === "buildQrPayload"
+        ? ["url", { url: input }]
+        : name === "readCell"
+          ? [{ inferTypes: scenario === "enabled" }, input]
+          : scenario === "singleton"
+            ? [[input]]
+            : [input];
+    deepStrictEqual(caller[name](...args), values[side]);
+  }
+}
+deepStrictEqual(caller.buildQrPayload("url", { url: " " }), { status: "empty" });
+deepStrictEqual(caller.readCell({ inferTypes: false }, "falſe"), "falſe");
+deepStrictEqual(caller.isDate("falſe"), false);
+const file = new File([], ".ſvg", { type: "" });
+deepStrictEqual(caller.add([file]).length, side);
+deepStrictEqual(caller.add([new File([], ".ſvg", { type: "image/png" })]).length, 1);

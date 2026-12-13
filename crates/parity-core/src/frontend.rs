@@ -17,6 +17,8 @@ pub use choices::{
     choice_checks, choice_proof, panel_proof, resource_proof,
 };
 mod comments;
+mod consumers;
+pub use consumers::{Consumer, ConsumerPair, string_consumers};
 mod continuations;
 mod emitted_jsx;
 mod groups;
