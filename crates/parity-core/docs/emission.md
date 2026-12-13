@@ -33,13 +33,40 @@ target/release/parity emission --runtime before/ after/
 
 Select this observation policy only if the program and its consumers cannot observe emitted source text, locations, stack traces, timing, resource usage, instrumentation or source-sensitive transforms. For example, `Function.prototype.toString.call(View)` can reveal the comma in `function View({ x, }) {}`. The CLI reports this assumption and does not prove its applicability. The default emission policy retains exact byte identity as its only structural rule.
 
-The compiler profile stays fixed. For different outputs at the same source and runtime paths, Parity parses both strict ESM files with Oxc, checks early errors, compares AST content and visits object bindings. Only the ASCII comma immediately after the last property of a nonempty object binding without rest is eligible. Only ASCII whitespace may separate that comma from the closing brace. Removing these bytes from each module must produce exactly the same byte sequence. AST equality alone is insufficient. Strings, regular expressions, comments, array holes, assignment targets and object literals receive no punctuation rule. The structural check has an 8,192-unit pre-parser limit per module. Pairs it cannot establish remain available to the existing change verifier in their original form.
+The compiler profile stays fixed. For different outputs at the same source and runtime paths, Parity parses both strict ESM files with Oxc, checks early errors, compares AST content and visits object bindings. For `binding_identity`, only the ASCII comma immediately after the last property of a nonempty object binding without rest is eligible. Only ASCII whitespace may separate that comma from the closing brace. Removing these bytes from each module must produce exactly the same byte sequence. AST equality alone is insufficient. Strings, regular expressions, comments, array holes, assignment targets and object literals receive no punctuation rule. The structural check has an 8,192-unit pre-parser limit per module. Pairs it cannot establish remain available to the existing change verifier in their original form.
 
 The rule follows the [object binding grammar](https://tc39.es/ecma262/#sec-destructuring-binding-patterns) at the [pinned ECMA-262 revision](https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html). [BindingInitialization](https://tc39.es/ecma262/#sec-runtime-semantics-bindinginitialization) uses one production with an optional trailing comma. Both forms perform [PropertyBindingInitialization](https://tc39.es/ecma262/#sec-destructuring-binding-patterns-runtime-semantics-propertybindinginitialization) on the same property list, value and environment, propagating abrupt completions. Computed keys, getter calls and defaults retain their order and conditions. The rule needs no purity assumption about these operations.
 
 The [runtime schema](../../parity-cli/runtime.schema.json) references both emission and changes schemas. Register all three by URN. A `binding_identity` row retains both raw emitted hashes, two lists of zero-based UTF-8 byte offsets (`comma_bytes`) and a common `canonical_sha256`. Delete the listed commas in descending order to reproduce the canonical bytes. Only matched pairs are replaced in memory. `emitted_snapshot_sha256` identifies the actual compiler results. `comparison_snapshot_sha256` identifies the exact trees passed to any nested selector checks. Their locations refer to the unmodified modules in which those checks ran.
 
 A structural pass using this rule reports `PROVEN_EQUIVALENT` with `runtime_binding_identity`. This depends on Oxc parsing and spans, the grammar rule and Parity byte comparison. It carries no Lean certificate. A pass that also uses Z3 remains `SOLVER_VERIFIED`. Unresolved edits block the aggregate as usual. Verification policy should pin the command and expected schema, since selecting runtime observations changes the claim.
+
+### Array binding commas and line breaks before a dot
+
+The runtime policy also checks the following edits without any additional assumptions.
+
+```text
+function handle([entry]) {
+  return observer.read(entry);
+}
+```
+
+```text
+function handle([entry,]) {
+  return observer
+    .read(entry);
+}
+```
+
+The `layout_identity` check requires identical Oxc AST content and identical bytes after erasing the recorded spans. It accepts a comma immediately after the last binding in a nonempty array pattern with no elisions or rest. Only ASCII whitespace can follow that comma before the closing bracket. Existing object binding commas may be normalized in the same module. Array literals, assignment targets and rest parameters receive no new rule.
+
+Both `[entry]` and `[entry,]` delegate to the same binding list under [IteratorBindingInitialization](https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L9873-L9919). They perform the same iterator steps, defaults and [iterator closing](https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L9827-L9832). An extra comma in `[entry,,]` introduces an [elision](https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L21417-L21429) that can advance the iterator and change its effects or exceptions.
+
+For [ordinary member access](https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L19511-L19517), the only removable gap is one LF followed by zero or more spaces or tabs between an identifier receiver and the dot. The dot must directly precede the property name. This production has no line terminator restriction there. Evaluation preserves the base reference, lookup and receiver, including for getters and method calls. The rule excludes optional access, computed properties, numeric receivers, comments in the gap and newlines following `return`.
+
+A `layout_identity` row records `layout.model` as `esm-layout-v1` and `layout.edits` as two ordered lists of `array_comma`, `object_comma` and `member_break` edits. To reproduce `canonical_sha256`, delete the half-open UTF-8 `span` ranges from each raw emission in descending order. The two reconstructions must agree byte for byte. The report includes `coverage.layout_identity` when this rule closes at least one file. A purely structural pass using it reports `runtime_syntax_identity`. Trust Oxc parsing, spans, early error checks, the grammar arguments above and the Rust byte comparison. There is no solver or Lean certificate for this rule.
+
+At web tree `3b770303` against `7a3cf79aa`, this check resolves four emitted modules. The runtime comparison leaves 594 of 1,654 changes unresolved with default assumptions, 463 with the array, data props, Unicode 17 string and global undefined assumptions, and 460 with local ESM added.
 
 ### Moving a destructuring parameter into the body
 

@@ -45,10 +45,12 @@ pub use hosts::{
     VisitCheck, host_changes,
 };
 mod jsx;
+mod layout_identity;
 pub use jsx::{
     HelperCall, HelperLibrary, JsxComparison, JsxProject, PreservedOperation, PreservedTest,
     Receiver, Replacement, SiteBinding, lower_changes, lower_changes_with_helpers, lower_jsx,
 };
+pub use layout_identity::{LayoutEdit, LayoutIdentity, layout_identity};
 mod modules;
 use modules::application::Imports;
 pub use modules::application::{Application, Import, ModuleSource};
