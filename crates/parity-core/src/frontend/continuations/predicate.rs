@@ -1,3 +1,4 @@
+mod render;
 use super::{
     AsyncLibrary, Continuation, dynamic, modules, parse_bounded, producer::parameter, project,
     range,
@@ -9,11 +10,14 @@ use oxc_ast::{
 };
 use oxc_semantic::{Scoping, Semantic};
 use oxc_span::{ContentEq, SourceType};
+pub use render::RenderPath;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
 #[derive(Serialize)]
 pub struct KeyProbe {
+    #[serde(skip)]
+    origins: [super::AsyncDeclaration; 2],
     sites: [Site; 2],
     providers: [Provider; 2],
     pub inputs: Vec<String>,
@@ -329,6 +333,7 @@ impl Continuation {
                     return Ok(None);
                 }
                 Ok(Some(KeyProbe {
+                    origins: [old.clone(), new.clone()],
                     sites,
                     providers: [original, candidate],
                     inputs: first.finish(second),
