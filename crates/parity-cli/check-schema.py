@@ -63,6 +63,9 @@ if bindings["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(bindings,
 forwarding = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/ArrayCallbacks.lean")
 if forwarding["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(forwarding, scope="source equivalence")):
     raise RuntimeError("unexpected array callback theorem dependencies or scope")
+read_order = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/ArrayForward.lean")
+if read_order["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(read_order, scope="source equivalence")):
+    raise RuntimeError("unexpected argument read theorem dependencies or scope")
 order = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/JsxOrder.lean")
 if order["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(order, scope="source equivalence")):
     raise RuntimeError("unexpected numeric order theorem dependencies or scope")
@@ -110,6 +113,8 @@ with tempfile.TemporaryDirectory() as folder:
     modified.write_text((core / "proofs/DataProps.lean").read_text().replace("rw [reads]", "sorry"))
     check(2, "INCONCLUSIVE", "verify-proof", modified)
     modified.write_text((core / "proofs/ArrayCallbacks.lean").read_text().replace("rw [left, right]", "sorry"))
+    check(2, "INCONCLUSIVE", "verify-proof", modified)
+    modified.write_text((core / "proofs/ArrayForward.lean").read_text().replace("rw [evaluate, evaluate, stable next]", "sorry"))
     check(2, "INCONCLUSIVE", "verify-proof", modified)
     modified.write_text((core / "proofs/JsxOrder.lean").read_text().replace("p != 0", "p == 0"))
     check(2, "INCONCLUSIVE", "verify-proof", modified)

@@ -248,6 +248,40 @@ The Lean forwarding theorem is unchanged. Composition relies on the Rust checks,
 
 Against `7a3cf79aa` the Web scan with the array contract alone leaves 570 changes open. Together with data props, Unicode 17 string intrinsics and global undefined it covers 49 callback moves in 35 modules. With the maximal run rule the combined scan leaves 467 changes open. The 16 mixed modules include the stock dashboard loader, notes storage and PDF file header. The unflagged scan leaves 598 changes open. A callback supplied by a caller such as the one used in `OptimizerFileList` still lacks a verified target.
 
+### Forwarding Array.isArray through a local module
+
+```sh
+target/release/parity emission --runtime --assume-local-esm before/ after/ > report.json
+target/release/parity verify-proof crates/parity-core/proofs/ArrayForward.lean
+jq '.changes[] | select(.array_forward) | [.runtime_path, .array_forward]' report.json
+```
+
+The `+local-esm-v1` policy permits replacing `Array.isArray(x)` by a call to a named relative import, or the reverse. The provider on the helper side must be a leaf module whose only statement exports a synchronous function like this one.
+
+```js
+export function check(value) {
+  return Array.isArray(value);
+}
+```
+
+The provider has no imports, other top-level computation, directives, defaults, rest parameter or extra statements. The relative request must resolve to one emitted file. Parity checks the function declaration, the global reference to `Array` and the identity of the parameter returned through the call. A changed export surface remains a separate file obligation. A valid caller rewrite cannot discharge an added export or a missing provider.
+
+#### Why evaluation order matters
+
+In the [direct call](https://tc39.es/ecma262/#sec-evaluatecall), reading `Array.isArray` precedes the argument read. In the wrapper version the caller reads `x` first. A getter can change a mutable `x`, so even a seemingly trivial argument needs a stability check. The argument must be a bare identifier resolving to a parameter of the nearest ordinary function, read inside its body after initialization. Destructured parameters are eligible. Oxc must find no redeclarations or writes, including from nested closures. Strict modules have no mapped arguments alias. Dynamic evaluation, property reads as arguments, extra arguments, spreads and uncertain binding resolution block this rule.
+
+No assumption that `Array.isArray` is pristine is needed. Both calls perform the same global lookup and method read, with the same receiver and argument. A getter can have effects, throw or return a non-callable. When it returns normally the stable, total parameter read supplies the same value on either side of those effects. A revoked proxy can still cause the intrinsic to throw. The strict wrapper returns the result directly without awaiting or coercing it.
+
+#### Import contract and evidence
+
+`--assume-local-esm` requires successful same-realm linkage to the recorded provider, the same global environment, and no observable loading activity or change to other evaluation or scheduling from the synchronous leaf dependency. Exclude observation of the module graph, frames, allocation and weak reachability. Check these conditions against the actual loader and build before choosing this profile. Neither TypeScript annotations nor `--assume-array-intrinsics` select it. It composes with the other runtime flags.
+
+One complete import line may be inserted among leading imports. The direct source must have no identifier references using the new local name. Every use of that name on the helper side must resolve to the checked import and be a direct call. Require exact surrounding emitted bytes, including argument spelling and order, apart from the import line and the paired callee ranges. The direct module supplies the canonical text. `helper_side` indexes the two sources, starting at zero. Evidence binds the provider path, emitted digest, declaration range, import, both calls and parameter declarations. Offsets are half-open UTF-8 byte ranges.
+
+The pass allows 32 sites per module, 64 KiB and 8,192 syntax units per parsed module. `array_forward_scan` reports the 256-module and five-second scheduling limits. Unmatched files still need another rule or remain blocked. The `PROVEN_EQUIVALENT` file result is a structural substitution under the stated contract. [ArrayForward.lean](../proofs/ArrayForward.lean) independently checks the abstract argument-order theorem with normal, abrupt and divergent outcomes, state and event traces. Emission pins its digest. Trust Oxc, reference and write resolution, ESM linking assumptions, Rust matching and the mapping to the formal model. The theorem does not certify individual JavaScript modules.
+
+At web tree `3b770303` against `7a3cf79aa`, this profile covers ten calls in `json-tree-node`, `diff-json` and `flatten-json`. It leaves 595 of 1,654 edits unresolved, including the new helper export. The default remains 598. Adding local ESM to the existing array, Unicode 17 string, data props and global undefined assumptions reduces the count from 467 to 464. Neither historical comparison establishes whole-application equivalence.
+
 ### Callback returns under an explicit global assumption
 
 ```sh

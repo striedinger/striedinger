@@ -3,6 +3,7 @@ mod async_probes;
 mod batch;
 mod compiler;
 mod consumers;
+mod forwarding;
 mod hosts;
 mod joins;
 mod keys;
@@ -35,12 +36,10 @@ fn initial_report() -> Json {
     })
 }
 
-pub(crate) fn compare(
-    args: &[String],
+fn options<'a>(
+    args: &'a [String],
     report: &mut Json,
-    sites: Option<&mut Vec<parity_core::HostChange>>,
-) -> Result<(), String> {
-    *report = initial_report();
+) -> Result<(bool, runtime::Policy, &'a [String]), String> {
     let args = match args {
         [rest @ .., option, format] if option == "--format" && format == "json" => rest,
         _ => args,
@@ -57,6 +56,16 @@ pub(crate) fn compare(
     } else {
         (runtime::Policy::default(), args)
     };
+    Ok((runtime, policy, args))
+}
+
+pub(crate) fn compare(
+    args: &[String],
+    report: &mut Json,
+    sites: Option<&mut Vec<parity_core::HostChange>>,
+) -> Result<(), String> {
+    *report = initial_report();
+    let (runtime, policy, args) = options(args, report)?;
     let (origin, trees) = changes::snapshots(args)?;
     report["origin"] = origin;
     report["snapshot_sha256"] = json!(trees.each_ref().map(identity));
@@ -98,6 +107,7 @@ pub(crate) fn compare(
     let comments = count("comment_identity");
     let groups = count("call_group_identity");
     let patterns = count("regexp_equivalence");
+    let forwards = count("array_forward_equivalence");
     let array_sites = count("array_callback_equivalence");
     let props = count("data_props_equivalence");
     let callbacks = count("callback_equivalence");
@@ -105,6 +115,9 @@ pub(crate) fn compare(
         report["coverage"]["binding_identity"] = json!(count("binding_identity"));
         report["coverage"]["call_group_identity"] = json!(groups);
         report["coverage"]["comment_identity"] = json!(comments);
+        if policy.local_esm {
+            report["coverage"]["array_forward_equivalence"] = json!(forwards);
+        }
         if policy.array_intrinsics {
             report["coverage"]["array_callback_equivalence"] = json!(array_sites);
         }
@@ -125,6 +138,7 @@ pub(crate) fn compare(
     report["changes"] = Json::Array(checks.entries);
     report["status"] = json!(checks.status);
     report["evidence_kind"] = json!(match checks.status {
+        "PROVEN_EQUIVALENT" if forwards > 0 => "runtime_array_forward_equivalence",
         "PROVEN_EQUIVALENT" if array_sites > 0 => "runtime_array_callback_equivalence",
         "PROVEN_EQUIVALENT" if props > 0 => "runtime_data_props_equivalence",
         "PROVEN_EQUIVALENT" if callbacks > 0 && patterns > 0 =>

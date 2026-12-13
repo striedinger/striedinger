@@ -74,7 +74,39 @@
         "isolated-esm-string-v2+array-callbacks-v2",
         "isolated-esm-string-u17-v2+array-callbacks-v2",
         "isolated-esm-string-callback-v2+array-callbacks-v2",
-        "isolated-esm-string-u17-callback-v2+array-callbacks-v2"
+        "isolated-esm-string-u17-callback-v2+array-callbacks-v2",
+        "isolated-esm-runtime-v3+local-esm-v1",
+        "isolated-esm-regexp-v1+local-esm-v1",
+        "isolated-esm-callback-v1+local-esm-v1",
+        "isolated-esm-regexp-callback-v1+local-esm-v1",
+        "isolated-esm-string-v2+local-esm-v1",
+        "isolated-esm-string-u17-v2+local-esm-v1",
+        "isolated-esm-string-callback-v2+local-esm-v1",
+        "isolated-esm-string-u17-callback-v2+local-esm-v1",
+        "isolated-esm-runtime-v3+data-props-v1+local-esm-v1",
+        "isolated-esm-regexp-v1+data-props-v1+local-esm-v1",
+        "isolated-esm-callback-v1+data-props-v1+local-esm-v1",
+        "isolated-esm-regexp-callback-v1+data-props-v1+local-esm-v1",
+        "isolated-esm-string-v2+data-props-v1+local-esm-v1",
+        "isolated-esm-string-u17-v2+data-props-v1+local-esm-v1",
+        "isolated-esm-string-callback-v2+data-props-v1+local-esm-v1",
+        "isolated-esm-string-u17-callback-v2+data-props-v1+local-esm-v1",
+        "isolated-esm-runtime-v3+data-props-v1+array-callbacks-v2+local-esm-v1",
+        "isolated-esm-regexp-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+        "isolated-esm-callback-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+        "isolated-esm-regexp-callback-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+        "isolated-esm-string-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+        "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+        "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+        "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+        "isolated-esm-runtime-v3+array-callbacks-v2+local-esm-v1",
+        "isolated-esm-regexp-v1+array-callbacks-v2+local-esm-v1",
+        "isolated-esm-callback-v1+array-callbacks-v2+local-esm-v1",
+        "isolated-esm-regexp-callback-v1+array-callbacks-v2+local-esm-v1",
+        "isolated-esm-string-v2+array-callbacks-v2+local-esm-v1",
+        "isolated-esm-string-u17-v2+array-callbacks-v2+local-esm-v1",
+        "isolated-esm-string-callback-v2+array-callbacks-v2+local-esm-v1",
+        "isolated-esm-string-u17-callback-v2+array-callbacks-v2+local-esm-v1"
       ]
     },
     "status": { "$ref": "urn:parity:emission:v1#/properties/status" },
@@ -101,6 +133,7 @@
       "type": "array",
       "items": {
         "oneOf": [
+          { "$ref": "#/$defs/arrayForward" },
           { "$ref": "#/$defs/syntax" },
           { "$ref": "#/$defs/regexp" },
           { "$ref": "#/$defs/callback" },
@@ -117,7 +150,8 @@
               "regexp_sites": false,
               "binding": false,
               "array_callbacks": false,
-              "composition": false
+              "composition": false,
+              "array_forward": false
             }
           }
         ]
@@ -133,7 +167,8 @@
         "callback_equivalence": { "type": "integer", "minimum": 0 },
         "regexp_equivalence": { "type": "integer", "minimum": 0 },
         "data_props_equivalence": { "type": "integer", "minimum": 0 },
-        "array_callback_equivalence": { "type": "integer", "minimum": 0, "maximum": 256 }
+        "array_callback_equivalence": { "type": "integer", "minimum": 0, "maximum": 256 },
+        "array_forward_equivalence": { "type": "integer", "minimum": 0, "maximum": 256 }
       }
     },
     "snapshot_sha256": { "$ref": "urn:parity:emission:v1#/properties/snapshot_sha256" },
@@ -154,7 +189,8 @@
         "runtime_callback_equivalence",
         "runtime_regexp_callback_equivalence",
         "runtime_data_props_equivalence",
-        "runtime_array_callback_equivalence"
+        "runtime_array_callback_equivalence",
+        "runtime_array_forward_equivalence"
       ]
     },
     "specification_revision": { "const": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1" },
@@ -294,7 +330,35 @@
     "role_checks": { "$ref": "#/$defs/roleChecks" },
     "subtree_checks": { "$ref": "#/$defs/subtreeChecks" },
     "list_checks": { "$ref": "#/$defs/listChecks" },
-    "visit_checks": { "$ref": "#/$defs/visitChecks" }
+    "visit_checks": { "$ref": "#/$defs/visitChecks" },
+    "assume_local_esm": { "const": true },
+    "array_forward_rule": {
+      "const": {
+        "model": "array-forward-v1",
+        "theorem": "Parity.ArrayForward.forwarding",
+        "sha256": "c3408ee9223caa61ed5a91c3f1a965caea90faaa812bdff7fb31356a18df25cd",
+        "checked_during_emission": false
+      }
+    },
+    "array_forward_scan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scanned", "skipped", "truncated", "resource_budget", "duration_ms"],
+      "properties": {
+        "scanned": { "type": "integer", "minimum": 0, "maximum": 256 },
+        "skipped": { "type": "integer", "minimum": 0, "maximum": 256 },
+        "truncated": { "type": "boolean" },
+        "resource_budget": {
+          "const": {
+            "modules": 256,
+            "sites_per_module": 32,
+            "syntax_units": 8192,
+            "scheduling_seconds": 5
+          }
+        },
+        "duration_ms": { "type": "number", "minimum": 0 }
+      }
+    }
   },
   "$defs": {
     "joinChecks": {
@@ -1655,7 +1719,8 @@
         "regexp_sites": false,
         "binding": false,
         "array_callbacks": false,
-        "composition": false
+        "composition": false,
+        "array_forward": false
       },
       "if": { "properties": { "method": { "const": "comment_identity" } } },
       "then": {
@@ -2393,7 +2458,8 @@
         },
         "binding": false,
         "array_callbacks": false,
-        "composition": false
+        "composition": false,
+        "array_forward": false
       }
     },
     "regexp": {
@@ -2477,7 +2543,8 @@
         },
         "binding": false,
         "array_callbacks": false,
-        "composition": false
+        "composition": false,
+        "array_forward": false
       }
     },
     "clipboardTrace": {
@@ -5302,7 +5369,8 @@
         "callback": false,
         "binding": { "$ref": "#/$defs/propsBinding" },
         "array_callbacks": false,
-        "composition": false
+        "composition": false,
+        "array_forward": false
       }
     },
     "arrayCallback": {
@@ -6474,6 +6542,82 @@
           "items": { "$ref": "#/$defs/visitPair" }
         }
       }
+    },
+    "arrayForward": {
+      "type": "object",
+      "required": [
+        "runtime_path",
+        "status",
+        "paths",
+        "source_sha256",
+        "emitted_sha256",
+        "canonical_sha256",
+        "method",
+        "array_forward"
+      ],
+      "properties": {
+        "runtime_path": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "status": { "const": "PROVEN_EQUIVALENT" },
+        "paths": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "urn:parity:emission:v1#/$defs/text" }
+        },
+        "source_sha256": { "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256" },
+        "emitted_sha256": { "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256" },
+        "canonical_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "method": { "const": "array_forward_equivalence" },
+        "array_forward": {
+          "type": "object",
+          "required": [
+            "helper_side",
+            "provider",
+            "provider_sha256",
+            "declaration",
+            "specifier",
+            "local",
+            "export",
+            "import",
+            "sites"
+          ],
+          "properties": {
+            "helper_side": { "enum": [0, 1] },
+            "provider": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+            "provider_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+            "declaration": { "$ref": "#/$defs/asyncSpan" },
+            "specifier": { "type": "string", "minLength": 1, "maxLength": 1024 },
+            "local": { "type": "string", "minLength": 1, "maxLength": 256 },
+            "export": { "type": "string", "minLength": 1, "maxLength": 256 },
+            "import": { "$ref": "#/$defs/asyncSpan" },
+            "sites": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "required": [
+                  "direct_call",
+                  "helper_call",
+                  "direct_parameter",
+                  "helper_parameter",
+                  "argument"
+                ],
+                "properties": {
+                  "direct_call": { "$ref": "#/$defs/asyncSpan" },
+                  "helper_call": { "$ref": "#/$defs/asyncSpan" },
+                  "direct_parameter": { "$ref": "#/$defs/asyncSpan" },
+                  "helper_parameter": { "$ref": "#/$defs/asyncSpan" },
+                  "argument": { "type": "string", "minLength": 1, "maxLength": 256 }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     }
   },
   "allOf": [
@@ -6649,7 +6793,39 @@
               "isolated-esm-string-v2+data-props-v1+array-callbacks-v2",
               "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2",
               "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2",
-              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2"
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-runtime-v3+local-esm-v1",
+              "isolated-esm-regexp-v1+local-esm-v1",
+              "isolated-esm-callback-v1+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+local-esm-v1",
+              "isolated-esm-string-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+local-esm-v1",
+              "isolated-esm-runtime-v3+data-props-v1+local-esm-v1",
+              "isolated-esm-regexp-v1+data-props-v1+local-esm-v1",
+              "isolated-esm-callback-v1+data-props-v1+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+data-props-v1+local-esm-v1",
+              "isolated-esm-string-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-u17-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-callback-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-runtime-v3+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-callback-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-runtime-v3+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-callback-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2+local-esm-v1"
             ]
           }
         }
@@ -6736,7 +6912,39 @@
               "isolated-esm-string-v2+data-props-v1+array-callbacks-v2",
               "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2",
               "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2",
-              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2"
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-runtime-v3+local-esm-v1",
+              "isolated-esm-regexp-v1+local-esm-v1",
+              "isolated-esm-callback-v1+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+local-esm-v1",
+              "isolated-esm-string-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+local-esm-v1",
+              "isolated-esm-runtime-v3+data-props-v1+local-esm-v1",
+              "isolated-esm-regexp-v1+data-props-v1+local-esm-v1",
+              "isolated-esm-callback-v1+data-props-v1+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+data-props-v1+local-esm-v1",
+              "isolated-esm-string-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-u17-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-callback-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-runtime-v3+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-callback-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-runtime-v3+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-callback-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2+local-esm-v1"
             ]
           }
         }
@@ -6804,108 +7012,122 @@
           "required": ["coverage"],
           "properties": {
             "coverage": {
-              "required": ["array_callback_equivalence"],
-              "properties": { "array_callback_equivalence": { "minimum": 1 } }
+              "required": ["array_forward_equivalence"],
+              "properties": { "array_forward_equivalence": { "minimum": 1 } }
             }
           }
         },
         "then": {
-          "properties": { "evidence_kind": { "const": "runtime_array_callback_equivalence" } }
+          "properties": { "evidence_kind": { "const": "runtime_array_forward_equivalence" } }
         },
         "else": {
           "if": {
             "required": ["coverage"],
             "properties": {
               "coverage": {
-                "required": ["data_props_equivalence"],
-                "properties": { "data_props_equivalence": { "minimum": 1 } }
+                "required": ["array_callback_equivalence"],
+                "properties": { "array_callback_equivalence": { "minimum": 1 } }
               }
             }
           },
           "then": {
-            "properties": { "evidence_kind": { "const": "runtime_data_props_equivalence" } }
+            "properties": { "evidence_kind": { "const": "runtime_array_callback_equivalence" } }
           },
           "else": {
             "if": {
               "required": ["coverage"],
               "properties": {
                 "coverage": {
-                  "required": ["callback_equivalence"],
-                  "properties": { "callback_equivalence": { "minimum": 1 } }
+                  "required": ["data_props_equivalence"],
+                  "properties": { "data_props_equivalence": { "minimum": 1 } }
                 }
               }
             },
             "then": {
-              "if": {
-                "required": ["coverage"],
-                "properties": {
-                  "coverage": {
-                    "required": ["regexp_equivalence"],
-                    "properties": { "regexp_equivalence": { "minimum": 1 } }
-                  }
-                }
-              },
-              "then": {
-                "properties": {
-                  "evidence_kind": { "const": "runtime_regexp_callback_equivalence" }
-                }
-              },
-              "else": {
-                "properties": { "evidence_kind": { "const": "runtime_callback_equivalence" } }
-              }
+              "properties": { "evidence_kind": { "const": "runtime_data_props_equivalence" } }
             },
             "else": {
               "if": {
                 "required": ["coverage"],
                 "properties": {
                   "coverage": {
-                    "required": ["regexp_equivalence"],
-                    "properties": { "regexp_equivalence": { "minimum": 1 } }
+                    "required": ["callback_equivalence"],
+                    "properties": { "callback_equivalence": { "minimum": 1 } }
                   }
                 }
               },
               "then": {
-                "properties": { "evidence_kind": { "const": "runtime_regexp_equivalence" } }
+                "if": {
+                  "required": ["coverage"],
+                  "properties": {
+                    "coverage": {
+                      "required": ["regexp_equivalence"],
+                      "properties": { "regexp_equivalence": { "minimum": 1 } }
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "evidence_kind": { "const": "runtime_regexp_callback_equivalence" }
+                  }
+                },
+                "else": {
+                  "properties": { "evidence_kind": { "const": "runtime_callback_equivalence" } }
+                }
               },
               "else": {
                 "if": {
-                  "anyOf": [
-                    {
-                      "required": ["coverage"],
-                      "properties": {
-                        "coverage": {
-                          "required": ["comment_identity"],
-                          "properties": { "comment_identity": { "minimum": 1 } }
-                        }
-                      }
-                    },
-                    {
-                      "required": ["coverage"],
-                      "properties": {
-                        "coverage": {
-                          "required": ["call_group_identity"],
-                          "properties": { "call_group_identity": { "minimum": 1 } }
-                        }
-                      }
+                  "required": ["coverage"],
+                  "properties": {
+                    "coverage": {
+                      "required": ["regexp_equivalence"],
+                      "properties": { "regexp_equivalence": { "minimum": 1 } }
                     }
-                  ]
+                  }
                 },
                 "then": {
-                  "properties": { "evidence_kind": { "const": "runtime_syntax_identity" } }
+                  "properties": { "evidence_kind": { "const": "runtime_regexp_equivalence" } }
                 },
                 "else": {
                   "if": {
-                    "properties": {
-                      "coverage": {
-                        "properties": { "binding_identity": { "type": "integer", "minimum": 1 } }
+                    "anyOf": [
+                      {
+                        "required": ["coverage"],
+                        "properties": {
+                          "coverage": {
+                            "required": ["comment_identity"],
+                            "properties": { "comment_identity": { "minimum": 1 } }
+                          }
+                        }
+                      },
+                      {
+                        "required": ["coverage"],
+                        "properties": {
+                          "coverage": {
+                            "required": ["call_group_identity"],
+                            "properties": { "call_group_identity": { "minimum": 1 } }
+                          }
+                        }
                       }
-                    }
+                    ]
                   },
                   "then": {
-                    "properties": { "evidence_kind": { "const": "runtime_binding_identity" } }
+                    "properties": { "evidence_kind": { "const": "runtime_syntax_identity" } }
                   },
                   "else": {
-                    "properties": { "evidence_kind": { "const": "emitted_byte_identity" } }
+                    "if": {
+                      "properties": {
+                        "coverage": {
+                          "properties": { "binding_identity": { "type": "integer", "minimum": 1 } }
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": { "evidence_kind": { "const": "runtime_binding_identity" } }
+                    },
+                    "else": {
+                      "properties": { "evidence_kind": { "const": "emitted_byte_identity" } }
+                    }
                   }
                 }
               }
@@ -6987,7 +7209,31 @@
               "isolated-esm-string-v2+data-props-v1+array-callbacks-v2",
               "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2",
               "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2",
-              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2"
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-regexp-v1+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+local-esm-v1",
+              "isolated-esm-string-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+local-esm-v1",
+              "isolated-esm-regexp-v1+data-props-v1+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+data-props-v1+local-esm-v1",
+              "isolated-esm-string-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-u17-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-callback-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-regexp-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2+local-esm-v1"
             ]
           }
         }
@@ -7081,7 +7327,23 @@
               "isolated-esm-callback-v1+data-props-v1+array-callbacks-v2",
               "isolated-esm-regexp-callback-v1+data-props-v1+array-callbacks-v2",
               "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2",
-              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2"
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-callback-v1+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+local-esm-v1",
+              "isolated-esm-string-callback-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+local-esm-v1",
+              "isolated-esm-callback-v1+data-props-v1+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+data-props-v1+local-esm-v1",
+              "isolated-esm-string-callback-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-callback-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-callback-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2+local-esm-v1"
             ]
           }
         }
@@ -7163,7 +7425,23 @@
               "isolated-esm-string-v2+data-props-v1+array-callbacks-v2",
               "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2",
               "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2",
-              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2"
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+local-esm-v1",
+              "isolated-esm-string-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-u17-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-callback-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2+local-esm-v1"
             ]
           }
         }
@@ -7253,7 +7531,23 @@
               "isolated-esm-string-v2+data-props-v1+array-callbacks-v2",
               "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2",
               "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2",
-              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2"
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+local-esm-v1",
+              "isolated-esm-string-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-callback-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-u17-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2+local-esm-v1"
             ]
           }
         }
@@ -7314,7 +7608,15 @@
               "isolated-esm-string-u17-v2+array-callbacks-v2",
               "isolated-esm-string-u17-callback-v2+array-callbacks-v2",
               "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2",
-              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2"
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-string-u17-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-u17-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2+local-esm-v1"
             ]
           }
         }
@@ -7391,7 +7693,23 @@
               "isolated-esm-string-v2+data-props-v1+array-callbacks-v2",
               "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2",
               "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2",
-              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2"
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2",
+              "isolated-esm-runtime-v3+data-props-v1+local-esm-v1",
+              "isolated-esm-regexp-v1+data-props-v1+local-esm-v1",
+              "isolated-esm-callback-v1+data-props-v1+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+data-props-v1+local-esm-v1",
+              "isolated-esm-string-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-u17-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-callback-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+local-esm-v1",
+              "isolated-esm-runtime-v3+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-callback-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2+local-esm-v1"
             ]
           }
         }
@@ -7488,7 +7806,23 @@
               "isolated-esm-string-v2+array-callbacks-v2",
               "isolated-esm-string-u17-v2+array-callbacks-v2",
               "isolated-esm-string-callback-v2+array-callbacks-v2",
-              "isolated-esm-string-u17-callback-v2+array-callbacks-v2"
+              "isolated-esm-string-u17-callback-v2+array-callbacks-v2",
+              "isolated-esm-runtime-v3+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-callback-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-runtime-v3+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-callback-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+array-callbacks-v2+local-esm-v1"
             ]
           }
         }
@@ -7570,7 +7904,23 @@
               "isolated-esm-string-v2+array-callbacks-v2",
               "isolated-esm-string-u17-v2+array-callbacks-v2",
               "isolated-esm-string-callback-v2+array-callbacks-v2",
-              "isolated-esm-string-u17-callback-v2+array-callbacks-v2"
+              "isolated-esm-string-u17-callback-v2+array-callbacks-v2",
+              "isolated-esm-runtime-v3+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-callback-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-runtime-v3+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-callback-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-regexp-callback-v1+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-callback-v2+array-callbacks-v2+local-esm-v1",
+              "isolated-esm-string-u17-callback-v2+array-callbacks-v2+local-esm-v1"
             ]
           }
         }
@@ -7661,6 +8011,67 @@
       }
     },
     { "if": { "required": ["list_checks"] }, "then": { "required": ["subtree_checks"] } },
-    { "if": { "required": ["visit_checks"] }, "then": { "required": ["list_checks"] } }
+    { "if": { "required": ["visit_checks"] }, "then": { "required": ["list_checks"] } },
+    {
+      "if": {
+        "not": {
+          "required": ["coverage"],
+          "properties": {
+            "coverage": {
+              "required": ["array_forward_equivalence"],
+              "properties": { "array_forward_equivalence": { "minimum": 1 } }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "changes": {
+            "not": {
+              "contains": { "properties": { "method": { "const": "array_forward_equivalence" } } }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "changes": {
+            "contains": { "properties": { "method": { "const": "array_forward_equivalence" } } }
+          }
+        },
+        "required": ["array_forward_scan"]
+      }
+    },
+    {
+      "if": {
+        "required": ["evidence_kind"],
+        "properties": { "evidence_kind": { "const": "runtime_array_forward_equivalence" } }
+      },
+      "then": { "properties": { "status": { "const": "PROVEN_EQUIVALENT" } } }
+    },
+    {
+      "if": { "properties": { "semantic_model": { "pattern": "[+]local-esm-v1$" } } },
+      "then": {
+        "required": ["assume_local_esm", "array_forward_rule"],
+        "properties": {
+          "coverage": { "required": ["array_forward_equivalence"] },
+          "assumptions": {
+            "contains": {
+              "const": "Recorded local imports use the exact emitted strict ESM providers in the caller's realm and global environment. The added or removed dependency on an inert synchronous leaf loads and links successfully with no observable loader activity or change to other evaluation or scheduling. No observation of module graphs, call frames, allocation or weak reachability."
+            }
+          }
+        },
+        "if": { "required": ["coverage"] },
+        "then": { "required": ["array_forward_scan"] }
+      },
+      "else": {
+        "properties": {
+          "assume_local_esm": false,
+          "array_forward_rule": false,
+          "array_forward_scan": false,
+          "coverage": { "properties": { "array_forward_equivalence": false } }
+        }
+      }
+    }
   ]
 }

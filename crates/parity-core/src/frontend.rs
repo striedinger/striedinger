@@ -10,6 +10,8 @@ use oxc_semantic::{Scoping, SemanticBuilder};
 use oxc_span::{GetSpan, SourceType};
 use serde::{Deserialize, Serialize};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
+mod array_forward;
+pub use array_forward::{ArrayForward, array_forward};
 mod array_callbacks;
 pub use array_callbacks::{
     ArrayCallback, ArrayComparison, ArrayComposition, ArrayPatterns, array_callbacks,
