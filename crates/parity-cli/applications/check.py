@@ -614,6 +614,95 @@ for (const input of [0, -0, NaN, 1n, 0n, "", false, true, undefined, null, Symbo
     print("Checked TypeScript JSX guard emission, proxy access, exceptions and branch effects")
 
 
+def check_effect_changes(cli, folder):
+    validator = Draft202012Validator(json.loads((here.parent / "changes.schema.json").read_text()))
+    base = folder / "jsx-effects"
+    source = 'export function Probe(user) {return <b>{user.role === "admin" ? branch(1) : branch(0)}</b>}'
+    variants = {
+        "before": source,
+        "after": source.replace('user.role === "admin"', '"admin" === user.role'),
+        "broken": source.replace('"admin"', '"reader"'),
+        "opaque": source.replace('user.role', 'getRole(user)'),
+        "unknown": source.replace('user.role', 'getRole(user)').replace('"admin"', '"reader"'),
+    }
+    files = []
+    for side, text in variants.items():
+        path = base / side / "probe.tsx"
+        path.parent.mkdir(parents=True)
+        path.write_text(text)
+        files.append(str(path))
+    for left, right, code in [("before", "after", 0), ("before", "broken", 1), ("opaque", "unknown", 2)]:
+        command = [cli, "changes", base / left, base / right]
+        run = subprocess.run(command, capture_output=True, timeout=30)
+        report = json.loads(run.stdout)
+        validator.validate(report)
+        (base / f"{right}.json").write_bytes(run.stdout)
+        entry = report["changes"][0]["obligations"][0]
+        if run.returncode != code or entry["status"] != ["SOLVER_VERIFIED", "NOT_EQUIVALENT", "INCONCLUSIVE"][code]:
+            raise RuntimeError(report)
+        if entry["kind"] != "jsx_effect_condition" or validator.is_valid(dict(report, semantic_model="selector-jsx-v3")):
+            raise RuntimeError("Expected an effect obligation with current semantics")
+        proof = entry["preserved_operation"]
+        for side, (start, end) in zip((left, right), proof["operand_ranges"], strict=True):
+            operand = variants[side].encode()[start:end]
+            if hashlib.sha256(operand).hexdigest() != proof["operand_sha256"]:
+                raise RuntimeError("Incorrect operation range")
+        if code == 1:
+            witness = entry["counterexamples"][0]
+            proof["receiver"] = None
+            if validator.is_valid(report):
+                raise RuntimeError("Accepted a difference without a receiver")
+        if code == 2 and (entry["counterexamples"] or "continuation_difference" not in entry):
+            raise RuntimeError("Unreachable call result treated as a witness")
+        del entry["preserved_operation"]
+        if validator.is_valid(report):
+            raise RuntimeError("Missing operation evidence")
+    project = base / "tsconfig.json"
+    project.write_text(json.dumps({"files": files, "compilerOptions": {
+        "module": "ESNext", "target": "ESNext", "jsx": "react", "jsxFactory": "make",
+        "types": [], "noCheck": True, "rootDir": ".", "outDir": "output"}}))
+    subprocess.run(["pnpm", "exec", "tsc", "--project", project], cwd=root, check=True, timeout=60)
+    emitted = [(base / "output" / side / "probe.js").read_text().replace("Probe", side)
+               for side in ["before", "after", "broken"]]
+    oracle = """
+const trace = [];
+function make(tag, props, child) { trace.push("make"); return child; }
+function branch(n) { trace.push(n); return n; }
+const abrupt = Symbol();
+const witness = JSON.parse(process.argv[2]);
+function run(view, input) {
+  trace.length = 0;
+  const user = new Proxy({}, { get(target, key) {
+    if (trace.length) throw Error("repeated access");
+    trace.push(key);
+    if (input === abrupt) throw abrupt;
+    return input;
+  }});
+  try {
+    return view(user);
+  } catch (v) {
+    if (v !== abrupt) throw v;
+    return v;
+  }
+}
+for (const value of [undefined, null, true, -0, NaN, "admin", "reader", 1n, Symbol(), abrupt,
+                     { [Symbol.toPrimitive]() { throw Error(); } }]) {
+  for (const view of [before,after]) {
+    const actual = run(view, value);
+    const expected = value === abrupt ? abrupt : Number(value === "admin");
+    if (actual !== expected) throw Error("changed branch");
+    const events = value === abrupt ? ["role"] : ["role",expected,"make"];
+    if (JSON.stringify(trace) !== JSON.stringify(events)) throw Error("changed trace");
+  }
+}
+if (!!run(before,witness.inputs[0].payload) !== witness.original.payload ||
+    !!run(broken,witness.inputs[0].payload) !== witness.candidate.payload) throw Error("failed replay");
+"""
+    subprocess.run(["node", "--permission", "--input-type=module", "-", json.dumps(witness)],
+                   input=("\n".join(emitted) + oracle).encode(), check=True, timeout=5)
+    print("Replayed a property witness and checked effects, abrupt completion and uncertain call outcomes")
+
+
 def check_jsx_changes(cli, folder):
     contract = json.loads((here.parent / "changes.schema.json").read_text())
     validator = Draft202012Validator(contract)
@@ -646,7 +735,7 @@ def check_jsx_changes(cli, folder):
         entries = report["changes"][0]["obligations"]
         if proc.returncode != code or [e["kind"] for e in entries] != ["jsx_value", "jsx_value", "jsx_condition"]:
             raise RuntimeError(report)
-        if report["semantic_model"] != "selector-jsx-v3" or entries[1]["parameters"] != ["playing", "selected"]:
+        if report["semantic_model"] != "selector-jsx-v4" or entries[1]["parameters"] != ["playing", "selected"]:
             raise RuntimeError("Missing nested binding comparison")
         if validator.is_valid(dict(report, semantic_model="selector-js-v2")):
             raise RuntimeError("JSX expression treated as an isolated function")
@@ -757,6 +846,7 @@ def check_build(cli, folder):
     check_changes(cli, folder)
     check_jsx_changes(cli, folder)
     check_guard_effects(cli, folder)
+    check_effect_changes(cli, folder)
     output = subprocess.check_output([cli, "check", source_tree, folder / "emitted", "--assume-immutable-records"],
                                      cwd=root, timeout=30)
     build = json.loads(output)

@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 mod jsx;
 pub use jsx::{
-    JsxComparison, JsxProject, PreservedTest, Replacement, SiteBinding, lower_changes, lower_jsx,
+    JsxComparison, JsxProject, PreservedOperation, PreservedTest, Receiver, Replacement,
+    SiteBinding, lower_changes, lower_jsx,
 };
 mod modules;
 use modules::application::Imports;

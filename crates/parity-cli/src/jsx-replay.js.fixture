@@ -1,5 +1,5 @@
 "use strict";
-const {props, trees, simplify, clicks = []} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+const {props, trees, simplify, receiver, clicks = []} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
 function decode(value) {
   switch (value.kind) {
     case "null": return null;
@@ -22,14 +22,39 @@ function encode(value) {
   }
   return {kind:typeof value,payload:value};
 }
+function complete(value) {
+  let reads = 0;
+  let calls = 0;
+  let root = receiver.invoke ? function finish() { calls++; return value; } : value;
+  for (const key of receiver.path.toReversed()) {
+    const child = root;
+    root = Object.create(null);
+    Object.defineProperty(root,key,{get() { reads++; return child; }});
+  }
+  let parent;
+  let result = root;
+  for (const key of receiver.path) {
+    parent = result;
+    result = result[key];
+  }
+  if (receiver.invoke) result = Reflect.apply(result,parent,[]);
+  if (reads !== receiver.path.length || calls !== Number(receiver.invoke) || !Object.is(result,value)) {
+    throw Error("receiver mismatch");
+  }
+  return result;
+}
 function render(component) {
+  const completion = receiver ? complete(decode(props.$completion)) : undefined;
   let state = [];
   let locals = [];
   function scalar(value, pending) {
     if (value === "null") return null;
     if (value === "undefined") return undefined;
     if (value === "pending") return pending;
-    if (Object.hasOwn(value,"prop")) return decode(props[value.prop]);
+    if (Object.hasOwn(value,"prop")) {
+      if (receiver && value.prop === "$completion") return completion;
+      return decode(props[value.prop]);
+    }
     if (Object.hasOwn(value,"text")) return value.text;
     if (Object.hasOwn(value,"integer")) return value.integer;
     if (Object.hasOwn(value,"boolean")) return value.boolean;

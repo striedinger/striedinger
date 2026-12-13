@@ -1,3 +1,6 @@
+mod effects;
+pub(super) use effects::COMPLETION;
+pub use effects::{PreservedOperation, Receiver};
 mod guards;
 mod sites;
 use super::{
@@ -25,6 +28,7 @@ pub struct PreservedTest {
 }
 
 pub struct Replacement {
+    pub preserved_operation: Option<PreservedOperation>,
     pub preserved_test: Option<PreservedTest>,
     pub site_bindings: Option<[BTreeMap<String, SiteBinding>; 2]>,
     pub kind: &'static str,
@@ -184,8 +188,8 @@ fn selector(f: &Function<'_>, scope: &Scoping) -> Result<Component, String> {
     })
 }
 
-struct Body {
-    sites: Vec<sites::Site>,
+struct Body<'a> {
+    sites: Vec<sites::Site<'a>>,
     name: String,
     parameters: Vec<String>,
     start: usize,
@@ -193,12 +197,12 @@ struct Body {
     ir: Result<Component, String>,
 }
 
-fn bodies(
+fn bodies<'a>(
     source: &str,
     program: &oxc_ast::ast::Program<'_>,
     semantic: &oxc_semantic::Semantic<'_>,
-    containers: &[&oxc_ast::ast::JSXExpressionContainer<'_>],
-) -> Result<Vec<Body>, String> {
+    containers: &[&'a oxc_ast::ast::JSXExpressionContainer<'a>],
+) -> Result<Vec<Body<'a>>, String> {
     let mut bodies = Vec::new();
     let frames = (!containers.is_empty()).then(|| sites::Frames::index(semantic));
     for statement in &program.body {
@@ -291,8 +295,8 @@ pub fn lower_changes(path: &str, sources: [&str; 2]) -> Result<Vec<Replacement>,
 
 fn pair_bodies(
     sources: [&str; 2],
-    left: Vec<Body>,
-    right: Vec<Body>,
+    left: Vec<Body<'_>>,
+    right: Vec<Body<'_>>,
 ) -> Result<Vec<Replacement>, String> {
     let error = "source differs outside paired function bodies";
     if left.len() != right.len() {
@@ -331,6 +335,7 @@ fn pair_bodies(
             kind: "function",
             site_bindings: None,
             preserved_test: None,
+            preserved_operation: None,
             name: a.name,
             parameters: a.parameters,
             comparison,

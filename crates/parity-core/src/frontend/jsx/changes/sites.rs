@@ -1,6 +1,6 @@
 use super::{
     Bindings, Component, Context, Expression, Function, JsxComparison, Replacement, Scalar,
-    Scoping, SiteBinding, Statement, Tree,
+    Scoping, SiteBinding, Statement, Tree, effects,
 };
 use oxc_ast::{
     AstKind,
@@ -13,14 +13,22 @@ use oxc_semantic::Semantic;
 use oxc_span::{GetSpan, Span};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(super) struct Site {
+pub(super) struct Site<'a> {
+    operand: Option<&'a Expression<'a>>,
+    receiver: Option<effects::Receiver>,
     span: Span,
     test: bool,
     reads: BTreeMap<String, SiteBinding>,
     ir: Result<Component, String>,
 }
 
-fn lower(scope: &Scoping, available: &Environment<'_>, e: &Expression<'_>, test: bool) -> Site {
+fn lower<'a>(
+    scope: &Scoping,
+    available: &Environment<'_>,
+    e: &'a Expression<'a>,
+    test: bool,
+) -> Site<'a> {
+    let operand = test.then(|| effects::operand(e, 0)).flatten();
     let mut ctx = Context {
         scope,
         imports: &BTreeMap::new(),
@@ -29,13 +37,18 @@ fn lower(scope: &Scoping, available: &Environment<'_>, e: &Expression<'_>, test:
         root: None,
         nodes: 0,
         elements: 0,
-        mode: super::super::Mode::Site(available),
+        mode: super::super::Mode::Site(available, operand.map(GetSpan::span)),
     };
-    let ir = ctx.scalar(e, 0).map(|mut value| {
+    let ir = ctx.scalar(e, 0).and_then(|mut value| {
+        if operand.is_some()
+            && (!ctx.props.is_empty() || !matches!(ctx.mode, super::super::Mode::Site(_, None)))
+        {
+            return Err("expected a closed continuation of one operation".into());
+        }
         if test {
             value = Scalar::Not(Box::new(Scalar::Not(Box::new(value))));
         }
-        Component {
+        Ok(Component {
             cost: ctx.nodes,
             locals: vec![],
             initial: vec![],
@@ -43,9 +56,12 @@ fn lower(scope: &Scoping, available: &Environment<'_>, e: &Expression<'_>, test:
             start_byte: e.span().start,
             end_byte: e.span().end,
             tree: Tree::Leaf(value),
-        }
+        })
     });
+    let receiver = operand.and_then(|e| effects::receiver(&mut ctx, e));
     Site {
+        operand,
+        receiver,
         span: e.span(),
         test,
         reads: ctx
@@ -206,13 +222,13 @@ fn frame(params: &FormalParameters<'_>, start: u32, body: Option<&FunctionBody<'
     available
 }
 
-pub(super) fn find(
+pub(super) fn find<'a>(
     f: &Function<'_>,
-    containers: &[&JSXExpressionContainer<'_>],
+    containers: &[&'a JSXExpressionContainer<'a>],
     semantic: &Semantic<'_>,
     frames: &Frames,
     comments: &[oxc_ast::ast::Comment],
-) -> Vec<Site> {
+) -> Vec<Site<'a>> {
     let Some(body) = &f.body else { return vec![] };
     let start = containers.partition_point(|c| c.span.start < body.span.start);
     let mut sites = vec![];
@@ -251,7 +267,7 @@ pub(super) fn pair(
     name: &str,
     spans: [(usize, usize); 2],
     sources: [&str; 2],
-    sites: [Vec<Site>; 2],
+    sites: [Vec<Site<'_>>; 2],
 ) -> Result<Vec<Replacement>, String> {
     let [left, right] = sites;
     let [before, after] = sources;
@@ -276,25 +292,44 @@ pub(super) fn pair(
         if before[start_left..previous_left] == after[start_right..previous_right] {
             continue;
         }
-        let parameters = a
-            .reads
-            .keys()
-            .chain(b.reads.keys())
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .cloned()
-            .collect::<Vec<_>>();
+        let preserved_operation = match (a.operand, b.operand) {
+            (Some(x), Some(y)) if a.ir.is_ok() && b.ir.is_ok() => {
+                effects::pair([x, y], [a.receiver, b.receiver], sources)
+            }
+            _ => None,
+        };
+        let effect = preserved_operation.is_some();
+        let unmatched = !effect && (a.operand.is_some() || b.operand.is_some());
+        let parameters = if effect {
+            vec![effects::COMPLETION.to_owned()]
+        } else {
+            a.reads
+                .keys()
+                .chain(b.reads.keys())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .cloned()
+                .collect::<Vec<_>>()
+        };
         let comparison = match (a.ir, b.ir) {
+            (Ok(_), Ok(_)) if unmatched => Err("changed or conditional JSX operation".into()),
             (Ok(original), Ok(candidate)) => JsxComparison::encode([original, candidate], true),
             (Err(reason), _) | (_, Err(reason)) => Err(reason),
         };
         result.push(Replacement {
             preserved_test: None,
+            preserved_operation,
             site_bindings: Some([a.reads, b.reads]),
             name: name.to_owned(),
             parameters,
             comparison,
-            kind: if a.test { "jsx_condition" } else { "jsx_value" },
+            kind: if effect {
+                "jsx_effect_condition"
+            } else if a.test {
+                "jsx_condition"
+            } else {
+                "jsx_value"
+            },
         });
     }
     if result.is_empty()
