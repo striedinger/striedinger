@@ -22,7 +22,12 @@
   "properties": {
     "schema_version": { "const": "parity.runtime.v1" },
     "semantic_model": {
-      "enum": ["isolated-esm-runtime-v1", "isolated-esm-runtime-v2", "isolated-esm-runtime-v3"]
+      "enum": [
+        "isolated-esm-runtime-v1",
+        "isolated-esm-runtime-v2",
+        "isolated-esm-runtime-v3",
+        "isolated-esm-regexp-v1"
+      ]
     },
     "status": { "$ref": "urn:parity:emission:v1#/properties/status" },
     "parity": { "$ref": "urn:parity:emission:v1#/properties/parity" },
@@ -49,13 +54,15 @@
       "items": {
         "oneOf": [
           { "$ref": "#/$defs/syntax" },
+          { "$ref": "#/$defs/regexp" },
           {
             "$ref": "urn:parity:emission:v1#/$defs/row",
             "properties": {
               "comma_bytes": false,
               "canonical_sha256": false,
               "removed_lines": false,
-              "group_bytes": false
+              "group_bytes": false,
+              "regexp_sites": false
             }
           }
         ]
@@ -67,7 +74,8 @@
       "properties": {
         "binding_identity": { "type": "integer", "minimum": 0 },
         "comment_identity": { "type": "integer", "minimum": 0 },
-        "call_group_identity": { "type": "integer", "minimum": 0 }
+        "call_group_identity": { "type": "integer", "minimum": 0 },
+        "regexp_equivalence": { "type": "integer", "minimum": 0 }
       }
     },
     "snapshot_sha256": { "$ref": "urn:parity:emission:v1#/properties/snapshot_sha256" },
@@ -83,14 +91,16 @@
         "emitted_selectors",
         "partial_emission",
         "runtime_binding_identity",
-        "runtime_syntax_identity"
+        "runtime_syntax_identity",
+        "runtime_regexp_equivalence"
       ]
     },
     "specification_revision": { "const": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1" },
     "comparison_snapshot_sha256": {
       "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256"
     },
-    "string_probes": { "$ref": "#/$defs/stringProbes" }
+    "string_probes": { "$ref": "#/$defs/stringProbes" },
+    "assume_regexp_intrinsics": { "const": true }
   },
   "$defs": {
     "syntax": {
@@ -156,7 +166,8 @@
             }
           },
           "contains": { "minItems": 1 }
-        }
+        },
+        "regexp_sites": false
       },
       "if": { "properties": { "method": { "const": "comment_identity" } } },
       "then": {
@@ -451,6 +462,60 @@
           "additionalProperties": { "type": "string", "maxLength": 128 }
         }
       }
+    },
+    "regexp": {
+      "type": "object",
+      "required": [
+        "status",
+        "paths",
+        "runtime_path",
+        "source_sha256",
+        "emitted_sha256",
+        "method",
+        "canonical_sha256",
+        "regexp_sites"
+      ],
+      "properties": {
+        "method": { "const": "regexp_equivalence" },
+        "status": { "const": "PROVEN_EQUIVALENT" },
+        "runtime_path": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "paths": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "urn:parity:emission:v1#/$defs/text" }
+        },
+        "source_sha256": { "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256" },
+        "emitted_sha256": { "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256" },
+        "canonical_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "comma_bytes": false,
+        "removed_lines": false,
+        "group_bytes": false,
+        "regexp_sites": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "required": ["literals", "method", "unicode_side"],
+            "properties": {
+              "method": { "enum": ["test", "exec"] },
+              "unicode_side": { "enum": [0, 1] },
+              "literals": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": { "type": "integer", "minimum": 0, "maximum": 65536 }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "allOf": [
@@ -467,7 +532,9 @@
     {
       "if": {
         "properties": {
-          "semantic_model": { "enum": ["isolated-esm-runtime-v2", "isolated-esm-runtime-v3"] }
+          "semantic_model": {
+            "enum": ["isolated-esm-runtime-v2", "isolated-esm-runtime-v3", "isolated-esm-regexp-v1"]
+          }
         }
       },
       "then": { "properties": { "coverage": { "required": ["comment_identity"] } } },
@@ -499,7 +566,11 @@
       }
     },
     {
-      "if": { "properties": { "semantic_model": { "const": "isolated-esm-runtime-v3" } } },
+      "if": {
+        "properties": {
+          "semantic_model": { "enum": ["isolated-esm-runtime-v3", "isolated-esm-regexp-v1"] }
+        }
+      },
       "then": { "properties": { "coverage": { "required": ["call_group_identity"] } } },
       "else": { "properties": { "coverage": { "properties": { "call_group_identity": false } } } }
     },
@@ -560,38 +631,50 @@
           "changes": { "items": { "properties": { "status": { "const": "PROVEN_EQUIVALENT" } } } }
         },
         "if": {
-          "anyOf": [
-            {
-              "required": ["coverage"],
+          "required": ["coverage"],
+          "properties": {
+            "coverage": {
+              "required": ["regexp_equivalence"],
+              "properties": { "regexp_equivalence": { "minimum": 1 } }
+            }
+          }
+        },
+        "then": { "properties": { "evidence_kind": { "const": "runtime_regexp_equivalence" } } },
+        "else": {
+          "if": {
+            "anyOf": [
+              {
+                "required": ["coverage"],
+                "properties": {
+                  "coverage": {
+                    "required": ["comment_identity"],
+                    "properties": { "comment_identity": { "minimum": 1 } }
+                  }
+                }
+              },
+              {
+                "required": ["coverage"],
+                "properties": {
+                  "coverage": {
+                    "required": ["call_group_identity"],
+                    "properties": { "call_group_identity": { "minimum": 1 } }
+                  }
+                }
+              }
+            ]
+          },
+          "then": { "properties": { "evidence_kind": { "const": "runtime_syntax_identity" } } },
+          "else": {
+            "if": {
               "properties": {
                 "coverage": {
-                  "required": ["comment_identity"],
-                  "properties": { "comment_identity": { "minimum": 1 } }
+                  "properties": { "binding_identity": { "type": "integer", "minimum": 1 } }
                 }
               }
             },
-            {
-              "required": ["coverage"],
-              "properties": {
-                "coverage": {
-                  "required": ["call_group_identity"],
-                  "properties": { "call_group_identity": { "minimum": 1 } }
-                }
-              }
-            }
-          ]
-        },
-        "then": { "properties": { "evidence_kind": { "const": "runtime_syntax_identity" } } },
-        "else": {
-          "if": {
-            "properties": {
-              "coverage": {
-                "properties": { "binding_identity": { "type": "integer", "minimum": 1 } }
-              }
-            }
-          },
-          "then": { "properties": { "evidence_kind": { "const": "runtime_binding_identity" } } },
-          "else": { "properties": { "evidence_kind": { "const": "emitted_byte_identity" } } }
+            "then": { "properties": { "evidence_kind": { "const": "runtime_binding_identity" } } },
+            "else": { "properties": { "evidence_kind": { "const": "emitted_byte_identity" } } }
+          }
         }
       }
     },
@@ -608,6 +691,53 @@
           "properties": {
             "status": { "enum": ["UNSUPPORTED", "TIMEOUT", "INCONCLUSIVE"] },
             "coverage": { "properties": { "unresolved": { "type": "integer", "minimum": 1 } } }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "semantic_model": { "const": "isolated-esm-regexp-v1" } } },
+      "then": {
+        "required": ["assume_regexp_intrinsics"],
+        "properties": {
+          "assumptions": {
+            "contains": {
+              "const": "Standard RegExp.prototype.test and RegExp.prototype.exec data properties remain unmodified throughout evaluation, including argument evaluation and coercion. No observation of legacy RegExp statics."
+            }
+          },
+          "coverage": { "required": ["regexp_equivalence"] }
+        }
+      },
+      "else": {
+        "properties": {
+          "assume_regexp_intrinsics": false,
+          "coverage": { "properties": { "regexp_equivalence": false } }
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "required": ["coverage"],
+          "properties": {
+            "coverage": {
+              "required": ["regexp_equivalence"],
+              "properties": { "regexp_equivalence": { "minimum": 1 } }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "changes": {
+            "not": { "contains": { "properties": { "method": { "const": "regexp_equivalence" } } } }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "changes": {
+            "contains": { "properties": { "method": { "const": "regexp_equivalence" } } }
           }
         }
       }

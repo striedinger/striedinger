@@ -263,3 +263,45 @@ fn jsx_satisfies_groups_keep_the_emitted_factory_call_in_place() {
     fs::write(path, candidate.replace("read()", "other()")).unwrap();
     assert_eq!(runtime(root, 2)["coverage"]["call_group_identity"], 0);
 }
+
+#[test]
+fn regexp_verification_needs_an_explicit_runtime_policy() {
+    let dir = trees();
+    let root = dir.path();
+    let source = r"export function match(x:unknown){return /(\d+):([a-z]+)/.exec(x)}";
+    fs::write(root.join("before/app.tsx"), source).unwrap();
+    let path = root.join("after/app.tsx");
+    fs::write(&path, source.replace("/.exec", "/u.exec")).unwrap();
+    let strict = runtime(root, 2);
+    assert_eq!(strict["status"], "UNSUPPORTED");
+    assert!(strict.get("assume_regexp_intrinsics").is_none());
+    let invoke = |options: &[&str], code| {
+        let out = Command::new(env!("CARGO_BIN_EXE_parity"))
+            .arg("emission")
+            .args(options)
+            .args(["before", "after"])
+            .current_dir(root)
+            .output()
+            .unwrap();
+        let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(out.status.code(), Some(code), "{report}");
+        report
+    };
+    let opt_in = ["--runtime", "--assume-regexp-intrinsics"];
+    assert_eq!(invoke(&opt_in[1..], 2)["status"], "UNSUPPORTED");
+    let pass = invoke(&opt_in, 0);
+    assert_eq!(pass["assume_regexp_intrinsics"], true);
+    assert_eq!(pass["semantic_model"], "isolated-esm-regexp-v1");
+    assert_eq!(pass["evidence_kind"], "runtime_regexp_equivalence");
+    assert_eq!(pass["coverage"]["regexp_equivalence"], 1);
+    assert_eq!(pass["coverage"]["binding_identity"], 0);
+    assert_eq!(pass["changes"][0]["regexp_sites"][0]["method"], "exec");
+    assert_eq!(
+        pass["emitted_snapshot_sha256"],
+        strict["emitted_snapshot_sha256"]
+    );
+    fs::write(path, source.replace("/.exec", "/iu.exec")).unwrap();
+    let blocked = invoke(&opt_in, 2);
+    assert_eq!(blocked["coverage"]["regexp_equivalence"], 0);
+    assert_eq!(blocked["coverage"]["unresolved"], 1);
+}

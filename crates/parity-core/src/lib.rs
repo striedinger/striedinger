@@ -10,10 +10,10 @@ pub use frontend::{
     Application, BindingIdentity, CallGroupIdentity, CommentIdentity, Comparison, Entry,
     HelperCall, HelperLibrary, Import, Intrinsics, JsxComparison, JsxProject, Language, Layout,
     Lowered, ModuleSource, Path as RecordPath, PreservedOperation, PreservedTest, ProjectFile,
-    ProjectGraph, Receiver, Replacement, SYNTAX_BUDGET, Shape, SiteBinding, Slot, StringProbe,
-    binding_identity, call_group_identity, comment_identity, lower, lower_changes,
-    lower_changes_with_helpers, lower_comparison, lower_jsx, lower_locals, lower_module,
-    lower_records, string_probe, validate_emission,
+    ProjectGraph, Receiver, RegExpEquivalence, RegExpSite, Replacement, SYNTAX_BUDGET, Shape,
+    SiteBinding, Slot, StringProbe, binding_identity, call_group_identity, comment_identity, lower,
+    lower_changes, lower_changes_with_helpers, lower_comparison, lower_jsx, lower_locals,
+    lower_module, lower_records, regexp_intrinsic_equivalence, string_probe, validate_emission,
 };
 pub use semantics::{
     BinaryOp, Domain, Expr, Function, Label, UnaryOp, Value, counterexamples, evaluate,
