@@ -21,6 +21,7 @@ from forward_cases import check_array_forward
 from layout_cases import check_layout
 from discard_cases import check_discarded_returns
 from linked_returns import check_linked_returns
+from control_cases import check_controls
 from interaction_cases import check_interactions
 from query_cases import check_query_projections
 from mapped_cases import check_mapped_returns
@@ -1818,6 +1819,9 @@ def check_runtime(cli, folder):
     pages = json.loads((here.parent / "page-proof.schema.json").read_bytes())
     Draft202012Validator.check_schema(pages)
     check_query_projections(cli, folder, validator, emission, Draft202012Validator(pages, registry=proof_registry))
+    controls = json.loads((here.parent / "control-proof.schema.json").read_bytes())
+    Draft202012Validator.check_schema(controls)
+    check_controls(cli, folder, validator, emission, Draft202012Validator(controls, registry=proof_registry))
     interactions = json.loads((here.parent / "interaction-proof.schema.json").read_bytes())
     Draft202012Validator.check_schema(interactions)
     check_interactions(cli, folder, validator, emission, Draft202012Validator(interactions, registry=proof_registry))

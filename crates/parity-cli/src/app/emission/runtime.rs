@@ -194,6 +194,11 @@ pub(super) fn linked_checks(outputs: &[Snapshot; 2], report: &mut Json) {
     }
     let files = outputs.each_ref().map(|s| s.module_files().collect());
     let start = std::time::Instant::now();
+    if let Some(checks) = parity_core::control_checks(files.each_ref()) {
+        report["control_checks"] =
+            crate::proof::controls::analysis(&checks, start.elapsed().as_secs_f64() * 1000.);
+    }
+    let start = std::time::Instant::now();
     if let Some(checks) = parity_core::interaction_checks(files.each_ref()) {
         report["interaction_checks"] =
             crate::proof::interactions::analysis(&checks, start.elapsed().as_secs_f64() * 1000.);

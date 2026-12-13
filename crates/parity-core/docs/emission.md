@@ -230,6 +230,23 @@ A match records half-open UTF-8 byte ranges in each emitted file. `frame` covers
 
 Use a fresh artifact outside the inputs. As with pages, a successful proof covers only listed pairs. Check `application_status`, the expected inventory and the pinned artifact. The CLI binds the original and emitted snapshots and exact assumptions, regenerates the expected bytes and audits Lean's output. Limits are 64 candidate views, eight matches, 8192 syntax units per module, 256 KiB per proof, 20 seconds and 2 GiB for Lean. Literal discovery hints can miss other controls. Absent links, truncation and changed certificates cannot pass.
 
+### Checking search handlers at their JSX callers
+
+```sh
+base=7a3cf79aa607462cf73782ca5bc2a707d70b080a
+target/release/parity prove-controls --emit-lean /tmp/Controls.lean --against "$base" --root apps/web > /tmp/controls.json
+jq '{status, application_status, callers: [.binding.control_checks.analysis.matches[].caller]}' /tmp/controls.json
+target/release/parity prove-controls --check-lean /tmp/Controls.lean --against "$base" --root apps/web
+```
+
+The historical comparison moves `IosSearchField` destructuring from the parameter to a leading `const` and changes `div role="search"` to `search`. The wrapper difference stays unresolved. For a successful invocation reaching the final return, compare the projected children, including the four inline input functions. A trailing `...props` can replace a handler. For example, a caller supplying `onChange` would bypass the local update despite the TypeScript omission. The MTA caller supplies `onValueChange` instead.
+
+`emission --runtime` reports optional `control_checks` before normalization. Check the paired host literals, label and input in fixed child positions, imported JSX constructors and single-use object rest binding. Replace only the exact opening host tokens in memory, then require the existing read-only [data props](#moving-a-destructuring-parameter-into-the-body) rule with no defaults. The remaining code, including callbacks and imports, must match. Accept a named relative import resolving to this export in both trees and a single matching JSX construction with explicit unique data keys. Reject computed properties, spreads at the caller, key, ref, overrides, writes and dynamic scope. Caller bytes must agree modulo checked binding commas. Discovery can miss sites, including aliases through barrels and callers with other changes. Each link records original emitted UTF-8 ranges, hashes and the supplied keys in sorted order. Require the expected caller inventory and pin the proof.
+
+[Control.lean](../proofs/Control.lean) follows [DataProps.lean](../proofs/DataProps.lean) in the generated file. Rust interns keys per pair, reserving 0 through 3 for `onChange`, `onFocus`, `onBlur` and `onKeyDown` in handler span order. Other numbers follow first occurrence in the binding then the sorted caller keys. The kernel checks that every supplied event name is bound before [rest copying](https://tc39.es/ecma262/#sec-copydataproperties). For arbitrary values and any enumeration of the supplied keys or a subset, no event name survives copying. Both patterns deliver the same values and rest entries to any common child continuation. The proof trusts extraction, interning, linking and the argument that the unchanged code acts as this continuation under the [recorded assumptions](../../parity-cli/control-proof.schema.json). It does not interpret JavaScript.
+
+Assume initialized strict modules, corresponding imports, hooks, replies and ordinary immutable JSX props without extra keys. Exclude observations of the parent and any interaction through it. This leaves browser dispatch, CSS, accessibility, reconciliation, caller reachability and actual navigation outside the theorem. Neither discovery nor this proof lowers the aggregate unresolved count. The check uses the same regeneration and Lean limits as `prove-interactions`, with 64 combined view and caller candidates, eight pairs, at most 32 explicit fields per pattern and caller and 8192 syntax units per module.
+
 ### Moving a destructuring parameter into the body
 
 ```js

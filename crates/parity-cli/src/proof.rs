@@ -1,5 +1,6 @@
 mod batch;
 mod choice;
+pub(crate) mod controls;
 pub(crate) mod hosts;
 pub(crate) mod interactions;
 mod links;

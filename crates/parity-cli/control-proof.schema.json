@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:parity:control-proof:v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "semantic_model",
+    "scope",
+    "input_domain",
+    "observable_equivalence",
+    "assumptions",
+    "trusted_computing_base",
+    "resource_budget",
+    "model_sha256",
+    "status",
+    "duration_ms"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "parity.control-proof.v1"
+    },
+    "semantic_model": {
+      "const": "control-spread-v1"
+    },
+    "scope": {
+      "$ref": "urn:parity:runtime:v1#/$defs/controlBinding/properties/scope"
+    },
+    "input_domain": {
+      "$ref": "urn:parity:runtime:v1#/$defs/controlBinding/properties/input_domain"
+    },
+    "observable_equivalence": {
+      "$ref": "urn:parity:runtime:v1#/$defs/controlBinding/properties/observable_equivalence"
+    },
+    "assumptions": {
+      "$ref": "urn:parity:runtime:v1#/$defs/controlBinding/properties/assumptions"
+    },
+    "trusted_computing_base": {
+      "$ref": "urn:parity:runtime:v1#/$defs/controlBinding/properties/trusted_computing_base"
+    },
+    "resource_budget": {
+      "const": {
+        "lean_memory_mb": 2048,
+        "proof_bytes": 262144,
+        "proof_process_seconds": 20,
+        "matches": 8
+      }
+    },
+    "model_sha256": {
+      "$ref": "urn:parity:runtime:v1#/$defs/controlBinding/properties/model_sha256"
+    },
+    "status": {
+      "enum": ["PROVEN_EQUIVALENT", "UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"]
+    },
+    "duration_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "application_status": {
+      "$ref": "urn:parity:emission:v1#/properties/status"
+    },
+    "origin": {
+      "$ref": "urn:parity:emission:v1#/properties/origin"
+    },
+    "scan_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "binding": {
+      "$ref": "#/$defs/binding"
+    },
+    "binding_sha256": {
+      "$ref": "urn:parity:emission:v1#/$defs/sha256"
+    },
+    "proof_checking_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "proof_artifact": {
+      "$ref": "#/$defs/artifact"
+    },
+    "diagnostic": {
+      "$ref": "urn:parity:emission:v1#/$defs/text"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "binding": {
+      "type": "object",
+      "required": [
+        "assumptions",
+        "compiler",
+        "emitted_snapshot_sha256",
+        "parity",
+        "semantic_model",
+        "snapshot_sha256",
+        "specification_revision",
+        "control_checks"
+      ],
+      "properties": {
+        "assumptions": {
+          "$ref": "urn:parity:runtime:v1#/properties/assumptions"
+        },
+        "compiler": {
+          "$ref": "urn:parity:runtime:v1#/properties/compiler"
+        },
+        "emitted_snapshot_sha256": {
+          "$ref": "urn:parity:runtime:v1#/properties/emitted_snapshot_sha256"
+        },
+        "parity": {
+          "$ref": "urn:parity:runtime:v1#/properties/parity"
+        },
+        "semantic_model": {
+          "$ref": "urn:parity:runtime:v1#/properties/semantic_model"
+        },
+        "snapshot_sha256": {
+          "$ref": "urn:parity:runtime:v1#/properties/snapshot_sha256"
+        },
+        "specification_revision": {
+          "$ref": "urn:parity:runtime:v1#/properties/specification_revision"
+        },
+        "control_checks": {
+          "$ref": "urn:parity:runtime:v1#/$defs/controlBinding",
+          "properties": {
+            "analysis": {
+              "properties": {
+                "truncated": {
+                  "const": false
+                },
+                "matches": {
+                  "minItems": 1
+                }
+              }
+            }
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "artifact": {
+      "type": "object",
+      "required": ["path", "action", "sha256", "lean", "axioms", "theorems", "namespace"],
+      "properties": {
+        "path": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "action": {
+          "enum": ["--emit-lean", "--check-lean"]
+        },
+        "sha256": {
+          "$ref": "urn:parity:emission:v1#/$defs/sha256"
+        },
+        "lean": {
+          "type": "string",
+          "pattern": "^Lean \\(version 4\\.36\\.0,"
+        },
+        "axioms": {
+          "const": []
+        },
+        "theorems": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "namespace": {
+          "type": "string",
+          "pattern": "^Parity\\.Control\\.B[a-f0-9]{64}$"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "dependentRequired": {
+    "binding": ["binding_sha256", "scan_ms", "application_status", "origin"],
+    "binding_sha256": ["binding"],
+    "proof_checking_ms": ["binding"]
+  },
+  "if": {
+    "properties": {
+      "status": {
+        "const": "PROVEN_EQUIVALENT"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "origin",
+      "application_status",
+      "scan_ms",
+      "proof_checking_ms",
+      "binding",
+      "binding_sha256",
+      "proof_artifact"
+    ],
+    "properties": {
+      "diagnostic": false
+    }
+  },
+  "else": {
+    "required": ["diagnostic"],
+    "properties": {
+      "proof_artifact": false
+    }
+  }
+}

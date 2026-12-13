@@ -377,6 +377,7 @@
         "duration_ms": { "type": "number", "minimum": 0 }
       }
     },
+    "control_checks": { "$ref": "#/$defs/controlReport" },
     "interaction_checks": { "$ref": "#/$defs/interactionReport" },
     "query_pages": { "$ref": "#/$defs/queryPages" },
     "query_loaders": { "$ref": "#/$defs/queryLoaders" },
@@ -527,6 +528,230 @@
         },
         "tree": {
           "$ref": "#/$defs/pageNode"
+        }
+      },
+      "additionalProperties": false
+    },
+    "controlSide": {
+      "type": "object",
+      "required": ["view_sha256", "frame", "search", "handlers", "spread"],
+      "properties": {
+        "view_sha256": {
+          "$ref": "urn:parity:emission:v1#/$defs/sha256"
+        },
+        "frame": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "search": {
+          "type": "boolean"
+        },
+        "handlers": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/asyncSpan"
+          }
+        },
+        "spread": {
+          "$ref": "#/$defs/asyncSpan"
+        }
+      },
+      "additionalProperties": false
+    },
+    "controlCall": {
+      "type": "object",
+      "required": ["caller_sha256", "site", "supplied"],
+      "properties": {
+        "caller_sha256": {
+          "$ref": "urn:parity:emission:v1#/$defs/sha256"
+        },
+        "site": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "supplied": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:parity:emission:v1#/$defs/text"
+          },
+          "uniqueItems": true,
+          "maxItems": 32
+        }
+      },
+      "additionalProperties": false
+    },
+    "controlPair": {
+      "type": "object",
+      "required": ["view", "caller", "binding", "sides", "calls"],
+      "properties": {
+        "view": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "caller": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "binding": {
+          "$ref": "#/$defs/propsBinding",
+          "properties": {
+            "rest": {
+              "const": true
+            },
+            "defaults": {
+              "const": 0
+            },
+            "properties": {
+              "maxItems": 32
+            }
+          }
+        },
+        "sides": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/controlSide"
+          }
+        },
+        "calls": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/controlCall"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "controlBinding": {
+      "type": "object",
+      "required": [
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "assumptions",
+        "trusted_computing_base",
+        "model_sha256",
+        "schema_version",
+        "checked_during_emission",
+        "resource_budget",
+        "analysis"
+      ],
+      "properties": {
+        "scope": {
+          "const": "Search input handlers at the listed JSX sites only. Wrapper tag and role differ. No proof of caller reachability, DOM, dispatch or application equivalence."
+        },
+        "input_domain": {
+          "const": "Successful JSX construction and corresponding component invocations reaching the paired return, with the recorded data prop keys and arbitrary corresponding values."
+        },
+        "observable_equivalence": {
+          "const": "Equal projected child continuations with the same read-only bindings. The final rest spread cannot replace onChange, onFocus, onBlur or onKeyDown."
+        },
+        "assumptions": {
+          "const": [
+            "Strict ESM after initialization with the recorded links and corresponding imports, globals, hooks, inputs and external replies.",
+            "Standard React JSX with ordinary immutable data props, unmodified intrinsic prototypes, no extra keys from defaults, cloning, mutation or intermediaries.",
+            "Same continuation for unchanged code. Exclude observation of the changed parent, ancestry, interaction through the host, event targets, reconciliation and reentry.",
+            "No observation of source, locations, timing, resources, weak reachability or instrumentation."
+          ]
+        },
+        "trusted_computing_base": {
+          "const": [
+            "Git, filesystem, SHA-256, pinned TypeScript emission and Oxc bindings",
+            "Parity module links, caller identity, handler and rest extraction, projected body comparison, key interning and Lean renderer",
+            "Lean 4.36.0 toolchain and kernel for independently checked artifacts only"
+          ]
+        },
+        "model_sha256": {
+          "const": "e7a44b571d6a390ba76b4df6662f24fbf7f659240cc1efa827d6e8fb18f408ca"
+        },
+        "schema_version": {
+          "const": "parity.controls.v1"
+        },
+        "checked_during_emission": {
+          "const": false
+        },
+        "resource_budget": {
+          "const": {
+            "candidates": 64,
+            "matches": 8,
+            "syntax_units": 8192
+          }
+        },
+        "analysis": {
+          "type": "object",
+          "required": ["candidates", "truncated", "matches"],
+          "properties": {
+            "candidates": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 64
+            },
+            "truncated": {
+              "type": "boolean"
+            },
+            "matches": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/controlPair"
+              },
+              "maxItems": 8
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "controlReport": {
+      "type": "object",
+      "required": [
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "assumptions",
+        "trusted_computing_base",
+        "model_sha256",
+        "schema_version",
+        "checked_during_emission",
+        "resource_budget",
+        "analysis",
+        "duration_ms"
+      ],
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/controlBinding/properties/scope"
+        },
+        "input_domain": {
+          "$ref": "#/$defs/controlBinding/properties/input_domain"
+        },
+        "observable_equivalence": {
+          "$ref": "#/$defs/controlBinding/properties/observable_equivalence"
+        },
+        "assumptions": {
+          "$ref": "#/$defs/controlBinding/properties/assumptions"
+        },
+        "trusted_computing_base": {
+          "$ref": "#/$defs/controlBinding/properties/trusted_computing_base"
+        },
+        "model_sha256": {
+          "$ref": "#/$defs/controlBinding/properties/model_sha256"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/controlBinding/properties/schema_version"
+        },
+        "checked_during_emission": {
+          "$ref": "#/$defs/controlBinding/properties/checked_during_emission"
+        },
+        "resource_budget": {
+          "$ref": "#/$defs/controlBinding/properties/resource_budget"
+        },
+        "analysis": {
+          "$ref": "#/$defs/controlBinding/properties/analysis"
+        },
+        "duration_ms": {
+          "type": "number",
+          "minimum": 0
         }
       },
       "additionalProperties": false
