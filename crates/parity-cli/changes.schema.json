@@ -27,7 +27,8 @@
         "selector-jsx-v3",
         "selector-jsx-v4",
         "selector-jsx-v5",
-        "selector-jsx-v6"
+        "selector-jsx-v6",
+        "selector-jsx-v7"
       ]
     },
     "status": { "$ref": "#/$defs/status" },
@@ -57,7 +58,8 @@
               "selector-jsx-v3",
               "selector-jsx-v4",
               "selector-jsx-v5",
-              "selector-jsx-v6"
+              "selector-jsx-v6",
+              "selector-jsx-v7"
             ]
           }
         }
@@ -77,7 +79,8 @@
                             "jsx_value",
                             "jsx_condition",
                             "jsx_effect_condition",
-                            "jsx_order_condition"
+                            "jsx_order_condition",
+                            "jsx_path_condition"
                           ]
                         }
                       }
@@ -129,7 +132,8 @@
                           "jsx_condition",
                           "jsx_guard",
                           "jsx_effect_condition",
-                          "jsx_order_condition"
+                          "jsx_order_condition",
+                          "jsx_path_condition"
                         ]
                       }
                     }
@@ -149,7 +153,8 @@
               "selector-jsx-v3",
               "selector-jsx-v4",
               "selector-jsx-v5",
-              "selector-jsx-v6"
+              "selector-jsx-v6",
+              "selector-jsx-v7"
             ]
           }
         }
@@ -178,7 +183,9 @@
       },
       "then": {
         "properties": {
-          "semantic_model": { "enum": ["selector-jsx-v4", "selector-jsx-v5", "selector-jsx-v6"] }
+          "semantic_model": {
+            "enum": ["selector-jsx-v4", "selector-jsx-v5", "selector-jsx-v6", "selector-jsx-v7"]
+          }
         }
       }
     },
@@ -194,7 +201,9 @@
         }
       },
       "then": {
-        "properties": { "semantic_model": { "enum": ["selector-jsx-v5", "selector-jsx-v6"] } }
+        "properties": {
+          "semantic_model": { "enum": ["selector-jsx-v5", "selector-jsx-v6", "selector-jsx-v7"] }
+        }
       },
       "else": { "properties": { "semantic_model": { "not": { "const": "selector-jsx-v5" } } } }
     },
@@ -216,8 +225,31 @@
           }
         }
       },
-      "then": { "properties": { "semantic_model": { "const": "selector-jsx-v6" } } },
+      "then": {
+        "properties": { "semantic_model": { "enum": ["selector-jsx-v6", "selector-jsx-v7"] } }
+      },
       "else": { "properties": { "semantic_model": { "not": { "const": "selector-jsx-v6" } } } }
+    },
+    {
+      "if": {
+        "properties": {
+          "changes": {
+            "contains": {
+              "required": ["obligations"],
+              "properties": {
+                "obligations": {
+                  "contains": {
+                    "required": ["kind"],
+                    "properties": { "kind": { "const": "jsx_path_condition" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": { "properties": { "semantic_model": { "const": "selector-jsx-v7" } } },
+      "else": { "properties": { "semantic_model": { "not": { "const": "selector-jsx-v7" } } } }
     },
     {
       "if": { "properties": { "status": { "enum": ["SOLVER_VERIFIED", "NOT_EQUIVALENT"] } } },
@@ -320,7 +352,8 @@
             "jsx_condition",
             "jsx_guard",
             "jsx_effect_condition",
-            "jsx_order_condition"
+            "jsx_order_condition",
+            "jsx_path_condition"
           ]
         },
         "query_reused": { "type": "boolean" },
@@ -365,18 +398,12 @@
           "required": ["props", "declarations"],
           "properties": {
             "declarations": { "$ref": "#/$defs/pair" },
-            "numeric_order": {
-              "$ref": "#/$defs/pair",
-              "items": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": ["operator", "constant_left", "threshold"],
-                "properties": {
-                  "operator": { "enum": [">", ">=", "<", "<="] },
-                  "threshold": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
-                  "constant_left": { "type": "boolean" }
-                }
-              }
+            "numeric_order": { "$ref": "#/$defs/pair", "items": { "$ref": "#/$defs/order" } },
+            "path_atoms": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 8,
+              "items": { "$ref": "#/$defs/pathAtom" }
             }
           }
         },
@@ -393,24 +420,7 @@
               "items": { "$ref": "#/$defs/pair", "items": { "type": "integer", "minimum": 0 } }
             },
             "operand_sha256": { "$ref": "#/$defs/hash" },
-            "receiver": {
-              "oneOf": [
-                {
-                  "type": "object",
-                  "required": ["binding", "path", "invoke"],
-                  "properties": {
-                    "binding": { "$ref": "#/$defs/text" },
-                    "path": {
-                      "type": "array",
-                      "items": { "$ref": "#/$defs/text" },
-                      "maxItems": 16
-                    },
-                    "invoke": { "type": "boolean" }
-                  }
-                },
-                { "type": "null" }
-              ]
-            }
+            "receiver": { "oneOf": [{ "$ref": "#/$defs/receiver" }, { "type": "null" }] }
           }
         },
         "continuation_difference": {
@@ -421,6 +431,42 @@
           "$ref": "#/$defs/pair",
           "items": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/helper" }] },
           "contains": { "type": "object" }
+        },
+        "path_difference": {
+          "type": "object",
+          "required": ["values", "original", "candidate"],
+          "properties": {
+            "values": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 8,
+              "items": { "type": "boolean" }
+            },
+            "original": {
+              "type": "object",
+              "required": ["visited", "decision"],
+              "properties": {
+                "visited": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": { "type": "integer", "minimum": 0, "maximum": 7 }
+                },
+                "decision": { "type": "boolean" }
+              }
+            },
+            "candidate": {
+              "type": "object",
+              "required": ["visited", "decision"],
+              "properties": {
+                "visited": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": { "type": "integer", "minimum": 0, "maximum": 7 }
+                },
+                "decision": { "type": "boolean" }
+              }
+            }
+          }
         }
       },
       "allOf": [
@@ -521,6 +567,56 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "required": ["kind"],
+            "properties": { "kind": { "const": "jsx_path_condition" } }
+          },
+          "then": {
+            "properties": {
+              "ir": { "required": ["path_atoms"] },
+              "counterexamples": {
+                "items": {
+                  "required": ["visited", "effects"],
+                  "properties": {
+                    "visited": {
+                      "$ref": "#/$defs/pair",
+                      "items": {
+                        "type": "array",
+                        "maxItems": 8,
+                        "items": { "type": "integer", "minimum": 0, "maximum": 7 }
+                      }
+                    },
+                    "effects": {
+                      "$ref": "#/$defs/pair",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "array",
+                          "minItems": 2,
+                          "prefixItems": [{ "enum": ["call", "get"] }],
+                          "items": { "type": "string" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "if": { "required": ["path_difference"] },
+            "then": {
+              "required": ["ir", "query_sha256", "node", "z3"],
+              "properties": {
+                "status": { "const": "INCONCLUSIVE" },
+                "counterexamples": { "maxItems": 0 }
+              }
+            }
+          },
+          "else": {
+            "not": { "required": ["path_difference"] },
+            "properties": { "ir": { "not": { "required": ["path_atoms"] } } }
+          }
         }
       ]
     },
@@ -544,6 +640,71 @@
         "body": { "$ref": "#/$defs/pair", "items": { "type": "integer", "minimum": 0 } },
         "call": { "$ref": "#/$defs/pair", "items": { "type": "integer", "minimum": 0 } },
         "argument": { "$ref": "#/$defs/pair", "items": { "type": "integer", "minimum": 0 } }
+      }
+    },
+    "receiver": {
+      "type": "object",
+      "required": ["binding", "path", "invoke"],
+      "properties": {
+        "binding": { "$ref": "#/$defs/text" },
+        "path": { "type": "array", "items": { "$ref": "#/$defs/text" }, "maxItems": 16 },
+        "invoke": { "type": "boolean" }
+      }
+    },
+    "order": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["operator", "constant_left", "threshold"],
+      "properties": {
+        "operator": { "enum": [">", ">=", "<", "<="] },
+        "threshold": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "constant_left": { "type": "boolean" }
+      }
+    },
+    "pathAtom": {
+      "type": "object",
+      "required": ["ranges", "sha256", "probe"],
+      "properties": {
+        "ranges": {
+          "$ref": "#/$defs/pair",
+          "items": { "$ref": "#/$defs/pair", "items": { "type": "integer", "minimum": 0 } }
+        },
+        "sha256": { "$ref": "#/$defs/hash" },
+        "probe": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["receiver", "predicate"],
+              "properties": {
+                "receiver": { "$ref": "#/$defs/receiver" },
+                "predicate": {
+                  "oneOf": [
+                    { "const": "truth" },
+                    {
+                      "type": "object",
+                      "required": ["equal"],
+                      "additionalProperties": false,
+                      "properties": { "equal": { "type": ["object", "string"] } }
+                    },
+                    {
+                      "type": "object",
+                      "required": ["different"],
+                      "additionalProperties": false,
+                      "properties": { "different": { "type": ["object", "string"] } }
+                    },
+                    {
+                      "type": "object",
+                      "required": ["order"],
+                      "additionalProperties": false,
+                      "properties": { "order": { "$ref": "#/$defs/order" } }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
       }
     }
   }

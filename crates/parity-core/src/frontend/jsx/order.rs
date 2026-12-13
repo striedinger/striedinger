@@ -1,7 +1,7 @@
 use super::Expression;
 use serde::Serialize;
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 pub(super) struct NumericOrder {
     operator: &'static str,
     threshold: u32,

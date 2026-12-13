@@ -614,6 +614,66 @@ for (const input of [0, -0, NaN, 1n, 0n, "", false, true, undefined, null, Symbo
     print("Checked TypeScript JSX guard emission, proxy access, exceptions and branch effects")
 
 
+def emit_views(base, files):
+    project = base / "tsconfig.json"
+    project.write_text(json.dumps({"files": list(map(str, files)), "compilerOptions": {
+        "module": "ESNext", "target": "ESNext", "jsx": "react", "jsxFactory": "make",
+        "types": [], "noCheck": True, "rootDir": ".", "outDir": "output"}}))
+    subprocess.run(["pnpm", "exec", "tsc", "--project", project], cwd=root, check=True, timeout=60)
+    return [(base / "output" / side / "view.js").read_text().replace("function View", f"function {side}")
+               for side in ["before", "after", "broken"]]
+
+
+def check_path_changes(cli, folder):
+    validator = Draft202012Validator(json.loads((here.parent / "changes.schema.json").read_text()))
+    base = folder / "jsx-paths"
+    tests = [
+        ("enabled && obj.ok", "enabled ? obj.ok : false", "enabled && !obj.ok"),
+        ("enabled || obj.ok", "!(!enabled && !obj.ok)", "enabled || !obj.ok"),
+        ("enabled && obj.ok && false", "enabled ? obj.ok && false : false", "(enabled || obj.ok) && false"),
+        ("enabled && read()", "!(!enabled || !read())", "enabled && !read()"),
+        ("enabled && obj.ok && read()", "enabled ? obj.ok && read() : false", "enabled && obj.ok && !read()"),
+        ("enabled && obj.ok && obj.ok", "enabled && (obj.ok && obj.ok)", "enabled && obj.ok && !obj.ok"),
+    ]
+    files = []
+    for side, expressions in zip(("before", "after", "broken"), zip(*tests, strict=True), strict=True):
+        path = base / side / "view.tsx"
+        path.parent.mkdir(parents=True)
+        path.write_text("\n".join(
+            f"function View{i}(enabled, obj, read) {{ return <b>{{({expr}) ? 1 : 0}}</b> }}"
+            for i, expr in enumerate(expressions)))
+        files.append(path)
+    for side, code in [("after", 0), ("broken", 1)]:
+        run = subprocess.run([cli, "changes", base / "before", base / side], capture_output=True, timeout=30)
+        report = json.loads(run.stdout)
+        validator.validate(report)
+        (base / f"{side}.json").write_bytes(run.stdout)
+        entries = report["changes"][0]["obligations"]
+        if run.returncode != code or len(entries) != len(tests) or report["semantic_model"] != "selector-jsx-v7":
+            raise RuntimeError(report)
+        if validator.is_valid(dict(report, semantic_model="selector-jsx-v6")):
+            raise RuntimeError("Accepted paths under an older model")
+        for i, entry in enumerate(entries):
+            if entry["name"] != f"View{i}" or entry["kind"] != "jsx_path_condition" or (
+                entry["status"] != ("NOT_EQUIVALENT" if code else "SOLVER_VERIFIED")
+            ):
+                raise RuntimeError(entry)
+        first = entries[0]["ir"]
+        atoms = first.pop("path_atoms")
+        if validator.is_valid(report):
+            raise RuntimeError("Accepted missing operand correspondence")
+        first["path_atoms"] = atoms
+    emitted = emit_views(base, files)
+    cases = [f"[before{i}, after{i}, broken{i}, {json.dumps(entry['parameters'])}, {json.dumps(entry['counterexamples'][0])}]"
+             for i, entry in enumerate(entries)]
+    del entries[2]["counterexamples"][0]["effects"]
+    if validator.is_valid(report):
+        raise RuntimeError("Accepted missing effects")
+    oracle = (here / "path-oracle.js.fixture").read_text()
+    program = "\n".join(emitted) + "\nconst cases = [" + ",".join(cases) + "];\n" + oracle
+    subprocess.run(["node", "--permission", "--input-type=module", "-"], input=program.encode(), check=True, timeout=5)
+
+
 def check_order_changes(cli, folder):
     validator = Draft202012Validator(json.loads((here.parent / "changes.schema.json").read_text()))
     base = folder / "jsx-order"
@@ -645,13 +705,7 @@ def check_order_changes(cli, folder):
         del entries[0]["ir"]["numeric_order"]
         if validator.is_valid(report):
             raise RuntimeError("Accepted missing numeric order evidence")
-    project = base / "tsconfig.json"
-    project.write_text(json.dumps({"files": list(map(str, files)), "compilerOptions": {
-        "module": "ESNext", "target": "ESNext", "jsx": "react", "jsxFactory": "make",
-        "types": [], "noCheck": True, "rootDir": ".", "outDir": "output"}}))
-    subprocess.run(["pnpm", "exec", "tsc", "--project", project], cwd=root, check=True, timeout=60)
-    emitted = [(base / "output" / side / "view.js").read_text().replace("function View", f"function {side}")
-               for side in ["before", "after", "broken"]]
+    emitted = emit_views(base, files)
     cases = [f"[before{i}, after{i}, broken{i}, {json.dumps(entry['counterexamples'][0])}]" for i, entry in enumerate(entries)]
     oracle = (here / "order-oracle.js.fixture").read_text()
     program = "\n".join(emitted) + "\nconst cases = [" + ",".join(cases) + "];\n" + oracle
@@ -981,6 +1035,7 @@ def check_build(cli, folder):
     check_effect_changes(cli, folder)
     check_import_changes(cli, folder)
     check_order_changes(cli, folder)
+    check_path_changes(cli, folder)
     output = subprocess.check_output([cli, "check", source_tree, folder / "emitted", "--assume-immutable-records"],
                                      cwd=root, timeout=30)
     build = json.loads(output)

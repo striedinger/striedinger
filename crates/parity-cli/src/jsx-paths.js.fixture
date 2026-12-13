@@ -1,0 +1,129 @@
+function replayPaths(atoms, parameters) {
+  const same = (a,b) => JSON.stringify(a) === JSON.stringify(b);
+  function run(tree, evaluate) {
+    const visited = [];
+    function read(expr) {
+      if (Object.hasOwn(expr,"prop")) {
+        const index = Number(expr.prop);
+        visited.push(index);
+        return evaluate(index);
+      }
+      if (Object.hasOwn(expr,"boolean")) return expr.boolean;
+      if (expr.not) return !read(expr.not);
+      if (expr.and) return read(expr.and[0]) && read(expr.and[1]);
+      if (expr.or) return read(expr.or[0]) || read(expr.or[1]);
+      if (expr.choice) return read(expr.choice[read(expr.choice[0]) ? 1 : 2]);
+      throw new TypeError();
+    }
+    return {decision:read(tree.tree.leaf),visited};
+  }
+  const abstract = values => trees.map(tree => run(tree,i=>values[i]));
+  const model = atoms.map((_,i)=>decode(props[i]));
+  const [original,candidate] = abstract(model);
+  if (same(original,candidate)) throw Error("invalid path model");
+  const unknown = Symbol();
+  function literal(value) {
+    if (value === "null") return null;
+    if (value === "undefined") return undefined;
+    if (Object.hasOwn(value,"text")) return value.text;
+    if (Object.hasOwn(value,"boolean")) return value.boolean;
+    if (Object.hasOwn(value,"integer")) return value.integer;
+    throw new TypeError();
+  }
+  function test(predicate,value) {
+    if (predicate === "truth") return Boolean(value);
+    if (predicate.order) {
+      if (typeof value === "function" || (typeof value === "object" && value !== null)) throw unknown;
+      return compareOrder(predicate.order,value);
+    }
+    if (predicate.equal) return value === literal(predicate.equal);
+    if (predicate.different) return value !== literal(predicate.different);
+    throw new TypeError();
+  }
+  function sample(predicate,bit) {
+    if (predicate === "truth") return bit;
+    if (predicate.order) {
+      const k=predicate.order.threshold;
+      for (const v of [k,k+1,k-1]) if (test(predicate,v) === bit) return v;
+      throw new TypeError();
+    }
+    const v=literal(predicate.equal ?? predicate.different);
+    return test(predicate,v) === bit ? v : v !== false ? false : true;
+  }
+  function inputs(values, paths) {
+    const bindings = new Map();
+    for (const i of new Set(paths.flatMap(path=>path.visited))) {
+      const probe=atoms[i].probe;
+      if (!probe) throw unknown;
+      const {receiver,predicate}=probe;
+      const {binding,path,invoke}=receiver;
+      const value=encode(sample(predicate,values[i]));
+      const current=bindings.get(binding);
+      if (invoke || path.length) {
+        if (current?.kind !== "receiver") bindings.set(binding,{kind:"receiver",path,invoke,value});
+        else if (!same(path,current.path) || invoke !== current.invoke) throw unknown;
+      } else if (!current) {
+        bindings.set(binding,value);
+      }
+    }
+    return parameters.map(key=>bindings.get(key) ?? encode(undefined));
+  }
+  function observe(tree,args) {
+    const events=[];
+    const env=new Map();
+    parameters.forEach((key,i)=>{
+      const descriptor=args[i];
+      if (descriptor.kind !== "receiver") {
+        env.set(key,decode(descriptor));
+        return;
+      }
+      const {path,invoke}=descriptor;
+      const value=decode(descriptor.value);
+      let receiver=invoke ? function call() { events.push(["call",key,...path]); return value; } : value;
+      for (let j=path.length-1;j>=0;j--) {
+        const child=receiver;
+        receiver=Object.create(null);
+        Object.defineProperty(receiver,path[j],{get() {
+          events.push(["get",key,...path.slice(0,j+1)]);
+          return child;
+        }});
+      }
+      env.set(key,receiver);
+    });
+    const result=run(tree,i=>{
+      const probe=atoms[i].probe;
+      if (!probe) throw unknown;
+      const {binding,path,invoke}=probe.receiver;
+      let value=env.get(binding);
+      if (path.length || invoke) {
+        const shape=args[parameters.indexOf(binding)];
+        if (shape?.kind !== "receiver" || !same(path,shape.path) || invoke !== shape.invoke) throw unknown;
+        let parent;
+        for (const key of path) {
+          parent=value;
+          value=value[key];
+        }
+        if (invoke) value=Reflect.apply(value,parent,[]);
+      }
+      return test(probe.predicate,value);
+    });
+    return {...result,events};
+  }
+  for (let mask=-1; mask<(1<<atoms.length); mask++) {
+    const values=mask<0 ? model : atoms.map((_,i)=>Boolean(mask & (1<<i)));
+    const paths=abstract(values);
+    if (same(...paths)) continue;
+    try {
+      const args=inputs(values,paths);
+      const [a,b]=trees.map(tree=>observe(tree,args));
+      if (a.decision !== b.decision || !same(a.events,b.events)) {
+        return {witness:{inputs:args,original:encode(a.decision),candidate:encode(b.decision),
+          visited:[a.visited,b.visited],effects:[a.events,b.events],
+          replay:"Node on validated decision IR and synthetic site bindings. Caller reachability unknown."}};
+      }
+    } catch (e) {
+      if (e !== unknown) throw e;
+    }
+  }
+  return {difference:{values:model,original,candidate}};
+}
