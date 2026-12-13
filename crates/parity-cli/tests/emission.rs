@@ -218,7 +218,7 @@ fn standalone_comment_lines_preserve_compiler_evidence_and_do_not_hide_changes()
     fs::write(&target, text).unwrap();
     let strict = check(root, 2);
     let result = runtime(root, 0);
-    assert_eq!(result["semantic_model"], "isolated-esm-runtime-v2");
+    assert_eq!(result["semantic_model"], "isolated-esm-runtime-v3");
     assert_eq!(result["coverage"]["comment_identity"], 1);
     assert_eq!(result["coverage"]["binding_identity"], 0);
     assert_eq!(result["evidence_kind"], "runtime_syntax_identity");
@@ -235,4 +235,31 @@ fn standalone_comment_lines_preserve_compiler_evidence_and_do_not_hide_changes()
     let failed = runtime(root, 2);
     assert_eq!(failed["coverage"]["comment_identity"], 0);
     assert_eq!(failed["coverage"]["unresolved"], 1);
+}
+
+#[test]
+fn jsx_satisfies_groups_keep_the_emitted_factory_call_in_place() {
+    let dir = trees();
+    let root = dir.path();
+    let original = "export function view(){return render(<Button value={read()} />)}";
+    let candidate = original.replace(
+        "<Button value={read()} />",
+        "(<Button value={read()} />) satisfies React.JSX.Element",
+    );
+    fs::write(root.join("before/app.tsx"), original).unwrap();
+    let path = root.join("after/app.tsx");
+    fs::write(&path, &candidate).unwrap();
+    assert_eq!(check(root, 2)["status"], "UNSUPPORTED");
+    let report = runtime(root, 0);
+    assert_eq!(report["semantic_model"], "isolated-esm-runtime-v3");
+    assert_eq!(report["coverage"]["call_group_identity"], 1);
+    assert_eq!(report["coverage"]["binding_identity"], 0);
+    assert_eq!(report["evidence_kind"], "runtime_syntax_identity");
+    let row = &report["changes"][0];
+    assert_eq!(row["method"], "call_group_identity");
+    assert_eq!(row["canonical_sha256"], row["emitted_sha256"][0]);
+    assert_eq!(row["group_bytes"][0], json!([]));
+    assert_eq!(row["group_bytes"][1].as_array().unwrap().len(), 1);
+    fs::write(path, candidate.replace("read()", "other()")).unwrap();
+    assert_eq!(runtime(root, 2)["coverage"]["call_group_identity"], 0);
 }
