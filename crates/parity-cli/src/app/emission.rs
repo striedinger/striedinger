@@ -7,11 +7,11 @@ mod forwarding;
 mod hosts;
 mod joins;
 mod keys;
+mod pairs;
 mod probes;
 mod producers;
 mod routes;
 mod runtime;
-mod scripts;
 
 use super::{File, Json, Snapshot, changes, identity, json, sha256};
 use std::{
@@ -76,7 +76,7 @@ pub(crate) fn compare(
     report["emitted_snapshot_sha256"] = json!(outputs.each_ref().map(identity));
     let started = Instant::now();
     let identities = if runtime {
-        scripts::scan(&outputs, report);
+        pairs::scan(&outputs, report);
         runtime::linked_checks(&outputs, report);
         choices(&outputs, report);
         batch::run(&outputs, report);

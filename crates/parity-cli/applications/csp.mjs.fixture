@@ -10,6 +10,7 @@ for (const [index, actions] of plan.sequences.entries()) {
   if (index === plan.subscriber) {
     subscribe("console.warn", (args) => warnings.push([...args]));
   }
+  if (plan.grouped) console.group();
   now = 1700000000000;
   const { POST } = await import("./" + index + "/app/csp-report/route");
   const steps = [];
@@ -26,6 +27,7 @@ for (const [index, actions] of plan.sequences.entries()) {
     });
     process.stderr.write("\x1e");
   }
+  if (plan.grouped) console.groupEnd();
   results.push(steps);
 }
 console.log(JSON.stringify({ node: process.version, results }));

@@ -1936,7 +1936,7 @@ console.log(JSON.stringify([traces, Function.prototype.toString.call(render)]));
 def check_build(cli, folder):
     check_browser()
     check_home()
-    check_csp(folder)
+    check_csp(cli, folder)
     source_tree = folder / "source"
     source_tree.mkdir()
     playback = source_tree / "playback.ts"

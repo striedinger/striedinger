@@ -19,7 +19,7 @@ SCHEMA = "parity.home-verdict.v1"
 
 def validators():
     schemas = {name: json.loads((HERE.parent / (name + ".schema.json")).read_bytes())
-               for name in ("changes", "emission", "runtime", "script-proof", "loader-proof", "home-verdict")}
+               for name in ("changes", "emission", "runtime", "script-proof", "loader-proof", "stderr-proof", "home-verdict")}
     registry = Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in schemas.values())
     return {name: Draft202012Validator(s, registry=registry) for name, s in schemas.items()}
 

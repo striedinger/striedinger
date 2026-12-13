@@ -76,7 +76,9 @@ pub use query::{
 };
 mod records;
 mod scripts;
+mod stderr;
 pub use scripts::{ScriptSite, script_pair};
+pub use stderr::{StderrSite, stderr_pair};
 mod regexp;
 pub use modules::{Comparison, Entry, lower_comparison, lower_locals};
 pub use outputs::Shape;

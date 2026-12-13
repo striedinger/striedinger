@@ -380,6 +380,7 @@
     "routes": { "$ref": "#/$defs/routeInventory" },
     "prop_links": { "$ref": "#/$defs/propLinkReport" },
     "loader_checks": { "$ref": "#/$defs/loaderReport" },
+    "stderr_checks": { "$ref": "#/$defs/stderrReport" },
     "script_checks": { "$ref": "#/$defs/scriptReport" },
     "registration_checks": { "$ref": "#/$defs/registrationReport" },
     "control_checks": { "$ref": "#/$defs/controlReport" },
@@ -1116,6 +1117,224 @@
         },
         "analysis": {
           "$ref": "#/$defs/loaderBinding/properties/analysis"
+        },
+        "duration_ms": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "stderrSite": {
+      "type": "object",
+      "required": ["sink", "statement", "payload", "suffix", "removed_comment"],
+      "properties": {
+        "sink": {
+          "enum": ["warn", "write"]
+        },
+        "statement": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "payload": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "suffix": {
+          "enum": [[], [10]]
+        },
+        "removed_comment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/asyncSpan"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "sink": {
+            "const": "warn"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "suffix": {
+            "const": []
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "suffix": {
+            "const": [10]
+          }
+        }
+      }
+    },
+    "stderrPair": {
+      "type": "object",
+      "required": ["path", "emitted_sha256", "sites"],
+      "properties": {
+        "path": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "emitted_sha256": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "urn:parity:emission:v1#/$defs/sha256"
+          }
+        },
+        "sites": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/stderrSite"
+          },
+          "contains": {
+            "properties": {
+              "sink": {
+                "const": "warn"
+              }
+            }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "stderrBinding": {
+      "type": "object",
+      "required": [
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "assumptions",
+        "trusted_computing_base",
+        "model_sha256",
+        "schema_version",
+        "checked_during_emission",
+        "resource_budget",
+        "analysis"
+      ],
+      "properties": {
+        "scope": {
+          "const": "Single discarded JSON warning versus direct stderr line in each listed emitted module. No unconditional Node, Next or application parity."
+        },
+        "input_domain": {
+          "const": "Arbitrary finite prefixes of a common state machine. Serialization produces a UTF-16 string or has shared abrupt or divergent behavior before delivery."
+        },
+        "observable_equivalence": {
+          "const": "Ordered stderr strings, shared external events, modeled state and completion after any number of steps. Discard the write return value."
+        },
+        "assumptions": {
+          "const": [
+            "Strict ESM with stable globals and unmodified Node 26.13.1 console, process.stderr and JSON.stringify. Pure, total callee lookups with no observable initialization.",
+            "Successful ordered writes with common encoding and stream effects. No subscribers, console grouping, redirection, interception, write failures, observable callbacks, listener changes or backpressure observations.",
+            "Common continuation and state transitions outside the edit, including serialization effects, external choices, dependencies and scheduling.",
+            "Exclude reflection, source and stack locations, instrumentation, timing, resource exhaustion and weak reachability."
+          ]
+        },
+        "trusted_computing_base": {
+          "const": [
+            "Git, filesystem, SHA-256, pinned TypeScript emission, Oxc AST and bindings",
+            "Parity statement and comment extraction, ECMAScript and Node correspondence, common machine abstraction and proof renderer",
+            "Lean 4.36.0 toolchain and kernel for checked artifacts only"
+          ]
+        },
+        "model_sha256": {
+          "const": "b882f1915dd53c04d59239d4187258229c6a328bddce6dd44a90a9c3bb2f45f3"
+        },
+        "schema_version": {
+          "const": "parity.stderr.v1"
+        },
+        "checked_during_emission": {
+          "const": false
+        },
+        "resource_budget": {
+          "const": {
+            "files": 64,
+            "matches": 8,
+            "syntax_units": 8192
+          }
+        },
+        "analysis": {
+          "type": "object",
+          "required": ["scanned", "truncated", "matches"],
+          "properties": {
+            "scanned": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            },
+            "truncated": {
+              "type": "boolean"
+            },
+            "matches": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/stderrPair"
+              },
+              "maxItems": 8
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "stderrReport": {
+      "type": "object",
+      "required": [
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "assumptions",
+        "trusted_computing_base",
+        "model_sha256",
+        "schema_version",
+        "checked_during_emission",
+        "resource_budget",
+        "analysis",
+        "duration_ms"
+      ],
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/stderrBinding/properties/scope"
+        },
+        "input_domain": {
+          "$ref": "#/$defs/stderrBinding/properties/input_domain"
+        },
+        "observable_equivalence": {
+          "$ref": "#/$defs/stderrBinding/properties/observable_equivalence"
+        },
+        "assumptions": {
+          "$ref": "#/$defs/stderrBinding/properties/assumptions"
+        },
+        "trusted_computing_base": {
+          "$ref": "#/$defs/stderrBinding/properties/trusted_computing_base"
+        },
+        "model_sha256": {
+          "$ref": "#/$defs/stderrBinding/properties/model_sha256"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/stderrBinding/properties/schema_version"
+        },
+        "checked_during_emission": {
+          "$ref": "#/$defs/stderrBinding/properties/checked_during_emission"
+        },
+        "resource_budget": {
+          "$ref": "#/$defs/stderrBinding/properties/resource_budget"
+        },
+        "analysis": {
+          "$ref": "#/$defs/stderrBinding/properties/analysis"
         },
         "duration_ms": {
           "type": "number",
