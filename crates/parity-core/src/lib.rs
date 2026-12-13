@@ -15,7 +15,7 @@ pub use frontend::{
     InteractionChecks, Intrinsics, JoinPath, JsxComparison, JsxProject, KeyProbe, Language, Layout,
     LayoutEdit, LayoutIdentity, LazyChecks, LinkedReturns, ListCheck, Lowered, MappedReturn,
     ModuleSource, PANEL_RULE, PanelChecks, Path as RecordPath, PreservedOperation, PreservedTest,
-    ProducerProbe, ProjectFile, ProjectGraph, QueryChain, QueryLoaders, QueryPages,
+    ProducerProbe, ProjectFile, ProjectGraph, PropLinks, QueryChain, QueryLoaders, QueryPages,
     QueryProjections, RESOURCE_RULE, RangeWrite, Receiver, RegExpEquivalence, RegExpSite,
     RenderPath, Replacement, ResourceCheck, RoleCheck, RouteIndex, RouteInventory, SYNTAX_BUDGET,
     ScriptSite, Shape, SiteBinding, Slot, StringProbe, SubtreeCheck, VisitCheck, array_callbacks,
@@ -24,7 +24,7 @@ pub use frontend::{
     continuations, control_checks, data_props, discarded_returns, host_changes, index_emission,
     interaction_checks, layout_identity, lazy_checks, linked_returns, lower, lower_changes,
     lower_changes_with_helpers, lower_comparison, lower_jsx, lower_locals, lower_module,
-    lower_records, panel_proof, query_analysis, query_chain, query_projections,
+    lower_records, panel_proof, prop_links, query_analysis, query_chain, query_projections,
     regexp_intrinsic_equivalence, resource_proof, script_pair, string_consumers,
     string_intrinsic_equivalence, string_probe, unicode17_intrinsic_equivalence, validate_emission,
 };

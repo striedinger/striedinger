@@ -6,6 +6,7 @@ pub(crate) mod interactions;
 mod links;
 pub(crate) mod loaders;
 pub(crate) mod pages;
+pub(crate) mod prop_links;
 pub(crate) mod registrations;
 pub(crate) mod scripts;
 pub(crate) use batch::verify as verify_batch;
