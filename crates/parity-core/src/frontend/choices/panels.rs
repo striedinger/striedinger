@@ -2,6 +2,7 @@ mod certificate;
 pub use certificate::{PANEL_RULE, panel_proof};
 mod fulfillment;
 use super::{ChoiceChecks, Files, hashes, model::Comparison, owner::Panel, sources};
+pub use fulfillment::{RESOURCE_RULE, ResourceCheck, resource_proof};
 use serde::Serialize;
 use std::collections::{BTreeSet, VecDeque};
 
@@ -150,5 +151,16 @@ impl ChoiceChecks {
             }
         }
         (!checks.pairs.is_empty() || checks.skipped > 0 || checks.truncated).then_some(checks)
+    }
+}
+
+impl PanelChecks {
+    #[must_use]
+    pub fn resource_checks(&self) -> Vec<ResourceCheck<'_>> {
+        self.pairs
+            .iter()
+            .enumerate()
+            .filter_map(|(index, pair)| pair.pending.as_ref()?.resources(index))
+            .collect()
     }
 }

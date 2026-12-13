@@ -215,6 +215,21 @@ fn choices(outputs: &[Snapshot; 2], report: &mut Json) {
     let files = outputs.each_ref().map(|tree| tree.module_files().collect());
     if let Some(checks) = parity_core::choice_checks(&files) {
         if let Some(panels) = checks.panel_checks(&files) {
+            let resources = panels.resource_checks();
+            if !resources.is_empty() {
+                report["resource_checks"] = json!({
+                  "schema_version":"parity.resource-checks.v1","status":"INCONCLUSIVE",
+                  "scope":"Bounded track stop projections from selected panel handlers. No source, physical device or application guarantee.",
+                  "input_domain":"One or two requests issued on a fresh instance before settlement and removal. Each resolves to a distinct two-track resource or rejects.",
+                  "observable_equivalence":"Equal ordered stop calls by step, request and track. Missing and repeated calls are checked separately.",
+                  "assumptions":["Assume reached requests, standard hooks, fresh refs, distinct tickets and ordinary methods, arrays and iterators.",
+                    "All requests settle once. One cleanup completes before, between or after settlements. Other operations do not affect modeled state, reenter or fail."],
+                  "trusted_computing_base":["Pinned TypeScript emission","Oxc syntax and bindings","Parity extraction, local resolution and bounded trace interpreter"],
+                  "resource_budget":{"pairs":128,"requests":2,"tracks_per_grant":2,"schedules":28,"syntax_units":8192},
+                  "rule":{"sha256":sha256(parity_core::RESOURCE_RULE.as_bytes()),"theorem":"Parity.Resources.traces","checked_in_this_run":false},
+                  "pairs":resources
+                });
+            }
             report["panel_checks"] = json!({
                 "schema_version":"parity.panel-checks.v1","status":"INCONCLUSIVE",
                 "scope":"Individual imported panel guards and optional fulfillment branches. No proof of mounting, resource disposal, source equivalence or application behavior.",

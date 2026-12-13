@@ -1,3 +1,4 @@
+mod resources;
 use super::super::{Bytes, Expr};
 use super::{Files, Panel, Schedule};
 use crate::frontend::{
@@ -8,6 +9,7 @@ use crate::frontend::{
 use oxc_ast::ast::{AssignmentTarget, BindingPattern, Expression, Function, Statement};
 use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
+pub use resources::{RESOURCE_RULE, ResourceCheck, resource_proof};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -19,6 +21,8 @@ pub(super) struct Pending {
 
 #[derive(Serialize)]
 struct Site {
+    #[serde(skip)]
+    resource: Option<resources::Evidence>,
     action: String,
     declaration: Bytes,
     request: Bytes,
@@ -294,7 +298,11 @@ impl Context<'_, '_> {
         {
             return None;
         }
+        let resource = guard.as_ref().and_then(|g| {
+            resources::extract(s, body, f, g, setter, self.files.get(&g.path)?.text?)
+        });
         Some(Site {
+            resource,
             action: id.name.to_string(),
             declaration: range(f.span),
             request: range(request.span),

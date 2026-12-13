@@ -2,7 +2,9 @@ pub use model::{CHOICE_RULE, choice_proof};
 mod control;
 mod model;
 mod panels;
-pub use panels::{PANEL_RULE, PanelChecks, panel_proof};
+pub use panels::{
+    PANEL_RULE, PanelChecks, RESOURCE_RULE, ResourceCheck, panel_proof, resource_proof,
+};
 mod owner;
 use super::{
     continuations::range,
@@ -123,10 +125,14 @@ impl ChoiceChecks {
             let mut matched = false;
             for (export, sites) in owners.into_iter().flatten() {
                 if unchanged
-                    && !sites[0]
-                        .panels
-                        .iter()
-                        .any(|panel| sources(files, &panel.path).is_some_and(|[a, b]| a != b))
+                    && !sites[0].panels.iter().any(|panel| {
+                        sources(files, &panel.path).is_some_and(|[a, b]| {
+                            a != b
+                                || ["await", "useRef", "useEffect"]
+                                    .iter()
+                                    .all(|needle| a.contains(needle))
+                        })
+                    })
                 {
                     continue;
                 }

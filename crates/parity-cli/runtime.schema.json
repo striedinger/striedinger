@@ -117,6 +117,7 @@
     "host_changes": { "$ref": "#/$defs/hostChanges" },
     "host_returns": { "$ref": "#/$defs/hostReturns" },
     "range_writes": { "$ref": "#/$defs/rangeWrites" },
+    "resource_checks": { "$ref": "#/$defs/resourceChecks" },
     "panel_checks": { "$ref": "#/$defs/panelChecks" },
     "choice_checks": { "$ref": "#/$defs/choiceChecks" },
     "frame_paths": { "$ref": "#/$defs/framePaths" },
@@ -2433,6 +2434,374 @@
       },
       "additionalProperties": false
     },
+    "resourceModel": {
+      "type": "object",
+      "required": [
+        "setup",
+        "cleanup",
+        "branch_on",
+        "ticket_equal",
+        "release_on_leave",
+        "release_on_reject",
+        "traversal"
+      ],
+      "properties": {
+        "setup": {
+          "type": "boolean"
+        },
+        "cleanup": {
+          "type": "boolean"
+        },
+        "branch_on": {
+          "type": "boolean"
+        },
+        "ticket_equal": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "release_on_leave": {
+          "type": "boolean"
+        },
+        "release_on_reject": {
+          "type": "boolean"
+        },
+        "traversal": {
+          "enum": ["all", "none", "first", "twice"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "resourceSite": {
+      "type": "object",
+      "required": ["helper", "on_leave", "clear", "rejection", "on_reject"],
+      "properties": {
+        "helper": {
+          "type": "object",
+          "required": ["declaration", "streams", "tracks", "stops", "mode"],
+          "properties": {
+            "declaration": {
+              "$ref": "#/$defs/asyncSpan"
+            },
+            "streams": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/asyncSpan"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "tracks": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/asyncSpan"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "stops": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/asyncSpan"
+              },
+              "minItems": 0,
+              "maxItems": 2
+            },
+            "mode": {
+              "enum": ["all", "none", "first", "twice"]
+            }
+          },
+          "additionalProperties": false
+        },
+        "on_leave": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/asyncSpan"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "clear": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "rejection": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "on_reject": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/asyncSpan"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "resourceTrace": {
+      "type": "object",
+      "required": ["stops", "missing", "repeated"],
+      "properties": {
+        "stops": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2
+              },
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1
+              },
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1
+              }
+            ],
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "minItems": 0,
+          "maxItems": 8
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "minItems": 0,
+          "maxItems": 4
+        },
+        "repeated": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "minItems": 0,
+          "maxItems": 4
+        }
+      },
+      "additionalProperties": false
+    },
+    "resourceSchedule": {
+      "type": "object",
+      "required": ["grants", "order", "leave_after", "traces"],
+      "properties": {
+        "grants": {
+          "type": "array",
+          "items": {
+            "type": "boolean"
+          },
+          "minItems": 1,
+          "maxItems": 2
+        },
+        "order": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true
+        },
+        "leave_after": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "traces": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resourceTrace"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      },
+      "additionalProperties": false
+    },
+    "resourcePair": {
+      "type": "object",
+      "required": [
+        "panel_pair",
+        "sites",
+        "certificate",
+        "schedules",
+        "first_difference",
+        "first_incomplete"
+      ],
+      "properties": {
+        "panel_pair": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127
+        },
+        "sites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resourceSite"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "certificate": {
+          "type": "object",
+          "required": ["models", "complete"],
+          "properties": {
+            "models": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/resourceModel"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "complete": {
+              "type": "array",
+              "items": {
+                "type": "boolean"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "additionalProperties": false
+        },
+        "schedules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resourceSchedule"
+          },
+          "minItems": 28,
+          "maxItems": 28
+        },
+        "first_incomplete": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "oneOf": [{ "type": "integer", "minimum": 0, "maximum": 27 }, { "type": "null" }]
+          }
+        },
+        "first_difference": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 27
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "resourceChecks": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "status",
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "assumptions",
+        "trusted_computing_base",
+        "resource_budget",
+        "rule",
+        "pairs"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "parity.resource-checks.v1"
+        },
+        "status": {
+          "const": "INCONCLUSIVE"
+        },
+        "scope": {
+          "const": "Bounded track stop projections from selected panel handlers. No source, physical device or application guarantee."
+        },
+        "input_domain": {
+          "const": "One or two requests issued on a fresh instance before settlement and removal. Each resolves to a distinct two-track resource or rejects."
+        },
+        "observable_equivalence": {
+          "const": "Equal ordered stop calls by step, request and track. Missing and repeated calls are checked separately."
+        },
+        "assumptions": {
+          "const": [
+            "Assume reached requests, standard hooks, fresh refs, distinct tickets and ordinary methods, arrays and iterators.",
+            "All requests settle once. One cleanup completes before, between or after settlements. Other operations do not affect modeled state, reenter or fail."
+          ]
+        },
+        "trusted_computing_base": {
+          "const": [
+            "Pinned TypeScript emission",
+            "Oxc syntax and bindings",
+            "Parity extraction, local resolution and bounded trace interpreter"
+          ]
+        },
+        "resource_budget": {
+          "const": {
+            "pairs": 128,
+            "requests": 2,
+            "tracks_per_grant": 2,
+            "schedules": 28,
+            "syntax_units": 8192
+          }
+        },
+        "rule": {
+          "const": {
+            "sha256": "f7ac7f1cc18502fa3f1474f6b07790c41573b3bad01f9da39f97dfe19a3f7e13",
+            "theorem": "Parity.Resources.traces",
+            "checked_in_this_run": false
+          }
+        },
+        "pairs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resourcePair"
+          },
+          "minItems": 1,
+          "maxItems": 128
+        }
+      },
+      "additionalProperties": false
+    },
     "panelModel": {
       "type": "object",
       "required": ["initial", "selects", "switches", "handler"],
@@ -3346,6 +3715,7 @@
     }
   },
   "allOf": [
+    { "if": { "required": ["resource_checks"] }, "then": { "required": ["panel_checks"] } },
     { "if": { "required": ["panel_checks"] }, "then": { "required": ["choice_checks"] } },
     { "if": { "required": ["frame_paths"] }, "then": { "required": ["frame_replays"] } },
     { "if": { "required": ["frame_replays"] }, "then": { "required": ["range_writes"] } },
