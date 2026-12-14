@@ -28,6 +28,11 @@ pub(crate) const SEARCH_PARAM: &str = include_str!("../../parity-core/proofs/Sea
 pub(crate) const QUERY_LOADER: &str = include_str!("../../parity-core/proofs/QueryLoader.lean");
 const SEARCH_PARAM_AUDIT: &str = "'Parity.SearchParam.query' does not depend on any axioms";
 const QUERY_LOADER_AUDIT: &str = "'Parity.QueryLoader.sameTrace' does not depend on any axioms";
+pub(crate) const INITIALIZATION: &str =
+    include_str!("../../parity-core/proofs/Initialization.lean");
+const INITIALIZATION_AUDIT: &str = "
+'Parity.Initialization.compile' does not depend on any axioms
+'Parity.Initialization.equivalent' does not depend on any axioms";
 pub(crate) const ESM_LINKS: &str = include_str!("../../parity-core/proofs/EsmLinks.lean");
 const ESM_LINKS_AUDIT: &str = "
 'Parity.EsmLinks.split' does not depend on any axioms
@@ -247,6 +252,7 @@ enum Theorem {
     UnicodeRuns,
     UnicodeMatches,
     RangeWrite,
+    Initialization,
     EsmLinks,
     Discard,
     SearchParam,
@@ -500,6 +506,19 @@ fn describe_query_loader(result: &mut Json) -> (&'static str, Json) {
     ("Parity.QueryLoader.sameTrace", json!([]))
 }
 
+fn describe_initialization(result: &mut Json) -> (&'static str, Json) {
+    result["scope"] = json!("Fresh synchronous dependency forests with shared module actions");
+    result["semantic_model"] = json!("initialization-v1");
+    result["evidence_kind"] = json!("lean-initialization");
+    result["input_domain"] = json!(["abstract-module-forests"]);
+    result["observable_equivalence"] =
+        json!("same state, abrupt outcome or divergence trace under equal projected schedules");
+    result["limitations"] = json!([
+        "Abstract schedule theorem only. Assumes inert steps and corresponding actions. No source, linking, host or application proof."
+    ]);
+    ("Parity.Initialization.equivalent", json!([]))
+}
+
 fn describe_links(result: &mut Json) -> (&'static str, Json) {
     result["scope"] = json!("Abstract ordered static module requests and binding records");
     result["semantic_model"] = json!("esm-links-v1");
@@ -587,6 +606,7 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
             ]);
             ("Parity.RangeWrite.traceCorrect", json!([]))
         }
+        Theorem::Initialization => describe_initialization(result),
         Theorem::EsmLinks => describe_links(result),
         Theorem::Discard => describe_discard(result),
         Theorem::SearchParam => describe_search_param(result),
@@ -665,6 +685,7 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
 fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), String> {
     let (script, expected) = match selected {
         Theorem::RangeWrite => (RANGE_WRITE, RANGE_WRITE_AUDIT),
+        Theorem::Initialization => (INITIALIZATION, INITIALIZATION_AUDIT),
         Theorem::EsmLinks => (ESM_LINKS, ESM_LINKS_AUDIT),
         Theorem::Discard => (DISCARD, DISCARD_AUDIT),
         Theorem::SearchParam => (SEARCH_PARAM, SEARCH_PARAM_AUDIT),
@@ -733,6 +754,7 @@ pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     let selected = match bytes.as_str() {
         LEGACY => Some(Theorem::Bitwise),
         RANGE_WRITE => Some(Theorem::RangeWrite),
+        INITIALIZATION => Some(Theorem::Initialization),
         ESM_LINKS => Some(Theorem::EsmLinks),
         DISCARD => Some(Theorem::Discard),
         SEARCH_PARAM => Some(Theorem::SearchParam),

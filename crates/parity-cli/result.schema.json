@@ -57,6 +57,7 @@
         "choice-traces-v1",
         "panel-traces-v1",
         "resource-traces-v1",
+        "initialization-v1",
         "esm-links-v1",
         "discarded-returns-v1",
         "search-param-v1",
@@ -116,6 +117,7 @@
           "abstract-choice-history",
           "abstract-panel-history",
           "bounded-resource-history",
+          "abstract-module-forests",
           "abstract-module-records",
           "abstract-discarded-calls",
           "abstract-query-values",
@@ -256,6 +258,7 @@
         "lean-choice-traces",
         "lean-panel-traces",
         "lean-resource-traces",
+        "lean-initialization",
         "lean-esm-links",
         "lean-discarded-returns",
         "lean-search-param",
@@ -963,6 +966,38 @@
         "input_domain": { "const": ["abstract-range-history"] },
         "observable_equivalence": {
           "const": "same readings after every write in any finite sequence for a fixed owner and target"
+        },
+        "translation_validation": false,
+        "output_encoding": false
+      }
+    },
+    {
+      "required": ["evidence_kind", "proof_checking_ms"],
+      "properties": {
+        "status": { "const": "PROVEN_EQUIVALENT" },
+        "evidence_kind": { "const": "lean-initialization" },
+        "semantic_model": { "const": "initialization-v1" },
+        "scope": {
+          "const": "Fresh synchronous dependency forests with shared module actions"
+        },
+        "counterexamples": { "maxItems": 0 },
+        "proof_artifacts": {
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "required": ["sha256"],
+            "properties": {
+              "theorem": { "const": "Parity.Initialization.equivalent" },
+              "axioms": { "const": [] }
+            }
+          }
+        },
+        "tool_versions": { "required": ["lean"] },
+        "source_mode": false,
+        "source_languages": false,
+        "input_domain": { "const": ["abstract-module-forests"] },
+        "observable_equivalence": {
+          "const": "same state, abrupt outcome or divergence trace under equal projected schedules"
         },
         "translation_validation": false,
         "output_encoding": false

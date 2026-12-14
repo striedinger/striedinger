@@ -31,6 +31,7 @@ from forward_cases import check_array_forward
 from layout_cases import check_layout
 from repair_cases import check_repair
 from esm_cases import check_esm_links
+from initialization_cases import check_initialization
 from discard_cases import check_discarded_returns
 from linked_returns import check_linked_returns
 from registration_cases import check_registrations
@@ -1839,6 +1840,7 @@ def check_runtime(cli, folder):
     check_layout(cli, folder, validator, emission)
     check_repair(cli, folder, validator)
     check_esm_links(cli, folder, emission)
+    check_initialization(cli, folder, emission)
     check_discarded_returns(cli, folder, validator, emission)
     check_linked_returns(cli, folder, validator, emission)
     pages = json.loads((here.parent / "page-proof.schema.json").read_bytes())

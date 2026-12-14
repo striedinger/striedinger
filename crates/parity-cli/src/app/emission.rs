@@ -5,6 +5,7 @@ mod compiler;
 mod consumers;
 mod forwarding;
 mod hosts;
+mod initialization;
 mod joins;
 mod keys;
 mod pairs;
@@ -21,6 +22,11 @@ use std::{
 };
 
 pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
+    if let [flag, rest @ ..] = args
+        && flag == "--closed-esm"
+    {
+        return initialization::run(rest, report);
+    }
     compare(args, report, None)
 }
 

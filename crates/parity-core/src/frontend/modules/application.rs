@@ -49,7 +49,7 @@ pub struct Application<'a> {
     remaining: usize,
 }
 
-fn resolve(path: &str, specifier: &str) -> Result<String, String> {
+pub(in crate::frontend) fn resolve(path: &str, specifier: &str) -> Result<String, String> {
     if !(specifier.starts_with("./") || specifier.starts_with("../"))
         || !matches!(specifier.rsplit_once('.'), Some((_, "js" | "mjs")))
         || !specifier

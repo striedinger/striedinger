@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:parity:initialization:v1",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": "parity.initialization.v1" },
+    "semantic_model": { "const": "closed-esm-v1" },
+    "rule": {
+      "const": {
+        "checked_during_emission": false,
+        "model": "initialization-v1",
+        "sha256": "7af897a31c12a8795174483b3ceb33a570127bcdc2d8817d920b605d0a6e4034",
+        "theorem": "Parity.Initialization.equivalent"
+      }
+    },
+    "specification_revision": { "const": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1" },
+    "assumptions": {
+      "const": [
+        "Stable snapshots and the pinned TypeScript emission. Only emitted strict ESM is executed.",
+        "A fresh registry and synchronous acyclic evaluation per entry. Loading exact case-sensitive relative paths from the snapshot is total and invisible. Module identity is its normalized path.",
+        "No reentrant module loading or observation of source, positions, stacks, error wording, registry, weak reachability, instrumentation, timing or resource limits."
+      ]
+    },
+    "input_domain": {
+      "const": "All corresponding initial realms, globals and external choices under the closed host model."
+    },
+    "observable_equivalence": {
+      "const": "Same exported live bindings, ordered executable module bodies, effects and normal, abrupt or divergent outcome for each fresh entry."
+    },
+    "scope": {
+      "const": "Every emitted module separately as a fresh entry in the closed synchronous graph. No bundled, framework, browser loader or deployment guarantee."
+    },
+    "trusted_computing_base": {
+      "const": [
+        "Git, OS, filesystem, SHA-256 and pinned TypeScript native compiler and libraries",
+        "Oxc 0.161.0 strict ESM syntax, spans and references",
+        "Parity record extraction, live binding resolution, inert declaration classification and graph traversal"
+      ]
+    },
+    "resource_budget": {
+      "const": {
+        "address_space_mib": 3072,
+        "compiler_seconds_per_tree": 60,
+        "compiler_threads": 2,
+        "cpu_seconds_per_tree": 45,
+        "files_per_tree": 20000,
+        "graph_entries": 4096,
+        "module_bytes": 65536,
+        "modules": 256,
+        "prefix_declarations": 128,
+        "syntax_units": 8192,
+        "tree_mib": 128
+      }
+    },
+    "parity": { "$ref": "urn:parity:emission:v1#/properties/parity" },
+    "compiler": { "$ref": "urn:parity:emission:v1#/properties/compiler" },
+    "compiler_ms": { "$ref": "urn:parity:emission:v1#/properties/compiler_ms" },
+    "duration_ms": { "$ref": "urn:parity:emission:v1#/properties/duration_ms" },
+    "status": { "enum": ["PROVEN_EQUIVALENT", "INCONCLUSIVE", "UNSUPPORTED", "TIMEOUT"] },
+    "origin": { "$ref": "urn:parity:emission:v1#/properties/origin" },
+    "snapshot_sha256": { "$ref": "urn:parity:emission:v1#/properties/snapshot_sha256" },
+    "emitted_snapshot_sha256": {
+      "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256"
+    },
+    "diagnostic": { "type": "string", "minLength": 1 },
+    "graph": {
+      "type": "object",
+      "required": ["modules"],
+      "additionalProperties": false,
+      "properties": {
+        "modules": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/module" },
+          "minItems": 1,
+          "maxItems": 256
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "required": ["entries", "changed_modules", "unresolved"],
+      "additionalProperties": false,
+      "properties": {
+        "entries": { "type": "integer", "minimum": 1, "maximum": 256 },
+        "changed_modules": { "type": "integer", "minimum": 0, "maximum": 256 },
+        "unresolved": { "const": 0 }
+      }
+    },
+    "evidence_kind": { "const": "closed_esm_initialization" }
+  },
+  "required": [
+    "schema_version",
+    "semantic_model",
+    "rule",
+    "specification_revision",
+    "assumptions",
+    "input_domain",
+    "observable_equivalence",
+    "scope",
+    "trusted_computing_base",
+    "resource_budget",
+    "parity",
+    "compiler",
+    "compiler_ms",
+    "duration_ms",
+    "status"
+  ],
+  "additionalProperties": false,
+  "if": { "properties": { "status": { "const": "PROVEN_EQUIVALENT" } } },
+  "then": {
+    "required": [
+      "graph",
+      "coverage",
+      "evidence_kind",
+      "snapshot_sha256",
+      "emitted_snapshot_sha256",
+      "origin"
+    ],
+    "properties": { "diagnostic": false }
+  },
+  "else": {
+    "required": ["diagnostic"],
+    "properties": { "graph": false, "coverage": false, "evidence_kind": false }
+  },
+  "$defs": {
+    "module": {
+      "type": "object",
+      "required": [
+        "path",
+        "body_start",
+        "body_sha256",
+        "emitted_sha256",
+        "inert",
+        "records",
+        "postorder",
+        "evaluation"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "body_start": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0, "maximum": 65536 },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "body_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "emitted_sha256": {
+          "type": "array",
+          "items": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "inert": { "type": "boolean" },
+        "records": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/record" },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "postorder": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+            "minItems": 1,
+            "maxItems": 256,
+            "uniqueItems": true
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "evaluation": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "minItems": 0,
+          "maxItems": 256,
+          "uniqueItems": true
+        }
+      }
+    },
+    "record": {
+      "type": "object",
+      "required": ["requests", "exports", "imports", "unused"],
+      "additionalProperties": false,
+      "properties": {
+        "requests": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "minItems": 0,
+          "maxItems": 128
+        },
+        "exports": { "$ref": "#/$defs/bindings" },
+        "imports": { "$ref": "#/$defs/bindings" },
+        "unused": { "$ref": "#/$defs/bindings" }
+      }
+    },
+    "bindings": {
+      "type": "object",
+      "maxProperties": 256,
+      "propertyNames": { "type": "string", "minLength": 1 },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["module", "binding"],
+        "additionalProperties": false,
+        "properties": {
+          "module": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "binding": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] }
+        }
+      }
+    }
+  }
+}
