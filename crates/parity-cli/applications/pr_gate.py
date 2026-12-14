@@ -205,7 +205,7 @@ def verify_callback_names(report, sources):
 def verify_regexp_observations(report, sources):
     rows = witnessed_rows(report, "regexp_exec_replay", "parity.regexp-exec-replay.v1")
     rows += witnessed_rows(report, "regexp_get_replay", "parity.regexp-get-replay.v1")
-    linked = witnessed_rows(report, "linked_exec_replay", "parity.linked-exec-replay.v1")
+    linked = witnessed_rows(report, "linked_exec_replay", "parity.linked-exec-replay.v2")
     verify_linked_graphs(report, linked, "linked_exec_replay", sources)
     rows.extend(linked)
     if not rows:
@@ -222,8 +222,10 @@ def verify_regexp_observations(report, sources):
             raise ValueError("Invalid RegExp observation subject")
         if row["method"] == "linked_exec_replay":
             bits = witness["escaped_unicode"]
+            prior = "".join("1" if v else "0" for v in witness["forwarded_unicode"])
+            traces = [prior + ("1" if bit else "0") for bit in bits]
             if (len(set(witness["inputs"])) > 1 or any(a >= b for a, b in witness["declarations"])
-                    or bits[0] == bits[1] or witness["runs"] != [bits, bits[::-1]] * 2):
+                    or bits[0] == bits[1] or witness["runs"] != [traces, traces[::-1]] * 2):
                 raise ValueError("Invalid linked exec observation")
             continue
         operation = "operation" if row["method"] == "regexp_get_replay" else "call"

@@ -10904,7 +10904,7 @@
         "duration_ms": { "type": "number", "minimum": 0 },
         "diagnostic": { "type": "string", "minLength": 1 },
         "witnesses_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
-        "schema_version": { "const": "parity.linked-exec-replay.v1" },
+        "schema_version": { "const": "parity.linked-exec-replay.v2" },
         "status": { "enum": ["NOT_EQUIVALENT", "INCONCLUSIVE"] },
         "confirmed_exports": { "type": "integer", "minimum": 1, "maximum": 96 },
         "node": { "const": "v26.13.1" },
@@ -10912,10 +10912,10 @@
           "const": "A direct call after initialization of a closed local Git module graph. No production or caller reachability guarantee."
         },
         "input_domain": {
-          "const": "Undefined this, recorded primitive strings. Install the same inherited exec getter after evaluation. Throw a private token selected by the intrinsic RegExp unicode getter."
+          "const": "Undefined this, recorded primitive strings. Install the same inherited exec getter after evaluation. Return the captured intrinsic for the recorded prefix, then throw a private token selected by the intrinsic RegExp unicode getter."
         },
         "observable_equivalence": {
-          "const": "Identity of the escaping token after exactly one getter invocation. The pair must differ under each fixed graph and repeat in reverse under monitoring."
+          "const": "Identity of the escaping token after one to four getter invocations with a common Unicode prefix. The traces must differ only on the final read and repeat under both graphs in both orders."
         },
         "trusted_computing_base": {
           "const": [
@@ -10931,7 +10931,7 @@
               "const": {
                 "theorem": "Parity.LinkedExec.crossed",
                 "checked_during_emission": false,
-                "sha256": "983a4004e5f274a54defe037d7934c8667bec1496c06e409a31a0301230408c3"
+                "sha256": "85fb8191b71909f444da24cac7e43a48c871d39e9239b39abc5f3aa4b0a67899"
               }
             },
             "model": { "const": "crossed-esm-v1" },
@@ -10947,7 +10947,7 @@
             "targets": { "const": 8 },
             "arity": { "const": 6 },
             "strings": { "const": ["a", ""] },
-            "reads_per_call": { "const": 1 },
+            "max_reads_per_call": { "const": 4 },
             "installation": { "const": "after_evaluation" }
           },
           "required": [
@@ -10965,7 +10965,7 @@
             "targets",
             "arity",
             "strings",
-            "reads_per_call",
+            "max_reads_per_call",
             "installation"
           ],
           "additionalProperties": false
@@ -11038,21 +11038,17 @@
             [true, false]
           ]
         },
+        "forwarded_unicode": { "type": "array", "maxItems": 3, "items": { "type": "boolean" } },
         "runs": {
-          "enum": [
-            [
-              [false, true],
-              [true, false],
-              [false, true],
-              [true, false]
-            ],
-            [
-              [true, false],
-              [false, true],
-              [true, false],
-              [false, true]
-            ]
-          ]
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "type": "string", "minLength": 1, "maxLength": 4, "pattern": "^[01]{1,4}$" }
+          }
         }
       },
       "required": [
@@ -11061,6 +11057,7 @@
         "property",
         "declarations",
         "graphs",
+        "forwarded_unicode",
         "escaped_unicode",
         "runs"
       ],
