@@ -78,6 +78,9 @@ if package["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(package, s
 initialization = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/Initialization.lean")
 if initialization["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(initialization, scope="source equivalence")):
     raise RuntimeError("unexpected initialization theorem dependencies or scope")
+closed = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/ClosedBinding.lean")
+if closed["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(closed, scope="source equivalence")):
+    raise RuntimeError("unexpected closed binding dependencies or scope")
 guarded = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/GuardedCalls.lean")
 if guarded["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(guarded, scope="source equivalence")):
     raise RuntimeError("unexpected primitive call theorem dependencies or scope")

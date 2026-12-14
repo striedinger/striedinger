@@ -37,6 +37,11 @@ pub(crate) const INITIALIZATION: &str =
 const INITIALIZATION_AUDIT: &str = "
 'Parity.Initialization.compile' does not depend on any axioms
 'Parity.Initialization.equivalent' does not depend on any axioms";
+pub(crate) const CLOSED_BINDING: &str = include_str!("../../parity-core/proofs/ClosedBinding.lean");
+const CLOSED_BINDING_AUDIT: &str = "
+'Parity.ClosedBinding.present' does not depend on any axioms
+'Parity.ClosedBinding.project' does not depend on any axioms
+'Parity.ClosedBinding.relocation' does not depend on any axioms";
 pub(crate) const GUARDED_CALLS: &str = include_str!("../../parity-core/proofs/GuardedCalls.lean");
 const GUARDED_CALLS_AUDIT: &str = "
 'Parity.GuardedCalls.restrict' does not depend on any axioms
@@ -262,6 +267,7 @@ enum Theorem {
     RangeWrite,
     Package,
     Initialization,
+    ClosedBinding,
     GuardedCalls,
     EsmLinks,
     Discard,
@@ -543,6 +549,20 @@ fn describe_initialization(result: &mut Json) -> (&'static str, Json) {
     ("Parity.Initialization.equivalent", json!([]))
 }
 
+fn describe_closed_binding(result: &mut Json) -> (&'static str, Json) {
+    result["scope"] = json!("Abstract binding of a fresh object covering every required own key");
+    result["semantic_model"] = json!("closed-binding-v1");
+    result["evidence_kind"] = json!("lean-closed-binding");
+    result["input_domain"] = json!(["abstract-closed-binding"]);
+    result["observable_equivalence"] = json!(
+        "same stopped evaluation or read-only continuation over field values and ordered rest"
+    );
+    result["limitations"] = json!([
+        "Assumes exhaustive calls, equal argument evaluation, fresh own data properties and a common read-only continuation. Does not verify source lowering or JavaScript engine behavior."
+    ]);
+    ("Parity.ClosedBinding.relocation", json!([]))
+}
+
 fn describe_guarded_calls(result: &mut Json) -> (&'static str, Json) {
     result["scope"] = json!("Abstract call paths from primitive literals and guarded inputs");
     result["semantic_model"] = json!("guarded-calls-v1");
@@ -645,6 +665,7 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
         }
         Theorem::Package => describe_package(result),
         Theorem::Initialization => describe_initialization(result),
+        Theorem::ClosedBinding => describe_closed_binding(result),
         Theorem::GuardedCalls => describe_guarded_calls(result),
         Theorem::EsmLinks => describe_links(result),
         Theorem::Discard => describe_discard(result),
@@ -726,6 +747,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
         Theorem::RangeWrite => (RANGE_WRITE, RANGE_WRITE_AUDIT),
         Theorem::Package => (PACKAGE, PACKAGE_AUDIT),
         Theorem::Initialization => (INITIALIZATION, INITIALIZATION_AUDIT),
+        Theorem::ClosedBinding => (CLOSED_BINDING, CLOSED_BINDING_AUDIT),
         Theorem::GuardedCalls => (GUARDED_CALLS, GUARDED_CALLS_AUDIT),
         Theorem::EsmLinks => (ESM_LINKS, ESM_LINKS_AUDIT),
         Theorem::Discard => (DISCARD, DISCARD_AUDIT),
@@ -783,7 +805,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
 
 pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     if args.len() < 2 {
-        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|DataProps.lean|ArrayCallbacks.lean|ArrayForward.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|UnicodeRuns.lean|AsciiLetters.lean|RoleQueries.lean|SubtreeQueries.lean|ListQueries.lean|ListVisits.lean|Discard.lean|SearchParam.lean|QueryLoader.lean|Callback.lean|Reaction.lean|AsyncExit.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|ClosedBinding.lean|DataProps.lean|ArrayCallbacks.lean|ArrayForward.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|UnicodeRuns.lean|AsciiLetters.lean|RoleQueries.lean|SubtreeQueries.lean|ListQueries.lean|ListVisits.lean|Discard.lean|SearchParam.lean|QueryLoader.lean|Callback.lean|Reaction.lean|AsyncExit.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
     }
     let bytes = read_bounded(&args[1], CERTIFICATE_BYTES as u64)?;
     if args
@@ -797,6 +819,7 @@ pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
         RANGE_WRITE => Some(Theorem::RangeWrite),
         PACKAGE => Some(Theorem::Package),
         INITIALIZATION => Some(Theorem::Initialization),
+        CLOSED_BINDING => Some(Theorem::ClosedBinding),
         GUARDED_CALLS => Some(Theorem::GuardedCalls),
         ESM_LINKS => Some(Theorem::EsmLinks),
         DISCARD => Some(Theorem::Discard),

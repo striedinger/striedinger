@@ -136,6 +136,7 @@ fn summarize(
     let comments = count("comment_identity");
     let groups = count("call_group_identity");
     let layouts = count("layout_identity");
+    let closed = count("closed_binding");
     let guarded = count("guarded_calls");
     let links = count("esm_links");
     let discarded = count("discarded_returns");
@@ -148,6 +149,9 @@ fn summarize(
         report["coverage"]["binding_identity"] = json!(count("binding_identity"));
         report["coverage"]["call_group_identity"] = json!(groups);
         report["coverage"]["comment_identity"] = json!(comments);
+        if closed > 0 {
+            runtime::record_closed_bindings(report, closed);
+        }
         if guarded > 0 {
             runtime::record_guarded_calls(report, guarded);
         }
@@ -191,6 +195,7 @@ fn summarize(
         "PROVEN_EQUIVALENT" if patterns > 0 => "runtime_regexp_equivalence",
         "PROVEN_EQUIVALENT" if discarded > 0 => "runtime_discarded_returns",
         "PROVEN_EQUIVALENT" if links > 0 => "runtime_esm_links",
+        "PROVEN_EQUIVALENT" if closed > 0 => "runtime_closed_binding",
         "PROVEN_EQUIVALENT" if guarded > 0 => "runtime_guarded_calls",
         "PROVEN_EQUIVALENT" if comments > 0 || groups > 0 || layouts > 0 =>
             "runtime_syntax_identity",

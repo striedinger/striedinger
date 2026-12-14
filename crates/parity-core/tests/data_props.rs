@@ -124,3 +124,127 @@ fn rejects_changes_to_binding_order_scope_or_surroundings() {
         format!("{b} {}", b.replace("View", "Other"))
     ]));
 }
+
+fn private(fields: &str, body: &str, caller: &str) -> [String; 2] {
+    pair(fields, body).map(|src| format!("{} {caller}", src.trim_start_matches("export ")))
+}
+
+fn closed(sources: [&str; 2]) -> Option<serde_json::Value> {
+    match parity_core::binding_change(sources).ok()?? {
+        parity_core::BindingChange::Private(proof) => Some(json!(proof)),
+        parity_core::BindingChange::Export(_) => None,
+    }
+}
+
+#[test]
+fn private_sites_cover_all_reads_in_both_directions() {
+    let sources = private(
+        "ñ, label = '💡', ...rest",
+        "return () => [ñ,label,rest,arguments[0]];",
+        "export function run(ñ) { return [View({ñ,label: void 0}), View({extra: work(),label: ñ,ñ})]; }",
+    );
+    let [a, b] = sources.each_ref().map(String::as_str);
+    for (side, inputs) in [[a, b], [b, a]].into_iter().enumerate() {
+        let proof = closed(inputs).unwrap();
+        assert_eq!(proof["parameter_side"], side);
+        assert_eq!(proof["helper"], "View");
+        for sites in proof["sites"].as_array().unwrap() {
+            assert_eq!(sites[0]["keys"], json!(["label", "ñ"]));
+            assert_eq!(sites[1]["keys"], json!(["extra", "label", "ñ"]));
+        }
+    }
+    assert!(!accepts(&sources));
+}
+
+#[test]
+fn exported_and_private_require_distinct_evidence() {
+    let pair = private("x", "return x;", "export {View}; View({x:1});");
+    assert!(accepts(&pair));
+    assert!(closed(pair.each_ref().map(String::as_str)).is_none());
+    for escape in [
+        "export {View as V};",
+        "export {View as default};",
+        "export default View;",
+        "export default (View);",
+        "export const alias = View;",
+        "register(View);",
+        "View.call(null,{x:1});",
+        "export function f(){return View;}",
+        "eval('View(null)');",
+        "export function run(){return ()=>View(null);}",
+        "new View({x:1});",
+        "View = other;",
+        "View?.({x:1});",
+        "export const view = {View};",
+        "View(null);",
+        "View({});",
+        "View({get x(){return 1}});",
+        "View({x(){}});",
+        "View({[k]:1});",
+        "View({x:1,...props});",
+        "View({x:1,x:2});",
+        "View({__proto__:null,x:1});",
+        "View(...[{x:1}]);",
+        "View({x:1},2);",
+        "View({x:1,extra:0});",
+    ] {
+        let sources = private("x", "return x;", &format!("View({{x:1}}); {escape}"));
+        assert!(
+            closed(sources.each_ref().map(String::as_str)).is_none(),
+            "{escape}"
+        );
+    }
+}
+
+#[test]
+fn private_rejects_dynamic_binding_initialization_and_changed_effects() {
+    for body in [
+        "return input;",
+        "x++;",
+        "return () => {x = 2};",
+        "return View({x:1});",
+        "for(x of [1]) use(x);",
+        "({x}=value);",
+        "var input;",
+        "return eval('x');",
+    ] {
+        let sources = private("x", body, "View({x:1});");
+        assert!(
+            closed(sources.each_ref().map(String::as_str)).is_none(),
+            "{body}"
+        );
+    }
+    for fields in [
+        "x = effect()",
+        "x = input",
+        "x = () => x",
+        "[key]: x",
+        "x: {a}",
+    ] {
+        let sources = private(fields, "return x;", "View({x:1});");
+        assert!(
+            closed(sources.each_ref().map(String::as_str)).is_none(),
+            "{fields}"
+        );
+    }
+    let [a, b] = private("x", "return x;", "View({x:first()});");
+    for mutated in [
+        b.replace("first", "second"),
+        b.replace("const", "let"),
+        b.replace("return x", "return 0"),
+        b.replace("const", "call();const"),
+    ] {
+        assert!(closed([&a, &mutated]).is_none());
+    }
+}
+
+#[test]
+fn private_call_budget_never_truncates_evidence() {
+    for n in [0, 1, 64, 65] {
+        let sources = private("x", "return x;", &"View({x:1});".repeat(n));
+        assert_eq!(
+            closed(sources.each_ref().map(String::as_str)).is_some(),
+            (1..=64).contains(&n)
+        );
+    }
+}

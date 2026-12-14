@@ -786,6 +786,72 @@
       "line": 27499,
       "url": "https://tc39.es/ecma262/#sec-moduledeclarationlinking",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L27499"
+    },
+    {
+      "id": "sec-createunmappedargumentsobject",
+      "line": 14792,
+      "url": "https://tc39.es/ecma262/#sec-createunmappedargumentsobject",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L14792"
+    },
+    {
+      "id": "sec-runtime-semantics-evaluatefunctionbody",
+      "line": 24000,
+      "url": "https://tc39.es/ecma262/#sec-runtime-semantics-evaluatefunctionbody",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L24000"
+    },
+    {
+      "id": "sec-object-initializer-runtime-semantics-evaluation",
+      "line": 18921,
+      "url": "https://tc39.es/ecma262/#sec-object-initializer-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L18921"
+    },
+    {
+      "id": "sec-runtime-semantics-propertydefinitionevaluation",
+      "line": 18954,
+      "url": "https://tc39.es/ecma262/#sec-runtime-semantics-propertydefinitionevaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L18954"
+    },
+    {
+      "id": "sec-runtime-semantics-iteratorbindinginitialization",
+      "line": 9873,
+      "url": "https://tc39.es/ecma262/#sec-runtime-semantics-iteratorbindinginitialization",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L9873"
+    },
+    {
+      "id": "sec-let-and-const-declarations-runtime-semantics-evaluation",
+      "line": 21802,
+      "url": "https://tc39.es/ecma262/#sec-let-and-const-declarations-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L21802"
+    },
+    {
+      "id": "sec-runtime-semantics-bindinginitialization",
+      "line": 9796,
+      "url": "https://tc39.es/ecma262/#sec-runtime-semantics-bindinginitialization",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L9796"
+    },
+    {
+      "id": "sec-destructuring-binding-patterns-runtime-semantics-propertybindinginitialization",
+      "line": 21980,
+      "url": "https://tc39.es/ecma262/#sec-destructuring-binding-patterns-runtime-semantics-propertybindinginitialization",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L21980"
+    },
+    {
+      "id": "sec-runtime-semantics-keyedbindinginitialization",
+      "line": 22033,
+      "url": "https://tc39.es/ecma262/#sec-runtime-semantics-keyedbindinginitialization",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L22033"
+    },
+    {
+      "id": "sec-destructuring-binding-patterns-runtime-semantics-restbindinginitialization",
+      "line": 22013,
+      "url": "https://tc39.es/ecma262/#sec-destructuring-binding-patterns-runtime-semantics-restbindinginitialization",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L22013"
+    },
+    {
+      "id": "sec-copydataproperties",
+      "line": 6427,
+      "url": "https://tc39.es/ecma262/#sec-copydataproperties",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L6427"
     }
   ]
 }
