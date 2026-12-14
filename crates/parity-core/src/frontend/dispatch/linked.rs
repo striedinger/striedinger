@@ -1,3 +1,4 @@
+mod records;
 use super::{BTreeMap, Serialize, exported, inspect, key};
 use crate::frontend::array_callbacks::METHODS;
 use crate::frontend::continuations::range;
@@ -13,11 +14,13 @@ pub struct ExecTarget {
     pub export: String,
     pub arity: usize,
     pub declarations: [[u32; 2]; 2],
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    records: Vec<records::Candidate>,
 }
 
 type Exports = BTreeMap<String, (usize, oxc_span::Span)>;
 
-fn inventory(text: &str) -> Option<([usize; 2], Exports)> {
+fn inventory(text: &str) -> Option<([usize; 2], Exports, records::Inventory)> {
     inspect(text, |program, sem| {
         let mut flags = [0, 0];
         for node in sem.nodes().iter() {
@@ -26,7 +29,14 @@ fn inventory(text: &str) -> Option<([usize; 2], Exports)> {
                 flags[usize::from(suffix.contains('u'))] += 1;
             }
         }
-        Some((flags, entries(program)))
+        if flags == [0, 0] {
+            return None;
+        }
+        Some((
+            flags,
+            entries(program),
+            records::inventory(text, program, sem),
+        ))
     })
     .ok()
     .flatten()
@@ -34,13 +44,21 @@ fn inventory(text: &str) -> Option<([usize; 2], Exports)> {
 
 #[must_use]
 pub fn exec_targets(sources: [&str; 2]) -> Vec<ExecTarget> {
-    let [Some((before, original)), Some((after, candidate))] = sources.map(inventory) else {
+    let [
+        Some((before, original, mut left)),
+        Some((after, candidate, mut right)),
+    ] = sources.map(inventory)
+    else {
         return vec![];
     };
-    if before == after || before.iter().sum::<usize>() == 0 || after.iter().sum::<usize>() == 0 {
+    if before == after {
         return vec![];
     }
-    paired(sources, original, &candidate)
+    let mut targets = paired(sources, original, &candidate);
+    for t in &mut targets {
+        records::attach(t, &mut left, &mut right);
+    }
+    targets
 }
 
 fn entries(program: &Program<'_>) -> Exports {
@@ -67,6 +85,7 @@ fn paired(sources: [&str; 2], original: Exports, candidate: &Exports) -> Vec<Exe
             export,
             arity,
             declarations: [range(a), range(b)],
+            records: vec![],
         };
         if a.source_text(sources[0]) != b.source_text(sources[1]) {
             changed.push(target);

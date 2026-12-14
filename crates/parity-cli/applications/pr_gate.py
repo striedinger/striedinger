@@ -205,7 +205,7 @@ def verify_callback_names(report, sources):
 def verify_regexp_observations(report, sources):
     rows = witnessed_rows(report, "regexp_exec_replay", "parity.regexp-exec-replay.v1")
     rows += witnessed_rows(report, "regexp_get_replay", "parity.regexp-get-replay.v1")
-    linked = witnessed_rows(report, "linked_exec_replay", "parity.linked-exec-replay.v2")
+    linked = witnessed_rows(report, "linked_exec_replay", "parity.linked-exec-replay.v3")
     verify_linked_graphs(report, linked, "linked_exec_replay", sources)
     rows.extend(linked)
     if not rows:
@@ -224,7 +224,8 @@ def verify_regexp_observations(report, sources):
             bits = witness["escaped_unicode"]
             prior = "".join("1" if v else "0" for v in witness["forwarded_unicode"])
             traces = [prior + ("1" if bit else "0") for bit in bits]
-            if (len(set(witness["inputs"])) > 1 or any(a >= b for a, b in witness["declarations"])
+            verify_exec_input(witness)
+            if (any(a >= b for a, b in witness["declarations"])
                     or bits[0] == bits[1] or witness["runs"] != [traces, traces[::-1]] * 2):
                 raise ValueError("Invalid linked exec observation")
             continue
@@ -235,14 +236,45 @@ def verify_regexp_observations(report, sources):
         verify_dependencies(row, witness["dependencies"], changes, seen)
 
 
-def verify_component_input(witness):
-    blocked = {"key", "ref", "constructor", "prototype", "toString", "valueOf", "toLocaleString",
+def ordinary_key(key):
+    blocked = {"constructor", "prototype", "toString", "valueOf", "toLocaleString",
                "isPrototypeOf", "hasOwnProperty", "propertyIsEnumerable"}
+    return (not key.startswith("__") and key not in blocked
+            and re.fullmatch(r"[a-zA-Z_$][a-zA-Z_$0-9]{0,63}", key))
+
+
+def verify_exec_input(witness):
+    inputs = witness["inputs"]
+    if "record_input" not in witness:
+        if len(set(inputs)) > 1:
+            raise ValueError("Inconsistent argument strings")
+        return
+    record = witness["record_input"]
+    key = record["key"]
+    encoded = json.dumps(inputs, sort_keys=True, separators=(",", ":")).encode()
+    if (not ordinary_key(key) or inputs != [{key: "a"}] or not any(record["sites"])
+            or hashlib.sha256(encoded).hexdigest() != record["inputs_sha256"]):
+        raise ValueError("Invalid exec argument")
+    for (start, end), site in zip(witness["declarations"], record["sites"], strict=True):
+        if site is None:
+            continue
+        if "via" in site:
+            link = site["via"]
+            lo, hi = link["call"]
+            left, right = link["declaration"]
+            if not start <= lo < hi <= end or not (right <= start or end <= left):
+                raise ValueError("Invalid exec argument forwarding")
+            start, end = left, right
+        lo, hi = site["property"]
+        if not start <= lo < hi <= end or hi - lo not in (len(key), len(key) + 2):
+            raise ValueError("Invalid exec property location")
+
+
+def verify_component_input(witness):
     keys = set()
     for (start, end), fields in zip(witness["declarations"], witness["bindings"], strict=True):
         for key, (lo, hi) in fields.items():
-            if (key.startswith("__") or key in blocked or not start <= lo < hi <= end
-                    or not re.fullmatch(r"[a-zA-Z_$][a-zA-Z_$0-9]{0,63}", key)):
+            if key in {"key", "ref"} or not ordinary_key(key) or not start <= lo < hi <= end:
                 raise ValueError("Invalid component binding")
             keys.add(key)
     shape = witness["shape"]

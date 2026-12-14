@@ -10904,7 +10904,7 @@
         "duration_ms": { "type": "number", "minimum": 0 },
         "diagnostic": { "type": "string", "minLength": 1 },
         "witnesses_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
-        "schema_version": { "const": "parity.linked-exec-replay.v2" },
+        "schema_version": { "const": "parity.linked-exec-replay.v3" },
         "status": { "enum": ["NOT_EQUIVALENT", "INCONCLUSIVE"] },
         "confirmed_exports": { "type": "integer", "minimum": 1, "maximum": 96 },
         "node": { "const": "v26.13.1" },
@@ -10912,7 +10912,7 @@
           "const": "A direct call after initialization of a closed local Git module graph. No production or caller reachability guarantee."
         },
         "input_domain": {
-          "const": "Undefined this, recorded primitive strings. Install the same inherited exec getter after evaluation. Return the captured intrinsic for the recorded prefix, then throw a private token selected by the intrinsic RegExp unicode getter."
+          "const": "Undefined this, recorded primitive strings or one fresh ordinary object with a single own writable enumerable configurable string property valued a. Install the same inherited exec getter after evaluation. Return the captured intrinsic for the recorded prefix, then throw a private token selected by the intrinsic RegExp unicode getter."
         },
         "observable_equivalence": {
           "const": "Identity of the escaping token after one to four getter invocations with a common Unicode prefix. The traces must differ only on the final read and repeat under both graphs in both orders."
@@ -10931,7 +10931,7 @@
               "const": {
                 "theorem": "Parity.LinkedExec.crossed",
                 "checked_during_emission": false,
-                "sha256": "85fb8191b71909f444da24cac7e43a48c871d39e9239b39abc5f3aa4b0a67899"
+                "sha256": "90ece27e2edc93b5ecd44aa12fa62c4b03c6c429a7c1b590a62d644ecffc497c"
               }
             },
             "model": { "const": "crossed-esm-v1" },
@@ -10948,7 +10948,18 @@
             "arity": { "const": 6 },
             "strings": { "const": ["a", ""] },
             "max_reads_per_call": { "const": 4 },
-            "installation": { "const": "after_evaluation" }
+            "installation": { "const": "after_evaluation" },
+            "record_inputs": {
+              "const": {
+                "per_pair": 8,
+                "arity": 1,
+                "value": "a",
+                "helper_hops": 1,
+                "positions": 8,
+                "calls": 8,
+                "keys_per_slot": 8
+              }
+            }
           },
           "required": [
             "abstract_rule",
@@ -10966,7 +10977,8 @@
             "arity",
             "strings",
             "max_reads_per_call",
-            "installation"
+            "installation",
+            "record_inputs"
           ],
           "additionalProperties": false
         }
@@ -11000,7 +11012,7 @@
       "type": "object",
       "properties": {
         "export": { "type": "string", "pattern": "^[a-zA-Z_$][a-zA-Z_$0-9]{0,127}$" },
-        "inputs": { "type": "array", "maxItems": 6, "items": { "enum": ["", "a"] } },
+        "inputs": { "type": "array", "maxItems": 6 },
         "property": { "const": "exec" },
         "declarations": {
           "type": "array",
@@ -11049,6 +11061,62 @@
             "maxItems": 2,
             "items": { "type": "string", "minLength": 1, "maxLength": 4, "pattern": "^[01]{1,4}$" }
           }
+        },
+        "record_input": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-zA-Z_$][a-zA-Z_$0-9]{0,63}$"
+            },
+            "sites": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "property": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "items": { "type": "integer", "minimum": 0, "maximum": 65536 }
+                      },
+                      "via": {
+                        "type": "object",
+                        "properties": {
+                          "declaration": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": { "type": "integer", "minimum": 0, "maximum": 65536 }
+                          },
+                          "call": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": { "type": "integer", "minimum": 0, "maximum": 65536 }
+                          },
+                          "position": { "type": "integer", "minimum": 0, "maximum": 7 }
+                        },
+                        "required": ["declaration", "call", "position"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": ["property"],
+                    "additionalProperties": false
+                  },
+                  { "type": "null" }
+                ]
+              }
+            },
+            "inputs_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" }
+          },
+          "required": ["key", "sites", "inputs_sha256"],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -11061,7 +11129,32 @@
         "escaped_unicode",
         "runs"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "if": { "required": ["record_input"] },
+      "then": {
+        "properties": {
+          "inputs": {
+            "minItems": 1,
+            "maxItems": 1,
+            "items": {
+              "type": "object",
+              "minProperties": 1,
+              "maxProperties": 1,
+              "propertyNames": {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[a-zA-Z_$][a-zA-Z_$0-9]{0,63}$"
+              },
+              "additionalProperties": { "const": "a" }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "inputs": { "type": "array", "maxItems": 6, "items": { "enum": ["", "a"] } }
+        }
+      }
     },
     "componentRenderReplay": {
       "type": "object",
