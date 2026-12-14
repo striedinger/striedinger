@@ -9,6 +9,7 @@ import tempfile
 
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
+from batch_gate_cases import check_batch
 from browser_cases import check_browser
 from home_cases import check_home
 from csp_cases import check_csp
@@ -1941,6 +1942,7 @@ console.log(JSON.stringify([traces, Function.prototype.toString.call(render)]));
 
 
 def check_build(cli, folder):
+    check_batch()
     check_browser()
     check_home()
     check_csp(cli, folder)

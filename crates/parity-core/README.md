@@ -32,6 +32,8 @@ target/release/parity app original-dir candidate-dir
 
 [The web PR gate](docs/emission.md#a-web-pr-gate-for-compiled-jsx-conditions) checks compiled JSX child decisions and includes a reproducible whole-web acceptance benchmark.
 
+[The web batch gate](../parity-cli/applications/README.md#build-a-verified-web-patch) collects supported edits from two trusted revisions. It uses compiler diagnostics to narrow the patch, applies it to a clean baseline, repeats verification and runs a fresh production build.
+
 [The homepage verdict](docs/emission.md#get-one-homepage-verdict) combines the pinned production replay, module inventory, checked Lean obligations and unresolved behaviors in a single report.
 
 [Server script proofs](docs/emission.md#prove-the-server-rendered-json-ld-body) compare JSON-LD payloads across raw HTML and JSX children with a source-bound Lean artifact.

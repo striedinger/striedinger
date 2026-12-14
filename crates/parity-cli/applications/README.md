@@ -31,6 +31,24 @@ The second comparison exits 1. The solver finds binary64 `4039000000000000` (25)
 
 The suite also checks [checkout](checkout.ts.fixture), [pricing](pricing.ts.fixture) and the live percentage calculator as one strict TypeScript application. It compares emitted JavaScript, a [pricing rewrite](pricing-rewrite.js.fixture) and a deliberately broken library. The [application checker](../../parity-core/docs/application.md) must follow imports through both callers and resolve all eleven observations. This mode supports strict direction predicates. The isolated module check below retains its smaller grammar. Run `python3 crates/parity-cli/applications/check-web.py > web-build.json` for a separate full web emission coverage report after a release build. It exits 2 while unsupported files remain.
 
+## Build a verified web patch
+
+```sh
+python3 -B crates/parity-cli/applications/batch_gate.py --output /tmp/parity-web-batch
+```
+
+Use the release CLI, full Git history, the shared pinned pnpm install, Python with jsonschema and a fresh output directory. The production build needs its font assets. The command runs project tools and Next in temporary directories. It accepts only the trusted historical pair `7a3cf79aa607462cf73782ca5bc2a707d70b080a` and `c67459fc59bb23edbadb230d3e4129dc9e45e2db`. All changes outside `apps/web` are excluded. Builds use the original workspace packages. Never execute arbitrary submissions in this environment.
+
+**Exit 0 covers only the generated patch** under the runtime report's default assumptions. The original comparison stays blocked. Read `verdict.json` before using `batch.patch`. Exit 2 or a missing verdict means inconclusive. A build cannot establish browser behavior, type-level API compatibility for external clients or deployment readiness.
+
+1. `history.json` compares the complete trees through the [native runtime checker](../../parity-core/docs/emission.md). Match both input hashes, the changed-file set and each source digest. Select only paired changes at the same path with `PROVEN_EQUIVALENT` or `SOLVER_VERIFIED`. Testing and diagnostics never promote an edit.
+2. `search.json` and `types-*.log` record the workspace typechecks. Start with all eligible files. Restore original files at compiler error or related declaration locations. If these locations are unchanged, ask TypeScript to resolve imports from failing files. Test groups of edited dependencies using one bit of their sorted one-based index at a time. A disappearing diagnostic suggests a provider. Ambiguous signals may defer multiple files. These trials guide selection only.
+3. Retry deferred edits individually while the budget permits. Every proposed set must pass a final typecheck. The search uses at most 32 checker invocations of up to 120 seconds each, with at most 256 candidate imports per group search. A stalled search, unexpected compiler exit or empty set blocks success. This greedy process has no maximality guarantee.
+4. Construct a binary-capable Git diff and reapply it to a clean baseline. Require exact file membership and contents. `batch.json` rechecks the entire result. Require unchanged scope, compiler, assumptions, evidence methods and hashes for all selected changes and zero unresolved changes. Build a fresh project from the patch result with separate Next type generation, nonincremental `tsrs --noEmit` and production compilation. Check tracked web inputs again after the build.
+5. `parity.web-batch.v1` separates `selected`, `type_deferred` and `blocked` paths. The last group stays in `history.json`. Each deferred entry references the zero-based search run and any retry. The verdict binds the two reports, Git patch, type logs and build logs by SHA-256. Treat this as a local record from a trusted runner. Reproduce it from the pins to validate results independently.
+
+An initial run started with 1,066 eligible edits among 1,654 changes. It kept 1,050 after 26 typechecks, with 16 type deferrals and 588 blocked paths. The 2,668-file patch comparison had 731 identical emissions, 317 structural edits and two solver checks. The historical union has eight additional paths. The full run took 145 seconds on Linux x86-64 with a four-CPU quota on an AMD EPYC 9V74, Node 26.13.1, TypeScript 7.0.2 for emission, tsrs 0.20.1 with TypeScript 7.1 beta for typechecking and Next 16.5.0. These are observations from one run.
+
 ## Production text encoder check
 
 Reproduce a historical ROT13 regression from automatic discovery to the English text encoder. Use the trusted `apps/web` tree `3b770303` with full Git history, its pnpm install, Chromium, Python Playwright, Lean 4.36.0 and the release CLI. The Next builds need access to their font assets. Use a fresh output path. This runner executes the two pinned historical applications and a fixed one-literal repair in temporary directories. Keep arbitrary submissions out of this environment.
