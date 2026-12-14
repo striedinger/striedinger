@@ -82,6 +82,8 @@ pub use query::{
     QueryChain, QueryLoaders, QueryPages, QueryProjections, query_analysis, query_chain,
     query_projections,
 };
+mod guarded_calls;
+pub use guarded_calls::{GuardedCalls, guarded_calls};
 mod dispatch;
 mod records;
 pub use dispatch::{DispatchSite, DispatchWitness, regexp_dispatch};

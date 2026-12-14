@@ -59,6 +59,7 @@
         "resource-traces-v1",
         "package-entries-v1",
         "initialization-v1",
+        "guarded-calls-v1",
         "esm-links-v1",
         "discarded-returns-v1",
         "search-param-v1",
@@ -120,6 +121,7 @@
           "bounded-resource-history",
           "abstract-package-entries",
           "abstract-module-forests",
+          "abstract-guarded-calls",
           "abstract-module-records",
           "abstract-discarded-calls",
           "abstract-query-values",
@@ -262,6 +264,7 @@
         "lean-resource-traces",
         "lean-package-entries",
         "lean-initialization",
+        "lean-guarded-calls",
         "lean-esm-links",
         "lean-discarded-returns",
         "lean-search-param",
@@ -1033,6 +1036,38 @@
         "input_domain": { "const": ["abstract-module-forests"] },
         "observable_equivalence": {
           "const": "same state, abrupt outcome or divergence trace under equal projected schedules"
+        },
+        "translation_validation": false,
+        "output_encoding": false
+      }
+    },
+    {
+      "required": ["evidence_kind", "proof_checking_ms"],
+      "properties": {
+        "status": { "const": "PROVEN_EQUIVALENT" },
+        "evidence_kind": { "const": "lean-guarded-calls" },
+        "semantic_model": { "const": "guarded-calls-v1" },
+        "scope": {
+          "const": "Abstract call paths from primitive literals and guarded inputs"
+        },
+        "counterexamples": { "maxItems": 0 },
+        "proof_artifacts": {
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "required": ["sha256"],
+            "properties": {
+              "theorem": { "const": "Parity.GuardedCalls.sameBranch" },
+              "axioms": { "const": [] }
+            }
+          }
+        },
+        "tool_versions": { "required": ["lean"] },
+        "source_mode": false,
+        "source_languages": false,
+        "input_domain": { "const": ["abstract-guarded-calls"] },
+        "observable_equivalence": {
+          "const": "same outcome after eliminating a repeated type test on a preserved argument"
         },
         "translation_validation": false,
         "output_encoding": false

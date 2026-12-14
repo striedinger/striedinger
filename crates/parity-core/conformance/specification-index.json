@@ -444,6 +444,48 @@
       "line": 39465,
       "url": "https://tc39.es/ecma262/#sec-regexphasflag",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L39465"
+    },
+    {
+      "id": "sec-typeof-operator-runtime-semantics-evaluation",
+      "line": 20363,
+      "url": "https://tc39.es/ecma262/#sec-typeof-operator-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L20363"
+    },
+    {
+      "id": "sec-runtime-semantics-argumentlistevaluation",
+      "line": 19765,
+      "url": "https://tc39.es/ecma262/#sec-runtime-semantics-argumentlistevaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L19765"
+    },
+    {
+      "id": "sec-functiondeclarationinstantiation",
+      "line": 13979,
+      "url": "https://tc39.es/ecma262/#sec-functiondeclarationinstantiation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L13979"
+    },
+    {
+      "id": "sec-equality-operators-runtime-semantics-evaluation",
+      "line": 20736,
+      "url": "https://tc39.es/ecma262/#sec-equality-operators-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L20736"
+    },
+    {
+      "id": "sec-if-statement-runtime-semantics-evaluation",
+      "line": 22142,
+      "url": "https://tc39.es/ecma262/#sec-if-statement-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L22142"
+    },
+    {
+      "id": "sec-literals-runtime-semantics-evaluation",
+      "line": 18634,
+      "url": "https://tc39.es/ecma262/#sec-literals-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L18634"
+    },
+    {
+      "id": "sec-template-literals-runtime-semantics-evaluation",
+      "line": 19252,
+      "url": "https://tc39.es/ecma262/#sec-template-literals-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L19252"
     }
   ]
 }

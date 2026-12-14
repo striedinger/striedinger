@@ -177,6 +177,35 @@ def verify_replays(report):
         raise ValueError("Incomplete export coverage")
 
 
+def verify_guarded_calls(report):
+    rows = [row for row in report["changes"] if row["method"] == "guarded_calls"]
+    if len(rows) != report["coverage"].get("guarded_calls", 0):
+        raise ValueError("Incorrect guarded call count")
+    for row in rows:
+        proof = row["guarded"]
+        hashes = row["emitted_sha256"]
+        data = [row["runtime_path"], hashes, proof]
+        encoded = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+        if (row["canonical_sha256"] != hashes[1 - proof["guarded_side"]] or hashes[0] == hashes[1]
+                or row["guarded_sha256"] != hashlib.sha256(encoded).hexdigest()
+                or proof["test"][0] >= proof["test"][1]):
+            raise ValueError("Changed guard evidence")
+        for site, selected in zip(proof["sides"], proof["selected"], strict=True):
+            callees = {tuple(call["callee"]) for call in site["calls"]}
+            targets = {tuple(site["helper"])}
+            spans = [site["helper"], site["parameter"], selected]
+            for call in site["calls"]:
+                arg, span, origin = call["argument"], call["call"], call["origin"]
+                if not span[0] < arg[0] < arg[1] < span[1]:
+                    raise ValueError("Invalid argument range")
+                spans.append(call["callee"])
+                if origin["kind"] == "forward":
+                    targets.add(tuple(origin["helper"]))
+                spans.extend(value for key, value in origin.items() if key in ("test", "parameter", "helper"))
+            if targets != callees or any(start >= end for start, end in spans):
+                raise ValueError("Incomplete guarded call paths")
+
+
 def verify_links(report):
     rows = [row for row in report["changes"] if row["method"] == "esm_links"]
     if len(rows) != report["coverage"].get("esm_links", 0):
@@ -198,6 +227,7 @@ def verify_results(report, code):
     validators()["runtime"].validate(report)
     verify_replays(report)
     verify_links(report)
+    verify_guarded_calls(report)
     coverage = report["coverage"]
     changes = report["changes"]
     statuses = [row["status"] for row in changes]

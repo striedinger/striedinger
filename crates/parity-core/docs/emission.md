@@ -437,6 +437,51 @@ Per ECMA-262 [grouping](https://tc39.es/ecma262/#sec-grouping-operator), a paren
 
 `group_bytes` gives the two lists of changed pairs as the zero-based UTF-8 indices of the opening and closing parentheses themselves. Flatten each list and delete those bytes in descending order, including for nested calls. Both byte sequences and the resulting start and end offsets of every paired call must match. The report retains both emitted digests and the common `canonical_sha256`. Runtime structural passes with this rule use `runtime_syntax_identity`. The argument trusts Oxc and Parity's pairing and byte checks. It has no Lean certificate. Only one structural rule applies per file.
 
+### Inferring an argument type from every private call
+
+Consider changing only the body of `label` to `return value.trim();` in this module.
+
+```ts
+function label(value: string) {
+  return typeof value === "string" ? value.trim() : "unknown";
+}
+
+function render(input: string) {
+  return label(input);
+}
+
+export function heading(input: unknown) {
+  if (typeof input !== "string") return null;
+  return render(input);
+}
+
+export function fallback() {
+  return label(" none ");
+}
+```
+
+Run `parity emission --runtime before/ after/`. The runtime guard protects the first path, including the private forwarding step. A literal establishes the second. Parity can verify this edit for arbitrary public inputs without a type annotation, a supplied domain, or assumptions about `trim`. It preserves the same property lookup and call, including any effects, overridden implementation or exception. Exporting either helper or adding an unguarded caller invalidates the argument. Application route discovery alone cannot make an exported function private.
+
+**Inference.** The [analysis](../src/frontend/guarded_calls.rs) starts at one changed private module-level function declaration. Each emitted version must have a single return statement in that function. One returns a conditional expression testing a simple parameter via strict equality or inequality of `typeof` with a tag. The other returns exactly the selected expression. Require matching AST content, byte-identical retained expression and unchanged bytes outside the edited return expression. All remaining module statements must also agree structurally. The rule works in either direction.
+
+For both versions independently, Oxc resolves the parameter and every use of the private helper. Every use must be a direct, non-optional call. For the argument at the tested position, one of three conditions must hold.
+
+- A string, number, boolean or BigInt literal, or an untagged template, produces the required primitive on normal completion. Substitution effects and throws happen before the call on both sides.
+- The same stable simple parameter passed to the call has a matching strict type test on the taken path of a conditional, `&&` or `||`. Alternatively, the enclosing function first returns or throws on a failed test and then returns the call.
+- The argument is a stable parameter of another private module-level function. Apply the same check to every caller of that parameter.
+
+The [pinned ECMA-262 clauses](../conformance/specification-index.json) include [ArgumentListEvaluation](https://tc39.es/ecma262/#sec-runtime-semantics-argumentlistevaluation), [FunctionDeclarationInstantiation](https://tc39.es/ecma262/#sec-functiondeclarationinstantiation), [typeof](https://tc39.es/ecma262/#sec-typeof-operator-runtime-semantics-evaluation) and [conditional evaluation](https://tc39.es/ecma262/#sec-conditional-operator-runtime-semantics-evaluation). Only the tags string, number, boolean, bigint and symbol qualify. The tag object includes null and the web host can give an object the tag undefined. Neither is used. This rule never infers primitive arguments from TypeScript annotations, property reads, exported function names or built-in methods.
+
+**Limits.** Strict synchronous functions with simple parameters. Reject dynamic eval, aliasing or exporting a required private function, writes or redeclarations of the relevant bindings, spread calls, missing arguments, and unestablished inputs. Bound each side to 64 KiB and 8,192 syntax units, 32 parameters or arguments, eight forwarding steps and 64 call sites. Repeated forwarding obligations and references inside the changed function are rejected conservatively. No inter-module, general recursive or reachability inference.
+
+**Evidence.** The `guarded_calls` row records the guarded side, tag, test and retained expression spans, both sets of calls and their origins. Byte ranges are half-open UTF-8 offsets in the respective raw emitted files. The canonical digest comes from the version without the repeated test. The gate checks the SHA-256 of compact, recursively key-sorted JSON containing the runtime path, emitted digest pair and guard evidence. Bind the verifier and snapshots independently in CI. Hashes do not authenticate a report.
+
+```sh
+target/release/parity verify-proof crates/parity-core/proofs/GuardedCalls.lean
+```
+
+[Lean](../proofs/GuardedCalls.lean) checks agreement along arbitrary finite forwarding paths from typed values or guarded inputs. Each step may preserve the argument and change the state or produce an arbitrary terminal observation. The theorem assumes correct tags, complete paths, corresponding actions and preservation of the passed value. Rust and Oxc are trusted for those premises. Emission records the theorem digest and does not run Lean. The source comparison remains a structural result under the runtime observation policy.
+
 ### Observing a RegExp through an ordinary receiver
 
 Under `emission --runtime` with default assumptions, compare these exports in separate files.
