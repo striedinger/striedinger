@@ -7,7 +7,7 @@ use oxc_ast::{
 use oxc_semantic::Semantic;
 use oxc_span::{GetSpan, Span};
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
 pub const ENTRY_GUARD: &str = "__parityBodyEntry";
 
@@ -30,11 +30,31 @@ pub struct GuardSite {
     pub kind: GuardKind,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ParameterKind {
+    Null,
+    Boolean,
+    Number,
+    BigInt,
+    String,
+    EmptyArray,
+    EmptyObject,
+    Rest,
+}
+
+#[derive(Serialize)]
+pub struct ParameterSite {
+    pub offset: u32,
+    pub kind: ParameterKind,
+}
+
 #[derive(Serialize)]
 pub struct GuardedBody {
     pub body: [u32; 2],
     pub expression: bool,
     pub asynchronous: bool,
+    pub parameter_sites: Vec<ParameterSite>,
     pub sites: Vec<GuardSite>,
 }
 
@@ -43,23 +63,66 @@ pub struct RenderModule {
     pub entries: Vec<GuardedBody>,
 }
 
-fn simple(parameters: &FormalParameters<'_>) -> bool {
-    parameters.rest.is_none()
-        && parameters.items.iter().all(|p| {
-            p.initializer.is_none() && matches!(p.pattern, BindingPattern::BindingIdentifier(_))
-        })
+fn parameter_sites(parameters: &FormalParameters<'_>) -> Option<Vec<ParameterSite>> {
+    let mut sites = Vec::new();
+    for p in &parameters.items {
+        if !matches!(p.pattern, BindingPattern::BindingIdentifier(_)) {
+            return None;
+        }
+        if let Some(value) = p.initializer.as_deref() {
+            let kind = match value {
+                Expression::NullLiteral(_) => ParameterKind::Null,
+                Expression::BooleanLiteral(_) => ParameterKind::Boolean,
+                Expression::NumericLiteral(_) => ParameterKind::Number,
+                Expression::BigIntLiteral(_) => ParameterKind::BigInt,
+                Expression::StringLiteral(_) => ParameterKind::String,
+                Expression::ArrayExpression(a) if a.elements.is_empty() => {
+                    ParameterKind::EmptyArray
+                }
+                Expression::ObjectExpression(o) if o.properties.is_empty() => {
+                    ParameterKind::EmptyObject
+                }
+                _ => return None,
+            };
+            sites.push(ParameterSite {
+                offset: value.span().start,
+                kind,
+            });
+        }
+    }
+    if let Some(p) = &parameters.rest {
+        if !matches!(p.rest.argument, BindingPattern::BindingIdentifier(_)) {
+            return None;
+        }
+        sites.push(ParameterSite {
+            offset: p.rest.span.start,
+            kind: ParameterKind::Rest,
+        });
+    }
+    Some(sites)
 }
 
-fn boundary(kind: AstKind<'_>) -> Option<(Span, bool, bool)> {
+struct Boundary<'a> {
+    body: Span,
+    expression: bool,
+    asynchronous: bool,
+    parameters: &'a FormalParameters<'a>,
+}
+
+fn boundary(kind: AstKind<'_>) -> Option<Boundary<'_>> {
     match kind {
-        AstKind::Function(f) if !f.generator && simple(&f.params) => {
-            Some((f.body.as_ref()?.span, false, f.r#async))
-        }
-        AstKind::ArrowFunctionExpression(f) if simple(&f.params) => Some((
-            f.body.span(),
-            !matches!(f.body, ArrowFunctionBody::FunctionBody(_)),
-            f.r#async,
-        )),
+        AstKind::Function(f) if !f.generator => Some(Boundary {
+            body: f.body.as_ref()?.span,
+            expression: false,
+            asynchronous: f.r#async,
+            parameters: &f.params,
+        }),
+        AstKind::ArrowFunctionExpression(f) => Some(Boundary {
+            body: f.body.span(),
+            expression: !matches!(f.body, ArrowFunctionBody::FunctionBody(_)),
+            asynchronous: f.r#async,
+            parameters: &f.params,
+        }),
         _ => None,
     }
 }
@@ -115,18 +178,27 @@ pub(super) fn entries(sem: &Semantic<'_>) -> Option<Vec<GuardedBody>> {
                 AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)
             )
         })?;
-        let (body, expression, asynchronous) = boundary(owner)?;
+        let Boundary {
+            body,
+            expression,
+            asynchronous,
+            parameters,
+        } = boundary(owner)?;
         if !body.contains_inclusive(site)
             || (!asynchronous && matches!(kind, GuardKind::Await | GuardKind::ForAwait))
         {
             return None;
         }
-        let entry = bodies.entry(body.start).or_insert_with(|| GuardedBody {
-            body: [body.start, body.end],
-            expression,
-            asynchronous,
-            sites: Vec::new(),
-        });
+        let entry = match bodies.entry(body.start) {
+            Entry::Occupied(e) => e.into_mut(),
+            Entry::Vacant(e) => e.insert(GuardedBody {
+                body: [body.start, body.end],
+                expression,
+                asynchronous,
+                parameter_sites: parameter_sites(parameters)?,
+                sites: Vec::new(),
+            }),
+        };
         entry.sites.push(GuardSite {
             offset: site.start,
             kind,
@@ -209,7 +281,7 @@ mod tests {
             "async function* g(){yield await x}",
             "async function f({x}){await x}",
             "const f=async(x=g())=>await x",
-            "async function f(...xs){await xs}",
+            "async function f(...[x]){await x}",
             "async function f(){await using x=null}",
             "const f=async(__parityBodyEntry)=>await 0",
             r"async function f(){const \u005f_parityBodyEntry=()=>0;await 0}",
@@ -284,7 +356,7 @@ mod deferred_tests {
             "const v=class{f=import('x')}",
             "function f(x=Date.now()){}",
             "const g=({x})=>crypto",
-            "const g=(...xs)=>performance",
+            "const g=(...{length})=>performance",
             "function* g(){yield Math.random()}",
             "function g(){return import(name)}",
             "const g=()=>import('x',{})",
@@ -302,6 +374,86 @@ mod deferred_tests {
             "if(false)Date.now()",
         ] {
             assert!(render_module(src).is_none(), "{src}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod parameter_tests {
+    use crate::{ParameterKind, render_module, render_requests};
+
+    #[test]
+    fn default_and_rest_offsets_follow_the_formal_list_once_per_body() {
+        let source = r#"const π=1;export async function f(a,b=null,c=false,d=1e40,e=7n,g="λ",h=[],i={},...rest){await import('x');return Date.now()}"#;
+        let module = render_module(source).unwrap();
+        let [body] = module.entries.as_slice() else {
+            panic!()
+        };
+        let expected = [
+            (ParameterKind::Null, "null"),
+            (ParameterKind::Boolean, "false"),
+            (ParameterKind::Number, "1e40"),
+            (ParameterKind::BigInt, "7n"),
+            (ParameterKind::String, r#""λ""#),
+            (ParameterKind::EmptyArray, "[]"),
+            (ParameterKind::EmptyObject, "{}"),
+            (ParameterKind::Rest, "...rest"),
+        ];
+        assert_eq!(body.sites.len(), 3);
+        assert_eq!(body.parameter_sites.len(), expected.len());
+        for (site, (kind, prefix)) in body.parameter_sites.iter().zip(expected) {
+            assert_eq!(site.kind, kind);
+            assert!(source[site.offset as usize..].starts_with(prefix));
+            assert!(site.offset < body.body[0]);
+        }
+        assert!(render_requests(source).is_none());
+    }
+
+    #[test]
+    fn only_parameter_initialization_without_user_code_is_admitted() {
+        for source in [
+            "function f(x=undefined){return Date.now()}",
+            "function f(x=y,y=1){return Date.now()}",
+            "function f(x=()=>1){return Date.now()}",
+            "function f(x=fetchData()){return Date.now()}",
+            "function f(x=import('x')){return 1}",
+            "function f(x=Date.now()){return 1}",
+            "function f(x={...z}){return crypto}",
+            "function f(x={[key()]:1}){return crypto}",
+            "function f(x={key:0}){return crypto}",
+            "function f(x={__proto__:null}){return crypto}",
+            "const f=(x=[,])=>crypto",
+            "const f=(x=[...xs])=>crypto",
+            "const f=(x=[0])=>crypto",
+            "const f=(x=/./)=>performance",
+            "const f=({x}=null)=>performance",
+            "const f=([x])=>performance",
+            "const f=(...[x])=>performance",
+            "const f=(...{length})=>performance",
+            "function f(...__parityBodyEntry){return Math.random()}",
+            "function f(__parityBodyEntry=0){return Math.random()}",
+            "function* f(x=0){yield Math.random()}",
+            "class C { [Date.now()](x=0){return Math.random()} }",
+        ] {
+            assert!(render_module(source).is_none(), "{source}");
+        }
+    }
+
+    #[test]
+    fn guard_ordinary_methods_arrows_and_async_bodies_with_literal_parameters() {
+        for source in [
+            "const f=(x=true)=>Math.random()",
+            "const f=(x={},y=[])=>Math.random()",
+            "async function f(x=[],y={},...rest){await import('x')}",
+            "export const f=async(...xs)=>await xs",
+            "async function f(x=0,...xs){await import('x')}",
+            "const object={f(x=1){return Date.now()}}",
+            "class C {static f(x=''){return performance}}",
+            "function f(x=0){return ()=>crypto}",
+            "const f=async(a=null)=>(await a)",
+        ] {
+            assert_eq!(render_module(source).unwrap().entries.len(), 1, "{source}");
+            assert!(render_requests(source).is_none());
         }
     }
 }

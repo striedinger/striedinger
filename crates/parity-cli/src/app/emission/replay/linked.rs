@@ -327,14 +327,25 @@ fn search(
     };
     evidence["resource_budget"]["trials"] = json!(kind.max_batches() * LIMIT);
     if matches!(kind, Search::Render | Search::Components) {
-        let count: usize = run
+        let plans = run
             .found
             .iter()
             .flat_map(|(_, w)| w["graphs"].as_array().into_iter().flatten())
             .filter_map(|g| g["entry_guards"].as_object())
-            .map(serde_json::Map::len)
-            .sum();
-        evidence["linker"]["guarded_modules"] = json!(count);
+            .flat_map(serde_json::Map::values);
+        let mut modules = 0;
+        let mut parameters = 0;
+        for plan in plans {
+            modules += 1;
+            for body in plan["entries"].as_array().expect("guarded bodies") {
+                parameters += body["parameter_sites"]
+                    .as_array()
+                    .expect("guarded parameters")
+                    .len();
+            }
+        }
+        evidence["linker"]["guarded_modules"] = json!(modules);
+        evidence["linker"]["parameter_sites"] = json!(parameters);
     }
     let linker = evidence["linker"]
         .as_object_mut()
@@ -358,7 +369,7 @@ fn search(
 }
 
 fn render_receipt() -> Json {
-    let mut evidence = receipt("parity.linked-render-replay.v3");
+    let mut evidence = receipt("parity.linked-render-replay.v4");
     evidence["scope"] = json!(
         "Paired host edits in synchronous named exports under each complete linked Git graph. No production, hydration, accessibility or route guarantee."
     );
@@ -375,6 +386,6 @@ fn render_receipt() -> Json {
     ]);
     evidence["linker"] = json!({"packages_sha256":[server::REACT,server::DOM,descriptors::JSX,server::SERVER],"cnfast_sha256":providers::CN,
         "abstract_rule":{"theorem":"Parity.LinkedRender.crossed","checked_during_emission":false,"sha256":sha256(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/../parity-core/proofs/LinkedRender.lean")))},
-        "entry_boundary":"reject_top_level_and_preflight_nested_entry_v1","html_bytes":8192});
+        "entry_boundary":"reject_top_level_and_preflight_nested_entry_v2","html_bytes":8192});
     evidence
 }

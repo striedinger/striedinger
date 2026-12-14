@@ -50,13 +50,20 @@ def verify_entries(plan):
     end_stack = []
     bodies = []
     previous = -1
+    parameters = 0
     for entry in plan["entries"]:
         lo, hi = entry["body"]
         sites = [item["offset"] for item in entry["sites"]]
         if not entry["asynchronous"] and any(item["kind"] in ("await", "for_await") for item in entry["sites"]):
             raise ValueError("Suspension outside an async body")
         while end_stack and end_stack[-1] <= lo:
-            end_stack.pop()
+            previous = end_stack.pop()
+        for i, parameter in enumerate(entry["parameter_sites"]):
+            if (not previous < parameter["offset"] < lo
+                    or (parameter["kind"] == "rest" and i + 1 != len(entry["parameter_sites"]))):
+                raise ValueError("Invalid parameter site or misplaced rest binding")
+            previous = parameter["offset"]
+            parameters += 1
         if (not previous < lo < hi <= size or (end_stack and hi > end_stack[-1])
                 or sites != sorted(set(sites)) or not lo <= sites[0] <= sites[-1] < hi
                 or (not entry["expression"] and sites[0] == lo)):
@@ -69,12 +76,14 @@ def verify_entries(plan):
         if any(lo < other < hi and any(other <= item["offset"] < limit for item in entry["sites"])
                for other, limit in bodies):
             raise ValueError("Wrong enclosing body")
+    return parameters
 
 
 def verify_entry_guards(graph, plans):
     guards = graph.get("entry_guards", {})
     if not guards.keys() <= {m["path"] for m in graph["modules"]}:
         raise ValueError("Unlinked guarded body")
+    parameters = 0
     for module in graph["modules"]:
         plan = guards.get(module["path"])
         digest = module["sha256"]
@@ -83,8 +92,8 @@ def verify_entry_guards(graph, plans):
         if plan is not None:
             if plan["sha256"] != digest or plan["audited_sha256"] == digest:
                 raise ValueError("Unbound body guard")
-            verify_entries(plan)
-    return len(guards)
+            parameters += verify_entries(plan)
+    return len(guards), parameters
 
 
 def verify_linked_graphs(report, rows, method, sources, providers=None):
@@ -101,6 +110,7 @@ def verify_linked_graphs(report, rows, method, sources, providers=None):
     changes = {row["runtime_path"]: row for row in report["changes"]}
     bindings = providers if providers is not None else {}
     count = 0
+    parameters = 0
     for row in rows:
         direct = []
         for side, graph in enumerate(row["replay"]["graphs"]):
@@ -114,7 +124,9 @@ def verify_linked_graphs(report, rows, method, sources, providers=None):
             if len(modules) == 1 and set(requests) <= RUNTIME:
                 raise ValueError("Empty linked context")
             verify_providers(side, graph, requests, bindings)
-            count += verify_entry_guards(graph, bindings)
+            guarded, sites = verify_entry_guards(graph, bindings)
+            count += guarded
+            parameters += sites
         replay = row["replay"]
         if any(g.get("entry_guards") for g in replay["graphs"]):
             expected = [hashlib.sha256(text.encode()).hexdigest() for text in replay["html"]]
@@ -126,3 +138,5 @@ def verify_linked_graphs(report, rows, method, sources, providers=None):
             raise ValueError("Incompatible linked roots")
     if policy.get("guarded_modules", 0) != count:
         raise ValueError("Incorrect entry guard count")
+    if policy.get("parameter_sites", 0) != parameters:
+        raise ValueError("Incorrect parameter site count")

@@ -11090,7 +11090,7 @@
         "duration_ms": { "type": "number", "minimum": 0 },
         "diagnostic": { "type": "string", "minLength": 1 },
         "witnesses_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
-        "schema_version": { "const": "parity.component-render-replay.v3" },
+        "schema_version": { "const": "parity.component-render-replay.v4" },
         "status": { "enum": ["NOT_EQUIVALENT", "INCONCLUSIVE"] },
         "confirmed_exports": { "type": "integer", "minimum": 1, "maximum": 120 },
         "node": { "const": "v26.13.1" },
@@ -11135,7 +11135,8 @@
             "audited": { "const": [false, false, true, true] },
             "order": { "const": [0, 1, 1, 0] },
             "graphs": { "const": 2 },
-            "entry_boundary": { "const": "reject_top_level_and_preflight_nested_entry_v1" },
+            "entry_boundary": { "const": "reject_top_level_and_preflight_nested_entry_v2" },
+            "parameter_sites": { "type": "integer", "minimum": 0 },
             "guarded_modules": { "type": "integer", "minimum": 0, "maximum": 15360 },
             "html_bytes": { "const": 8192 },
             "max_batches": { "const": 20 },
@@ -11163,6 +11164,7 @@
             "order",
             "graphs",
             "entry_boundary",
+            "parameter_sites",
             "guarded_modules",
             "html_bytes",
             "max_batches",
@@ -11296,7 +11298,7 @@
         "duration_ms": { "type": "number", "minimum": 0 },
         "diagnostic": { "type": "string", "minLength": 1 },
         "witnesses_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
-        "schema_version": { "const": "parity.linked-render-replay.v3" },
+        "schema_version": { "const": "parity.linked-render-replay.v4" },
         "status": { "enum": ["NOT_EQUIVALENT", "INCONCLUSIVE"] },
         "confirmed_exports": { "type": "integer", "minimum": 1, "maximum": 96 },
         "node": { "const": "v26.13.1" },
@@ -11341,7 +11343,8 @@
             "audited": { "const": [false, false, true, true] },
             "order": { "const": [0, 1, 1, 0] },
             "graphs": { "const": 2 },
-            "entry_boundary": { "const": "reject_top_level_and_preflight_nested_entry_v1" },
+            "entry_boundary": { "const": "reject_top_level_and_preflight_nested_entry_v2" },
+            "parameter_sites": { "type": "integer", "minimum": 0 },
             "guarded_modules": { "type": "integer", "minimum": 0, "maximum": 12288 },
             "html_bytes": { "const": 8192 },
             "max_batches": { "const": 16 },
@@ -11360,6 +11363,7 @@
             "order",
             "graphs",
             "entry_boundary",
+            "parameter_sites",
             "guarded_modules",
             "html_bytes",
             "max_batches",
@@ -11454,7 +11458,7 @@
           "maxItems": 64,
           "items": {
             "type": "object",
-            "required": ["body", "expression", "asynchronous", "sites"],
+            "required": ["body", "expression", "asynchronous", "parameter_sites", "sites"],
             "properties": {
               "body": {
                 "type": "array",
@@ -11464,6 +11468,29 @@
               },
               "expression": { "type": "boolean" },
               "asynchronous": { "type": "boolean" },
+              "parameter_sites": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["kind", "offset"],
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "null",
+                        "boolean",
+                        "number",
+                        "big_int",
+                        "string",
+                        "empty_array",
+                        "empty_object",
+                        "rest"
+                      ]
+                    },
+                    "offset": { "type": "integer", "minimum": 1, "maximum": 4294967295 }
+                  },
+                  "additionalProperties": false
+                }
+              },
               "sites": {
                 "type": "array",
                 "minItems": 1,
