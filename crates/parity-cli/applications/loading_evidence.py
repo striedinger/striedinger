@@ -20,7 +20,7 @@ def verify_target(owner, edge):
         raise ValueError("Invalid local request target")
 
 
-def verify_graph(row, graph, side, changes, sources):
+def verify_graph(row, graph, side, changes, sources, providers):
     root = row["runtime_path"]
     if graph[0]["path"] != root or graph[0]["sha256"] != row["emitted_sha256"][side]:
         raise ValueError("Wrong loading root")
@@ -42,17 +42,28 @@ def verify_graph(row, graph, side, changes, sources):
                 raise ValueError("Invalid static request span or duplicate")
             last = end
             names.add(edge["specifier"])
+            if "imports" in edge:
+                if edge["imports"] != sorted(set(edge["imports"])):
+                    raise ValueError("Noncanonical external imports")
+                providers.setdefault(edge["specifier"], set()).update(edge["imports"])
+                continue
             verify_target(path, edge)
             if edge["target"] not in reached:
                 reached.append(edge["target"])
     if len(reached) != len(graph):
         raise ValueError("Missing module")
-    return {edge["specifier"]: edge["target"] for edge in graph[0]["requests"]}
+    return {edge["specifier"]: edge.get("target") for edge in graph[0]["requests"]}
 
 
 def verify_loading(report):
     receipt = report.get("loading_replay", {})
     rows = [row for row in report["changes"] if row["method"] == "loading_replay"]
+    if receipt:
+        synthetic = receipt.get("synthetic_trials", 0)
+        local = receipt["attempted_modules"] - synthetic
+        matches = sum("providers" in row["replay"] for row in rows)
+        if (not matches <= synthetic <= 64 or not len(rows) - matches <= local <= 64):
+            raise ValueError("Inconsistent loading trial counts")
     if receipt.get("status") != "NOT_EQUIVALENT":
         if rows:
             raise ValueError("Missing module loading replay")
@@ -74,7 +85,11 @@ def verify_loading(report):
                 or item["status"] != "UNSUPPORTED" or row["emitted_sha256"][0] == row["emitted_sha256"][1]):
             raise ValueError("Invalid module loading subject")
         replay = row["replay"]
-        records = [verify_graph(row, graph, i, changes, sources) for i, graph in enumerate(replay["graphs"])]
+        providers = {}
+        records = [verify_graph(row, graph, i, changes, sources, providers)
+                   for i, graph in enumerate(replay["graphs"])]
+        if replay.get("providers", {}) != {s: sorted(names) for s, names in providers.items()}:
+            raise ValueError("External provider set disagrees with the two graphs")
         side = replay["side"]
         if type(side) is not int:
             raise ValueError("Invalid side")
@@ -83,6 +98,7 @@ def verify_loading(report):
         expected[side] = "denied"
         actual = replay["observations"]
         if (not smaller.items() < larger.items()
+                or any(larger[name] is None for name in larger.keys() - smaller.keys())
                 or next(key for key in larger if key not in smaller) != replay["denied"]
                 or actual["restricted"] != expected or actual["shared_restricted"] != expected):
             raise ValueError("Wrong denial or mismatched dependency context")

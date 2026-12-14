@@ -1,6 +1,6 @@
 "use strict";
 
-const { SourceTextModule } = require("node:vm");
+const { SourceTextModule, SyntheticModule } = require("node:vm");
 const { readFileSync } = require("node:fs");
 const { createHash } = require("node:crypto");
 
@@ -18,10 +18,44 @@ function instantiate(record, sources) {
   if (names.size !== record.requests.length ||
       [...names].some((name, index) => name !== record.requests[index].specifier))
     throw new Error("Mismatched static requests");
+  const bytes = Buffer.from(text);
+  for (const { specifier, span: [start, end] } of record.requests) {
+    const literal = bytes.subarray(start, end).toString("utf8");
+    if (end > bytes.length) throw new Error("Request span exceeds source");
+    if (literal === JSON.stringify(specifier) || literal === "'" + specifier + "'") continue;
+    if (!literal.includes("\\") || !/^(['"]).*\1$/s.test(literal))
+      throw new Error("Invalid request literal");
+    const decoded = new SourceTextModule("import " + literal + ";").moduleRequests;
+    if (decoded.length !== 1 || decoded[0].specifier !== specifier)
+      throw new Error("Cannot validate escaped request span");
+  }
   return module;
 }
 
-async function link(root, world, denied, sources) {
+function providerTable(graphs, providers) {
+  const required = new Map();
+  for (const graph of graphs) {
+    for (const record of graph) {
+      for (const edge of record.requests) {
+        if (!edge.imports) continue;
+        if (!required.has(edge.specifier)) required.set(edge.specifier, new Set());
+        const names = required.get(edge.specifier);
+        for (const name of edge.imports) names.add(name);
+      }
+    }
+  }
+  const table = new Map(Object.entries(providers ?? {}));
+  if (table.size !== required.size || table.size > 16) throw new Error("Incomplete provider set");
+  for (const [specifier, names] of required) {
+    if (names.size > 32 ||
+        JSON.stringify(table.get(specifier)) !== JSON.stringify([...names].sort()))
+      throw new Error("Invalid synthetic exports");
+  }
+  return table;
+}
+
+async function link(root, world, denied, sources, providers) {
+  const external = new Map();
   const records = new Map(world.map((m) => [m.path, m]));
   records.set(root.path, root);
   const entry = instantiate(root, sources);
@@ -30,6 +64,16 @@ async function link(root, world, denied, sources) {
   function resolve(specifier, referrer) {
     if (referrer === entry && specifier === denied) return Promise.reject(token);
     const { target } = records.get(referrer.identifier).requests.find((r) => r.specifier === specifier);
+    if (target === undefined) {
+      if (!providers.has(specifier)) throw new Error("Absent synthetic provider");
+      if (!external.has(specifier)) {
+        const instance = new SyntheticModule(providers.get(specifier), () => {
+          throw new Error("Unexpected evaluation");
+        }, { identifier: "synthetic:" + specifier });
+        external.set(specifier, instance);
+      }
+      return external.get(specifier);
+    }
     if (!modules.has(target)) modules.set(target, instantiate(records.get(target), sources));
     return modules.get(target);
   }
@@ -43,16 +87,17 @@ async function link(root, world, denied, sources) {
   return "linked";
 }
 
-async function observe({ side, denied, graphs }, sources) {
+async function observe({ side, denied, graphs, providers }, sources) {
+  const table = providerTable(graphs, providers);
   const result = { control: [], restricted: [], shared_control: [], shared_restricted: [] };
   for (const [i, graph] of graphs.entries()) {
     const root = graph[0];
-    const control = await link(root, graph, null, sources);
-    const restricted = await link(root, graph, denied, sources);
+    const control = await link(root, graph, null, sources, table);
+    const restricted = await link(root, graph, denied, sources, table);
     result.control.push(control);
     result.restricted.push(restricted);
-    result.shared_control.push(i === side ? control : await link(root, graphs[side], null, sources));
-    result.shared_restricted.push(i === side ? restricted : await link(root, graphs[side], denied, sources));
+    result.shared_control.push(i === side ? control : await link(root, graphs[side], null, sources, table));
+    result.shared_restricted.push(i === side ? restricted : await link(root, graphs[side], denied, sources, table));
   }
   return result;
 }

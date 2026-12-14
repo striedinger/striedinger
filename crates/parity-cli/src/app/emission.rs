@@ -80,9 +80,14 @@ pub(crate) fn compare(
     report["origin"] = origin;
     report["snapshot_sha256"] = json!(trees.each_ref().map(identity));
     report["status"] = json!("INCONCLUSIVE");
-    let mut namespaces = (report["semantic_model"] == "isolated-esm-runtime-v3")
-        .then(<[parity_core::NamespaceIndex; 2]>::default);
-    let (mut outputs, routes) = compiler::pair(&trees, report, policy.routes, namespaces.as_mut())?;
+    let mut loading =
+        (report["semantic_model"] == "isolated-esm-runtime-v3").then(loading::Context::default);
+    let (mut outputs, routes) = compiler::pair(
+        &trees,
+        report,
+        policy.routes,
+        loading.as_mut().map(|c| &mut c.indices),
+    )?;
     report["emitted_snapshot_sha256"] = json!(outputs.each_ref().map(identity));
     let started = Instant::now();
     let mut iterations = Vec::new();
@@ -92,7 +97,7 @@ pub(crate) fn compare(
         choices(&outputs, report);
         batch::run(&outputs, report);
         iterations = replay::iterations::prepare(&outputs, report);
-        runtime::normalize(&trees, &mut outputs, report, policy)
+        runtime::normalize(&trees, &mut outputs, report, policy, loading.as_mut())
     } else {
         BTreeMap::new()
     };
@@ -103,7 +108,7 @@ pub(crate) fn compare(
         &nested,
         &identities,
         runtime.then_some(report),
-        namespaces.as_ref(),
+        loading.as_ref(),
         iterations,
     )?;
     if let Some(index) = routes {
@@ -262,7 +267,7 @@ fn results(
     nested: &Json,
     identities: &BTreeMap<String, Json>,
     runtime: Option<&mut Json>,
-    namespaces: Option<&[parity_core::NamespaceIndex; 2]>,
+    loading: Option<&loading::Context>,
     iterations: Vec<replay::iterations::Trial>,
 ) -> Result<Summary, String> {
     let mut selectors = BTreeMap::new();
@@ -312,14 +317,14 @@ fn results(
     if let Some(report) = runtime {
         report["string_probes"] = probes::run(outputs, &entries);
         replay::run(outputs, &mut entries, report);
-        if let Some(indices) = namespaces {
-            replay::namespaces::run(indices, outputs, identities, &mut entries, report);
+        if let Some(context) = loading {
+            replay::namespaces::run(&context.indices, outputs, identities, &mut entries, report);
         }
         replay::captures::run(outputs, &mut entries, report);
         replay::dispatch::run(outputs, identities, &mut entries, report);
         replay::iterations::run(iterations, &mut entries, report);
-        if let Some(indices) = namespaces {
-            loading::run(indices, outputs, identities, &mut entries, report);
+        if let Some(context) = loading {
+            loading::run(context, outputs, &mut entries, report);
         }
     }
     let count = |s: &str| entries.iter().filter(|e| e["status"] == s).count();

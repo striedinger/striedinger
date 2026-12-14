@@ -417,6 +417,7 @@ pub(super) fn normalize(
     outputs: &mut [Snapshot; 2],
     report: &mut Json,
     policy: Policy,
+    mut loading: Option<&mut super::loading::Context>,
 ) -> BTreeMap<String, Json> {
     use parity_core::ArrayPatterns;
     let patterns = match policy.strings {
@@ -504,6 +505,9 @@ pub(super) fn normalize(
             ));
         }
         evidence.insert(key.clone(), row);
+        if let Some(context) = loading.as_deref_mut() {
+            context.retain(key, [(&mut left.digest, a), (&mut right.digest, b)]);
+        }
         a.clone_from(&canonical);
         *b = canonical;
         left.digest.clone_from(&common);

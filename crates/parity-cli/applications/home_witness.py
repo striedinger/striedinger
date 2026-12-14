@@ -79,8 +79,9 @@ def confirm_home(report):
         (root / "0" / action).write_bytes((root / "1" / action).read_bytes())
         for name in TARGETS:
             row = changes[name]
-            if row["status"] != "UNSUPPORTED" or row["method"] != "selector":
-                raise ValueError("Expected unresolved paired component")
+            if (row["status"], row["method"]) not in {
+                    ("UNSUPPORTED", "selector"), ("NOT_EQUIVALENT", "loading_replay")}:
+                raise ValueError("Expected paired component with a pending or corroborated observation")
             runs = probe(root, name, row["emitted_sha256"])
             witnesses.append({"path": name, "source_sha256": row["source_sha256"], "emitted_sha256": row["emitted_sha256"],
                               "runs": runs, "original": runs[0][0]["events"], "candidate": runs[0][1]["events"]})

@@ -204,8 +204,15 @@ def check_namespaces(cli, folder):
         out = folder / ("namespace-" + case)
         result = gate(cli, repo, base, candidate, out)
         report = json.loads((out / "runtime.json").read_bytes())
-        if case in ("modified", "effect"):
+        if case in ("modified", "effect", "normalized"):
             entry = report["changes"][0]
+            if case == "normalized":
+                other = report["changes"][1]
+                graph = entry["replay"]["graphs"][1]
+                if (other["method"] != "binding_identity" or graph[1]["path"] != "leaf.js"
+                        or graph[1]["sha256"] != other["emitted_sha256"][1]
+                        or graph[1]["sha256"] == other["canonical_sha256"]):
+                    raise RuntimeError("Expected the original emitted dependency before normalization")
             if (result["exit"] != 1 or "namespace_replay" in report or entry["method"] != "loading_replay"
                     or entry["replay"]["denied"] != "../leaf"
                     or entry["replay"]["observations"]["restricted"] != ["linked", "denied"]):

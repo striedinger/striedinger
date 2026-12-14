@@ -10148,40 +10148,16 @@
         "abstract_rule"
       ],
       "properties": {
-        "schema_version": { "const": "parity.loading-replay.v1" },
         "scope": {
           "const": "Static loading and linkage of fresh emitted modules. No module evaluation, application reachability or production loader claim."
-        },
-        "input_domain": {
-          "const": "A host rejects one direct request from the root. All other static requests resolve to local emitted JavaScript. Both roots must also link freely in their own and the shared dependency snapshot."
         },
         "observable_equivalence": {
           "const": "Successful linkage versus rejection with the identical private host token. Only the root with the larger request set may reject."
         },
-        "trusted_computing_base": {
-          "const": [
-            "TypeScript emission, Oxc static requests, Parity resolution and graph binding",
-            "Node VM SourceTextModule parser and linker, pinned host worker and OS process limits"
-          ]
-        },
         "required_node": { "const": "v26.13.1" },
         "required_v8": { "const": "14.6.202.34-node.40" },
-        "resource_budget": {
-          "const": {
-            "address_space_mib": 4096,
-            "batch_bytes": 1048576,
-            "cpu_seconds": 4,
-            "heap_mib": 64,
-            "modules_per_graph": 16,
-            "plans": 128,
-            "requests_per_module": 16,
-            "seconds": 5,
-            "trials": 64
-          }
-        },
         "worker_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
         "duration_ms": { "type": "number", "minimum": 0 },
-        "attempted_modules": { "type": "integer", "minimum": 0, "maximum": 64 },
         "status": { "enum": ["NOT_EQUIVALENT", "INCONCLUSIVE", "TIMEOUT"] },
         "abstract_rule": {
           "type": "object",
@@ -10193,9 +10169,15 @@
           },
           "additionalProperties": false
         },
-        "confirmed_modules": { "type": "integer", "minimum": 1, "maximum": 64 },
         "witnesses_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
-        "diagnostic": { "type": "string", "minLength": 1 }
+        "diagnostic": { "type": "string", "minLength": 1 },
+        "schema_version": {},
+        "input_domain": {},
+        "resource_budget": {},
+        "trusted_computing_base": {},
+        "attempted_modules": {},
+        "confirmed_modules": {},
+        "synthetic_trials": { "type": "integer", "minimum": 0, "maximum": 64 }
       },
       "additionalProperties": false,
       "if": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } },
@@ -10208,7 +10190,71 @@
         "not": {
           "anyOf": [{ "required": ["confirmed_modules"] }, { "required": ["witnesses_sha256"] }]
         }
-      }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "schema_version": { "const": "parity.loading-replay.v1" },
+            "input_domain": {
+              "const": "A host rejects one direct request from the root. All other static requests resolve to local emitted JavaScript. Both roots must also link freely in their own and the shared dependency snapshot."
+            },
+            "resource_budget": {
+              "const": {
+                "address_space_mib": 4096,
+                "batch_bytes": 1048576,
+                "cpu_seconds": 4,
+                "heap_mib": 64,
+                "modules_per_graph": 16,
+                "plans": 128,
+                "requests_per_module": 16,
+                "seconds": 5,
+                "trials": 64
+              }
+            },
+            "trusted_computing_base": {
+              "const": [
+                "TypeScript emission, Oxc static requests, Parity resolution and graph binding",
+                "Node VM SourceTextModule parser and linker, pinned host worker and OS process limits"
+              ]
+            },
+            "attempted_modules": { "type": "integer", "minimum": 0, "maximum": 64 },
+            "confirmed_modules": { "type": "integer", "minimum": 1, "maximum": 64 }
+          },
+          "not": { "required": ["synthetic_trials"] }
+        },
+        {
+          "properties": {
+            "schema_version": { "const": "parity.loading-replay.v2" },
+            "input_domain": {
+              "const": "A shared host rejects one direct relative request from the root. Other requests resolve to emitted local modules or the recorded synthetic providers. Both roots must link freely with their own and shared dependencies. No installed package behavior is assumed."
+            },
+            "resource_budget": {
+              "const": {
+                "address_space_mib": 4096,
+                "batch_bytes": 2097152,
+                "cpu_seconds": 4,
+                "heap_mib": 64,
+                "modules_per_graph": 16,
+                "requests_per_module": 16,
+                "seconds": 5,
+                "plans_per_class": 128,
+                "trials_per_class": 64,
+                "providers_per_pair": 16,
+                "names_per_provider": 32
+              }
+            },
+            "trusted_computing_base": {
+              "const": [
+                "TypeScript emission, Oxc static requests, Parity resolution and graph binding",
+                "Node VM SourceTextModule parser, SyntheticModule records and linker, pinned host worker and OS process limits"
+              ]
+            },
+            "attempted_modules": { "type": "integer", "minimum": 0, "maximum": 128 },
+            "confirmed_modules": { "type": "integer", "minimum": 1, "maximum": 128 }
+          },
+          "required": ["synthetic_trials"]
+        }
+      ]
     },
     "loadingWitness": {
       "type": "object",
@@ -10252,6 +10298,13 @@
             }
           },
           "additionalProperties": false
+        },
+        "providers": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 16,
+          "propertyNames": { "$ref": "#/$defs/loadingBare" },
+          "additionalProperties": { "$ref": "#/$defs/loadingNames" }
         }
       },
       "additionalProperties": false
@@ -10278,14 +10331,9 @@
     },
     "loadingEdge": {
       "type": "object",
-      "required": ["specifier", "span", "target"],
+      "required": ["specifier", "span"],
       "properties": {
-        "specifier": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 1024,
-          "pattern": "^\\.\\.?/[A-Za-z0-9@./_()\\[\\]-]+$"
-        },
+        "specifier": {},
         "span": {
           "type": "array",
           "minItems": 2,
@@ -10297,9 +10345,46 @@
           "minLength": 1,
           "maxLength": 1024,
           "pattern": "^[A-Za-z0-9@./_()\\[\\]-]+$"
-        }
+        },
+        "imports": { "$ref": "#/$defs/loadingNames" }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "specifier": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "pattern": "^\\.\\.?/[A-Za-z0-9@./_()\\[\\]-]+$"
+            }
+          },
+          "required": ["target"],
+          "not": { "required": ["imports"] }
+        },
+        {
+          "properties": { "specifier": { "$ref": "#/$defs/loadingBare" } },
+          "required": ["imports"],
+          "not": { "required": ["target"] }
+        }
+      ]
+    },
+    "loadingBare": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^(?:@[A-Za-z0-9_][A-Za-z0-9._-]*/)?[A-Za-z0-9_][A-Za-z0-9._-]*(?:/[A-Za-z0-9_][A-Za-z0-9._-]*)*$"
+    },
+    "loadingNames": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z_$][A-Za-z0-9_$]*$"
+      },
+      "uniqueItems": true
     },
     "regexpExecReplay": {
       "$ref": "#/$defs/guestReplay",

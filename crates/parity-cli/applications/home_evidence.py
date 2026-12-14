@@ -3,6 +3,7 @@ import json
 from browser_build import classify
 from home_gate import CANDIDATE, ENTRY, ORIGINAL, PIN, SNAPSHOTS, digest
 from home_locales import LOCALES, OPTIONS
+from loading_evidence import verify_loading
 from pr_gate import verify_descriptors
 
 
@@ -29,9 +30,12 @@ def changed_modules(runtime, emitted):
             or runtime["origin"]["root"] != "apps/web" or runtime["status"] != "UNSUPPORTED"):
         raise ValueError("Unexpected application comparison")
     verify_descriptors(runtime)
+    verify_loading(runtime)
     row, = [r for r in runtime["routes"]["by_entry"] if r["path"] == ENTRY]
-    if (row["present"] != [True, True] or row["different"] != [SCRIPT]
-            or row["unresolved"] != sorted(REMAINING.keys() - {SCRIPT})
+    linked = SELECT in row["different"]
+    different = [SCRIPT, SELECT] if linked else [SCRIPT]
+    if (row["present"] != [True, True] or row["different"] != different
+            or row["unresolved"] != sorted(REMAINING.keys() - set(different))
             or len(row["changed"]) != 15 or row["modules"] != 29):
         raise ValueError("Unexpected homepage inventory")
     for files, pin, tree in zip(emitted, PIN, runtime["routes"]["trees"], strict=True):
@@ -45,7 +49,10 @@ def changed_modules(runtime, emitted):
             continue
         if (path in changes or item["emitted_sha256"] != [files.get(path) for files in emitted]
                 or (path == SCRIPT and (item["method"] != "descriptor_replay" or item["status"] != "NOT_EQUIVALENT"))
-                or (path in REMAINING and path != SCRIPT and item["status"] != "UNSUPPORTED")
+                or (path == SELECT and linked and (item["status"] != "NOT_EQUIVALENT"
+                    or item["method"] != "loading_replay" or item["replay"]["side"] != 1
+                    or item["replay"]["denied"] != "./save-locale"))
+                or (path in REMAINING and path not in different and item["status"] != "UNSUPPORTED")
                 or (path not in REMAINING and (item["status"] != "PROVEN_EQUIVALENT"
                     or item["method"] not in ("byte_identity", "binding_identity")))):
             raise ValueError("Unexpected change for " + path)

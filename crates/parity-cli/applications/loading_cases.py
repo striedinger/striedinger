@@ -7,6 +7,7 @@ import subprocess
 from jsonschema import ValidationError
 
 from loading_evidence import PIN, PROOF
+from loading_external import check_external_loading
 from pr_gate import verify_results
 
 
@@ -172,4 +173,5 @@ def check_loading(cli, folder):
     report, _ = run(overflow, 2)
     if report["coverage"]["different"] != 64 or report["coverage"]["unresolved"] != 1:
         raise RuntimeError("Loading budget failed to block")
+    check_external_loading(run, HOST)
     print("Checked static loading with native Node hooks, cycles, failed controls, budgets, 18 evidence mutations and four Lean theorems")
