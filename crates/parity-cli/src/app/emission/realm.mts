@@ -262,21 +262,27 @@ interface CallbackProbe {
 const tokenSource = `
  const define=Object.defineProperty;
  export const off=Object.freeze(Object.create(null)),on=Object.freeze(Object.create(null));
- let reads=0;
- export const once=()=>reads===1;`;
+ let reads=0;`;
 
 const getterSource =
   tokenSource +
   `
  const proto=RegExp.prototype;
  const read=Function.call.bind(Object.getOwnPropertyDescriptor(proto,'unicode').get);
- export function install(){
+ const exec=proto.exec;
+ let trace="";
+ export const confirms=expected=>reads===expected.length&&trace===expected;
+ export function install(prefix){
    define(proto,"exec",{__proto__:null,configurable:true,get(){
-     reads++;
+     const index=reads++;
+     if(index>prefix.length)throw null;
      const flag=read(this);
-     if(flag===true)throw on;
-     if(flag===false)throw off;
-     throw null;
+     if(typeof flag!=="boolean")throw null;
+     const bit=flag?"1":"0";
+     trace+=bit;
+     if(index===prefix.length)throw flag?on:off;
+     if(bit!==prefix[index])throw null;
+     return exec;
    }});
  }`;
 
@@ -285,6 +291,7 @@ const callbackSource =
   `
  const descriptor=Object.getOwnPropertyDescriptor, has=Object.hasOwn, apply=Reflect.apply;
  const proto=Array.prototype;
+ export const confirms=()=>reads===1;
  export const argument=[];
  export function install(method,a,b,own){
    const saved=proto[method];
@@ -305,6 +312,7 @@ function tokenCall(
   root: Graph,
   target: ExecTarget,
   text: string,
+  prefix: string,
   callback?: CallbackProbe,
 ) {
   const { world, pool, audit } = registry;
@@ -320,14 +328,17 @@ function tokenCall(
   using off = vm.getProp(probe.value, "off");
   using on = vm.getProp(probe.value, "on");
   using install = vm.getProp(probe.value, "install");
-  using once = vm.getProp(probe.value, "once");
+  using confirms = vm.getProp(probe.value, "confirms");
   const missing = guest.link(registry);
   using subject = vm.evalCode(source, world.root, { type: "module" });
   if (missing() || subject.error || vm.runtime.hasPendingJob()) return null;
   using fn = vm.getProp(subject.value, target.export);
   if (vm.typeof(fn) !== "function") return null;
   function installObserver() {
-    if (!callback) return vm.callFunction(install, vm.undefined);
+    if (!callback) {
+      using prior = vm.newString(prefix);
+      return vm.callFunction(install, vm.undefined, prior);
+    }
     using method = vm.newString(callback.method);
     using first = vm.newString(callback.names[0]);
     using second = vm.newString(callback.names[1]);
@@ -346,17 +357,57 @@ function tokenCall(
   const args = Array.from({ length: target.arity }, () => input);
   using output = vm.callFunction(fn, vm.undefined, ...args);
   if (!output.error || missing() || vm.runtime.hasPendingJob() || guest.interrupted()) return null;
-  using counted = vm.callFunction(once, vm.undefined);
+  const bit = vm.sameValue(output.error, on);
+  if (!bit && !vm.sameValue(output.error, off)) return null;
+  const trace = prefix + (bit ? "1" : "0");
+  using expected = vm.newString(trace);
+  using counted = vm.callFunction(confirms, vm.undefined, expected);
   if (counted.error || !vm.sameValue(counted.value, vm.true)) return null;
   if (audit && !guest.clean(() => vm.getProp(probe.value, "clean"))) return null;
-  if (vm.sameValue(output.error, off)) return false;
-  if (vm.sameValue(output.error, on)) return true;
-  return null;
+  return trace;
 }
 
 function tokenInputs(callback: CallbackProbe | undefined, arity: number) {
   if (callback) return arity === 0 ? ["prototype"] : ["own", "prototype"];
   return arity === 0 ? [""] : ["a", ""];
+}
+
+function tracePair(
+  pool: ReadonlyMap<string, string>,
+  [x, y]: readonly [Graph, Graph],
+  entry: ExecTarget,
+  input: string,
+  callback: CallbackProbe | undefined,
+) {
+  let prefix = "";
+  while (prefix.length < 4) {
+    const prior = prefix;
+    const run = (world: Graph, root: Graph, audit = false) =>
+      tokenCall({ world, pool, audit }, root, entry, input, prior, callback);
+    const a = run(x, x);
+    if (a === null || (callback && a !== "0")) break;
+    const b = run(x, y);
+    if (b === null) break;
+    if (b === a) {
+      if (callback) break;
+      prefix = a;
+      continue;
+    }
+    const runs = [
+      [a, b],
+      [run(x, y, true), run(x, x, true)],
+      [run(y, x), run(y, y)],
+      [run(y, y, true), run(y, x, true)],
+    ] as const;
+    if (
+      !runs.every(
+        ([first, second], i) => first === (i % 2 === 1 ? b : a) && second === (i % 2 === 1 ? a : b),
+      )
+    )
+      break;
+    return runs;
+  }
+  return null;
 }
 
 function execPair(pool: ReadonlyMap<string, string>, trial: ExecTrial) {
@@ -367,32 +418,16 @@ function execPair(pool: ReadonlyMap<string, string>, trial: ExecTrial) {
     if (!Number.isSafeInteger(entry.arity) || entry.arity < 0 || entry.arity > 6) return null;
     for (const [index, callback] of probes.entries()) {
       for (const input of tokenInputs(callback, entry.arity)) {
-        const run = (world: Graph, root: Graph, audit = false) =>
-          tokenCall({ world, pool, audit }, root, entry, input, callback);
-        const a = run(x, x);
-        if (a === null || (callback && a)) continue;
-        const b = run(x, y);
-        if (b === null || b === a) continue;
-        const runs = [
-          [a, b],
-          [run(x, y, true), run(x, x, true)],
-          [run(y, x), run(y, y)],
-          [run(y, y, true), run(y, x, true)],
-        ] as const;
-        if (
-          runs.every(
-            ([first, second], i) =>
-              first === (i % 2 === 1 ? b : a) && second === (i % 2 === 1 ? a : b),
-          )
-        )
-          return callback
-            ? {
-                target,
-                input,
-                runs: runs.map((pair) => pair.map((bit) => callback.names[bit === true ? 1 : 0])),
-                callback: index,
-              }
-            : { target, input, runs };
+        const runs = tracePair(pool, trial.worlds, entry, input, callback);
+        if (!runs) continue;
+        return callback
+          ? {
+              target,
+              input,
+              runs: runs.map((pair) => pair.map((bit) => callback.names[bit === "1" ? 1 : 0])),
+              callback: index,
+            }
+          : { target, input, runs };
       }
     }
   }

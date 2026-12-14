@@ -12,7 +12,7 @@ from pr_gate import gate, git, verify_results
 
 
 METHOD = "linked_exec_replay"
-PIN = "983a4004e5f274a54defe037d7934c8667bec1496c06e409a31a0301230408c3"
+PIN = "85fb8191b71909f444da24cac7e43a48c871d39e9239b39abc5f3aa4b0a67899"
 
 
 def fixture(side):
@@ -25,6 +25,15 @@ def fixture(side):
                             ';try{return p.test(prepare(x))}finally{void 1}}',
         "apps/web/empty.ts": 'import {prepare} from "./lib.js";'
                              'export function parse(x){if(x)return null;return ' + pattern + '.test(prepare(x))}',
+        "apps/web/split.ts": 'import {prepare} from "./lib.js";'
+                             'export function parse(x){const t=prepare(x).replaceAll(/k/gu,"");'
+                             'return t.split(' + pattern + ')}',
+        "apps/web/triple.ts": 'import {prepare} from "./lib.js";'
+                              'export function parse(x){/x/.test(prepare(x)); /y/u.exec(x);'
+                              'return ' + pattern + '.test(x)}',
+        "apps/web/unicode.ts": 'import {prepare} from "./lib.js";'
+                               'export function parse(x){for(const re of [/x/u,/y/,/z/u])re.exec(prepare(x));'
+                               'try{return ' + pattern + '.test(x)}catch(e){throw e}}',
         "apps/web/view.tsx": 'import {prepare} from "./lib.js";'
                              'export function Notice(){return <p ' + role + '>{prepare("a")}</p>}',
     }
@@ -52,30 +61,42 @@ def native(folder, report, order):
         driver = """
 import {parse as a} from "./call.js";
 import {parse as b} from "./empty.js";
+import {parse as c} from "./split.js";
+import {parse as d} from "./triple.js";
+import {parse as e} from "./unicode.js";
+const saved = RegExp.prototype.exec;
 const read=Object.getOwnPropertyDescriptor(RegExp.prototype,"unicode").get;
 const off={},on={};
-let calls=0;
+let trace="", skip=0;
 Object.defineProperty(RegExp.prototype,"exec",{configurable:true,get(){
-  calls++;
-  throw Reflect.apply(read,this,[])?on:off;
+  const flag=Reflect.apply(read,this,[]);
+  if(typeof flag!=="boolean")throw null;
+  trace+=flag?"1":"0";
+  if(trace.length<=skip)return saved;
+  throw flag?on:off;
 }});
-function outcome(f,x){
-  calls=0;
-  try{f(x)}catch(e){if(calls===1){if(e===off)return false;if(e===on)return true}}
+function outcome(f,x,n=0){
+  trace="";
+  skip=n;
+  try{f(x)}catch(e){
+    if(trace.length===n+1 && (e===off||e===on))return [trace,e===on];
+  }
   return null;
 }
-console.log(JSON.stringify([outcome(a,"a"),outcome(b,""),outcome(b,"a")]));
+console.log(JSON.stringify([outcome(a,"a"),outcome(b,""),outcome(c,"a",1),outcome(d,"a",2),outcome(e,"a",3),outcome(b,"a")]));
 """
         (out / "driver.mjs").write_text(driver)
         for command in (["node", "--permission", f"--allow-fs-read={out}"], ["bun", "--no-install"]):
             values = subprocess.check_output([*command, "driver.mjs"], cwd=out, timeout=15)
-            if json.loads(values) != [r["replay"]["escaped_unicode"][side] for r in rows] + [None]:
+            expected = [[r["replay"]["runs"][0][side], r["replay"]["escaped_unicode"][side]] for r in rows]
+            if json.loads(values) != expected + [None]:
                 raise RuntimeError("Different linked exec outcomes")
 
 
 def tamper(report):
     for field in ("worker", "proof", "tokens", "order", "reads", "arity", "graph", "declaration", "budget",
-                  "bytes", "missing", "providers", "inputs", "policy", "receipt", "render", "shared"):
+                  "bytes", "missing", "providers", "inputs", "policy", "receipt", "render", "shared",
+                  "version", "prefix", "terminal", "long", "discord", "numeric"):
         altered = deepcopy(report)
         receipt = altered[METHOD]
         rows = [row for row in altered["changes"] if row["method"] == METHOD]
@@ -90,7 +111,19 @@ def tamper(report):
         elif field == "order":
             witness["runs"][1].reverse()
         elif field == "reads":
-            receipt["linker"]["reads_per_call"] = 2
+            receipt["linker"]["max_reads_per_call"] = 2
+        elif field == "version":
+            receipt["schema_version"] = "parity.linked-exec-replay.v1"
+        elif field == "prefix":
+            rows[2]["replay"]["forwarded_unicode"][0] = False
+        elif field == "terminal":
+            rows[2]["replay"]["runs"][3][0] = "00"
+        elif field == "long":
+            rows[4]["replay"]["forwarded_unicode"].append(False)
+        elif field == "discord":
+            rows[2]["replay"]["runs"] = [["00", "11"], ["11", "00"]] * 2
+        elif field == "numeric":
+            rows[2]["replay"]["runs"][2][0] = 10
         elif field == "arity":
             witness["inputs"] = ["a"] * 7
         elif field == "graph":
@@ -134,6 +167,11 @@ def unsupported(side):
         "caught": prefix + 'try{return p.test(test.name)}catch{return false}}',
         "replace": prefix + 'try{return p.test(test.name)}finally{throw 1}}',
         "twice": prefix + 'try{p.test(x)}catch{}return p.test(x)}',
+        "limit": prefix + 'for(let i=0;i<4;i++)/x/.test(x);return p.exec(x)}',
+        "laterCatch": prefix + '/x/u.test(x);try{return p.test(x)}catch{return false}}',
+        "laterFinally": prefix + '/x/.test(x);try{return p.exec(x)}finally{throw 1}}',
+        "laterExtra": prefix + '/x/u.test(x);try{return p.test(x)}finally{try{p.exec(x)}catch{}}}',
+        "invalid": prefix + 'try{RegExp.prototype.exec}catch{}return p.exec(x)}',
         "shadow": prefix + 'Object.defineProperty(p,"exec",{value:()=>null});return p.test(x)}',
         "abrupt": prefix + 'return p.test({toString(){throw 1}})}',
         "empty": prefix + 'return x.length===3 && p.test(x)}',
@@ -154,7 +192,7 @@ def check_linked_exec(cli, folder):
         raise ValueError("Unexpected linked exec proof")
     lean = subprocess.run(["lean", "-M2048", "-T200000", "--stdin"], input=proof, capture_output=True,
                           check=True, timeout=20)
-    names = ("normalFinally", "replaced", "separates", "crossed", "caught")
+    names = ("normalFinally", "replaced", "exactTrace", "separates", "crossed", "caught")
     if lean.stderr or lean.stdout.decode().splitlines() != [
             f"'Parity.LinkedExec.{name}' does not depend on any axioms" for name in names]:
         raise ValueError("Unapproved linked exec proof dependencies")
@@ -166,12 +204,14 @@ def check_linked_exec(cli, folder):
         output = folder / f"linked-exec-{order[0]}"
         summary = gate(cli, repo, commits[order[0]], commits[order[1]], output)
         report = json.loads((output / "runtime.json").read_bytes())
-        if (summary["exit"] != 1 or summary["coverage"]["different"] != 3
-                or [row["method"] for row in report["changes"]] != [METHOD, METHOD, "linked_render_replay"]):
+        if (summary["exit"] != 1 or summary["coverage"]["different"] != 6
+                or [row["method"] for row in report["changes"]] != [METHOD] * 5 + ["linked_render_replay"]):
             raise RuntimeError((summary, report.get(METHOD)))
-        for row, arg in zip(report["changes"][:2], ("a", ""), strict=True):
+        cases = (("a", []), ("", []), ("a", [True]), ("a", [False, True]), ("a", [True, False, True]))
+        for row, (arg, prior) in zip(report["changes"][:5], cases, strict=True):
             witness = row["replay"]
-            if witness["inputs"] != [arg] or witness["escaped_unicode"] != list(map(bool, order)):
+            if (witness["inputs"] != [arg] or witness["escaped_unicode"] != list(map(bool, order))
+                    or witness["forwarded_unicode"] != prior):
                 raise RuntimeError(witness)
         if order[0] == 0:
             native(folder, report, order)
@@ -184,4 +224,4 @@ def check_linked_exec(cli, folder):
     if (proc.returncode != 2 or any(r["method"] == METHOD for r in report["changes"])
             or report[METHOD]["linker"]["failed_batches"] or report[METHOD]["linker"]["attempted"] < 7):
         raise RuntimeError(([r["runtime_path"] for r in report["changes"] if r["method"] == METHOD], report.get(METHOD)))
-    print("Checked linked exec, mixed renders, token identity on Node and Bun, 17 mutations and five Lean rules")
+    print("Checked linked exec, mixed renders, token identity on Node and Bun, 23 mutations and six Lean rules")
