@@ -28,6 +28,12 @@ pub(crate) const SEARCH_PARAM: &str = include_str!("../../parity-core/proofs/Sea
 pub(crate) const QUERY_LOADER: &str = include_str!("../../parity-core/proofs/QueryLoader.lean");
 const SEARCH_PARAM_AUDIT: &str = "'Parity.SearchParam.query' does not depend on any axioms";
 const QUERY_LOADER_AUDIT: &str = "'Parity.QueryLoader.sameTrace' does not depend on any axioms";
+pub(crate) const PACKAGE_RESOLUTION: &str =
+    include_str!("../../parity-core/proofs/PackageResolution.lean");
+const PACKAGE_RESOLUTION_AUDIT: &str = "
+'Parity.PackageResolution.covered' does not depend on any axioms
+'Parity.PackageResolution.sameEntry' does not depend on any axioms
+'Parity.PackageResolution.enumerated' does not depend on any axioms";
 pub(crate) const PACKAGE: &str = include_str!("../../parity-core/proofs/Package.lean");
 const PACKAGE_AUDIT: &str = "
 'Parity.Package.transfer' does not depend on any axioms
@@ -265,6 +271,7 @@ enum Theorem {
     UnicodeRuns,
     UnicodeMatches,
     RangeWrite,
+    PackageResolution,
     Package,
     Initialization,
     ClosedBinding,
@@ -522,6 +529,22 @@ fn describe_query_loader(result: &mut Json) -> (&'static str, Json) {
     ("Parity.QueryLoader.sameTrace", json!([]))
 }
 
+fn describe_package_resolution(result: &mut Json) -> (&'static str, Json) {
+    result["scope"] = json!(
+        "Ordered conditional exports with a common fallback and a fixed winning subpath rule"
+    );
+    result["semantic_model"] = json!("package-resolution-v1");
+    result["evidence_kind"] = json!("lean-package-resolution");
+    result["input_domain"] = json!(["abstract-package-resolution"]);
+    result["observable_equivalence"] = json!(
+        "same result for every shared set of active conditions given agreement at all targets"
+    );
+    result["limitations"] = json!([
+        "Assumes the same ordered manifest, correct path inversion and agreement for each target. Excludes parsing, pattern priority, runtime loaders and source correspondence."
+    ]);
+    ("Parity.PackageResolution.sameEntry", json!([]))
+}
+
 fn describe_package(result: &mut Json) -> (&'static str, Json) {
     result["scope"] = json!("Public entry schedules with corresponding private module actions");
     result["semantic_model"] = json!("package-entries-v1");
@@ -663,6 +686,7 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
             ]);
             ("Parity.RangeWrite.traceCorrect", json!([]))
         }
+        Theorem::PackageResolution => describe_package_resolution(result),
         Theorem::Package => describe_package(result),
         Theorem::Initialization => describe_initialization(result),
         Theorem::ClosedBinding => describe_closed_binding(result),
@@ -745,6 +769,7 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
 fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), String> {
     let (script, expected) = match selected {
         Theorem::RangeWrite => (RANGE_WRITE, RANGE_WRITE_AUDIT),
+        Theorem::PackageResolution => (PACKAGE_RESOLUTION, PACKAGE_RESOLUTION_AUDIT),
         Theorem::Package => (PACKAGE, PACKAGE_AUDIT),
         Theorem::Initialization => (INITIALIZATION, INITIALIZATION_AUDIT),
         Theorem::ClosedBinding => (CLOSED_BINDING, CLOSED_BINDING_AUDIT),
@@ -805,7 +830,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
 
 pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     if args.len() < 2 {
-        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|ClosedBinding.lean|DataProps.lean|ArrayCallbacks.lean|ArrayForward.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|UnicodeRuns.lean|AsciiLetters.lean|RoleQueries.lean|SubtreeQueries.lean|ListQueries.lean|ListVisits.lean|Discard.lean|SearchParam.lean|QueryLoader.lean|Callback.lean|Reaction.lean|AsyncExit.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|PackageResolution.lean|ClosedBinding.lean|DataProps.lean|ArrayCallbacks.lean|ArrayForward.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|UnicodeRuns.lean|AsciiLetters.lean|RoleQueries.lean|SubtreeQueries.lean|ListQueries.lean|ListVisits.lean|Discard.lean|SearchParam.lean|QueryLoader.lean|Callback.lean|Reaction.lean|AsyncExit.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
     }
     let bytes = read_bounded(&args[1], CERTIFICATE_BYTES as u64)?;
     if args
@@ -817,6 +842,7 @@ pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     let selected = match bytes.as_str() {
         LEGACY => Some(Theorem::Bitwise),
         RANGE_WRITE => Some(Theorem::RangeWrite),
+        PACKAGE_RESOLUTION => Some(Theorem::PackageResolution),
         PACKAGE => Some(Theorem::Package),
         INITIALIZATION => Some(Theorem::Initialization),
         CLOSED_BINDING => Some(Theorem::ClosedBinding),

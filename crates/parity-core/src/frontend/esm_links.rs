@@ -1,5 +1,8 @@
 mod graph;
-pub use graph::{Initialization, PackageInitialization, initialization, package_initialization};
+pub use graph::{
+    Initialization, PackageComparison, PackageEntry, PackageInitialization, compare_package,
+    initialization, package_initialization,
+};
 
 use super::parse_bounded;
 use oxc_ast::ast::{

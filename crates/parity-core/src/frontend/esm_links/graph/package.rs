@@ -1,42 +1,17 @@
 use super::{Bindings, Node, analyze, evaluation};
 use crate::ProjectFile;
-use serde::{
-    Deserialize, Deserializer, Serialize,
-    de::{Error, MapAccess, Visitor},
-};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fmt,
-};
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Deserialize)]
-struct Manifest {
-    #[serde(deserialize_with = "exports")]
-    exports: BTreeMap<String, String>,
-}
+mod resolution;
+pub use resolution::PackageEntry;
 
-struct Exports;
-impl<'de> Visitor<'de> for Exports {
-    type Value = BTreeMap<String, String>;
-    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("a literal entry or exact public subpath map")
-    }
-    fn visit_str<E: Error>(self, value: &str) -> Result<Self::Value, E> {
-        Ok(BTreeMap::from([(".".into(), value.into())]))
-    }
-    fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
-        let mut fields = BTreeMap::new();
-        while let Some((k, v)) = map.next_entry::<String, String>()? {
-            if fields.insert(k, v).is_some() || fields.len() > 128 {
-                return Err(Error::custom("duplicate or excessive public entries"));
-            }
-        }
-        Ok(fields)
-    }
-}
-
-fn exports<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<String, String>, D::Error> {
-    d.deserialize_any(Exports)
+pub enum PackageComparison<'a> {
+    Literal(PackageInitialization<'a>),
+    Resolved {
+        entries: Vec<PackageEntry>,
+        graph: Option<PackageInitialization<'a>>,
+    },
 }
 
 #[derive(Serialize)]
@@ -152,7 +127,10 @@ fn environments(
 
 type Files<'a> = BTreeMap<String, ProjectFile<'a>>;
 
-fn entry(graph: &[Node<'_>], files: &Files<'_>, source: &str) -> Result<usize, String> {
+fn runtime_path(source: &str) -> Result<String, String> {
+    if source.ends_with(".d.ts") || source.ends_with(".d.mts") {
+        return Err("declaration files have no emitted target".into());
+    }
     let (base, ext) = source
         .rsplit_once('.')
         .ok_or("entry requires an extension")?;
@@ -161,10 +139,11 @@ fn entry(graph: &[Node<'_>], files: &Files<'_>, source: &str) -> Result<usize, S
         "mts" | "mjs" => "mjs",
         _ => return Err("unsupported entry extension".into()),
     };
-    let path = format!("{base}.{suffix}");
-    if files.get(&path).is_none_or(|f| f.path != source) {
-        return Err(format!("missing public entry {source}"));
-    }
+    Ok(format!("{base}.{suffix}"))
+}
+
+fn entry(graph: &[Node<'_>], source: &str) -> Result<usize, String> {
+    let path = runtime_path(source)?;
     graph
         .binary_search_by(|m| m.path.cmp(&path))
         .map_err(|_| format!("missing emission for {source}"))
@@ -183,14 +162,43 @@ pub fn package_initialization<'a>(
     manifest: &str,
     files: [&Files<'a>; 2],
 ) -> Result<PackageInitialization<'a>, String> {
-    if manifest.len() > 65536 {
-        return Err("package manifest exceeds 64 KiB".into());
+    let plan = resolution::plan(manifest, files)?;
+    if plan.extended {
+        return Err("expected a literal package export map".into());
     }
-    let manifest: Manifest =
-        serde_json::from_str(manifest).map_err(|e| format!("invalid package export map: {e}"))?;
-    if manifest.exports.is_empty() {
-        return Err("empty package export map".into());
+    initialize(&plan.entries, files)
+}
+
+#[doc = "# Errors
+Requires a frozen package manifest, exact source-to-output paths and complete emitted module inventories. All other package inputs must be unchanged."]
+pub fn compare_package<'a>(
+    manifest: &str,
+    files: [&Files<'a>; 2],
+) -> Result<PackageComparison<'a>, String> {
+    let plan = resolution::plan(manifest, files)?;
+    if !plan.extended {
+        return initialize(&plan.entries, files).map(PackageComparison::Literal);
     }
+    let [left, right] = files;
+    let identical = left.len() == right.len()
+        && left.iter().zip(right).all(|((x, a), (y, b))| {
+            x == y && a.path == b.path && a.text.is_some() && a.text == b.text
+        });
+    let graph = if identical {
+        None
+    } else {
+        Some(initialize(&plan.entries, files)?)
+    };
+    Ok(PackageComparison::Resolved {
+        entries: plan.entries,
+        graph,
+    })
+}
+
+fn initialize<'a>(
+    public: &[PackageEntry],
+    files: [&Files<'a>; 2],
+) -> Result<PackageInitialization<'a>, String> {
     let mut remaining = 4096;
     let modules = [
         tree(files[0], &mut remaining)?,
@@ -199,12 +207,12 @@ pub fn package_initialization<'a>(
     let bodies = pair_bodies(&modules)?;
     environments(&modules, &bodies)?;
     let mut entries = Vec::new();
-    for (subpath, target) in manifest.exports {
-        if subpath != "." {
-            relative(&subpath)?;
-        }
-        let source = relative(&target)?;
-        let [a, b] = [0, 1].map(|i| entry(&modules[i], files[i], source));
+    let unique: BTreeSet<_> = public
+        .iter()
+        .map(|item| (&item.subpath, &item.source))
+        .collect();
+    for (subpath, source) in unique {
+        let [a, b] = [0, 1].map(|i| entry(&modules[i], source));
         let roots = [a?, b?];
         if !named(
             &modules[0][roots[0]].record.exports,
@@ -222,8 +230,8 @@ pub fn package_initialization<'a>(
             return Err(format!("{subpath}: public execution order changed"));
         }
         entries.push(Entry {
-            subpath,
-            source: source.into(),
+            subpath: subpath.clone(),
+            source: source.clone(),
             roots,
             evaluation,
         });

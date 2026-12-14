@@ -1,5 +1,5 @@
 use super::{BTreeMap, Json, Snapshot, changes, compiler, identity, initial_report, json, sha256};
-use parity_core::{ECMA262_REVISION, initialization};
+use parity_core::{ECMA262_REVISION, PackageComparison, initialization};
 
 fn configure(report: &mut Json) {
     *report = initial_report();
@@ -51,16 +51,54 @@ fn manifest(trees: &[Snapshot; 2], outputs: &[Snapshot; 2]) -> Result<(), String
     Ok(())
 }
 
+const LITERAL_CONTRACT: &str = "Only the unchanged root package.json exports map selects entries. Targets denote exact source files under pinned isolated ESM emission. No other entry mechanism, conditional resolution, filesystem or private path observation.";
+
 fn package_profile(report: &mut Json) {
     report["schema_version"] = json!("parity.package.v1");
     report["semantic_model"] = json!("closed-package-esm-v1");
     report["scope"] = json!(
         "Every literal package export as a fresh public entry. No private path, bundler, framework, native package loader, build or type API guarantee."
     );
-    report["assumptions"].as_array_mut().expect("initialization assumptions").push(json!("Only the unchanged root package.json exports map selects entries. Targets denote exact source files under pinned isolated ESM emission. No other entry mechanism, conditional resolution, filesystem or private path observation."));
+    report["assumptions"]
+        .as_array_mut()
+        .expect("initialization assumptions")
+        .push(json!(LITERAL_CONTRACT));
     report["trusted_computing_base"].as_array_mut().expect("initialization trust").push(json!("Parity manifest decoding, public target mapping, executable body pairing and live cell correspondence"));
     report["resource_budget"]["public_entries"] = json!(128);
     report["package_rule"] = json!({"model":"package-entries-v1","theorem":"Parity.Package.entries","sha256":sha256(crate::proof::PACKAGE.as_bytes()),"checked_during_emission":false});
+}
+
+fn resolved(report: &mut Json, entries: &[parity_core::PackageEntry], identical: bool) {
+    report["semantic_model"] = json!("package-export-map-v1");
+    report["scope"] = json!(
+        "Canonical public subpaths reaching emitted sources on either side, checked for every flat condition branch. No bundler, type API, deployment or native loader guarantee."
+    );
+    report["resolution_rule"] = json!({"model":"package-resolution-v1","theorem":"Parity.PackageResolution.sameEntry","sha256":sha256(crate::proof::PACKAGE_RESOLUTION.as_bytes()),"checked_during_emission":false});
+    if identical {
+        let object = report.as_object_mut().expect("package report");
+        object.remove("rule");
+        object.remove("package_rule");
+        report["observable_equivalence"] = json!(
+            "Identical emitted bytes, source and runtime paths and fixed non-module artifacts. No claim that linking succeeds."
+        );
+        report["input_domain"] =
+            json!("All runtime inputs under the shared emission and loader contract.");
+        report["assumptions"] = json!([
+            "Stable snapshots and identical execution environment, dependency resolution, external inputs and host choices.",
+            "Only the pinned isolated TypeScript emission and unchanged non-module artifacts are consumed. No observation of original source or builds."
+        ]);
+        report["trusted_computing_base"] = json!([
+            "Git, OS, filesystem, SHA-256 and pinned TypeScript native compiler and libraries",
+            "Parity snapshot comparison, manifest decoding and public target mapping"
+        ]);
+    } else {
+        report["assumptions"]
+            .as_array_mut()
+            .expect("package assumptions")
+            .retain(|item| item != LITERAL_CONTRACT);
+    }
+    report["assumptions"].as_array_mut().expect("package assumptions").push(json!("The unchanged exports map is authoritative. Exact case-sensitive source targets, canonical subpaths and the same active conditions on both sides. No private paths or other entry mechanisms."));
+    report["resolution"] = json!(entries);
 }
 
 fn package(
@@ -106,11 +144,25 @@ fn package(
     });
     let [a, b] = files;
     let (a, b) = (a?, b?);
-    let graph = parity_core::package_initialization(manifest, [&a, &b])?;
-    report["graph"] = json!(graph);
-    report["coverage"] =
-        json!({"public_entries":graph.entry_count(),"modules":[a.len(),b.len()],"unresolved":0});
-    report["evidence_kind"] = json!("package_initialization");
+    let (count, graph) = match parity_core::compare_package(manifest, [&a, &b])? {
+        PackageComparison::Literal(graph) => (graph.entry_count(), Some(graph)),
+        PackageComparison::Resolved { entries, graph } => {
+            resolved(report, &entries, graph.is_none());
+            let count = entries.chunk_by(|x, y| x.subpath == y.subpath).count();
+            (count, graph)
+        }
+    };
+    report["coverage"] = json!({"public_entries":count,"modules":[a.len(),b.len()],"unresolved":0});
+    if let Some(graph) = graph {
+        report["graph"] = json!(graph);
+        report["evidence_kind"] = json!("package_initialization");
+    } else {
+        report["evidence_kind"] = json!("package_emitted_identity");
+        report["artifacts"]=Json::Array(outputs[0].files.iter().map(|(name,file)|{
+            let source=&trees[0].files[name];
+            json!({"source":source.path,"runtime":name,"source_sha256":[source.digest,trees[1].files[name].digest],"emitted_sha256":file.digest})
+        }).collect());
+    }
     report["status"] = json!("PROVEN_EQUIVALENT");
     Ok(())
 }

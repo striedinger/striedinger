@@ -52,6 +52,8 @@ fn package_targets_are_explicit_unique_exact_and_present() {
     for manifest in [
         "{}",
         "[]",
+        r#"["./api.js"]"#,
+        r#"[{"exports":"./api.js"}]"#,
         r#"{"exports":{}}"#,
         r#"{"exports":{"./*":"./api.js"}}"#,
         r#"{"exports":{"import":"./api.js"}}"#,

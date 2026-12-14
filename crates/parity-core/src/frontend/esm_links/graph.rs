@@ -7,7 +7,9 @@ use oxc_ast::{
 };
 use oxc_semantic::Semantic;
 use oxc_span::{GetSpan, SourceType};
-pub use package::{PackageInitialization, package_initialization};
+pub use package::{
+    PackageComparison, PackageEntry, PackageInitialization, compare_package, package_initialization,
+};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 

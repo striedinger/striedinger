@@ -226,3 +226,7 @@ No run supplies a domain. Each scalar independently ranges over binary64 numbers
 ## Historical primitive measurements
 
 On an AMD EPYC 9V74 x86-64 Linux container limited to four CPU equivalents and 16 GiB, a release run on the application sources at `68aa9cd` used Rust 1.100.1, TypeScript 7.0.2, Node 26.13.1 and Z3 5.5.0. Medians across the eight different declarations were 55.84 ms for emitted JavaScript, 67.75 ms for refactors and 92.23 ms for detecting regressions. Each comparison starts a fresh CLI. These are single-run `duration_ms` values including parsing and tool subprocesses, excluding the outer Python harness, TypeScript compilation and CLI startup. The sample describes these selected functions only. It estimates neither repository coverage nor sustained throughput.
+
+### Public package entry checks
+
+Run `python3 crates/parity-cli/applications/check.py --release` after building the release CLI. [The package cases](package_resolution_cases.py) use native Node imports with multiple condition sets to check a live counter through aliases in both directions. They also check missing and changed branches, export swaps, added subpaths, changed JSX output and evidence mutations. See [the supported resolution rules and pinned package comparison](../../parity-core/docs/emission.md#patterns-and-ordered-conditions). Package results stay separate from the web gate.
