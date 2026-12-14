@@ -1,12 +1,15 @@
+mod observer;
 use super::{
-    Instant, Json, MAX_TRIALS, Snapshot, execute, json, receipt, record_witnesses, sources,
+    Instant, Json, MAX_BYTES, MAX_TRIALS, Snapshot, execute_encoded, json, receipt,
+    record_witnesses, sources,
 };
-use parity_core::{DispatchWitness, regexp_dispatch};
+use parity_core::regexp_dispatch;
 
 struct Trial {
     index: usize,
     input: Json,
-    witness: DispatchWitness,
+    expected: [bool; 2],
+    witness: Json,
 }
 
 fn trial(outputs: &[Snapshot; 2], index: usize, row: &Json) -> Option<Trial> {
@@ -19,30 +22,63 @@ fn trial(outputs: &[Snapshot; 2], index: usize, row: &Json) -> Option<Trial> {
     Some(Trial {
         index,
         input: json!({"mode":witness.mode,"name":witness.export,"methods":witness.methods,"sources":sources}),
-        witness,
+        expected: witness.sites.each_ref().map(|s| s.unicode),
+        witness: json!(witness),
     })
 }
 
-fn confirm(trials: Vec<Trial>, changes: &mut [Json], receipt: &mut Json) -> Result<(), String> {
-    let input: Vec<_> = trials.iter().map(|t| &t.input).collect();
-    let output = execute(&json!({"dispatch":input}), receipt)?;
+fn encode(trials: &mut Vec<Trial>, limit: usize) -> Result<String, String> {
+    let mut work = br#"{"dispatch":["#.to_vec();
+    let start = work.len();
+    trials.retain(|trial| {
+        let mark = work.len();
+        if mark != start {
+            work.push(b',');
+        }
+        serde_json::to_writer(&mut work, &trial.input).expect("JSON trial");
+        if work.len() + 2 > limit {
+            work.truncate(mark);
+            return false;
+        }
+        true
+    });
+    if trials.is_empty() {
+        return Err("Replay byte limit exceeded".into());
+    }
+    work.extend_from_slice(b"]}");
+    String::from_utf8(work).map_err(|e| e.to_string())
+}
+
+fn confirm(
+    method: &str,
+    mut trials: Vec<Trial>,
+    changes: &mut [Json],
+    receipt: &mut Json,
+) -> Result<(), String> {
+    let input = encode(&mut trials, MAX_BYTES)?;
+    let output = execute_encoded(&input, receipt)?;
     let results = output["results"]
         .as_array()
         .filter(|r| r.len() == trials.len())
         .ok_or("Missing dispatch results")?;
     let mut witnesses = Vec::new();
     for (t, observed) in trials.into_iter().zip(results) {
-        let [before, after] = t.witness.sites.each_ref().map(|s| s.unicode);
+        let [before, after] = t.expected;
         if before == after || *observed != json!([before, after]) {
             continue;
         }
-        witnesses.push((t.index, json!(t.witness)));
+        let mut witness = t.witness;
+        if method == "regexp_exec_replay" {
+            witness["escaped_unicode"] = observed.clone();
+        }
+        witnesses.push((t.index, witness));
     }
-    record_witnesses("dispatch_replay", witnesses, changes, receipt, &output)
+    record_witnesses(method, witnesses, changes, receipt, &output)
 }
 
 pub(in crate::app::emission) fn run(
     outputs: &[Snapshot; 2],
+    identities: &super::BTreeMap<String, Json>,
     changes: &mut [Json],
     report: &mut Json,
 ) {
@@ -52,6 +88,11 @@ pub(in crate::app::emission) fn run(
     {
         return;
     }
+    run_direct(outputs, changes, report);
+    observer::run(outputs, identities, changes, report);
+}
+
+fn run_direct(outputs: &[Snapshot; 2], changes: &mut [Json], report: &mut Json) {
     let start = Instant::now();
     let trials: Vec<_> = changes
         .iter()
@@ -76,7 +117,7 @@ pub(in crate::app::emission) fn run(
         "Oxc strict ESM, symbol resolution and Parity prefix and flag extraction",
         "Node WebAssembly isolation, QuickJS, Emscripten and the pinned worker"
     ]);
-    if let Err(message) = confirm(trials, changes, &mut receipt) {
+    if let Err(message) = confirm("dispatch_replay", trials, changes, &mut receipt) {
         receipt["diagnostic"] = json!(message);
     }
     receipt["duration_ms"] = json!(start.elapsed().as_secs_f64() * 1000.);
@@ -85,7 +126,28 @@ pub(in crate::app::emission) fn run(
 
 #[cfg(test)]
 mod tests {
+    use super::super::execute;
     use super::*;
+
+    #[test]
+    fn encoded_budget_keeps_results_aligned() {
+        let trial = |index, input| Trial {
+            index,
+            input,
+            expected: [false, true],
+            witness: Json::Null,
+        };
+        let mut trials = vec![
+            trial(0, json!("a\n\"b")),
+            trial(1, json!("\0".repeat(64))),
+            trial(2, json!("c")),
+        ];
+        let expected = json!({"dispatch":["a\n\"b","c"]}).to_string();
+        assert_eq!(encode(&mut trials, expected.len()).unwrap(), expected);
+        assert_eq!(trials.iter().map(|t| t.index).collect::<Vec<_>>(), [0, 2]);
+        let mut oversized = vec![trial(0, json!("\0".repeat(40)))];
+        assert!(encode(&mut oversized, 80).is_err());
+    }
 
     #[test]
     fn only_escaped_caller_tokens_count() {

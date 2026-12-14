@@ -1,4 +1,6 @@
+mod observer;
 use super::emitted_jsx::{exported, inspect, name, read, stable};
+pub use observer::{RegExpObservation, regexp_observation};
 use oxc_ast::ast::{
     ArrayExpressionElement, BindingPattern, ChainElement, Declaration, Expression, Function,
     ObjectPropertyKind, Program, PropertyKey, RegExpLiteral, Statement, VariableDeclaration,

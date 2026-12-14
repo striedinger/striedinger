@@ -648,6 +648,120 @@
       "line": 22734,
       "url": "https://tc39.es/ecma262/#sec-runtime-semantics-forin-div-ofbodyevaluation-lhs-stmt-iterator-lhskind-labelset",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L22734"
+    },
+    {
+      "id": "sec-getmethod",
+      "line": 6082,
+      "url": "https://tc39.es/ecma262/#sec-getmethod",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L6082"
+    },
+    {
+      "id": "sec-string.prototype.match",
+      "line": 36248,
+      "url": "https://tc39.es/ecma262/#sec-string.prototype.match",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L36248"
+    },
+    {
+      "id": "sec-string.prototype.matchall",
+      "line": 36267,
+      "url": "https://tc39.es/ecma262/#sec-string.prototype.matchall",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L36267"
+    },
+    {
+      "id": "sec-string.prototype.replace",
+      "line": 36413,
+      "url": "https://tc39.es/ecma262/#sec-string.prototype.replace",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L36413"
+    },
+    {
+      "id": "sec-string.prototype.replaceall",
+      "line": 36527,
+      "url": "https://tc39.es/ecma262/#sec-string.prototype.replaceall",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L36527"
+    },
+    {
+      "id": "sec-string.prototype.search",
+      "line": 36572,
+      "url": "https://tc39.es/ecma262/#sec-string.prototype.search",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L36572"
+    },
+    {
+      "id": "sec-string.prototype.split",
+      "line": 36610,
+      "url": "https://tc39.es/ecma262/#sec-string.prototype.split",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L36610"
+    },
+    {
+      "id": "sec-string.prototype.trim",
+      "line": 36792,
+      "url": "https://tc39.es/ecma262/#sec-string.prototype.trim",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L36792"
+    },
+    {
+      "id": "sec-string.prototype.trimstart",
+      "line": 36844,
+      "url": "https://tc39.es/ecma262/#sec-string.prototype.trimstart",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L36844"
+    },
+    {
+      "id": "sec-string.prototype.trimend",
+      "line": 36831,
+      "url": "https://tc39.es/ecma262/#sec-string.prototype.trimend",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L36831"
+    },
+    {
+      "id": "sec-string.prototype.tolowercase",
+      "line": 36728,
+      "url": "https://tc39.es/ecma262/#sec-string.prototype.tolowercase",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L36728"
+    },
+    {
+      "id": "sec-string.prototype.touppercase",
+      "line": 36761,
+      "url": "https://tc39.es/ecma262/#sec-string.prototype.touppercase",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L36761"
+    },
+    {
+      "id": "sec-regexp.prototype-%symbol.match%",
+      "line": 39516,
+      "url": "https://tc39.es/ecma262/#sec-regexp.prototype-%25symbol.match%25",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L39516"
+    },
+    {
+      "id": "sec-regexp.prototype-%symbol.replace%",
+      "line": 39579,
+      "url": "https://tc39.es/ecma262/#sec-regexp.prototype-%25symbol.replace%25",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L39579"
+    },
+    {
+      "id": "sec-regexp.prototype-%symbol.search%",
+      "line": 39650,
+      "url": "https://tc39.es/ecma262/#sec-regexp.prototype-%25symbol.search%25",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L39650"
+    },
+    {
+      "id": "sec-regexp.prototype-%symbol.split%",
+      "line": 39715,
+      "url": "https://tc39.es/ecma262/#sec-regexp.prototype-%25symbol.split%25",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L39715"
+    },
+    {
+      "id": "sec-regexp-prototype-%symbol.matchall%",
+      "line": 39548,
+      "url": "https://tc39.es/ecma262/#sec-regexp-prototype-%25symbol.matchall%25",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L39548"
+    },
+    {
+      "id": "sec-createregexpstringiterator",
+      "line": 40125,
+      "url": "https://tc39.es/ecma262/#sec-createregexpstringiterator",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L40125"
+    },
+    {
+      "id": "sec-%regexpstringiteratorprototype%.next",
+      "line": 40157,
+      "url": "https://tc39.es/ecma262/#sec-%25regexpstringiteratorprototype%25.next",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L40157"
     }
   ]
 }

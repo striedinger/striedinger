@@ -48,10 +48,14 @@ fn workspace() -> Result<&'static Path, String> {
 
 fn execute(work: &Json, receipt: &mut Json) -> Result<Json, String> {
     let input = serde_json::to_string(work).map_err(|e| e.to_string())?;
+    execute_encoded(&input, receipt)
+}
+
+fn execute_encoded(input: &str, receipt: &mut Json) -> Result<Json, String> {
     if input.len() > MAX_BYTES {
         return Err("Replay byte limit exceeded".into());
     }
-    let output = probes::run_node(WORKER, &input, receipt, Some(workspace()?))?;
+    let output = probes::run_node(WORKER, input, receipt, Some(workspace()?))?;
     if output["wasm_sha256"] != ENGINE || !output["node"].is_string() {
         return Err("Replay engine mismatch".into());
     }

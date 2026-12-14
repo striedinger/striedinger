@@ -590,6 +590,35 @@ The original propagates `off` and the candidate propagates `on`. The caller obse
 
 Only synchronous direct named exports with the restricted prefix above are considered. Prefix traversal can inspect the first condition of an `if` or conditional expression, a unary operand, the left operand of a binary operation or the object of a member access. No branch outcome is presumed. A prior exception, a suppressed throw or any discrepancy with the predicted pair leaves the change unresolved by this check. All optional assumption profiles disable these replays.
 
+### Following RegExpExec through string methods
+
+The default runtime profile can also find an escaped exception after string operations in a linked module. Here a standard caller and one with an overridden method have different observation contracts.
+
+```js
+export function clean(value) {
+  const text = value.trim().toUpperCase();
+  return text.replaceAll(/z/g, "");
+}
+```
+
+Compare with `/z/gu`. Calling either export on `"a"` under standard intrinsics returns `"A"`. A caller may replace `RegExp.prototype.exec` after module evaluation. An override that receives `"A"` can read the receiver’s intrinsic `unicode` getter and throw one of two distinct private objects. Even a failed standard match would reach the override. Which object escapes is observable. That caller disproves unrestricted substitution. It gives no evidence that a deployed app patches the prototype or that standard matching results differ.
+
+| Entry operation              | Reason for dispatch or rejection                                                                                                                                                                    |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `exec`, `test`               | Direct lookup or [RegExpExec](https://tc39.es/ecma262/#sec-regexpexec) after conversion. Only primitive strings qualify.                                                                            |
+| `match`, `search`, `replace` | The string methods delegate to the corresponding symbol method. The standard RegExp symbol implementations use RegExpExec. A function replacement is never invoked if the first exec throws.        |
+| `replaceAll`                 | [The global flag check](https://tc39.es/ecma262/#sec-string.prototype.replaceall) precedes delegation. A non-global literal cannot provide this witness.                                            |
+| `split`                      | [The splitter](https://tc39.es/ecma262/#sec-regexp.prototype-%25symbol.split%25) is a new RegExp under standard species. Adding sticky preserves the Unicode bit. Only the omitted limit qualifies. |
+| `matchAll`                   | The global flag is required. [Iterator creation](https://tc39.es/ecma262/#sec-createregexpstringiterator) alone does not call exec. Require direct consumption through `.next()`.                   |
+
+**Independent check.** Run `lean crates/parity-core/proofs/RegExpExec.lean`. The [Lean model](../proofs/RegExpExec.lean) separates selection, iterator resumption and propagation of a private throw. It assumes a valid pattern, a primitive string, standard symbol methods and species, successful setup and a first exec that always throws the token for the receiver’s Unicode bit. It treats all normal completions as one observation. For every global, Unicode and sticky flag combination in this model, `escapedExactly` characterizes when the predicted token escapes. `distinguished` characterizes when changing just the Unicode bit changes the observation. The application suite checks the file digest and both axiom reports. Mapping ECMA-262, the sources and the execution engine to this model remains trusted. The CLI reports observed differences only.
+
+**How to read the evidence.** Run `parity emission --runtime before after` with default assumptions. Look for `regexp_exec_replay` in the report and in individual change methods. Each witness records a direct export, its positional `inputs`, the predicted primitive `exec_argument`, method, sites and escaped tokens. The sites contain half-open UTF-8 byte ranges in each emitted root. `escaped_unicode` gives the token index on each side, in original and candidate order. The two entries must differ and agree with `sites[].unicode`. Inspect `dependencies` for module IDs, paths and SHA-256 hashes in evaluation order. Validate saved results by recomputing them from trusted inputs. The receipt digest alone cannot authenticate a report.
+
+**Supported prefix.** The [frontend](../src/frontend/dispatch/observer.rs) predicts the first relevant call on a restricted path through a synchronous named export with one to eight stable plain parameters. Each input is the primitive string `"a"`, regardless of annotations. It follows local bindings, trimming and ASCII case conversion on the two reachable values `"a"` and `"A"`. A guard that tests the negation of one of those nonempty strings without an else can be skipped. The analysis may follow an expression’s first evaluated operand or receiver. It does not assume a later branch, a custom coercion or arbitrary helper call succeeds. The receiver must come from a literal or its stable binding. The pinned [ECMA-262 clauses](../conformance/specification-index.json) define dispatch. The [independent tests](../../parity-cli/applications/regexp_exec_cases.py) replay reviewed modules on Node and Bun.
+
+**Execution and limits.** Existing direct witnesses take precedence. The [linked replay](../../parity-cli/src/app/emission/replay/dispatch/observer.rs) checks the same acyclic local graph and identical dependency bytes on both sides. It declines normalized dependencies, external packages, active initialization and segmenter bridges. Each side runs the complete emitted modules in a fresh isolated QuickJS Wasm guest. Only the correct private object escaping the call after the predicted single string argument can count. Return, catch, failed link, pending jobs and interruption give no credit. Search at most 64 direct exports per root, one predicted call per module pair, nine modules per graph, eight requests per module and 64 trials per worker. The 1 MiB request cap includes JSON escaping and metadata. Trials that do not fit remain unresolved. Standard guest replay limits apply. Only a confirmed difference can update a module verdict. There is no positive proof from this search.
+
 ### Direct regular expression tests and matches
 
 ```sh

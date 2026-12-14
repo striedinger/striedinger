@@ -104,14 +104,18 @@ def verify_namespaces(report):
                 or any(witness[side] != sorted(set(witness[side])) for side in ("original", "candidate"))):
             raise ValueError("Expected different ordered namespace keys")
         for side in witness["dependencies"]:
-            if len({item["id"] for item in side}) != len(side) or len({item["path"] for item in side}) != len(side):
-                raise ValueError("Duplicate module binding")
-            for item in side:
-                path, sha = item["path"], item["sha256"]
-                if (path not in (item["id"], item["id"] + ".js") or path == row["runtime_path"]
-                        or seen.setdefault(path, sha) != sha
-                        or (path in changes and changes[path]["emitted_sha256"] != [sha, sha])):
-                    raise ValueError("Inconsistent dependency binding")
+            verify_dependencies(row, side, changes, seen)
+
+
+def verify_dependencies(row, side, changes, seen):
+    if len({item["id"] for item in side}) != len(side) or len({item["path"] for item in side}) != len(side):
+        raise ValueError("Duplicate module binding")
+    for item in side:
+        path, sha = item["path"], item["sha256"]
+        if (path not in (item["id"], item["id"] + ".js") or path == row["runtime_path"]
+                or seen.setdefault(path, sha) != sha
+                or (path in changes and changes[path]["emitted_sha256"] != [sha, sha])):
+            raise ValueError("Inconsistent dependency binding")
 
 
 def witnessed_rows(report, method, version):
@@ -167,6 +171,26 @@ def verify_dispatch(report):
         if (left["unicode"] == right["unicode"] or row["emitted_sha256"][0] == row["emitted_sha256"][1]
                 or any(site[key][0] >= site[key][1] for site in (left, right) for key in ("call", "pattern"))):
             raise ValueError("Invalid receiver witness")
+
+
+def verify_regexp_exec(report):
+    rows = witnessed_rows(report, "regexp_exec_replay", "parity.regexp-exec-replay.v1")
+    if not rows:
+        return
+    changes = {r["runtime_path"]: r for r in report["changes"]}
+    selectors = {s["paths"][0]: s for s in report["selector_evidence"]["changes"]}
+    seen = {}
+    for row in rows:
+        path = row["runtime_path"]
+        item = selectors.get(path)
+        witness = row["replay"]
+        if (not item or item["paths"] != [path, path] or item["sha256"] != row["emitted_sha256"]
+                or item["status"] != "UNSUPPORTED" or row["emitted_sha256"][0] == row["emitted_sha256"][1]):
+            raise ValueError("Invalid RegExpExec subject")
+        if (witness["escaped_unicode"] != [s["unicode"] for s in witness["sites"]]
+                or any(s[k][0] >= s[k][1] for s in witness["sites"] for k in ("call", "pattern"))):
+            raise ValueError("RegExpExec prediction and escaped tokens disagree")
+        verify_dependencies(row, witness["dependencies"], changes, seen)
 
 
 def verify_iterations(report):
@@ -226,6 +250,7 @@ def verify_iterations(report):
 
 def verify_replays(report):
     verify_iterations(report)
+    verify_regexp_exec(report)
     verify_captures(report)
     verify_dispatch(report)
     verify_namespaces(report)
