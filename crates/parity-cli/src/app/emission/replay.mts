@@ -687,6 +687,13 @@ const auditSource = `
  function trap(target,key){
    if(typeof target[key]==="function")Object.defineProperty(target,key,{value:new Proxy(target[key],{apply:deny,construct:deny})});
  }
+ const applyTest=Reflect.apply;
+ Object.defineProperty(RegExp.prototype,"test",{value:new Proxy(RegExp.prototype.test,{
+   apply(fn,self,args){
+     if(args.length===0||typeof args[0]!=="string")deny();
+     return applyTest(fn,self,args);
+   }
+ })});
  trap(Math,"random");
  trap(Function.prototype,"toString");
  for(const fn of [Function, (async()=>{}).constructor, (function*(){}).constructor, (async function*(){}).constructor]){

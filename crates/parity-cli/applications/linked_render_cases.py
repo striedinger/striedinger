@@ -147,6 +147,10 @@ def rejected(side):
         "apps/web/cycle.ts": 'import {v} from "./tdz"; export const read=v;',
         "apps/web/tdz.tsx": 'import {read} from "./cycle";export const v=1;'
                             'export function View(){return <div ' + role + '>{read}</div>}',
+        "apps/web/coercion.tsx": 'import "./provider";function observe(){const p=/z/;'
+                                 'Object.defineProperty(p,"exec",{get(){throw 2}});'
+                                 'try{p.test({toString(){throw 1}})}catch(e){return e===2}}'
+                                 'export function View(){return observe()?<div ' + role + '>{1}</div>:<p>Same</p>}',
         "apps/web/conflicting.tsx": 'import {hidden} from "./join";'
                                     'export function X(){return <p ' + role + '>{hidden}</p>}',
         "apps/web/unknown.tsx": 'import {x} from "missing";export function X(){return <p ' + role + '>{x}</p>}',
@@ -165,6 +169,7 @@ def rejected(side):
         "deferred": 'Promise.resolve().then(()=>pick());',
         "await": 'await pick();',
         "date": 'Date.now();',
+        "coerce": 'import "./provider";const t=RegExp.prototype.test;try{Reflect.apply(t,/z/,[{}])}catch{}',
     }.items():
         result["apps/web/" + key + ".tsx"] = dep + code + 'export function View(){return <p ' + role + '/>}'
     return result
