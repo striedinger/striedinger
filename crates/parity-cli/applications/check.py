@@ -36,6 +36,7 @@ from capture_cases import check_captures
 from property_cases import check_properties
 from guarded_cases import check_guarded_calls
 from esm_cases import check_esm_links
+from loading_cases import check_loading
 from initialization_cases import check_initialization
 from package_cases import check_package_entries
 from discard_cases import check_discarded_returns
@@ -1628,7 +1629,9 @@ def check_async_probes(cli, folder, validator, emission):
     validator.validate(report)
     probe = report["async_probes"]
     row, = probe["files"]
-    if (proc.returncode != 2 or report["status"] != "UNSUPPORTED" or report["coverage"]["unresolved"] != 1
+    if (proc.returncode != 1 or report["status"] != "NOT_EQUIVALENT" or report["coverage"]["unresolved"]
+            or report["evidence_kind"] != "runtime_loading_replay"
+            or report["changes"][0]["replay"]["denied"] != "./helper.mjs"
             or probe["truncated"] or probe["skipped"] or len(row["sites"]) != 4):
         raise RuntimeError(report)
     check_callback_completion(report, validator, roots)
@@ -1847,6 +1850,7 @@ def check_runtime(cli, folder):
     check_repair(cli, folder, validator)
     check_dispatch(cli, folder)
     check_regexp_exec(cli, folder)
+    check_loading(cli, folder)
     check_captures(cli, folder)
     check_properties(cli, folder)
     check_guarded_calls(cli, folder, emission)

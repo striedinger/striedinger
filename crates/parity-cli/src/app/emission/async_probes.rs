@@ -62,7 +62,9 @@ pub(super) fn run(outputs: &[Snapshot; 2], changes: &[Json], parent: &mut Json) 
     let (mut scanned, mut skipped, mut count) = (0, 0, 0);
     let mut truncated = false;
     for change in changes {
-        if change["status"] != "UNSUPPORTED" || change["method"] != "selector" {
+        if change["method"] != "loading_replay"
+            && (change["status"] != "UNSUPPORTED" || change["method"] != "selector")
+        {
             continue;
         }
         let key = change["runtime_path"].as_str().expect("emitted path");

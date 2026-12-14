@@ -43,7 +43,7 @@ pub struct ProjectGraph {
     pub(super) react_jsx: bool,
 }
 
-fn safe(path: &str) -> bool {
+pub(super) fn safe(path: &str) -> bool {
     path.len() <= 1024
         && path
             .bytes()

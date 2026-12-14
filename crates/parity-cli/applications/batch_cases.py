@@ -145,13 +145,21 @@ def check_batches(cli, folder, validator, emission):
     evidence["entries"][0]["counterexample"]["candidate"].clear()
     if validator.is_valid(report):
         raise RuntimeError("Accepted incomplete cancellation evidence")
-    for dependency in ("export function unused() { return 1 }", "export const missing = sideEffect()"):
+    for dependency, common in (("export function unused() { return 1 }", ""),
+                               ("export const missing = sideEffect()", 'import "./helper.mjs";'),
+                               ("export const missing = sideEffect()", "")):
         for side, path in enumerate(roots):
-            (path / "entry.mts").write_text('import {missing} from "./dep.mjs";' + example(side))
+            (path / "entry.mts").write_text('import {missing} from "./dep.mjs";' + common + example(side))
             (path / "dep.mts").write_text(dependency)
         proc = subprocess.run([cli, "emission", "--runtime", *roots], capture_output=True, timeout=60)
         blocked = json.loads(proc.stdout)
         verify_results(blocked, proc.returncode)
+        if not common and "sideEffect" in dependency:
+            if (proc.returncode != 1 or blocked["evidence_kind"] != "runtime_loading_replay"
+                    or "async_iteration_replay" in blocked
+                    or blocked["changes"][0]["replay"]["denied"] != "./helper.mjs"):
+                raise RuntimeError("Only static loading may distinguish this graph")
+            continue
         if (proc.returncode != 2 or blocked["status"] != "UNSUPPORTED"
                 or blocked["batch_checks"]["status"] != "NOT_EQUIVALENT"
                 or blocked["coverage"]["different"] or blocked["coverage"]["unresolved"] != 1):

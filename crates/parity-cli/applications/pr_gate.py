@@ -10,6 +10,7 @@ from jsonschema import Draft202012Validator, ValidationError
 from referencing import Registry, Resource
 
 from csp_witness import confirm
+from loading_evidence import verify_loading
 from promise_witness import confirm_promises
 
 
@@ -249,6 +250,7 @@ def verify_iterations(report):
 
 
 def verify_replays(report):
+    verify_loading(report)
     verify_iterations(report)
     verify_regexp_exec(report)
     verify_captures(report)
@@ -383,6 +385,9 @@ def supplement(report, repo, output, summary, *, home=None):
         return git(repo, "cat-file", "blob", spec)
 
     pending = {row["runtime_path"] for row in report["changes"] if row["status"] == "UNSUPPORTED"}
+    linked = {r["runtime_path"] for r in report["changes"] if r["method"] == "loading_replay"
+              and r["status"] == "NOT_EQUIVALENT"}
+    recorded = set()
     confirmed = {}
     coverage = report["coverage"]
     evidence_sets = [("route", confirm(report, read_blob)),
@@ -395,9 +400,13 @@ def supplement(report, repo, output, summary, *, home=None):
             raise ValueError("Unbound web witness")
         for witness in evidence["counterexamples"]:
             path = witness["path"]
-            if path not in pending or path in confirmed or witness["original"] == witness["candidate"]:
+            if (path not in pending and path not in linked) or path in recorded or witness["original"] == witness["candidate"]:
                 raise ValueError("Duplicate, stale or equal web observations")
-            confirmed[path] = kind
+            recorded.add(path)
+            if path in pending:
+                confirmed[path] = kind
+            else:
+                summary.setdefault("corroborated", {})[path] = kind
         data = (json.dumps(evidence, indent=2) + "\n").encode()
         (output / f"{kind}-witnesses.json").write_bytes(data)
         summary[f"{kind}_witnesses_sha256"] = hashlib.sha256(data).hexdigest()

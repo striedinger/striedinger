@@ -6,6 +6,7 @@ import subprocess
 
 from jsonschema import Draft202012Validator, ValidationError
 from referencing import Registry, Resource
+from pr_gate import verify_results
 
 
 STATE = """globalThis.trace.push("state");
@@ -113,8 +114,12 @@ def check_initialization(cli, folder, emission):
     good = compare(before, after, True)
     compare(after, before, True)
     check_tampering(good, [before[1], after[1]], validator)
-    if subprocess.run([cli, "emission", "--runtime", before[0], after[0]],
-                      capture_output=True, timeout=60).returncode != 2:
+    default = subprocess.run([cli, "emission", "--runtime", before[0], after[0]],
+                             capture_output=True, timeout=60)
+    observed = json.loads(default.stdout)
+    verify_results(observed, default.returncode)
+    if (default.returncode != 1 or observed["evidence_kind"] != "runtime_loading_replay"
+            or observed["changes"][0]["replay"]["denied"] != "./cold.mjs"):
         raise RuntimeError("Closed host leaked into the default model")
     effect = 'globalThis.trace.push("loaded");\n' + COLD
     compare(build("effect-before", BEFORE, cold=effect),

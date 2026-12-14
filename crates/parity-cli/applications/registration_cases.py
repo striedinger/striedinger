@@ -69,15 +69,16 @@ def check_registrations(cli, folder, validator, emission, proofs):
         result = json.loads(proc.stdout)
         proofs.validate(result)
         if (result["status"] != status or proc.returncode != (0 if status == "PROVEN_EQUIVALENT" else 2)
-                or result["application_status"] != "UNSUPPORTED"):
+                or result["application_status"] != "NOT_EQUIVALENT"):
             raise RuntimeError(result)
         return result
 
     proc = subprocess.run([cli, "emission", "--runtime", *roots], capture_output=True, timeout=90)
     report = json.loads(proc.stdout)
     validator.validate(report)
-    if proc.returncode != 2 or report["coverage"]["unresolved"] != 1:
-        raise RuntimeError("Registration received aggregate credit")
+    if (proc.returncode != 1 or report["evidence_kind"] != "runtime_loading_replay"
+            or report["changes"][0]["replay"]["denied"] != "./settle.mjs"):
+        raise RuntimeError("Expected a static loading witness independent of registration evidence")
     match, = report["registration_checks"]["analysis"]["matches"]
     for i, side in enumerate(match["path"]["sides"]):
         data = (roots[i].parent / "out/view.mjs").read_bytes()

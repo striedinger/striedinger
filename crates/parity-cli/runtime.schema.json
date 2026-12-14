@@ -230,7 +230,8 @@
         "runtime_capture_replay",
         "runtime_guarded_calls",
         "runtime_async_iteration_replay",
-        "runtime_regexp_exec_replay"
+        "runtime_regexp_exec_replay",
+        "runtime_loading_replay"
       ]
     },
     "specification_revision": { "const": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1" },
@@ -431,6 +432,7 @@
         "checked_during_emission": false
       }
     },
+    "loading_replay": { "$ref": "#/$defs/loadingReplay" },
     "regexp_exec_replay": { "$ref": "#/$defs/regexpExecReplay" },
     "async_iteration_replay": { "$ref": "#/$defs/asyncIterationReplay" },
     "capture_replay": { "$ref": "#/$defs/captureReplay" },
@@ -4882,7 +4884,8 @@
             "dispatch_replay",
             "capture_replay",
             "async_iteration_replay",
-            "regexp_exec_replay"
+            "regexp_exec_replay",
+            "loading_replay"
           ]
         },
         "paths": {
@@ -4971,12 +4974,20 @@
         },
         "else": {
           "if": {
-            "properties": { "method": { "enum": ["async_iteration_replay", "regexp_exec_replay"] } }
+            "properties": {
+              "method": {
+                "enum": ["async_iteration_replay", "regexp_exec_replay", "loading_replay"]
+              }
+            }
           },
           "then": {
-            "if": { "properties": { "method": { "const": "regexp_exec_replay" } } },
-            "then": { "properties": { "replay": { "$ref": "#/$defs/regexpExecWitness" } } },
-            "else": { "properties": { "replay": { "$ref": "#/$defs/asyncIterationWitness" } } }
+            "if": { "properties": { "method": { "const": "loading_replay" } } },
+            "then": { "properties": { "replay": { "$ref": "#/$defs/loadingWitness" } } },
+            "else": {
+              "if": { "properties": { "method": { "const": "regexp_exec_replay" } } },
+              "then": { "properties": { "replay": { "$ref": "#/$defs/regexpExecWitness" } } },
+              "else": { "properties": { "replay": { "$ref": "#/$defs/asyncIterationWitness" } } }
+            }
           },
           "else": {
             "if": { "properties": { "method": { "const": "capture_replay" } } },
@@ -10100,6 +10111,177 @@
         }
       }
     },
+    "loadingReplay": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "trusted_computing_base",
+        "required_node",
+        "required_v8",
+        "resource_budget",
+        "worker_sha256",
+        "duration_ms",
+        "attempted_modules",
+        "status",
+        "abstract_rule"
+      ],
+      "properties": {
+        "schema_version": { "const": "parity.loading-replay.v1" },
+        "scope": {
+          "const": "Static loading and linkage of fresh emitted modules. No module evaluation, application reachability or production loader claim."
+        },
+        "input_domain": {
+          "const": "A host rejects one direct request from the root. All other static requests resolve to local emitted JavaScript. Both roots must also link freely in their own and the shared dependency snapshot."
+        },
+        "observable_equivalence": {
+          "const": "Successful linkage versus rejection with the identical private host token. Only the root with the larger request set may reject."
+        },
+        "trusted_computing_base": {
+          "const": [
+            "TypeScript emission, Oxc static requests, Parity resolution and graph binding",
+            "Node VM SourceTextModule parser and linker, pinned host worker and OS process limits"
+          ]
+        },
+        "required_node": { "const": "v26.13.1" },
+        "required_v8": { "const": "14.6.202.34-node.40" },
+        "resource_budget": {
+          "const": {
+            "address_space_mib": 4096,
+            "batch_bytes": 1048576,
+            "cpu_seconds": 4,
+            "heap_mib": 64,
+            "modules_per_graph": 16,
+            "plans": 128,
+            "requests_per_module": 16,
+            "seconds": 5,
+            "trials": 64
+          }
+        },
+        "worker_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "duration_ms": { "type": "number", "minimum": 0 },
+        "attempted_modules": { "type": "integer", "minimum": 0, "maximum": 64 },
+        "status": { "enum": ["NOT_EQUIVALENT", "INCONCLUSIVE", "TIMEOUT"] },
+        "abstract_rule": {
+          "type": "object",
+          "required": ["theorem", "sha256", "checked_during_emission"],
+          "properties": {
+            "theorem": { "const": "Parity.ModuleLoading.distinguished" },
+            "sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+            "checked_during_emission": { "const": false }
+          },
+          "additionalProperties": false
+        },
+        "confirmed_modules": { "type": "integer", "minimum": 1, "maximum": 64 },
+        "witnesses_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "diagnostic": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false,
+      "if": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } },
+      "then": {
+        "required": ["confirmed_modules", "witnesses_sha256"],
+        "not": { "required": ["diagnostic"] }
+      },
+      "else": {
+        "required": ["diagnostic"],
+        "not": {
+          "anyOf": [{ "required": ["confirmed_modules"] }, { "required": ["witnesses_sha256"] }]
+        }
+      }
+    },
+    "loadingWitness": {
+      "type": "object",
+      "required": ["side", "denied", "graphs", "observations"],
+      "properties": {
+        "side": { "enum": [0, 1] },
+        "denied": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "pattern": "^\\.\\.?/[A-Za-z0-9@./_()\\[\\]-]+$"
+        },
+        "graphs": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": { "$ref": "#/$defs/loadingModule" }
+          }
+        },
+        "observations": {
+          "type": "object",
+          "required": ["control", "restricted", "shared_control", "shared_restricted"],
+          "properties": {
+            "control": { "const": ["linked", "linked"] },
+            "restricted": {
+              "enum": [
+                ["denied", "linked"],
+                ["linked", "denied"]
+              ]
+            },
+            "shared_control": { "const": ["linked", "linked"] },
+            "shared_restricted": {
+              "enum": [
+                ["denied", "linked"],
+                ["linked", "denied"]
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "loadingModule": {
+      "type": "object",
+      "required": ["path", "sha256", "requests"],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "pattern": "^[A-Za-z0-9@./_()\\[\\]-]+$"
+        },
+        "sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "requests": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/loadingEdge" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "loadingEdge": {
+      "type": "object",
+      "required": ["specifier", "span", "target"],
+      "properties": {
+        "specifier": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "pattern": "^\\.\\.?/[A-Za-z0-9@./_()\\[\\]-]+$"
+        },
+        "span": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "integer", "minimum": 0, "maximum": 65536 }
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "pattern": "^[A-Za-z0-9@./_()\\[\\]-]+$"
+        }
+      },
+      "additionalProperties": false
+    },
     "regexpExecReplay": {
       "$ref": "#/$defs/guestReplay",
       "properties": {
@@ -10668,7 +10850,15 @@
       }
     },
     {
-      "if": { "required": ["async_probes"] },
+      "if": {
+        "required": ["async_probes"],
+        "not": {
+          "required": ["loading_replay"],
+          "properties": {
+            "loading_replay": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } }
+          }
+        }
+      },
       "then": {
         "required": ["coverage"],
         "properties": {
@@ -10994,10 +11184,24 @@
                     "properties": { "evidence_kind": { "const": "runtime_dispatch_replay" } }
                   },
                   "else": {
-                    "allOf": [
-                      { "$ref": "urn:parity:emission:v1#/$defs/selectorResult" },
-                      { "$ref": "urn:parity:emission:v1#/$defs/counterexampleResult" }
-                    ]
+                    "if": {
+                      "properties": {
+                        "loading_replay": {
+                          "properties": { "status": { "const": "NOT_EQUIVALENT" } }
+                        },
+                        "status": { "const": "NOT_EQUIVALENT" }
+                      },
+                      "required": ["loading_replay"]
+                    },
+                    "then": {
+                      "properties": { "evidence_kind": { "const": "runtime_loading_replay" } }
+                    },
+                    "else": {
+                      "allOf": [
+                        { "$ref": "urn:parity:emission:v1#/$defs/selectorResult" },
+                        { "$ref": "urn:parity:emission:v1#/$defs/counterexampleResult" }
+                      ]
+                    }
                   }
                 }
               }
@@ -12562,6 +12766,42 @@
             "not": { "contains": { "properties": { "method": { "const": "regexp_exec_replay" } } } }
           },
           "evidence_kind": { "not": { "const": "runtime_regexp_exec_replay" } }
+        }
+      }
+    },
+    {
+      "if": { "required": ["loading_replay"] },
+      "then": {
+        "properties": {
+          "semantic_model": { "const": "isolated-esm-runtime-v3" },
+          "selector_evidence": {
+            "properties": { "status": { "enum": ["UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"] } }
+          }
+        },
+        "required": ["semantic_model", "selector_evidence"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "loading_replay": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } }
+        },
+        "required": ["loading_replay"]
+      },
+      "then": {
+        "properties": {
+          "coverage": { "properties": { "different": { "minimum": 1 } } },
+          "changes": { "contains": { "properties": { "method": { "const": "loading_replay" } } } },
+          "status": { "enum": ["UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT", "NOT_EQUIVALENT"] }
+        },
+        "required": ["coverage", "changes", "status"]
+      },
+      "else": {
+        "properties": {
+          "changes": {
+            "not": { "contains": { "properties": { "method": { "const": "loading_replay" } } } }
+          },
+          "evidence_kind": { "not": { "const": "runtime_loading_replay" } }
         }
       }
     }

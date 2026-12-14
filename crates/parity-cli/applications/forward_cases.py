@@ -28,6 +28,11 @@ def check_array_forward(cli, folder, validator, emission):
         proc = subprocess.run([cli, "emission", "--runtime", *options, *sources], capture_output=True, timeout=60)
         report = json.loads(proc.stdout)
         validator.validate(report)
+        if not options:
+            if (proc.returncode != 1 or report["evidence_kind"] != "runtime_loading_replay"
+                    or report["changes"][0]["replay"]["denied"] != "./guard"):
+                raise RuntimeError("Expected observable loading under default assumptions")
+            return report
         if (proc.returncode, report["status"]) != ((0, "PROVEN_EQUIVALENT") if verified else (2, "UNSUPPORTED")):
             raise RuntimeError(report)
         return report

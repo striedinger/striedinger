@@ -43,7 +43,8 @@ def select(report):
     selected = {}
     for row in report["changes"]:
         name = row["runtime_path"]
-        if (name not in HOSTS or row["status"] != "UNSUPPORTED" or row["method"] != "selector"
+        if (name not in HOSTS
+                or (row["status"], row["method"]) not in (("UNSUPPORTED", "selector"), ("NOT_EQUIVALENT", "loading_replay"))
                 or row["paths"] != [source_name(name)] * 2 or row["source_sha256"] != SOURCE[name]
                 or row["emitted_sha256"] != EMITTED[name]):
             continue
