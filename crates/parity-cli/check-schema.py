@@ -72,6 +72,9 @@ if order["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(order, scope
 paths = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/JsxPaths.lean")
 if paths["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(paths, scope="source equivalence")):
     raise RuntimeError("unexpected path theorem dependencies or scope")
+package = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/Package.lean")
+if package["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(package, scope="source equivalence")):
+    raise RuntimeError("unexpected public entry theorem dependencies or scope")
 initialization = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/Initialization.lean")
 if initialization["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(initialization, scope="source equivalence")):
     raise RuntimeError("unexpected initialization theorem dependencies or scope")

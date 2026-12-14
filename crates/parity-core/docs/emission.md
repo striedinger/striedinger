@@ -110,6 +110,42 @@ The state module runs before the bridge and only once. Reads of `live` still fol
 
 Budget each module at 64 KiB, 8,192 syntax units, 128 prefix declarations, 128 imports, 128 indirect exports and 128 direct exports. The graph permits 256 modules and 4,096 total request, binding and export entries across both sides. The verifier keeps two postorders per entry and spends at most one graph traversal per side per entry after parsing and binding resolution. [CI](../../parity-cli/applications/initialization_cases.py) rechecks digests and schedules, mutates the evidence and compares execution of trusted fixtures with Node and Bun.
 
+### Package entry points and private file changes
+
+```sh
+target/release/parity emission --package-esm before/ after/
+target/release/parity emission --package-esm --against main --root packages/i18n
+target/release/parity verify-proof crates/parity-core/proofs/Package.lean
+```
+
+This model compares all public imports of one package under the [closed synchronous host](#closed-synchronous-initialization). A package can move an implementation to another file and leave a named forwarding module behind. For example, with the following root manifest, both public names are checked even if only the main module changed.
+
+```json
+{
+  "name": "@test/counter",
+  "type": "module",
+  "exports": { ".": "./index.mjs", "./current": "./current.mjs" }
+}
+```
+
+Suppose `index.mjs` originally declares `export let value = 2` and an exported function `inc` that increments it. The other entry forwards `value` under the name `current`. Move the original file to `private.mjs` and replace the contents of `index.mjs` with
+
+```js
+export { value, inc } from "./private.mjs";
+```
+
+The new module layout has a different file set. Both public imports still expose the same live cell through their respective aliases. A copy of the variable in a second module could break that relationship even if both versions read 2 immediately after initialization.
+
+**Boundary.** The root `package.json` must be byte-identical. Use a trusted baseline commit and verifier. The rule reads the snapshot bytes on both sides, requires a single nonempty literal `exports` string or exact subpath map and binds its digest into the report. [Node 26.13.1 package entry points](https://github.com/nodejs/node/blob/e9c277643b0249c50f6e6de5413be8a88ea11b6a/doc/api/packages.md#L284-L408) define the public boundary for package-name imports and explain how direct paths can bypass it. Assume the only consumers use these public entries. Each entry starts with a fresh registry, with the same correspondence across entries. No claim about direct filesystem imports, tooling, a sequence of independently loaded entries or arbitrary Node loader behavior.
+
+Targets name exact source files. A `.ts`, `.tsx`, `.jsx` or `.js` target maps to its emitted `.js` module. A `.mts` or `.mjs` target maps to `.mjs`. This is a TypeScript emission model. Reject missing or differently cased targets, duplicate keys in the export map, conditions, nulls, arrays, wildcards, directory shortcuts, dot segments and traversal through node_modules. A public map may contain at most 128 entries. All non-module artifacts must stay fixed. No implicit main, browser, framework, build or type-resolution rules are applied.
+
+**Verification.** The [checker](../src/frontend/esm_links/graph/package.rs) resolves the complete static graphs separately within the same limits as closed initialization. It pairs all nonempty executable suffixes by exact bytes, first at identical paths and then by a unique remaining match across paths. It rejects ambiguous copies and unmatched bodies, including unreachable ones. Files consisting only of supported imports and named forwarding may appear or disappear. They still contribute dependencies, link obligations and evaluation order. All named exports resolve to a defining module and binding. Each corresponding body must see corresponding imported cells. Namespace imports require identical paths and matching complete exported cell maps. This preserves namespace identity and [key enumeration](https://tc39.es/ecma262/#sec-module-namespace-exotic-objects-ownpropertykeys) as well as subsequent [live reads](https://tc39.es/ecma262/#sec-module-namespace-exotic-objects-get-p-receiver).
+
+For each manifest key compare the full public export map and the projected initialization order using the same injective body mapping. A changed cell, added observable step, changed effect order or unsupported graph blocks the complete comparison. `--closed-esm` retains its original all-files boundary. Neither profile weakens the default PR policy.
+
+**Evidence.** In [the JSON schema](../../parity-cli/package.schema.json), indices refer to the sorted module list on the corresponding side. Each pair in `bodies` maps an original index to a candidate index. Each public entry records the two roots and evaluation schedules. The manifest, raw snapshots, both emissions and every body are hashed. A schema pass alone cannot authenticate correspondence. Recheck the snapshots with the pinned verifier. The [integration tests](../../parity-cli/applications/package_cases.py) check shared cells through native package imports, independent emission and evidence mutations. [Initialization.lean](../proofs/Initialization.lean) verifies schedule construction for abstract actions. [Package.lean](../proofs/Package.lean) proves that a step simulation transfers through aligned schedules, preserving each related public observation, abrupt outcome or divergence trace. The simulation and observation relation are hypotheses. Establishing them from the JavaScript inputs still trusts the compiler, Oxc, Rust matching and the stated host restrictions. Both proofs are checked separately.
+
 ### Array binding commas and line breaks before a dot
 
 The runtime policy also checks the following edits without any additional assumptions.

@@ -51,8 +51,75 @@ fn manifest(trees: &[Snapshot; 2], outputs: &[Snapshot; 2]) -> Result<(), String
     Ok(())
 }
 
-pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
+fn package_profile(report: &mut Json) {
+    report["schema_version"] = json!("parity.package.v1");
+    report["semantic_model"] = json!("closed-package-esm-v1");
+    report["scope"] = json!(
+        "Every literal package export as a fresh public entry. No private path, bundler, framework, native package loader, build or type API guarantee."
+    );
+    report["assumptions"].as_array_mut().expect("initialization assumptions").push(json!("Only the unchanged root package.json exports map selects entries. Targets denote exact source files under pinned isolated ESM emission. No other entry mechanism, conditional resolution, filesystem or private path observation."));
+    report["trusted_computing_base"].as_array_mut().expect("initialization trust").push(json!("Parity manifest decoding, public target mapping, executable body pairing and live cell correspondence"));
+    report["resource_budget"]["public_entries"] = json!(128);
+    report["package_rule"] = json!({"model":"package-entries-v1","theorem":"Parity.Package.entries","sha256":sha256(crate::proof::PACKAGE.as_bytes()),"checked_during_emission":false});
+}
+
+fn package(
+    trees: &[Snapshot; 2],
+    outputs: &[Snapshot; 2],
+    report: &mut Json,
+) -> Result<(), String> {
+    let manifest = trees[0]
+        .package
+        .as_deref()
+        .ok_or("expected a UTF-8 root package.json up to 64 KiB")?;
+    if trees[1].package.as_deref() != Some(manifest) {
+        return Err("package.json must be byte-identical".into());
+    }
+    report["manifest_sha256"] = json!(sha256(manifest.as_bytes()));
+    for side in 0..2 {
+        for (key, file) in &trees[side].files {
+            if !outputs[side].files.contains_key(key)
+                && (outputs[1 - side].files.contains_key(key)
+                    || trees[1 - side]
+                        .files
+                        .get(key)
+                        .is_none_or(|other| file.path != other.path || file.digest != other.digest))
+            {
+                return Err(format!("{key}: non-module artifact changed"));
+            }
+        }
+    }
+    let files = [0, 1].map(|i| {
+        outputs[i]
+            .files
+            .iter()
+            .map(|(path, file)| {
+                Ok((
+                    path.clone(),
+                    parity_core::ProjectFile {
+                        path: &trees[i].files[path].path,
+                        text: Some(file.source()?.text),
+                    },
+                ))
+            })
+            .collect::<Result<BTreeMap<_, _>, String>>()
+    });
+    let [a, b] = files;
+    let (a, b) = (a?, b?);
+    let graph = parity_core::package_initialization(manifest, [&a, &b])?;
+    report["graph"] = json!(graph);
+    report["coverage"] =
+        json!({"public_entries":graph.entry_count(),"modules":[a.len(),b.len()],"unresolved":0});
+    report["evidence_kind"] = json!("package_initialization");
+    report["status"] = json!("PROVEN_EQUIVALENT");
+    Ok(())
+}
+
+pub(super) fn run(args: &[String], report: &mut Json, public: bool) -> Result<(), String> {
     configure(report);
+    if public {
+        package_profile(report);
+    }
     let args = match args {
         [rest @ .., flag, format] if flag == "--format" && format == "json" => rest,
         _ => args,
@@ -64,6 +131,9 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     let (outputs, _) = compiler::pair(&trees, report, false, None)?;
     report["emitted_snapshot_sha256"] = json!(outputs.each_ref().map(identity));
     report["status"] = json!("UNSUPPORTED");
+    if public {
+        return package(&trees, &outputs, report);
+    }
     manifest(&trees, &outputs)?;
     let mut files = BTreeMap::new();
     for (path, left) in &outputs[0].files {

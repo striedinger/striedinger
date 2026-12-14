@@ -390,6 +390,36 @@
       "line": 24876,
       "url": "https://tc39.es/ecma262/#sec-asyncgenerator-definitions-evaluation",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L24876"
+    },
+    {
+      "id": "sec-module-namespace-exotic-objects",
+      "line": 15340,
+      "url": "https://tc39.es/ecma262/#sec-module-namespace-exotic-objects",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L15340"
+    },
+    {
+      "id": "sec-module-namespace-exotic-objects-get-p-receiver",
+      "line": 15494,
+      "url": "https://tc39.es/ecma262/#sec-module-namespace-exotic-objects-get-p-receiver",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L15494"
+    },
+    {
+      "id": "sec-module-namespace-exotic-objects-ownpropertykeys",
+      "line": 15562,
+      "url": "https://tc39.es/ecma262/#sec-module-namespace-exotic-objects-ownpropertykeys",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L15562"
+    },
+    {
+      "id": "sec-modulenamespacecreate",
+      "line": 15575,
+      "url": "https://tc39.es/ecma262/#sec-modulenamespacecreate",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L15575"
+    },
+    {
+      "id": "sec-getmodulenamespace",
+      "line": 29389,
+      "url": "https://tc39.es/ecma262/#sec-getmodulenamespace",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L29389"
     }
   ]
 }

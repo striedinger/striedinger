@@ -1,5 +1,5 @@
 mod graph;
-pub use graph::{Initialization, initialization};
+pub use graph::{Initialization, PackageInitialization, initialization, package_initialization};
 
 use super::parse_bounded;
 use oxc_ast::ast::{

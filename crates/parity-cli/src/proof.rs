@@ -28,6 +28,10 @@ pub(crate) const SEARCH_PARAM: &str = include_str!("../../parity-core/proofs/Sea
 pub(crate) const QUERY_LOADER: &str = include_str!("../../parity-core/proofs/QueryLoader.lean");
 const SEARCH_PARAM_AUDIT: &str = "'Parity.SearchParam.query' does not depend on any axioms";
 const QUERY_LOADER_AUDIT: &str = "'Parity.QueryLoader.sameTrace' does not depend on any axioms";
+pub(crate) const PACKAGE: &str = include_str!("../../parity-core/proofs/Package.lean");
+const PACKAGE_AUDIT: &str = "
+'Parity.Package.transfer' does not depend on any axioms
+'Parity.Package.entries' does not depend on any axioms";
 pub(crate) const INITIALIZATION: &str =
     include_str!("../../parity-core/proofs/Initialization.lean");
 const INITIALIZATION_AUDIT: &str = "
@@ -252,6 +256,7 @@ enum Theorem {
     UnicodeRuns,
     UnicodeMatches,
     RangeWrite,
+    Package,
     Initialization,
     EsmLinks,
     Discard,
@@ -506,6 +511,20 @@ fn describe_query_loader(result: &mut Json) -> (&'static str, Json) {
     ("Parity.QueryLoader.sameTrace", json!([]))
 }
 
+fn describe_package(result: &mut Json) -> (&'static str, Json) {
+    result["scope"] = json!("Public entry schedules with corresponding private module actions");
+    result["semantic_model"] = json!("package-entries-v1");
+    result["evidence_kind"] = json!("lean-package-entries");
+    result["input_domain"] = json!(["abstract-package-entries"]);
+    result["observable_equivalence"] = json!(
+        "same public observations for aligned schedules including abrupt outcomes and divergence"
+    );
+    result["limitations"] = json!([
+        "Abstract simulation theorem only. Assumes action correspondence and agreement of observations on related states. No source or host proof."
+    ]);
+    ("Parity.Package.entries", json!([]))
+}
+
 fn describe_initialization(result: &mut Json) -> (&'static str, Json) {
     result["scope"] = json!("Fresh synchronous dependency forests with shared module actions");
     result["semantic_model"] = json!("initialization-v1");
@@ -606,6 +625,7 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
             ]);
             ("Parity.RangeWrite.traceCorrect", json!([]))
         }
+        Theorem::Package => describe_package(result),
         Theorem::Initialization => describe_initialization(result),
         Theorem::EsmLinks => describe_links(result),
         Theorem::Discard => describe_discard(result),
@@ -685,6 +705,7 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
 fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), String> {
     let (script, expected) = match selected {
         Theorem::RangeWrite => (RANGE_WRITE, RANGE_WRITE_AUDIT),
+        Theorem::Package => (PACKAGE, PACKAGE_AUDIT),
         Theorem::Initialization => (INITIALIZATION, INITIALIZATION_AUDIT),
         Theorem::EsmLinks => (ESM_LINKS, ESM_LINKS_AUDIT),
         Theorem::Discard => (DISCARD, DISCARD_AUDIT),
@@ -754,6 +775,7 @@ pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     let selected = match bytes.as_str() {
         LEGACY => Some(Theorem::Bitwise),
         RANGE_WRITE => Some(Theorem::RangeWrite),
+        PACKAGE => Some(Theorem::Package),
         INITIALIZATION => Some(Theorem::Initialization),
         ESM_LINKS => Some(Theorem::EsmLinks),
         DISCARD => Some(Theorem::Discard),

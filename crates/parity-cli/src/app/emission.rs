@@ -23,9 +23,9 @@ use std::{
 
 pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     if let [flag, rest @ ..] = args
-        && flag == "--closed-esm"
+        && matches!(flag.as_str(), "--closed-esm" | "--package-esm")
     {
-        return initialization::run(rest, report);
+        return initialization::run(rest, report, flag == "--package-esm");
     }
     compare(args, report, None)
 }
