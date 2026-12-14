@@ -214,6 +214,8 @@ fn summarize(
             "runtime_namespace_replay",
         "NOT_EQUIVALENT" if report["regexp_exec_replay"]["status"] == "NOT_EQUIVALENT" =>
             "runtime_regexp_exec_replay",
+        "NOT_EQUIVALENT" if report["regexp_get_replay"]["status"] == "NOT_EQUIVALENT" =>
+            "runtime_regexp_get_replay",
         "NOT_EQUIVALENT" if report["async_iteration_replay"]["status"] == "NOT_EQUIVALENT" =>
             "runtime_async_iteration_replay",
         "NOT_EQUIVALENT" if report["capture_replay"]["status"] == "NOT_EQUIVALENT" =>

@@ -68,7 +68,7 @@ fn confirm(
             continue;
         }
         let mut witness = t.witness;
-        if method == "regexp_exec_replay" {
+        if matches!(method, "regexp_exec_replay" | "regexp_get_replay") {
             witness["escaped_unicode"] = observed.clone();
         }
         witnesses.push((t.index, witness));

@@ -242,6 +242,7 @@
         "runtime_closed_binding",
         "runtime_async_iteration_replay",
         "runtime_regexp_exec_replay",
+        "runtime_regexp_get_replay",
         "runtime_loading_replay"
       ]
     },
@@ -444,6 +445,7 @@
       }
     },
     "loading_replay": { "$ref": "#/$defs/loadingReplay" },
+    "regexp_get_replay": { "$ref": "#/$defs/regexpGetReplay" },
     "regexp_exec_replay": { "$ref": "#/$defs/regexpExecReplay" },
     "async_iteration_replay": { "$ref": "#/$defs/asyncIterationReplay" },
     "capture_replay": { "$ref": "#/$defs/captureReplay" },
@@ -4814,7 +4816,8 @@
             "parity.dispatch-replay.v2",
             "parity.capture-replay.v1",
             "parity.async-iteration-replay.v1",
-            "parity.regexp-exec-replay.v1"
+            "parity.regexp-exec-replay.v1",
+            "parity.regexp-get-replay.v1"
           ]
         },
         "limits": { "const": { "pairs": 16, "imports_per_side": 8, "exports_per_side": 32 } },
@@ -4857,7 +4860,8 @@
                     "parity.dispatch-replay.v2",
                     "parity.capture-replay.v1",
                     "parity.async-iteration-replay.v1",
-                    "parity.regexp-exec-replay.v1"
+                    "parity.regexp-exec-replay.v1",
+                    "parity.regexp-get-replay.v1"
                   ]
                 }
               }
@@ -4904,6 +4908,7 @@
             "capture_replay",
             "async_iteration_replay",
             "regexp_exec_replay",
+            "regexp_get_replay",
             "loading_replay",
             "function_replay"
           ]
@@ -4999,6 +5004,7 @@
                 "enum": [
                   "async_iteration_replay",
                   "regexp_exec_replay",
+                  "regexp_get_replay",
                   "loading_replay",
                   "function_replay"
                 ]
@@ -5015,7 +5021,11 @@
             "else": {
               "if": { "properties": { "method": { "const": "regexp_exec_replay" } } },
               "then": { "properties": { "replay": { "$ref": "#/$defs/regexpExecWitness" } } },
-              "else": { "properties": { "replay": { "$ref": "#/$defs/asyncIterationWitness" } } }
+              "else": {
+                "if": { "properties": { "method": { "const": "regexp_get_replay" } } },
+                "then": { "properties": { "replay": { "$ref": "#/$defs/regexpGetWitness" } } },
+                "else": { "properties": { "replay": { "$ref": "#/$defs/asyncIterationWitness" } } }
+              }
             }
           },
           "else": {
@@ -10587,6 +10597,110 @@
       },
       "uniqueItems": true
     },
+    "regexpGetReplay": {
+      "$ref": "#/$defs/guestReplay",
+      "properties": {
+        "schema_version": { "const": "parity.regexp-get-replay.v1" },
+        "scope": {
+          "const": "Direct synchronous calls in fresh emitted ESM graphs with identical local dependencies. No claim of production reachability."
+        },
+        "input_domain": {
+          "const": "Undefined this and one primitive string containing the letter a per parameter. After initialization install the same getter on RegExp.prototype at the witness property on each side. It throws a private token selected by the intrinsic unicode getter."
+        },
+        "observable_equivalence": {
+          "const": "SameValue on the escaped exception relative to two caller-owned tokens. Each token index must match the corresponding sites[].unicode."
+        },
+        "trusted_computing_base": {
+          "const": [
+            "TypeScript emission, Oxc binding analysis, Parity string prefix and module graph extraction",
+            "QuickJS WebAssembly, Node isolation, Emscripten and pinned dispatch worker"
+          ]
+        }
+      }
+    },
+    "regexpGetWitness": {
+      "type": "object",
+      "required": [
+        "export",
+        "inputs",
+        "sites",
+        "escaped_unicode",
+        "dependencies",
+        "property",
+        "abstract_rule"
+      ],
+      "properties": {
+        "export": { "type": "string", "pattern": "^[a-zA-Z_$][a-zA-Z_$0-9]*$", "maxLength": 128 },
+        "inputs": { "type": "array", "minItems": 0, "maxItems": 8, "items": { "const": "a" } },
+        "sites": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "object",
+            "required": ["operation", "pattern", "unicode"],
+            "properties": {
+              "operation": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": { "type": "integer", "minimum": 0, "maximum": 65536 }
+              },
+              "pattern": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": { "type": "integer", "minimum": 0, "maximum": 65536 }
+              },
+              "unicode": { "type": "boolean" }
+            },
+            "additionalProperties": false
+          },
+          "contains": { "properties": { "unicode": { "const": true } } },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        "escaped_unicode": {
+          "enum": [
+            [true, false],
+            [false, true]
+          ]
+        },
+        "dependencies": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": ["id", "path", "sha256"],
+            "properties": {
+              "id": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+              "path": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+              "sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "property": {
+          "enum": [
+            "test",
+            "exec",
+            "symbol_match",
+            "symbol_replace",
+            "symbol_search",
+            "symbol_split"
+          ]
+        },
+        "abstract_rule": {
+          "const": {
+            "theorem": "Parity.RegExpGet.distinguished",
+            "checked_during_emission": false,
+            "sha256": "7054208a196fff7a6c2d03277f38b8eac3a88e937853b10a09e19bec6aa39a1a"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "regexpExecReplay": {
       "$ref": "#/$defs/guestReplay",
       "properties": {
@@ -11553,58 +11667,74 @@
             "else": {
               "if": {
                 "properties": {
-                  "async_iteration_replay": {
+                  "regexp_get_replay": {
                     "properties": { "status": { "const": "NOT_EQUIVALENT" } }
                   },
                   "status": { "const": "NOT_EQUIVALENT" }
                 },
-                "required": ["async_iteration_replay"]
+                "required": ["regexp_get_replay"]
               },
               "then": {
-                "properties": { "evidence_kind": { "const": "runtime_async_iteration_replay" } }
+                "properties": { "evidence_kind": { "const": "runtime_regexp_get_replay" } }
               },
               "else": {
                 "if": {
                   "properties": {
-                    "capture_replay": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } },
+                    "async_iteration_replay": {
+                      "properties": { "status": { "const": "NOT_EQUIVALENT" } }
+                    },
                     "status": { "const": "NOT_EQUIVALENT" }
                   },
-                  "required": ["capture_replay"]
+                  "required": ["async_iteration_replay"]
                 },
                 "then": {
-                  "properties": { "evidence_kind": { "const": "runtime_capture_replay" } }
+                  "properties": { "evidence_kind": { "const": "runtime_async_iteration_replay" } }
                 },
                 "else": {
                   "if": {
                     "properties": {
-                      "dispatch_replay": {
+                      "capture_replay": {
                         "properties": { "status": { "const": "NOT_EQUIVALENT" } }
                       },
                       "status": { "const": "NOT_EQUIVALENT" }
                     },
-                    "required": ["dispatch_replay"]
+                    "required": ["capture_replay"]
                   },
                   "then": {
-                    "properties": { "evidence_kind": { "const": "runtime_dispatch_replay" } }
+                    "properties": { "evidence_kind": { "const": "runtime_capture_replay" } }
                   },
                   "else": {
                     "if": {
                       "properties": {
-                        "loading_replay": {
+                        "dispatch_replay": {
                           "properties": { "status": { "const": "NOT_EQUIVALENT" } }
                         },
                         "status": { "const": "NOT_EQUIVALENT" }
                       },
-                      "required": ["loading_replay"]
+                      "required": ["dispatch_replay"]
                     },
                     "then": {
-                      "properties": { "evidence_kind": { "const": "runtime_loading_replay" } }
+                      "properties": { "evidence_kind": { "const": "runtime_dispatch_replay" } }
                     },
                     "else": {
-                      "allOf": [
-                        { "$ref": "urn:parity:emission:v1#/$defs/selectorResult" },
-                        { "$ref": "urn:parity:emission:v1#/$defs/counterexampleResult" }
-                      ]
+                      "if": {
+                        "properties": {
+                          "loading_replay": {
+                            "properties": { "status": { "const": "NOT_EQUIVALENT" } }
+                          },
+                          "status": { "const": "NOT_EQUIVALENT" }
+                        },
+                        "required": ["loading_replay"]
+                      },
+                      "then": {
+                        "properties": { "evidence_kind": { "const": "runtime_loading_replay" } }
+                      },
+                      "else": {
+                        "allOf": [
+                          { "$ref": "urn:parity:emission:v1#/$defs/selectorResult" },
+                          { "$ref": "urn:parity:emission:v1#/$defs/counterexampleResult" }
+                        ]
+                      }
                     }
                   }
                 }
@@ -13267,6 +13397,44 @@
           "loading_replay": {
             "properties": { "schema_version": { "const": "parity.loading-replay.v4" } }
           }
+        }
+      }
+    },
+    {
+      "if": { "required": ["regexp_get_replay"] },
+      "then": {
+        "properties": {
+          "semantic_model": { "const": "isolated-esm-runtime-v3" },
+          "selector_evidence": {
+            "properties": { "status": { "enum": ["UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"] } }
+          }
+        },
+        "required": ["semantic_model", "selector_evidence"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "regexp_get_replay": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } }
+        },
+        "required": ["regexp_get_replay"]
+      },
+      "then": {
+        "properties": {
+          "coverage": { "properties": { "different": { "minimum": 1 } } },
+          "changes": {
+            "contains": { "properties": { "method": { "const": "regexp_get_replay" } } }
+          },
+          "status": { "enum": ["UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT", "NOT_EQUIVALENT"] }
+        },
+        "required": ["coverage", "changes", "status"]
+      },
+      "else": {
+        "properties": {
+          "changes": {
+            "not": { "contains": { "properties": { "method": { "const": "regexp_get_replay" } } } }
+          },
+          "evidence_kind": { "not": { "const": "runtime_regexp_get_replay" } }
         }
       }
     }

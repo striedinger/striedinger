@@ -120,7 +120,17 @@ fn unsupported_paths_and_shadowed_calls_never_manufacture_witnesses() {
         export function temporal(s) {return unbound || pattern.test(s);const unbound = false}
     "#;
     let guarded = before.replace("/i;", "/iu;");
-    let blocked = compare(&[("guards.js", before, &guarded)]);
+    let reached = check(&[("guards.js", before, &guarded)], 1);
+    assert_eq!(reached["changes"][0]["method"], "regexp_get_replay");
+    let witness = &reached["changes"][0]["replay"];
+    assert_eq!(witness["export"], "effect");
+    assert_eq!(witness["inputs"], json!(["a"]));
+    assert_eq!(witness["escaped_unicode"], json!([false, true]));
+    assert_eq!(reached["string_probes"]["different_exports"], 0);
+    let stopped = before.replace(r#"s === "ſ""#, r#"s === "ſ" || s === "a""#);
+    let changed = stopped.replace("/i;", "/iu;");
+    let blocked = compare(&[("guards.js", &stopped, &changed)]);
+    assert!(blocked.get("regexp_get_replay").is_none());
     assert_eq!(blocked["coverage"]["different"], 0);
     assert!(blocked.get("dispatch_replay").is_none());
     let after = guarded.replace("/ig.", "/igu.");

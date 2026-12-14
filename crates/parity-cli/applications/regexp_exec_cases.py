@@ -1,5 +1,6 @@
 from copy import deepcopy
 import hashlib
+from itertools import count
 import json
 from pathlib import Path
 import subprocess
@@ -7,6 +8,7 @@ import subprocess
 from jsonschema import ValidationError
 
 from pr_gate import verify_results
+from regexp_get_cases import check_regexp_get
 
 
 PROOF = Path(__file__).resolve().parents[2] / "parity-core/proofs/RegExpExec.lean"
@@ -62,13 +64,13 @@ def pair(unicode):
     return files
 
 
-def tamper(report):
+def tamper(report, method="regexp_exec_replay"):
     for change in ("missing", "worker", "input", "tokens", "dependency", "reused", "root", "profile", "span"):
         bad = deepcopy(report)
         replay = bad["changes"][0]["replay"]
-        receipt = bad["regexp_exec_replay"]
+        receipt = bad[method]
         if change == "missing":
-            del bad["regexp_exec_replay"]
+            del bad[method]
         elif change == "worker":
             receipt["worker_sha256"] = "0" * 64
         elif change == "input":
@@ -84,22 +86,22 @@ def tamper(report):
         elif change == "profile":
             bad["semantic_model"] = "isolated-esm-regexp-v1"
         else:
-            replay["sites"][0]["call"].reverse()
+            replay["sites"][0]["operation" if method == "regexp_get_replay" else "call"].reverse()
         encoded = json.dumps(bad["changes"], sort_keys=True, separators=(",", ":")).encode()
         receipt["witnesses_sha256"] = hashlib.sha256(encoded).hexdigest()
         try:
             verify_results(bad, 1)
         except (ValueError, ValidationError):
             continue
-        raise RuntimeError(f"Accepted edited RegExpExec evidence {change}")
+        raise RuntimeError(f"Accepted edited {method} evidence {change}")
 
 
 def check_regexp_exec(cli, folder):
     check_theorems()
-    count = iter(range(12))
+    counter = count()
 
     def run(trees, expected, *flags):
-        index = next(count)
+        index = next(counter)
         roots = [folder / "regexp-exec" / str(index) / str(i) for i in range(2)]
         for root, files in zip(roots, trees, strict=True):
             root.mkdir(parents=True)
@@ -112,6 +114,7 @@ def check_regexp_exec(cli, folder):
             raise RuntimeError((expected, result.returncode, report["coverage"]))
         return report, roots
 
+    check_regexp_get(run, tamper)
     trees = [pair(False), pair(True)]
     for reverse in (False, True):
         report, roots = run(trees[::-1] if reverse else trees, 1)
@@ -133,7 +136,7 @@ def check_regexp_exec(cli, folder):
                 out = subprocess.check_output(command, cwd=root, input=program, text=True, timeout=10)
                 if json.loads(out) != [side ^ reverse] * len(CALLS):
                     raise RuntimeError((command, out))
-    blocked = [
+    dispatch_cases = [
         "return t.matchAll(/z/gFLAG)",
         "return t.split(/z/gFLAG,0)",
         "return t.replaceAll(/z/FLAG,'')",
@@ -143,11 +146,13 @@ def check_regexp_exec(cli, folder):
         "try { return t.search(/z/FLAG) } catch {return 1}",
         "return /z/FLAG.exec(new String(t))",
     ]
-    unsupported = [{str(j)+".mjs": 'import {value} from "./outer.mjs"; export function f(x){const t=x.trim();'
-                    + body.replace("FLAG", flag) + '}' for j, body in enumerate(blocked)} for flag in ("", "u")]
-    mixed = [{**a, **b} for a, b in zip(trees, unsupported, strict=True)]
+    accessor = [{str(j)+".mjs": 'import {value} from "./outer.mjs"; export function f(x){const t=x.trim();'
+                    + body.replace("FLAG", flag) + '}' for j, body in enumerate(dispatch_cases)} for flag in ("", "u")]
+    mixed = [{**a, **b} for a, b in zip(trees, accessor, strict=True)]
     report, _ = run(mixed, 2)
-    if report["coverage"]["different"] != len(CALLS) or report["coverage"]["unresolved"] != len(blocked):
+    observed = {row["runtime_path"] for row in report["changes"] if row["method"] == "regexp_get_replay"}
+    if (report["coverage"]["different"] != len(CALLS) + 6 or report["coverage"]["unresolved"] != 2
+            or observed != {f"{j}.mjs" for j in (0, 1, 2, 3, 4, 7)}):
         raise RuntimeError(report["coverage"])
     for dep, method in (
         ("export const marker = 2;", None),
