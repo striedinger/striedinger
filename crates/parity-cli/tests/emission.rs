@@ -232,9 +232,14 @@ fn standalone_comment_lines_preserve_compiler_evidence_and_do_not_hide_changes()
     assert_eq!(row["removed_lines"][1], json!([]));
     assert_eq!(row["canonical_sha256"], row["emitted_sha256"][1]);
     fs::write(target, text.replace("old", "new")).unwrap();
-    let failed = runtime(root, 2);
+    let failed = runtime(root, 1);
     assert_eq!(failed["coverage"]["comment_identity"], 0);
-    assert_eq!(failed["coverage"]["unresolved"], 1);
+    assert_eq!(failed["coverage"]["unresolved"], 0);
+    assert_eq!(failed["changes"][0]["method"], "static_render_replay");
+    assert_eq!(
+        failed["changes"][0]["replay"]["html"],
+        json!(["<b>old</b>", "<b>new</b>"])
+    );
 }
 
 #[test]

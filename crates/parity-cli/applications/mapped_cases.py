@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 import subprocess
 
+from static_render_cases import check_fixture_markup
+
 
 def check_mapped_returns(cli, folder, validator, proof_validator, emission):
     roots = [folder / "mapped" / name / "source" for name in ("before", "after")]
@@ -33,13 +35,14 @@ def check_mapped_returns(cli, folder, validator, proof_validator, emission):
         return report
 
     result = run(["emission", "--runtime"], (2, "UNSUPPORTED"), validator)
+    check_fixture_markup(result, roots, 1)
     section = result["mapped_returns"]
     pair, nested_pair = section["pairs"]
     if nested_pair["witness"]["query"] != "status" or nested_pair["witness"]["matches"] != [3, 2]:
         raise RuntimeError(nested_pair)
     witness = pair["witness"]
     file = result["host_changes"]["files"][pair["file"]]
-    if (file["runtime_path"] != "view.js" or result["coverage"]["unresolved"] != 3
+    if (file["runtime_path"] != "view.js" or result["coverage"]["unresolved"] != 2
             or witness["query"] != "status" or witness["matches"] != [1, 0]
             or witness["props"] != {"label": "sample"}):
         raise RuntimeError(section)

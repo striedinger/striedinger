@@ -1,3 +1,5 @@
+mod server;
+pub use server::{StaticRender, static_renders};
 mod paths;
 pub use paths::FramePaths;
 mod obligation;

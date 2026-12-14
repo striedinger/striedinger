@@ -2,6 +2,8 @@ import hashlib
 import json
 import subprocess
 
+from static_render_cases import check_fixture_markup
+
 
 def check_host_changes(cli, folder, validator, emission):
     roots = [folder / "hosts" / side / "source" for side in ("original", "candidate")]
@@ -19,10 +21,11 @@ def check_host_changes(cli, folder, validator, emission):
     proc = subprocess.run([cli, "emission", "--runtime", *roots], capture_output=True, timeout=60)
     report = json.loads(proc.stdout)
     validator.validate(report)
+    check_fixture_markup(report, roots, 1)
     section = report["host_changes"]
     entry, = section["files"]
     image, group = entry["sites"]
-    if (proc.returncode != 2 or report["status"] != "UNSUPPORTED" or report["coverage"]["unresolved"] != 1
+    if (proc.returncode != 1 or report["status"] != "NOT_EQUIVALENT" or report["coverage"]["unresolved"] != 0
             or section["truncated"] or section["skipped"] or section["sites"] != 2
             or image["path"] != ["children", {"index": 1}, "consequent"]
             or group["path"] != ["children", {"index": 2}]):
@@ -159,11 +162,12 @@ export function Throwing({label}) {
     proc = subprocess.run([cli, "emission", "--runtime", *roots], capture_output=True, timeout=60)
     report = json.loads(proc.stdout)
     validator.validate(report)
+    check_fixture_markup(report, roots, 1)
     returns = report["host_returns"]
     pair, = returns["pairs"]
     file = report["host_changes"]["files"][pair["file"]]
     site = file["sites"][pair["site"]]
-    if (report["status"] != "UNSUPPORTED" or proc.returncode != 2 or returns["status"] != "NOT_EQUIVALENT"
+    if (report["status"] != "NOT_EQUIVALENT" or proc.returncode != 1 or returns["status"] != "NOT_EQUIVALENT"
             or len(file["sites"]) != 2 or site["export"] != "Preview" or site["path"] != ["children", {"index": 1}]):
         raise RuntimeError(returns)
     driver = """

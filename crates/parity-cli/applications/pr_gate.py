@@ -196,6 +196,26 @@ def verify_regexp_observations(report):
         verify_dependencies(row, witness["dependencies"], changes, seen)
 
 
+def verify_static_renders(report):
+    rows = witnessed_rows(report, "static_render_replay", "parity.static-render-replay.v1")
+    if not rows:
+        return
+    selectors = {s["paths"][0]: s for s in report["selector_evidence"]["changes"]}
+    for row in rows:
+        path = row["runtime_path"]
+        subject = selectors.get(path)
+        if (not subject or subject["paths"] != [path, path] or subject["sha256"] != row["emitted_sha256"]
+                or subject["status"] != "UNSUPPORTED" or row["emitted_sha256"][0] == row["emitted_sha256"][1]):
+            raise ValueError("Invalid static render subject")
+        witness = row["replay"]
+        a, b = (html.encode() for html in witness["html"])
+        index = witness["first_different_byte"]
+        if (any(start >= end for start, end in witness["declarations"])
+                or max(len(a), len(b)) > 8192 or b"\x00" in a or b"\x00" in b
+                or a[:index] != b[:index] or a[index:index+1] == b[index:index+1]):
+            raise ValueError("Invalid static HTML witness")
+
+
 def verify_iterations(report):
     rows = witnessed_rows(report, "async_iteration_replay", "parity.async-iteration-replay.v1")
     if not rows:
@@ -255,6 +275,7 @@ def verify_replays(report):
     verify_loading(report)
     verify_iterations(report)
     verify_regexp_observations(report)
+    verify_static_renders(report)
     verify_captures(report)
     verify_dispatch(report)
     verify_namespaces(report)

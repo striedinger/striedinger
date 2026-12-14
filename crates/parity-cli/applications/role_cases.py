@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 import subprocess
 
+from static_render_cases import check_fixture_markup
+
 
 here = Path(__file__).resolve().parent
 roles = ("button checkbox dialog figure generic grid group img listbox meter presentation "
@@ -47,9 +49,10 @@ def check_role_queries(cli, folder, validator, emission):
     run = subprocess.run([cli, "emission", "--runtime", *roots], capture_output=True, timeout=60)
     report = json.loads(run.stdout)
     validator.validate(report)
+    check_fixture_markup(report, roots, 16)
     section = report["role_checks"]
     if (run.returncode != 2 or report["status"] != "UNSUPPORTED" or
-            len(section["pairs"]) != len(pairs) + 2 or report["coverage"]["unresolved"] != len(pairs) + 2):
+            len(section["pairs"]) != len(pairs) + 2 or report["coverage"]["unresolved"] != len(pairs) + 2 - 16):
         raise RuntimeError(report["coverage"])
     probe = json.dumps(dict(pairs=pairs, roles=roles, versions=section["versions"]))
     output = subprocess.check_output(["node", "-e", (here / "role-queries.js.fixture").read_text()],

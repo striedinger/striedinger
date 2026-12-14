@@ -646,9 +646,110 @@ function iterationPair(pair: unknown) {
   });
 }
 
+const production = [
+  ["react", "0b5529981841afa1b58c76ba85c29bb681ff5f07cd8cde6a10b967d3915b8e1c"],
+  ["react-dom", "7a05d7f7bb2b02aae84018a88d4815a2181eef48d2cb8172d403eaa2b131eefd"],
+  ["react/jsx-runtime", "1e46f15002696985e80c61d47aaa30dabb03c954270a690f5f7dfbbacfa9002b"],
+  ["react-dom/server", "a470866a7a27a7f4fa69ef04e9bfdea0514fc9defdcc48bda43516b9ae2dfadd"],
+] as const;
+
+function renderer(bodies: unknown) {
+  if (!Array.isArray(bodies) || bodies.length !== production.length)
+    throw new TypeError("Missing React packages");
+  const modules = production.map(([key, digest], i) => {
+    const body: unknown = bodies[i];
+    if (typeof body !== "string" || createHash("sha256").update(body).digest("hex") !== digest)
+      throw new TypeError("Unknown React package");
+    const id = JSON.stringify(key);
+    return `registry[${id}] = {}; (function(exports,require){\n${body}\n})(registry[${id}],resolve);`;
+  });
+  return `
+ const registry=Object.create(null);
+ const resolve=id=>registry[id];
+ ${modules.join("\n")}
+ const react=resolve("react"), jsx=resolve("react/jsx-runtime");
+ const render=(fn,p)=>resolve("react-dom/server").renderToStaticMarkup(react.createElement(fn,JSON.parse(p)));
+ export {react,jsx,render};`;
+}
+
+function markup(prelude: string, source: string, name: string, props: string) {
+  if (source.includes("\0")) return null;
+  const guest = context();
+  using vm = guest.vm;
+  using init = vm.evalCode(prelude, "parity:renderer", { type: "module" });
+  if (init.error) return null;
+  using react = vm.evalCode(
+    "import {react} from 'parity:renderer';export const {useEffect,useRef,useState}=react;",
+    "react",
+    { type: "module" },
+  );
+  using jsx = vm.evalCode(
+    "import {jsx as runtime} from 'parity:renderer';export const {jsx,jsxs}=runtime;",
+    "react/jsx-runtime",
+    { type: "module" },
+  );
+  if (react.error || jsx.error) return null;
+  using invoke = vm.getProp(init.value, "render");
+  using subject = vm.evalCode(source, "subject.mjs", { type: "module" });
+  if (subject.error || vm.runtime.hasPendingJob()) return null;
+  using fn = vm.getProp(subject.value, name);
+  if (vm.typeof(fn) !== "function") return null;
+  using input = vm.newString(props);
+  using output = vm.callFunction(invoke, vm.undefined, fn, input);
+  if (
+    output.error ||
+    guest.interrupted() ||
+    vm.runtime.hasPendingJob() ||
+    vm.typeof(output.value) !== "string"
+  )
+    return null;
+  const html = vm.getString(output.value);
+  if (Buffer.byteLength(html) > 8192 || html.includes("\0")) return null;
+  using roundTrip = vm.newString(html);
+  return vm.sameValue(output.value, roundTrip) ? html : null;
+}
+
+function renderPair(prelude: string, job: unknown) {
+  if (
+    typeof job !== "object" ||
+    !job ||
+    !("sources" in job) ||
+    !("props" in job) ||
+    !("name" in job)
+  )
+    throw new TypeError("Missing render input");
+  const { sources, props, name } = job;
+  if (
+    !Array.isArray(sources) ||
+    sources.length !== 2 ||
+    typeof sources[0] !== "string" ||
+    typeof sources[1] !== "string" ||
+    typeof name !== "string" ||
+    !/^[A-Za-z_$][A-Za-z_$0-9]{0,63}$/u.test(name) ||
+    !props ||
+    typeof props !== "object" ||
+    Array.isArray(props)
+  )
+    throw new TypeError("Invalid render input");
+  const input = JSON.stringify(props);
+  const run = (s: string) => markup(prelude, s, name, input);
+  const left = run(sources[0]);
+  if (left === null) return null;
+  const right = run(sources[1]);
+  if (right === null || left === right) return null;
+  if (right !== run(sources[1]) || left !== run(sources[0])) return null;
+  return [left, right];
+}
+
 function batch(work: unknown) {
   if (Array.isArray(work)) return work.map((pair: unknown) => replay(pair));
   if (typeof work !== "object" || !work) throw new TypeError("Invalid replay");
+  if ("renders" in work) {
+    if (!("packages" in work) || !Array.isArray(work.renders) || work.renders.length > 16)
+      throw new TypeError("Invalid render batch");
+    const prelude = renderer(work.packages);
+    return work.renders.map((job: unknown) => renderPair(prelude, job));
+  }
   if ("iterations" in work && Array.isArray(work.iterations))
     return work.iterations.map(iterationPair);
   if ("captures" in work && Array.isArray(work.captures)) return work.captures.map(capturePair);

@@ -53,7 +53,7 @@ pub use continuations::{
 pub use groups::{CallGroupIdentity, call_group_identity};
 pub use hosts::{
     FramePaths, HostChange, InitialRender, ListCheck, MappedReturn, RangeWrite, RoleCheck,
-    SubtreeCheck, VisitCheck, host_changes,
+    StaticRender, SubtreeCheck, VisitCheck, host_changes, static_renders,
 };
 mod controls;
 pub use controls::{ControlChecks, control_checks};
