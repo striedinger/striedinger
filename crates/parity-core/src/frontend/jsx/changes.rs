@@ -1,5 +1,5 @@
 mod completion;
-use crate::async_exit::AsyncExit;
+use crate::promise::Plan;
 mod effects;
 pub(super) use effects::COMPLETION;
 pub use effects::{PreservedOperation, Receiver};
@@ -175,7 +175,7 @@ fn selector(
     scope: &Scoping,
     linked: bool,
     fields: Option<&[PropBinding]>,
-) -> Result<(Component, Option<AsyncExit>), String> {
+) -> Result<(Component, Option<Plan>), String> {
     let body = f.body.as_ref().ok_or("missing function body")?;
     if (f.r#async && (linked || fields.is_some()))
         || f.generator
@@ -250,7 +250,7 @@ fn selector(
         statements = rest;
     }
     let (value, exit) = if f.r#async {
-        let (value, exit) = completion::lower(&mut ctx, statements)?;
+        let (value, exit) = completion::lower(&mut ctx, f, statements)?;
         (value, Some(exit))
     } else {
         (ctx.decision(statements, 0)?, None)
@@ -277,7 +277,7 @@ struct Body<'a> {
     parameters: Vec<String>,
     start: usize,
     end: usize,
-    ir: Result<(Component, Option<AsyncExit>), String>,
+    ir: Result<(Component, Option<Plan>), String>,
 }
 
 fn bodies<'a>(
@@ -481,7 +481,11 @@ fn pair_bodies(
         let comparison = match (a.ir, b.ir) {
             (Ok((x, None)), Ok((y, None))) => JsxComparison::encode([x, y], true),
             (Ok((x, Some(left))), Ok((y, Some(right)))) => {
-                kind = "async_function";
+                kind = if left.has_calls() || right.has_calls() {
+                    "promise_function"
+                } else {
+                    "async_function"
+                };
                 JsxComparison::encode_async([x, y], [left, right])
             }
             (Ok(_), Ok(_)) => return Err("function kind changed".into()),

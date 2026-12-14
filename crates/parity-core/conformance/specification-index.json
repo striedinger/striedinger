@@ -198,6 +198,60 @@
       "line": 52484,
       "url": "https://tc39.es/ecma262/#await",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L52484"
+    },
+    {
+      "id": "sec-invoke",
+      "line": 6303,
+      "url": "https://tc39.es/ecma262/#sec-invoke",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L6303"
+    },
+    {
+      "id": "sec-speciesconstructor",
+      "line": 6349,
+      "url": "https://tc39.es/ecma262/#sec-speciesconstructor",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L6349"
+    },
+    {
+      "id": "sec-function-calls-runtime-semantics-evaluation",
+      "line": 19623,
+      "url": "https://tc39.es/ecma262/#sec-function-calls-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L19623"
+    },
+    {
+      "id": "sec-evaluatecall",
+      "line": 19654,
+      "url": "https://tc39.es/ecma262/#sec-evaluatecall",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L19654"
+    },
+    {
+      "id": "sec-fulfillpromise",
+      "line": 50574,
+      "url": "https://tc39.es/ecma262/#sec-fulfillpromise",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L50574"
+    },
+    {
+      "id": "sec-rejectpromise",
+      "line": 50643,
+      "url": "https://tc39.es/ecma262/#sec-rejectpromise",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L50643"
+    },
+    {
+      "id": "sec-triggerpromisereactions",
+      "line": 50665,
+      "url": "https://tc39.es/ecma262/#sec-triggerpromisereactions",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L50665"
+    },
+    {
+      "id": "sec-promise.prototype.catch",
+      "line": 51227,
+      "url": "https://tc39.es/ecma262/#sec-promise.prototype.catch",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L51227"
+    },
+    {
+      "id": "sec-promise.prototype.then",
+      "line": 51273,
+      "url": "https://tc39.es/ecma262/#sec-promise.prototype.then",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L51273"
     }
   ]
 }

@@ -43,6 +43,7 @@
         "numeric-order-v1",
         "guarded-paths-v1",
         "unicode-scan-v1",
+        "promise-reaction-v1",
         "async-exit-v1",
         "join-forecast-v1",
         "unicode-matches-v1",
@@ -100,6 +101,7 @@
           "order-position",
           "guarded-program",
           "abstract-unicode-cells",
+          "abstract-promise-operations",
           "abstract-await-transitions",
           "abstract-fulfillment-rounds",
           "abstract-match-attempts",
@@ -238,6 +240,7 @@
         "lean-jsx-order",
         "lean-jsx-paths",
         "lean-unicode-scan",
+        "lean-promise-reaction",
         "lean-async-exit",
         "lean-join-forecast",
         "lean-unicode-matches",
@@ -1085,6 +1088,38 @@
         "input_domain": { "const": ["abstract-callback-history"] },
         "observable_equivalence": {
           "const": "same results, exceptions, states and traces through any finite invocation prefix"
+        },
+        "translation_validation": false,
+        "output_encoding": false
+      }
+    },
+    {
+      "required": ["evidence_kind", "proof_checking_ms"],
+      "properties": {
+        "status": { "const": "PROVEN_EQUIVALENT" },
+        "evidence_kind": { "const": "lean-promise-reaction" },
+        "semantic_model": { "const": "promise-reaction-v1" },
+        "scope": {
+          "const": "Nested operations and their ordered continuations under shared transitions"
+        },
+        "counterexamples": { "maxItems": 0 },
+        "proof_artifacts": {
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "required": ["sha256"],
+            "properties": {
+              "theorem": { "const": "Parity.Reaction.sound" },
+              "axioms": { "const": [] }
+            }
+          }
+        },
+        "tool_versions": { "required": ["lean"] },
+        "source_mode": false,
+        "source_languages": false,
+        "input_domain": { "const": ["abstract-promise-operations"] },
+        "observable_equivalence": {
+          "const": "Same result, abrupt completion or suspension and state including recorded effects"
         },
         "translation_validation": false,
         "output_encoding": false

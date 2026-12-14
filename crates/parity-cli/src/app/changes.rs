@@ -1,4 +1,5 @@
 mod exports;
+mod promise;
 use super::{File, Json, Snapshot, identity, json, sha256};
 use crate::jsx;
 use parity_core::{HelperLibrary, JsxComparison, Replacement, lower_changes_with_helpers};
@@ -49,9 +50,8 @@ fn obligation(change: Replacement, budget: &mut Budget) -> Json {
     }
     match change.comparison {
         Ok(comparison) => {
-            result["query_sha256"] = json!(sha256(comparison.query().as_bytes()));
             budget.solve(&comparison, &mut result);
-            if change.kind == "jsx_path_condition" {
+            if matches!(change.kind, "jsx_path_condition" | "promise_function") {
                 return result;
             }
             if let Some(witness) = result["counterexamples"].get_mut(0) {
@@ -146,6 +146,7 @@ fn status(entries: &[Json]) -> &'static str {
 
 struct Budget {
     exports: exports::Replay,
+    promise_replays: usize,
     checks: usize,
     reused: usize,
     nodes: usize,
@@ -163,7 +164,18 @@ impl Budget {
         }
         self.nodes += cost;
         result["ir"] = json!(comparison);
+        if let Some(plans) = comparison.promise_plans()
+            && plans[0] != plans[1]
+        {
+            if let Err(reason) =
+                promise::check(comparison, plans, &mut self.promise_replays, result)
+            {
+                result["diagnostic"] = json!(reason);
+            }
+            return;
+        }
         let query = comparison.query();
+        result["query_sha256"] = json!(sha256(query.as_bytes()));
         if let Some(version) = self.verified.get(query) {
             self.reused += 1;
             result["status"] = json!("SOLVER_VERIFIED");
@@ -273,6 +285,7 @@ pub(super) fn compare(origin: Json, trees: &[Snapshot; 2], start: Instant, repor
     let mut budget = Budget {
         remaining: MAX_REPLACEMENTS,
         exports: exports::Replay::default(),
+        promise_replays: 0,
         checks: 0,
         reused: 0,
         nodes: 0,
@@ -302,6 +315,9 @@ pub(super) fn compare(origin: Json, trees: &[Snapshot; 2], start: Instant, repor
     let different = count("NOT_EQUIVALENT");
     model(&changes, report);
     report["resource_usage"] = json!({"solver_invocations":budget.checks,"queries_reused":budget.reused,"lowered_nodes":budget.nodes});
+    if budget.promise_replays != 0 {
+        report["resource_usage"]["promise_replays"] = json!(budget.promise_replays);
+    }
     report["origin"] = origin;
     report["snapshot_sha256"] = json!(trees.each_ref().map(identity));
     report["coverage"] = json!({"files":keys.len(),"unchanged":keys.len()-changes.len(),"changed":changes.len(),"verified":verified,"different":different,"unresolved":changes.len()-verified-different});
@@ -400,6 +416,9 @@ fn model(changes: &[Json], report: &mut Json) {
     }
     if entries.clone().any(|s| s["kind"] == "async_function") {
         async_model(report);
+    }
+    if entries.clone().any(|s| s["kind"] == "promise_function") {
+        promise::model(report);
     }
 }
 

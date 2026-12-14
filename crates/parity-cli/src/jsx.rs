@@ -120,6 +120,9 @@ pub(super) fn solve(comparison: &JsxComparison, result: &mut Json) -> Result<(),
         return Err("Z3 did not complete".into());
     }
     let values = decode(&text, comparison.model_width()).ok_or("no valid Z3 model")?;
+    if comparison.promise_plans().is_some() {
+        return Err("Different operands may be masked by the promise continuation".into());
+    }
     let clicks = comparison.trace(&values).ok_or("invalid reachable state")?;
     let props = comparison
         .witness(&values)

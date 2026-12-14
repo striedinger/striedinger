@@ -1,0 +1,52 @@
+"use strict";
+const {plans, inputs} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+async function evaluate(plan, args, promise) {
+  let value = promise;
+  for (const link of plan.links) {
+    if (link.method === "catch") value = value.catch(args[link.reject]);
+    else if (link.fulfill === null) value = value.then();
+    else if (link.reject === null) value = value.then(args[link.fulfill]);
+    else value = value.then(args[link.fulfill], args[link.reject]);
+  }
+  if (plan.after_await !== null) {
+    const handler = args[plan.after_await];
+    value = handler(await value);
+  }
+  for (let index = 0; index < plan.exit.awaits; index++) value = await value;
+  if (plan.exit.completion !== "return") throw new Error("invalid plan");
+  return value;
+}
+
+async function observe(plan) {
+  let checkpoints = 0;
+  let then_gets = 0;
+  let promise;
+  const calls = [];
+  const args = inputs.map((input, slot) => {
+    if (input.kind === "native_promise") {
+      promise = input.source === "rejected" ? Promise.reject(2) : Promise.resolve(1);
+      if (input.source === "throwing_then") {
+        Object.defineProperty(promise,"then",{get(){ ++then_gets; throw -1; }});
+      }
+      return promise;
+    }
+    return function handler(argument) {
+      calls.push({slot, argument, checkpoints});
+      if (input.throws) throw -10 - slot;
+      return argument + 1 + slot;
+    };
+  });
+  const result = evaluate(plan, args, promise);
+  function record(rejected, value) {
+    return {calls, then_gets, rejected, value, checkpoints};
+  }
+  const observation = result.then(value => record(false,value), reason => record(true,reason));
+  function mark() {
+    if (++checkpoints < 20) queueMicrotask(mark);
+  }
+  queueMicrotask(mark);
+  return observation;
+}
+Promise.all(plans.map(observe)).then(observations => {
+  process.stdout.write(JSON.stringify({observations, node: process.version}));
+});
