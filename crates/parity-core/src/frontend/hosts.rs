@@ -1,5 +1,7 @@
 mod suspension;
-pub use suspension::{ENTRY_GUARD, GuardKind, GuardSite, GuardedBody, RenderModule};
+pub use suspension::{
+    ENTRY_GUARD, GuardKind, GuardSite, GuardedBody, ParameterKind, ParameterSite, RenderModule,
+};
 mod components;
 pub use components::{ComponentTarget, component_targets};
 mod server;

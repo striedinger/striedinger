@@ -53,9 +53,9 @@ pub use continuations::{
 pub use groups::{CallGroupIdentity, call_group_identity};
 pub use hosts::{
     ComponentTarget, ENTRY_GUARD, FramePaths, GuardKind, GuardSite, GuardedBody, HostChange,
-    InitialRender, ListCheck, MappedReturn, RangeWrite, RenderModule, RoleCheck, StaticRender,
-    SubtreeCheck, VisitCheck, component_targets, host_changes, linked_renders, render_module,
-    render_requests, static_renders,
+    InitialRender, ListCheck, MappedReturn, ParameterKind, ParameterSite, RangeWrite, RenderModule,
+    RoleCheck, StaticRender, SubtreeCheck, VisitCheck, component_targets, host_changes,
+    linked_renders, render_module, render_requests, static_renders,
 };
 mod controls;
 pub use controls::{ControlChecks, control_checks};

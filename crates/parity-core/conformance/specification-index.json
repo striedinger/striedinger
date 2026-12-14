@@ -1158,6 +1158,60 @@
       "line": 33670,
       "url": "https://tc39.es/ecma262/#sec-math.random",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L33670"
+    },
+    {
+      "id": "sec-runtime-semantics-evaluateconcisebody",
+      "line": 24192,
+      "url": "https://tc39.es/ecma262/#sec-runtime-semantics-evaluateconcisebody",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L24192"
+    },
+    {
+      "id": "sec-runtime-semantics-evaluateasyncfunctionbody",
+      "line": 25792,
+      "url": "https://tc39.es/ecma262/#sec-runtime-semantics-evaluateasyncfunctionbody",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L25792"
+    },
+    {
+      "id": "sec-runtime-semantics-evaluateasyncconcisebody",
+      "line": 25906,
+      "url": "https://tc39.es/ecma262/#sec-runtime-semantics-evaluateasyncconcisebody",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L25906"
+    },
+    {
+      "id": "sec-initializereferencedbinding",
+      "line": 4289,
+      "url": "https://tc39.es/ecma262/#sec-initializereferencedbinding",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L4289"
+    },
+    {
+      "id": "sec-createlistiteratorRecord",
+      "line": 7160,
+      "url": "https://tc39.es/ecma262/#sec-createlistiteratorRecord",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L7160"
+    },
+    {
+      "id": "sec-static-semantics-issimpleparameterlist",
+      "line": 23767,
+      "url": "https://tc39.es/ecma262/#sec-static-semantics-issimpleparameterlist",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L23767"
+    },
+    {
+      "id": "sec-function-instances-length",
+      "line": 31790,
+      "url": "https://tc39.es/ecma262/#sec-function-instances-length",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L31790"
+    },
+    {
+      "id": "sec-ordinaryobjectcreate",
+      "line": 13288,
+      "url": "https://tc39.es/ecma262/#sec-ordinaryobjectcreate",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L13288"
+    },
+    {
+      "id": "sec-array-initializer-runtime-semantics-evaluation",
+      "line": 18751,
+      "url": "https://tc39.es/ecma262/#sec-array-initializer-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L18751"
     }
   ]
 }
