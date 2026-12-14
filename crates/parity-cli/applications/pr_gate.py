@@ -233,9 +233,33 @@ def verify_regexp_observations(report, sources):
         verify_dependencies(row, witness["dependencies"], changes, seen)
 
 
+def verify_component_input(witness):
+    blocked = {"key", "ref", "constructor", "prototype", "toString", "valueOf", "toLocaleString",
+               "isPrototypeOf", "hasOwnProperty", "propertyIsEnumerable"}
+    keys = set()
+    for (start, end), fields in zip(witness["declarations"], witness["bindings"], strict=True):
+        for key, (lo, hi) in fields.items():
+            if (key.startswith("__") or key in blocked or not start <= lo < hi <= end
+                    or not re.fullmatch(r"[a-zA-Z_$][a-zA-Z_$0-9]{0,63}", key)):
+                raise ValueError("Invalid component binding")
+            keys.add(key)
+    shape = witness["shape"]
+    props = witness["props"]
+    encoded = json.dumps(props, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    if (set(props) != keys or (shape == "empty") != (not keys)
+            or hashlib.sha256(encoded).hexdigest() != witness["props_sha256"]):
+        raise ValueError("Unbound component props")
+
+
 def verify_static_renders(report, sources):
     linked = witnessed_rows(report, "linked_render_replay", "parity.linked-render-replay.v1")
-    verify_linked_graphs(report, linked, "linked_render_replay", sources)
+    providers = {}
+    verify_linked_graphs(report, linked, "linked_render_replay", sources, providers)
+    components = witnessed_rows(report, "component_render_replay", "parity.component-render-replay.v1")
+    verify_linked_graphs(report, components, "component_render_replay", sources, providers)
+    for row in components:
+        verify_component_input(row["replay"])
+    linked.extend(components)
     rows = witnessed_rows(report, "static_render_replay", "parity.static-render-replay.v1")
     rows.extend(linked)
     if not rows:

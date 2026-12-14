@@ -1,5 +1,6 @@
 mod access;
 mod callbacks;
+mod components;
 mod graph;
 mod providers;
 use super::{
@@ -17,6 +18,7 @@ const BATCHES: usize = 16;
 #[derive(Clone, Copy)]
 enum Search {
     Render,
+    Components,
     Exec,
     Callback,
 }
@@ -60,6 +62,7 @@ fn trial(
     let texts = sources(outputs, path, &row["emitted_sha256"], row).ok()?;
     let (mut input, mut evidence) = match search {
         Search::Render => render(&texts)?,
+        Search::Components => components::plan(&texts)?,
         Search::Exec => access::plan(&texts)?,
         Search::Callback => callbacks::plan(&texts)?,
     };
@@ -128,7 +131,7 @@ impl Batch {
             return None;
         }
         let mut checked = vec![];
-        for (t, item) in self.items.into_iter().zip(results) {
+        for (mut t, item) in self.items.into_iter().zip(results) {
             if item.is_null() {
                 continue;
             }
@@ -142,7 +145,13 @@ impl Batch {
                 checked.push((index, observation));
                 continue;
             }
-            let [original, candidate] = item.as_array()?.as_slice() else {
+            let observations = if t.input.get("choices").is_some() {
+                components::selected(&mut t, item)?;
+                &item["observations"]
+            } else {
+                item
+            };
+            let [original, candidate] = observations.as_array()?.as_slice() else {
                 return None;
             };
             let offset = server::difference(original)?;
@@ -159,10 +168,10 @@ impl Batch {
     }
 }
 
-struct Run {
+struct Run<'a> {
     kind: Search,
-    providers: Option<Providers>,
-    packages: Json,
+    providers: Option<&'a mut Providers>,
+    packages: &'a Json,
     available: usize,
     batch: Batch,
     found: Vec<(usize, Json)>,
@@ -171,7 +180,7 @@ struct Run {
     failed: usize,
 }
 
-impl Run {
+impl Run<'_> {
     fn flush(&mut self) {
         if self.batch.items.is_empty() {
             return;
@@ -179,7 +188,7 @@ impl Run {
         self.batches += 1;
         self.attempted += self.batch.items.len();
         if std::mem::take(&mut self.batch)
-            .run(&self.packages, &mut self.found)
+            .run(self.packages, &mut self.found)
             .is_none()
         {
             self.failed += 1;
@@ -195,7 +204,14 @@ impl Run {
             if self.batches == BATCHES || start.elapsed().as_secs() >= 60 {
                 break;
             }
-            let Some(job) = trial(cx, outputs, self.kind, self.providers.as_mut(), i, row) else {
+            let Some(job) = trial(
+                cx,
+                outputs,
+                self.kind,
+                self.providers.as_deref_mut(),
+                i,
+                row,
+            ) else {
                 continue;
             };
             if let Err(job) = self.batch.add(job, self.available) {
@@ -224,10 +240,21 @@ pub(in crate::app::emission) fn run(
         return;
     }
     if let Ok(packages) = server::packages() {
-        search(cx, outputs, changes, report, Search::Render, packages);
+        let mut providers = Providers::new(&report["origin"]);
+        for kind in [Search::Render, Search::Components] {
+            search(
+                cx,
+                outputs,
+                changes,
+                report,
+                kind,
+                Some((&packages, &mut providers)),
+            );
+        }
     }
-    search(cx, outputs, changes, report, Search::Exec, Json::Null);
-    search(cx, outputs, changes, report, Search::Callback, Json::Null);
+    for kind in [Search::Exec, Search::Callback] {
+        search(cx, outputs, changes, report, kind, None);
+    }
 }
 
 fn search(
@@ -236,15 +263,18 @@ fn search(
     changes: &mut [Json],
     report: &mut Json,
     kind: Search,
-    packages: Json,
+    renderer: Option<(&Json, &mut Providers)>,
 ) {
+    let (packages, providers) = renderer.map_or((&Json::Null, None), |(packages, providers)| {
+        (packages, Some(providers))
+    });
     let start = Instant::now();
     let available = MAX_BYTES.saturating_sub(server::input_size(
         &json!({"linked":[],"packages":packages,"pool":{}}),
     ));
     let mut run = Run {
         kind,
-        providers: matches!(kind, Search::Render).then(|| Providers::new(&report["origin"])),
+        providers,
         packages,
         available,
         batch: Batch::default(),
@@ -259,6 +289,7 @@ fn search(
     }
     let (method, mut evidence) = match kind {
         Search::Render => (METHOD, render_receipt()),
+        Search::Components => (components::METHOD, components::evidence()),
         Search::Exec => (access::METHOD, access::evidence()),
         Search::Callback => (callbacks::METHOD, callbacks::evidence()),
     };

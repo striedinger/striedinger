@@ -148,6 +148,27 @@ function linkedPair(prelude: string, pool: ReadonlyMap<string, string>, trial: L
   ];
 }
 
+type ComponentTrial = {
+  readonly worlds: LinkedTrial["worlds"];
+  readonly choices: readonly Pick<LinkedTrial, "name" | "props">[];
+};
+
+function renderChoices(prelude: string, pool: ReadonlyMap<string, string>, trial: ComponentTrial) {
+  if (trial.choices.length > 6) throw new TypeError("Component input limit exceeded");
+  for (const [choice, entry] of trial.choices.entries()) {
+    const observations = linkedPair(prelude, pool, {
+      worlds: trial.worlds,
+      name: entry.name,
+      props: entry.props,
+    });
+    if (observations) {
+      const digest = realmHash("sha256").update(JSON.stringify(entry.props)).digest("hex");
+      return { choice, observations, props_sha256: digest };
+    }
+  }
+  return null;
+}
+
 export function linkedBatch(work: {
   readonly linked: unknown;
   readonly packages: unknown;
@@ -172,7 +193,9 @@ export function linkedBatch(work: {
   }
   if (work.packages === null) return work.linked.map((trial: ExecTrial) => execPair(pool, trial));
   const prelude = renderer(work.packages);
-  return work.linked.map((trial: LinkedTrial) => linkedPair(prelude, pool, trial));
+  return work.linked.map((trial: LinkedTrial | ComponentTrial) =>
+    "choices" in trial ? renderChoices(prelude, pool, trial) : linkedPair(prelude, pool, trial),
+  );
 }
 
 interface ExecTarget {

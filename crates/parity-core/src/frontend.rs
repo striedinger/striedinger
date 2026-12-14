@@ -52,9 +52,9 @@ pub use continuations::{
 };
 pub use groups::{CallGroupIdentity, call_group_identity};
 pub use hosts::{
-    FramePaths, HostChange, InitialRender, ListCheck, MappedReturn, RangeWrite, RoleCheck,
-    StaticRender, SubtreeCheck, VisitCheck, host_changes, linked_renders, render_requests,
-    static_renders,
+    ComponentTarget, FramePaths, HostChange, InitialRender, ListCheck, MappedReturn, RangeWrite,
+    RoleCheck, StaticRender, SubtreeCheck, VisitCheck, component_targets, host_changes,
+    linked_renders, render_requests, static_renders,
 };
 mod controls;
 pub use controls::{ControlChecks, control_checks};
