@@ -1,5 +1,7 @@
 use super::{BTreeMap, Instant, Json, Snapshot, json, probes, sha256};
-use parity_core::{LoadingPlan, NamespaceIndex};
+use parity_core::{FunctionPlan, LoadingModule, LoadingPlan, NamespaceIndex};
+const FUNCTION_RULE: &[u8] =
+    include_bytes!("../../../../parity-core/proofs/FunctionInstantiation.lean");
 
 pub(super) const WORKER: &str = include_str!("loading.js.fixture");
 const RULE: &[u8] = include_bytes!("../../../../parity-core/proofs/ModuleLoading.lean");
@@ -38,10 +40,31 @@ impl Context {
     }
 }
 
+enum Plan<'a> {
+    Request(LoadingPlan),
+    Function(FunctionPlan<'a>),
+}
+
+impl Plan<'_> {
+    fn parts(&self) -> (Json, &[Vec<LoadingModule>; 2], Json) {
+        match self {
+            Self::Request(plan) => (json!(plan), &plan.graphs, expected(plan.side)),
+            Self::Function(plan) => {
+                let pair = plan.predictions();
+                (
+                    json!(plan),
+                    &plan.graphs,
+                    json!({"original_graph":pair,"candidate_graph":pair}),
+                )
+            }
+        }
+    }
+}
+
 struct Trial {
     index: usize,
     witness: Json,
-    side: usize,
+    expected: Json,
 }
 
 #[derive(Default)]
@@ -61,7 +84,7 @@ impl<'a> Batch<'a> {
     fn add(
         &mut self,
         index: usize,
-        plan: &LoadingPlan,
+        plan: &Plan<'_>,
         outputs: &'a [Snapshot; 2],
         context: &'a Context,
         row: &Json,
@@ -71,8 +94,8 @@ impl<'a> Batch<'a> {
         }
         let mut additional = BTreeMap::new();
         let mut size = self.size;
-        let mut witness = json!(plan);
-        for (i, graph) in plan.graphs.iter().enumerate() {
+        let (mut witness, graphs, expected) = plan.parts();
+        for (i, graph) in graphs.iter().enumerate() {
             for (j, module) in graph.iter().enumerate() {
                 let key = &module.path;
                 let Some((digest, text)) = context.emitted(outputs, key, i) else {
@@ -109,7 +132,7 @@ impl<'a> Batch<'a> {
         self.trials.push(Trial {
             index,
             witness,
-            side: plan.side,
+            expected,
         });
         Placement::Accepted
     }
@@ -134,7 +157,7 @@ fn validate(batch: &Batch<'_>, output: &Json) -> bool {
                 && results
                     .iter()
                     .zip(&batch.trials)
-                    .all(|(item, trial)| item.is_null() || *item == expected(trial.side))
+                    .all(|(item, trial)| item.is_null() || *item == trial.expected)
         })
 }
 
@@ -188,7 +211,11 @@ impl Evidence {
                         continue;
                     }
                     let row = &mut changes[trial.index];
-                    row["method"] = json!("loading_replay");
+                    row["method"] = if trial.witness.get("export").is_some() {
+                        json!("function_replay")
+                    } else {
+                        json!("loading_replay")
+                    };
                     row["status"] = json!("NOT_EQUIVALENT");
                     row["replay"] = trial.witness;
                     row["replay"]["observations"] = observed.clone();
@@ -209,13 +236,14 @@ impl Evidence {
 
     fn receipt(self, changes: &[Json]) -> Json {
         let mut receipt = json!({
-            "schema_version":"parity.loading-replay.v3","status":"INCONCLUSIVE",
+            "schema_version":"parity.loading-replay.v4","status":"INCONCLUSIVE",
+            "function_rule":{"theorem":"Parity.FunctionInstantiation.distinguished","sha256":sha256(FUNCTION_RULE),"checked_during_emission":false},
             "abstract_rule":{"theorem":"Parity.ModuleLoading.distinguished","sha256":sha256(RULE),"checked_during_emission":false},
             "worker_sha256":sha256(WORKER.as_bytes()),"required_node":NODE,"required_v8":V8,
-            "scope":"Static loading and linkage of fresh emitted modules. No module evaluation, application reachability or production loader claim.",
-            "input_domain":"A shared host rejects one direct relative request from the root. Other requests resolve to emitted local modules or the recorded synthetic providers. Both roots must link freely with their own and shared dependencies. No installed package behavior is assumed.",
-            "observable_equivalence":"Successful linkage versus rejection with the identical private host token. Only the root with the larger request set may reject.",
-            "trusted_computing_base":["TypeScript emission, Oxc static requests, Parity resolution and graph binding","Node VM SourceTextModule parser, SyntheticModule records and linker, pinned host worker and OS process limits"],
+            "scope":"Static loading, linkage and exported function properties of fresh emitted modules. No module evaluation, application reachability or production loader claim.",
+            "input_domain":"A host links both roots with emitted local modules and shared synthetic providers. Request trials also deny one direct relative request. Function trials read the linked namespace with each dependency snapshot before evaluation.",
+            "observable_equivalence":"Linkage versus rejection with the private host token, or a distinct exported function name, length, intrinsic prototype or own prototype presence.",
+            "trusted_computing_base":["TypeScript emission, Oxc declarations and static requests, Parity resolution, graph binding and declaration model","Node VM SourceTextModule parser, SyntheticModule records, linker and namespace access, pinned host worker and OS process limits"],
             "resource_budget":{"plans":PLANS,"batches":BATCHES,"trials_per_batch":TRIALS,"batch_bytes":MAX_BYTES,"modules_per_graph":64,"requests_per_module":32,"providers_per_pair":16,"names_per_provider":32,"seconds":5,"cpu_seconds":4,"address_space_mib":4096,"heap_mib":64},
             "attempted_modules":self.attempted,"synthetic_trials":self.synthetic,
             "batches_sha256":sha256(&serde_json::to_vec(&self.batches).expect("batch records"))
@@ -224,8 +252,9 @@ impl Evidence {
             if self.batches.iter().any(|r| r["status"] == "TIMEOUT") {
                 receipt["status"] = json!("TIMEOUT");
             }
-            receipt["diagnostic"] =
-                json!("No controlled static request denial confirmed within the replay budget");
+            receipt["diagnostic"] = json!(
+                "No static linkage or function difference confirmed within the replay budget"
+            );
         } else {
             receipt["status"] = json!("NOT_EQUIVALENT");
             receipt["confirmed_modules"] = json!(self.confirmed.len());
@@ -260,10 +289,11 @@ pub(super) fn run(
         if row["status"] != "UNSUPPORTED" || row["method"] != "selector" {
             continue;
         }
-        let Some(plan) = row["runtime_path"]
-            .as_str()
-            .and_then(|p| left.loading_plan(right, p))
-        else {
+        let Some(plan) = row["runtime_path"].as_str().and_then(|p| {
+            left.loading_plan(right, p)
+                .map(Plan::Request)
+                .or_else(|| left.function_plan(right, p).map(Plan::Function))
+        }) else {
             continue;
         };
         planned += 1;
@@ -302,7 +332,7 @@ mod tests {
                 .map(|index| Trial {
                     index,
                     witness: json!({}),
-                    side: 1,
+                    expected: expected(1),
                 })
                 .collect(),
             ..Batch::default()

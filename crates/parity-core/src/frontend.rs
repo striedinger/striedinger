@@ -71,7 +71,9 @@ pub use lazy::{LazyChecks, lazy_checks};
 mod modules;
 use modules::application::Imports;
 pub use modules::application::{Application, Import, ModuleSource};
-pub use modules::namespaces::{LoadingModule, LoadingPlan, NamespaceIndex, NamespacePair};
+pub use modules::namespaces::{
+    FunctionPlan, LoadingModule, LoadingPlan, NamespaceIndex, NamespacePair,
+};
 pub use modules::replay::{ReplayModule, replay_graph};
 mod outputs;
 mod probes;

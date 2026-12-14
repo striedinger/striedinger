@@ -870,6 +870,66 @@
       "line": 29206,
       "url": "https://tc39.es/ecma262/#sec-smr-Link",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L29206"
+    },
+    {
+      "id": "sec-runtime-semantics-instantiatefunctiondeclaration",
+      "line": 9753,
+      "url": "https://tc39.es/ecma262/#sec-runtime-semantics-instantiatefunctiondeclaration",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L9753"
+    },
+    {
+      "id": "sec-ordinaryfunctioncreate",
+      "line": 13769,
+      "url": "https://tc39.es/ecma262/#sec-ordinaryfunctioncreate",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L13769"
+    },
+    {
+      "id": "sec-setfunctionlength",
+      "line": 13961,
+      "url": "https://tc39.es/ecma262/#sec-setfunctionlength",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L13961"
+    },
+    {
+      "id": "sec-setfunctionname",
+      "line": 13926,
+      "url": "https://tc39.es/ecma262/#sec-setfunctionname",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L13926"
+    },
+    {
+      "id": "sec-makeconstructor",
+      "line": 13843,
+      "url": "https://tc39.es/ecma262/#sec-makeconstructor",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L13843"
+    },
+    {
+      "id": "sec-static-semantics-expectedargumentcount",
+      "line": 23859,
+      "url": "https://tc39.es/ecma262/#sec-static-semantics-expectedargumentcount",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L23859"
+    },
+    {
+      "id": "sec-runtime-semantics-instantiateordinaryfunctiondeclaration",
+      "line": 24018,
+      "url": "https://tc39.es/ecma262/#sec-runtime-semantics-instantiateordinaryfunctiondeclaration",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L24018"
+    },
+    {
+      "id": "sec-runtime-semantics-instantiateasyncfunctiondeclaration",
+      "line": 25721,
+      "url": "https://tc39.es/ecma262/#sec-runtime-semantics-instantiateasyncfunctiondeclaration",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L25721"
+    },
+    {
+      "id": "sec-runtime-semantics-instantiategeneratordeclaration",
+      "line": 24565,
+      "url": "https://tc39.es/ecma262/#sec-runtime-semantics-instantiategeneratordeclaration",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L24565"
+    },
+    {
+      "id": "sec-runtime-semantics-instantiateasyncgeneratordeclaration",
+      "line": 24794,
+      "url": "https://tc39.es/ecma262/#sec-runtime-semantics-instantiateasyncgeneratordeclaration",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L24794"
     }
   ]
 }
