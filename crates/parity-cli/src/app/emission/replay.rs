@@ -148,6 +148,9 @@ fn confirm(
     receipt["node"] = output["node"].clone();
     receipt["status"] = json!("NOT_EQUIVALENT");
     receipt["confirmed_exports"] = probes["different_exports"].clone();
+    receipt["witnesses_sha256"] = json!(sha256(
+        &serde_json::to_vec(&probes["files"]).expect("probe files")
+    ));
     for pair in pairs {
         let row = &mut changes[pair.change];
         row["method"] = json!("string_replay");
@@ -204,7 +207,7 @@ pub(super) fn run(outputs: &[Snapshot; 2], changes: &mut [Json], report: &mut Js
         return;
     }
     let start = Instant::now();
-    let mut receipt = receipt("parity.string-replay.v1");
+    let mut receipt = receipt("parity.string-replay.v2");
     receipt["scope"] = json!(
         "One direct call per witness on each raw emitted module, fresh isolated ESM, standard intrinsics. Caller reachability unknown."
     );

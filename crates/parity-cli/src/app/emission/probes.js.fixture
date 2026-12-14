@@ -82,10 +82,17 @@ function compileModule(ir) {
           }
           case "is_nan": return Number.isNaN(expr(args));
           case "not": return !expr(args);
-          case "field": {
-            const value = expr(args[0]);
-            if (typeof input !== "object" || input !== value || !Object.hasOwn(value, args[1])) throw stopped;
-            return value[args[1]];
+          case "properties": {
+            let value = expr(args[0]);
+            for (const { key, optional } of args[1]) {
+              if (--budget < 0) throw stopped;
+              if (optional && (value === null || value === undefined)) return undefined;
+              if (value === null || typeof value !== "object") throw stopped;
+              const own = Object.getOwnPropertyDescriptor(value, key);
+              if (!own || !Object.hasOwn(own, "value")) throw stopped;
+              value = own.value;
+            }
+            return value;
           }
           case "search": {
             const value = expr(args[1]);
@@ -108,10 +115,12 @@ function compileModule(ir) {
           case "or": return expr(args[0]) || expr(args[1]);
           case "equal": return expr(args[0]) === expr(args[1]);
           case "select": return expr(args[0]) ? expr(args[1]) : expr(args[2]);
+          case "exec":
           case "test": {
             const value = expr(args[1]);
             if (typeof value !== "string") throw stopped;
-            return patterns[args[0]].test(value);
+            const pattern = patterns[args[0]];
+            return op === "exec" ? pattern.exec(value) : pattern.test(value);
           }
           case "call":
             if (!Object.hasOwn(ir.functions, args[0])) throw stopped;
@@ -145,7 +154,10 @@ function compileModule(ir) {
       return result?.value;
     }
     try {
-      return primitive(invoke(ir.functions[ir.exports[name]], input, 1, false));
+      const result = primitive(invoke(ir.functions[ir.exports[name]], input, 1, false));
+      if (typeof result === "number" && !Number.isNaN(result)) throw stopped;
+      if (typeof result === "string" && !result.isWellFormed()) throw stopped;
+      return result;
     } catch (e) {
       if (e !== stopped) throw e;
       return stopped;

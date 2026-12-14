@@ -182,7 +182,10 @@ def verify_replays(report):
     probes = report["string_probes"]
     worker = HERE.parent / "src/app/emission/replay.mts"
     interpreter = worker.with_name("probes.js.fixture")
-    if (receipt["node"] != probes["node"] or receipt["confirmed_exports"] != probes["different_exports"]
+    encoded = json.dumps(probes["files"], ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    if (receipt["schema_version"] != "parity.string-replay.v2"
+            or receipt["witnesses_sha256"] != hashlib.sha256(encoded).hexdigest()
+            or receipt["node"] != probes["node"] or receipt["confirmed_exports"] != probes["different_exports"]
             or receipt["worker_sha256"] != hashlib.sha256(worker.read_bytes()).hexdigest()
             or probes["interpreter_sha256"] != hashlib.sha256(interpreter.read_bytes()).hexdigest()):
         raise ValueError("Different string replay tools or counts")

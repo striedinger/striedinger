@@ -127,7 +127,7 @@ pub(super) fn run(outputs: &[Snapshot; 2], changes: &[Json]) -> Json {
         "input_domain":"Primitive strings and frozen null-prototype records of one to four own enumerable string fields inferred from static reads. Paths reaching unsupported operations are skipped.",
         "observable_equivalence":"Object.is on completed primitive results only.",
         "assumptions":["Strict ESM with standard unmodified RegExp, String and Number intrinsics, under the indicated Node runtime."],
-        "trusted_computing_base":["Oxc symbol resolution and regular expression syntax checks","Parity partial path lowering and interpreter","Node RegExp and primitive operations"],
+        "trusted_computing_base":["Oxc symbol resolution and regular expression syntax checks","Parity partial path lowering and interpreter","Node RegExp, own data property and primitive operations"],
         "resource_budget":{"files":MAX_FILES,"ir_bytes":MAX_BYTES,"strings_per_module":256,"records_per_export":256,"fields_per_record":4,"regex_variants":16,"steps_per_call":512,"call_depth":8,"syntax_units":8192,"scheduling_seconds":10,"template_substitutions":16,"constructed_utf16_units":256,"node_seconds":5,"node_cpu_seconds":4,"node_heap_mib":64,"node_address_space_mib":4096},
         "interpreter_sha256":sha256(REPLAY.as_bytes()),"files":[],"truncated":false
     });
@@ -148,6 +148,9 @@ pub(super) fn run(outputs: &[Snapshot; 2], changes: &[Json]) -> Json {
         if !sources.iter().any(|s| {
             [
                 ".test(",
+                ".exec(",
+                "?.",
+                "??",
                 ".replaceAll(",
                 ".startsWith(",
                 ".endsWith(",

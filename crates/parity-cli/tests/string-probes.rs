@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use std::{fs, process::Command};
+use std::{fmt::Write, fs, process::Command};
 use tempfile::tempdir;
 
 fn check(cases: &[(&str, &str, &str)], code: i32) -> Value {
@@ -324,8 +324,12 @@ fn record_reads_are_own_data_only_and_record_values_never_become_primitive_witne
         .replace("`${r.x}${r}`", "false")
         .replace("r.x + r", "false");
     let r = different(&[("records.js", before, &after)]);
-    assert_eq!(r["string_probes"]["different_exports"], 2, "{r}");
-    for (name, key) in [("__proto__", "__proto__"), ("special", "constructor")] {
+    assert_eq!(r["string_probes"]["different_exports"], 3, "{r}");
+    for (name, key) in [
+        ("__proto__", "__proto__"),
+        ("special", "constructor"),
+        ("computed", "x"),
+    ] {
         let w = &entry(&r, name)["counterexamples"][0];
         assert_eq!(w["inputs"][0]["payload"][key], "abc");
         assert_eq!(w["original"]["payload"], true);
@@ -336,7 +340,6 @@ fn record_reads_are_own_data_only_and_record_values_never_become_primitive_witne
         "template",
         "concat",
         "nested",
-        "computed",
         "mutation",
         "argumentsStop",
         "limit",
@@ -392,5 +395,79 @@ PATH="${{PATH#*:}}" exec node "$@"
         assert_eq!(report["string_replay"]["status"], expected);
         assert_eq!(report["coverage"]["unresolved"], 1);
         assert_eq!(report["coverage"]["different"], 0);
+    }
+}
+
+#[test]
+fn optional_chains_end_at_parentheses_and_coalescing_is_lazy() {
+    let source = r"
+        const p = /^(?<word>a)$/;
+        function group(m){return m?.groups.word}
+        export function direct(x){return group(p.exec(x)) ?? 'empty'}
+        export function parens(x){return (p.exec(x)?.groups).word ?? 'empty'}
+        export function skipped(x){return /()/.exec(x)?.[1] ?? sideEffect()}
+        export function reached(x){return /()/.exec(x)?.[1] || sideEffect()}
+        export function masked(x){return /(a)?/.exec(x)?.[1] ?? ''}
+        export function identity(x){const a=p.exec(x);return a !== null && a === p.exec(x)}
+        export function reused(x){const a=p.exec(x);return a !== null && a === a}
+    ";
+    let changed = source
+        .replace("'empty'", "'none'")
+        .replace("?? sideEffect()", "|| 'missing'")
+        .replace("|| sideEffect()", "?? 'missing'")
+        .replace("(a)?", "(a?)")
+        .replace("a !== null && a === p.exec(x)", "false")
+        .replace("a !== null && a === a", "false");
+    let report = different(&[("chains.mjs", source, &changed)]);
+    assert_eq!(report["string_replay"]["confirmed_exports"], 3);
+    for (name, input, original, candidate) in [
+        ("direct", "", "empty", "none"),
+        ("skipped", "", "", "missing"),
+    ] {
+        let example = &entry(&report, name)["counterexamples"][0];
+        assert_eq!(example["inputs"][0]["payload"], input);
+        assert_eq!(example["original"]["payload"], original);
+        assert_eq!(example["candidate"]["payload"], candidate);
+    }
+    let reused = &entry(&report, "reused")["counterexamples"][0];
+    assert_eq!(reused["inputs"][0]["payload"], "a");
+    assert_eq!(reused["original"]["payload"], true);
+    assert_eq!(reused["candidate"]["payload"], false);
+    for name in ["masked", "parens", "identity"] {
+        assert_eq!(entry(&report, name)["status"], "TESTED_ONLY");
+    }
+    assert!(entry(&report, "parens")["skipped"].as_u64().unwrap() > 0);
+    assert_eq!(entry(&report, "reached")["status"], "UNSUPPORTED");
+}
+
+#[test]
+fn rejects_unknown_reads_stateful_expressions_and_unencodable_results() {
+    let cases = [
+        "/(?:)/.exec(x)?.[1] ?? 'missing'",
+        "/(?:)/.exec(x)?.constructor",
+        "/(?:)/.exec(x)?.[read()]",
+        "/(?:)/.exec(x)?.[x]",
+        "/a/g.exec(x)?.[0]",
+        "/a/y.exec(x)?.[0]",
+        "/a/.exec(x)?.index ?? 1",
+        "/(?:)/.exec(x)?.length",
+        "/(?:)/.exec(x)?.groups.word",
+        "x?.get()",
+        "(null?.a).b",
+        "/a/.exec(x)?.[65536]",
+    ];
+    let mut a = String::new();
+    let mut b = String::new();
+    for (i, expr) in cases.iter().enumerate() {
+        writeln!(a, "export function f{i}(x){{return {expr}}}").unwrap();
+        writeln!(b, "export function f{i}(x){{return 'changed'}}").unwrap();
+    }
+    let report = compare(&[("closed.mjs", &a, &b)]);
+    for (i, expr) in cases.iter().enumerate() {
+        assert_eq!(
+            entry(&report, &format!("f{i}"))["status"],
+            "UNSUPPORTED",
+            "{expr}"
+        );
     }
 }

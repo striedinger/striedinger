@@ -1,7 +1,7 @@
 use super::parse_bounded;
 use oxc_ast::ast::{
-    BindingPattern, CallExpression, Declaration, Expression, Function, Program, RegExpLiteral,
-    Statement, VariableDeclarationKind,
+    BindingPattern, CallExpression, Declaration, Expression, Function, MemberExpression, Program,
+    RegExpLiteral, Statement, VariableDeclarationKind,
 };
 use oxc_semantic::Scoping;
 use oxc_span::SourceType;
@@ -108,7 +108,7 @@ enum Value {
     Undefined,
     Nan,
     Trim(Box<Self>),
-    Field(Box<Self>, String),
+    Properties(Box<Self>, Vec<Property>),
     Search(Search, Box<Self>, Box<Self>),
     IsNan(Box<Self>),
     Not(Box<Self>),
@@ -117,7 +117,34 @@ enum Value {
     Equal(Box<Self>, Box<Self>),
     Select(Box<Self>, Box<Self>, Box<Self>),
     Test(usize, Box<Self>),
+    Exec(usize, Box<Self>),
     Call(u32, Box<Self>),
+}
+
+#[derive(Serialize)]
+struct Property {
+    key: String,
+    optional: bool,
+}
+
+fn property(member: &MemberExpression<'_>) -> Option<Property> {
+    let key = match member {
+        MemberExpression::StaticMemberExpression(m) => m.property.name.to_string(),
+        MemberExpression::ComputedMemberExpression(m) => match m.expression.without_parentheses() {
+            Expression::StringLiteral(s) => s.value.as_str()?.to_owned(),
+            Expression::NumericLiteral(n)
+                if (0.0..=65535.0).contains(&n.value) && n.value.fract() == 0.0 =>
+            {
+                n.value.to_string()
+            }
+            _ => return None,
+        },
+        MemberExpression::PrivateFieldExpression(_) => return None,
+    };
+    (1..=128).contains(&key.len()).then(|| Property {
+        key,
+        optional: member.optional(),
+    })
 }
 
 struct Lower<'a> {
@@ -234,17 +261,19 @@ impl Lower<'_> {
                     Box::new(needle),
                 ))
             }
-            ("test", [arg]) => {
+            (method @ ("test" | "exec"), [arg]) => {
                 let index = if let Expression::RegExpLiteral(re) = target {
                     self.pattern(re, false)?
                 } else {
                     *self.constants.get(&self.symbol(target)?)?
                 };
                 self.eligible = true;
-                Some(Value::Test(
-                    index,
-                    Box::new(self.expr(arg.as_expression()?, depth)),
-                ))
+                let value = Box::new(self.expr(arg.as_expression()?, depth));
+                Some(if method == "test" {
+                    Value::Test(index, value)
+                } else {
+                    Value::Exec(index, value)
+                })
             }
             ("isNaN", [arg]) if self.global(target, "Number") => Some(Value::IsNan(Box::new(
                 self.expr(arg.as_expression()?, depth),
@@ -274,15 +303,43 @@ impl Lower<'_> {
         Some(Value::Template(parts, values))
     }
 
+    fn properties(&mut self, expr: &Expression<'_>, mut depth: u8) -> Option<Value> {
+        let chain = matches!(expr, Expression::ChainExpression(_));
+        let mut member = match expr {
+            Expression::ChainExpression(c) => c.expression.as_member_expression()?,
+            _ => expr.as_member_expression()?,
+        };
+        let mut steps = Vec::new();
+        let base = loop {
+            if depth >= 24 {
+                return None;
+            }
+            steps.push(property(member)?);
+            depth += 1;
+            let object = member.object();
+            let Some(parent) = object.as_member_expression() else {
+                break object;
+            };
+            member = parent;
+        };
+        if chain != steps.iter().any(|p| p.optional) {
+            return None;
+        }
+        steps.reverse();
+        if matches!(base.without_parentheses(), Expression::Identifier(_)) {
+            self.access.fields.insert(steps[0].key.clone());
+        }
+        self.eligible |= chain;
+        Some(Value::Properties(Box::new(self.expr(base, depth)), steps))
+    }
+
     fn expr(&mut self, expr: &Expression<'_>, depth: u8) -> Value {
         if depth >= 24 {
             return Value::Stop;
         }
         let next = depth + 1;
         match expr {
-            Expression::NumericLiteral(n) if self.callback && n.value.is_finite() => {
-                Value::Number(n.value)
-            }
+            Expression::NumericLiteral(n) if n.value.is_finite() => Value::Number(n.value),
             Expression::BinaryExpression(e)
                 if self.callback && matches!(e.operator.as_str(), "-" | "%" | "<=") =>
             {
@@ -294,7 +351,8 @@ impl Lower<'_> {
                     _ => Value::LessEqual(left, right),
                 }
             }
-            Expression::LogicalExpression(e) if self.callback && e.operator.as_str() == "??" => {
+            Expression::LogicalExpression(e) if e.operator.as_str() == "??" => {
+                self.eligible = true;
                 Value::Coalesce(
                     Box::new(self.expr(&e.left, next)),
                     Box::new(self.expr(&e.right, next)),
@@ -320,12 +378,10 @@ impl Lower<'_> {
             {
                 Value::Nan
             }
-            Expression::StaticMemberExpression(m)
-                if !m.optional && m.property.name.len() <= 128 =>
-            {
-                let key = m.property.name.to_string();
-                self.access.fields.insert(key.clone());
-                Value::Field(Box::new(self.expr(&m.object, next)), key)
+            Expression::ChainExpression(_)
+            | Expression::StaticMemberExpression(_)
+            | Expression::ComputedMemberExpression(_) => {
+                self.properties(expr, depth).unwrap_or(Value::Stop)
             }
             Expression::UnaryExpression(u) if u.operator.as_str() == "!" => {
                 Value::Not(Box::new(self.expr(&u.argument, next)))
@@ -338,10 +394,17 @@ impl Lower<'_> {
                 Box::new(self.expr(&e.left, next)),
                 Box::new(self.expr(&e.right, next)),
             ),
-            Expression::BinaryExpression(e) if e.operator.as_str() == "===" => Value::Equal(
-                Box::new(self.expr(&e.left, next)),
-                Box::new(self.expr(&e.right, next)),
-            ),
+            Expression::BinaryExpression(e) if matches!(e.operator.as_str(), "===" | "!==") => {
+                let equal = Value::Equal(
+                    Box::new(self.expr(&e.left, next)),
+                    Box::new(self.expr(&e.right, next)),
+                );
+                if e.operator.as_str() == "!==" {
+                    Value::Not(Box::new(equal))
+                } else {
+                    equal
+                }
+            }
             Expression::ConditionalExpression(e) => Value::Select(
                 Box::new(self.expr(&e.test, next)),
                 Box::new(self.expr(&e.consequent, next)),
