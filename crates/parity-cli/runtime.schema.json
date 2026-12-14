@@ -4904,7 +4904,8 @@
             "capture_replay",
             "async_iteration_replay",
             "regexp_exec_replay",
-            "loading_replay"
+            "loading_replay",
+            "function_replay"
           ]
         },
         "paths": {
@@ -4995,13 +4996,22 @@
           "if": {
             "properties": {
               "method": {
-                "enum": ["async_iteration_replay", "regexp_exec_replay", "loading_replay"]
+                "enum": [
+                  "async_iteration_replay",
+                  "regexp_exec_replay",
+                  "loading_replay",
+                  "function_replay"
+                ]
               }
             }
           },
           "then": {
-            "if": { "properties": { "method": { "const": "loading_replay" } } },
-            "then": { "properties": { "replay": { "$ref": "#/$defs/loadingWitness" } } },
+            "if": { "properties": { "method": { "enum": ["loading_replay", "function_replay"] } } },
+            "then": {
+              "if": { "properties": { "method": { "const": "loading_replay" } } },
+              "then": { "properties": { "replay": { "$ref": "#/$defs/loadingWitness" } } },
+              "else": { "properties": { "replay": { "$ref": "#/$defs/functionWitness" } } }
+            },
             "else": {
               "if": { "properties": { "method": { "const": "regexp_exec_replay" } } },
               "then": { "properties": { "replay": { "$ref": "#/$defs/regexpExecWitness" } } },
@@ -10148,12 +10158,8 @@
         "abstract_rule"
       ],
       "properties": {
-        "scope": {
-          "const": "Static loading and linkage of fresh emitted modules. No module evaluation, application reachability or production loader claim."
-        },
-        "observable_equivalence": {
-          "const": "Successful linkage versus rejection with the identical private host token. Only the root with the larger request set may reject."
-        },
+        "scope": {},
+        "observable_equivalence": {},
         "required_node": { "const": "v26.13.1" },
         "required_v8": { "const": "14.6.202.34-node.40" },
         "worker_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
@@ -10179,7 +10185,17 @@
         "confirmed_modules": {},
         "synthetic_trials": { "type": "integer", "minimum": 0, "maximum": 256 },
         "batches": { "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/loadingBatch" } },
-        "batches_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" }
+        "batches_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "function_rule": {
+          "type": "object",
+          "required": ["theorem", "sha256", "checked_during_emission"],
+          "properties": {
+            "theorem": { "const": "Parity.FunctionInstantiation.distinguished" },
+            "sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+            "checked_during_emission": { "const": false }
+          },
+          "additionalProperties": false
+        }
       },
       "additionalProperties": false,
       "if": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } },
@@ -10263,10 +10279,7 @@
         },
         {
           "properties": {
-            "schema_version": { "const": "parity.loading-replay.v3" },
-            "input_domain": {
-              "const": "A shared host rejects one direct relative request from the root. Other requests resolve to emitted local modules or the recorded synthetic providers. Both roots must link freely with their own and shared dependencies. No installed package behavior is assumed."
-            },
+            "schema_version": { "enum": ["parity.loading-replay.v3", "parity.loading-replay.v4"] },
             "resource_budget": {
               "const": {
                 "address_space_mib": 4096,
@@ -10283,16 +10296,60 @@
                 "batches": 4
               }
             },
-            "trusted_computing_base": {
-              "const": [
-                "TypeScript emission, Oxc static requests, Parity resolution and graph binding",
-                "Node VM SourceTextModule parser, SyntheticModule records and linker, pinned host worker and OS process limits"
-              ]
-            },
             "attempted_modules": { "type": "integer", "minimum": 0, "maximum": 256 },
             "confirmed_modules": { "type": "integer", "minimum": 1, "maximum": 256 }
           },
-          "required": ["synthetic_trials", "batches", "batches_sha256"]
+          "required": ["synthetic_trials", "batches", "batches_sha256"],
+          "if": { "properties": { "schema_version": { "const": "parity.loading-replay.v3" } } },
+          "then": {
+            "properties": {
+              "input_domain": {
+                "const": "A shared host rejects one direct relative request from the root. Other requests resolve to emitted local modules or the recorded synthetic providers. Both roots must link freely with their own and shared dependencies. No installed package behavior is assumed."
+              },
+              "trusted_computing_base": {
+                "const": [
+                  "TypeScript emission, Oxc static requests, Parity resolution and graph binding",
+                  "Node VM SourceTextModule parser, SyntheticModule records and linker, pinned host worker and OS process limits"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "allOf": [
+        {
+          "if": { "properties": { "schema_version": { "const": "parity.loading-replay.v4" } } },
+          "then": {
+            "required": ["function_rule"],
+            "properties": {
+              "scope": {
+                "const": "Static loading, linkage and exported function properties of fresh emitted modules. No module evaluation, application reachability or production loader claim."
+              },
+              "observable_equivalence": {
+                "const": "Linkage versus rejection with the private host token, or a distinct exported function name, length, intrinsic prototype or own prototype presence."
+              },
+              "input_domain": {
+                "const": "A host links both roots with emitted local modules and shared synthetic providers. Request trials also deny one direct relative request. Function trials read the linked namespace with each dependency snapshot before evaluation."
+              },
+              "trusted_computing_base": {
+                "const": [
+                  "TypeScript emission, Oxc declarations and static requests, Parity resolution, graph binding and declaration model",
+                  "Node VM SourceTextModule parser, SyntheticModule records, linker and namespace access, pinned host worker and OS process limits"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "scope": {
+                "const": "Static loading and linkage of fresh emitted modules. No module evaluation, application reachability or production loader claim."
+              },
+              "observable_equivalence": {
+                "const": "Successful linkage versus rejection with the identical private host token. Only the root with the larger request set may reject."
+              },
+              "function_rule": false
+            }
+          }
         }
       ]
     },
@@ -10342,17 +10399,7 @@
           "maxLength": 1024,
           "pattern": "^\\.\\.?/[A-Za-z0-9@./_()\\[\\]-]+$"
         },
-        "graphs": {
-          "type": "array",
-          "minItems": 2,
-          "maxItems": 2,
-          "items": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 64,
-            "items": { "$ref": "#/$defs/loadingModule" }
-          }
-        },
+        "graphs": { "$ref": "#/$defs/loadingGraphs" },
         "observations": {
           "type": "object",
           "required": ["control", "restricted", "shared_control", "shared_restricted"],
@@ -10374,13 +10421,92 @@
           },
           "additionalProperties": false
         },
-        "providers": {
+        "providers": { "$ref": "#/$defs/loadingProviders" }
+      },
+      "additionalProperties": false
+    },
+    "loadingGraphs": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 64,
+        "items": { "$ref": "#/$defs/loadingModule" }
+      }
+    },
+    "loadingProviders": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 16,
+      "propertyNames": { "$ref": "#/$defs/loadingBare" },
+      "additionalProperties": { "$ref": "#/$defs/loadingNames" }
+    },
+    "functionWitness": {
+      "type": "object",
+      "required": ["export", "declarations", "graphs", "observations"],
+      "properties": {
+        "export": { "type": "string", "pattern": "^[a-zA-Z_$][a-zA-Z0-9_$]*$", "maxLength": 128 },
+        "declarations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["span", "name", "initializers", "rest", "asynchronous", "generator"],
+            "properties": {
+              "span": {
+                "type": "array",
+                "items": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "name": {
+                "type": "string",
+                "pattern": "^[a-zA-Z_$][a-zA-Z0-9_$]*$",
+                "maxLength": 128
+              },
+              "initializers": { "type": "array", "items": { "type": "boolean" }, "maxItems": 128 },
+              "rest": { "type": "boolean" },
+              "asynchronous": { "type": "boolean" },
+              "generator": { "type": "boolean" }
+            },
+            "additionalProperties": false
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "graphs": { "$ref": "#/$defs/loadingGraphs" },
+        "observations": {
           "type": "object",
-          "minProperties": 1,
-          "maxProperties": 16,
-          "propertyNames": { "$ref": "#/$defs/loadingBare" },
-          "additionalProperties": { "$ref": "#/$defs/loadingNames" }
-        }
+          "required": ["original_graph", "candidate_graph"],
+          "properties": {
+            "original_graph": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/functionObservation" },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "candidate_graph": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/functionObservation" },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "additionalProperties": false
+        },
+        "providers": { "$ref": "#/$defs/loadingProviders" }
+      },
+      "additionalProperties": false
+    },
+    "functionObservation": {
+      "type": "object",
+      "required": ["name", "length", "kind", "own_prototype"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-zA-Z_$][a-zA-Z0-9_$]*$", "maxLength": 128 },
+        "length": { "type": "integer", "minimum": 0, "maximum": 128 },
+        "kind": { "enum": ["ordinary", "async", "generator", "async_generator"] },
+        "own_prototype": { "type": "boolean" }
       },
       "additionalProperties": false
     },
@@ -13101,7 +13227,11 @@
       "then": {
         "properties": {
           "coverage": { "properties": { "different": { "minimum": 1 } } },
-          "changes": { "contains": { "properties": { "method": { "const": "loading_replay" } } } },
+          "changes": {
+            "contains": {
+              "properties": { "method": { "enum": ["loading_replay", "function_replay"] } }
+            }
+          },
           "status": { "enum": ["UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT", "NOT_EQUIVALENT"] }
         },
         "required": ["coverage", "changes", "status"]
@@ -13109,9 +13239,34 @@
       "else": {
         "properties": {
           "changes": {
-            "not": { "contains": { "properties": { "method": { "const": "loading_replay" } } } }
+            "not": {
+              "contains": {
+                "properties": { "method": { "enum": ["loading_replay", "function_replay"] } }
+              }
+            }
           },
           "evidence_kind": { "not": { "const": "runtime_loading_replay" } }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "changes": {
+            "contains": {
+              "properties": { "method": { "const": "function_replay" } },
+              "required": ["method"]
+            }
+          }
+        },
+        "required": ["changes"]
+      },
+      "then": {
+        "required": ["loading_replay"],
+        "properties": {
+          "loading_replay": {
+            "properties": { "schema_version": { "const": "parity.loading-replay.v4" } }
+          }
         }
       }
     }

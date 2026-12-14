@@ -7,11 +7,13 @@ use crate::frontend::project;
 use oxc_ast::ast::{Expression, ImportDeclarationSpecifier, VariableDeclarationKind};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod functions;
 mod loading;
-pub use loading::{LoadingModule, LoadingPlan};
+pub use loading::{FunctionPlan, LoadingModule, LoadingPlan};
 
 struct IndexedModule {
     surface: Option<Surface>,
+    functions: BTreeMap<String, functions::FunctionDeclaration>,
     requests: Option<Vec<loading::Request>>,
 }
 
@@ -104,6 +106,7 @@ impl NamespaceIndex {
                     path.to_owned(),
                     IndexedModule {
                         surface: surface(program),
+                        functions: functions::index(program),
                         requests: loading::requests(program),
                     },
                 )

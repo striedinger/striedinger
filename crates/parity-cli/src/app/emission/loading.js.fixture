@@ -54,7 +54,7 @@ function providerTable(graphs, providers) {
   return table;
 }
 
-async function link(root, world, denied, sources, providers) {
+async function link(root, world, denied, sources, providers, key) {
   const external = new Map();
   const records = new Map(world.map((m) => [m.path, m]));
   records.set(root.path, root);
@@ -84,7 +84,36 @@ async function link(root, world, denied, sources, providers) {
     throw reason;
   }
   if (entry.status !== "linked") throw new Error("Incomplete linkage");
+  if (key !== undefined) return signature(entry.namespace, key);
   return "linked";
+}
+
+const kinds = new Map([
+  [Object.getPrototypeOf(function () {}), "ordinary"],
+  [Object.getPrototypeOf(async function () {}), "async"],
+  [Object.getPrototypeOf(function* () {}), "generator"],
+  [Object.getPrototypeOf(async function* () {}), "async_generator"],
+]);
+
+function signature(namespace, key) {
+  const fn = Reflect.get(namespace, key);
+  if (typeof fn !== "function") throw new Error("Expected an instantiated declaration");
+  const kind = kinds.get(Object.getPrototypeOf(fn));
+  const name = Object.getOwnPropertyDescriptor(fn, "name")?.value;
+  const length = Object.getOwnPropertyDescriptor(fn, "length")?.value;
+  if (!kind || typeof name !== "string" || !Number.isInteger(length))
+    throw new Error("Unexpected function properties");
+  return { name, length, kind, own_prototype: Object.hasOwn(fn, "prototype") };
+}
+
+async function functions({ graphs, export: key, providers }, sources) {
+  const table = providerTable(graphs, providers);
+  const result = { original_graph: [], candidate_graph: [] };
+  for (const root of [graphs[0][0], graphs[1][0]]) {
+    result.original_graph.push(await link(root, graphs[0], null, sources, table, key));
+    result.candidate_graph.push(await link(root, graphs[1], null, sources, table, key));
+  }
+  return result;
 }
 
 async function observe({ side, denied, graphs, providers }, sources) {
@@ -107,7 +136,8 @@ async function main() {
   const results = [];
   for (const trial of trials) {
     try {
-      results.push(await observe(trial, sources));
+      const run = Object.hasOwn(trial, "export") ? functions : observe;
+      results.push(await run(trial, sources));
     } catch {
       results.push(null);
     }

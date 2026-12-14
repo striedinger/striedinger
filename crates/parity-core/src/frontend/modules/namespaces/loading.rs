@@ -1,4 +1,8 @@
-use super::{NamespaceIndex, Program, Statement, project};
+use super::{
+    NamespaceIndex, Program, Statement,
+    functions::{FunctionDeclaration, Observation},
+    project,
+};
 use oxc_ast::ast::ImportDeclarationSpecifier as Specifier;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -36,6 +40,22 @@ pub struct LoadingPlan {
     pub graphs: [Vec<LoadingModule>; 2],
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub providers: BTreeMap<String, BTreeSet<String>>,
+}
+
+#[derive(Serialize)]
+pub struct FunctionPlan<'a> {
+    export: &'a str,
+    declarations: [&'a FunctionDeclaration; 2],
+    pub graphs: [Vec<LoadingModule>; 2],
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    providers: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl FunctionPlan<'_> {
+    #[must_use]
+    pub fn predictions(&self) -> [Observation<'_>; 2] {
+        self.declarations.map(FunctionDeclaration::observation)
+    }
 }
 
 fn bare(specifier: &str) -> bool {
@@ -188,6 +208,35 @@ impl NamespaceIndex {
                 path,
             };
         }
+    }
+
+    #[must_use]
+    pub fn function_plan<'a>(&'a self, other: &'a Self, path: &str) -> Option<FunctionPlan<'a>> {
+        if self.truncated || other.truncated || !project::safe(path) {
+            return None;
+        }
+        let left = self.modules.get(path)?;
+        let right = other.modules.get(path)?;
+        let (export, declarations) = left.functions.iter().find_map(|(key, a)| {
+            let b = right.functions.get(key)?;
+            (a.observation() != b.observation()).then_some((key.as_str(), [a, b]))
+        })?;
+        let a = self.edges(path)?;
+        let b = other.edges(path)?;
+        if !a
+            .iter()
+            .map(|e| (&e.specifier, &e.target))
+            .eq(b.iter().map(|e| (&e.specifier, &e.target)))
+        {
+            return None;
+        }
+        let graphs = [self.graph(path, a)?, other.graph(path, b)?];
+        Some(FunctionPlan {
+            export,
+            declarations,
+            providers: providers(&graphs)?,
+            graphs,
+        })
     }
 
     #[must_use]

@@ -63,6 +63,7 @@ pub(super) fn run(outputs: &[Snapshot; 2], changes: &[Json], parent: &mut Json) 
     let mut truncated = false;
     for change in changes {
         if change["method"] != "loading_replay"
+            && change["method"] != "function_replay"
             && (change["status"] != "UNSUPPORTED" || change["method"] != "selector")
         {
             continue;

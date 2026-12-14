@@ -8,6 +8,11 @@ PROOF = Path(__file__).resolve().parents[2] / "parity-core/proofs/ModuleLoading.
 PIN = "7c024453c86e9c7d2562707712d6fe08ffbabf0fb91d26a4a7bd3441f383e7a9"
 
 
+FUNCTION_PROOF = PROOF.with_name("FunctionInstantiation.lean")
+FUNCTION_PIN = "fdde2177af45416aa74242ba14246a896e92f2140931309b3f5676f09ef44c34"
+METHODS = ("loading_replay", "function_replay")
+
+
 def verify_target(owner, edge):
     name = edge["specifier"]
     parts = name.split("/")
@@ -74,9 +79,10 @@ def verify_batches(receipt, changes):
             previous = index
             row = changes[index]
             if (row["method"], row["status"]) not in {
-                    ("selector", "UNSUPPORTED"), ("loading_replay", "NOT_EQUIVALENT")}:
+                    ("selector", "UNSUPPORTED"), ("loading_replay", "NOT_EQUIVALENT"),
+                    ("function_replay", "NOT_EQUIVALENT")}:
                 raise ValueError("Invalid loading trial subject")
-        successes = [i for i in indices if changes[i]["method"] == "loading_replay"]
+        successes = [i for i in indices if changes[i]["method"] in METHODS]
         if successes != batch.get("confirmed", []):
             raise ValueError("Loading outcomes disagree with batch membership")
         if batch["status"] == "COMPLETED":
@@ -89,7 +95,7 @@ def verify_batches(receipt, changes):
         synthetic += batch["synthetic_trials"]
         confirmed.extend(successes)
     if (attempted != receipt["attempted_modules"] or synthetic != receipt["synthetic_trials"]
-            or confirmed != [i for i, row in enumerate(changes) if row["method"] == "loading_replay"]):
+            or confirmed != [i for i, row in enumerate(changes) if row["method"] in METHODS]):
         raise ValueError("Incomplete loading batches")
     timeout = any(batch["status"] == "TIMEOUT" for batch in batches)
     expected = "NOT_EQUIVALENT" if confirmed else ("TIMEOUT" if timeout else "INCONCLUSIVE")
@@ -97,10 +103,42 @@ def verify_batches(receipt, changes):
         raise ValueError("Wrong loading batch status")
 
 
+def prediction(declaration):
+    start, end = declaration["span"]
+    if not start < end:
+        raise ValueError("Invalid declaration span")
+    length = 0
+    for initialized in declaration["initializers"]:
+        if initialized:
+            break
+        length += 1
+    asynchronous, generator = declaration["asynchronous"], declaration["generator"]
+    if generator:
+        kind = "async_generator" if asynchronous else "generator"
+    else:
+        kind = "async" if asynchronous else "ordinary"
+    return {"name": declaration["name"], "length": length, "kind": kind,
+            "own_prototype": generator or not asynchronous}
+
+
+def verify_function(replay, records):
+    observations = replay["observations"]
+    pair = [prediction(d) for d in replay["declarations"]]
+    if (list(records[0].items()) != list(records[1].items()) or pair[0] == pair[1]
+            or observations["original_graph"] != pair or observations["candidate_graph"] != pair):
+        raise ValueError("Unconfirmed function properties or inconsistent contexts")
+
+
 def verify_loading(report):
     receipt = report.get("loading_replay", {})
-    rows = [row for row in report["changes"] if row["method"] == "loading_replay"]
-    if receipt.get("schema_version") == "parity.loading-replay.v3":
+    rows = [row for row in report["changes"] if row["method"] in METHODS]
+    version = receipt.get("schema_version")
+    if version == "parity.loading-replay.v4":
+        if receipt["function_rule"]["sha256"] != FUNCTION_PIN:
+            raise ValueError("Mismatched function rule")
+    elif any(row["method"] == "function_replay" for row in rows):
+        raise ValueError("Missing function rule")
+    if version in ("parity.loading-replay.v3", "parity.loading-replay.v4"):
         verify_batches(receipt, report["changes"])
     elif receipt:
         if any(len(graph) > 16 or any(len(module["requests"]) > 16 for module in graph)
@@ -116,9 +154,12 @@ def verify_loading(report):
             raise ValueError("Missing module loading replay")
         return
     worker = Path(__file__).resolve().parents[1] / "src/app/emission/loading.js.fixture"
+    worker_pin = hashlib.sha256(worker.read_bytes()).hexdigest()
+    if version != "parity.loading-replay.v4":
+        worker_pin = "075e15cf435ca40f37fe68cd973c4d5a3ba7636dee2984869ebb8ec231f4768b"
     if (not rows or len(rows) != receipt["confirmed_modules"] or len(rows) > receipt["attempted_modules"]
             or receipt["abstract_rule"]["sha256"] != PIN
-            or receipt["worker_sha256"] != hashlib.sha256(worker.read_bytes()).hexdigest()
+            or receipt["worker_sha256"] != worker_pin
             or receipt["witnesses_sha256"] != digest(rows)):
         raise ValueError("Invalid loading replay receipt")
     changes = {r["runtime_path"]: r for r in report["changes"]}
@@ -136,6 +177,9 @@ def verify_loading(report):
                    for i, graph in enumerate(replay["graphs"])]
         if replay.get("providers", {}) != {s: sorted(names) for s, names in providers.items()}:
             raise ValueError("External provider set disagrees with the two graphs")
+        if row["method"] == "function_replay":
+            verify_function(replay, records)
+            continue
         side = replay["side"]
         if type(side) is not int:
             raise ValueError("Invalid side")

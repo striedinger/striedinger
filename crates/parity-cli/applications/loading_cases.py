@@ -6,6 +6,7 @@ import subprocess
 
 from jsonschema import ValidationError
 
+from function_cases import check_functions
 from loading_evidence import PIN, PROOF
 from loading_batches import check_batches, rehash_trial
 from loading_external import check_external_loading
@@ -114,6 +115,7 @@ def check_loading(cli, folder):
             raise RuntimeError((code, proc.returncode, report.get("loading_replay"), report["coverage"]))
         return report, roots
 
+    check_functions(run)
     deps = {"base.mjs": 'import "./extra.mjs";export const value=3;', "extra.mjs": "export const n=1;"}
     body = 'import {value} from "./base.mjs"; export function run(){return value}'
     larger = 'import "./extra.mjs"; import "./extra.mjs";' + body
