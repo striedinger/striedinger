@@ -1,4 +1,5 @@
 use super::server::{Records, StaticRender, key};
+use super::suspension::{RenderModule, entries};
 use crate::frontend::emitted_jsx::{exported, inspect, name, read, stable};
 use oxc_ast::{
     AstKind,
@@ -8,11 +9,7 @@ use oxc_semantic::Semantic;
 use std::collections::{BTreeMap, BTreeSet};
 fn eligible(sem: &Semantic<'_>) -> bool {
     !sem.nodes().iter().any(|node| match node.kind() {
-        AstKind::ImportExpression(_) | AstKind::ImportMeta(_) | AstKind::AwaitExpression(_) => true,
-        AstKind::ForOfStatement(f) => f.r#await,
-        AstKind::VariableDeclaration(v) => {
-            v.kind == oxc_ast::ast::VariableDeclarationKind::AwaitUsing
-        }
+        AstKind::ImportExpression(_) | AstKind::ImportMeta(_) => true,
         AstKind::IdentifierReference(id) => matches!(
             id.name.as_str(),
             "Date"
@@ -34,6 +31,12 @@ fn eligible(sem: &Semantic<'_>) -> bool {
 
 #[must_use]
 pub fn render_requests(text: &str) -> Option<BTreeSet<String>> {
+    let module = render_module(text)?;
+    module.entries.is_empty().then_some(module.requests)
+}
+
+#[must_use]
+pub fn render_module(text: &str) -> Option<RenderModule> {
     inspect(text, |program, sem| {
         if !eligible(sem) {
             return None;
@@ -56,7 +59,10 @@ pub fn render_requests(text: &str) -> Option<BTreeSet<String>> {
                 return None;
             }
         }
-        Some(requests)
+        Some(RenderModule {
+            requests,
+            entries: entries(sem)?,
+        })
     })
     .ok()
     .flatten()

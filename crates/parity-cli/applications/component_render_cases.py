@@ -33,10 +33,10 @@ def sources(side):
     }
 
 
-def native(folder, report):
+def native(folder, report, fixture=None):
     for i in range(2):
         root = folder / f"native-inputs-{i}"
-        files = sources(i)
+        files = (fixture or sources)(i)
         for name, text in files.items():
             source = root / "source" / Path(name).name
             source.parent.mkdir(parents=True, exist_ok=True)

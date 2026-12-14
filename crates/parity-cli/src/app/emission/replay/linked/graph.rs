@@ -1,5 +1,6 @@
+use super::suspension::Guards;
 use super::{BTreeMap, BTreeSet, Context, Json, Snapshot, json, providers::Providers};
-use parity_core::render_requests;
+use parity_core::render_module;
 
 pub(super) struct World {
     pub input: Json,
@@ -71,12 +72,18 @@ pub(super) fn world(
     let graph = cx.indices[side].render_graph(path)?;
     let mut modules = json!(graph);
     let mut registry = Registry::default();
+    let mut guards = Guards::default();
     for (i, m) in graph.iter().enumerate() {
         let (digest, source) = cx.emitted(outputs, &m.path, side)?;
         if source.contains('\0') {
             return None;
         }
-        let expected = render_requests(source)?;
+        let module = render_module(source)?;
+        if !module.entries.is_empty() {
+            providers.as_ref()?;
+            guards.add(&m.path, source, &module.entries)?;
+        }
+        let expected = module.requests;
         modules[i]["sha256"] = json!(digest);
         let mut edges = BTreeMap::new();
         for edge in modules[i]["requests"].as_array()? {
@@ -108,8 +115,9 @@ pub(super) fn world(
     };
     let root = format!("web:{path}");
     let direct = registry.edges.get(&root)?.clone();
-    let input = json!({"root":root,"edges":registry.edges,"files":registry.files});
-    let evidence = json!({"modules":modules,"providers":extra});
+    let mut input = json!({"root":root,"edges":registry.edges,"files":registry.files});
+    let mut evidence = json!({"modules":modules,"providers":extra});
+    guards.attach(&mut input, &mut evidence);
     Some(World {
         input,
         evidence,

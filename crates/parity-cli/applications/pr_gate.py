@@ -252,10 +252,10 @@ def verify_component_input(witness):
 
 
 def verify_static_renders(report, sources):
-    linked = witnessed_rows(report, "linked_render_replay", "parity.linked-render-replay.v1")
+    linked = witnessed_rows(report, "linked_render_replay", "parity.linked-render-replay.v2")
     providers = {}
     verify_linked_graphs(report, linked, "linked_render_replay", sources, providers)
-    components = witnessed_rows(report, "component_render_replay", "parity.component-render-replay.v1")
+    components = witnessed_rows(report, "component_render_replay", "parity.component-render-replay.v2")
     verify_linked_graphs(report, components, "component_render_replay", sources, providers)
     for row in components:
         verify_component_input(row["replay"])

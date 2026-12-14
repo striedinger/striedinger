@@ -1086,6 +1086,36 @@
       "line": 47912,
       "url": "https://tc39.es/ecma262/#sec-json.stringify",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L47912"
+    },
+    {
+      "id": "sec-static-semantics-contains",
+      "line": 9546,
+      "url": "https://tc39.es/ecma262/#sec-static-semantics-contains",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L9546"
+    },
+    {
+      "id": "sec-static-semantics-computedpropertycontains",
+      "line": 9683,
+      "url": "https://tc39.es/ecma262/#sec-static-semantics-computedpropertycontains",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L9683"
+    },
+    {
+      "id": "sec-moduleevaluation",
+      "line": 27573,
+      "url": "https://tc39.es/ecma262/#sec-moduleevaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L27573"
+    },
+    {
+      "id": "sec-execute-async-module",
+      "line": 27688,
+      "url": "https://tc39.es/ecma262/#sec-execute-async-module",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L27688"
+    },
+    {
+      "id": "sec-async-module-execution-fulfilled",
+      "line": 27742,
+      "url": "https://tc39.es/ecma262/#sec-async-module-execution-fulfilled",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L27742"
     }
   ]
 }
