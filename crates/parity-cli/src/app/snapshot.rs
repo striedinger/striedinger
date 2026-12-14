@@ -218,7 +218,10 @@ impl Snapshot {
         Ok(tree)
     }
 
-    pub fn revision(root: &str, rev: &str) -> Result<(String, Self)> {
+    pub(super) fn commit(root: &str, rev: &str) -> Result<String> {
+        if rev.is_empty() || rev.starts_with('-') {
+            return Err("expected a Git revision".into());
+        }
         let id = git(
             root,
             &[
@@ -233,7 +236,11 @@ impl Snapshot {
         if !matches!(id.len(), 40 | 64) || !id.bytes().all(|c| c.is_ascii_hexdigit()) {
             return Err("invalid commit id".into());
         }
-        let manifest = git(root, &["ls-tree", "-rlz", &id, "--", "."])?;
+        Ok(id)
+    }
+
+    pub(super) fn revision(root: &str, id: &str) -> Result<Self> {
+        let manifest = git(root, &["ls-tree", "-rlz", id, "--", "."])?;
         let mut child = command(root)
             .args(["cat-file", "--batch"])
             .stdin(Stdio::piped())
@@ -253,7 +260,7 @@ impl Snapshot {
         if !status.success() {
             return Err("Git blob reader failed".into());
         }
-        Ok((id, snapshot))
+        Ok(snapshot)
     }
 }
 
@@ -286,7 +293,7 @@ fn read_blobs(manifest: &str, mut input: impl Write, output: impl Read) -> Resul
         let (header, name) = row.split_once('\t').ok_or("invalid Git tree")?;
         let fields: Vec<_> = header.split_ascii_whitespace().collect();
         let ["100644" | "100755", "blob", oid, size] = fields.as_slice() else {
-            return Err(format!("non-file in baseline at {name}"));
+            return Err(format!("non-file in Git snapshot at {name}"));
         };
         let size = size.parse::<usize>().map_err(|e| e.to_string())?;
         if size > MAX_FILE {

@@ -10,39 +10,74 @@ use parity_core::{Application, Comparison, ProjectGraph, lower_comparison, sha25
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeSet, time::Instant};
 
+fn git_options<'a>(
+    args: &'a [String],
+    mut flags: Option<&mut Vec<String>>,
+) -> Result<(&'a str, Option<&'a str>), String> {
+    let mut root = None;
+    let mut candidate = None;
+    let mut rest = args.iter();
+    while let Some(option) = rest.next() {
+        let target = match option.as_str() {
+            "--root" => &mut root,
+            "--candidate" => &mut candidate,
+            _ => {
+                flags
+                    .as_mut()
+                    .ok_or_else(|| format!("unexpected option {option}"))?
+                    .push(option.clone());
+                continue;
+            }
+        };
+        let value = rest
+            .next()
+            .filter(|s| !s.is_empty() && !s.starts_with("--"))
+            .ok_or_else(|| format!("expected value for {option}"))?;
+        if target.replace(value.as_str()).is_some() {
+            return Err(format!("duplicate {option}"));
+        }
+    }
+    Ok((root.unwrap_or("."), candidate))
+}
+
+fn git_snapshots(
+    root: &str,
+    revision: &str,
+    candidate: Option<&str>,
+) -> Result<(Json, [Snapshot; 2]), String> {
+    let id = Snapshot::commit(root, revision)?;
+    let other = candidate
+        .map(|rev| Snapshot::commit(root, rev))
+        .transpose()?;
+    let left = Snapshot::revision(root, &id)?;
+    let right = if let Some(commit) = &other {
+        let tree = Snapshot::revision(root, commit)?;
+        if left.files.is_empty() || tree.files.is_empty() {
+            return Err("a Git comparison requires a nonempty subtree at both revisions".into());
+        }
+        tree
+    } else {
+        Snapshot::worktree(root)?
+    };
+    let name = other
+        .as_deref()
+        .unwrap_or("working tree including non-ignored untracked files");
+    Ok((
+        json!({"kind":"git","root":root,"commit":id,"candidate":name}),
+        [left, right],
+    ))
+}
+
 pub(super) fn against(args: &[String], r: &mut Json) -> Result<(), String> {
     let revision = args
         .get(2)
-        .ok_or("expected --against REV [--root directory]")?;
-    let project = args[0] == "project";
-    let mut root = None;
+        .ok_or("expected --against REV [--candidate REV] [--root directory]")?;
     let mut flags = args[..3].to_vec();
-    let mut args = args[3..].iter();
-    while let Some(option) = args.next() {
-        if option == "--root" {
-            let path = args
-                .next()
-                .filter(|s| !s.is_empty() && !s.starts_with("--"))
-                .ok_or("expected application root")?;
-            if root.replace(path.as_str()).is_some() {
-                return Err("duplicate --root".into());
-            }
-        } else {
-            flags.push(option.clone());
-        }
-    }
-    let root = root.unwrap_or(".");
+    let (root, candidate) = git_options(&args[3..], Some(&mut flags))?;
     let opts = options(&flags, r)?;
     policy(&opts)?;
-    let (id, left) = Snapshot::revision(root, revision)?;
-    let right = Snapshot::worktree(root)?;
-    compare(
-        [&left, &right],
-        &json!({"kind":"git","root":root,"commit":id,"candidate":"working tree including non-ignored untracked files"}),
-        &opts,
-        project,
-        r,
-    )
+    let (origin, [left, right]) = git_snapshots(root, revision, candidate)?;
+    compare([&left, &right], &origin, &opts, args[0] == "project", r)
 }
 
 pub(super) fn directories(
