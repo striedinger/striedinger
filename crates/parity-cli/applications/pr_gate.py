@@ -10,6 +10,7 @@ from jsonschema import Draft202012Validator, ValidationError
 from referencing import Registry, Resource
 
 from csp_witness import confirm
+from promise_witness import confirm_promises
 
 
 HERE = Path(__file__).resolve().parent
@@ -155,10 +156,9 @@ def verify_replays(report):
         raise ValueError("Incomplete export coverage")
 
 
-def verify(report, code, paths, base, candidate):
+def verify_results(report, code):
     validators()["runtime"].validate(report)
     verify_replays(report)
-    origin = {"kind": "git", "commit": base, "candidate": candidate, "root": WEB}
     coverage = report["coverage"]
     changes = report["changes"]
     statuses = [row["status"] for row in changes]
@@ -167,17 +167,57 @@ def verify(report, code, paths, base, candidate):
     priority = ("TIMEOUT", "INCONCLUSIVE", "UNSUPPORTED", "NOT_EQUIVALENT", "SOLVER_VERIFIED")
     status = next((s for s in priority if s in statuses), "PROVEN_EQUIVALENT")
     expected = (status, 2 if unresolved else int(different > 0))
-    if (report["origin"] != origin or report["semantic_model"] != "isolated-esm-runtime-v3"
-            or any(key.startswith("assume_") for key in report)
-            or report["snapshot_sha256"][0] == report["snapshot_sha256"][1]
-            or not paths or len(paths) != coverage["changed"] or len(changes) != len(paths)
-            or {row["paths"][0] for row in changes} != paths
-            or any(row["paths"][0] != row["paths"][1] for row in changes)
+    if (len({row["runtime_path"] for row in changes}) != coverage["changed"]
+            or len(changes) != coverage["changed"]
             or coverage["changed"] + coverage["unchanged"] != coverage["files"]
             or coverage["different"] != different or coverage["unresolved"] != unresolved
             or coverage["solver_verified"] != statuses.count("SOLVER_VERIFIED")
             or (report["status"], code) != expected):
+        raise ValueError("Counts and runtime verdict disagree")
+
+
+def verify(report, code, paths, base, candidate):
+    verify_results(report, code)
+    origin = {"kind": "git", "commit": base, "candidate": candidate, "root": WEB}
+    changes = report["changes"]
+    if (report["origin"] != origin or report["semantic_model"] != "isolated-esm-runtime-v3"
+            or any(key.startswith("assume_") for key in report)
+            or report["snapshot_sha256"][0] == report["snapshot_sha256"][1]
+            or not paths or len(changes) != len(paths)
+            or {row["paths"][0] for row in changes} != paths
+            or any(row["paths"][0] != row["paths"][1] for row in changes)):
         raise ValueError("Git diff and runtime evidence disagree")
+
+
+def supplement(report, repo, output, summary):
+    def read_blob(spec):
+        return git(repo, "cat-file", "blob", spec)
+
+    pending = {row["runtime_path"] for row in report["changes"] if row["status"] == "UNSUPPORTED"}
+    confirmed = {}
+    coverage = report["coverage"]
+    for kind, replay in (("route", confirm), ("promise", confirm_promises)):
+        evidence = replay(report, read_blob)
+        if evidence is None:
+            continue
+        if (evidence["status"] != "NOT_EQUIVALENT" or not evidence["counterexamples"]
+                or any(evidence[k] != report[k] for k in ("origin", "compiler", "semantic_model", "assumptions"))):
+            raise ValueError("Unbound web witness")
+        for witness in evidence["counterexamples"]:
+            path = witness["path"]
+            if path not in pending or path in confirmed or witness["original"] == witness["candidate"]:
+                raise ValueError("Duplicate, stale or equal web observations")
+            confirmed[path] = kind
+        data = (json.dumps(evidence, indent=2) + "\n").encode()
+        (output / f"{kind}-witnesses.json").write_bytes(data)
+        summary[f"{kind}_witnesses_sha256"] = hashlib.sha256(data).hexdigest()
+    if confirmed:
+        if len(pending) != coverage["unresolved"]:
+            raise ValueError("Inconsistent web witness inventory")
+        summary.update(native_coverage=coverage, native_status=report["status"], confirmed=confirmed)
+        coverage = dict(coverage, unresolved=len(pending) - len(confirmed),
+                        different=coverage["different"] + len(confirmed))
+    return coverage
 
 
 def gate(cli, repo, base, candidate, output):
@@ -199,15 +239,9 @@ def gate(cli, repo, base, candidate, output):
             verify(report, proc.returncode, paths, base, candidate)
             status, code, coverage = report["status"], proc.returncode, report["coverage"]
             if status == "UNSUPPORTED":
-                evidence = confirm(report, lambda spec: git(repo, "cat-file", "blob", spec))
-                if evidence:
-                    data = (json.dumps(evidence, indent=2) + "\n").encode()
-                    (output / "route-witnesses.json").write_bytes(data)
-                    summary.update(route_witnesses_sha256=hashlib.sha256(data).hexdigest(),
-                                   native_coverage=coverage, native_status=status)
-                    coverage = evidence["coverage"]
-                    if coverage["unresolved"] == 0:
-                        status, code = "NOT_EQUIVALENT", 1
+                coverage = supplement(report, repo, output, summary)
+                if coverage["unresolved"] == 0:
+                    status, code = "NOT_EQUIVALENT", 1
             summary.update(status=status, exit=code, coverage=coverage,
                            scope=report["scope"], snapshot_sha256=report["snapshot_sha256"])
     except subprocess.TimeoutExpired:

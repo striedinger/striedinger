@@ -1,0 +1,118 @@
+import argparse
+import json
+from pathlib import Path
+import subprocess
+from time import monotonic
+
+from jsonschema import ValidationError
+
+from home_gate import CANDIDATE, ORIGINAL, ROOT, SNAPSHOTS, digest, git
+from home_verdict import store
+from pr_gate import SUCCESS, WEB, supplement, verify_results
+
+
+ORIGIN = {"kind": "git", "commit": ORIGINAL, "candidate": CANDIDATE, "root": WEB}
+FOUR = ["--assume-array-intrinsics", "--assume-data-props", "--assume-string-intrinsics=unicode-17",
+        "--assume-global-undefined"]
+MODELS = {"default": "isolated-esm-runtime-v3", "four": "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2"}
+START = {"default": 598, "four": 467}
+
+
+def inventory(report, confirmed):
+    routes = report["routes"]
+    statuses = {row["runtime_path"]: row["status"] for row in report["changes"]}
+    if not all(statuses.get(key) == "UNSUPPORTED" for key in confirmed):
+        raise ValueError("Replay does not correspond to an open change")
+    trees = [tree["entries"] for tree in routes["trees"]]
+    entries = sorted(set().union(*trees))
+    if [row["path"] for row in routes["by_entry"]] != entries:
+        raise ValueError("Incomplete entry list")
+    remaining = set(statuses)
+    result = []
+    for row in routes["by_entry"]:
+        path = row["path"]
+        modules = set().union(*(tree.get(path, {}).get("modules", []) for tree in trees))
+        changed = sorted(modules.intersection(statuses))
+        different = [key for key in changed if statuses[key] == "NOT_EQUIVALENT"]
+        pending = [key for key in changed if statuses[key] not in SUCCESS and key not in different]
+        if (row["present"] != [path in tree for tree in trees] or row["modules"] != len(modules)
+                or row["changed"] != changed or row["unresolved"] != pending or row["different"] != different):
+            raise ValueError("Route attribution disagrees with native results")
+        remaining.difference_update(changed)
+        result.append({"path": path, "modules": len(modules), "changed": len(changed),
+                       "equivalent": len(changed) - len(different) - len(pending),
+                       "different": sorted(set(different).union(confirmed.keys() & set(pending))),
+                       "unresolved": [name for name in pending if name not in confirmed]})
+    if sorted(remaining) != routes["unattributed"]:
+        raise ValueError("Incomplete unattributed changes")
+    return {"scope": routes["scope"], "by_entry": result, "unattributed": sorted(remaining),
+            "unresolved_without_entry": sorted(k for k in remaining if k not in confirmed
+                                               and statuses[k] not in SUCCESS and statuses[k] != "NOT_EQUIVALENT")}
+
+
+def scan(cli, output, profile, paths):
+    start = monotonic()
+    flags = FOUR if profile == "four" else []
+    proc = subprocess.run([cli, "emission", "--runtime", "--routes", *flags, "--against", ORIGINAL,
+                           "--candidate", CANDIDATE, "--root", WEB], cwd=ROOT, capture_output=True, timeout=300)
+    (output / f"{profile}.json").write_bytes(proc.stdout)
+    report = json.loads(proc.stdout)
+    verify_results(report, proc.returncode)
+    if (report["origin"] != ORIGIN or report["snapshot_sha256"] != SNAPSHOTS
+            or report["semantic_model"] != MODELS[profile]
+            or (not flags and any(k.startswith("assume_") for k in report))
+            or {p for row in report["changes"] for p in row["paths"] if p} != paths):
+        raise ValueError("Historical snapshot or profile mismatch")
+    result = {"runtime_sha256": digest(proc.stdout), "native_status": report["status"],
+              "native_coverage": report["coverage"], "flags": flags, "assumptions": report["assumptions"],
+              "semantic_model": report["semantic_model"], "duration_ms": report["duration_ms"]}
+    coverage = report["coverage"]
+    status = report["status"]
+    if status == "UNSUPPORTED" and not flags:
+        coverage = supplement(report, ROOT, output, result)
+        if not coverage["unresolved"]:
+            status = "NOT_EQUIVALENT"
+    routes = inventory(report, result.get("confirmed", {}))
+    store(output / f"{profile}-routes.json", routes)
+    result.update(coverage=coverage, status=status, equivalent=coverage["changed"] - coverage["unresolved"] - coverage["different"],
+                  initial_unresolved=START[profile], reduction=START[profile] - coverage["unresolved"],
+                  entries=len(routes["by_entry"]), pending_entries=sum(bool(r["unresolved"]) for r in routes["by_entry"]),
+                  unresolved_without_entry=len(routes["unresolved_without_entry"]),
+                  routes_sha256=digest((output / f"{profile}-routes.json").read_bytes()), wall_s=monotonic() - start)
+    return result
+
+
+def audit(output):
+    output.mkdir(parents=True)
+    start = monotonic()
+    result = {"schema_version": "parity.web-audit.v1", "status": "INCONCLUSIVE", "exit": 2,
+              "origin": ORIGIN, "snapshot_sha256": SNAPSHOTS,
+              "scope": "Pinned emitted web changes only. Default determines exit. Four flags measured separately. No production or route equivalence claim."}
+    try:
+        raw = git("diff-tree", "-r", "-z", "--no-commit-id", "--no-renames", "--name-only",
+                  "--ignore-submodules=none", ORIGINAL, CANDIDATE, "--", WEB)
+        paths = {path.removeprefix(WEB + "/") for path in raw.decode().split("\0") if path}
+        for key in MODELS:
+            result[key] = scan(ROOT / "target/release/parity", output, key, paths)
+        status = result["default"]["status"]
+        result.update(status=status, exit=0 if status in SUCCESS else 1 if status == "NOT_EQUIVALENT" else 2)
+    except subprocess.TimeoutExpired:
+        result.update(status="TIMEOUT")
+    except (ValueError, OSError, KeyError, TypeError, subprocess.CalledProcessError, ValidationError) as error:
+        result.update(error=type(error).__name__, diagnostic=str(error)[:400])
+    result["wall_s"] = monotonic() - start
+    store(output / "summary.json", result)
+    return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Measure both pinned apps/web comparisons with reviewed witnesses.")
+    parser.add_argument("--output", type=Path, required=True)
+    summary = audit(parser.parse_args().output)
+    print(json.dumps({k: v for k, v in summary.items() if k not in MODELS}))
+    for profile in MODELS:
+        if profile in summary:
+            row = summary[profile]
+            print(profile, row["equivalent"], "equivalent,", row["coverage"]["different"], "different,",
+                  row["coverage"]["unresolved"], "unresolved,", round(row["wall_s"], 3), "s")
+    raise SystemExit(summary["exit"])
