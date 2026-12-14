@@ -2,37 +2,27 @@ import argparse
 import base64
 import json
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
 from time import monotonic
 
 from jsonschema import ValidationError
 
+from csp_runtime import CLIENT, PINS, ROUTE, compile_pinned, launch, pin
 from csp_traces import ACTIONS, DEPTH, check_reference, compare, parse, plan
+from csp_witness import confirm
 from home_evidence import matched_site
-from home_gate import CANDIDATE, HERE, ORIGINAL, ROOT, SNAPSHOTS, digest, git, write
+from home_gate import CANDIDATE, HERE, ORIGINAL, ROOT, SNAPSHOTS, digest, git
 from home_verdict import store, validators
 
 
-SCHEMA = "parity.csp-route.v2"
+SCHEMA = "parity.csp-route.v3"
 FLAGS = ["--routes", "--assume-string-intrinsics", "--assume-array-intrinsics"]
-ROUTE = "app/csp-report/route.js"
-CLIENT = "lib/client-identifier.js"
-PINS = (
-    ("20f48ff2d8188031436f3928896f3c309013daaf1acca1b469121513ae055616",
-     "d67a706e18b5f1602a23b5b8796ffc3ad69a4021cf402f9850e4301005ddd9ce"),
-    ("6b031ab4665448ba959504d80c4d54c5ff151ebf8e32a33c733f2752126c03ed",
-     "e75947c704a00339804f3cbd68e6e85bc5c027b3105fbbd6a5436b3967ced020"),
-)
-
-
-def pin(hashes):
-    return digest(json.dumps(hashes, sort_keys=True).encode())
 
 
 def inventory(report, opted_in):
     if (report["snapshot_sha256"] != SNAPSHOTS or report["origin"]["commit"] != ORIGINAL
+            or report["origin"]["candidate"] != CANDIDATE
             or report["origin"]["root"] != "apps/web" or report["status"] != "UNSUPPORTED"):
         raise ValueError("Unexpected historical comparison")
     profile = "isolated-esm-string-v2+array-callbacks-v2" if opted_in else "isolated-esm-runtime-v3"
@@ -65,7 +55,7 @@ def inventory(report, opted_in):
 def scan(folder, opted_in):
     flags = FLAGS if opted_in else ["--routes"]
     proc = subprocess.run([ROOT / "target/release/parity", "emission", "--runtime",
-                           *flags, "--against", ORIGINAL, "--root", "apps/web"],
+                           *flags, "--against", ORIGINAL, "--candidate", CANDIDATE, "--root", "apps/web"],
                           cwd=ROOT, stdout=subprocess.PIPE, timeout=300)
     report = json.loads(proc.stdout)
     validators()["runtime"].validate(report)
@@ -82,45 +72,8 @@ def compile_route(root, compiler, names, index):
     return compile_pinned(root, compiler, sources, PINS[index])
 
 
-def compile_pinned(root, compiler, sources, pins):
-    if pin({name: digest(raw) for name, raw in sources.items()}) != pins[0]:
-        raise ValueError("Unexpected route source")
-    files = []
-    for name, raw in sources.items():
-        files.append("source/" + name.removesuffix(".js") + ".ts")
-        write(root / files[-1], raw.decode())
-    store(root / "tsconfig.json", {"files": files, "compilerOptions": compiler["options"]})
-    subprocess.run(["pnpm", "exec", "tsc", "-p", root / "tsconfig.json"],
-                   check=True, cwd=ROOT, timeout=60, stdout=subprocess.PIPE)
-    modules = {name: root / "out" / name for name in sources}
-    if pin({name: digest(path.read_bytes()) for name, path in modules.items()}) != pins[1]:
-        raise ValueError("Unexpected replay bytes")
-    return modules
-
-
 def execute(folder, modules, schedule, harness):
-    write(folder / "package.json", '{"type":"module"}')
-    for package, exports, code in [
-        ("server-only", '"./index.js"', ""),
-        ("next", '{"./headers":"./index.js"}', 'export function headers(){throw Error("Ambient headers unavailable")}'),
-    ]:
-        directory = folder / "node_modules" / package
-        write(directory / "package.json", '{"type":"module","exports":' + exports + '}')
-        write(directory / "index.js", code)
-    for index in range(len(schedule["sequences"])):
-        for name, path in modules.items():
-            dest = folder / str(index) / name.removesuffix(".js")
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.hardlink_to(path)
-    store(folder / "requests.json", schedule)
-    (folder / "run.mjs").write_bytes(harness)
-    proc = subprocess.run(["/usr/bin/prlimit", "--cpu=40", "--as=8589934592", "--nofile=128", "--",
-                           shutil.which("node"), "--permission", "--allow-fs-read=" + str(folder),
-                           "--max-old-space-size=384", "run.mjs"],
-                          cwd=folder, env={"TZ": "UTC", "NODE_ENV": "production"},
-                          capture_output=True, timeout=60)
-    if proc.returncode:
-        raise ValueError("Route execution failed " + proc.stderr[-700:].decode(errors="replace"))
+    proc = launch(folder, modules, schedule, harness, len(schedule["sequences"]))
     return parse(proc.stdout, proc.stderr, schedule)
 
 
@@ -177,7 +130,7 @@ def verify_rules(folder, alternate):
 def trace_proof(folder, report, entry):
     artifact = folder / "stderr.lean"
     proc = subprocess.run([ROOT / "target/release/parity", "prove-stderr", "--emit-lean", artifact,
-                           *FLAGS, "--against", ORIGINAL, "--root", "apps/web"],
+                           *FLAGS, "--against", ORIGINAL, "--candidate", CANDIDATE, "--root", "apps/web"],
                           stdout=subprocess.PIPE, cwd=ROOT, timeout=300, check=True)
     proof = json.loads(proc.stdout)
     validators()["stderr-proof"].validate(proof)
@@ -211,6 +164,10 @@ def run(folder):
     artifacts = verify_rules(folder, alternate)
     ordinary = trace_proof(folder, alternate, conditional)
     checked = monotonic()
+    evidence = confirm(default, lambda spec: git("cat-file", "blob", spec))
+    if not evidence or len(evidence["counterexamples"]) != 2:
+        raise ValueError("Missing default route counterexamples")
+    store(folder / "route-witnesses.json", evidence)
     schedule = plan()
     store(folder / "requests.json", schedule)
     harness = (HERE / "csp.mjs.fixture").read_bytes()
@@ -231,8 +188,10 @@ def run(folder):
         raise ValueError("Expected the modeled Node runtime")
     return {
         "schema_version": SCHEMA, "status": witness["status"], "application_status": default["status"],
-        "scope": "Pinned POST module with either a Node console.warn subscriber or one active console group.",
+        "scope": "Pinned POST module with ordinary, subscriber, grouped and synthetic RegExp host scenarios.",
         "commits": [ORIGINAL, CANDIDATE], "snapshot_sha256": SNAPSHOTS,
+        "native_coverage": default["coverage"], "coverage_with_replay": evidence["coverage"],
+        "confirmed_differences": [item["path"] for item in evidence["counterexamples"]],
         "default_entry": entry, "conditional_entry": conditional,
         "default_assumptions": default["assumptions"], "conditional_assumptions": alternate["assumptions"],
         "counterexample": witness, "grouped_counterexample": grouped_witness(grouped, sides), "node": sides[0]["node"],

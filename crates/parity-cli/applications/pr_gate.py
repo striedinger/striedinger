@@ -9,6 +9,8 @@ from time import perf_counter
 from jsonschema import Draft202012Validator, ValidationError
 from referencing import Registry, Resource
 
+from csp_witness import confirm
+
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -93,7 +95,18 @@ def gate(cli, repo, base, candidate, output):
             summary["runtime_sha256"] = hashlib.sha256(proc.stdout).hexdigest()
             report = json.loads(proc.stdout)
             verify(report, proc.returncode, paths, base, candidate)
-            summary.update(status=report["status"], exit=proc.returncode, coverage=report["coverage"],
+            status, code, coverage = report["status"], proc.returncode, report["coverage"]
+            if status == "UNSUPPORTED":
+                evidence = confirm(report, lambda spec: git(repo, "cat-file", "blob", spec))
+                if evidence:
+                    data = (json.dumps(evidence, indent=2) + "\n").encode()
+                    (output / "route-witnesses.json").write_bytes(data)
+                    summary.update(route_witnesses_sha256=hashlib.sha256(data).hexdigest(),
+                                   native_coverage=coverage, native_status=status)
+                    coverage = evidence["coverage"]
+                    if coverage["unresolved"] == 0:
+                        status, code = "NOT_EQUIVALENT", 1
+            summary.update(status=status, exit=code, coverage=coverage,
                            scope=report["scope"], snapshot_sha256=report["snapshot_sha256"])
     except subprocess.TimeoutExpired:
         summary.update(status="TIMEOUT")

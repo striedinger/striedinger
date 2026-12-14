@@ -5,7 +5,9 @@ import subprocess
 from jsonschema import Draft202012Validator
 
 from browser_cases import reject
-from csp_route import HERE, ROUTE, execute, grouped_witness
+from csp_route import execute, grouped_witness
+from csp_runtime import CLIENT, HERE, ROUTE
+from csp_witness import HOSTS, LINE, approved, attribute, combinations, observe, select
 from csp_traces import compare, parse, plan
 from home_evidence import matched_site
 from home_gate import ROOT, digest
@@ -13,6 +15,7 @@ from home_verdict import validators
 
 
 def check_csp(cli, folder):
+    check_counterfactuals(folder)
     check_stderr(cli, folder)
     schedule = plan()
     sequences = schedule["sequences"]
@@ -138,3 +141,50 @@ export async function POST() {
     (roots[1] / ROUTE).write_text(template.replace("LOG", direct.replace("record", "different")))
     run("--check-lean", "UNSUPPORTED")
     print("Checked stderr proof in both directions, grouped Node output, tampering, stale evidence and changed payloads")
+
+
+def check_counterfactuals(folder):
+    request = plan()["requests"]["legacy"]
+    harness = (HERE / "csp-witness.mjs.fixture").read_bytes()
+    endpoints = [(0, 0), (1, 1)]
+    matrix = {}
+    for i, j in combinations(endpoints):
+        log = "console.warn(line)" if not i else r'process.stderr.write(line + "\n")'
+        handler = folder / f"handler-{i}-{j}.js"
+        handler.write_text(f"""
+import {{ normalize }} from "../../lib/client-identifier"
+export async function POST(request) {{
+    normalize(request.headers.get("x-forwarded-for"))
+    const line = {json.dumps(LINE[:-1])}
+    {log}
+    return new Response(null, {{status: 204}})
+}}
+""")
+        client = folder / f"client-{i}-{j}.js"
+        flag = "u" if j else ""
+        client.write_text(f'export function normalize(ip){{ return ip.replace(/%.*$/{flag}, "") }}')
+        modules = {ROUTE: handler, CLIENT: client}
+        versions = {ROUTE: i, CLIENT: j}
+        matrix[i, j] = {host: observe(folder / f"post-{i}-{j}-{host}", modules, harness, request, host, versions)
+                        for host in ("ordinary", *HOSTS.values())}
+    for direction in (endpoints, endpoints[::-1]):
+        if [item["path"] for item in attribute(direction, matrix)] != [ROUTE, CLIENT]:
+            raise RuntimeError("Missing isolated difference")
+    reject(attribute, endpoints, {pair: matrix[pair] for pair in endpoints})
+    for host in ("ordinary", *HOSTS.values()):
+        changed = deepcopy(matrix)
+        changed[0, 1][host]["stderr"] += " "
+        reject(attribute, endpoints, changed)
+    names = sorted(approved())
+    entry = {"path": ROUTE, "present": [True, True], "modules": len(names), "unresolved": [ROUTE], "changed": [ROUTE]}
+    tree = {"entries": {ROUTE: {"roots": [ROUTE], "modules": names}}}
+    report = {"origin": {"kind": "git", "root": "apps/web", "commit": "a" * 40, "candidate": "b" * 40},
+              "semantic_model": "isolated-esm-runtime-v3", "changes": [{"runtime_path": ROUTE}],
+              "routes": {"by_entry": [entry], "trees": [tree, tree]}}
+    if select(report, lambda _: b"throw Error()") is not None:
+        raise RuntimeError("Accepted unreviewed module")
+    for other in (dict(report, assume_string_intrinsics=True), dict(report, changes=[]),
+                  dict(report, routes=dict(report["routes"], trees=[tree, {"entries": {}}]))):
+        if select(other, None) is not None:
+            raise RuntimeError("Accepted different policy or route dependencies")
+    print("Checked CSP host isolation, reversed changes, mixed modules, unknown sources and incomplete evidence")

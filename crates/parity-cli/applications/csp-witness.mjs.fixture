@@ -1,0 +1,35 @@
+import { readFileSync } from "node:fs";
+import { POST } from "./0/app/csp-report/route";
+
+const { request, host } = JSON.parse(readFileSync("requests.json", "utf8"));
+Date.now = () => 1700000000000;
+const input = new Request("https://example.invalid/csp-report", {
+  method: "POST",
+  headers: request.headers,
+  body: request.body,
+});
+const replace = RegExp.prototype[Symbol.replace];
+const unsupported = new RangeError("Unicode replacement unavailable");
+if (host === "grouped") console.group();
+if (host === "legacy-replace") {
+  RegExp.prototype[Symbol.replace] = function legacyReplace(...args) {
+    if (this.unicode) throw unsupported;
+    return Reflect.apply(replace, this, args);
+  };
+}
+let result;
+try {
+  const response = await POST(input);
+  result = {
+    status: response.status,
+    headers: Array.from(response.headers),
+    body: Buffer.from(await response.arrayBuffer()).toString("base64"),
+  };
+} catch (error) {
+  if (error !== unsupported) throw error;
+  result = { rejection: unsupported.message };
+} finally {
+  if (host === "grouped") console.groupEnd();
+  if (host === "legacy-replace") RegExp.prototype[Symbol.replace] = replace;
+}
+console.log(JSON.stringify({ node: process.version, result }));

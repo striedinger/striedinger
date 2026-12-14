@@ -7,8 +7,8 @@ from time import monotonic
 
 from jsonschema import ValidationError
 
-from csp_route import (ROUTE, compile_pinned, compile_route, execute, group_schedule, grouped_witness,
-                       scan, validate_traces)
+from csp_route import compile_route, execute, group_schedule, grouped_witness, scan, validate_traces
+from csp_runtime import ROUTE, compile_pinned
 from csp_traces import plan
 from home_evidence import REMAINING, SAVE
 from home_gate import CANDIDATE, ENTRY, HERE, ORIGINAL, ROOT, SNAPSHOTS, digest
