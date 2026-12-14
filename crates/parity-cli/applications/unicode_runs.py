@@ -54,11 +54,17 @@ export function tail{n}(s: string, sub) {{
                               capture_output=True, timeout=30)
         report = json.loads(proc.stdout)
         validator.validate(report)
-        if (proc.returncode, report["status"]) != ((0, "PROVEN_EQUIVALENT") if verified else (2, "UNSUPPORTED")):
+        expected = (0, "PROVEN_EQUIVALENT") if verified else (2, "UNSUPPORTED")
+        if not flags:
+            expected = (1, "NOT_EQUIVALENT")
+        if (proc.returncode, report["status"]) != expected:
             raise RuntimeError(report)
         return report
 
-    compare()
+    dispatch, = compare()["changes"]
+    if (dispatch["method"] != "dispatch_replay" or dispatch["replay"]["methods"] != ["replaceAll"]
+            or [site["unicode"] for site in dispatch["replay"]["sites"]] != [False, True]):
+        raise RuntimeError("Missing Unicode flag distinction for an ordinary receiver")
     compare(regexp)
     proof = compare(string, verified=True)
     row, = proof["changes"]

@@ -437,6 +437,53 @@ Per ECMA-262 [grouping](https://tc39.es/ecma262/#sec-grouping-operator), a paren
 
 `group_bytes` gives the two lists of changed pairs as the zero-based UTF-8 indices of the opening and closing parentheses themselves. Flatten each list and delete those bytes in descending order, including for nested calls. Both byte sequences and the resulting start and end offsets of every paired call must match. The report retains both emitted digests and the common `canonical_sha256`. Runtime structural passes with this rule use `runtime_syntax_identity`. The argument trusts Oxc and Parity's pairing and byte checks. It has no Lean certificate. Only one structural rule applies per file.
 
+### Observing a RegExp through an ordinary receiver
+
+Under `emission --runtime` with default assumptions, compare these exports in separate files.
+
+```ts
+export function words(text: string) {
+  return text.trim().split(/ +/);
+}
+```
+
+```ts
+export function words(text: string) {
+  return text.trim().split(/ +/u);
+}
+```
+
+A caller can distinguish them without modifying any intrinsic. TypeScript erases the annotation. The following JavaScript caller supplies its own methods and observes which private object escapes.
+
+```js
+function observe(words) {
+  const tokens = [Object.freeze(Object.create(null)), Object.freeze(Object.create(null))];
+  const receiver = Object.create(null);
+  receiver.trim = receiver.split = function dispatch(...args) {
+    if (!args.length) return this;
+    throw tokens[args[0].unicode ? 1 : 0];
+  };
+  try {
+    words(Object.freeze(receiver));
+  } catch (error) {
+    return tokens.indexOf(error);
+  }
+  return -1;
+}
+```
+
+The original throws token 0. The candidate throws token 1. The [pinned clauses](../conformance/specification-index.json) explain the observation.
+
+- [EvaluateCall](https://tc39.es/ecma262/#sec-evaluatecall) gets the receiver and evaluates arguments before invoking its method. The example's first call returns the same object.
+- [Literal evaluation](https://tc39.es/ecma262/#sec-regular-expression-literals-runtime-semantics-evaluation) and [RegExpInitialize](https://tc39.es/ecma262/#sec-regexpinitialize) preserve the original flags. The intrinsic [unicode getter](https://tc39.es/ecma262/#sec-get-regexp.prototype.unicode) uses [RegExpHasFlag](https://tc39.es/ecma262/#sec-regexphasflag) to test for the exact code unit `u`. Unicode set mode `v` alone does not set this bit.
+- [Throw](https://tc39.es/ecma262/#sec-throw-statement-runtime-semantics-evaluation) carries the specific caller-owned object. The caller can compare its identity even when both functions would return the same value for every primitive string.
+
+The [frontend](../src/frontend/dispatch.rs) proposes one trial per unresolved emitted module. It considers the first 64 direct named function exports, follows up to 24 prefix steps including simple first-parameter forwarding, and pairs up to eight zero-argument methods followed by a call receiving a literal or a stable binding. The names come from the program. Modules must have no imports and only supported declarations. Active initialization, defaults, conditional execution, catch blocks around the call, dynamic evaluation and uncertain bindings can prevent a trial. Unchanged method names and opposite Unicode bits are necessary. The static prediction alone grants no credit.
+
+The [worker](../../parity-cli/src/app/emission/replay.mts) creates fresh contexts, uses a captured intrinsic getter and invokes the named export of each complete emitted module with undefined `this` and one frozen receiver. It accepts only the expected pair of escaped objects by identity. A TDZ failure, unrelated throw, missing worker, interrupted execution or normal return cannot confirm the trial. The first 64 trials share the [guest limits](string-probes.md#confirm-a-module-difference) including 1 MiB of JSON, five wall seconds and four CPU seconds. This path trusts Oxc, Rust extraction, the pinned compiler, Node, QuickJS and its WebAssembly boundary. It provides concrete refutations only. Additional assumption profiles disable the check.
+
+Read `dispatch_replay` for the worker, budgets and SHA-256 of the confirmed rows in report order. Each row binds source and emitted digests, export, method chain, and the two half-open UTF-8 call and pattern ranges in the raw emitted files. The boolean `sites[i].unicode` names the escaped token on that side. A single confirmed module is `NOT_EQUIVALENT`. Any unresolved change still blocks the aggregate. These direct calls make no claim that a typed consumer supplies such an object or a route reaches the export.
+
 ### Direct regular expression tests and matches
 
 ```sh
@@ -748,7 +795,7 @@ The [PR gate](../../parity-cli/applications/pr_gate.py) and this runner share a 
 
 `route-witnesses.json` records the same legacy POST in three fresh processes per combination of handler and address helper. The remaining four modules have identical emitted bytes. The ordinary control must agree. Grouped output must vary only with the handler. In a separate synthetic host, [RegExp @@replace](https://tc39.es/ecma262/#sec-regexp.prototype-%symbol.replace%) throws a fixed RangeError for Unicode patterns and forwards other calls unchanged. The original helper yields HTTP 204 while its replacement rejects the POST before writing. This difference must follow the helper alone. A shared override is allowed by the default universal contract. It is excluded under `--assume-string-intrinsics`. We have no evidence of this override on a deployed host.
 
-On the pinned history, the two isolated witnesses bring the default tally to 1,066 equivalent, ten different and 578 unresolved changes. Eight differences come from native analysis, including four independently replayed string modules, a JSX descriptor and two changed module namespaces. Four byte identities and two differences classify every changed module in this route's relative dependency set. These counts concern isolated module substitution. They imply neither that other dependents exhibit these differences nor that a production route can reach them. The native report is preserved, the subscriber observation is excluded from the tally and the broader application remains blocked.
+Before receiver dispatch replay, on the pinned history the two isolated witnesses brought the default tally to 1,066 equivalent, ten different and 578 unresolved changes. Eight differences come from native analysis, including four independently replayed string modules, a JSX descriptor and two changed module namespaces. Four byte identities and two differences classify every changed module in this route's relative dependency set. These counts concern isolated module substitution. They imply neither that other dependents exhibit these differences nor that a production route can reach them. The native report is preserved, the subscriber observation is excluded from the tally and the broader application remains blocked.
 
 The pinned differences give exit 1. Missing or unexpected evidence gives exit 2. Neither clears the application. These observations exclude Next transport, remote storage, concurrent requests and arbitrary inputs. The evidence does not establish that a production subscriber or active group exists. The [CI controls](../../parity-cli/applications/csp_cases.py) check the harness and mutations without requiring historical Git objects.
 
