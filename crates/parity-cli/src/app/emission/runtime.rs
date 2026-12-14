@@ -1,8 +1,8 @@
 use super::{BTreeMap, Json, Snapshot, identity, json, sha256};
 use parity_core::{
     ECMA262_REVISION, binding_identity, call_group_identity, callback_equivalence,
-    comment_identity, data_props, discarded_returns, layout_identity, regexp_intrinsic_equivalence,
-    string_intrinsic_equivalence, unicode17_intrinsic_equivalence,
+    comment_identity, data_props, discarded_returns, esm_links, layout_identity,
+    regexp_intrinsic_equivalence, string_intrinsic_equivalence, unicode17_intrinsic_equivalence,
 };
 
 const DATA_PROPS: &str = "Every invocation of each relocated export on either side, including construction, receives a non-null ordinary object as its first argument. All own properties are data properties and the prototype is null or an unmodified intrinsic Object.prototype. No observation of weak reachability or garbage collection.";
@@ -302,6 +302,19 @@ pub(super) fn record_layout(report: &mut Json, layouts: usize) {
     report["trusted_computing_base"].as_array_mut().expect("runtime trust").push(json!("Oxc array and object binding, property and member spans, AST comparison and Parity strict ESM layout checks"));
 }
 
+pub(super) fn record_links(report: &mut Json, count: usize) {
+    report["coverage"]["esm_links"] = json!(count);
+    let observation = report["observable_equivalence"]
+        .as_str()
+        .expect("runtime scope");
+    report["observable_equivalence"] = json!(format!(
+        "{observation} Also permits regrouping static module declarations with identical ordered requests, imports, indirect exports and unchanged executable text."
+    ));
+    report["assumptions"].as_array_mut().expect("assumptions").push(json!("ECMA-262 source text modules with corresponding host choices for equal module requests. No loader or error observation depending on declaration spelling or source locations."));
+    report["trusted_computing_base"].as_array_mut().expect("runtime trust").push(json!("Oxc strict module syntax, spans and names, Parity static record extraction, import lookup and prefix comparison"));
+    report["esm_rule"] = json!({"model":"esm-links-v1","theorem":"Parity.EsmLinks.sameLink","sha256":sha256(crate::proof::ESM_LINKS.as_bytes()),"checked_during_emission":false});
+}
+
 pub(super) fn record_discard(report: &mut Json, count: usize) {
     report["coverage"]["discarded_returns"] = json!(count);
     let observation = report["observable_equivalence"]
@@ -382,6 +395,8 @@ pub(super) fn normalize(
         };
         let (canonical, mut row) = if let Some(proof) = syntax(a, b) {
             proof
+        } else if let Ok(Some(links)) = esm_links([a, b]) {
+            (a.clone(), json!({"method":"esm_links","links":links}))
         } else if let Ok(Some(proof)) = discarded_returns([a, b]) {
             let canonical = if proof.return_side == 1 {
                 a.clone()

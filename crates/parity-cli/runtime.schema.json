@@ -134,6 +134,7 @@
       "items": {
         "oneOf": [
           { "$ref": "#/$defs/replayChange" },
+          { "$ref": "#/$defs/esmLinks" },
           { "$ref": "#/$defs/discardedReturns" },
           { "$ref": "#/$defs/arrayForward" },
           { "$ref": "#/$defs/syntax" },
@@ -168,7 +169,8 @@
           "discard": {
             "properties": { "method": { "const": "discarded_returns" } },
             "required": ["method"]
-          }
+          },
+          "links": { "properties": { "method": { "const": "esm_links" } }, "required": ["method"] }
         }
       }
     },
@@ -185,7 +187,8 @@
         "array_callback_equivalence": { "type": "integer", "minimum": 0, "maximum": 256 },
         "array_forward_equivalence": { "type": "integer", "minimum": 0, "maximum": 256 },
         "layout_identity": { "type": "integer", "minimum": 1 },
-        "discarded_returns": { "type": "integer", "minimum": 1 }
+        "discarded_returns": { "type": "integer", "minimum": 1 },
+        "esm_links": { "type": "integer", "minimum": 1 }
       }
     },
     "snapshot_sha256": { "$ref": "urn:parity:emission:v1#/properties/snapshot_sha256" },
@@ -211,7 +214,8 @@
         "runtime_data_props_equivalence",
         "runtime_array_callback_equivalence",
         "runtime_array_forward_equivalence",
-        "runtime_discarded_returns"
+        "runtime_discarded_returns",
+        "runtime_esm_links"
       ]
     },
     "specification_revision": { "const": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1" },
@@ -401,6 +405,14 @@
         "model": "discarded-returns-v1",
         "theorem": "Parity.Discard.sameCalls",
         "sha256": "837474ff462df90d69e268f29e0267be454817c96b29063e075e47897ccbc424",
+        "checked_during_emission": false
+      }
+    },
+    "esm_rule": {
+      "const": {
+        "model": "esm-links-v1",
+        "theorem": "Parity.EsmLinks.sameLink",
+        "sha256": "952c07f608f1d5d54527f7bc3e14777b66cd9566078635591fbf2c47bc9779b8",
         "checked_during_emission": false
       }
     }
@@ -9875,6 +9887,86 @@
           }
         }
       }
+    },
+    "esmLinks": {
+      "type": "object",
+      "required": [
+        "method",
+        "status",
+        "runtime_path",
+        "paths",
+        "source_sha256",
+        "emitted_sha256",
+        "canonical_sha256",
+        "links"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "method": { "const": "esm_links" },
+        "status": { "const": "PROVEN_EQUIVALENT" },
+        "runtime_path": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "paths": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "urn:parity:emission:v1#/$defs/text" }
+        },
+        "source_sha256": { "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256" },
+        "emitted_sha256": { "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256" },
+        "canonical_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "links": {
+          "type": "object",
+          "required": ["ranges", "requests", "imports", "indirect"],
+          "additionalProperties": false,
+          "properties": {
+            "ranges": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "$ref": "#/$defs/asyncSpan" }
+            },
+            "requests": {
+              "type": "array",
+              "maxItems": 128,
+              "items": { "type": "string", "minLength": 1, "maxLength": 512 },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "imports": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "type": "object",
+                "required": ["request", "imported", "local"],
+                "additionalProperties": false,
+                "properties": {
+                  "request": { "type": "integer", "minimum": 0, "maximum": 127 },
+                  "imported": {
+                    "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }]
+                  },
+                  "local": { "type": "string", "minLength": 1 }
+                }
+              },
+              "uniqueItems": true
+            },
+            "indirect": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "type": "object",
+                "required": ["request", "imported", "exported"],
+                "additionalProperties": false,
+                "properties": {
+                  "request": { "type": "integer", "minimum": 0, "maximum": 127 },
+                  "imported": { "type": "string", "minLength": 1 },
+                  "exported": { "type": "string", "minLength": 1 }
+                }
+              },
+              "uniqueItems": true
+            }
+          }
+        }
+      }
     }
   },
   "allOf": [
@@ -10519,50 +10611,54 @@
                     "properties": { "evidence_kind": { "const": "runtime_discarded_returns" } }
                   },
                   "else": {
-                    "if": {
-                      "anyOf": [
-                        {
-                          "required": ["coverage"],
-                          "properties": {
-                            "coverage": {
-                              "required": ["comment_identity"],
-                              "properties": { "comment_identity": { "minimum": 1 } }
-                            }
-                          }
-                        },
-                        {
-                          "required": ["coverage"],
-                          "properties": {
-                            "coverage": {
-                              "required": ["call_group_identity"],
-                              "properties": { "call_group_identity": { "minimum": 1 } }
-                            }
-                          }
-                        },
-                        {
-                          "required": ["coverage"],
-                          "properties": { "coverage": { "required": ["layout_identity"] } }
-                        }
-                      ]
-                    },
-                    "then": {
-                      "properties": { "evidence_kind": { "const": "runtime_syntax_identity" } }
-                    },
+                    "if": { "properties": { "coverage": { "required": ["esm_links"] } } },
+                    "then": { "properties": { "evidence_kind": { "const": "runtime_esm_links" } } },
                     "else": {
                       "if": {
-                        "properties": {
-                          "coverage": {
+                        "anyOf": [
+                          {
+                            "required": ["coverage"],
                             "properties": {
-                              "binding_identity": { "type": "integer", "minimum": 1 }
+                              "coverage": {
+                                "required": ["comment_identity"],
+                                "properties": { "comment_identity": { "minimum": 1 } }
+                              }
                             }
+                          },
+                          {
+                            "required": ["coverage"],
+                            "properties": {
+                              "coverage": {
+                                "required": ["call_group_identity"],
+                                "properties": { "call_group_identity": { "minimum": 1 } }
+                              }
+                            }
+                          },
+                          {
+                            "required": ["coverage"],
+                            "properties": { "coverage": { "required": ["layout_identity"] } }
                           }
-                        }
+                        ]
                       },
                       "then": {
-                        "properties": { "evidence_kind": { "const": "runtime_binding_identity" } }
+                        "properties": { "evidence_kind": { "const": "runtime_syntax_identity" } }
                       },
                       "else": {
-                        "properties": { "evidence_kind": { "const": "emitted_byte_identity" } }
+                        "if": {
+                          "properties": {
+                            "coverage": {
+                              "properties": {
+                                "binding_identity": { "type": "integer", "minimum": 1 }
+                              }
+                            }
+                          }
+                        },
+                        "then": {
+                          "properties": { "evidence_kind": { "const": "runtime_binding_identity" } }
+                        },
+                        "else": {
+                          "properties": { "evidence_kind": { "const": "emitted_byte_identity" } }
+                        }
                       }
                     }
                   }
@@ -11557,6 +11653,25 @@
           "discard_rule": false,
           "coverage": { "properties": { "discarded_returns": false } }
         }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "changes": {
+            "contains": {
+              "required": ["method"],
+              "properties": { "method": { "const": "esm_links" } }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": ["coverage", "esm_rule"],
+        "properties": { "coverage": { "required": ["esm_links", "call_group_identity"] } }
+      },
+      "else": {
+        "properties": { "esm_rule": false, "coverage": { "properties": { "esm_links": false } } }
       }
     }
   ]

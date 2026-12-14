@@ -102,21 +102,44 @@ pub(crate) fn compare(
     if !nested.is_null() {
         report["selector_evidence"] = nested;
     }
+    summarize(
+        report,
+        &identities,
+        checks,
+        runtime.then_some(policy),
+        &outputs,
+        sites,
+    );
+    Ok(())
+}
+
+fn summarize(
+    report: &mut Json,
+    identities: &BTreeMap<String, Json>,
+    checks: Summary,
+    runtime: Option<runtime::Policy>,
+    outputs: &[Snapshot; 2],
+    sites: Option<&mut Vec<parity_core::HostChange>>,
+) {
     report["coverage"] = checks.coverage;
     let count = |name: &str| identities.values().filter(|r| r["method"] == name).count();
     let comments = count("comment_identity");
     let groups = count("call_group_identity");
     let layouts = count("layout_identity");
+    let links = count("esm_links");
     let discarded = count("discarded_returns");
     let patterns = count("regexp_equivalence");
     let forwards = count("array_forward_equivalence");
     let array_sites = count("array_callback_equivalence");
     let props = count("data_props_equivalence");
     let callbacks = count("callback_equivalence");
-    if runtime {
+    if let Some(policy) = runtime {
         report["coverage"]["binding_identity"] = json!(count("binding_identity"));
         report["coverage"]["call_group_identity"] = json!(groups);
         report["coverage"]["comment_identity"] = json!(comments);
+        if links > 0 {
+            runtime::record_links(report, links);
+        }
         if discarded > 0 {
             runtime::record_discard(report, discarded);
         }
@@ -138,9 +161,9 @@ pub(crate) fn compare(
         if policy.regexp {
             report["coverage"]["regexp_equivalence"] = json!(patterns);
         }
-        consumers::run(&outputs, report);
-        async_probes::run(&outputs, &checks.entries, report);
-        hosts::run(&outputs, &checks.entries, report, sites);
+        consumers::run(outputs, report);
+        async_probes::run(outputs, &checks.entries, report);
+        hosts::run(outputs, &checks.entries, report, sites);
     }
     report["changes"] = Json::Array(checks.entries);
     report["status"] = json!(checks.status);
@@ -153,6 +176,7 @@ pub(crate) fn compare(
         "PROVEN_EQUIVALENT" if callbacks > 0 => "runtime_callback_equivalence",
         "PROVEN_EQUIVALENT" if patterns > 0 => "runtime_regexp_equivalence",
         "PROVEN_EQUIVALENT" if discarded > 0 => "runtime_discarded_returns",
+        "PROVEN_EQUIVALENT" if links > 0 => "runtime_esm_links",
         "PROVEN_EQUIVALENT" if comments > 0 || groups > 0 || layouts > 0 =>
             "runtime_syntax_identity",
         "PROVEN_EQUIVALENT" if !identities.is_empty() => "runtime_binding_identity",
@@ -166,7 +190,6 @@ pub(crate) fn compare(
         "SOLVER_VERIFIED" | "NOT_EQUIVALENT" => "emitted_selectors",
         _ => "partial_emission",
     });
-    Ok(())
 }
 
 fn compare_outputs(

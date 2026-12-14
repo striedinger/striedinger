@@ -72,6 +72,9 @@ if order["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(order, scope
 paths = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/JsxPaths.lean")
 if paths["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(paths, scope="source equivalence")):
     raise RuntimeError("unexpected path theorem dependencies or scope")
+links = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/EsmLinks.lean")
+if links["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(links, scope="source equivalence")):
+    raise RuntimeError("unexpected module linking theorem dependencies or scope")
 discard = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/Discard.lean")
 if discard["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(discard, scope="source equivalence")):
     raise RuntimeError("unexpected discarded returns theorem dependencies or scope")

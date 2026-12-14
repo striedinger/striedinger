@@ -252,6 +252,102 @@
       "line": 51273,
       "url": "https://tc39.es/ecma262/#sec-promise.prototype.then",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L51273"
+    },
+    {
+      "id": "sec-module-environment-records-getbindingvalue-n-s",
+      "line": 11498,
+      "url": "https://tc39.es/ecma262/#sec-module-environment-records-getbindingvalue-n-s",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L11498"
+    },
+    {
+      "id": "sec-createimportbinding",
+      "line": 11561,
+      "url": "https://tc39.es/ecma262/#sec-createimportbinding",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L11561"
+    },
+    {
+      "id": "sec-ModuleRequestsEqual",
+      "line": 26867,
+      "url": "https://tc39.es/ecma262/#sec-ModuleRequestsEqual",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L26867"
+    },
+    {
+      "id": "sec-static-semantics-modulerequests",
+      "line": 26893,
+      "url": "https://tc39.es/ecma262/#sec-static-semantics-modulerequests",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L26893"
+    },
+    {
+      "id": "sec-InnerModuleLoading",
+      "line": 27436,
+      "url": "https://tc39.es/ecma262/#sec-InnerModuleLoading",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L27436"
+    },
+    {
+      "id": "sec-InnerModuleLinking",
+      "line": 27524,
+      "url": "https://tc39.es/ecma262/#sec-InnerModuleLinking",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L27524"
+    },
+    {
+      "id": "sec-innermoduleevaluation",
+      "line": 27616,
+      "url": "https://tc39.es/ecma262/#sec-innermoduleevaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L27616"
+    },
+    {
+      "id": "sec-parsemodule",
+      "line": 28795,
+      "url": "https://tc39.es/ecma262/#sec-parsemodule",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L28795"
+    },
+    {
+      "id": "sec-source-text-module-record-initialize-environment",
+      "line": 28952,
+      "url": "https://tc39.es/ecma262/#sec-source-text-module-record-initialize-environment",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L28952"
+    },
+    {
+      "id": "sec-smr-resolveexport",
+      "line": 29187,
+      "url": "https://tc39.es/ecma262/#sec-smr-resolveexport",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L29187"
+    },
+    {
+      "id": "sec-module-semantics-runtime-semantics-evaluation",
+      "line": 29417,
+      "url": "https://tc39.es/ecma262/#sec-module-semantics-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L29417"
+    },
+    {
+      "id": "sec-static-semantics-importentries",
+      "line": 29518,
+      "url": "https://tc39.es/ecma262/#sec-static-semantics-importentries",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L29518"
+    },
+    {
+      "id": "sec-static-semantics-importentriesformodule",
+      "line": 29551,
+      "url": "https://tc39.es/ecma262/#sec-static-semantics-importentriesformodule",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L29551"
+    },
+    {
+      "id": "sec-static-semantics-exportentries",
+      "line": 29837,
+      "url": "https://tc39.es/ecma262/#sec-static-semantics-exportentries",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L29837"
+    },
+    {
+      "id": "sec-static-semantics-exportentriesformodule",
+      "line": 29906,
+      "url": "https://tc39.es/ecma262/#sec-static-semantics-exportentriesformodule",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L29906"
+    },
+    {
+      "id": "sec-exports-runtime-semantics-evaluation",
+      "line": 29988,
+      "url": "https://tc39.es/ecma262/#sec-exports-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L29988"
     }
   ]
 }
