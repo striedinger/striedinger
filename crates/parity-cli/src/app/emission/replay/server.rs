@@ -4,9 +4,9 @@ use super::{
 };
 use parity_core::static_renders;
 
-const REACT: &str = "0b5529981841afa1b58c76ba85c29bb681ff5f07cd8cde6a10b967d3915b8e1c";
-const DOM: &str = "7a05d7f7bb2b02aae84018a88d4815a2181eef48d2cb8172d403eaa2b131eefd";
-const SERVER: &str = "a470866a7a27a7f4fa69ef04e9bfdea0514fc9defdcc48bda43516b9ae2dfadd";
+pub(super) const REACT: &str = "0b5529981841afa1b58c76ba85c29bb681ff5f07cd8cde6a10b967d3915b8e1c";
+pub(super) const DOM: &str = "7a05d7f7bb2b02aae84018a88d4815a2181eef48d2cb8172d403eaa2b131eefd";
+pub(super) const SERVER: &str = "a470866a7a27a7f4fa69ef04e9bfdea0514fc9defdcc48bda43516b9ae2dfadd";
 const LIMIT: usize = 16;
 const METHOD: &str = "static_render_replay";
 
@@ -57,11 +57,11 @@ fn trials(outputs: &[Snapshot; 2], changes: &[Json]) -> Vec<Trial> {
     result
 }
 
-fn input_size(value: &Json) -> usize {
+pub(super) fn input_size(value: &Json) -> usize {
     serde_json::to_vec(value).expect("JSON input").len() + 1
 }
 
-fn packages() -> Result<Json, String> {
+pub(super) fn packages() -> Result<Json, String> {
     Ok(json!([
         descriptors::package("react/cjs/react.production.js", REACT)?,
         descriptors::package("react-dom/cjs/react-dom.production.js", DOM)?,
@@ -76,7 +76,7 @@ fn packages() -> Result<Json, String> {
     ]))
 }
 
-fn difference(pair: &Json) -> Option<usize> {
+pub(super) fn difference(pair: &Json) -> Option<usize> {
     let [left, right] = pair.as_array()?.as_slice() else {
         return None;
     };

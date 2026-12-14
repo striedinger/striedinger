@@ -1,7 +1,7 @@
 mod graph;
 pub use graph::{
     Initialization, PackageComparison, PackageEntry, PackageInitialization, compare_package,
-    initialization, package_initialization,
+    initialization, package_initialization, package_target,
 };
 
 use super::parse_bounded;

@@ -178,12 +178,17 @@ pub(super) struct Plan {
     pub entries: Vec<PackageEntry>,
 }
 
-fn resolve(
-    key: &str,
-    rules: &[Rule<'_>],
-    files: [&Files<'_>; 2],
-    entries: &mut Vec<PackageEntry>,
-) -> Result<(), String> {
+fn rules(exports: &Target) -> Result<Vec<Rule<'_>>, String> {
+    match exports {
+        Target::Map(items) if items.iter().any(|(key, _)| key.starts_with('.')) => items
+            .iter()
+            .map(|(key, target)| Rule::parse(key, target))
+            .collect(),
+        root => Ok(vec![Rule::parse(".", root)?]),
+    }
+}
+
+fn matched<'a, 'b>(rules: &'a [Rule<'b>], key: &str) -> Result<(&'a Rule<'b>, String), String> {
     let (_, rule, part) = rules
         .iter()
         .filter_map(|rule| {
@@ -195,11 +200,53 @@ fn resolve(
     if !part.is_empty() {
         relative(&format!("./{part}"))?;
     }
+    Ok((rule, part.to_owned()))
+}
+
+#[must_use]
+pub fn package_target(manifest: &str, package: &str, key: &str) -> Option<String> {
+    resolve_target(manifest, package, key).ok()
+}
+
+fn resolve_target(manifest: &str, package: &str, key: &str) -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct Named {
+        name: String,
+        exports: Target,
+    }
+    if manifest.len() > 65536 || !manifest.trim_start().starts_with('{') {
+        return Err("invalid package manifest".into());
+    }
+    if key != "." {
+        relative(key)?;
+    }
+    let named: Named = serde_json::from_str(manifest).map_err(|e| e.to_string())?;
+    if named.name != package {
+        return Err("package name mismatch".into());
+    }
+    let rules = rules(&named.exports)?;
+    let (rule, part) = matched(&rules, key)?;
+    let [(None, path)] = rule.targets.as_slice() else {
+        return Err("conditional render entry".into());
+    };
+    let target = path.replace('*', &part);
+    let name = relative(&target)?;
+    super::runtime_path(name)?;
+    Ok(name.into())
+}
+
+fn resolve(
+    key: &str,
+    rules: &[Rule<'_>],
+    files: [&Files<'_>; 2],
+    entries: &mut Vec<PackageEntry>,
+) -> Result<(), String> {
+    let (rule, part) = matched(rules, key)?;
     for &(condition, target) in &rule.targets {
         if entries.len() == LIMIT {
             return Err("more than 128 package export cases".into());
         }
-        let path = target.replace('*', part);
+        let path = target.replace('*', &part);
         let source = relative(&path)?;
         let runtime = super::runtime_path(source)?;
         let [a, b] = files.map(|tree| {
@@ -230,13 +277,7 @@ pub(super) fn plan(manifest: &str, files: [&Files<'_>; 2]) -> Result<Plan, Strin
     }
     let manifest: Manifest =
         serde_json::from_str(manifest).map_err(|e| format!("invalid package export map: {e}"))?;
-    let rules = match &manifest.exports {
-        Target::Map(items) if items.iter().any(|(key, _)| key.starts_with('.')) => items
-            .iter()
-            .map(|(key, target)| Rule::parse(key, target))
-            .collect::<Result<Vec<_>, _>>()?,
-        root => vec![Rule::parse(".", root)?],
-    };
+    let rules = rules(&manifest.exports)?;
     if rules.iter().map(|rule| rule.targets.len()).sum::<usize>() > LIMIT {
         return Err("more than 128 declared export targets".into());
     }
@@ -258,4 +299,42 @@ pub(super) fn plan(manifest: &str, files: [&Files<'_>; 2]) -> Result<Plan, Strin
         resolve(key, &rules, files, &mut entries)?;
     }
     Ok(Plan { extended, entries })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::package_target;
+
+    #[test]
+    fn public_render_request_uses_exact_keys_before_patterns() {
+        let manifest = r#"{"name":"@workspace/views","exports":{"./*":"./src/*.tsx","./title":"./title.tsx","./small/*":"./lib/*.tsx"}}"#;
+        let get = |key| package_target(manifest, "@workspace/views", key);
+        assert_eq!(get("./title").as_deref(), Some("title.tsx"));
+        assert_eq!(get("./large/title").as_deref(), Some("src/large/title.tsx"));
+        assert_eq!(get("./small/title").as_deref(), Some("lib/title.tsx"));
+        assert!(package_target(manifest, "other", "./title").is_none());
+        for bad in [
+            "./../title",
+            "./node_modules/a",
+            "./%2e",
+            "./small/",
+            "./a\\b",
+            "./*",
+        ] {
+            assert!(get(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn render_request_rejects_ambiguous_or_conditional_manifests() {
+        for m in [
+            r#"{"name":"x","name":"x","exports":"./a.js"}"#,
+            r#"{"name":"x","exports":{".":"./a.ts",".":"./b.ts"}}"#,
+            r#"{"name":"x","exports":{"default":"./index.js"}}"#,
+            r#"{"name":"x","exports":"./x.d.ts"}"#,
+            r#"{"name":"x","exports":"../escape.js"}"#,
+        ] {
+            assert!(package_target(m, "x", ".").is_none());
+        }
+    }
 }

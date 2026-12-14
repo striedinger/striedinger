@@ -26,7 +26,7 @@ impl Context {
         );
     }
 
-    fn emitted<'a>(
+    pub(super) fn emitted<'a>(
         &'a self,
         outputs: &'a [Snapshot; 2],
         path: &str,

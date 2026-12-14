@@ -25,6 +25,7 @@ pub(super) fn run(
     let mut truncated = false;
     for change in changes {
         if change["method"] != "static_render_replay"
+            && change["method"] != "linked_render_replay"
             && (change["status"] != "UNSUPPORTED" || change["method"] != "selector")
         {
             continue;

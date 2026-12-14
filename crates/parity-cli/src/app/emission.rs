@@ -216,6 +216,8 @@ fn summarize(
             "runtime_regexp_exec_replay",
         "NOT_EQUIVALENT" if report["regexp_get_replay"]["status"] == "NOT_EQUIVALENT" =>
             "runtime_regexp_get_replay",
+        "NOT_EQUIVALENT" if report["linked_render_replay"]["status"] == "NOT_EQUIVALENT" =>
+            "runtime_linked_render_replay",
         "NOT_EQUIVALENT" if report["static_render_replay"]["status"] == "NOT_EQUIVALENT" =>
             "runtime_static_render_replay",
         "NOT_EQUIVALENT" if report["async_iteration_replay"]["status"] == "NOT_EQUIVALENT" =>
@@ -330,6 +332,7 @@ fn results(
         if let Some(context) = loading {
             loading::run(context, outputs, &mut entries, report);
             replay::server::run(outputs, &mut entries, report);
+            replay::linked::run(context, outputs, &mut entries, report);
         }
     }
     let count = |s: &str| entries.iter().filter(|e| e["status"] == s).count();

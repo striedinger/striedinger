@@ -1,0 +1,245 @@
+mod graph;
+mod providers;
+use super::{
+    BTreeMap, Instant, Json, MAX_BYTES, Snapshot, descriptors, execute, json, receipt,
+    record_witnesses, server, sha256, sources,
+};
+use crate::app::emission::loading::Context;
+use providers::Providers;
+use std::collections::BTreeSet;
+
+const METHOD: &str = "linked_render_replay";
+const LIMIT: usize = 6;
+const BATCHES: usize = 16;
+
+struct Trial {
+    index: usize,
+    input: Json,
+    evidence: Json,
+    pool: BTreeMap<String, String>,
+}
+
+fn trial(
+    cx: &Context,
+    outputs: &[Snapshot; 2],
+    providers: &mut Providers,
+    index: usize,
+    row: &Json,
+) -> Option<Trial> {
+    let path = row["runtime_path"].as_str()?;
+    let texts = sources(outputs, path, &row["emitted_sha256"], row).ok()?;
+    if !texts.iter().all(|s| s.contains("react/jsx-runtime")) {
+        return None;
+    }
+    let plan = parity_core::linked_renders([texts[0], texts[1]])
+        .into_iter()
+        .next()?;
+    let a = graph::world(cx, outputs, 0, path, providers)?;
+    let b = graph::world(cx, outputs, 1, path, providers)?;
+    if a.direct != b.direct {
+        return None;
+    }
+    let mut props = json!({});
+    for (k, fields) in plan.records {
+        props[&k] = json!({});
+        for field in fields {
+            props[&k][&field] = json!("a");
+        }
+    }
+    let mut worlds = [a.input, b.input];
+    let mut pool = BTreeMap::new();
+    for world in &mut worlds {
+        for item in world["files"].as_object_mut()?.values_mut() {
+            let Json::String(text) = item.take() else {
+                return None;
+            };
+            if text.contains('\0') {
+                return None;
+            }
+            let digest = sha256(text.as_bytes());
+            pool.insert(digest.clone(), text);
+            *item = json!(digest);
+        }
+    }
+    let input = json!({"worlds":worlds,"name":plan.export,"props":props});
+    let evidence = json!({"graphs":[a.evidence,b.evidence],"props":props,"export":plan.export,"declarations":plan.declarations});
+    Some(Trial {
+        index,
+        input,
+        evidence,
+        pool,
+    })
+}
+
+#[derive(Default)]
+struct Batch {
+    items: Vec<Trial>,
+    pool: BTreeMap<String, String>,
+    used: usize,
+}
+
+impl Batch {
+    fn add(&mut self, mut trial: Trial, available: usize) -> Result<(), Box<Trial>> {
+        let bytes = server::input_size(&trial.input)
+            + trial
+                .pool
+                .iter()
+                .filter(|(k, _)| !self.pool.contains_key(*k))
+                .map(|(k, v)| k.len() + 4 + server::input_size(&json!(v)))
+                .sum::<usize>();
+        if self.items.len() >= LIMIT || self.used + bytes > available {
+            return Err(Box::new(trial));
+        }
+        self.used += bytes;
+        self.pool.append(&mut trial.pool);
+        self.items.push(trial);
+        Ok(())
+    }
+
+    fn run(self, packages: &Json, found: &mut Vec<(usize, Json)>) -> Option<Json> {
+        let jobs: Vec<_> = self.items.iter().map(|t| &t.input).collect();
+        let work = json!({"linked":jobs,"packages":packages,"pool":self.pool});
+        let mut status = json!({});
+        let output = execute(&work, &mut status).ok()?;
+        let results = output["results"].as_array()?;
+        if results.len() != self.items.len() || output["node"] != "v26.13.1" {
+            return None;
+        }
+        let mut checked = vec![];
+        for (t, item) in self.items.into_iter().zip(results) {
+            if item.is_null() {
+                continue;
+            }
+            let [original, candidate] = item.as_array()?.as_slice() else {
+                return None;
+            };
+            let offset = server::difference(original)?;
+            if original != candidate {
+                return None;
+            }
+            let mut w = t.evidence;
+            w["html"] = original.clone();
+            w["first_different_byte"] = json!(offset);
+            checked.push((t.index, w));
+        }
+        found.extend(checked);
+        Some(output)
+    }
+}
+
+struct Run {
+    providers: Providers,
+    packages: Json,
+    available: usize,
+    batch: Batch,
+    found: Vec<(usize, Json)>,
+    batches: usize,
+    attempted: usize,
+    failed: usize,
+}
+
+impl Run {
+    fn flush(&mut self) {
+        if self.batch.items.is_empty() {
+            return;
+        }
+        self.batches += 1;
+        self.attempted += self.batch.items.len();
+        if std::mem::take(&mut self.batch)
+            .run(&self.packages, &mut self.found)
+            .is_none()
+        {
+            self.failed += 1;
+        }
+    }
+
+    fn schedule(&mut self, cx: &Context, outputs: &[Snapshot; 2], changes: &[Json]) {
+        let start = Instant::now();
+        for (i, row) in changes.iter().enumerate() {
+            if row["status"] != "UNSUPPORTED" || row["method"] != "selector" {
+                continue;
+            }
+            if self.batches == BATCHES || start.elapsed().as_secs() >= 60 {
+                break;
+            }
+            let Some(job) = trial(cx, outputs, &mut self.providers, i, row) else {
+                continue;
+            };
+            if let Err(job) = self.batch.add(job, self.available) {
+                self.flush();
+                if self.batches == BATCHES {
+                    break;
+                }
+                let _ = self.batch.add(*job, self.available);
+            }
+        }
+        self.flush();
+    }
+}
+
+pub(in crate::app::emission) fn run(
+    cx: &Context,
+    outputs: &[Snapshot; 2],
+    changes: &mut [Json],
+    report: &mut Json,
+) {
+    if report["origin"]["kind"] != "git"
+        || !report["origin"]["candidate"]
+            .as_str()
+            .is_some_and(|s| matches!(s.len(), 40 | 64))
+    {
+        return;
+    }
+    let start = Instant::now();
+    let Ok(packages) = server::packages() else {
+        return;
+    };
+    let available = MAX_BYTES.saturating_sub(server::input_size(
+        &json!({"linked":[],"packages":packages,"pool":{}}),
+    ));
+    let mut run = Run {
+        providers: Providers::new(&report["origin"]),
+        packages,
+        available,
+        batch: Batch::default(),
+        found: vec![],
+        batches: 0,
+        attempted: 0,
+        failed: 0,
+    };
+    run.schedule(cx, outputs, changes);
+    if run.attempted == 0 {
+        return;
+    }
+    let mut evidence = receipt("parity.linked-render-replay.v1");
+    evidence["resource_budget"]["trials"] = json!(BATCHES * LIMIT);
+    evidence["scope"] = json!(
+        "Paired host edits in synchronous named exports under each complete linked Git graph. No production, hydration, accessibility or route guarantee."
+    );
+    evidence["input_domain"] = json!(
+        "React.createElement with the recorded ordinary data props. No TypeScript caller contract assumed."
+    );
+    evidence["observable_equivalence"] = json!(
+        "Unequal successful UTF-8 static HTML on the same props. Results must follow the root in both graphs and repeat in reverse order."
+    );
+    evidence["trusted_computing_base"] = json!([
+        "Git snapshots, SHA-256, TypeScript emission, Oxc and Parity module resolution",
+        "Pinned React 19.3.1 server renderer and external dependencies in the recorded graphs",
+        "QuickJS WebAssembly, Emscripten, Node isolation and replay worker"
+    ]);
+    evidence["linker"] = json!({"packages_sha256":[server::REACT,server::DOM,descriptors::JSX,server::SERVER],"cnfast_sha256":providers::CN,
+        "abstract_rule":{"theorem":"Parity.LinkedRender.crossed","checked_during_emission":false,"sha256":sha256(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/../parity-core/proofs/LinkedRender.lean")))},
+        "model":"crossed-esm-v1","audited":[false,false,true,true],"order":[0,1,1,0],"graphs":2,"html_bytes":8192,"max_batches":BATCHES,"batch_pairs":LIMIT,"scheduling_seconds":60,
+        "batches":run.batches,"failed_batches":run.failed,"attempted":run.attempted});
+    if let Err(err) = record_witnesses(
+        METHOD,
+        run.found,
+        changes,
+        &mut evidence,
+        &json!({"node":"v26.13.1"}),
+    ) {
+        evidence["diagnostic"] = json!(err);
+    }
+    evidence["duration_ms"] = json!(start.elapsed().as_secs_f64() * 1000.);
+    report[METHOD] = evidence;
+}

@@ -14,7 +14,7 @@ use oxc_semantic::Semantic;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
-type Records = BTreeMap<String, BTreeSet<String>>;
+pub(super) type Records = BTreeMap<String, BTreeSet<String>>;
 
 #[derive(Serialize)]
 pub struct StaticRender {
@@ -23,7 +23,7 @@ pub struct StaticRender {
     pub records: Records,
 }
 
-fn key(s: &str) -> Option<&str> {
+pub(super) fn key(s: &str) -> Option<&str> {
     (!s.is_empty()
         && s.len() <= 64
         && !s.starts_with("__")
