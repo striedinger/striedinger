@@ -28,6 +28,11 @@ pub(crate) const SEARCH_PARAM: &str = include_str!("../../parity-core/proofs/Sea
 pub(crate) const QUERY_LOADER: &str = include_str!("../../parity-core/proofs/QueryLoader.lean");
 const SEARCH_PARAM_AUDIT: &str = "'Parity.SearchParam.query' does not depend on any axioms";
 const QUERY_LOADER_AUDIT: &str = "'Parity.QueryLoader.sameTrace' does not depend on any axioms";
+pub(crate) const ESM_LINKS: &str = include_str!("../../parity-core/proofs/EsmLinks.lean");
+const ESM_LINKS_AUDIT: &str = "
+'Parity.EsmLinks.split' does not depend on any axioms
+'Parity.EsmLinks.reexport' does not depend on any axioms
+'Parity.EsmLinks.sameLink' does not depend on any axioms";
 pub(crate) const DISCARD: &str = include_str!("../../parity-core/proofs/Discard.lean");
 const DISCARD_AUDIT: &str = "'Parity.Discard.sameCalls' does not depend on any axioms";
 pub(crate) const CALLBACK: &str = include_str!("../../parity-core/proofs/Callback.lean");
@@ -242,6 +247,7 @@ enum Theorem {
     UnicodeRuns,
     UnicodeMatches,
     RangeWrite,
+    EsmLinks,
     Discard,
     SearchParam,
     QueryLoader,
@@ -494,6 +500,20 @@ fn describe_query_loader(result: &mut Json) -> (&'static str, Json) {
     ("Parity.QueryLoader.sameTrace", json!([]))
 }
 
+fn describe_links(result: &mut Json) -> (&'static str, Json) {
+    result["scope"] = json!("Abstract ordered static module requests and binding records");
+    result["semantic_model"] = json!("esm-links-v1");
+    result["evidence_kind"] = json!("lean-esm-links");
+    result["input_domain"] = json!(["abstract-module-records"]);
+    result["observable_equivalence"] = json!(
+        "same linking state or abrupt result for shared loading, resolution and import actions"
+    );
+    result["limitations"] = json!([
+        "Abstract theorem only. Assumes corresponding module identities and operations. No parser, source translation, host or application proof."
+    ]);
+    ("Parity.EsmLinks.sameLink", json!([]))
+}
+
 fn describe_discard(result: &mut Json) -> (&'static str, Json) {
     result["scope"] =
         json!("Private calls with identical recursive bodies and discarded normal results");
@@ -567,6 +587,7 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
             ]);
             ("Parity.RangeWrite.traceCorrect", json!([]))
         }
+        Theorem::EsmLinks => describe_links(result),
         Theorem::Discard => describe_discard(result),
         Theorem::SearchParam => describe_search_param(result),
         Theorem::QueryLoader => describe_query_loader(result),
@@ -644,6 +665,7 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
 fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), String> {
     let (script, expected) = match selected {
         Theorem::RangeWrite => (RANGE_WRITE, RANGE_WRITE_AUDIT),
+        Theorem::EsmLinks => (ESM_LINKS, ESM_LINKS_AUDIT),
         Theorem::Discard => (DISCARD, DISCARD_AUDIT),
         Theorem::SearchParam => (SEARCH_PARAM, SEARCH_PARAM_AUDIT),
         Theorem::QueryLoader => (QUERY_LOADER, QUERY_LOADER_AUDIT),
@@ -711,6 +733,7 @@ pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     let selected = match bytes.as_str() {
         LEGACY => Some(Theorem::Bitwise),
         RANGE_WRITE => Some(Theorem::RangeWrite),
+        ESM_LINKS => Some(Theorem::EsmLinks),
         DISCARD => Some(Theorem::Discard),
         SEARCH_PARAM => Some(Theorem::SearchParam),
         QUERY_LOADER => Some(Theorem::QueryLoader),

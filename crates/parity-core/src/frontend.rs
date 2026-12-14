@@ -36,6 +36,8 @@ pub use prop_links::{PropLinks, prop_links};
 mod discard;
 pub use discard::{DiscardedReturns, LinkedReturns, discarded_returns, linked_returns};
 mod emitted_jsx;
+mod esm_links;
+pub use esm_links::{EsmLinks, esm_links};
 mod groups;
 mod hosts;
 pub use bindings::{BindingIdentity, binding_identity};

@@ -156,9 +156,27 @@ def verify_replays(report):
         raise ValueError("Incomplete export coverage")
 
 
+def verify_links(report):
+    rows = [row for row in report["changes"] if row["method"] == "esm_links"]
+    if len(rows) != report["coverage"].get("esm_links", 0):
+        raise ValueError("Incorrect linked module count")
+    for row in rows:
+        links = row["links"]
+        imports, indirect = links["imports"], links["indirect"]
+        if (row["canonical_sha256"] != row["emitted_sha256"][0]
+                or row["emitted_sha256"][0] == row["emitted_sha256"][1]
+                or any(start >= end for start, end in links["ranges"])
+                or links["ranges"][0][0] != links["ranges"][1][0]
+                or len({entry["local"] for entry in imports}) != len(imports)
+                or len({entry["exported"] for entry in indirect}) != len(indirect)
+                or any(entry["request"] >= len(links["requests"]) for entry in imports + indirect)):
+            raise ValueError("Invalid static module record evidence")
+
+
 def verify_results(report, code):
     validators()["runtime"].validate(report)
     verify_replays(report)
+    verify_links(report)
     coverage = report["coverage"]
     changes = report["changes"]
     statuses = [row["status"] for row in changes]

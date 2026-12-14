@@ -41,6 +41,37 @@ The [runtime schema](../../parity-cli/runtime.schema.json) references both emiss
 
 A structural pass using this rule reports `PROVEN_EQUIVALENT` with `runtime_binding_identity`. This depends on Oxc parsing and spans, the grammar rule and Parity byte comparison. It carries no Lean certificate. A pass that also uses Z3 remains `SOLVER_VERIFIED`. Unresolved edits block the aggregate as usual. Verification policy should pin the command and expected schema, since selecting runtime observations changes the claim.
 
+### Static ESM linkage
+
+`parity emission --runtime before/ after/` can discharge an entire emitted file when its only change is regrouping static imports and named re-exports. No flags for local helpers or trusted providers are needed. For example, a module can originally begin with
+
+```js
+import inc, { value as x } from "./state.mjs";
+export { x as live };
+```
+
+The following prefix leaves the same local names and public live binding.
+
+```js
+import { default as inc } from "./state.mjs";
+import { value as x } from "./state.mjs";
+export { value as live } from "./state.mjs";
+```
+
+The [extractor](../src/frontend/esm_links.rs) compares three ordered lists from the [pinned ECMA-262 draft](../conformance/specification-index.json).
+
+1. [ModuleRequests](https://tc39.es/ecma262/#sec-static-semantics-modulerequests) retains the first occurrence of each request, including side effects and re-exports. Equality reduces to exact string equality with attributes excluded. Keep order even if dependency sets match. Reordering two modules can change their effects or the first failure.
+2. [ImportEntries](https://tc39.es/ecma262/#sec-static-semantics-importentries) concatenates all entries, preserving local names. Default means the string `default`. The namespace sentinel is JSON `null`, distinct from every string. A side-effect import contributes a request and zero entries. Removing a local binding, even an apparently unused one, can affect resolution or direct eval.
+3. [ExportEntries](https://tc39.es/ecma262/#sec-static-semantics-exportentries) and [ParseModule](https://tc39.es/ecma262/#sec-parsemodule) turn a named export of an already imported binding into an indirect export with the original request and imported name. Require matching exported names and targets in order. Each `request` is a zero-based index into the shared list. No host path resolution or reading of a binding value occurs during comparison.
+
+**Why the unchanged suffix matters.** [Imports](https://tc39.es/ecma262/#sec-module-semantics-runtime-semantics-evaluation) and [these export declarations](https://tc39.es/ecma262/#sec-exports-runtime-semantics-evaluation) evaluate to empty completions. Identical remaining declarations extend the same request and entry lists and preserve the top-level await flag. Under corresponding host choices, [linking](https://tc39.es/ecma262/#sec-InnerModuleLinking) and [evaluation](https://tc39.es/ecma262/#sec-innermoduleevaluation) encounter the same dependency edges. [InitializeEnvironment](https://tc39.es/ecma262/#sec-source-text-module-record-initialize-environment) validates indirect exports before processing imports. It can fail, create a namespace binding or create a live reference whose eventual [read](https://tc39.es/ecma262/#sec-module-environment-records-getbindingvalue-n-s) can throw. No successful initialization, acyclicity, constant export value or absence of effects is assumed. This is a local substitution in the same module graph. A changed provider still has its own obligation.
+
+**Limits.** Compare strict ESM with identical bytes before and after a nonempty leading block of semicolon-terminated declarations. Reject comments, escapes, string binding names, import phases, attributes, namespace forwarding and unknown local exports inside the block. Star exports and executable statements end the block. Limit each module to 64 KiB and 8,192 syntax units, with up to 128 declarations, 128 imports and 128 indirect entries in the block. Names and requests are limited to 512 UTF-8 bytes. Exclude source-sensitive loaders, diagnostics, stack locations, transforms, instrumentation and timing. A bundled framework or CommonJS loader may observe different behavior.
+
+**Evidence.** The `esm_links` row carries both emitted digests, half-open UTF-8 byte ranges, a shared record plan and the original digest as canonical identity. The gate checks coverage, bounds, unique names and digest consistency. The structural verdict trusts Oxc, the compiler profile, Rust extraction and the correspondence argument above. Run `target/release/parity verify-proof crates/parity-core/proofs/EsmLinks.lean` separately. [Lean](../proofs/EsmLinks.lean) checks import splitting, named forwarding and equality of linking states or abrupt results through a common suffix for arbitrary shared loading, resolution and binding actions. The abstract theorem leaves the host, parser and individual files outside the proof. Emission pins its digest and reports `checked_during_emission: false`.
+
+The [integration tests](../../parity-cli/applications/esm_cases.py) use the pinned compiler and compare cyclic initialization, a temporal dead zone, namespace identity, later writes, top-level await and dependency order on Node and Bun. Related Test262 cases cover [uninitialized lexical](https://github.com/tc39/test262/blob/a0d14da652463c0e3f2c8503d0f164a39ba6787d/test/language/module-code/instn-iee-bndng-let.js) and [initialized var](https://github.com/tc39/test262/blob/a0d14da652463c0e3f2c8503d0f164a39ba6787d/test/language/module-code/instn-iee-bndng-var.js) bindings through cycles.
+
 ### Array binding commas and line breaks before a dot
 
 The runtime policy also checks the following edits without any additional assumptions.
