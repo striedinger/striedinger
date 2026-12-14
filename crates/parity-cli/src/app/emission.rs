@@ -201,6 +201,8 @@ fn summarize(
             "runtime_descriptor_replay",
         "NOT_EQUIVALENT" if report["namespace_replay"]["status"] == "NOT_EQUIVALENT" =>
             "runtime_namespace_replay",
+        "NOT_EQUIVALENT" if report["regexp_exec_replay"]["status"] == "NOT_EQUIVALENT" =>
+            "runtime_regexp_exec_replay",
         "NOT_EQUIVALENT" if report["async_iteration_replay"]["status"] == "NOT_EQUIVALENT" =>
             "runtime_async_iteration_replay",
         "NOT_EQUIVALENT" if report["capture_replay"]["status"] == "NOT_EQUIVALENT" =>
@@ -306,7 +308,7 @@ fn results(
             replay::namespaces::run(indices, outputs, identities, &mut entries, report);
         }
         replay::captures::run(outputs, &mut entries, report);
-        replay::dispatch::run(outputs, &mut entries, report);
+        replay::dispatch::run(outputs, identities, &mut entries, report);
         replay::iterations::run(iterations, &mut entries, report);
     }
     let count = |s: &str| entries.iter().filter(|e| e["status"] == s).count();

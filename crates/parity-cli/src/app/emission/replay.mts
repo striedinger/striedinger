@@ -144,22 +144,27 @@ function observe(source: unknown, name: string, prop: string, runtime: string) {
   return vm.getString(result.value);
 }
 
+function moduleSource(entry: unknown) {
+  if (typeof entry !== "object" || !entry || !("id" in entry) || !("source" in entry)) return null;
+  const { id, source } = entry;
+  if (
+    typeof id !== "string" ||
+    typeof source !== "string" ||
+    id.includes("\0") ||
+    source.includes("\0")
+  )
+    return null;
+  return { id, source };
+}
+
 function namespaceKeys(path: string, modules: unknown): unknown {
   if (!Array.isArray(modules) || modules.length === 0 || modules.length > 9) return null;
   const guest = context();
   using vm = guest.vm;
   for (const item of modules) {
-    const entry: unknown = item;
-    if (typeof entry !== "object" || !entry || !("id" in entry) || !("source" in entry))
-      return null;
+    const entry = moduleSource(item);
+    if (entry === null) return null;
     const { id, source } = entry;
-    if (
-      typeof id !== "string" ||
-      typeof source !== "string" ||
-      id.includes("\0") ||
-      source.includes("\0")
-    )
-      return null;
     using loaded = vm.evalCode(source, id, { type: "module" });
     if (loaded.error) return null;
   }
@@ -180,17 +185,31 @@ function namespaces(pair: unknown) {
   return sides.map((modules: unknown) => namespaceKeys(path, modules));
 }
 
+interface LinkedCall {
+  readonly path: string;
+  readonly dependencies: readonly unknown[];
+  readonly argument: "a" | "A";
+  readonly arity: number;
+}
+
 function dispatch(
   source: unknown,
   name: string,
   methods: readonly string[],
   mode: "own_methods" | "exec_override",
+  linked?: LinkedCall,
 ) {
   if (typeof source !== "string" || source.includes("\0")) return null;
   const guest = context();
   using vm = guest.vm;
-  using subject = vm.evalCode(source, "subject.mjs", { type: "module" });
-  if (subject.error) return null;
+  for (const dep of linked?.dependencies ?? []) {
+    const entry = moduleSource(dep);
+    if (entry === null) return null;
+    using loaded = vm.evalCode(entry.source, entry.id, { type: "module" });
+    if (loaded.error || vm.runtime.hasPendingJob()) return null;
+  }
+  using subject = vm.evalCode(source, linked?.path ?? "subject.mjs", { type: "module" });
+  if (subject.error || vm.runtime.hasPendingJob()) return null;
   using fn = vm.getProp(subject.value, name);
   if (vm.typeof(fn) !== "function") return null;
   const fixture = `(() => {
@@ -204,7 +223,7 @@ function dispatch(
     }
     if (${mode === "exec_override"}) {
       RegExp.prototype.exec = function exec(value) {
-        if (arguments.length !== 1 || value !== "a") throw new TypeError();
+        if (arguments.length !== 1 || value !== ${JSON.stringify(linked?.argument ?? "a")}) throw new TypeError();
         distinguish(this);
       };
       return ["a", ...tokens];
@@ -222,8 +241,9 @@ function dispatch(
   using receiver = vm.getProp(input.value, 0);
   using off = vm.getProp(input.value, 1);
   using on = vm.getProp(input.value, 2);
-  using result = vm.callFunction(fn, vm.undefined, receiver);
-  if (!result.error || guest.interrupted()) return null;
+  const args = Array.from({ length: linked?.arity ?? 1 }, () => receiver);
+  using result = vm.callFunction(fn, vm.undefined, ...args);
+  if (!result.error || guest.interrupted() || vm.runtime.hasPendingJob()) return null;
   if (vm.sameValue(result.error, off)) return false;
   return vm.sameValue(result.error, on) ? true : null;
 }
@@ -251,7 +271,36 @@ function dispatchPair(pair: unknown) {
     !methods.every((key: unknown): key is string => typeof key === "string")
   )
     throw new TypeError("Invalid dispatch input");
-  return sources.map((source: unknown) => dispatch(source, name, methods, mode));
+  let linked: LinkedCall | undefined;
+  if ("linked" in pair) {
+    const plan = pair.linked;
+    if (
+      typeof plan !== "object" ||
+      plan === null ||
+      mode !== "exec_override" ||
+      !("dependencies" in plan) ||
+      !Array.isArray(plan.dependencies) ||
+      plan.dependencies.length > 8 ||
+      !("path" in plan) ||
+      typeof plan.path !== "string" ||
+      plan.path.includes("\0") ||
+      !("argument" in plan) ||
+      (plan.argument !== "a" && plan.argument !== "A") ||
+      !("arity" in plan) ||
+      typeof plan.arity !== "number" ||
+      !Number.isInteger(plan.arity) ||
+      plan.arity < 1 ||
+      plan.arity > 8
+    )
+      throw new TypeError("Invalid linked call");
+    linked = {
+      dependencies: plan.dependencies,
+      path: plan.path,
+      argument: plan.argument,
+      arity: plan.arity,
+    };
+  }
+  return sources.map((source: unknown) => dispatch(source, name, methods, mode, linked));
 }
 
 const captureProjection = `(match) => {

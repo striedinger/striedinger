@@ -89,7 +89,10 @@ mod captures;
 pub use captures::{CaptureSite, CaptureTrial, capture_trial};
 mod dispatch;
 mod records;
-pub use dispatch::{DispatchMode, DispatchSite, DispatchWitness, regexp_dispatch};
+pub use dispatch::{
+    DispatchMode, DispatchSite, DispatchWitness, RegExpObservation, regexp_dispatch,
+    regexp_observation,
+};
 mod scripts;
 mod stderr;
 pub use scripts::{ScriptSite, script_pair};
