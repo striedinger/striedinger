@@ -31,6 +31,22 @@ The second comparison exits 1. The solver finds binary64 `4039000000000000` (25)
 
 The suite also checks [checkout](checkout.ts.fixture), [pricing](pricing.ts.fixture) and the live percentage calculator as one strict TypeScript application. It compares emitted JavaScript, a [pricing rewrite](pricing-rewrite.js.fixture) and a deliberately broken library. The [application checker](../../parity-core/docs/application.md) must follow imports through both callers and resolve all eleven observations. This mode supports strict direction predicates. The isolated module check below retains its smaller grammar. Run `python3 crates/parity-cli/applications/check-web.py > web-build.json` for a separate full web emission coverage report after a release build. It exits 2 while unsupported files remain.
 
+## Gate a web rewrite
+
+From a trusted Linux checkout containing both commits, build the release CLI as above. Supply the approved base and the proposed merge as full object IDs. Use a fresh output directory. For example, to inspect a local two-parent merge at HEAD with the first parent as the approved base, run
+
+```sh
+python3 -B crates/parity-cli/applications/pr_gate.py --base "$(git rev-parse HEAD^1)" --candidate "$(git rev-parse HEAD)" --output /tmp/parity-pr
+```
+
+The [gate](pr_gate.py) takes no function names, domains or optional assumptions. It checks Git's whole-repository raw diff. It blocks empty patches, changes outside `apps/web`, additions, deletions, renames, submodules and mode changes. For eligible edits it inventories both entire web trees and runs [runtime verification](../../parity-core/docs/emission.md) including route attribution. It validates the schema, resolved commits, changed paths, per-file statuses, aggregate counts and exit code. Only a nonempty patch with every changed file classified as `PROVEN_EQUIVALENT` or `SOLVER_VERIFIED` passes. Exit 1 indicates a classified difference. Exit 2 blocks incomplete or out-of-policy comparisons, including mixed patches with both differences and unresolved files. Treat all other failures as blocked.
+
+Read `summary.json` for the commit pair, time and verdict. If verification ran, use the recorded SHA-256 to identify `runtime.json`. Inspect its assumptions, evidence, scope and `selector_evidence.changes[].obligations[].counterexamples` where available. The gate compares the specified isolated TypeScript output under the default contract. Binding and emission identities depend on trusted analyses. A successful result leaves framework execution, builds, types, deployment and browser behavior outside its guarantee. Route attribution only identifies potential dependents. Run type checks, production builds and behavior-specific checks separately.
+
+The [Parity workflow](../../../.github/workflows/parity.yml) opts in with the `parity` PR label. It checks the event's base and head against the synthetic merge parents, builds the verifier from the base, reads candidate blobs without checking them out and retains evidence for seven days. It needs a base containing the gate. Trust the runner, workflow definition, Git configuration, base checkout, installed tools and dependencies. Re-run against a fresh merge when the base advances. A skipped job supplies no evidence. Enforce workflow integrity, label policy, required checks and the approved base independently in protected CI. No branch protection is configured by this script.
+
+To exercise the [six positive and negative controls](../../parity-core/docs/emission.md#reproduce-the-six-acceptance-checks) on the pinned full web tree, run `python3 -B crates/parity-cli/applications/web_gate.py --output /tmp/parity-controls`. This command tests the verifier itself.
+
 ## Build a verified web patch
 
 ```sh

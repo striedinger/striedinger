@@ -2177,3 +2177,107 @@ fn strict_swaps_require_both_operands_arm_and_context() {
         );
     }
 }
+
+#[test]
+fn committed_snapshots_ignore_index_worktree_and_replacement_refs() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    git(root, &["init", "-q"]);
+    write(root, "my app/checkout.ts", "export const f=x=>x??0;");
+    git(root, &["add", "."]);
+    git(root, &["commit", "-qm", "original"]);
+    git(root, &["tag", "-am", "original", "original"]);
+    write(root, "my app/checkout.ts", "export const f=x=>x||0;");
+    git(root, &["commit", "-qam", "candidate"]);
+    git(root, &["rm", "-q", "my app/checkout.ts"]);
+    git(root, &["replace", "HEAD", "HEAD~1"]);
+    write(root, "my app/untracked.ts", "throw Error()");
+    let args = [
+        "check",
+        "--against",
+        "original",
+        "--root",
+        "my app",
+        "--candidate",
+        "HEAD",
+    ];
+    let result = run(root, &args, 1);
+    assert_eq!(result["coverage"]["different"], 1);
+    assert_eq!(result["coverage"]["total"], 1);
+    let origin = &result["origin"];
+    let base = origin["commit"].as_str().unwrap();
+    let candidate = origin["candidate"].as_str().unwrap();
+    assert_ne!(base, candidate);
+    let reverse = run(
+        root,
+        &[
+            "check",
+            "--against",
+            candidate,
+            "--candidate",
+            base,
+            "--root",
+            "my app",
+        ],
+        1,
+    );
+    assert_eq!(reverse["origin"]["commit"], candidate);
+    assert_eq!(reverse["origin"]["candidate"], base);
+    assert_eq!(reverse["snapshot_sha256"][1], result["snapshot_sha256"][0]);
+    assert_eq!(reverse["snapshot_sha256"][0], result["snapshot_sha256"][1]);
+    for extra in [
+        &["--candidate", "HEAD"][..],
+        &["--root", "."],
+        &["--candidate"],
+    ] {
+        run(root, &[args.as_slice(), extra].concat(), 2);
+    }
+    for rev in ["--help", "missing", "HEAD^{tree}", ""] {
+        run(
+            root,
+            &["changes", "--against", "original", "--candidate", rev],
+            2,
+        );
+    }
+}
+
+#[test]
+fn missing_subtrees_and_gitlinks_block_commit_comparison() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    git(root, &["init", "-q"]);
+    write(root, "outside.ts", "export const x=1");
+    git(root, &["add", "."]);
+    git(root, &["commit", "-qm", "original"]);
+    write(root, "web/module.ts", "export const f=x=>x;");
+    git(root, &["add", "."]);
+    git(root, &["commit", "-qm", "web"]);
+    let args = [
+        "changes",
+        "--against",
+        "HEAD~1",
+        "--candidate",
+        "HEAD",
+        "--root",
+        "web",
+    ];
+    run(root, &args, 2);
+    let head = Command::new("git")
+        .current_dir(root)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .unwrap();
+    git(
+        root,
+        &[
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            "160000",
+            std::str::from_utf8(&head.stdout).unwrap().trim(),
+            "web/nested",
+        ],
+    );
+    git(root, &["commit", "-qm", "nested"]);
+    run(root, &args, 2);
+}

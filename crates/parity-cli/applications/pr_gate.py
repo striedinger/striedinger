@@ -1,0 +1,115 @@
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+from time import perf_counter
+
+from jsonschema import Draft202012Validator, ValidationError
+from referencing import Registry, Resource
+
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+WEB = "apps/web"
+SUCCESS = {"PROVEN_EQUIVALENT", "SOLVER_VERIFIED"}
+
+
+def validators():
+    schemas = {name: json.loads((HERE.parent / f"{name}.schema.json").read_bytes())
+               for name in ("changes", "emission", "runtime")}
+    registry = Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in schemas.values())
+    return {name: Draft202012Validator(s, registry=registry) for name, s in schemas.items()}
+
+
+def git(repo, *args, env=None):
+    return subprocess.run(["git", "--no-replace-objects", *args], cwd=repo, check=True,
+                          env=env, capture_output=True, timeout=60).stdout
+
+
+def inventory(repo, base, candidate):
+    for commit in (base, candidate):
+        if (not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", commit)
+                or git(repo, "rev-parse", "--verify", commit + "^{commit}").decode().strip() != commit):
+            raise ValueError("Full commit IDs required")
+    raw = git(repo, "diff-tree", "--no-commit-id", "-r", "-z", "--raw", "--no-renames",
+              "--no-abbrev", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none", base, candidate, "--")
+    if not raw:
+        return set(), ["empty diff"]
+    fields = raw.decode().split("\0")
+    if fields.pop() or len(fields) % 2:
+        raise ValueError("Malformed Git diff")
+    paths = set()
+    blocked = []
+    for header, path in zip(fields[::2], fields[1::2], strict=True):
+        before, after, old, new, kind = header.split()
+        if (not path.startswith(WEB + "/") or before not in (":100644", ":100755")
+                or before[1:] != after or old == new or kind != "M"):
+            blocked.append(path)
+        else:
+            paths.add(path.removeprefix(WEB + "/"))
+    return paths, blocked
+
+
+def verify(report, code, paths, base, candidate):
+    validators()["runtime"].validate(report)
+    origin = {"kind": "git", "commit": base, "candidate": candidate, "root": WEB}
+    coverage = report["coverage"]
+    changes = report["changes"]
+    statuses = [row["status"] for row in changes]
+    different = statuses.count("NOT_EQUIVALENT")
+    unresolved = sum(s not in SUCCESS for s in statuses) - different
+    priority = ("TIMEOUT", "INCONCLUSIVE", "UNSUPPORTED", "NOT_EQUIVALENT", "SOLVER_VERIFIED")
+    status = next((s for s in priority if s in statuses), "PROVEN_EQUIVALENT")
+    expected = (status, 2 if unresolved else int(different > 0))
+    if (report["origin"] != origin or report["semantic_model"] != "isolated-esm-runtime-v3"
+            or any(key.startswith("assume_") for key in report)
+            or report["snapshot_sha256"][0] == report["snapshot_sha256"][1]
+            or not paths or len(paths) != coverage["changed"] or len(changes) != len(paths)
+            or {row["paths"][0] for row in changes} != paths
+            or any(row["paths"][0] != row["paths"][1] for row in changes)
+            or coverage["changed"] + coverage["unchanged"] != coverage["files"]
+            or coverage["different"] != different or coverage["unresolved"] != unresolved
+            or coverage["solver_verified"] != statuses.count("SOLVER_VERIFIED")
+            or (report["status"], code) != expected):
+        raise ValueError("Git diff and runtime evidence disagree")
+
+
+def gate(cli, repo, base, candidate, output):
+    output.mkdir(parents=True)
+    start = perf_counter()
+    summary = {"schema_version": "parity.web-pr.v1", "base": base, "candidate": candidate,
+               "status": "INCONCLUSIVE", "exit": 2}
+    try:
+        paths, blocked = inventory(repo, base, candidate)
+        if blocked:
+            summary.update(status="UNSUPPORTED", blocked=blocked)
+        else:
+            proc = subprocess.run([cli, "emission", "--runtime", "--routes", "--against", base,
+                                   "--candidate", candidate, "--root", WEB],
+                                  cwd=repo, capture_output=True, timeout=300)
+            (output / "runtime.json").write_bytes(proc.stdout)
+            summary["runtime_sha256"] = hashlib.sha256(proc.stdout).hexdigest()
+            report = json.loads(proc.stdout)
+            verify(report, proc.returncode, paths, base, candidate)
+            summary.update(status=report["status"], exit=proc.returncode, coverage=report["coverage"],
+                           scope=report["scope"], snapshot_sha256=report["snapshot_sha256"])
+    except subprocess.TimeoutExpired:
+        summary.update(status="TIMEOUT")
+    except (ValueError, OSError, KeyError, TypeError, subprocess.CalledProcessError, ValidationError) as error:
+        summary.update(error=type(error).__name__)
+    summary["wall_s"] = perf_counter() - start
+    (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    return summary
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Check a web-only patch between two immutable Git snapshots.")
+    parser.add_argument("--base", required=True)
+    parser.add_argument("--candidate", required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    result = gate(ROOT / "target/release/parity", ROOT, args.base, args.candidate, args.output)
+    print(json.dumps({key: result[key] for key in ("status", "exit", "coverage", "wall_s") if key in result}))
+    raise SystemExit(result["exit"])

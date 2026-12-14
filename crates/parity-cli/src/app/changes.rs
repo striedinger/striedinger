@@ -9,26 +9,16 @@ use std::{
 pub(super) fn snapshots(args: &[String]) -> Result<(Json, [Snapshot; 2]), String> {
     match args {
         [flag, revision, rest @ ..] if flag == "--against" => {
-            let root = match rest {
-                [] => ".",
-                [option, path]
-                    if option == "--root" && !path.is_empty() && !path.starts_with("--") =>
-                {
-                    path
-                }
-                _ => return Err("expected --against REV [--root directory]".into()),
-            };
-            let (commit, left) = Snapshot::revision(root, revision)?;
-            Ok((
-                json!({"kind":"git","commit":commit,"root":root,"candidate":"working tree including non-ignored untracked files"}),
-                [left, Snapshot::worktree(root)?],
-            ))
+            let (root, candidate) = super::git_options(rest, None)?;
+            super::git_snapshots(root, revision, candidate)
         }
         [a, b] if !a.starts_with("--") && !b.starts_with("--") => Ok((
             json!({"kind":"directories","roots":[a,b]}),
             [Snapshot::directory(a)?, Snapshot::directory(b)?],
         )),
-        _ => Err("expected BEFORE AFTER or --against REV [--root directory]".into()),
+        _ => Err(
+            "expected BEFORE AFTER or --against REV [--candidate REV] [--root directory]".into(),
+        ),
     }
 }
 

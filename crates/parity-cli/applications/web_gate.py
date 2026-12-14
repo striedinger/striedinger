@@ -1,6 +1,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -8,8 +9,7 @@ import tarfile
 import tempfile
 from time import perf_counter
 
-from jsonschema import Draft202012Validator
-from referencing import Registry, Resource
+from pr_gate import WEB, gate, git, validators
 
 
 HERE = Path(__file__).resolve().parent
@@ -85,19 +85,38 @@ def export_tree(destination, tree_id):
                 shutil.copyfileobj(source, output)
 
 
-def compare(roots, mode, validator, case, output):
+def commit(repo, parent=None):
+    tree = git(repo, "write-tree").strip()
+    args = ["-p", parent] if parent else []
+    env = os.environ.copy()
+    for role in ("AUTHOR", "COMMITTER"):
+        for key, value in [("NAME", "Fixture"), ("EMAIL", "test@example.invalid"), ("DATE", "2000-01-01T00:00:00Z")]:
+            env[f"GIT_{role}_{key}"] = value
+    return git(repo, "commit-tree", tree, *args, "-m", "Web control", env=env).decode().strip()
+
+
+def compare(repo, base, candidate, mode, validator, case, output):
     _, status, code = CASES[case]
-    command = ["changes"] if mode == "source" else ["emission", "--runtime", "--routes"]
+    cli = ROOT / "target/release/parity"
     start = perf_counter()
-    proc = subprocess.run([ROOT / "target/release/parity", *command, *roots], cwd=ROOT,
-                          capture_output=True, timeout=300)
+    if mode == "source":
+        proc = subprocess.run([cli, "changes", "--against", base, "--candidate", candidate,
+                               "--root", WEB], cwd=repo, capture_output=True, timeout=300)
+        raw, actual = proc.stdout, proc.returncode
+    else:
+        folder = (output or repo) / case
+        summary = gate(cli, repo, base, candidate, folder)
+        if summary["status"] != status:
+            raise RuntimeError(summary)
+        raw, actual = (folder / "runtime.json").read_bytes(), summary["exit"]
     elapsed = perf_counter() - start
     if output:
-        (output / f"{mode}-{case}.json").write_bytes(proc.stdout)
-    report = json.loads(proc.stdout)
+        (output / f"{mode}-{case}.json").write_bytes(raw)
+    report = json.loads(raw)
     validator.validate(report)
-    if proc.returncode != code or report["status"] != status:
-        raise RuntimeError((case, mode, proc.returncode, report["status"]))
+    if (actual != code or report["status"] != status
+            or report["origin"] != {"kind": "git", "root": WEB, "commit": base, "candidate": candidate}):
+        raise RuntimeError((case, mode, actual, report["status"]))
     coverage = report["coverage"]
     expected = {"files": 2676, "changed": 1, "unchanged": 2675, "unresolved": int(code == 2),
                 "different": int(code == 1), "verified" if mode == "source" else "solver_verified": int(code == 0)}
@@ -116,7 +135,7 @@ def compare(roots, mode, validator, case, output):
         raise RuntimeError(row)
     result = {"case": case, "mode": mode, "status": status, "exit": code, "wall_s": elapsed,
               "cli_ms": report["duration_ms"], "snapshot": report["snapshot_sha256"][1],
-              "report_sha256": hashlib.sha256(proc.stdout).hexdigest()}
+              "report_sha256": hashlib.sha256(raw).hexdigest()}
     if mode == "compiled":
         routes = report["routes"]
         paths = [edit["runtime_path"]]
@@ -140,21 +159,26 @@ def compare(roots, mode, validator, case, output):
 
 
 def run(folder, output):
-    schemas = [json.loads((HERE.parent / f"{key}.schema.json").read_bytes())
-               for key in ("changes", "emission", "runtime")]
-    registry = Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in schemas)
-    validators = {"source": Draft202012Validator(schemas[0], registry=registry),
-                  "compiled": Draft202012Validator(schemas[2], registry=registry)}
-    roots = [folder / side for side in ("before", "after")]
-    baseline(roots[0])
-    shutil.copytree(*roots)
-    original = (roots[0] / QUEUE).read_bytes()
+    schemas = validators()
+    modes = {"source": schemas["changes"], "compiled": schemas["runtime"]}
+    git(folder, "init", "-q")
+    tree = folder / WEB
+    tree.parent.mkdir(parents=True)
+    baseline(tree)
+    git(folder, "add", "-f", "--", WEB)
+    base = commit(folder)
+    if git(folder, "rev-parse", base + ":" + WEB).decode().strip() != WEB_TREE:
+        raise RuntimeError("Unexpected control tree")
+    original = (tree / QUEUE).read_bytes()
     if original.count(CONDITION) != 1:
         raise RuntimeError("Missing or ambiguous queue test")
     checks = []
     for name, (replacement, _, _) in CASES.items():
-        (roots[1] / QUEUE).write_bytes(original.replace(CONDITION, replacement))
-        pair = [compare(roots, mode, v, name, output) for mode, v in validators.items()]
+        (tree / QUEUE).write_bytes(original.replace(CONDITION, replacement))
+        git(folder, "add", "--", WEB + "/" + QUEUE)
+        candidate = commit(folder, base)
+        (tree / QUEUE).write_bytes(original)
+        pair = [compare(folder, base, candidate, mode, v, name, output) for mode, v in modes.items()]
         if any(pair[0].get(k) != pair[1].get(k) for k in ("snapshot", "query", "witness")):
             raise RuntimeError("Source and compiled evidence disagree")
         checks.extend(pair)
