@@ -1,0 +1,218 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:parity:package:v1",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": "parity.package.v1" },
+    "semantic_model": { "const": "closed-package-esm-v1" },
+    "rule": { "$ref": "urn:parity:initialization:v1#/properties/rule" },
+    "specification_revision": {
+      "$ref": "urn:parity:initialization:v1#/properties/specification_revision"
+    },
+    "assumptions": {
+      "const": [
+        "Stable snapshots and the pinned TypeScript emission. Only emitted strict ESM is executed.",
+        "A fresh registry and synchronous acyclic evaluation per entry. Loading exact case-sensitive relative paths from the snapshot is total and invisible. Module identity is its normalized path.",
+        "No reentrant module loading or observation of source, positions, stacks, error wording, registry, weak reachability, instrumentation, timing or resource limits.",
+        "Only the unchanged root package.json exports map selects entries. Targets denote exact source files under pinned isolated ESM emission. No other entry mechanism, conditional resolution, filesystem or private path observation."
+      ]
+    },
+    "input_domain": { "$ref": "urn:parity:initialization:v1#/properties/input_domain" },
+    "observable_equivalence": {
+      "$ref": "urn:parity:initialization:v1#/properties/observable_equivalence"
+    },
+    "scope": {
+      "const": "Every literal package export as a fresh public entry. No private path, bundler, framework, native package loader, build or type API guarantee."
+    },
+    "trusted_computing_base": {
+      "const": [
+        "Git, OS, filesystem, SHA-256 and pinned TypeScript native compiler and libraries",
+        "Oxc 0.161.0 strict ESM syntax, spans and references",
+        "Parity record extraction, live binding resolution, inert declaration classification and graph traversal",
+        "Parity manifest decoding, public target mapping, executable body pairing and live cell correspondence"
+      ]
+    },
+    "resource_budget": {
+      "const": {
+        "address_space_mib": 3072,
+        "compiler_seconds_per_tree": 60,
+        "compiler_threads": 2,
+        "cpu_seconds_per_tree": 45,
+        "files_per_tree": 20000,
+        "graph_entries": 4096,
+        "module_bytes": 65536,
+        "modules": 256,
+        "prefix_declarations": 128,
+        "public_entries": 128,
+        "syntax_units": 8192,
+        "tree_mib": 128
+      }
+    },
+    "parity": { "$ref": "urn:parity:emission:v1#/properties/parity" },
+    "compiler": { "$ref": "urn:parity:emission:v1#/properties/compiler" },
+    "compiler_ms": { "$ref": "urn:parity:emission:v1#/properties/compiler_ms" },
+    "duration_ms": { "$ref": "urn:parity:emission:v1#/properties/duration_ms" },
+    "status": { "enum": ["PROVEN_EQUIVALENT", "INCONCLUSIVE", "UNSUPPORTED", "TIMEOUT"] },
+    "origin": { "$ref": "urn:parity:emission:v1#/properties/origin" },
+    "snapshot_sha256": { "$ref": "urn:parity:emission:v1#/properties/snapshot_sha256" },
+    "emitted_snapshot_sha256": {
+      "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256"
+    },
+    "diagnostic": { "type": "string", "minLength": 1 },
+    "graph": {
+      "type": "object",
+      "required": ["modules", "bodies", "entries"],
+      "additionalProperties": false,
+      "properties": {
+        "modules": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/module" },
+            "minItems": 1,
+            "maxItems": 256
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "bodies": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "minItems": 0,
+          "maxItems": 256,
+          "uniqueItems": true
+        },
+        "entries": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/entry" },
+          "minItems": 1,
+          "maxItems": 128,
+          "uniqueItems": true
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "required": ["public_entries", "modules", "unresolved"],
+      "additionalProperties": false,
+      "properties": {
+        "public_entries": { "type": "integer", "minimum": 1, "maximum": 128 },
+        "modules": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1, "maximum": 256 },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "unresolved": { "const": 0 }
+      }
+    },
+    "evidence_kind": { "const": "package_initialization" },
+    "package_rule": {
+      "const": {
+        "checked_during_emission": false,
+        "model": "package-entries-v1",
+        "sha256": "e2c01eeca8bd22a7aa3a9387be535f5378d275bd990e4b4110bbbf3e8aa2aa5a",
+        "theorem": "Parity.Package.entries"
+      }
+    },
+    "manifest_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" }
+  },
+  "required": [
+    "schema_version",
+    "semantic_model",
+    "rule",
+    "specification_revision",
+    "assumptions",
+    "input_domain",
+    "observable_equivalence",
+    "scope",
+    "trusted_computing_base",
+    "resource_budget",
+    "parity",
+    "compiler",
+    "compiler_ms",
+    "duration_ms",
+    "status",
+    "package_rule"
+  ],
+  "additionalProperties": false,
+  "if": { "properties": { "status": { "const": "PROVEN_EQUIVALENT" } } },
+  "then": {
+    "required": [
+      "graph",
+      "coverage",
+      "evidence_kind",
+      "snapshot_sha256",
+      "emitted_snapshot_sha256",
+      "origin",
+      "manifest_sha256"
+    ],
+    "properties": { "diagnostic": false }
+  },
+  "else": {
+    "required": ["diagnostic"],
+    "properties": { "graph": false, "coverage": false, "evidence_kind": false }
+  },
+  "$defs": {
+    "module": {
+      "type": "object",
+      "required": [
+        "path",
+        "body_start",
+        "body_sha256",
+        "emitted_sha256",
+        "inert",
+        "record",
+        "postorder"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "body_start": { "type": "integer", "minimum": 0, "maximum": 65536 },
+        "body_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "emitted_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "inert": { "type": "boolean" },
+        "record": { "$ref": "urn:parity:initialization:v1#/$defs/record" },
+        "postorder": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "minItems": 1,
+          "maxItems": 256,
+          "uniqueItems": true
+        }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "required": ["subpath", "source", "roots", "evaluation"],
+      "additionalProperties": false,
+      "properties": {
+        "subpath": { "type": "string", "minLength": 1 },
+        "source": { "type": "string", "minLength": 1 },
+        "roots": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "evaluation": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+            "minItems": 0,
+            "maxItems": 256,
+            "uniqueItems": true
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      }
+    }
+  }
+}

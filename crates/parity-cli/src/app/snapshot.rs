@@ -49,6 +49,7 @@ impl File {
 
 #[derive(Default)]
 pub(super) struct Snapshot {
+    pub(super) package: Option<String>,
     pub files: BTreeMap<String, File>,
     bytes: usize,
 }
@@ -88,6 +89,9 @@ impl Snapshot {
         self.bytes += data.len();
         if self.files.len() >= MAX_FILES || self.bytes > MAX_TREE || data.len() > MAX_FILE {
             return Err("snapshot exceeds 20,000 files, 128 MiB total or 8 MiB per file".into());
+        }
+        if name == "package.json" && data.len() <= 65536 {
+            self.package = std::str::from_utf8(&data).ok().map(str::to_owned);
         }
         let digest = sha256(&data);
         let language = super::super::language(name);
