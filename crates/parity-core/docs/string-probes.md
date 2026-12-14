@@ -58,7 +58,7 @@ Both sides of every reported difference must match before any file changes statu
 
 The guest receives no module loader, exported host functions, filesystem, process, environment or network API. Only the trusted host reads the QuickJS packages. Node's permission mode is defense in depth. Untrusted module text is data to Node and executes only in the guest. Each batch has at most 64 witnesses, 1 MiB of serialized input, 5 seconds wall time, 4 CPU seconds, 4 GiB address space and 64 MiB of Node old space. Each side gets an 8 MiB QuickJS heap limit, 256 KiB stack limit and 128 interrupt checks. A timeout or incomplete batch cannot certify a difference. Guest memory limits do not include the whole WebAssembly instance.
 
-On the pinned web comparison the five exports above settle four changed modules. The default native tally is 1,066 equivalent, six different and 582 unresolved. The separate CSP replay brings that to eight different and 580 unresolved. These are direct module claims. A difference in `isImageFile` on a string record, for example, says nothing by itself about whether a file chooser accepts that name.
+On the pinned web comparison the five exports above settle four changed modules. The default native tally is 1,066 equivalent, eight different and 580 unresolved. The separate CSP replay brings that to ten different and 578 unresolved. These are direct module claims. A difference in `isImageFile` on a string record, for example, says nothing by itself about whether a file chooser accepts that name.
 
 ## Following witnesses into callers
 

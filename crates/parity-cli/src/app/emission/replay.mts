@@ -143,10 +143,48 @@ function observe(source: unknown, name: string, prop: string, runtime: string) {
   return vm.getString(result.value);
 }
 
+function namespaceKeys(path: string, modules: unknown): unknown {
+  if (!Array.isArray(modules) || modules.length === 0 || modules.length > 9) return null;
+  const guest = context();
+  using vm = guest.vm;
+  for (const item of modules) {
+    const entry: unknown = item;
+    if (typeof entry !== "object" || !entry || !("id" in entry) || !("source" in entry))
+      return null;
+    const { id, source } = entry;
+    if (
+      typeof id !== "string" ||
+      typeof source !== "string" ||
+      id.includes("\0") ||
+      source.includes("\0")
+    )
+      return null;
+    using loaded = vm.evalCode(source, id, { type: "module" });
+    if (loaded.error) return null;
+  }
+  const observer = `import * as ns from ${JSON.stringify("./" + path)}; export const keys = JSON.stringify(Object.keys(ns));`;
+  using observation = vm.evalCode(observer, "parity-observer", { type: "module" });
+  if (observation.error || guest.interrupted()) return null;
+  using keys = vm.getProp(observation.value, "keys");
+  if (vm.typeof(keys) !== "string") return null;
+  return JSON.parse(vm.getString(keys));
+}
+
+function namespaces(pair: unknown) {
+  if (typeof pair !== "object" || !pair || !("path" in pair) || !("sides" in pair))
+    throw new TypeError("Missing namespace pair");
+  const { path, sides } = pair;
+  if (typeof path !== "string" || !Array.isArray(sides) || sides.length !== 2)
+    throw new TypeError("Invalid namespace pair");
+  return sides.map((modules: unknown) => namespaceKeys(path, modules));
+}
+
 function batch(work: unknown) {
   if (Array.isArray(work)) return work.map((pair: unknown) => replay(pair));
-  if (typeof work !== "object" || !work || !("runtime" in work) || !("pairs" in work))
-    throw new TypeError("Invalid batch");
+  if (typeof work !== "object" || !work) throw new TypeError("Invalid replay");
+  if ("namespaces" in work && Array.isArray(work.namespaces))
+    return work.namespaces.map(namespaces);
+  if (!("runtime" in work) || !("pairs" in work)) throw new TypeError("Invalid batch");
   const { runtime, pairs } = work;
   if (
     typeof runtime !== "string" ||
