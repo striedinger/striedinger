@@ -1,6 +1,7 @@
 from copy import deepcopy
 import hashlib
 import json
+from pathlib import Path
 import subprocess
 
 from jsonschema import ValidationError
@@ -8,6 +9,8 @@ from jsonschema import ValidationError
 from pr_gate import verify_results
 
 
+PROOF = Path(__file__).resolve().parents[2] / "parity-core/proofs/RegExpExec.lean"
+PIN = "b22253bc7fb667f6430359f8babe38189a9cb378a3cc2563475a808104d814af"
 CALLS = {
     "test": "/z/gFLAG.test(t)",
     "exec": "/z/gFLAG.exec(t)",
@@ -35,6 +38,18 @@ try {
 } finally {RegExp.prototype.exec = original}
 console.log(JSON.stringify(observations));
 """
+
+
+def check_theorems():
+    source = PROOF.read_bytes()
+    if hashlib.sha256(source).hexdigest() != PIN:
+        raise ValueError("Changed RegExpExec model")
+    result = subprocess.run(["lean", "-M2048", "-T200000", "--stdin"], input=source,
+                            capture_output=True, timeout=20, check=True)
+    expected = [f"'Parity.Dispatch.{key}' does not depend on any axioms"
+                for key in ("escapedExactly", "distinguished")]
+    if result.stderr or result.stdout.decode().splitlines() != expected:
+        raise RuntimeError("Unaudited RegExpExec proof dependencies")
 
 
 def pair(unicode):
@@ -80,6 +95,7 @@ def tamper(report):
 
 
 def check_regexp_exec(cli, folder):
+    check_theorems()
     count = iter(range(12))
 
     def run(trees, expected, *flags):
@@ -158,4 +174,4 @@ def check_regexp_exec(cli, folder):
         report, _ = run(trees, 2, flag)
         if "regexp_exec_replay" in report:
             raise RuntimeError("Override escaped default policy")
-    print("Checked eight RegExpExec entry paths on Node and Bun, transitive linkage, lazy dispatch and tampering")
+    print("Checked two Lean theorems and eight RegExpExec entry paths on Node and Bun, transitive linkage, lazy dispatch and tampering")
