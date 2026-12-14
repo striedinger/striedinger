@@ -36,6 +36,10 @@ pub(crate) const RANGE_WRITE: &str = include_str!("../../parity-core/proofs/Rang
 const RANGE_WRITE_AUDIT: &str = "
 'Parity.RangeWrite.traceCorrect' does not depend on any axioms
 'Parity.RangeWrite.agreement' does not depend on any axioms";
+pub(crate) const ASYNC_EXIT: &str = include_str!("../../parity-core/proofs/AsyncExit.lean");
+const ASYNC_EXIT_AUDIT: &str = "
+'Parity.AsyncExit.sound' does not depend on any axioms
+'Parity.AsyncExit.primitive' does not depend on any axioms";
 pub(crate) const JOIN: &str = include_str!("../../parity-core/proofs/Join.lean");
 const JOIN_AUDIT: &str = "'Parity.Join.sameForecast' depends on axioms: [propext]";
 pub(crate) const ROLE_QUERIES: &str = include_str!("../../parity-core/proofs/RoleQueries.lean");
@@ -223,6 +227,7 @@ enum Theorem {
     Order,
     Paths,
     UnicodeScan,
+    AsyncExit,
     Join,
     RoleQueries,
     SubtreeQueries,
@@ -236,6 +241,35 @@ enum Theorem {
     SearchParam,
     QueryLoader,
     Callback,
+}
+
+fn describe_callback(result: &mut Json) -> (&'static str, Json) {
+    result["scope"] =
+        json!("Ordinary callback completion over shared body outcomes and an adaptive caller");
+    result["semantic_model"] = json!("callback-completion-v1");
+    result["evidence_kind"] = json!("lean-callback-completion");
+    result["input_domain"] = json!(["abstract-callback-history"]);
+    result["observable_equivalence"] =
+        json!("same results, exceptions, states and traces through any finite invocation prefix");
+    result["limitations"] = json!([
+        "Abstract theorem only. Shared prefix behavior and pure undefined lookup assumed. No source, closure, scheduling or application proof."
+    ]);
+    ("Parity.Callback.sameHistory", json!([]))
+}
+
+fn describe_async_exit(result: &mut Json) -> (&'static str, Json) {
+    result["scope"] =
+        json!("Nested Await evaluation and sequential resumption under a shared transition");
+    result["semantic_model"] = json!("async-exit-v1");
+    result["evidence_kind"] = json!("lean-async-exit");
+    result["input_domain"] = json!(["abstract-await-transitions"]);
+    result["observable_equivalence"] = json!(
+        "Same resolve or reject request or suspension and final state including recorded effects"
+    );
+    result["limitations"] = json!([
+        "Equal initial values, exits and await counts. Assumes the same transition for each value and state. No source, solver or host correspondence proof."
+    ]);
+    ("Parity.AsyncExit.sound", json!([]))
 }
 
 fn describe_join(result: &mut Json) -> (&'static str, Json) {
@@ -517,21 +551,8 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
         Theorem::Discard => describe_discard(result),
         Theorem::SearchParam => describe_search_param(result),
         Theorem::QueryLoader => describe_query_loader(result),
-        Theorem::Callback => {
-            result["scope"] = json!(
-                "Ordinary callback completion over shared body outcomes and an adaptive caller"
-            );
-            result["semantic_model"] = json!("callback-completion-v1");
-            result["evidence_kind"] = json!("lean-callback-completion");
-            result["input_domain"] = json!(["abstract-callback-history"]);
-            result["observable_equivalence"] = json!(
-                "same results, exceptions, states and traces through any finite invocation prefix"
-            );
-            result["limitations"] = json!([
-                "Abstract theorem only. Shared prefix behavior and pure undefined lookup assumed. No source, closure, scheduling or application proof."
-            ]);
-            ("Parity.Callback.sameHistory", json!([]))
-        }
+        Theorem::Callback => describe_callback(result),
+        Theorem::AsyncExit => describe_async_exit(result),
         Theorem::Join => describe_join(result),
         Theorem::RoleQueries => describe_roles(result),
         Theorem::SubtreeQueries => describe_subtrees(result),
@@ -607,6 +628,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
         Theorem::SearchParam => (SEARCH_PARAM, SEARCH_PARAM_AUDIT),
         Theorem::QueryLoader => (QUERY_LOADER, QUERY_LOADER_AUDIT),
         Theorem::Callback => (CALLBACK, CALLBACK_AUDIT),
+        Theorem::AsyncExit => (ASYNC_EXIT, ASYNC_EXIT_AUDIT),
         Theorem::Join => (JOIN, JOIN_AUDIT),
         Theorem::RoleQueries => (ROLE_QUERIES, ROLE_QUERIES_AUDIT),
         Theorem::SubtreeQueries => (SUBTREE_QUERIES, SUBTREE_QUERIES_AUDIT),
@@ -656,7 +678,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
 
 pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     if args.len() < 2 {
-        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|DataProps.lean|ArrayCallbacks.lean|ArrayForward.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|UnicodeRuns.lean|AsciiLetters.lean|RoleQueries.lean|SubtreeQueries.lean|ListQueries.lean|ListVisits.lean|Discard.lean|SearchParam.lean|QueryLoader.lean|Callback.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|DataProps.lean|ArrayCallbacks.lean|ArrayForward.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|UnicodeRuns.lean|AsciiLetters.lean|RoleQueries.lean|SubtreeQueries.lean|ListQueries.lean|ListVisits.lean|Discard.lean|SearchParam.lean|QueryLoader.lean|Callback.lean|AsyncExit.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
     }
     let bytes = read_bounded(&args[1], CERTIFICATE_BYTES as u64)?;
     if args
@@ -672,6 +694,7 @@ pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
         SEARCH_PARAM => Some(Theorem::SearchParam),
         QUERY_LOADER => Some(Theorem::QueryLoader),
         CALLBACK => Some(Theorem::Callback),
+        ASYNC_EXIT => Some(Theorem::AsyncExit),
         JOIN => Some(Theorem::Join),
         ROLE_QUERIES => Some(Theorem::RoleQueries),
         SUBTREE_QUERIES => Some(Theorem::SubtreeQueries),

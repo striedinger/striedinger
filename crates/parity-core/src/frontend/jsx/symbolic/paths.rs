@@ -68,6 +68,7 @@ impl JsxComparison {
         super::finish(&mut query, n);
         Ok(Self {
             declarations,
+            async_exits: None,
             numeric_order: None,
             path_atoms,
             reachable_pairs: 1,

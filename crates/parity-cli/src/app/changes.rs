@@ -81,7 +81,11 @@ fn obligation(change: Replacement, budget: &mut Budget) -> Json {
                     );
                     return result;
                 }
-                let mut replay = "Node on validated selector IR. Caller reachability unknown.";
+                let mut replay = if change.kind == "async_function" {
+                    "Node on validated async IR with primitive inputs. Observe settlement via then and count FIFO Promise reaction checkpoints queued after registration. Caller reachability unknown."
+                } else {
+                    "Node on validated selector IR. Caller reachability unknown."
+                };
                 if let Some(operation) = &change.preserved_operation {
                     if operation.receiver.is_none() {
                         result["continuation_difference"] = json!({"completion":args[0],"original":witness["original"],"candidate":witness["candidate"]});
@@ -389,22 +393,42 @@ fn model(changes: &[Json], report: &mut Json) {
             Some("object_function" | "strict_branch_swap")
         )
     }) {
-        report["semantic_model"] = json!("selector-bindings-v1");
-        let observable = report["observable_equivalence"]
-            .as_str()
-            .expect("observable equivalence");
-        report["observable_equivalence"] = json!(format!(
-            "{observable} Identical parameter binding effects and completion before comparing pure bodies. Strict comparison swaps preserve operand order, abrupt outcomes and the selected arm."
-        ));
-        report["assumptions"].as_array_mut().expect("assumption list").push(json!("Identical binding patterns and operand expressions evaluate in the same context. Getters may have effects or throw. Strict inequality complements strict equality. No claim about React rendering or site reachability."));
-        report["trusted_computing_base"]
-            .as_array_mut()
-            .expect("trust list")
-            .push(json!(
-                "Parity object binding correspondence, strict comparison and arm pairing"
-            ));
+        bindings_model(report);
     }
     if entries.clone().any(|s| s["kind"] == "async_export") {
         exports::model(report);
     }
+    if entries.clone().any(|s| s["kind"] == "async_function") {
+        async_model(report);
+    }
+}
+
+fn bindings_model(report: &mut Json) {
+    report["semantic_model"] = json!("selector-bindings-v1");
+    let observable = report["observable_equivalence"]
+        .as_str()
+        .expect("observable equivalence");
+    report["observable_equivalence"] = json!(format!(
+        "{observable} Identical parameter binding effects and completion before comparing pure bodies. Strict comparison swaps preserve operand order, abrupt outcomes and the selected arm."
+    ));
+    report["assumptions"].as_array_mut().expect("assumption list").push(json!("Identical binding patterns and operand expressions evaluate in the same context. Getters may have effects or throw. Strict inequality complements strict equality. No claim about React rendering or site reachability."));
+    report["trusted_computing_base"]
+        .as_array_mut()
+        .expect("trust list")
+        .push(json!(
+            "Parity object binding correspondence, strict comparison and arm pairing"
+        ));
+}
+
+fn async_model(report: &mut Json) {
+    report["semantic_model"] = json!("selector-async-v1");
+    report["specification_revision"] = json!(parity_core::ECMA262_REVISION);
+    report["resource_budget"]["awaits_per_exit"] = json!(parity_core::async_exit::MAX_AWAITS);
+    report["async_rule"] = json!({"theorem":"Parity.AsyncExit.sound","sha256":sha256(crate::proof::ASYNC_EXIT.as_bytes()),"checked_during_comparison":false});
+    let observation = report["observable_equivalence"].as_str().expect("scope");
+    report["observable_equivalence"] = json!(format!(
+        "{observation} For async bodies, equal pure operands under the same sequence of Await operations and completion kind. Corresponding fresh promises, effects, reaction order and settlement, including rejection or nonsettlement."
+    ));
+    report["assumptions"].as_array_mut().expect("assumption list").push(json!("Corresponding realms, mutable state, host choices and FIFO Promise jobs. Async witnesses use primitive arguments, standard intrinsics and a fresh observer. No promise hooks or reflection on execution contexts."));
+    report["trusted_computing_base"].as_array_mut().expect("trust list").push(json!("Parity async exit lowering, SameValue abstraction, ECMA-262 correspondence for Await and AsyncBlockStart, Node FIFO replay"));
 }

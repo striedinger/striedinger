@@ -90,7 +90,7 @@ fn provider(file: &ProjectFile<'_>) -> Option<Provider> {
                 {
                     continue;
                 }
-                let Ok(component) = selector(f, scope, true, None) else {
+                let Ok((component, None)) = selector(f, scope, true, None) else {
                     continue;
                 };
                 if component.cost > 64 || component.locals.len() > 9 {

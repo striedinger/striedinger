@@ -2,6 +2,7 @@ mod paths;
 use super::changes::paths::Atom;
 use super::order::Partition;
 use super::{Component, Scalar, Tag, Tree};
+use crate::async_exit::{AsyncExit, Completion};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fmt::Write};
@@ -138,8 +139,24 @@ impl Encoder {
     }
 }
 
+fn difference(a: &str, b: &str, exits: Option<[AsyncExit; 2]>) -> String {
+    if let Some([left, right]) = exits {
+        format!(
+            "(or (distinct {a} {b}) (distinct {} {}) (distinct {} {}))",
+            left.awaits,
+            right.awaits,
+            left.completion == Completion::Throw,
+            right.completion == Completion::Throw
+        )
+    } else {
+        format!("(distinct {a} {b})")
+    }
+}
+
 #[derive(Serialize)]
 pub struct JsxComparison {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    async_exits: Option<[AsyncExit; 2]>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     path_atoms: Vec<Atom>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -171,6 +188,22 @@ impl JsxComparison {
         universal: bool,
         numeric_order: Option<Partition>,
     ) -> Result<Self, String> {
+        Self::encode_exits(declarations, universal, numeric_order, None)
+    }
+
+    pub(super) fn encode_async(
+        declarations: [Component; 2],
+        exits: [AsyncExit; 2],
+    ) -> Result<Self, String> {
+        Self::encode_exits(declarations, true, None, Some(exits))
+    }
+
+    fn encode_exits(
+        declarations: [Component; 2],
+        universal: bool,
+        numeric_order: Option<Partition>,
+        async_exits: Option<[AsyncExit; 2]>,
+    ) -> Result<Self, String> {
         let mut encoder = Encoder::default();
         let pairs = super::machine::reachable(&declarations)?;
         let reachable_pairs = pairs.len();
@@ -184,7 +217,7 @@ impl JsxComparison {
             } else {
                 (a, b)
             };
-            differences.push(format!("(distinct {a} {b})"));
+            differences.push(difference(&a, &b, async_exits));
             traces.push(pair.trace);
         }
         let Encoder {
@@ -255,6 +288,7 @@ impl JsxComparison {
         }
         finish(&mut query, width);
         Ok(Self {
+            async_exits,
             path_atoms: vec![],
             numeric_order,
             declarations,
@@ -265,6 +299,11 @@ impl JsxComparison {
             query,
             extra,
         })
+    }
+
+    #[must_use]
+    pub fn async_exits(&self) -> Option<[AsyncExit; 2]> {
+        self.async_exits
     }
 
     #[must_use]

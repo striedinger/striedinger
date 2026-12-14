@@ -52,6 +52,34 @@ Oxc separately parses each changed JS, MJS, TS, MTS, JSX or TSX module. For whol
 
 For whole-body selector edits the argument for composition is by substitution. The same declaration is installed, retaining its binding, parameter list, name, length and construction behavior. Each changed body terminates without invoking external code, observing mutable state, writing to it or allocating observable objects. Under the assumptions below, replacing any invocation leaves the surrounding computation in the same state with the same result. Applying that step at each call preserves finite prefixes of execution even when unchanged code is effectful. This argument relies on unchanged evaluation contexts and the semantic model. Parity does not execute, typecheck or prove the opaque context.
 
+## Async return and throw
+
+`parity changes before after` and `parity emission --runtime before after` discover changed named async function declarations automatically. For example, these bodies qualify under the same signature.
+
+```ts
+export async function choose(x: unknown, fallback: unknown) {
+  return await (x || fallback);
+}
+```
+
+```ts
+export async function choose(x: unknown, fallback: unknown) {
+  return await (x ? x : fallback);
+}
+```
+
+Deleting `await` changes the observable ordering even with two primitive arguments. Attach a fulfillment and rejection observer with `.then` immediately after calling the function. Queue a Promise reaction after registering the observer and let it queue the next checkpoint. With primitive operands the observer runs after exactly one checkpoint in the original and before the first checkpoint after deletion. The counterexample records the arguments, settlement, encoded value and checkpoint count. This is a function substitution witness. An application need never make that call or attach that observer.
+
+### Translation and soundness
+
+- [Evaluation](https://tc39.es/ecma262/#sec-async-function-definitions-runtime-semantics-evaluation) obtains the operand with [GetValue](https://tc39.es/ecma262/#sec-getvalue). The [lowering](../src/frontend/jsx/changes/completion.rs) accepts the pure selector grammar with plain parameters and optional leading scalar constants, followed by a return or throw with zero through eight enclosing awaits. Empty bodies and bare returns yield undefined. Pure early returns without awaits also qualify. No generators, destructuring, suspension in a branch or initializer, cleanup handlers, or general calls. Other independent site rules may still cover a narrower replacement. Async helpers cannot be inlined as synchronous predicates.
+- [Await](https://tc39.es/ecma262/#await) uses [PromiseResolve](https://tc39.es/ecma262/#sec-promise-resolve) and [PerformPromiseThen](https://tc39.es/ecma262/#sec-performpromisethen). A failed constructor lookup can produce an abrupt completion immediately. A rejected promise resumes the function by throwing. Both skip remaining awaits. The [Rust interpreter](../src/async_exit.rs) accepts a transition with mutable state for each wait. A normal reply supplies the next operand, an abrupt reply requests rejection and a suspended reply leaves the computation pending at the observation boundary.
+- [AsyncBlockStart](https://tc39.es/ecma262/#sec-asyncblockstart) dispatches the completion to the fresh promise capability. Resolution can itself run code or enqueue jobs under [CreateResolvingFunctions](https://tc39.es/ecma262/#sec-createresolvingfunctions). In particular, resolving with a thenable can read its getter synchronously and invoke a callable later. Rejection passes the reason directly. The equivalence rule preserves the request and argument identity, including objects and native promises. It assumes corresponding state, environments, host choices and fresh allocations. It does not require a pure getter or a terminating thenable.
+- In `selector-async-v1`, each `async_function` obligation stores the two exit records in `ir.async_exits`. Z3 looks for unequal operands under the universal SameValue abstraction, different completion kinds or different await counts. UNSAT gives `SOLVER_VERIFIED`. Equal operands and exits imply the same sequence of requests under the shared transition. On SAT, only a confirmed primitive difference on the restricted Node interpreter earns `NOT_EQUIVALENT`. Checkpoints use standard intrinsics and FIFO jobs. The primitive forecast does not apply to objects. The fixture receives IR only.
+- Run `target/release/parity verify-proof crates/parity-core/proofs/AsyncExit.lean`. The [theorem](../proofs/AsyncExit.lean) relates recursive operand evaluation to iterative resumption by induction for arbitrary depths, transitions and states. State may include all effects to date. The second theorem evaluates a primitive transition that advances one reaction step. The command checks the exact artifact and both axiom audits. Source pairing, scalar abstraction, SMT, correspondence of the transition to ECMAScript, and host scheduling remain trusted. A comparison reports the theorem digest without invoking Lean.
+
+The [pinned clause index](../conformance/specification-index.json) records the normative sources. The [conformance suite](../../parity-cli/applications/async_completion_cases.py) directly checks TypeScript emission on Node and Bun, including overwritten public methods, constructor and then getters, throwing thenables and multiple settlement attempts. It covers the concerns of Test262 [interleaving](https://github.com/tc39/test262/blob/a0d14da652463c0e3f2c8503d0f164a39ba6787d/test/language/expressions/await/async-await-interleaved.js) and [public then lookup](https://github.com/tc39/test262/blob/a0d14da652463c0e3f2c8503d0f164a39ba6787d/test/language/expressions/await/await-monkey-patched-promise.js) with independently written cases.
+
 ## Changes to async exports
 
 Run `target/release/parity emission --runtime --routes --against BASE --candidate HEAD --root apps/web` for TypeScript. Direct `changes` analysis of this rule accepts JavaScript `.js` and `.mjs` files. For example, removing `async` from `export async function load(x) { return x.api.read() }` changes the public API in two observable ways.

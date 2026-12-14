@@ -1,5 +1,5 @@
 "use strict";
-const {props, trees, pathAtoms, parameters, simplify, receiver, orders, clicks = []} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+const {props, trees, asyncExits, pathAtoms, parameters, simplify, receiver, orders, clicks = []} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
 function decode(value) {
   switch (value.kind) {
     case "null": return null;
@@ -133,4 +133,32 @@ function replayValues() {
   }
   return witness();
 }
-process.stdout.write(JSON.stringify(pathAtoms ? replayPaths(pathAtoms, parameters) : replayValues()));
+async function settle(value, exit) {
+  for (let index = 0; index < exit.awaits; ++index) value = await value;
+  if (exit.completion === "throw") throw value;
+  return value;
+}
+function observeExit(exit, side) {
+  const operand = decode(render(trees[side], side));
+  let checkpoints = 0;
+  const observed = settle(operand, exit).then(
+    value => ({settlement:"fulfilled", value:encode(value), checkpoints}),
+    reason => ({settlement:"rejected", value:encode(reason), checkpoints})
+  );
+  function mark() {
+    if (++checkpoints <= exit.awaits) Promise.resolve().then(mark);
+  }
+  Promise.resolve().then(mark);
+  return observed.then(function check(result) {
+    if (!Object.is(decode(result.value), operand)) throw new Error("async payload mismatch");
+    return result;
+  });
+}
+function output(value) {
+  process.stdout.write(JSON.stringify(value));
+}
+if (asyncExits) {
+  Promise.all(asyncExits.map(observeExit)).then(results => output([false,results]));
+} else {
+  output(pathAtoms ? replayPaths(pathAtoms, parameters) : replayValues());
+}

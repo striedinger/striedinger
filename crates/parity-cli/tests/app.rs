@@ -2325,3 +2325,103 @@ fn async_export_replay_is_required_and_never_erases_an_unresolved_edit() {
     );
     assert!(item.get("z3").is_none());
 }
+
+#[test]
+fn async_exits_preserve_resolution_requests_and_suspension_count() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    for (a, b) in [
+        ("return await (x || y)", "return await (x ? x : y)"),
+        (
+            "throw await await (x ?? y)",
+            "throw await (await (x === null || x === undefined ? y : x))",
+        ),
+        ("if (x) return x; return y", "return x || y"),
+        ("return", ""),
+        ("const z = x ?? y; return await z", "return await (x ?? y)"),
+    ] {
+        for (path, body) in [("a", a), ("b", b)] {
+            write(
+                root,
+                &format!("{path}/f.js"),
+                &format!("async function f(x,y){{{body}}}"),
+            );
+        }
+        let r = run(root, &["changes", "a", "b"], 0);
+        assert_eq!(r["semantic_model"], "selector-async-v1");
+        assert_eq!(r["status"], "SOLVER_VERIFIED");
+        let ir = &r["changes"][0]["obligations"][0]["ir"];
+        assert_eq!(ir["async_exits"][0], ir["async_exits"][1]);
+    }
+    for (a, b) in [
+        ("return await x", "return x"),
+        ("throw await await x", "throw await x"),
+        ("throw x", "return x"),
+        ("return await (x || y)", "return await (x ?? y)"),
+    ] {
+        for (path, body) in [("a", a), ("b", b)] {
+            write(
+                root,
+                &format!("{path}/f.js"),
+                &format!("async function f(x,y){{{body}}}"),
+            );
+        }
+        let r = run(root, &["changes", "a", "b"], 1);
+        let entry = &r["changes"][0]["obligations"][0];
+        let witness = &entry["counterexamples"][0];
+        assert_ne!(witness["original"], witness["candidate"]);
+        for (i, side) in ["original", "candidate"].into_iter().enumerate() {
+            assert_eq!(
+                witness[side]["checkpoints"],
+                entry["ir"]["async_exits"][i]["awaits"]
+            );
+        }
+    }
+}
+
+#[test]
+fn async_checks_do_not_erase_effects_or_infer_synchronous_helpers() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    for (signature, body) in [
+        ("f(x)", "return await x()"),
+        ("f(x)", "return await x.field"),
+        ("f(x)", "await x; return x"),
+        ("f(x)", "try {return await x} finally {x()}"),
+        ("f(x)", "return x ? await x : x"),
+        (
+            "f(x)",
+            "return await await await await await await await await await x",
+        ),
+        ("f(x)", "const a=undefined; const undefined=x; return a"),
+        ("f(x=run())", "return await (x || x)"),
+        ("f({x})", "return await (x || x)"),
+        ("*f(x)", "return await (x || x)"),
+    ] {
+        for (path, expr) in [("a", body), ("b", "return await x")] {
+            write(
+                root,
+                &format!("{path}/f.js"),
+                &format!("export async function {signature}{{{expr}}}"),
+            );
+        }
+        let result = run(root, &["changes", "a", "b"], 2);
+        assert_eq!(result["status"], "UNSUPPORTED");
+    }
+    for (path, test) in [("a", "ok(x)"), ("b", "!!x")] {
+        write(
+            root,
+            &format!("{path}/helper.js"),
+            "export async function ok(x){return !!x}",
+        );
+        write(
+            root,
+            &format!("{path}/f.js"),
+            &format!("import {{ok}} from './helper'; export function f(x){{if({test}) act();}}"),
+        );
+    }
+    assert_eq!(
+        run(root, &["changes", "a", "b"], 2)["status"],
+        "UNSUPPORTED"
+    );
+}
