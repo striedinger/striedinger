@@ -348,6 +348,48 @@
       "line": 29988,
       "url": "https://tc39.es/ecma262/#sec-exports-runtime-semantics-evaluation",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L29988"
+    },
+    {
+      "id": "sec-source-text-module-record-execute-module",
+      "line": 29021,
+      "url": "https://tc39.es/ecma262/#sec-source-text-module-record-execute-module",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L29021"
+    },
+    {
+      "id": "sec-GetImportedModule",
+      "line": 29254,
+      "url": "https://tc39.es/ecma262/#sec-GetImportedModule",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L29254"
+    },
+    {
+      "id": "sec-HostLoadImportedModule",
+      "line": 29274,
+      "url": "https://tc39.es/ecma262/#sec-HostLoadImportedModule",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L29274"
+    },
+    {
+      "id": "sec-smr-getexportednames",
+      "line": 29170,
+      "url": "https://tc39.es/ecma262/#sec-smr-getexportednames",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L29170"
+    },
+    {
+      "id": "sec-function-definitions-runtime-semantics-evaluation",
+      "line": 24088,
+      "url": "https://tc39.es/ecma262/#sec-function-definitions-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L24088"
+    },
+    {
+      "id": "sec-generator-function-definitions-runtime-semantics-evaluation",
+      "line": 24639,
+      "url": "https://tc39.es/ecma262/#sec-generator-function-definitions-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L24639"
+    },
+    {
+      "id": "sec-asyncgenerator-definitions-evaluation",
+      "line": 24876,
+      "url": "https://tc39.es/ecma262/#sec-asyncgenerator-definitions-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L24876"
     }
   ]
 }

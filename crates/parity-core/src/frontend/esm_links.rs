@@ -1,3 +1,6 @@
+mod graph;
+pub use graph::{Initialization, initialization};
+
 use super::parse_bounded;
 use oxc_ast::ast::{
     ImportDeclarationSpecifier, ModuleExportName, Program, Statement, StringLiteral,

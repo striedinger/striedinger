@@ -72,6 +72,44 @@ The [extractor](../src/frontend/esm_links.rs) compares three ordered lists from 
 
 The [integration tests](../../parity-cli/applications/esm_cases.py) use the pinned compiler and compare cyclic initialization, a temporal dead zone, namespace identity, later writes, top-level await and dependency order on Node and Bun. Related Test262 cases cover [uninitialized lexical](https://github.com/tc39/test262/blob/a0d14da652463c0e3f2c8503d0f164a39ba6787d/test/language/module-code/instn-iee-bndng-let.js) and [initialized var](https://github.com/tc39/test262/blob/a0d14da652463c0e3f2c8503d0f164a39ba6787d/test/language/module-code/instn-iee-bndng-var.js) bindings through cycles.
 
+### Closed synchronous initialization
+
+Use this separate check when all dependencies are present in a finite snapshot and loading a module is invisible. The default runtime policy continues to treat new requests conservatively.
+
+```sh
+target/release/parity emission --closed-esm before/ after/
+target/release/parity emission --closed-esm --against main --root packages/example --format json
+target/release/parity verify-proof crates/parity-core/proofs/Initialization.lean
+```
+
+A module can bypass a named re-export while retaining the provider's initialization. Suppose `bridge.mjs` exports `{ value as live, inc }` from `state.mjs` and then logs a message. Replace
+
+```js
+import { live, inc } from "./bridge.mjs";
+```
+
+with
+
+```js
+import { inc } from "./bridge.mjs";
+import { value as live } from "./state.mjs";
+```
+
+The state module runs before the bridge and only once. Reads of `live` still follow the same mutable binding. Removing the last request for the bridge could drop its log. Even a request with no used bindings must load, link and evaluate.
+
+**Host contract.** [HostLoadImportedModule](https://tc39.es/ecma262/#sec-HostLoadImportedModule) permits host-specific work. Here each emitted module is checked separately as a fresh entry with an empty registry. The host provides exact case-sensitive relative `.js` and `.mjs` files from the snapshot, with dot segments normalized inside the root. Loading has no observable actions or failures. The verifier checks the existence and syntax of every file and the resolution of every binding. Unknown hosts, aliases, bare specifiers, URL queries, attribute bags, phases and missing files block the check. Exclude loader reentry, source and error text, stack or location inspection, registry observations, weak reachability, instrumentation, timing and resource limits. The result does not cover a session with several independently loaded entries, bundler transforms or the full Next.js runtime.
+
+**Algorithm.** The [graph verifier](../src/frontend/esm_links/graph.rs) uses the same pinned compiler and ordered [module records](#static-esm-linkage) as the other emission checks.
+
+1. Require the same source and emitted file sets, unchanged non-modules and identical executable suffix bytes after leading declarations and ASCII layout. Reject directives, hashbangs, dynamic import, import.meta, eval references and await forms, including nested occurrences. Prefixes allow ordinary imports and named forwarding. The suffix may export named functions or simple variables directly. Star and default export declarations, interleaved module declarations, unknown export shapes and cycles block the check.
+2. Visit dependencies in request order for every entry. Restrict [InnerModuleLinking](https://tc39.es/ecma262/#sec-InnerModuleLinking) to a DAG. Resolve every named edge in dependency order, even unused imports. [ResolveExport](https://tc39.es/ecma262/#sec-smr-resolveexport) reduces to walking explicit names until reaching a module and local binding. Namespace targets retain the module identity. Compare all public mappings and every referenced imported local. The unused set requires the absence of any matching identifier reference, including nested scopes and writes. No assumption about TypeScript types is involved.
+3. For [synchronous evaluation](https://tc39.es/ecma262/#sec-innermoduleevaluation), record the postorder of first visits, skipping already evaluated dependencies. Remove only steps with empty bodies or function declarations. Their [evaluation](https://tc39.es/ecma262/#sec-function-definitions-runtime-semantics-evaluation) has empty completion and their bindings are already instantiated. Keep their dependencies in the traversal. Initializers, calls and even seemingly simple constants remain in the schedule. Require the same projected order for each entry. A mismatch is unsupported because an order difference alone need not cause an observable effect.
+4. Identical executable steps have corresponding environments and external choices. Induct on the common schedule, preserving effects, identity relationships and completion. An exception or divergence cuts off subsequent actions. [Initialization.lean](../proofs/Initialization.lean) independently proves compilation of a dependency forest with shared node identities to this schedule and equality for arbitrary common actions with silent steps. The theorem assumes the action correspondence and silence. It does not establish the Oxc translation, link resolution, DAG extraction or actual silence of JavaScript declarations.
+
+**Reading the evidence.** A pass covers every fresh entry or the whole comparison blocks. The [schema](../../parity-cli/initialization.schema.json) uses zero-based indices into the sorted module list. Each module binds both emitted hashes to its shared executable suffix digest, two UTF-8 start offsets, resolved records and postorders. A null binding denotes a namespace. `evaluation` is the shared schedule. `rule` pins the abstract Lean source. Emission uses Rust and leaves `checked_during_emission` false. Rerun the trusted verifier on pinned inputs to authenticate the evidence. Schema validation alone cannot establish correspondence to source.
+
+Budget each module at 64 KiB, 8,192 syntax units, 128 prefix declarations, 128 imports, 128 indirect exports and 128 direct exports. The graph permits 256 modules and 4,096 total request, binding and export entries across both sides. The verifier keeps two postorders per entry and spends at most one graph traversal per side per entry after parsing and binding resolution. [CI](../../parity-cli/applications/initialization_cases.py) rechecks digests and schedules, mutates the evidence and compares execution of trusted fixtures with Node and Bun.
+
 ### Array binding commas and line breaks before a dot
 
 The runtime policy also checks the following edits without any additional assumptions.
