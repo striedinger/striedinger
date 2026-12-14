@@ -1044,6 +1044,30 @@
       "line": 23558,
       "url": "https://tc39.es/ecma262/#sec-try-statement-runtime-semantics-evaluation",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L23558"
+    },
+    {
+      "id": "sec-function-instances-name",
+      "line": 31795,
+      "url": "https://tc39.es/ecma262/#sec-function-instances-name",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L31795"
+    },
+    {
+      "id": "sec-runtime-semantics-instantiateordinaryfunctionexpression",
+      "line": 24049,
+      "url": "https://tc39.es/ecma262/#sec-runtime-semantics-instantiateordinaryfunctionexpression",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L24049"
+    },
+    {
+      "id": "sec-object.getownpropertydescriptor",
+      "line": 31098,
+      "url": "https://tc39.es/ecma262/#sec-object.getownpropertydescriptor",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L31098"
+    },
+    {
+      "id": "sec-array.prototype.flatmap",
+      "line": 40874,
+      "url": "https://tc39.es/ecma262/#sec-array.prototype.flatmap",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L40874"
     }
   ]
 }

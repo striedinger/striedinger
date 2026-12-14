@@ -38,7 +38,7 @@ struct Provider {
     emitted_sha256: [String; 2],
 }
 
-const METHODS: [&str; 9] = [
+pub(super) const METHODS: [&str; 9] = [
     "map",
     "filter",
     "some",

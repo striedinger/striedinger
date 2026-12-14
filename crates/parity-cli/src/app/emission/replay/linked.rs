@@ -1,4 +1,5 @@
 mod access;
+mod callbacks;
 mod graph;
 mod providers;
 use super::{
@@ -12,6 +13,13 @@ use std::collections::BTreeSet;
 const METHOD: &str = "linked_render_replay";
 const LIMIT: usize = 6;
 const BATCHES: usize = 16;
+
+#[derive(Clone, Copy)]
+enum Search {
+    Render,
+    Exec,
+    Callback,
+}
 
 struct Trial {
     index: usize,
@@ -43,16 +51,17 @@ fn render(texts: &[&str]) -> Option<(Json, Json)> {
 fn trial(
     cx: &Context,
     outputs: &[Snapshot; 2],
+    search: Search,
     mut providers: Option<&mut Providers>,
     index: usize,
     row: &Json,
 ) -> Option<Trial> {
     let path = row["runtime_path"].as_str()?;
     let texts = sources(outputs, path, &row["emitted_sha256"], row).ok()?;
-    let (mut input, mut evidence) = if providers.is_some() {
-        render(&texts)?
-    } else {
-        access::plan(&texts)?
+    let (mut input, mut evidence) = match search {
+        Search::Render => render(&texts)?,
+        Search::Exec => access::plan(&texts)?,
+        Search::Callback => callbacks::plan(&texts)?,
     };
     let a = graph::world(cx, outputs, 0, path, providers.as_deref_mut())?;
     let b = graph::world(cx, outputs, 1, path, providers)?;
@@ -124,7 +133,13 @@ impl Batch {
                 continue;
             }
             if packages.is_null() {
-                checked.push((t.index, access::confirm(t, item)?));
+                let index = t.index;
+                let observation = if t.input.get("callbacks").is_some() {
+                    callbacks::confirm(t, item)?
+                } else {
+                    access::confirm(t, item)?
+                };
+                checked.push((index, observation));
                 continue;
             }
             let [original, candidate] = item.as_array()?.as_slice() else {
@@ -145,6 +160,7 @@ impl Batch {
 }
 
 struct Run {
+    kind: Search,
     providers: Option<Providers>,
     packages: Json,
     available: usize,
@@ -179,7 +195,7 @@ impl Run {
             if self.batches == BATCHES || start.elapsed().as_secs() >= 60 {
                 break;
             }
-            let Some(job) = trial(cx, outputs, self.providers.as_mut(), i, row) else {
+            let Some(job) = trial(cx, outputs, self.kind, self.providers.as_mut(), i, row) else {
                 continue;
             };
             if let Err(job) = self.batch.add(job, self.available) {
@@ -208,9 +224,10 @@ pub(in crate::app::emission) fn run(
         return;
     }
     if let Ok(packages) = server::packages() {
-        search(cx, outputs, changes, report, packages);
+        search(cx, outputs, changes, report, Search::Render, packages);
     }
-    search(cx, outputs, changes, report, Json::Null);
+    search(cx, outputs, changes, report, Search::Exec, Json::Null);
+    search(cx, outputs, changes, report, Search::Callback, Json::Null);
 }
 
 fn search(
@@ -218,15 +235,16 @@ fn search(
     outputs: &[Snapshot; 2],
     changes: &mut [Json],
     report: &mut Json,
+    kind: Search,
     packages: Json,
 ) {
     let start = Instant::now();
-    let render = !packages.is_null();
     let available = MAX_BYTES.saturating_sub(server::input_size(
         &json!({"linked":[],"packages":packages,"pool":{}}),
     ));
     let mut run = Run {
-        providers: render.then(|| Providers::new(&report["origin"])),
+        kind,
+        providers: matches!(kind, Search::Render).then(|| Providers::new(&report["origin"])),
         packages,
         available,
         batch: Batch::default(),
@@ -239,10 +257,10 @@ fn search(
     if run.attempted == 0 {
         return;
     }
-    let (method, mut evidence) = if render {
-        (METHOD, render_receipt())
-    } else {
-        (access::METHOD, access::evidence())
+    let (method, mut evidence) = match kind {
+        Search::Render => (METHOD, render_receipt()),
+        Search::Exec => (access::METHOD, access::evidence()),
+        Search::Callback => (callbacks::METHOD, callbacks::evidence()),
     };
     evidence["resource_budget"]["trials"] = json!(BATCHES * LIMIT);
     let linker = evidence["linker"]

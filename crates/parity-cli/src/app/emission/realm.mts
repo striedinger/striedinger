@@ -182,14 +182,25 @@ interface ExecTarget {
 interface ExecTrial {
   readonly worlds: readonly [Graph, Graph];
   readonly targets: readonly ExecTarget[];
+  readonly callbacks?: readonly CallbackProbe[];
 }
 
-const getterSource = `
- const define=Object.defineProperty, proto=RegExp.prototype;
- const read=Function.call.bind(Object.getOwnPropertyDescriptor(proto,"unicode").get);
+interface CallbackProbe {
+  readonly method: string;
+  readonly names: readonly [string, string];
+}
+
+const tokenSource = `
+ const define=Object.defineProperty;
  export const off=Object.freeze(Object.create(null)),on=Object.freeze(Object.create(null));
  let reads=0;
- export const once=()=>reads===1;
+ export const once=()=>reads===1;`;
+
+const getterSource =
+  tokenSource +
+  `
+ const proto=RegExp.prototype;
+ const read=Function.call.bind(Object.getOwnPropertyDescriptor(proto,'unicode').get);
  export function install(){
    define(proto,"exec",{__proto__:null,configurable:true,get(){
      reads++;
@@ -200,13 +211,40 @@ const getterSource = `
    }});
  }`;
 
-function execCall(registry: Registry, root: Graph, target: ExecTarget, text: string) {
+const callbackSource =
+  tokenSource +
+  `
+ const descriptor=Object.getOwnPropertyDescriptor, has=Object.hasOwn, apply=Reflect.apply;
+ const proto=Array.prototype;
+ export const argument=[];
+ export function install(method,a,b,own){
+   const saved=proto[method];
+   define(own?argument:proto,method,{__proto__:null,configurable:true,writable:true,value:function(cb){
+     if(typeof cb==="function"){
+       const d=descriptor(cb,"name");
+       if(d && has(d,"value") && (d.value===a || d.value===b)){
+         reads++;
+         throw d.value===a?off:on;
+       }
+     }
+     return apply(saved,this,arguments);
+   }});
+ }`;
+
+function tokenCall(
+  registry: Registry,
+  root: Graph,
+  target: ExecTarget,
+  text: string,
+  callback?: CallbackProbe,
+) {
   const { world, pool, audit } = registry;
   const source = pool.get(root.files[root.root] ?? "");
   if (source === undefined) return null;
   const guest = context();
   using vm = guest.vm;
-  using probe = vm.evalCode(audit ? auditSource + getterSource : getterSource, "parity:exec", {
+  const setup = callback ? callbackSource : getterSource;
+  using probe = vm.evalCode(audit ? auditSource + setup : setup, "parity:observer", {
     type: "module",
   });
   if (probe.error) return null;
@@ -219,9 +257,23 @@ function execCall(registry: Registry, root: Graph, target: ExecTarget, text: str
   if (missing() || subject.error || vm.runtime.hasPendingJob()) return null;
   using fn = vm.getProp(subject.value, target.export);
   if (vm.typeof(fn) !== "function") return null;
-  using installed = vm.callFunction(install, vm.undefined);
+  function installObserver() {
+    if (!callback) return vm.callFunction(install, vm.undefined);
+    using method = vm.newString(callback.method);
+    using first = vm.newString(callback.names[0]);
+    using second = vm.newString(callback.names[1]);
+    return vm.callFunction(
+      install,
+      vm.undefined,
+      method,
+      first,
+      second,
+      text === "own" ? vm.true : vm.false,
+    );
+  }
+  using installed = installObserver();
   if (installed.error) return null;
-  using input = vm.newString(text);
+  using input = callback ? vm.getProp(probe.value, "argument") : vm.newString(text);
   const args = Array.from({ length: target.arity }, () => input);
   using output = vm.callFunction(fn, vm.undefined, ...args);
   if (!output.error || missing() || vm.runtime.hasPendingJob() || guest.interrupted()) return null;
@@ -233,31 +285,46 @@ function execCall(registry: Registry, root: Graph, target: ExecTarget, text: str
   return null;
 }
 
+function tokenInputs(callback: CallbackProbe | undefined, arity: number) {
+  if (callback) return arity === 0 ? ["prototype"] : ["own", "prototype"];
+  return arity === 0 ? [""] : ["a", ""];
+}
+
 function execPair(pool: ReadonlyMap<string, string>, trial: ExecTrial) {
   const [x, y] = trial.worlds;
-  if (x.root !== y.root || trial.targets.length > 8) return null;
+  const probes = trial.callbacks ?? [undefined];
+  if (x.root !== y.root || trial.targets.length > 8 || probes.length > 4) return null;
   for (const [target, entry] of trial.targets.entries()) {
     if (!Number.isSafeInteger(entry.arity) || entry.arity < 0 || entry.arity > 6) return null;
-    for (const input of entry.arity === 0 ? [""] : ["a", ""]) {
-      const run = (world: Graph, root: Graph, audit = false) =>
-        execCall({ world, pool, audit }, root, entry, input);
-      const a = run(x, x);
-      if (a === null) continue;
-      const b = run(x, y);
-      if (b === null || b === a) continue;
-      const runs = [
-        [a, b],
-        [run(x, y, true), run(x, x, true)],
-        [run(y, x), run(y, y)],
-        [run(y, y, true), run(y, x, true)],
-      ] as const;
-      if (
-        runs.every(
-          ([first, second], i) =>
-            first === (i % 2 === 1 ? b : a) && second === (i % 2 === 1 ? a : b),
+    for (const [index, callback] of probes.entries()) {
+      for (const input of tokenInputs(callback, entry.arity)) {
+        const run = (world: Graph, root: Graph, audit = false) =>
+          tokenCall({ world, pool, audit }, root, entry, input, callback);
+        const a = run(x, x);
+        if (a === null || (callback && a)) continue;
+        const b = run(x, y);
+        if (b === null || b === a) continue;
+        const runs = [
+          [a, b],
+          [run(x, y, true), run(x, x, true)],
+          [run(y, x), run(y, y)],
+          [run(y, y, true), run(y, x, true)],
+        ] as const;
+        if (
+          runs.every(
+            ([first, second], i) =>
+              first === (i % 2 === 1 ? b : a) && second === (i % 2 === 1 ? a : b),
+          )
         )
-      )
-        return { target, input, runs };
+          return callback
+            ? {
+                target,
+                input,
+                runs: runs.map((pair) => pair.map((bit) => callback.names[bit === true ? 1 : 0])),
+                callback: index,
+              }
+            : { target, input, runs };
+      }
     }
   }
   return null;

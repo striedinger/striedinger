@@ -181,6 +181,27 @@ def verify_dispatch(report):
             raise ValueError("Invalid receiver witness")
 
 
+def verify_callback_names(report, sources):
+    method = "linked_callback_replay"
+    rows = witnessed_rows(report, method, "parity.linked-callback-replay.v1")
+    verify_linked_graphs(report, rows, method, sources)
+    if not rows:
+        return
+    selectors = {s["paths"][0]: s for s in report["selector_evidence"]["changes"]}
+    for row in rows:
+        path = row["runtime_path"]
+        item = selectors.get(path)
+        witness = row["replay"]
+        callback = witness["callback"]
+        labels = callback["names"]
+        if (not item or item["paths"] != [path, path] or item["sha256"] != row["emitted_sha256"]
+                or item["status"] != "UNSUPPORTED" or row["emitted_sha256"][0] == row["emitted_sha256"][1]
+                or (not witness["arity"] and witness["installation"] == "own")
+                or any(lo >= hi for lo, hi in witness["declarations"] + callback["arguments"])
+                or labels[0] == labels[1] or witness["runs"] != [labels, labels[::-1]] * 2):
+            raise ValueError("Invalid callback descriptor observation")
+
+
 def verify_regexp_observations(report, sources):
     rows = witnessed_rows(report, "regexp_exec_replay", "parity.regexp-exec-replay.v1")
     rows += witnessed_rows(report, "regexp_get_replay", "parity.regexp-get-replay.v1")
@@ -294,6 +315,7 @@ def verify_replays(report):
     verify_loading(report)
     verify_iterations(report)
     linked_sources = {}
+    verify_callback_names(report, linked_sources)
     verify_regexp_observations(report, linked_sources)
     verify_static_renders(report, linked_sources)
     verify_captures(report)

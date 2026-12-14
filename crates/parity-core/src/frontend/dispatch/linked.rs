@@ -1,6 +1,12 @@
 use super::{BTreeMap, Serialize, exported, inspect, key};
+use crate::frontend::array_callbacks::METHODS;
 use crate::frontend::continuations::range;
-use oxc_ast::AstKind;
+use oxc_ast::{
+    AstKind,
+    ast::{Expression, Program},
+};
+use oxc_semantic::Semantic;
+use oxc_span::GetSpan;
 
 #[derive(Serialize)]
 pub struct ExecTarget {
@@ -20,14 +26,7 @@ fn inventory(text: &str) -> Option<([usize; 2], Exports)> {
                 flags[usize::from(suffix.contains('u'))] += 1;
             }
         }
-        let items = exported(program)
-            .filter(|f| !f.r#async && f.params.rest.is_none() && f.params.items.len() <= 6)
-            .filter_map(|f| {
-                let name = key(f.id.as_ref()?.name.as_str())?;
-                Some((name, (f.params.items.len(), f.span)))
-            })
-            .collect();
-        Some((flags, items))
+        Some((flags, entries(program)))
     })
     .ok()
     .flatten()
@@ -41,6 +40,20 @@ pub fn exec_targets(sources: [&str; 2]) -> Vec<ExecTarget> {
     if before == after || before.iter().sum::<usize>() == 0 || after.iter().sum::<usize>() == 0 {
         return vec![];
     }
+    paired(sources, original, &candidate)
+}
+
+fn entries(program: &Program<'_>) -> Exports {
+    exported(program)
+        .filter(|f| !f.r#async && f.params.rest.is_none() && f.params.items.len() <= 6)
+        .filter_map(|f| {
+            let name = key(f.id.as_ref()?.name.as_str())?;
+            Some((name, (f.params.items.len(), f.span)))
+        })
+        .collect()
+}
+
+fn paired(sources: [&str; 2], original: Exports, candidate: &Exports) -> Vec<ExecTarget> {
     let mut changed = Vec::new();
     let mut shared = Vec::new();
     for (export, (arity, a)) in original {
@@ -68,9 +81,127 @@ pub fn exec_targets(sources: [&str; 2]) -> Vec<ExecTarget> {
     changed
 }
 
+#[derive(Serialize)]
+pub struct CallbackPlan {
+    pub targets: Vec<ExecTarget>,
+    pub callbacks: Vec<CallbackProbe>,
+}
+
+#[derive(Serialize)]
+pub struct CallbackProbe {
+    pub method: String,
+    pub names: [String; 2],
+    pub arguments: [[u32; 2]; 2],
+}
+
+type Arguments = BTreeMap<String, Vec<(String, [u32; 2])>>;
+
+fn arguments(sem: &Semantic<'_>) -> Arguments {
+    let mut found = Arguments::new();
+    for node in sem.nodes().iter() {
+        let AstKind::CallExpression(c) = node.kind() else {
+            continue;
+        };
+        let Expression::StaticMemberExpression(m) = &c.callee else {
+            continue;
+        };
+        let method = m.property.name.as_str();
+        if !METHODS.contains(&method) {
+            continue;
+        }
+        let Some(arg) = c.arguments.first().and_then(|a| a.as_expression()) else {
+            continue;
+        };
+        let name = match arg.without_parentheses() {
+            Expression::Identifier(id) => key(id.name.as_str()),
+            Expression::FunctionExpression(f) => f.id.as_ref().and_then(|id| key(id.name.as_str())),
+            _ => None,
+        };
+        if let Some(name) = name {
+            found
+                .entry(method.to_owned())
+                .or_default()
+                .push((name, range(arg.span())));
+        }
+    }
+    found
+}
+
+#[must_use]
+pub fn callback_plan(sources: [&str; 2]) -> Option<CallbackPlan> {
+    let [Some((a, original)), Some((b, candidate))] = sources.map(|s| {
+        if !METHODS.iter().any(|m| s.contains(m)) {
+            return None;
+        }
+        inspect(s, |program, sem| Some((arguments(sem), entries(program))))
+            .ok()
+            .flatten()
+    }) else {
+        return None;
+    };
+    let mut callbacks = Vec::new();
+    'methods: for (method, before) in a {
+        let Some(after) = b.get(&method) else {
+            continue;
+        };
+        for ((x, left), (y, right)) in before.into_iter().zip(after) {
+            if x != *y {
+                callbacks.push(CallbackProbe {
+                    method: method.clone(),
+                    names: [x, y.clone()],
+                    arguments: [left, *right],
+                });
+                if callbacks.len() == 4 {
+                    break 'methods;
+                }
+            }
+        }
+    }
+    if callbacks.is_empty() {
+        return None;
+    }
+    let targets = paired(sources, original, &candidate);
+    (!targets.is_empty()).then_some(CallbackPlan { targets, callbacks })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::exec_targets;
+    use super::{callback_plan, exec_targets};
+
+    #[test]
+    fn callback_candidates_preserve_names_and_offsets_in_both_orders() {
+        let a = "export function run(x){return x.map(first).filter(keep)}";
+        let b = "export function run(x){return x.map(function second(v){return first(v)}).filter(keep)}";
+        for (left, right, expected) in [(a, b, ["first", "second"]), (b, a, ["second", "first"])] {
+            let plan = callback_plan([left, right]).unwrap();
+            assert_eq!(plan.targets.len(), 1);
+            assert_eq!(plan.callbacks.len(), 1);
+            let probe = &plan.callbacks[0];
+            assert_eq!(probe.method, "map");
+            assert_eq!(probe.names, expected);
+            for ((text, [lo, hi]), name) in
+                [left, right].into_iter().zip(probe.arguments).zip(expected)
+            {
+                assert!(text[lo as usize..hi as usize].contains(name));
+            }
+        }
+    }
+
+    #[test]
+    fn callback_discovery_is_only_a_bounded_hint() {
+        let a = "export function run(x){return x.map(a).map(b).map(c).map(d).map(e)}";
+        let b = "export function run(x){return x.map(f).map(g).map(h).map(i).map(j)}";
+        assert_eq!(callback_plan([a, b]).unwrap().callbacks.len(), 4);
+        for other in [
+            a,
+            "export function run(x){return 'x.map(b)'}",
+            "export function run(x){return x.map(function(v){return v})}",
+            "export async function run(x){return x.map(b)}",
+            "export function run(x){return x.f(b)}",
+        ] {
+            assert!(callback_plan([a, other]).is_none());
+        }
+    }
 
     #[test]
     fn only_shared_synchronous_exports_with_matching_arity_are_probed() {

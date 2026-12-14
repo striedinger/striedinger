@@ -63,9 +63,9 @@ def verify_linked_graphs(report, rows, method, sources):
             requests = {}
             modules = graph["modules"]
             direct.append(verify_graph(row, modules, side, changes, sources, requests))
-            if method == "linked_exec_replay":
+            if method in ("linked_exec_replay", "linked_callback_replay"):
                 if requests or graph["providers"]:
-                    raise ValueError("Nonlocal exec provider")
+                    raise ValueError("Unexpected nonlocal provider")
                 continue
             if len(modules) == 1 and set(requests) <= RUNTIME:
                 raise ValueError("Empty linked context")

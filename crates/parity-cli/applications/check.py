@@ -21,6 +21,7 @@ from home_host_cases import check_home_hosts
 from csp_cases import check_csp
 from host_cases import check_host_changes, check_host_proofs, check_host_returns
 from static_render_cases import check_static_renders
+from linked_callback_cases import check_linked_callbacks
 from linked_exec_cases import check_linked_exec
 from linked_render_cases import check_linked_renders
 from role_cases import check_role_queries
@@ -1834,6 +1835,7 @@ def check_runtime(cli, folder):
     check_static_renders(cli, folder, emission)
     check_linked_renders(cli, folder)
     check_linked_exec(cli, folder)
+    check_linked_callbacks(cli, folder)
     check_host_changes(cli, folder, validator, emission)
     check_host_returns(cli, folder, validator, emission)
     check_role_queries(cli, folder, validator, emission)

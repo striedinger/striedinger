@@ -216,6 +216,8 @@ fn summarize(
             "runtime_regexp_exec_replay",
         "NOT_EQUIVALENT" if report["regexp_get_replay"]["status"] == "NOT_EQUIVALENT" =>
             "runtime_regexp_get_replay",
+        "NOT_EQUIVALENT" if report["linked_callback_replay"]["status"] == "NOT_EQUIVALENT" =>
+            "runtime_linked_callback_replay",
         "NOT_EQUIVALENT" if report["linked_exec_replay"]["status"] == "NOT_EQUIVALENT" =>
             "runtime_linked_exec_replay",
         "NOT_EQUIVALENT" if report["linked_render_replay"]["status"] == "NOT_EQUIVALENT" =>
