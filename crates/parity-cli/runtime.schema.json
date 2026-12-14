@@ -4713,7 +4713,7 @@
     "stringReplay": {
       "$ref": "#/$defs/guestReplay",
       "properties": {
-        "schema_version": { "const": "parity.string-replay.v1" },
+        "schema_version": { "enum": ["parity.string-replay.v1", "parity.string-replay.v2"] },
         "jsx_runtime_sha256": false
       }
     },
@@ -4782,6 +4782,7 @@
         "schema_version": {
           "enum": [
             "parity.string-replay.v1",
+            "parity.string-replay.v2",
             "parity.descriptor-replay.v1",
             "parity.namespace-replay.v1",
             "parity.dispatch-replay.v1",
@@ -4824,6 +4825,7 @@
               "properties": {
                 "schema_version": {
                   "enum": [
+                    "parity.string-replay.v2",
                     "parity.dispatch-replay.v1",
                     "parity.dispatch-replay.v2",
                     "parity.capture-replay.v1"

@@ -576,6 +576,48 @@
       "line": 14425,
       "url": "https://tc39.es/ecma262/#sec-arraycreate",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L14425"
+    },
+    {
+      "id": "sec-optional-chaining-evaluation",
+      "line": 19835,
+      "url": "https://tc39.es/ecma262/#sec-optional-chaining-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L19835"
+    },
+    {
+      "id": "sec-optional-chaining-chain-evaluation",
+      "line": 19872,
+      "url": "https://tc39.es/ecma262/#sec-optional-chaining-chain-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L19872"
+    },
+    {
+      "id": "sec-evaluate-property-access-with-expression-key",
+      "line": 19549,
+      "url": "https://tc39.es/ecma262/#sec-evaluate-property-access-with-expression-key",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L19549"
+    },
+    {
+      "id": "sec-evaluate-property-access-with-identifier-key",
+      "line": 19567,
+      "url": "https://tc39.es/ecma262/#sec-evaluate-property-access-with-identifier-key",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L19567"
+    },
+    {
+      "id": "sec-ordinarygetownproperty",
+      "line": 12947,
+      "url": "https://tc39.es/ecma262/#sec-ordinarygetownproperty",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L12947"
+    },
+    {
+      "id": "sec-array-exotic-objects",
+      "line": 14386,
+      "url": "https://tc39.es/ecma262/#sec-array-exotic-objects",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L14386"
+    },
+    {
+      "id": "sec-hasownproperty",
+      "line": 6117,
+      "url": "https://tc39.es/ecma262/#sec-hasownproperty",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L6117"
     }
   ]
 }
