@@ -47,6 +47,9 @@ for (const a of samples) for (const b of samples) for (const c of samples) {
   for (const [index, predicate] of allowed.entries()) {
     const name = "run" + index;
     const expected = ranges(text, predicate);
+    const keep = text.split("").filter(c => !predicate(c.charCodeAt(0))).join("");
+    assert.equal(left["erase" + index](text), keep);
+    assert.equal(right["erase" + index](text), keep);
     const before = observe(left[name], text, 0);
     const after = observe(right[name], text, 0);
     assert.deepEqual(before, after);
@@ -67,7 +70,11 @@ for (const pattern of ["[^a]", "[^a]+?", "[^a]{1,2}", "[^\\uD800]+", "(.)+"]) {
   const result = (flags) => Array.from(text.matchAll(new RegExp(pattern, flags)), (m) => [m.index, ...m]);
   assert.notDeepEqual(result("g"), result("gu"));
 }
-console.log("Checked", cases, "greedy Unicode runs, replacement traces and five unsafe controls");
+assert.equal("🚀".replaceAll(/[^a]/g, "_"), "__");
+assert.equal("🚀".replaceAll(/[^a]/gu, "_"), "_");
+assert.equal("🚀".replaceAll(/[^\uD83D]/g, ""), "\ud83d");
+assert.equal("🚀".replaceAll(/[^\uD83D]/gu, ""), "");
+console.log("Checked", cases, "greedy Unicode runs, deletions, replacement traces and unsafe controls");
 
 const frames = [
   ["[", "]", true, true],

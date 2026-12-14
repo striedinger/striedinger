@@ -85,7 +85,7 @@ fn assume_strings(report: &mut Json, strings: Strings, callback: bool) {
         "Primitive strings at changed string calls. Other inputs subject to the recorded assumptions and selector_evidence."
     );
     report["observable_equivalence"] = json!(
-        "Runtime syntax identity, equal direct RegExp test and exec behavior and string match, split, replace and replaceAll results, UTF-16 offsets, captures, callback effects and abrupt completion. Further replacements under selector_evidence."
+        "Runtime syntax identity, equal direct RegExp test and exec behavior and string match, split, replace and replaceAll results, observable UTF-16 offsets, captures, callback effects and abrupt completion. Empty literal deletions may have different internal match counts. Further replacements under selector_evidence."
     );
     report["trusted_computing_base"].as_array_mut().expect("trust list").push(json!("Oxc module binding resolution, Parity pattern use and anchor checks, string call pairing, binding comma composition, repeated match and substitution semantics"));
 

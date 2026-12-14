@@ -24,6 +24,8 @@ pub struct RegExpSite {
     #[serde(skip_serializing_if = "Option::is_none")]
     run_model: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    empty_replacements: Option<[[u32; 2]; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     ascii_letters: Option<LetterRule>,
     #[serde(skip_serializing_if = "Option::is_none")]
     case_folding: Option<&'static str>,
@@ -149,6 +151,7 @@ struct Receiver<'a> {
     method: &'static str,
     literal: &'a RegExpLiteral<'a>,
     binding: Option<Uses>,
+    empty_replacement: Option<[u32; 2]>,
 }
 
 fn operand<'a>(
@@ -233,6 +236,7 @@ fn stored<'a>(
     Some(Receiver {
         method: method?,
         literal,
+        empty_replacement: None,
         binding: Some(Uses {
             declaration: [id.span.start, id.span.end],
             references,
@@ -253,6 +257,17 @@ fn receivers<'a>(semantic: &Semantic<'a>, strings: bool) -> Vec<Receiver<'a>> {
                     method,
                     literal,
                     binding: None,
+                    empty_replacement: match (method, call.arguments.as_slice()) {
+                        ("replaceAll", [_, arg]) => {
+                            arg.as_expression().and_then(|expr| match expr {
+                                Expression::StringLiteral(s) if s.value.is_empty() => {
+                                    Some([s.span.start, s.span.end])
+                                }
+                                _ => None,
+                            })
+                        }
+                        _ => None,
+                    },
                 }),
                 Expression::Identifier(id) if strings => {
                     allowed.insert(id.span.start, method);
@@ -290,6 +305,7 @@ enum Pattern {
     Bmp,
     Folded,
     GreedyRun,
+    Deletion,
     DotTail(DotTail),
 }
 
@@ -362,7 +378,15 @@ fn greedy_run(body: &Disjunction<'_>) -> bool {
     if !q.greedy || q.min != 1 || q.max.is_some() {
         return false;
     }
-    match &q.body {
+    run_atom(&q.body)
+}
+
+fn single_atom(body: &Disjunction<'_>) -> bool {
+    matches!(body.body.as_slice(), [branch] if matches!(branch.body.as_slice(), [atom] if run_atom(atom)))
+}
+
+fn run_atom(term: &Term<'_>) -> bool {
+    match term {
         Term::Dot(_) => true,
         Term::CharacterClassEscape(e) => matches!(
             e.kind,
@@ -420,6 +444,13 @@ fn grammar(
         && greedy_run(&candidate.body)
     {
         return Some(Pattern::GreedyRun);
+    }
+    if flags == "g"
+        && method == "replaceAll"
+        && single_atom(&original.body)
+        && single_atom(&candidate.body)
+    {
+        return Some(Pattern::Deletion);
     }
     (required(&original.body, 0, folded, anchors)?
         && required(&candidate.body, 0, folded, anchors)?)
@@ -489,6 +520,10 @@ fn compare(
             return None;
         }
         let (unicode_side, plain, rule) = classify(before, after, method, policy, patterns)?;
+        let empty_replacements = match rule {
+            Pattern::Deletion => Some([first.empty_replacement?, second.empty_replacement?]),
+            _ => None,
+        };
         let binding = match (first.binding, second.binding) {
             (None, None) => None,
             (Some(x), Some(y))
@@ -511,8 +546,12 @@ fn compare(
                 Pattern::DotTail(tail) => Some(tail),
                 _ => None,
             },
-            run_model: matches!(rule, Pattern::GreedyRun | Pattern::DotTail(_))
-                .then_some("unicode-runs-v1"),
+            empty_replacements,
+            run_model: matches!(
+                rule,
+                Pattern::GreedyRun | Pattern::DotTail(_) | Pattern::Deletion
+            )
+            .then_some("unicode-runs-v1"),
             ascii_letters: matches!(rule, Pattern::AsciiLetters).then(|| LetterRule {
                 model: "ascii-letters-v1",
                 theorem: "Parity.AsciiLetters.sameTrace",
