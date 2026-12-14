@@ -1,3 +1,4 @@
+mod descriptors;
 use super::{BTreeMap, Json, Snapshot, json, probes, sha256};
 use std::{path::Path, time::Instant};
 
@@ -12,11 +13,52 @@ struct Pair {
     entries: Vec<usize>,
 }
 
+fn sources<'a>(
+    outputs: &'a [Snapshot; 2],
+    key: &str,
+    hashes: &Json,
+    row: &Json,
+) -> Result<Vec<&'a str>, String> {
+    let mut sources = Vec::new();
+    for (i, tree) in outputs.iter().enumerate() {
+        let source = tree
+            .files
+            .get(key)
+            .ok_or("Missing emitted module")?
+            .source()?
+            .text;
+        if sha256(source.as_bytes()) != hashes[i] || *hashes != row["emitted_sha256"] {
+            return Err("Stale emitted module".into());
+        }
+        sources.push(source);
+    }
+    Ok(sources)
+}
+
+fn workspace() -> Result<&'static Path, String> {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or_else(|| "Unknown workspace".into())
+}
+
+fn execute(work: &Json, receipt: &mut Json) -> Result<Json, String> {
+    let input = serde_json::to_string(work).map_err(|e| e.to_string())?;
+    if input.len() > MAX_BYTES {
+        return Err("Replay byte limit exceeded".into());
+    }
+    let output = probes::run_node(WORKER, &input, receipt, Some(workspace()?))?;
+    if output["wasm_sha256"] != ENGINE || !output["node"].is_string() {
+        return Err("Replay engine mismatch".into());
+    }
+    Ok(output)
+}
+
 fn prepare(
     outputs: &[Snapshot; 2],
     changes: &[Json],
     probes: &Json,
-) -> Result<(String, Vec<Pair>), String> {
+) -> Result<(Json, Vec<Pair>), String> {
     let mut positions: BTreeMap<_, _> = changes
         .iter()
         .enumerate()
@@ -58,21 +100,7 @@ fn prepare(
         }
         let key = group["runtime_path"].as_str().ok_or("Missing path")?;
         let change = positions.remove(key).ok_or("Missing unresolved change")?;
-        let mut sources = Vec::new();
-        for (i, tree) in outputs.iter().enumerate() {
-            let source = tree
-                .files
-                .get(key)
-                .ok_or("Missing emitted module")?
-                .source()?
-                .text;
-            if sha256(source.as_bytes()) != group["emitted_sha256"][i]
-                || group["emitted_sha256"] != changes[change]["emitted_sha256"]
-            {
-                return Err("Stale emitted module".into());
-            }
-            sources.push(source);
-        }
+        let sources = sources(outputs, key, &group["emitted_sha256"], &changes[change])?;
         work.push(json!({"sources":sources,"trials":trials}));
         pairs.push(Pair {
             change,
@@ -83,15 +111,11 @@ fn prepare(
     if count == 0 || probes["different_exports"] != count {
         return Err("Missing export witnesses".into());
     }
-    let input = serde_json::to_string(&work).map_err(|e| e.to_string())?;
-    if input.len() > MAX_BYTES {
-        return Err("Replay byte limit exceeded".into());
-    }
-    Ok((input, pairs))
+    Ok((Json::Array(work), pairs))
 }
 
 fn validate(output: &Json, pairs: &[Pair], node: &Json) -> Result<(), String> {
-    if output["wasm_sha256"] != ENGINE || !node.is_string() || output["node"] != *node {
+    if !node.is_string() || output["node"] != *node {
         return Err("Replay compiler or engine mismatch".into());
     }
     let rows = output["results"]
@@ -116,11 +140,7 @@ fn confirm(
     receipt: &mut Json,
 ) -> Result<(), String> {
     let (input, pairs) = prepare(outputs, changes, probes)?;
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .ok_or("Unknown workspace")?;
-    let output = probes::run_node(WORKER, &input, receipt, Some(root))?;
+    let output = execute(&input, receipt)?;
     validate(&output, &pairs, &probes["node"])?;
     receipt["node"] = output["node"].clone();
     receipt["status"] = json!("NOT_EQUIVALENT");
@@ -135,23 +155,38 @@ fn confirm(
     Ok(())
 }
 
+fn receipt(version: &str) -> Json {
+    json!({
+        "schema_version":version,"status":"INCONCLUSIVE",
+        "engine":"QuickJS 2025-09-13 f1139494 via quickjs-emscripten 0.32.0",
+        "wasm_sha256":ENGINE,"worker_sha256":sha256(WORKER.as_bytes()),
+        "resource_budget":{"trials":MAX_TRIALS,"batch_bytes":MAX_BYTES,"seconds":5,"cpu_seconds":4,"address_space_mib":4096,"heap_mib":64,"guest_heap_mib":8,"guest_stack_kib":256,"interrupts_per_side":128}
+    })
+}
+
 pub(super) fn run(outputs: &[Snapshot; 2], changes: &mut [Json], report: &mut Json) {
-    if report["semantic_model"] != "isolated-esm-runtime-v3"
-        || report["string_probes"]["status"] != "NOT_EQUIVALENT"
-    {
+    if report["semantic_model"] != "isolated-esm-runtime-v3" {
+        return;
+    }
+    descriptors::run(outputs, changes, report);
+    if report["string_probes"]["status"] != "NOT_EQUIVALENT" {
         return;
     }
     let start = Instant::now();
-    let mut receipt = json!({
-        "schema_version":"parity.string-replay.v1","status":"INCONCLUSIVE",
-        "engine":"QuickJS 2025-09-13 f1139494 via quickjs-emscripten 0.32.0",
-        "wasm_sha256":ENGINE,"worker_sha256":sha256(WORKER.as_bytes()),
-        "scope":"One direct call per witness on each raw emitted module, fresh isolated ESM, standard intrinsics. Caller reachability unknown.",
-        "observable_equivalence":"SameValue on synchronous primitive returns. Each side must reproduce its own distinct V8 interpreter prediction.",
-        "input_domain":"One primitive string or frozen null-prototype string record as indexed in string_probes.",
-        "trusted_computing_base":["string_probes input generation and IR interpreter", "Node WebAssembly isolation, QuickJS, Emscripten and the pinned worker"],
-        "resource_budget":{"trials":MAX_TRIALS,"batch_bytes":MAX_BYTES,"seconds":5,"cpu_seconds":4,"address_space_mib":4096,"heap_mib":64,"guest_heap_mib":8,"guest_stack_kib":256,"interrupts_per_side":128}
-    });
+    let mut receipt = receipt("parity.string-replay.v1");
+    receipt["scope"] = json!(
+        "One direct call per witness on each raw emitted module, fresh isolated ESM, standard intrinsics. Caller reachability unknown."
+    );
+    receipt["observable_equivalence"] = json!(
+        "SameValue on synchronous primitive returns. Each side must reproduce its own distinct V8 interpreter prediction."
+    );
+    receipt["input_domain"] = json!(
+        "One primitive string or frozen null-prototype string record as indexed in string_probes."
+    );
+    receipt["trusted_computing_base"] = json!([
+        "string_probes input generation and IR interpreter",
+        "Node WebAssembly isolation, QuickJS, Emscripten and the pinned worker"
+    ]);
     if let Err(reason) = confirm(outputs, changes, &report["string_probes"], &mut receipt) {
         receipt["diagnostic"] = json!(reason);
     }

@@ -10,7 +10,7 @@ from jsonschema import ValidationError
 from csp_route import compile_route, execute, group_schedule, grouped_witness, scan, validate_traces
 from csp_runtime import ROUTE, compile_pinned
 from csp_traces import plan
-from home_evidence import REMAINING, SAVE
+from home_evidence import REMAINING, SAVE, SCRIPT
 from home_gate import CANDIDATE, ENTRY, HERE, ORIGINAL, ROOT, SNAPSHOTS, digest
 from home_verdict import store, validators
 from repair_search import search
@@ -47,9 +47,10 @@ def entries(report):
 
 def prepare(report, roots):
     routes = entries(report)
-    if set(routes[ENTRY]["unresolved"]) != REMAINING.keys():
+    if (set(routes[ENTRY]["unresolved"]) != REMAINING.keys() - {SCRIPT}
+            or routes[ENTRY]["different"] != [SCRIPT] or routes[ROUTE]["different"]):
         raise ValueError("Unexpected home inventory")
-    targets = {path for r in routes.values() for path in r["unresolved"]}
+    targets = {path for r in routes.values() for path in r["unresolved"] + r["different"]}
     pairs = {}
     omitted = []
     for row in report["changes"]:
@@ -57,7 +58,8 @@ def prepare(report, roots):
         if name not in targets:
             continue
         a, b = row["paths"]
-        if (row["status"] != "UNSUPPORTED" or not b or Path(b).is_absolute() or ".." in Path(b).parts
+        status = "NOT_EQUIVALENT" if name == SCRIPT else "UNSUPPORTED"
+        if (row["status"] != status or not b or Path(b).is_absolute() or ".." in Path(b).parts
                 or str(Path(b).with_suffix(".js")) != name):
             raise ValueError("Invalid repair target")
         source = roots[1] / b
@@ -100,7 +102,7 @@ def verify(old, new, winners):
         original = prior[name]
         expected = sorted(set(original["changed"]) - {SAVE})
         if (row["changed"] != expected or row["present"] != [True, True] or row["unresolved"]
-                or row["different"] or original["different"] or original["present"] != [True, True]):
+                or row["different"] or original["present"] != [True, True]):
             raise ValueError("Unexpected route changes")
         modules = old["routes"]["trees"][0]["entries"][name]["modules"]
         for tree in new["routes"]["trees"]:

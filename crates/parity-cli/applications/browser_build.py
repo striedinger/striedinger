@@ -138,17 +138,23 @@ def check_model(source):
             "seconds": perf_counter() - start, "scope": "abstract FIFO commit model only"}
 
 
+HISTORICAL_LOCK = "fe0b2a24d3a5a8ddbb9bf2f4ec030144a7319a25c04e82066127b7967c0c7221"
+WITH_QUICKJS = "07aae1aa2341ccbc67c73340c5b2f8f974fdf4f09d48ae9707b8ec7999b41a8b"
+
+
 def dependencies():
     lock = (ROOT / "pnpm-lock.yaml").read_bytes()
     for ref in (ORIGINAL, CANDIDATE):
-        if lock != git("cat-file", "blob", ref + ":pnpm-lock.yaml"):
+        if digest(git("cat-file", "blob", ref + ":pnpm-lock.yaml")) != HISTORICAL_LOCK:
             raise ValueError("Expected the shared pnpm lockfile")
+    if digest(lock) not in (HISTORICAL_LOCK, WITH_QUICKJS):
+        raise ValueError("Unreviewed dependency changes")
     versions = {}
     for name in ("next", "react", "react-dom"):
         package = ROOT / "apps/web/node_modules" / name / "package.json"
         versions[name] = json.loads(package.read_bytes())["version"]
     versions["node"] = subprocess.check_output(["node", "--version"], timeout=5).decode().strip()
-    return {"lock_sha256": digest(lock), **versions}
+    return {"lock_sha256": digest(lock), "historical_lock_sha256": HISTORICAL_LOCK, **versions}
 
 
 def project(web, output):

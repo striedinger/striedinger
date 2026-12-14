@@ -10,10 +10,16 @@
           "$ref": "urn:parity:emission:v1#/$defs/text"
         },
         "status": {
-          "enum": ["PROVEN_EQUIVALENT", "UNSUPPORTED"]
+          "enum": ["PROVEN_EQUIVALENT", "UNSUPPORTED", "NOT_EQUIVALENT"]
         },
         "method": {
-          "enum": ["byte_identity", "binding_identity", "selector", "unhandled"]
+          "enum": [
+            "byte_identity",
+            "binding_identity",
+            "selector",
+            "unhandled",
+            "descriptor_replay"
+          ]
         },
         "source_sha256": {
           "$ref": "#/$defs/hashPair"
@@ -57,9 +63,6 @@
             "runtime_path": {
               "const": "components/json-ld.js"
             },
-            "status": {
-              "const": "UNSUPPORTED"
-            },
             "observation": {
               "$ref": "#/$defs/proof",
               "properties": {
@@ -71,7 +74,29 @@
             "residual": {
               "const": "Client props, hydration and other consumers of the descriptor."
             }
-          }
+          },
+          "oneOf": [
+            {
+              "properties": {
+                "method": {
+                  "const": "descriptor_replay"
+                },
+                "status": {
+                  "const": "NOT_EQUIVALENT"
+                }
+              }
+            },
+            {
+              "properties": {
+                "method": {
+                  "const": "selector"
+                },
+                "status": {
+                  "const": "UNSUPPORTED"
+                }
+              }
+            }
+          ]
         },
         {
           "required": ["observation", "residual"],
@@ -81,6 +106,9 @@
             },
             "status": {
               "const": "UNSUPPORTED"
+            },
+            "method": {
+              "enum": ["selector", "unhandled"]
             },
             "observation": {
               "$ref": "#/$defs/proof",
@@ -103,6 +131,9 @@
             },
             "status": {
               "const": "UNSUPPORTED"
+            },
+            "method": {
+              "enum": ["selector", "unhandled"]
             },
             "observation": {
               "type": "object",
@@ -186,6 +217,9 @@
             "status": {
               "const": "UNSUPPORTED"
             },
+            "method": {
+              "enum": ["selector", "unhandled"]
+            },
             "observation": {
               "type": "object",
               "required": ["status", "scope", "evidence"],
@@ -215,6 +249,9 @@
             },
             "status": {
               "const": "UNSUPPORTED"
+            },
+            "method": {
+              "enum": ["selector", "unhandled"]
             },
             "observation": {
               "type": "object",
@@ -380,15 +417,6 @@
         },
         "runtime_assumptions": {
           "$ref": "urn:parity:runtime:v1#/properties/assumptions"
-        },
-        "unresolved": {
-          "const": [
-            "components/json-ld.js",
-            "components/language-picker.js",
-            "components/language-select.js",
-            "components/save-locale.js",
-            "components/tool-error.js"
-          ]
         },
         "modules": {
           "type": "array",
@@ -620,9 +648,50 @@
         "duration_ms": {
           "type": "number",
           "minimum": 0
+        },
+        "unresolved": {
+          "type": "array"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "modules": {
+            "contains": {
+              "properties": {
+                "method": {
+                  "const": "descriptor_replay"
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "unresolved": {
+            "const": [
+              "components/language-picker.js",
+              "components/language-select.js",
+              "components/save-locale.js",
+              "components/tool-error.js"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "unresolved": {
+            "const": [
+              "components/json-ld.js",
+              "components/language-picker.js",
+              "components/language-select.js",
+              "components/save-locale.js",
+              "components/tool-error.js"
+            ]
+          }
+        }
+      }
     }
   ]
 }
