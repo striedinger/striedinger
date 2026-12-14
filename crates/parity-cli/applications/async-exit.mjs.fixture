@@ -1,0 +1,64 @@
+const inputs = [
+  () => null,
+  () => undefined,
+  () => NaN,
+  () => -0,
+  () => 3n,
+  () => Symbol(),
+  () => Object.create(null),
+  () => ({then: 42}),
+  () => Promise.resolve(4),
+  () => {
+    const pending = Promise.reject(5);
+    pending.catch(() => {});
+    return pending;
+  },
+  log => ({get then() {log.push("get"); throw 6;}}),
+  log => ({get then() {
+    log.push("get");
+    return function then(resolve, reject) {
+      log.push("call");
+      resolve(7);
+      reject(8);
+      throw 9;
+    };
+  }}),
+  log => ({then(resolve, reject) {log.push("call"); reject(10);}}),
+  log => ({then() {log.push("call"); throw 13;}}),
+  log => {
+    const promise = Promise.resolve(14);
+    promise.then = function then(resolve) {log.push("public"); resolve(15);};
+    return promise;
+  },
+  log => {
+    const promise = Promise.resolve(11);
+    Object.defineProperty(promise, "constructor", {get() {log.push("constructor"); throw 12;}});
+    return promise;
+  }
+];
+
+async function observe(fn, make) {
+  const log = [];
+  const x = make(log);
+  const output = fn(x, x);
+  log.push("returned");
+  let checkpoints = 0;
+  function record(kind, value) {
+    log.push(kind, checkpoints, Object.is(value, x) ? "input" : String(value));
+  }
+  const settled = output.then(v => record("fulfilled",v), e => record("rejected",e));
+  function mark() {
+    if (++checkpoints < 16) queueMicrotask(mark);
+  }
+  queueMicrotask(mark);
+  await settled;
+  return log;
+}
+
+const results = [];
+for (const fn of operations) {
+  const rows = [];
+  for (const make of inputs) rows.push(await observe(fn, make));
+  results.push(rows);
+}
+console.log(JSON.stringify(results));

@@ -1,3 +1,5 @@
+mod completion;
+use crate::async_exit::AsyncExit;
 mod effects;
 pub(super) use effects::COMPLETION;
 pub use effects::{PreservedOperation, Receiver};
@@ -173,9 +175,9 @@ fn selector(
     scope: &Scoping,
     linked: bool,
     fields: Option<&[PropBinding]>,
-) -> Result<Component, String> {
+) -> Result<(Component, Option<AsyncExit>), String> {
     let body = f.body.as_ref().ok_or("missing function body")?;
-    if f.r#async
+    if (f.r#async && (linked || fields.is_some()))
         || f.generator
         || f.declare
         || f.this_param.is_some()
@@ -183,7 +185,7 @@ fn selector(
         || f.params.items.len() > 8
         || !body.directives.is_empty()
     {
-        return Err("expected synchronous function with plain parameters and no directives".into());
+        return Err("expected plain parameters and no directives, synchronous for linked helpers and patterns".into());
     }
     let mut ctx = Context {
         scope,
@@ -247,16 +249,24 @@ fn selector(
         }
         statements = rest;
     }
-    let tree = Tree::Leaf(ctx.decision(statements, 0)?);
-    Ok(Component {
-        cost: ctx.nodes,
-        locals: ctx.bindings.locals,
-        initial: vec![],
-        events: vec![],
-        start_byte: body.span.start,
-        end_byte: body.span.end,
-        tree,
-    })
+    let (value, exit) = if f.r#async {
+        let (value, exit) = completion::lower(&mut ctx, statements)?;
+        (value, Some(exit))
+    } else {
+        (ctx.decision(statements, 0)?, None)
+    };
+    Ok((
+        Component {
+            cost: ctx.nodes,
+            locals: ctx.bindings.locals,
+            initial: vec![],
+            events: vec![],
+            start_byte: body.span.start,
+            end_byte: body.span.end,
+            tree: Tree::Leaf(value),
+        },
+        exit,
+    ))
 }
 
 struct Body<'a> {
@@ -267,7 +277,7 @@ struct Body<'a> {
     parameters: Vec<String>,
     start: usize,
     end: usize,
-    ir: Result<Component, String>,
+    ir: Result<(Component, Option<AsyncExit>), String>,
 }
 
 fn bodies<'a>(
@@ -463,18 +473,24 @@ fn pair_bodies(
         } else {
             None
         };
+        let mut kind = if input.is_some() {
+            "object_function"
+        } else {
+            "function"
+        };
         let comparison = match (a.ir, b.ir) {
-            (Ok(x), Ok(y)) => JsxComparison::encode([x, y], true),
+            (Ok((x, None)), Ok((y, None))) => JsxComparison::encode([x, y], true),
+            (Ok((x, Some(left))), Ok((y, Some(right)))) => {
+                kind = "async_function";
+                JsxComparison::encode_async([x, y], [left, right])
+            }
+            (Ok(_), Ok(_)) => return Err("function kind changed".into()),
             (Err(reason), _) => Err(format!("original: {reason}")),
             (_, Err(reason)) => Err(format!("candidate: {reason}")),
         };
         changes.push(Replacement {
             linked_helpers: [None, None],
-            kind: if input.is_some() {
-                "object_function"
-            } else {
-                "function"
-            },
+            kind,
             parameters: input.as_ref().map_or(a.parameters, |fields| {
                 fields.iter().map(|f| f.binding.clone()).collect()
             }),

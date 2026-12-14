@@ -120,6 +120,84 @@
       "line": 16571,
       "url": "https://tc39.es/ecma262/#sec-strict-mode-code",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L16571"
+    },
+    {
+      "id": "sec-getvalue",
+      "line": 4213,
+      "url": "https://tc39.es/ecma262/#sec-getvalue",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L4213"
+    },
+    {
+      "id": "sec-hostenqueuepromisejob",
+      "line": 12365,
+      "url": "https://tc39.es/ecma262/#sec-hostenqueuepromisejob",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L12365"
+    },
+    {
+      "id": "sec-return-statement-runtime-semantics-evaluation",
+      "line": 23111,
+      "url": "https://tc39.es/ecma262/#sec-return-statement-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L23111"
+    },
+    {
+      "id": "sec-throw-statement-runtime-semantics-evaluation",
+      "line": 23475,
+      "url": "https://tc39.es/ecma262/#sec-throw-statement-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L23475"
+    },
+    {
+      "id": "sec-async-function-definitions-runtime-semantics-evaluation",
+      "line": 25815,
+      "url": "https://tc39.es/ecma262/#sec-async-function-definitions-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L25815"
+    },
+    {
+      "id": "sec-createresolvingfunctions",
+      "line": 50529,
+      "url": "https://tc39.es/ecma262/#sec-createresolvingfunctions",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L50529"
+    },
+    {
+      "id": "sec-newpromisereactionjob",
+      "line": 50717,
+      "url": "https://tc39.es/ecma262/#sec-newpromisereactionjob",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L50717"
+    },
+    {
+      "id": "sec-newpromiseresolvethenablejob",
+      "line": 50758,
+      "url": "https://tc39.es/ecma262/#sec-newpromiseresolvethenablejob",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L50758"
+    },
+    {
+      "id": "sec-promise-resolve",
+      "line": 51149,
+      "url": "https://tc39.es/ecma262/#sec-promise-resolve",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L51149"
+    },
+    {
+      "id": "sec-performpromisethen",
+      "line": 51284,
+      "url": "https://tc39.es/ecma262/#sec-performpromisethen",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L51284"
+    },
+    {
+      "id": "sec-async-functions-abstract-operations-async-function-start",
+      "line": 52428,
+      "url": "https://tc39.es/ecma262/#sec-async-functions-abstract-operations-async-function-start",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L52428"
+    },
+    {
+      "id": "sec-asyncblockstart",
+      "line": 52446,
+      "url": "https://tc39.es/ecma262/#sec-asyncblockstart",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L52446"
+    },
+    {
+      "id": "await",
+      "line": 52484,
+      "url": "https://tc39.es/ecma262/#await",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L52484"
     }
   ]
 }

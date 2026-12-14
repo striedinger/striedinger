@@ -1,3 +1,4 @@
+pub mod async_exit;
 mod certificate;
 mod frontend;
 mod semantics;

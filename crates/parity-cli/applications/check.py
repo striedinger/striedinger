@@ -13,6 +13,7 @@ from batch_gate_cases import check_batch
 from pr_gate_cases import check_commits
 from promise_cases import check_promises
 from async_export_cases import check_exports
+from async_completion_cases import check_async_exits
 from browser_cases import check_browser
 from home_cases import check_home
 from home_host_cases import check_home_hosts
@@ -1951,6 +1952,7 @@ def check_build(cli, folder):
     check_commits(cli, folder)
     check_promises(folder)
     check_exports(cli, folder, compile_views)
+    check_async_exits(cli, folder, compile_views)
     check_browser()
     check_home()
     check_home_hosts()

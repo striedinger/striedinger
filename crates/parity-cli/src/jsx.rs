@@ -1,5 +1,9 @@
 use super::{feed, modules, response, valid_unsat_response, version};
-use parity_core::{JsxComparison, lower_jsx, sha256};
+use parity_core::{
+    JsxComparison,
+    async_exit::{Action, Reply},
+    lower_jsx, sha256,
+};
 use serde_json::{Value as Json, json};
 use std::{
     process::{Command, Stdio},
@@ -128,7 +132,7 @@ pub(super) fn solve(comparison: &JsxComparison, result: &mut Json) -> Result<(),
     } else {
         json!(true)
     };
-    let input = json!({"pathAtoms":result["ir"]["path_atoms"],"parameters":result["parameters"],"orders":result["ir"]["numeric_order"],"receiver":result["preserved_operation"]["receiver"],"props":props,"clicks":clicks,"trees":&result["ir"]["declarations"],"simplify":simplify});
+    let input = json!({"asyncExits":comparison.async_exits(),"pathAtoms":result["ir"]["path_atoms"],"parameters":result["parameters"],"orders":result["ir"]["numeric_order"],"receiver":result["preserved_operation"]["receiver"],"props":props,"clicks":clicks,"trees":&result["ir"]["declarations"],"simplify":simplify});
     let stdout = replay(&input, result)?;
     result["node"] = json!(version("node", &["--version"]));
     if !input["pathAtoms"].is_null() {
@@ -144,6 +148,26 @@ pub(super) fn solve(comparison: &JsxComparison, result: &mut Json) -> Result<(),
     } else {
         return Err("unexpected Node replay response".into());
     };
+    if let Some(exits) = comparison.async_exits() {
+        for (exit, observation) in exits.into_iter().zip([&a, &b]) {
+            let mut checkpoints = 0;
+            let action = exit.run((), |()| {
+                checkpoints += 1;
+                Reply::Normal(())
+            });
+            let settlement = match action {
+                Action::Resolve(()) => "fulfilled",
+                Action::Reject(()) => "rejected",
+                Action::Pending => return Err("unexpected pending primitive".into()),
+            };
+            if observation["settlement"] != settlement
+                || observation["checkpoints"] != checkpoints
+                || observation["value"]["kind"].as_str().is_none()
+            {
+                return Err("unconfirmed async observation".into());
+            }
+        }
+    }
     if a == b {
         return Err("spurious JSX model".into());
     }
