@@ -37,6 +37,10 @@ pub(crate) const INITIALIZATION: &str =
 const INITIALIZATION_AUDIT: &str = "
 'Parity.Initialization.compile' does not depend on any axioms
 'Parity.Initialization.equivalent' does not depend on any axioms";
+pub(crate) const GUARDED_CALLS: &str = include_str!("../../parity-core/proofs/GuardedCalls.lean");
+const GUARDED_CALLS_AUDIT: &str = "
+'Parity.GuardedCalls.restrict' does not depend on any axioms
+'Parity.GuardedCalls.sameBranch' does not depend on any axioms";
 pub(crate) const ESM_LINKS: &str = include_str!("../../parity-core/proofs/EsmLinks.lean");
 const ESM_LINKS_AUDIT: &str = "
 'Parity.EsmLinks.split' does not depend on any axioms
@@ -258,6 +262,7 @@ enum Theorem {
     RangeWrite,
     Package,
     Initialization,
+    GuardedCalls,
     EsmLinks,
     Discard,
     SearchParam,
@@ -538,6 +543,19 @@ fn describe_initialization(result: &mut Json) -> (&'static str, Json) {
     ("Parity.Initialization.equivalent", json!([]))
 }
 
+fn describe_guarded_calls(result: &mut Json) -> (&'static str, Json) {
+    result["scope"] = json!("Abstract call paths from primitive literals and guarded inputs");
+    result["semantic_model"] = json!("guarded-calls-v1");
+    result["evidence_kind"] = json!("lean-guarded-calls");
+    result["input_domain"] = json!(["abstract-guarded-calls"]);
+    result["observable_equivalence"] =
+        json!("same outcome after eliminating a repeated type test on a preserved argument");
+    result["limitations"] = json!([
+        "Abstract theorem only. Assumes exhaustive paths, correct primitive tags and value preservation during forwarding. No source or host proof."
+    ]);
+    ("Parity.GuardedCalls.sameBranch", json!([]))
+}
+
 fn describe_links(result: &mut Json) -> (&'static str, Json) {
     result["scope"] = json!("Abstract ordered static module requests and binding records");
     result["semantic_model"] = json!("esm-links-v1");
@@ -627,6 +645,7 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
         }
         Theorem::Package => describe_package(result),
         Theorem::Initialization => describe_initialization(result),
+        Theorem::GuardedCalls => describe_guarded_calls(result),
         Theorem::EsmLinks => describe_links(result),
         Theorem::Discard => describe_discard(result),
         Theorem::SearchParam => describe_search_param(result),
@@ -707,6 +726,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
         Theorem::RangeWrite => (RANGE_WRITE, RANGE_WRITE_AUDIT),
         Theorem::Package => (PACKAGE, PACKAGE_AUDIT),
         Theorem::Initialization => (INITIALIZATION, INITIALIZATION_AUDIT),
+        Theorem::GuardedCalls => (GUARDED_CALLS, GUARDED_CALLS_AUDIT),
         Theorem::EsmLinks => (ESM_LINKS, ESM_LINKS_AUDIT),
         Theorem::Discard => (DISCARD, DISCARD_AUDIT),
         Theorem::SearchParam => (SEARCH_PARAM, SEARCH_PARAM_AUDIT),
@@ -777,6 +797,7 @@ pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
         RANGE_WRITE => Some(Theorem::RangeWrite),
         PACKAGE => Some(Theorem::Package),
         INITIALIZATION => Some(Theorem::Initialization),
+        GUARDED_CALLS => Some(Theorem::GuardedCalls),
         ESM_LINKS => Some(Theorem::EsmLinks),
         DISCARD => Some(Theorem::Discard),
         SEARCH_PARAM => Some(Theorem::SearchParam),

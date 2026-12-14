@@ -1,7 +1,7 @@
 use super::{BTreeMap, Json, Snapshot, identity, json, sha256};
 use parity_core::{
     ECMA262_REVISION, binding_identity, call_group_identity, callback_equivalence,
-    comment_identity, data_props, discarded_returns, esm_links, layout_identity,
+    comment_identity, data_props, discarded_returns, esm_links, guarded_calls, layout_identity,
     regexp_intrinsic_equivalence, string_intrinsic_equivalence, unicode17_intrinsic_equivalence,
 };
 
@@ -302,6 +302,18 @@ pub(super) fn record_layout(report: &mut Json, layouts: usize) {
     report["trusted_computing_base"].as_array_mut().expect("runtime trust").push(json!("Oxc array and object binding, property and member spans, AST comparison and Parity strict ESM layout checks"));
 }
 
+pub(super) fn record_guarded_calls(report: &mut Json, count: usize) {
+    report["coverage"]["guarded_calls"] = json!(count);
+    let observation = report["observable_equivalence"]
+        .as_str()
+        .expect("runtime scope");
+    report["observable_equivalence"] = json!(format!(
+        "{observation} Also permits retaining just the selected return branch in a private function when every direct call establishes the primitive typeof tag by construction or a guard."
+    ));
+    report["trusted_computing_base"].as_array_mut().expect("runtime trust").push(json!("Oxc strict syntax, symbols and references, Parity closed use analysis, guard dominance, stable arguments and exact return comparison"));
+    report["guarded_calls_rule"] = json!({"model":"guarded-calls-v1","theorem":"Parity.GuardedCalls.sameBranch","sha256":sha256(crate::proof::GUARDED_CALLS.as_bytes()),"checked_during_emission":false});
+}
+
 pub(super) fn record_links(report: &mut Json, count: usize) {
     report["coverage"]["esm_links"] = json!(count);
     let observation = report["observable_equivalence"]
@@ -327,7 +339,7 @@ pub(super) fn record_discard(report: &mut Json, count: usize) {
     report["discard_rule"] = json!({"model":"discarded-returns-v1","theorem":"Parity.Discard.sameCalls","sha256":sha256(crate::proof::DISCARD.as_bytes()),"checked_during_emission":false});
 }
 
-fn syntax(a: &str, b: &str) -> Option<(String, Json)> {
+fn structural(a: &str, b: &str) -> Option<(String, Json)> {
     Some(if let Ok(Some(binding)) = binding_identity([a, b]) {
         (
             binding.canonical,
@@ -347,6 +359,17 @@ fn syntax(a: &str, b: &str) -> Option<(String, Json)> {
         (
             layout.canonical,
             json!({"method":"layout_identity","layout":{"model":layout.model,"edits":layout.edits}}),
+        )
+    } else if let Ok(Some(links)) = esm_links([a, b]) {
+        (a.to_owned(), json!({"method":"esm_links","links":links}))
+    } else if let Ok(Some(proof)) = guarded_calls([a, b]) {
+        let canonical = [b, a][proof.guarded_side].to_owned();
+        (canonical, json!({"method":"guarded_calls","guarded":proof}))
+    } else if let Ok(Some(proof)) = discarded_returns([a, b]) {
+        let canonical = [b, a][proof.return_side].to_owned();
+        (
+            canonical,
+            json!({"method":"discarded_returns","discard":proof}),
         )
     } else {
         return None;
@@ -393,20 +416,8 @@ pub(super) fn normalize(
         let (Ok((_, a)), Ok((_, b))) = (&mut left.source, &mut right.source) else {
             continue;
         };
-        let (canonical, mut row) = if let Some(proof) = syntax(a, b) {
+        let (canonical, mut row) = if let Some(proof) = structural(a, b) {
             proof
-        } else if let Ok(Some(links)) = esm_links([a, b]) {
-            (a.clone(), json!({"method":"esm_links","links":links}))
-        } else if let Ok(Some(proof)) = discarded_returns([a, b]) {
-            let canonical = if proof.return_side == 1 {
-                a.clone()
-            } else {
-                b.clone()
-            };
-            (
-                canonical,
-                json!({"method":"discarded_returns","discard":proof}),
-            )
         } else if policy.regexp
             && let Ok(Some(matched)) = regex([a, b])
         {
@@ -447,6 +458,13 @@ pub(super) fn normalize(
         row["status"] = json!("PROVEN_EQUIVALENT");
         row["canonical_sha256"] = json!(common);
         row["emitted_sha256"] = json!([left.digest, right.digest]);
+        if row["method"] == "guarded_calls" {
+            row["guarded_sha256"] = json!(sha256(
+                json!([key, row["emitted_sha256"], row["guarded"]])
+                    .to_string()
+                    .as_bytes()
+            ));
+        }
         evidence.insert(key.clone(), row);
         a.clone_from(&canonical);
         *b = canonical;

@@ -134,6 +134,7 @@
       "items": {
         "oneOf": [
           { "$ref": "#/$defs/replayChange" },
+          { "$ref": "#/$defs/guardedCalls" },
           { "$ref": "#/$defs/esmLinks" },
           { "$ref": "#/$defs/discardedReturns" },
           { "$ref": "#/$defs/arrayForward" },
@@ -170,7 +171,15 @@
             "properties": { "method": { "const": "discarded_returns" } },
             "required": ["method"]
           },
-          "links": { "properties": { "method": { "const": "esm_links" } }, "required": ["method"] }
+          "links": { "properties": { "method": { "const": "esm_links" } }, "required": ["method"] },
+          "guarded": {
+            "properties": { "method": { "const": "guarded_calls" } },
+            "required": ["method"]
+          },
+          "guarded_sha256": {
+            "properties": { "method": { "const": "guarded_calls" } },
+            "required": ["method"]
+          }
         }
       }
     },
@@ -188,7 +197,8 @@
         "array_forward_equivalence": { "type": "integer", "minimum": 0, "maximum": 256 },
         "layout_identity": { "type": "integer", "minimum": 1 },
         "discarded_returns": { "type": "integer", "minimum": 1 },
-        "esm_links": { "type": "integer", "minimum": 1 }
+        "esm_links": { "type": "integer", "minimum": 1 },
+        "guarded_calls": { "type": "integer", "minimum": 1 }
       }
     },
     "snapshot_sha256": { "$ref": "urn:parity:emission:v1#/properties/snapshot_sha256" },
@@ -216,7 +226,8 @@
         "runtime_array_forward_equivalence",
         "runtime_discarded_returns",
         "runtime_esm_links",
-        "runtime_dispatch_replay"
+        "runtime_dispatch_replay",
+        "runtime_guarded_calls"
       ]
     },
     "specification_revision": { "const": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1" },
@@ -417,7 +428,15 @@
         "checked_during_emission": false
       }
     },
-    "dispatch_replay": { "$ref": "#/$defs/dispatchReplay" }
+    "dispatch_replay": { "$ref": "#/$defs/dispatchReplay" },
+    "guarded_calls_rule": {
+      "const": {
+        "model": "guarded-calls-v1",
+        "theorem": "Parity.GuardedCalls.sameBranch",
+        "sha256": "cbd459c1d05a1144ff21aac0ac18002a7cc8ad5212d04e0a178d423fb3233d7e",
+        "checked_during_emission": false
+      }
+    }
   },
   "dependentRequired": { "query_pages": ["query_loaders"], "query_loaders": ["query_projections"] },
   "$defs": {
@@ -10052,6 +10071,114 @@
         "unicode": { "type": "boolean" }
       },
       "additionalProperties": false
+    },
+    "guardedCalls": {
+      "type": "object",
+      "required": [
+        "method",
+        "status",
+        "runtime_path",
+        "paths",
+        "source_sha256",
+        "emitted_sha256",
+        "canonical_sha256",
+        "guarded",
+        "guarded_sha256"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "method": { "const": "guarded_calls" },
+        "status": { "const": "PROVEN_EQUIVALENT" },
+        "runtime_path": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+        "paths": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "urn:parity:emission:v1#/$defs/text" }
+        },
+        "source_sha256": { "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256" },
+        "emitted_sha256": { "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256" },
+        "canonical_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "guarded": {
+          "type": "object",
+          "required": ["guarded_side", "primitive", "test", "selected", "sides"],
+          "additionalProperties": false,
+          "properties": {
+            "guarded_side": { "type": "integer", "minimum": 0, "maximum": 1 },
+            "primitive": { "enum": ["string", "number", "boolean", "bigint", "symbol"] },
+            "test": { "$ref": "#/$defs/asyncSpan" },
+            "selected": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/asyncSpan" },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "sides": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["helper", "parameter", "calls"],
+                "additionalProperties": false,
+                "properties": {
+                  "helper": { "$ref": "#/$defs/asyncSpan" },
+                  "parameter": { "$ref": "#/$defs/asyncSpan" },
+                  "calls": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["callee", "call", "index", "argument", "origin"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "callee": { "$ref": "#/$defs/asyncSpan" },
+                        "call": { "$ref": "#/$defs/asyncSpan" },
+                        "index": { "type": "integer", "minimum": 0, "maximum": 31 },
+                        "argument": { "$ref": "#/$defs/asyncSpan" },
+                        "origin": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "required": ["kind"],
+                              "additionalProperties": false,
+                              "properties": { "kind": { "const": "literal" } }
+                            },
+                            {
+                              "type": "object",
+                              "required": ["kind", "test", "parameter"],
+                              "additionalProperties": false,
+                              "properties": {
+                                "kind": { "const": "guard" },
+                                "test": { "$ref": "#/$defs/asyncSpan" },
+                                "parameter": { "$ref": "#/$defs/asyncSpan" }
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "required": ["kind", "helper", "parameter", "index"],
+                              "additionalProperties": false,
+                              "properties": {
+                                "kind": { "const": "forward" },
+                                "helper": { "$ref": "#/$defs/asyncSpan" },
+                                "parameter": { "$ref": "#/$defs/asyncSpan" },
+                                "index": { "type": "integer", "minimum": 0, "maximum": 31 }
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "minItems": 1,
+                    "maxItems": 64,
+                    "uniqueItems": true
+                  }
+                }
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        },
+        "guarded_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" }
+      }
     }
   },
   "allOf": [
@@ -10745,50 +10872,58 @@
                     "if": { "properties": { "coverage": { "required": ["esm_links"] } } },
                     "then": { "properties": { "evidence_kind": { "const": "runtime_esm_links" } } },
                     "else": {
-                      "if": {
-                        "anyOf": [
-                          {
-                            "required": ["coverage"],
-                            "properties": {
-                              "coverage": {
-                                "required": ["comment_identity"],
-                                "properties": { "comment_identity": { "minimum": 1 } }
-                              }
-                            }
-                          },
-                          {
-                            "required": ["coverage"],
-                            "properties": {
-                              "coverage": {
-                                "required": ["call_group_identity"],
-                                "properties": { "call_group_identity": { "minimum": 1 } }
-                              }
-                            }
-                          },
-                          {
-                            "required": ["coverage"],
-                            "properties": { "coverage": { "required": ["layout_identity"] } }
-                          }
-                        ]
-                      },
+                      "if": { "properties": { "coverage": { "required": ["guarded_calls"] } } },
                       "then": {
-                        "properties": { "evidence_kind": { "const": "runtime_syntax_identity" } }
+                        "properties": { "evidence_kind": { "const": "runtime_guarded_calls" } }
                       },
                       "else": {
                         "if": {
-                          "properties": {
-                            "coverage": {
+                          "anyOf": [
+                            {
+                              "required": ["coverage"],
                               "properties": {
-                                "binding_identity": { "type": "integer", "minimum": 1 }
+                                "coverage": {
+                                  "required": ["comment_identity"],
+                                  "properties": { "comment_identity": { "minimum": 1 } }
+                                }
                               }
+                            },
+                            {
+                              "required": ["coverage"],
+                              "properties": {
+                                "coverage": {
+                                  "required": ["call_group_identity"],
+                                  "properties": { "call_group_identity": { "minimum": 1 } }
+                                }
+                              }
+                            },
+                            {
+                              "required": ["coverage"],
+                              "properties": { "coverage": { "required": ["layout_identity"] } }
                             }
-                          }
+                          ]
                         },
                         "then": {
-                          "properties": { "evidence_kind": { "const": "runtime_binding_identity" } }
+                          "properties": { "evidence_kind": { "const": "runtime_syntax_identity" } }
                         },
                         "else": {
-                          "properties": { "evidence_kind": { "const": "emitted_byte_identity" } }
+                          "if": {
+                            "properties": {
+                              "coverage": {
+                                "properties": {
+                                  "binding_identity": { "type": "integer", "minimum": 1 }
+                                }
+                              }
+                            }
+                          },
+                          "then": {
+                            "properties": {
+                              "evidence_kind": { "const": "runtime_binding_identity" }
+                            }
+                          },
+                          "else": {
+                            "properties": { "evidence_kind": { "const": "emitted_byte_identity" } }
+                          }
                         }
                       }
                     }
@@ -11803,6 +11938,28 @@
       },
       "else": {
         "properties": { "esm_rule": false, "coverage": { "properties": { "esm_links": false } } }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "changes": {
+            "contains": {
+              "required": ["method"],
+              "properties": { "method": { "const": "guarded_calls" } }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": ["coverage", "guarded_calls_rule"],
+        "properties": { "coverage": { "required": ["guarded_calls", "call_group_identity"] } }
+      },
+      "else": {
+        "properties": {
+          "guarded_calls_rule": false,
+          "coverage": { "properties": { "guarded_calls": false } }
+        }
       }
     }
   ]
