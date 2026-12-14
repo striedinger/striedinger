@@ -2,6 +2,9 @@ from hashlib import sha256
 import json
 import subprocess
 
+from browser_cases import reject
+from web_audit import inventory
+
 
 def check_routes(cli, folder, validator):
     roots = [folder / "route-index" / name for name in ("before", "after")]
@@ -67,4 +70,15 @@ def check_routes(cli, folder, validator):
             raise RuntimeError(modules)
     if rows["app/api/route.js"]["modules"] != 3:
         raise RuntimeError(rows)
+    confirmed = {"app/theme.js": "fixture"}
+    audit = inventory(indexed, confirmed)
+    projected = {row["path"]: row for row in audit["by_entry"]}
+    if (projected["app/(site)/page.js"]["different"] != ["app/theme.js"]
+            or projected["app/(site)/page.js"]["unresolved"] != ["app/(site)/error.js"]
+            or audit["unresolved_without_entry"] != routes["unattributed"]):
+        raise RuntimeError("Incorrect web audit attribution")
+    reject(inventory, indexed, {"app/check/input.js": "fixture"})
+    for edit in (dict(unattributed=[]), dict(by_entry=routes["by_entry"][1:]),
+                 dict(by_entry=[dict(row, changed=[]) for row in routes["by_entry"]])):
+        reject(inventory, dict(indexed, routes=dict(routes, **edit)), confirmed)
     print("Checked added and removed routes, shells, cycle closure, changed dynamic targets and unattributed changes")

@@ -1,0 +1,74 @@
+import { readFileSync } from "node:fs";
+
+const { path, mode, host } = JSON.parse(readFileSync("requests.json", "utf8"));
+const api = await import("./0/" + path);
+const events = [];
+const sentinel = new Error("own then");
+
+function instrument(promise) {
+  if (mode === "ordinary" || mode === "reject") return promise;
+  return Object.defineProperty(promise, "then", {
+    value(...args) {
+      events.push(["then"]);
+      if (mode === "throw") throw sentinel;
+      return Reflect.apply(Promise.prototype.then, this, args);
+    },
+  });
+}
+
+function invoke(action) {
+  try {
+    action();
+    events.push(["returned"]);
+  } catch (error) {
+    if (error !== sentinel) throw error;
+    events.push(["threw", error.message]);
+  }
+}
+
+function worker() {
+  let receive;
+  globalThis.self = {
+    addEventListener(type, listener) {
+      if (type !== "message" || receive) throw new Error("Unexpected listener");
+      receive = listener;
+    },
+    postMessage(data) {
+      events.push(["post", structuredClone(data)]);
+    },
+  };
+  api.serveWorkerRequests((request) => {
+    events.push(["handle", request]);
+    if (mode === "reject") return Promise.reject(new Error("reject"));
+    return instrument(Promise.resolve(request + 1));
+  });
+  invoke(() => receive({ data: { id: 7, request: 41 } }));
+}
+
+async function translator() {
+  const session = Promise.resolve({
+    translate(text) {
+      events.push(["translate", text]);
+      return Promise.resolve("hola");
+    },
+    destroy() {
+      events.push(["destroy"]);
+    },
+  });
+  globalThis.Translator = {
+    create(options) {
+      events.push(["create", structuredClone(options)]);
+      return session;
+    },
+  };
+  const release = api.retainTranslators();
+  events.push(["result", await api.translateMessage("hello", "en", "es")]);
+  instrument(session);
+  invoke(release);
+}
+
+if (host === "worker") worker();
+else if (host === "translator") await translator();
+else throw new Error("Unknown host");
+await new Promise((resolve) => setImmediate(resolve));
+console.log(JSON.stringify({ node: process.version, host, mode, events }));
