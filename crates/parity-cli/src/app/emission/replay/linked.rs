@@ -1,3 +1,4 @@
+mod access;
 mod graph;
 mod providers;
 use super::{
@@ -19,32 +20,44 @@ struct Trial {
     pool: BTreeMap<String, String>,
 }
 
-fn trial(
-    cx: &Context,
-    outputs: &[Snapshot; 2],
-    providers: &mut Providers,
-    index: usize,
-    row: &Json,
-) -> Option<Trial> {
-    let path = row["runtime_path"].as_str()?;
-    let texts = sources(outputs, path, &row["emitted_sha256"], row).ok()?;
+fn render(texts: &[&str]) -> Option<(Json, Json)> {
     if !texts.iter().all(|s| s.contains("react/jsx-runtime")) {
         return None;
     }
     let plan = parity_core::linked_renders([texts[0], texts[1]])
         .into_iter()
         .next()?;
-    let a = graph::world(cx, outputs, 0, path, providers)?;
-    let b = graph::world(cx, outputs, 1, path, providers)?;
-    if a.direct != b.direct {
-        return None;
-    }
     let mut props = json!({});
     for (k, fields) in plan.records {
         props[&k] = json!({});
         for field in fields {
             props[&k][&field] = json!("a");
         }
+    }
+    Some((
+        json!({"name":plan.export,"props":props}),
+        json!({"props":props,"export":plan.export,"declarations":plan.declarations}),
+    ))
+}
+
+fn trial(
+    cx: &Context,
+    outputs: &[Snapshot; 2],
+    mut providers: Option<&mut Providers>,
+    index: usize,
+    row: &Json,
+) -> Option<Trial> {
+    let path = row["runtime_path"].as_str()?;
+    let texts = sources(outputs, path, &row["emitted_sha256"], row).ok()?;
+    let (mut input, mut evidence) = if providers.is_some() {
+        render(&texts)?
+    } else {
+        access::plan(&texts)?
+    };
+    let a = graph::world(cx, outputs, 0, path, providers.as_deref_mut())?;
+    let b = graph::world(cx, outputs, 1, path, providers)?;
+    if a.direct != b.direct {
+        return None;
     }
     let mut worlds = [a.input, b.input];
     let mut pool = BTreeMap::new();
@@ -61,8 +74,8 @@ fn trial(
             *item = json!(digest);
         }
     }
-    let input = json!({"worlds":worlds,"name":plan.export,"props":props});
-    let evidence = json!({"graphs":[a.evidence,b.evidence],"props":props,"export":plan.export,"declarations":plan.declarations});
+    input["worlds"] = json!(worlds);
+    evidence["graphs"] = json!([a.evidence, b.evidence]);
     Some(Trial {
         index,
         input,
@@ -110,6 +123,10 @@ impl Batch {
             if item.is_null() {
                 continue;
             }
+            if packages.is_null() {
+                checked.push((t.index, access::confirm(t, item)?));
+                continue;
+            }
             let [original, candidate] = item.as_array()?.as_slice() else {
                 return None;
             };
@@ -128,7 +145,7 @@ impl Batch {
 }
 
 struct Run {
-    providers: Providers,
+    providers: Option<Providers>,
     packages: Json,
     available: usize,
     batch: Batch,
@@ -162,7 +179,7 @@ impl Run {
             if self.batches == BATCHES || start.elapsed().as_secs() >= 60 {
                 break;
             }
-            let Some(job) = trial(cx, outputs, &mut self.providers, i, row) else {
+            let Some(job) = trial(cx, outputs, self.providers.as_mut(), i, row) else {
                 continue;
             };
             if let Err(job) = self.batch.add(job, self.available) {
@@ -190,15 +207,26 @@ pub(in crate::app::emission) fn run(
     {
         return;
     }
+    if let Ok(packages) = server::packages() {
+        search(cx, outputs, changes, report, packages);
+    }
+    search(cx, outputs, changes, report, Json::Null);
+}
+
+fn search(
+    cx: &Context,
+    outputs: &[Snapshot; 2],
+    changes: &mut [Json],
+    report: &mut Json,
+    packages: Json,
+) {
     let start = Instant::now();
-    let Ok(packages) = server::packages() else {
-        return;
-    };
+    let render = !packages.is_null();
     let available = MAX_BYTES.saturating_sub(server::input_size(
         &json!({"linked":[],"packages":packages,"pool":{}}),
     ));
     let mut run = Run {
-        providers: Providers::new(&report["origin"]),
+        providers: render.then(|| Providers::new(&report["origin"])),
         packages,
         available,
         batch: Batch::default(),
@@ -211,8 +239,35 @@ pub(in crate::app::emission) fn run(
     if run.attempted == 0 {
         return;
     }
-    let mut evidence = receipt("parity.linked-render-replay.v1");
+    let (method, mut evidence) = if render {
+        (METHOD, render_receipt())
+    } else {
+        (access::METHOD, access::evidence())
+    };
     evidence["resource_budget"]["trials"] = json!(BATCHES * LIMIT);
+    let linker = evidence["linker"]
+        .as_object_mut()
+        .expect("linked replay policy");
+    let limits = json!({"model":"crossed-esm-v1","audited":[false,false,true,true],"order":[0,1,1,0],"graphs":2,"max_batches":BATCHES,"batch_pairs":LIMIT,"scheduling_seconds":60,
+        "batches":run.batches,"failed_batches":run.failed,"attempted":run.attempted});
+    if let Json::Object(items) = limits {
+        linker.extend(items);
+    }
+    if let Err(err) = record_witnesses(
+        method,
+        run.found,
+        changes,
+        &mut evidence,
+        &json!({"node":"v26.13.1"}),
+    ) {
+        evidence["diagnostic"] = json!(err);
+    }
+    evidence["duration_ms"] = json!(start.elapsed().as_secs_f64() * 1000.);
+    report[method] = evidence;
+}
+
+fn render_receipt() -> Json {
+    let mut evidence = receipt("parity.linked-render-replay.v1");
     evidence["scope"] = json!(
         "Paired host edits in synchronous named exports under each complete linked Git graph. No production, hydration, accessibility or route guarantee."
     );
@@ -229,17 +284,6 @@ pub(in crate::app::emission) fn run(
     ]);
     evidence["linker"] = json!({"packages_sha256":[server::REACT,server::DOM,descriptors::JSX,server::SERVER],"cnfast_sha256":providers::CN,
         "abstract_rule":{"theorem":"Parity.LinkedRender.crossed","checked_during_emission":false,"sha256":sha256(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/../parity-core/proofs/LinkedRender.lean")))},
-        "model":"crossed-esm-v1","audited":[false,false,true,true],"order":[0,1,1,0],"graphs":2,"html_bytes":8192,"max_batches":BATCHES,"batch_pairs":LIMIT,"scheduling_seconds":60,
-        "batches":run.batches,"failed_batches":run.failed,"attempted":run.attempted});
-    if let Err(err) = record_witnesses(
-        METHOD,
-        run.found,
-        changes,
-        &mut evidence,
-        &json!({"node":"v26.13.1"}),
-    ) {
-        evidence["diagnostic"] = json!(err);
-    }
-    evidence["duration_ms"] = json!(start.elapsed().as_secs_f64() * 1000.);
-    report[METHOD] = evidence;
+        "html_bytes":8192});
+    evidence
 }

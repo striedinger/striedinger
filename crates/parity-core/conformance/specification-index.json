@@ -1038,6 +1038,12 @@
       "line": 28843,
       "url": "https://tc39.es/ecma262/#sec-getexportednames",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L28843"
+    },
+    {
+      "id": "sec-try-statement-runtime-semantics-evaluation",
+      "line": 23558,
+      "url": "https://tc39.es/ecma262/#sec-try-statement-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L23558"
     }
   ]
 }

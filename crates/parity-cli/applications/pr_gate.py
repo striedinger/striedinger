@@ -10,9 +10,9 @@ from jsonschema import Draft202012Validator, ValidationError
 from referencing import Registry, Resource
 
 from csp_witness import confirm
+from linked_evidence import verify_linked_graphs
 from loading_evidence import verify_loading
 from promise_witness import confirm_promises
-from render_evidence import verify_render_graphs
 
 
 HERE = Path(__file__).resolve().parent
@@ -57,6 +57,15 @@ def inventory(repo, base, candidate):
     return paths, blocked
 
 
+def worker_digest():
+    directory = HERE.parent / "src/app/emission"
+    source = (directory / "replay.mts").read_bytes()
+    link = b'import { context, hash, linkedBatch, renderer, renderPair } from "./realm.mjs";'
+    if source.count(link) != 1:
+        raise ValueError("Unbound replay worker")
+    return hashlib.sha256(source.replace(link, (directory / "realm.mts").read_bytes())).hexdigest()
+
+
 def verify_descriptors(report):
     receipt = report.get("descriptor_replay", {})
     rows = [row for row in report["changes"] if row["method"] == "descriptor_replay"]
@@ -64,10 +73,9 @@ def verify_descriptors(report):
         if rows:
             raise ValueError("Missing descriptor evidence")
         return
-    worker = HERE.parent / "src/app/emission/replay.mts"
     matches = report["script_checks"]["analysis"]["matches"]
     if (len(rows) != receipt["confirmed_exports"] or len(rows) != len(matches)
-            or receipt["worker_sha256"] != hashlib.sha256(worker.read_bytes()).hexdigest()):
+            or receipt["worker_sha256"] != worker_digest()):
         raise ValueError("Different descriptor worker or counts")
     for index, (row, pair) in enumerate(zip(rows, matches, strict=True)):
         before, after = pair["sites"]
@@ -86,10 +94,9 @@ def verify_namespaces(report):
         if rows:
             raise ValueError("Missing namespace evidence")
         return
-    worker = HERE.parent / "src/app/emission/replay.mts"
     encoded = json.dumps(rows, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
     if (len(rows) != receipt["confirmed_modules"]
-            or receipt["worker_sha256"] != hashlib.sha256(worker.read_bytes()).hexdigest()
+            or receipt["worker_sha256"] != worker_digest()
             or receipt["witnesses_sha256"] != hashlib.sha256(encoded).hexdigest()):
         raise ValueError("Changed namespace evidence")
     changes = {r["runtime_path"]: r for r in report["changes"]}
@@ -127,11 +134,10 @@ def witnessed_rows(report, method, version):
         if rows:
             raise ValueError("Missing replay evidence")
         return []
-    worker = HERE.parent / "src/app/emission/replay.mts"
     encoded = json.dumps(rows, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
     count = sum(len(row["replay"]["cases"]) for row in rows) if method == "async_iteration_replay" else len(rows)
     if (receipt["schema_version"] != version or count != receipt["confirmed_exports"]
-            or receipt["worker_sha256"] != hashlib.sha256(worker.read_bytes()).hexdigest()
+            or receipt["worker_sha256"] != worker_digest()
             or receipt["witnesses_sha256"] != hashlib.sha256(encoded).hexdigest()):
         raise ValueError("Changed replay evidence")
     return rows
@@ -175,9 +181,12 @@ def verify_dispatch(report):
             raise ValueError("Invalid receiver witness")
 
 
-def verify_regexp_observations(report):
+def verify_regexp_observations(report, sources):
     rows = witnessed_rows(report, "regexp_exec_replay", "parity.regexp-exec-replay.v1")
     rows += witnessed_rows(report, "regexp_get_replay", "parity.regexp-get-replay.v1")
+    linked = witnessed_rows(report, "linked_exec_replay", "parity.linked-exec-replay.v1")
+    verify_linked_graphs(report, linked, "linked_exec_replay", sources)
+    rows.extend(linked)
     if not rows:
         return
     changes = {r["runtime_path"]: r for r in report["changes"]}
@@ -190,6 +199,12 @@ def verify_regexp_observations(report):
         if (not item or item["paths"] != [path, path] or item["sha256"] != row["emitted_sha256"]
                 or item["status"] != "UNSUPPORTED" or row["emitted_sha256"][0] == row["emitted_sha256"][1]):
             raise ValueError("Invalid RegExp observation subject")
+        if row["method"] == "linked_exec_replay":
+            bits = witness["escaped_unicode"]
+            if (len(set(witness["inputs"])) > 1 or any(a >= b for a, b in witness["declarations"])
+                    or bits[0] == bits[1] or witness["runs"] != [bits, bits[::-1]] * 2):
+                raise ValueError("Invalid linked exec observation")
+            continue
         operation = "operation" if row["method"] == "regexp_get_replay" else "call"
         if (witness["escaped_unicode"] != [s["unicode"] for s in witness["sites"]]
                 or any(s[k][0] >= s[k][1] for s in witness["sites"] for k in (operation, "pattern"))):
@@ -197,9 +212,9 @@ def verify_regexp_observations(report):
         verify_dependencies(row, witness["dependencies"], changes, seen)
 
 
-def verify_static_renders(report):
+def verify_static_renders(report, sources):
     linked = witnessed_rows(report, "linked_render_replay", "parity.linked-render-replay.v1")
-    verify_render_graphs(report, linked)
+    verify_linked_graphs(report, linked, "linked_render_replay", sources)
     rows = witnessed_rows(report, "static_render_replay", "parity.static-render-replay.v1")
     rows.extend(linked)
     if not rows:
@@ -278,8 +293,9 @@ def verify_iterations(report):
 def verify_replays(report):
     verify_loading(report)
     verify_iterations(report)
-    verify_regexp_observations(report)
-    verify_static_renders(report)
+    linked_sources = {}
+    verify_regexp_observations(report, linked_sources)
+    verify_static_renders(report, linked_sources)
     verify_captures(report)
     verify_dispatch(report)
     verify_namespaces(report)
@@ -291,13 +307,12 @@ def verify_replays(report):
             raise ValueError("Missing replay evidence")
         return
     probes = report["string_probes"]
-    worker = HERE.parent / "src/app/emission/replay.mts"
-    interpreter = worker.with_name("probes.js.fixture")
+    interpreter = HERE.parent / "src/app/emission/probes.js.fixture"
     encoded = json.dumps(probes["files"], ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
     if (receipt["schema_version"] != "parity.string-replay.v2"
             or receipt["witnesses_sha256"] != hashlib.sha256(encoded).hexdigest()
             or receipt["node"] != probes["node"] or receipt["confirmed_exports"] != probes["different_exports"]
-            or receipt["worker_sha256"] != hashlib.sha256(worker.read_bytes()).hexdigest()
+            or receipt["worker_sha256"] != worker_digest()
             or probes["interpreter_sha256"] != hashlib.sha256(interpreter.read_bytes()).hexdigest()):
         raise ValueError("Different string replay tools or counts")
     expected = {}

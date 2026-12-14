@@ -44,8 +44,8 @@ def verify_providers(side, graph, extra, bindings):
         raise ValueError("Unreachable workspace provider")
 
 
-def verify_render_graphs(report, rows):
-    receipt = report.get("linked_render_replay")
+def verify_linked_graphs(report, rows, method, sources):
+    receipt = report.get(method)
     if not receipt:
         return
     policy = receipt["linker"]
@@ -54,9 +54,8 @@ def verify_render_graphs(report, rows):
     if (report["origin"]["kind"] != "git" or "candidate" not in report["origin"]
             or policy["failed_batches"] > batches or not batches <= total <= batches * policy["batch_pairs"]
             or len(rows) > min(total, (batches - policy["failed_batches"]) * policy["batch_pairs"])):
-        raise ValueError("Invalid linked render inventory")
+        raise ValueError("Invalid linked inventory")
     changes = {row["runtime_path"]: row for row in report["changes"]}
-    sources = {}
     bindings = {}
     for row in rows:
         direct = []
@@ -64,8 +63,12 @@ def verify_render_graphs(report, rows):
             requests = {}
             modules = graph["modules"]
             direct.append(verify_graph(row, modules, side, changes, sources, requests))
+            if method == "linked_exec_replay":
+                if requests or graph["providers"]:
+                    raise ValueError("Nonlocal exec provider")
+                continue
             if len(modules) == 1 and set(requests) <= RUNTIME:
                 raise ValueError("Empty linked context")
             verify_providers(side, graph, requests, bindings)
         if direct[0] != direct[1]:
-            raise ValueError("Incompatible render roots")
+            raise ValueError("Incompatible linked roots")

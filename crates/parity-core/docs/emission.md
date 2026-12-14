@@ -796,6 +796,34 @@ Change the literal to `/z/u`, keeping the export name. Even a caller passing the
 
 **Proof boundary.** Run `lean crates/parity-core/proofs/RegExpGet.lean`. The [completion model](../proofs/RegExpGet.lean) proves abrupt propagation for a direct read, argument failure before a symbol read, and distinction given a reached getter and opposite Unicode flags. It abstracts normal values and other exceptions. It assumes the property mapping, getter behavior and ordinary receiver access. The [tests](../../parity-cli/applications/regexp_get_cases.py) pin the theorem source and audit its axioms. The runtime comparison relies on TypeScript emission, Oxc binding analysis, prefix extraction, module linking and the replay worker. It does not run Lean. The gate checks evidence consistency and hashes. Rebuild from trusted inputs to authenticate a report.
 
+### Following an inherited exec getter through linked calls
+
+The default Git comparison can distinguish synchronous exports under a particular ECMAScript caller. Consider adding the Unicode flag to the regex in this module.
+
+```js
+import { prepare } from "./lib.js";
+export function parse(x) {
+  const pattern = /z/;
+  try {
+    return pattern.test(prepare(x));
+  } finally {
+    void 1;
+  }
+}
+```
+
+With `prepare(x)` returning `x.trim()`, calling either version with `"a"` normally returns false. A caller can also install an accessor on the original RegExp prototype after the module graph finishes evaluating. In the comparison environment its getter reads the receiver's intrinsic Unicode bit and throws one of two objects known only to the caller. The caller can tell which object escaped by identity. This distinction is excluded by the optional policy requiring unmodified RegExp data properties.
+
+**Specification.** [OrdinaryGet](https://tc39.es/ecma262/#sec-ordinaryget) preserves the receiver on inherited reads. [RegExp.prototype.test](https://tc39.es/ecma262/#sec-regexp.prototype.test) performs ToString before [RegExpExec](https://tc39.es/ecma262/#sec-regexpexec) gets `exec`. Other calls and direct property reads may reach the same accessor. The captured [unicode getter](https://tc39.es/ecma262/#sec-get-regexp.prototype.unicode) invokes [RegExpHasFlag](https://tc39.es/ecma262/#sec-regexphasflag) on the actual receiver. It inspects the internal original flags even if the receiver has an own property named unicode. Only a Boolean result selects a token. [Throw](https://tc39.es/ecma262/#sec-throw-statement-runtime-semantics-evaluation) produces an abrupt completion. [Try evaluation](https://tc39.es/ecma262/#sec-try-statement-runtime-semantics-evaluation) permits the handler or cleanup to replace it. Require one invocation of the getter and the chosen object to escape the entire exported call.
+
+**Search and replay.** Examine unresolved pairs of original emissions in the default profile. Count RegExp literals with and without the Unicode flag. Search when the counts change and both modules contain a literal. Among named directly exported function declarations with the same arity, prefer different declaration bytes, then sort by export name. Try at most eight shared synchronous non-generator declarations without rest parameters. Pass undefined this and one primitive string per parameter, up to six. Try all `"a"`, then all empty strings, or a single empty argument list for arity zero. A missed target, identical result, unrelated exception, suppressed token, second getter invocation or failed setup gives no credit.
+
+Use the [closed graph loader](#distinguishing-jsx-roots-with-linked-dependencies) with local requests only. Single modules also qualify. Require matching direct request maps and original module hashes. Capture the intrinsics and allocate the frozen tokens before module evaluation. Install the getter only after successful evaluation. Each graph fixes all providers, then substitutes the two roots in separate fresh realms. Repeat in reverse order with monitoring. The audit rejects non-string calls to the intrinsic test, including indirect calls, because of the pinned engine's coercion ordering limitation. Require exactly the same ordered distinction across both graphs and both orders. Stopping limits are 16 batches of six module pairs, 1 MiB per batch, five wall seconds per worker and a 60 second scheduling window. Unfinished work remains unresolved.
+
+Inspect `linked_exec_replay` and the matching rows under `changes`. Each witness binds the graphs, root declarations, argument strings and four ordered pairs of thrown token indices. For each graph the first pair records original then candidate. The second records monitored candidate then monitored original. The [worker](../../parity-cli/src/app/emission/replay.rs) embeds the [realm setup](../../parity-cli/src/app/emission/realm.mts) into the replay driver. The gate recomputes the SHA-256 of the resulting program, validates graph closure and witness ordering, and requires the selector hashes. Reproduce observations from trusted Git objects to authenticate them.
+
+**Trust.** The [Lean theorems](../proofs/LinkedExec.lean) check the implications of accepted observations, including independence from provider selection and rejection of a caught token. They assume the executions and the mapping to completions. CI checks their dependencies separately. No Lean proof runs during emission. Trust the Git snapshots, TypeScript, Oxc, host, QuickJS, monitoring, isolation, worker and exception transport. This concrete caller establishes a distinction in the stated environment. It does not establish a production regression, application reachability, or equivalence on any inputs where the observations agree.
+
 ### Direct regular expression tests and matches
 
 ```sh
