@@ -44,7 +44,7 @@ def verify_providers(side, graph, extra, bindings):
         raise ValueError("Unreachable workspace provider")
 
 
-def verify_linked_graphs(report, rows, method, sources):
+def verify_linked_graphs(report, rows, method, sources, providers=None):
     receipt = report.get(method)
     if not receipt:
         return
@@ -56,7 +56,7 @@ def verify_linked_graphs(report, rows, method, sources):
             or len(rows) > min(total, (batches - policy["failed_batches"]) * policy["batch_pairs"])):
         raise ValueError("Invalid linked inventory")
     changes = {row["runtime_path"]: row for row in report["changes"]}
-    bindings = {}
+    bindings = providers if providers is not None else {}
     for row in rows:
         direct = []
         for side, graph in enumerate(row["replay"]["graphs"]):

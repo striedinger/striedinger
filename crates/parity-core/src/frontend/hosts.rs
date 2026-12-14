@@ -1,3 +1,5 @@
+mod components;
+pub use components::{ComponentTarget, component_targets};
 mod server;
 pub use server::{StaticRender, static_renders};
 mod linked;

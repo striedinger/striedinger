@@ -1068,6 +1068,24 @@
       "line": 40874,
       "url": "https://tc39.es/ecma262/#sec-array.prototype.flatmap",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L40874"
+    },
+    {
+      "id": "sec-ordinaryownpropertykeys",
+      "line": 13266,
+      "url": "https://tc39.es/ecma262/#sec-ordinaryownpropertykeys",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L13266"
+    },
+    {
+      "id": "sec-json.parse",
+      "line": 47620,
+      "url": "https://tc39.es/ecma262/#sec-json.parse",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L47620"
+    },
+    {
+      "id": "sec-json.stringify",
+      "line": 47912,
+      "url": "https://tc39.es/ecma262/#sec-json.stringify",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L47912"
     }
   ]
 }

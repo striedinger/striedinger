@@ -206,35 +206,32 @@ fn summarize(
             "runtime_syntax_identity",
         "PROVEN_EQUIVALENT" if !identities.is_empty() => "runtime_binding_identity",
         "PROVEN_EQUIVALENT" => "emitted_byte_identity",
-        "NOT_EQUIVALENT" if report["string_replay"]["status"] == "NOT_EQUIVALENT" =>
-            "runtime_string_replay",
-        "NOT_EQUIVALENT" if report["descriptor_replay"]["status"] == "NOT_EQUIVALENT" =>
-            "runtime_descriptor_replay",
-        "NOT_EQUIVALENT" if report["namespace_replay"]["status"] == "NOT_EQUIVALENT" =>
-            "runtime_namespace_replay",
-        "NOT_EQUIVALENT" if report["regexp_exec_replay"]["status"] == "NOT_EQUIVALENT" =>
-            "runtime_regexp_exec_replay",
-        "NOT_EQUIVALENT" if report["regexp_get_replay"]["status"] == "NOT_EQUIVALENT" =>
-            "runtime_regexp_get_replay",
-        "NOT_EQUIVALENT" if report["linked_callback_replay"]["status"] == "NOT_EQUIVALENT" =>
-            "runtime_linked_callback_replay",
-        "NOT_EQUIVALENT" if report["linked_exec_replay"]["status"] == "NOT_EQUIVALENT" =>
-            "runtime_linked_exec_replay",
-        "NOT_EQUIVALENT" if report["linked_render_replay"]["status"] == "NOT_EQUIVALENT" =>
-            "runtime_linked_render_replay",
-        "NOT_EQUIVALENT" if report["static_render_replay"]["status"] == "NOT_EQUIVALENT" =>
-            "runtime_static_render_replay",
-        "NOT_EQUIVALENT" if report["async_iteration_replay"]["status"] == "NOT_EQUIVALENT" =>
-            "runtime_async_iteration_replay",
-        "NOT_EQUIVALENT" if report["capture_replay"]["status"] == "NOT_EQUIVALENT" =>
-            "runtime_capture_replay",
-        "NOT_EQUIVALENT" if report["dispatch_replay"]["status"] == "NOT_EQUIVALENT" =>
-            "runtime_dispatch_replay",
-        "NOT_EQUIVALENT" if report["loading_replay"]["status"] == "NOT_EQUIVALENT" =>
-            "runtime_loading_replay",
-        "SOLVER_VERIFIED" | "NOT_EQUIVALENT" => "emitted_selectors",
+        "NOT_EQUIVALENT" => replay_evidence(report),
+        "SOLVER_VERIFIED" => "emitted_selectors",
         _ => "partial_emission",
     });
+}
+
+fn replay_evidence(report: &Json) -> &'static str {
+    [
+        ("string_replay", "runtime_string_replay"),
+        ("descriptor_replay", "runtime_descriptor_replay"),
+        ("namespace_replay", "runtime_namespace_replay"),
+        ("regexp_exec_replay", "runtime_regexp_exec_replay"),
+        ("regexp_get_replay", "runtime_regexp_get_replay"),
+        ("linked_callback_replay", "runtime_linked_callback_replay"),
+        ("linked_exec_replay", "runtime_linked_exec_replay"),
+        ("component_render_replay", "runtime_component_render_replay"),
+        ("linked_render_replay", "runtime_linked_render_replay"),
+        ("static_render_replay", "runtime_static_render_replay"),
+        ("async_iteration_replay", "runtime_async_iteration_replay"),
+        ("capture_replay", "runtime_capture_replay"),
+        ("dispatch_replay", "runtime_dispatch_replay"),
+        ("loading_replay", "runtime_loading_replay"),
+    ]
+    .into_iter()
+    .find_map(|(key, kind)| (report[key]["status"] == "NOT_EQUIVALENT").then_some(kind))
+    .unwrap_or("emitted_selectors")
 }
 
 fn compare_outputs(
