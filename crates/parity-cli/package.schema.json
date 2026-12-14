@@ -4,34 +4,16 @@
   "type": "object",
   "properties": {
     "schema_version": { "const": "parity.package.v1" },
-    "semantic_model": { "const": "closed-package-esm-v1" },
+    "semantic_model": { "enum": ["closed-package-esm-v1", "package-export-map-v1"] },
     "rule": { "$ref": "urn:parity:initialization:v1#/properties/rule" },
     "specification_revision": {
       "$ref": "urn:parity:initialization:v1#/properties/specification_revision"
     },
-    "assumptions": {
-      "const": [
-        "Stable snapshots and the pinned TypeScript emission. Only emitted strict ESM is executed.",
-        "A fresh registry and synchronous acyclic evaluation per entry. Loading exact case-sensitive relative paths from the snapshot is total and invisible. Module identity is its normalized path.",
-        "No reentrant module loading or observation of source, positions, stacks, error wording, registry, weak reachability, instrumentation, timing or resource limits.",
-        "Only the unchanged root package.json exports map selects entries. Targets denote exact source files under pinned isolated ESM emission. No other entry mechanism, conditional resolution, filesystem or private path observation."
-      ]
-    },
-    "input_domain": { "$ref": "urn:parity:initialization:v1#/properties/input_domain" },
-    "observable_equivalence": {
-      "$ref": "urn:parity:initialization:v1#/properties/observable_equivalence"
-    },
-    "scope": {
-      "const": "Every literal package export as a fresh public entry. No private path, bundler, framework, native package loader, build or type API guarantee."
-    },
-    "trusted_computing_base": {
-      "const": [
-        "Git, OS, filesystem, SHA-256 and pinned TypeScript native compiler and libraries",
-        "Oxc 0.161.0 strict ESM syntax, spans and references",
-        "Parity record extraction, live binding resolution, inert declaration classification and graph traversal",
-        "Parity manifest decoding, public target mapping, executable body pairing and live cell correspondence"
-      ]
-    },
+    "assumptions": true,
+    "input_domain": true,
+    "observable_equivalence": true,
+    "scope": true,
+    "trusted_computing_base": true,
     "resource_budget": {
       "const": {
         "address_space_mib": 3072,
@@ -111,7 +93,7 @@
         "unresolved": { "const": 0 }
       }
     },
-    "evidence_kind": { "const": "package_initialization" },
+    "evidence_kind": { "enum": ["package_initialization", "package_emitted_identity"] },
     "package_rule": {
       "const": {
         "checked_during_emission": false,
@@ -120,12 +102,64 @@
         "theorem": "Parity.Package.entries"
       }
     },
-    "manifest_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" }
+    "manifest_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+    "resolution_rule": {
+      "const": {
+        "model": "package-resolution-v1",
+        "theorem": "Parity.PackageResolution.sameEntry",
+        "sha256": "c4a8592d263729a4432dada306a121aa9f0c8ee0fc6c210041016cf769defce1",
+        "checked_during_emission": false
+      }
+    },
+    "resolution": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 128,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "subpath",
+          "key",
+          "condition",
+          "target",
+          "source",
+          "runtime",
+          "emitted_sha256"
+        ],
+        "properties": {
+          "subpath": { "type": "string", "minLength": 1 },
+          "key": { "type": "string", "minLength": 1 },
+          "condition": { "type": ["string", "null"], "minLength": 1 },
+          "target": { "type": "string", "minLength": 1 },
+          "source": { "type": "string", "minLength": 1 },
+          "runtime": { "type": "string", "minLength": 1 },
+          "emitted_sha256": { "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256" }
+        }
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source", "runtime", "source_sha256", "emitted_sha256"],
+        "properties": {
+          "source": { "type": "string", "minLength": 1 },
+          "runtime": { "type": "string", "minLength": 1 },
+          "source_sha256": { "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256" },
+          "emitted_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" }
+        }
+      }
+    }
   },
   "required": [
     "schema_version",
     "semantic_model",
-    "rule",
     "specification_revision",
     "assumptions",
     "input_domain",
@@ -137,14 +171,12 @@
     "compiler",
     "compiler_ms",
     "duration_ms",
-    "status",
-    "package_rule"
+    "status"
   ],
   "additionalProperties": false,
   "if": { "properties": { "status": { "const": "PROVEN_EQUIVALENT" } } },
   "then": {
     "required": [
-      "graph",
       "coverage",
       "evidence_kind",
       "snapshot_sha256",
@@ -152,11 +184,14 @@
       "origin",
       "manifest_sha256"
     ],
-    "properties": { "diagnostic": false }
+    "properties": { "diagnostic": false },
+    "if": { "properties": { "evidence_kind": { "const": "package_initialization" } } },
+    "then": { "required": ["graph"] },
+    "else": { "required": ["artifacts"] }
   },
   "else": {
     "required": ["diagnostic"],
-    "properties": { "graph": false, "coverage": false, "evidence_kind": false }
+    "properties": { "graph": false, "coverage": false, "evidence_kind": false, "artifacts": false }
   },
   "$defs": {
     "module": {
@@ -214,5 +249,104 @@
         }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "semantic_model": { "const": "package-export-map-v1" } } },
+      "then": {
+        "required": ["resolution", "resolution_rule"],
+        "properties": {
+          "status": { "const": "PROVEN_EQUIVALENT" },
+          "scope": {
+            "const": "Canonical public subpaths reaching emitted sources on either side, checked for every flat condition branch. No bundler, type API, deployment or native loader guarantee."
+          }
+        },
+        "if": { "properties": { "evidence_kind": { "const": "package_emitted_identity" } } },
+        "then": {
+          "properties": {
+            "graph": false,
+            "package_rule": false,
+            "rule": false,
+            "input_domain": {
+              "const": "All runtime inputs under the shared emission and loader contract."
+            },
+            "observable_equivalence": {
+              "const": "Identical emitted bytes, source and runtime paths and fixed non-module artifacts. No claim that linking succeeds."
+            },
+            "assumptions": {
+              "const": [
+                "Stable snapshots and identical execution environment, dependency resolution, external inputs and host choices.",
+                "Only the pinned isolated TypeScript emission and unchanged non-module artifacts are consumed. No observation of original source or builds.",
+                "The unchanged exports map is authoritative. Exact case-sensitive source targets, canonical subpaths and the same active conditions on both sides. No private paths or other entry mechanisms."
+              ]
+            },
+            "trusted_computing_base": {
+              "const": [
+                "Git, OS, filesystem, SHA-256 and pinned TypeScript native compiler and libraries",
+                "Parity snapshot comparison, manifest decoding and public target mapping"
+              ]
+            }
+          }
+        },
+        "else": {
+          "required": ["rule", "package_rule"],
+          "properties": {
+            "artifacts": false,
+            "input_domain": { "$ref": "urn:parity:initialization:v1#/properties/input_domain" },
+            "observable_equivalence": {
+              "$ref": "urn:parity:initialization:v1#/properties/observable_equivalence"
+            },
+            "trusted_computing_base": {
+              "const": [
+                "Git, OS, filesystem, SHA-256 and pinned TypeScript native compiler and libraries",
+                "Oxc 0.161.0 strict ESM syntax, spans and references",
+                "Parity record extraction, live binding resolution, inert declaration classification and graph traversal",
+                "Parity manifest decoding, public target mapping, executable body pairing and live cell correspondence"
+              ]
+            },
+            "assumptions": {
+              "const": [
+                "Stable snapshots and the pinned TypeScript emission. Only emitted strict ESM is executed.",
+                "A fresh registry and synchronous acyclic evaluation per entry. Loading exact case-sensitive relative paths from the snapshot is total and invisible. Module identity is its normalized path.",
+                "No reentrant module loading or observation of source, positions, stacks, error wording, registry, weak reachability, instrumentation, timing or resource limits.",
+                "The unchanged exports map is authoritative. Exact case-sensitive source targets, canonical subpaths and the same active conditions on both sides. No private paths or other entry mechanisms."
+              ]
+            }
+          }
+        }
+      },
+      "else": {
+        "required": ["rule", "package_rule"],
+        "properties": {
+          "scope": {
+            "const": "Every literal package export as a fresh public entry. No private path, bundler, framework, native package loader, build or type API guarantee."
+          },
+          "assumptions": {
+            "const": [
+              "Stable snapshots and the pinned TypeScript emission. Only emitted strict ESM is executed.",
+              "A fresh registry and synchronous acyclic evaluation per entry. Loading exact case-sensitive relative paths from the snapshot is total and invisible. Module identity is its normalized path.",
+              "No reentrant module loading or observation of source, positions, stacks, error wording, registry, weak reachability, instrumentation, timing or resource limits.",
+              "Only the unchanged root package.json exports map selects entries. Targets denote exact source files under pinned isolated ESM emission. No other entry mechanism, conditional resolution, filesystem or private path observation."
+            ]
+          },
+          "input_domain": { "$ref": "urn:parity:initialization:v1#/properties/input_domain" },
+          "observable_equivalence": {
+            "$ref": "urn:parity:initialization:v1#/properties/observable_equivalence"
+          },
+          "trusted_computing_base": {
+            "const": [
+              "Git, OS, filesystem, SHA-256 and pinned TypeScript native compiler and libraries",
+              "Oxc 0.161.0 strict ESM syntax, spans and references",
+              "Parity record extraction, live binding resolution, inert declaration classification and graph traversal",
+              "Parity manifest decoding, public target mapping, executable body pairing and live cell correspondence"
+            ]
+          },
+          "resolution": false,
+          "resolution_rule": false,
+          "artifacts": false,
+          "evidence_kind": { "const": "package_initialization" }
+        }
+      }
+    }
+  ]
 }

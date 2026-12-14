@@ -153,15 +153,53 @@ export { value, inc } from "./private.mjs";
 
 The new module layout has a different file set. Both public imports still expose the same live cell through their respective aliases. A copy of the variable in a second module could break that relationship even if both versions read 2 immediately after initialization.
 
-**Boundary.** The root `package.json` must be byte-identical. Use a trusted baseline commit and verifier. The rule reads the snapshot bytes on both sides, requires a single nonempty literal `exports` string or exact subpath map and binds its digest into the report. [Node 26.13.1 package entry points](https://github.com/nodejs/node/blob/e9c277643b0249c50f6e6de5413be8a88ea11b6a/doc/api/packages.md#L284-L408) define the public boundary for package-name imports and explain how direct paths can bypass it. Assume the only consumers use these public entries. Each entry starts with a fresh registry, with the same correspondence across entries. No claim about direct filesystem imports, tooling, a sequence of independently loaded entries or arbitrary Node loader behavior.
+**Literal exports.** The root `package.json` must be byte-identical. Use a trusted baseline commit and verifier. The rule reads the snapshot bytes on both sides, requires a single nonempty literal `exports` string or exact subpath map and binds its digest into the report. [Node 26.13.1 package entry points](https://github.com/nodejs/node/blob/e9c277643b0249c50f6e6de5413be8a88ea11b6a/doc/api/packages.md#L284-L408) define the public boundary for package-name imports and explain how direct paths can bypass it. Assume the only consumers use these public entries. Each entry starts with a fresh registry, with the same correspondence across entries. No claim about direct filesystem imports, tooling, a sequence of independently loaded entries or arbitrary Node loader behavior.
 
-Targets name exact source files. A `.ts`, `.tsx`, `.jsx` or `.js` target maps to its emitted `.js` module. A `.mts` or `.mjs` target maps to `.mjs`. This is a TypeScript emission model. Reject missing or differently cased targets, duplicate keys in the export map, conditions, nulls, arrays, wildcards, directory shortcuts, dot segments and traversal through node_modules. A public map may contain at most 128 entries. All non-module artifacts must stay fixed. No implicit main, browser, framework, build or type-resolution rules are applied.
+Targets name exact source files. A `.ts`, `.tsx`, `.jsx` or `.js` target maps to its emitted `.js` module. A `.mts` or `.mjs` target maps to `.mjs`. This is a TypeScript emission model. Reject missing or differently cased targets, duplicate keys in the export map, nulls, arrays, directory shortcuts, dot segments and traversal through node_modules. Conditions and patterns select the extended model below. A literal map may contain at most 128 entries. All non-module artifacts must stay fixed. No implicit main, browser, framework, build or type-resolution rules are applied.
 
 **Verification.** The [checker](../src/frontend/esm_links/graph/package.rs) resolves the complete static graphs separately within the same limits as closed initialization. It pairs all nonempty executable suffixes by exact bytes, first at identical paths and then by a unique remaining match across paths. It rejects ambiguous copies and unmatched bodies, including unreachable ones. Files consisting only of supported imports and named forwarding may appear or disappear. They still contribute dependencies, link obligations and evaluation order. All named exports resolve to a defining module and binding. Each corresponding body must see corresponding imported cells. Namespace imports require identical paths and matching complete exported cell maps. This preserves namespace identity and [key enumeration](https://tc39.es/ecma262/#sec-module-namespace-exotic-objects-ownpropertykeys) as well as subsequent [live reads](https://tc39.es/ecma262/#sec-module-namespace-exotic-objects-get-p-receiver).
 
 For each manifest key compare the full public export map and the projected initialization order using the same injective body mapping. A changed cell, added observable step, changed effect order or unsupported graph blocks the complete comparison. `--closed-esm` retains its original all-files boundary. Neither profile weakens the default PR policy.
 
 **Evidence.** In [the JSON schema](../../parity-cli/package.schema.json), indices refer to the sorted module list on the corresponding side. Each pair in `bodies` maps an original index to a candidate index. Each public entry records the two roots and evaluation schedules. The manifest, raw snapshots, both emissions and every body are hashed. A schema pass alone cannot authenticate correspondence. Recheck the snapshots with the pinned verifier. The [integration tests](../../parity-cli/applications/package_cases.py) check shared cells through native package imports, independent emission and evidence mutations. [Initialization.lean](../proofs/Initialization.lean) verifies schedule construction for abstract actions. [Package.lean](../proofs/Package.lean) proves that a step simulation transfers through aligned schedules, preserving each related public observation, abrupt outcome or divergence trace. The simulation and observation relation are hypotheses. Establishing them from the JavaScript inputs still trusts the compiler, Oxc, Rust matching and the stated host restrictions. Both proofs are checked separately.
+
+### Patterns and ordered conditions
+
+The same `emission --package-esm` command selects `package-export-map-v1` for a supported conditional or wildcard map. For example, the following rule exposes a server and a default implementation for each public name.
+
+```json
+{
+  "exports": {
+    "./api/*": {
+      "react-server": "./server/*.ts",
+      "default": "./client/*.ts"
+    }
+  }
+}
+```
+
+**Resolution.** Follow [Node's ESM package resolver at 26.13.1](https://github.com/nodejs/node/blob/e9c277643b0249c50f6e6de5413be8a88ea11b6a/lib/internal/modules/esm/resolve.js#L449-L660) for exact matches, pattern precedence and condition order. These are host rules. ECMAScript specifies [linking and evaluation](https://tc39.es/ecma262/#sec-cyclic-module-records), leaving package lookup to the host. [TypeScript bundler resolution](https://www.typescriptlang.org/docs/handbook/modules/reference.html#packagejson-exports) can additionally substitute extensions. Here every target names the actual source, so `./file.js` cannot stand in for `./file.ts`.
+
+1. Read the same root manifest on both sides. Keep exact keys and invert each wildcard target over all emitted source paths in **both** snapshots. This catches newly exposed names and removals. Scope covers public names reaching executable sources in these snapshots. No claim about type-only files, arbitrary invalid requests or files outside the snapshots.
+2. Resolve each resulting key again. Exact matches win, then the longest prefix before the star, then the longest key. A star must start a path segment and capture at least one character, possibly spanning directories. A key may have a suffix without a slash. The single star in the corresponding target must be followed by a supported module extension.
+3. Preserve the declaration order of flat conditions, including at the package root. Require string targets and a final `default`. Verify **every** branch, so whichever enabled branch wins first has evidence. A missing target on either side blocks the comparison. The host must use the same conditions on both sides.
+
+Use case-sensitive ASCII paths under `./` with letters, digits, hyphen, underscore, dot and slash, up to 512 bytes after the prefix. Reject empty, dot, parent and `node_modules` segments. The root key is `.`. Conditions begin with an ASCII letter followed by letters, digits, underscore or hyphen, up to 64 bytes total. Reject duplicate export keys, mixed subpaths and conditions, nested conditions, arrays, nulls and non-module targets. Limits are a 64 KiB manifest, 1–256 modules per tree, 128 keys per map, 128 declared targets and 128 expanded cases including branches.
+
+**Evidence.** The [resolver](../src/frontend/esm_links/graph/package/resolution.rs) records the winning key, condition, target, source, runtime path and both emitted digests per case in `resolution`. Coverage counts distinct public names. Non-module artifacts must remain identical. Two outcomes can discharge the comparison.
+
+- `package_emitted_identity` requires the entire emitted package to have identical paths, source names and JavaScript bytes. Each artifact records the two source digests and the shared output digest. This uses reflexivity under the same host, dependencies, initial environment and observations. External imports can remain opaque. It gives no assurance that linking succeeds or that a production build emits the same bytes as this compiler profile.
+- `package_initialization` checks the closed graphs described above when emitted code changes. Branches sharing a subpath and source reuse one graph entry. Live cells, environments and evaluation order must agree for every entry. Literal maps retain the original profile and graph checks.
+
+[PackageResolution.lean](../proofs/PackageResolution.lean) proves coverage of ordered selection, transfer of agreement to the selected result and completeness of inverse enumeration given a round trip. It assumes the winning rule, the round trip and branch evidence. The correspondence between these hypotheses and the input still trusts Rust, the filesystem snapshots and TypeScript emission. Check the rule independently with `target/release/parity verify-proof crates/parity-core/proofs/PackageResolution.lean`. An unsupported report can stop before the extended profile is selected. Its diagnostic describes the failure and supplies no equivalence evidence.
+
+```sh
+target/release/parity emission --package-esm --root packages/icons \
+  --against 7a3cf79aa607462cf73782ca5bc2a707d70b080a \
+  --candidate c67459fc59bb23edbadb230d3e4129dc9e45e2db
+```
+
+In this comparison 81 changed sources emit the same bytes across 82 modules and 81 public names. This evidence covers the package only. It discharges no changes in consuming applications.
 
 ### Array binding commas and line breaks before a dot
 

@@ -38,10 +38,14 @@ def verify_package(report, outputs, manifest, validator):
     if isinstance(expected, str):
         expected = {".": expected}
     graph = report["graph"]
-    left, right = graph["modules"]
-    if report["coverage"] != {"public_entries": len(expected), "modules": [len(left), len(right)], "unresolved": 0}:
+    if report["coverage"] != {"public_entries": len(expected), "modules": list(map(len, outputs)), "unresolved": 0}:
         raise ValueError("Wrong entry inventory")
-    if [x["subpath"] for x in graph["entries"]] != sorted(expected):
+    verify_graph(graph, outputs, sorted((key, path[2:]) for key, path in expected.items()))
+
+
+def verify_graph(graph, outputs, entries):
+    left, right = graph["modules"]
+    if [(x["subpath"], x["source"]) for x in graph["entries"]] != entries:
         raise ValueError("Missing public entry")
     for modules, emitted in zip((left, right), outputs, strict=True):
         if [m["path"] for m in modules] != sorted(emitted):
@@ -60,9 +64,7 @@ def verify_package(report, outputs, manifest, validator):
         if left[a]["body_sha256"] != right[b]["body_sha256"] or left[a]["inert"] != right[b]["inert"]:
             raise ValueError("Unmatched bodies")
     for entry in graph["entries"]:
-        source = expected[entry["subpath"]][2:]
-        if source != entry["source"]:
-            raise ValueError("Retargeted entry")
+        source = entry["source"]
         runtime = str(Path(source).with_suffix(".mjs" if source.endswith((".mts", ".mjs")) else ".js"))
         a, b = entry["roots"]
         for i, (tree, root) in enumerate(((left, a), (right, b))):
