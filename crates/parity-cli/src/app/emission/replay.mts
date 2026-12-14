@@ -185,7 +185,9 @@ function namespaces(pair: unknown) {
   return sides.map((modules: unknown) => namespaceKeys(path, modules));
 }
 
+const getters = ["test", "exec", "symbol_match", "symbol_replace", "symbol_search", "symbol_split"];
 interface LinkedCall {
+  readonly getter?: string | undefined;
   readonly path: string;
   readonly dependencies: readonly unknown[];
   readonly argument: "a" | "A";
@@ -196,7 +198,7 @@ function dispatch(
   source: unknown,
   name: string,
   methods: readonly string[],
-  mode: "own_methods" | "exec_override",
+  mode: "own_methods" | "exec_override" | "regexp_get",
   linked?: LinkedCall,
 ) {
   if (typeof source !== "string" || source.includes("\0")) return null;
@@ -220,6 +222,13 @@ function dispatch(
       const unicode = read(pattern);
       if (typeof unicode !== "boolean") throw new TypeError();
       throw tokens[unicode ? 1 : 0];
+    }
+    const property = ${JSON.stringify(linked?.getter ?? null)};
+    if (property !== null) {
+      const key = {test:"test", exec:"exec", symbol_match:Symbol.match, symbol_replace:Symbol.replace,
+                   symbol_search:Symbol.search, symbol_split:Symbol.split}[property];
+      Object.defineProperty(RegExp.prototype, key, {configurable:true, get(){distinguish(this)}});
+      return ["a", ...tokens];
     }
     if (${mode === "exec_override"}) {
       RegExp.prototype.exec = function exec(value) {
@@ -264,8 +273,9 @@ function dispatchPair(pair: unknown) {
     sources.length !== 2 ||
     typeof name !== "string" ||
     name.includes("\0") ||
-    (mode !== "exec_override" && mode !== "own_methods") ||
+    (mode !== "exec_override" && mode !== "own_methods" && mode !== "regexp_get") ||
     !Array.isArray(methods) ||
+    (mode === "regexp_get" && methods.length !== 0) ||
     (mode === "exec_override" &&
       (methods.length !== 1 || (methods[0] !== "exec" && methods[0] !== "test"))) ||
     !methods.every((key: unknown): key is string => typeof key === "string")
@@ -277,29 +287,36 @@ function dispatchPair(pair: unknown) {
     if (
       typeof plan !== "object" ||
       plan === null ||
-      mode !== "exec_override" ||
+      (mode !== "exec_override" && mode !== "regexp_get") ||
       !("dependencies" in plan) ||
       !Array.isArray(plan.dependencies) ||
       plan.dependencies.length > 8 ||
       !("path" in plan) ||
       typeof plan.path !== "string" ||
       plan.path.includes("\0") ||
-      !("argument" in plan) ||
-      (plan.argument !== "a" && plan.argument !== "A") ||
       !("arity" in plan) ||
       typeof plan.arity !== "number" ||
       !Number.isInteger(plan.arity) ||
-      plan.arity < 1 ||
+      plan.arity < (mode === "regexp_get" ? 0 : 1) ||
       plan.arity > 8
     )
       throw new TypeError("Invalid linked call");
+    const getter = "getter" in plan ? plan.getter : undefined;
+    const argument = "argument" in plan ? plan.argument : undefined;
+    if (mode === "regexp_get") {
+      if (typeof getter !== "string" || !getters.includes(getter) || argument !== undefined)
+        throw new TypeError("Invalid RegExp getter");
+    } else if (getter !== undefined || (argument !== "a" && argument !== "A"))
+      throw new TypeError("Invalid exec argument");
     linked = {
+      getter: typeof getter === "string" ? getter : undefined,
       dependencies: plan.dependencies,
       path: plan.path,
-      argument: plan.argument,
+      argument: argument === "A" ? "A" : "a",
       arity: plan.arity,
     };
   }
+  if (mode === "regexp_get" && !linked) throw new TypeError("Missing RegExp getter");
   return sources.map((source: unknown) => dispatch(source, name, methods, mode, linked));
 }
 

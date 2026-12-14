@@ -1,3 +1,5 @@
+mod accessor;
+pub use accessor::{AccessObservation, AccessSite, RegExpKey, regexp_access};
 mod observer;
 use super::emitted_jsx::{exported, inspect, name, read, stable};
 pub use observer::{RegExpObservation, regexp_observation};

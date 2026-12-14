@@ -1,6 +1,6 @@
 use super::super::{BTreeMap, MAX_BYTES, sha256};
 use super::{Instant, Json, MAX_TRIALS, Snapshot, Trial, confirm, json, receipt, sources};
-use parity_core::{ProjectFile, regexp_observation, replay_graph};
+use parity_core::{ProjectFile, regexp_access, regexp_observation, replay_graph};
 
 type Files<'a> = BTreeMap<String, ProjectFile<'a>>;
 
@@ -35,10 +35,10 @@ fn trials(
     outputs: &[Snapshot; 2],
     identities: &BTreeMap<String, Json>,
     changes: &[Json],
-) -> Vec<Trial> {
+) -> [Vec<Trial>; 2] {
     let mut files = None;
     let mut budget = MAX_BYTES;
-    let mut selected = Vec::new();
+    let mut selected = [Vec::new(), Vec::new()];
     for (index, row) in changes.iter().enumerate() {
         if row["method"] != "selector" || row["status"] != "UNSUPPORTED" {
             continue;
@@ -49,7 +49,22 @@ fn trials(
         let Ok(roots) = sources(outputs, path, &row["emitted_sha256"], row) else {
             continue;
         };
-        let Some(plan) = regexp_observation([roots[0], roots[1]]) else {
+        let pair = [roots[0], roots[1]];
+        let (mut witness, expected, arity, getter) = if let Some(plan) = regexp_observation(pair) {
+            (
+                json!(plan),
+                plan.sites.each_ref().map(|s| s.unicode),
+                plan.inputs.len(),
+                false,
+            )
+        } else if let Some(plan) = regexp_access(pair) {
+            (
+                json!(plan),
+                plan.sites.each_ref().map(|s| s.unicode),
+                plan.inputs.len(),
+                true,
+            )
+        } else {
             continue;
         };
         let maps =
@@ -68,17 +83,29 @@ fn trials(
             continue;
         };
         budget = remaining;
-        let mut witness = json!(plan);
         witness["dependencies"] = Json::Array(bindings);
-        let input = json!({"sources":roots,"mode":"exec_override","methods":["exec"],"name":plan.export,
-            "linked":{"path":path,"argument":plan.exec_argument,"arity":plan.inputs.len(),"dependencies":bodies}});
-        selected.push(Trial {
+        let mut linked = json!({"path":path,"arity":arity,"dependencies":bodies});
+        if getter {
+            linked["getter"] = witness["property"].clone();
+            witness["abstract_rule"] = json!({"theorem":"Parity.RegExpGet.distinguished","checked_during_emission":false,
+                "sha256":sha256(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/../parity-core/proofs/RegExpGet.lean")))});
+        } else {
+            linked["argument"] = witness["exec_argument"].clone();
+        }
+        let mode = if getter {
+            "regexp_get"
+        } else {
+            "exec_override"
+        };
+        let methods = if getter { json!([]) } else { json!(["exec"]) };
+        let input = json!({"sources":roots,"mode":mode,"methods":methods,"name":witness["export"],"linked":linked});
+        selected[usize::from(getter)].push(Trial {
             index,
             input,
+            expected,
             witness,
-            expected: plan.sites.each_ref().map(|s| s.unicode),
         });
-        if selected.len() == MAX_TRIALS {
+        if selected[0].len() + selected[1].len() == MAX_TRIALS {
             break;
         }
     }
@@ -92,17 +119,39 @@ pub(super) fn run(
     report: &mut Json,
 ) {
     let start = Instant::now();
-    let trials = trials(outputs, identities, changes);
+    let [exec, get] = trials(outputs, identities, changes);
+    observe(exec, report, changes, start, false);
+    observe(get, report, changes, start, true);
+}
+
+fn observe(
+    trials: Vec<Trial>,
+    report: &mut Json,
+    changes: &mut [Json],
+    start: Instant,
+    getter: bool,
+) {
     if trials.is_empty() {
         return;
     }
-    let mut receipt = receipt("parity.regexp-exec-replay.v1");
+    let (method, version) = if getter {
+        ("regexp_get_replay", "parity.regexp-get-replay.v1")
+    } else {
+        ("regexp_exec_replay", "parity.regexp-exec-replay.v1")
+    };
+    let mut receipt = receipt(version);
     receipt["scope"] = json!(
         "Direct synchronous calls in fresh emitted ESM graphs with identical local dependencies. No claim of production reachability."
     );
-    receipt["input_domain"] = json!(
-        "Undefined this and one primitive string containing the letter a per parameter. After initialization install the same RegExp.prototype.exec override on each side. It requires the predicted single string argument and throws a private token selected by the intrinsic unicode getter."
-    );
+    receipt["input_domain"] = if getter {
+        json!(
+            "Undefined this and one primitive string containing the letter a per parameter. After initialization install the same getter on RegExp.prototype at the witness property on each side. It throws a private token selected by the intrinsic unicode getter."
+        )
+    } else {
+        json!(
+            "Undefined this and one primitive string containing the letter a per parameter. After initialization install the same RegExp.prototype.exec override on each side. It requires the predicted single string argument and throws a private token selected by the intrinsic unicode getter."
+        )
+    };
     receipt["observable_equivalence"] = json!(
         "SameValue on the escaped exception relative to two caller-owned tokens. Each token index must match the corresponding sites[].unicode."
     );
@@ -110,9 +159,9 @@ pub(super) fn run(
         "TypeScript emission, Oxc binding analysis, Parity string prefix and module graph extraction",
         "QuickJS WebAssembly, Node isolation, Emscripten and pinned dispatch worker"
     ]);
-    if let Err(reason) = confirm("regexp_exec_replay", trials, changes, &mut receipt) {
+    if let Err(reason) = confirm(method, trials, changes, &mut receipt) {
         receipt["diagnostic"] = json!(reason);
     }
     receipt["duration_ms"] = json!(start.elapsed().as_secs_f64() * 1000.);
-    report["regexp_exec_replay"] = receipt;
+    report[method] = receipt;
 }

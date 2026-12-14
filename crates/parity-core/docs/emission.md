@@ -769,6 +769,33 @@ Compare with `/z/gu`. Calling either export on `"a"` under standard intrinsics r
 
 **Execution and limits.** Existing direct witnesses take precedence. The [linked replay](../../parity-cli/src/app/emission/replay/dispatch/observer.rs) checks the same acyclic local graph and identical dependency bytes on both sides. It declines normalized dependencies, external packages, active initialization and segmenter bridges. Each side runs the complete emitted modules in a fresh isolated QuickJS Wasm guest. Only the correct private object escaping the call after the predicted single string argument can count. Return, catch, failed link, pending jobs and interruption give no credit. Search at most 64 direct exports per root, one predicted call per module pair, nine modules per graph, eight requests per module and 64 trials per worker. The 1 MiB request cap includes JSON escaping and metadata. Trials that do not fit remain unresolved. Standard guest replay limits apply. Only a confirmed difference can update a module verdict. There is no positive proof from this search.
 
+### Observing a RegExp property read
+
+Compare these exports in the default runtime profile.
+
+```js
+export function before(x) {
+  return /z/.test(x());
+}
+```
+
+Change the literal to `/z/u`, keeping the export name. Even a caller passing the string `"a"` can distinguish the exports. Install an inherited getter for `test` after module initialization. It reads the receiver's original Unicode flag via the captured intrinsic getter and throws one of two private objects. The throw precedes the attempted call of `x`. A test based on a replacement for the method body would miss that ordering.
+
+[GetValue](https://tc39.es/ecma262/#sec-getvalue) reads the callee before [EvaluateCall](https://tc39.es/ecma262/#sec-evaluatecall) evaluates its arguments. [OrdinaryGet](https://tc39.es/ecma262/#sec-ordinaryget) preserves the receiver when walking the prototype chain. A string method reads its RegExp argument's symbol property inside the method, after all arguments have evaluated. For example, a throw in the second argument to `x.replace(pattern, fail())` prevents that lookup.
+
+| Operation                                                                                                                                                                                      | Property on RegExp.prototype    | Observation point                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Direct read of `test` or `exec`                                                                                                                                                                | The named key                   | Before argument evaluation, even if no call follows                                                     |
+| [match](https://tc39.es/ecma262/#sec-string.prototype.match)                                                                                                                                   | `Symbol.match`                  | GetMethod                                                                                               |
+| [matchAll](https://tc39.es/ecma262/#sec-string.prototype.matchall), [replaceAll](https://tc39.es/ecma262/#sec-string.prototype.replaceall)                                                     | `Symbol.match`                  | [IsRegExp](https://tc39.es/ecma262/#sec-isregexp), before checking global flags or creating an iterator |
+| [replace](https://tc39.es/ecma262/#sec-string.prototype.replace), [search](https://tc39.es/ecma262/#sec-string.prototype.search), [split](https://tc39.es/ecma262/#sec-string.prototype.split) | Corresponding well-known symbol | GetMethod, even with a zero split limit                                                                 |
+
+**Reachability.** The [frontend](../src/frontend/dispatch/accessor.rs) follows a bounded deterministic prefix on a single concrete input. It passes `"a"` for each of zero to eight plain parameters. It follows stable lexical bindings, direct calls to module function declarations, returns, conditions, short-circuit logic, strict primitive equality, UTF-16 length and selected string operations on `"a"` and `"A"`. Defaults must be skipped by supplied arguments. Unsupported operations, unknown effects, spread evaluation, catches, generators and async bodies stop the search. The limits per export are 256 expression or statement visits, six active function bodies, 16 levels of statements and 32 levels of expressions. The existing graph, export, byte and guest limits apply. Linked exec and getter trials share 64 slots. A qualifying exec plan takes priority for its module. The two receipts measure elapsed time from the start of shared planning. The getter duration includes any preceding linked exec batch.
+
+**Evidence.** The `regexp_get_replay` row names the property, exact argument list, dependency hashes, UTF-8 byte spans of the two operations and literals, predicted bits and escaped tokens in original and candidate order. Both complete emitted graphs must reproduce the predictions in isolated QuickJS guests. Agreement and all failed replays give no equivalence credit. The witness establishes a difference under a caller-installed accessor. It makes no claim about an ordinary production caller, a rendered UI or an environment requiring unmodified intrinsics. This search runs only in the default profile.
+
+**Proof boundary.** Run `lean crates/parity-core/proofs/RegExpGet.lean`. The [completion model](../proofs/RegExpGet.lean) proves abrupt propagation for a direct read, argument failure before a symbol read, and distinction given a reached getter and opposite Unicode flags. It abstracts normal values and other exceptions. It assumes the property mapping, getter behavior and ordinary receiver access. The [tests](../../parity-cli/applications/regexp_get_cases.py) pin the theorem source and audit its axioms. The runtime comparison relies on TypeScript emission, Oxc binding analysis, prefix extraction, module linking and the replay worker. It does not run Lean. The gate checks evidence consistency and hashes. Rebuild from trusted inputs to authenticate a report.
+
 ### Direct regular expression tests and matches
 
 ```sh

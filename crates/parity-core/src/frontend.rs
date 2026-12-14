@@ -92,8 +92,8 @@ pub use captures::{CaptureSite, CaptureTrial, capture_trial};
 mod dispatch;
 mod records;
 pub use dispatch::{
-    DispatchMode, DispatchSite, DispatchWitness, RegExpObservation, regexp_dispatch,
-    regexp_observation,
+    AccessObservation, AccessSite, DispatchMode, DispatchSite, DispatchWitness, RegExpKey,
+    RegExpObservation, regexp_access, regexp_dispatch, regexp_observation,
 };
 mod scripts;
 mod stderr;

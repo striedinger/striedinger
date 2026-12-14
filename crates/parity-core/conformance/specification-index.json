@@ -930,6 +930,36 @@
       "line": 24794,
       "url": "https://tc39.es/ecma262/#sec-runtime-semantics-instantiateasyncgeneratordeclaration",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L24794"
+    },
+    {
+      "id": "sec-property-accessors-runtime-semantics-evaluation",
+      "line": 19502,
+      "url": "https://tc39.es/ecma262/#sec-property-accessors-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L19502"
+    },
+    {
+      "id": "sec-isregexp",
+      "line": 5636,
+      "url": "https://tc39.es/ecma262/#sec-isregexp",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L5636"
+    },
+    {
+      "id": "sec-ecmascript-function-objects-call-thisargument-argumentslist",
+      "line": 13561,
+      "url": "https://tc39.es/ecma262/#sec-ecmascript-function-objects-call-thisargument-argumentslist",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L13561"
+    },
+    {
+      "id": "sec-ordinarycallbindthis",
+      "line": 13619,
+      "url": "https://tc39.es/ecma262/#sec-ordinarycallbindthis",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L13619"
+    },
+    {
+      "id": "sec-ordinarycallevaluatebody",
+      "line": 13716,
+      "url": "https://tc39.es/ecma262/#sec-ordinarycallevaluatebody",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L13716"
     }
   ]
 }
