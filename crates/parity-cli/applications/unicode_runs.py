@@ -26,6 +26,9 @@ def check_unicode_runs(cli, folder, validator, emission):
             local = f"/{pattern}/{flag}"
             repeated = f"/{pattern}/g{flag}"
             source.append(f"""
+export function erase{n}(s: string) {{
+    return s.replaceAll(/{pattern[:-1]}/g{flag}, "");
+}}
 export function run{n}(s: string, sub) {{
     const hit = {local}.exec(s);
     return [{local}.test(s), hit?.index, hit?.[0], s.match({repeated}), s.split({local}),
@@ -60,8 +63,26 @@ export function tail{n}(s: string, sub) {{
     proof = compare(string, verified=True)
     row, = proof["changes"]
     sites = row["regexp_sites"]
-    if len(sites) != 6 * len(patterns) + 2 * len(tails) or any(site.get("run_model") != "unicode-runs-v1" for site in sites):
+    if len(sites) != 7 * len(patterns) + 2 * len(tails) or any(site.get("run_model") != "unicode-runs-v1" for site in sites):
         raise RuntimeError(sites)
+    deletions = [s for s in sites if "empty_replacements" in s]
+    if len(deletions) != len(patterns):
+        raise RuntimeError("Missing empty replacement sites")
+    for root, index in zip(roots, [0, 1], strict=True):
+        data = (root.parent / "out/entry.mjs").read_bytes()
+        for site in deletions:
+            start, end = site["empty_replacements"][index]
+            if data[start:end] != b'""':
+                raise RuntimeError("Wrong replacement offsets")
+    for key, value in [("method", "match"), ("empty_replacements", []), ("run_model", None)]:
+        altered = deepcopy(proof)
+        site = altered["changes"][0]["regexp_sites"][sites.index(deletions[0])]
+        if value is None:
+            del site[key]
+        else:
+            site[key] = value
+        if validator.is_valid(altered):
+            raise RuntimeError(f"Invalid deletion evidence for {key}")
     matched = [s for s in sites if "dot_tail" in s]
     if len(matched) != 2 * len(tails):
         raise RuntimeError(matched)

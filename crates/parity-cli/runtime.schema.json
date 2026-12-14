@@ -5040,6 +5040,9 @@
                   }
                 }
               },
+              "empty_replacements": {
+                "$ref": "#/$defs/regexp/properties/regexp_sites/items/properties/literals"
+              },
               "ascii_letters": {
                 "const": {
                   "model": "ascii-letters-v1",
@@ -5079,6 +5082,16 @@
               "properties": { "method": { "enum": ["test", "exec", "match", "replace"] } }
             },
             "dependentSchemas": {
+              "empty_replacements": {
+                "required": ["run_model"],
+                "properties": {
+                  "method": { "const": "replaceAll" },
+                  "binding": false,
+                  "case_folding": false,
+                  "ascii_letters": false,
+                  "dot_tail": false
+                }
+              },
               "ascii_letters": {
                 "properties": {
                   "method": { "const": "replaceAll" },

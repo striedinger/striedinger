@@ -223,3 +223,58 @@ fn reject_ambiguous_dot_boundaries_and_nonstandard_calls() {
         );
     }
 }
+
+#[test]
+fn deletion_reuses_run_coverage_without_assuming_equal_match_counts() {
+    for atom in [r"[^\w-]", "[^a-z ]", r"\D", r"\S", r"\W", "."] {
+        let plain = format!("s.replaceAll(/{atom}/g,'')");
+        let unicode = plain.replace("/g,", "/gu,");
+        for sources in [[plain.as_str(), unicode.as_str()], [&unicode, &plain]] {
+            assert!(regexp_intrinsic_equivalence(sources).unwrap().is_none());
+            let proof = string_intrinsic_equivalence(sources).unwrap().unwrap();
+            assert_eq!(proof.canonical, plain);
+            let row = &json!(proof.sites)[0];
+            assert_eq!(row["run_model"], "unicode-runs-v1");
+            for (i, source) in sources.iter().enumerate() {
+                let start = source.find("''").unwrap();
+                assert_eq!(row["empty_replacements"][i], json!([start, start + 2]));
+            }
+        }
+    }
+}
+
+#[test]
+fn deletion_requires_one_unconditional_atom_and_inline_empty_substitution() {
+    for src in [
+        r"x.replaceAll(/[^a]/g,'_')",
+        r"x.replaceAll(/[^a]/g,'$&')",
+        r"x.replaceAll(/[^a]/g,empty)",
+        r"x.replaceAll(/[^a]/g,()=>'')",
+        r"x.replaceAll(/[^a]/g,...[''])",
+        r"x.replaceAll(/[^a]/g,'',other)",
+        r"x.replaceAll(/[^a]/gi,'')",
+        r"x.replaceAll(/[^\uD800]/g,'')",
+        r"x.replaceAll(/[^\uD800-\uDFFF]/g,'')",
+        r"x.replaceAll(/[^\W]/g,'')",
+        r"x.replaceAll(/[^a]./g,'')",
+        r"x.replaceAll(/[^a]{2}/g,'')",
+        r"x.replaceAll(/[^a]$/g,'')",
+        r"x.replaceAll(/([^a])/g,'')",
+        r"x.replace(/[^a]/g,'')",
+        r"x.match(/[^a]/g)",
+        r"const re=/[^a]/g;x.replaceAll(re,'')",
+    ] {
+        let other = if src.contains("/gi") {
+            src.replace("/gi", "/giu")
+        } else {
+            src.replace("/g", "/gu")
+        };
+        assert_ne!(src, other);
+        assert!(
+            unicode17_intrinsic_equivalence([src, &other])
+                .unwrap()
+                .is_none(),
+            "{src}"
+        );
+    }
+}
