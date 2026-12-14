@@ -529,13 +529,50 @@ The [worker](../../parity-cli/src/app/emission/replay.mts) creates fresh context
 
 Read `dispatch_replay` for the worker, budgets and SHA-256 of the confirmed rows in report order. Each row binds source and emitted digests, export, method chain, and the two half-open UTF-8 call and pattern ranges in the raw emitted files. The boolean `sites[i].unicode` names the escaped token on that side. A single confirmed module is `NOT_EQUIVALENT`. Any unresolved change still blocks the aggregate. These direct calls make no claim that a typed consumer supplies such an object or a route reaches the export.
 
+### Observing a RegExp receiver through exec
+
+In the default runtime model a caller can set a writable property before calling an export. Consider changing `/a/.test(x)` to `/a/u.test(x)` inside an exported function. Even on primitive strings a legal caller can distinguish them. The following observer is for reviewed examples in an isolated realm. Parity uses a separate QuickJS context for each side.
+
+```js
+function observe(check) {
+  const standard = RegExp.prototype.exec;
+  const read = Object.getOwnPropertyDescriptor(RegExp.prototype, "unicode").get;
+  const off = {},
+    on = {};
+  try {
+    RegExp.prototype.exec = function (value) {
+      if (arguments.length !== 1 || value !== "a") throw new TypeError();
+      throw read.call(this) ? on : off;
+    };
+    check("a");
+  } catch (error) {
+    return error === off ? 0 : error === on ? 1 : null;
+  } finally {
+    RegExp.prototype.exec = standard;
+  }
+  return null;
+}
+```
+
+The original propagates `off` and the candidate propagates `on`. The caller observes exception identity through ordinary JavaScript operations. There is no inspection of source, stack or instruction traces. Read the [pinned clauses](../conformance/specification-index.json) for these steps.
+
+1. [RegExpAlloc](https://tc39.es/ecma262/#sec-regexpalloc) establishes the prototype. The [default attributes of built-in properties](https://tc39.es/ecma262/#sec-ecmascript-standard-built-in-objects) make `RegExp.prototype.exec` writable. [OrdinarySet](https://tc39.es/ecma262/#sec-ordinaryset) updates the property after module initialization. [OrdinaryGet](https://tc39.es/ecma262/#sec-ordinaryget) can find this implementation even for literals created during initialization.
+2. [Test](https://tc39.es/ecma262/#sec-regexp.prototype.test) applies ToString first. [RegExpExec](https://tc39.es/ecma262/#sec-regexpexec) gets the current `exec` and calls it with the RegExp as receiver. A throw propagates before the check on the result. In a direct `re.exec(x)` call the property lookup occurs before argument evaluation. The replacement receives the argument directly. The [original exec algorithm](https://tc39.es/ecma262/#sec-regexp.prototype.exec) never runs in this case.
+3. The captured intrinsic unicode getter distinguishes the receiver's original flags as above. The result is a counterexample to unrestricted substitution under this module contract. It says nothing about whether any deployed client replaces this method.
+
+**Coercion boundary.** Node and Bun execute a throwing `toString` before entering a replacement `exec` through `test`. The pinned QuickJS build instead passes the object to that callable. Consequently the frontend requires a stable parameter read with the exact primitive string supplied by the caller, including at every forwarding step. ToString on this value is identity. The guest independently checks that `exec` received exactly one argument equal to that string. An object, even a boxed string, cannot produce the token directly. The [application tests](../../parity-cli/applications/dispatch_cases.py) exercise both evaluation orders on Node and Bun. The guest tests reject the object case.
+
+**Report.** `parity.dispatch-replay.v2` identifies the caller in each row. The previous receiver witness uses `replay.mode = "own_methods"`. With `"exec_override"` the only entry in `methods` is `test` or `exec`. The worker sets up the replacement after module initialization and calls the export with undefined `this` and the primitive string `"a"`. Both modes share the preceding limits and require the same kind of caller, export, methods and opposite token indices. Prefer an own-method witness where both are available. The schema still reads v1 reports. The live gate expects the current receipt and worker hash.
+
+Only synchronous direct named exports with the restricted prefix above are considered. Prefix traversal can inspect the first condition of an `if` or conditional expression, a unary operand, the left operand of a binary operation or the object of a member access. No branch outcome is presumed. A prior exception, a suppressed throw or any discrepancy with the predicted pair leaves the change unresolved by this check. All optional assumption profiles disable these replays.
+
 ### Direct regular expression tests and matches
 
 ```sh
 target/release/parity emission --runtime --assume-regexp-intrinsics --against main --root apps/web
 ```
 
-This additional policy selects `isolated-esm-regexp-v1`. Use it only when `RegExp.prototype.test` and `RegExp.prototype.exec` retain their standard data properties and implementations throughout execution, including during argument evaluation and string coercion. Exclude observations of legacy RegExp statics and the source and resource observations already excluded by `--runtime`. The verifier cannot establish these conditions from the application. In particular, an overridden `exec` can inspect `this.unicode` and change a `test` result. The runtime default keeps these edits unresolved. Pin the policy in trusted CI.
+This additional policy selects `isolated-esm-regexp-v1`. Use it only when `RegExp.prototype.test` and `RegExp.prototype.exec` retain their standard data properties and implementations throughout execution, including during argument evaluation and string coercion. Exclude observations of legacy RegExp statics and the source and resource observations already excluded by `--runtime`. The verifier cannot establish these conditions from the application. In particular, an overridden `exec` can inspect `this.unicode` and change a `test` result. The runtime default can refute some such changes through [a replacement exec](#observing-a-regexp-receiver-through-exec). Pin the policy in trusted CI.
 
 For example, `/(\d+):([a-z]+)/.exec(value)` may acquire the `u` flag under this policy. Parity requires a fresh literal as the receiver of a direct `.test` or `.exec` call with one ordinary argument. It checks all changed literals in source order. Each change must toggle only `u` between no flags and exactly `u`. All intervening bytes and both pattern bodies must match exactly. Oxc must produce the same regex AST in both modes, and both trees must pass the grammar check. Calls with a bound regex, optional chains, arbitrary method names and string methods are outside this rule.
 

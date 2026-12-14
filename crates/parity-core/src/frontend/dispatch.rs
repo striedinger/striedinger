@@ -8,8 +8,16 @@ use oxc_semantic::{Scoping, Semantic};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DispatchMode {
+    OwnMethods,
+    ExecOverride,
+}
+
 #[derive(Serialize)]
 pub struct DispatchWitness {
+    pub mode: DispatchMode,
     pub export: String,
     pub methods: Vec<String>,
     pub sites: [DispatchSite; 2],
@@ -87,6 +95,7 @@ fn prefix<'a>(f: &'a Function<'a>, scope: &Scoping) -> Option<(u32, &'a Expressi
         let e = match stmt {
             Statement::ReturnStatement(r) => r.argument.as_ref()?,
             Statement::ExpressionStatement(s) => &s.expression,
+            Statement::IfStatement(s) => &s.test,
             Statement::ForOfStatement(s) if !s.r#await => &s.right,
             Statement::VariableDeclaration(d) if declarations(d, scope) => continue,
             Statement::VariableDeclaration(d)
@@ -139,11 +148,25 @@ fn key(value: &str) -> Option<String> {
     .then(|| value.to_owned())
 }
 
+struct Trace {
+    mode: DispatchMode,
+    methods: Vec<String>,
+    site: DispatchSite,
+}
+
+fn site(call: &oxc_ast::ast::CallExpression<'_>, re: &RegExpLiteral<'_>) -> Option<DispatchSite> {
+    Some(DispatchSite {
+        call: [call.span.start, call.span.end],
+        pattern: [re.span.start, re.span.end],
+        unicode: re.raw?.rsplit_once('/')?.1.contains('u'),
+    })
+}
+
 fn trace<'a>(
     f: &'a Function<'a>,
     sem: &'a Semantic<'a>,
     functions: &BTreeMap<u32, &'a Function<'a>>,
-) -> Option<(Vec<String>, DispatchSite)> {
+) -> Option<Trace> {
     let scope = sem.scoping();
     let (mut slot, mut e) = prefix(f, scope)?;
     for _ in 0..24 {
@@ -156,6 +179,10 @@ fn trace<'a>(
                 &m.object
             }
             Expression::LogicalExpression(l) => &l.left,
+            Expression::BinaryExpression(b) => &b.left,
+            Expression::UnaryExpression(u) => &u.argument,
+            Expression::ConditionalExpression(c) => &c.test,
+            Expression::ComputedMemberExpression(m) => &m.object,
             Expression::CallExpression(c) if !c.optional => {
                 if let Some(id) = read(scope, &c.callee) {
                     let [arg] = c.arguments.as_slice() else {
@@ -170,6 +197,18 @@ fn trace<'a>(
                 let Expression::StaticMemberExpression(m) = c.callee.without_parentheses() else {
                     return None;
                 };
+                let method = m.property.name.as_str();
+                if matches!(method, "test" | "exec")
+                    && let Some(re) = pattern(&m.object, sem)
+                    && let [argument] = c.arguments.as_slice()
+                    && read(scope, argument.as_expression()?) == Some(slot)
+                {
+                    return Some(Trace {
+                        mode: DispatchMode::ExecOverride,
+                        methods: vec![method.to_owned()],
+                        site: site(c, re)?,
+                    });
+                }
                 let mut receiver = &m.object;
                 let mut methods = Vec::new();
                 while let Expression::CallExpression(inner) = receiver.without_parentheses() {
@@ -195,14 +234,11 @@ fn trace<'a>(
                     {
                         return None;
                     }
-                    return Some((
+                    return Some(Trace {
+                        mode: DispatchMode::OwnMethods,
                         methods,
-                        DispatchSite {
-                            call: [c.span.start, c.span.end],
-                            pattern: [re.span.start, re.span.end],
-                            unicode: re.raw?.rsplit_once('/')?.1.contains('u'),
-                        },
-                    ));
+                        site: site(c, re)?,
+                    });
                 }
                 &m.object
             }
@@ -212,7 +248,7 @@ fn trace<'a>(
     None
 }
 
-type Sites = BTreeMap<String, (Vec<String>, DispatchSite)>;
+type Sites = BTreeMap<String, Trace>;
 
 fn sites<'a>(program: &'a Program<'a>, sem: &'a Semantic<'a>) -> Option<Sites> {
     let mut functions = BTreeMap::new();
@@ -254,12 +290,19 @@ pub fn regexp_dispatch(sources: [&str; 2]) -> Option<DispatchWitness> {
         return None;
     }
     let mut second = inspect(b, sites).ok()??;
-    first.into_iter().find_map(|(export, (methods, left))| {
-        let (other, right) = second.remove(&export)?;
-        (left.unicode != right.unicode && methods == other).then_some(DispatchWitness {
-            export,
-            methods,
-            sites: [left, right],
+    first
+        .into_iter()
+        .filter_map(|(export, left)| {
+            let right = second.remove(&export)?;
+            (left.site.unicode != right.site.unicode
+                && left.mode == right.mode
+                && left.methods == right.methods)
+                .then_some(DispatchWitness {
+                    export,
+                    mode: left.mode,
+                    methods: left.methods,
+                    sites: [left.site, right.site],
+                })
         })
-    })
+        .min_by_key(|w| w.mode == DispatchMode::ExecOverride)
 }

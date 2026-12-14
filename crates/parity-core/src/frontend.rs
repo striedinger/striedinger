@@ -86,7 +86,7 @@ mod guarded_calls;
 pub use guarded_calls::{GuardedCalls, guarded_calls};
 mod dispatch;
 mod records;
-pub use dispatch::{DispatchSite, DispatchWitness, regexp_dispatch};
+pub use dispatch::{DispatchMode, DispatchSite, DispatchWitness, regexp_dispatch};
 mod scripts;
 mod stderr;
 pub use scripts::{ScriptSite, script_pair};
