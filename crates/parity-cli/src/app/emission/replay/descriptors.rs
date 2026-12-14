@@ -1,8 +1,12 @@
 use super::{Instant, Json, Snapshot, execute, json, receipt, sha256, sources, workspace};
 
-const JSX: &str = "1e46f15002696985e80c61d47aaa30dabb03c954270a690f5f7dfbbacfa9002b";
+pub(super) const JSX: &str = "1e46f15002696985e80c61d47aaa30dabb03c954270a690f5f7dfbbacfa9002b";
 
 fn runtime() -> Result<String, String> {
+    package("react/cjs/react-jsx-runtime.production.js", JSX)
+}
+
+pub(super) fn package(relative: &str, expected: &str) -> Result<String, String> {
     let testing = workspace()?
         .join("node_modules/@testing-library/react")
         .canonicalize()
@@ -11,12 +15,12 @@ fn runtime() -> Result<String, String> {
         .ancestors()
         .nth(2)
         .ok_or("Missing peer dependencies")?
-        .join("react/cjs/react-jsx-runtime.production.js");
-    let bytes = std::fs::read(path).map_err(|_| "Missing production React JSX runtime")?;
-    if sha256(&bytes) != JSX {
-        return Err("Unknown production React JSX runtime".into());
+        .join(relative);
+    let bytes = std::fs::read(path).map_err(|_| "Missing production React package")?;
+    if sha256(&bytes) != expected {
+        return Err("Unknown production React package".into());
     }
-    String::from_utf8(bytes).map_err(|_| "Invalid JSX runtime".into())
+    String::from_utf8(bytes).map_err(|_| "Invalid React package".into())
 }
 
 fn confirm(

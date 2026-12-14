@@ -3,6 +3,7 @@ mod descriptors;
 pub(super) mod dispatch;
 pub(super) mod iterations;
 pub(super) mod namespaces;
+pub(super) mod server;
 use super::{BTreeMap, Json, Snapshot, json, probes, sha256};
 use std::{path::Path, time::Instant};
 

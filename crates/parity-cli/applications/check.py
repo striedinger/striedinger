@@ -20,6 +20,7 @@ from home_cases import check_home
 from home_host_cases import check_home_hosts
 from csp_cases import check_csp
 from host_cases import check_host_changes, check_host_proofs, check_host_returns
+from static_render_cases import check_static_renders
 from role_cases import check_role_queries
 from subtree_cases import check_subtree_queries
 from list_cases import check_list_queries
@@ -1828,10 +1829,11 @@ def check_runtime(cli, folder):
     check_producers(cli, folder, validator, emission)
     check_linked_keys(cli, folder, validator, emission)
     check_render_paths(cli, folder, validator, emission)
+    check_static_renders(cli, folder, emission)
     check_host_changes(cli, folder, validator, emission)
     check_host_returns(cli, folder, validator, emission)
     check_role_queries(cli, folder, validator, emission)
-    check_subtree_queries(cli, folder, validator)
+    check_subtree_queries(cli, folder, validator, emission)
     check_list_queries(cli, folder, validator)
     check_list_visits(cli, folder, validator)
     check_emitted_conditions(cli, folder, validator)

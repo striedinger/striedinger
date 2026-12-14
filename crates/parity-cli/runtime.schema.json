@@ -243,6 +243,7 @@
         "runtime_async_iteration_replay",
         "runtime_regexp_exec_replay",
         "runtime_regexp_get_replay",
+        "runtime_static_render_replay",
         "runtime_loading_replay"
       ]
     },
@@ -445,6 +446,7 @@
       }
     },
     "loading_replay": { "$ref": "#/$defs/loadingReplay" },
+    "static_render_replay": { "$ref": "#/$defs/staticRenderReplay" },
     "regexp_get_replay": { "$ref": "#/$defs/regexpGetReplay" },
     "regexp_exec_replay": { "$ref": "#/$defs/regexpExecReplay" },
     "async_iteration_replay": { "$ref": "#/$defs/asyncIterationReplay" },
@@ -4817,12 +4819,31 @@
             "parity.capture-replay.v1",
             "parity.async-iteration-replay.v1",
             "parity.regexp-exec-replay.v1",
-            "parity.regexp-get-replay.v1"
+            "parity.regexp-get-replay.v1",
+            "parity.static-render-replay.v1"
           ]
         },
         "limits": { "const": { "pairs": 16, "imports_per_side": 8, "exports_per_side": 32 } },
         "confirmed_modules": { "type": "integer", "minimum": 1, "maximum": 16 },
-        "witnesses_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" }
+        "witnesses_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "renderer": {
+          "const": {
+            "packages_sha256": [
+              "0b5529981841afa1b58c76ba85c29bb681ff5f07cd8cde6a10b967d3915b8e1c",
+              "7a05d7f7bb2b02aae84018a88d4815a2181eef48d2cb8172d403eaa2b131eefd",
+              "1e46f15002696985e80c61d47aaa30dabb03c954270a690f5f7dfbbacfa9002b",
+              "a470866a7a27a7f4fa69ef04e9bfdea0514fc9defdcc48bda43516b9ae2dfadd"
+            ],
+            "order": [0, 1, 1, 0],
+            "max_pairs": 16,
+            "html_bytes": 8192,
+            "abstract_rule": {
+              "theorem": "Parity.StaticRender.distinguished",
+              "checked_during_emission": false,
+              "sha256": "d2dfa19515ad48fe99459e062eb2b9ed3691b653492fdcd6a32083f75fcb5d62"
+            }
+          }
+        }
       },
       "additionalProperties": false,
       "if": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } },
@@ -4861,7 +4882,8 @@
                     "parity.capture-replay.v1",
                     "parity.async-iteration-replay.v1",
                     "parity.regexp-exec-replay.v1",
-                    "parity.regexp-get-replay.v1"
+                    "parity.regexp-get-replay.v1",
+                    "parity.static-render-replay.v1"
                   ]
                 }
               }
@@ -4882,6 +4904,12 @@
                 "witnesses_sha256": false
               }
             }
+          }
+        },
+        {
+          "if": { "required": ["renderer"] },
+          "then": {
+            "properties": { "schema_version": { "const": "parity.static-render-replay.v1" } }
           }
         }
       ]
@@ -4909,6 +4937,7 @@
             "async_iteration_replay",
             "regexp_exec_replay",
             "regexp_get_replay",
+            "static_render_replay",
             "loading_replay",
             "function_replay"
           ]
@@ -5005,6 +5034,7 @@
                   "async_iteration_replay",
                   "regexp_exec_replay",
                   "regexp_get_replay",
+                  "static_render_replay",
                   "loading_replay",
                   "function_replay"
                 ]
@@ -5024,7 +5054,13 @@
               "else": {
                 "if": { "properties": { "method": { "const": "regexp_get_replay" } } },
                 "then": { "properties": { "replay": { "$ref": "#/$defs/regexpGetWitness" } } },
-                "else": { "properties": { "replay": { "$ref": "#/$defs/asyncIterationWitness" } } }
+                "else": {
+                  "if": { "properties": { "method": { "const": "static_render_replay" } } },
+                  "then": { "properties": { "replay": { "$ref": "#/$defs/staticRenderWitness" } } },
+                  "else": {
+                    "properties": { "replay": { "$ref": "#/$defs/asyncIterationWitness" } }
+                  }
+                }
               }
             }
           },
@@ -10597,6 +10633,68 @@
       },
       "uniqueItems": true
     },
+    "staticRenderReplay": {
+      "$ref": "#/$defs/guestReplay",
+      "required": ["renderer"],
+      "properties": {
+        "schema_version": { "const": "parity.static-render-replay.v1" },
+        "confirmed_exports": { "maximum": 16 },
+        "scope": {
+          "const": "Synchronous named exports of complete emitted modules. React 19.3.1 production renderToStaticMarkup in fresh realms. No claim about routing, accessibility, hydration or effects."
+        },
+        "input_domain": {
+          "const": "React.createElement with the recorded plain data props. Nested fields contain the string a. No TypeScript caller contract assumed."
+        },
+        "observable_equivalence": {
+          "const": "Exact UTF-8 of two successful HTML strings. Both must repeat in reverse execution order. Offset counts common leading bytes."
+        },
+        "trusted_computing_base": {
+          "const": [
+            "TypeScript emission, Oxc binding analysis and Parity render eligibility",
+            "Pinned React, React DOM, JSX runtime and browser legacy server renderer",
+            "QuickJS WebAssembly, Emscripten, Node isolation and replay worker"
+          ]
+        }
+      }
+    },
+    "staticRenderWitness": {
+      "type": "object",
+      "properties": {
+        "export": { "type": "string", "pattern": "^[a-zA-Z_$][a-zA-Z_$0-9]{0,63}$" },
+        "declarations": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "type": "integer", "minimum": 0, "maximum": 65536 }
+          }
+        },
+        "props": {
+          "type": "object",
+          "maxProperties": 64,
+          "propertyNames": { "pattern": "^[a-zA-Z_$0-9]{1,64}$" },
+          "additionalProperties": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 32,
+            "propertyNames": { "pattern": "^[a-zA-Z_$0-9]{1,64}$" },
+            "additionalProperties": { "const": "a" }
+          }
+        },
+        "html": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "string", "maxLength": 8192 }
+        },
+        "first_different_byte": { "type": "integer", "minimum": 0, "maximum": 8191 }
+      },
+      "required": ["export", "declarations", "props", "html", "first_different_byte"],
+      "additionalProperties": false
+    },
     "regexpGetReplay": {
       "$ref": "#/$defs/guestReplay",
       "properties": {
@@ -11313,11 +11411,22 @@
         "properties": {
           "changes": {
             "contains": {
-              "required": ["status", "method"],
-              "properties": {
-                "status": { "const": "UNSUPPORTED" },
-                "method": { "const": "selector" }
-              }
+              "anyOf": [
+                {
+                  "required": ["status", "method"],
+                  "properties": {
+                    "status": { "const": "UNSUPPORTED" },
+                    "method": { "const": "selector" }
+                  }
+                },
+                {
+                  "required": ["status", "method"],
+                  "properties": {
+                    "status": { "const": "NOT_EQUIVALENT" },
+                    "method": { "const": "static_render_replay" }
+                  }
+                }
+              ]
             }
           }
         }
@@ -11680,60 +11789,74 @@
               "else": {
                 "if": {
                   "properties": {
-                    "async_iteration_replay": {
+                    "static_render_replay": {
                       "properties": { "status": { "const": "NOT_EQUIVALENT" } }
                     },
                     "status": { "const": "NOT_EQUIVALENT" }
                   },
-                  "required": ["async_iteration_replay"]
+                  "required": ["static_render_replay"]
                 },
                 "then": {
-                  "properties": { "evidence_kind": { "const": "runtime_async_iteration_replay" } }
+                  "properties": { "evidence_kind": { "const": "runtime_static_render_replay" } }
                 },
                 "else": {
                   "if": {
                     "properties": {
-                      "capture_replay": {
+                      "async_iteration_replay": {
                         "properties": { "status": { "const": "NOT_EQUIVALENT" } }
                       },
                       "status": { "const": "NOT_EQUIVALENT" }
                     },
-                    "required": ["capture_replay"]
+                    "required": ["async_iteration_replay"]
                   },
                   "then": {
-                    "properties": { "evidence_kind": { "const": "runtime_capture_replay" } }
+                    "properties": { "evidence_kind": { "const": "runtime_async_iteration_replay" } }
                   },
                   "else": {
                     "if": {
                       "properties": {
-                        "dispatch_replay": {
+                        "capture_replay": {
                           "properties": { "status": { "const": "NOT_EQUIVALENT" } }
                         },
                         "status": { "const": "NOT_EQUIVALENT" }
                       },
-                      "required": ["dispatch_replay"]
+                      "required": ["capture_replay"]
                     },
                     "then": {
-                      "properties": { "evidence_kind": { "const": "runtime_dispatch_replay" } }
+                      "properties": { "evidence_kind": { "const": "runtime_capture_replay" } }
                     },
                     "else": {
                       "if": {
                         "properties": {
-                          "loading_replay": {
+                          "dispatch_replay": {
                             "properties": { "status": { "const": "NOT_EQUIVALENT" } }
                           },
                           "status": { "const": "NOT_EQUIVALENT" }
                         },
-                        "required": ["loading_replay"]
+                        "required": ["dispatch_replay"]
                       },
                       "then": {
-                        "properties": { "evidence_kind": { "const": "runtime_loading_replay" } }
+                        "properties": { "evidence_kind": { "const": "runtime_dispatch_replay" } }
                       },
                       "else": {
-                        "allOf": [
-                          { "$ref": "urn:parity:emission:v1#/$defs/selectorResult" },
-                          { "$ref": "urn:parity:emission:v1#/$defs/counterexampleResult" }
-                        ]
+                        "if": {
+                          "properties": {
+                            "loading_replay": {
+                              "properties": { "status": { "const": "NOT_EQUIVALENT" } }
+                            },
+                            "status": { "const": "NOT_EQUIVALENT" }
+                          },
+                          "required": ["loading_replay"]
+                        },
+                        "then": {
+                          "properties": { "evidence_kind": { "const": "runtime_loading_replay" } }
+                        },
+                        "else": {
+                          "allOf": [
+                            { "$ref": "urn:parity:emission:v1#/$defs/selectorResult" },
+                            { "$ref": "urn:parity:emission:v1#/$defs/counterexampleResult" }
+                          ]
+                        }
                       }
                     }
                   }
@@ -13435,6 +13558,46 @@
             "not": { "contains": { "properties": { "method": { "const": "regexp_get_replay" } } } }
           },
           "evidence_kind": { "not": { "const": "runtime_regexp_get_replay" } }
+        }
+      }
+    },
+    {
+      "if": { "required": ["static_render_replay"] },
+      "then": {
+        "properties": {
+          "semantic_model": { "const": "isolated-esm-runtime-v3" },
+          "selector_evidence": {
+            "properties": { "status": { "enum": ["UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"] } }
+          }
+        },
+        "required": ["semantic_model", "selector_evidence"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "static_render_replay": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } }
+        },
+        "required": ["static_render_replay"]
+      },
+      "then": {
+        "properties": {
+          "coverage": { "properties": { "different": { "minimum": 1 } } },
+          "changes": {
+            "contains": { "properties": { "method": { "const": "static_render_replay" } } }
+          },
+          "status": { "enum": ["UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT", "NOT_EQUIVALENT"] }
+        },
+        "required": ["coverage", "changes", "status"]
+      },
+      "else": {
+        "properties": {
+          "changes": {
+            "not": {
+              "contains": { "properties": { "method": { "const": "static_render_replay" } } }
+            }
+          },
+          "evidence_kind": { "not": { "const": "runtime_static_render_replay" } }
         }
       }
     }

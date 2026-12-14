@@ -1,7 +1,9 @@
 import hashlib
 import json
-import subprocess
 from pathlib import Path
+import subprocess
+
+from static_render_cases import check_fixture_markup
 
 
 def check_range_writes(cli, folder, validator, emission, result_schema):
@@ -100,6 +102,7 @@ export function useSession() {
     proc = subprocess.run([cli, "emission", "--runtime", *roots], capture_output=True, timeout=60)
     report = json.loads(proc.stdout)
     validator.validate(report)
+    check_fixture_markup(report, roots, 1)
     evidence = report["range_writes"]
     pair, audio = evidence["pairs"]
     frames = report["frame_replays"]
@@ -122,7 +125,7 @@ export function useSession() {
     file = report["host_changes"]["files"][link["file"]]
     host = file["sites"][link["site"]]
     trace = pair["transition"]
-    if (proc.returncode != 2 or report["status"] != "UNSUPPORTED" or evidence["status"] != "INCONCLUSIVE"
+    if (proc.returncode != 1 or report["status"] != "NOT_EQUIVALENT" or evidence["status"] != "INCONCLUSIVE"
             or host["export"] != "Level" or trace["role"] != "meter" or trace["initial"] != 4 or trace["maximum"] != 10):
         raise RuntimeError(evidence)
     setup = """

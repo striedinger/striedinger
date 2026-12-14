@@ -3,6 +3,7 @@ import json
 import subprocess
 
 from role_cases import here, roles
+from static_render_cases import check_fixture_markup, compile_fixtures
 
 
 cases = [
@@ -45,8 +46,8 @@ def verify(check, observations):
         raise RuntimeError((check, counts))
 
 
-def check_subtree_queries(cli, folder, validator):
-    roots = [folder / "subtrees" / side for side in ("before", "after")]
+def check_subtree_queries(cli, folder, validator, emission):
+    roots = [folder / "subtrees" / side / "source" for side in ("before", "after")]
     for i, root in enumerate(roots):
         root.mkdir(parents=True)
         for n, case in enumerate(cases):
@@ -57,8 +58,10 @@ def check_subtree_queries(cli, folder, validator):
     result = subprocess.run([cli, "emission", "--runtime", *roots], capture_output=True, timeout=60)
     report = json.loads(result.stdout)
     validator.validate(report)
+    compile_fixtures(roots, emission)
+    check_fixture_markup(report, roots, len(cases))
     rows = report["subtree_checks"]["pairs"]
-    if result.returncode != 2 or report["coverage"]["unresolved"] != len(cases) + 1:
+    if result.returncode != 2 or report["coverage"]["unresolved"] != 1 or report["coverage"]["different"] != len(cases):
         raise RuntimeError(report["coverage"])
     script = (here / "subtree-queries.js.fixture").read_text()
     output = subprocess.check_output(["node", "-e", script], timeout=30, text=True,

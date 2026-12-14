@@ -24,7 +24,9 @@ pub(super) fn run(
     let mut count = 0;
     let mut truncated = false;
     for change in changes {
-        if change["status"] != "UNSUPPORTED" || change["method"] != "selector" {
+        if change["method"] != "static_render_replay"
+            && (change["status"] != "UNSUPPORTED" || change["method"] != "selector")
+        {
             continue;
         }
         let path = change["runtime_path"].as_str().expect("runtime path");
