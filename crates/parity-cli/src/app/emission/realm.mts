@@ -106,11 +106,17 @@ type Registry = {
   readonly root?: Graph;
   readonly pool: ReadonlyMap<string, string>;
   readonly audit: boolean;
+  readonly entryOnly?: boolean;
 };
 
-const auditSource = `
+const entrySource = `
  let forbidden=false;
  function deny(){forbidden=true;throw 0}
+ export const clean=()=>!forbidden;`;
+
+const auditSource =
+  entrySource +
+  `
  function trap(target,key){
    if(typeof target[key]==="function")Object.defineProperty(target,key,{value:new Proxy(target[key],{apply:deny,construct:deny})});
  }
@@ -128,8 +134,7 @@ const auditSource = `
  }
  trap(Date,"now");
  trap(Date.prototype,"constructor");
- for(const name of ["Date","eval","Function","WeakRef","FinalizationRegistry"])trap(globalThis,name);
- export const clean=()=>!forbidden;`;
+ for(const name of ["Date","eval","Function","WeakRef","FinalizationRegistry"])trap(globalThis,name);`;
 
 function linkedModuleSource(
   graph: Graph,
@@ -147,12 +152,26 @@ function linkedPair(prelude: string, pool: ReadonlyMap<string, string>, trial: L
   if (!/^[a-zA-Z_$][a-zA-Z_$0-9]{0,63}$/u.test(name) || worlds[0].root !== worlds[1].root)
     return null;
   const payload = JSON.stringify(props);
-  const render = (world: Graph, root: Graph, audit = false) => {
+  const render = (world: Graph, root: Graph, audit = false, entryOnly = false) => {
     const source = linkedModuleSource(root, root.root, pool, audit);
     if (source === undefined) return null;
-    return markup(prelude, source, name, payload, { world, pool, audit, root });
+    return markup(prelude, source, name, payload, { world, pool, audit, root, entryOnly });
   };
   const [x, y] = worlds;
+  let checked: readonly string[] | undefined;
+  if (x.audited || y.audited) {
+    const left = render(x, x, true, true);
+    if (left === null) return null;
+    const right = render(x, y, true, true);
+    if (
+      right === null ||
+      left === right ||
+      render(y, x, true, true) !== left ||
+      render(y, y, true, true) !== right
+    )
+      return null;
+    checked = [left, right];
+  }
   const a = render(x, x);
   if (a === null) return null;
   const b = render(x, y);
@@ -164,10 +183,15 @@ function linkedPair(prelude: string, pool: ReadonlyMap<string, string>, trial: L
     render(y, x, true) !== a
   )
     return null;
-  return [
+  const observations = [
     [a, b],
     [a, b],
   ];
+  if (checked) {
+    if (checked[0] !== a || checked[1] !== b) return null;
+    observations.push(checked.map((html) => realmHash("sha256").update(html).digest("hex")));
+  }
+  return observations;
 }
 
 type ComponentTrial = {
@@ -380,7 +404,9 @@ function markup(prelude: string, source: string, name: string, props: string, re
   const guest = context();
   using vm = guest.vm;
   using init = vm.evalCode(
-    registry?.audit === true ? prelude + auditSource + "\nexport {deny};" : prelude,
+    registry?.audit === true
+      ? prelude + (registry.entryOnly === true ? entrySource : auditSource) + "\nexport {deny};"
+      : prelude,
     "parity:renderer",
     {
       type: "module",

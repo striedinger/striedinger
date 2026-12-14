@@ -1116,6 +1116,48 @@
       "line": 27742,
       "url": "https://tc39.es/ecma262/#sec-async-module-execution-fulfilled",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L27742"
+    },
+    {
+      "id": "sec-import-call-runtime-semantics-evaluation",
+      "line": 19941,
+      "url": "https://tc39.es/ecma262/#sec-import-call-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L19941"
+    },
+    {
+      "id": "sec-evaluate-import-call",
+      "line": 19955,
+      "url": "https://tc39.es/ecma262/#sec-evaluate-import-call",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L19955"
+    },
+    {
+      "id": "sec-ContinueDynamicImport",
+      "line": 20008,
+      "url": "https://tc39.es/ecma262/#sec-ContinueDynamicImport",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L20008"
+    },
+    {
+      "id": "sec-date-constructor",
+      "line": 34801,
+      "url": "https://tc39.es/ecma262/#sec-date-constructor",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L34801"
+    },
+    {
+      "id": "sec-date.now",
+      "line": 34863,
+      "url": "https://tc39.es/ecma262/#sec-date.now",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L34863"
+    },
+    {
+      "id": "sec-function.prototype.tostring",
+      "line": 31739,
+      "url": "https://tc39.es/ecma262/#sec-function.prototype.tostring",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L31739"
+    },
+    {
+      "id": "sec-math.random",
+      "line": 33670,
+      "url": "https://tc39.es/ecma262/#sec-math.random",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L33670"
     }
   ]
 }

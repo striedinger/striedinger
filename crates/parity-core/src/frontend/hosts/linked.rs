@@ -1,33 +1,9 @@
 use super::server::{Records, StaticRender, key};
 use super::suspension::{RenderModule, entries};
 use crate::frontend::emitted_jsx::{exported, inspect, name, read, stable};
-use oxc_ast::{
-    AstKind,
-    ast::{BindingPattern, Statement},
-};
-use oxc_semantic::Semantic;
+use oxc_ast::AstKind;
+use oxc_ast::ast::{BindingPattern, Statement};
 use std::collections::{BTreeMap, BTreeSet};
-fn eligible(sem: &Semantic<'_>) -> bool {
-    !sem.nodes().iter().any(|node| match node.kind() {
-        AstKind::ImportExpression(_) | AstKind::ImportMeta(_) => true,
-        AstKind::IdentifierReference(id) => matches!(
-            id.name.as_str(),
-            "Date"
-                | "performance"
-                | "crypto"
-                | "globalThis"
-                | "WeakRef"
-                | "FinalizationRegistry"
-                | "Function"
-                | "eval"
-        ),
-        AstKind::StaticMemberExpression(m) => matches!(
-            m.property.name.as_str(),
-            "random" | "stack" | "constructor" | "toString"
-        ),
-        _ => false,
-    })
-}
 
 #[must_use]
 pub fn render_requests(text: &str) -> Option<BTreeSet<String>> {
@@ -38,9 +14,6 @@ pub fn render_requests(text: &str) -> Option<BTreeSet<String>> {
 #[must_use]
 pub fn render_module(text: &str) -> Option<RenderModule> {
     inspect(text, |program, sem| {
-        if !eligible(sem) {
-            return None;
-        }
         let mut requests = BTreeSet::new();
         for stmt in &program.body {
             let literal = match stmt {

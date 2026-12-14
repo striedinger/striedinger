@@ -1,8 +1,8 @@
 use super::{BTreeMap, Json, json, sha256};
-use parity_core::{AsyncEntry, ENTRY_GUARD};
+use parity_core::{ENTRY_GUARD, GuardedBody};
 use std::fmt::Write;
 
-fn instrument(source: &str, entries: &[AsyncEntry]) -> Option<String> {
+fn instrument(source: &str, entries: &[GuardedBody]) -> Option<String> {
     let mut insertions = BTreeMap::<usize, String>::new();
     for entry in entries {
         let [start, end] = entry.body.map(|i| i as usize);
@@ -40,7 +40,7 @@ pub(super) struct Guards {
 }
 
 impl Guards {
-    pub(super) fn add(&mut self, path: &str, source: &str, entries: &[AsyncEntry]) -> Option<()> {
+    pub(super) fn add(&mut self, path: &str, source: &str, entries: &[GuardedBody]) -> Option<()> {
         let text = instrument(source, entries)?;
         self.evidence.insert(
             path.to_owned(),
@@ -56,7 +56,7 @@ impl Guards {
     pub(super) fn attach(self, input: &mut Json, evidence: &mut Json) {
         if !self.sources.is_empty() {
             input["audited"] = json!(self.sources);
-            evidence["async_guards"] = json!(self.evidence);
+            evidence["entry_guards"] = json!(self.evidence);
         }
     }
 }

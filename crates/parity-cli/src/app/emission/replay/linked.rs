@@ -14,7 +14,6 @@ use std::collections::BTreeSet;
 
 const METHOD: &str = "linked_render_replay";
 const LIMIT: usize = 6;
-const BATCHES: usize = 16;
 
 #[derive(Clone, Copy)]
 enum Search {
@@ -22,6 +21,15 @@ enum Search {
     Components,
     Exec,
     Callback,
+}
+
+impl Search {
+    fn max_batches(self) -> usize {
+        match self {
+            Self::Components => 20,
+            _ => 16,
+        }
+    }
 }
 
 struct Trial {
@@ -102,6 +110,34 @@ fn trial(
     })
 }
 
+fn confirm_html(mut witness: Json, observations: &Json) -> Option<Json> {
+    let guarded = witness["graphs"]
+        .as_array()?
+        .iter()
+        .any(|g| g.get("entry_guards").is_some());
+    let [original, candidate, extra @ ..] = observations.as_array()?.as_slice() else {
+        return None;
+    };
+    let offset = server::difference(original)?;
+    if original != candidate || extra.len() != usize::from(guarded) {
+        return None;
+    }
+    if let [digests] = extra {
+        let hashes = original
+            .as_array()?
+            .iter()
+            .map(|value| Some(sha256(value.as_str()?.as_bytes())))
+            .collect::<Option<Vec<_>>>()?;
+        if *digests != json!(hashes) {
+            return None;
+        }
+        witness["entry_html_sha256"] = digests.clone();
+    }
+    witness["html"] = original.clone();
+    witness["first_different_byte"] = json!(offset);
+    Some(witness)
+}
+
 #[derive(Default)]
 struct Batch {
     items: Vec<Trial>,
@@ -157,17 +193,7 @@ impl Batch {
             } else {
                 item
             };
-            let [original, candidate] = observations.as_array()?.as_slice() else {
-                return None;
-            };
-            let offset = server::difference(original)?;
-            if original != candidate {
-                return None;
-            }
-            let mut w = t.evidence;
-            w["html"] = original.clone();
-            w["first_different_byte"] = json!(offset);
-            checked.push((t.index, w));
+            checked.push((t.index, confirm_html(t.evidence, observations)?));
         }
         found.extend(checked);
         Some(output)
@@ -207,7 +233,7 @@ impl Run<'_> {
             if row["status"] != "UNSUPPORTED" || row["method"] != "selector" {
                 continue;
             }
-            if self.batches == BATCHES || start.elapsed().as_secs() >= 60 {
+            if self.batches == self.kind.max_batches() || start.elapsed().as_secs() >= 60 {
                 break;
             }
             let Some(job) = trial(
@@ -222,7 +248,7 @@ impl Run<'_> {
             };
             if let Err(job) = self.batch.add(job, self.available) {
                 self.flush();
-                if self.batches == BATCHES {
+                if self.batches == self.kind.max_batches() {
                     break;
                 }
                 let _ = self.batch.add(*job, self.available);
@@ -299,13 +325,13 @@ fn search(
         Search::Exec => (access::METHOD, access::evidence()),
         Search::Callback => (callbacks::METHOD, callbacks::evidence()),
     };
-    evidence["resource_budget"]["trials"] = json!(BATCHES * LIMIT);
+    evidence["resource_budget"]["trials"] = json!(kind.max_batches() * LIMIT);
     if matches!(kind, Search::Render | Search::Components) {
         let count: usize = run
             .found
             .iter()
             .flat_map(|(_, w)| w["graphs"].as_array().into_iter().flatten())
-            .filter_map(|g| g["async_guards"].as_object())
+            .filter_map(|g| g["entry_guards"].as_object())
             .map(serde_json::Map::len)
             .sum();
         evidence["linker"]["guarded_modules"] = json!(count);
@@ -313,7 +339,7 @@ fn search(
     let linker = evidence["linker"]
         .as_object_mut()
         .expect("linked replay policy");
-    let limits = json!({"model":"crossed-esm-v1","audited":[false,false,true,true],"order":[0,1,1,0],"graphs":2,"max_batches":BATCHES,"batch_pairs":LIMIT,"scheduling_seconds":60,
+    let limits = json!({"model":"crossed-esm-v1","audited":[false,false,true,true],"order":[0,1,1,0],"graphs":2,"max_batches":kind.max_batches(),"batch_pairs":LIMIT,"scheduling_seconds":60,
         "batches":run.batches,"failed_batches":run.failed,"attempted":run.attempted});
     if let Json::Object(items) = limits {
         linker.extend(items);
@@ -332,7 +358,7 @@ fn search(
 }
 
 fn render_receipt() -> Json {
-    let mut evidence = receipt("parity.linked-render-replay.v2");
+    let mut evidence = receipt("parity.linked-render-replay.v3");
     evidence["scope"] = json!(
         "Paired host edits in synchronous named exports under each complete linked Git graph. No production, hydration, accessibility or route guarantee."
     );
@@ -349,6 +375,6 @@ fn render_receipt() -> Json {
     ]);
     evidence["linker"] = json!({"packages_sha256":[server::REACT,server::DOM,descriptors::JSX,server::SERVER],"cnfast_sha256":providers::CN,
         "abstract_rule":{"theorem":"Parity.LinkedRender.crossed","checked_during_emission":false,"sha256":sha256(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/../parity-core/proofs/LinkedRender.lean")))},
-        "async_boundary":"reject_top_level_and_audit_nested_entry_v1","html_bytes":8192});
+        "entry_boundary":"reject_top_level_and_preflight_nested_entry_v1","html_bytes":8192});
     evidence
 }
