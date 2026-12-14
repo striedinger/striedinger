@@ -123,7 +123,8 @@ def witnessed_rows(report, method, version):
         return []
     worker = HERE.parent / "src/app/emission/replay.mts"
     encoded = json.dumps(rows, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
-    if (receipt["schema_version"] != version or len(rows) != receipt["confirmed_exports"]
+    count = sum(len(row["replay"]["cases"]) for row in rows) if method == "async_iteration_replay" else len(rows)
+    if (receipt["schema_version"] != version or count != receipt["confirmed_exports"]
             or receipt["worker_sha256"] != hashlib.sha256(worker.read_bytes()).hexdigest()
             or receipt["witnesses_sha256"] != hashlib.sha256(encoded).hexdigest()):
         raise ValueError("Changed replay evidence")
@@ -168,7 +169,63 @@ def verify_dispatch(report):
             raise ValueError("Invalid receiver witness")
 
 
+def verify_iterations(report):
+    rows = witnessed_rows(report, "async_iteration_replay", "parity.async-iteration-replay.v1")
+    if not rows:
+        return
+    batch = report["batch_checks"]
+    if report["async_iteration_replay"]["node"] != batch["node"]:
+        raise ValueError("Different scheduling oracle")
+    selectors = {s["paths"][0]: s for s in report["selector_evidence"]["changes"]}
+    changes = {row["runtime_path"]: row for row in report["changes"]}
+    seen = {}
+    for row in rows:
+        path = row["runtime_path"]
+        hashes = row["emitted_sha256"]
+        item = selectors.get(path)
+        if (not item or item["paths"] != [path, path] or item["sha256"] != hashes
+                or item["status"] != "UNSUPPORTED" or hashes[0] == hashes[1]):
+            raise ValueError("Invalid async iteration subject")
+        graphs = row["replay"]["graphs"]
+        if graphs[0][-1] != graphs[2][-1]:
+            raise ValueError("Different control root")
+        for i, graph in enumerate(graphs):
+            root = graph[-1]
+            if (root["path"] != path or root["id"] != path or root["sha256"] != hashes[int(i == 1)]
+                    or len(set(m["id"] for m in graph)) != len(graph)
+                    or len(set(m["path"] for m in graph)) != len(graph)
+                    or sum(m["segmenters"] for m in graph) > 8):
+                raise ValueError("Inconsistent iteration graph")
+            for module in graph[:-1]:
+                binding, key, sha = module["id"], module["path"], module["sha256"]
+                if key is None:
+                    if (binding != "fflate" or module["segmenters"]
+                            or sha != "b7ca4450b19559a1d50eb381adcee94b82449674be4cd17789d9beba7e6122a1"):
+                        raise ValueError("Unpinned package")
+                    continue
+                side = int(i != 0)
+                if (key not in (binding, binding + ".js")
+                        or seen.setdefault((side, key), sha) != sha
+                        or (key in changes and changes[key]["emitted_sha256"][side] != sha)):
+                    raise ValueError("Inconsistent iteration dependency")
+        cases = row["replay"]["cases"]
+        indices = [j for j, e in enumerate(batch["entries"]) if e["runtime_path"] == path]
+        if [c["entry"] for c in cases] != indices or len(set(c["export"] for c in cases)) != len(cases):
+            raise ValueError("Incomplete async iteration replay")
+        for case in cases:
+            entry = batch["entries"][case["entry"]]
+            site = entry["site"]
+            predicted = entry["counterexample"]
+            if (entry["emitted_sha256"] != hashes or case["export"] != site["export"]
+                    or case["input"] != site["input"]
+                    or not any(m["path"] == site["provider"] and m["sha256"] == batch["provider_sha256"]
+                               for m in graphs[1][:-1])
+                    or case["traces"] != [[predicted[k]] * 2 for k in ("original", "candidate", "original")]):
+                raise ValueError("Iteration replay and prediction disagree")
+
+
 def verify_replays(report):
+    verify_iterations(report)
     verify_captures(report)
     verify_dispatch(report)
     verify_namespaces(report)

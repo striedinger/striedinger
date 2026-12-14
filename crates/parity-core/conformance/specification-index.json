@@ -618,6 +618,36 @@
       "line": 6117,
       "url": "https://tc39.es/ecma262/#sec-hasownproperty",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L6117"
+    },
+    {
+      "id": "sec-asynciteratorclose",
+      "line": 7100,
+      "url": "https://tc39.es/ecma262/#sec-asynciteratorclose",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L7100"
+    },
+    {
+      "id": "sec-asyncgenerator-prototype-next",
+      "line": 51950,
+      "url": "https://tc39.es/ecma262/#sec-asyncgenerator-prototype-next",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L51950"
+    },
+    {
+      "id": "sec-asyncgeneratorresume",
+      "line": 52196,
+      "url": "https://tc39.es/ecma262/#sec-asyncgeneratorresume",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L52196"
+    },
+    {
+      "id": "sec-asyncgeneratoryield",
+      "line": 52231,
+      "url": "https://tc39.es/ecma262/#sec-asyncgeneratoryield",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L52231"
+    },
+    {
+      "id": "sec-runtime-semantics-forin-div-ofbodyevaluation-lhs-stmt-iterator-lhskind-labelset",
+      "line": 22734,
+      "url": "https://tc39.es/ecma262/#sec-runtime-semantics-forin-div-ofbodyevaluation-lhs-stmt-iterator-lhskind-labelset",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L22734"
     }
   ]
 }
