@@ -103,3 +103,97 @@ def check_dispatch(cli, folder):
         raise RuntimeError(result)
     if "dispatch_replay" in compare(roots, 2, "--assume-string-intrinsics"):
         raise RuntimeError("Invalid object input under a string assumption")
+
+    check_exec_override(compare, roots)
+
+
+COERCION = """
+const old = RegExp.prototype.exec;
+const steps = [];
+const x = {toString() {steps.push("coerce"); throw x}};
+try {
+    RegExp.prototype.exec = function (value) {steps.push(typeof value); return null};
+    /a/.test("a");
+    /a/.exec(x);
+    /a/.test(x);
+} catch (error) {
+    if (error === x) steps.push("throw");
+} finally {
+    RegExp.prototype.exec = old;
+}
+if (steps.join() !== "string,object,coerce,throw") throw new Error(steps.join());
+"""
+
+
+EXEC_DRIVER = """
+const standard = RegExp.prototype.exec;
+const unicode = Object.getOwnPropertyDescriptor(RegExp.prototype, "unicode").get;
+const off = {}, on = {};
+let result;
+try {
+    RegExp.prototype.exec = function (value) {
+        if (arguments.length !== 1 || value !== "a") throw new TypeError();
+        throw unicode.call(this) ? on : off;
+    };
+    words("a");
+} catch (error) {
+    result = error === on ? 1 : error === off ? 0 : -1;
+} finally {
+    RegExp.prototype.exec = standard;
+}
+console.log(result);
+"""
+
+
+def check_exec_override(compare, objects):
+    for engine in ("node", "bun"):
+        subprocess.run([engine, "--input-type=module", "-e", COERCION], check=True, timeout=10)
+    sources = {
+        "test.mjs": "export function words(x) { if (!/a/.test(x)) return 0; return 1 }",
+        "exec.mjs": "export function words(x) { return /a/.exec(x) === null }",
+        "forward.mjs": "const r=/a/; function test(y) { return r.test(y) } export function words(x) { return test(x) }"
+    }
+    roots = [sources, {key: text.replace("/a/", "/a/u") for key, text in sources.items()}]
+    for index, files in enumerate(roots):
+        for text in files.values():
+            for engine in ("node", "bun"):
+                observed = subprocess.check_output([engine, "--input-type=module", "-e", text + EXEC_DRIVER], timeout=10)
+                if int(observed) != index:
+                    raise RuntimeError((engine, index, observed))
+    for index, pair in enumerate((roots, roots[::-1])):
+        report = compare(pair, 1)
+        if report["dispatch_replay"]["confirmed_exports"] != len(sources):
+            raise RuntimeError("Incomplete exec replay")
+        for row in report["changes"]:
+            replay = row["replay"]
+            method = "exec" if row["runtime_path"] == "exec.mjs" else "test"
+            if (replay["mode"] != "exec_override" or replay["methods"] != [method]
+                    or [site["unicode"] for site in replay["sites"]] != [bool(index), not index]):
+                raise RuntimeError(row)
+    for change in ("missing", "mode", "method", "domain", "version"):
+        bad = deepcopy(report)
+        receipt = bad["dispatch_replay"]
+        witness = bad["changes"][0]["replay"]
+        if change == "missing":
+            del witness["mode"]
+        elif change == "mode":
+            witness["mode"] = "own_methods"
+        elif change == "method":
+            witness["methods"] = ["replace"]
+        elif change == "domain":
+            receipt["input_domain"] = "standard realm"
+        else:
+            receipt["schema_version"] = "parity.dispatch-replay.v1"
+        try:
+            verify_results(bad, 1)
+        except (ValidationError, ValueError):
+            continue
+        raise RuntimeError(change)
+    mixed = compare([{**a, **b} for a, b in zip(roots, objects, strict=True)], 1)
+    if [row["replay"]["mode"] for row in mixed["changes"]].count("exec_override") != len(sources):
+        raise RuntimeError("Lost a dispatch mode")
+    for flag in ("--assume-regexp-intrinsics", "--assume-string-intrinsics"):
+        direct = [{k: v for k, v in tree.items() if k != "forward.mjs"} for tree in roots]
+        verified = compare(direct, 0, flag)
+        if "dispatch_replay" in verified or verified["coverage"]["regexp_equivalence"] != 2:
+            raise RuntimeError("Override leaked into standard RegExp profile")

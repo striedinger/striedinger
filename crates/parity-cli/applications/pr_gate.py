@@ -123,7 +123,8 @@ def verify_dispatch(report):
         return
     worker = HERE.parent / "src/app/emission/replay.mts"
     encoded = json.dumps(rows, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
-    if (len(rows) != receipt["confirmed_exports"]
+    if (receipt["schema_version"] != "parity.dispatch-replay.v2"
+            or len(rows) != receipt["confirmed_exports"]
             or receipt["worker_sha256"] != hashlib.sha256(worker.read_bytes()).hexdigest()
             or receipt["witnesses_sha256"] != hashlib.sha256(encoded).hexdigest()):
         raise ValueError("Changed dispatch evidence")

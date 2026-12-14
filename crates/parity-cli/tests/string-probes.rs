@@ -119,8 +119,15 @@ fn unsupported_paths_and_shadowed_calls_never_manufacture_witnesses() {
         export function global(s) {return /^s$/ig.test(s)}
         export function temporal(s) {return unbound || pattern.test(s);const unbound = false}
     "#;
-    let after = before.replace("/i;", "/iu;").replace("/ig.", "/igu.");
-    let r = compare(&[("guards.js", before, &after)]);
+    let guarded = before.replace("/i;", "/iu;");
+    let blocked = compare(&[("guards.js", before, &guarded)]);
+    assert_eq!(blocked["coverage"]["different"], 0);
+    assert!(blocked.get("dispatch_replay").is_none());
+    let after = guarded.replace("/ig.", "/igu.");
+    let r = check(&[("guards.js", before, &after)], 1);
+    assert_eq!(r["changes"][0]["method"], "dispatch_replay");
+    assert_eq!(r["changes"][0]["replay"]["mode"], "exec_override");
+    assert_eq!(r["changes"][0]["replay"]["export"], "global");
     assert_eq!(r["string_probes"]["different_exports"], 0, "{r}");
     for name in [
         "hidden",

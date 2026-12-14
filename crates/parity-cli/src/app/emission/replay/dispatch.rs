@@ -16,7 +16,7 @@ fn trial(outputs: &[Snapshot; 2], index: usize, row: &Json) -> Option<Trial> {
     let witness = regexp_dispatch([sources[0], sources[1]])?;
     Some(Trial {
         index,
-        input: json!({"name":witness.export,"methods":witness.methods,"sources":sources}),
+        input: json!({"mode":witness.mode,"name":witness.export,"methods":witness.methods,"sources":sources}),
         witness,
     })
 }
@@ -72,12 +72,12 @@ pub(in crate::app::emission) fn run(
     if trials.is_empty() {
         return;
     }
-    let mut receipt = receipt("parity.dispatch-replay.v1");
+    let mut receipt = receipt("parity.dispatch-replay.v2");
     receipt["scope"] = json!(
-        "One synchronous call to a named export of each complete emitted module in a fresh standard realm. No caller reachability or application claim."
+        "One synchronous call to a named export of each complete emitted module in a fresh realm after initialization and caller setup. No caller reachability or application claim."
     );
     receipt["input_domain"] = json!(
-        "Undefined this and one frozen null-prototype object. Each listed own method returns this without arguments, otherwise throws a private token indexed by the intrinsic RegExp unicode getter on its first argument."
+        "Undefined this. In own_methods mode pass a frozen null-prototype object whose listed methods return this without arguments or distinguish their first argument. In exec_override mode the caller replaces RegExp.prototype.exec with a function distinguishing its receiver only for the exact single input and passes the primitive string \"a\". Distinguish by throwing a private token indexed by the intrinsic RegExp unicode getter."
     );
     receipt["observable_equivalence"] = json!(
         "SameValue on the escaped throw with respect to two distinct caller-owned tokens. The token index is sites[].unicode."
@@ -113,7 +113,7 @@ mod tests {
         ];
         let trials: Vec<_> = bodies.iter().map(|body| {
             let source = format!("export function f(x){{{body}}}");
-            json!({"name":"f","methods":["run"],"sources":[source,"export function f(x){return x.run(/a/)}"]})
+            json!({"mode":"own_methods","name":"f","methods":["run"],"sources":[source,"export function f(x){return x.run(/a/)}"]})
         }).collect();
         let mut report = json!({});
         let result = execute(&json!({"dispatch":trials}), &mut report).unwrap();
@@ -124,6 +124,47 @@ mod tests {
                 *observed,
                 json!([if i < 2 { Some(i == 1) } else { None }, false])
             );
+        }
+    }
+
+    #[test]
+    fn overridden_exec_requires_a_real_receiver_and_an_escaping_token() {
+        let cases = [
+            ("return /a/.test(x)", json!(false)),
+            ("return /a/u.exec(x)", json!(true)),
+            ("return /a/u.test({toString(){throw 1}})", Json::Null),
+            (
+                "return /a/u.test({toString(){RegExp.prototype.exec = () => null; return x}})",
+                Json::Null,
+            ),
+            ("return /a/u.exec({toString(){throw 1}})", Json::Null),
+            ("return /a/u.exec('other')", Json::Null),
+            ("return /a/u.exec(x, 1)", Json::Null),
+            (
+                "const re = /a/u; re.exec = () => null; return re.test(x)",
+                Json::Null,
+            ),
+            (
+                "return RegExp.prototype.exec.call({unicode:true}, x)",
+                Json::Null,
+            ),
+            ("try { /a/u.test(x) } catch(e) { return e }", Json::Null),
+            ("try { /a/u.exec(x) } finally { throw true }", Json::Null),
+            ("return false && /a/u.exec(x)", Json::Null),
+            ("return /a/u.test(x); throw 1", json!(true)),
+            ("return /a/u.exec(missing)", Json::Null),
+            ("throw Object.create(null)", Json::Null),
+            ("while(true){}", Json::Null),
+        ];
+        let trials: Vec<_> = cases.iter().map(|(body,_)| {
+            let source = format!("export function f(x){{{body}}}");
+            json!({"mode":"exec_override","name":"f","methods":["test"],"sources":[source,"export function f(x){return /a/.test(x)}"]})
+        }).collect();
+        let result = execute(&json!({"dispatch":trials}), &mut json!({})).unwrap();
+        let observations = result["results"].as_array().unwrap();
+        assert_eq!(observations.len(), cases.len());
+        for (observed, (body, expected)) in observations.iter().zip(cases) {
+            assert_eq!(*observed, json!([expected, false]), "{body}");
         }
     }
 }

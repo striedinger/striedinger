@@ -272,8 +272,9 @@ fn regexp_verification_needs_an_explicit_runtime_policy() {
     fs::write(root.join("before/app.tsx"), source).unwrap();
     let path = root.join("after/app.tsx");
     fs::write(&path, source.replace("/.exec", "/u.exec")).unwrap();
-    let strict = runtime(root, 2);
-    assert_eq!(strict["status"], "UNSUPPORTED");
+    let strict = runtime(root, 1);
+    assert_eq!(strict["status"], "NOT_EQUIVALENT");
+    assert_eq!(strict["changes"][0]["replay"]["mode"], "exec_override");
     assert!(strict.get("assume_regexp_intrinsics").is_none());
     let invoke = |options: &[&str], code| {
         let out = Command::new(env!("CARGO_BIN_EXE_parity"))

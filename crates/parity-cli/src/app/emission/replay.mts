@@ -179,19 +179,39 @@ function namespaces(pair: unknown) {
   return sides.map((modules: unknown) => namespaceKeys(path, modules));
 }
 
-function dispatch(source: unknown, name: string, methods: readonly string[]) {
+function dispatch(
+  source: unknown,
+  name: string,
+  methods: readonly string[],
+  mode: "own_methods" | "exec_override",
+) {
   if (typeof source !== "string" || source.includes("\0")) return null;
   const guest = context();
   using vm = guest.vm;
+  using subject = vm.evalCode(source, "subject.mjs", { type: "module" });
+  if (subject.error) return null;
+  using fn = vm.getProp(subject.value, name);
+  if (vm.typeof(fn) !== "function") return null;
   const fixture = `(() => {
+    "use strict";
     const read = Function.call.bind(Object.getOwnPropertyDescriptor(RegExp.prototype, "unicode").get);
     const tokens = [Object.freeze(Object.create(null)), Object.freeze(Object.create(null))];
+    function distinguish(pattern) {
+      const unicode = read(pattern);
+      if (typeof unicode !== "boolean") throw new TypeError();
+      throw tokens[unicode ? 1 : 0];
+    }
+    if (${mode === "exec_override"}) {
+      RegExp.prototype.exec = function exec(value) {
+        if (arguments.length !== 1 || value !== "a") throw new TypeError();
+        distinguish(this);
+      };
+      return ["a", ...tokens];
+    }
     const receiver = Object.create(null);
     function observe(...args) {
       if (!args.length) return this;
-      const unicode = read(args[0]);
-      if (typeof unicode !== "boolean") throw new TypeError();
-      throw tokens[unicode ? 1 : 0];
+      distinguish(args[0]);
     }
     for (const name of ${JSON.stringify(methods)}) receiver[name] = observe;
     return [Object.freeze(receiver), ...tokens];
@@ -201,10 +221,6 @@ function dispatch(source: unknown, name: string, methods: readonly string[]) {
   using receiver = vm.getProp(input.value, 0);
   using off = vm.getProp(input.value, 1);
   using on = vm.getProp(input.value, 2);
-  using subject = vm.evalCode(source, "subject.mjs", { type: "module" });
-  if (subject.error) return null;
-  using fn = vm.getProp(subject.value, name);
-  if (vm.typeof(fn) !== "function") return null;
   using result = vm.callFunction(fn, vm.undefined, receiver);
   if (!result.error || guest.interrupted()) return null;
   if (vm.sameValue(result.error, off)) return false;
@@ -217,20 +233,24 @@ function dispatchPair(pair: unknown) {
     !pair ||
     !("sources" in pair) ||
     !("name" in pair) ||
+    !("mode" in pair) ||
     !("methods" in pair)
   )
     throw new TypeError("Missing dispatch input");
-  const { sources, name, methods } = pair;
+  const { sources, name, methods, mode } = pair;
   if (
     !Array.isArray(sources) ||
     sources.length !== 2 ||
     typeof name !== "string" ||
     name.includes("\0") ||
+    (mode !== "exec_override" && mode !== "own_methods") ||
     !Array.isArray(methods) ||
+    (mode === "exec_override" &&
+      (methods.length !== 1 || (methods[0] !== "exec" && methods[0] !== "test"))) ||
     !methods.every((key: unknown): key is string => typeof key === "string")
   )
     throw new TypeError("Invalid dispatch input");
-  return sources.map((source: unknown) => dispatch(source, name, methods));
+  return sources.map((source: unknown) => dispatch(source, name, methods, mode));
 }
 
 function batch(work: unknown) {

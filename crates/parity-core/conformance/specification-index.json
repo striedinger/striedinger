@@ -486,6 +486,54 @@
       "line": 19252,
       "url": "https://tc39.es/ecma262/#sec-template-literals-runtime-semantics-evaluation",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L19252"
+    },
+    {
+      "id": "sec-ecmascript-standard-built-in-objects",
+      "line": 30092,
+      "url": "https://tc39.es/ecma262/#sec-ecmascript-standard-built-in-objects",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L30092"
+    },
+    {
+      "id": "sec-ordinaryget",
+      "line": 13124,
+      "url": "https://tc39.es/ecma262/#sec-ordinaryget",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L13124"
+    },
+    {
+      "id": "sec-ordinaryset",
+      "line": 13166,
+      "url": "https://tc39.es/ecma262/#sec-ordinaryset",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L13166"
+    },
+    {
+      "id": "sec-regexpalloc",
+      "line": 39191,
+      "url": "https://tc39.es/ecma262/#sec-regexpalloc",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L39191"
+    },
+    {
+      "id": "sec-regexp.prototype.test",
+      "line": 39794,
+      "url": "https://tc39.es/ecma262/#sec-regexp.prototype.test",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L39794"
+    },
+    {
+      "id": "sec-regexpexec",
+      "line": 39846,
+      "url": "https://tc39.es/ecma262/#sec-regexpexec",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L39846"
+    },
+    {
+      "id": "sec-regexp.prototype.exec",
+      "line": 39417,
+      "url": "https://tc39.es/ecma262/#sec-regexp.prototype.exec",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L39417"
+    },
+    {
+      "id": "sec-regexpbuiltinexec",
+      "line": 39869,
+      "url": "https://tc39.es/ecma262/#sec-regexpbuiltinexec",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L39869"
     }
   ]
 }

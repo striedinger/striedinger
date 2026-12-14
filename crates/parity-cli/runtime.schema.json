@@ -4782,7 +4782,8 @@
             "parity.string-replay.v1",
             "parity.descriptor-replay.v1",
             "parity.namespace-replay.v1",
-            "parity.dispatch-replay.v1"
+            "parity.dispatch-replay.v1",
+            "parity.dispatch-replay.v2"
           ]
         },
         "limits": { "const": { "pairs": 16, "imports_per_side": 8, "exports_per_side": 32 } },
@@ -4816,7 +4817,13 @@
             "properties": { "jsx_runtime_sha256": false, "confirmed_exports": false }
           },
           "else": {
-            "if": { "properties": { "schema_version": { "const": "parity.dispatch-replay.v1" } } },
+            "if": {
+              "properties": {
+                "schema_version": {
+                  "enum": ["parity.dispatch-replay.v1", "parity.dispatch-replay.v2"]
+                }
+              }
+            },
             "then": {
               "properties": {
                 "confirmed_modules": false,
@@ -4945,6 +4952,7 @@
                 "type": "object",
                 "required": ["export", "methods", "sites"],
                 "properties": {
+                  "mode": { "enum": ["own_methods", "exec_override"] },
                   "export": {
                     "type": "string",
                     "minLength": 1,
@@ -4972,6 +4980,11 @@
                     "maxContains": 1
                   }
                 },
+                "if": {
+                  "required": ["mode"],
+                  "properties": { "mode": { "const": "exec_override" } }
+                },
+                "then": { "properties": { "methods": { "enum": [["exec"], ["test"]] } } },
                 "additionalProperties": false
               }
             }
@@ -10050,7 +10063,23 @@
     },
     "dispatchReplay": {
       "$ref": "#/$defs/guestReplay",
-      "properties": { "schema_version": { "const": "parity.dispatch-replay.v1" } }
+      "properties": {
+        "schema_version": { "enum": ["parity.dispatch-replay.v1", "parity.dispatch-replay.v2"] }
+      },
+      "if": { "properties": { "schema_version": { "const": "parity.dispatch-replay.v2" } } },
+      "then": {
+        "properties": {
+          "scope": {
+            "const": "One synchronous call to a named export of each complete emitted module in a fresh realm after initialization and caller setup. No caller reachability or application claim."
+          },
+          "input_domain": {
+            "const": "Undefined this. In own_methods mode pass a frozen null-prototype object whose listed methods return this without arguments or distinguish their first argument. In exec_override mode the caller replaces RegExp.prototype.exec with a function distinguishing its receiver only for the exact single input and passes the primitive string \"a\". Distinguish by throwing a private token indexed by the intrinsic RegExp unicode getter."
+          },
+          "observable_equivalence": {
+            "const": "SameValue on the escaped throw with respect to two distinct caller-owned tokens. The token index is sites[].unicode."
+          }
+        }
+      }
     },
     "dispatchSite": {
       "type": "object",
@@ -10300,7 +10329,40 @@
             "properties": { "status": { "enum": ["UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"] } }
           }
         },
-        "required": ["semantic_model", "selector_evidence"]
+        "required": ["semantic_model", "selector_evidence"],
+        "if": {
+          "properties": {
+            "dispatch_replay": {
+              "properties": { "schema_version": { "const": "parity.dispatch-replay.v2" } }
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "changes": {
+              "items": {
+                "if": {
+                  "properties": { "method": { "const": "dispatch_replay" } },
+                  "required": ["method"]
+                },
+                "then": { "properties": { "replay": { "required": ["mode"] } } }
+              }
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "changes": {
+              "items": {
+                "if": {
+                  "properties": { "method": { "const": "dispatch_replay" } },
+                  "required": ["method"]
+                },
+                "then": { "properties": { "replay": { "properties": { "mode": false } } } }
+              }
+            }
+          }
+        }
       }
     },
     {
