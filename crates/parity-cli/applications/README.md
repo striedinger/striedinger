@@ -84,6 +84,8 @@ The default comparison checks [RegExp arguments](../../parity-core/docs/emission
 
 The native totals are 1,066 equivalent, 29 distinguished and 559 unresolved. The six supplemental witnesses leave 553 unresolved with 35 distinguished. The separate four-assumption comparison remains at 447 unresolved. Both audits block.
 
+For [async iteration](../../parity-core/docs/async-probes.md#replaying-the-emitted-module-graphs), inspect the default profile’s `async_iteration_replay` receipt. Each confirmed row gives the raw graph bindings and six event traces for every matched export. The gate checks the provider, control root, input, clock schedules, rejection identities and worker digest. The `batch_checks` forecast and React caller projections alone earn no coverage.
+
 For [JSON-LD JSX changes](../../parity-core/docs/emission.md#distinguish-returned-jsx-from-server-html), read the `descriptor_replay` receipt. A per-file `replay` records the named export, concrete argument and distinct channels observed in the returned React elements. The gate checks the zero-based `match` against `script_checks.analysis.matches`, both module digests and the worker. A component can fail substitution while its server script content separately passes a Lean check.
 
 A [namespace replay](../../parity-core/docs/emission.md#observe-module-namespace-keys) checks for a changed set of export names using a static namespace import and `Object.keys`. Inspect the per-file name lists and linked dependency hashes. An exported name can disappear even if the application's current callers no longer use it. There is no positive verdict from a matching list.

@@ -408,9 +408,183 @@ function capturePair(pair: unknown) {
   return null;
 }
 
+const iterationHost = `(allocate, elapsed, expected) => {
+  "use strict";
+  let allocations = 0;
+  let invalid = false;
+  let reads = 0;
+  let timer;
+  let fired = false;
+  if (expected) {
+    const deny = () => { invalid = true; throw new Error(); };
+    globalThis.Intl = Object.freeze({Segmenter: class {
+      constructor(locale, options) {
+        if (++allocations > expected || locale !== undefined || options.granularity !== "word") deny();
+        return new Proxy(allocate(), {get:deny,set:deny,has:deny,getPrototypeOf:deny,ownKeys:deny});
+      }
+    }});
+  }
+  globalThis.performance = Object.freeze({now(){return reads++ === 0 ? 0 : elapsed}});
+  globalThis.setTimeout = (fn, ms) => {
+    if (timer || fired || ms !== 0 || typeof fn !== "function") throw new Error();
+    timer = fn;
+    return 1;
+  };
+  const log = [];
+  const observer = Symbol();
+  const abort = Symbol();
+  let cancelled = false;
+  let settled = false;
+  function invoke(fn, plan) {
+    const input = JSON.parse(plan);
+    const args = Array.from({length:input.arity});
+    const source = input.sequence === "items" ? [1] : {numPages:1};
+    args[input.source_parameter] = source;
+    function record(value) {
+      if (arguments.length !== 1 || value !== 1) throw new Error();
+      log.push("call(1)");
+      throw observer;
+    }
+    if (input.callback_parameter === null) source.getPage = record;
+    else args[input.callback_parameter] = record;
+    const guarded = input.signal_parameter !== null;
+    if (guarded) args[input.signal_parameter] = Object.freeze({
+      throwIfAborted(){if (cancelled) throw abort}
+    });
+    const pending = fn(...args);
+    log.push("returned");
+    if (guarded) {
+      cancelled = true;
+      log.push("abort");
+    }
+    Promise.prototype.then.call(pending, () => {invalid=true}, reason => {
+      if (reason === observer) log.push("observer_rejection");
+      else if (reason === abort && guarded) log.push("abort_rejection");
+      else invalid = true;
+      settled = true;
+    });
+  }
+  function flush() {
+    if (!timer) return;
+    fired = true;
+    const fn = timer;
+    timer = undefined;
+    fn();
+  }
+  function finish(deferred) {
+    if (invalid || !settled || timer || allocations !== expected ||
+        reads !== (deferred ? 2 : 0) || fired !== (deferred && elapsed === 16)) return null;
+    return JSON.stringify(log);
+  }
+  return {invoke,flush,finish};
+}`;
+
+function iterationCall(
+  modules: readonly unknown[],
+  name: string,
+  plan: string,
+  elapsed: number,
+  deferred: boolean,
+) {
+  const guest = context();
+  using vm = guest.vm;
+  const sources = modules.map((item: unknown) => {
+    if (
+      item === null ||
+      typeof item !== "object" ||
+      !("id" in item) ||
+      !("source" in item) ||
+      !("segmenters" in item) ||
+      typeof item.id !== "string" ||
+      typeof item.source !== "string" ||
+      item.id.includes("\0") ||
+      item.source.includes("\0") ||
+      typeof item.segmenters !== "number" ||
+      !Number.isSafeInteger(item.segmenters) ||
+      item.segmenters < 0
+    )
+      throw new TypeError("Invalid replay module");
+    return { id: item.id, source: item.source, count: item.segmenters };
+  });
+  const expected = sources.reduce((n, m: { readonly count: number }) => n + m.count, 0);
+  if (expected > 8) return null;
+  const segments: Intl.Segmenter[] = [];
+  using allocate = vm.newFunction("allocate", () => {
+    if (segments.length >= expected) return vm.undefined;
+    segments.push(new Intl.Segmenter(undefined, { granularity: "word" }));
+    return vm.newObject();
+  });
+  using setup = vm.evalCode(iterationHost, "host.js", { type: "global" });
+  using time = vm.newNumber(elapsed);
+  using count = vm.newNumber(expected);
+  if (setup.error) return null;
+  using host = vm.callFunction(setup.value, vm.undefined, allocate, time, count);
+  if (host.error) return null;
+  const root = sources.pop();
+  if (!root) return null;
+  for (const leaf of sources) {
+    using linked = vm.evalCode(leaf.source, leaf.id, { type: "module" });
+    if (linked.error) return null;
+  }
+  using entry = vm.evalCode(root.source, root.id, { type: "module" });
+  if (entry.error || vm.runtime.hasPendingJob() || segments.length !== expected) return null;
+  using fn = vm.getProp(entry.value, name);
+  if (vm.typeof(fn) !== "function") return null;
+  using invoke = vm.getProp(host.value, "invoke");
+  using input = vm.newString(plan);
+  using result = vm.callFunction(invoke, vm.undefined, fn, input);
+  if (result.error) return null;
+  using first = vm.runtime.executePendingJobs(64);
+  if (first.error || vm.runtime.hasPendingJob()) return null;
+  using flush = vm.getProp(host.value, "flush");
+  using tick = vm.callFunction(flush, vm.undefined);
+  if (tick.error) return null;
+  using rest = vm.runtime.executePendingJobs(64);
+  if (rest.error || vm.runtime.hasPendingJob() || guest.interrupted()) return null;
+  using finish = vm.getProp(host.value, "finish");
+  using trace = vm.callFunction(finish, vm.undefined, deferred ? vm.true : vm.false);
+  if (trace.error || guest.interrupted() || vm.typeof(trace.value) !== "string") return null;
+  return JSON.parse(vm.getString(trace.value)) as unknown;
+}
+
+function iterationPair(pair: unknown) {
+  if (
+    typeof pair !== "object" ||
+    !pair ||
+    !("graphs" in pair) ||
+    !("sites" in pair) ||
+    !Array.isArray(pair.graphs) ||
+    pair.graphs.length !== 3 ||
+    !Array.isArray(pair.sites) ||
+    pair.sites.length > 64
+  )
+    throw new TypeError("Invalid iteration pair");
+  const { graphs, sites } = pair;
+  return sites.map((site: unknown) => {
+    if (
+      site === null ||
+      typeof site !== "object" ||
+      !("export" in site) ||
+      !("input" in site) ||
+      typeof site.export !== "string" ||
+      !/^[a-zA-Z_$][a-zA-Z_$0-9]*$/u.test(site.export)
+    )
+      throw new TypeError("Invalid iteration export");
+    const name = site.export;
+    const plan = JSON.stringify(site.input);
+    return graphs.map((modules: unknown, i) => {
+      if (!Array.isArray(modules) || modules.length > 9)
+        throw new TypeError("Invalid dependencies");
+      return [0, 16].map((elapsed) => iterationCall(modules, name, plan, elapsed, i === 1));
+    });
+  });
+}
+
 function batch(work: unknown) {
   if (Array.isArray(work)) return work.map((pair: unknown) => replay(pair));
   if (typeof work !== "object" || !work) throw new TypeError("Invalid replay");
+  if ("iterations" in work && Array.isArray(work.iterations))
+    return work.iterations.map(iterationPair);
   if ("captures" in work && Array.isArray(work.captures)) return work.captures.map(capturePair);
   if ("dispatch" in work && Array.isArray(work.dispatch)) return work.dispatch.map(dispatchPair);
   if ("namespaces" in work && Array.isArray(work.namespaces))

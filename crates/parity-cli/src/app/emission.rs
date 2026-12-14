@@ -84,11 +84,13 @@ pub(crate) fn compare(
     let (mut outputs, routes) = compiler::pair(&trees, report, policy.routes, namespaces.as_mut())?;
     report["emitted_snapshot_sha256"] = json!(outputs.each_ref().map(identity));
     let started = Instant::now();
+    let mut iterations = Vec::new();
     let identities = if runtime {
         pairs::scan(&outputs, report);
         runtime::linked_checks(&outputs, report);
         choices(&outputs, report);
         batch::run(&outputs, report);
+        iterations = replay::iterations::prepare(&outputs, report);
         runtime::normalize(&trees, &mut outputs, report, policy)
     } else {
         BTreeMap::new()
@@ -101,6 +103,7 @@ pub(crate) fn compare(
         &identities,
         runtime.then_some(report),
         namespaces.as_ref(),
+        iterations,
     )?;
     if let Some(index) = routes {
         report["routes"] = routes::report(index, &checks.entries)?;
@@ -198,6 +201,8 @@ fn summarize(
             "runtime_descriptor_replay",
         "NOT_EQUIVALENT" if report["namespace_replay"]["status"] == "NOT_EQUIVALENT" =>
             "runtime_namespace_replay",
+        "NOT_EQUIVALENT" if report["async_iteration_replay"]["status"] == "NOT_EQUIVALENT" =>
+            "runtime_async_iteration_replay",
         "NOT_EQUIVALENT" if report["capture_replay"]["status"] == "NOT_EQUIVALENT" =>
             "runtime_capture_replay",
         "NOT_EQUIVALENT" if report["dispatch_replay"]["status"] == "NOT_EQUIVALENT" =>
@@ -248,6 +253,7 @@ fn results(
     identities: &BTreeMap<String, Json>,
     runtime: Option<&mut Json>,
     namespaces: Option<&[parity_core::NamespaceIndex; 2]>,
+    iterations: Vec<replay::iterations::Trial>,
 ) -> Result<Summary, String> {
     let mut selectors = BTreeMap::new();
     for entry in nested["changes"].as_array().into_iter().flatten() {
@@ -301,6 +307,7 @@ fn results(
         }
         replay::captures::run(outputs, &mut entries, report);
         replay::dispatch::run(outputs, &mut entries, report);
+        replay::iterations::run(iterations, &mut entries, report);
     }
     let count = |s: &str| entries.iter().filter(|e| e["status"] == s).count();
     let verified = count("SOLVER_VERIFIED");

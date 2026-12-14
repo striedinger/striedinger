@@ -4,6 +4,9 @@ import json
 from pathlib import Path
 import subprocess
 
+from jsonschema import ValidationError
+from pr_gate import verify_results
+
 here = Path(__file__).resolve().parent
 core = here.parents[1] / "parity-core"
 
@@ -68,9 +71,40 @@ def check_batches(cli, folder, validator, emission):
     report = json.loads(proc.stdout)
     validator.validate(report)
     evidence = report["batch_checks"]
-    if (proc.returncode != 2 or report["status"] != "UNSUPPORTED" or evidence["status"] != "NOT_EQUIVALENT"
+    if (proc.returncode != 1 or report["status"] != "NOT_EQUIVALENT" or evidence["status"] != "NOT_EQUIVALENT"
             or evidence["skipped"] or evidence["truncated"] or len(evidence["entries"]) != 4):
         raise RuntimeError(report)
+    verify_results(report, proc.returncode)
+    receipt = report["async_iteration_replay"]
+    row, = report["changes"]
+    if (receipt["confirmed_exports"] != 4 or row["method"] != "async_iteration_replay"
+            or report["coverage"]["unresolved"] or report["coverage"]["different"] != 1):
+        raise RuntimeError(receipt)
+    for key in ("control", "provider", "entry", "receipts", "clock", "export", "package"):
+        changed = deepcopy(report)
+        replay = changed["changes"][0]["replay"]
+        graphs = replay["graphs"]
+        if key == "control":
+            graphs[2] = graphs[1]
+        elif key == "provider":
+            graphs[1][0]["sha256"] = "0" * 64
+        elif key == "entry":
+            replay["cases"].pop()
+        elif key == "clock":
+            replay["cases"][0]["traces"][1].pop()
+        elif key == "export":
+            replay["cases"][0]["export"] = "unrelated"
+        elif key == "package":
+            graphs[1].insert(0, {"id": "fflate", "sha256": "0" * 64, "path": None, "segmenters": 0})
+        else:
+            changed["async_iteration_replay"]["worker_sha256"] = "0" * 64
+        data = json.dumps(changed["changes"], ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+        changed["async_iteration_replay"]["witnesses_sha256"] = hashlib.sha256(data).hexdigest()
+        try:
+            verify_results(changed, proc.returncode)
+        except (ValueError, ValidationError):
+            continue
+        raise RuntimeError(f"Accepted inconsistent async replay {key}")
     if (evidence["provider_sha256"] != hashlib.sha256(provider).hexdigest()
             or evidence["abstract_rule"]["sha256"] != hashlib.sha256((core / "proofs/BatchEntry.lean").read_bytes()).hexdigest()):
         raise RuntimeError(evidence)
@@ -111,4 +145,15 @@ def check_batches(cli, folder, validator, emission):
     evidence["entries"][0]["counterexample"]["candidate"].clear()
     if validator.is_valid(report):
         raise RuntimeError("Accepted incomplete cancellation evidence")
+    for dependency in ("export function unused() { return 1 }", "export const missing = sideEffect()"):
+        for side, path in enumerate(roots):
+            (path / "entry.mts").write_text('import {missing} from "./dep.mjs";' + example(side))
+            (path / "dep.mts").write_text(dependency)
+        proc = subprocess.run([cli, "emission", "--runtime", *roots], capture_output=True, timeout=60)
+        blocked = json.loads(proc.stdout)
+        verify_results(blocked, proc.returncode)
+        if (proc.returncode != 2 or blocked["status"] != "UNSUPPORTED"
+                or blocked["batch_checks"]["status"] != "NOT_EQUIVALENT"
+                or blocked["coverage"]["different"] or blocked["coverage"]["unresolved"] != 1):
+            raise RuntimeError(blocked)
     print("Checked batch entry order, real AbortSignal cancellation and rejection identities on Node and Bun")

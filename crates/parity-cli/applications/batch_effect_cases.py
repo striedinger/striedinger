@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 import subprocess
 
+from pr_gate import verify_results
+
 here = Path(__file__).resolve().parent
 core = here.parents[1] / "parity-core"
 
@@ -62,10 +64,10 @@ def check_batch_effects(cli, folder, validator, emission):
         subprocess.run(["pnpm", "exec", "tsc", "--project", config], check=True, timeout=60)
     proc = subprocess.run([cli, "emission", "--runtime", *roots], capture_output=True, timeout=60)
     report = json.loads(proc.stdout)
-    validator.validate(report)
+    verify_results(report, proc.returncode)
     section = report["batch_effects"]
     pair, = section["pairs"]
-    if (proc.returncode != 2 or report["status"] != "UNSUPPORTED" or not section["replay_matched"]
+    if (proc.returncode != 1 or report["status"] != "NOT_EQUIVALENT" or not section["replay_matched"]
             or section["skipped"] or section["truncated"] or pair["link"]["effect"] != "load"
             or pair["link"]["batch_index"] != 0 or report["coverage"]["changed"] != 1):
         raise RuntimeError(section)
