@@ -1,8 +1,9 @@
 use super::{BTreeMap, Json, Snapshot, identity, json, sha256};
 use parity_core::{
-    ECMA262_REVISION, binding_identity, call_group_identity, callback_equivalence,
-    comment_identity, data_props, discarded_returns, esm_links, guarded_calls, layout_identity,
-    regexp_intrinsic_equivalence, string_intrinsic_equivalence, unicode17_intrinsic_equivalence,
+    BindingChange, ECMA262_REVISION, binding_change, binding_identity, call_group_identity,
+    callback_equivalence, comment_identity, discarded_returns, esm_links, guarded_calls,
+    layout_identity, regexp_intrinsic_equivalence, string_intrinsic_equivalence,
+    unicode17_intrinsic_equivalence,
 };
 
 const DATA_PROPS: &str = "Every invocation of each relocated export on either side, including construction, receives a non-null ordinary object as its first argument. All own properties are data properties and the prototype is null or an unmodified intrinsic Object.prototype. No observation of weak reachability or garbage collection.";
@@ -302,6 +303,18 @@ pub(super) fn record_layout(report: &mut Json, layouts: usize) {
     report["trusted_computing_base"].as_array_mut().expect("runtime trust").push(json!("Oxc array and object binding, property and member spans, AST comparison and Parity strict ESM layout checks"));
 }
 
+pub(super) fn record_closed_bindings(report: &mut Json, count: usize) {
+    report["coverage"]["closed_binding"] = json!(count);
+    let observation = report["observable_equivalence"]
+        .as_str()
+        .expect("runtime scope");
+    report["observable_equivalence"] = json!(format!(
+        "{observation} Also permits a read-only object pattern to move between a private parameter and a leading const when all direct calls supply fresh literals covering every key."
+    ));
+    report["trusted_computing_base"].as_array_mut().expect("runtime trust").push(json!("Oxc symbols and strict module syntax, Parity private call enumeration, own-key coverage, read-only bindings and context comparison"));
+    report["closed_binding_rule"] = json!({"model":"closed-binding-v1","theorem":"Parity.ClosedBinding.relocation","sha256":sha256(crate::proof::CLOSED_BINDING.as_bytes()),"checked_during_emission":false});
+}
+
 pub(super) fn record_guarded_calls(report: &mut Json, count: usize) {
     report["coverage"]["guarded_calls"] = json!(count);
     let observation = report["observable_equivalence"]
@@ -376,6 +389,29 @@ fn structural(a: &str, b: &str) -> Option<(String, Json)> {
     })
 }
 
+fn binding_evidence(
+    change: BindingChange,
+    assume: bool,
+    key: &str,
+    hashes: [&str; 2],
+    obligations: &mut Vec<Json>,
+) -> Option<Json> {
+    match change {
+        BindingChange::Private(proof) => {
+            let value = json!(proof);
+            let digest = sha256(json!([key, hashes, value]).to_string().as_bytes());
+            Some(json!({"method":"closed_binding","closed":value,"closed_sha256":digest}))
+        }
+        BindingChange::Export(binding) if assume => {
+            Some(json!({"method":"data_props_equivalence","binding":binding}))
+        }
+        BindingChange::Export(binding) => {
+            obligations.push(json!({"runtime_path":key,"emitted_sha256":hashes,"binding":binding,"required_assumption":DATA_PROPS}));
+            None
+        }
+    }
+}
+
 pub(super) fn normalize(
     inputs: &[Snapshot; 2],
     outputs: &mut [Snapshot; 2],
@@ -442,15 +478,17 @@ pub(super) fn normalize(
             (direct, proof)
         } else if let Some(proof) = arrays.remove(key) {
             (a.clone(), proof)
-        } else if let Ok(Some(binding)) = data_props([a, b]) {
-            if !policy.data_props {
-                obligations.push(json!({"runtime_path":key,"emitted_sha256":[left.digest,right.digest],"binding":binding,"required_assumption":DATA_PROPS}));
+        } else if let Ok(Some(change)) = binding_change([a, b]) {
+            let Some(row) = binding_evidence(
+                change,
+                policy.data_props,
+                key,
+                [&left.digest, &right.digest],
+                &mut obligations,
+            ) else {
                 continue;
-            }
-            (
-                a.clone(),
-                json!({"method":"data_props_equivalence","binding":binding}),
-            )
+            };
+            (a.clone(), row)
         } else {
             continue;
         };

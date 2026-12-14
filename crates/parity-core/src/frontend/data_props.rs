@@ -1,9 +1,12 @@
 use super::{
     continuations::{dynamic, range},
-    emitted_jsx::{constant, exported, name, read, stable},
-    parse_bounded,
+    emitted_jsx::{constant, fields, name, read, stable},
+    modules, parse_bounded,
 };
-use oxc_ast::ast::{BindingPattern, Expression, Function, ObjectPattern, Program};
+use oxc_ast::{
+    AstKind,
+    ast::{BindingPattern, Declaration, Expression, Function, ObjectPattern, Program, Statement},
+};
 use oxc_semantic::{Scoping, Semantic};
 use oxc_span::{ContentEq, GetSpan, SourceType};
 use serde::Serialize;
@@ -11,6 +14,12 @@ use serde::Serialize;
 #[derive(Clone, Serialize)]
 pub struct DataProps {
     pub(super) export: String,
+    #[serde(flatten)]
+    pub(super) pattern: Binding,
+}
+
+#[derive(Clone, Serialize)]
+pub(super) struct Binding {
     parameter_side: usize,
     pub(super) declarations: [[u32; 2]; 2],
     patterns: [[u32; 2]; 2],
@@ -66,7 +75,8 @@ fn parameter<'a>(f: &'a Function<'a>) -> Option<&'a BindingPattern<'a>> {
     let [p] = f.params.items.as_slice() else {
         return None;
     };
-    (!f.r#async
+    (!f.generator
+        && !f.r#async
         && f.params.rest.is_none()
         && p.initializer.is_none()
         && f.body.as_ref()?.directives.is_empty())
@@ -78,7 +88,7 @@ fn compare(
     scopes: [&Scoping; 2],
     functions: [&Function<'_>; 2],
     side: usize,
-) -> Option<DataProps> {
+) -> Option<Binding> {
     let [a, b] = [side, 1 - side];
     let [left, right] = [functions[a], functions[b]];
     let BindingPattern::ObjectPattern(formal) = parameter(left)? else {
@@ -128,8 +138,7 @@ fn compare(
     }
     let mut patterns = [range(formal.span); 2];
     patterns[b] = range(obj.span);
-    Some(DataProps {
-        export: left.id.as_ref()?.name.to_string(),
+    Some(Binding {
         parameter_side: side,
         declarations: functions.map(|f| range(f.span)),
         patterns,
@@ -141,31 +150,141 @@ fn compare(
     })
 }
 
-fn locate<'a>(
-    sources: [&str; 2],
-    modules: [(&'a Program<'a>, &'a Semantic<'a>); 2],
-) -> Option<DataProps> {
-    let [(a, sa), (b, sb)] = modules;
-    if dynamic(sa) || dynamic(sb) {
-        return None;
-    }
-    let (mut left, mut right) = (exported(a), exported(b));
-    let mut pair = None;
-    loop {
-        match (left.next(), right.next()) {
-            (None, None) => break,
-            (Some(x), Some(y)) if x.content_eq(y) => {}
-            (Some(x), Some(y)) if pair.is_none() => pair = Some([x, y]),
-            _ => return None,
-        }
-    }
-    let functions = pair?;
-    let scopes = [sa.scoping(), sb.scoping()];
-    (0..2).find_map(|side| compare(sources, scopes, functions, side))
+#[derive(Serialize)]
+struct Site {
+    call: [u32; 2],
+    argument: [u32; 2],
+    keys: Vec<String>,
 }
 
-#[doc = "# Errors\nRejects malformed or over-budget strict modules. A match requires plain data props at every invocation."]
-pub fn data_props(sources: [&str; 2]) -> Result<Option<DataProps>, String> {
+#[derive(Serialize)]
+pub struct ClosedBinding {
+    helper: String,
+    #[serde(flatten)]
+    binding: Binding,
+    sites: [Vec<Site>; 2],
+}
+
+pub enum BindingChange {
+    Export(DataProps),
+    Private(ClosedBinding),
+}
+
+fn calls(sem: &Semantic<'_>, f: &Function<'_>, binding: &Binding) -> Option<Vec<Site>> {
+    let name = f.id.as_ref()?;
+    let scope = sem.scoping();
+    stable(scope, name)?;
+    let mut sites = Vec::new();
+    for reference in scope.get_resolved_references(name.symbol_id.get()?) {
+        let nodes = sem.nodes();
+        let AstKind::CallExpression(call) = nodes.parent_kind(reference.node_id()) else {
+            return None;
+        };
+        if sites.len() == 64
+            || call.optional
+            || call.callee.span() != nodes.kind(reference.node_id()).span()
+            || f.span.contains_inclusive(call.span)
+        {
+            return None;
+        }
+        let [argument] = call.arguments.as_slice() else {
+            return None;
+        };
+        let Expression::ObjectExpression(obj) = argument.as_expression()? else {
+            return None;
+        };
+        if obj.properties.len() > 64 {
+            return None;
+        }
+        let entries = fields(obj)?;
+        if entries.len() != obj.properties.len()
+            || !binding
+                .properties
+                .iter()
+                .all(|k| entries.contains_key(k.as_str()))
+            || (!binding.rest && binding.properties.len() != entries.len())
+        {
+            return None;
+        }
+        sites.push(Site {
+            call: range(call.span),
+            argument: range(obj.span),
+            keys: entries.into_keys().map(str::to_owned).collect(),
+        });
+    }
+    sites.sort_unstable_by_key(|s| s.call);
+    (!sites.is_empty()).then_some(sites)
+}
+
+fn declared<'a>(
+    stmt: &'a Statement<'a>,
+    program: &Program<'_>,
+) -> Option<(&'a Function<'a>, bool)> {
+    match stmt {
+        Statement::ExportDeclaration(d) => {
+            let Declaration::FunctionDeclaration(f) = &d.declaration else {
+                return None;
+            };
+            Some((f, true))
+        }
+        Statement::FunctionDeclaration(f) => {
+            let name = f.id.as_ref()?.name.as_str();
+            let mut exported = false;
+            for item in &program.body {
+                if let Statement::ExportNamedDeclaration(d) = item {
+                    for spec in &d.specifiers {
+                        if modules::identifier(&spec.local).ok()? == name {
+                            if modules::identifier(&spec.exported).ok()? != name {
+                                return None;
+                            }
+                            exported = true;
+                        }
+                    }
+                }
+            }
+            Some((f, exported))
+        }
+        _ => None,
+    }
+}
+
+fn locate<'a>(
+    sources: [&str; 2],
+    [(a, sa), (b, sb)]: [(&'a Program<'a>, &'a Semantic<'a>); 2],
+) -> Option<BindingChange> {
+    if a.body.len() != b.body.len() || dynamic(sa) || dynamic(sb) {
+        return None;
+    }
+    let mut edits = a.body.iter().zip(&b.body).filter(|(x, y)| !x.content_eq(y));
+    let (left, right) = edits.next()?;
+    if edits.next().is_some() {
+        return None;
+    }
+    let (f, public) = declared(left, a)?;
+    let (g, other) = declared(right, b)?;
+    if public != other {
+        return None;
+    }
+    let scopes = [sa.scoping(), sb.scoping()];
+    let binding = (0..2).find_map(|side| compare(sources, scopes, [f, g], side))?;
+    let helper = f.id.as_ref()?.name.to_string();
+    if public {
+        return Some(BindingChange::Export(DataProps {
+            export: helper,
+            pattern: binding,
+        }));
+    }
+    let sites = [calls(sa, f, &binding)?, calls(sb, g, &binding)?];
+    Some(BindingChange::Private(ClosedBinding {
+        helper,
+        binding,
+        sites,
+    }))
+}
+
+#[doc = "# Errors
+Rejects malformed or over-budget strict modules. Exported patterns require an external data props contract."]
+pub fn binding_change(sources: [&str; 2]) -> Result<Option<BindingChange>, String> {
     if sources[0] == sources[1]
         || !sources.iter().any(|s| s.contains("const {"))
         || !sources.iter().any(|s| s.contains("({"))
@@ -174,5 +293,14 @@ pub fn data_props(sources: [&str; 2]) -> Result<Option<DataProps>, String> {
     }
     parse_bounded(sources, SourceType::mjs(), false, 8192, true, |modules| {
         Ok(locate(sources, modules))
+    })
+}
+
+#[doc = "# Errors
+Rejects malformed or over-budget strict modules. A match requires plain data props at every invocation."]
+pub fn data_props(sources: [&str; 2]) -> Result<Option<DataProps>, String> {
+    Ok(match binding_change(sources)? {
+        Some(BindingChange::Export(proof)) => Some(proof),
+        _ => None,
     })
 }

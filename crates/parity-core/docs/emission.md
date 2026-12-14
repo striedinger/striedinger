@@ -375,6 +375,48 @@ The historical comparison moves `IosSearchField` destructuring from the paramete
 
 Assume initialized strict modules, corresponding imports, hooks, replies and ordinary immutable JSX props without extra keys. Exclude observations of the parent and any interaction through it. This leaves browser dispatch, CSS, accessibility, reconciliation, caller reachability and actual navigation outside the theorem. Neither discovery nor this proof lowers the aggregate unresolved count. The check uses the same regeneration and Lean limits as `prove-interactions`, with 64 combined view and caller candidates, eight pairs, at most 32 explicit fields per pattern and caller and 8192 syntax units per module.
 
+### Proving a private destructuring move from its callers
+
+Run `parity emission --runtime before after` with the default assumptions. This example qualifies in either direction.
+
+```js
+function choose({ value = 1, ...other }) {
+  return () => [value, other];
+}
+export function run(read, tag) {
+  return choose({ tag, value: read() });
+}
+```
+
+```js
+function choose(input) {
+  const { value = 1, ...other } = input;
+  return () => [value, other];
+}
+export function run(read, tag) {
+  return choose({ tag, value: read() });
+}
+```
+
+The public caller can receive any values. In both versions a throw while evaluating `read()` stops before the call. On success, even if `read()` returns `undefined`, the object has an own data property named `value`. A getter on `Object.prototype` cannot intercept this read. Removing the property entirely could invoke such a getter. Parity blocks that case.
+
+#### Why the argument guarantee holds
+
+1. The [frontend](../src/frontend/data_props.rs) compares strict modules after emission. Exactly one top-level synchronous non-generator function declaration changes. Check every reference to its immutable module binding on each side. Require 1–64 ordinary direct calls outside the helper with a sole fresh object literal argument. Block exports, aliases, writes, eval references, indirect calls and escapes. Calls nested in the surrounding code count even when unreachable.
+2. [ArgumentListEvaluation](https://tc39.es/ecma262/#sec-runtime-semantics-argumentlistevaluation) and [PropertyDefinitionEvaluation](https://tc39.es/ecma262/#sec-runtime-semantics-propertydefinitionevaluation) preserve evaluation of the unchanged argument expressions. Require unique static data keys, at most 64, including every requested property. Reject `__proto__`, spread, methods, accessors, computed keys and extra fields without a rest binding. Object literal definition creates own properties without invoking inherited setters.
+3. [FunctionDeclarationInstantiation](https://tc39.es/ecma262/#sec-functiondeclarationinstantiation) and [IteratorBindingInitialization](https://tc39.es/ecma262/#sec-runtime-semantics-iteratorbindinginitialization) install the sole parameter. A local [lexical declaration](https://tc39.es/ecma262/#sec-let-and-const-declarations-runtime-semantics-evaluation) instead reads the sole parameter exactly once before the unchanged continuation. Both functions have length one and use unmapped arguments. The added identifier cannot capture any other reference. The original bindings are mutable, so the rule rejects writes anywhere, including in closures.
+4. Both forms run [BindingInitialization](https://tc39.es/ecma262/#sec-runtime-semantics-bindinginitialization) in the same order on the fresh object. [KeyedBindingInitialization](https://tc39.es/ecma262/#sec-runtime-semantics-keyedbindinginitialization) uses a primitive literal default only for `undefined`. Literal defaults cannot inspect the environment. [CopyDataProperties](https://tc39.es/ecma262/#sec-copydataproperties) visits the same remaining own enumerable keys in runtime order and builds a corresponding fresh rest object. Arbitrary property values pass through without coercion.
+
+#### Evidence and limits
+
+`closed_binding` rows include both emitted hashes, the original as the canonical representative, declaration and pattern ranges, the new parameter and leading declaration, and every call and argument range. All spans are half-open UTF-8 byte ranges. The sorted `keys` are membership evidence only. Property order comes from the unchanged literal. The gate checks the evidence digest, counts, ranges, corresponding calls outside the declaration and required key sets. Recompute from trusted snapshots whenever using this evidence. The digest alone cannot establish completeness.
+
+```sh
+target/release/parity verify-proof crates/parity-core/proofs/ClosedBinding.lean
+```
+
+The [abstract theorem](../proofs/ClosedBinding.lean) treats argument evaluation as a common stopped outcome or an ordered list of own data entries. A missing key and a present `undefined` have different representations. It proves that coverage avoids even distinct fallback lookups, changing cell writability preserves the values read, and a common continuation receives corresponding fields and ordered rest entries. The proof checker verifies pinned bytes and audits all three theorems for axiom dependencies. Emission applies the structural rule without launching Lean. Source correspondence, exhaustive use analysis, runtime key enumeration, stable state and the shared continuation remain trusted. This proves no equivalence for callers outside the checked module that can obtain the helper. Public moves remain subject to the separate contract below.
+
 ### Moving a destructuring parameter into the body
 
 ```js
@@ -403,7 +445,7 @@ Use `--assume-data-props` only under the following caller contract. On both side
 
 #### Rule and trust boundary
 
-- Match one directly exported ordinary function declaration per changed module, with one argument, a nonempty flat pattern of up to 64 shorthand properties, optional primitive literal defaults (number, boolean, string or null) and optional identifier rest. Reject computed keys, aliases, `__proto__`, rebindings, parameter initializers, body directives, references to `eval` and additional edits. Both modules must pass strict ESM syntax and semantic checks within the 8,192-unit parser budget.
+- Match one ordinary function declaration exported directly or by a same-name local export list per changed module, with one argument, a nonempty flat pattern of up to 64 shorthand properties, optional primitive literal defaults (number, boolean, string or null) and optional identifier rest. Reject computed keys, aliases, `__proto__`, rebindings, parameter initializers, body directives, references to `eval` and additional edits. Both modules must pass strict ESM syntax and semantic checks within the 8,192-unit parser budget.
 - Compare pattern bytes and ASTs, remaining statement ASTs, and the surrounding bytes including the rest of the module. Permit ASCII indentation changes at the insertion point. On the local side require a single leading `const` initialized by the simple parameter. Its only reference must be that initializer. Check symbol redeclarations and writes on both sides, including assignments in nested functions. The parameter version allows assignment and the `const` version would throw. A captured outer `input` could also silently change the result.
 - Under [FunctionDeclarationInstantiation](https://tc39.es/ecma262/#sec-functiondeclarationinstantiation), both functions have length one and strict unmapped arguments. Parameter and [lexical declaration](https://tc39.es/ecma262/#sec-let-and-const-declarations) initialization use the same [BindingInitialization](https://tc39.es/ecma262/#sec-runtime-semantics-bindinginitialization). The extra parameter read is initialized and local. The supported pattern cannot execute user code during initialization. The declared names receive the same property values, literal fallbacks exactly for `undefined`, and a corresponding fresh rest object via [CopyDataProperties](https://tc39.es/ecma262/#sec-copydataproperties) in the same key order, including enumerable symbols. The shared body can observe the values and mutate objects through them. It cannot reassign the moved slots or access the extra argument binding.
 - The [Lean theorem](../proofs/DataProps.lean) proves agreement for a common read-only continuation over abstract bindings with either writability, ordered enumerable entries and a shared rest operation. It models `undefined` by `none`. It assumes a common lookup and ordered entries. It does not model JavaScript object allocation, function instantiation, scopes or the body. Run `verify-proof` separately. Emission checks the structural rule in Rust and records the theorem digest with `checked_during_emission: false`. Trust includes the domain contract, TypeScript, Oxc syntax, spans, name and write resolution, the rule implementation and its correspondence to ECMAScript.

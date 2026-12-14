@@ -299,6 +299,51 @@ def verify_replays(report):
         raise ValueError("Incomplete export coverage")
 
 
+def verify_closed_bindings(report):
+    rows = [row for row in report["changes"] if row["method"] == "closed_binding"]
+    if len(rows) != report["coverage"].get("closed_binding", 0):
+        raise ValueError("Incorrect closed binding count")
+    for row in rows:
+        proof = row["closed"]
+        hashes = row["emitted_sha256"]
+        data = [row["runtime_path"], hashes, proof]
+        encoded = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+        if (hashes[0] == hashes[1] or row["canonical_sha256"] != hashes[0]
+                or row["paths"][0] != row["paths"][1]
+                or row["closed_sha256"] != hashlib.sha256(encoded).hexdigest()):
+            raise ValueError("Changed closed binding evidence")
+        side = proof["parameter_side"]
+        fields = set(proof["properties"])
+        if type(side) is not int or "__proto__" in fields or proof["defaults"] > len(fields):
+            raise ValueError("Invalid binding keys or parameter side")
+        formal, local = proof["declarations"][side], proof["declarations"][1-side]
+        start, end = proof["patterns"][side]
+        other, stop = proof["patterns"][1-side]
+        init, last = proof["initializer"]
+        a, b = proof["input"]
+        if not (formal[0] == local[0] < start == a < b < init < other < stop < last < local[1]
+                and start < end < formal[1] and end-start == stop-other):
+            raise ValueError("Invalid parameter relocation ranges")
+        calls = []
+        for (lo, hi), sites in zip(proof["declarations"], proof["sites"], strict=True):
+            previous = -1
+            normalized = []
+            for site in sites:
+                keys = site["keys"]
+                call, finish = site["call"]
+                first, final = site["argument"]
+                if (not previous < call < first < final < finish or not (finish <= lo or call >= hi)
+                        or keys != sorted(keys) or "__proto__" in keys or not fields.issubset(keys)
+                        or (not proof["rest"] and len(keys) != len(fields))):
+                    raise ValueError("Invalid call or uncovered binding")
+                previous = call
+                offset = hi - lo if call >= hi else 0
+                normalized.append(([k-offset for k in (call, first, final, finish)], keys))
+            calls.append(normalized)
+        if calls[0] != calls[1]:
+            raise ValueError("Call sites disagree outside the declaration")
+
+
 def verify_guarded_calls(report):
     rows = [row for row in report["changes"] if row["method"] == "guarded_calls"]
     if len(rows) != report["coverage"].get("guarded_calls", 0):
@@ -350,6 +395,7 @@ def verify_results(report, code):
     verify_replays(report)
     verify_links(report)
     verify_guarded_calls(report)
+    verify_closed_bindings(report)
     coverage = report["coverage"]
     changes = report["changes"]
     statuses = [row["status"] for row in changes]

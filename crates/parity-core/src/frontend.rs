@@ -31,7 +31,7 @@ pub use consumers::{Consumer, ConsumerPair, string_consumers};
 mod continuations;
 mod data_props;
 mod prop_links;
-pub use data_props::{DataProps, data_props};
+pub use data_props::{BindingChange, ClosedBinding, DataProps, binding_change, data_props};
 pub use prop_links::{PropLinks, prop_links};
 mod discard;
 pub use discard::{DiscardedReturns, LinkedReturns, discarded_returns, linked_returns};

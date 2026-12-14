@@ -202,10 +202,13 @@ fn compare(texts: [&str; 2]) -> Option<(DataProps, [Side; 2])> {
     let mut sources = texts;
     sources[i] = &canonical;
     let mut binding = data_props(sources).ok()??;
-    if binding.export != component || binding.defaults != 0 || binding.properties.len() > 32 {
+    if binding.export != component
+        || binding.pattern.defaults != 0
+        || binding.pattern.properties.len() > 32
+    {
         return None;
     }
-    binding.declarations[i][1] += u32::try_from(texts[i].len() - canonical.len()).ok()?;
+    binding.pattern.declarations[i][1] += u32::try_from(texts[i].len() - canonical.len()).ok()?;
     Some((binding, sides))
 }
 
@@ -244,9 +247,9 @@ fn caller(text: &str, binding: &DataProps) -> Option<(String, Call)> {
                 || args.len() > 32
                 || args.contains_key("key")
                 || args.contains_key("ref")
-                || ControlChecks::EVENTS
-                    .iter()
-                    .any(|k| args.contains_key(k) && !binding.properties.iter().any(|p| p == k))
+                || ControlChecks::EVENTS.iter().any(|k| {
+                    args.contains_key(k) && !binding.pattern.properties.iter().any(|p| p == k)
+                })
             {
                 return None;
             }
