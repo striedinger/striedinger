@@ -10,6 +10,7 @@ mod keys;
 mod pairs;
 pub(in crate::app) mod probes;
 mod producers;
+mod replay;
 mod routes;
 mod runtime;
 
@@ -84,22 +85,14 @@ pub(crate) fn compare(
     } else {
         BTreeMap::new()
     };
-    let manifest = if runtime {
-        "comparison_snapshot_sha256"
-    } else {
-        "emitted_snapshot_sha256"
-    };
-    let mut nested = Json::Null;
-    if report[manifest][0] != report[manifest][1] {
-        changes::compare(
-            json!({"kind":"typescript-emission","profile":report["semantic_model"]}),
-            &outputs,
-            started,
-            &mut nested,
-        );
-        nested["duration_ms"] = json!(started.elapsed().as_secs_f64() * 1000.0);
-    }
-    let checks = results(&trees, &outputs, &nested, &identities)?;
+    let nested = compare_outputs(report, &outputs, runtime, started);
+    let checks = results(
+        &trees,
+        &outputs,
+        &nested,
+        &identities,
+        runtime.then_some(report),
+    )?;
     if let Some(index) = routes {
         report["routes"] = routes::report(index, &checks.entries)?;
     }
@@ -142,7 +135,6 @@ pub(crate) fn compare(
         if policy.regexp {
             report["coverage"]["regexp_equivalence"] = json!(patterns);
         }
-        report["string_probes"] = probes::run(&outputs, &checks.entries);
         consumers::run(&outputs, report);
         async_probes::run(&outputs, &checks.entries, report);
         hosts::run(&outputs, &checks.entries, report, sites);
@@ -162,10 +154,36 @@ pub(crate) fn compare(
             "runtime_syntax_identity",
         "PROVEN_EQUIVALENT" if !identities.is_empty() => "runtime_binding_identity",
         "PROVEN_EQUIVALENT" => "emitted_byte_identity",
+        "NOT_EQUIVALENT" if report["string_replay"]["status"] == "NOT_EQUIVALENT" =>
+            "runtime_string_replay",
         "SOLVER_VERIFIED" | "NOT_EQUIVALENT" => "emitted_selectors",
         _ => "partial_emission",
     });
     Ok(())
+}
+
+fn compare_outputs(
+    report: &Json,
+    outputs: &[Snapshot; 2],
+    runtime: bool,
+    started: Instant,
+) -> Json {
+    let manifest = if runtime {
+        "comparison_snapshot_sha256"
+    } else {
+        "emitted_snapshot_sha256"
+    };
+    let mut nested = Json::Null;
+    if report[manifest][0] != report[manifest][1] {
+        changes::compare(
+            json!({"kind":"typescript-emission","profile":report["semantic_model"]}),
+            outputs,
+            started,
+            &mut nested,
+        );
+        nested["duration_ms"] = json!(started.elapsed().as_secs_f64() * 1000.0);
+    }
+    nested
 }
 
 struct Summary {
@@ -183,6 +201,7 @@ fn results(
     outputs: &[Snapshot; 2],
     nested: &Json,
     identities: &BTreeMap<String, Json>,
+    runtime: Option<&mut Json>,
 ) -> Result<Summary, String> {
     let mut selectors = BTreeMap::new();
     for entry in nested["changes"].as_array().into_iter().flatten() {
@@ -227,6 +246,10 @@ fn results(
             row["emitted_sha256"] = json!(pair.map(|f| f.map(|f| &f.digest)));
         }
         entries.push(row);
+    }
+    if let Some(report) = runtime {
+        report["string_probes"] = probes::run(outputs, &entries);
+        replay::run(outputs, &mut entries, report);
     }
     let count = |s: &str| entries.iter().filter(|e| e["status"] == s).count();
     let verified = count("SOLVER_VERIFIED");

@@ -54,8 +54,49 @@ def inventory(repo, base, candidate):
     return paths, blocked
 
 
+def verify_replays(report):
+    receipt = report.get("string_replay", {})
+    rows = [row for row in report["changes"] if row["method"] == "string_replay"]
+    if receipt.get("status") != "NOT_EQUIVALENT":
+        if rows:
+            raise ValueError("Missing replay evidence")
+        return
+    probes = report["string_probes"]
+    worker = HERE.parent / "src/app/emission/replay.mts"
+    interpreter = worker.with_name("probes.js.fixture")
+    if (receipt["node"] != probes["node"] or receipt["confirmed_exports"] != probes["different_exports"]
+            or receipt["worker_sha256"] != hashlib.sha256(worker.read_bytes()).hexdigest()
+            or probes["interpreter_sha256"] != hashlib.sha256(interpreter.read_bytes()).hexdigest()):
+        raise ValueError("Different string replay tools or counts")
+    expected = {}
+    count = 0
+    for i, group in enumerate(probes["files"]):
+        indices = []
+        for j, entry in enumerate(group["entries"]):
+            if entry["status"] != "NOT_EQUIVALENT":
+                continue
+            witness, = entry["counterexamples"]
+            if witness["original"] == witness["candidate"]:
+                raise ValueError("Equal observations")
+            indices.append(j)
+        if indices:
+            expected[i] = indices
+            count += len(indices)
+    for row in rows:
+        link = row["replay"]
+        index = link["file"]
+        if expected.pop(index, None) != link["entries"]:
+            raise ValueError("Missing or reused export")
+        group = probes["files"][index]
+        if any(row[key] != group[key] for key in ("runtime_path", "emitted_sha256")):
+            raise ValueError("Replay for another module")
+    if expected or count != receipt["confirmed_exports"]:
+        raise ValueError("Incomplete export coverage")
+
+
 def verify(report, code, paths, base, candidate):
     validators()["runtime"].validate(report)
+    verify_replays(report)
     origin = {"kind": "git", "commit": base, "candidate": candidate, "root": WEB}
     coverage = report["coverage"]
     changes = report["changes"]

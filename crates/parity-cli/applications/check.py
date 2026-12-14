@@ -1286,8 +1286,9 @@ def check_string_probes(cli, folder, validator):
     report = json.loads(proc.stdout)
     validator.validate(report)
     (base / "result.json").write_bytes(proc.stdout)
-    if proc.returncode != 2 or report["status"] != "UNSUPPORTED" or report["coverage"]["unresolved"] != 1:
-        raise RuntimeError("Differential evidence changed verification coverage")
+    if (proc.returncode != 1 or report["status"] != "NOT_EQUIVALENT" or report["coverage"]["unresolved"]
+            or report["coverage"]["different"] != 1 or report["string_replay"]["confirmed_exports"] != len(words) + 5):
+        raise RuntimeError("Missing independent module replay")
     probes = report["string_probes"]
     row, = probes["files"]
     if probes["status"] != "NOT_EQUIVALENT" or probes["different_exports"] != len(words) + 5:

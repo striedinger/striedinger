@@ -36,8 +36,8 @@ def link(report):
     provider, caller = rows[MODULE], rows[CALLER]
     route, = (r for r in report["routes"]["by_entry"] if r["path"] == ENTRY)
     if (report["status"] != "UNSUPPORTED" or report["snapshot_sha256"] != SNAPSHOTS
-            or provider["source_sha256"] != PINS or provider["status"] != "UNSUPPORTED"
-            or MODULE not in route["unresolved"] or route["present"] != [True, True]):
+            or provider["source_sha256"] != PINS or provider["status"] != "NOT_EQUIVALENT"
+            or provider["method"] != "string_replay" or MODULE not in route["different"] or route["present"] != [True, True]):
         raise ValueError("Unpinned comparison or missing route obligation")
     for name in (CALLER, DIRECTORY + "text-encoder.js", DIRECTORY + "codec-result.js"):
         if rows[name]["method"] != "byte_identity" or len(set(rows[name]["emitted_sha256"])) != 1:
@@ -51,6 +51,7 @@ def link(report):
                "operation": {"kind": "switch_argument", "case": "rot13",
                              "request": "./codec-result", "wrapper": "succeed"}}
     if (probes["truncated"] or consumers["truncated"] or probes["status"] != "NOT_EQUIVALENT"
+            or provider["replay"]["file"] != use["file"] or use["entry"] not in provider["replay"]["entries"]
             or group["runtime_path"] != MODULE or group["emitted_sha256"] != provider["emitted_sha256"]
             or file["comparison_sha256"] != caller["emitted_sha256"] or use["pair"]["context"] != context
             or entry["status"] != "NOT_EQUIVALENT" or entry["name"] != use["pair"]["export"]

@@ -83,7 +83,8 @@ def check_consumers(cli, folder, validator, emission):
     validator.validate(report)
     evidence = report["string_consumers"]
     caller, = evidence["files"]
-    if (proc.returncode != 2 or report["status"] != "UNSUPPORTED" or report["coverage"]["unresolved"] != 2
+    if (proc.returncode != 2 or report["status"] != "UNSUPPORTED" or report["coverage"]["unresolved"] != 1
+            or report["coverage"]["different"] != 1 or report["string_replay"]["confirmed_exports"] != 4
             or evidence["skipped"] or evidence["truncated"] or len(caller["uses"]) != 6):
         raise RuntimeError(report)
     observations = {}
