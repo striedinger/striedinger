@@ -962,6 +962,35 @@ The application checks compare the emitted CSV placeholder, bearer prefix and cl
 
 For the 2,676-file comparison against `7a3cf79aa`, this extension resolves six regex sites across three entire emitted modules under the four existing assumptions. The CSV profiler and HTML head scanner each change one site. The JWT codec changes the bearer prefix plus three other regular expressions covered by existing rules. The four-assumption count falls from 455 to 452 unresolved changes. The default remains 588. These are conditional proofs of the edits in the emitted modules. They exclude unmodeled changes in their callers and dependencies.
 
+### Observing a callback through its name
+
+The default Git comparison can distinguish callbacks even when the target only uses its first argument. For example, replace `items.map(convert)` with `items.map(function wrapped(x) { return convert(x) })`. A caller can supply the following input after import.
+
+```js
+const direct = Object.freeze(Object.create(null));
+const wrapper = Object.freeze(Object.create(null));
+const items = [];
+const saved = Array.prototype.map;
+Object.defineProperty(items, "map", {
+  configurable: true,
+  writable: true,
+  value: function (fn) {
+    const d = Object.getOwnPropertyDescriptor(fn, "name");
+    if (d?.value === "convert") throw direct;
+    if (d?.value === "wrapped") throw wrapper;
+    return Reflect.apply(saved, this, arguments);
+  },
+});
+```
+
+[EvaluateCall](https://tc39.es/ecma262/#sec-evaluatecall) passes the actual callback object. [Declaration](https://tc39.es/ecma262/#sec-runtime-semantics-instantiateordinaryfunctiondeclaration) and [expression](https://tc39.es/ecma262/#sec-runtime-semantics-instantiateordinaryfunctionexpression) instantiation use [SetFunctionName](https://tc39.es/ecma262/#sec-setfunctionname). The resulting [name](https://tc39.es/ecma262/#sec-function-instances-name) is configurable. An imported alias, binding change or redefinition can defeat a prediction from the syntax. [Object.getOwnPropertyDescriptor](https://tc39.es/ecma262/#sec-object.getownpropertydescriptor) returns the current descriptor. An accessor descriptor does not provide a data value. A proxy can intercept descriptor lookup. The witness describes the result of this observation and makes no claim about the identity of the invoked source site or how the name came to be.
+
+**Search.** After earlier tiers, pair static method calls by method and occurrence in the two emitted ASTs. Consider the nine names in the [unary array contract](#unary-callbacks-passed-to-array-methods). Use an identifier or named function expression in first argument position as a hint. Try up to four unequal ASCII name pairs in method order. Use the [linked exec](#following-an-inherited-exec-getter-through-linked-calls) export selection, local graph checks, monitoring, batch and worker limits. Each pair of modules gets up to eight export targets. Each attempt uses undefined this and one shared empty array repeated at every parameter. First install an own method on that array when there are arguments, then try a fresh realm with the method on Array.prototype. The check only runs under defaults. It is incompatible with a policy requiring the original intrinsic dispatch.
+
+**Evidence.** In each fresh realm, capture descriptor helpers, the intrinsic array prototype, an empty array and private tokens before evaluation. After initialization read the prior method on that prototype and install the observer. Match only a callable argument with an own data name descriptor carrying one of the two strings. Forward other calls to the saved method with their original receiver and arguments. Require exactly one matching call and that exact token escaping. Swallowed throws, ambiguous matching counts, identical names, failed installation or differing results between dependency graphs earn no credit. Equal observations cannot establish equivalence.
+
+Inspect `linked_callback_replay` in the runtime report. Each corresponding change records both graphs, export and arity, method installation, predicted argument ranges and names, and four ordered pairs of escaped token labels. Each provider snapshot is used first in original/candidate order, then monitored in reverse. Re-run with the trusted CLI and original Git objects to authenticate observations. The [Lean rules](../proofs/CallbackNames.lean) relate name descriptors, token choice and distinct escaping results under the recorded runs. Lean assumes these executions, descriptor modeling and the translation of names into code units. CI checks the proof separately. Trust the compiler, AST analysis, resolution, guest engine, host and monitoring as for linked exec. This is an observable difference for one caller. It does not establish a regression under standard array methods, route reachability or app-wide equivalence.
+
 ### Unary callbacks passed to array methods
 
 ```js
