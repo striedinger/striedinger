@@ -8,6 +8,34 @@ const MAX_BYTES: usize = 1024 * 1024;
 const NODE: &str = "v26.13.1";
 const V8: &str = "14.6.202.34-node.40";
 
+#[derive(Default)]
+pub(super) struct Context {
+    pub indices: [NamespaceIndex; 2],
+    originals: BTreeMap<String, [(String, String); 2]>,
+}
+
+impl Context {
+    pub(super) fn retain(&mut self, path: &str, pair: [(&mut String, &mut String); 2]) {
+        self.originals.insert(
+            path.to_owned(),
+            pair.map(|(digest, text)| (std::mem::take(digest), std::mem::take(text))),
+        );
+    }
+
+    fn emitted<'a>(
+        &'a self,
+        outputs: &'a [Snapshot; 2],
+        path: &str,
+        side: usize,
+    ) -> Option<(&'a str, &'a str)> {
+        if let Some(pair) = self.originals.get(path) {
+            return Some((&pair[side].0, &pair[side].1));
+        }
+        let file = outputs[side].files.get(path)?;
+        Some((&file.digest, file.source().ok()?.text))
+    }
+}
+
 struct Trial {
     index: usize,
     witness: Json,
@@ -27,44 +55,41 @@ impl<'a> Batch<'a> {
         index: usize,
         plan: &LoadingPlan,
         outputs: &'a [Snapshot; 2],
-        identities: &BTreeMap<String, Json>,
+        context: &'a Context,
         row: &Json,
     ) -> Option<()> {
         let mut witness = json!(plan);
+        let budget = if plan.providers.is_empty() {
+            MAX_BYTES
+        } else {
+            MAX_BYTES * 2
+        };
         let mut additional = BTreeMap::new();
         let mut size = self.size;
         for (i, graph) in plan.graphs.iter().enumerate() {
             for (j, module) in graph.iter().enumerate() {
                 let key = &module.path;
-                if identities.contains_key(key) {
+                let (digest, text) = context.emitted(outputs, key, i)?;
+                if j == 0 && (row["runtime_path"] != *key || row["emitted_sha256"][i] != digest) {
                     return None;
                 }
-                let file = outputs[i].files.get(key)?;
-                if j == 0
-                    && (row["runtime_path"] != *key || row["emitted_sha256"][i] != file.digest)
-                {
-                    return None;
-                }
-                witness["graphs"][i][j]["sha256"] = json!(file.digest);
-                if self.sources.contains_key(file.digest.as_str())
-                    || additional.contains_key(file.digest.as_str())
-                {
+                witness["graphs"][i][j]["sha256"] = json!(digest);
+                if self.sources.contains_key(digest) || additional.contains_key(digest) {
                     continue;
                 }
-                let text = file.source().ok()?.text;
-                if sha256(text.as_bytes()) != file.digest {
+                if sha256(text.as_bytes()) != digest {
                     return None;
                 }
                 let encoded = serde_json::to_string(text).ok()?;
-                size += encoded.len() + file.digest.len() + 4;
-                if size > MAX_BYTES {
+                size += encoded.len() + digest.len() + 4;
+                if size > budget {
                     return None;
                 }
-                additional.insert(file.digest.as_str(), text);
+                additional.insert(digest, text);
             }
         }
         size += witness.to_string().len() + 1;
-        if size + r#"{"sources":{},"trials":[]}"#.len() > MAX_BYTES {
+        if size + r#"{"sources":{},"trials":[]}"#.len() > budget {
             return None;
         }
         self.sources.extend(additional);
@@ -89,9 +114,14 @@ fn expected(side: usize) -> Json {
     json!({"control":["linked","linked"],"shared_control":["linked","linked"],"restricted":results,"shared_restricted":results})
 }
 
-fn confirm(batch: Batch<'_>, changes: &mut [Json], receipt: &mut Json) -> Result<(), String> {
+fn confirm(
+    batch: Batch<'_>,
+    changes: &mut [Json],
+    receipt: &mut Json,
+    budget: usize,
+) -> Result<(), String> {
     let input = batch.encode();
-    if input.len() > MAX_BYTES {
+    if input.len() > budget {
         return Err("Module replay exceeds the encoded byte budget".into());
     }
     let output = probes::link_modules(&input, receipt)?;
@@ -117,6 +147,7 @@ fn confirm(batch: Batch<'_>, changes: &mut [Json], receipt: &mut Json) -> Result
     if confirmed.is_empty() {
         return Err("No controlled static request denial confirmed".into());
     }
+    confirmed.sort_unstable();
     let rows: Vec<_> = confirmed.iter().map(|&i| &changes[i]).collect();
     receipt["status"] = json!("NOT_EQUIVALENT");
     receipt["confirmed_modules"] = json!(rows.len());
@@ -124,19 +155,16 @@ fn confirm(batch: Batch<'_>, changes: &mut [Json], receipt: &mut Json) -> Result
     Ok(())
 }
 
-pub(super) fn run(
-    [left, right]: &[NamespaceIndex; 2],
-    outputs: &[Snapshot; 2],
-    identities: &BTreeMap<String, Json>,
-    changes: &mut [Json],
-    report: &mut Json,
-) {
-    if report["semantic_model"] != "isolated-esm-runtime-v3" {
-        return;
-    }
-    let start = Instant::now();
-    let mut batch = Batch::default();
+fn gather<'a>(
+    context: &'a Context,
+    outputs: &'a [Snapshot; 2],
+    changes: &[Json],
+    batch: &mut Batch<'a>,
+    external: bool,
+) -> usize {
+    let [left, right] = &context.indices;
     let mut planned = 0;
+    let start = batch.trials.len();
     for (index, row) in changes.iter().enumerate() {
         if row["status"] != "UNSUPPORTED" || row["method"] != "selector" {
             continue;
@@ -147,13 +175,33 @@ pub(super) fn run(
         else {
             continue;
         };
+        if external == plan.providers.is_empty() {
+            continue;
+        }
         planned += 1;
-        batch.add(index, &plan, outputs, identities, row);
-        if batch.trials.len() == LIMIT || planned == LIMIT * 2 {
+        batch.add(index, &plan, outputs, context, row);
+        if batch.trials.len() - start == LIMIT || planned == LIMIT * 2 {
             break;
         }
     }
-    if planned == 0 {
+    planned
+}
+
+pub(super) fn run(
+    context: &Context,
+    outputs: &[Snapshot; 2],
+    changes: &mut [Json],
+    report: &mut Json,
+) {
+    if report["semantic_model"] != "isolated-esm-runtime-v3" {
+        return;
+    }
+    let start = Instant::now();
+    let mut batch = Batch::default();
+    let local = gather(context, outputs, changes, &mut batch, false);
+    let local_trials = batch.trials.len();
+    let external = gather(context, outputs, changes, &mut batch, true);
+    if local + external == 0 {
         return;
     }
     let mut receipt = json!({
@@ -167,9 +215,23 @@ pub(super) fn run(
         "resource_budget":{"plans":LIMIT*2,"trials":LIMIT,"batch_bytes":MAX_BYTES,"modules_per_graph":16,"requests_per_module":16,"seconds":5,"cpu_seconds":4,"address_space_mib":4096,"heap_mib":64},
         "attempted_modules":batch.trials.len()
     });
+    let budget = if external > 0 {
+        receipt["schema_version"] = json!("parity.loading-replay.v2");
+        receipt["input_domain"] = json!(
+            "A shared host rejects one direct relative request from the root. Other requests resolve to emitted local modules or the recorded synthetic providers. Both roots must link freely with their own and shared dependencies. No installed package behavior is assumed."
+        );
+        receipt["trusted_computing_base"][1] = json!(
+            "Node VM SourceTextModule parser, SyntheticModule records and linker, pinned host worker and OS process limits"
+        );
+        receipt["resource_budget"] = json!({"plans_per_class":LIMIT*2,"trials_per_class":LIMIT,"batch_bytes":MAX_BYTES*2,"modules_per_graph":16,"requests_per_module":16,"providers_per_pair":16,"names_per_provider":32,"seconds":5,"cpu_seconds":4,"address_space_mib":4096,"heap_mib":64});
+        receipt["synthetic_trials"] = json!(batch.trials.len() - local_trials);
+        MAX_BYTES * 2
+    } else {
+        MAX_BYTES
+    };
     if batch.trials.is_empty() {
         receipt["diagnostic"] = json!("No raw dependency graph within the replay budget");
-    } else if let Err(reason) = confirm(batch, changes, &mut receipt) {
+    } else if let Err(reason) = confirm(batch, changes, &mut receipt, budget) {
         receipt["diagnostic"] = json!(reason);
     }
     receipt["duration_ms"] = json!(start.elapsed().as_secs_f64() * 1000.);

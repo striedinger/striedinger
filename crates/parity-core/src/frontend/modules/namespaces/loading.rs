@@ -1,4 +1,5 @@
 use super::{NamespaceIndex, Program, Statement, project};
+use oxc_ast::ast::ImportDeclarationSpecifier as Specifier;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -7,13 +8,17 @@ const LIMIT: usize = 16;
 pub(super) struct Request {
     specifier: String,
     span: [u32; 2],
+    imports: Option<BTreeSet<String>>,
 }
 
 #[derive(Serialize)]
 struct Edge {
     specifier: String,
     span: [u32; 2],
-    target: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    target: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    imports: Option<BTreeSet<String>>,
 }
 
 #[derive(Serialize)]
@@ -27,6 +32,61 @@ pub struct LoadingPlan {
     pub side: usize,
     pub denied: String,
     pub graphs: [Vec<LoadingModule>; 2],
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub providers: BTreeMap<String, BTreeSet<String>>,
+}
+
+fn bare(specifier: &str) -> bool {
+    let text = specifier.strip_prefix('@').unwrap_or(specifier);
+    (!specifier.starts_with('@') || text.contains('/'))
+        && text.split('/').all(|s| {
+            s.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+                && s.bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+        })
+}
+
+fn collect_names(stmt: &Statement<'_>, names: &mut BTreeSet<String>) -> Option<()> {
+    let mut add = |name: &str| {
+        if name.len() > 128 || !name.is_ascii() {
+            return None;
+        }
+        names.insert(name.to_owned());
+        (names.len() <= 32).then_some(())
+    };
+    match stmt {
+        Statement::ImportDeclaration(d) => {
+            for item in d.specifiers.iter().flatten() {
+                match item {
+                    Specifier::ImportSpecifier(s) => add(super::identifier(&s.imported).ok()?)?,
+                    Specifier::ImportDefaultSpecifier(_) => add("default")?,
+                    Specifier::ImportNamespaceSpecifier(_) => (),
+                }
+            }
+        }
+        Statement::ExportFromDeclaration(d) => {
+            for item in &d.specifiers {
+                add(super::identifier(&item.local).ok()?)?;
+            }
+        }
+        Statement::ExportAllDeclaration(_) => (),
+        _ => return None,
+    }
+    Some(())
+}
+
+fn providers(graphs: &[Vec<LoadingModule>; 2]) -> Option<BTreeMap<String, BTreeSet<String>>> {
+    let mut providers = BTreeMap::<String, BTreeSet<String>>::new();
+    for edge in graphs.iter().flatten().flat_map(|m| &m.requests) {
+        if let Some(imports) = &edge.imports {
+            let names = providers.entry(edge.specifier.clone()).or_default();
+            names.extend(imports.iter().cloned());
+            if names.len() > 32 || providers.len() > LIMIT {
+                return None;
+            }
+        }
+    }
+    Some(providers)
 }
 
 pub(super) fn requests(program: &Program<'_>) -> Option<Vec<Request>> {
@@ -44,8 +104,9 @@ pub(super) fn requests(program: &Program<'_>) -> Option<Vec<Request>> {
             _ => continue,
         };
         let specifier = literal.value.as_str()?;
+        let local = specifier.starts_with("./") || specifier.starts_with("../");
         if !project::safe(specifier)
-            || !(specifier.starts_with("./") || specifier.starts_with("../"))
+            || (!local && !bare(specifier))
             || specifier
                 .split('/')
                 .next_back()
@@ -53,16 +114,22 @@ pub(super) fn requests(program: &Program<'_>) -> Option<Vec<Request>> {
         {
             return None;
         }
-        if items.iter().any(|r| r.specifier == specifier) {
-            continue;
+        let item = if let Some(r) = items.iter_mut().find(|r| r.specifier == specifier) {
+            r
+        } else {
+            if items.len() == LIMIT {
+                return None;
+            }
+            items.push(Request {
+                specifier: specifier.into(),
+                span: [literal.span.start, literal.span.end],
+                imports: (!local).then(BTreeSet::new),
+            });
+            items.last_mut()?
+        };
+        if let Some(names) = &mut item.imports {
+            collect_names(stmt, names)?;
         }
-        if items.len() == LIMIT {
-            return None;
-        }
-        items.push(Request {
-            specifier: specifier.into(),
-            span: [literal.span.start, literal.span.end],
-        });
     }
     Some(items)
 }
@@ -73,9 +140,18 @@ impl NamespaceIndex {
         requests
             .iter()
             .map(|r| {
-                let base = project::request_path(&BTreeMap::new(), path, &r.specifier).ok()?;
-                let target = project::resolve_runtime(&self.modules, base).ok()?;
-                (target.len() <= 1024).then(|| Edge {
+                let target = if r.imports.is_some() {
+                    None
+                } else {
+                    let base = project::request_path(&BTreeMap::new(), path, &r.specifier).ok()?;
+                    let target = project::resolve_runtime(&self.modules, base).ok()?;
+                    if target.len() > 1024 {
+                        return None;
+                    }
+                    Some(target)
+                };
+                Some(Edge {
+                    imports: r.imports.clone(),
                     specifier: r.specifier.clone(),
                     span: r.span,
                     target,
@@ -93,12 +169,12 @@ impl NamespaceIndex {
             requests,
         };
         loop {
-            for edge in &current.requests {
-                if seen.insert(edge.target.clone()) {
+            for target in current.requests.iter().filter_map(|e| e.target.as_ref()) {
+                if seen.insert(target.clone()) {
                     if seen.len() > LIMIT {
                         return None;
                     }
-                    queue.push_back(edge.target.clone());
+                    queue.push_back(target.clone());
                 }
             }
             graph.push(current);
@@ -136,15 +212,23 @@ impl NamespaceIndex {
         }) {
             return None;
         }
+        if larger
+            .iter()
+            .any(|y| y.target.is_none() && !smaller.iter().any(|x| x.specifier == y.specifier))
+        {
+            return None;
+        }
         let denied = larger
             .iter()
             .find(|y| !smaller.iter().any(|x| x.specifier == y.specifier))?
             .specifier
             .clone();
+        let graphs = [self.graph(path, a)?, other.graph(path, b)?];
         Some(LoadingPlan {
             side,
             denied,
-            graphs: [self.graph(path, a)?, other.graph(path, b)?],
+            providers: providers(&graphs)?,
+            graphs,
         })
     }
 }
@@ -182,9 +266,49 @@ mod tests {
         assert_eq!(pair.graphs[0].len(), 3);
         let root = &pair.graphs[1][0];
         assert_eq!(root.requests.len(), 2);
-        assert_eq!(root.requests[0].target, "y.js");
+        assert_eq!(root.requests[0].target.as_deref(), Some("y.js"));
         assert_eq!(root.requests[0].span, [19, 24]);
         assert_eq!(plan(b, a).unwrap().side, 0);
+    }
+
+    #[test]
+    fn one_host_covers_both_graphs_and_repeated_requests() {
+        let a = "import d, {b as c} from '@pkg/x';export {a as y} from '@pkg/x';import 'side'";
+        let b =
+            "import * as ns from '@pkg/x';import 'side';import './x';import {z,b} from '@pkg/x'";
+        for pair in [plan(a, b).unwrap(), plan(b, a).unwrap()] {
+            assert_eq!(pair.denied, "./x");
+            assert_eq!(pair.providers.len(), 2);
+            assert_eq!(
+                pair.providers["@pkg/x"]
+                    .iter()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>(),
+                ["a", "b", "default", "z"]
+            );
+            assert!(pair.providers["side"].is_empty());
+            assert_eq!(pair.graphs[pair.side].len(), 3);
+            assert_eq!(pair.graphs[1 - pair.side].len(), 1);
+        }
+    }
+
+    #[test]
+    fn external_contract_is_bounded_and_only_relative_requests_can_be_denied() {
+        for name in [
+            "", "@", "@x", "node:fs", "/abs", "a//b", "pkg/../x", "pkg?x", "pkg#x", "#pkg",
+            "http://a",
+        ] {
+            let a = format!("import '{name}';");
+            assert!(plan(&a, &format!("{a}import './x'")).is_none());
+        }
+        let names = (0..32)
+            .map(|i| format!("a{i}"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let a = format!("import {{{names}}} from 'p';");
+        assert!(plan(&a, "import 'p';import './x'").is_some());
+        assert!(plan(&a, "import {extra} from 'p';import './x'").is_none());
+        assert!(plan(&a, "import 'new';import 'p';import './x'").is_none());
     }
 
     #[test]

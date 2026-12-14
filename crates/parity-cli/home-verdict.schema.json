@@ -18,7 +18,8 @@
             "binding_identity",
             "selector",
             "unhandled",
-            "descriptor_replay"
+            "descriptor_replay",
+            "loading_replay"
           ]
         },
         "source_sha256": {
@@ -125,15 +126,23 @@
         },
         {
           "required": ["observation", "residual"],
+          "oneOf": [
+            {
+              "properties": {
+                "status": { "const": "UNSUPPORTED" },
+                "method": { "enum": ["selector", "unhandled"] }
+              }
+            },
+            {
+              "properties": {
+                "status": { "const": "NOT_EQUIVALENT" },
+                "method": { "const": "loading_replay" }
+              }
+            }
+          ],
           "properties": {
             "runtime_path": {
               "const": "components/language-select.js"
-            },
-            "status": {
-              "const": "UNSUPPORTED"
-            },
-            "method": {
-              "enum": ["selector", "unhandled"]
             },
             "observation": {
               "type": "object",
@@ -668,19 +677,40 @@
         }
       },
       "then": {
-        "properties": {
-          "unresolved": {
-            "const": [
-              "components/language-picker.js",
-              "components/language-select.js",
-              "components/save-locale.js",
-              "components/tool-error.js"
-            ]
+        "if": {
+          "properties": {
+            "modules": { "contains": { "properties": { "method": { "const": "loading_replay" } } } }
+          }
+        },
+        "then": {
+          "properties": {
+            "unresolved": {
+              "const": [
+                "components/language-picker.js",
+                "components/save-locale.js",
+                "components/tool-error.js"
+              ]
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "unresolved": {
+              "const": [
+                "components/language-picker.js",
+                "components/language-select.js",
+                "components/save-locale.js",
+                "components/tool-error.js"
+              ]
+            }
           }
         }
       },
       "else": {
         "properties": {
+          "modules": {
+            "not": { "contains": { "properties": { "method": { "const": "loading_replay" } } } }
+          },
           "unresolved": {
             "const": [
               "components/json-ld.js",

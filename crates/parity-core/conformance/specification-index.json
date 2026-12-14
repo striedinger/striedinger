@@ -852,6 +852,24 @@
       "line": 6427,
       "url": "https://tc39.es/ecma262/#sec-copydataproperties",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L6427"
+    },
+    {
+      "id": "sec-synthetic-module-records",
+      "line": 29055,
+      "url": "https://tc39.es/ecma262/#sec-synthetic-module-records",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L29055"
+    },
+    {
+      "id": "sec-smr-LoadRequestedModules",
+      "line": 29149,
+      "url": "https://tc39.es/ecma262/#sec-smr-LoadRequestedModules",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L29149"
+    },
+    {
+      "id": "sec-smr-Link",
+      "line": 29206,
+      "url": "https://tc39.es/ecma262/#sec-smr-Link",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L29206"
     }
   ]
 }
