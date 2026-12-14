@@ -420,6 +420,30 @@
       "line": 29389,
       "url": "https://tc39.es/ecma262/#sec-getmodulenamespace",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L29389"
+    },
+    {
+      "id": "sec-regular-expression-literals-runtime-semantics-evaluation",
+      "line": 19066,
+      "url": "https://tc39.es/ecma262/#sec-regular-expression-literals-runtime-semantics-evaluation",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L19066"
+    },
+    {
+      "id": "sec-regexpinitialize",
+      "line": 39206,
+      "url": "https://tc39.es/ecma262/#sec-regexpinitialize",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L39206"
+    },
+    {
+      "id": "sec-get-regexp.prototype.unicode",
+      "line": 39822,
+      "url": "https://tc39.es/ecma262/#sec-get-regexp.prototype.unicode",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L39822"
+    },
+    {
+      "id": "sec-regexphasflag",
+      "line": 39465,
+      "url": "https://tc39.es/ecma262/#sec-regexphasflag",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L39465"
     }
   ]
 }

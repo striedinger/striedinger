@@ -114,7 +114,28 @@ def verify_namespaces(report):
                     raise ValueError("Inconsistent dependency binding")
 
 
+def verify_dispatch(report):
+    receipt = report.get("dispatch_replay", {})
+    rows = [row for row in report["changes"] if row["method"] == "dispatch_replay"]
+    if receipt.get("status") != "NOT_EQUIVALENT":
+        if rows:
+            raise ValueError("Missing receiver evidence")
+        return
+    worker = HERE.parent / "src/app/emission/replay.mts"
+    encoded = json.dumps(rows, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    if (len(rows) != receipt["confirmed_exports"]
+            or receipt["worker_sha256"] != hashlib.sha256(worker.read_bytes()).hexdigest()
+            or receipt["witnesses_sha256"] != hashlib.sha256(encoded).hexdigest()):
+        raise ValueError("Changed dispatch evidence")
+    for row in rows:
+        left, right = row["replay"]["sites"]
+        if (left["unicode"] == right["unicode"] or row["emitted_sha256"][0] == row["emitted_sha256"][1]
+                or any(site[key][0] >= site[key][1] for site in (left, right) for key in ("call", "pattern"))):
+            raise ValueError("Invalid receiver witness")
+
+
 def verify_replays(report):
+    verify_dispatch(report)
     verify_namespaces(report)
     verify_descriptors(report)
     receipt = report.get("string_replay", {})

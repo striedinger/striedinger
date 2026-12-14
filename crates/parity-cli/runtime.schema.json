@@ -215,7 +215,8 @@
         "runtime_array_callback_equivalence",
         "runtime_array_forward_equivalence",
         "runtime_discarded_returns",
-        "runtime_esm_links"
+        "runtime_esm_links",
+        "runtime_dispatch_replay"
       ]
     },
     "specification_revision": { "const": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1" },
@@ -415,7 +416,8 @@
         "sha256": "952c07f608f1d5d54527f7bc3e14777b66cd9566078635591fbf2c47bc9779b8",
         "checked_during_emission": false
       }
-    }
+    },
+    "dispatch_replay": { "$ref": "#/$defs/dispatchReplay" }
   },
   "dependentRequired": { "query_pages": ["query_loaders"], "query_loaders": ["query_projections"] },
   "$defs": {
@@ -4760,7 +4762,8 @@
           "enum": [
             "parity.string-replay.v1",
             "parity.descriptor-replay.v1",
-            "parity.namespace-replay.v1"
+            "parity.namespace-replay.v1",
+            "parity.dispatch-replay.v1"
           ]
         },
         "limits": { "const": { "pairs": 16, "imports_per_side": 8, "exports_per_side": 32 } },
@@ -4794,7 +4797,23 @@
             "properties": { "jsx_runtime_sha256": false, "confirmed_exports": false }
           },
           "else": {
-            "properties": { "limits": false, "confirmed_modules": false, "witnesses_sha256": false }
+            "if": { "properties": { "schema_version": { "const": "parity.dispatch-replay.v1" } } },
+            "then": {
+              "properties": {
+                "confirmed_modules": false,
+                "limits": false,
+                "jsx_runtime_sha256": false
+              },
+              "if": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } },
+              "then": { "required": ["confirmed_exports", "witnesses_sha256"] }
+            },
+            "else": {
+              "properties": {
+                "limits": false,
+                "confirmed_modules": false,
+                "witnesses_sha256": false
+              }
+            }
           }
         }
       ]
@@ -4812,7 +4831,9 @@
       ],
       "properties": {
         "status": { "const": "NOT_EQUIVALENT" },
-        "method": { "enum": ["string_replay", "descriptor_replay", "namespace_replay"] },
+        "method": {
+          "enum": ["string_replay", "descriptor_replay", "namespace_replay", "dispatch_replay"]
+        },
         "paths": {
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
@@ -4898,49 +4919,89 @@
           }
         },
         "else": {
-          "properties": {
-            "replay": {
-              "type": "object",
-              "required": ["original", "candidate", "dependencies"],
-              "additionalProperties": false,
-              "properties": {
-                "original": {
-                  "type": "array",
-                  "maxItems": 32,
-                  "uniqueItems": true,
-                  "items": {
+          "if": { "properties": { "method": { "const": "dispatch_replay" } } },
+          "then": {
+            "properties": {
+              "replay": {
+                "type": "object",
+                "required": ["export", "methods", "sites"],
+                "properties": {
+                  "export": {
                     "type": "string",
-                    "pattern": "^[a-zA-Z_$][a-zA-Z0-9_$]*$",
-                    "maxLength": 128
-                  }
-                },
-                "candidate": {
-                  "type": "array",
-                  "maxItems": 32,
-                  "uniqueItems": true,
-                  "items": {
-                    "type": "string",
-                    "pattern": "^[a-zA-Z_$][a-zA-Z0-9_$]*$",
-                    "maxLength": 128
-                  }
-                },
-                "dependencies": {
-                  "type": "array",
-                  "minItems": 2,
-                  "maxItems": 2,
-                  "items": {
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[a-zA-Z0-9_$]+$"
+                  },
+                  "methods": {
                     "type": "array",
-                    "uniqueItems": true,
-                    "maxItems": 8,
+                    "minItems": 1,
+                    "maxItems": 9,
                     "items": {
-                      "type": "object",
-                      "required": ["id", "path", "sha256"],
-                      "properties": {
-                        "id": { "$ref": "urn:parity:emission:v1#/$defs/text" },
-                        "path": { "$ref": "urn:parity:emission:v1#/$defs/text" },
-                        "sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" }
-                      },
-                      "additionalProperties": false
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[a-zA-Z0-9_$]+$"
+                    }
+                  },
+                  "sites": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": { "$ref": "#/$defs/dispatchSite" },
+                    "contains": { "properties": { "unicode": { "const": true } } },
+                    "minContains": 1,
+                    "maxContains": 1
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "replay": {
+                "type": "object",
+                "required": ["original", "candidate", "dependencies"],
+                "additionalProperties": false,
+                "properties": {
+                  "original": {
+                    "type": "array",
+                    "maxItems": 32,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z_$][a-zA-Z0-9_$]*$",
+                      "maxLength": 128
+                    }
+                  },
+                  "candidate": {
+                    "type": "array",
+                    "maxItems": 32,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z_$][a-zA-Z0-9_$]*$",
+                      "maxLength": 128
+                    }
+                  },
+                  "dependencies": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": {
+                      "type": "array",
+                      "uniqueItems": true,
+                      "maxItems": 8,
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "path", "sha256"],
+                        "properties": {
+                          "id": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+                          "path": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+                          "sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" }
+                        },
+                        "additionalProperties": false
+                      }
                     }
                   }
                 }
@@ -9967,6 +10028,30 @@
           }
         }
       }
+    },
+    "dispatchReplay": {
+      "$ref": "#/$defs/guestReplay",
+      "properties": { "schema_version": { "const": "parity.dispatch-replay.v1" } }
+    },
+    "dispatchSite": {
+      "type": "object",
+      "required": ["call", "pattern", "unicode"],
+      "properties": {
+        "call": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "integer", "minimum": 0, "maximum": 65536 }
+        },
+        "pattern": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "integer", "minimum": 0, "maximum": 65536 }
+        },
+        "unicode": { "type": "boolean" }
+      },
+      "additionalProperties": false
     }
   },
   "allOf": [
@@ -10080,6 +10165,18 @@
     { "$ref": "urn:parity:emission:v1#/$defs/completeReport" },
     { "$ref": "urn:parity:emission:v1#/$defs/resolvedChanges" },
     {
+      "if": { "required": ["dispatch_replay"] },
+      "then": {
+        "properties": {
+          "semantic_model": { "const": "isolated-esm-runtime-v3" },
+          "selector_evidence": {
+            "properties": { "status": { "enum": ["UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"] } }
+          }
+        },
+        "required": ["semantic_model", "selector_evidence"]
+      }
+    },
+    {
       "if": { "required": ["namespace_replay"] },
       "then": {
         "properties": {
@@ -10089,6 +10186,30 @@
           }
         },
         "required": ["semantic_model", "selector_evidence"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "dispatch_replay": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } }
+        },
+        "required": ["dispatch_replay"]
+      },
+      "then": {
+        "properties": {
+          "coverage": { "properties": { "different": { "minimum": 1 } } },
+          "changes": { "contains": { "properties": { "method": { "const": "dispatch_replay" } } } },
+          "status": { "enum": ["UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT", "NOT_EQUIVALENT"] }
+        },
+        "required": ["coverage", "changes", "status"]
+      },
+      "else": {
+        "properties": {
+          "changes": {
+            "not": { "contains": { "properties": { "method": { "const": "dispatch_replay" } } } }
+          },
+          "evidence_kind": { "not": { "const": "runtime_dispatch_replay" } }
+        }
       }
     },
     {
@@ -10232,10 +10353,20 @@
           },
           "then": { "properties": { "evidence_kind": { "const": "runtime_namespace_replay" } } },
           "else": {
-            "allOf": [
-              { "$ref": "urn:parity:emission:v1#/$defs/selectorResult" },
-              { "$ref": "urn:parity:emission:v1#/$defs/counterexampleResult" }
-            ]
+            "if": {
+              "properties": {
+                "dispatch_replay": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } },
+                "status": { "const": "NOT_EQUIVALENT" }
+              },
+              "required": ["dispatch_replay"]
+            },
+            "then": { "properties": { "evidence_kind": { "const": "runtime_dispatch_replay" } } },
+            "else": {
+              "allOf": [
+                { "$ref": "urn:parity:emission:v1#/$defs/selectorResult" },
+                { "$ref": "urn:parity:emission:v1#/$defs/counterexampleResult" }
+              ]
+            }
           }
         }
       }

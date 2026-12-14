@@ -193,6 +193,8 @@ fn summarize(
             "runtime_descriptor_replay",
         "NOT_EQUIVALENT" if report["namespace_replay"]["status"] == "NOT_EQUIVALENT" =>
             "runtime_namespace_replay",
+        "NOT_EQUIVALENT" if report["dispatch_replay"]["status"] == "NOT_EQUIVALENT" =>
+            "runtime_dispatch_replay",
         "SOLVER_VERIFIED" | "NOT_EQUIVALENT" => "emitted_selectors",
         _ => "partial_emission",
     });
@@ -290,6 +292,7 @@ fn results(
         if let Some(indices) = namespaces {
             replay::namespaces::run(indices, outputs, identities, &mut entries, report);
         }
+        replay::dispatch::run(outputs, &mut entries, report);
     }
     let count = |s: &str| entries.iter().filter(|e| e["status"] == s).count();
     let verified = count("SOLVER_VERIFIED");

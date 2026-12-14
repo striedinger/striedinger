@@ -86,7 +86,12 @@ def check_rotation(cli, folder, validator):
             or use["observations"] != [{"scenario": "argument", "values": ["ſ", "n"], "different": True}]):
         raise RuntimeError("Lost a replacement witness or switch projection")
     check_schedules(witness)
-    check(fixed, [], 2)
+    dispatch = check(fixed, [], 1)
+    row, = dispatch["changes"]
+    if (row["method"] != "dispatch_replay" or row["replay"]["export"] != "rotate"
+            or row["replay"]["methods"] != ["replaceAll"]
+            or [site["unicode"] for site in row["replay"]["sites"]] != [False, True]):
+        raise RuntimeError("Missing caller distinction without the primitive string assumption")
     proof = check(fixed, flags, 0)
     site, = proof["changes"][0]["regexp_sites"]
     if site["ascii_letters"]["sha256"] != digest(PROOF.read_bytes()) or site["ascii_letters"]["checked_during_emission"]:
