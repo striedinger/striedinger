@@ -31,6 +31,19 @@ The second comparison exits 1. The solver finds binary64 `4039000000000000` (25)
 
 The suite also checks [checkout](checkout.ts.fixture), [pricing](pricing.ts.fixture) and the live percentage calculator as one strict TypeScript application. It compares emitted JavaScript, a [pricing rewrite](pricing-rewrite.js.fixture) and a deliberately broken library. The [application checker](../../parity-core/docs/application.md) must follow imports through both callers and resolve all eleven observations. This mode supports strict direction predicates. The isolated module check below retains its smaller grammar. Run `python3 crates/parity-cli/applications/check-web.py > web-build.json` for a separate full web emission coverage report after a release build. It exits 2 while unsupported files remain.
 
+## Production text encoder check
+
+Reproduce a historical ROT13 regression from automatic discovery to the English text encoder. Use the trusted `apps/web` tree `3b770303` with full Git history, its pnpm install, Chromium, Python Playwright, Lean 4.36.0 and the release CLI. The Next builds need access to their font assets. Use a fresh output path. This runner executes the two pinned historical applications and a fixed one-literal repair in temporary directories. Keep arbitrary submissions out of this environment.
+
+```sh
+python3 -B crates/parity-cli/applications/rotation_gate.py --output /tmp/rotation-check
+```
+
+- `history.json` compares the entire web tree against `7a3cf79aa607462cf73782ca5bc2a707d70b080a` with default assumptions. It must link a [string witness](../../parity-core/docs/string-probes.md) through the unchanged switch to the argument of `succeed`. The module and dynamic route remain unresolved.
+- `before`, `after` and `repair` hold production build manifests, browser traces and screenshots. On `/tools/text-encoder` select ROT13, fill "ſ" and click Swap. The candidate at `c67459fc` shows "n" then "a". The original preserves "ſ". The twelve observations per build also exercise K, ASCII, mixed text, supplementary characters and ROT47. The repair must agree on every step. Browser agreement is `TESTED_ONLY`.
+- `isolated.json` compares two copies of the candidate web tree. Only the provider differs, with the historical file on one side and `repaired.ts` on the other. [String intrinsics](../../parity-core/docs/emission.md#ascii-letter-replacement) are explicit assumptions here. `letters.json` separately checks the abstract scan theorem. Neither check discharges the actual historical edit.
+- The expected `verdict.json` reports `NOT_EQUIVALENT` for the historical schedule and exits 1. A missing witness, failed control, stale pin or execution error gives `INCONCLUSIVE` on stdout with exit 2. The routine suite checks the matcher, evidence and mutations without building the production apps.
+
 ## Production choice checks
 
 The [choice runner](../../parity-core/docs/emission.md#exercise-the-production-choice-controls) combines a source-bound Lean check with browser samples for ten English tool pages. Run it only on the trusted historical fixture. Use the pinned web checkout with Chromium, Python Playwright, full Git history and the release CLI.

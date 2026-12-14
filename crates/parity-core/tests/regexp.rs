@@ -356,3 +356,66 @@ fn case_folding_requires_an_explicit_version_and_checks_every_atom() {
         assert!(compare([&a, &b]).unwrap().is_none(), "{pattern}");
     }
 }
+
+#[test]
+fn explicit_ascii_repair_requires_the_exact_direct_global_pair() {
+    use parity_core::{
+        regexp_intrinsic_equivalence, string_intrinsic_equivalence as compare,
+        unicode17_intrinsic_equivalence,
+    };
+    let original = "function f(x){return x.replaceAll(/[a-z]/gi,fn)}";
+    let fixed = original.replace("/[a-z]/gi", "/[A-Za-z]/gu");
+    for (i, pair) in [[&fixed[..], original], [original, &fixed[..]]]
+        .into_iter()
+        .enumerate()
+    {
+        assert!(regexp_intrinsic_equivalence(pair).unwrap().is_none());
+        let proof = compare(pair).unwrap().unwrap();
+        assert_eq!(proof.canonical, original);
+        let site = &json!(proof.sites)[0];
+        assert_eq!(site["unicode_side"], i);
+        assert_eq!(site["ascii_letters"]["model"], "ascii-letters-v1");
+        assert_eq!(
+            site["ascii_letters"]["sha256"],
+            parity_core::sha256(include_bytes!("../proofs/AsciiLetters.lean"))
+        );
+        assert!(site.get("case_folding").is_none());
+    }
+    for incorrect in [
+        "/[a-z]/giu",
+        "/[A-Za-z]/giu",
+        "/[A-z]/gu",
+        "/[A-Za-z]/u",
+        "/[A-Ya-z]/gu",
+        "/[A-Za-z]+/gu",
+        "/([A-Za-z])/gu",
+    ] {
+        let candidate = original.replace("/[a-z]/gi", incorrect);
+        assert!(
+            unicode17_intrinsic_equivalence([original, &candidate])
+                .unwrap()
+                .is_none(),
+            "{incorrect}"
+        );
+    }
+    for other in [
+        fixed.replace(",fn", ",changed"),
+        fixed.replace("return", "side();return"),
+        fixed.replace("x.replace", "y.replace"),
+    ] {
+        assert!(compare([original, &other]).unwrap().is_none());
+    }
+    for src in [
+        "const p=/[a-z]/gi; x.replaceAll(p,fn)",
+        "x.replace(/[a-z]/gi,fn)",
+        "x.split(/[a-z]/gi)",
+        "x.replaceAll(...[/[a-z]/gi,fn])",
+        "x.replaceAll(/[a-z]/gi,...fn)",
+    ] {
+        assert!(
+            compare([src, &src.replace("/[a-z]/gi", "/[A-Za-z]/gu")])
+                .unwrap()
+                .is_none()
+        );
+    }
+}

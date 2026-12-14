@@ -91,6 +91,14 @@ enum Step {
 #[serde(tag = "op", content = "args", rename_all = "snake_case")]
 enum Value {
     Stop,
+    Number(f64),
+    CodePoint(Box<Self>, Box<Self>),
+    FromCodePoint(Box<Self>),
+    Subtract(Box<Self>, Box<Self>),
+    Remainder(Box<Self>, Box<Self>),
+    LessEqual(Box<Self>, Box<Self>),
+    Coalesce(Box<Self>, Box<Self>),
+    ReplaceAll(usize, Box<Self>, Box<Procedure>),
     Read(u32),
     String(String),
     Template(Vec<String>, Vec<Self>),
@@ -119,6 +127,7 @@ struct Lower<'a> {
     samples: Samples,
     access: Access,
     eligible: bool,
+    callback: bool,
 }
 
 impl Lower<'_> {
@@ -138,13 +147,14 @@ impl Lower<'_> {
             && id.reference_id.get().is_some_and(|r| self.scope.get_reference(r).symbol_id().is_none()))
     }
 
-    fn pattern(&mut self, re: &RegExpLiteral<'_>) -> Option<usize> {
+    fn pattern(&mut self, re: &RegExpLiteral<'_>, global: bool) -> Option<usize> {
         let text = re.regex.pattern.text.as_str();
         let raw = re.raw?;
         let (_, flags) = raw.rsplit_once('/')?;
         if text.len() > 128
             || !text.is_ascii()
-            || !flags.bytes().all(|b| b"imsu".contains(&b))
+            || global != flags.contains('g')
+            || !flags.bytes().all(|b| b"gimsu".contains(&b))
             || self.module.patterns.len() >= 32
         {
             return None;
@@ -179,6 +189,33 @@ impl Lower<'_> {
         }
         let target = &member.object;
         match (member.property.name.as_str(), args) {
+            ("replaceAll", [pattern, mapper]) if !self.callback => {
+                let Expression::RegExpLiteral(re) = pattern.as_expression()? else {
+                    return None;
+                };
+                let Expression::FunctionExpression(f) = mapper.as_expression()? else {
+                    return None;
+                };
+                let index = self.pattern(re, true)?;
+                let receiver = self.expr(target, depth);
+                self.callback = true;
+                let body = self.procedure(f);
+                self.callback = false;
+                let mapper = body?;
+                self.eligible = true;
+                Some(Value::ReplaceAll(
+                    index,
+                    Box::new(receiver),
+                    Box::new(mapper),
+                ))
+            }
+            ("codePointAt", [index]) if self.callback => Some(Value::CodePoint(
+                Box::new(self.expr(target, depth)),
+                Box::new(self.expr(index.as_expression()?, depth)),
+            )),
+            ("fromCodePoint", [arg]) if self.callback && self.global(target, "String") => Some(
+                Value::FromCodePoint(Box::new(self.expr(arg.as_expression()?, depth))),
+            ),
             ("trim", []) => Some(Value::Trim(Box::new(self.expr(target, depth)))),
             (method @ ("startsWith" | "endsWith" | "includes"), [arg]) => {
                 let operation = match method {
@@ -199,7 +236,7 @@ impl Lower<'_> {
             }
             ("test", [arg]) => {
                 let index = if let Expression::RegExpLiteral(re) = target {
-                    self.pattern(re)?
+                    self.pattern(re, false)?
                 } else {
                     *self.constants.get(&self.symbol(target)?)?
                 };
@@ -243,6 +280,26 @@ impl Lower<'_> {
         }
         let next = depth + 1;
         match expr {
+            Expression::NumericLiteral(n) if self.callback && n.value.is_finite() => {
+                Value::Number(n.value)
+            }
+            Expression::BinaryExpression(e)
+                if self.callback && matches!(e.operator.as_str(), "-" | "%" | "<=") =>
+            {
+                let left = Box::new(self.expr(&e.left, next));
+                let right = Box::new(self.expr(&e.right, next));
+                match e.operator.as_str() {
+                    "-" => Value::Subtract(left, right),
+                    "%" => Value::Remainder(left, right),
+                    _ => Value::LessEqual(left, right),
+                }
+            }
+            Expression::LogicalExpression(e) if self.callback && e.operator.as_str() == "??" => {
+                Value::Coalesce(
+                    Box::new(self.expr(&e.left, next)),
+                    Box::new(self.expr(&e.right, next)),
+                )
+            }
             Expression::TemplateLiteral(t) => self.template(t, next).unwrap_or(Value::Stop),
             Expression::BinaryExpression(e) if e.operator.as_str() == "+" => Value::Add(
                 Box::new(self.expr(&e.left, next)),
@@ -331,28 +388,39 @@ impl Lower<'_> {
         }
     }
 
-    fn function(&mut self, f: &Function<'_>, exported: bool) {
-        let (Some(id), Some(body), [p]) = (&f.id, &f.body, f.params.items.as_slice()) else {
-            return;
+    fn procedure(&mut self, f: &Function<'_>) -> Option<Procedure> {
+        let [p] = f.params.items.as_slice() else {
+            return None;
         };
         let BindingPattern::BindingIdentifier(arg) = &p.pattern else {
-            return;
+            return None;
         };
+        let body = f.body.as_ref()?;
         if f.r#async
             || f.generator
             || f.params.rest.is_some()
             || p.initializer.is_some()
             || !body.directives.is_empty()
-            || id.name.len() > 128
         {
-            return;
+            return None;
         }
-        let procedure = Procedure {
+        Some(Procedure {
             parameter: arg.span.start,
             span: [f.span.start, f.span.end],
             body: body.statements.iter().map(|s| self.step(s, 0)).collect(),
-            access: std::mem::take(&mut self.access),
+            access: Access::default(),
+        })
+    }
+
+    fn function(&mut self, f: &Function<'_>, exported: bool) {
+        let Some(id) = &f.id else { return };
+        if id.name.len() > 128 {
+            return;
+        }
+        let Some(mut procedure) = self.procedure(f) else {
+            return;
         };
+        procedure.access = std::mem::take(&mut self.access);
         self.module.functions.insert(id.span.start, procedure);
         if exported {
             self.module
@@ -370,6 +438,7 @@ fn lower(program: &Program<'_>, scope: &Scoping) -> Option<(Module, Samples, boo
         samples: Samples::default(),
         access: Access::default(),
         eligible: false,
+        callback: false,
     };
     let mut functions = Vec::new();
     for stmt in &program.body {
@@ -390,7 +459,7 @@ fn lower(program: &Program<'_>, scope: &Scoping) -> Option<(Module, Samples, boo
                     else {
                         return None;
                     };
-                    let pattern = context.pattern(re)?;
+                    let pattern = context.pattern(re, false)?;
                     context.constants.insert(id.span.start, pattern);
                 }
             }

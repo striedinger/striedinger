@@ -132,3 +132,35 @@ fn do_not_substitute_witnesses_into_fixed_or_unrelated_inputs() {
     assert!(find(&left, &left.replace("use(x)", "use(y)"), &[]).is_empty());
     assert_eq!(same("function f(){return use.filter(use)}"), 0);
 }
+
+#[test]
+fn wrapper_observation_tracks_only_the_named_dispatch_arm() {
+    let source = format!(
+        "{IMPORT}import {{ok as pack}} from './result';export function codec(x,kind){{switch(kind){{case 'a':return 0;case 'b':return pack(use(x));default:throw 0;}}}}"
+    );
+    let lookup = |candidate: &str| find(&source, candidate, &["result.js"]);
+    let pairs = lookup(&source);
+    assert_eq!(pairs.len(), 1);
+    let data = serde_json::to_value(&pairs[0]).unwrap();
+    let operation = &data["context"]["operation"];
+    assert_eq!(operation["case"], "b");
+    assert_eq!(operation["wrapper"], "ok");
+    assert_eq!(operation["request"], "./result");
+    for (a, b) in [
+        ("'b'", "'a'"),
+        ("pack(use(x))", "pack(use(x),0)"),
+        ("pack(use(x))", "pack(use(kind))"),
+        ("pack(use(x))", "pack?.(use(x))"),
+        ("pack(use(x))", "pack(!use(x))"),
+        ("pack(use(x))", "pack(use(x.trim()))"),
+        ("kind){", "kind=0){"),
+        ("./result", "./different"),
+        ("ok as", "other as"),
+        ("function codec", "async function codec"),
+        ("switch(kind)", "switch(x)"),
+        ("switch(kind)", "x='literal';switch(kind)"),
+        ("switch(kind)", "const pack=other;switch(kind)"),
+    ] {
+        assert!(lookup(&source.replace(a, b)).is_empty(), "{b}");
+    }
+}

@@ -365,7 +365,7 @@ target/release/parity verify-proof crates/parity-core/proofs/UnicodeMatches.lean
 
 Every changed string call must have a primitive string receiver. All relevant String and RegExp intrinsics must retain their standard implementations, including prototype properties, flag accessors, symbol methods, constructor and species, throughout evaluation. This includes evaluation of arguments and replacement callbacks. A custom `match` can read `pattern.unicode` directly. A custom `RegExp[Symbol.species]` can inspect the flags passed by `split`. Either invalidates the guarantee. The application scan records these obligations and does not discharge them. Review the changed sites on both sides, including transitive callers and dependencies.
 
-The following calls must use a fresh literal or an eligible module constant as the first argument, with a pattern from the nonempty BMP or maximal run grammar used by `test` and `exec`. Only the final `u` can change. Receivers are limited to identifiers, string and template literals, calls and static or computed member reads. The one optional property access admitted is `value?.replace(/pattern/, replacement)` with a fresh literal. Under [ChainEvaluation](https://tc39.es/ecma262/#sec-optional-chains), a nullish receiver skips both arguments on both sides. When the call runs, the primitive receiver contract applies. No spread, optional method call, extra arguments, `matchAll`, ignore-case matching or zero-width patterns qualify under this string policy.
+The following calls must use a fresh literal or an eligible module constant as the first argument, with a pattern from the nonempty BMP or maximal run grammar used by `test` and `exec`. For this grammar only the final `u` can change. The separate ASCII letter rule below admits one more literal pair. Receivers are limited to identifiers, string and template literals, calls and static or computed member reads. The one optional property access admitted is `value?.replace(/pattern/, replacement)` with a fresh literal. Under [ChainEvaluation](https://tc39.es/ecma262/#sec-optional-chains), a nullish receiver skips both arguments on both sides. When the call runs, the primitive receiver contract applies. No spread, optional method call, extra arguments, `matchAll`, ignore-case matching or zero-width patterns qualify under this grammar.
 
 | Call                                    | Flag pairs                    |
 | --------------------------------------- | ----------------------------- |
@@ -424,6 +424,18 @@ Version 2 also checks direct `const` literal initializers in plain module statem
 A successful binding check confines the regex object to that set of operations. Non-global, non-sticky executions leave its index alone. Global string operations reset the index before scanning. Replacement may evaluate user code, but it collects matches before invoking a functional replacement. Reentrant calls only have access to the same permitted operations. Under the intrinsic policy there is no way for a caller to inspect the differing flag through these uses. Module cycles can expose an uninitialized binding on both sides. The argument relies on Oxc's complete reference resolution, the strict ESM environment and the absence of reflective access already required by the runtime policy.
 
 For non-global `test` and `exec` only, a top-level `^` or `$` in an alternative may satisfy that alternative's consumption requirement. A successful zero-width path must then be at the start or end of the input. Neither is inside a surrogate pair. Thus the additional legacy search position still cannot succeed. All other terms are still checked, even inside optional groups. The abstract nonempty Lean search theorem does not cover zero-width matches.
+
+#### ASCII letter replacement
+
+Under either string contract, `text.replaceAll(/[a-z]/gi, replacement)` can use `/[A-Za-z]/gu` instead, in either direction. This rule requires an inline literal in that argument position. Both Oxc sites must qualify, and all other emitted bytes must agree after the separately reported normalizations. The canonical literal is `/[a-z]/gi`. Changing it to `/[a-z]/giu` stays unresolved because that pattern also matches ſ and K.
+
+[Canonicalize](https://tc39.es/ecma262/#sec-runtime-semantics-canonicalize-ch) in legacy ignore-case mode prevents non-ASCII code units from mapping to ASCII and uppercases ASCII letters. The explicit class tests exactly those ASCII ranges. No successful match can start in a surrogate pair. Each match has width one, no captures and the same UTF-16 offset. This preserves the substrings, replacement arguments and order, including the prefix before an abrupt completion, under the string and observability assumptions above.
+
+```sh
+target/release/parity verify-proof crates/parity-core/proofs/AsciiLetters.lean
+```
+
+[Parity.AsciiLetters.sameTrace](../proofs/AsciiLetters.lean) compares two abstract scans for every list of code units and starting offset, including unpaired surrogates. One visits each unit and the other skips valid pairs. The `ascii_letters` site binds the theorem and SHA-256. Emission leaves `checked_during_emission` false. The separate proof command checks the exact artifact and reports its axiom dependencies. The correspondence to ECMAScript, Oxc recognition, source lowering, intrinsics, dispatch and callback semantics remain trusted.
 
 #### Optional Unicode 17 case folding
 

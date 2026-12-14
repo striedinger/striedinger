@@ -102,6 +102,10 @@ if subtrees["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(subtrees,
 roles = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/RoleQueries.lean")
 if roles["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(roles, scope="application accessibility")):
     raise RuntimeError("unexpected role classifier dependencies or scope")
+letters = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/AsciiLetters.lean")
+if (letters["proof_artifacts"][0]["axioms"] != ["propext", "Classical.choice", "Quot.sound"]
+        or validator.is_valid(dict(letters, scope="application behavior"))):
+    raise RuntimeError("unexpected ASCII letter theorem dependencies or scope")
 runs = check(0, "PROVEN_EQUIVALENT", "verify-proof", core / "proofs/UnicodeRuns.lean")
 if runs["proof_artifacts"][0]["axioms"] or validator.is_valid(dict(runs, scope="source equivalence")):
     raise RuntimeError("unexpected Unicode run theorem dependencies or scope")
@@ -142,6 +146,8 @@ with tempfile.TemporaryDirectory() as folder:
     modified.write_text((core / "proofs/SubtreeQueries.lean").read_text().replace("exact ih", "sorry"))
     check(2, "INCONCLUSIVE", "verify-proof", modified)
     modified.write_text((core / "proofs/RoleQueries.lean").read_text().replace("exact h.1 same", "sorry"))
+    check(2, "INCONCLUSIVE", "verify-proof", modified)
+    modified.write_text((core / "proofs/AsciiLetters.lean").read_text().replace("exact ih", "sorry"))
     check(2, "INCONCLUSIVE", "verify-proof", modified)
     modified.write_text((core / "proofs/UnicodeRuns.lean").read_text().replace("cases next <;> exact ih (offset + 1) (beginRun start offset)", "admit"))
     check(2, "INCONCLUSIVE", "verify-proof", modified)

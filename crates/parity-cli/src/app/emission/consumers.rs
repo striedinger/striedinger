@@ -55,7 +55,9 @@ fn projection(op: &Consumer, input: &Json, out: &Json) -> Option<Json> {
         Consumer::Filter if truth => json!([input]),
         Consumer::Filter => json!([]),
         Consumer::Map => json!([value]),
-        Consumer::Conditional { .. } | Consumer::PushArgument => value.clone(),
+        Consumer::Conditional { .. } | Consumer::PushArgument | Consumer::SwitchArgument { .. } => {
+            value.clone()
+        }
         Consumer::Equals { literal } => json!(value.as_str() == Some(literal)),
         Consumer::TaggedReturn {
             tag,
@@ -90,7 +92,7 @@ fn row(pair: &ConsumerPair, report: &Json, selected: &Witnesses<'_>) -> Option<J
         Consumer::Conditional { .. } => "enabled",
         Consumer::Map | Consumer::Filter => "singleton",
         Consumer::TaggedReturn { .. } => "first_case",
-        Consumer::PushArgument => "argument",
+        Consumer::PushArgument | Consumer::SwitchArgument { .. } => "argument",
         Consumer::Equals { .. } => "comparison",
     };
     observations.push(json!({"scenario":scenario,"values":[a,b],"different":a!=b}));
@@ -152,8 +154,8 @@ pub(super) fn run(outputs: &[Snapshot; 2], parent: &mut Json) {
     parent["string_consumers"] = json!({
         "schema_version":"parity.string-consumers.v1","semantic_model":"local-string-observations-v1","status":"INCONCLUSIVE",
         "scope":"Paired caller expressions for differing string_probes exports. Conditional local observations only. No caller reachability, module or application verdict.",
-        "input_domain":"First reported probe witness at each linked call. Independent gate values, singleton arrays or a first switch case with a fresh record as indicated.",
-        "observable_equivalence":"Primitive values, singleton result elements, push argument or returned own field values. Ignores object identity and property order.",
+        "input_domain":"First reported probe witness at each linked call. Independent gate values, singleton arrays, a first switch case with a fresh record or the indicated switch arm as applicable.",
+        "observable_equivalence":"Primitive values, singleton result elements, push or wrapper argument, or returned own field values. Ignores object identity and property order.",
         "assumptions":[
             "The selected expression is reached normally. Inputs, bindings and import resolution match the indicated initialized strict modules.",
             "Same fresh provider state and intrinsics as string_probes. Standard dense arrays and no observable extra callback arguments.",

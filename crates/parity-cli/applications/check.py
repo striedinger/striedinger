@@ -44,6 +44,7 @@ from producer_cases import check_linked_keys, check_producers, check_render_path
 from range_cases import check_range_writes
 from choice_cases import check_choices
 from choice_gate_cases import check_choice_proofs
+from rotation_cases import check_rotation
 from scale_cases import check_products, check_rounding
 from panel_cases import check_panels
 from resolution import audit
@@ -1823,6 +1824,7 @@ def check_runtime(cli, folder):
     check_host_proofs(cli, folder, Draft202012Validator(proof, registry=proof_registry))
     check_mapped_returns(cli, folder, validator, Draft202012Validator(proof, registry=proof_registry), emission)
     check_string_probes(cli, folder, validator)
+    check_rotation(cli, folder, validator)
     check_comment_lines(cli, folder, validator, emission)
     check_call_groups(cli, folder, validator, emission)
     check_layout(cli, folder, validator, emission)

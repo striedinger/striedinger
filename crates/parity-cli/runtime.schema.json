@@ -4320,6 +4320,17 @@
                     },
                     {
                       "type": "object",
+                      "required": ["kind", "case", "wrapper", "request"],
+                      "properties": {
+                        "kind": { "const": "switch_argument" },
+                        "case": { "type": "string", "maxLength": 128 },
+                        "request": { "type": "string", "maxLength": 128 },
+                        "wrapper": { "type": "string", "maxLength": 128 }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
                       "required": ["kind", "case", "field", "tag", "present", "empty", "payload"],
                       "properties": {
                         "kind": { "const": "tagged_return" },
@@ -4481,7 +4492,9 @@
                 "properties": {
                   "context": {
                     "properties": {
-                      "operation": { "properties": { "kind": { "enum": ["push_argument"] } } }
+                      "operation": {
+                        "properties": { "kind": { "enum": ["push_argument", "switch_argument"] } }
+                      }
                     }
                   }
                 }
@@ -4558,10 +4571,16 @@
           ]
         },
         "input_domain": {
-          "const": "First reported probe witness at each linked call. Independent gate values, singleton arrays or a first switch case with a fresh record as indicated."
+          "enum": [
+            "First reported probe witness at each linked call. Independent gate values, singleton arrays or a first switch case with a fresh record as indicated.",
+            "First reported probe witness at each linked call. Independent gate values, singleton arrays, a first switch case with a fresh record or the indicated switch arm as applicable."
+          ]
         },
         "observable_equivalence": {
-          "const": "Primitive values, singleton result elements, push argument or returned own field values. Ignores object identity and property order."
+          "enum": [
+            "Primitive values, singleton result elements, push argument or returned own field values. Ignores object identity and property order.",
+            "Primitive values, singleton result elements, push or wrapper argument, or returned own field values. Ignores object identity and property order."
+          ]
         },
         "resource_budget": {
           "const": {
@@ -5021,6 +5040,14 @@
                   }
                 }
               },
+              "ascii_letters": {
+                "const": {
+                  "model": "ascii-letters-v1",
+                  "theorem": "Parity.AsciiLetters.sameTrace",
+                  "sha256": "4e8e895e8958bbb61ffc11cccc83b54f8e275d5be4370e2d1c104b39753c2277",
+                  "checked_during_emission": false
+                }
+              },
               "case_folding": { "const": "17.0.0" },
               "literals": {
                 "type": "array",
@@ -5050,6 +5077,17 @@
             "then": {
               "required": ["run_model"],
               "properties": { "method": { "enum": ["test", "exec", "match", "replace"] } }
+            },
+            "dependentSchemas": {
+              "ascii_letters": {
+                "properties": {
+                  "method": { "const": "replaceAll" },
+                  "binding": false,
+                  "case_folding": false,
+                  "run_model": false,
+                  "dot_tail": false
+                }
+              }
             },
             "not": { "required": ["case_folding", "run_model"] }
           }
