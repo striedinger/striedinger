@@ -1,8 +1,44 @@
-use super::{BTreeMap, BTreeSet, Json, json};
-use parity_core::RouteIndex;
+use super::{BTreeMap, BTreeSet, Json, Snapshot, json, sha256};
+use parity_core::{RouteIndex, RouteInventory};
 
-pub(super) fn report([before, after]: [RouteIndex; 2], results: &[Json]) -> Result<Json, String> {
+pub(super) struct Indexed {
+    trees: [RouteInventory; 2],
+    closures: [BTreeMap<String, String>; 2],
+}
+
+fn hashes(tree: &RouteInventory, output: &Snapshot) -> Result<BTreeMap<String, String>, String> {
+    let mut digests = BTreeMap::new();
+    for (path, entry) in &tree.entries {
+        let mut manifest = Vec::with_capacity(entry.modules.len());
+        for name in &entry.modules {
+            let file = output
+                .files
+                .get(name)
+                .ok_or("missing emitted route dependency")?;
+            manifest.push((name, &file.digest));
+        }
+        let bytes = serde_json::to_vec(&manifest).map_err(|e| e.to_string())?;
+        digests.insert(path.clone(), sha256(&bytes));
+    }
+    Ok(digests)
+}
+
+pub(super) fn capture(
+    [before, after]: [RouteIndex; 2],
+    outputs: &[Snapshot; 2],
+) -> Result<Indexed, String> {
     let trees = [before.inventory()?, after.inventory()?];
+    let closures = [
+        hashes(&trees[0], &outputs[0])?,
+        hashes(&trees[1], &outputs[1])?,
+    ];
+    Ok(Indexed { trees, closures })
+}
+
+pub(super) fn report(
+    Indexed { trees, closures }: Indexed,
+    results: &[Json],
+) -> Result<Json, String> {
     let mut remaining = BTreeSet::new();
     let mut statuses = BTreeMap::new();
     for change in results {
@@ -37,6 +73,7 @@ pub(super) fn report([before, after]: [RouteIndex; 2], results: &[Json]) -> Resu
         }
         rows.push(json!({
             "path":path,"present":sides.map(|s|s.is_some()),"modules":modules.len(),
+            "emitted_closure_sha256":closures.each_ref().map(|side|side.get(path)),
             "changed":changed,"unresolved":unresolved,"different":different
         }));
     }

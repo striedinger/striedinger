@@ -148,7 +148,7 @@ pub(super) fn pair(
     trees: &[Snapshot; 2],
     report: &mut Json,
     collect_routes: bool,
-) -> Result<([Snapshot; 2], Option<[parity_core::RouteIndex; 2]>), String> {
+) -> Result<([Snapshot; 2], Option<super::routes::Indexed>), String> {
     let dir = prepare().map_err(|e| format!("TypeScript 7.0.2 toolchain: {e}"))?;
     let mut routes = collect_routes.then(<[parity_core::RouteIndex; 2]>::default);
     let before = compile(
@@ -165,7 +165,11 @@ pub(super) fn pair(
         report,
         routes.as_mut().map(|r| &mut r[1]),
     )?;
-    Ok(([before, after], routes))
+    let outputs = [before, after];
+    let routes = routes
+        .map(|indices| super::routes::capture(indices, &outputs))
+        .transpose()?;
+    Ok((outputs, routes))
 }
 
 fn compile(
