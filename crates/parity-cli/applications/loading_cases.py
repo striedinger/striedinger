@@ -7,6 +7,7 @@ import subprocess
 from jsonschema import ValidationError
 
 from loading_evidence import PIN, PROOF
+from loading_batches import check_batches, rehash_trial
 from loading_external import check_external_loading
 from pr_gate import verify_results
 
@@ -86,8 +87,7 @@ def check_tampering(report, side):
             graph[1]["sha256"] = "0"*64
         else:
             bad["semantic_model"] = "isolated-esm-regexp-v1"
-        encoded = json.dumps(bad["changes"], sort_keys=True, separators=(",", ":")).encode()
-        receipt["witnesses_sha256"] = hashlib.sha256(encoded).hexdigest()
+        rehash_trial(bad)
         try:
             verify_results(bad, 1)
         except (ValueError, ValidationError):
@@ -141,8 +141,8 @@ def check_loading(cli, folder):
         'import "./ambiguous";', 'import "./loop";',
     ]
     files = {**deps, "ambiguous.js": "export {};", "ambiguous/index.js": "export {};"}
-    files.update({f"d{i}.js":f'import "./d{i+1}";' for i in range(16)})
-    files.update({"d16.js":"export {};", "loop.js":'import "./d0";'})
+    files.update({f"d{i}.js":f'import "./d{i+1}";' for i in range(64)})
+    files.update({"d64.js":"export {};", "loop.js":'import "./d0";'})
     pair_blocked = [{**files, **{f"{i}.mjs": (text if b else "") + "throw 1;" for i, text in enumerate(blocked)}}
                     for b in (False, True)]
     report, _ = run(pair_blocked, 2)
@@ -169,9 +169,6 @@ def check_loading(cli, folder):
     if (report["loading_replay"]["status"] != "INCONCLUSIVE"
             or any(r["method"] == "loading_replay" for r in report["changes"])):
         raise RuntimeError("Two incompatible dependency contexts accepted")
-    overflow = [{**deps, **{f"file{i}.mjs": tree["entry.mjs"] for i in range(65)}} for tree in pair]
-    report, _ = run(overflow, 2)
-    if report["coverage"]["different"] != 64 or report["coverage"]["unresolved"] != 1:
-        raise RuntimeError("Loading budget failed to block")
+    check_batches(run, deps, pair)
     check_external_loading(run, HOST)
     print("Checked static loading with native Node hooks, cycles, failed controls, budgets, 18 evidence mutations and four Lean theorems")

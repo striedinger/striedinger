@@ -55,10 +55,57 @@ def verify_graph(row, graph, side, changes, sources, providers):
     return {edge["specifier"]: edge.get("target") for edge in graph[0]["requests"]}
 
 
+def digest(value):
+    return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def verify_batches(receipt, changes):
+    batches = receipt["batches"]
+    if digest(batches) != receipt["batches_sha256"]:
+        raise ValueError("Changed loading batch records")
+    attempted = synthetic = 0
+    previous = -1
+    confirmed = []
+    for batch in batches:
+        indices = batch["indices"]
+        for index in indices:
+            if type(index) is not int or not previous < index < len(changes):
+                raise ValueError("Duplicate, missing or unordered loading subject")
+            previous = index
+            row = changes[index]
+            if (row["method"], row["status"]) not in {
+                    ("selector", "UNSUPPORTED"), ("loading_replay", "NOT_EQUIVALENT")}:
+                raise ValueError("Invalid loading trial subject")
+        successes = [i for i in indices if changes[i]["method"] == "loading_replay"]
+        if successes != batch.get("confirmed", []):
+            raise ValueError("Loading outcomes disagree with batch membership")
+        if batch["status"] == "COMPLETED":
+            if digest([changes[i] for i in successes]) != batch["witnesses_sha256"]:
+                raise ValueError("Changed loading batch witnesses")
+        count = sum("providers" in changes[i]["replay"] for i in successes)
+        if not count <= batch["synthetic_trials"] <= len(indices) - len(successes) + count:
+            raise ValueError("Wrong number of provider trials")
+        attempted += len(indices)
+        synthetic += batch["synthetic_trials"]
+        confirmed.extend(successes)
+    if (attempted != receipt["attempted_modules"] or synthetic != receipt["synthetic_trials"]
+            or confirmed != [i for i, row in enumerate(changes) if row["method"] == "loading_replay"]):
+        raise ValueError("Incomplete loading batches")
+    timeout = any(batch["status"] == "TIMEOUT" for batch in batches)
+    expected = "NOT_EQUIVALENT" if confirmed else ("TIMEOUT" if timeout else "INCONCLUSIVE")
+    if receipt["status"] != expected:
+        raise ValueError("Wrong loading batch status")
+
+
 def verify_loading(report):
     receipt = report.get("loading_replay", {})
     rows = [row for row in report["changes"] if row["method"] == "loading_replay"]
-    if receipt:
+    if receipt.get("schema_version") == "parity.loading-replay.v3":
+        verify_batches(receipt, report["changes"])
+    elif receipt:
+        if any(len(graph) > 16 or any(len(module["requests"]) > 16 for module in graph)
+               for row in rows for graph in row["replay"]["graphs"]):
+            raise ValueError("Loading graph exceeds the legacy limits")
         synthetic = receipt.get("synthetic_trials", 0)
         local = receipt["attempted_modules"] - synthetic
         matches = sum("providers" in row["replay"] for row in rows)
@@ -69,11 +116,10 @@ def verify_loading(report):
             raise ValueError("Missing module loading replay")
         return
     worker = Path(__file__).resolve().parents[1] / "src/app/emission/loading.js.fixture"
-    encoded = json.dumps(rows, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
     if (not rows or len(rows) != receipt["confirmed_modules"] or len(rows) > receipt["attempted_modules"]
             or receipt["abstract_rule"]["sha256"] != PIN
             or receipt["worker_sha256"] != hashlib.sha256(worker.read_bytes()).hexdigest()
-            or receipt["witnesses_sha256"] != hashlib.sha256(encoded).hexdigest()):
+            or receipt["witnesses_sha256"] != digest(rows)):
         raise ValueError("Invalid loading replay receipt")
     changes = {r["runtime_path"]: r for r in report["changes"]}
     selectors = {s["paths"][0]: s for s in report["selector_evidence"]["changes"]}

@@ -1,10 +1,10 @@
 from copy import deepcopy
-import hashlib
 import json
 import subprocess
 
 from jsonschema import ValidationError
 
+from loading_batches import check_batch_evidence, rehash_trial
 from pr_gate import verify_results
 
 
@@ -43,8 +43,7 @@ def corrupt(report, side):
             receipt["synthetic_trials"] = 0
         else:
             providers["side"] = ["unused"]
-        data = json.dumps(bad["changes"], sort_keys=True, separators=(",", ":")).encode()
-        receipt["witnesses_sha256"] = hashlib.sha256(data).hexdigest()
+        rehash_trial(bad)
         try:
             verify_results(bad, 1)
         except (ValueError, ValidationError):
@@ -118,8 +117,10 @@ def check_external_loading(run, driver):
     overflow = [{**deps, **{f"m{k}.mjs": tree["entry.mjs"] for k in range(65)},
                  "local.mjs": ('import "./localdep.mjs";' if i else '') + 'throw 1;', "localdep.mjs": "export {};"}
                 for i, tree in enumerate(pair)]
-    report, _ = run(overflow, 2)
-    if (report["loading_replay"]["synthetic_trials"] != 64 or report["coverage"]["different"] != 65
-            or report["coverage"]["unresolved"] != 1):
-        raise RuntimeError("Expected independent local and synthetic trial limits")
+    report, _ = run(overflow, 1)
+    receipt = report["loading_replay"]
+    if (receipt["synthetic_trials"] != 65 or report["coverage"]["different"] != 66
+            or [len(b["confirmed"]) for b in receipt["batches"]] != [64, 2]):
+        raise RuntimeError("Mixed local and synthetic trials did not roll over")
+    check_batch_evidence(report)
     print("Checked shared synthetic exports against Node packages, raw dependencies, failed links, budgets and tampering")

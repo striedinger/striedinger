@@ -3,7 +3,9 @@ use oxc_ast::ast::ImportDeclarationSpecifier as Specifier;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-const LIMIT: usize = 16;
+const MAX_PROVIDERS: usize = 16;
+const MAX_MODULES: usize = 64;
+const MAX_REQUESTS: usize = 32;
 
 pub(super) struct Request {
     specifier: String,
@@ -81,7 +83,7 @@ fn providers(graphs: &[Vec<LoadingModule>; 2]) -> Option<BTreeMap<String, BTreeS
         if let Some(imports) = &edge.imports {
             let names = providers.entry(edge.specifier.clone()).or_default();
             names.extend(imports.iter().cloned());
-            if names.len() > 32 || providers.len() > LIMIT {
+            if names.len() > 32 || providers.len() > MAX_PROVIDERS {
                 return None;
             }
         }
@@ -117,7 +119,7 @@ pub(super) fn requests(program: &Program<'_>) -> Option<Vec<Request>> {
         let item = if let Some(r) = items.iter_mut().find(|r| r.specifier == specifier) {
             r
         } else {
-            if items.len() == LIMIT {
+            if items.len() == MAX_REQUESTS {
                 return None;
             }
             items.push(Request {
@@ -171,7 +173,7 @@ impl NamespaceIndex {
         loop {
             for target in current.requests.iter().filter_map(|e| e.target.as_ref()) {
                 if seen.insert(target.clone()) {
-                    if seen.len() > LIMIT {
+                    if seen.len() > MAX_MODULES {
                         return None;
                     }
                     queue.push_back(target.clone());
@@ -237,6 +239,7 @@ impl NamespaceIndex {
 mod tests {
     use super::*;
     use crate::index_runtime;
+    use std::fmt::Write;
 
     fn plan(a: &str, b: &str) -> Option<LoadingPlan> {
         let mut indices = [NamespaceIndex::default(), NamespaceIndex::default()];
@@ -309,6 +312,45 @@ mod tests {
         assert!(plan(&a, "import 'p';import './x'").is_some());
         assert!(plan(&a, "import {extra} from 'p';import './x'").is_none());
         assert!(plan(&a, "import 'new';import 'p';import './x'").is_none());
+    }
+
+    fn graph_plan(nodes: usize, width: usize) -> Option<LoadingPlan> {
+        let paths: Vec<_> = (0..nodes).map(|i| format!("m{i}.js")).collect();
+        let mut modules: Vec<_> = (0..nodes)
+            .map(|i| format!("import './m{}'", (i + 1) % nodes))
+            .collect();
+        modules[0].clear();
+        for i in 1..=width {
+            write!(modules[0], "import './m{i}';").unwrap();
+        }
+        let mut indices = [NamespaceIndex::default(), NamespaceIndex::default()];
+        for index in &mut indices {
+            index_runtime(
+                paths
+                    .iter()
+                    .zip(&modules)
+                    .map(|(p, m)| (p.as_str(), m.as_str())),
+                None,
+                Some(index),
+            )
+            .unwrap();
+            modules[0].push_str("import './m0';");
+        }
+        indices[0].loading_plan(&indices[1], "m0.js")
+    }
+
+    #[test]
+    fn wide_and_deep_cyclic_graphs_must_be_complete() {
+        let plan = graph_plan(64, 31).unwrap();
+        assert_eq!(plan.denied, "./m0");
+        for graph in &plan.graphs {
+            assert_eq!(graph.len(), 64);
+            for (i, module) in graph.iter().enumerate() {
+                assert_eq!(module.path, format!("m{i}.js"));
+            }
+        }
+        assert!(graph_plan(65, 31).is_none());
+        assert!(graph_plan(64, 32).is_none());
     }
 
     #[test]
