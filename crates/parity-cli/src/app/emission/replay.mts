@@ -1,6 +1,7 @@
 import type { QuickJSSyncVariant } from "quickjs-emscripten-core";
 
 import imported from "@jitl/quickjs-wasmfile-release-sync";
+import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { newQuickJSWASMModuleFromVariant, newVariant } from "quickjs-emscripten-core";
@@ -253,9 +254,164 @@ function dispatchPair(pair: unknown) {
   return sources.map((source: unknown) => dispatch(source, name, methods, mode));
 }
 
+const captureProjection = `(match) => {
+  if (match === null) return JSON.stringify({kind:"null"});
+  const own = (obj, key) => {
+    const descriptor = Object.getOwnPropertyDescriptor(obj, key);
+    if (!descriptor || !("value" in descriptor)) throw new TypeError();
+    return descriptor.value;
+  };
+  function units(text) {
+    if (typeof text !== "string" || text.length > 64) throw new TypeError();
+    const result = [];
+    for (let i = 0; i < text.length; ++i) result.push(text.charCodeAt(i));
+    return result;
+  }
+  const value = x => x === undefined ? {kind:"undefined"} : {kind:"string",units:units(x)};
+  if (!Array.isArray(match) || match.length < 1 || match.length > 17) throw new TypeError();
+  const index = own(match,"index");
+  const input = units(own(match,"input"));
+  const values = [];
+  for (let i = 0; i < match.length; ++i) values.push(value(own(match,i)));
+  const groups = [];
+  const named = own(match,"groups");
+  if (named !== undefined) {
+    if (Object.getPrototypeOf(named) !== null) throw new TypeError();
+    for (const name of Object.keys(named)) groups.push({name,value:value(own(named,name))});
+    if (!groups.length) throw new TypeError();
+  }
+  return JSON.stringify({kind:"match",index,input,values,groups});
+}`;
+
+function codeUnits(text: string) {
+  const bytes = Buffer.from(text, "utf16le");
+  return Array.from({ length: text.length }, (_, i) => bytes.readUInt16LE(2 * i));
+}
+
+function captureValue(value: string | undefined) {
+  if (value === undefined) return { kind: "undefined" };
+  return { kind: "string", units: codeUnits(value) };
+}
+
+function predict(pattern: (input: string) => RegExpExecArray | null, text: string) {
+  const result = pattern(text);
+  if (!result) return { kind: "null" };
+  if (result.length > 17) return null;
+  const groups = [];
+  for (const [name, value] of Object.entries(result.groups ?? {})) {
+    if (!/^[a-zA-Z_$][a-zA-Z_$0-9]{0,63}$/u.test(name)) return null;
+    groups.push({ name, value: captureValue(value) });
+  }
+  return {
+    kind: "match",
+    index: result.index,
+    input: codeUnits(result.input),
+    values: Array.from(result, captureValue),
+    groups,
+  };
+}
+
+function captureMatches(
+  source: unknown,
+  name: string,
+  input: readonly number[],
+  prediction: string,
+) {
+  if (typeof source !== "string" || source.includes("\0")) return false;
+  const guest = context();
+  using vm = guest.vm;
+  using project = vm.evalCode(captureProjection, "captures.js", { type: "global" });
+  using text = vm.evalCode(`String.fromCharCode(...${JSON.stringify(input)})`, "text.js", {
+    type: "global",
+  });
+  if (project.error || text.error) return false;
+  using subject = vm.evalCode(source, "subject.mjs", { type: "module" });
+  if (subject.error) return false;
+  using fn = vm.getProp(subject.value, name);
+  if (vm.typeof(fn) !== "function") return false;
+  using match = vm.callFunction(fn, vm.undefined, text.value);
+  if (match.error) return false;
+  using observed = vm.callFunction(project.value, vm.undefined, match.value);
+  using expected = vm.newString(prediction);
+  return !observed.error && !guest.interrupted() && vm.sameValue(observed.value, expected);
+}
+
+function capturePattern(site: unknown) {
+  if (
+    typeof site !== "object" ||
+    !site ||
+    !("text" in site) ||
+    !("flags" in site) ||
+    typeof site.text !== "string" ||
+    site.text.length > 128 ||
+    typeof site.flags !== "string" ||
+    !/^[gimsuy]*$/u.test(site.flags)
+  )
+    throw new TypeError("Invalid capture site");
+  const re = new RegExp(site.text, site.flags);
+  return (input: string) => {
+    re.lastIndex = 0;
+    return re.exec(input);
+  };
+}
+
+function isUnits(input: unknown): input is number[] {
+  return (
+    Array.isArray(input) &&
+    input.length <= 64 &&
+    input.every(
+      (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 65535,
+    )
+  );
+}
+
+function capturePair(pair: unknown) {
+  if (
+    typeof pair !== "object" ||
+    !pair ||
+    !("sources" in pair) ||
+    !("name" in pair) ||
+    !("inputs" in pair) ||
+    !("sites" in pair)
+  )
+    throw new TypeError("Missing capture inputs");
+  const { sources, name, inputs, sites } = pair;
+  if (
+    !Array.isArray(sources) ||
+    sources.length !== 2 ||
+    typeof name !== "string" ||
+    !/^[a-zA-Z_$][a-zA-Z_$0-9]*$/u.test(name) ||
+    !Array.isArray(inputs) ||
+    inputs.length > 64 ||
+    !Array.isArray(sites) ||
+    sites.length !== 2
+  )
+    throw new TypeError("Invalid capture inputs");
+  const first = capturePattern(sites[0]);
+  const second = capturePattern(sites[1]);
+  for (const input of inputs) {
+    if (!isUnits(input)) throw new TypeError("Invalid UTF-16 input");
+    const text = String.fromCodePoint(...input);
+    const original = predict(first, text);
+    const candidate = predict(second, text);
+    if (original === null || candidate === null) return null;
+    const before = JSON.stringify(original);
+    const after = JSON.stringify(candidate);
+    if (before === after) continue;
+    if (
+      !captureMatches(sources[0], name, input, before) ||
+      !captureMatches(sources[1], name, input, after)
+    )
+      return null;
+    return { input, original, candidate };
+  }
+  return null;
+}
+
 function batch(work: unknown) {
   if (Array.isArray(work)) return work.map((pair: unknown) => replay(pair));
   if (typeof work !== "object" || !work) throw new TypeError("Invalid replay");
+  if ("captures" in work && Array.isArray(work.captures)) return work.captures.map(capturePair);
   if ("dispatch" in work && Array.isArray(work.dispatch)) return work.dispatch.map(dispatchPair);
   if ("namespaces" in work && Array.isArray(work.namespaces))
     return work.namespaces.map(namespaces);

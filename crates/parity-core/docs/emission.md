@@ -529,6 +529,30 @@ The [worker](../../parity-cli/src/app/emission/replay.mts) creates fresh context
 
 Read `dispatch_replay` for the worker, budgets and SHA-256 of the confirmed rows in report order. Each row binds source and emitted digests, export, method chain, and the two half-open UTF-8 call and pattern ranges in the raw emitted files. The boolean `sites[i].unicode` names the escaped token on that side. A single confirmed module is `NOT_EQUIVALENT`. Any unresolved change still blocks the aggregate. These direct calls make no claim that a typed consumer supplies such an object or a route reaches the export.
 
+### Replaying a returned RegExp match
+
+[RegExpBuiltinExec](https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L39869) returns null on failure or creates a match array on success. In Unicode mode StringToCodePoints combines paired surrogates. AdvanceStringIndex advances over a pair together. GetStringIndex converts positions back to UTF-16 indices and GetMatchString extracts substrings. ArrayCreate and CreateDataPropertyOrThrow give the match its own entries, including an explicit undefined for a nonparticipating capture. The [specification index](../conformance/specification-index.json) pins the individual algorithms.
+
+For example, compare these exports in separate modules.
+
+```ts
+export function match(x: string) {
+  return /(?<name>a)?()(.)/.exec(x);
+}
+```
+
+```ts
+export function match(x: string) {
+  return /(?<name>a)?()(.)/u.exec(x);
+}
+```
+
+Both match U+10000 at index zero. The original consumes just the high surrogate `[55296]`. The candidate consumes both units `[55296, 56320]`. Entry 1 and the named capture are undefined. Entry 2 is the empty string. Checking only whether the match succeeded would miss the difference.
+
+Under the default or standard RegExp policy, Parity looks for a direct, synchronous named export returning a literal or stable RegExp binding's `exec` result on its single parameter. This requires isolated modules with passive initialization. It tries one changed export per eligible unresolved module pair, up to 64 pairs. Patterns use at most 128 UTF-8 bytes and only flags from `gimsuy`. Each trial starts with a fresh receiver at lastIndex zero. The search includes paired and unpaired surrogates and uses at most 64 primitive strings of at most 64 code units each.
+
+The worker predicts results with Node using pattern data. It runs each complete emitted module for a proposed difference in a fresh QuickJS WebAssembly context and reads own data properties of the returned match. Both projections must agree with the predictions. This trusts Oxc, binding analysis, both engines, the sandbox and the projection. The witness establishes a difference on one ordinary call. It says nothing about repeated calls, caller reachability or route behavior. Matching samples, unsupported projections, failed replay and exhausted budgets provide no equivalence evidence.
+
 ### Observing a RegExp receiver through exec
 
 In the default runtime model a caller can set a writable property before calling an export. Consider changing `/a/.test(x)` to `/a/u.test(x)` inside an exported function. Even on primitive strings a legal caller can distinguish them. The following observer is for reviewed examples in an isolated realm. Parity uses a separate QuickJS context for each side.

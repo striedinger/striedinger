@@ -31,6 +31,7 @@ from forward_cases import check_array_forward
 from layout_cases import check_layout
 from repair_cases import check_repair
 from dispatch_cases import check_dispatch
+from capture_cases import check_captures
 from guarded_cases import check_guarded_calls
 from esm_cases import check_esm_links
 from initialization_cases import check_initialization
@@ -1843,6 +1844,7 @@ def check_runtime(cli, folder):
     check_layout(cli, folder, validator, emission)
     check_repair(cli, folder, validator)
     check_dispatch(cli, folder)
+    check_captures(cli, folder)
     check_guarded_calls(cli, folder, emission)
     check_esm_links(cli, folder, emission)
     check_initialization(cli, folder, emission)
