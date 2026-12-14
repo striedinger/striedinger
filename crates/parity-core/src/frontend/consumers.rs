@@ -27,6 +27,11 @@ pub enum Consumer {
     Filter,
     Map,
     PushArgument,
+    SwitchArgument {
+        case: String,
+        request: String,
+        wrapper: String,
+    },
     TaggedReturn {
         case: String,
         field: String,
@@ -224,7 +229,7 @@ fn direct(
         }
         AstKind::VariableDeclarator(_) => branch::tagged(s, owner, call, input)
             .or_else(|| Some((Consumer::PushArgument, push(s, call)?))),
-        _ => None,
+        _ => branch::switch_argument(s, owner, call, input),
     }
 }
 

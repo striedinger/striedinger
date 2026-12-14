@@ -45,6 +45,7 @@
         "unicode-scan-v1",
         "join-forecast-v1",
         "unicode-matches-v1",
+        "ascii-letters-v1",
         "unicode-runs-v1",
         "role-queries-v1",
         "subtree-queries-v1",
@@ -100,6 +101,7 @@
           "abstract-unicode-cells",
           "abstract-fulfillment-rounds",
           "abstract-match-attempts",
+          "utf16-unit-sequences",
           "classified-utf16-units",
           "abstract-role-choices",
           "abstract-subtree-samples",
@@ -236,6 +238,7 @@
         "lean-unicode-scan",
         "lean-join-forecast",
         "lean-unicode-matches",
+        "lean-ascii-letters",
         "lean-unicode-runs",
         "lean-role-queries",
         "lean-subtree-queries",
@@ -1143,6 +1146,38 @@
         "input_domain": { "const": ["abstract-match-attempts"] },
         "observable_equivalence": {
           "const": "same ordered UTF-16 start and end offsets and payloads"
+        },
+        "translation_validation": false,
+        "output_encoding": false
+      }
+    },
+    {
+      "required": ["evidence_kind", "proof_checking_ms"],
+      "properties": {
+        "status": { "const": "PROVEN_EQUIVALENT" },
+        "evidence_kind": { "const": "lean-ascii-letters" },
+        "semantic_model": { "const": "ascii-letters-v1" },
+        "scope": {
+          "const": "Legacy ASCII ignore-case and explicit ASCII letter scans over UTF-16 units"
+        },
+        "counterexamples": { "maxItems": 0 },
+        "proof_artifacts": {
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "required": ["sha256"],
+            "properties": {
+              "theorem": { "const": "Parity.AsciiLetters.sameTrace" },
+              "axioms": { "const": ["propext", "Classical.choice", "Quot.sound"] }
+            }
+          }
+        },
+        "tool_versions": { "required": ["lean"] },
+        "source_mode": false,
+        "source_languages": false,
+        "input_domain": { "const": ["utf16-unit-sequences"] },
+        "observable_equivalence": {
+          "const": "same ordered matched letters and UTF-16 offsets"
         },
         "translation_validation": false,
         "output_encoding": false

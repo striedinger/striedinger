@@ -22,13 +22,13 @@ function compileModule(ir) {
   const patterns = ir.patterns.map(({ text, flags }) => new RegExp(text, flags));
   return (name, input) => {
     let budget = 512;
-    function call(slot, arg, depth) {
-      if (depth > 8 || !Object.hasOwn(ir.functions, slot)) throw stopped;
-      const fn = ir.functions[slot];
+    function invoke(fn, arg, depth, mapper) {
+      if (depth > 8) throw stopped;
       const locals = new Map([[fn.parameter, arg]]);
       function expr({ op, args }) {
         if (--budget < 0) throw stopped;
         switch (op) {
+          case "number":
           case "string":
           case "boolean": return args;
           case "null": return null;
@@ -46,9 +46,37 @@ function compileModule(ir) {
             }
             return text;
           }
+          case "code_point": {
+            const receiver = expr(args[0]);
+            const index = expr(args[1]);
+            if (typeof receiver !== "string" || typeof index !== "number") throw stopped;
+            return receiver.codePointAt(index);
+          }
+          case "from_code_point": {
+            const n = expr(args);
+            if (!Number.isInteger(n) || n < 0 || n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff)) throw stopped;
+            return String.fromCodePoint(n);
+          }
+          case "subtract": return primitive(expr(args[0])) - primitive(expr(args[1]));
+          case "remainder": return primitive(expr(args[0])) % primitive(expr(args[1]));
+          case "less_equal": return primitive(expr(args[0])) <= primitive(expr(args[1]));
+          case "coalesce": return expr(args[0]) ?? expr(args[1]);
+          case "replace_all": {
+            const receiver = expr(args[1]);
+            if (typeof receiver !== "string") throw stopped;
+            const { text, flags } = ir.patterns[args[0]];
+            const textOut = receiver.replaceAll(new RegExp(text, flags), match => {
+              const value = invoke(args[2], match, depth + 1, true);
+              if (typeof value !== "string") throw stopped;
+              return value;
+            });
+            if (textOut.length > 256 || !textOut.isWellFormed()) throw stopped;
+            return textOut;
+          }
           case "add": {
             const left = expr(args[0]);
             const right = expr(args[1]);
+            if (mapper && typeof left === "number" && typeof right === "number") return left + right;
             if (typeof left !== "string" && typeof right !== "string") throw stopped;
             return join(String(primitive(left)), String(primitive(right)));
           }
@@ -85,7 +113,9 @@ function compileModule(ir) {
             if (typeof value !== "string") throw stopped;
             return patterns[args[0]].test(value);
           }
-          case "call": return call(args[0], expr(args[1]), depth + 1);
+          case "call":
+            if (!Object.hasOwn(ir.functions, args[0])) throw stopped;
+            return invoke(ir.functions[args[0]], expr(args[1]), depth + 1, false);
           default: throw stopped;
         }
       }
@@ -115,7 +145,7 @@ function compileModule(ir) {
       return result?.value;
     }
     try {
-      return primitive(call(ir.exports[name], input, 1));
+      return primitive(invoke(ir.functions[ir.exports[name]], input, 1, false));
     } catch (e) {
       if (e !== stopped) throw e;
       return stopped;

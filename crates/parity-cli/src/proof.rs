@@ -47,6 +47,9 @@ const ROLE_QUERIES_AUDIT: &str = "'Parity.RoleQueries.sound' does not depend on 
 const SUBTREE_QUERIES_AUDIT: &str = "'Parity.SubtreeQueries.sound' does not depend on any axioms";
 const LIST_QUERIES_AUDIT: &str = "'Parity.ListQueries.sound' does not depend on any axioms";
 const LIST_VISITS_AUDIT: &str = "'Parity.ListVisits.sound' does not depend on any axioms";
+const ASCII_LETTERS: &str = include_str!("../../parity-core/proofs/AsciiLetters.lean");
+const ASCII_LETTERS_AUDIT: &str =
+    "'Parity.AsciiLetters.sameTrace' depends on axioms: [propext, Classical.choice, Quot.sound]";
 pub(crate) const UNICODE_RUNS: &str = include_str!("../../parity-core/proofs/UnicodeRuns.lean");
 const UNICODE_RUNS_AUDIT: &str = "'Parity.UnicodeRuns.sameRuns' does not depend on any axioms";
 const UNICODE_MATCHES: &str = include_str!("../../parity-core/proofs/UnicodeMatches.lean");
@@ -225,6 +228,7 @@ enum Theorem {
     SubtreeQueries,
     ListQueries,
     ListVisits,
+    AsciiLetters,
     UnicodeRuns,
     UnicodeMatches,
     RangeWrite,
@@ -312,6 +316,22 @@ fn describe_visits(result: &mut Json) -> (&'static str, Json) {
         "Abstract sparse iteration only. No proof of extraction, receiver stability, intrinsics, JSX mapping, Rust implementation or application behavior."
     ]);
     ("Parity.ListVisits.sound", json!([]))
+}
+
+fn describe_letters(result: &mut Json) -> (&'static str, Json) {
+    result["scope"] =
+        json!("Legacy ASCII ignore-case and explicit ASCII letter scans over UTF-16 units");
+    result["semantic_model"] = json!("ascii-letters-v1");
+    result["evidence_kind"] = json!("lean-ascii-letters");
+    result["input_domain"] = json!(["utf16-unit-sequences"]);
+    result["observable_equivalence"] = json!("same ordered matched letters and UTF-16 offsets");
+    result["limitations"] = json!([
+        "Abstract scans only. ECMAScript correspondence, literal recognition, intrinsic dispatch, callback effects and application behavior remain outside the proof."
+    ]);
+    (
+        "Parity.AsciiLetters.sameTrace",
+        json!(["propext", "Classical.choice", "Quot.sound"]),
+    )
 }
 
 fn describe_runs(result: &mut Json) -> (&'static str, Json) {
@@ -517,6 +537,7 @@ fn describe_theorem(selected: Theorem, result: &mut Json) -> (&'static str, Json
         Theorem::SubtreeQueries => describe_subtrees(result),
         Theorem::ListQueries => describe_lists(result),
         Theorem::ListVisits => describe_visits(result),
+        Theorem::AsciiLetters => describe_letters(result),
         Theorem::UnicodeRuns => describe_runs(result),
         Theorem::UnicodeMatches => describe_matches(result),
         Theorem::UnicodeScan => describe_scan(result),
@@ -591,6 +612,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
         Theorem::SubtreeQueries => (SUBTREE_QUERIES, SUBTREE_QUERIES_AUDIT),
         Theorem::ListQueries => (LIST_QUERIES, LIST_QUERIES_AUDIT),
         Theorem::ListVisits => (LIST_VISITS, LIST_VISITS_AUDIT),
+        Theorem::AsciiLetters => (ASCII_LETTERS, ASCII_LETTERS_AUDIT),
         Theorem::UnicodeRuns => (UNICODE_RUNS, UNICODE_RUNS_AUDIT),
         Theorem::UnicodeMatches => (UNICODE_MATCHES, UNICODE_MATCHES_AUDIT),
         Theorem::UnicodeScan => (UNICODE_SCAN, UNICODE_SCAN_AUDIT),
@@ -634,7 +656,7 @@ fn theorem(path: &str, selected: Theorem, result: &mut Json) -> Result<(), Strin
 
 pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
     if args.len() < 2 {
-        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|DataProps.lean|ArrayCallbacks.lean|ArrayForward.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|UnicodeRuns.lean|RoleQueries.lean|SubtreeQueries.lean|ListQueries.lean|ListVisits.lean|Discard.lean|SearchParam.lean|QueryLoader.lean|Callback.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
+        return Err("usage: parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|DataProps.lean|ArrayCallbacks.lean|ArrayForward.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|UnicodeRuns.lean|AsciiLetters.lean|RoleQueries.lean|SubtreeQueries.lean|ListQueries.lean|ListVisits.lean|Discard.lean|SearchParam.lean|QueryLoader.lean|Callback.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]".into());
     }
     let bytes = read_bounded(&args[1], CERTIFICATE_BYTES as u64)?;
     if args
@@ -655,6 +677,7 @@ pub(crate) fn verify(args: &[String], result: &mut Json) -> Result<(), String> {
         SUBTREE_QUERIES => Some(Theorem::SubtreeQueries),
         LIST_QUERIES => Some(Theorem::ListQueries),
         LIST_VISITS => Some(Theorem::ListVisits),
+        ASCII_LETTERS => Some(Theorem::AsciiLetters),
         UNICODE_RUNS => Some(Theorem::UnicodeRuns),
         UNICODE_MATCHES => Some(Theorem::UnicodeMatches),
         UNICODE_SCAN => Some(Theorem::UnicodeScan),

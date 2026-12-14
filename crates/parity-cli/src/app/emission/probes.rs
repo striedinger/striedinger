@@ -107,9 +107,16 @@ pub(super) fn run(outputs: &[Snapshot; 2], changes: &[Json]) -> Json {
             .each_ref()
             .map(|tree| tree.files[key].source().expect("emitted JavaScript").text);
         if !sources.iter().any(|s| {
-            [".test(", ".startsWith(", ".endsWith(", ".includes(", "`"]
-                .iter()
-                .any(|marker| s.contains(marker))
+            [
+                ".test(",
+                ".replaceAll(",
+                ".startsWith(",
+                ".endsWith(",
+                ".includes(",
+                "`",
+            ]
+            .iter()
+            .any(|marker| s.contains(marker))
         }) {
             continue;
         }

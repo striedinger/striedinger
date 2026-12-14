@@ -24,7 +24,17 @@ pub struct RegExpSite {
     #[serde(skip_serializing_if = "Option::is_none")]
     run_model: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    ascii_letters: Option<LetterRule>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     case_folding: Option<&'static str>,
+}
+
+#[derive(Serialize)]
+struct LetterRule {
+    model: &'static str,
+    theorem: &'static str,
+    sha256: String,
+    checked_during_emission: bool,
 }
 
 #[derive(Serialize)]
@@ -276,6 +286,7 @@ enum Policy {
 }
 
 enum Pattern {
+    AsciiLetters,
     Bmp,
     Folded,
     GreedyRun,
@@ -419,6 +430,37 @@ fn grammar(
     })
 }
 
+const LEGACY_LETTERS: &str = "/[a-z]/gi";
+const EXPLICIT_LETTERS: &str = "/[A-Za-z]/gu";
+
+fn classify<'a>(
+    before: &'a str,
+    after: &'a str,
+    method: &str,
+    policy: Policy,
+    patterns: [&RegExpLiteral<'_>; 2],
+) -> Option<(usize, &'a str, Pattern)> {
+    if method == "replaceAll" && policy != Policy::Direct {
+        match (before, after) {
+            (LEGACY_LETTERS, EXPLICIT_LETTERS) => return Some((1, before, Pattern::AsciiLetters)),
+            (EXPLICIT_LETTERS, LEGACY_LETTERS) => return Some((0, after, Pattern::AsciiLetters)),
+            _ => {}
+        }
+    }
+    let (unicode_side, plain) = if before.strip_suffix('u') == Some(after) {
+        (0, after)
+    } else if after.strip_suffix('u') == Some(before) {
+        (1, before)
+    } else {
+        return None;
+    };
+    Some((
+        unicode_side,
+        plain,
+        grammar(plain, method, policy, patterns)?,
+    ))
+}
+
 fn compare(
     sources: [&str; 2],
     [left, right]: [Vec<Receiver<'_>>; 2],
@@ -446,17 +488,15 @@ fn compare(
         if sites.len() >= 128 || sources[0].get(cursor[0]..x)? != sources[1].get(cursor[1]..u)? {
             return None;
         }
-        let (unicode_side, plain) = if before.strip_suffix('u') == Some(after) {
-            (0, after)
-        } else if after.strip_suffix('u') == Some(before) {
-            (1, before)
-        } else {
-            return None;
-        };
-        let rule = grammar(plain, method, policy, patterns)?;
+        let (unicode_side, plain, rule) = classify(before, after, method, policy, patterns)?;
         let binding = match (first.binding, second.binding) {
             (None, None) => None,
-            (Some(x), Some(y)) if x.references.len() == y.references.len() => Some([x, y]),
+            (Some(x), Some(y))
+                if !matches!(rule, Pattern::AsciiLetters)
+                    && x.references.len() == y.references.len() =>
+            {
+                Some([x, y])
+            }
             _ => return None,
         };
         canonical.push_str(sources[0].get(cursor[0]..x)?);
@@ -473,6 +513,12 @@ fn compare(
             },
             run_model: matches!(rule, Pattern::GreedyRun | Pattern::DotTail(_))
                 .then_some("unicode-runs-v1"),
+            ascii_letters: matches!(rule, Pattern::AsciiLetters).then(|| LetterRule {
+                model: "ascii-letters-v1",
+                theorem: "Parity.AsciiLetters.sameTrace",
+                sha256: crate::sha256(include_bytes!("../../proofs/AsciiLetters.lean")),
+                checked_during_emission: false,
+            }),
             case_folding: matches!(rule, Pattern::Folded).then_some("17.0.0"),
         });
     }
@@ -525,7 +571,9 @@ pub fn unicode17_intrinsic_equivalence(
 fn strings(sources: [&str; 2], policy: Policy) -> Result<Option<RegExpEquivalence>, String> {
     let [a, b] = sources;
     let keep = |x: &u8| !matches!(*x, b'u' | b',');
-    if a == b || !a.bytes().filter(keep).eq(b.bytes().filter(keep)) {
+    let letter_pair = (a.contains(LEGACY_LETTERS) && b.contains(EXPLICIT_LETTERS))
+        || (b.contains(LEGACY_LETTERS) && a.contains(EXPLICIT_LETTERS));
+    if a == b || (!letter_pair && !a.bytes().filter(keep).eq(b.bytes().filter(keep))) {
         return Ok(None);
     }
     bindings::with_binding_identity(

@@ -107,3 +107,58 @@ pub(super) fn tagged(
     )?;
     Some((projection, first.span))
 }
+
+pub(super) fn switch_argument(
+    s: &Semantic<'_>,
+    f: &Function<'_>,
+    call: &CallExpression<'_>,
+    input: &Expression<'_>,
+) -> Option<(Consumer, Span)> {
+    let scope = s.scoping();
+    if f.r#async
+        || f.generator
+        || f.params.rest.is_some()
+        || !matches!(
+            s.nodes().parent_kind(f.node_id.get()),
+            AstKind::ExportDeclaration(_)
+        )
+        || read(scope, input)? != stable(scope, parameter(f, 0)?)?
+    {
+        return None;
+    }
+    let [.., Statement::SwitchStatement(switch)] = f.body.as_ref()?.statements.as_slice() else {
+        return None;
+    };
+    if read(scope, &switch.discriminant)? != stable(scope, parameter(f, 1)?)? {
+        return None;
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for arm in &switch.cases {
+        let case = literal(arm.test.as_ref()?)?;
+        if !seen.insert(case.clone()) {
+            return None;
+        }
+        let [Statement::ReturnStatement(ret)] = arm.consequent.as_slice() else {
+            continue;
+        };
+        let Some(Expression::CallExpression(outer)) = &ret.argument else {
+            continue;
+        };
+        let [arg] = outer.arguments.as_slice() else {
+            continue;
+        };
+        if outer.optional
+            || !matches!(arg.as_expression(),Some(Expression::CallExpression(inner)) if call.span==inner.span)
+        {
+            continue;
+        }
+        let (request, wrapper) = super::imported(s, &outer.callee)?;
+        let op = Consumer::SwitchArgument {
+            case,
+            request: bounded(request)?,
+            wrapper: bounded(wrapper)?,
+        };
+        return Some((op, arm.span));
+    }
+    None
+}
