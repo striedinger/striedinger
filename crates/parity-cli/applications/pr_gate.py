@@ -286,10 +286,10 @@ def verify_component_input(witness):
 
 
 def verify_static_renders(report, sources):
-    linked = witnessed_rows(report, "linked_render_replay", "parity.linked-render-replay.v4")
+    linked = witnessed_rows(report, "linked_render_replay", "parity.linked-render-replay.v5")
     providers = {}
     verify_linked_graphs(report, linked, "linked_render_replay", sources, providers)
-    components = witnessed_rows(report, "component_render_replay", "parity.component-render-replay.v4")
+    components = witnessed_rows(report, "component_render_replay", "parity.component-render-replay.v5")
     verify_linked_graphs(report, components, "component_render_replay", sources, providers)
     for row in components:
         verify_component_input(row["replay"])
@@ -307,9 +307,16 @@ def verify_static_renders(report, sources):
             raise ValueError("Invalid static render subject")
         witness = row["replay"]
         a, b = (html.encode() for html in witness["html"])
+        limit = 8192
+        if row["method"] != "static_render_replay":
+            limit = 32768
+            hashes = [hashlib.sha256(data).hexdigest() for data in (a, b)]
+            pair = json.dumps(witness["html"], ensure_ascii=False, separators=(",", ":")).encode()
+            if hashes != witness["html_sha256"] or len(pair) > 131072:
+                raise ValueError("Invalid linked HTML bytes")
         index = witness["first_different_byte"]
-        if (any(start >= end for start, end in witness["declarations"])
-                or max(len(a), len(b)) > 8192 or b"\x00" in a or b"\x00" in b
+        if (type(index) is not int or any(start >= end for start, end in witness["declarations"])
+                or max(len(a), len(b)) > limit or b"\x00" in a or b"\x00" in b
                 or a[:index] != b[:index] or a[index:index+1] == b[index:index+1]):
             raise ValueError("Invalid static HTML witness")
 

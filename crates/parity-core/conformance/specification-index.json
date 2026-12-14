@@ -1224,6 +1224,12 @@
       "line": 5979,
       "url": "https://tc39.es/ecma262/#sec-createdataproperty",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L5979"
+    },
+    {
+      "id": "sec-samevaluenonnumber",
+      "line": 5742,
+      "url": "https://tc39.es/ecma262/#sec-samevaluenonnumber",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L5742"
     }
   ]
 }

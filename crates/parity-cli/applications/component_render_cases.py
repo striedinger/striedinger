@@ -149,7 +149,99 @@ def blocked(side):
         "apps/web/" + k + ".tsx": v for k, v in pairs.items()}
 
 
+def wide_sources(side, blocked=False):
+    prefix = 'import {fill} from "./pad.js";export function Wide(){return <>{'
+    suffix = '}</>}'
+    letter = '"B"' if side else '"A"'
+    emoji = '"😁"' if side else '"😀"'
+    escaped = 'fill("\\x01",10921)+'
+    if blocked:
+        rows = {
+            "bomLong": '"\\uFEFF"+fill("x",32765)+' + letter,
+            "long": 'fill("😀",8192)+' + letter,
+            "single": 'fill("x",32767)+' + ('"é"' if side else '"a"'),
+            "expanded": escaped + ('"12345678"' if side else '"123456"'),
+            "nul": 'fill("x",12000)+"\\x00"+' + letter,
+            "surrogate": 'fill("x",12000)+"\\uD800"+' + letter,
+            "same": 'fill("x",12000)+(' + letter + '?"OK":"bad")',
+        }
+    else:
+        rows = {
+            "emoji": 'fill("😀",8191)+' + emoji,
+            "escaped": escaped + ('"1234567"' if side else '"123456"'),
+            "prefix": 'fill("x",32767)+' + ('"x"' if side else '""'),
+            "mark": '"\\uFEFF"+fill("x",32764)+' + letter,
+            "unicode": 'fill("é",5000)+' + ('"é"' if side else '"e\\u0301"'),
+        }
+    return {"apps/web/pad.ts": "export function fill(s,n){return s.repeat(n)}"} | {
+        "apps/web/" + k + ".tsx": prefix + expr + suffix for k, expr in rows.items()}
+
+
+def tamper_bytes(report):
+    for field in ("stale", "digest", "suffix", "early", "late", "float", "bytes", "json", "bound", "pair_bound"):
+        changed = deepcopy(report)
+        receipt = changed[METHOD]
+        rows = changed["changes"]
+        witness = rows[0]["replay"]
+        if field == "stale":
+            receipt["schema_version"] = "parity.component-render-replay.v4"
+        elif field == "digest":
+            witness["html_sha256"].reverse()
+        elif field == "suffix":
+            rows[4]["replay"]["html"][1] += "!"
+        elif field == "early":
+            witness["first_different_byte"] = 8191
+        elif field == "late":
+            rows[1]["replay"]["first_different_byte"] += 1
+        elif field == "float":
+            witness["first_different_byte"] = float(witness["first_different_byte"])
+        elif field in ("bytes", "json"):
+            target = rows[int(field == "json")]["replay"]
+            target["html"][1] += "!"
+            target["html_sha256"][1] = hashlib.sha256(target["html"][1].encode()).hexdigest()
+        elif field == "bound":
+            receipt["linker"]["html_bytes"] += 1
+        else:
+            receipt["linker"]["html_pair_json_bytes"] += 1
+        receipt["witnesses_sha256"] = digest(rows)
+        try:
+            verify_results(changed, 1)
+        except (ValueError, ValidationError):
+            continue
+        raise ValueError(f"Accepted altered HTML for {field}")
+
+
+def check_wide_html(cli, folder):
+    repo = folder / "wide-html"
+    repo.mkdir()
+    git(repo, "init", "-q")
+    commits = [snapshot(repo, wide_sources(i)) for i in range(2)]
+    for i, order in enumerate([commits, commits[::-1]]):
+        output = folder / f"wide-{i}"
+        summary = gate(cli, repo, *order, output)
+        report = json.loads((output / "runtime.json").read_bytes())
+        rows = report["changes"]
+        if summary["exit"] != 1 or [r["method"] for r in rows] != [METHOD] * 5:
+            raise RuntimeError((summary, [(r["runtime_path"], r["method"]) for r in rows]))
+        for row, offset in zip(rows, [32767, 10927, 32767, 32767, 10000], strict=True):
+            if row["replay"]["first_different_byte"] != offset:
+                raise RuntimeError(row["runtime_path"])
+        if not i:
+            native(folder / "wide-native", report, wide_sources)
+            tamper_bytes(report)
+    a, b = [snapshot(repo, wide_sources(i, True)) for i in range(2)]
+    proc = subprocess.run([cli, "emission", "--runtime", "--against", a, "--candidate", b, "--root", "apps/web"],
+                          cwd=repo, capture_output=True, timeout=60)
+    report = json.loads(proc.stdout)
+    verify_results(report, proc.returncode)
+    if (proc.returncode != 2 or report["coverage"]["unresolved"] != 7
+            or report[METHOD]["linker"]["attempted"] != 7 or report[METHOD]["linker"]["failed_batches"]):
+        raise RuntimeError((report["coverage"], [r["runtime_path"] for r in report["changes"] if r["method"] == METHOD]))
+    print("Checked UTF-8, end-of-string, escaped JSON budgets, Node replay and ten HTML evidence mutations")
+
+
 def check_component_inputs(cli, folder):
+    check_wide_html(cli, folder)
     repo = folder / "component-inputs"
     repo.mkdir()
     git(repo, "init", "-q")

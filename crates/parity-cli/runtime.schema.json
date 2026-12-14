@@ -11180,7 +11180,7 @@
         "duration_ms": { "type": "number", "minimum": 0 },
         "diagnostic": { "type": "string", "minLength": 1 },
         "witnesses_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
-        "schema_version": { "const": "parity.component-render-replay.v4" },
+        "schema_version": { "const": "parity.component-render-replay.v5" },
         "status": { "enum": ["NOT_EQUIVALENT", "INCONCLUSIVE"] },
         "confirmed_exports": { "type": "integer", "minimum": 1, "maximum": 120 },
         "node": { "const": "v26.13.1" },
@@ -11216,9 +11216,9 @@
             },
             "abstract_rule": {
               "const": {
-                "theorem": "Parity.LinkedRender.crossed",
+                "theorem": "Parity.LinkedRender.crossedAt",
                 "checked_during_emission": false,
-                "sha256": "aee4019e799b4bdd0564b32bc0e05e37a67e25b25c9d5a04a2190448f99f27d7"
+                "sha256": "919cdc1d8142bb30642456dd44344e719fe41a3ca7092bf60cd603bbf32be290"
               }
             },
             "model": { "const": "crossed-esm-v1" },
@@ -11228,7 +11228,8 @@
             "entry_boundary": { "const": "reject_top_level_and_preflight_nested_entry_v2" },
             "parameter_sites": { "type": "integer", "minimum": 0 },
             "guarded_modules": { "type": "integer", "minimum": 0, "maximum": 15360 },
-            "html_bytes": { "const": 8192 },
+            "html_bytes": { "const": 32768 },
+            "html_pair_json_bytes": { "const": 131072 },
             "max_batches": { "const": 20 },
             "batch_pairs": { "const": 6 },
             "scheduling_seconds": { "const": 60 },
@@ -11257,6 +11258,7 @@
             "parameter_sites",
             "guarded_modules",
             "html_bytes",
+            "html_pair_json_bytes",
             "max_batches",
             "batch_pairs",
             "scheduling_seconds",
@@ -11325,6 +11327,7 @@
         "shape": { "enum": ["empty", "array", "record", "string"] },
         "props_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
         "html": { "$ref": "#/$defs/linkedRenderWitness/properties/html" },
+        "html_sha256": { "$ref": "#/$defs/linkedRenderWitness/properties/html_sha256" },
         "first_different_byte": {
           "$ref": "#/$defs/linkedRenderWitness/properties/first_different_byte"
         },
@@ -11338,6 +11341,7 @@
         "shape",
         "props_sha256",
         "html",
+        "html_sha256",
         "first_different_byte",
         "graphs"
       ],
@@ -11388,7 +11392,7 @@
         "duration_ms": { "type": "number", "minimum": 0 },
         "diagnostic": { "type": "string", "minLength": 1 },
         "witnesses_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
-        "schema_version": { "const": "parity.linked-render-replay.v4" },
+        "schema_version": { "const": "parity.linked-render-replay.v5" },
         "status": { "enum": ["NOT_EQUIVALENT", "INCONCLUSIVE"] },
         "confirmed_exports": { "type": "integer", "minimum": 1, "maximum": 96 },
         "node": { "const": "v26.13.1" },
@@ -11424,9 +11428,9 @@
             },
             "abstract_rule": {
               "const": {
-                "theorem": "Parity.LinkedRender.crossed",
+                "theorem": "Parity.LinkedRender.crossedAt",
                 "checked_during_emission": false,
-                "sha256": "aee4019e799b4bdd0564b32bc0e05e37a67e25b25c9d5a04a2190448f99f27d7"
+                "sha256": "919cdc1d8142bb30642456dd44344e719fe41a3ca7092bf60cd603bbf32be290"
               }
             },
             "model": { "const": "crossed-esm-v1" },
@@ -11436,7 +11440,8 @@
             "entry_boundary": { "const": "reject_top_level_and_preflight_nested_entry_v2" },
             "parameter_sites": { "type": "integer", "minimum": 0 },
             "guarded_modules": { "type": "integer", "minimum": 0, "maximum": 12288 },
-            "html_bytes": { "const": 8192 },
+            "html_bytes": { "const": 32768 },
+            "html_pair_json_bytes": { "const": 131072 },
             "max_batches": { "const": 16 },
             "batch_pairs": { "const": 6 },
             "scheduling_seconds": { "const": 60 },
@@ -11456,6 +11461,7 @@
             "parameter_sites",
             "guarded_modules",
             "html_bytes",
+            "html_pair_json_bytes",
             "max_batches",
             "batch_pairs",
             "scheduling_seconds",
@@ -11649,9 +11655,15 @@
           "type": "array",
           "minItems": 2,
           "maxItems": 2,
-          "items": { "type": "string", "maxLength": 8192 }
+          "items": { "type": "string", "maxLength": 32768 }
         },
-        "first_different_byte": { "type": "integer", "minimum": 0, "maximum": 8191 },
+        "html_sha256": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "urn:parity:emission:v1#/$defs/sha256" }
+        },
+        "first_different_byte": { "type": "integer", "minimum": 0, "maximum": 32767 },
         "graphs": {
           "type": "array",
           "minItems": 2,
@@ -11688,7 +11700,15 @@
           }
         }
       },
-      "required": ["export", "declarations", "props", "html", "first_different_byte", "graphs"],
+      "required": [
+        "export",
+        "declarations",
+        "props",
+        "html",
+        "html_sha256",
+        "first_different_byte",
+        "graphs"
+      ],
       "additionalProperties": false
     },
     "staticRenderReplay": {
