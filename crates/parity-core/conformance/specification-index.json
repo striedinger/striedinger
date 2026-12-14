@@ -1026,6 +1026,18 @@
       "line": 41055,
       "url": "https://tc39.es/ecma262/#sec-array.prototype.map",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L41055"
+    },
+    {
+      "id": "sec-resolveexport",
+      "line": 28884,
+      "url": "https://tc39.es/ecma262/#sec-resolveexport",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L28884"
+    },
+    {
+      "id": "sec-getexportednames",
+      "line": 28843,
+      "url": "https://tc39.es/ecma262/#sec-getexportednames",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L28843"
     }
   ]
 }

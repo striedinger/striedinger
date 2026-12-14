@@ -31,14 +31,17 @@ def fixture(side):
         "packages/card/src/panel.tsx": 'export function Panel({text}){return <b>{text}</b>}',
         "apps/web/values.ts": 'export let value = 0; export function step(){value++}',
         "apps/web/again.ts": 'import {step} from "./values"; step(); export {value} from "./values";',
+        "apps/web/left.ts": 'export {value} from "./again";export const hidden=1;export default 1;',
+        "apps/web/right.ts": 'export {value} from "./values";export const hidden=1;export default 2;',
+        "apps/web/join.ts": 'export * from "./left";export * from "./right";',
         "apps/web/bridge.ts": 'import {label} from "./card.js"; export function read(){return label()}',
         "apps/web/card.tsx": 'import {Panel} from "@workspace/card/panel"; import {read} from "./bridge";'
                              'import {value} from "./values.js"; import "./again"; import "./again.js";'
                              'export function label(){return "🍎"}'
                              'export function Card({strings:s}){return <div ' + role +
                              '><Panel text={s.title}/>{read()}{value}</div>}',
-        "apps/web/local.tsx": 'import {value} from "./again";'
-                              'export function Local(){return <p ' + role + '>{value}</p>}',
+        "apps/web/local.tsx": 'import {value} from "./join";import * as ns from "./join";'
+                              'export function Local(){return <p ' + role + '>{Object.keys(ns).join(",")}={value}</p>}',
     }
 
 
@@ -144,6 +147,8 @@ def rejected(side):
         "apps/web/cycle.ts": 'import {v} from "./tdz"; export const read=v;',
         "apps/web/tdz.tsx": 'import {read} from "./cycle";export const v=1;'
                             'export function View(){return <div ' + role + '>{read}</div>}',
+        "apps/web/conflicting.tsx": 'import {hidden} from "./join";'
+                                    'export function X(){return <p ' + role + '>{hidden}</p>}',
         "apps/web/unknown.tsx": 'import {x} from "missing";export function X(){return <p ' + role + '>{x}</p>}',
         "apps/web/absent.tsx": 'import {x} from "./provider";export function X(){return <p ' + role + '>{x}</p>}',
         "apps/web/provider-only.tsx": dep + 'export function View(){return false?<span ' + role + '/>:<p>{pick()}</p>}',
@@ -192,12 +197,12 @@ def check_linked_renders(cli, folder):
         tags = ['role="status"', 'aria-live="polite"'][::1 if not direction else -1]
         if (first["replay"]["props"] != {"strings": {"title": "a"}}
                 or first["replay"]["html"] != [f"<div {tag}><b>a</b>🍎1</div>" for tag in tags]
-                or second["replay"]["html"] != [f"<p {tag}>1</p>" for tag in tags]):
+                or second["replay"]["html"] != [f"<p {tag}>value=1</p>" for tag in tags]):
             raise RuntimeError(first["replay"])
         if direction == 0:
             native_check(folder, report)
         tamper(report)
-    a, b = [snapshot(repo, rejected(i)) for i in range(2)]
+    a, b = [snapshot(repo, fixture(1) | rejected(i)) for i in range(2)]
     proc = subprocess.run([cli, "emission", "--runtime", "--against", a, "--candidate", b, "--root", "apps/web"],
                           cwd=repo, capture_output=True, timeout=60)
     report = json.loads(proc.stdout)
@@ -206,4 +211,4 @@ def check_linked_renders(cli, folder):
         raise RuntimeError([(r["runtime_path"], r["method"]) for r in report["changes"]])
     if report[METHOD]["linker"]["failed_batches"] or report[METHOD]["linker"]["attempted"] < 6:
         raise RuntimeError(report[METHOD])
-    print("Checked linked JSX, live cells, cyclic initialization, crossed providers, forbidden accesses and 14 evidence mutations")
+    print("Checked linked JSX, star resolution, live cells, cyclic initialization, crossed providers, forbidden accesses and 14 evidence mutations")
