@@ -534,6 +534,48 @@
       "line": 39869,
       "url": "https://tc39.es/ecma262/#sec-regexpbuiltinexec",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L39869"
+    },
+    {
+      "id": "sec-stringtocodepoints",
+      "line": 16482,
+      "url": "https://tc39.es/ecma262/#sec-stringtocodepoints",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L16482"
+    },
+    {
+      "id": "sec-advancestringindex",
+      "line": 39965,
+      "url": "https://tc39.es/ecma262/#sec-advancestringindex",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L39965"
+    },
+    {
+      "id": "sec-getstringindex",
+      "line": 39985,
+      "url": "https://tc39.es/ecma262/#sec-getstringindex",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L39985"
+    },
+    {
+      "id": "sec-getmatchstring",
+      "line": 40037,
+      "url": "https://tc39.es/ecma262/#sec-getmatchstring",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L40037"
+    },
+    {
+      "id": "sec-ecmascript-language-types-string-type",
+      "line": 973,
+      "url": "https://tc39.es/ecma262/#sec-ecmascript-language-types-string-type",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L973"
+    },
+    {
+      "id": "sec-createdatapropertyorthrow",
+      "line": 6000,
+      "url": "https://tc39.es/ecma262/#sec-createdatapropertyorthrow",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L6000"
+    },
+    {
+      "id": "sec-arraycreate",
+      "line": 14425,
+      "url": "https://tc39.es/ecma262/#sec-arraycreate",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L14425"
     }
   ]
 }

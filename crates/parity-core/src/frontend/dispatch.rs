@@ -113,7 +113,10 @@ fn prefix<'a>(f: &'a Function<'a>, scope: &Scoping) -> Option<(u32, &'a Expressi
     None
 }
 
-fn pattern<'a>(e: &'a Expression<'a>, sem: &'a Semantic<'a>) -> Option<&'a RegExpLiteral<'a>> {
+pub(super) fn pattern<'a>(
+    e: &'a Expression<'a>,
+    sem: &'a Semantic<'a>,
+) -> Option<&'a RegExpLiteral<'a>> {
     let value = match e.without_parentheses() {
         Expression::Identifier(id) => {
             let symbol = sem
@@ -139,7 +142,7 @@ fn pattern<'a>(e: &'a Expression<'a>, sem: &'a Semantic<'a>) -> Option<&'a RegEx
     }
 }
 
-fn key(value: &str) -> Option<String> {
+pub(super) fn key(value: &str) -> Option<String> {
     (!value.is_empty()
         && value.len() <= 128
         && value
@@ -250,7 +253,10 @@ fn trace<'a>(
 
 type Sites = BTreeMap<String, Trace>;
 
-fn sites<'a>(program: &'a Program<'a>, sem: &'a Semantic<'a>) -> Option<Sites> {
+pub(super) fn functions<'a>(
+    program: &'a Program<'a>,
+    sem: &'a Semantic<'a>,
+) -> Option<BTreeMap<u32, &'a Function<'a>>> {
     let mut functions = BTreeMap::new();
     let scope = sem.scoping();
     for stmt in &program.body {
@@ -268,6 +274,11 @@ fn sites<'a>(program: &'a Program<'a>, sem: &'a Semantic<'a>) -> Option<Sites> {
             functions.insert(id, f.as_ref());
         }
     }
+    Some(functions)
+}
+
+fn sites<'a>(program: &'a Program<'a>, sem: &'a Semantic<'a>) -> Option<Sites> {
+    let functions = functions(program, sem)?;
     Some(
         exported(program)
             .take(64)

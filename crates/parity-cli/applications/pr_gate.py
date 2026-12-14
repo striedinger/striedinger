@@ -114,20 +114,53 @@ def verify_namespaces(report):
                     raise ValueError("Inconsistent dependency binding")
 
 
-def verify_dispatch(report):
-    receipt = report.get("dispatch_replay", {})
-    rows = [row for row in report["changes"] if row["method"] == "dispatch_replay"]
+def witnessed_rows(report, method, version):
+    receipt = report.get(method, {})
+    rows = [row for row in report["changes"] if row["method"] == method]
     if receipt.get("status") != "NOT_EQUIVALENT":
         if rows:
-            raise ValueError("Missing receiver evidence")
-        return
+            raise ValueError("Missing replay evidence")
+        return []
     worker = HERE.parent / "src/app/emission/replay.mts"
     encoded = json.dumps(rows, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
-    if (receipt["schema_version"] != "parity.dispatch-replay.v2"
-            or len(rows) != receipt["confirmed_exports"]
+    if (receipt["schema_version"] != version or len(rows) != receipt["confirmed_exports"]
             or receipt["worker_sha256"] != hashlib.sha256(worker.read_bytes()).hexdigest()
             or receipt["witnesses_sha256"] != hashlib.sha256(encoded).hexdigest()):
-        raise ValueError("Changed dispatch evidence")
+        raise ValueError("Changed replay evidence")
+    return rows
+
+
+def verify_captures(report):
+    for row in witnessed_rows(report, "capture_replay", "parity.capture-replay.v1"):
+        witness = row["replay"]
+        units = witness["input"]
+        if (witness["original"] == witness["candidate"]
+                or row["emitted_sha256"][0] == row["emitted_sha256"][1]):
+            raise ValueError("No capture difference")
+        for site in witness["sites"]:
+            start, end = site["pattern"]
+            if (site["call"][0] >= site["call"][1] or len(set(site["flags"])) != len(site["flags"])
+                    or end - start != 2 + len(site["text"].encode()) + len(site["flags"])):
+                raise ValueError("Invalid capture site")
+        for result in (witness["original"], witness["candidate"]):
+            if result["kind"] == "null":
+                continue
+            index = result["index"]
+            full = result["values"][0]["units"]
+            groups = result["groups"]
+            if (result["input"] != units or index > len(units) or units[index:index+len(full)] != full
+                    or len({item["name"] for item in groups}) != len(groups)
+                    or any(item["value"] not in result["values"][1:] for item in groups)):
+                raise ValueError("Inconsistent match projection")
+            for value in result["values"][1:]:
+                if value["kind"] == "string":
+                    part = value["units"]
+                    if not any(units[i:i+len(part)] == part for i in range(len(units)+1)):
+                        raise ValueError("Capture is not a substring of the input")
+
+
+def verify_dispatch(report):
+    rows = witnessed_rows(report, "dispatch_replay", "parity.dispatch-replay.v2")
     for row in rows:
         left, right = row["replay"]["sites"]
         if (left["unicode"] == right["unicode"] or row["emitted_sha256"][0] == row["emitted_sha256"][1]
@@ -136,6 +169,7 @@ def verify_dispatch(report):
 
 
 def verify_replays(report):
+    verify_captures(report)
     verify_dispatch(report)
     verify_namespaces(report)
     verify_descriptors(report)

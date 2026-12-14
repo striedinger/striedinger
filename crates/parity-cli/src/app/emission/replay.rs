@@ -1,3 +1,4 @@
+pub(super) mod captures;
 mod descriptors;
 pub(super) mod dispatch;
 pub(super) mod namespaces;
@@ -154,6 +155,34 @@ fn confirm(
         row["replay"] = json!({"file":pair.file,"entries":pair.entries});
         row.as_object_mut().expect("change").remove("diagnostic");
     }
+    Ok(())
+}
+
+fn record_witnesses(
+    method: &str,
+    witnesses: Vec<(usize, Json)>,
+    changes: &mut [Json],
+    receipt: &mut Json,
+    output: &Json,
+) -> Result<(), String> {
+    if witnesses.is_empty() {
+        return Err("No confirmed pair of distinct observations".into());
+    }
+    for (index, replay) in witnesses {
+        let row = &mut changes[index];
+        row["method"] = json!(method);
+        row["status"] = json!("NOT_EQUIVALENT");
+        row["replay"] = replay;
+        row.as_object_mut().expect("change").remove("diagnostic");
+    }
+    let rows: Vec<_> = changes
+        .iter()
+        .filter(|row| row["method"] == method)
+        .collect();
+    receipt["confirmed_exports"] = json!(rows.len());
+    receipt["witnesses_sha256"] = json!(sha256(&serde_json::to_vec(&rows).expect("JSON rows")));
+    receipt["status"] = json!("NOT_EQUIVALENT");
+    receipt["node"] = output["node"].clone();
     Ok(())
 }
 

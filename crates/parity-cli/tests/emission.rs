@@ -302,7 +302,19 @@ fn regexp_verification_needs_an_explicit_runtime_policy() {
         strict["emitted_snapshot_sha256"]
     );
     fs::write(path, source.replace("/.exec", "/iu.exec")).unwrap();
+    let different = invoke(&opt_in, 1);
+    let witness = &different["changes"][0]["replay"];
+    assert_eq!(different["evidence_kind"], "runtime_capture_replay");
+    assert_eq!(witness["input"], json!([48, 58, 383]));
+    assert_eq!(witness["original"]["kind"], "null");
+    assert_eq!(witness["candidate"]["values"][2]["units"], json!([383]));
+    fs::write(
+        root.join("after/app.tsx"),
+        source.replace("[a-z]", "[a-za]"),
+    )
+    .unwrap();
     let blocked = invoke(&opt_in, 2);
+    assert_eq!(blocked["capture_replay"]["status"], "INCONCLUSIVE");
     assert_eq!(blocked["coverage"]["regexp_equivalence"], 0);
     assert_eq!(blocked["coverage"]["unresolved"], 1);
 }

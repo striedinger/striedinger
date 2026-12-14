@@ -84,6 +84,8 @@ pub use query::{
 };
 mod guarded_calls;
 pub use guarded_calls::{GuardedCalls, guarded_calls};
+mod captures;
+pub use captures::{CaptureSite, CaptureTrial, capture_trial};
 mod dispatch;
 mod records;
 pub use dispatch::{DispatchMode, DispatchSite, DispatchWitness, regexp_dispatch};

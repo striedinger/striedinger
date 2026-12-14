@@ -1,4 +1,6 @@
-use super::{Instant, Json, MAX_TRIALS, Snapshot, execute, json, receipt, sha256, sources};
+use super::{
+    Instant, Json, MAX_TRIALS, Snapshot, execute, json, receipt, record_witnesses, sources,
+};
 use parity_core::{DispatchWitness, regexp_dispatch};
 
 struct Trial {
@@ -34,21 +36,9 @@ fn confirm(trials: Vec<Trial>, changes: &mut [Json], receipt: &mut Json) -> Resu
         if before == after || *observed != json!([before, after]) {
             continue;
         }
-        let row = &mut changes[t.index];
-        row["method"] = json!("dispatch_replay");
-        row["status"] = json!("NOT_EQUIVALENT");
-        row["replay"] = json!(t.witness);
-        row.as_object_mut().expect("change").remove("diagnostic");
-        witnesses.push(row.clone());
+        witnesses.push((t.index, json!(t.witness)));
     }
-    if witnesses.is_empty() {
-        return Err("No matching pair of escaped dispatch tokens".into());
-    }
-    receipt["confirmed_exports"] = json!(witnesses.len());
-    receipt["witnesses_sha256"] = json!(sha256(Json::Array(witnesses).to_string().as_bytes()));
-    receipt["status"] = json!("NOT_EQUIVALENT");
-    receipt["node"] = output["node"].clone();
-    Ok(())
+    record_witnesses("dispatch_replay", witnesses, changes, receipt, &output)
 }
 
 pub(in crate::app::emission) fn run(
