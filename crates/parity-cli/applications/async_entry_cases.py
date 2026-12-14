@@ -16,7 +16,11 @@ def dormant(side):
     effect = 'async function later(){await 0}' if side == 0 else 'function later(){}'
     return {
         'apps/web/lib.ts': 'export const label="π";export const load=async x=>await x;'
-                           'export async function stream(xs){for await(const x of xs){await x}}',
+                           'export async function stream(xs){for await(const x of xs){await x}}'
+                           'export function deferred(){Date.now();performance.now();crypto.randomUUID();'
+                           'Math.random();return (1).toString()}'
+                           'export const loadFeature=()=>import("./absent.js");'
+                           'export async function nestedImport(){await import("./absent.js")}',
         'apps/web/card.tsx': 'import {label,load} from "./lib.js";'
                              'export function Card(){const handle=async()=>{await load(label)};'
                              'return <p ' + tag + ' onClick={handle}>{label}</p>}',
@@ -45,8 +49,17 @@ def rejected(side):
         'for': 'for await(const elem of []){}',
         'default': 'const f=async(x=start())=>await x;',
         'pattern': 'async function f({key}){await key}',
-        'shadow': 'const f=async(__parityAsyncEntry)=>await 0;',
+        'shadow': 'const f=async(__parityBodyEntry)=>await 0;',
         'early': 'async function f(){return 0;await 1} f();',
+        'import-call': 'function later(){return import("./absent.js")} later();',
+        'import-after-return': 'function later(){return 0;import("./absent.js")} later();',
+        'indirect': 'function later(name){return import(name)}',
+        'options': 'const f=()=>import("x",{with:{type:"json"}});',
+        'clock': 'const fn=()=>Date.now();try{fn()}catch{}',
+        'crypto': 'try{(()=>crypto)()}catch{}',
+        'timing': 'try{({get t(){return performance}}).t}catch{}',
+        'number': 'const s=()=> (1).toString();s();',
+        'random': 'function f(){return Math.random()}try{f()}catch{}',
         'pending': 'void Promise.resolve().then(start);',
     }
     files = {f'apps/web/{key}.tsx': dep + text + body for key, text in entries.items()}
@@ -56,29 +69,37 @@ def rejected(side):
 
 
 def check_guards(folder, report):
+    prefixes = {"await": b"await ", "for_await": b"for await", "import_call": b"import(",
+                "date": b"Date", "crypto": b"crypto", "performance": b"performance",
+                "random": b"random", "to_string": b"toString"}
     for i in range(2):
+        seen = set()
         root = folder / f"native-inputs-{i}" / "out"
         for row in report["changes"]:
-            for path, info in row["replay"]["graphs"][i]["async_guards"].items():
+            for path, info in row["replay"]["graphs"][i]["entry_guards"].items():
                 data = (root / path).read_bytes()
                 edits = []
                 if len(data) != info["bytes"] or hashlib.sha256(data).hexdigest() != info["sha256"]:
                     raise ValueError("Async entry source mismatch")
                 for entry in info["entries"]:
                     lo, hi = entry["body"]
-                    if any(not data[k:].startswith((b"await ", b"for await")) for k in entry["sites"]):
-                        raise ValueError("Wrong suspension site")
+                    for site in entry["sites"]:
+                        seen.add(site["kind"])
+                        if not data[site["offset"]:].startswith(prefixes[site["kind"]]):
+                            raise ValueError("Wrong guarded site")
                     if entry["expression"]:
-                        edits.extend([(lo, b"(__parityAsyncEntry(),"), (hi, b")")])
+                        edits.extend([(lo, b"(__parityBodyEntry(),"), (hi, b")")])
                     elif data[lo:lo + 1] == b"{" and data[hi - 1:hi] == b"}":
-                        edits.append((lo + 1, b"__parityAsyncEntry();"))
+                        edits.append((lo + 1, b"__parityBodyEntry();"))
                     else:
                         raise ValueError("Wrong block position")
                 for k, text in sorted(edits, reverse=True):
                     data = data[:k] + text + data[k:]
-                data += b"\n;import {deny as __parityAsyncEntry} from 'parity:renderer';"
+                data += b"\n;import {deny as __parityBodyEntry} from 'parity:renderer';"
                 if hashlib.sha256(data).hexdigest() != info["audited_sha256"]:
-                    raise ValueError("Async entry transformation mismatch")
+                    raise ValueError("Body entry transformation mismatch")
+        if seen != set(prefixes):
+            raise ValueError("Missing guarded operation")
 
 
 def v8_boundaries():
@@ -117,15 +138,15 @@ for(const [text,expected] of Object.entries(cases)){
 def mutation_checks(report):
     method = "component_render_replay"
     for field in ("scope", "total", "source", "same", "duplicate", "site", "overlap", "owner",
-                  "foreign", "missing", "inconsistent"):
+                  "foreign", "missing", "inconsistent", "mode", "kind", "html", "absent"):
         altered = deepcopy(report)
         receipt = altered[method]
         rows = [r for r in altered["changes"] if r["method"] == method]
-        guards = rows[-1]["replay"]["graphs"][0]["async_guards"]
+        guards = rows[-1]["replay"]["graphs"][0]["entry_guards"]
         plan = guards["nested.js"]
         first, second = plan["entries"][:2]
         if field == "scope":
-            receipt["linker"]["async_boundary"] = "allow"
+            receipt["linker"]["entry_boundary"] = "allow"
         elif field == "total":
             receipt["linker"]["guarded_modules"] += 1
         elif field == "source":
@@ -135,11 +156,19 @@ def mutation_checks(report):
         elif field == "duplicate":
             first["sites"] *= 2
         elif field == "site":
-            first["sites"][0] = first["body"][1]
+            first["sites"][0]["offset"] = first["body"][1]
         elif field == "overlap":
             second["body"][1] = first["body"][1] + 1
         elif field == "owner":
             first["sites"] = second["sites"]
+        elif field == "mode":
+            first["asynchronous"] = False
+        elif field == "kind":
+            first["sites"][0]["kind"] = "unknown"
+        elif field == "html":
+            rows[-1]["replay"]["entry_html_sha256"].reverse()
+        elif field == "absent":
+            del rows[-1]["replay"]["entry_html_sha256"]
         elif field == "foreign":
             guards["other.js"] = guards.pop("nested.js")
         elif field == "missing":
@@ -185,6 +214,6 @@ def check_async_entries(cli, folder):
     if (p.returncode != 2 or any(row["method"] in ("linked_render_replay", "component_render_replay")
                                 for row in report["changes"])
             or report["component_render_replay"]["linker"]["failed_batches"]
-            or report["component_render_replay"]["linker"]["attempted"] < 6):
+            or report["component_render_replay"]["linker"]["attempted"] < 13):
         raise RuntimeError((report.get("component_render_replay"), report["coverage"]))
-    print("Checked async entry across both graphs, nested bodies, module suspension and 11 evidence mutations")
+    print("Checked body entry across both graphs, nested bodies, module suspension and 15 evidence mutations")

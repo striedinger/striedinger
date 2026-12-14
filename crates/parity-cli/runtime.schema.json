@@ -11080,7 +11080,7 @@
             "heap_mib": 64,
             "interrupts_per_side": 128,
             "seconds": 5,
-            "trials": 96
+            "trials": 120
           }
         },
         "wasm_sha256": {
@@ -11090,9 +11090,9 @@
         "duration_ms": { "type": "number", "minimum": 0 },
         "diagnostic": { "type": "string", "minLength": 1 },
         "witnesses_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
-        "schema_version": { "const": "parity.component-render-replay.v2" },
+        "schema_version": { "const": "parity.component-render-replay.v3" },
         "status": { "enum": ["NOT_EQUIVALENT", "INCONCLUSIVE"] },
-        "confirmed_exports": { "type": "integer", "minimum": 1, "maximum": 96 },
+        "confirmed_exports": { "type": "integer", "minimum": 1, "maximum": 120 },
         "node": { "const": "v26.13.1" },
         "scope": {
           "const": "Shared named components with linked Git dependencies. No production, hydration, accessibility or route guarantee."
@@ -11135,15 +11135,15 @@
             "audited": { "const": [false, false, true, true] },
             "order": { "const": [0, 1, 1, 0] },
             "graphs": { "const": 2 },
-            "async_boundary": { "const": "reject_top_level_and_audit_nested_entry_v1" },
-            "guarded_modules": { "type": "integer", "minimum": 0, "maximum": 12288 },
+            "entry_boundary": { "const": "reject_top_level_and_preflight_nested_entry_v1" },
+            "guarded_modules": { "type": "integer", "minimum": 0, "maximum": 15360 },
             "html_bytes": { "const": 8192 },
-            "max_batches": { "const": 16 },
+            "max_batches": { "const": 20 },
             "batch_pairs": { "const": 6 },
             "scheduling_seconds": { "const": 60 },
-            "batches": { "type": "integer", "minimum": 1, "maximum": 16 },
-            "failed_batches": { "type": "integer", "minimum": 0, "maximum": 16 },
-            "attempted": { "type": "integer", "minimum": 1, "maximum": 96 },
+            "batches": { "type": "integer", "minimum": 1, "maximum": 20 },
+            "failed_batches": { "type": "integer", "minimum": 0, "maximum": 20 },
+            "attempted": { "type": "integer", "minimum": 1, "maximum": 120 },
             "input_search": {
               "const": {
                 "targets": 2,
@@ -11162,7 +11162,7 @@
             "audited",
             "order",
             "graphs",
-            "async_boundary",
+            "entry_boundary",
             "guarded_modules",
             "html_bytes",
             "max_batches",
@@ -11204,6 +11204,12 @@
     "componentRenderWitness": {
       "type": "object",
       "properties": {
+        "entry_html_sha256": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "urn:parity:emission:v1#/$defs/sha256" }
+        },
         "export": { "type": "string", "pattern": "^[A-Z][a-zA-Z_$0-9]{0,63}$" },
         "declarations": { "$ref": "#/$defs/linkedRenderWitness/properties/declarations" },
         "bindings": {
@@ -11290,7 +11296,7 @@
         "duration_ms": { "type": "number", "minimum": 0 },
         "diagnostic": { "type": "string", "minLength": 1 },
         "witnesses_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
-        "schema_version": { "const": "parity.linked-render-replay.v2" },
+        "schema_version": { "const": "parity.linked-render-replay.v3" },
         "status": { "enum": ["NOT_EQUIVALENT", "INCONCLUSIVE"] },
         "confirmed_exports": { "type": "integer", "minimum": 1, "maximum": 96 },
         "node": { "const": "v26.13.1" },
@@ -11335,7 +11341,7 @@
             "audited": { "const": [false, false, true, true] },
             "order": { "const": [0, 1, 1, 0] },
             "graphs": { "const": 2 },
-            "async_boundary": { "const": "reject_top_level_and_audit_nested_entry_v1" },
+            "entry_boundary": { "const": "reject_top_level_and_preflight_nested_entry_v1" },
             "guarded_modules": { "type": "integer", "minimum": 0, "maximum": 12288 },
             "html_bytes": { "const": 8192 },
             "max_batches": { "const": 16 },
@@ -11353,7 +11359,7 @@
             "audited",
             "order",
             "graphs",
-            "async_boundary",
+            "entry_boundary",
             "guarded_modules",
             "html_bytes",
             "max_batches",
@@ -11435,7 +11441,7 @@
         }
       ]
     },
-    "asyncEntryPlan": {
+    "guardedEntryPlan": {
       "type": "object",
       "required": ["bytes", "sha256", "audited_sha256", "entries"],
       "properties": {
@@ -11448,7 +11454,7 @@
           "maxItems": 64,
           "items": {
             "type": "object",
-            "required": ["body", "expression", "sites"],
+            "required": ["body", "expression", "asynchronous", "sites"],
             "properties": {
               "body": {
                 "type": "array",
@@ -11457,10 +11463,30 @@
                 "items": { "type": "integer", "minimum": 0, "maximum": 4294967295 }
               },
               "expression": { "type": "boolean" },
+              "asynchronous": { "type": "boolean" },
               "sites": {
                 "type": "array",
                 "minItems": 1,
-                "items": { "type": "integer", "minimum": 0, "maximum": 4294967295 }
+                "items": {
+                  "type": "object",
+                  "required": ["kind", "offset"],
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "await",
+                        "for_await",
+                        "import_call",
+                        "date",
+                        "crypto",
+                        "performance",
+                        "random",
+                        "to_string"
+                      ]
+                    },
+                    "offset": { "type": "integer", "minimum": 0, "maximum": 4294967295 }
+                  },
+                  "additionalProperties": false
+                }
               }
             },
             "additionalProperties": false
@@ -11472,6 +11498,12 @@
     "linkedRenderWitness": {
       "type": "object",
       "properties": {
+        "entry_html_sha256": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "urn:parity:emission:v1#/$defs/sha256" }
+        },
         "export": { "type": "string", "pattern": "^[a-zA-Z_$][a-zA-Z_$0-9]{0,63}$" },
         "declarations": {
           "type": "array",
@@ -11516,11 +11548,11 @@
                 "maxItems": 64,
                 "items": { "$ref": "#/$defs/loadingModule" }
               },
-              "async_guards": {
+              "entry_guards": {
                 "type": "object",
                 "minProperties": 1,
                 "maxProperties": 64,
-                "additionalProperties": { "$ref": "#/$defs/asyncEntryPlan" }
+                "additionalProperties": { "$ref": "#/$defs/guardedEntryPlan" }
               },
               "providers": {
                 "type": "object",

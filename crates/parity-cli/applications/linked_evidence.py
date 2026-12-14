@@ -1,3 +1,4 @@
+import hashlib
 import re
 
 from loading_evidence import verify_graph
@@ -51,35 +52,37 @@ def verify_entries(plan):
     previous = -1
     for entry in plan["entries"]:
         lo, hi = entry["body"]
-        sites = entry["sites"]
+        sites = [item["offset"] for item in entry["sites"]]
+        if not entry["asynchronous"] and any(item["kind"] in ("await", "for_await") for item in entry["sites"]):
+            raise ValueError("Suspension outside an async body")
         while end_stack and end_stack[-1] <= lo:
             end_stack.pop()
         if (not previous < lo < hi <= size or (end_stack and hi > end_stack[-1])
                 or sites != sorted(set(sites)) or not lo <= sites[0] <= sites[-1] < hi
                 or (not entry["expression"] and sites[0] == lo)):
-            raise ValueError("Invalid async function boundary")
+            raise ValueError("Invalid guarded body")
         end_stack.append(hi)
         bodies.append((lo, hi))
         previous = lo
     for entry in plan["entries"]:
         lo, hi = entry["body"]
-        if any(lo < other < hi and any(other <= pos < limit for pos in entry["sites"])
+        if any(lo < other < hi and any(other <= item["offset"] < limit for item in entry["sites"])
                for other, limit in bodies):
-            raise ValueError("Wrong enclosing async function")
+            raise ValueError("Wrong enclosing body")
 
 
-def verify_async_guards(graph, plans):
-    guards = graph.get("async_guards", {})
+def verify_entry_guards(graph, plans):
+    guards = graph.get("entry_guards", {})
     if not guards.keys() <= {m["path"] for m in graph["modules"]}:
-        raise ValueError("Unlinked async entry")
+        raise ValueError("Unlinked guarded body")
     for module in graph["modules"]:
         plan = guards.get(module["path"])
         digest = module["sha256"]
-        if plans.setdefault(("async", digest), plan) != plan:
-            raise ValueError("Inconsistent async guards for one emitted module")
+        if plans.setdefault(("entry", digest), plan) != plan:
+            raise ValueError("Inconsistent body guards for one emitted module")
         if plan is not None:
             if plan["sha256"] != digest or plan["audited_sha256"] == digest:
-                raise ValueError("Unbound async guard")
+                raise ValueError("Unbound body guard")
             verify_entries(plan)
     return len(guards)
 
@@ -111,8 +114,15 @@ def verify_linked_graphs(report, rows, method, sources, providers=None):
             if len(modules) == 1 and set(requests) <= RUNTIME:
                 raise ValueError("Empty linked context")
             verify_providers(side, graph, requests, bindings)
-            count += verify_async_guards(graph, bindings)
+            count += verify_entry_guards(graph, bindings)
+        replay = row["replay"]
+        if any(g.get("entry_guards") for g in replay["graphs"]):
+            expected = [hashlib.sha256(text.encode()).hexdigest() for text in replay["html"]]
+            if replay.get("entry_html_sha256") != expected:
+                raise ValueError("Entry-only renders differ from the ordinary observations")
+        elif "entry_html_sha256" in replay:
+            raise ValueError("Unexpected entry-only renders")
         if direct[0] != direct[1]:
             raise ValueError("Incompatible linked roots")
     if policy.get("guarded_modules", 0) != count:
-        raise ValueError("Incorrect async guard count")
+        raise ValueError("Incorrect entry guard count")
