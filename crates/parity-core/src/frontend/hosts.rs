@@ -1,9 +1,11 @@
+mod suspension;
+pub use suspension::{AsyncEntry, ENTRY_GUARD, RenderModule};
 mod components;
 pub use components::{ComponentTarget, component_targets};
 mod server;
 pub use server::{StaticRender, static_renders};
 mod linked;
-pub use linked::{linked_renders, render_requests};
+pub use linked::{linked_renders, render_module, render_requests};
 mod paths;
 pub use paths::FramePaths;
 mod obligation;

@@ -3,6 +3,7 @@ mod callbacks;
 mod components;
 mod graph;
 mod providers;
+mod suspension;
 use super::{
     BTreeMap, Instant, Json, MAX_BYTES, Snapshot, descriptors, execute, json, receipt,
     record_witnesses, server, sha256, sources,
@@ -74,16 +75,21 @@ fn trial(
     let mut worlds = [a.input, b.input];
     let mut pool = BTreeMap::new();
     for world in &mut worlds {
-        for item in world["files"].as_object_mut()?.values_mut() {
-            let Json::String(text) = item.take() else {
-                return None;
-            };
-            if text.contains('\0') {
-                return None;
+        for group in ["files", "audited"] {
+            if world.get(group).is_none() {
+                continue;
             }
-            let digest = sha256(text.as_bytes());
-            pool.insert(digest.clone(), text);
-            *item = json!(digest);
+            for item in world[group].as_object_mut()?.values_mut() {
+                let Json::String(text) = item.take() else {
+                    return None;
+                };
+                if text.contains('\0') {
+                    return None;
+                }
+                let digest = sha256(text.as_bytes());
+                pool.insert(digest.clone(), text);
+                *item = json!(digest);
+            }
         }
     }
     input["worlds"] = json!(worlds);
@@ -294,6 +300,16 @@ fn search(
         Search::Callback => (callbacks::METHOD, callbacks::evidence()),
     };
     evidence["resource_budget"]["trials"] = json!(BATCHES * LIMIT);
+    if matches!(kind, Search::Render | Search::Components) {
+        let count: usize = run
+            .found
+            .iter()
+            .flat_map(|(_, w)| w["graphs"].as_array().into_iter().flatten())
+            .filter_map(|g| g["async_guards"].as_object())
+            .map(serde_json::Map::len)
+            .sum();
+        evidence["linker"]["guarded_modules"] = json!(count);
+    }
     let linker = evidence["linker"]
         .as_object_mut()
         .expect("linked replay policy");
@@ -316,7 +332,7 @@ fn search(
 }
 
 fn render_receipt() -> Json {
-    let mut evidence = receipt("parity.linked-render-replay.v1");
+    let mut evidence = receipt("parity.linked-render-replay.v2");
     evidence["scope"] = json!(
         "Paired host edits in synchronous named exports under each complete linked Git graph. No production, hydration, accessibility or route guarantee."
     );
@@ -333,6 +349,6 @@ fn render_receipt() -> Json {
     ]);
     evidence["linker"] = json!({"packages_sha256":[server::REACT,server::DOM,descriptors::JSX,server::SERVER],"cnfast_sha256":providers::CN,
         "abstract_rule":{"theorem":"Parity.LinkedRender.crossed","checked_during_emission":false,"sha256":sha256(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/../parity-core/proofs/LinkedRender.lean")))},
-        "html_bytes":8192});
+        "async_boundary":"reject_top_level_and_audit_nested_entry_v1","html_bytes":8192});
     evidence
 }

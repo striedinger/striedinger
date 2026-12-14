@@ -34,9 +34,18 @@ export function context() {
     vm.runtime.setModuleLoader(
       (id) => {
         if (!Object.hasOwn(world.files, id)) return refuse();
-        return pool.get(world.files[id] ?? "") ?? refuse();
+        const graph = id === world.root ? (registry.root ?? world) : world;
+        return linkedModuleSource(graph, id, pool, registry.audit) ?? refuse();
       },
       (base, specifier) => {
+        const graph = base === world.root ? (registry.root ?? world) : world;
+        if (
+          registry.audit &&
+          specifier === "parity:renderer" &&
+          graph.audited &&
+          Object.hasOwn(graph.audited, base)
+        )
+          return specifier;
         const edges = world.edges[base];
         if (!edges || !Object.hasOwn(edges, specifier)) return refuse();
         return edges[specifier] ?? refuse();
@@ -84,6 +93,7 @@ export function renderer(bodies: unknown) {
 type Graph = {
   readonly root: string;
   readonly files: Readonly<Record<string, string>>;
+  readonly audited?: Readonly<Record<string, string>>;
   readonly edges: Readonly<Record<string, Readonly<Record<string, string>>>>;
 };
 type LinkedTrial = {
@@ -93,6 +103,7 @@ type LinkedTrial = {
 };
 type Registry = {
   readonly world: Graph;
+  readonly root?: Graph;
   readonly pool: ReadonlyMap<string, string>;
   readonly audit: boolean;
 };
@@ -120,15 +131,26 @@ const auditSource = `
  for(const name of ["Date","eval","Function","WeakRef","FinalizationRegistry"])trap(globalThis,name);
  export const clean=()=>!forbidden;`;
 
+function linkedModuleSource(
+  graph: Graph,
+  id: string,
+  pool: ReadonlyMap<string, string>,
+  audit: boolean,
+) {
+  const files =
+    audit && graph.audited && Object.hasOwn(graph.audited, id) ? graph.audited : graph.files;
+  return pool.get(files[id] ?? "");
+}
+
 function linkedPair(prelude: string, pool: ReadonlyMap<string, string>, trial: LinkedTrial) {
   const { worlds, name, props } = trial;
   if (!/^[a-zA-Z_$][a-zA-Z_$0-9]{0,63}$/u.test(name) || worlds[0].root !== worlds[1].root)
     return null;
   const payload = JSON.stringify(props);
   const render = (world: Graph, root: Graph, audit = false) => {
-    const source = pool.get(root.files[root.root] ?? "");
+    const source = linkedModuleSource(root, root.root, pool, audit);
     if (source === undefined) return null;
-    return markup(prelude, source, name, payload, { world, pool, audit });
+    return markup(prelude, source, name, payload, { world, pool, audit, root });
   };
   const [x, y] = worlds;
   const a = render(x, x);
@@ -358,7 +380,7 @@ function markup(prelude: string, source: string, name: string, props: string, re
   const guest = context();
   using vm = guest.vm;
   using init = vm.evalCode(
-    registry?.audit === true ? prelude + auditSource : prelude,
+    registry?.audit === true ? prelude + auditSource + "\nexport {deny};" : prelude,
     "parity:renderer",
     {
       type: "module",

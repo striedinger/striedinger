@@ -44,6 +44,46 @@ def verify_providers(side, graph, extra, bindings):
         raise ValueError("Unreachable workspace provider")
 
 
+def verify_entries(plan):
+    size = plan["bytes"]
+    end_stack = []
+    bodies = []
+    previous = -1
+    for entry in plan["entries"]:
+        lo, hi = entry["body"]
+        sites = entry["sites"]
+        while end_stack and end_stack[-1] <= lo:
+            end_stack.pop()
+        if (not previous < lo < hi <= size or (end_stack and hi > end_stack[-1])
+                or sites != sorted(set(sites)) or not lo <= sites[0] <= sites[-1] < hi
+                or (not entry["expression"] and sites[0] == lo)):
+            raise ValueError("Invalid async function boundary")
+        end_stack.append(hi)
+        bodies.append((lo, hi))
+        previous = lo
+    for entry in plan["entries"]:
+        lo, hi = entry["body"]
+        if any(lo < other < hi and any(other <= pos < limit for pos in entry["sites"])
+               for other, limit in bodies):
+            raise ValueError("Wrong enclosing async function")
+
+
+def verify_async_guards(graph, plans):
+    guards = graph.get("async_guards", {})
+    if not guards.keys() <= {m["path"] for m in graph["modules"]}:
+        raise ValueError("Unlinked async entry")
+    for module in graph["modules"]:
+        plan = guards.get(module["path"])
+        digest = module["sha256"]
+        if plans.setdefault(("async", digest), plan) != plan:
+            raise ValueError("Inconsistent async guards for one emitted module")
+        if plan is not None:
+            if plan["sha256"] != digest or plan["audited_sha256"] == digest:
+                raise ValueError("Unbound async guard")
+            verify_entries(plan)
+    return len(guards)
+
+
 def verify_linked_graphs(report, rows, method, sources, providers=None):
     receipt = report.get(method)
     if not receipt:
@@ -57,6 +97,7 @@ def verify_linked_graphs(report, rows, method, sources, providers=None):
         raise ValueError("Invalid linked inventory")
     changes = {row["runtime_path"]: row for row in report["changes"]}
     bindings = providers if providers is not None else {}
+    count = 0
     for row in rows:
         direct = []
         for side, graph in enumerate(row["replay"]["graphs"]):
@@ -70,5 +111,8 @@ def verify_linked_graphs(report, rows, method, sources, providers=None):
             if len(modules) == 1 and set(requests) <= RUNTIME:
                 raise ValueError("Empty linked context")
             verify_providers(side, graph, requests, bindings)
+            count += verify_async_guards(graph, bindings)
         if direct[0] != direct[1]:
             raise ValueError("Incompatible linked roots")
+    if policy.get("guarded_modules", 0) != count:
+        raise ValueError("Incorrect async guard count")
