@@ -1,3 +1,4 @@
+mod exports;
 use super::{File, Json, Snapshot, identity, json, sha256};
 use crate::jsx;
 use parity_core::{HelperLibrary, JsxComparison, Replacement, lower_changes_with_helpers};
@@ -140,6 +141,7 @@ fn status(entries: &[Json]) -> &'static str {
 }
 
 struct Budget {
+    exports: exports::Replay,
     checks: usize,
     reused: usize,
     nodes: usize,
@@ -201,7 +203,17 @@ fn check(
     if budget.start.elapsed().as_secs() >= 120 {
         return Ok(json!({"status":"TIMEOUT","diagnostic":"scheduling deadline exceeded"}));
     }
-    let changes = lower_changes_with_helpers(&left.path, [a?.text, b?.text], libraries)?;
+    let sources = [a?.text, b?.text];
+    if matches!(left.path.rsplit_once('.'), Some((_, "js" | "mjs")))
+        && let Some(change) = parity_core::async_export(sources)?
+    {
+        budget.remaining = budget
+            .remaining
+            .checked_sub(1)
+            .ok_or("replacement budget exceeded")?;
+        return Ok(budget.exports.check(&change));
+    }
+    let changes = lower_changes_with_helpers(&left.path, sources, libraries)?;
     budget.remaining = budget
         .remaining
         .checked_sub(changes.len())
@@ -256,6 +268,7 @@ pub(super) fn compare(origin: Json, trees: &[Snapshot; 2], start: Instant, repor
     *report = initial();
     let mut budget = Budget {
         remaining: MAX_REPLACEMENTS,
+        exports: exports::Replay::default(),
         checks: 0,
         reused: 0,
         nodes: 0,
@@ -390,5 +403,8 @@ fn model(changes: &[Json], report: &mut Json) {
             .push(json!(
                 "Parity object binding correspondence, strict comparison and arm pairing"
             ));
+    }
+    if entries.clone().any(|s| s["kind"] == "async_export") {
+        exports::model(report);
     }
 }
