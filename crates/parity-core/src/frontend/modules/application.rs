@@ -180,7 +180,7 @@ fn inspect(
     })
 }
 
-fn variables<'a>(
+pub(super) fn variables<'a>(
     statement: &'a Statement<'a>,
 ) -> Option<&'a oxc_ast::ast::VariableDeclaration<'a>> {
     match statement {
@@ -193,7 +193,7 @@ fn variables<'a>(
     }
 }
 
-fn inert_data(expression: &Expression<'_>, depth: usize) -> bool {
+pub(super) fn inert_data(expression: &Expression<'_>, depth: usize) -> bool {
     use oxc_ast::ast::{ObjectPropertyKind, PropertyKey};
     if depth >= 32 {
         return false;

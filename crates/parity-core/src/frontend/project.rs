@@ -95,12 +95,10 @@ fn aliases(options: &Value) -> Result<BTreeMap<String, String>, String> {
     Ok(aliases)
 }
 
-pub(super) fn resolve(
-    files: &Files<'_>,
+pub(super) fn request_path(
     aliases: &BTreeMap<String, String>,
     path: &str,
     specifier: &str,
-    source_extensions: bool,
 ) -> Result<String, String> {
     if !safe(specifier) {
         return Err("unsupported specifier".into());
@@ -132,7 +130,17 @@ pub(super) fn resolve(
             other => parts.push(other),
         }
     }
-    let base = parts.join("/");
+    Ok(parts.join("/"))
+}
+
+pub(super) fn resolve(
+    files: &Files<'_>,
+    aliases: &BTreeMap<String, String>,
+    path: &str,
+    specifier: &str,
+    source_extensions: bool,
+) -> Result<String, String> {
+    let base = request_path(aliases, path, specifier)?;
     if source_extensions && let Some((stem, ext @ ("mts" | "ts" | "tsx"))) = base.rsplit_once('.') {
         let suffix = if ext == "mts" { "mjs" } else { "js" };
         let key = format!("{stem}.{suffix}");
@@ -142,6 +150,13 @@ pub(super) fn resolve(
             .map(|_| key)
             .ok_or_else(|| "missing exact TypeScript source".into());
     }
+    resolve_runtime(files, base)
+}
+
+pub(super) fn resolve_runtime<T>(
+    files: &BTreeMap<String, T>,
+    base: String,
+) -> Result<String, String> {
     if matches!(base.rsplit_once('.'), Some((_, "js" | "mjs"))) {
         return files
             .contains_key(&base)

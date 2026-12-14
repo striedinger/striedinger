@@ -1,4 +1,5 @@
 mod descriptors;
+pub(super) mod namespaces;
 use super::{BTreeMap, Json, Snapshot, json, probes, sha256};
 use std::{path::Path, time::Instant};
 

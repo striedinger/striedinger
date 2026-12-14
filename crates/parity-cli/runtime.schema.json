@@ -201,6 +201,7 @@
         "emitted_selectors",
         "runtime_string_replay",
         "runtime_descriptor_replay",
+        "runtime_namespace_replay",
         "partial_emission",
         "runtime_binding_identity",
         "runtime_syntax_identity",
@@ -226,6 +227,7 @@
     "string_probes": { "$ref": "#/$defs/stringProbes" },
     "string_replay": { "$ref": "#/$defs/stringReplay" },
     "descriptor_replay": { "$ref": "#/$defs/descriptorReplay" },
+    "namespace_replay": { "$ref": "#/$defs/namespaceReplay" },
     "assume_global_undefined": { "const": true },
     "assume_regexp_intrinsics": { "const": true },
     "assume_string_intrinsics": { "const": true },
@@ -4688,6 +4690,10 @@
         "confirmed_exports": { "maximum": 8 }
       }
     },
+    "namespaceReplay": {
+      "$ref": "#/$defs/guestReplay",
+      "properties": { "schema_version": { "const": "parity.namespace-replay.v1" } }
+    },
     "guestReplay": {
       "type": "object",
       "required": [
@@ -4738,15 +4744,48 @@
         "jsx_runtime_sha256": {
           "const": "1e46f15002696985e80c61d47aaa30dabb03c954270a690f5f7dfbbacfa9002b"
         },
-        "schema_version": { "enum": ["parity.string-replay.v1", "parity.descriptor-replay.v1"] }
+        "schema_version": {
+          "enum": [
+            "parity.string-replay.v1",
+            "parity.descriptor-replay.v1",
+            "parity.namespace-replay.v1"
+          ]
+        },
+        "limits": { "const": { "pairs": 16, "imports_per_side": 8, "exports_per_side": 32 } },
+        "confirmed_modules": { "type": "integer", "minimum": 1, "maximum": 16 },
+        "witnesses_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" }
       },
       "additionalProperties": false,
       "if": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } },
-      "then": { "properties": { "diagnostic": false }, "required": ["node", "confirmed_exports"] },
+      "then": {
+        "properties": { "diagnostic": false },
+        "required": ["node"],
+        "oneOf": [
+          { "required": ["confirmed_exports"] },
+          { "required": ["confirmed_modules", "witnesses_sha256"] }
+        ]
+      },
       "else": {
-        "properties": { "confirmed_exports": false, "node": false },
+        "properties": {
+          "confirmed_exports": false,
+          "node": false,
+          "confirmed_modules": false,
+          "witnesses_sha256": false
+        },
         "required": ["diagnostic"]
-      }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "schema_version": { "const": "parity.namespace-replay.v1" } } },
+          "then": {
+            "required": ["limits"],
+            "properties": { "jsx_runtime_sha256": false, "confirmed_exports": false }
+          },
+          "else": {
+            "properties": { "limits": false, "confirmed_modules": false, "witnesses_sha256": false }
+          }
+        }
+      ]
     },
     "replayChange": {
       "type": "object",
@@ -4761,7 +4800,7 @@
       ],
       "properties": {
         "status": { "const": "NOT_EQUIVALENT" },
-        "method": { "enum": ["string_replay", "descriptor_replay"] },
+        "method": { "enum": ["string_replay", "descriptor_replay", "namespace_replay"] },
         "paths": {
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
@@ -4805,42 +4844,96 @@
         }
       },
       "else": {
-        "properties": {
-          "replay": {
-            "type": "object",
-            "required": ["match", "export", "inputs", "original", "candidate"],
-            "additionalProperties": false,
-            "properties": {
-              "match": { "type": "integer", "minimum": 0, "maximum": 7 },
-              "export": { "$ref": "urn:parity:emission:v1#/$defs/text" },
-              "inputs": {
-                "type": "array",
-                "minItems": 1,
-                "maxItems": 1,
-                "items": {
-                  "type": "object",
-                  "minProperties": 1,
-                  "maxProperties": 1,
-                  "additionalProperties": { "const": {} }
-                }
+        "if": { "properties": { "method": { "const": "descriptor_replay" } } },
+        "then": {
+          "properties": {
+            "replay": {
+              "type": "object",
+              "required": ["match", "export", "inputs", "original", "candidate"],
+              "additionalProperties": false,
+              "properties": {
+                "match": { "type": "integer", "minimum": 0, "maximum": 7 },
+                "export": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+                "inputs": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 1,
+                  "items": {
+                    "type": "object",
+                    "minProperties": 1,
+                    "maxProperties": 1,
+                    "additionalProperties": { "const": {} }
+                  }
+                },
+                "original": { "enum": ["raw", "children"] },
+                "candidate": { "enum": ["raw", "children"] }
               },
-              "original": { "enum": ["raw", "children"] },
-              "candidate": { "enum": ["raw", "children"] }
-            },
-            "oneOf": [
-              {
-                "properties": {
-                  "original": { "const": "raw" },
-                  "candidate": { "const": "children" }
+              "oneOf": [
+                {
+                  "properties": {
+                    "original": { "const": "raw" },
+                    "candidate": { "const": "children" }
+                  }
+                },
+                {
+                  "properties": {
+                    "original": { "const": "children" },
+                    "candidate": { "const": "raw" }
+                  }
                 }
-              },
-              {
-                "properties": {
-                  "original": { "const": "children" },
-                  "candidate": { "const": "raw" }
+              ]
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "replay": {
+              "type": "object",
+              "required": ["original", "candidate", "dependencies"],
+              "additionalProperties": false,
+              "properties": {
+                "original": {
+                  "type": "array",
+                  "maxItems": 32,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z_$][a-zA-Z0-9_$]*$",
+                    "maxLength": 128
+                  }
+                },
+                "candidate": {
+                  "type": "array",
+                  "maxItems": 32,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z_$][a-zA-Z0-9_$]*$",
+                    "maxLength": 128
+                  }
+                },
+                "dependencies": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "maxItems": 8,
+                    "items": {
+                      "type": "object",
+                      "required": ["id", "path", "sha256"],
+                      "properties": {
+                        "id": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+                        "path": { "$ref": "urn:parity:emission:v1#/$defs/text" },
+                        "sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
                 }
               }
-            ]
+            }
           }
         }
       }
@@ -9895,6 +9988,44 @@
     { "$ref": "urn:parity:emission:v1#/$defs/completeReport" },
     { "$ref": "urn:parity:emission:v1#/$defs/resolvedChanges" },
     {
+      "if": { "required": ["namespace_replay"] },
+      "then": {
+        "properties": {
+          "semantic_model": { "const": "isolated-esm-runtime-v3" },
+          "selector_evidence": {
+            "properties": { "status": { "enum": ["UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"] } }
+          }
+        },
+        "required": ["semantic_model", "selector_evidence"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "namespace_replay": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } }
+        },
+        "required": ["namespace_replay"]
+      },
+      "then": {
+        "properties": {
+          "coverage": { "properties": { "different": { "minimum": 1 } } },
+          "changes": {
+            "contains": { "properties": { "method": { "const": "namespace_replay" } } }
+          },
+          "status": { "enum": ["UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT", "NOT_EQUIVALENT"] }
+        },
+        "required": ["coverage", "changes", "status"]
+      },
+      "else": {
+        "properties": {
+          "changes": {
+            "not": { "contains": { "properties": { "method": { "const": "namespace_replay" } } } }
+          },
+          "evidence_kind": { "not": { "const": "runtime_namespace_replay" } }
+        }
+      }
+    },
+    {
       "if": { "required": ["descriptor_replay"] },
       "then": {
         "properties": {
@@ -10000,10 +10131,20 @@
         },
         "then": { "properties": { "evidence_kind": { "const": "runtime_descriptor_replay" } } },
         "else": {
-          "allOf": [
-            { "$ref": "urn:parity:emission:v1#/$defs/selectorResult" },
-            { "$ref": "urn:parity:emission:v1#/$defs/counterexampleResult" }
-          ]
+          "if": {
+            "properties": {
+              "namespace_replay": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } },
+              "status": { "const": "NOT_EQUIVALENT" }
+            },
+            "required": ["namespace_replay"]
+          },
+          "then": { "properties": { "evidence_kind": { "const": "runtime_namespace_replay" } } },
+          "else": {
+            "allOf": [
+              { "$ref": "urn:parity:emission:v1#/$defs/selectorResult" },
+              { "$ref": "urn:parity:emission:v1#/$defs/counterexampleResult" }
+            ]
+          }
         }
       }
     },

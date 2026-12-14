@@ -148,6 +148,7 @@ pub(super) fn pair(
     trees: &[Snapshot; 2],
     report: &mut Json,
     collect_routes: bool,
+    mut namespaces: Option<&mut [parity_core::NamespaceIndex; 2]>,
 ) -> Result<([Snapshot; 2], Option<super::routes::Indexed>), String> {
     let dir = prepare().map_err(|e| format!("TypeScript 7.0.2 toolchain: {e}"))?;
     let mut routes = collect_routes.then(<[parity_core::RouteIndex; 2]>::default);
@@ -157,6 +158,7 @@ pub(super) fn pair(
         "original",
         report,
         routes.as_mut().map(|r| &mut r[0]),
+        namespaces.as_mut().map(|n| &mut n[0]),
     )?;
     let after = compile(
         &trees[1],
@@ -164,6 +166,7 @@ pub(super) fn pair(
         "candidate",
         report,
         routes.as_mut().map(|r| &mut r[1]),
+        namespaces.map(|n| &mut n[1]),
     )?;
     let outputs = [before, after];
     let routes = routes
@@ -178,6 +181,7 @@ fn compile(
     side: &str,
     report: &mut Json,
     routes: Option<&mut parity_core::RouteIndex>,
+    namespaces: Option<&mut parity_core::NamespaceIndex>,
 ) -> Result<Snapshot, String> {
     report["status"] = json!("UNSUPPORTED");
     let folder = root.join(side);
@@ -237,12 +241,13 @@ fn compile(
             "{side} output manifest mismatch or emitted module over 64 KiB"
         ));
     }
-    parity_core::index_emission(
+    parity_core::index_runtime(
         output.files.values().map(|file| {
             let (_, text) = file.source.as_ref().expect("validated module manifest");
             (file.path.as_str(), text.as_str())
         }),
         routes,
+        namespaces,
     )
     .map_err(|error| format!("{side}: {error}"))?;
     Ok(output)

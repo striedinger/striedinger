@@ -73,7 +73,9 @@ pub(crate) fn compare(
     report["origin"] = origin;
     report["snapshot_sha256"] = json!(trees.each_ref().map(identity));
     report["status"] = json!("INCONCLUSIVE");
-    let (mut outputs, routes) = compiler::pair(&trees, report, policy.routes)?;
+    let mut namespaces = (report["semantic_model"] == "isolated-esm-runtime-v3")
+        .then(<[parity_core::NamespaceIndex; 2]>::default);
+    let (mut outputs, routes) = compiler::pair(&trees, report, policy.routes, namespaces.as_mut())?;
     report["emitted_snapshot_sha256"] = json!(outputs.each_ref().map(identity));
     let started = Instant::now();
     let identities = if runtime {
@@ -92,6 +94,7 @@ pub(crate) fn compare(
         &nested,
         &identities,
         runtime.then_some(report),
+        namespaces.as_ref(),
     )?;
     if let Some(index) = routes {
         report["routes"] = routes::report(index, &checks.entries)?;
@@ -158,6 +161,8 @@ pub(crate) fn compare(
             "runtime_string_replay",
         "NOT_EQUIVALENT" if report["descriptor_replay"]["status"] == "NOT_EQUIVALENT" =>
             "runtime_descriptor_replay",
+        "NOT_EQUIVALENT" if report["namespace_replay"]["status"] == "NOT_EQUIVALENT" =>
+            "runtime_namespace_replay",
         "SOLVER_VERIFIED" | "NOT_EQUIVALENT" => "emitted_selectors",
         _ => "partial_emission",
     });
@@ -204,6 +209,7 @@ fn results(
     nested: &Json,
     identities: &BTreeMap<String, Json>,
     runtime: Option<&mut Json>,
+    namespaces: Option<&[parity_core::NamespaceIndex; 2]>,
 ) -> Result<Summary, String> {
     let mut selectors = BTreeMap::new();
     for entry in nested["changes"].as_array().into_iter().flatten() {
@@ -252,6 +258,9 @@ fn results(
     if let Some(report) = runtime {
         report["string_probes"] = probes::run(outputs, &entries);
         replay::run(outputs, &mut entries, report);
+        if let Some(indices) = namespaces {
+            replay::namespaces::run(indices, outputs, identities, &mut entries, report);
+        }
     }
     let count = |s: &str| entries.iter().filter(|e| e["status"] == s).count();
     let verified = count("SOLVER_VERIFIED");

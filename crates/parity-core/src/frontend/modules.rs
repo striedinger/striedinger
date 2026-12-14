@@ -1,4 +1,5 @@
 pub(super) mod application;
+pub(super) mod namespaces;
 use super::{
     Draft, Intrinsics, Language, Layout, Lowered, Shape, Target, draft, lower_target, with_module,
 };

@@ -76,7 +76,45 @@ def verify_descriptors(report):
             raise ValueError("Unbound descriptor witness")
 
 
+def verify_namespaces(report):
+    receipt = report.get("namespace_replay", {})
+    rows = [row for row in report["changes"] if row["method"] == "namespace_replay"]
+    if receipt.get("status") != "NOT_EQUIVALENT":
+        if rows:
+            raise ValueError("Missing namespace evidence")
+        return
+    worker = HERE.parent / "src/app/emission/replay.mts"
+    encoded = json.dumps(rows, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    if (len(rows) != receipt["confirmed_modules"]
+            or receipt["worker_sha256"] != hashlib.sha256(worker.read_bytes()).hexdigest()
+            or receipt["witnesses_sha256"] != hashlib.sha256(encoded).hexdigest()):
+        raise ValueError("Changed namespace evidence")
+    changes = {r["runtime_path"]: r for r in report["changes"]}
+    seen = {}
+    selectors = {s["paths"][0]: s for s in report["selector_evidence"]["changes"]}
+    for row in rows:
+        key = row["runtime_path"]
+        item = selectors.get(key)
+        if (not item or item["paths"] != [key, key] or item["sha256"] != row["emitted_sha256"]
+                or item["status"] != "UNSUPPORTED"):
+            raise ValueError("Namespace replay for another module")
+        witness = row["replay"]
+        if (witness["original"] == witness["candidate"]
+                or any(witness[side] != sorted(set(witness[side])) for side in ("original", "candidate"))):
+            raise ValueError("Expected different ordered namespace keys")
+        for side in witness["dependencies"]:
+            if len({item["id"] for item in side}) != len(side) or len({item["path"] for item in side}) != len(side):
+                raise ValueError("Duplicate module binding")
+            for item in side:
+                path, sha = item["path"], item["sha256"]
+                if (path not in (item["id"], item["id"] + ".js") or path == row["runtime_path"]
+                        or seen.setdefault(path, sha) != sha
+                        or (path in changes and changes[path]["emitted_sha256"] != [sha, sha])):
+                    raise ValueError("Inconsistent dependency binding")
+
+
 def verify_replays(report):
+    verify_namespaces(report)
     verify_descriptors(report)
     receipt = report.get("string_replay", {})
     rows = [row for row in report["changes"] if row["method"] == "string_replay"]

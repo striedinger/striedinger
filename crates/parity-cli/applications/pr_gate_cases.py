@@ -11,6 +11,7 @@ from web_gate import CASES, CONDITION, commit, queue_witness
 def check_commits(cli, folder):
     check_string_replay(cli, folder)
     check_descriptors(cli, folder)
+    check_namespaces(cli, folder)
     repo = folder / "git-input"
     web = repo / WEB
     web.mkdir(parents=True)
@@ -176,3 +177,66 @@ def check_descriptors(cli, folder):
                 continue
             raise RuntimeError("Accepted altered descriptor " + field)
     print("Checked JSX descriptor replay, route attribution, unsupported syntax and eight mutations")
+
+
+def check_namespaces(cli, folder):
+    repo = folder / "git-namespaces"
+    root = repo / WEB
+    page = root / "app/page.ts"
+    page.parent.mkdir(parents=True)
+    git(repo, "init", "-q")
+    dep = root / "leaf.ts"
+    leaf = "export function f({a}){return a}"
+    dep.write_text(leaf)
+    page.write_text("export function before(){throw Error()}")
+    git(repo, "add", "--", WEB)
+    base = commit(repo)
+    after = "import { f } from '../leaf'; export function after(){return f({a:0})}"
+    for case, source, dependency in (
+            ("single", after, leaf), ("normalized", after, leaf.replace("{a}", "{a,}")),
+            ("modified", after, leaf.replace("return a", "return !a")),
+            ("missing", after.replace("leaf", "missing"), leaf),
+            ("effect", after + ";globalThis.confirm()", leaf)):
+        page.write_text(source)
+        dep.write_text(dependency)
+        git(repo, "add", "--", WEB)
+        candidate = commit(repo, base)
+        out = folder / ("namespace-" + case)
+        result = gate(cli, repo, base, candidate, out)
+        report = json.loads((out / "runtime.json").read_bytes())
+        if case != "single":
+            if result["exit"] != 2 or "namespace_replay" in report or report["changes"][0]["status"] != "UNSUPPORTED":
+                raise RuntimeError(result)
+            continue
+        change, = report["changes"]
+        if (result["exit"] != 1 or report["evidence_kind"] != "runtime_namespace_replay"
+                or report["routes"]["by_entry"][0]["different"] != ["app/page.js"]
+                or change["replay"]["original"] != ["before"] or change["replay"]["candidate"] != ["after"]
+                or change["replay"]["dependencies"][1][0]["path"] != "leaf.js"):
+            raise RuntimeError(result)
+        for field in ("missing", "dependency", "equal", "worker", "selector", "count", "name", "engine"):
+            changed = deepcopy(report)
+            receipt = changed["namespace_replay"]
+            witness = changed["changes"][0]["replay"]
+            if field == "missing":
+                del changed["namespace_replay"]
+            elif field == "dependency":
+                witness["dependencies"][1][0]["sha256"] = "0" * 64
+            elif field == "equal":
+                witness["candidate"] = witness["original"]
+            elif field == "worker":
+                receipt["worker_sha256"] = "0" * 64
+            elif field == "selector":
+                changed["selector_evidence"]["changes"][0]["sha256"].reverse()
+            elif field == "count":
+                receipt["confirmed_modules"] += 1
+            elif field == "name":
+                witness["candidate"] = ["invented"]
+            else:
+                receipt["wasm_sha256"] = "0" * 64
+            try:
+                verify(changed, 1, {"app/page.ts"}, base, candidate)
+            except (ValidationError, ValueError):
+                continue
+            raise RuntimeError("Accepted altered namespace " + field)
+    print("Checked namespace replay on linked ESM, changed and missing dependencies, effects and eight mutations")

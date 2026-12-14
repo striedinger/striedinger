@@ -66,6 +66,7 @@ pub use lazy::{LazyChecks, lazy_checks};
 mod modules;
 use modules::application::Imports;
 pub use modules::application::{Application, Import, ModuleSource};
+pub use modules::namespaces::{NamespaceIndex, NamespacePair};
 mod outputs;
 mod probes;
 pub use probes::{StringProbe, string_probe};
@@ -138,7 +139,16 @@ pub fn validate_emission<'a>(
 Rejects invalid emitted modules and requested route indexing beyond the resource budget."]
 pub fn index_emission<'a>(
     modules: impl Iterator<Item = (&'a str, &'a str)> + Send,
+    routes: Option<&mut RouteIndex>,
+) -> Result<(), String> {
+    index_runtime(modules, routes, None)
+}
+
+#[doc = "# Errors\nRejects invalid emitted modules or oversized runtime indexes."]
+pub fn index_runtime<'a>(
+    modules: impl Iterator<Item = (&'a str, &'a str)> + Send,
     mut routes: Option<&mut RouteIndex>,
+    mut namespaces: Option<&mut NamespaceIndex>,
 ) -> Result<(), String> {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
@@ -157,6 +167,9 @@ pub fn index_emission<'a>(
                     let checked = SemanticBuilder::new_compiler().build(&parsed.program);
                     if !checked.diagnostics.is_empty() {
                         return Err(format!("invalid emitted module at {path}"));
+                    }
+                    if let Some(index) = namespaces.as_deref_mut() {
+                        index.add(path, &parsed.program);
                     }
                     if let Some(index) = routes.as_deref_mut() {
                         index.add(path, source, &parsed)?;
