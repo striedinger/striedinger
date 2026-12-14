@@ -1,4 +1,48 @@
 namespace Parity.LinkedExec
+structure Field where
+  value : String
+  writable : Bool
+  enumerable : Bool
+  configurable : Bool
+
+abbrev Properties := String → Option Field
+
+def singleton (key : String) : Properties :=
+  fun name => if name = key then some ⟨"a", true, true, true⟩ else none
+
+def get {Result : Type} (props : Properties) (name : String)
+    (own : String → Result) (inherited : String → Result) : Result :=
+  match props name with
+  | some field => own field.value
+  | none => inherited name
+
+theorem dataDescriptor (key : String) :
+    singleton key key = some ⟨"a", true, true, true⟩ := by
+  unfold singleton
+  split
+  · rfl
+  · next h => exact False.elim (h rfl)
+
+theorem ownRead {Result : Type} (key : String) (own inherited : String → Result) :
+    get (singleton key) key own inherited = own "a" := by
+  unfold get
+  rw [dataDescriptor]
+
+theorem otherRead {Result : Type} (key name : String) (other : name ≠ key)
+    (own inherited : String → Result) :
+    get (singleton key) name own inherited = inherited name := by
+  have missing : singleton key name = none := by
+    unfold singleton
+    split
+    · next h => exact False.elim (other h)
+    · rfl
+  unfold get
+  rw [missing]
+
+#print axioms dataDescriptor
+#print axioms ownRead
+#print axioms otherRead
+
 
 inductive Completion where
   | normal

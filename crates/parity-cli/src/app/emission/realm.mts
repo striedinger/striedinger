@@ -244,7 +244,12 @@ export function linkedBatch(work: {
   );
 }
 
+interface RecordInput {
+  readonly key: string;
+}
+
 interface ExecTarget {
+  readonly records?: readonly RecordInput[];
   readonly export: string;
   readonly arity: number;
 }
@@ -270,6 +275,7 @@ const getterSource =
  const proto=RegExp.prototype;
  const read=Function.call.bind(Object.getOwnPropertyDescriptor(proto,'unicode').get);
  const exec=proto.exec;
+ export const record=key=>({[key]:"a"});
  let trace="";
  export const confirms=expected=>reads===expected.length&&trace===expected;
  export function install(prefix){
@@ -311,7 +317,7 @@ function tokenCall(
   registry: Registry,
   root: Graph,
   target: ExecTarget,
-  text: string,
+  text: string | RecordInput,
   prefix: string,
   callback?: CallbackProbe,
 ) {
@@ -353,8 +359,13 @@ function tokenCall(
   }
   using installed = installObserver();
   if (installed.error) return null;
-  using input = callback ? vm.getProp(probe.value, "argument") : vm.newString(text);
-  const args = Array.from({ length: target.arity }, () => input);
+  using input = callback
+    ? vm.getProp(probe.value, "argument")
+    : vm.newString(typeof text === "string" ? text : text.key);
+  using factory = typeof text === "string" ? undefined : vm.getProp(probe.value, "record");
+  using record = factory ? vm.callFunction(factory, vm.undefined, input) : undefined;
+  if (record?.error) return null;
+  const args = Array.from({ length: target.arity }, () => record?.value ?? input);
   using output = vm.callFunction(fn, vm.undefined, ...args);
   if (!output.error || missing() || vm.runtime.hasPendingJob() || guest.interrupted()) return null;
   const bit = vm.sameValue(output.error, on);
@@ -376,8 +387,8 @@ function tracePair(
   pool: ReadonlyMap<string, string>,
   [x, y]: readonly [Graph, Graph],
   entry: ExecTarget,
-  input: string,
-  callback: CallbackProbe | undefined,
+  input: string | RecordInput,
+  callback?: CallbackProbe,
 ) {
   let prefix = "";
   while (prefix.length < 4) {
@@ -429,6 +440,17 @@ function execPair(pool: ReadonlyMap<string, string>, trial: ExecTrial) {
             }
           : { target, input, runs };
       }
+    }
+  }
+  if (trial.callbacks) return null;
+  let remaining = 8;
+  for (const [target, entry] of trial.targets.entries()) {
+    if (entry.arity !== 1) continue;
+    for (const [index, record] of (entry.records ?? []).entries()) {
+      if (remaining === 0) return null;
+      remaining--;
+      const runs = tracePair(pool, trial.worlds, entry, record);
+      if (runs) return { target, record: index, input: { [record.key]: "a" }, runs };
     }
   }
   return null;

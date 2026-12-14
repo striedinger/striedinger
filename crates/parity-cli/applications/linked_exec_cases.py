@@ -12,7 +12,7 @@ from pr_gate import gate, git, verify_results
 
 
 METHOD = "linked_exec_replay"
-PIN = "85fb8191b71909f444da24cac7e43a48c871d39e9239b39abc5f3aa4b0a67899"
+PIN = "90ece27e2edc93b5ecd44aa12fa62c4b03c6c429a7c1b590a62d644ecffc497c"
 
 
 def fixture(side):
@@ -39,10 +39,10 @@ def fixture(side):
     }
 
 
-def native(folder, report, order):
+def native(folder, report, order, records=False):
     for side, revision in enumerate(order):
-        root = folder / f"native-exec-{side}"
-        files = fixture(revision)
+        root = folder / f"native-exec-{side}-{records}"
+        files = record_files(revision) if records else fixture(revision)
         for key, source in files.items():
             path = root / "source" / Path(key).name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -58,12 +58,10 @@ def native(folder, report, order):
             for m in row["replay"]["graphs"][side]["modules"]:
                 if hashlib.sha256((out / m["path"]).read_bytes()).hexdigest() != m["sha256"]:
                     raise RuntimeError("Different exec fixture emission")
-        driver = """
-import {parse as a} from "./call.js";
-import {parse as b} from "./empty.js";
-import {parse as c} from "./split.js";
-import {parse as d} from "./triple.js";
-import {parse as e} from "./unicode.js";
+        modules = ["dot", "helper", "single"] if records else ["call", "empty", "split", "triple", "unicode"]
+        imports = "\n".join(f'import {{parse as {name}}} from "./{module}.js";'
+                            for name, module in zip("abcde", modules))
+        driver = imports + """
 const saved = RegExp.prototype.exec;
 const read=Object.getOwnPropertyDescriptor(RegExp.prototype,"unicode").get;
 const off={},on={};
@@ -83,6 +81,13 @@ function outcome(f,x,n=0){
   }
   return null;
 }
+"""
+        if records:
+            driver += """
+console.log(JSON.stringify([a,b,c].map(fn=>outcome(fn,{label:"a"})).concat([outcome(a,{})])));
+"""
+        else:
+            driver += """
 console.log(JSON.stringify([outcome(a,"a"),outcome(b,""),outcome(c,"a",1),outcome(d,"a",2),outcome(e,"a",3),outcome(b,"a")]));
 """
         (out / "driver.mjs").write_text(driver)
@@ -158,6 +163,99 @@ def tamper(report):
         raise RuntimeError(f"Accepted altered exec evidence for {field}")
 
 
+def record_files(side):
+    pattern = "/z/u" if side else "/z/"
+    prefix = 'import {prepare} from "./lib.js";'
+    body = 'if(x.label!=="a")return;return ' + pattern + '.test(prepare(x.label))'
+    shape = ('Object.defineProperty(Object.prototype,"label",{set(){throw 1}});'
+             'export function parse(x){const d=Object.getOwnPropertyDescriptor(x,"label");'
+             'if(!d?.writable||!d.configurable||!d.enumerable||Reflect.ownKeys(x).length!==1'
+             '||Object.getPrototypeOf(x)!==Object.prototype)return;' + body + '}')
+    key = 'if(x.label!=="a")return;' if not side else 'if(!Object.hasOwn(x,"label"))return;'
+    return {"apps/web/lib.ts": fixture(side)["apps/web/lib.ts"],
+            "apps/web/dot.ts": prefix + shape,
+            "apps/web/helper.ts": prefix + 'function f(a,x){' + body.replace("x.label", 'x["label"]') +
+                                  '}export function parse(arg){return f(0,arg)}',
+            "apps/web/single.ts": prefix + 'export function parse(x){' + key + 'return ' + pattern +
+                                  '.test(prepare("a"))}'}
+
+
+def tamper_record(report):
+    for field in ("version", "key", "unsafe", "input", "hash", "sites", "location", "width", "forward",
+                  "position", "helper", "missing", "limit", "additional"):
+        altered = deepcopy(report)
+        receipt = altered[METHOD]
+        rows = altered["changes"]
+        witness = rows[1]["replay"]
+        record = witness["record_input"]
+        site = record["sites"][0]
+        if field == "version":
+            receipt["schema_version"] = "parity.linked-exec-replay.v2"
+        elif field == "key":
+            record["key"] = "other"
+        elif field == "unsafe":
+            record["key"] = "__bad"
+            witness["inputs"] = [{"__bad": "a"}]
+            record["inputs_sha256"] = digest(witness["inputs"])
+        elif field == "input":
+            witness["inputs"] = ["a"]
+        elif field == "hash":
+            record["inputs_sha256"] = "0" * 64
+        elif field == "sites":
+            record["sites"] = [None, None]
+        elif field == "location":
+            site["property"] = [0, 7]
+        elif field == "width":
+            site["property"][1] -= 1
+        elif field == "forward":
+            site["via"]["call"] = [0, 1]
+        elif field == "position":
+            site["via"]["position"] = 8
+        elif field == "helper":
+            site["via"]["declaration"] = witness["declarations"][0]
+        elif field == "missing":
+            del witness["record_input"]
+        elif field == "limit":
+            receipt["linker"]["record_inputs"]["per_pair"] = 9
+        elif field == "additional":
+            witness["inputs"][0]["other"] = "a"
+        receipt["witnesses_sha256"] = digest(rows)
+        try:
+            verify_results(altered, 1)
+        except (ValidationError, ValueError):
+            continue
+        raise RuntimeError(f"Accepted altered record evidence for {field}")
+
+
+def check_records(cli, folder):
+    repo = folder / "exec-arguments"
+    repo.mkdir()
+    git(repo, "init", "-q")
+    commits = [snapshot(repo, record_files(i)) for i in range(2)]
+    for order in [(0, 1), (1, 0)]:
+        output = folder / f"record-{order[0]}"
+        summary = gate(cli, repo, commits[order[0]], commits[order[1]], output)
+        report = json.loads((output / "runtime.json").read_bytes())
+        rows = report["changes"]
+        if summary["exit"] != 1 or [row["method"] for row in rows] != [METHOD] * 3:
+            raise RuntimeError((summary, [(r["runtime_path"], r["method"]) for r in rows]))
+        for index, row in enumerate(rows):
+            witness = row["replay"]
+            record = witness["record_input"]
+            if (witness["inputs"] != [{"label": "a"}] or record["key"] != "label"
+                    or witness["escaped_unicode"] != list(map(bool, order))):
+                raise RuntimeError(witness)
+            for side, site in zip(order, record["sites"], strict=True):
+                if index == 2 and side:
+                    if site is not None:
+                        raise RuntimeError(site)
+                elif not site or site.get("via", {}).get("position") != (1 if index == 1 else None):
+                    raise RuntimeError(site)
+        if order[0] == 0:
+            native(folder, report, order, records=True)
+            tamper_record(report)
+
+
 def unsupported(side):
     pattern = "/z/u" if side else "/z/"
     prefix = 'import {test} from "./library";export function run(x){const p=' + pattern + ';'
@@ -174,6 +272,12 @@ def unsupported(side):
         "invalid": prefix + 'try{RegExp.prototype.exec}catch{}return p.exec(x)}',
         "shadow": prefix + 'Object.defineProperty(p,"exec",{value:()=>null});return p.test(x)}',
         "abrupt": prefix + 'return p.test({toString(){throw 1}})}',
+        "two": prefix.replace("run(x)", "run(x,y)") + 'return x.q && p.test(x.q)}',
+        "dynamic": prefix + 'const key="q";return x[key] && p.test(x[key])}',
+        "multiple": prefix + 'return x.q && x.r && p.test(x.q)}',
+        "recordCatch": prefix + 'if(x.q)try{p.test(x.q)}catch{}}',
+        "reassigned": prefix + 'const v=x;x={};return v.q && p.test(v.q)}',
+        "ninth": prefix + 'void [x.a,x.b,x.c,x.d,x.e,x.f,x.g,x.h];return x.z && p.test(x.z)}',
         "empty": prefix + 'return x.length===3 && p.test(x)}',
         "frozen": 'Object.freeze(RegExp.prototype);' + prefix + 'return p.test(x)}',
         "other": prefix + 'throw Object.freeze(Object.create(null))}',
@@ -192,7 +296,7 @@ def check_linked_exec(cli, folder):
         raise ValueError("Unexpected linked exec proof")
     lean = subprocess.run(["lean", "-M2048", "-T200000", "--stdin"], input=proof, capture_output=True,
                           check=True, timeout=20)
-    names = ("normalFinally", "replaced", "exactTrace", "separates", "crossed", "caught")
+    names = ("dataDescriptor", "ownRead", "otherRead", "normalFinally", "replaced", "exactTrace", "separates", "crossed", "caught")
     if lean.stderr or lean.stdout.decode().splitlines() != [
             f"'Parity.LinkedExec.{name}' does not depend on any axioms" for name in names]:
         raise ValueError("Unapproved linked exec proof dependencies")
@@ -224,4 +328,5 @@ def check_linked_exec(cli, folder):
     if (proc.returncode != 2 or any(r["method"] == METHOD for r in report["changes"])
             or report[METHOD]["linker"]["failed_batches"] or report[METHOD]["linker"]["attempted"] < 7):
         raise RuntimeError(([r["runtime_path"] for r in report["changes"] if r["method"] == METHOD], report.get(METHOD)))
-    print("Checked linked exec, mixed renders, token identity on Node and Bun, 23 mutations and six Lean rules")
+    check_records(cli, folder)
+    print("Checked linked exec, ordinary objects, mixed renders, Node and Bun, 37 mutations and nine Lean rules")
