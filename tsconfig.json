@@ -3,6 +3,7 @@
   "extends": "./tsconfig.base.json",
   "include": [
     "*.mts",
+    "crates/parity-cli/src/app/emission/replay.mts",
     "scripts/**/*.mts",
     "scripts/**/*.ts",
     "test/**/*.ts",

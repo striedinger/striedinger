@@ -5,7 +5,7 @@ target/release/parity emission --runtime --against main --root apps/web > report
 jq '.string_probes.files[] | .runtime_path as $path | .entries[]? | select(.status == "NOT_EQUIVALENT") | {path: $path, name, counterexamples}' report.json
 ```
 
-The [runtime emission check](emission.md) automatically tries concrete primitive strings and flat string records on unresolved pairs of emitted modules. Inspect `string_probes` even when the enclosing command exits 2. Its evidence is separate from structural and solver coverage. No function names or assumed TypeScript parameter types are required.
+The [runtime emission check](emission.md) automatically tries concrete primitive strings and flat string records on unresolved pairs of emitted modules. Inspect `string_probes` even when the enclosing command exits 2. Its results can trigger a separate raw module replay with the default runtime profile. No function names or assumed TypeScript parameter types are required.
 
 ## Web counterexamples
 
@@ -29,6 +29,36 @@ The image filter in `images/batch-shared/is-image-file.ts` tests the MIME type b
 In a separate replay, Node and Bun agreed both on the reported data record and on `new File([], ".ſvg", { type: "" })`. An `image/png` type made the first condition true on both sides, masking the difference. The interpreter does not implement `File`, image decoding or React state.
 
 The text encoder changed `/[a-z]/gi` to `/[a-z]/giu`. The candidate includes ſ and K in ROT13. The generated export witness is `rot13("ſ")`, which changes from "ſ" to "n". Applying the candidate again gives "a". See the [production check](../../parity-cli/applications/README.md#production-text-encoder-check) for the browser actions and separate conditional repair.
+
+## Confirm a module difference
+
+Use a trusted Linux x86-64 checkout with Node 26.13.1, the pinned pnpm workspace dependencies (including root dev dependencies), and a CLI built from that checkout. The ordinary command needs no extra flags.
+
+```sh
+mkdir -p /tmp/parity-cell/before /tmp/parity-cell/after
+echo 'export function cell(s: string) {return /^false$/i.test(s) ? false : s}' > /tmp/parity-cell/before/cell.ts
+echo 'export function cell(s: string) {return /^false$/iu.test(s) ? false : s}' > /tmp/parity-cell/after/cell.ts
+target/release/parity emission --runtime /tmp/parity-cell/before /tmp/parity-cell/after > /tmp/parity-cell.json
+```
+
+Expect exit 1. Inspect the returned evidence with
+
+```sh
+jq '. as $r | .changes[] | select(.method=="string_replay") | .replay as $p | $p.entries[] as $i | $r.string_probes.files[$p.file].entries[$i] | {name,counterexamples}' /tmp/parity-cell.json
+```
+
+The Rust CLI uses two execution paths for direct unary exports.
+
+1. Oxc and the Node interpreter search for a concrete input and predict two distinct primitive results using the restricted IR below. This is the diagnostic stage.
+2. The [native verifier](../../parity-cli/src/app/emission/replay.rs) requires an unresolved, paired module and rehashes both emitted sources. The [trusted worker](../../parity-cli/src/app/emission/replay.mts) runs each complete emitted module in a fresh QuickJS runtime, calls the named export with undefined `this`, and uses [SameValue](https://tc39.es/ecma262/#sec-samevalue) inside the guest to check its actual return against that side's prediction. It constructs values before module evaluation, including frozen null-prototype records with own data fields. It never appends a driver to the emitted text. Embedded NUL in module source and non-ASCII export identifiers are declined.
+
+Both sides of every reported difference must match before any file changes status. Each changed file counts once, including files with several differing exports. `changes[].replay.file` and `entries` index the zero-based probe arrays. The nested `selector_evidence` keeps the selector pass's original result. The aggregate and route inventory include confirmed module differences. If other files remain unresolved the aggregate still blocks with exit 2. A matching sample never establishes equivalence. Missing dependencies, exceptions, invalid results, a failed cross-check or a resource limit leave the affected files unresolved. Explicit assumption profiles retain diagnostic probes alone. In particular, this engine has no attestation of the requested Unicode 17 runtime profile.
+
+**Trust and isolation.** The MIT-licensed [QuickJS WebAssembly build](https://github.com/justjake/quickjs-emscripten) wraps [QuickJS f1139494](https://github.com/bellard/quickjs/commit/f1139494d18a2053630c5ed3384a42bb70db3c53) with quickjs-emscripten 0.32.0. The worker hashes the exact binary given to WebAssembly. The root lockfile pins the JS bindings and their integrity. An engine upgrade requires reviewing those bindings, the binary digest, runtime schema and conformance results. Trust extends to the tool search path, workspace packages, OS process limits, Node, the WebAssembly implementation and QuickJS semantics. This is concrete execution evidence. It does not prove that every engine or host makes the same observation.
+
+The guest receives no module loader, exported host functions, filesystem, process, environment or network API. Only the trusted host reads the QuickJS packages. Node's permission mode is defense in depth. Untrusted module text is data to Node and executes only in the guest. Each batch has at most 64 witnesses, 1 MiB of serialized input, 5 seconds wall time, 4 CPU seconds, 4 GiB address space and 64 MiB of Node old space. Each side gets an 8 MiB QuickJS heap limit, 256 KiB stack limit and 128 interrupt checks. A timeout or incomplete batch cannot certify a difference. Guest memory limits do not include the whole WebAssembly instance.
+
+On the pinned web comparison the five exports above settle four changed modules. The default native tally is 1,066 equivalent, five different and 583 unresolved. The separate CSP replay brings that to seven different and 581 unresolved. These are direct module claims. A difference in `isImageFile` on a string record, for example, says nothing by itself about whether a file chooser accepts that name.
 
 ## Following witnesses into callers
 
@@ -96,7 +126,7 @@ Only inside this callback, allow finite numeric literals, numeric addition, subt
 
 The [runtime schema](../../parity-cli/runtime.schema.json) accepts legacy `parity.string-probes.v1` results and the current `parity.string-probes.v2` section. V2 adds `string_record` input witnesses and a `records` object on each entry. Its `fields` list identifies the generated shape and `attempted` counts record attempts, including skipped ones. `completed` and `skipped` count all inputs. Rerun with the same Git trees, CLI, compiler, Node version and assumptions. The interpreter digest binds the trusted JS driver. The IR digest hashes the compact serialized Rust probe for that module, including both modules, export list and input corpus. Source spans are half-open UTF-8 byte ranges in the original emitted modules. Tagged values distinguish Booleans from strings. NaN uses the canonical hex payload `7ff8000000000000` for SameValue comparison.
 
-- `NOT_EQUIVALENT` here identifies a concrete difference on at least one direct unary export. It leaves the surrounding unresolved module and aggregate verification status unchanged.
+- `NOT_EQUIVALENT` here identifies a concrete difference on at least one direct unary export. Only a separate successful `string_replay` can turn this evidence into a module verdict.
 - Per-export `TESTED_ONLY` means some pairs completed and no difference was found. `UNSUPPORTED` means no pair completed. An overall probe status of `INCONCLUSIVE` grants no credit. Check diagnostics for worker failures and `truncated` for scheduling or batch limits.
 - The trusted base includes Oxc parsing and symbol resolution, Parity lowering, the trusted tool search path, Linux process limits, the fixed JS interpreter, V8 regex semantics and Unicode tables. No SMT or Lean claim follows from this pass. CI independently compiles trusted fixtures, checks the reported declaration spans and runs the witnesses against the emitted functions on Node and Bun.
 

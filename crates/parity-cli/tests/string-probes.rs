@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 use std::{fs, process::Command};
 use tempfile::tempdir;
 
-fn compare(cases: &[(&str, &str, &str)]) -> Value {
+fn check(cases: &[(&str, &str, &str)], code: i32) -> Value {
     let dir = tempdir().unwrap();
     for (i, folder) in ["a", "b"].iter().enumerate() {
         let path = dir.path().join(folder);
@@ -17,7 +17,31 @@ fn compare(cases: &[(&str, &str, &str)]) -> Value {
         .output()
         .unwrap();
     let report: Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(output.status.code(), Some(2), "{report}");
+    assert_eq!(output.status.code(), Some(code), "{report}");
+    report
+}
+
+fn compare(cases: &[(&str, &str, &str)]) -> Value {
+    check(cases, 2)
+}
+
+fn different(cases: &[(&str, &str, &str)]) -> Value {
+    let report = check(cases, 1);
+    assert_eq!(report["status"], "NOT_EQUIVALENT");
+    assert_eq!(report["evidence_kind"], "runtime_string_replay");
+    assert_eq!(report["coverage"]["different"], cases.len());
+    assert_eq!(report["coverage"]["unresolved"], 0);
+    assert_eq!(
+        report["string_replay"]["confirmed_exports"],
+        report["string_probes"]["different_exports"]
+    );
+    for row in report["changes"].as_array().unwrap() {
+        assert_eq!(row["method"], "string_replay");
+        let file = &report["string_probes"]["files"]
+            [usize::try_from(row["replay"]["file"].as_u64().unwrap()).unwrap()];
+        assert_eq!(file["emitted_sha256"], row["emitted_sha256"]);
+        assert_eq!(file["runtime_path"], row["runtime_path"]);
+    }
     report
 }
 
@@ -52,9 +76,7 @@ fn unicode_case_folding_is_observed_through_guards_and_helpers() {
     let after = before
         .replace("/i.test", "/iu.test")
         .replace("/^.$/", "/^.$/u");
-    let r = compare(&[("cell.ts", before, &after)]);
-    assert_eq!(r["status"], "UNSUPPORTED");
-    assert_eq!(r["coverage"]["unresolved"], 1);
+    let r = different(&[("cell.ts", before, &after)]);
     assert_eq!(r["string_probes"]["different_exports"], 4, "{r}");
     let infer = entry(&r, "infer");
     assert!(infer["skipped"].as_u64().unwrap() > 0);
@@ -142,7 +164,7 @@ fn fallthrough_and_empty_returns_preserve_undefined_and_null() {
         export function shadow(s){const undefined = false;return /^s$/i.test(s) ? undefined : false}
     ";
     let new = old.replace("/i.test", "/iu.test");
-    let r = compare(&[("nullable.js", old, &new)]);
+    let r = different(&[("nullable.js", old, &new)]);
     assert_eq!(r["string_probes"]["different_exports"], 3);
     let empty = &entry(&r, "empty")["counterexamples"][0];
     assert_eq!(empty["original"], json!({"kind":"null"}));
@@ -166,7 +188,7 @@ fn synthesizes_scheme_inputs_and_replays_interpolated_fallbacks() {
         }
     ";
     let after = before.replace("/i.test", "/iu.test");
-    let r = compare(&[
+    let r = different(&[
         ("links.ts", before, &after),
         (
             "other.ts",
@@ -174,7 +196,6 @@ fn synthesizes_scheme_inputs_and_replays_interpolated_fallbacks() {
             "export function removed(s){return false}",
         ),
     ]);
-    assert_eq!(r["coverage"]["unresolved"], 2);
     assert_eq!(r["string_probes"]["different_exports"], 2, "{r}");
     let w = &entry(&r, "normalize")["counterexamples"][0];
     assert_eq!(w["inputs"][0]["payload"], "ſ:");
@@ -198,7 +219,7 @@ fn cooked_templates_and_string_concatenation_preserve_primitive_conversion() {
         export function text(s){return s}
         export function lazy(x){return false + ''}
     ";
-    let r = compare(&[("template.mts", before, after)]);
+    let r = different(&[("template.mts", before, after)]);
     assert_eq!(r["string_probes"]["different_exports"], 1, "{r}");
     let w = &entry(&r, "text")["counterexamples"][0];
     assert_eq!(w["inputs"][0]["payload"], "");
@@ -247,12 +268,11 @@ fn fields_follow_helpers_and_short_circuit_guards_without_a_type_contract() {
         export function plain(s:string){return s.endsWith('png')}
     ";
     let after = before.replace("/i;", "/iu;");
-    let r = compare(&[("filter.ts", before, &after)]);
+    let r = different(&[("filter.ts", before, &after)]);
     assert_eq!(
         r["string_probes"]["schema_version"],
         "parity.string-probes.v2"
     );
-    assert_eq!(r["coverage"]["unresolved"], 1);
     assert_eq!(r["string_probes"]["different_exports"], 1, "{r}");
     let image = entry(&r, "image");
     assert_eq!(image["records"]["fields"], json!(["name", "type"]));
@@ -296,7 +316,7 @@ fn record_reads_are_own_data_only_and_record_values_never_become_primitive_witne
         .replace("return r.x ? r : r", "return false")
         .replace("`${r.x}${r}`", "false")
         .replace("r.x + r", "false");
-    let r = compare(&[("records.js", before, &after)]);
+    let r = different(&[("records.js", before, &after)]);
     assert_eq!(r["string_probes"]["different_exports"], 2, "{r}");
     for (name, key) in [("__proto__", "__proto__"), ("special", "constructor")] {
         let w = &entry(&r, name)["counterexamples"][0];
@@ -321,4 +341,49 @@ fn record_reads_are_own_data_only_and_record_values_never_become_primitive_witne
         assert!(entry(&r, name)["skipped"].as_u64().unwrap() > 0);
     }
     assert_eq!(entry(&r, "limit")["records"]["attempted"], 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn missing_or_timed_out_engine_preserves_only_the_probe() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    for (name, flags) in [("a", "i"), ("b", "iu")] {
+        fs::create_dir(root.join(name)).unwrap();
+        fs::write(
+            root.join(name).join("f.js"),
+            format!("export function f(x){{return /^s$/{flags}.test(x)}}"),
+        )
+        .unwrap();
+    }
+    let node = root.join("node");
+    let path = std::env::var("PATH").unwrap();
+    for (code, expected) in [(127, "INCONCLUSIVE"), (124, "TIMEOUT")] {
+        fs::write(
+            &node,
+            format!(
+                r#"#!/bin/sh
+for arg in "$@"; do
+  if [ "$arg" = "--input-type=module-typescript" ]; then cat >/dev/null; exit {code}; fi
+done
+PATH="${{PATH#*:}}" exec node "$@"
+"#
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&node, fs::Permissions::from_mode(0o700)).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_parity"))
+            .current_dir(root)
+            .env("PATH", format!("{}:{path}", root.display()))
+            .args(["emission", "--runtime", "a", "b"])
+            .output()
+            .unwrap();
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert_eq!(report["string_probes"]["different_exports"], 1, "{report}");
+        assert_eq!(report["string_replay"]["status"], expected);
+        assert_eq!(report["coverage"]["unresolved"], 1);
+        assert_eq!(report["coverage"]["different"], 0);
+    }
 }

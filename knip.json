@@ -2,7 +2,11 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      "entry": ["scripts/check-comments.mts!", ".github/scripts/submit-indexnow.mjs!"],
+      "entry": [
+        "scripts/check-comments.mts!",
+        "crates/parity-cli/src/app/emission/replay.mts",
+        ".github/scripts/submit-indexnow.mjs!"
+      ],
       "project": ["**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}!", "test/**"]
     },
     "apps/web": {

@@ -67,12 +67,12 @@ def check_rotation(cli, folder, validator):
         proc = subprocess.run([cli, "emission", "--runtime", *options, *roots], capture_output=True, timeout=60)
         result = json.loads(proc.stdout)
         validator.validate(result)
-        if (proc.returncode != code or result["status"] != ("UNSUPPORTED" if code else "PROVEN_EQUIVALENT")
-                or result["coverage"]["changed"] != 1 or result["coverage"]["unresolved"] != int(bool(code))):
+        if (proc.returncode != code or result["status"] != ("PROVEN_EQUIVALENT", "NOT_EQUIVALENT", "UNSUPPORTED")[code]
+                or result["coverage"]["changed"] != 1 or result["coverage"]["unresolved"] != int(code == 2)):
             raise RuntimeError("Unexpected rotation coverage")
         return result
 
-    report = check(wrong, [], 2)
+    report = check(wrong, [], 1)
     file, = report["string_probes"]["files"]
     entry, = file["entries"]
     witness, = entry["counterexamples"]

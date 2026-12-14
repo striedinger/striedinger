@@ -2,6 +2,7 @@ use super::{Json, Snapshot, json, sha256};
 use crate::feed;
 use parity_core::string_probe;
 use std::{
+    path::Path,
     process::{Command, Stdio},
     time::Instant,
 };
@@ -11,31 +12,69 @@ const MAX_FILES: usize = 32;
 const MAX_BYTES: usize = 524_288;
 
 pub(in crate::app) fn execute(script: &str, work: &str, report: &mut Json) -> Result<Json, String> {
-    let child = Command::new("/usr/bin/timeout")
-        .args([
-            "-k",
-            "1",
-            "5",
-            "/usr/bin/prlimit",
-            "--as=4294967296",
-            "--core=0",
-            "--cpu=4",
-            "--fsize=0",
-            "--",
-            "node",
-            "--permission",
-            "--max-old-space-size=64",
-            "--regexp-interpret-all",
-            "--disallow-code-generation-from-strings",
-            "-e",
-            script,
-        ])
+    run_node(script, work, report, None)
+}
+
+fn allow_package(command: &mut Command, path: &Path) -> Result<std::path::PathBuf, String> {
+    let target = path.canonicalize().map_err(|_| "Missing QuickJS package")?;
+    for directory in [path, target.as_path()] {
+        command.arg(format!("--allow-fs-read={}", directory.display()));
+    }
+    Ok(target)
+}
+
+fn configure_wasm(command: &mut Command, root: &Path) -> Result<(), String> {
+    command.current_dir(root).args([
+        "--disable-wasm-trap-handler",
+        "--input-type=module-typescript",
+    ]);
+    let modules = root.join("node_modules");
+    let core = allow_package(command, &modules.join("quickjs-emscripten-core"))?;
+    allow_package(
+        command,
+        &modules.join("@jitl/quickjs-wasmfile-release-sync"),
+    )?;
+    let dependencies = core.parent().ok_or("Missing QuickJS dependencies")?;
+    allow_package(command, &dependencies.join("@jitl/quickjs-ffi-types"))?;
+    Ok(())
+}
+
+pub(super) fn run_node(
+    script: &str,
+    work: &str,
+    report: &mut Json,
+    root: Option<&Path>,
+) -> Result<Json, String> {
+    let mut command = Command::new("/usr/bin/timeout");
+    command.args([
+        "-k",
+        "1",
+        "5",
+        "/usr/bin/prlimit",
+        "--as=4294967296",
+        "--core=0",
+        "--cpu=4",
+        "--fsize=0",
+        "--",
+        "node",
+        "--permission",
+        "--max-old-space-size=64",
+        "--regexp-interpret-all",
+    ]);
+    if let Some(root) = root {
+        configure_wasm(&mut command, root)?;
+    } else {
+        command
+            .current_dir("/")
+            .arg("--disallow-code-generation-from-strings");
+    }
+    let child = command
+        .args(["-e", script])
         .env_clear()
         .env(
             "PATH",
             std::env::var_os("PATH").ok_or("missing tool search path")?,
         )
-        .current_dir("/")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

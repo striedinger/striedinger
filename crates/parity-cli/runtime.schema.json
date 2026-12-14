@@ -133,6 +133,7 @@
       "type": "array",
       "items": {
         "oneOf": [
+          { "$ref": "#/$defs/replayChange" },
           { "$ref": "#/$defs/discardedReturns" },
           { "$ref": "#/$defs/arrayForward" },
           { "$ref": "#/$defs/syntax" },
@@ -198,6 +199,7 @@
       "enum": [
         "emitted_byte_identity",
         "emitted_selectors",
+        "runtime_string_replay",
         "partial_emission",
         "runtime_binding_identity",
         "runtime_syntax_identity",
@@ -221,6 +223,7 @@
     "batch_effects": { "$ref": "#/$defs/batchEffects" },
     "string_consumers": { "$ref": "#/$defs/stringConsumers" },
     "string_probes": { "$ref": "#/$defs/stringProbes" },
+    "string_replay": { "$ref": "#/$defs/stringReplay" },
     "assume_global_undefined": { "const": true },
     "assume_regexp_intrinsics": { "const": true },
     "assume_string_intrinsics": { "const": true },
@@ -4667,6 +4670,114 @@
           }
         }
       ]
+    },
+    "stringReplay": {
+      "type": "object",
+      "required": [
+        "engine",
+        "resource_budget",
+        "schema_version",
+        "wasm_sha256",
+        "worker_sha256",
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "trusted_computing_base",
+        "duration_ms",
+        "status"
+      ],
+      "properties": {
+        "engine": { "const": "QuickJS 2025-09-13 f1139494 via quickjs-emscripten 0.32.0" },
+        "resource_budget": {
+          "const": {
+            "address_space_mib": 4096,
+            "batch_bytes": 1048576,
+            "cpu_seconds": 4,
+            "guest_heap_mib": 8,
+            "guest_stack_kib": 256,
+            "heap_mib": 64,
+            "interrupts_per_side": 128,
+            "seconds": 5,
+            "trials": 64
+          }
+        },
+        "schema_version": { "const": "parity.string-replay.v1" },
+        "wasm_sha256": {
+          "const": "105c3bed22d457e43e3d1c3c1c6959fda62a8fe06f0fc8a985303c3a2be72232"
+        },
+        "worker_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "scope": { "type": "string", "minLength": 1 },
+        "input_domain": { "type": "string", "minLength": 1 },
+        "observable_equivalence": { "type": "string", "minLength": 1 },
+        "trusted_computing_base": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 1
+        },
+        "duration_ms": { "type": "number", "minimum": 0 },
+        "status": { "enum": ["NOT_EQUIVALENT", "TIMEOUT", "INCONCLUSIVE"] },
+        "confirmed_exports": { "type": "integer", "minimum": 1, "maximum": 64 },
+        "node": { "type": "string", "minLength": 1 },
+        "diagnostic": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false,
+      "if": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } },
+      "then": { "properties": { "diagnostic": false }, "required": ["node", "confirmed_exports"] },
+      "else": {
+        "properties": { "confirmed_exports": false, "node": false },
+        "required": ["diagnostic"]
+      }
+    },
+    "replayChange": {
+      "type": "object",
+      "required": [
+        "status",
+        "method",
+        "paths",
+        "runtime_path",
+        "source_sha256",
+        "emitted_sha256",
+        "replay"
+      ],
+      "properties": {
+        "status": { "const": "NOT_EQUIVALENT" },
+        "method": { "const": "string_replay" },
+        "paths": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "runtime_path": { "type": "string", "minLength": 1 },
+        "source_sha256": {
+          "type": "array",
+          "items": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "emitted_sha256": {
+          "type": "array",
+          "items": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "replay": {
+          "type": "object",
+          "required": ["file", "entries"],
+          "properties": {
+            "file": { "type": "integer", "minimum": 0, "maximum": 31 },
+            "entries": {
+              "type": "array",
+              "items": { "type": "integer", "minimum": 0, "maximum": 31 },
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     },
     "probeWitness": {
       "type": "object",
@@ -9717,9 +9828,65 @@
     },
     { "$ref": "urn:parity:emission:v1#/$defs/completeReport" },
     { "$ref": "urn:parity:emission:v1#/$defs/resolvedChanges" },
-    { "$ref": "urn:parity:emission:v1#/$defs/selectorResult" },
+    {
+      "if": { "required": ["string_replay"] },
+      "then": {
+        "properties": {
+          "semantic_model": { "const": "isolated-esm-runtime-v3" },
+          "string_probes": {
+            "properties": {
+              "schema_version": { "const": "parity.string-probes.v2" },
+              "status": { "const": "NOT_EQUIVALENT" }
+            }
+          },
+          "selector_evidence": {
+            "properties": { "status": { "enum": ["UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"] } }
+          }
+        },
+        "required": ["semantic_model", "string_probes", "selector_evidence"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "string_replay": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } }
+        },
+        "required": ["string_replay"]
+      },
+      "then": {
+        "properties": {
+          "coverage": { "properties": { "different": { "minimum": 1 } } },
+          "changes": { "contains": { "properties": { "method": { "const": "string_replay" } } } },
+          "status": { "enum": ["UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT", "NOT_EQUIVALENT"] }
+        },
+        "required": ["coverage", "changes", "status"]
+      },
+      "else": {
+        "properties": {
+          "changes": {
+            "not": { "contains": { "properties": { "method": { "const": "string_replay" } } } }
+          },
+          "evidence_kind": { "not": { "const": "runtime_string_replay" } }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "string_replay": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } },
+          "status": { "const": "NOT_EQUIVALENT" }
+        },
+        "required": ["string_replay"]
+      },
+      "then": { "properties": { "evidence_kind": { "const": "runtime_string_replay" } } },
+      "else": {
+        "allOf": [
+          { "$ref": "urn:parity:emission:v1#/$defs/selectorResult" },
+          { "$ref": "urn:parity:emission:v1#/$defs/counterexampleResult" }
+        ]
+      }
+    },
     { "$ref": "urn:parity:emission:v1#/$defs/solverResult" },
-    { "$ref": "urn:parity:emission:v1#/$defs/counterexampleResult" },
     {
       "if": { "required": ["coverage"] },
       "then": { "required": ["comparison_snapshot_sha256"] },
@@ -10163,6 +10330,12 @@
       "then": {
         "required": ["coverage"],
         "if": {
+          "not": {
+            "properties": {
+              "string_replay": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } }
+            },
+            "required": ["string_replay"]
+          },
           "properties": {
             "string_probes": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } }
           }

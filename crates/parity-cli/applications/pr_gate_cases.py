@@ -8,6 +8,7 @@ from web_gate import CASES, CONDITION, commit, queue_witness
 
 
 def check_commits(cli, folder):
+    check_string_replay(cli, folder)
     repo = folder / "git-input"
     web = repo / WEB
     web.mkdir(parents=True)
@@ -64,3 +65,60 @@ def check_commits(cli, folder):
         if result["exit"] != 2:
             raise RuntimeError(result)
     print("Checked immutable web comparisons, counterexample replay and rejection of incomplete evidence")
+
+
+def check_string_replay(cli, folder):
+    repo = folder / "git-exports"
+    web = repo / WEB
+    web.mkdir(parents=True)
+    git(repo, "init", "-q")
+    source = web / "app/test/route.ts"
+    source.parent.mkdir(parents=True)
+    helper = web / "helper.ts"
+    helper.write_text("export const n = 0")
+    original = 'export function infer(s: string){return /^false$/i.test(s) ? false : s}'
+    source.write_text(original)
+    git(repo, "add", "--", WEB)
+    base = commit(repo)
+    source.write_text(original.replace("/i.", "/iu."))
+    for mixed in (False, True):
+        if mixed:
+            helper.write_text("export const n = globalThis.confirm()")
+        git(repo, "add", "--", WEB)
+        candidate = commit(repo, base)
+        out = folder / ("export-mixed" if mixed else "export-single")
+        result = gate(cli, repo, base, candidate, out)
+        if (result["exit"] != (2 if mixed else 1) or result["coverage"]["different"] != 1
+                or result["coverage"]["unresolved"] != int(mixed)):
+            raise RuntimeError(result)
+        report = json.loads((out / "runtime.json").read_bytes())
+        if (report["routes"]["by_entry"][0]["different"] != ["app/test/route.js"]
+                or report["selector_evidence"]["status"] != "UNSUPPORTED"
+                or report["string_replay"]["confirmed_exports"] != 1):
+            raise RuntimeError("Missing export replay or route attribution")
+        if mixed:
+            continue
+        for field in ("missing", "module", "worker", "count", "entry", "equal", "engine"):
+            changed = deepcopy(report)
+            receipt = changed["string_replay"]
+            if field == "missing":
+                del changed["string_replay"]
+            elif field == "module":
+                changed["changes"][0]["emitted_sha256"].reverse()
+            elif field == "worker":
+                receipt["worker_sha256"] = "0" * 64
+            elif field == "count":
+                receipt["confirmed_exports"] += 1
+            elif field == "entry":
+                changed["changes"][0]["replay"]["entries"] = [1]
+            elif field == "equal":
+                example = changed["string_probes"]["files"][0]["entries"][0]["counterexamples"][0]
+                example["candidate"] = example["original"]
+            else:
+                receipt["wasm_sha256"] = "0" * 64
+            try:
+                verify(changed, 1, {"app/test/route.ts"}, base, candidate)
+            except (ValidationError, ValueError):
+                continue
+            raise RuntimeError("Accepted altered replay " + field)
+    print("Checked raw ESM replay in the Git gate, route attribution, mixed patches and seven evidence mutations")
