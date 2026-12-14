@@ -4,11 +4,13 @@ import json
 from jsonschema import ValidationError
 
 from pr_gate import WEB, gate, git, verify
+from script_cases import CHILD, RAW
 from web_gate import CASES, CONDITION, commit, queue_witness
 
 
 def check_commits(cli, folder):
     check_string_replay(cli, folder)
+    check_descriptors(cli, folder)
     repo = folder / "git-input"
     web = repo / WEB
     web.mkdir(parents=True)
@@ -122,3 +124,55 @@ def check_string_replay(cli, folder):
                 continue
             raise RuntimeError("Accepted altered replay " + field)
     print("Checked raw ESM replay in the Git gate, route attribution, mixed patches and seven evidence mutations")
+
+
+def check_descriptors(cli, folder):
+    repo = folder / "git-descriptors"
+    web = repo / WEB
+    page = web / "app/page.tsx"
+    page.parent.mkdir(parents=True)
+    git(repo, "init", "-q")
+    page.write_text(CHILD)
+    git(repo, "add", "--", WEB)
+    base = commit(repo)
+    for i, text in enumerate((RAW, RAW + ";globalThis.confirm()", RAW.replace("JSON.", "other."))):
+        page.write_text(text)
+        git(repo, "add", "--", WEB)
+        candidate = commit(repo, base)
+        out = folder / f"descriptor-{i}"
+        result = gate(cli, repo, base, candidate, out)
+        report = json.loads((out / "runtime.json").read_bytes())
+        if i:
+            if result["exit"] != 2 or "descriptor_replay" in report:
+                raise RuntimeError("Descriptor replay with unrecognized module")
+            continue
+        change, = report["changes"]
+        if (result["exit"] != 1 or report["routes"]["by_entry"][0]["different"] != ["app/page.js"]
+                or change["replay"]["original"] != "children" or change["replay"]["candidate"] != "raw"):
+            raise RuntimeError(result)
+        for field in ("missing", "module", "worker", "match", "prop", "channel", "runtime", "truncated"):
+            changed = deepcopy(report)
+            receipt = changed["descriptor_replay"]
+            witness = changed["changes"][0]["replay"]
+            if field == "missing":
+                del changed["descriptor_replay"]
+            elif field == "module":
+                changed["changes"][0]["emitted_sha256"].reverse()
+            elif field == "worker":
+                receipt["worker_sha256"] = "0" * 64
+            elif field == "match":
+                witness["match"] += 1
+            elif field == "prop":
+                witness["inputs"] = [{"other": {}}]
+            elif field == "channel":
+                witness["candidate"] = witness["original"]
+            elif field == "runtime":
+                receipt["jsx_runtime_sha256"] = "0" * 64
+            else:
+                changed["script_checks"]["analysis"]["truncated"] = True
+            try:
+                verify(changed, 1, {"app/page.tsx"}, base, candidate)
+            except (ValidationError, ValueError):
+                continue
+            raise RuntimeError("Accepted altered descriptor " + field)
+    print("Checked JSX descriptor replay, route attribution, unsupported syntax and eight mutations")

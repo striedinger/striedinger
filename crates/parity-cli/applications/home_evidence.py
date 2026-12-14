@@ -3,6 +3,7 @@ import json
 from browser_build import classify
 from home_gate import CANDIDATE, ENTRY, ORIGINAL, PIN, SNAPSHOTS, digest
 from home_locales import LOCALES, OPTIONS
+from pr_gate import verify_descriptors
 
 
 SCRIPT = "components/json-ld.js"
@@ -27,8 +28,10 @@ def changed_modules(runtime, emitted):
     if (runtime["snapshot_sha256"] != SNAPSHOTS or runtime["origin"]["commit"] != ORIGINAL
             or runtime["origin"]["root"] != "apps/web" or runtime["status"] != "UNSUPPORTED"):
         raise ValueError("Unexpected application comparison")
+    verify_descriptors(runtime)
     row, = [r for r in runtime["routes"]["by_entry"] if r["path"] == ENTRY]
-    if (row["present"] != [True, True] or row["different"] or row["unresolved"] != sorted(REMAINING)
+    if (row["present"] != [True, True] or row["different"] != [SCRIPT]
+            or row["unresolved"] != sorted(REMAINING.keys() - {SCRIPT})
             or len(row["changed"]) != 15 or row["modules"] != 29):
         raise ValueError("Unexpected homepage inventory")
     for files, pin, tree in zip(emitted, PIN, runtime["routes"]["trees"], strict=True):
@@ -41,7 +44,8 @@ def changed_modules(runtime, emitted):
         if not any(path in files for files in emitted):
             continue
         if (path in changes or item["emitted_sha256"] != [files.get(path) for files in emitted]
-                or (path in REMAINING and item["status"] != "UNSUPPORTED")
+                or (path == SCRIPT and (item["method"] != "descriptor_replay" or item["status"] != "NOT_EQUIVALENT"))
+                or (path in REMAINING and path != SCRIPT and item["status"] != "UNSUPPORTED")
                 or (path not in REMAINING and (item["status"] != "PROVEN_EQUIVALENT"
                     or item["method"] not in ("byte_identity", "binding_identity")))):
             raise ValueError("Unexpected change for " + path)

@@ -156,6 +156,8 @@ pub(crate) fn compare(
         "PROVEN_EQUIVALENT" => "emitted_byte_identity",
         "NOT_EQUIVALENT" if report["string_replay"]["status"] == "NOT_EQUIVALENT" =>
             "runtime_string_replay",
+        "NOT_EQUIVALENT" if report["descriptor_replay"]["status"] == "NOT_EQUIVALENT" =>
+            "runtime_descriptor_replay",
         "SOLVER_VERIFIED" | "NOT_EQUIVALENT" => "emitted_selectors",
         _ => "partial_emission",
     });

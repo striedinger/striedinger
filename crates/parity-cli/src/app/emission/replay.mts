@@ -44,13 +44,19 @@ function literal(value: unknown): string {
   throw new TypeError("Invalid replay value");
 }
 
-function matches(source: string, name: string, argument: string, expected: string): boolean {
-  if (source.includes("\0") || !/^[A-Za-z_$][\w$]*$/u.test(name)) return false;
-  using vm = engine.newContext();
+function context() {
+  const vm = engine.newContext();
   vm.runtime.setMemoryLimit(8 * 1024 * 1024);
   vm.runtime.setMaxStackSize(256 * 1024);
   let remaining = 128;
   vm.runtime.setInterruptHandler(() => --remaining <= 0);
+  return { vm, interrupted: () => remaining <= 0 };
+}
+
+function matches(source: string, name: string, argument: string, expected: string): boolean {
+  if (source.includes("\0") || !/^[A-Za-z_$][\w$]*$/u.test(name)) return false;
+  const guest = context();
+  using vm = guest.vm;
   using input = vm.evalCode(argument, "input.js", { type: "global" });
   using output = vm.evalCode(expected, "expected.js", { type: "global" });
   if (input.error || output.error) return false;
@@ -59,7 +65,7 @@ function matches(source: string, name: string, argument: string, expected: strin
   using fn = vm.getProp(subject.value, name);
   if (vm.typeof(fn) !== "function") return false;
   using observed = vm.callFunction(fn, vm.undefined, input.value);
-  return !observed.error && remaining > 0 && vm.sameValue(observed.value, output.value);
+  return !observed.error && !guest.interrupted() && vm.sameValue(observed.value, output.value);
 }
 
 function replay(pair: unknown) {
@@ -104,12 +110,73 @@ function replay(pair: unknown) {
   });
 }
 
+const channel = `element => {
+  const props = element?.props;
+  if (element?.type !== "script" || props?.type !== "application/ld+json") return null;
+  const raw = Object.hasOwn(props, "dangerouslySetInnerHTML");
+  const child = Object.hasOwn(props, "children");
+  if (raw === child) return null;
+  if (child) return props.children === "{}" ? "children" : null;
+  return props.dangerouslySetInnerHTML?.__html === "{}" ? "raw" : null;
+}`;
+
+function observe(source: unknown, name: string, prop: string, runtime: string) {
+  if (typeof source !== "string" || source.includes("\0")) return null;
+  const guest = context();
+  using vm = guest.vm;
+  using react = vm.evalCode(
+    `const exports=Object.create(null);\n${runtime}\nexport const jsx=exports.jsx;`,
+    "react/jsx-runtime",
+    { type: "module" },
+  );
+  using project = vm.evalCode(channel, "project.js", { type: "global" });
+  using input = vm.evalCode(`({[${JSON.stringify(prop)}]: {}})`, "input.js", { type: "global" });
+  if (react.error || project.error || input.error) return null;
+  using subject = vm.evalCode(source, "subject.mjs", { type: "module" });
+  if (subject.error) return null;
+  using fn = vm.getProp(subject.value, name);
+  if (vm.typeof(fn) !== "function") return null;
+  using element = vm.callFunction(fn, vm.undefined, input.value);
+  if (element.error) return null;
+  using result = vm.callFunction(project.value, vm.undefined, element.value);
+  if (result.error || guest.interrupted() || vm.typeof(result.value) !== "string") return null;
+  return vm.getString(result.value);
+}
+
+function batch(work: unknown) {
+  if (Array.isArray(work)) return work.map((pair: unknown) => replay(pair));
+  if (typeof work !== "object" || !work || !("runtime" in work) || !("pairs" in work))
+    throw new TypeError("Invalid batch");
+  const { runtime, pairs } = work;
+  if (
+    typeof runtime !== "string" ||
+    !Array.isArray(pairs) ||
+    createHash("sha256").update(runtime).digest("hex") !==
+      "1e46f15002696985e80c61d47aaa30dabb03c954270a690f5f7dfbbacfa9002b"
+  )
+    throw new TypeError("Unknown JSX runtime");
+  return pairs.map((pair: unknown) => {
+    if (
+      typeof pair !== "object" ||
+      !pair ||
+      !("sources" in pair) ||
+      !("name" in pair) ||
+      !("prop" in pair)
+    )
+      throw new TypeError("Missing JSX trial");
+    const { sources, name, prop } = pair;
+    if (
+      !Array.isArray(sources) ||
+      typeof name !== "string" ||
+      typeof prop !== "string" ||
+      name.includes("\0")
+    )
+      throw new TypeError("Invalid JSX trial");
+    return sources.map((source: unknown) => observe(source, name, prop, runtime));
+  });
+}
+
 const work: unknown = JSON.parse(readFileSync(0, "utf8"));
-if (!Array.isArray(work)) throw new TypeError("Invalid batch");
 process.stdout.write(
-  JSON.stringify({
-    node: process.version,
-    wasm_sha256: hash,
-    results: work.map((pair: unknown) => replay(pair)),
-  }),
+  JSON.stringify({ node: process.version, wasm_sha256: hash, results: batch(work) }),
 );

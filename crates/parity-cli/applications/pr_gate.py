@@ -54,7 +54,30 @@ def inventory(repo, base, candidate):
     return paths, blocked
 
 
+def verify_descriptors(report):
+    receipt = report.get("descriptor_replay", {})
+    rows = [row for row in report["changes"] if row["method"] == "descriptor_replay"]
+    if receipt.get("status") != "NOT_EQUIVALENT":
+        if rows:
+            raise ValueError("Missing descriptor evidence")
+        return
+    worker = HERE.parent / "src/app/emission/replay.mts"
+    matches = report["script_checks"]["analysis"]["matches"]
+    if (len(rows) != receipt["confirmed_exports"] or len(rows) != len(matches)
+            or receipt["worker_sha256"] != hashlib.sha256(worker.read_bytes()).hexdigest()):
+        raise ValueError("Different descriptor worker or counts")
+    for index, (row, pair) in enumerate(zip(rows, matches, strict=True)):
+        before, after = pair["sites"]
+        if (row["runtime_path"] != pair["path"] or row["emitted_sha256"] != pair["emitted_sha256"]
+                or any(before[k] != after[k] for k in ("export", "prop"))
+                or before["channel"] == after["channel"]
+                or row["replay"] != {"match": index, "export": before["export"], "inputs": [{before["prop"]: {}}],
+                                     "original": before["channel"], "candidate": after["channel"]}):
+            raise ValueError("Unbound descriptor witness")
+
+
 def verify_replays(report):
+    verify_descriptors(report)
     receipt = report.get("string_replay", {})
     rows = [row for row in report["changes"] if row["method"] == "string_replay"]
     if receipt.get("status") != "NOT_EQUIVALENT":
