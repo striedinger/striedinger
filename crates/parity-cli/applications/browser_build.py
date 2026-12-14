@@ -203,23 +203,27 @@ def compare_pages(before, after):
 MODES = ["native", "fallback", "abort"]
 
 
-def classify(pair):
+def validate_runs(runs, candidate):
     english = {"lang": "en", "locale_cookies": [], "path": "/?from=test#intro",
                "heading": "Hi there! 👋 I'm Hugo Striedinger"}
     spanish = {"lang": "es", "locale_cookies": ["es"], "path": "/es?from=test#intro",
                "heading": "¡Hola! 👋 Soy Hugo Striedinger"}
+    for item, mode in zip(runs, MODES, strict=True):
+        server = candidate and mode != "native"
+        aborted = server and mode == "abort"
+        if (item["mode"] != mode or item["store"] is not (mode == "native") or item["blocked"]
+                or item["initial"] != english or item["final"] != (english if aborted else spanish)
+                or item["actions"] != (["/?from=test"] if server else [])
+                or item["responses"] != ([200] if server and not aborted else [])
+                or item["errors"] != ([["TypeError", "Failed to fetch"]] if aborted else [])
+                or item["events"] != [["pointerup", "en"], ["click", "en" if candidate else "es"]]):
+            raise ValueError(("Unexpected production replay", item))
+
+
+def classify(pair):
     result = {}
     for runs, candidate in zip(pair, (False, True), strict=True):
-        for item, mode in zip(runs, MODES, strict=True):
-            server = candidate and mode != "native"
-            aborted = server and mode == "abort"
-            if (item["mode"] != mode or item["store"] is not (mode == "native") or item["blocked"]
-                    or item["initial"] != english or item["final"] != (english if aborted else spanish)
-                    or item["actions"] != (["/?from=test"] if server else [])
-                    or item["responses"] != ([200] if server and not aborted else [])
-                    or item["errors"] != ([["TypeError", "Failed to fetch"]] if aborted else [])
-                    or item["events"] != [["pointerup", "en"], ["click", "en" if candidate else "es"]]):
-                raise ValueError(("Unexpected production replay", item))
+        validate_runs(runs, candidate)
     for before, after in zip(*pair, strict=True):
         result[before["mode"]] = {name: "TESTED_ONLY" if before[name] == after[name] else "NOT_EQUIVALENT"
                                   for name in ("events", "actions", "errors", "final")}

@@ -15,6 +15,7 @@ from promise_cases import check_promises
 from async_export_cases import check_exports
 from browser_cases import check_browser
 from home_cases import check_home
+from home_host_cases import check_home_hosts
 from csp_cases import check_csp
 from host_cases import check_host_changes, check_host_proofs, check_host_returns
 from role_cases import check_role_queries
@@ -1952,6 +1953,7 @@ def check_build(cli, folder):
     check_exports(cli, folder, compile_views)
     check_browser()
     check_home()
+    check_home_hosts()
     check_csp(cli, folder)
     source_tree = folder / "source"
     source_tree.mkdir()

@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, posix } from "node:path";
+
+const require = createRequire(process.cwd() + "/package.json");
+const { newQuickJSWASMModuleFromVariant, newVariant } = require("quickjs-emscripten-core");
+const imported = require("@jitl/quickjs-wasmfile-release-sync");
+const wasm = readFileSync(require.resolve("@jitl/quickjs-wasmfile-release-sync/wasm"));
+const peers = createRequire(require.resolve("@testing-library/react"));
+const react = readFileSync(dirname(peers.resolve("react/package.json")) + "/cjs/react.production.js", "utf8");
+
+function digest(bytes) {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+const work = JSON.parse(readFileSync(0, "utf8"));
+assert.equal(digest(react), work.react);
+assert.equal(digest(wasm), work.wasm);
+assert.ok(work.pairs.length > 0 && work.pairs.length <= 32);
+const engine = await newQuickJSWASMModuleFromVariant(
+  newVariant(imported.default ?? imported, { wasmBinary: Uint8Array.from(wasm).buffer }),
+);
+
+const observer = `
+const React = (() => { const exports = {}; ${react}
+return exports; })();
+let trace = "";
+export function lazy(loader) {
+  const descriptor = React.lazy(loader);
+  const payload = descriptor._payload;
+  if (payload._status !== -1 || payload._result !== loader) throw Error("Unexpected descriptor");
+  try {
+    Reflect.construct(Object, [], payload._result);
+    trace += "C";
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    trace += "T";
+  }
+  return descriptor;
+}
+export function readTrace() { return trace; }
+`;
+
+function dependencies(path, requests) {
+  const imports = new Map();
+  for (const [specifier, keys] of requests) {
+    const id = specifier.startsWith(".") ? posix.join(posix.dirname(path), specifier) : specifier;
+    assert.ok(id && id !== path && id !== "observe.mjs" && !id.includes("\0"));
+    const names = imports.get(id) ?? new Set();
+    for (const name of keys) {
+      assert.equal(typeof name, "string");
+      assert.match(name, /^[a-zA-Z_$][a-zA-Z_$0-9]*$/u);
+      assert.notEqual(name, "readTrace");
+      names.add(name);
+    }
+    imports.set(id, names);
+  }
+  assert.ok(imports.size <= 64 && imports.get("react")?.has("lazy"));
+  return Array.from(imports, ([id, names]) => {
+    const source = Array.from(names, (name) => {
+      if (id === "react" && name === "lazy") return observer;
+      return name === "default" ? "export default [];" : "export const " + name + " = [];";
+    }).join("\n");
+    return { id, names: [...names], source };
+  });
+}
+
+function run(path, source, bindings) {
+  using vm = engine.newContext();
+  vm.runtime.setMemoryLimit(8388608);
+  vm.runtime.setMaxStackSize(262144);
+  let remaining = 128;
+  vm.runtime.setInterruptHandler(() => --remaining <= 0);
+  for (const item of [...bindings, { id: path, source }]) {
+    using loaded = vm.evalCode(item.source, item.id, { type: "module" });
+    assert.ok(!loaded.error && remaining > 0 && !vm.runtime.hasPendingJob());
+  }
+  const script = 'import { readTrace } from "react"; export const events = readTrace();';
+  using observed = vm.evalCode(script, "observe.mjs", { type: "module" });
+  assert.ok(!observed.error && remaining > 0 && !vm.runtime.hasPendingJob());
+  using result = vm.getProp(observed.value, "events");
+  assert.equal(vm.typeof(result), "string");
+  const trace = vm.getString(result);
+  assert.match(trace, /^[CT]{1,8}$/u);
+  return Array.from(trace, (result) => result === "C" ? "constructed" : "TypeError");
+}
+
+function replay({path, sources, requests}) {
+  assert.equal(sources.length, 2);
+  const bindings = dependencies(path, requests);
+  return {
+    path, emitted_sha256: sources.map(digest),
+    bindings: bindings.map(({id, names, source}) => ({id, names, sha256: digest(source)})),
+    runs: sources.map((source) => run(path, source, bindings)),
+  };
+}
+
+console.log(JSON.stringify({ node: process.version, wasm: digest(wasm), react: digest(react), observations: work.pairs.map(replay) }));
