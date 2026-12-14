@@ -1,5 +1,7 @@
 mod server;
 pub use server::{StaticRender, static_renders};
+mod linked;
+pub use linked::{linked_renders, render_requests};
 mod paths;
 pub use paths::FramePaths;
 mod obligation;

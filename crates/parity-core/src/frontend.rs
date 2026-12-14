@@ -39,7 +39,7 @@ mod emitted_jsx;
 mod esm_links;
 pub use esm_links::{
     EsmLinks, Initialization, PackageComparison, PackageEntry, PackageInitialization,
-    compare_package, esm_links, initialization, package_initialization,
+    compare_package, esm_links, initialization, package_initialization, package_target,
 };
 mod groups;
 mod hosts;
@@ -53,7 +53,8 @@ pub use continuations::{
 pub use groups::{CallGroupIdentity, call_group_identity};
 pub use hosts::{
     FramePaths, HostChange, InitialRender, ListCheck, MappedReturn, RangeWrite, RoleCheck,
-    StaticRender, SubtreeCheck, VisitCheck, host_changes, static_renders,
+    StaticRender, SubtreeCheck, VisitCheck, host_changes, linked_renders, render_requests,
+    static_renders,
 };
 mod controls;
 pub use controls::{ControlChecks, control_checks};

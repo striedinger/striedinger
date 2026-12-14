@@ -157,6 +157,14 @@ pub(super) fn requests(program: &Program<'_>) -> Option<Vec<Request>> {
 }
 
 impl NamespaceIndex {
+    #[must_use]
+    pub fn render_graph(&self, path: &str) -> Option<Vec<LoadingModule>> {
+        if self.truncated || !project::safe(path) {
+            return None;
+        }
+        self.graph(path, self.edges(path)?)
+    }
+
     fn edges(&self, path: &str) -> Option<Vec<Edge>> {
         let requests = self.modules.get(path)?.requests.as_ref()?;
         requests

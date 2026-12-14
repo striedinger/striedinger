@@ -12,6 +12,7 @@ from referencing import Registry, Resource
 from csp_witness import confirm
 from loading_evidence import verify_loading
 from promise_witness import confirm_promises
+from render_evidence import verify_render_graphs
 
 
 HERE = Path(__file__).resolve().parent
@@ -197,7 +198,10 @@ def verify_regexp_observations(report):
 
 
 def verify_static_renders(report):
+    linked = witnessed_rows(report, "linked_render_replay", "parity.linked-render-replay.v1")
+    verify_render_graphs(report, linked)
     rows = witnessed_rows(report, "static_render_replay", "parity.static-render-replay.v1")
+    rows.extend(linked)
     if not rows:
         return
     selectors = {s["paths"][0]: s for s in report["selector_evidence"]["changes"]}

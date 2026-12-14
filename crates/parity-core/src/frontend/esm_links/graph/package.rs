@@ -4,7 +4,7 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod resolution;
-pub use resolution::PackageEntry;
+pub use resolution::{PackageEntry, package_target};
 
 pub enum PackageComparison<'a> {
     Literal(PackageInitialization<'a>),
