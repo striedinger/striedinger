@@ -3,6 +3,7 @@ from pathlib import Path
 import tempfile
 
 from browser_build import MODEL, check_model, classify, compare_pages, project
+from home_rewrite import compare_builds
 
 
 def reject(function, *args):
@@ -26,6 +27,16 @@ def check_observations():
     server = dict(deferred, mode="fallback", store=False, actions=["/?from=test"], responses=[200])
     failed = dict(server, mode="abort", final=start, responses=[], errors=[["TypeError", "Failed to fetch"]])
     pair = [[native, fallback, abort], [deferred, server, failed]]
+    trial = {"source_listing_sha256": "source", "chromium": "test", "entries": 30,
+             "react_compiler": True, "concurrent_router_queue": True, "source_sha256": "a", "runs": pair[1]}
+    verified = {"source_sha256": ["a", "b"]}
+    changed = dict(deepcopy(trial), source_sha256="b")
+    changed["runs"][2]["final"] = end
+    observed = compare_builds([trial, changed], verified)
+    if observed != {"status": "NOT_EQUIVALENT", "mode": "abort", "field": "final", "original": start, "candidate": end}:
+        raise RuntimeError("Missed production flow mutation")
+    reject(compare_builds, [trial, trial], verified)
+    reject(compare_builds, [trial, dict(changed, runs=[])], verified)
     result = classify(pair)
     if (result["native"]["final"] != "TESTED_ONLY" or result["fallback"]["events"] != "NOT_EQUIVALENT"
             or result["abort"]["final"] != "NOT_EQUIVALENT"):

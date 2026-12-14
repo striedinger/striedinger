@@ -189,15 +189,16 @@ def verify(report, code, paths, base, candidate):
         raise ValueError("Git diff and runtime evidence disagree")
 
 
-def supplement(report, repo, output, summary):
+def supplement(report, repo, output, summary, *, home=None):
     def read_blob(spec):
         return git(repo, "cat-file", "blob", spec)
 
     pending = {row["runtime_path"] for row in report["changes"] if row["status"] == "UNSUPPORTED"}
     confirmed = {}
     coverage = report["coverage"]
-    for kind, replay in (("route", confirm), ("promise", confirm_promises)):
-        evidence = replay(report, read_blob)
+    evidence_sets = [("route", confirm(report, read_blob)),
+                     ("promise", confirm_promises(report, read_blob)), ("home", home)]
+    for kind, evidence in evidence_sets:
         if evidence is None:
             continue
         if (evidence["status"] != "NOT_EQUIVALENT" or not evidence["counterexamples"]

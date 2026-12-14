@@ -1,0 +1,89 @@
+import { JSDOM } from "jsdom";
+import assert from "node:assert/strict";
+import { createElement, version } from "react";
+
+const [, , side, name] = process.argv;
+const events = [];
+const dom = new JSDOM('<html lang="en"><body><div id="root"></div></body></html>', {
+  url: "https://example.invalid/?from=test#intro",
+});
+const { window } = dom;
+const { document } = window;
+Object.assign(globalThis, {
+  window,
+  document,
+  location: window.location,
+  self: window,
+  HTMLElement: window.HTMLElement,
+  reportError: window.reportError.bind(window),
+  requestAnimationFrame: setImmediate,
+  cancelAnimationFrame: clearImmediate,
+  locale: "en",
+  router: { push(url) { events.push(["push", url]); } },
+});
+
+const { createRoot } = await import("react-dom/client");
+const { flushSync } = await import("react-dom");
+const api = await import("./" + side + "/" + name);
+const root = createRoot(document.querySelector("#root"));
+
+function checkError() {
+  const error = Object.assign(Error("demo"), { digest: "demo" });
+  window.addEventListener("error", (event) => {
+    event.preventDefault();
+    events.push(["window", event.error === error]);
+  });
+  const previous = console.error;
+  console.error = (item, ...args) => {
+    if (item === error) events.push(["console", true]);
+    else previous(item, ...args);
+  };
+  try {
+    const retry = () => events.push(["retry"]);
+    flushSync(() => root.render(createElement(api.ToolError, { error, retry })));
+    const alert = document.querySelector('[role="alert"]');
+    assert.ok(alert.textContent.includes("Reference: demo"));
+    const button = alert.querySelector("button");
+    assert.equal(button.textContent, "Try again");
+    button.click();
+  } finally {
+    console.error = previous;
+  }
+}
+
+async function checkSelection() {
+  const wait = Promise.withResolvers();
+  document.cookie = "locale=en; path=/";
+  const writes = [];
+  const store = {
+    async set(options) {
+      assert.deepEqual([options.name, options.value, options.path, options.sameSite], ["locale", "es", "/", "lax"]);
+      writes.push(options.value);
+      await wait.promise;
+      document.cookie = options.name + "=" + options.value + "; path=/";
+    },
+  };
+  Object.defineProperty(window,"cookieStore",{value:store});
+  globalThis.cookieStore = store;
+  const props = { focusOnMount: false, openOnMount: false, locale: "en", label: "Language" };
+  flushSync(() => root.render(createElement(api.LanguageSelect, props)));
+  function observe() {
+    events.push(["view", document.documentElement.lang, document.cookie]);
+  }
+  globalThis.choose(null);
+  globalThis.choose("invalid");
+  observe();
+  globalThis.choose("es");
+  observe();
+  wait.resolve();
+  await new Promise((resolve) => setImmediate(resolve));
+  observe();
+  events.push(["writes", ...writes]);
+}
+
+if (name === "components/tool-error") checkError();
+else if (name === "components/language-select") await checkSelection();
+else throw new Error("Unknown probe");
+root.unmount();
+window.close();
+console.log(JSON.stringify({ node: process.version, version, events }));

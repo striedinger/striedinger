@@ -8,6 +8,8 @@ from jsonschema import ValidationError
 
 from home_gate import CANDIDATE, ORIGINAL, ROOT, SNAPSHOTS, digest, git
 from home_verdict import store
+from home_witness import confirm_home
+from loader_witness import observe_loaders
 from pr_gate import SUCCESS, WEB, supplement, verify_results
 
 
@@ -69,7 +71,15 @@ def scan(cli, output, profile, paths):
     coverage = report["coverage"]
     status = report["status"]
     if status == "UNSUPPORTED" and not flags:
-        coverage = supplement(report, ROOT, output, result)
+        coverage = supplement(report, ROOT, output, result, home=confirm_home(report))
+        registration = observe_loaders(report)
+        artifact = output / "loader-registrations.json"
+        store(artifact, registration)
+        observations = registration["observations"]
+        result["separate_registration_check"] = {
+            "sha256": digest(artifact.read_bytes()), "scope": registration["scope"],
+            "modules": len(observations), "registrations": sum(len(item["runs"][0]) for item in observations),
+        }
         if not coverage["unresolved"]:
             status = "NOT_EQUIVALENT"
     routes = inventory(report, result.get("confirmed", {}))
@@ -98,7 +108,7 @@ def audit(output):
         result.update(status=status, exit=0 if status in SUCCESS else 1 if status == "NOT_EQUIVALENT" else 2)
     except subprocess.TimeoutExpired:
         result.update(status="TIMEOUT")
-    except (ValueError, OSError, KeyError, TypeError, subprocess.CalledProcessError, ValidationError) as error:
+    except (ValueError, RuntimeError, OSError, KeyError, TypeError, subprocess.CalledProcessError, ValidationError) as error:
         result.update(error=type(error).__name__, diagnostic=str(error)[:400])
     result["wall_s"] = monotonic() - start
     store(output / "summary.json", result)
