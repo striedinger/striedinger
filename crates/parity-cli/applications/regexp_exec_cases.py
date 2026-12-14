@@ -149,11 +149,15 @@ def check_regexp_exec(cli, folder):
     report, _ = run(mixed, 2)
     if report["coverage"]["different"] != len(CALLS) or report["coverage"]["unresolved"] != len(blocked):
         raise RuntimeError(report["coverage"])
-    for dep in ("export const marker = 2;", "export const marker = work();",
-                "import {value} from './outer.mjs';export const marker = 1;", "export const missing = 1;"):
+    for dep, method in (
+        ("export const marker = 2;", None),
+        ("export const marker = work();", None),
+        ("import {value} from './outer.mjs';export const marker = 1;", "loading_replay"),
+        ("export const missing = 1;", "namespace_replay"),
+    ):
         report, _ = run([trees[0], {**trees[1], "leaf.mjs": dep}], 2)
         differences = [(r["runtime_path"], r["method"]) for r in report["changes"] if r["status"] == "NOT_EQUIVALENT"]
-        expected = [("leaf.mjs", "namespace_replay")] if "missing" in dep else []
+        expected = [("leaf.mjs", method)] if method else []
         if differences != expected or "regexp_exec_replay" in report:
             raise RuntimeError((dep, differences))
     broken = [{**t, "leaf.mjs": "export const missing = 1;"} for t in trees]

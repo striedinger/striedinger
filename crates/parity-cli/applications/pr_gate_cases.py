@@ -204,6 +204,13 @@ def check_namespaces(cli, folder):
         out = folder / ("namespace-" + case)
         result = gate(cli, repo, base, candidate, out)
         report = json.loads((out / "runtime.json").read_bytes())
+        if case in ("modified", "effect"):
+            entry = report["changes"][0]
+            if (result["exit"] != 1 or "namespace_replay" in report or entry["method"] != "loading_replay"
+                    or entry["replay"]["denied"] != "../leaf"
+                    or entry["replay"]["observations"]["restricted"] != ["linked", "denied"]):
+                raise RuntimeError("Expected only a loading witness for the page")
+            continue
         if case != "single":
             if result["exit"] != 2 or "namespace_replay" in report or report["changes"][0]["status"] != "UNSUPPORTED":
                 raise RuntimeError(result)

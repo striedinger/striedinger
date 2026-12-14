@@ -1,6 +1,6 @@
 # Locating async registration changes
 
-`parity emission --runtime` can report `async_probes` on unsupported emitted modules. A registration change may affect callback ordering even when both variants look like ordinary Promise use. The report helps decide what to inspect. It gives **zero verification credit**. Missing evidence says nothing about the presence or safety of async code.
+`parity emission --runtime` can report `async_probes` on unsupported emitted modules and on modules distinguished by [static loading](emission.md#replaying-a-denied-static-module-request). Loading evidence and registration observations have independent scopes. A registration change may affect callback ordering even when both variants look like ordinary Promise use. The report helps decide what to inspect. It gives **zero verification credit**. Missing evidence says nothing about the presence or safety of async code.
 
 ```sh
 target/release/parity emission --runtime --against 7a3cf79aa607462cf73782ca5bc2a707d70b080a --root apps/web > report.json

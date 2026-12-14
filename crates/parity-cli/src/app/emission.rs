@@ -8,6 +8,7 @@ mod hosts;
 mod initialization;
 mod joins;
 mod keys;
+mod loading;
 mod pairs;
 pub(in crate::app) mod probes;
 mod producers;
@@ -209,6 +210,8 @@ fn summarize(
             "runtime_capture_replay",
         "NOT_EQUIVALENT" if report["dispatch_replay"]["status"] == "NOT_EQUIVALENT" =>
             "runtime_dispatch_replay",
+        "NOT_EQUIVALENT" if report["loading_replay"]["status"] == "NOT_EQUIVALENT" =>
+            "runtime_loading_replay",
         "SOLVER_VERIFIED" | "NOT_EQUIVALENT" => "emitted_selectors",
         _ => "partial_emission",
     });
@@ -310,6 +313,9 @@ fn results(
         replay::captures::run(outputs, &mut entries, report);
         replay::dispatch::run(outputs, identities, &mut entries, report);
         replay::iterations::run(iterations, &mut entries, report);
+        if let Some(indices) = namespaces {
+            loading::run(indices, outputs, identities, &mut entries, report);
+        }
     }
     let count = |s: &str| entries.iter().filter(|e| e["status"] == s).count();
     let verified = count("SOLVER_VERIFIED");

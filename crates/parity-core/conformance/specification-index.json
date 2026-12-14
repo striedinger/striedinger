@@ -762,6 +762,30 @@
       "line": 40157,
       "url": "https://tc39.es/ecma262/#sec-%25regexpstringiteratorprototype%25.next",
       "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L40157"
+    },
+    {
+      "id": "sec-LoadRequestedModules",
+      "line": 27409,
+      "url": "https://tc39.es/ecma262/#sec-LoadRequestedModules",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L27409"
+    },
+    {
+      "id": "sec-ContinueModuleLoading",
+      "line": 27475,
+      "url": "https://tc39.es/ecma262/#sec-ContinueModuleLoading",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L27475"
+    },
+    {
+      "id": "sec-FinishLoadingImportedModule",
+      "line": 29324,
+      "url": "https://tc39.es/ecma262/#sec-FinishLoadingImportedModule",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L29324"
+    },
+    {
+      "id": "sec-moduledeclarationlinking",
+      "line": 27499,
+      "url": "https://tc39.es/ecma262/#sec-moduledeclarationlinking",
+      "snapshot": "https://github.com/tc39/ecma262/blob/7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1/spec.html#L27499"
     }
   ]
 }

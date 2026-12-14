@@ -45,6 +45,20 @@ pub(super) fn run_node(
     report: &mut Json,
     root: Option<&Path>,
 ) -> Result<Json, String> {
+    run_worker(script, work, report, root, false)
+}
+
+pub(super) fn link_modules(work: &str, report: &mut Json) -> Result<Json, String> {
+    run_worker(super::loading::WORKER, work, report, None, true)
+}
+
+fn run_worker(
+    script: &str,
+    work: &str,
+    report: &mut Json,
+    root: Option<&Path>,
+    linking: bool,
+) -> Result<Json, String> {
     let mut command = Command::new("/usr/bin/timeout");
     command.args([
         "-k",
@@ -67,6 +81,12 @@ pub(super) fn run_node(
         command
             .current_dir("/")
             .arg("--disallow-code-generation-from-strings");
+    }
+    if linking {
+        command.args([
+            "--experimental-vm-modules",
+            "--disable-warning=ExperimentalWarning",
+        ]);
     }
     let child = command
         .args(["-e", script])

@@ -89,7 +89,9 @@ def check_joins(cli, folder, validator, emission):
     report = json.loads(proc.stdout)
     validator.validate(report)
     evidence = report["join_checks"]
-    if (proc.returncode != 2 or report["status"] != "UNSUPPORTED" or report["coverage"]["unresolved"] != 1
+    if (proc.returncode != 1 or report["status"] != "NOT_EQUIVALENT" or report["coverage"]["unresolved"]
+            or report["evidence_kind"] != "runtime_loading_replay"
+            or report["changes"][0]["replay"]["denied"] != "./helper.mjs"
             or not evidence["replay_matched"] or len(evidence["paths"]) != 3):
         raise RuntimeError(report)
     for edit in (dict(evidence, status="PROVEN_EQUIVALENT"), dict(evidence, abstract_rule={}),

@@ -7,6 +7,14 @@ use crate::frontend::project;
 use oxc_ast::ast::{Expression, ImportDeclarationSpecifier, VariableDeclarationKind};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod loading;
+pub use loading::{LoadingModule, LoadingPlan};
+
+struct IndexedModule {
+    surface: Option<Surface>,
+    requests: Option<Vec<loading::Request>>,
+}
+
 struct Surface {
     names: Vec<String>,
     requests: BTreeMap<String, BTreeSet<String>>,
@@ -14,7 +22,7 @@ struct Surface {
 
 #[derive(Default)]
 pub struct NamespaceIndex {
-    modules: BTreeMap<String, Option<Surface>>,
+    modules: BTreeMap<String, IndexedModule>,
     truncated: bool,
 }
 
@@ -92,7 +100,13 @@ impl NamespaceIndex {
             || path.len() > 1024
             || self
                 .modules
-                .insert(path.to_owned(), surface(program))
+                .insert(
+                    path.to_owned(),
+                    IndexedModule {
+                        surface: surface(program),
+                        requests: loading::requests(program),
+                    },
+                )
                 .is_some()
         {
             self.truncated = true;
@@ -114,7 +128,7 @@ impl NamespaceIndex {
             {
                 return None;
             }
-            let module = self.modules.get(&target)?.as_ref()?;
+            let module = self.modules.get(&target)?.surface.as_ref()?;
             if !module.requests.is_empty()
                 || !imports.iter().all(|name| module.names.contains(name))
             {
@@ -129,8 +143,8 @@ impl NamespaceIndex {
 
     pub fn differences<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = NamespacePair<'a>> {
         self.modules.iter().filter_map(move |(path, original)| {
-            let left = original.as_ref()?;
-            let right = other.modules.get(path)?.as_ref()?;
+            let left = original.surface.as_ref()?;
+            let right = other.modules.get(path)?.surface.as_ref()?;
             if self.truncated || other.truncated || left.names == right.names {
                 return None;
             }

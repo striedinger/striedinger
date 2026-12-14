@@ -1,0 +1,72 @@
+"use strict";
+
+const { SourceTextModule } = require("node:vm");
+const { readFileSync } = require("node:fs");
+const { createHash } = require("node:crypto");
+
+function instantiate(record, sources) {
+  const text = sources[record.sha256];
+  if (typeof text !== "string" || createHash("sha256").update(text).digest("hex") !== record.sha256)
+    throw new Error("Stale module");
+  const module = new SourceTextModule(text, { identifier: record.path });
+  const names = new Set();
+  for (const request of module.moduleRequests) {
+    if (request.phase !== "evaluation" || Object.keys(request.attributes).length)
+      throw new Error("Unsupported module request");
+    names.add(request.specifier);
+  }
+  if (names.size !== record.requests.length ||
+      [...names].some((name, index) => name !== record.requests[index].specifier))
+    throw new Error("Mismatched static requests");
+  return module;
+}
+
+async function link(root, world, denied, sources) {
+  const records = new Map(world.map((m) => [m.path, m]));
+  records.set(root.path, root);
+  const entry = instantiate(root, sources);
+  const modules = new Map([[root.path, entry]]);
+  const token = Object.freeze(Object.create(null));
+  function resolve(specifier, referrer) {
+    if (referrer === entry && specifier === denied) return Promise.reject(token);
+    const { target } = records.get(referrer.identifier).requests.find((r) => r.specifier === specifier);
+    if (!modules.has(target)) modules.set(target, instantiate(records.get(target), sources));
+    return modules.get(target);
+  }
+  try {
+    await entry.link(resolve);
+  } catch (reason) {
+    if (reason === token) return "denied";
+    throw reason;
+  }
+  if (entry.status !== "linked") throw new Error("Incomplete linkage");
+  return "linked";
+}
+
+async function observe({ side, denied, graphs }, sources) {
+  const result = { control: [], restricted: [], shared_control: [], shared_restricted: [] };
+  for (const [i, graph] of graphs.entries()) {
+    const root = graph[0];
+    const control = await link(root, graph, null, sources);
+    const restricted = await link(root, graph, denied, sources);
+    result.control.push(control);
+    result.restricted.push(restricted);
+    result.shared_control.push(i === side ? control : await link(root, graphs[side], null, sources));
+    result.shared_restricted.push(i === side ? restricted : await link(root, graphs[side], denied, sources));
+  }
+  return result;
+}
+
+async function main() {
+  const { sources, trials } = JSON.parse(readFileSync(0, "utf8"));
+  const results = [];
+  for (const trial of trials) {
+    try {
+      results.push(await observe(trial, sources));
+    } catch {
+      results.push(null);
+    }
+  }
+  process.stdout.write(JSON.stringify({ node: process.version, v8: process.versions.v8, results }));
+}
+main().catch(() => { process.exitCode = 1; });
