@@ -8,7 +8,7 @@ mod hosts;
 mod joins;
 mod keys;
 mod pairs;
-mod probes;
+pub(in crate::app) mod probes;
 mod producers;
 mod routes;
 mod runtime;

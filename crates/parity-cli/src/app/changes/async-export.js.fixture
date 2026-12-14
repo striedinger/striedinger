@@ -1,0 +1,35 @@
+"use strict";
+
+function ordinary(receiver) {
+  return receiver.field;
+}
+async function asynchronous(receiver) {
+  return receiver.field;
+}
+async function observe(fn) {
+  let constructible = true;
+  try {
+    Reflect.construct(Object, [], fn);
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    constructible = false;
+  }
+  let pending;
+  try {
+    pending = fn(null);
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    return { constructible, completion: "throw_type_error" };
+  }
+  if (!(pending instanceof Promise)) throw new Error("Expected a promise");
+  try {
+    await pending;
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    return { constructible, completion: "reject_type_error" };
+  }
+  throw new Error("Expected rejection");
+}
+Promise.all([observe(asynchronous), observe(ordinary)]).then(function report(results) {
+  process.stdout.write(JSON.stringify({ node: process.version, results }));
+});

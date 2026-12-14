@@ -31,7 +31,8 @@
         "selector-jsx-v7",
         "selector-jsx-v8",
         "selector-branches-v1",
-        "selector-bindings-v1"
+        "selector-bindings-v1",
+        "selector-exports-v1"
       ]
     },
     "status": { "$ref": "#/$defs/status" },
@@ -65,7 +66,8 @@
               "selector-jsx-v7",
               "selector-jsx-v8",
               "selector-branches-v1",
-              "selector-bindings-v1"
+              "selector-bindings-v1",
+              "selector-exports-v1"
             ]
           }
         }
@@ -169,13 +171,16 @@
               "selector-jsx-v7",
               "selector-jsx-v8",
               "selector-branches-v1",
-              "selector-bindings-v1"
+              "selector-bindings-v1",
+              "selector-exports-v1"
             ]
           }
         }
       },
       "else": {
-        "properties": { "semantic_model": { "enum": ["selector-js-v1", "selector-js-v2"] } }
+        "properties": {
+          "semantic_model": { "enum": ["selector-js-v1", "selector-js-v2", "selector-exports-v1"] }
+        }
       }
     },
     {
@@ -206,7 +211,8 @@
               "selector-jsx-v7",
               "selector-jsx-v8",
               "selector-branches-v1",
-              "selector-bindings-v1"
+              "selector-bindings-v1",
+              "selector-exports-v1"
             ]
           }
         }
@@ -232,7 +238,8 @@
               "selector-jsx-v7",
               "selector-jsx-v8",
               "selector-branches-v1",
-              "selector-bindings-v1"
+              "selector-bindings-v1",
+              "selector-exports-v1"
             ]
           }
         }
@@ -265,7 +272,8 @@
               "selector-jsx-v7",
               "selector-jsx-v8",
               "selector-branches-v1",
-              "selector-bindings-v1"
+              "selector-bindings-v1",
+              "selector-exports-v1"
             ]
           }
         }
@@ -297,7 +305,8 @@
               "selector-jsx-v7",
               "selector-jsx-v8",
               "selector-branches-v1",
-              "selector-bindings-v1"
+              "selector-bindings-v1",
+              "selector-exports-v1"
             ]
           }
         }
@@ -325,7 +334,12 @@
       "then": {
         "properties": {
           "semantic_model": {
-            "enum": ["selector-jsx-v8", "selector-branches-v1", "selector-bindings-v1"]
+            "enum": [
+              "selector-jsx-v8",
+              "selector-branches-v1",
+              "selector-bindings-v1",
+              "selector-exports-v1"
+            ]
           }
         }
       },
@@ -351,7 +365,9 @@
       },
       "then": {
         "properties": {
-          "semantic_model": { "enum": ["selector-branches-v1", "selector-bindings-v1"] }
+          "semantic_model": {
+            "enum": ["selector-branches-v1", "selector-bindings-v1", "selector-exports-v1"]
+          }
         }
       },
       "else": { "properties": { "semantic_model": { "not": { "const": "selector-branches-v1" } } } }
@@ -374,8 +390,39 @@
           }
         }
       },
-      "then": { "properties": { "semantic_model": { "const": "selector-bindings-v1" } } },
+      "then": {
+        "properties": {
+          "semantic_model": { "enum": ["selector-bindings-v1", "selector-exports-v1"] }
+        }
+      },
       "else": { "properties": { "semantic_model": { "not": { "const": "selector-bindings-v1" } } } }
+    },
+    {
+      "if": {
+        "properties": {
+          "changes": {
+            "contains": {
+              "required": ["obligations"],
+              "properties": {
+                "obligations": {
+                  "contains": {
+                    "required": ["kind"],
+                    "properties": { "kind": { "const": "async_export" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": ["semantic_model", "specification_revision"],
+        "properties": {
+          "semantic_model": { "const": "selector-exports-v1" },
+          "specification_revision": { "type": "string", "pattern": "^[a-f0-9]{40}$" }
+        }
+      },
+      "else": { "properties": { "semantic_model": { "not": { "const": "selector-exports-v1" } } } }
     },
     {
       "if": { "properties": { "status": { "enum": ["SOLVER_VERIFIED", "NOT_EQUIVALENT"] } } },
@@ -483,7 +530,8 @@
             "jsx_module_order_condition",
             "branch_condition",
             "object_function",
-            "strict_branch_swap"
+            "strict_branch_swap",
+            "async_export"
           ]
         },
         "query_reused": { "type": "boolean" },
@@ -702,8 +750,12 @@
         {
           "if": { "$ref": "#/$defs/fail" },
           "then": {
-            "required": ["ir", "query_sha256", "z3", "node"],
-            "properties": { "counterexamples": { "minItems": 1 } }
+            "if": { "required": ["kind"], "properties": { "kind": { "const": "async_export" } } },
+            "then": { "$ref": "#/$defs/exportDifference" },
+            "else": {
+              "required": ["ir", "query_sha256", "z3", "node"],
+              "properties": { "counterexamples": { "minItems": 1 } }
+            }
           }
         },
         {
@@ -941,6 +993,11 @@
             }
           },
           "else": { "not": { "required": ["object_input"] } }
+        },
+        {
+          "if": { "required": ["kind"], "properties": { "kind": { "const": "async_export" } } },
+          "then": { "$ref": "#/$defs/fail" },
+          "else": { "properties": { "export": false } }
         }
       ]
     },
@@ -1051,6 +1108,164 @@
           }
         }
       }
+    },
+    "exportObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["constructible"],
+      "properties": {
+        "constructible": { "type": "boolean" },
+        "completion": { "enum": ["throw_type_error", "reject_type_error"] }
+      }
+    },
+    "asyncExport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["async_side", "declarations", "null_read"],
+      "properties": {
+        "async_side": { "enum": [0, 1] },
+        "declarations": {
+          "$ref": "#/$defs/pair",
+          "items": {
+            "$ref": "#/$defs/pair",
+            "items": { "type": "integer", "minimum": 0, "maximum": 65536 }
+          }
+        },
+        "null_read": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["receiver", "property", "parameter"],
+              "properties": {
+                "receiver": { "$ref": "#/$defs/text" },
+                "property": { "$ref": "#/$defs/text" },
+                "parameter": { "type": ["integer", "null"], "minimum": 0, "maximum": 15 }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "exportDifference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "status",
+        "name",
+        "parameters",
+        "export",
+        "node",
+        "interpreter_sha256",
+        "counterexamples"
+      ],
+      "properties": {
+        "kind": { "const": "async_export" },
+        "status": { "const": "NOT_EQUIVALENT" },
+        "name": { "$ref": "#/$defs/text" },
+        "parameters": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/text" } },
+        "export": { "$ref": "#/$defs/asyncExport" },
+        "node": { "$ref": "#/$defs/text" },
+        "interpreter_sha256": { "$ref": "#/$defs/hash" },
+        "counterexamples": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["inputs", "original", "candidate", "replay"],
+            "properties": {
+              "inputs": { "type": "array", "items": { "const": { "kind": "null" } } },
+              "original": { "$ref": "#/$defs/exportObservation" },
+              "candidate": { "$ref": "#/$defs/exportObservation" },
+              "replay": { "$ref": "#/$defs/text" }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "export": { "properties": { "async_side": { "const": 0 } } } } },
+          "then": {
+            "properties": {
+              "counterexamples": {
+                "items": {
+                  "properties": {
+                    "original": {
+                      "properties": {
+                        "constructible": { "const": false },
+                        "completion": { "const": "reject_type_error" }
+                      }
+                    },
+                    "candidate": {
+                      "properties": {
+                        "constructible": { "const": true },
+                        "completion": { "const": "throw_type_error" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "counterexamples": {
+                "items": {
+                  "properties": {
+                    "original": {
+                      "properties": {
+                        "constructible": { "const": true },
+                        "completion": { "const": "throw_type_error" }
+                      }
+                    },
+                    "candidate": {
+                      "properties": {
+                        "constructible": { "const": false },
+                        "completion": { "const": "reject_type_error" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "export": { "properties": { "null_read": { "type": "null" } } } }
+          },
+          "then": {
+            "properties": {
+              "counterexamples": {
+                "items": {
+                  "properties": {
+                    "original": { "properties": { "completion": false } },
+                    "candidate": { "properties": { "completion": false } },
+                    "inputs": { "maxItems": 0 }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "counterexamples": {
+                "items": {
+                  "properties": {
+                    "original": { "required": ["completion"] },
+                    "candidate": { "required": ["completion"] },
+                    "inputs": { "maxItems": 16 }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

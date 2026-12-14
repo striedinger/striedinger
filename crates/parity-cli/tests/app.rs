@@ -2281,3 +2281,47 @@ fn missing_subtrees_and_gitlinks_block_commit_comparison() {
     git(root, &["commit", "-qm", "nested"]);
     run(root, &args, 2);
 }
+
+#[test]
+fn async_export_replay_is_required_and_never_erases_an_unresolved_edit() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    write(
+        root,
+        "a/request.mjs",
+        "export async function load(x){return x.client.get()}",
+    );
+    write(
+        root,
+        "b/request.mjs",
+        "export function load(x){return x.client.get()}",
+    );
+    let args = ["changes", "a", "b"];
+    let missing = Command::new(env!("CARGO_BIN_EXE_parity"))
+        .current_dir(root)
+        .env("PATH", root)
+        .args(args)
+        .output()
+        .unwrap();
+    assert_eq!(missing.status.code(), Some(2));
+    let failed: Value = serde_json::from_slice(&missing.stdout).unwrap();
+    assert_eq!(failed["status"], "INCONCLUSIVE");
+    assert_eq!(failed["coverage"]["different"], 0);
+    assert_eq!(failed["coverage"]["unresolved"], 1);
+
+    write(root, "a/opaque.js", "throw Error('a')");
+    write(root, "b/opaque.js", "throw Error('b')");
+    let mixed = run(root, &args, 2);
+    assert_eq!(mixed["coverage"]["different"], 1);
+    assert_eq!(mixed["coverage"]["unresolved"], 1);
+    let item = &mixed["changes"][1]["obligations"][0];
+    assert_eq!(
+        item["export"]["null_read"],
+        json!({"receiver":"x","property":"client","parameter":0})
+    );
+    assert_eq!(
+        item["counterexamples"][0]["inputs"],
+        json!([{"kind":"null"}])
+    );
+    assert!(item.get("z3").is_none());
+}

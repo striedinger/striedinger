@@ -17,6 +17,8 @@ pub use array_callbacks::{
     ArrayCallback, ArrayComparison, ArrayComposition, ArrayPatterns, array_callbacks,
     compose_array_callbacks,
 };
+mod async_export;
+pub use async_export::{AsyncExport, NullRead, async_export};
 mod bindings;
 mod choices;
 pub use choices::{

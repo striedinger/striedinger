@@ -11,6 +11,7 @@ from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 from batch_gate_cases import check_batch
 from pr_gate_cases import check_commits
+from async_export_cases import check_exports
 from browser_cases import check_browser
 from home_cases import check_home
 from csp_cases import check_csp
@@ -1945,6 +1946,7 @@ console.log(JSON.stringify([traces, Function.prototype.toString.call(render)]));
 def check_build(cli, folder):
     check_batch()
     check_commits(cli, folder)
+    check_exports(cli, folder, compile_views)
     check_browser()
     check_home()
     check_csp(cli, folder)

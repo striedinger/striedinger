@@ -10,7 +10,7 @@ const REPLAY: &str = include_str!("probes.js.fixture");
 const MAX_FILES: usize = 32;
 const MAX_BYTES: usize = 524_288;
 
-pub(super) fn execute(script: &str, work: &str, report: &mut Json) -> Result<Json, String> {
+pub(in crate::app) fn execute(script: &str, work: &str, report: &mut Json) -> Result<Json, String> {
     let child = Command::new("/usr/bin/timeout")
         .args([
             "-k",
