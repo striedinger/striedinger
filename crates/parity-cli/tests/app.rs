@@ -2425,3 +2425,97 @@ fn async_checks_do_not_erase_effects_or_infer_synchronous_helpers() {
         "UNSUPPORTED"
     );
 }
+
+#[test]
+fn promise_plans_require_the_same_calls_or_a_replayed_witness() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    for (before, after) in [
+        (
+            "(x || y).then(a,b).catch(a)",
+            "(x ? x : y).then(a,b).catch(a)",
+        ),
+        (
+            "await a(await (x && y).then(b))",
+            "await a(await (x ? y : x).then(b))",
+        ),
+        (
+            "(x ?? y).then()",
+            "(x === undefined || x === null ? y : x).then()",
+        ),
+    ] {
+        for (side, term) in [("a", before), ("b", after)] {
+            write(
+                root,
+                &format!("{side}/f.js"),
+                &format!("export async function f(x,y,a,b){{return {term}}}"),
+            );
+        }
+        let r = run(root, &["changes", "a", "b"], 0);
+        assert_eq!(r["semantic_model"], "selector-promise-v1");
+        assert_eq!(r["status"], "SOLVER_VERIFIED");
+    }
+    for (before, after, source) in [
+        ("p.then(a)", "a(await p)", "fulfilled"),
+        ("await p.then(a)", "await a(await p)", "throwing_then"),
+        ("p.then(a,b)", "p.then(a)", "rejected"),
+        ("p.then(a).then(b)", "p.then(b).then(a)", "fulfilled"),
+        ("p.catch(b)", "p.then()", "rejected"),
+    ] {
+        for (side, term) in [("a", before), ("b", after)] {
+            write(
+                root,
+                &format!("{side}/f.js"),
+                &format!("export async function f(a,p,b){{return {term}}}"),
+            );
+        }
+        let r = run(root, &["changes", "a", "b"], 1);
+        let entry = &r["changes"][0]["obligations"][0];
+        let w = &entry["counterexamples"][0];
+        assert_eq!(w["inputs"][1]["source"], source);
+        assert_ne!(w["original"], w["candidate"]);
+        assert!(entry.get("query_sha256").is_none());
+        assert_eq!(r["resource_usage"]["solver_invocations"], 0);
+    }
+}
+
+#[test]
+fn unobserved_or_unsupported_promise_edits_cannot_pass() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    for (before, after) in [
+        ("p.then(a)", "q.then(a)"),
+        ("p.then(p)", "p.then(a)"),
+        ("p.then(a)", "p.then(a, undefined)"),
+        ("p.then(a)", "p.then(...a)"),
+        ("p.then(a)", "p.then(a())"),
+        ("p.then(a)", "p.then(a => a)"),
+        ("p.then(a)", "p?.then(a)"),
+        ("p.then(a)", "p.then?.(a)"),
+        ("p.then(a)", "p.then(a).finally(b)"),
+        ("p.then(a)", "(0,p.then)(a)"),
+        (
+            "p.then(a)",
+            "p.then(a).then().then().then().then().then().then().then().then()",
+        ),
+        (
+            "p.then(a)",
+            "await await await await await await await await a(await p)",
+        ),
+        ("p.then(a)", "a(p)"),
+        ("q.then(a)", "p.catch(b)"),
+        ("p.then(a)", "a(await q)"),
+        ("p.then(a)", "p.then(unknown)"),
+    ] {
+        for (side, term) in [("a", before), ("b", after)] {
+            write(
+                root,
+                &format!("{side}/f.js"),
+                &format!("export async function f(p,q,a,b){{return {term}}}"),
+            );
+        }
+        let r = run(root, &["changes", "a", "b"], 2);
+        assert_eq!(r["coverage"]["unresolved"], 1);
+        assert_eq!(r["coverage"]["different"], 0);
+    }
+}

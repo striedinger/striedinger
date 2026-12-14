@@ -3,6 +3,7 @@ use super::changes::paths::Atom;
 use super::order::Partition;
 use super::{Component, Scalar, Tag, Tree};
 use crate::async_exit::{AsyncExit, Completion};
+use crate::promise::Plan;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fmt::Write};
@@ -139,6 +140,20 @@ impl Encoder {
     }
 }
 
+fn fresh_texts(props: &[String], atoms: &mut Vec<Scalar>) {
+    let mut fresh = 0;
+    for _ in props {
+        loop {
+            fresh += 1;
+            let s = Scalar::Text(format!("parity-{fresh}"));
+            if !atoms.contains(&s) {
+                atoms.push(s);
+                break;
+            }
+        }
+    }
+}
+
 fn difference(a: &str, b: &str, exits: Option<[AsyncExit; 2]>) -> String {
     if let Some([left, right]) = exits {
         format!(
@@ -155,6 +170,8 @@ fn difference(a: &str, b: &str, exits: Option<[AsyncExit; 2]>) -> String {
 
 #[derive(Serialize)]
 pub struct JsxComparison {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    promise_plans: Option<[Plan; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     async_exits: Option<[AsyncExit; 2]>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -193,7 +210,7 @@ impl JsxComparison {
 
     pub(super) fn encode_async(
         declarations: [Component; 2],
-        exits: [AsyncExit; 2],
+        exits: [Plan; 2],
     ) -> Result<Self, String> {
         Self::encode_exits(declarations, true, None, Some(exits))
     }
@@ -202,8 +219,12 @@ impl JsxComparison {
         declarations: [Component; 2],
         universal: bool,
         numeric_order: Option<Partition>,
-        async_exits: Option<[AsyncExit; 2]>,
+        plans: Option<[Plan; 2]>,
     ) -> Result<Self, String> {
+        let async_exits = plans
+            .as_ref()
+            .map(|pair| pair.each_ref().map(|plan| plan.exit));
+        let promise_plans = plans.filter(|pair| pair.iter().any(Plan::has_calls));
         let mut encoder = Encoder::default();
         let pairs = super::machine::reachable(&declarations)?;
         let reachable_pairs = pairs.len();
@@ -217,7 +238,12 @@ impl JsxComparison {
             } else {
                 (a, b)
             };
-            differences.push(difference(&a, &b, async_exits));
+            let diff = difference(&a, &b, async_exits);
+            differences.push(if let Some([left, right]) = &promise_plans {
+                format!("(or {} {diff})", left != right)
+            } else {
+                diff
+            });
             traces.push(pair.trace);
         }
         let Encoder {
@@ -231,17 +257,7 @@ impl JsxComparison {
         {
             return Err("expected one shared numeric conversion".into());
         }
-        let mut fresh = 0;
-        for _ in &props {
-            loop {
-                fresh += 1;
-                let s = Scalar::Text(format!("parity-{fresh}"));
-                if !atoms.contains(&s) {
-                    atoms.push(s);
-                    break;
-                }
-            }
-        }
+        fresh_texts(&props, &mut atoms);
         let mut query = String::from(
             "(set-option :timeout 5000)\n(set-option :rlimit 10000000)\n(set-option :memory_max_size 512)\n(declare-datatypes () ((Tree empty (leaf (val Int)) (element (tag Int) (attrs Tree) (kids Tree)) (attr (key Int) (field Int) (more Tree)) (child (firstChild Tree) (siblings Tree)))))\n",
         );
@@ -288,7 +304,12 @@ impl JsxComparison {
         }
         finish(&mut query, width);
         Ok(Self {
-            async_exits,
+            async_exits: if promise_plans.is_none() {
+                async_exits
+            } else {
+                None
+            },
+            promise_plans,
             path_atoms: vec![],
             numeric_order,
             declarations,
@@ -299,6 +320,23 @@ impl JsxComparison {
             query,
             extra,
         })
+    }
+
+    #[must_use]
+    pub fn promise_plans(&self) -> Option<&[Plan; 2]> {
+        self.promise_plans.as_ref()
+    }
+
+    #[must_use]
+    pub fn promise_parameter(&self) -> Option<&str> {
+        let [a, b] = self
+            .declarations
+            .each_ref()
+            .map(|component| match &component.tree {
+                Tree::Leaf(Scalar::Prop(name)) => Some(name.as_str()),
+                _ => None,
+            });
+        a.filter(|_| a == b)
     }
 
     #[must_use]

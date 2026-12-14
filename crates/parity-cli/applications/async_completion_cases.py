@@ -19,8 +19,8 @@ def execute(path, names, source):
     return results[0]
 
 
-def proof_check(cli, folder):
-    proof = ROOT / "crates/parity-core/proofs/AsyncExit.lean"
+def proof_check(cli, folder, name="AsyncExit"):
+    proof = ROOT / f"crates/parity-core/proofs/{name}.lean"
     result = json.loads(subprocess.check_output([cli, "verify-proof", proof], timeout=25))
     Draft202012Validator(json.loads((HERE.parent / "result.schema.json").read_bytes())).validate(result)
     artifact, = result["proof_artifacts"]

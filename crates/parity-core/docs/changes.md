@@ -80,6 +80,36 @@ Deleting `await` changes the observable ordering even with two primitive argumen
 
 The [pinned clause index](../conformance/specification-index.json) records the normative sources. The [conformance suite](../../parity-cli/applications/async_completion_cases.py) directly checks TypeScript emission on Node and Bun, including overwritten public methods, constructor and then getters, throwing thenables and multiple settlement attempts. It covers the concerns of Test262 [interleaving](https://github.com/tc39/test262/blob/a0d14da652463c0e3f2c8503d0f164a39ba6787d/test/language/expressions/await/async-await-interleaved.js) and [public then lookup](https://github.com/tc39/test262/blob/a0d14da652463c0e3f2c8503d0f164a39ba6787d/test/language/expressions/await/await-monkey-patched-promise.js) with independently written cases.
 
+## Promise reactions in async returns
+
+The `selector-promise-v1` extension compares ordered method calls on a pure operand within a named async function. It works in both `changes` and `emission --runtime`. No domain or function name is needed.
+
+```js
+export async function choose(p, q, ok, fail) {
+  return await (p || q).then(ok).catch(fail);
+}
+```
+
+Replacing `p || q` by `p ? p : q` is solver-verifiable here. This holds even if `then` is an accessor, the method invokes its arguments synchronously, or the receiver is null. The same operations see the same receiver and arguments. Changing `p.then(ok)` to `ok(await p)` requires a separate analysis.
+
+### Ordered operations
+
+The [frontend](../src/frontend/jsx/changes/completion.rs) records a receiver selector, up to eight direct `.then()`, `.then(ok)`, `.then(ok, fail)` or `.catch(fail)` calls, an optional `callback(await value)` and any remaining awaits before return. Eight awaits total are permitted. Callback arguments must be plain parameter references. The [IR](../src/promise.rs) encodes their zero-based slots in evaluation order. Optional chains, spreads, computed keys, inline closures, arbitrary statements, method results under throw and changed surrounding declarations remain outside this rule.
+
+- [EvaluateCall](https://tc39.es/ecma262/#sec-evaluatecall) retains the receiver, lookup, argument count, values and call order. Parameter reads here are effect-free. Strict simple parameters cannot be rebound by code in this grammar. In particular, reading the callee of `ok(await p)` before evaluating the argument yields the same stored parameter. Corresponding handler and receiver values preserve aliasing.
+- Matching plans require a universal SameValue check on the pure operand. Equal plans and equal operands pass through the same arbitrary transitions, including getter effects, state, abrupt completion, divergence and pending reactions. No native Promise assumption applies to this positive check. SAT on the operand alone is inconclusive because a continuation may mask a difference.
+- Different plans bypass the operand solver and its query cache. A counterexample requires a common direct input parameter distinct from every handler, different predictions and exact agreement with a [restricted Node worker](../../parity-cli/src/app/changes/promise.js.fixture). The worker receives structured data only. Without a witness the result stays inconclusive. Successful substitutions under this rule remain `SOLVER_VERIFIED`. Changes to callback bodies or imported producers are separate obligations.
+
+### Counterexample semantics
+
+The engine tries an already fulfilled native promise with 1, a fulfilled native promise with a throwing own `then` getter, and a rejected native promise with 2. A handler in slot i logs its slot, argument and checkpoint count and either adds i + 1 or throws −10 − i. The getter increments a counter and throws −1. The observer attaches immediately after the async call and then starts a chain of FIFO microtask checkpoints. A terminal observation includes the exact callback log, getter count, fulfillment or rejection value and checkpoint count.
+
+1. [Promise.prototype.then](https://tc39.es/ecma262/#sec-promise.prototype.then) uses the receiver's public method and [SpeciesConstructor](https://tc39.es/ecma262/#sec-speciesconstructor) under standard dispatch. [Promise.prototype.catch](https://tc39.es/ecma262/#sec-promise.prototype.catch) uses [Invoke](https://tc39.es/ecma262/#sec-invoke) on `then`. Conversely [Await](https://tc39.es/ecma262/#await) can reuse the same-realm promise without reading its public `then`.
+2. [PerformPromiseThen](https://tc39.es/ecma262/#sec-performpromisethen) schedules a job for a settled promise or records a reaction for later settlement. With these primitive handler outcomes, each link advances one generation. Missing handlers propagate the original outcome and a thrown handler rejects the next promise under [NewPromiseReactionJob](https://tc39.es/ecma262/#sec-newpromisereactionjob).
+3. Awaiting the final chain adds one generation before resumption. Rejection skips later awaits. Directly returning the promise instead reads `then` and enqueues a [thenable job](https://tc39.es/ecma262/#sec-newpromiseresolvethenablejob). With n links and standard dispatch the outer promise settles after max(1, n) + 1 generations. The observer's checkpoint count is the settlement generation. In particular `return p.then(ok)` and `return ok(await p)` can both fulfill with 3 while the first observer sees two checkpoints and the second sees one.
+
+Run `target/release/parity verify-proof crates/parity-core/proofs/Reaction.lean` to check the [abstract theorems](../proofs/Reaction.lean) for continuation flattening and the adoption forecast. They quantify over arbitrary lengths. The forecast assumes one generation per reaction and a one-generation adoption job. The Lean audit covers both results without axioms. Trust remains in the language correspondence, parser, parameter mapping, lowering, SMT and concrete replay. Neither the theorem nor the replay establishes caller reachability. The [cross-engine test](../../parity-cli/tests/reactions.rs) checks 918 native schedules per engine and [TypeScript controls](../../parity-cli/applications/reaction_cases.py) independently replay the emitted sources in both directions.
+
 ## Changes to async exports
 
 Run `target/release/parity emission --runtime --routes --against BASE --candidate HEAD --root apps/web` for TypeScript. Direct `changes` analysis of this rule accepts JavaScript `.js` and `.mjs` files. For example, removing `async` from `export async function load(x) { return x.api.read() }` changes the public API in two observable ways.

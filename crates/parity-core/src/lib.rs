@@ -1,6 +1,7 @@
 pub mod async_exit;
 mod certificate;
 mod frontend;
+pub mod promise;
 mod semantics;
 mod symbolic;
 pub use certificate::{

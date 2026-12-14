@@ -33,7 +33,8 @@
         "selector-branches-v1",
         "selector-bindings-v1",
         "selector-exports-v1",
-        "selector-async-v1"
+        "selector-async-v1",
+        "selector-promise-v1"
       ]
     },
     "status": { "$ref": "#/$defs/status" },
@@ -69,7 +70,8 @@
               "selector-branches-v1",
               "selector-bindings-v1",
               "selector-exports-v1",
-              "selector-async-v1"
+              "selector-async-v1",
+              "selector-promise-v1"
             ]
           }
         }
@@ -175,7 +177,8 @@
               "selector-branches-v1",
               "selector-bindings-v1",
               "selector-exports-v1",
-              "selector-async-v1"
+              "selector-async-v1",
+              "selector-promise-v1"
             ]
           }
         }
@@ -183,7 +186,13 @@
       "else": {
         "properties": {
           "semantic_model": {
-            "enum": ["selector-js-v1", "selector-js-v2", "selector-exports-v1", "selector-async-v1"]
+            "enum": [
+              "selector-js-v1",
+              "selector-js-v2",
+              "selector-exports-v1",
+              "selector-async-v1",
+              "selector-promise-v1"
+            ]
           }
         }
       }
@@ -218,7 +227,8 @@
               "selector-branches-v1",
               "selector-bindings-v1",
               "selector-exports-v1",
-              "selector-async-v1"
+              "selector-async-v1",
+              "selector-promise-v1"
             ]
           }
         }
@@ -246,7 +256,8 @@
               "selector-branches-v1",
               "selector-bindings-v1",
               "selector-exports-v1",
-              "selector-async-v1"
+              "selector-async-v1",
+              "selector-promise-v1"
             ]
           }
         }
@@ -281,7 +292,8 @@
               "selector-branches-v1",
               "selector-bindings-v1",
               "selector-exports-v1",
-              "selector-async-v1"
+              "selector-async-v1",
+              "selector-promise-v1"
             ]
           }
         }
@@ -315,7 +327,8 @@
               "selector-branches-v1",
               "selector-bindings-v1",
               "selector-exports-v1",
-              "selector-async-v1"
+              "selector-async-v1",
+              "selector-promise-v1"
             ]
           }
         }
@@ -348,7 +361,8 @@
               "selector-branches-v1",
               "selector-bindings-v1",
               "selector-exports-v1",
-              "selector-async-v1"
+              "selector-async-v1",
+              "selector-promise-v1"
             ]
           }
         }
@@ -380,7 +394,8 @@
               "selector-branches-v1",
               "selector-bindings-v1",
               "selector-exports-v1",
-              "selector-async-v1"
+              "selector-async-v1",
+              "selector-promise-v1"
             ]
           }
         }
@@ -408,7 +423,12 @@
       "then": {
         "properties": {
           "semantic_model": {
-            "enum": ["selector-bindings-v1", "selector-exports-v1", "selector-async-v1"]
+            "enum": [
+              "selector-bindings-v1",
+              "selector-exports-v1",
+              "selector-async-v1",
+              "selector-promise-v1"
+            ]
           }
         }
       },
@@ -435,7 +455,9 @@
       "then": {
         "required": ["semantic_model", "specification_revision"],
         "properties": {
-          "semantic_model": { "enum": ["selector-exports-v1", "selector-async-v1"] },
+          "semantic_model": {
+            "enum": ["selector-exports-v1", "selector-async-v1", "selector-promise-v1"]
+          },
           "specification_revision": { "type": "string", "pattern": "^[a-f0-9]{40}$" }
         }
       },
@@ -503,7 +525,7 @@
       "then": {
         "required": ["semantic_model", "specification_revision", "async_rule"],
         "properties": {
-          "semantic_model": { "const": "selector-async-v1" },
+          "semantic_model": { "enum": ["selector-async-v1", "selector-promise-v1"] },
           "specification_revision": { "const": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1" },
           "async_rule": {
             "properties": {
@@ -523,6 +545,50 @@
         "properties": {
           "semantic_model": { "not": { "const": "selector-async-v1" } },
           "async_rule": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "changes": {
+            "contains": {
+              "required": ["obligations"],
+              "properties": {
+                "obligations": {
+                  "contains": {
+                    "required": ["kind"],
+                    "properties": { "kind": { "const": "promise_function" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": ["semantic_model", "specification_revision", "promise_rule"],
+        "properties": {
+          "semantic_model": { "const": "selector-promise-v1" },
+          "specification_revision": { "const": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1" },
+          "promise_rule": {
+            "properties": {
+              "theorem": { "const": "Parity.Reaction.sound" },
+              "sha256": {
+                "const": "fba47db62498e1105a23293a177715b0a933de250efd433710ac3546cd9402a8"
+              },
+              "checked_during_comparison": { "const": false }
+            },
+            "type": "object",
+            "required": ["theorem", "sha256", "checked_during_comparison"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "semantic_model": { "not": { "const": "selector-promise-v1" } },
+          "promise_rule": false
         }
       }
     }
@@ -593,7 +659,8 @@
             "object_function",
             "strict_branch_swap",
             "async_export",
-            "async_function"
+            "async_function",
+            "promise_function"
           ]
         },
         "query_reused": { "type": "boolean" },
@@ -815,8 +882,77 @@
             "if": { "required": ["kind"], "properties": { "kind": { "const": "async_export" } } },
             "then": { "$ref": "#/$defs/exportDifference" },
             "else": {
-              "required": ["ir", "query_sha256", "z3", "node"],
-              "properties": { "counterexamples": { "minItems": 1 } }
+              "if": {
+                "required": ["kind"],
+                "properties": { "kind": { "const": "promise_function" } }
+              },
+              "then": {
+                "required": ["ir", "node", "interpreter_sha256"],
+                "properties": {
+                  "query_sha256": false,
+                  "z3": false,
+                  "interpreter_sha256": {
+                    "const": "2fc4897988dad318af850755432820de7f176f15d92663f838d5cc94826b6a6d"
+                  },
+                  "counterexamples": {
+                    "minItems": 1,
+                    "maxItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": ["inputs", "original", "candidate", "replay"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "inputs": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 8,
+                          "items": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "required": ["kind", "source"],
+                                "additionalProperties": false,
+                                "properties": {
+                                  "kind": { "const": "native_promise" },
+                                  "source": { "enum": ["fulfilled", "rejected", "throwing_then"] }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "required": ["kind", "throws"],
+                                "additionalProperties": false,
+                                "properties": {
+                                  "kind": { "const": "handler" },
+                                  "throws": { "type": "boolean" }
+                                }
+                              }
+                            ]
+                          },
+                          "contains": {
+                            "type": "object",
+                            "required": ["kind", "source"],
+                            "additionalProperties": false,
+                            "properties": {
+                              "kind": { "const": "native_promise" },
+                              "source": { "enum": ["fulfilled", "rejected", "throwing_then"] }
+                            }
+                          },
+                          "minContains": 1,
+                          "maxContains": 1
+                        },
+                        "original": { "$ref": "#/$defs/promiseObservation" },
+                        "candidate": { "$ref": "#/$defs/promiseObservation" },
+                        "replay": { "$ref": "#/$defs/text" }
+                      }
+                    }
+                  },
+                  "ir": { "properties": { "promise_plans": { "uniqueItems": true } } }
+                }
+              },
+              "else": {
+                "required": ["ir", "query_sha256", "z3", "node"],
+                "properties": { "counterexamples": { "minItems": 1 } }
+              }
             }
           }
         },
@@ -1100,6 +1236,39 @@
             }
           },
           "else": { "properties": { "ir": { "properties": { "async_exits": false } } } }
+        },
+        {
+          "if": { "required": ["kind"], "properties": { "kind": { "const": "promise_function" } } },
+          "then": {
+            "properties": {
+              "ir": {
+                "required": ["promise_plans"],
+                "properties": {
+                  "promise_plans": {
+                    "$ref": "#/$defs/pair",
+                    "items": { "$ref": "#/$defs/promisePlan" },
+                    "contains": {
+                      "anyOf": [
+                        { "properties": { "links": { "minItems": 1 } } },
+                        {
+                          "properties": {
+                            "after_await": { "type": "integer", "minimum": 0, "maximum": 7 }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "if": { "$ref": "#/$defs/pass" },
+            "then": {
+              "properties": {
+                "ir": { "properties": { "promise_plans": { "not": { "uniqueItems": true } } } }
+              }
+            }
+          },
+          "else": { "properties": { "ir": { "properties": { "promise_plans": false } } } }
         }
       ]
     },
@@ -1378,6 +1547,95 @@
       "type": "object",
       "required": ["settlement", "value", "checkpoints"],
       "additionalProperties": false
+    },
+    "promisePlan": {
+      "type": "object",
+      "required": ["links", "after_await", "exit"],
+      "additionalProperties": false,
+      "properties": {
+        "links": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": ["method", "fulfill", "reject"],
+                "additionalProperties": false,
+                "properties": {
+                  "method": { "const": "then" },
+                  "fulfill": {
+                    "oneOf": [{ "type": "integer", "minimum": 0, "maximum": 7 }, { "type": "null" }]
+                  },
+                  "reject": {
+                    "oneOf": [{ "type": "integer", "minimum": 0, "maximum": 7 }, { "type": "null" }]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": ["method", "reject"],
+                "additionalProperties": false,
+                "properties": {
+                  "method": { "const": "catch" },
+                  "reject": { "type": "integer", "minimum": 0, "maximum": 7 }
+                }
+              }
+            ]
+          }
+        },
+        "after_await": {
+          "oneOf": [{ "type": "integer", "minimum": 0, "maximum": 7 }, { "type": "null" }]
+        },
+        "exit": {
+          "type": "object",
+          "required": ["awaits", "completion"],
+          "additionalProperties": false,
+          "properties": {
+            "awaits": { "type": "integer", "minimum": 0, "maximum": 8 },
+            "completion": { "enum": ["return", "throw"] }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "after_await": { "type": "integer", "minimum": 0, "maximum": 7 } }
+          },
+          "then": { "properties": { "exit": { "properties": { "awaits": { "maximum": 7 } } } } }
+        },
+        {
+          "if": {
+            "properties": { "exit": { "properties": { "completion": { "const": "throw" } } } }
+          },
+          "then": { "properties": { "after_await": { "const": null }, "links": { "maxItems": 0 } } }
+        }
+      ]
+    },
+    "promiseObservation": {
+      "type": "object",
+      "required": ["calls", "then_gets", "rejected", "value", "checkpoints"],
+      "additionalProperties": false,
+      "properties": {
+        "calls": {
+          "type": "array",
+          "maxItems": 9,
+          "items": {
+            "type": "object",
+            "required": ["slot", "argument", "checkpoints"],
+            "additionalProperties": false,
+            "properties": {
+              "slot": { "type": "integer", "minimum": 0, "maximum": 7 },
+              "argument": { "type": "integer" },
+              "checkpoints": { "type": "integer", "minimum": 0, "maximum": 16 }
+            }
+          }
+        },
+        "then_gets": { "enum": [0, 1] },
+        "rejected": { "type": "boolean" },
+        "value": { "type": "integer" },
+        "checkpoints": { "type": "integer", "minimum": 0, "maximum": 16 }
+      }
     }
   }
 }
