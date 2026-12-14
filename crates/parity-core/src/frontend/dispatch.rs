@@ -1,3 +1,5 @@
+mod linked;
+pub use linked::{ExecTarget, exec_targets};
 mod accessor;
 pub use accessor::{AccessObservation, AccessSite, RegExpKey, regexp_access};
 mod observer;

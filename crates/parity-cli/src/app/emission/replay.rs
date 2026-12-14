@@ -8,7 +8,12 @@ pub(super) mod server;
 use super::{BTreeMap, Json, Snapshot, json, probes, sha256};
 use std::{path::Path, time::Instant};
 
-const WORKER: &str = include_str!("replay.mts");
+static WORKER: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    include_str!("replay.mts").replace(
+        r#"import { context, hash, linkedBatch, renderer, renderPair } from "./realm.mjs";"#,
+        include_str!("realm.mts"),
+    )
+});
 const ENGINE: &str = "105c3bed22d457e43e3d1c3c1c6959fda62a8fe06f0fc8a985303c3a2be72232";
 const MAX_TRIALS: usize = 64;
 const MAX_BYTES: usize = 1024 * 1024;
@@ -57,7 +62,7 @@ fn execute_encoded(input: &str, receipt: &mut Json) -> Result<Json, String> {
     if input.len() > MAX_BYTES {
         return Err("Replay byte limit exceeded".into());
     }
-    let output = probes::run_node(WORKER, input, receipt, Some(workspace()?))?;
+    let output = probes::run_node(&WORKER, input, receipt, Some(workspace()?))?;
     if output["wasm_sha256"] != ENGINE || !output["node"].is_string() {
         return Err("Replay engine mismatch".into());
     }
@@ -263,7 +268,7 @@ mod tests {
             .nth(2)
             .unwrap();
         let output = probes::run_node(
-            WORKER,
+            &WORKER,
             &json!(work).to_string(),
             &mut Json::Null,
             Some(root),

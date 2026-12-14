@@ -66,7 +66,7 @@ pub(super) fn world(
     outputs: &[Snapshot; 2],
     side: usize,
     path: &str,
-    providers: &mut Providers,
+    providers: Option<&mut Providers>,
 ) -> Option<World> {
     let graph = cx.indices[side].render_graph(path)?;
     let mut modules = json!(graph);
@@ -96,10 +96,16 @@ pub(super) fn world(
         registry.files.insert(id.clone(), source.to_owned());
         registry.edges.insert(id, edges);
     }
-    if graph.len() == 1 && registry.external.iter().all(|k| bare(k).is_some()) {
+    let extra = if let Some(providers) = providers {
+        if graph.len() == 1 && registry.external.iter().all(|k| bare(k).is_some()) {
+            return None;
+        }
+        registry.dependencies(side, providers)?
+    } else if registry.external.is_empty() {
+        json!({})
+    } else {
         return None;
-    }
-    let extra = registry.dependencies(side, providers)?;
+    };
     let root = format!("web:{path}");
     let direct = registry.edges.get(&root)?.clone();
     let input = json!({"root":root,"edges":registry.edges,"files":registry.files});

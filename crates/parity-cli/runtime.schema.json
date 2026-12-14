@@ -244,6 +244,7 @@
         "runtime_regexp_exec_replay",
         "runtime_regexp_get_replay",
         "runtime_static_render_replay",
+        "runtime_linked_exec_replay",
         "runtime_linked_render_replay",
         "runtime_loading_replay"
       ]
@@ -447,6 +448,7 @@
       }
     },
     "loading_replay": { "$ref": "#/$defs/loadingReplay" },
+    "linked_exec_replay": { "$ref": "#/$defs/linkedExecReplay" },
     "linked_render_replay": { "$ref": "#/$defs/linkedRenderReplay" },
     "static_render_replay": { "$ref": "#/$defs/staticRenderReplay" },
     "regexp_get_replay": { "$ref": "#/$defs/regexpGetReplay" },
@@ -4940,6 +4942,7 @@
             "regexp_exec_replay",
             "regexp_get_replay",
             "static_render_replay",
+            "linked_exec_replay",
             "linked_render_replay",
             "loading_replay",
             "function_replay"
@@ -5038,6 +5041,7 @@
                   "regexp_exec_replay",
                   "regexp_get_replay",
                   "static_render_replay",
+                  "linked_exec_replay",
                   "linked_render_replay",
                   "loading_replay",
                   "function_replay"
@@ -5059,15 +5063,21 @@
                 "if": { "properties": { "method": { "const": "regexp_get_replay" } } },
                 "then": { "properties": { "replay": { "$ref": "#/$defs/regexpGetWitness" } } },
                 "else": {
-                  "if": { "properties": { "method": { "const": "linked_render_replay" } } },
-                  "then": { "properties": { "replay": { "$ref": "#/$defs/linkedRenderWitness" } } },
+                  "if": { "properties": { "method": { "const": "linked_exec_replay" } } },
+                  "then": { "properties": { "replay": { "$ref": "#/$defs/linkedExecWitness" } } },
                   "else": {
-                    "if": { "properties": { "method": { "const": "static_render_replay" } } },
+                    "if": { "properties": { "method": { "const": "linked_render_replay" } } },
                     "then": {
-                      "properties": { "replay": { "$ref": "#/$defs/staticRenderWitness" } }
+                      "properties": { "replay": { "$ref": "#/$defs/linkedRenderWitness" } }
                     },
                     "else": {
-                      "properties": { "replay": { "$ref": "#/$defs/asyncIterationWitness" } }
+                      "if": { "properties": { "method": { "const": "static_render_replay" } } },
+                      "then": {
+                        "properties": { "replay": { "$ref": "#/$defs/staticRenderWitness" } }
+                      },
+                      "else": {
+                        "properties": { "replay": { "$ref": "#/$defs/asyncIterationWitness" } }
+                      }
                     }
                   }
                 }
@@ -10643,6 +10653,192 @@
       },
       "uniqueItems": true
     },
+    "linkedExecReplay": {
+      "type": "object",
+      "properties": {
+        "engine": { "const": "QuickJS 2025-09-13 f1139494 via quickjs-emscripten 0.32.0" },
+        "resource_budget": {
+          "const": {
+            "address_space_mib": 4096,
+            "batch_bytes": 1048576,
+            "cpu_seconds": 4,
+            "guest_heap_mib": 8,
+            "guest_stack_kib": 256,
+            "heap_mib": 64,
+            "interrupts_per_side": 128,
+            "seconds": 5,
+            "trials": 96
+          }
+        },
+        "wasm_sha256": {
+          "const": "105c3bed22d457e43e3d1c3c1c6959fda62a8fe06f0fc8a985303c3a2be72232"
+        },
+        "worker_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "duration_ms": { "type": "number", "minimum": 0 },
+        "diagnostic": { "type": "string", "minLength": 1 },
+        "witnesses_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+        "schema_version": { "const": "parity.linked-exec-replay.v1" },
+        "status": { "enum": ["NOT_EQUIVALENT", "INCONCLUSIVE"] },
+        "confirmed_exports": { "type": "integer", "minimum": 1, "maximum": 96 },
+        "node": { "const": "v26.13.1" },
+        "scope": {
+          "const": "A direct call after initialization of a closed local Git module graph. No production or caller reachability guarantee."
+        },
+        "input_domain": {
+          "const": "Undefined this, recorded primitive strings. Install the same inherited exec getter after evaluation. Throw a private token selected by the intrinsic RegExp unicode getter."
+        },
+        "observable_equivalence": {
+          "const": "Identity of the escaping token after exactly one getter invocation. The pair must differ under each fixed graph and repeat in reverse under monitoring."
+        },
+        "trusted_computing_base": {
+          "const": [
+            "Git snapshots, SHA-256, TypeScript emission, Oxc and Parity module resolution",
+            "Captured RegExp intrinsics and exception transport",
+            "QuickJS WebAssembly, Emscripten, Node isolation and replay worker"
+          ]
+        },
+        "linker": {
+          "type": "object",
+          "properties": {
+            "abstract_rule": {
+              "const": {
+                "theorem": "Parity.LinkedExec.crossed",
+                "checked_during_emission": false,
+                "sha256": "983a4004e5f274a54defe037d7934c8667bec1496c06e409a31a0301230408c3"
+              }
+            },
+            "model": { "const": "crossed-esm-v1" },
+            "audited": { "const": [false, false, true, true] },
+            "order": { "const": [0, 1, 1, 0] },
+            "graphs": { "const": 2 },
+            "max_batches": { "const": 16 },
+            "batch_pairs": { "const": 6 },
+            "scheduling_seconds": { "const": 60 },
+            "batches": { "type": "integer", "minimum": 1, "maximum": 16 },
+            "failed_batches": { "type": "integer", "minimum": 0, "maximum": 16 },
+            "attempted": { "type": "integer", "minimum": 1, "maximum": 96 },
+            "targets": { "const": 8 },
+            "arity": { "const": 6 },
+            "strings": { "const": ["a", ""] },
+            "reads_per_call": { "const": 1 },
+            "installation": { "const": "after_evaluation" }
+          },
+          "required": [
+            "abstract_rule",
+            "model",
+            "audited",
+            "order",
+            "graphs",
+            "max_batches",
+            "batch_pairs",
+            "scheduling_seconds",
+            "batches",
+            "failed_batches",
+            "attempted",
+            "targets",
+            "arity",
+            "strings",
+            "reads_per_call",
+            "installation"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "engine",
+        "resource_budget",
+        "wasm_sha256",
+        "worker_sha256",
+        "duration_ms",
+        "schema_version",
+        "status",
+        "scope",
+        "input_domain",
+        "observable_equivalence",
+        "trusted_computing_base",
+        "linker"
+      ],
+      "additionalProperties": false,
+      "if": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } },
+      "then": {
+        "required": ["confirmed_exports", "witnesses_sha256", "node"],
+        "properties": { "diagnostic": false }
+      },
+      "else": {
+        "required": ["diagnostic"],
+        "properties": { "confirmed_exports": false, "witnesses_sha256": false, "node": false }
+      }
+    },
+    "linkedExecWitness": {
+      "type": "object",
+      "properties": {
+        "export": { "type": "string", "pattern": "^[a-zA-Z_$][a-zA-Z_$0-9]{0,127}$" },
+        "inputs": { "type": "array", "maxItems": 6, "items": { "enum": ["", "a"] } },
+        "property": { "const": "exec" },
+        "declarations": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "type": "integer", "minimum": 0, "maximum": 65536 }
+          }
+        },
+        "graphs": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "object",
+            "properties": {
+              "modules": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 64,
+                "items": { "$ref": "#/$defs/loadingModule" }
+              },
+              "providers": { "const": {} }
+            },
+            "required": ["modules", "providers"],
+            "additionalProperties": false
+          }
+        },
+        "escaped_unicode": {
+          "enum": [
+            [false, true],
+            [true, false]
+          ]
+        },
+        "runs": {
+          "enum": [
+            [
+              [false, true],
+              [true, false],
+              [false, true],
+              [true, false]
+            ],
+            [
+              [true, false],
+              [false, true],
+              [true, false],
+              [false, true]
+            ]
+          ]
+        }
+      },
+      "required": [
+        "export",
+        "inputs",
+        "property",
+        "declarations",
+        "graphs",
+        "escaped_unicode",
+        "runs"
+      ],
+      "additionalProperties": false
+    },
     "linkedRenderReplay": {
       "type": "object",
       "properties": {
@@ -12031,88 +12227,106 @@
               "else": {
                 "if": {
                   "properties": {
-                    "linked_render_replay": {
+                    "linked_exec_replay": {
                       "properties": { "status": { "const": "NOT_EQUIVALENT" } }
                     },
                     "status": { "const": "NOT_EQUIVALENT" }
                   },
-                  "required": ["linked_render_replay"]
+                  "required": ["linked_exec_replay"]
                 },
                 "then": {
-                  "properties": { "evidence_kind": { "const": "runtime_linked_render_replay" } }
+                  "properties": { "evidence_kind": { "const": "runtime_linked_exec_replay" } }
                 },
                 "else": {
                   "if": {
                     "properties": {
-                      "static_render_replay": {
+                      "linked_render_replay": {
                         "properties": { "status": { "const": "NOT_EQUIVALENT" } }
                       },
                       "status": { "const": "NOT_EQUIVALENT" }
                     },
-                    "required": ["static_render_replay"]
+                    "required": ["linked_render_replay"]
                   },
                   "then": {
-                    "properties": { "evidence_kind": { "const": "runtime_static_render_replay" } }
+                    "properties": { "evidence_kind": { "const": "runtime_linked_render_replay" } }
                   },
                   "else": {
                     "if": {
                       "properties": {
-                        "async_iteration_replay": {
+                        "static_render_replay": {
                           "properties": { "status": { "const": "NOT_EQUIVALENT" } }
                         },
                         "status": { "const": "NOT_EQUIVALENT" }
                       },
-                      "required": ["async_iteration_replay"]
+                      "required": ["static_render_replay"]
                     },
                     "then": {
-                      "properties": {
-                        "evidence_kind": { "const": "runtime_async_iteration_replay" }
-                      }
+                      "properties": { "evidence_kind": { "const": "runtime_static_render_replay" } }
                     },
                     "else": {
                       "if": {
                         "properties": {
-                          "capture_replay": {
+                          "async_iteration_replay": {
                             "properties": { "status": { "const": "NOT_EQUIVALENT" } }
                           },
                           "status": { "const": "NOT_EQUIVALENT" }
                         },
-                        "required": ["capture_replay"]
+                        "required": ["async_iteration_replay"]
                       },
                       "then": {
-                        "properties": { "evidence_kind": { "const": "runtime_capture_replay" } }
+                        "properties": {
+                          "evidence_kind": { "const": "runtime_async_iteration_replay" }
+                        }
                       },
                       "else": {
                         "if": {
                           "properties": {
-                            "dispatch_replay": {
+                            "capture_replay": {
                               "properties": { "status": { "const": "NOT_EQUIVALENT" } }
                             },
                             "status": { "const": "NOT_EQUIVALENT" }
                           },
-                          "required": ["dispatch_replay"]
+                          "required": ["capture_replay"]
                         },
                         "then": {
-                          "properties": { "evidence_kind": { "const": "runtime_dispatch_replay" } }
+                          "properties": { "evidence_kind": { "const": "runtime_capture_replay" } }
                         },
                         "else": {
                           "if": {
                             "properties": {
-                              "loading_replay": {
+                              "dispatch_replay": {
                                 "properties": { "status": { "const": "NOT_EQUIVALENT" } }
                               },
                               "status": { "const": "NOT_EQUIVALENT" }
                             },
-                            "required": ["loading_replay"]
+                            "required": ["dispatch_replay"]
                           },
                           "then": {
-                            "properties": { "evidence_kind": { "const": "runtime_loading_replay" } }
+                            "properties": {
+                              "evidence_kind": { "const": "runtime_dispatch_replay" }
+                            }
                           },
                           "else": {
-                            "allOf": [
-                              { "$ref": "urn:parity:emission:v1#/$defs/selectorResult" },
-                              { "$ref": "urn:parity:emission:v1#/$defs/counterexampleResult" }
-                            ]
+                            "if": {
+                              "properties": {
+                                "loading_replay": {
+                                  "properties": { "status": { "const": "NOT_EQUIVALENT" } }
+                                },
+                                "status": { "const": "NOT_EQUIVALENT" }
+                              },
+                              "required": ["loading_replay"]
+                            },
+                            "then": {
+                              "properties": {
+                                "evidence_kind": { "const": "runtime_loading_replay" }
+                              }
+                            },
+                            "else": {
+                              "allOf": [
+                                { "$ref": "urn:parity:emission:v1#/$defs/selectorResult" },
+                                { "$ref": "urn:parity:emission:v1#/$defs/counterexampleResult" }
+                              ]
+                            }
                           }
                         }
                       }
@@ -13896,6 +14110,44 @@
             }
           },
           "evidence_kind": { "not": { "const": "runtime_linked_render_replay" } }
+        }
+      }
+    },
+    {
+      "if": { "required": ["linked_exec_replay"] },
+      "then": {
+        "properties": {
+          "semantic_model": { "const": "isolated-esm-runtime-v3" },
+          "selector_evidence": {
+            "properties": { "status": { "enum": ["UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"] } }
+          }
+        },
+        "required": ["semantic_model", "selector_evidence"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "linked_exec_replay": { "properties": { "status": { "const": "NOT_EQUIVALENT" } } }
+        },
+        "required": ["linked_exec_replay"]
+      },
+      "then": {
+        "properties": {
+          "coverage": { "properties": { "different": { "minimum": 1 } } },
+          "changes": {
+            "contains": { "properties": { "method": { "const": "linked_exec_replay" } } }
+          },
+          "status": { "enum": ["UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT", "NOT_EQUIVALENT"] }
+        },
+        "required": ["coverage", "changes", "status"]
+      },
+      "else": {
+        "properties": {
+          "changes": {
+            "not": { "contains": { "properties": { "method": { "const": "linked_exec_replay" } } } }
+          },
+          "evidence_kind": { "not": { "const": "runtime_linked_exec_replay" } }
         }
       }
     }

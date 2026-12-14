@@ -1,24 +1,8 @@
-import type { QuickJSSyncVariant } from "quickjs-emscripten-core";
-
-import imported from "@jitl/quickjs-wasmfile-release-sync";
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { newQuickJSWASMModuleFromVariant, newVariant } from "quickjs-emscripten-core";
 
-function resolveVariant(value: QuickJSSyncVariant | { readonly default: QuickJSSyncVariant }) {
-  return "default" in value ? value.default : value;
-}
-
-const binary = readFileSync(
-  new URL(import.meta.resolve("@jitl/quickjs-wasmfile-release-sync/wasm")),
-);
-const hash = createHash("sha256").update(binary).digest("hex");
-if (hash !== "105c3bed22d457e43e3d1c3c1c6959fda62a8fe06f0fc8a985303c3a2be72232")
-  throw new Error("Unknown QuickJS binary");
-const engine = await newQuickJSWASMModuleFromVariant(
-  newVariant(resolveVariant(imported), { wasmBinary: Uint8Array.from(binary).buffer }),
-);
+import { context, hash, linkedBatch, renderer, renderPair } from "./realm.mjs";
 
 function literal(value: unknown): string {
   if (typeof value === "object" && value !== null && "kind" in value) {
@@ -43,15 +27,6 @@ function literal(value: unknown): string {
     }
   }
   throw new TypeError("Invalid replay value");
-}
-
-function context() {
-  const vm = engine.newContext();
-  vm.runtime.setMemoryLimit(8 * 1024 * 1024);
-  vm.runtime.setMaxStackSize(256 * 1024);
-  let remaining = 128;
-  vm.runtime.setInterruptHandler(() => --remaining <= 0);
-  return { vm, interrupted: () => remaining <= 0 };
 }
 
 function matches(source: string, name: string, argument: string, expected: string): boolean {
@@ -185,7 +160,14 @@ function namespaces(pair: unknown) {
   return sides.map((modules: unknown) => namespaceKeys(path, modules));
 }
 
-const getters = ["test", "exec", "symbol_match", "symbol_replace", "symbol_search", "symbol_split"];
+const getters = new Set([
+  "test",
+  "exec",
+  "symbol_match",
+  "symbol_replace",
+  "symbol_search",
+  "symbol_split",
+]);
 interface LinkedCall {
   readonly getter?: string | undefined;
   readonly path: string;
@@ -275,7 +257,7 @@ function dispatchPair(pair: unknown) {
     name.includes("\0") ||
     (mode !== "exec_override" && mode !== "own_methods" && mode !== "regexp_get") ||
     !Array.isArray(methods) ||
-    (mode === "regexp_get" && methods.length !== 0) ||
+    (mode === "regexp_get" && methods.length > 0) ||
     (mode === "exec_override" &&
       (methods.length !== 1 || (methods[0] !== "exec" && methods[0] !== "test"))) ||
     !methods.every((key: unknown): key is string => typeof key === "string")
@@ -304,7 +286,7 @@ function dispatchPair(pair: unknown) {
     const getter = "getter" in plan ? plan.getter : undefined;
     const argument = "argument" in plan ? plan.argument : undefined;
     if (mode === "regexp_get") {
-      if (typeof getter !== "string" || !getters.includes(getter) || argument !== undefined)
+      if (typeof getter !== "string" || !getters.has(getter) || argument !== undefined)
         throw new TypeError("Invalid RegExp getter");
     } else if (getter !== undefined || (argument !== "a" && argument !== "A"))
       throw new TypeError("Invalid exec argument");
@@ -644,215 +626,6 @@ function iterationPair(pair: unknown) {
       return [0, 16].map((elapsed) => iterationCall(modules, name, plan, elapsed, i === 1));
     });
   });
-}
-
-const production = [
-  ["react", "0b5529981841afa1b58c76ba85c29bb681ff5f07cd8cde6a10b967d3915b8e1c"],
-  ["react-dom", "7a05d7f7bb2b02aae84018a88d4815a2181eef48d2cb8172d403eaa2b131eefd"],
-  ["react/jsx-runtime", "1e46f15002696985e80c61d47aaa30dabb03c954270a690f5f7dfbbacfa9002b"],
-  ["react-dom/server", "a470866a7a27a7f4fa69ef04e9bfdea0514fc9defdcc48bda43516b9ae2dfadd"],
-] as const;
-
-function renderer(bodies: unknown) {
-  if (!Array.isArray(bodies) || bodies.length !== production.length)
-    throw new TypeError("Missing React packages");
-  const modules = production.map(([key, digest], i) => {
-    const body: unknown = bodies[i];
-    if (typeof body !== "string" || createHash("sha256").update(body).digest("hex") !== digest)
-      throw new TypeError("Unknown React package");
-    const id = JSON.stringify(key);
-    return `registry[${id}] = {}; (function(exports,require){\n${body}\n})(registry[${id}],resolve);`;
-  });
-  return `
- const registry=Object.create(null);
- const resolve=id=>registry[id];
- ${modules.join("\n")}
- const react=resolve("react"), jsx=resolve("react/jsx-runtime");
- const markup=resolve("react-dom/server").renderToStaticMarkup, element=react.createElement, parse=JSON.parse;
- const render=(fn,p)=>markup(element(fn,parse(p)));
- export {react,jsx,render};`;
-}
-
-type Graph = {
-  root: string;
-  files: Record<string, string>;
-  edges: Record<string, Record<string, string>>;
-};
-type LinkedTrial = { worlds: [Graph, Graph]; name: string; props: Record<string, unknown> };
-type Registry = { world: Graph; pool: Map<string, string>; audit: boolean };
-
-const auditSource = `
- let forbidden=false;
- function deny(){forbidden=true;throw 0}
- function trap(target,key){
-   if(typeof target[key]==="function")Object.defineProperty(target,key,{value:new Proxy(target[key],{apply:deny,construct:deny})});
- }
- const applyTest=Reflect.apply;
- Object.defineProperty(RegExp.prototype,"test",{value:new Proxy(RegExp.prototype.test,{
-   apply(fn,self,args){
-     if(args.length===0||typeof args[0]!=="string")deny();
-     return applyTest(fn,self,args);
-   }
- })});
- trap(Math,"random");
- trap(Function.prototype,"toString");
- for(const fn of [Function, (async()=>{}).constructor, (function*(){}).constructor, (async function*(){}).constructor]){
-   trap(fn.prototype,"constructor");
- }
- trap(Date,"now");
- trap(Date.prototype,"constructor");
- for(const name of ["Date","eval","Function","WeakRef","FinalizationRegistry"])trap(globalThis,name);
- export const clean=()=>!forbidden;`;
-
-function linkedPair(prelude: string, pool: Map<string, string>, trial: LinkedTrial) {
-  const { worlds, name, props } = trial;
-  if (!/^[a-zA-Z_$][a-zA-Z_$0-9]{0,63}$/u.test(name) || worlds[0].root !== worlds[1].root)
-    return null;
-  const payload = JSON.stringify(props);
-  const render = (world: Graph, root: Graph, audit = false) => {
-    const source = pool.get(root.files[root.root] ?? "");
-    if (source === undefined) return null;
-    return markup(prelude, source, name, payload, { world, pool, audit });
-  };
-  const [x, y] = worlds;
-  const a = render(x, x);
-  if (a === null) return null;
-  const b = render(x, y);
-  if (b === null || a === b || render(x, y, true) !== b || render(x, x, true) !== a) return null;
-  if (
-    render(y, x) !== a ||
-    render(y, y) !== b ||
-    render(y, y, true) !== b ||
-    render(y, x, true) !== a
-  )
-    return null;
-  return [
-    [a, b],
-    [a, b],
-  ];
-}
-
-function linkedBatch(work: { linked: unknown; packages: unknown; pool: unknown }) {
-  if (
-    !Array.isArray(work.linked) ||
-    work.linked.length > 6 ||
-    !work.pool ||
-    typeof work.pool !== "object"
-  )
-    throw new TypeError("Invalid linked input");
-  const pool = new Map<string, string>();
-  for (const [key, text] of Object.entries(work.pool)) {
-    if (
-      typeof text !== "string" ||
-      text.includes("\0") ||
-      createHash("sha256").update(text).digest("hex") !== key
-    )
-      throw new TypeError("Unbound module");
-    pool.set(key, text);
-  }
-  const prelude = renderer(work.packages);
-  return work.linked.map((trial: LinkedTrial) => linkedPair(prelude, pool, trial));
-}
-
-function markup(prelude: string, source: string, name: string, props: string, registry?: Registry) {
-  if (source.includes("\0")) return null;
-  const guest = context();
-  using vm = guest.vm;
-  using init = vm.evalCode(registry?.audit ? prelude + auditSource : prelude, "parity:renderer", {
-    type: "module",
-  });
-  if (registry && init.error) throw new Error("Linked renderer failed to initialize");
-  if (init.error) return null;
-  using react = vm.evalCode(
-    registry
-      ? "import {react} from 'parity:renderer';export const {useEffect,useRef,useState,useId,useEffectEvent,useSyncExternalStore,use,useTransition,lazy,cloneElement,Suspense,useCallback,createContext,useOptimistic,Fragment,useLayoutEffect}=react;"
-      : "import {react} from 'parity:renderer';export const {useEffect,useRef,useState}=react;",
-    "react",
-    { type: "module" },
-  );
-  using jsx = vm.evalCode(
-    registry
-      ? "import {jsx as runtime} from 'parity:renderer';export const {jsx,jsxs,Fragment}=runtime;"
-      : "import {jsx as runtime} from 'parity:renderer';export const {jsx,jsxs}=runtime;",
-    "react/jsx-runtime",
-    { type: "module" },
-  );
-  if (react.error || jsx.error) return null;
-  using invoke = vm.getProp(init.value, "render");
-  let missing = false;
-  if (registry) {
-    const { world, pool } = registry;
-    const refuse = (): never => {
-      missing = true;
-      throw new Error("Request outside linked graph");
-    };
-    vm.runtime.setModuleLoader(
-      (id) => {
-        if (!Object.hasOwn(world.files, id)) return refuse();
-        return pool.get(world.files[id] ?? "") ?? refuse();
-      },
-      (base, specifier) => {
-        const edges = world.edges[base];
-        if (!edges || !Object.hasOwn(edges, specifier)) return refuse();
-        return edges[specifier] ?? refuse();
-      },
-    );
-  }
-  using subject = vm.evalCode(source, registry?.world.root ?? "subject.mjs", { type: "module" });
-  if (missing || subject.error || vm.runtime.hasPendingJob()) return null;
-  using fn = vm.getProp(subject.value, name);
-  if (vm.typeof(fn) !== "function") return null;
-  using input = vm.newString(props);
-  using output = vm.callFunction(invoke, vm.undefined, fn, input);
-  if (
-    missing ||
-    output.error ||
-    guest.interrupted() ||
-    vm.runtime.hasPendingJob() ||
-    vm.typeof(output.value) !== "string"
-  )
-    return null;
-  if (registry?.audit) {
-    using clean = vm.getProp(init.value, "clean");
-    using ok = vm.callFunction(clean, vm.undefined);
-    if (ok.error || !vm.sameValue(ok.value, vm.true)) return null;
-  }
-  const html = vm.getString(output.value);
-  if (Buffer.byteLength(html) > 8192 || html.includes("\0")) return null;
-  using roundTrip = vm.newString(html);
-  return vm.sameValue(output.value, roundTrip) ? html : null;
-}
-
-function renderPair(prelude: string, job: unknown) {
-  if (
-    typeof job !== "object" ||
-    !job ||
-    !("sources" in job) ||
-    !("props" in job) ||
-    !("name" in job)
-  )
-    throw new TypeError("Missing render input");
-  const { sources, props, name } = job;
-  if (
-    !Array.isArray(sources) ||
-    sources.length !== 2 ||
-    typeof sources[0] !== "string" ||
-    typeof sources[1] !== "string" ||
-    typeof name !== "string" ||
-    !/^[A-Za-z_$][A-Za-z_$0-9]{0,63}$/u.test(name) ||
-    !props ||
-    typeof props !== "object" ||
-    Array.isArray(props)
-  )
-    throw new TypeError("Invalid render input");
-  const input = JSON.stringify(props);
-  const run = (s: string) => markup(prelude, s, name, input);
-  const left = run(sources[0]);
-  if (left === null) return null;
-  const right = run(sources[1]);
-  if (right === null || left === right) return null;
-  if (right !== run(sources[1]) || left !== run(sources[0])) return null;
-  return [left, right];
 }
 
 function batch(work: unknown) {
