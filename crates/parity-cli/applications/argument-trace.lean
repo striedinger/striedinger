@@ -56,3 +56,21 @@ example : follow (walk (machine 1 0) (effects 1) externalStep []
     ([3], .error 99) := rfl
 
 end Parity.PropLinks.Trace
+
+namespace Parity.PropLinks.Trace
+
+def moved := renameConfig (fun k => k + 9) spread
+
+example : covers [(0,9),(1,10)] spread moved = true := rfl
+example : covers [(0,9)] spread moved = false := rfl
+example : covers [(0,9),(1,9)] spread moved = false := rfl
+example : covers [(0,9),(0,10)] spread moved = false := rfl
+example : covers [(0,9),(1,10),(2,11)] spread moved = false := rfl
+example : MappedAgree [(0,9),(1,10)] spread moved [5] true :=
+  mapped _ _ _ _ _ rfl rfl rfl
+example : build (remap (machine 1 6) (original [(0,9),(1,10)])) [] moved =
+    ([5, 6], .error 6) := rfl
+example : build (remap (machine 1 6) (original [(1,9),(0,10)])) [] moved =
+    ([5, 8], .ok [(5, 1), (8, 2)]) := rfl
+
+end Parity.PropLinks.Trace

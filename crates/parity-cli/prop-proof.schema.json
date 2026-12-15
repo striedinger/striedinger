@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:parity:prop-proof:v4",
+  "$id": "urn:parity:prop-proof:v5",
   "type": "object",
   "required": [
     "schema_version",
@@ -19,12 +19,12 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "parity.prop-proof.v4"
+      "const": "parity.prop-proof.v5"
     },
     "require_arguments": { "type": "boolean" },
     "require_entry": { "type": "boolean" },
     "semantic_model": {
-      "const": "jsx-prop-links-v4"
+      "const": "jsx-prop-links-v5"
     },
     "scope": {
       "$ref": "urn:parity:runtime:v1#/$defs/propLinkBinding/properties/scope"

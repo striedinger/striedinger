@@ -451,3 +451,72 @@ fn never_reuse_entry_for_changed_control_or_deferred_calls() {
         assert!(r["matches"][0].get("entry").is_none());
     }
 }
+
+#[test]
+fn pair_resolved_slots_across_moved_functions_and_imports() {
+    let a = format!(
+        r#"{PREFIX}import {{ label }} from "./copy";
+function handle() {{ return 1 }}
+export function Page({{user}},enabled) {{
+    const info = user.info;
+    return create(View,{{title: enabled ? info.name : label, body: info, action: handle}});
+}}"#
+    );
+    let b = format!(
+        "const other = '🌍';\n{}",
+        a.replace(
+            "export function Page",
+            "export function Unrelated() {}\nexport function Page"
+        )
+    );
+    for pair in [[&a, &b], [&b, &a]] {
+        let r = check([VIEW, MOVED], pair.map(String::as_str));
+        let row = &r["matches"][0];
+        assert_eq!(row["evaluation"], "mapped_bindings");
+        assert!(row.get("entry").is_none());
+        assert_ne!(row["arguments"][0], row["arguments"][1]);
+        let slots = row["slot_map"]["pairs"].as_array().unwrap();
+        assert_eq!(slots.len(), 4);
+        for (item, (kind, name)) in slots.iter().zip([
+            ("local", "enabled"),
+            ("local", "info"),
+            ("import", "label"),
+            ("module_function", "handle"),
+        ]) {
+            assert_eq!(item["kind"], kind);
+            assert_ne!(item["slots"][0], item["slots"][1]);
+            for (side, src) in pair.iter().enumerate() {
+                let [start, end]: [usize; 2] =
+                    serde_json::from_value(item["slots"][side].clone()).unwrap();
+                assert_eq!(&src[start..end], name);
+            }
+        }
+    }
+}
+
+#[test]
+fn identical_calls_cannot_justify_changed_binding_origins() {
+    let a = format!(
+        r#"{PREFIX}import {{ label }} from "./copy";
+function handle() {{ return 1 }}
+export function Page(user,enabled) {{
+    const info = user.info;
+    return create(View,{{title: enabled ? info.name : label, action: handle}});
+}}"#
+    );
+    for b in [
+        a.replace("./copy", "./evil"),
+        a.replace("{ label }", "{ other as label }"),
+        a.replace("return 1", "return 2"),
+        a.replace("user,enabled", "enabled,user"),
+        a.replace("info = user.info", "info = user.data"),
+        a.replace("function Page", "function Other"),
+        a.replace("return create", "const label = user; return create"),
+        format!("{a}\nhandle = other;"),
+    ] {
+        let r = check([VIEW, MOVED], [&a, &b]);
+        let row = &r["matches"][0];
+        assert_eq!(row["evaluation"], "paired_values", "{b}");
+        assert!(row.get("slot_map").is_none() && row.get("arguments").is_none());
+    }
+}

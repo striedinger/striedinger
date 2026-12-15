@@ -1,0 +1,135 @@
+namespace Parity.PropLinks
+open DataProps
+
+abbrev Slots := List (Nat × Nat)
+
+def independent : Slots → Bool
+  | [] => true
+  | (a,b) :: rest =>
+    rest.all (fun p => p.1 != a && p.2 != b) && independent rest
+
+def original (slots : Slots) (k : Nat) : Nat :=
+  match slots.find? (fun p => p.2 == k) with
+  | some p => p.1
+  | none => k
+
+mutual
+  def renameExpr (f : Nat → Nat) : Expr → Expr
+    | .read i => .read (f i)
+    | .literal t => .literal t
+    | .get e k => .get (renameExpr f e) k
+    | .negate e => .negate (renameExpr f e)
+    | .choose c a b => .choose (renameExpr f c) (renameExpr f a) (renameExpr f b)
+    | .object obj => .object (renameConfig f obj)
+    | .jsx x y z => .jsx (renameExpr f x) (renameExpr f y) (renameConfig f z)
+
+  def renameConfig (f : Nat → Nat) : Config → Config
+    | .empty => .empty
+    | .put k v t => .put k (renameExpr f v) (renameConfig f t)
+    | .branch c a b t =>
+      .branch (renameExpr f c) (renameConfig f a) (renameConfig f b) (renameConfig f t)
+end
+
+mutual
+  def reads : Expr → List Nat
+    | .read i => [i]
+    | .literal _ => []
+    | .get e _ | .negate e => reads e
+    | .choose c a b => reads c ++ reads a ++ reads b
+    | .object obj => configReads obj
+    | .jsx x y z => reads x ++ reads y ++ configReads z
+
+  def configReads : Config → List Nat
+    | .empty => []
+    | .put _ v t => reads v ++ configReads t
+    | .branch c a b t => reads c ++ configReads a ++ configReads b ++ configReads t
+end
+
+def covers (slots : Slots) (a b : Config) : Bool :=
+  let xs := configReads a
+  let ys := configReads b
+  independent slots && xs.all (slots.map Prod.fst).contains &&
+    ys.all (slots.map Prod.snd).contains && slots.all (fun p => xs.contains p.1 && ys.contains p.2)
+
+variable {S V A B : Type}
+
+def remap (m : Machine S V) (f : Nat → Nat) : Machine S V :=
+  { m with read := fun s i => m.read s (f i) }
+
+theorem nextSame {a b : Step S V A} {l r : S → A → Step S V B}
+    (h : a = b) (k : ∀ t v, l t v = r t v) : next a l = next b r := by
+  cases h
+  cases a with
+  | mk t result =>
+    cases result with
+    | error => rfl
+    | ok v => exact k t v
+
+mutual
+  theorem evalRename (m : Machine S V) (f : Nat → Nat) (s : S) (e : Expr) :
+      eval m s (renameExpr f e) = eval (remap m f) s e := by
+    cases e with
+    | read | literal => rfl
+    | get e k | negate e =>
+      rw [renameExpr, eval, eval]
+      exact nextSame (evalRename m f s e) (fun _ _ => rfl)
+    | object obj =>
+      rw [renameExpr, eval, eval]
+      exact nextSame (buildRename m f s obj) (fun _ _ => rfl)
+    | choose c a b =>
+      rw [renameExpr, eval, eval]
+      refine nextSame (evalRename m f s c) ?_
+      intro t v
+      change _ = (if m.truth v then _ else _)
+      cases m.truth v
+      · exact evalRename m f t b
+      · exact evalRename m f t a
+    | jsx x y z =>
+      rw [renameExpr, eval, eval]
+      exact nextSame (evalRename m f s x) (fun t _ =>
+        nextSame (evalRename m f t y) (fun u _ =>
+          nextSame (buildRename m f u z) (fun _ _ => rfl)))
+  termination_by structural e
+
+  theorem buildRename (m : Machine S V) (f : Nat → Nat) (s : S) (c : Config) :
+      build m s (renameConfig f c) = build (remap m f) s c := by
+    cases c with
+    | empty => rfl
+    | put k v t =>
+      rw [renameConfig, build, build]
+      exact nextSame (evalRename m f s v) (fun u _ =>
+        nextSame (buildRename m f u t) (fun _ _ => rfl))
+    | branch cond yes no tail =>
+      rw [renameConfig, build, build]
+      refine nextSame (evalRename m f s cond) ?_
+      intro t v
+      refine nextSame ?_ (fun u _ => nextSame (buildRename m f u tail) (fun _ _ => rfl))
+      change _ = (if m.truth v then _ else _)
+      cases m.truth v
+      · exact buildRename m f t no
+      · exact buildRename m f t yes
+  termination_by structural c
+end
+
+def MappedAgree (slots : Slots) (a b : Config) (fields : List Key) (collect : Bool) : Prop :=
+  covers slots a b = true ∧
+  ∀ {S V R : Type} (m : Machine S V) (s : S) (lookup : V → Option V)
+    (inherited fallback : Key → Option V) (body : S → List (Option V) → Option (Entries V) → R),
+    let bs := pattern fields fallback
+    let right := remap m (original slots)
+    checked valid (build m s a) ∧ build m s a = build right s b ∧
+    invoke true lookup inherited bs collect body (build m s a) =
+      invoke false lookup inherited bs collect body (build right s b)
+
+theorem mapped (slots : Slots) (a b : Config) (fields : List Key) (collect : Bool)
+    (unique : covers slots a b = true)
+    (same : a = renameConfig (original slots) b) (ok : allKeys a valid = true) :
+    MappedAgree slots a b fields collect := by
+  refine ⟨unique, ?_⟩
+  intro S V R m s lookup inherited fallback body
+  dsimp only
+  rw [← buildRename, ← same]
+  exact arguments a a fields collect rfl ok m s lookup inherited fallback body
+
+#print axioms mapped
+end Parity.PropLinks
