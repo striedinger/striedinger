@@ -1,22 +1,40 @@
+mod shape;
 use super::{
     continuations::range,
     data_props::{DataProps, data_props},
     emitted_jsx::{exported, imported, inspect, name, stable},
+    modules,
     project::{self, ProjectFile},
 };
 use crate::sha256;
 use oxc_ast::{
     AstKind,
-    ast::{CallExpression, Expression, ObjectPropertyKind},
+    ast::{CallExpression, Expression},
 };
 use oxc_semantic::Semantic;
+use oxc_span::GetSpan;
 use serde::Serialize;
+use shape::Shape;
 use std::collections::{BTreeMap, BTreeSet};
 
 type Files<'a> = BTreeMap<String, ProjectFile<'a>>;
 type Bytes = [u32; 2];
 type Providers = BTreeMap<String, Provider>;
-type Uses = BTreeMap<(String, String), Vec<Site>>;
+type Uses = BTreeMap<(String, String), Vec<Use>>;
+
+struct Use {
+    reference: Bytes,
+    site: Option<Site>,
+}
+
+#[derive(Serialize)]
+struct Gap {
+    caller: String,
+    provider: String,
+    local: String,
+    reference: Bytes,
+    reason: &'static str,
+}
 
 #[derive(Serialize, Default)]
 pub struct PropLinks {
@@ -25,6 +43,7 @@ pub struct PropLinks {
     skipped: usize,
     truncated: bool,
     matches: Vec<Link>,
+    gaps: [Vec<Gap>; 2],
 }
 
 #[derive(Serialize, Clone)]
@@ -51,9 +70,8 @@ struct Site {
     factory: String,
     call: Bytes,
     config: Bytes,
-    supplied: Vec<String>,
-    #[serde(skip)]
-    references: usize,
+    reference: Bytes,
+    supplied: Shape,
 }
 
 fn texts<'a>(files: [&Files<'a>; 2], path: &str) -> Option<[&'a str; 2]> {
@@ -118,89 +136,99 @@ fn providers(files: [&Files<'_>; 2], result: &mut PropLinks) -> Providers {
     found
 }
 
-fn field_names(obj: &oxc_ast::ast::ObjectExpression<'_>) -> Option<Vec<String>> {
-    if obj.properties.len() > 32 {
-        return None;
-    }
-    let mut seen = BTreeSet::new();
-    let mut supplied = vec![];
-    for item in &obj.properties {
-        let ObjectPropertyKind::ObjectProperty(p) = item else {
-            return None;
-        };
-        let key = name(&p.key)?;
-        if key.starts_with(|c: char| c.is_ascii_digit())
-            || matches!(key, "key" | "ref" | "__self" | "__source")
-            || !seen.insert(key)
-        {
-            return None;
-        }
-        supplied.push(key.to_owned());
-    }
-    Some(supplied)
-}
-
 fn site(
     sem: &Semantic<'_>,
     call: &CallExpression<'_>,
-    files: &Files<'_>,
-    caller: &str,
-    providers: &Providers,
-) -> Option<((String, String), Site)> {
+    reference: Bytes,
+    import: Bytes,
+    specifier: &str,
+) -> Option<Site> {
     let [tag, config] = call.arguments.as_slice() else {
         return None;
     };
     let ("react/jsx-runtime", factory @ ("jsx" | "jsxs")) = imported(sem, &call.callee)? else {
         return None;
     };
-    let tag = tag.as_expression()?;
-    let Expression::Identifier(id) = tag else {
-        return None;
-    };
-    let (specifier, export) = imported(sem, tag)?;
-    if call.optional || !specifier.starts_with('.') || id.name.len() > 256 {
-        return None;
-    }
-    let provider = project::resolve(files, &BTreeMap::new(), caller, specifier, false).ok()?;
-    if caller == provider || providers.get(&provider)?.binding.export != export {
+    if call.optional || range(tag.as_expression()?.span()) != reference {
         return None;
     }
     let Expression::ObjectExpression(obj) = config.as_expression()? else {
         return None;
     };
-    let scope = sem.scoping();
-    let symbol = scope.get_reference(id.reference_id.get()?).symbol_id()?;
-    Some((
-        (provider, id.name.to_string()),
-        Site {
-            import: range(scope.symbol_span(symbol)),
-            specifier: specifier.to_owned(),
-            factory: factory.to_owned(),
-            call: range(call.span),
-            config: range(obj.span),
-            supplied: field_names(obj)?,
-            references: scope.get_resolved_references(symbol).take(33).count(),
-        },
-    ))
+    Some(Site {
+        import,
+        specifier: specifier.to_owned(),
+        factory: factory.to_owned(),
+        call: range(call.span),
+        config: range(obj.span),
+        supplied: Shape::supplied(obj)?,
+        reference,
+    })
 }
 
-fn uses(files: &Files<'_>, caller: &str, text: &str, providers: &Providers) -> Option<Uses> {
+fn uses(
+    files: &Files<'_>,
+    caller: &str,
+    text: &str,
+    providers: &Providers,
+    remaining: &mut usize,
+) -> Option<Uses> {
     inspect(text, |_, sem| {
         let mut uses = Uses::new();
-        for node in sem.nodes().iter() {
-            if let AstKind::CallExpression(call) = node.kind()
-                && let Some((key, site)) = site(sem, call, files, caller, providers)
-            {
-                let list = uses.entry(key).or_default();
-                if list.len() == 32 {
-                    return None;
-                }
-                list.push(site);
+        let nodes = sem.nodes();
+        let scope = sem.scoping();
+        for node in nodes.iter() {
+            let AstKind::ImportSpecifier(spec) = node.kind() else {
+                continue;
+            };
+            let AstKind::ImportDeclaration(decl) = nodes.parent_kind(node.id()) else {
+                continue;
+            };
+            let Some(request) = decl.source.value.as_str().filter(|s| s.starts_with('.')) else {
+                continue;
+            };
+            let Ok(provider) = project::resolve(files, &BTreeMap::new(), caller, request, false)
+            else {
+                continue;
+            };
+            let Some(target) = providers.get(&provider) else {
+                continue;
+            };
+            if modules::identifier(&spec.imported).ok() != Some(&target.binding.export) {
+                continue;
             }
-        }
-        uses.retain(|_, v| v.len() == v[0].references);
-        for group in uses.values_mut() {
-            group.sort_unstable_by_key(|s| s.call);
+            let symbol = spec.local.symbol_id.get()?;
+            if spec.local.name.len() > 256 || request.len() > 1024 || caller.len() > 1024 {
+                return None;
+            }
+            let valid = caller != provider
+                && decl.phase.is_none()
+                && decl.with_clause.is_none()
+                && stable(scope, &spec.local).is_some();
+            let mut group = Vec::new();
+            for r in scope.get_resolved_references(symbol) {
+                *remaining = remaining.checked_sub(1)?;
+                let reference = range(nodes.kind(r.node_id()).span());
+                let site = match nodes.parent_kind(r.node_id()) {
+                    AstKind::CallExpression(call) if valid => site(
+                        sem,
+                        call,
+                        reference,
+                        range(scope.symbol_span(symbol)),
+                        request,
+                    ),
+                    _ => None,
+                };
+                group.push(Use { reference, site });
+            }
+            group.sort_unstable_by_key(|entry| entry.reference);
+            if !group.is_empty()
+                && uses
+                    .insert((provider, spec.local.name.to_string()), group)
+                    .is_some()
+            {
+                return None;
+            }
         }
         Some(uses)
     })
@@ -212,17 +240,52 @@ fn pair_sites(
     caller: &str,
     sources: [&str; 2],
     providers: &Providers,
-    [a, mut b]: [Uses; 2],
+    [mut a, mut b]: [Uses; 2],
 ) {
     let mut hashes = None;
-    for ((provider, local), left) in a {
-        let Some(right) = b.remove(&(provider.clone(), local.clone())) else {
-            continue;
+    let keys: BTreeSet<_> = a.keys().chain(b.keys()).cloned().collect();
+    for key in keys {
+        let left = a.remove(&key).unwrap_or_default();
+        let right = b.remove(&key).unwrap_or_default();
+        let (provider, local) = key;
+        let mut gap = |i: usize, reference, reason| {
+            out.gaps[i].push(Gap {
+                caller: caller.to_owned(),
+                provider: provider.clone(),
+                local: local.clone(),
+                reference,
+                reason,
+            });
         };
-        if left.len() != right.len() {
+        let reason = if left.len().max(right.len()) > 32 {
+            Some("binding_budget")
+        } else if left.iter().chain(&right).any(|u| u.site.is_none()) {
+            Some("unsupported_sibling")
+        } else if left.len() != right.len() {
+            Some("unpaired_binding")
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            for (i, group) in [left, right].into_iter().enumerate() {
+                for u in group {
+                    gap(
+                        i,
+                        u.reference,
+                        if u.site.is_none() {
+                            "unsupported_use"
+                        } else {
+                            reason
+                        },
+                    );
+                }
+            }
             continue;
         }
         for (x, y) in left.into_iter().zip(right) {
+            let [Some(x), Some(y)] = [x.site, y.site] else {
+                unreachable!()
+            };
             let raw = |i: usize, [start, end]: Bytes| &sources[i][start as usize..end as usize];
             let call = raw(0, x.call);
             if x.specifier != y.specifier
@@ -230,6 +293,8 @@ fn pair_sites(
                 || x.supplied != y.supplied
                 || call != raw(1, y.call)
             {
+                gap(0, x.reference, "changed_call_or_import");
+                gap(1, y.reference, "changed_call_or_import");
                 continue;
             }
             if out.matches.len() == 256 {
@@ -255,33 +320,45 @@ fn pair_sites(
 pub fn prop_links(files: [&Files<'_>; 2]) -> Option<PropLinks> {
     let mut out = PropLinks::default();
     let providers = providers(files, &mut out);
-    if !providers.is_empty() && !out.truncated {
-        for caller in files[0].keys() {
-            let Some(pair) = texts(files, caller) else {
-                continue;
-            };
-            if !pair.iter().all(|s| s.contains("react/jsx-runtime"))
-                || !providers
-                    .values()
-                    .any(|p| pair[0].contains(&p.binding.export))
-            {
-                continue;
-            }
-            if out.callers_scanned == 512 {
-                out.truncated = true;
-                break;
-            }
-            out.callers_scanned += 1;
-            let [Some(a), Some(b)] = [0, 1].map(|i| uses(files[i], caller, pair[i], &providers))
-            else {
-                out.skipped += 1;
-                continue;
-            };
-            pair_sites(&mut out, caller, pair, &providers, [a, b]);
-            if out.truncated {
-                break;
-            }
-        }
+    if providers.is_empty() {
+        return out.truncated.then_some(out);
     }
-    (out.truncated || !out.matches.is_empty()).then_some(out)
+    let mut remaining = [512usize; 2];
+    let callers: BTreeSet<_> = files.iter().flat_map(|f| f.keys()).collect();
+    for caller in callers {
+        if out.truncated {
+            break;
+        }
+        if !matches!(caller.rsplit_once('.'), Some((_, "js" | "mjs"))) {
+            continue;
+        }
+        let pair = files.map(|f| f.get(caller).and_then(|x| x.text).unwrap_or_default());
+        let candidates = pair.map(|s| {
+            s.contains("import")
+                && (s.contains(r"\u") || providers.values().any(|p| s.contains(&p.binding.export)))
+        });
+        if !candidates.contains(&true) {
+            continue;
+        }
+        if out.callers_scanned == 512 {
+            out.truncated = true;
+            break;
+        }
+        out.callers_scanned += 1;
+        let groups = [0, 1].map(|i| {
+            if !candidates[i] {
+                return Uses::new();
+            }
+            uses(files[i], caller, pair[i], &providers, &mut remaining[i]).unwrap_or_else(|| {
+                if remaining[i] == 0 {
+                    out.truncated = true;
+                }
+                out.skipped += 1;
+                Uses::new()
+            })
+        });
+        pair_sites(&mut out, caller, pair, &providers, groups);
+    }
+    (out.truncated || !out.matches.is_empty() || out.gaps.iter().any(|v| !v.is_empty()))
+        .then_some(out)
 }

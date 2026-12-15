@@ -1,4 +1,5 @@
 import argparse
+from collections import Counter
 import json
 from pathlib import Path
 import subprocess
@@ -18,6 +19,27 @@ FOUR = ["--assume-array-intrinsics", "--assume-data-props", "--assume-string-int
         "--assume-global-undefined"]
 MODELS = {"default": "isolated-esm-runtime-v3", "four": "isolated-esm-string-u17-callback-v2+data-props-v1+array-callbacks-v2"}
 START = {"default": 598, "four": 467}
+NAMED_REFERENCES = ("8530c5bb59dacf7bfa15605e48fa11264080f28ed6f1474be86f1a1574d3eb88",
+                    "9a45488a502f7c5ea0379c2e08e044723831ec5d1867cc2bb3a35df4a9b6f774")
+
+
+def caller_inventory(report):
+    analysis = report["prop_links"]["analysis"]
+    if analysis["skipped"] or analysis["truncated"]:
+        raise ValueError("Incomplete historical caller scan")
+    matches = analysis["matches"]
+    sides = []
+    for i, expected in enumerate(NAMED_REFERENCES):
+        gaps = analysis["gaps"][i]
+        refs = [(item["provider"], item["caller"], *item["sites"][i]["reference"]) for item in matches]
+        refs.extend((item["provider"], item["caller"], *item["reference"]) for item in gaps)
+        encoded = json.dumps(sorted(refs), ensure_ascii=False, separators=(",", ":")).encode()
+        if len(set(refs)) != len(refs) or digest(encoded) != expected:
+            raise ValueError("Direct named imports disagree with the independent historical inventory")
+        sides.append({"references": len(refs), "inventory_sha256": expected,
+                      "gaps": dict(Counter(item["reason"] for item in gaps))})
+    return {"scope": "Direct named relative imports of detected components only. No Lean check or file credit.",
+            "paired": len(matches), "sides": sides}
 
 
 def inventory(report, confirmed):
@@ -71,6 +93,7 @@ def scan(cli, output, profile, paths):
     coverage = report["coverage"]
     status = report["status"]
     if status == "UNSUPPORTED" and not flags:
+        result["prop_callers"] = caller_inventory(report)
         coverage = supplement(report, ROOT, output, result, home=confirm_home(report))
         registration = observe_loaders(report)
         artifact = output / "loader-registrations.json"
