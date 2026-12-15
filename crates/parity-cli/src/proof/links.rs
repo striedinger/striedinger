@@ -73,6 +73,16 @@ pub(super) fn run_list(
     report: &mut Json,
     field: &str,
 ) -> Result<(), String> {
+    run_checked(spec, args, report, field, |_| Ok(()))
+}
+
+pub(super) fn run_checked(
+    spec: &Spec,
+    args: &[String],
+    report: &mut Json,
+    field: &str,
+    policy: impl FnOnce(&Json) -> Result<(), String>,
+) -> Result<(), String> {
     let [action, path, rest @ ..] = args else {
         return Err("expected a proof option, artifact path and comparison inputs".into());
     };
@@ -85,6 +95,10 @@ pub(super) fn run_list(
         return Err("empty proof path".into());
     }
     bind(spec, rest, report, field)?;
+    if let Err(reason) = policy(&report["binding"][spec.section]["analysis"]) {
+        report["status"] = json!("UNSUPPORTED");
+        return Err(reason);
+    }
     let digest = report["binding_sha256"]
         .as_str()
         .expect("binding digest")

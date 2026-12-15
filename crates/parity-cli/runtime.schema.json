@@ -903,6 +903,121 @@
       },
       "additionalProperties": false
     },
+    "argExpr": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "literal": {
+          "type": "string",
+          "maxLength": 256,
+          "minLength": 1
+        },
+        "read": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "get": {
+          "type": "object",
+          "required": ["base", "key"],
+          "properties": {
+            "base": {
+              "$ref": "#/$defs/argExpr"
+            },
+            "key": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "additionalProperties": false
+        },
+        "negate": {
+          "$ref": "#/$defs/argExpr"
+        },
+        "choose": {
+          "type": "object",
+          "required": ["test", "yes", "no"],
+          "properties": {
+            "test": {
+              "$ref": "#/$defs/argExpr"
+            },
+            "yes": {
+              "$ref": "#/$defs/argExpr"
+            },
+            "no": {
+              "$ref": "#/$defs/argExpr"
+            }
+          },
+          "additionalProperties": false
+        },
+        "object": {
+          "$ref": "#/$defs/argConfig"
+        },
+        "jsx": {
+          "type": "object",
+          "required": ["factory", "tag", "fields"],
+          "properties": {
+            "factory": {
+              "$ref": "#/$defs/argExpr"
+            },
+            "tag": {
+              "$ref": "#/$defs/argExpr"
+            },
+            "fields": {
+              "$ref": "#/$defs/argConfig"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "argConfig": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 35,
+      "items": {
+        "type": "object",
+        "minProperties": 1,
+        "maxProperties": 1,
+        "properties": {
+          "field": {
+            "type": "object",
+            "required": ["key", "value"],
+            "properties": {
+              "key": {
+                "$ref": "urn:parity:emission:v1#/$defs/text",
+                "maxLength": 256,
+                "pattern": "^[^0-9]",
+                "not": {
+                  "enum": ["key", "ref", "__proto__", "__source", "__self"]
+                }
+              },
+              "value": {
+                "$ref": "#/$defs/argExpr"
+              }
+            },
+            "additionalProperties": false
+          },
+          "branch": {
+            "type": "object",
+            "required": ["test", "yes", "no"],
+            "properties": {
+              "test": {
+                "$ref": "#/$defs/argExpr"
+              },
+              "yes": {
+                "$ref": "#/$defs/argConfig"
+              },
+              "no": {
+                "$ref": "#/$defs/argConfig"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
     "propLink": {
       "type": "object",
       "required": [
@@ -912,7 +1027,8 @@
         "component",
         "local",
         "call_sha256",
-        "sites"
+        "sites",
+        "evaluation"
       ],
       "properties": {
         "caller": {
@@ -941,7 +1057,7 @@
           "$ref": "urn:parity:emission:v1#/$defs/text"
         },
         "call_sha256": {
-          "$ref": "urn:parity:emission:v1#/$defs/sha256"
+          "$ref": "urn:parity:emission:v1#/properties/emitted_snapshot_sha256"
         },
         "sites": {
           "type": "array",
@@ -950,9 +1066,35 @@
           },
           "minItems": 2,
           "maxItems": 2
+        },
+        "evaluation": {
+          "enum": ["from_bindings", "paired_values"]
+        },
+        "arguments": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/argConfig"
+          }
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "evaluation": {
+            "const": "from_bindings"
+          }
+        }
+      },
+      "then": {
+        "required": ["arguments"]
+      },
+      "else": {
+        "properties": {
+          "arguments": false
+        }
+      }
     },
     "propLinkBinding": {
       "type": "object",
@@ -970,17 +1112,17 @@
       ],
       "properties": {
         "scope": {
-          "const": "Component binding relocation at listed direct JSX calls only. No proof of caller evaluation, reachability, all uses, rendering, modules or application parity."
+          "const": "Component binding relocation at listed calls. Only from_bindings sites include config evaluation. No proof of reaching the call, all uses, rendering, modules or application parity."
         },
         "input_domain": {
-          "const": "Both listed calls reached with corresponding spread branch choices and field evaluations, with arbitrary paired values, aliasing and initialized bindings."
+          "const": "Both calls reached. From_bindings starts before config evaluation with corresponding lexical slots and state. Paired_values requires corresponding field results and spread choices."
         },
         "observable_equivalence": {
-          "const": "The ordinary keyless config passes through, giving the same bound values, defaults and ordered rest entries to the unchanged component continuation."
+          "const": "Equal bound values, defaults and ordered rest at invocation. From_bindings also preserves abstract state and ordered config entries or the first abrupt completion."
         },
         "assumptions": {
           "const": [
-            "Standard strict ESM and recorded import resolution. Corresponding live dependencies, globals and external choices.",
+            "Standard strict ESM and recorded imports. Corresponding live dependencies, globals and external choices. Shared state transitions for reads, getters, allocation and nested JSX. Exclude engine-specific diagnostic text.",
             "Production React jsx and jsxs pass an ordinary keyless config through. No prototype changes, defaultProps, cloning, mutation, intercepted dispatch or prop substitution before invocation.",
             "Same continuation for unchanged code, with corresponding states and identities. No other use exposes the modified declarations.",
             "Exclude source, locations, stack frames, instrumentation, allocation, timing, resources and weak reachability."
@@ -989,15 +1131,15 @@
         "trusted_computing_base": {
           "const": [
             "Git, filesystem, SHA-256, pinned TypeScript emission, Oxc AST and bindings",
-            "Parity provider relocation, import resolution, finite spread projection, key interning, React and ECMAScript correspondence and Lean renderer",
+            "Parity provider relocation, import resolution, expression lowering, finite spread projection, slot and token interning, React and ECMAScript correspondence and Lean renderer",
             "Lean 4.36.0 toolchain and kernel for checked artifacts only"
           ]
         },
         "model_sha256": {
-          "const": "acbfadf7cb85173c6401eed8412bcc86d1bad2fd6805e2c2a8c7b3077b8fbf03"
+          "const": "3470d996c4c33da57014195f09460d1e7f2b68951ac5a3d23d30650c72f2321a"
         },
         "schema_version": {
-          "const": "parity.prop-links.v2"
+          "const": "parity.prop-links.v3"
         },
         "checked_during_emission": {
           "const": false
@@ -1013,6 +1155,8 @@
             "spreads": 8,
             "choices": 3,
             "references_per_side": 512,
+            "argument_nodes": 96,
+            "argument_depth": 12,
             "syntax_units": 8192
           }
         },

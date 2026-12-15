@@ -39,7 +39,8 @@ def caller_inventory(report):
         sides.append({"references": len(refs), "inventory_sha256": expected,
                       "gaps": dict(Counter(item["reason"] for item in gaps))})
     return {"scope": "Direct named relative imports of detected components only. No Lean check or file credit.",
-            "paired": len(matches), "sides": sides}
+            "paired": len(matches), "sides": sides,
+            "evaluation": dict(Counter(item["evaluation"] for item in matches))}
 
 
 def inventory(report, confirmed):
