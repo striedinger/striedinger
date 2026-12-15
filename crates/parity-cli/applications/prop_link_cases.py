@@ -277,7 +277,7 @@ def check_prop_links(cli, folder, validator, emission, proofs):
     run("--check-lean", "UNSUPPORTED", strict=True)
     moved = 'export const padding = "☃";\n' + single
     (roots[1] / "parent.tsx").write_text(moved)
-    proof = folder / "mapped.lean"
+    proof = folder / "prop-links" / "mapped-slots.lean"
     shifted = run("--emit-lean", "PROVEN_EQUIVALENT")
     run("--check-lean", "PROVEN_EQUIVALENT")
     row, = shifted["binding"]["prop_links"]["analysis"]["matches"]
