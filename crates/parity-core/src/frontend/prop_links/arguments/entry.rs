@@ -13,6 +13,25 @@ pub(in crate::frontend::prop_links) struct Entry {
     actions: Vec<Action>,
 }
 
+impl Entry {
+    pub(in crate::frontend::prop_links) fn remaining(&self, count: usize) -> Option<usize> {
+        if !self
+            .actions
+            .get(..count)?
+            .iter()
+            .all(|a| a.role == Role::Declaration)
+        {
+            return None;
+        }
+        Some(
+            self.actions[count..]
+                .iter()
+                .filter(|a| matches!(a.operation, Operation::Fragment))
+                .count(),
+        )
+    }
+}
+
 #[derive(PartialEq, Serialize)]
 struct Action {
     role: Role,

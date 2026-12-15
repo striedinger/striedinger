@@ -520,3 +520,92 @@ export function Page(user,enabled) {{
         assert!(row.get("slot_map").is_none() && row.get("arguments").is_none());
     }
 }
+#[test]
+fn initialize_in_binding_order_with_aliases_and_live_reads() {
+    let a = format!(
+        r#"{PREFIX}import {{load as useData, label}} from "./state";
+export function Page({{url:link, url:again = "東京", unused}}, flag) {{
+    const {{name, ok:ready=true}} = useData();
+    if (!ready) return null;
+    return create(View,{{title:flag?link:again, name, label}});
+}}"#
+    );
+    let report = check([VIEW, MOVED], [&a, &a]);
+    let site = &report["matches"][0];
+    assert_eq!(site["entry"][0]["fragments"], 1);
+    let init = &site["initialization"];
+    assert_eq!(init["remaining_fragments"], 0);
+    let plan = &init["plans"][0];
+    assert_eq!(plan, &init["plans"][1]);
+    let params = &plan["parameters"][0]["record"];
+    assert_eq!(params[0]["key"], "url");
+    assert_eq!(params[1]["key"], "url");
+    assert_ne!(params[0]["slot"], params[1]["slot"]);
+    assert_eq!(params[1]["fallback"], r#""東京""#);
+    assert_eq!(params[2]["key"], "unused");
+    assert_eq!(plan["imports"][0]["binding"]["export"], "label");
+    let decl = &plan["declarations"][0];
+    assert_eq!(decl["call"], json!({"specifier":"./state","export":"load"}));
+    assert_eq!(decl["pattern"]["record"][1]["fallback"], "true");
+    assert_eq!(
+        plan["remainder"],
+        json!([decl["source"][1], site["sites"][0]["config"][0]])
+    );
+}
+
+#[test]
+fn incomplete_initialization_keeps_existing_obligations() {
+    for params in [
+        "x = 0",
+        "{x = load()}",
+        "{x, ...rest}",
+        "{[key]:x}",
+        "{a:{x}}",
+        "[x]",
+        "x,...more",
+        "x,a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p",
+    ] {
+        let a =
+            format!("{PREFIX}export function Page({params}){{return create(View,{{title:x}})}}");
+        let report = check([VIEW, MOVED], [&a, &a]);
+        let site = &report["matches"][0];
+        assert_eq!(site["evaluation"], "from_bindings", "{params}");
+        assert!(site.get("initialization").is_none(), "{params}");
+    }
+    for decl in [
+        "const {x,y=unknown()}=load();",
+        "const x=load(arg);",
+        "const x=load?.();",
+        "const first=unknown(); const x=load();",
+        "const x=load(); const change=()=>{x=2};",
+    ] {
+        let a = format!(
+            "{PREFIX}import {{load}} from './state';export function Page(data){{{decl}return create(View,{{title:x}})}}"
+        );
+        let report = check([VIEW, MOVED], [&a, &a]);
+        let site = &report["matches"][0];
+        assert!(
+            site.is_object() && site.get("initialization").is_none(),
+            "{decl}"
+        );
+    }
+}
+
+#[test]
+fn changed_initializer_cannot_inherit_a_mapped_proof_of_initialization() {
+    let a = format!(
+        "{PREFIX}import {{load}} from './state';export function Page(){{const x=load();return create(View,{{title:x}})}}"
+    );
+    let moved = format!("const pad='東京';{a}");
+    for (b, expected) in [
+        (moved, true),
+        (a.replace("./state", "./other"), false),
+        (a.replace("{load}", "{other as load}"), false),
+    ] {
+        let report = check([VIEW, MOVED], [&a, &b]);
+        let site = &report["matches"][0];
+        assert_eq!(site["evaluation"], "mapped_bindings");
+        assert_eq!(site.get("initialization").is_some(), expected);
+        assert!(site["initialization"].get("remaining_fragments").is_none());
+    }
+}

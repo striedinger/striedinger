@@ -1,12 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:parity:prop-proof:v5",
+  "$id": "urn:parity:prop-proof:v6",
   "type": "object",
   "required": [
     "schema_version",
     "semantic_model",
     "require_arguments",
     "require_entry",
+    "require_initialization",
     "scope",
     "input_domain",
     "observable_equivalence",
@@ -19,12 +20,16 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "parity.prop-proof.v5"
+      "const": "parity.prop-proof.v6"
     },
-    "require_arguments": { "type": "boolean" },
-    "require_entry": { "type": "boolean" },
+    "require_arguments": {
+      "type": "boolean"
+    },
+    "require_entry": {
+      "type": "boolean"
+    },
     "semantic_model": {
-      "const": "jsx-prop-links-v5"
+      "const": "jsx-prop-links-v6"
     },
     "scope": {
       "$ref": "urn:parity:runtime:v1#/$defs/propLinkBinding/properties/scope"
@@ -84,6 +89,9 @@
     },
     "diagnostic": {
       "$ref": "urn:parity:emission:v1#/$defs/text"
+    },
+    "require_initialization": {
+      "type": "boolean"
     }
   },
   "additionalProperties": false,
@@ -188,7 +196,13 @@
   "then": {
     "allOf": [
       {
-        "if": { "properties": { "require_entry": { "const": true } } },
+        "if": {
+          "properties": {
+            "require_entry": {
+              "const": true
+            }
+          }
+        },
         "then": {
           "properties": {
             "binding": {
@@ -202,7 +216,13 @@
                             "required": ["entry"],
                             "properties": {
                               "entry": {
-                                "items": { "properties": { "fragments": { "const": 0 } } }
+                                "items": {
+                                  "properties": {
+                                    "fragments": {
+                                      "const": 0
+                                    }
+                                  }
+                                }
                               }
                             }
                           }
@@ -213,12 +233,66 @@
                 }
               }
             },
-            "require_arguments": { "const": true }
+            "require_arguments": {
+              "const": true
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "require_initialization": {
+              "const": true
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "binding": {
+              "properties": {
+                "prop_links": {
+                  "properties": {
+                    "analysis": {
+                      "properties": {
+                        "matches": {
+                          "items": {
+                            "required": ["entry", "initialization"],
+                            "properties": {
+                              "initialization": {
+                                "required": ["remaining_fragments"],
+                                "properties": {
+                                  "remaining_fragments": {
+                                    "const": 0
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "require_arguments": {
+              "const": true
+            },
+            "require_entry": {
+              "const": false
+            }
           }
         }
       }
     ],
-    "if": { "properties": { "require_arguments": { "const": true } } },
+    "if": {
+      "properties": {
+        "require_arguments": {
+          "const": true
+        }
+      }
+    },
     "then": {
       "properties": {
         "binding": {
@@ -227,10 +301,20 @@
               "properties": {
                 "analysis": {
                   "properties": {
-                    "skipped": { "const": 0 },
-                    "gaps": { "const": [[], []] },
+                    "skipped": {
+                      "const": 0
+                    },
+                    "gaps": {
+                      "const": [[], []]
+                    },
                     "matches": {
-                      "items": { "properties": { "evaluation": { "const": "from_bindings" } } }
+                      "items": {
+                        "properties": {
+                          "evaluation": {
+                            "const": "from_bindings"
+                          }
+                        }
+                      }
                     }
                   }
                 }
