@@ -1018,6 +1018,138 @@
         "additionalProperties": false
       }
     },
+    "callerEntry": {
+      "type": "object",
+      "required": ["export", "body_start", "fragments", "actions"],
+      "properties": {
+        "export": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body_start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "fragments": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["role", "source", "operation"],
+            "properties": {
+              "role": {
+                "enum": ["declaration", "factory", "tag", "element", "field", "truthy", "falsy"]
+              },
+              "source": {
+                "$ref": "#/$defs/asyncSpan"
+              },
+              "operation": {
+                "oneOf": [
+                  {
+                    "const": "fragment"
+                  },
+                  {
+                    "type": "object",
+                    "required": ["evaluate"],
+                    "properties": {
+                      "evaluate": {
+                        "$ref": "#/$defs/argExpr"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": ["store"],
+                    "properties": {
+                      "store": {
+                        "type": "object",
+                        "required": ["slot", "value"],
+                        "properties": {
+                          "slot": {
+                            "$ref": "#/$defs/asyncSpan"
+                          },
+                          "value": {
+                            "$ref": "#/$defs/argExpr"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": ["call"],
+                    "properties": {
+                      "call": {
+                        "type": "object",
+                        "required": ["slot", "callee"],
+                        "properties": {
+                          "slot": {
+                            "$ref": "#/$defs/asyncSpan"
+                          },
+                          "callee": {
+                            "$ref": "#/$defs/argExpr"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "minItems": 2,
+          "maxItems": 64
+        }
+      },
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "fragments": {
+            "const": 0
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "actions": {
+            "items": {
+              "properties": {
+                "operation": {
+                  "not": {
+                    "const": "fragment"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "actions": {
+            "contains": {
+              "properties": {
+                "operation": {
+                  "const": "fragment"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "propLink": {
       "type": "object",
       "required": [
@@ -1077,6 +1209,14 @@
           "items": {
             "$ref": "#/$defs/argConfig"
           }
+        },
+        "entry": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/callerEntry"
+          },
+          "minItems": 2,
+          "maxItems": 2
         }
       },
       "additionalProperties": false,
@@ -1092,7 +1232,8 @@
       },
       "else": {
         "properties": {
-          "arguments": false
+          "arguments": false,
+          "entry": false
         }
       }
     },
@@ -1112,17 +1253,17 @@
       ],
       "properties": {
         "scope": {
-          "const": "Component binding relocation at listed calls. Only from_bindings sites include config evaluation. No proof of reaching the call, all uses, rendering, modules or application parity."
+          "const": "Binding relocation at listed calls. From_bindings includes config evaluation. Entry plans cover the path from caller body entry to the config. No proof of caller invocation, remaining execution, all uses, rendering or application parity."
         },
         "input_domain": {
-          "const": "Both calls reached. From_bindings starts before config evaluation with corresponding lexical slots and state. Paired_values requires corresponding field results and spread choices."
+          "const": "Entry starts after caller parameter initialization in corresponding states. Otherwise both calls must be reached with corresponding bindings for from_bindings or paired field results and choices for paired_values."
         },
         "observable_equivalence": {
-          "const": "Equal bound values, defaults and ordered rest at invocation. From_bindings also preserves abstract state and ordered config entries or the first abrupt completion."
+          "const": "Equal bindings, defaults and ordered rest at invocation. From_bindings preserves config entries, effects and early throws. Entry additionally preserves reaching the config, bypass at a guard or earlier throw."
         },
         "assumptions": {
           "const": [
-            "Standard strict ESM and recorded imports. Corresponding live dependencies, globals and external choices. Shared state transitions for reads, getters, allocation and nested JSX. Exclude engine-specific diagnostic text.",
+            "Standard strict ESM and recorded imports. Corresponding live dependencies, globals and external choices. Shared transitions for reads, getters, allocation, JSX, const initialization and zero-argument imported calls. Every listed fragment requires corresponding state transitions and completions. Exclude engine-specific diagnostic text.",
             "Production React jsx and jsxs pass an ordinary keyless config through. No prototype changes, defaultProps, cloning, mutation, intercepted dispatch or prop substitution before invocation.",
             "Same continuation for unchanged code, with corresponding states and identities. No other use exposes the modified declarations.",
             "Exclude source, locations, stack frames, instrumentation, allocation, timing, resources and weak reachability."
@@ -1131,15 +1272,15 @@
         "trusted_computing_base": {
           "const": [
             "Git, filesystem, SHA-256, pinned TypeScript emission, Oxc AST and bindings",
-            "Parity provider relocation, import resolution, expression lowering, finite spread projection, slot and token interning, React and ECMAScript correspondence and Lean renderer",
+            "Parity provider relocation, import resolution, caller path and expression lowering, finite spread projection, slot and token interning, React and ECMAScript correspondence and Lean renderer",
             "Lean 4.36.0 toolchain and kernel for checked artifacts only"
           ]
         },
         "model_sha256": {
-          "const": "3470d996c4c33da57014195f09460d1e7f2b68951ac5a3d23d30650c72f2321a"
+          "const": "2a92f729ef800d00f49207e987c0659b2c86612c964932744a4c917c4c3b7616"
         },
         "schema_version": {
-          "const": "parity.prop-links.v3"
+          "const": "parity.prop-links.v4"
         },
         "checked_during_emission": {
           "const": false
@@ -1157,6 +1298,9 @@
             "references_per_side": 512,
             "argument_nodes": 96,
             "argument_depth": 12,
+            "entry_steps": 64,
+            "entry_depth": 32,
+            "entry_nodes": 128,
             "syntax_units": 8192
           }
         },

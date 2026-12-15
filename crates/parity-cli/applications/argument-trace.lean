@@ -26,3 +26,33 @@ example : allKeys (.branch (.read 1) .empty (.put 0 (.literal 7) .empty) .empty)
 example : allKeys (.put 5 (.read 0) spread) valid = false := rfl
 
 end Parity.PropLinks.Trace
+
+namespace Parity.PropLinks.Trace
+
+def effects (take : Nat) : Effects (List Key) Nat where
+  storeSlot s slot v := s ++ [slot, v]
+  call0 s _ := (s ++ [10], if take == 2 then .error 10 else .ok take)
+
+def externalStep : Fragments (List Key) Nat := fun a s => (s ++ [a.start], .error 99)
+
+def path : List Action := [
+  ⟨.declaration, 0, 15, .call0 1 (.read 0)⟩,
+  ⟨.falsy, 16, 19, .evaluate (.negate (.read 1))⟩,
+  ⟨.field, 20, 25, .evaluate (.get (.read 0) 11)⟩,
+  ⟨.truthy, 26, 30, .evaluate (.read 1)⟩]
+
+example : closed path = true := rfl
+example : walk (machine 0 0) (effects 0) externalStep [] path =
+    ([10, 1, 0], .ok (.bypass 16)) := rfl
+example : walk (machine 1 0) (effects 1) externalStep [] path =
+    ([10, 1, 1, 11], .ok .reached) := rfl
+example : walk (machine 1 11) (effects 1) externalStep [] path =
+    ([10, 1, 1, 11], .error 11) := rfl
+example : walk (machine 1 0) (effects 2) externalStep [] path =
+    ([10], .error 10) := rfl
+example : closed (⟨.element, 3, 8, .fragment⟩ :: path) = false := rfl
+example : follow (walk (machine 1 0) (effects 1) externalStep []
+    (⟨.element, 3, 8, .fragment⟩ :: path)) (fun s => build (machine 1 0) s spread) =
+    ([3], .error 99) := rfl
+
+end Parity.PropLinks.Trace

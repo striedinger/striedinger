@@ -1,0 +1,226 @@
+use super::{Bytes, Expr, Lower, imported, name, range};
+use crate::frontend::emitted_jsx::{constant, constructor, exported, stable};
+use oxc_ast::ast::{BindingPattern, CallExpression, Expression, ObjectPropertyKind, Statement};
+use oxc_semantic::Semantic;
+use oxc_span::{GetSpan, Span};
+use serde::Serialize;
+
+#[derive(PartialEq, Serialize)]
+pub(in crate::frontend::prop_links) struct Entry {
+    export: String,
+    body_start: u32,
+    fragments: usize,
+    actions: Vec<Action>,
+}
+
+#[derive(PartialEq, Serialize)]
+struct Action {
+    role: Role,
+    source: Bytes,
+    operation: Operation,
+}
+
+#[derive(PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Role {
+    Declaration,
+    Factory,
+    Tag,
+    Element,
+    Field,
+    Truthy,
+    Falsy,
+}
+
+#[derive(PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Operation {
+    Evaluate(Expr),
+    Store { slot: Bytes, value: Expr },
+    Call { slot: Bytes, callee: Expr },
+    Fragment,
+}
+
+struct Path<'a> {
+    lower: Lower<'a>,
+    target: Span,
+    actions: Vec<Action>,
+}
+
+impl<'env> Path<'env> {
+    fn push(&mut self, role: Role, span: Span, op: Option<Operation>) -> Option<()> {
+        if self.actions.len() == 64 || span.end > self.lower.boundary {
+            return None;
+        }
+        self.actions.push(Action {
+            role,
+            source: range(span),
+            operation: op.unwrap_or(Operation::Fragment),
+        });
+        Some(())
+    }
+
+    fn eval(&mut self, role: Role, expr: &Expression<'_>) -> Option<()> {
+        let op = self.lower.expr(expr, 0).map(Operation::Evaluate);
+        self.push(role, expr.span(), op)
+    }
+
+    fn init(&mut self, pattern: &BindingPattern<'_>, value: &Expression<'_>) -> Option<Operation> {
+        let BindingPattern::BindingIdentifier(id) = pattern else {
+            return None;
+        };
+        stable(self.lower.sem.scoping(), id)?;
+        let slot = range(id.span);
+        if let Expression::CallExpression(call) = value.without_parentheses()
+            && !call.optional
+            && call.arguments.is_empty()
+        {
+            imported(self.lower.sem, &call.callee)?;
+            return Some(Operation::Call {
+                slot,
+                callee: self.lower.expr(&call.callee, 0)?,
+            });
+        }
+        Some(Operation::Store {
+            slot,
+            value: self.lower.expr(value, 0)?,
+        })
+    }
+
+    fn statement(&mut self, stmt: &Statement<'_>) -> Option<()> {
+        if let Statement::IfStatement(branch) = stmt {
+            let early = match &branch.consequent {
+                Statement::BlockStatement(block) => {
+                    matches!(block.body.as_slice(), [Statement::ReturnStatement(_)])
+                }
+                Statement::ReturnStatement(_) => true,
+                _ => false,
+            };
+            if !early || branch.alternate.is_some() {
+                return None;
+            }
+            return self.eval(Role::Falsy, &branch.test);
+        }
+        let decl = constant(stmt)?;
+        let op = self.init(&decl.id, decl.init.as_ref()?);
+        self.push(Role::Declaration, stmt.span(), op)
+    }
+
+    fn object<'a>(
+        &mut self,
+        obj: &'a oxc_ast::ast::ObjectExpression<'a>,
+    ) -> Option<&'a Expression<'a>> {
+        for property in &obj.properties {
+            let ObjectPropertyKind::ObjectProperty(p) = property else {
+                return None;
+            };
+            name(&p.key)?;
+            if p.value.span().contains_inclusive(self.target) {
+                return Some(&p.value);
+            }
+            self.eval(Role::Field, &p.value)?;
+        }
+        None
+    }
+
+    fn descend<'a>(&mut self, mut expr: &'a Expression<'a>) -> Option<()>
+    where
+        'env: 'a,
+    {
+        for _ in 0..32 {
+            expr = expr.without_parentheses();
+            if !expr.span().contains_inclusive(self.target) {
+                return None;
+            }
+            expr = match expr {
+                Expression::CallExpression(call) => {
+                    let (tag, obj) = constructor(self.lower.sem, expr)?;
+                    self.eval(Role::Factory, &call.callee)?;
+                    self.eval(Role::Tag, tag)?;
+                    if call.span == self.target {
+                        return Some(());
+                    }
+                    self.object(obj)?
+                }
+                Expression::ObjectExpression(obj) => self.object(obj)?,
+                Expression::ArrayExpression(array) => {
+                    let mut child = None;
+                    for item in &array.elements {
+                        let e = item.as_expression()?;
+                        if e.span().contains_inclusive(self.target) {
+                            child = Some(e);
+                            break;
+                        }
+                        self.eval(Role::Element, e)?;
+                    }
+                    child?
+                }
+                Expression::ConditionalExpression(c) => {
+                    if c.consequent.span().contains_inclusive(self.target) {
+                        self.eval(Role::Truthy, &c.test)?;
+                        &c.consequent
+                    } else if c.alternate.span().contains_inclusive(self.target) {
+                        self.eval(Role::Falsy, &c.test)?;
+                        &c.alternate
+                    } else {
+                        return None;
+                    }
+                }
+                Expression::LogicalExpression(l)
+                    if l.right.span().contains_inclusive(self.target) =>
+                {
+                    let role = match l.operator.as_str() {
+                        "&&" => Role::Truthy,
+                        "||" => Role::Falsy,
+                        _ => return None,
+                    };
+                    self.eval(role, &l.left)?;
+                    &l.right
+                }
+                _ => return None,
+            };
+        }
+        None
+    }
+}
+
+pub(in crate::frontend::prop_links) fn entry(
+    sem: &Semantic<'_>,
+    call: &CallExpression<'_>,
+    boundary: u32,
+) -> Option<Entry> {
+    let f = exported(sem.nodes().program()).find(|f| f.span.contains_inclusive(call.span))?;
+    let id = f.id.as_ref()?;
+    if f.r#async || id.name.len() > 256 {
+        return None;
+    }
+    stable(sem.scoping(), id)?;
+    let body = f.body.as_ref()?;
+    let (Statement::ReturnStatement(ret), prior) = body.statements.split_last()? else {
+        return None;
+    };
+    let mut path = Path {
+        lower: Lower {
+            sem,
+            boundary,
+            remaining: 128,
+        },
+        target: call.span,
+        actions: Vec::new(),
+    };
+    for stmt in prior {
+        path.statement(stmt)?;
+    }
+    path.descend(ret.argument.as_ref()?)?;
+    let fragments = path
+        .actions
+        .iter()
+        .filter(|a| matches!(a.operation, Operation::Fragment))
+        .count();
+    Some(Entry {
+        export: id.name.to_string(),
+        body_start: body.span.start,
+        fragments,
+        actions: path.actions,
+    })
+}

@@ -25,9 +25,14 @@ export function spread(data, condition, extra) {
     return <View title={data.title} {...(condition ? {type:data.type, optional:data.child} : null)}
         disabled={data.disabled} {...(extra ? {extra} : {})} data-id="東京" />
 }
+export function guarded(data) {
+    const active = data.active;
+    if (!active) return null;
+    return <section id={data.id}>{data.first}{data.enabled ? <View title={data.title}/> : null}</section>
+}
 """
 DRIVER = """
-import {create, spread} from "./parent.js";
+import {create, spread, guarded} from "./parent.js";
 import {Button, failure} from "./button.js";
 import assert from "node:assert/strict";
 import {jsx} from "react/jsx-runtime";
@@ -92,6 +97,26 @@ for (const condition of [false, 0, "", null, undefined, NaN, 0n, true, {}, Symbo
         }
     }
 }
+for (const active of [0, 1]) for (const enabled of [false, true]) {
+    const order = ["active", ...(active ? ["id", "first", "enabled", ...(enabled ? ["title"] : [])] : [])];
+    for (const stop of [...order, null]) {
+        const seen = [];
+        const input = new Proxy({active, enabled, title: "ok"}, {get(obj, key) {
+            seen.push(key);
+            if (key === stop) throw failure;
+            return obj[key];
+        }});
+        if (stop) {
+            assert.throws(() => guarded(input), error => error === failure);
+            assert.deepEqual(seen, order.slice(0, order.indexOf(stop) + 1));
+        } else {
+            const out = guarded(input);
+            assert.deepEqual(seen, order);
+            assert.equal(out === null, !active);
+            if (active) assert.equal(out.props.children[1]?.props.title, enabled ? "ok" : undefined);
+        }
+    }
+}
 const data = {title:"plain"};
 assert.equal(jsx(Button,data).props, data);
 const keyed = {key:"x", title:"keyed"};
@@ -123,14 +148,15 @@ process.stdout.write(peers.resolve("react/package.json"));"""
 
 def check_trace_model():
     models = ROOT / "crates/parity-core/proofs"
-    source = b"".join((models / name).read_bytes() for name in ("DataProps.lean", "PropLinks.lean", "Arguments.lean"))
-    if hashlib.sha256(source).hexdigest() != "3470d996c4c33da57014195f09460d1e7f2b68951ac5a3d23d30650c72f2321a":
+    source = b"".join((models / name).read_bytes() for name in ("DataProps.lean", "PropLinks.lean", "Arguments.lean", "CallerEntry.lean"))
+    if hashlib.sha256(source).hexdigest() != "2a92f729ef800d00f49207e987c0659b2c86612c964932744a4c917c4c3b7616":
         raise ValueError("Unexpected argument model")
     trace = Path(__file__).with_name("argument-trace.lean").read_bytes()
     result = subprocess.run(["lean", "-M2048", "-T200000", "--stdin"], input=source + trace,
                             capture_output=True, timeout=20, check=True)
     expected = [f"'Parity.{name}' does not depend on any axioms" for name in
-                ("DataProps.relocation", "PropLinks.verify", "PropLinks.verifyBranches", "PropLinks.arguments")]
+                ("DataProps.relocation", "PropLinks.verify", "PropLinks.verifyBranches", "PropLinks.arguments",
+                 "PropLinks.entry", "PropLinks.noFragments")]
     if result.stderr or result.stdout.decode().splitlines() != expected:
         raise RuntimeError("Unaudited argument proof dependencies")
 
@@ -145,12 +171,13 @@ def check_prop_links(cli, folder, validator, emission, proofs):
     exercise(roots, emission)
     proof = folder / "props.lean"
 
-    def run(action, status, strict=False):
-        flags = ["--require-arguments"] if strict else []
+    def run(action, status, strict=False, entry=False):
+        flags = ["--require-entry"] if entry else ["--require-arguments"] if strict else []
         proc = subprocess.run([cli, "prove-props", *flags, action, proof, *roots], capture_output=True, timeout=90)
         result = json.loads(proc.stdout)
         proofs.validate(result)
-        if (result["require_arguments"] != strict or result["status"] != status or proc.returncode != (0 if status == "PROVEN_EQUIVALENT" else 2)
+        if (result["require_entry"] != entry or result["require_arguments"] != (strict or entry)
+                or result["status"] != status or proc.returncode != (0 if status == "PROVEN_EQUIVALENT" else 2)
                 or result["application_status"] != "UNSUPPORTED"):
             raise RuntimeError(result)
         return result
@@ -161,19 +188,24 @@ def check_prop_links(cli, folder, validator, emission, proofs):
     if proc.returncode != 2 or runtime["coverage"]["unresolved"] != 1 or runtime.get("assume_data_props"):
         raise RuntimeError("Caller links changed the application policy")
     emitted = run("--emit-lean", "PROVEN_EQUIVALENT")
-    checked = run("--check-lean", "PROVEN_EQUIVALENT", strict=True)
+    checked = run("--check-lean", "PROVEN_EQUIVALENT", entry=True)
     if checked["binding"] != emitted["binding"]:
         raise RuntimeError("Unstable source binding")
     links = runtime["prop_links"]
     del links["duration_ms"]
     if links != checked["binding"]["prop_links"]:
         raise RuntimeError("Unrelated runtime and proof inputs")
-    match, optional = links["analysis"]["matches"]
+    match, optional, guarded = links["analysis"]["matches"]
+    paths = guarded["entry"]
+    if (paths[0] != paths[1] or paths[0]["fragments"] or
+            [a["role"] for a in paths[0]["actions"]] !=
+            ["declaration", "falsy", "factory", "tag", "field", "element", "truthy", "factory", "tag"]):
+        raise RuntimeError("Incorrect caller entry order")
     expected = {"left": {"left": {"left": {"left": ["title"],
                 "right": {"index": 0, "yes": ["type", "optional"], "no": []}},
                 "right": ["disabled"]}, "right": {"index": 1, "yes": ["extra"], "no": []}},
                 "right": ["data-id"]}
-    if (links["analysis"]["gaps"] != [[], []] or checked["proof_artifact"]["theorems"] != 2
+    if (links["analysis"]["gaps"] != [[], []] or checked["proof_artifact"]["theorems"] != 3
             or any(site["supplied"] != expected for site in optional["sites"])):
         raise RuntimeError("Incomplete finite spread evidence")
     for i, site in enumerate(match["sites"]):
@@ -187,7 +219,7 @@ def check_prop_links(cli, folder, validator, emission, proofs):
         altered["binding"]["prop_links"]["analysis"]["matches"][0]["sites"][0]["supplied"] = names
         if proofs.is_valid(altered):
             raise RuntimeError("Accepted invalid props")
-    for item in (match, optional):
+    for item in (match, optional, guarded):
         if item["evaluation"] != "from_bindings" or item["arguments"][0] != item["arguments"][1]:
             raise RuntimeError("Missing argument plans")
     altered = deepcopy(checked)
@@ -196,8 +228,13 @@ def check_prop_links(cli, folder, validator, emission, proofs):
     del row["arguments"]
     if proofs.is_valid(altered):
         raise RuntimeError("Accepted a conditional-only result as strict")
+    altered = deepcopy(checked)
+    del altered["binding"]["prop_links"]["analysis"]["matches"][0]["entry"]
+    if proofs.is_valid(altered):
+        raise RuntimeError("Missing entry accepted as strict")
     raw = proof.read_bytes()
-    if sum(b"ArgumentsAgree " in line for line in raw.splitlines() if line.startswith(b"theorem checked")) != 2:
+    if sum(b"ArgumentsAgree " in line and b"EntryAgree " in line and b"Correspond " in line
+           for line in raw.splitlines() if line.startswith(b"theorem checked")) != 3:
         raise RuntimeError("Missing evaluation theorem")
     if (emitted["proof_artifact"]["sha256"] != hashlib.sha256(raw).hexdigest()
             or emitted["proof_artifact"]["axioms"] != []):
@@ -213,7 +250,7 @@ def check_prop_links(cli, folder, validator, emission, proofs):
     scan = rejected["prop_links"]["analysis"]
     if (proc.returncode != 2 or scan["matches"] or
             [[gap["reason"] for gap in side] for side in scan["gaps"]] !=
-            [["unsupported_sibling", "unsupported_sibling"], ["unsupported_sibling", "unsupported_use"]]):
+            [["unsupported_sibling"] * 3, ["unsupported_sibling", "unsupported_use", "unsupported_sibling"]]):
         raise RuntimeError("Reserved key hidden in a branch")
     for root in roots:
         (root / "parent.tsx").write_text(CALLER.replace("data.title", "data.label"))
@@ -239,6 +276,17 @@ def check_prop_links(cli, folder, validator, emission, proofs):
     (roots[1] / "parent.tsx").write_text(single.replace("title={data.title}", 'title={data["type"]}'))
     run("--check-lean", "UNSUPPORTED", strict=True)
     for root in roots:
+        (root / "parent.tsx").write_text(single.replace("return <View", "const ctx = read(data); return <View"))
+    proof = folder / "partial-entry.lean"
+    partial = run("--emit-lean", "PROVEN_EQUIVALENT", strict=True)
+    row, = partial["binding"]["prop_links"]["analysis"]["matches"]
+    if row["entry"][0]["fragments"] != 1 or row["entry"][0]["actions"][0]["operation"] != "fragment":
+        raise RuntimeError("Missing earlier effect assumption")
+    run("--check-lean", "UNSUPPORTED", entry=True)
+    partial["require_entry"] = True
+    if proofs.is_valid(partial):
+        raise RuntimeError("Conditional prefix accepted as complete")
+    for root in roots:
         (root / "parent.tsx").write_text(single)
         (root / "extra.tsx").write_text('import {Button} from "./button.js"; export const escaped = Button;')
     proof = folder / "escape.lean"
@@ -246,4 +294,4 @@ def check_prop_links(cli, folder, validator, emission, proofs):
     scan = rejected["binding"]["prop_links"]["analysis"]
     if proof.exists() or scan["matches"][0]["evaluation"] != "from_bindings" or not all(scan["gaps"]):
         raise RuntimeError("Partial argument coverage accepted")
-    print("Checked JSX argument plans, proxy traces, React pass-through, changed reads, escapes and strict proof integrity")
+    print("Checked caller entry, fragment restrictions, JSX argument plans, proxy traces, React pass-through, changed reads, escapes and strict proof integrity")
