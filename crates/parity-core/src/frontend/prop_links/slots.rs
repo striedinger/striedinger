@@ -1,4 +1,4 @@
-use super::{Bytes, Site, exported, imported, range, stable};
+use super::{Bytes, Site, exported, imported, initialize::Named, range, stable};
 use oxc_ast::{AstKind, ast::Expression};
 use oxc_semantic::Semantic;
 use oxc_span::{GetSpan, Span};
@@ -13,7 +13,8 @@ enum Kind {
 }
 
 pub(super) struct Read {
-    slot: Bytes,
+    pub(super) slot: Bytes,
+    pub(super) import: Option<Named>,
     declaration: Span,
     kind: Kind,
 }
@@ -27,6 +28,7 @@ impl Read {
         let symbol = scope.get_reference(id.reference_id.get()?).symbol_id()?;
         let span = scope.symbol_span(symbol);
         let node = sem.symbol_declaration(symbol);
+        let mut import = None;
         let (kind, declaration) = if body.contains_inclusive(span) {
             (Kind::Local, node.kind().span())
         } else {
@@ -35,7 +37,7 @@ impl Read {
             }
             match node.kind() {
                 AstKind::ImportSpecifier(_) => {
-                    imported(sem, expr)?;
+                    import = Named::new(imported(sem, expr)?);
                     (Kind::Import, sem.nodes().parent_kind(node.id()).span())
                 }
                 AstKind::Function(f) if f.id.as_ref()?.symbol_id.get() == Some(symbol) => {
@@ -46,6 +48,7 @@ impl Read {
         };
         declaration.contains_inclusive(span).then_some(Self {
             slot: range(span),
+            import,
             declaration,
             kind,
         })

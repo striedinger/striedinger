@@ -1,4 +1,5 @@
 mod arguments;
+mod initialize;
 mod shape;
 mod slots;
 use super::{
@@ -69,6 +70,8 @@ struct Link {
     entry: Option<[arguments::Entry; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     slot_map: Option<slots::Mapping>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    initialization: Option<initialize::Initialization>,
     sites: [Site; 2],
 }
 
@@ -85,6 +88,8 @@ struct Site {
     plan: Option<arguments::Config>,
     #[serde(skip)]
     frame: Option<slots::Frame>,
+    #[serde(skip)]
+    initialization: Option<initialize::Plan>,
     #[serde(skip)]
     entry: Option<arguments::Entry>,
 }
@@ -157,7 +162,6 @@ fn site(
     reference: Bytes,
     import: Bytes,
     specifier: &str,
-    changed: bool,
 ) -> Option<Site> {
     let [tag, config] = call.arguments.as_slice() else {
         return None;
@@ -172,11 +176,15 @@ fn site(
         return None;
     };
     let supplied = Shape::supplied(obj)?;
-    let frame = changed.then(|| slots::Frame::new(sem, call.span)).flatten();
+    let frame = slots::Frame::new(sem, call.span);
     let (plan, frame) = arguments::lower(sem, obj, frame).unzip();
     let entry = plan
         .as_ref()
         .and_then(|_| arguments::entry(sem, call, obj.span.start));
+    let frame = frame.flatten();
+    let initialization = entry
+        .as_ref()
+        .and_then(|_| initialize::lower(sem, frame.as_ref()?, obj.span.start));
     Some(Site {
         import,
         specifier: specifier.to_owned(),
@@ -185,7 +193,8 @@ fn site(
         config: range(obj.span),
         supplied,
         plan,
-        frame: frame.flatten(),
+        frame,
+        initialization,
         entry,
         reference,
     })
@@ -197,7 +206,6 @@ fn uses(
     text: &str,
     providers: &Providers,
     remaining: &mut usize,
-    changed: bool,
 ) -> Option<Uses> {
     inspect(text, |_, sem| {
         let mut uses = Uses::new();
@@ -242,7 +250,6 @@ fn uses(
                         reference,
                         range(scope.symbol_span(symbol)),
                         request,
-                        changed,
                     ),
                     _ => None,
                 };
@@ -276,6 +283,18 @@ fn paired_arguments(
     Some([a.plan.take()?, b.plan.take()?])
 }
 
+fn group_gap(left: &[Use], right: &[Use]) -> Option<&'static str> {
+    if left.len().max(right.len()) > 32 {
+        Some("binding_budget")
+    } else if left.iter().chain(right).any(|u| u.site.is_none()) {
+        Some("unsupported_sibling")
+    } else if left.len() != right.len() {
+        Some("unpaired_binding")
+    } else {
+        None
+    }
+}
+
 fn pair_sites(
     out: &mut PropLinks,
     caller: &str,
@@ -298,16 +317,7 @@ fn pair_sites(
                 reason,
             });
         };
-        let reason = if left.len().max(right.len()) > 32 {
-            Some("binding_budget")
-        } else if left.iter().chain(&right).any(|u| u.site.is_none()) {
-            Some("unsupported_sibling")
-        } else if left.len() != right.len() {
-            Some("unpaired_binding")
-        } else {
-            None
-        };
-        if let Some(reason) = reason {
+        if let Some(reason) = group_gap(&left, &right) {
             for (i, group) in [left, right].into_iter().enumerate() {
                 for u in group {
                     gap(
@@ -343,10 +353,6 @@ fn pair_sites(
                 out.truncated = true;
                 return;
             }
-            let entry = match (x.entry.take(), y.entry.take()) {
-                (Some(a), Some(b)) if arguments.is_some() && a == b => Some([a, b]),
-                _ => None,
-            };
             let slot_map = if arguments.is_none() && x.plan.is_some() && y.plan.is_some() {
                 slots::Mapping::between(sources, &x, &y)
             } else {
@@ -355,6 +361,19 @@ fn pair_sites(
             if slot_map.is_some() {
                 arguments = x.plan.take().zip(y.plan.take()).map(|(a, b)| [a, b]);
             }
+            x.frame = None;
+            y.frame = None;
+            let (entry, initialization) = if slot_map.is_some() {
+                (None, initialize::pair(&mut x, &mut y, true))
+            } else if arguments.is_some() && x.entry.is_some() && x.entry == y.entry {
+                let init = initialize::pair(&mut x, &mut y, false);
+                (
+                    x.entry.take().zip(y.entry.take()).map(|(a, b)| [a, b]),
+                    init,
+                )
+            } else {
+                (None, None)
+            };
             out.matches.push(Link {
                 caller: caller.to_owned(),
                 caller_sha256: hashes
@@ -373,6 +392,7 @@ fn pair_sites(
                 },
                 arguments,
                 slot_map,
+                initialization,
                 entry,
                 sites: [x, y],
             });
@@ -409,20 +429,11 @@ pub fn prop_links(files: [&Files<'_>; 2]) -> Option<PropLinks> {
             break;
         }
         out.callers_scanned += 1;
-        let changed = pair[0] != pair[1];
         let groups = [0, 1].map(|i| {
             if !candidates[i] {
                 return Uses::new();
             }
-            uses(
-                files[i],
-                caller,
-                pair[i],
-                &providers,
-                &mut remaining[i],
-                changed,
-            )
-            .unwrap_or_else(|| {
+            uses(files[i], caller, pair[i], &providers, &mut remaining[i]).unwrap_or_else(|| {
                 if remaining[i] == 0 {
                     out.truncated = true;
                 }

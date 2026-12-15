@@ -1,3 +1,4 @@
+mod initialize;
 use super::{Json, json, links, sha256};
 use parity_core::PropLinks;
 use std::fmt::Write;
@@ -7,20 +8,21 @@ const MODEL: &str = concat!(
     include_str!("../../../parity-core/proofs/PropLinks.lean"),
     include_str!("../../../parity-core/proofs/Arguments.lean"),
     include_str!("../../../parity-core/proofs/CallerEntry.lean"),
-    include_str!("../../../parity-core/proofs/SlotMap.lean")
+    include_str!("../../../parity-core/proofs/SlotMap.lean"),
+    include_str!("../../../parity-core/proofs/Initialize.lean")
 );
-const SCOPE: &str = "Binding relocation at listed calls. From_bindings and mapped_bindings include config evaluation. Entry plans cover the path from caller body entry to the config. No proof of caller invocation, remaining execution, all uses, rendering or application parity.";
-const DOMAIN: &str = "Entry starts after caller parameter initialization in corresponding states. Otherwise both calls must be reached with corresponding bindings for from_bindings or mapped_bindings or paired field results and choices for paired_values.";
-const OBS: &str = "Equal bindings, defaults and ordered rest at invocation. Both argument modes preserve config entries, effects and early throws. Entry additionally preserves reaching the config, bypass at a guard or earlier throw.";
+const SCOPE: &str = "Binding relocation at listed calls. From_bindings and mapped_bindings include config evaluation. Initialization plans additionally derive immutable local values from caller arguments and named imports. Entry plans cover the path from caller body entry to the config. No proof of caller invocation, remaining execution, all uses, rendering or application parity.";
+const DOMAIN: &str = "Initialization starts with corresponding argument lists and external states. Entry starts after caller parameter initialization in corresponding states. Otherwise both calls must be reached with corresponding bindings for from_bindings or mapped_bindings or paired field results and choices for paired_values.";
+const OBS: &str = "Equal bindings, defaults and ordered rest at invocation. Both argument modes preserve config entries, effects and early throws. Initialization preserves ordered binding values or the first throw. Entry additionally preserves reaching the config, bypass at a guard or earlier throw.";
 const ASSUMPTIONS: [&str; 4] = [
-    "Standard strict ESM and recorded imports. Corresponding live dependencies, globals and external choices. For mapped_bindings each paired read must have the same transition in corresponding states, including captures and thrown values. Shared transitions for reads, getters, allocation, JSX, const initialization and zero-argument imported calls. Every listed fragment requires corresponding state transitions and completions. Exclude engine-specific diagnostic text.",
+    "Standard strict ESM and recorded imports. Corresponding live dependencies, globals and external choices. Mapped argument proofs assume corresponding read transitions. Initialization derives local reads and assumes matching live imports, primitive operations and any explicitly uncovered remainder. Shared transitions for reads, getters, allocation, JSX, const initialization and zero-argument imported calls. Every listed fragment requires corresponding state transitions and completions. Exclude engine-specific diagnostic text.",
     "Production React jsx and jsxs pass an ordinary keyless config through. No prototype changes, defaultProps, cloning, mutation, intercepted dispatch or prop substitution before invocation.",
     "Same continuation for unchanged code, with corresponding states and identities. No other use exposes the modified declarations.",
     "Exclude source, locations, stack frames, instrumentation, allocation, timing, resources and weak reachability.",
 ];
 const TRUST: [&str; 3] = [
     "Git, filesystem, SHA-256, pinned TypeScript emission, Oxc AST and bindings",
-    "Parity provider relocation, import resolution, declaration pairing, caller path and expression lowering, finite spread projection, slot and token interning, React and ECMAScript correspondence and Lean renderer",
+    "Parity provider relocation, import resolution, declaration pairing, initialization and slot order, caller path and expression lowering, finite spread projection, slot and token interning, React and ECMAScript correspondence and Lean renderer",
     "Lean 4.36.0 toolchain and kernel for checked artifacts only",
 ];
 
@@ -32,12 +34,12 @@ fn context() -> Json {
 
 pub(crate) fn analysis(checks: &PropLinks, ms: f64) -> Json {
     let mut r = context();
-    r["schema_version"] = json!("parity.prop-links.v5");
+    r["schema_version"] = json!("parity.prop-links.v6");
     r["analysis"] = json!(checks);
     r["duration_ms"] = json!(ms);
     r["checked_during_emission"] = json!(false);
     r["resource_budget"] = json!({"provider_candidates":512,"caller_candidates":512,
-        "providers":32,"matches":256,"references_per_binding":32,"fields":32,"spreads":8,"choices":3,"references_per_side":512,"argument_nodes":96,"argument_depth":12,"entry_steps":64,"entry_depth":32,"entry_nodes":128,"syntax_units":8192});
+        "providers":32,"matches":256,"references_per_binding":32,"fields":32,"spreads":8,"choices":3,"references_per_side":512,"argument_nodes":96,"argument_depth":12,"entry_steps":64,"entry_depth":32,"entry_nodes":128,"parameters":16,"prefix_calls":8,"pattern_fields":32,"initialized_slots":64,"config_imports":32,"syntax_units":8192});
     r
 }
 
@@ -199,7 +201,7 @@ fn obligation(digest: &str, items: &[Json]) -> Result<(String, String), String> 
     let ns = format!("Parity.PropLinks.B{digest}");
     let mut script = format!("{MODEL}\nnamespace {ns}\n");
     let mut audit = String::from(
-        "'Parity.DataProps.relocation' does not depend on any axioms\n'Parity.PropLinks.verify' does not depend on any axioms\n'Parity.PropLinks.verifyBranches' does not depend on any axioms\n'Parity.PropLinks.arguments' does not depend on any axioms\n'Parity.PropLinks.entry' does not depend on any axioms\n'Parity.PropLinks.noFragments' does not depend on any axioms\n'Parity.PropLinks.mapped' does not depend on any axioms\n",
+        "'Parity.DataProps.relocation' does not depend on any axioms\n'Parity.PropLinks.verify' does not depend on any axioms\n'Parity.PropLinks.verifyBranches' does not depend on any axioms\n'Parity.PropLinks.arguments' does not depend on any axioms\n'Parity.PropLinks.entry' does not depend on any axioms\n'Parity.PropLinks.noFragments' does not depend on any axioms\n'Parity.PropLinks.mapped' does not depend on any axioms\n'Parity.PropLinks.Init.prove' does not depend on any axioms\n",
     );
     for (i, item) in items.iter().enumerate() {
         let binding = &item["component"]["binding"];
@@ -211,7 +213,9 @@ fn obligation(digest: &str, items: &[Json]) -> Result<(String, String), String> 
         let branch_proof = "verifyBranches _ _ _ _ rfl rfl";
         if let Some(plans) = item.get("arguments") {
             let [x, y] = [0, 1].map(|side| config(&plans[side], &mut keys));
-            if let Some(map) = item.get("slot_map") {
+            writeln!(script, "private def input{i} : Config := {x}\nprivate def output{i} : Config := {y}\nprivate def fields{i} : List Key := {pattern:?}\nprivate def rest{i} := {rest}").expect("argument inputs");
+            let args = format!("ArgumentsAgree input{i} output{i} fields{i} rest{i}");
+            let (mut claim, mut proof) = if let Some(map) = item.get("slot_map") {
                 let pairs = map["pairs"]
                     .as_array()
                     .ok_or("missing slot pairs")?
@@ -222,15 +226,28 @@ fn obligation(digest: &str, items: &[Json]) -> Result<(String, String), String> 
                         (a, b)
                     })
                     .collect::<Vec<_>>();
-                writeln!(script,"theorem checked{i} : {shape} ∧ MappedAgree {pairs:?} {x} {y} {pattern:?} {rest} := ⟨{branch_proof}, mapped _ _ _ _ _ rfl rfl rfl⟩").expect("mapped theorem");
+                (
+                    format!("MappedAgree {pairs:?} input{i} output{i} fields{i} rest{i}"),
+                    "mapped _ _ _ _ _ rfl rfl rfl".into(),
+                )
             } else if let Some(paths) = item.get("entry") {
-                writeln!(script, "private def input{i} : Config := {x}\nprivate def output{i} : Config := {y}\nprivate def fields{i} : List Key := {pattern:?}\nprivate def rest{i} := {rest}").expect("entry inputs");
                 let (claim, proof) = entry_claim(i, paths, &mut keys, &mut script);
-                let args = format!("ArgumentsAgree input{i} output{i} fields{i} rest{i}");
-                writeln!(script,"theorem checked{i} : {shape} ∧ {args} ∧ {claim} := by\n  have args : {args} := arguments _ _ _ _ rfl rfl\n  exact ⟨{branch_proof}, args, {proof}⟩").expect("entry theorem");
+                (
+                    format!("{args} ∧ {claim}"),
+                    format!(
+                        "(by\n    have args : {args} := arguments _ _ _ _ rfl rfl\n    exact ⟨args, {proof}⟩)"
+                    ),
+                )
             } else {
-                writeln!(script,"theorem checked{i} : {shape} ∧ ArgumentsAgree {x} {y} {pattern:?} {rest} := ⟨{branch_proof}, arguments _ _ _ _ rfl rfl⟩").expect("argument theorem");
-            }
+                (args, "arguments _ _ _ _ rfl rfl".into())
+            };
+            claim = format!("({claim})");
+            initialize::extend(i, item, &mut keys, &mut script, &mut claim, &mut proof);
+            writeln!(
+                script,
+                "theorem checked{i} : {shape} ∧ {claim} := ⟨{branch_proof}, {proof}⟩"
+            )
+            .expect("site theorem");
         } else {
             writeln!(script, "theorem checked{i} : {shape} := {branch_proof}")
                 .expect("props theorem");
@@ -250,13 +267,19 @@ fn obligation(digest: &str, items: &[Json]) -> Result<(String, String), String> 
 
 pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     *report = context();
-    report["schema_version"] = json!("parity.prop-proof.v5");
-    report["semantic_model"] = json!("jsx-prop-links-v5");
+    report["schema_version"] = json!("parity.prop-proof.v6");
+    report["semantic_model"] = json!("jsx-prop-links-v6");
     report["status"] = json!("INCONCLUSIVE");
     report["resource_budget"] = json!({"proof_process_seconds":20,"lean_memory_mb":2048,"proof_bytes":links::LIMIT,"matches":256});
     let require_entry = args.first().is_some_and(|arg| arg == "--require-entry");
     report["require_entry"] = json!(require_entry);
-    let strict = require_entry || args.first().is_some_and(|arg| arg == "--require-arguments");
+    let require_initialization = args
+        .first()
+        .is_some_and(|arg| arg == "--require-initialization");
+    report["require_initialization"] = json!(require_initialization);
+    let strict = require_entry
+        || require_initialization
+        || args.first().is_some_and(|arg| arg == "--require-arguments");
     report["require_arguments"] = json!(strict);
     links::run_checked(
         &links::Spec {
@@ -281,6 +304,16 @@ pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
                     }))
             {
                 return Err("argument coverage requires identical surrounding modules and supported configs for every observed reference with no skipped inspections".into());
+            }
+            if require_initialization
+                && !scan["matches"].as_array().is_some_and(|items| {
+                    items.iter().all(|item| {
+                        item.get("entry").is_some()
+                            && item["initialization"]["remaining_fragments"] == 0
+                    })
+                })
+            {
+                return Err("initialization requires modeled parameters, resolved config reads and a fragment-free remaining path at every site".into());
             }
             if require_entry
                 && !scan["matches"].as_array().is_some_and(|items| {

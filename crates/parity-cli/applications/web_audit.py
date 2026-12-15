@@ -39,9 +39,15 @@ def caller_inventory(report):
         sides.append({"references": len(refs), "inventory_sha256": expected,
                       "gaps": dict(Counter(item["reason"] for item in gaps))})
     plans = [item["entry"][0] for item in matches if "entry" in item]
+    initialized = [item["initialization"] for item in matches if "initialization" in item]
     return {"scope": "Direct named relative imports of detected components only. No Lean check or file credit.",
             "paired": len(matches), "sides": sides,
             "evaluation": dict(Counter(item["evaluation"] for item in matches)),
+            "initialization": {
+                "without_fragments": sum(plan.get("remaining_fragments") == 0 for plan in initialized),
+                "with_fragments": sum(bool(plan.get("remaining_fragments")) for plan in initialized),
+                "assumed_remainder": sum("remaining_fragments" not in plan for plan in initialized),
+                "missing": len(matches) - len(initialized)},
             "entry": {"without_fragments": sum(not plan["fragments"] for plan in plans),
                       "with_fragments": sum(bool(plan["fragments"]) for plan in plans),
                       "missing": len(matches) - len(plans)}}

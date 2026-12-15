@@ -31,7 +31,16 @@ export function guarded(data) {
     return <section id={data.id}>{data.first}{data.enabled ? <View title={data.title}/> : null}</section>
 }
 """
+INITIALIZED = """import {Button as View} from "./button.js";
+import {load, label} from "./state.js";
+export function initialized({title:first="fallback", title:second}, enabled) {
+    const {active=true, name} = load();
+    if (!active) return null;
+    return <View title={enabled ? first : second} name={name} label={label} />
+}
+"""
 DRIVER = """
+import {initialized} from "./initialized.js";
 import {create, spread, guarded} from "./parent.js";
 import {Button, failure} from "./button.js";
 import assert from "node:assert/strict";
@@ -117,6 +126,32 @@ for (const active of [0, 1]) for (const enabled of [false, true]) {
         }
     }
 }
+for (const input of [null, undefined]) assert.throws(() => initialized(input), TypeError);
+for (const v of [undefined, null, 0, false, "ok"]) for (const enabled of [true, false]) {
+    const order = ["title", "title", "load", "active", "name"];
+    for (let stop = 0; stop <= order.length; stop++) {
+        const trace = [];
+        function observe(key, value) {
+            trace.push(key);
+            if (trace.length === stop) throw failure;
+            return value;
+        }
+        const source = new Proxy({}, {get(_, k) { return observe(k, trace.length ? "again" : v); }});
+        globalThis.load = () => observe("load", new Proxy({}, {
+            get(_, k) { return observe(k, k === "active" ? undefined : v); }
+        }));
+        if (stop) {
+            assert.throws(() => initialized(source, enabled), error => error === failure);
+            assert.deepEqual(trace, order.slice(0, stop));
+        } else {
+            const {props} = initialized(source, enabled);
+            assert.deepEqual(trace, order);
+            assert.equal(props.title, enabled ? (v === undefined ? "fallback" : v) : "again");
+            assert.equal(props.name, v);
+            assert.equal(props.label, "updated");
+        }
+    }
+}
 const data = {title:"plain"};
 assert.equal(jsx(Button,data).props, data);
 const keyed = {key:"x", title:"keyed"};
@@ -132,13 +167,16 @@ process.stdout.write(peers.resolve("react/package.json"));"""
     react = Path(subprocess.check_output(["node", "-e", resolve], cwd=ROOT, text=True, timeout=15)).parent
     for root in roots:
         config = root.parent / "config.json"
-        config.write_text(json.dumps({"files": ["source/button.tsx", "source/parent.tsx"],
+        (root / "initialized.tsx").write_text(INITIALIZED)
+        config.write_text(json.dumps({"files": ["source/button.tsx", "source/parent.tsx", "source/initialized.tsx"],
                                       "compilerOptions": emission["properties"]["compiler"]["const"]["options"]}))
         subprocess.run(["pnpm", "exec", "tsc", "-p", config], check=True, timeout=60)
         out = root.parent / "out"
         (out / "package.json").write_text('{"type":"module"}')
         (out / "node_modules").mkdir()
         (out / "node_modules/react").symlink_to(react)
+        (root / "initialized.tsx").unlink()
+        (out / "state.js").write_text('export let label = "initial"; export function load(){label="updated"; return globalThis.load()}')
         (out / "run.mjs").write_text(DRIVER)
         for engine in ("node", "bun"):
             actual = subprocess.check_output([engine, "run.mjs"], env={"PATH": os.environ["PATH"], "NODE_ENV": "production"}, cwd=out, timeout=15)
@@ -148,15 +186,15 @@ process.stdout.write(peers.resolve("react/package.json"));"""
 
 def check_trace_model():
     models = ROOT / "crates/parity-core/proofs"
-    source = b"".join((models / name).read_bytes() for name in ("DataProps.lean", "PropLinks.lean", "Arguments.lean", "CallerEntry.lean", "SlotMap.lean"))
-    if hashlib.sha256(source).hexdigest() != "b30f49606f4da4065560c880e80bd52be009d9bb51526d89fc1ec8dff48e0e8f":
+    source = b"".join((models / name).read_bytes() for name in ("DataProps.lean", "PropLinks.lean", "Arguments.lean", "CallerEntry.lean", "SlotMap.lean", "Initialize.lean"))
+    if hashlib.sha256(source).hexdigest() != "b784954831845a0d445fcffc3685247a5e8b4ed31f13f21b7e8e5c87cbd193cd":
         raise ValueError("Unexpected argument model")
     trace = Path(__file__).with_name("argument-trace.lean").read_bytes()
     result = subprocess.run(["lean", "-M2048", "-T200000", "--stdin"], input=source + trace,
                             capture_output=True, timeout=20, check=True)
     expected = [f"'Parity.{name}' does not depend on any axioms" for name in
                 ("DataProps.relocation", "PropLinks.verify", "PropLinks.verifyBranches", "PropLinks.arguments",
-                 "PropLinks.entry", "PropLinks.noFragments", "PropLinks.mapped")]
+                 "PropLinks.entry", "PropLinks.noFragments", "PropLinks.mapped", "PropLinks.Init.prove")]
     if result.stderr or result.stdout.decode().splitlines() != expected:
         raise RuntimeError("Unaudited argument proof dependencies")
 
@@ -171,12 +209,13 @@ def check_prop_links(cli, folder, validator, emission, proofs):
     exercise(roots, emission)
     proof = folder / "props.lean"
 
-    def run(action, status, strict=False, entry=False):
-        flags = ["--require-entry"] if entry else ["--require-arguments"] if strict else []
+    def run(action, status, strict=False, entry=False, initialization=False):
+        flags = ["--require-initialization"] if initialization else ["--require-entry"] if entry else ["--require-arguments"] if strict else []
         proc = subprocess.run([cli, "prove-props", *flags, action, proof, *roots], capture_output=True, timeout=90)
         result = json.loads(proc.stdout)
         proofs.validate(result)
-        if (result["require_entry"] != entry or result["require_arguments"] != (strict or entry)
+        if (result["require_initialization"] != initialization or result["require_entry"] != entry
+                or result["require_arguments"] != (strict or entry or initialization)
                 or result["status"] != status or proc.returncode != (0 if status == "PROVEN_EQUIVALENT" else 2)
                 or result["application_status"] != "UNSUPPORTED"):
             raise RuntimeError(result)
@@ -286,6 +325,9 @@ def check_prop_links(cli, folder, validator, emission, proofs):
             or b"MappedAgree " not in proof.read_bytes().split(b"theorem checked0 : ")[1]):
         raise RuntimeError("Missing declaration map")
     run("--check-lean", "UNSUPPORTED", strict=True)
+    run("--check-lean", "UNSUPPORTED", initialization=True)
+    if "remaining_fragments" in row["initialization"]:
+        raise RuntimeError("Mapped remainder counted as discharged")
     shifted["require_arguments"] = True
     if proofs.is_valid(shifted):
         raise RuntimeError("Mapped bindings accepted by strict module policy")
@@ -305,9 +347,35 @@ def check_prop_links(cli, folder, validator, emission, proofs):
     if row["entry"][0]["fragments"] != 1 or row["entry"][0]["actions"][0]["operation"] != "fragment":
         raise RuntimeError("Missing earlier effect assumption")
     run("--check-lean", "UNSUPPORTED", entry=True)
+    run("--check-lean", "UNSUPPORTED", initialization=True)
+    if row["initialization"]["remaining_fragments"] != 1:
+        raise RuntimeError("Lost fragment after initialization")
     partial["require_entry"] = True
     if proofs.is_valid(partial):
         raise RuntimeError("Conditional prefix accepted as complete")
+    for root in roots:
+        (root / "parent.tsx").write_text(INITIALIZED)
+    proof = folder / "initialized.lean"
+    initialized = run("--emit-lean", "PROVEN_EQUIVALENT", initialization=True)
+    run("--check-lean", "PROVEN_EQUIVALENT", initialization=True)
+    run("--check-lean", "UNSUPPORTED", entry=True)
+    row, = initialized["binding"]["prop_links"]["analysis"]["matches"]
+    init = row["initialization"]
+    if (init["remaining_fragments"] != 0 or row["entry"][0]["fragments"] != 1
+            or b"Init.Agree " not in proof.read_bytes().split(b"theorem checked0 : ")[1]):
+        raise RuntimeError("Missing initialization theorem")
+    init["remaining_fragments"] = 1
+    if proofs.is_valid(initialized):
+        raise RuntimeError("Unresolved path accepted as strict initialization")
+    del row["initialization"]
+    if proofs.is_valid(initialized):
+        raise RuntimeError("Missing initialization accepted")
+    for root in roots:
+        (root / "parent.tsx").write_text(INITIALIZED.replace("fallback", "changed"))
+    run("--check-lean", "INCONCLUSIVE", initialization=True)
+    for root in roots:
+        (root / "parent.tsx").write_text(INITIALIZED.replace('"fallback"', 'load()'))
+    run("--check-lean", "UNSUPPORTED", initialization=True)
     for root in roots:
         (root / "parent.tsx").write_text(single)
         (root / "extra.tsx").write_text('import {Button} from "./button.js"; export const escaped = Button;')
@@ -316,4 +384,4 @@ def check_prop_links(cli, folder, validator, emission, proofs):
     scan = rejected["binding"]["prop_links"]["analysis"]
     if proof.exists() or scan["matches"][0]["evaluation"] != "from_bindings" or not all(scan["gaps"]):
         raise RuntimeError("Partial argument coverage accepted")
-    print("Checked caller entry, fragment restrictions, JSX argument plans, proxy traces, React pass-through, changed reads, escapes and strict proof integrity")
+    print("Checked binding initialization, caller entry, fragment restrictions, JSX argument plans, proxy traces, React pass-through, changed reads, escapes and strict proof integrity")

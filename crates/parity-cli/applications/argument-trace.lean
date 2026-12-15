@@ -74,3 +74,42 @@ example : build (remap (machine 1 6) (original [(1,9),(0,10)])) [] moved =
     ([5, 8], .ok [(5, 1), (8, 2)]) := rfl
 
 end Parity.PropLinks.Trace
+namespace Parity.PropLinks.Trace
+
+def inputs : Init.Inputs (List Key) Nat where
+  undef := 0
+  isUndefined v := v == 0
+  nullish v := v == 0 || v == 99
+  typeError s := (s ++ [90], 91)
+  live s name := (s ++ [name.1], .ok (s.length + name.2))
+
+def steps : Init.Steps := [
+  (.argument 0, .record [(5, none), (5, none)]),
+  (.argument 1, .single),
+  (.call (8, 9), .record [(7, none)])]
+
+example : Init.prepare (machine 0 0) inputs (effects 1) [] [] steps =
+    ([90], .error 91) := rfl
+example : Init.prepare (machine 0 0) inputs (effects 1) [99] [] steps =
+    ([90], .error 91) := rfl
+example : Init.prepare (machine 0 5) inputs (effects 1) [1] [] steps =
+    ([5], .error 5) := rfl
+example : Init.prepare (machine 0 0) inputs (effects 2) [1] [] steps =
+    ([5, 5, 8, 10], .error 10) := rfl
+example : Init.prepare (machine 0 0) inputs (effects 0) [1] [] steps =
+    ([5, 5, 8, 10, 90], .error 91) := rfl
+example : Init.prepare (machine 0 0) inputs (effects 1) [1] [] steps =
+    ([5, 5, 8, 10, 7], .ok [1, 2, 0, 5]) := rfl
+example : Init.bind { machine 0 0 with get := fun s _ k => (s ++ [k], .ok k) }
+    inputs [] 1 (.record [(0, some 42), (99, some 42)]) =
+    ([0, 99], .ok [42, 99]) := rfl
+example : Init.addressed steps [] [4, 6, 7] .empty = false := rfl
+example : Init.addressed steps [] [4, 6, 7, 4] .empty = false := rfl
+example : Init.addressed steps [] [4, 6, 7, 8] (.put 9 (.read 0) .empty) = false := rfl
+
+def frame := Init.environment (machine 0 0) inputs [(8, 9)] [42]
+
+example : build frame [] (.put 5 (.read 1) (.put 6 (.read 0) (.put 7 (.read 1) .empty))) =
+    ([8, 8], .ok [(5, 9), (6, 42), (7, 10)]) := rfl
+
+end Parity.PropLinks.Trace

@@ -81,6 +81,23 @@ parity prove-props --require-entry --check-lean "$work/site.lean" "$work/before"
 
 Look in `binding.prop_links.analysis.matches[0]`. The two `entry` plans start after caller parameter initialization. They evaluate `!data` and proceed on the falsy branch, then read the JSX factory and tag. Only a reached call evaluates `data.title`. A throwing getter stops the operation. The production React config pass-through and corresponding entry states are assumptions. The theorem ends at the binding move and its shared continuation.
 
+To start with the arguments passed to `Page`, recheck the same artifact under the initialization policy. The flag selects which evidence is required. It does not change the theorem.
+
+```sh
+parity prove-props --require-initialization --check-lean "$work/site.lean" "$work/before" "$work/after" > "$work/inputs.json"
+python3 - "$work/inputs.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as source:
+    report = json.load(source)
+site, = report["binding"]["prop_links"]["analysis"]["matches"]
+init = site["initialization"]
+print(report["require_initialization"], init["remaining_fragments"])
+print(init["plans"][0]["parameters"])
+PY
+```
+
+Expect `True 0` and one `single` binding with the identifier range of `data`. With no arguments, `data` is `undefined` and the guard bypasses the call. With an object, the config reads the property only after the guard. For a destructured parameter such as `{title = "Home"}`, a missing argument throws before body entry. A missing property on an object uses the default. Passing `{title: null}` preserves `null`.
+
 Now move the declaration by inserting an unrelated export before it. Both copies of `Page` still read the same parameter in their own function.
 
 ```sh
@@ -99,13 +116,21 @@ PY
 
 Expect `mapped_bindings`. Each pair records the original and candidate identifier ranges in `slots` and the enclosing declaration ranges in `declarations`. All offsets use half-open UTF-8 byte ranges in **emitted JavaScript**. The new export changes the module surface. A proof about the selected call cannot approve that change.
 
-| Site evidence     | What must already correspond                                                                                                                                                                         |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `paired_values`   | The field results and spread choices after evaluation                                                                                                                                                |
-| `from_bindings`   | The lexical bindings and state before the config. An optional `entry` plan moves the starting point to caller body entry, with explicit assumptions for each unmodeled fragment.                     |
-| `mapped_bindings` | The state before the config and the transitions for each mapped read, including identity, captures and throws. Lean checks the mapping and evaluation. Runtime initialization remains an assumption. |
+| Site evidence     | What must already correspond                                                                                                                                                                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `paired_values`   | The field results and spread choices after evaluation                                                                                                                                                                                                              |
+| `from_bindings`   | The lexical bindings and state before the config. An optional `entry` plan moves the starting point to caller body entry, with explicit assumptions for each unmodeled fragment.                                                                                   |
+| `mapped_bindings` | The state before the config and the transitions for each mapped read, including identity, captures and throws. Lean checks the mapping and evaluation. An optional `initialization` proof derives local reads with a separate assumption for the intervening code. |
 
-By default the proof can cover a subset of references. `--require-arguments` requires `from_bindings` everywhere with no recorded gaps or skipped inspections. `--require-entry` additionally requires a caller path with zero fragments at every site. Both strict policies reject `mapped_bindings`. Put the policy before the artifact flag on both runs. A caller missing from the scan remains outside all three policies. See [the exact discovery rules](../../parity-core/docs/emission.md#prove-the-binding-move-for-a-particular-jsx-caller).
+By default the proof can cover a subset of references. Choose one policy before the artifact flag. Apply the intended policy on recheck, even when the artifact came from another machine.
+
+| Policy                     | Requirements for success                                                                                      |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `--require-arguments`      | `from_bindings` everywhere with no recorded gaps or skipped inspections                                       |
+| `--require-entry`          | All argument checks and an `entry` path with no opaque actions after caller parameter initialization          |
+| `--require-initialization` | All argument checks, a binding plan on both sides and zero fragments on the path after modeled initialization |
+
+The two path policies answer different questions. A leading `const {active} = useState()` can be a fragment for `entry` and a modeled binding for `initialization`. An unsupported parameter default can block initialization even when the body path is complete. Reports set `require_arguments` for either path policy. When `remaining_fragments` is missing on a mapped initialization, the entire remainder is an assumption. All three policies reject mapped matches. Callers outside the scan remain outside these guarantees. See [the exact discovery rules](../../parity-core/docs/emission.md#prove-the-binding-move-for-a-particular-jsx-caller).
 
 ## Consume a report
 
