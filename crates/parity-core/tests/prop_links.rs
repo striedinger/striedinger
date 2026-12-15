@@ -49,7 +49,13 @@ fn pair_import_aliases_and_exact_utf8_call_bytes() {
         assert_eq!(item["provider"], "button.js");
         assert_eq!(item["component"]["binding"]["defaults"], 1);
         assert_eq!(item["component"]["binding"]["rest"], true);
-        assert_eq!(item["call_sha256"], parity_core::sha256(CALL.as_bytes()));
+        assert_eq!(
+            item["call_sha256"],
+            json!([
+                parity_core::sha256(CALL.as_bytes()),
+                parity_core::sha256(CALL.as_bytes())
+            ])
+        );
         for (i, source) in clients.iter().enumerate() {
             let site = &item["sites"][i];
             assert_eq!(site["supplied"], json!(["title", "data-id"]));
@@ -239,4 +245,102 @@ fn reference_budget_blocks_certification() {
     let r = check([VIEW, MOVED], [&client; 2]);
     assert_eq!(r["truncated"], true);
     assert_eq!(r["matches"], json!([]));
+}
+
+fn caller(config: &str) -> String {
+    format!("{PREFIX}export function render(data, flag, other){{return create(View, {config})}}")
+}
+
+#[test]
+fn evaluate_from_bound_slots_and_pair_nonidentical_configs() {
+    let a = caller(
+        r#"{title:data.title, ...(flag ? {extra: other} : null), end: !data.end, child: create("button", {id:data.id})}"#,
+    );
+    let b = caller(
+        r#"{...{title:data["title"]}, ...(flag ? {extra: other} : {}), end: !data.end, child: create("button", {id:data["id"]})}"#,
+    );
+    for pair in [[&a, &b], [&b, &a]] {
+        let r = check([VIEW, MOVED], pair.map(String::as_str));
+        let m = &r["matches"][0];
+        assert_eq!(m["evaluation"], "from_bindings");
+        assert_ne!(m["call_sha256"][0], m["call_sha256"][1]);
+        let plan = &m["arguments"][0];
+        assert_eq!(plan, &m["arguments"][1]);
+        let start = a.find("data, flag").unwrap();
+        assert_eq!(
+            plan[0]["field"]["value"]["get"],
+            json!({"base":{"read":[start,start+4]},"key":"title"})
+        );
+        assert_eq!(plan[1]["branch"]["no"], json!([]));
+        assert_eq!(plan[1]["branch"]["yes"][0]["field"]["key"], "extra");
+        assert_eq!(plan[2]["field"]["value"]["negate"]["get"]["key"], "end");
+        assert_eq!(
+            plan[3]["field"]["value"]["jsx"]["tag"]["literal"],
+            r#""button""#
+        );
+    }
+}
+
+#[test]
+fn changes_to_slots_order_or_control_never_get_argument_credit() {
+    let config = "{a:data.x,b:flag ? other.x : data.y,...(flag ? {c: data.c} : {})}";
+    let a = caller(config);
+    for edited in [
+        config.replace("a:data.x", "a:other.x"),
+        config.replace("a:data.x", "a:data.y"),
+        config.replace("data.y", "data.x"),
+        config.replace("b:flag", "b:!flag"),
+        config.replace("...(flag", "...(!flag"),
+        config.replace("{c: data.c}", "{c: other.c}"),
+        config.replace("other.x : data.y", "data.y : other.x"),
+        config.replace(
+            "a:data.x,b:flag ? other.x : data.y",
+            "b:flag ? other.x : data.y,a:data.x",
+        ),
+    ] {
+        let r = check([VIEW, MOVED], [&a, &caller(&edited)]);
+        assert_eq!(r["matches"], json!([]), "{edited}");
+    }
+    for other in [
+        a.replace("data, flag, other", "other, flag, data"),
+        a.replace("return create", "{const data=other;return create") + "}",
+        a.replace("return create", "data=other;return create"),
+    ] {
+        let r = check([VIEW, MOVED], [&a, &other]);
+        assert_eq!(r["matches"][0]["evaluation"], "paired_values");
+        assert!(r["matches"][0].get("arguments").is_none());
+    }
+}
+
+#[test]
+fn opaque_or_over_budget_plans_keep_only_the_conditional_theorem() {
+    for value in [
+        "unbound",
+        "data?.label",
+        "data[flag]",
+        "data.fn()",
+        "data.x++",
+        "()=>data",
+        "create(other,{...data})",
+        "create('div',{key:data.x})",
+        "create(other,{},'key')",
+        "{get x(){return data.x}}",
+        "data.a.b.c.d.e.f.g.h.i.j.k.l.m.n",
+    ] {
+        let a = caller(&format!("{{title:{value}}}"));
+        let r = check([VIEW, MOVED], [&a; 2]);
+        assert_eq!(r["matches"][0]["evaluation"], "paired_values", "{value}");
+        assert!(r["matches"][0].get("arguments").is_none());
+        let b = a.replace("title:", "title: ");
+        assert_eq!(check([VIEW, MOVED], [&a, &b])["matches"], json!([]));
+    }
+    let fields = (0..32)
+        .map(|i| format!("x{i}:data.a.b.c"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let code = caller(&format!("{{{fields}}}"));
+    assert_eq!(
+        check([VIEW, MOVED], [&code; 2])["matches"][0]["evaluation"],
+        "paired_values"
+    );
 }

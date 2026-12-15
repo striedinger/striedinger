@@ -1,10 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:parity:prop-proof:v2",
+  "$id": "urn:parity:prop-proof:v3",
   "type": "object",
   "required": [
     "schema_version",
     "semantic_model",
+    "require_arguments",
     "scope",
     "input_domain",
     "observable_equivalence",
@@ -17,10 +18,11 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "parity.prop-proof.v2"
+      "const": "parity.prop-proof.v3"
     },
+    "require_arguments": { "type": "boolean" },
     "semantic_model": {
-      "const": "jsx-prop-links-v2"
+      "const": "jsx-prop-links-v3"
     },
     "scope": {
       "$ref": "urn:parity:runtime:v1#/$defs/propLinkBinding/properties/scope"
@@ -182,6 +184,28 @@
     }
   },
   "then": {
+    "if": { "properties": { "require_arguments": { "const": true } } },
+    "then": {
+      "properties": {
+        "binding": {
+          "properties": {
+            "prop_links": {
+              "properties": {
+                "analysis": {
+                  "properties": {
+                    "skipped": { "const": 0 },
+                    "gaps": { "const": [[], []] },
+                    "matches": {
+                      "items": { "properties": { "evaluation": { "const": "from_bindings" } } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "required": [
       "origin",
       "application_status",

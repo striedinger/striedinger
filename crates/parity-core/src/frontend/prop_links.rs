@@ -1,3 +1,4 @@
+mod arguments;
 mod shape;
 use super::{
     continuations::range,
@@ -59,7 +60,10 @@ struct Link {
     provider: String,
     component: Provider,
     local: String,
-    call_sha256: String,
+    call_sha256: [String; 2],
+    evaluation: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    arguments: Option<[arguments::Config; 2]>,
     sites: [Site; 2],
 }
 
@@ -72,6 +76,8 @@ struct Site {
     config: Bytes,
     reference: Bytes,
     supplied: Shape,
+    #[serde(skip)]
+    plan: Option<arguments::Config>,
 }
 
 fn texts<'a>(files: [&Files<'a>; 2], path: &str) -> Option<[&'a str; 2]> {
@@ -162,6 +168,7 @@ fn site(
         call: range(call.span),
         config: range(obj.span),
         supplied: Shape::supplied(obj)?,
+        plan: arguments::lower(sem, obj),
         reference,
     })
 }
@@ -235,6 +242,20 @@ fn uses(
     .ok()?
 }
 
+fn paired_arguments(
+    sources: [&str; 2],
+    a: &mut Site,
+    b: &mut Site,
+) -> Option<[arguments::Config; 2]> {
+    let outside = |i: usize, [start, end]: Bytes| {
+        (&sources[i][..start as usize], &sources[i][end as usize..])
+    };
+    if a.plan.is_none() || a.plan != b.plan || outside(0, a.config) != outside(1, b.config) {
+        return None;
+    }
+    Some([a.plan.take()?, b.plan.take()?])
+}
+
 fn pair_sites(
     out: &mut PropLinks,
     caller: &str,
@@ -283,15 +304,16 @@ fn pair_sites(
             continue;
         }
         for (x, y) in left.into_iter().zip(right) {
-            let [Some(x), Some(y)] = [x.site, y.site] else {
+            let [Some(mut x), Some(mut y)] = [x.site, y.site] else {
                 unreachable!()
             };
             let raw = |i: usize, [start, end]: Bytes| &sources[i][start as usize..end as usize];
-            let call = raw(0, x.call);
+            let calls = [raw(0, x.call), raw(1, y.call)];
+            let arguments = paired_arguments(sources, &mut x, &mut y);
             if x.specifier != y.specifier
                 || x.factory != y.factory
                 || x.supplied != y.supplied
-                || call != raw(1, y.call)
+                || (calls[0] != calls[1] && arguments.is_none())
             {
                 gap(0, x.reference, "changed_call_or_import");
                 gap(1, y.reference, "changed_call_or_import");
@@ -309,7 +331,13 @@ fn pair_sites(
                 component: providers[&provider].clone(),
                 provider: provider.clone(),
                 local: local.clone(),
-                call_sha256: sha256(call.as_bytes()),
+                call_sha256: calls.map(|s| sha256(s.as_bytes())),
+                evaluation: if arguments.is_some() {
+                    "from_bindings"
+                } else {
+                    "paired_values"
+                },
+                arguments,
                 sites: [x, y],
             });
         }
