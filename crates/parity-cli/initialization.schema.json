@@ -155,13 +155,16 @@
             ]
           },
           "observable_equivalence": {
-            "const": "Same exported live bindings, ordered executable module bodies, effects and normal, abrupt or divergent outcome for each fresh entry."
+            "$ref": "#/$defs/sharedBodyObservation"
           }
         }
       }
     }
   ],
   "$defs": {
+    "sharedBodyObservation": {
+      "const": "Same exported live bindings, ordered executable module bodies, effects and normal, abrupt or divergent outcome for each fresh entry."
+    },
     "module": {
       "type": "object",
       "required": [

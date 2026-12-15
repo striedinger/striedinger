@@ -75,9 +75,11 @@ def verify_resolution(report, outputs, validator):
 
 
 def tamper(report, outputs, validator):
-    for kind in ("rule", "condition", "key", "digest", "missing", "order", "coverage", "branch", "model"):
+    for kind in ("rule", "condition", "key", "digest", "missing", "order", "coverage", "branch", "model", "observation"):
         bad = deepcopy(report)
-        if kind == "rule":
+        if kind == "observation":
+            bad["observable_equivalence"] = "all browser executions"
+        elif kind == "rule":
             bad["resolution_rule"]["checked_during_emission"] = True
         elif kind == "condition":
             bad["resolution"][1]["condition"] = "browser"
