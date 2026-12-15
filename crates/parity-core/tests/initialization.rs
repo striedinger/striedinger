@@ -145,3 +145,81 @@ fn bounded_graphs_do_not_silently_truncate() {
     }
     assert!(initialization(&many).is_err());
 }
+
+fn consume() -> [&'static str; 2] {
+    [
+        "import {make as f} from './leaf.js'; function view({ x }){return x;} export function run(v){return view(f(v));}",
+        "import {make as f} from './leaf.js'; function view(obj){const { x } = obj; return x;} export function run(v){return view(f(v));}",
+    ]
+}
+
+#[test]
+fn cross_module_record_summary_follows_live_bindings() {
+    let [a, b] = consume();
+    let leaf = "export function build(v){return v ? {x:v} : {x:null}}";
+    for pair in [[a, b], [b, a]] {
+        let result = initialization(&BTreeMap::from([
+            ("entry.js".to_owned(), pair),
+            (
+                "leaf.js".to_owned(),
+                ["export {build as make} from './provider.js';"; 2],
+            ),
+            ("provider.js".to_owned(), [leaf; 2]),
+        ]))
+        .unwrap();
+        assert_eq!(result.relocations(), 1);
+        let proof = &json!(result)["modules"][0]["relocation"]["closed"]["sites"][0][0];
+        assert_eq!(proof["keys"], json!(["x"]));
+        assert_eq!(proof["producer"]["name"], "build");
+        assert_eq!(proof["producer"]["import"], json!({"local":"f","module":2}));
+    }
+}
+
+#[test]
+fn closed_graph_rejects_missing_guarantees_and_drift() {
+    let [a, b] = consume();
+    let leaf = "export function make(v){return {x:v}}";
+    for invalid in [
+        "export function make(v){return v ? {x:v} : null}",
+        "export function make(v){return {x:v}} make = other;",
+        "export function make(v){return {x:v}} export function reset(){({make}=o)}",
+        "export function make(v){return {x:v}} export function reset(){eval('make=other')}",
+        "export function make(v){return {get x(){return v}}}",
+        "export async function make(v){return {x:v}}",
+        "export function make(v){return {x:v}} import './entry.js';",
+    ] {
+        assert!(compare(a, b, invalid).is_err(), "{invalid}");
+    }
+    for replacement in ["function run(v, f)", "function run(v=f(null), f)"] {
+        assert!(
+            compare(
+                &a.replace("function run(v)", replacement),
+                &b.replace("function run(v)", replacement),
+                leaf
+            )
+            .is_err()
+        );
+    }
+    assert!(
+        initialization(&BTreeMap::from([
+            ("entry.js".into(), [a, b]),
+            (
+                "leaf.js".into(),
+                [leaf, "export function make(v){return {x:0}}"]
+            ),
+        ]))
+        .is_err()
+    );
+}
+
+#[test]
+fn relocation_budget_fails_closed_instead_of_skipping_modules() {
+    let mut files =
+        BTreeMap::from([("leaf.js".into(), ["export function make(x){return {x}}"; 2])]);
+    for i in 0..16 {
+        files.insert(format!("entry{i}.js"), consume());
+    }
+    assert_eq!(initialization(&files).unwrap().relocations(), 16);
+    files.insert("overflow.js".into(), consume());
+    assert!(initialization(&files).is_err());
+}

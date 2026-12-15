@@ -1,3 +1,4 @@
+pub(super) mod records;
 use super::{
     continuations::{dynamic, range},
     emitted_jsx::{constant, fields, name, read, stable},
@@ -155,6 +156,8 @@ struct Site {
     call: [u32; 2],
     argument: [u32; 2],
     keys: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    producer: Option<records::Producer>,
 }
 
 #[derive(Serialize)]
@@ -170,11 +173,18 @@ pub enum BindingChange {
     Private(ClosedBinding),
 }
 
-fn calls(sem: &Semantic<'_>, f: &Function<'_>, binding: &Binding) -> Option<Vec<Site>> {
+fn calls(
+    program: &Program<'_>,
+    sem: &Semantic<'_>,
+    imports: &records::Imports<'_>,
+    f: &Function<'_>,
+    binding: &Binding,
+) -> Option<Vec<Site>> {
     let name = f.id.as_ref()?;
     let scope = sem.scoping();
     stable(scope, name)?;
     let mut sites = Vec::new();
+    let mut local = records::Local::default();
     for reference in scope.get_resolved_references(name.symbol_id.get()?) {
         let nodes = sem.nodes();
         let AstKind::CallExpression(call) = nodes.parent_kind(reference.node_id()) else {
@@ -190,26 +200,21 @@ fn calls(sem: &Semantic<'_>, f: &Function<'_>, binding: &Binding) -> Option<Vec<
         let [argument] = call.arguments.as_slice() else {
             return None;
         };
-        let Expression::ObjectExpression(obj) = argument.as_expression()? else {
-            return None;
-        };
-        if obj.properties.len() > 64 {
-            return None;
-        }
-        let entries = fields(obj)?;
-        if entries.len() != obj.properties.len()
-            || !binding
-                .properties
-                .iter()
-                .all(|k| entries.contains_key(k.as_str()))
-            || (!binding.rest && binding.properties.len() != entries.len())
+        let argument = argument.as_expression()?;
+        let (keys, producer) = local.argument(argument, program, sem, imports)?;
+        if !binding
+            .properties
+            .iter()
+            .all(|k| keys.binary_search(k).is_ok())
+            || (!binding.rest && binding.properties.len() != keys.len())
         {
             return None;
         }
         sites.push(Site {
             call: range(call.span),
-            argument: range(obj.span),
-            keys: entries.into_keys().map(str::to_owned).collect(),
+            argument: range(argument.span()),
+            keys,
+            producer,
         });
     }
     sites.sort_unstable_by_key(|s| s.call);
@@ -250,6 +255,7 @@ fn declared<'a>(
 
 fn locate<'a>(
     sources: [&str; 2],
+    imports: &records::Imports<'_>,
     [(a, sa), (b, sb)]: [(&'a Program<'a>, &'a Semantic<'a>); 2],
 ) -> Option<BindingChange> {
     if a.body.len() != b.body.len() || dynamic(sa) || dynamic(sb) {
@@ -274,7 +280,10 @@ fn locate<'a>(
             pattern: binding,
         }));
     }
-    let sites = [calls(sa, f, &binding)?, calls(sb, g, &binding)?];
+    let sites = [
+        calls(a, sa, imports, f, &binding)?,
+        calls(b, sb, imports, g, &binding)?,
+    ];
     Some(BindingChange::Private(ClosedBinding {
         helper,
         binding,
@@ -285,6 +294,13 @@ fn locate<'a>(
 #[doc = "# Errors
 Rejects malformed or over-budget strict modules. Exported patterns require an external data props contract."]
 pub fn binding_change(sources: [&str; 2]) -> Result<Option<BindingChange>, String> {
+    linked_binding(sources, &records::Imports::new())
+}
+
+pub(super) fn linked_binding(
+    sources: [&str; 2],
+    imports: &records::Imports<'_>,
+) -> Result<Option<BindingChange>, String> {
     if sources[0] == sources[1]
         || !sources.iter().any(|s| s.contains("const {"))
         || !sources.iter().any(|s| s.contains("({"))
@@ -292,7 +308,7 @@ pub fn binding_change(sources: [&str; 2]) -> Result<Option<BindingChange>, Strin
         return Ok(None);
     }
     parse_bounded(sources, SourceType::mjs(), false, 8192, true, |modules| {
-        Ok(locate(sources, modules))
+        Ok(locate(sources, imports, modules))
     })
 }
 

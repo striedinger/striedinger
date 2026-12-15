@@ -195,6 +195,13 @@ pub(super) fn run(args: &[String], report: &mut Json, public: bool) -> Result<()
         );
     }
     let graph = initialization(&files)?;
+    if graph.relocations() != 0 {
+        report["closed_binding_rule"] = super::runtime::closed_rule();
+        report["trusted_computing_base"].as_array_mut().expect("initialization trust").push(json!("Parity private binding comparison, exhaustive calls, immutable local and imported functions and fresh literal return analysis"));
+        report["observable_equivalence"] = json!(
+            "Same live bindings, effects, ordered evaluation and outcomes allowing private read-only binding relocation on fresh records. Each relocation lists the candidate body hash separately."
+        );
+    }
     report["graph"] = json!(graph);
     report["coverage"] = json!({"entries":files.len(),"changed_modules":files.values().filter(|s|s[0]!=s[1]).count(),"unresolved":0});
     report["evidence_kind"] = json!("closed_esm_initialization");

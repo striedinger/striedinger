@@ -434,36 +434,65 @@ def verify_closed_bindings(report):
                 or row["paths"][0] != row["paths"][1]
                 or row["closed_sha256"] != hashlib.sha256(encoded).hexdigest()):
             raise ValueError("Changed closed binding evidence")
-        side = proof["parameter_side"]
-        fields = set(proof["properties"])
-        if type(side) is not int or "__proto__" in fields or proof["defaults"] > len(fields):
-            raise ValueError("Invalid binding keys or parameter side")
-        formal, local = proof["declarations"][side], proof["declarations"][1-side]
-        start, end = proof["patterns"][side]
-        other, stop = proof["patterns"][1-side]
-        init, last = proof["initializer"]
-        a, b = proof["input"]
-        if not (formal[0] == local[0] < start == a < b < init < other < stop < last < local[1]
-                and start < end < formal[1] and end-start == stop-other):
-            raise ValueError("Invalid parameter relocation ranges")
-        calls = []
-        for (lo, hi), sites in zip(proof["declarations"], proof["sites"], strict=True):
-            previous = -1
-            normalized = []
-            for site in sites:
-                keys = site["keys"]
-                call, finish = site["call"]
-                first, final = site["argument"]
-                if (not previous < call < first < final < finish or not (finish <= lo or call >= hi)
-                        or keys != sorted(keys) or "__proto__" in keys or not fields.issubset(keys)
-                        or (not proof["rest"] and len(keys) != len(fields))):
-                    raise ValueError("Invalid call or uncovered binding")
-                previous = call
-                offset = hi - lo if call >= hi else 0
-                normalized.append(([k-offset for k in (call, first, final, finish)], keys))
-            calls.append(normalized)
-        if calls[0] != calls[1]:
-            raise ValueError("Call sites disagree outside the declaration")
+        verify_binding_sites(proof)
+
+
+def producer_spans(producer, lo, hi, modules, caller):
+    if not producer:
+        return None
+    start, end = producer["declaration"]
+    imported = producer.get("import")
+    if imported:
+        target = {"module": imported["module"], "binding": producer["name"]}
+        if (not modules or imported["module"] >= len(modules)
+                or any(side["imports"].get(imported["local"]) != target for side in caller["records"])
+                or len(set(modules[imported["module"]]["emitted_sha256"])) != 1):
+            raise ValueError("Unverified record source")
+    elif not (end <= lo or start >= hi):
+        raise ValueError("Overlapping producer and consumer")
+    offset = hi - lo if not imported and start >= hi else 0
+    previous = start
+    literals = []
+    for a, b in producer["literals"]:
+        if not previous < a < b < end:
+            raise ValueError("Invalid record exit ranges")
+        previous = b
+        literals.append((a-offset, b-offset))
+    return producer["name"], imported, start-offset, end-offset, literals
+
+
+def verify_binding_sites(proof, modules=None, caller=None):
+    side = proof["parameter_side"]
+    fields = set(proof["properties"])
+    if type(side) is not int or "__proto__" in fields or proof["defaults"] > len(fields):
+        raise ValueError("Invalid binding keys or parameter side")
+    formal, local = proof["declarations"][side], proof["declarations"][1-side]
+    start, end = proof["patterns"][side]
+    other, stop = proof["patterns"][1-side]
+    init, last = proof["initializer"]
+    a, b = proof["input"]
+    if not (formal[0] == local[0] < start == a < b < init < other < stop < last < local[1]
+            and start < end < formal[1] and end-start == stop-other):
+        raise ValueError("Invalid parameter relocation ranges")
+    calls = []
+    for (lo, hi), sites in zip(proof["declarations"], proof["sites"], strict=True):
+        previous = -1
+        normalized = []
+        for site in sites:
+            keys = site["keys"]
+            call, finish = site["call"]
+            first, final = site["argument"]
+            if (not previous < call < first < final < finish or not (finish <= lo or call >= hi)
+                    or keys != sorted(keys) or "__proto__" in keys or not fields.issubset(keys)
+                    or (not proof["rest"] and len(keys) != len(fields))):
+                raise ValueError("Invalid call or uncovered binding")
+            previous = call
+            offset = hi - lo if call >= hi else 0
+            producer = producer_spans(site.get("producer"), lo, hi, modules, caller)
+            normalized.append(([k-offset for k in (call, first, final, finish)], keys, producer))
+        calls.append(normalized)
+    if calls[0] != calls[1]:
+        raise ValueError("Call sites disagree outside the declaration")
 
 
 def verify_guarded_calls(report):

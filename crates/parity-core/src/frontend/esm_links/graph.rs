@@ -1,6 +1,12 @@
 mod package;
 use super::{Plan, parse_bounded};
-use crate::{frontend::modules::application::resolve, sha256};
+use crate::{
+    frontend::{
+        data_props::{self, BindingChange, ClosedBinding, records},
+        modules::application::resolve,
+    },
+    sha256,
+};
 use oxc_ast::{
     AstKind,
     ast::{BindingPattern, Declaration, Program, Statement, VariableDeclarationKind},
@@ -38,6 +44,8 @@ struct Node<'a> {
     body_sha256: String,
     #[serde(skip)]
     body: &'a str,
+    #[serde(skip)]
+    producers: BTreeMap<String, records::Summary>,
     inert: bool,
     record: Record,
     postorder: Vec<usize>,
@@ -49,6 +57,8 @@ struct Module {
     emitted_sha256: [String; 2],
     body_start: [usize; 2],
     body_sha256: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    relocation: Option<Relocation>,
     inert: bool,
     records: [Record; 2],
     postorder: [Vec<usize>; 2],
@@ -56,11 +66,28 @@ struct Module {
 }
 
 #[derive(Serialize)]
+struct Relocation {
+    candidate_body_sha256: String,
+    closed: ClosedBinding,
+}
+
+#[derive(Serialize)]
 pub struct Initialization {
     modules: Vec<Module>,
 }
 
+impl Initialization {
+    #[must_use]
+    pub fn relocations(&self) -> usize {
+        self.modules
+            .iter()
+            .filter(|m| m.relocation.is_some())
+            .count()
+    }
+}
+
 struct Parsed {
+    producers: BTreeMap<String, records::Summary>,
     plan: Plan,
     start: usize,
     inert: bool,
@@ -164,6 +191,7 @@ fn parse(source: &str, program: &Program<'_>, semantic: &Semantic<'_>) -> Result
             .trim_start_matches([' ', '\t', '\n', '\r'])
             .len();
     Ok(Parsed {
+        producers: records::exports(program, semantic),
         plan,
         start,
         inert,
@@ -272,7 +300,7 @@ fn analyze<'a>(
     let mut graph = Vec::with_capacity(files.len());
     let mut parsed = Vec::with_capacity(files.len());
     for (path, &source) in files {
-        let p = parse_bounded(
+        let mut p = parse_bounded(
             [source],
             SourceType::mjs(),
             false,
@@ -301,6 +329,7 @@ fn analyze<'a>(
             body_start: p.start,
             body_sha256: sha256(body.as_bytes()),
             body,
+            producers: std::mem::take(&mut p.producers),
             inert: p.inert,
             record,
             postorder: vec![],
@@ -320,7 +349,7 @@ fn evaluation(graph: &[Node<'_>], index: usize) -> Vec<usize> {
         .collect()
 }
 
-#[doc = "# Errors\nRejects unresolved, cyclic, asynchronous or excessive graphs, changed bodies, bindings or schedules."]
+#[doc = "# Errors\nRejects unresolved, cyclic, asynchronous or excessive graphs, unverified body edits, bindings or schedules."]
 pub fn initialization(files: &BTreeMap<String, [&str; 2]>) -> Result<Initialization, String> {
     let mut remaining = 4096;
     let [left, right] = [0, 1].map(|side| {
@@ -332,9 +361,10 @@ pub fn initialization(files: &BTreeMap<String, [&str; 2]>) -> Result<Initializat
     });
     let (left, right) = (left?, right?);
     let mut schedules = Vec::with_capacity(files.len());
+    let mut remaining_moves = 16_usize;
     for (i, (a, b)) in left.iter().zip(&right).enumerate() {
         let path = &a.path;
-        if a.body != b.body || a.inert != b.inert {
+        if a.inert != b.inert {
             return Err(format!("{path}: executable body changed"));
         }
         if a.record.imports != b.record.imports || a.record.exports != b.record.exports {
@@ -344,13 +374,43 @@ pub fn initialization(files: &BTreeMap<String, [&str; 2]>) -> Result<Initializat
         if order != evaluation(&right, i) {
             return Err(format!("{path}: evaluation order or reachability changed"));
         }
-        schedules.push(order);
+        let relocation = if a.body == b.body {
+            None
+        } else {
+            remaining_moves = remaining_moves
+                .checked_sub(1)
+                .ok_or("too many binding relocations")?;
+            let imports = a
+                .record
+                .imports
+                .iter()
+                .filter_map(|(local, target)| {
+                    let provider = &left[target.module];
+                    if files[&provider.path][0] != files[&provider.path][1] {
+                        return None;
+                    }
+                    let summary = provider.producers.get(target.binding.as_ref()?)?;
+                    Some((local.as_str(), (target.module, summary)))
+                })
+                .collect();
+            let Some(BindingChange::Private(closed)) =
+                data_props::linked_binding(files[path], &imports)?
+            else {
+                return Err(format!("{path}: executable body changed"));
+            };
+            Some(Relocation {
+                candidate_body_sha256: b.body_sha256.clone(),
+                closed,
+            })
+        };
+        schedules.push((order, relocation));
     }
     let modules = left
         .into_iter()
         .zip(right)
         .zip(schedules)
-        .map(|((a, b), evaluation)| Module {
+        .map(|((a, b), (evaluation, relocation))| Module {
+            relocation,
             path: a.path,
             emitted_sha256: [a.emitted_sha256, b.emitted_sha256],
             body_start: [a.body_start, b.body_start],

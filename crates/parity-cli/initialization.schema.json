@@ -24,19 +24,12 @@
     "input_domain": {
       "const": "All corresponding initial realms, globals and external choices under the closed host model."
     },
-    "observable_equivalence": {
-      "const": "Same exported live bindings, ordered executable module bodies, effects and normal, abrupt or divergent outcome for each fresh entry."
-    },
+    "observable_equivalence": { "type": "string" },
     "scope": {
       "const": "Every emitted module separately as a fresh entry in the closed synchronous graph. No bundled, framework, browser loader or deployment guarantee."
     },
-    "trusted_computing_base": {
-      "const": [
-        "Git, OS, filesystem, SHA-256 and pinned TypeScript native compiler and libraries",
-        "Oxc 0.161.0 strict ESM syntax, spans and references",
-        "Parity record extraction, live binding resolution, inert declaration classification and graph traversal"
-      ]
-    },
+    "trusted_computing_base": { "type": "array" },
+    "closed_binding_rule": { "$ref": "urn:parity:emission:v1#/$defs/closedRule" },
     "resource_budget": {
       "const": {
         "address_space_mib": 3072,
@@ -122,6 +115,52 @@
     "required": ["diagnostic"],
     "properties": { "graph": false, "coverage": false, "evidence_kind": false }
   },
+  "allOf": [
+    {
+      "if": {
+        "required": ["graph"],
+        "properties": {
+          "graph": { "properties": { "modules": { "contains": { "required": ["relocation"] } } } }
+        }
+      },
+      "then": {
+        "required": ["closed_binding_rule"],
+        "properties": {
+          "observable_equivalence": {
+            "const": "Same live bindings, effects, ordered evaluation and outcomes allowing private read-only binding relocation on fresh records. Each relocation lists the candidate body hash separately."
+          },
+          "trusted_computing_base": {
+            "const": [
+              "Git, OS, filesystem, SHA-256 and pinned TypeScript native compiler and libraries",
+              "Oxc 0.161.0 strict ESM syntax, spans and references",
+              "Parity record extraction, live binding resolution, inert declaration classification and graph traversal",
+              "Parity private binding comparison, exhaustive calls, immutable local and imported functions and fresh literal return analysis"
+            ]
+          },
+          "graph": {
+            "properties": {
+              "modules": { "contains": { "required": ["relocation"] }, "maxContains": 16 }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "closed_binding_rule": false,
+          "trusted_computing_base": {
+            "const": [
+              "Git, OS, filesystem, SHA-256 and pinned TypeScript native compiler and libraries",
+              "Oxc 0.161.0 strict ESM syntax, spans and references",
+              "Parity record extraction, live binding resolution, inert declaration classification and graph traversal"
+            ]
+          },
+          "observable_equivalence": {
+            "const": "Same exported live bindings, ordered executable module bodies, effects and normal, abrupt or divergent outcome for each fresh entry."
+          }
+        }
+      }
+    }
+  ],
   "$defs": {
     "module": {
       "type": "object",
@@ -137,6 +176,15 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "relocation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["candidate_body_sha256", "closed"],
+          "properties": {
+            "candidate_body_sha256": { "$ref": "urn:parity:emission:v1#/$defs/sha256" },
+            "closed": { "$ref": "urn:parity:emission:v1#/$defs/closedEvidence" }
+          }
+        },
         "path": { "type": "string", "minLength": 1 },
         "body_start": {
           "type": "array",

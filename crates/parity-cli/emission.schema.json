@@ -115,6 +115,115 @@
     "changes"
   ],
   "$defs": {
+    "recordSpan": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "integer", "minimum": 0, "maximum": 65536 }
+    },
+    "closedRule": {
+      "const": {
+        "model": "closed-binding-v2",
+        "theorem": "Parity.ClosedBinding.relocation",
+        "sha256": "d4b3de684336a064a5fd22ab5fc053939800d26b10345aebcef87be7517466a8",
+        "checked_during_emission": false,
+        "composition": "Parity.ClosedBinding.compose"
+      }
+    },
+    "closedEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "helper",
+        "parameter_side",
+        "declarations",
+        "patterns",
+        "input",
+        "initializer",
+        "properties",
+        "defaults",
+        "rest",
+        "sites"
+      ],
+      "properties": {
+        "helper": { "$ref": "#/$defs/text" },
+        "parameter_side": { "enum": [0, 1] },
+        "declarations": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/recordSpan" }
+        },
+        "patterns": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/recordSpan" }
+        },
+        "input": { "$ref": "#/$defs/recordSpan" },
+        "initializer": { "$ref": "#/$defs/recordSpan" },
+        "properties": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/text" }
+        },
+        "defaults": { "type": "integer", "minimum": 0, "maximum": 64 },
+        "rest": { "type": "boolean" },
+        "sites": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["call", "argument", "keys"],
+              "properties": {
+                "call": { "$ref": "#/$defs/recordSpan" },
+                "argument": { "$ref": "#/$defs/recordSpan" },
+                "keys": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 64,
+                  "uniqueItems": true,
+                  "items": { "$ref": "#/$defs/text" }
+                },
+                "producer": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["name", "declaration", "literals"],
+                  "properties": {
+                    "name": { "$ref": "#/$defs/text" },
+                    "declaration": { "$ref": "#/$defs/recordSpan" },
+                    "literals": {
+                      "type": "array",
+                      "items": { "$ref": "#/$defs/recordSpan" },
+                      "minItems": 1,
+                      "maxItems": 16,
+                      "uniqueItems": true
+                    },
+                    "import": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["local", "module"],
+                      "properties": {
+                        "local": { "$ref": "#/$defs/text" },
+                        "module": { "type": "integer", "minimum": 0, "maximum": 255 }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "minItems": 1,
+            "maxItems": 64
+          }
+        }
+      }
+    },
     "text": { "type": "string", "minLength": 1 },
     "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
     "row": {

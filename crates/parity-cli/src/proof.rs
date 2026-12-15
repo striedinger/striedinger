@@ -47,7 +47,8 @@ pub(crate) const CLOSED_BINDING: &str = include_str!("../../parity-core/proofs/C
 const CLOSED_BINDING_AUDIT: &str = "
 'Parity.ClosedBinding.present' does not depend on any axioms
 'Parity.ClosedBinding.project' does not depend on any axioms
-'Parity.ClosedBinding.relocation' does not depend on any axioms";
+'Parity.ClosedBinding.relocation' does not depend on any axioms
+'Parity.ClosedBinding.compose' does not depend on any axioms";
 pub(crate) const GUARDED_CALLS: &str = include_str!("../../parity-core/proofs/GuardedCalls.lean");
 const GUARDED_CALLS_AUDIT: &str = "
 'Parity.GuardedCalls.restrict' does not depend on any axioms
