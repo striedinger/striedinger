@@ -1,3 +1,5 @@
+#![doc = include_str!("../docs/api.md")]
+
 pub mod async_exit;
 mod certificate;
 mod frontend;

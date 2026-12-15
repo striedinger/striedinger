@@ -148,15 +148,15 @@ process.stdout.write(peers.resolve("react/package.json"));"""
 
 def check_trace_model():
     models = ROOT / "crates/parity-core/proofs"
-    source = b"".join((models / name).read_bytes() for name in ("DataProps.lean", "PropLinks.lean", "Arguments.lean", "CallerEntry.lean"))
-    if hashlib.sha256(source).hexdigest() != "2a92f729ef800d00f49207e987c0659b2c86612c964932744a4c917c4c3b7616":
+    source = b"".join((models / name).read_bytes() for name in ("DataProps.lean", "PropLinks.lean", "Arguments.lean", "CallerEntry.lean", "SlotMap.lean"))
+    if hashlib.sha256(source).hexdigest() != "b30f49606f4da4065560c880e80bd52be009d9bb51526d89fc1ec8dff48e0e8f":
         raise ValueError("Unexpected argument model")
     trace = Path(__file__).with_name("argument-trace.lean").read_bytes()
     result = subprocess.run(["lean", "-M2048", "-T200000", "--stdin"], input=source + trace,
                             capture_output=True, timeout=20, check=True)
     expected = [f"'Parity.{name}' does not depend on any axioms" for name in
                 ("DataProps.relocation", "PropLinks.verify", "PropLinks.verifyBranches", "PropLinks.arguments",
-                 "PropLinks.entry", "PropLinks.noFragments")]
+                 "PropLinks.entry", "PropLinks.noFragments", "PropLinks.mapped")]
     if result.stderr or result.stdout.decode().splitlines() != expected:
         raise RuntimeError("Unaudited argument proof dependencies")
 
@@ -275,6 +275,28 @@ def check_prop_links(cli, folder, validator, emission, proofs):
     run("--check-lean", "PROVEN_EQUIVALENT", strict=True)
     (roots[1] / "parent.tsx").write_text(single.replace("title={data.title}", 'title={data["type"]}'))
     run("--check-lean", "UNSUPPORTED", strict=True)
+    moved = 'export const padding = "☃";\n' + single
+    (roots[1] / "parent.tsx").write_text(moved)
+    proof = folder / "mapped.lean"
+    shifted = run("--emit-lean", "PROVEN_EQUIVALENT")
+    run("--check-lean", "PROVEN_EQUIVALENT")
+    row, = shifted["binding"]["prop_links"]["analysis"]["matches"]
+    slot, = row["slot_map"]["pairs"]
+    if (row["evaluation"] != "mapped_bindings" or slot["slots"][0] == slot["slots"][1]
+            or b"MappedAgree " not in proof.read_bytes().split(b"theorem checked0 : ")[1]):
+        raise RuntimeError("Missing declaration map")
+    run("--check-lean", "UNSUPPORTED", strict=True)
+    shifted["require_arguments"] = True
+    if proofs.is_valid(shifted):
+        raise RuntimeError("Mapped bindings accepted by strict module policy")
+    shifted["require_arguments"] = False
+    del row["slot_map"]
+    if proofs.is_valid(shifted):
+        raise RuntimeError("Mapped claim without a map")
+    (roots[1] / "parent.tsx").write_text(moved.replace("create(data)", "create(other, data)"))
+    stale = run("--check-lean", "INCONCLUSIVE")
+    if stale["binding"]["prop_links"]["analysis"]["matches"][0]["evaluation"] != "paired_values":
+        raise RuntimeError("Reordered parameters received slot correspondence")
     for root in roots:
         (root / "parent.tsx").write_text(single.replace("return <View", "const ctx = read(data); return <View"))
     proof = folder / "partial-entry.lean"

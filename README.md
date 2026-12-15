@@ -4,6 +4,7 @@ This pnpm/Turborepo workspace contains:
 
 - `apps/web`: a minimal Next.js app.
 - `apps/murmur`: a local voice dictation app for macOS (native Swift shell over `crates/murmur-core`; built with Cargo, outside pnpm/Turborepo).
+- [Parity](crates/parity-cli/README.md) compares JavaScript and TypeScript behavior across rewrites. Its [Rust library](crates/parity-core/README.md) and native CLI live in the Cargo workspace.
 - `crates/murmur-core`: Murmur's Rust core: audio, local speech-to-text and LLM cleanup.
 - `crates/murmur-bindgen`: generates Murmur's Swift bindings from the compiled core.
 - `crates/pkmn`: a deterministic, data-driven creature battle engine written in Rust.
@@ -96,7 +97,12 @@ cargo fmt -p pkmn-tcg-dex -p pkmn-tcg-dex-core -p pkmn-tcg-dex-sqlite -p pkmn-tc
 
 ## Behavioral verification
 
-[Parity](crates/parity-core/README.md) is an isolated Rust-native verifier for a pure primitive
-JavaScript/TypeScript subset. Its native CLI performs SMT comparison and counterexample replay;
-a separate Lean command checks the audited bitvector theorem. See its documentation for explicit
-input domains, guarantees, trusted components, unsupported semantics, and measured benchmarks.
+Use [Parity](crates/parity-cli/README.md) to compare a proposed rewrite with the original implementation.
+For example, replacing `x || 100` with `x ?? 100` changes the result for zero. Parity can
+return the exact input and both results. It can also verify supported changes with Z3
+or generate a Lean proof for a specific observation.
+
+- [Build the CLI and try a comparison](crates/parity-cli/README.md#build-from-source)
+- [Choose a command and consume JSON in CI](crates/parity-cli/docs/api.md)
+- [Check a web change](crates/parity-cli/applications/README.md#gate-a-web-rewrite)
+- [Use the Rust API](crates/parity-core/docs/api.md) or [read about the verification model](crates/parity-core/README.md#verification-contract)

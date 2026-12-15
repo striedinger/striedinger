@@ -1,5 +1,6 @@
 mod arguments;
 mod shape;
+mod slots;
 use super::{
     continuations::range,
     data_props::{DataProps, data_props},
@@ -66,6 +67,8 @@ struct Link {
     arguments: Option<[arguments::Config; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     entry: Option<[arguments::Entry; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    slot_map: Option<slots::Mapping>,
     sites: [Site; 2],
 }
 
@@ -80,6 +83,8 @@ struct Site {
     supplied: Shape,
     #[serde(skip)]
     plan: Option<arguments::Config>,
+    #[serde(skip)]
+    frame: Option<slots::Frame>,
     #[serde(skip)]
     entry: Option<arguments::Entry>,
 }
@@ -152,6 +157,7 @@ fn site(
     reference: Bytes,
     import: Bytes,
     specifier: &str,
+    changed: bool,
 ) -> Option<Site> {
     let [tag, config] = call.arguments.as_slice() else {
         return None;
@@ -166,7 +172,8 @@ fn site(
         return None;
     };
     let supplied = Shape::supplied(obj)?;
-    let plan = arguments::lower(sem, obj);
+    let frame = changed.then(|| slots::Frame::new(sem, call.span)).flatten();
+    let (plan, frame) = arguments::lower(sem, obj, frame).unzip();
     let entry = plan
         .as_ref()
         .and_then(|_| arguments::entry(sem, call, obj.span.start));
@@ -178,6 +185,7 @@ fn site(
         config: range(obj.span),
         supplied,
         plan,
+        frame: frame.flatten(),
         entry,
         reference,
     })
@@ -189,6 +197,7 @@ fn uses(
     text: &str,
     providers: &Providers,
     remaining: &mut usize,
+    changed: bool,
 ) -> Option<Uses> {
     inspect(text, |_, sem| {
         let mut uses = Uses::new();
@@ -233,6 +242,7 @@ fn uses(
                         reference,
                         range(scope.symbol_span(symbol)),
                         request,
+                        changed,
                     ),
                     _ => None,
                 };
@@ -319,7 +329,7 @@ fn pair_sites(
             };
             let raw = |i: usize, [start, end]: Bytes| &sources[i][start as usize..end as usize];
             let calls = [raw(0, x.call), raw(1, y.call)];
-            let arguments = paired_arguments(sources, &mut x, &mut y);
+            let mut arguments = paired_arguments(sources, &mut x, &mut y);
             if x.specifier != y.specifier
                 || x.factory != y.factory
                 || x.supplied != y.supplied
@@ -337,6 +347,14 @@ fn pair_sites(
                 (Some(a), Some(b)) if arguments.is_some() && a == b => Some([a, b]),
                 _ => None,
             };
+            let slot_map = if arguments.is_none() && x.plan.is_some() && y.plan.is_some() {
+                slots::Mapping::between(sources, &x, &y)
+            } else {
+                None
+            };
+            if slot_map.is_some() {
+                arguments = x.plan.take().zip(y.plan.take()).map(|(a, b)| [a, b]);
+            }
             out.matches.push(Link {
                 caller: caller.to_owned(),
                 caller_sha256: hashes
@@ -346,12 +364,15 @@ fn pair_sites(
                 provider: provider.clone(),
                 local: local.clone(),
                 call_sha256: calls.map(|s| sha256(s.as_bytes())),
-                evaluation: if arguments.is_some() {
+                evaluation: if slot_map.is_some() {
+                    "mapped_bindings"
+                } else if arguments.is_some() {
                     "from_bindings"
                 } else {
                     "paired_values"
                 },
                 arguments,
+                slot_map,
                 entry,
                 sites: [x, y],
             });
@@ -388,11 +409,20 @@ pub fn prop_links(files: [&Files<'_>; 2]) -> Option<PropLinks> {
             break;
         }
         out.callers_scanned += 1;
+        let changed = pair[0] != pair[1];
         let groups = [0, 1].map(|i| {
             if !candidates[i] {
                 return Uses::new();
             }
-            uses(files[i], caller, pair[i], &providers, &mut remaining[i]).unwrap_or_else(|| {
+            uses(
+                files[i],
+                caller,
+                pair[i],
+                &providers,
+                &mut remaining[i],
+                changed,
+            )
+            .unwrap_or_else(|| {
                 if remaining[i] == 0 {
                     out.truncated = true;
                 }

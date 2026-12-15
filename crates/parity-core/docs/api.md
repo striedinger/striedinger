@@ -1,0 +1,54 @@
+# Parity Rust API
+
+`parity-core` turns JavaScript or TypeScript source into **values, verification problems and evidence plans**. Use it when you need an interpreter, a custom solver driver or in-memory project analysis. For a complete verification result with time limits, replay and machine-readable diagnostics, run the `parity` binary from `parity-cli`.
+
+The Rust API follows the workspace revision. Add `parity-core = { path = "../parity-core" }` under `[dependencies]` in a sibling crate. From the repository root, `cargo doc --locked -p parity-core --no-deps` generates the searchable reference at `target/doc/parity_core/index.html`. Run `cargo test --locked -p parity-core --doc` to check this example.
+
+## Find a change in behavior
+
+Changing `x || 100` to `x ?? 100` changes the meaning of zero. Both operators return an operand. The first takes the fallback when the left operand is falsy. The second takes it only for `null` and `undefined`.
+
+```rust
+use parity_core::{Domain, Language, Value, counterexamples, evaluate, lower, obligation};
+
+fn main() -> Result<(), String> {
+    let before = lower("const f = (x?: number) => x || 100;", Language::TypeScript, false)?;
+    let after = lower("const f = x => x ?? 100;", Language::JavaScript, false)?;
+    let zero = Value::Number(0.0_f64.to_bits());
+    let old = evaluate(&before, &[zero])?;
+    let new = evaluate(&after, &[zero])?;
+    assert!(old.same_value(Value::Number(100.0_f64.to_bits())));
+    assert!(new.same_value(zero));
+
+    let inputs = [Domain::Modeled];
+    let witnesses = counterexamples(&before, &after, &inputs)?;
+    assert!(witnesses.iter().any(|args| args[0].same_value(zero)));
+
+    let query = obligation(&before, &after, &inputs, 5_000)?;
+    assert!(query.contains("(check-sat)"));
+    Ok(())
+}
+```
+
+`lower` takes source text, a parser mode and permission to assume the standard `Math.max`. Passing `false` keeps that assumption off. The annotation on `x` does not select a runtime domain. `Domain::Modeled` includes all binary64 numbers, booleans, null and undefined. The alternatives are `Number`, `NumberUndefined` and `Boolean`. Supply one domain per parameter, in order.
+
+## Choose an entry point
+
+| Function           | Inputs                                                                     | Result and limits                                                                                                                                                                                     |
+| ------------------ | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lower`            | Source, `Language`, `assume_math_max`                                      | A single `Function`. Inspect `arity()` and the expression tree via `result()`.                                                                                                                        |
+| `lower_module`     | Source, language, optional name, `Intrinsics`                              | A `Lowered` function, declaration range and helper ranges. Start with `Intrinsics::None`.                                                                                                             |
+| `lower_comparison` | Two sources, two languages, optional name, intrinsics and record mode      | `Comparison::Single` or `Comparison::Exports`. Each export can fail independently. Inspect every entry before reporting coverage.                                                                     |
+| `evaluate`         | A function and exact-arity `&[Value]`                                      | A concrete result. Unsupported approximations and invalid inputs return an error.                                                                                                                     |
+| `counterexamples`  | Two functions and domains                                                  | Candidate input vectors from deterministic edge cases. An empty vector leaves the problem open.                                                                                                       |
+| `obligation`       | Two functions, domains and solver timeout in milliseconds                  | An SMT-LIB string asking whether the results can differ. The caller owns solver execution and resource limits.                                                                                        |
+| `prop_links`       | Two borrowed `BTreeMap<String, ProjectFile>` values in a two-element array | Optional inventory of candidate JSX binding proofs in emitted modules. `None` supplies no evidence. Inspect gaps, skipped inspections and truncation. The CLI generates and checks the Lean artifact. |
+
+Pass the original on the left and the candidate on the right. Source ranges are half-open UTF-8 byte offsets in the corresponding input. Emission analysis uses emitted JavaScript offsets. A TypeScript source map is a separate input to any editor navigation.
+
+## Interpret results safely
+
+- `Value::Number` takes a `u64` bit pattern. Use `f64::to_bits` and `f64::from_bits`. Use `same_value` for ECMAScript `Object.is` semantics, including equal NaNs and distinct signed zeros. `Value::String` represents a restricted return label and cannot be a scalar input.
+- Propagate `Err` as a failed or unresolved check. Avoid dropping failed exports with `filter_map`. Narrow domains and enable intrinsics only when your boundary justifies them.
+- A solver can assign an impossible result to an overapproximated operation such as `ToInt32`. Validate satisfiable models concretely. The CLI replays scalar witnesses in Node using code emitted from validated IR. Solver timeouts, unknown results and replay mismatches must stay unresolved.
+- A checked IR theorem depends on the correspondence between the program and its IR. A slot map, for example, proves a claim about reads from corresponding environments. It cannot show that changed modules initialized those environments the same way.

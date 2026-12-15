@@ -1,0 +1,155 @@
+# Command and JSON API
+
+[Build the CLI](../README.md#build-from-source) · [Rust API](../../parity-core/docs/api.md) · [Proof walkthrough](#walk-through-a-jsx-proof) · [JSON consumer](#consume-a-report)
+
+The command line is the integration interface for scripts, CI and coding agents. Invoke `parity` with an argument array, capture stdout as one JSON document and retain the process exit code. Each command defines its own observation. Select that observation before comparing two revisions.
+
+## Choose a command
+
+| Invocation                                  | Question                                                                                               | Report schema                                                      |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| `compare old.ts new.js`                     | Does the primitive result agree? With multiple public functions, how does each matched export compare? | [Scalar](../result.schema.json) or [module](../module.schema.json) |
+| `jsx old.tsx new.tsx`                       | Do supported element descriptors and modeled interactions agree?                                       | [JSX](../jsx.schema.json)                                          |
+| `check src dist`                            | Does each supported module match its emitted counterpart?                                              | [Build](../build.schema.json)                                      |
+| `app before after`                          | Do exports agree when local dependencies are followed across directories?                              | [Application](../application.schema.json)                          |
+| `check --against REV --root path`           | What happens across the Git application snapshots?                                                     | [Application](../application.schema.json)                          |
+| `project before after`                      | How do local resolution, project graph and reachable modules affect that comparison?                   | [Application](../application.schema.json)                          |
+| `changes before after`                      | Which source edits can the supported change rules discharge?                                           | [Changes](../changes.schema.json)                                  |
+| `emission before after`                     | Which differences survive the pinned TypeScript compiler profile?                                      | [Emission](../emission.schema.json)                                |
+| `emission --runtime before after`           | Which emitted changes preserve the modeled runtime observations?                                       | [Runtime](../runtime.schema.json)                                  |
+| `verify-proof certificate.json`             | Does the approved proof check again?                                                                   | [Result](../result.schema.json)                                    |
+| `verify-batch --bind-sources a.json b.json` | Can the certificates be rechecked together against their files?                                        | [Batch](../batch.schema.json)                                      |
+
+`project`, `changes`, `emission` and the `prove-*` commands also accept `--against REV [--candidate REV] [--root path]` in place of the two directories. The candidate defaults to the working tree. In CI pin both revisions, the root, the verifier revision and the approved arguments outside the candidate. A candidate-controlled baseline or assumption flag changes the question.
+
+### Function options
+
+| Option after the paths                                                       | Effect                                                                                                                                                             |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--function name`                                                            | Focus on one declaration. Omit for discovery. The resulting scope can be narrower than the module.                                                                 |
+| `--domain number,boolean`                                                    | Supply one domain per parameter in order. Choices are `number`, `boolean`, `number-undefined` and `number-boolean-null-undefined`. The last is the scalar default. |
+| `--assume-math-max`, `--assume-numeric-intrinsics` or `--assume-stable-math` | Enable one [intrinsic policy](../../parity-core/README.md#supported-subset). Review the additional trust in built-ins.                                             |
+| `--assume-immutable-records`                                                 | Use the [restricted record model](../../parity-core/docs/records.md) for data with known access behavior.                                                          |
+| `--emit-smt path`                                                            | Save the generated solver query to a fresh file when the solver path is used.                                                                                      |
+| `--proof path`                                                               | Request a supported source-bound Lean certificate. A missing rule blocks proof generation.                                                                         |
+
+To recheck a scalar certificate against particular source files use `verify-proof cert.json --original old.ts --candidate new.ts`. Add `--emit-lean fresh.lean` for a standalone artifact. A raw audited theorem such as `Bitwise.lean` has a different scope from a certificate bound to your two files.
+
+### Tree and proof options
+
+`emission --runtime --routes` adds route attribution. Routes identify candidate dependencies, without proving that a particular user interaction executes a change. Runtime assumptions are opt-in. Consult [the runtime model](../../parity-core/docs/emission.md) before using `--assume-data-props`, `--assume-array-intrinsics`, `--assume-local-esm`, `--assume-global-undefined`, `--assume-regexp-intrinsics` or `--assume-string-intrinsics` (optionally `=unicode-17`).
+
+Use `prove-NAME --emit-lean fresh.lean before after` to generate and check a scoped artifact. Use `--check-lean existing.lean` instead to regenerate the expected obligation from those snapshots, compare bytes and recheck. The linked schemas specify each command's binding, coverage and resource fields.
+
+| Observation                       | Commands                                                                                                                                                                                                                                 |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Component inputs and UI decisions | [prove-props](../prop-proof.schema.json), [prove-choices](../choice-proof.schema.json), [prove-forms](../form-proof.schema.json), [prove-controls](../control-proof.schema.json), [prove-interactions](../interaction-proof.schema.json) |
+| Rendering and server output       | [prove-hosts](../host-proof.schema.json), [prove-pages](../page-proof.schema.json), [prove-scripts](../script-proof.schema.json), [prove-stderr](../stderr-proof.schema.json)                                                            |
+| Loading and registration          | [prove-loaders](../loader-proof.schema.json), [prove-registrations](../registration-proof.schema.json)                                                                                                                                   |
+
+## Walk through a JSX proof
+
+Suppose you want to move destructuring from the parameter list to the body of a component. Passing a fresh JSX config matters here. Other callers could pass `null` or objects with getters. This example uses a single direct caller and a guard that can skip rendering.
+
+Run these commands from the repository root after [setup](../README.md#build-from-source).
+
+```sh
+work=$(mktemp -d)
+mkdir "$work/before" "$work/after"
+cat > "$work/before/button.tsx" <<'TS'
+export function Button({ title }) {
+  return title;
+}
+TS
+cat > "$work/after/button.tsx" <<'TS'
+export function Button(props) {
+  const { title } = props;
+  return title;
+}
+TS
+cat > "$work/before/page.tsx" <<'TS'
+import { Button } from "./button";
+export function Page(data) {
+  if (!data) return null;
+  return <Button title={data.title} />;
+}
+TS
+cp "$work/before/page.tsx" "$work/after/page.tsx"
+parity prove-props --require-entry --emit-lean "$work/site.lean" "$work/before" "$work/after" > "$work/site.json"
+parity prove-props --require-entry --check-lean "$work/site.lean" "$work/before" "$work/after"
+```
+
+Look in `binding.prop_links.analysis.matches[0]`. The two `entry` plans start after caller parameter initialization. They evaluate `!data` and proceed on the falsy branch, then read the JSX factory and tag. Only a reached call evaluates `data.title`. A throwing getter stops the operation. The production React config pass-through and corresponding entry states are assumptions. The theorem ends at the binding move and its shared continuation.
+
+Now move the declaration by inserting an unrelated export before it. Both copies of `Page` still read the same parameter in their own function.
+
+```sh
+echo 'export const version = 2;' > "$work/after/page.tsx"
+cat "$work/before/page.tsx" >> "$work/after/page.tsx"
+parity prove-props --emit-lean "$work/moved.lean" "$work/before" "$work/after" > "$work/moved.json"
+python3 - "$work/moved.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as source:
+    report = json.load(source)
+site, = report["binding"]["prop_links"]["analysis"]["matches"]
+print(report["status"], report["application_status"])
+print(site["evaluation"], site["slot_map"]["pairs"])
+PY
+```
+
+Expect `mapped_bindings`. Each pair records the original and candidate identifier ranges in `slots` and the enclosing declaration ranges in `declarations`. All offsets use half-open UTF-8 byte ranges in **emitted JavaScript**. The new export changes the module surface. A proof about the selected call cannot approve that change.
+
+| Site evidence     | What must already correspond                                                                                                                                                                         |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `paired_values`   | The field results and spread choices after evaluation                                                                                                                                                |
+| `from_bindings`   | The lexical bindings and state before the config. An optional `entry` plan moves the starting point to caller body entry, with explicit assumptions for each unmodeled fragment.                     |
+| `mapped_bindings` | The state before the config and the transitions for each mapped read, including identity, captures and throws. Lean checks the mapping and evaluation. Runtime initialization remains an assumption. |
+
+By default the proof can cover a subset of references. `--require-arguments` requires `from_bindings` everywhere with no recorded gaps or skipped inspections. `--require-entry` additionally requires a caller path with zero fragments at every site. Both strict policies reject `mapped_bindings`. Put the policy before the artifact flag on both runs. A caller missing from the scan remains outside all three policies. See [the exact discovery rules](../../parity-core/docs/emission.md#prove-the-binding-move-for-a-particular-jsx-caller).
+
+## Consume a report
+
+| Exit | Top-level status                           | Interpretation                                                                                                         |
+| ---- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| 0    | `SOLVER_VERIFIED`                          | Z3 found the difference query unsatisfiable in the reported model.                                                     |
+| 0    | `PROVEN_EQUIVALENT`                        | Check the method and scope. This can mean identical emitted bytes, a structural rule or a checked Lean theorem.        |
+| 1    | `NOT_EQUIVALENT`                           | An observation differs. Look for the witness or changed export, and check whether it is reachable in your application. |
+| 2    | `UNSUPPORTED`, `INCONCLUSIVE` or `TIMEOUT` | Block. Read diagnostics and individual results. A tree may contain known differences as well as unresolved edits.      |
+
+A command's `status` describes its own scope. Keep `application_status` separate for proof commands. Check the expected inventory, source hashes, assumptions, model and evidence kind before relying on an exit 0. Treat crashes, missing output, schema mismatches and unexpected statuses as failed checks.
+
+For a scalar comparison, `counterexamples[].inputs` contains tagged values. A number's `payload` is the 16-digit hexadecimal binary64 bit pattern. `0000000000000000` and `8000000000000000` are distinct zeros. Decode bits before displaying the number and keep the original payload for replay. Undefined and null have distinct tags.
+
+The following Python example runs the bundled regression and validates its report with the repository's JSON Schema files. Install `jsonschema` with Draft 2020-12 support. Register local schemas by `$id` so referenced URNs resolve without a network lookup. Use the schema from the expected command, independent of what the report claims.
+
+```python
+import json
+import subprocess
+from pathlib import Path
+
+from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
+
+schemas = Path("crates/parity-cli")
+registry = Registry()
+for path in schemas.glob("*.schema.json"):
+    schema = json.loads(path.read_bytes())
+    registry = registry.with_resource(schema["$id"], Resource.from_contents(schema))
+
+corpus = Path("crates/parity-core/corpus")
+result = subprocess.run(
+    ["target/release/parity", "compare", corpus / "nullish-original.ts.fixture",
+     corpus / "nullish-candidate.ts.fixture"],
+    capture_output=True, timeout=30,
+)
+report = json.loads(result.stdout)
+expected = json.loads((schemas / "result.schema.json").read_bytes())
+Draft202012Validator(expected, registry=registry).validate(report)
+if (result.returncode, report["status"], report.get("evidence_kind")) != (
+    1, "NOT_EQUIVALENT", "node-witness"
+):
+    raise SystemExit("Expected a confirmed regression")
+print(report["counterexamples"][0])
+```
+
+This is a regression test. A production gate should require the appropriate success result for its specific command. Schema validation checks the format. It cannot establish the provenance of a report or substitute for rechecking the proof.

@@ -1,5 +1,5 @@
 mod entry;
-use super::{Bytes, Shape, imported, name, range};
+use super::{Bytes, Shape, imported, name, range, slots::Frame};
 pub(super) use entry::{Entry, entry};
 use oxc_ast::ast::{Expression, ObjectExpression, ObjectPropertyKind};
 use oxc_semantic::Semantic;
@@ -42,15 +42,22 @@ struct Lower<'a> {
     sem: &'a Semantic<'a>,
     boundary: u32,
     remaining: usize,
+    frame: Option<Frame>,
 }
 
-pub(super) fn lower(sem: &Semantic<'_>, obj: &ObjectExpression<'_>) -> Option<Config> {
-    Lower {
+pub(super) fn lower(
+    sem: &Semantic<'_>,
+    obj: &ObjectExpression<'_>,
+    frame: Option<Frame>,
+) -> Option<(Config, Option<Frame>)> {
+    let mut lower = Lower {
+        frame,
         sem,
         boundary: obj.span.start,
         remaining: 96,
-    }
-    .object(obj, 0)
+    };
+    let plan = lower.object(obj, 0)?;
+    Some((plan, lower.frame))
 }
 
 impl Lower<'_> {
@@ -65,6 +72,11 @@ impl Lower<'_> {
         let d = depth + 1;
         match expr {
             Expression::Identifier(id) => {
+                if let Some(frame) = &mut self.frame
+                    && frame.record(self.sem, expr).is_none()
+                {
+                    self.frame = None;
+                }
                 let scope = self.sem.scoping();
                 let symbol = scope.get_reference(id.reference_id.get()?).symbol_id()?;
                 let span = scope.symbol_span(symbol);

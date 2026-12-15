@@ -204,6 +204,7 @@ pub(in crate::frontend::prop_links) fn entry(
             sem,
             boundary,
             remaining: 128,
+            frame: None,
         },
         target: call.span,
         actions: Vec::new(),

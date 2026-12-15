@@ -1,0 +1,77 @@
+# Parity CLI
+
+Parity compares two versions of JavaScript or TypeScript and reports what it could verify, where behavior changed and what remains unknown. The original program supplies the baseline. You can start with two files, two directories or two Git revisions.
+
+[Command and JSON API](docs/api.md) · [Rust library](../parity-core/docs/api.md) · [Supported language](../parity-core/README.md#supported-subset) · [Application examples](applications/README.md) · [Benchmarks](benchmarks/README.md)
+
+## Build from source
+
+Run the examples from the monorepo root in a trusted Linux x86-64 checkout. Use the repository's Rust toolchain, Node and pnpm versions. The CLI invokes external tools by name. Use a trusted `PATH`.
+
+| Tool                                     | When you need it                                   |
+| ---------------------------------------- | -------------------------------------------------- |
+| Rust and Cargo                           | Build the native CLI with the workspace lockfile   |
+| GNU `timeout`, Node.js, Z3 5.5.0         | Scalar solver checks and witness replay            |
+| pnpm dependencies and `/usr/bin/prlimit` | Pinned TypeScript emission and runtime comparisons |
+| Lean 4.36.0                              | Generate and recheck proof artifacts               |
+| Bun 1.4.5 and Python with `jsonschema`   | Run the full conformance and application suites    |
+
+[CI setup](../../.github/workflows/ci.yml) pins the solver package (`z3-solver==5.5.0.0`), Lean and Bun. Make sure the executables are on your path. Install the workspace dependencies before using emission.
+
+```sh
+pnpm install --frozen-lockfile
+cargo build --release --locked -p parity-cli
+export PATH="$PWD/target/release:$PATH"
+```
+
+## Compare two functions
+
+Start with a rewrite that preserves the result. The fixtures replace `(a & b) | (a ^ b)` with `a | b`.
+
+```sh
+corpus=crates/parity-core/corpus
+parity compare "$corpus/bitwise-original.ts.fixture" "$corpus/bitwise-candidate.ts.fixture"
+```
+
+Expect exit 0 and `SOLVER_VERIFIED`. Parity lowers both functions, asks Z3 for any input that makes their results differ and finds none in the reported domain. The command discovers the functions and their arity. Without `--domain` each input independently ranges over numbers, booleans, null and undefined. A TypeScript annotation alone cannot narrow that runtime set.
+
+Now try replacing `x || 100` with `x ?? 100`.
+
+```sh
+parity compare "$corpus/nullish-original.ts.fixture" "$corpus/nullish-candidate.ts.fixture"
+```
+
+Expect exit 1 and `NOT_EQUIVALENT`. The first witness is `+0`. The original returns `100` and the candidate returns `+0`. NaN is another witness. Node replays the validated expression IR. The CLI never needs to import the two files as executable modules for this check.
+
+## Get a checked proof
+
+For supported rewrites, request a certificate explicitly. Recheck it against both files so that a subsequent edit invalidates the evidence. Keep the certificate with the revision it describes.
+
+```sh
+evidence=$(mktemp -d)
+parity compare "$corpus/bitwise-original.ts.fixture" "$corpus/bitwise-candidate.ts.fixture" --proof "$evidence/union.json"
+parity verify-proof "$evidence/union.json" --original "$corpus/bitwise-original.ts.fixture" --candidate "$corpus/bitwise-candidate.ts.fixture"
+```
+
+Both commands should report `PROVEN_EQUIVALENT`. The [certificate model](../parity-core/docs/number-certificates.md) explains the restricted grammar, JavaScript integer conversion and trust boundary. Output paths must be fresh. An unsupported proof request blocks even if an ordinary solver comparison would succeed.
+
+## Check a change across a tree
+
+```sh
+parity emission --runtime --routes --against main --root apps/web > "$evidence/web.json"
+```
+
+This compares the local Git revision `main` with the working tree under `apps/web`. Use `--candidate REV` for a second fixed revision. An empty diff exercises no rewrite. For a local example with a known good rewrite, a regression and an unsupported edit, run [the web gate](applications/README.md#gate-a-web-rewrite).
+
+Read `status` and `coverage` first. Then inspect `changes` for each affected path and `routes` for attribution. A module-level difference may be unreachable in the UI. Some checks can verify a specific observation while the aggregate tree remains blocked. For example, [the JSX prop tutorial](docs/api.md#walk-through-a-jsx-proof) proves what a component receives at a call site. It leaves the surrounding app verdict intact.
+
+## If a command blocks
+
+| Symptom                              | Next check                                                                                                                                          |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `UNSUPPORTED`                        | Read the diagnostic and unresolved paths. Check the [supported subset](../parity-core/README.md#supported-subset) for the chosen command.           |
+| `INCONCLUSIVE` or `TIMEOUT`          | Check tool versions, the reported budget and stderr from setup. A failed recheck can also mean the source or proof changed.                         |
+| A result surprises you               | Inspect the effective domain, assumptions, observation and scope. Verify the exact source hashes. Test a deliberate mutation with the same options. |
+| A proof succeeds while the app fails | Inspect `application_status`, the list of checked sites, gaps and skipped inspections. Gate the tree separately.                                    |
+
+For CI, consume the [versioned JSON contract](docs/api.md#consume-a-report) and block on unrecognized output. To contribute a rule, start with the [verification pipeline](../parity-core/README.md#verification-contract) and [validation commands](../parity-core/README.md#validation).

@@ -1,10 +1,23 @@
 # Parity
 
-Parity compares pure JavaScript/TypeScript functions and closed ESM applications using a Rust/Oxc frontend, a primitive semantic IR, deterministic counterexample search, and real Z3 refutation queries. Optional Lean certificates check bitwise transformations, boolean control flow and guarded numeric swaps directly from source snapshots.
+Parity asks whether a JavaScript or TypeScript rewrite preserves a specific observation. For a pure function that can mean returning the same value for every allowed input. For a React component it might mean taking the same branch and passing the same properties to a child. A successful check applies only to the observation and assumptions in its report.
+
+[CLI quickstart](../parity-cli/README.md) · [Commands and JSON](../parity-cli/docs/api.md) · [Rust API](docs/api.md) · [Supported subset](#supported-subset) · [Contributing a rule](#contributing-a-rule)
+
+## How a comparison works
+
+Consider replacing `x || 100` with `x ?? 100`. At `x = 0` the first expression takes the fallback and the second preserves zero. A test suite that used only positive numbers could miss this change.
+
+1. **Parse and resolve names.** Oxc reads each source in its own language. The frontend rejects constructs it cannot model. A parameter's TypeScript annotation does not establish its runtime values.
+2. **Lower to operations.** The [IR](docs/architecture.md) records which expression runs first and when evaluation stops. The two conditions above use truthiness and nullishness respectively.
+3. **Look for a difference.** The scalar engine tries edge inputs and replays witnesses against the validated IR in Node. If none distinguish the functions, it can ask Z3 whether differing results are possible.
+4. **Read the evidence.** A concrete difference, an unsatisfiable solver query and a checked Lean certificate answer different questions. The [verification contract](#verification-contract) describes what each one warrants.
+
+For a tree of files, start with [change verification](docs/changes.md) or [TypeScript emission](docs/emission.md). Those commands also check which paths were added, removed or left unresolved. The [JSX tutorial](../parity-cli/docs/api.md#walk-through-a-jsx-proof) shows how a particular call can pass even while its enclosing application remains blocked.
 
 ## Run
 
-Requires the repository-pinned Rust 1.100.1, Linux `timeout`, Node.js, Z3 5.5.0, and Lean 4.36.0 on PATH. The conformance tests also require Bun 1.4.5; CI installs its checksum-verified release. CI installs the solver and checksum-pinned Lean distribution. The monorepo itself pins Node 26.13.1 and PNPM 12.23.0.
+Follow the [tool setup](../parity-cli/README.md#build-from-source) and run these commands from the repository root. To embed the library, start with the [compiled Rust example](docs/api.md#find-a-change-in-behavior).
 
 ```sh
 cargo build --release -p parity-cli --locked
@@ -40,7 +53,7 @@ target/release/parity app original-dir candidate-dir
 
 [Lazy import proofs](docs/emission.md#prove-lazy-import-callbacks) compare promise chaining and async loaders under shared import outcomes. The loaded components remain separate obligations.
 
-[TypeScript emission](docs/emission.md) checks every module under a pinned ESNext and React JSX compiler profile. By default its structural `PROVEN_EQUIVALENT` result means exact emitted byte identity. The [optional runtime policy](docs/emission.md#runtime-comparison-of-object-bindings) also recognizes optional trailing commas in destructured objects when source reflection is excluded. A mixed result can also include solver checks on changed JavaScript. The profile excludes framework builds and type checking.
+[TypeScript emission](docs/emission.md) checks every module under a pinned ESNext and React JSX compiler profile. By default its structural `PROVEN_EQUIVALENT` result means exact emitted byte identity. The [optional runtime policy](docs/emission.md#runtime-comparison-of-bindings-and-standalone-comments) also recognizes optional trailing commas in destructured objects when source reflection is excluded. A mixed result can also include solver checks on changed JavaScript. The profile excludes framework builds and type checking.
 
 [Change verification](docs/changes.md) checks every edit across a fixed application tree. It accepts pure selector replacements for all JavaScript arguments and checks JSX values and branch conditions over initialized bindings. It can compare branch decisions following a preserved property read or call. A separate double-negation rule has a [standalone Lean theorem](proofs/JsxGuard.lean) for the abstract continuation. A successful result covers those substitutions under explicit context assumptions. Other edits block success.
 
@@ -130,11 +143,17 @@ The Linux subprocess backend has a five-second solver timeout, seven-second proc
 
 See the [specification audit](docs/specification-audit.md), [architecture and IR](docs/architecture.md), [research decisions](docs/research.md), [correctness review](docs/review.md), and [measured benchmarks](../parity-cli/benchmarks/README.md).
 
-For the default comparison, the trusted computing base includes Oxc parsing; Rust lowering, evaluation, bitwise extraction and SMT emission; Rust/compiler/hardware binary64 behavior; the Z3 implementation for `SOLVER_VERIFIED`; Node for replay; toolchain and subprocess resolution; and operating-system execution. All source certificate paths check translation independently. Differential tests reduce risk but do not prove conformance.
+For the default comparison, the trusted computing base includes Oxc parsing; Rust lowering, evaluation, bitwise extraction and SMT emission; Rust/compiler/hardware binary64 behavior; the Z3 implementation for `SOLVER_VERIFIED`; Node for replay; toolchain and subprocess resolution; and operating-system execution. The restricted scalar source certificates independently check translation. JSX prop proofs trust the Rust source projection. Differential tests reduce risk but do not prove conformance.
 
 Lean checks the bitvector theorem with ordinary kernel reduction and case analysis. `#print axioms` reports only `propext` and `Quot.sound`; there is no sorry, admit, native evaluation axiom or external solver assumption. The legacy raw-Lean artifact mode accepts only byte-identical copies of its embedded audited theorem, feeds those bytes to Lean on stdin, checks successful exit, and audits the dependency output. The source-bound JSON certificate mode instead regenerates a closed obligation from validated IR and decimal source bytes. It is intentionally not a verifier for arbitrary supplied Lean scripts, whose elaborators can execute code.
 
 The optional number certificate now checks the ToInt32 round-trip bridge, signed-result dyadic bounds and bitwise IR identity in Lean for all raw binary64 input environments. It explicitly reports standard Classical.choice alongside propext and Quot.sound. Oxc still checks strict-module validity. Mapping the Lean grammar and dyadic model to ECMAScript, selecting the grammar and binding file bytes remain trusted. The `Parity.Certificate.checkedOutput` theorem also proves the unique exact binary64 encoding of every signed 32-bit result. Recheck existing v4 certificates to obtain the new `output_encoding` evidence. See [the exact definitions, certificate contract and limits](docs/number-certificates.md).
+
+## Contributing a rule
+
+Start with a pair of programs that should agree and a one-token edit that should break the claim. Identify the relevant [ECMA-262 clauses](docs/specification-audit.md), the observation, and the first unsupported operation. Write down what can throw, what can be skipped and what a caller can observe.
+
+For an example across layers, follow the [JSX scanner](src/frontend/prop_links.rs) through [declaration pairing](src/frontend/prop_links/slots.rs), [Lean evaluation](proofs/SlotMap.lean) and [CLI rendering](../parity-cli/src/proof/prop_links.rs). Add [frontend cases](tests/prop_links.rs) and [end-to-end checks](../parity-cli/applications/prop_link_cases.py) for success, changed behavior, missing coverage and stale evidence. Update the relevant schema and document how to recheck the artifact. A new diagnostic alone earns no verification credit.
 
 ## Validation
 
