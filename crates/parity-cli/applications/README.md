@@ -31,6 +31,26 @@ The second comparison exits 1. The solver finds binary64 `4039000000000000` (25)
 
 The suite also checks [checkout](checkout.ts.fixture), [pricing](pricing.ts.fixture) and the live percentage calculator as one strict TypeScript application. It compares emitted JavaScript, a [pricing rewrite](pricing-rewrite.js.fixture) and a deliberately broken library. The [application checker](../../parity-core/docs/application.md) must follow imports through both callers and resolve all eleven observations. This mode supports strict direction predicates. The isolated module check below retains its smaller grammar. Run `python3 crates/parity-cli/applications/check-web.py > web-build.json` for a separate full web emission coverage report after a release build. It exits 2 while unsupported files remain.
 
+## Check record flow across a React refactor
+
+After building the release CLI, run the four [record flow controls](record_flow.py) ten times against fixed Git snapshots.
+
+```sh
+python3 -B crates/parity-cli/applications/record_flow.py --output /tmp/parity-records
+python3 -B crates/parity-cli/applications/record_flow.py --web --output /tmp/parity-records-web
+```
+
+The first command uses a three-file fixture and independently replays the recorded regression in Node with production React. The second adds the same three fixture files on both sides of the pinned 2,676-file web tree before making edits. It tests discovery and gate behavior at application scale. These are synthetic controls. They provide no evidence of production reachability or new historical file approvals.
+
+| Change                                                                        | Expected gate result                                            |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Move private destructuring in a parent and child using local record producers | Both pass under default assumptions                             |
+| Also hide the parent section                                                  | Parent HTML witness, child passes, exit 1                       |
+| Route both records through an unknown transformation                          | Both blocked, exit 2                                            |
+| Hide both sections                                                            | Child HTML witness, parent depends on the changed child, exit 2 |
+
+Review `summary.json` for medians, commits and report hashes, and each trial's `runtime.json` for the paired call sites and observations. The regression uses a caller-selected input. The mixed case keeps the gate blocked when the parent difference cannot be isolated under both child implementations. The standard application suite runs one small iteration plus a separate [closed ESM test](initialization_cases.py) that follows a factory through a re-export, exercises both branches in Node and Bun and requires the default host to block.
+
 ## Measure progress against the historical baseline
 
 Run this after building the release CLI in a trusted Linux checkout with Git history, the pinned compiler and Node, pnpm dependencies and Python jsonschema. Choose a new output directory.
@@ -76,7 +96,7 @@ Read `summary.json` for the commit pair, time and verdict. If verification ran, 
 
 For [string export counterexamples](../../parity-core/docs/string-probes.md#confirm-a-module-difference), read the `string_replay` receipt and the per-file `replay` indices into `string_probes`. The gate checks the worker and interpreter hashes, the v2 receipt digest over all probe files, module pair, counts, distinct results and exact export indices against a fresh run. [Property access and fallbacks](../../parity-core/docs/string-probes.md#property-access-and-fallbacks) can expose or hide a match difference in the caller. A diagnostic by itself gives no coverage. Install the pinned root dev dependencies and rebuild the release CLI when the embedded worker changes.
 
-The [private binding rule](../../parity-core/docs/emission.md#proving-a-private-destructuring-move-from-its-callers) verifies moves between parameter and local object patterns when every call supplies a fresh literal with all requested fields. Inspect `closed_binding_rule` and each `closed.sites` pair. The gate checks key coverage, corresponding calls, ranges and digests. Public exports still require a separate data props contract.
+The [private binding rule](../../parity-core/docs/emission.md#proving-a-private-destructuring-move-from-its-callers) verifies moves between parameter and local object patterns when every call supplies a fresh literal with all requested fields, directly or through a [verified record producer](../../parity-core/docs/emission.md#record-return-summaries). Inspect `closed_binding_rule` and each `closed.sites` pair. The gate checks key coverage, corresponding calls, ranges and digests. Public exports still require a separate data props contract.
 
 The [guarded call rule](../../parity-core/docs/emission.md#inferring-an-argument-type-from-every-private-call) infers a primitive argument domain at a private helper under the default runtime policy. The gate checks the call evidence, emitted digests and selected branch. No application-level assumption is added. Run [guarded_cases.py](guarded_cases.py) through the regular application suite for independent TypeScript emission, Node and Bun effects, blocked escapes and tampered evidence.
 

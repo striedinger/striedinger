@@ -248,3 +248,93 @@ fn private_call_budget_never_truncates_evidence() {
         );
     }
 }
+
+#[test]
+fn factory_summary_requires_every_normal_exit_to_be_fresh() {
+    let sources = private(
+        "x = 7, ...rest",
+        "return [x, rest];",
+        "export function make(v) { return v ? {x: read(v), y: 2} : (other ? {y: 3, x: null} : {x:v, y: 1}); } export function run(v){return View(make(v));}",
+    );
+    let [a, b] = sources.each_ref().map(String::as_str);
+    for pair in [[a, b], [b, a]] {
+        let proof = closed(pair).unwrap();
+        for (i, source) in pair.iter().enumerate() {
+            let site = &proof["sites"][i][0];
+            assert_eq!(site["keys"], json!(["x", "y"]));
+            assert_eq!(site["producer"]["name"], "make");
+            let literals = site["producer"]["literals"].as_array().unwrap();
+            assert_eq!(literals.len(), 3);
+            for literal in literals {
+                let [lo, hi]: [usize; 2] = serde_json::from_value(literal.clone()).unwrap();
+                assert!(source[lo..hi].starts_with('{'));
+            }
+        }
+    }
+    for bad in [
+        "null",
+        "v",
+        "{y:3}",
+        "{x:v}",
+        "{x:1,...v}",
+        "{get x(){return 1},y:2}",
+        "{__proto__:v,x:1,y:2}",
+        "new Proxy({x:v,y:1},v)",
+        "{[v]:1,y:2}",
+    ] {
+        let pair = sources.each_ref().map(|s| s.replace("{x:v, y: 1}", bad));
+        assert!(
+            closed(pair.each_ref().map(String::as_str)).is_none(),
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn refuses_unstable_or_unresolved_record_sources() {
+    for src in [
+        "function make(){return {x:1}} make = other; View(make());",
+        "function make(){return {x:1}} export function run(make){return View(make())}",
+        "function make(){return {x:1}} export function run(){eval('make = other');return View(make())}",
+        "function make(){return {x:1}} const a=make(); other(a); View(a);",
+        "function make(){return {x:1}} View(make()); View(unknown());",
+        "function make(){return {x:1}} View(make?.());",
+        "function make(){return {x:1}} View(make.call(null));",
+        "function* make(){return {x:1}} View(make());",
+        "async function make(){return {x:1}} View(make());",
+        "function make(){try {return {x:1}} finally {return null}} View(make());",
+        "import {make} from './make.js'; View(make());",
+    ] {
+        let pair = private("x", "return x;", src);
+        assert!(
+            closed(pair.each_ref().map(String::as_str)).is_none(),
+            "{src}"
+        );
+    }
+}
+
+#[test]
+fn a_single_bad_exit_or_excess_branch_blocks_the_whole_summary() {
+    for count in [1, 2, 8, 16, 17] {
+        for bad in 0..=count {
+            let choices = (0..count)
+                .map(|i| {
+                    let value = if i == bad { "null" } else { "{x: i}" };
+                    if i + 1 == count {
+                        value.to_owned()
+                    } else {
+                        format!("i === {i} ? {value} : ")
+                    }
+                })
+                .collect::<String>();
+            let text =
+                format!("function make(i){{return {choices};}} View(make(1)); View(make(2));");
+            let pair = private("x", "return x;", &text);
+            assert_eq!(
+                closed(pair.each_ref().map(String::as_str)).is_some(),
+                count <= 16 && bad == count,
+                "{text}"
+            );
+        }
+    }
+}

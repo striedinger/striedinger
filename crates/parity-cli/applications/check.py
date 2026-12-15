@@ -41,6 +41,7 @@ from regexp_exec_cases import check_regexp_exec
 from capture_cases import check_captures
 from property_cases import check_properties
 from closed_binding_cases import check_closed_bindings
+from record_flow import check_record_flow
 from guarded_cases import check_guarded_calls
 from esm_cases import check_esm_links
 from loading_cases import check_loading
@@ -1868,6 +1869,7 @@ def check_runtime(cli, folder):
     check_captures(cli, folder)
     check_properties(cli, folder)
     check_closed_bindings(cli, folder, emission)
+    check_record_flow(cli, folder)
     check_guarded_calls(cli, folder, emission)
     check_esm_links(cli, folder, emission)
     check_initialization(cli, folder, emission)

@@ -124,6 +124,7 @@ def check_package_entries(cli, folder, emission):
     good = compare(left, right, True)
     compare(right, left, True)
     for path, value in (
+            (("observable_equivalence",), "all browser executions"),
             (("graph", "bodies"), []),
             (("graph", "entries", 0, "roots"), [1, 0]),
             (("graph", "entries", 1, "evaluation", 0), []),

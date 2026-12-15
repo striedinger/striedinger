@@ -294,7 +294,7 @@
             "artifacts": false,
             "input_domain": { "$ref": "urn:parity:initialization:v1#/properties/input_domain" },
             "observable_equivalence": {
-              "$ref": "urn:parity:initialization:v1#/properties/observable_equivalence"
+              "$ref": "urn:parity:initialization:v1#/$defs/sharedBodyObservation"
             },
             "trusted_computing_base": {
               "const": [
@@ -331,7 +331,7 @@
           },
           "input_domain": { "$ref": "urn:parity:initialization:v1#/properties/input_domain" },
           "observable_equivalence": {
-            "$ref": "urn:parity:initialization:v1#/properties/observable_equivalence"
+            "$ref": "urn:parity:initialization:v1#/$defs/sharedBodyObservation"
           },
           "trusted_computing_base": {
             "const": [

@@ -87,4 +87,42 @@ theorem relocation (fields : Pattern Key Value) (rest : Bool)
 #print axioms project
 #print axioms relocation
 
+inductive Producer (K V R : Type) where
+  | stop (result : R)
+  | record (entries : Entries K V)
+  | branch (taken : Bool) (yes no : Producer K V R)
+
+def evaluate : Producer Key Value Result → Result ⊕ Entries Key Value
+  | .stop result => .inl result
+  | .record entries => .inr entries
+  | .branch taken yes no => if taken then evaluate yes else evaluate no
+
+def guarantees (keys : List Key) : Producer Key Value Result → Prop
+  | .stop _ => True
+  | .record entries => ∀ k ∈ keys, k ∈ entries.map Prod.fst
+  | .branch _ yes no => guarantees keys yes ∧ guarantees keys no
+
+theorem compose (fields : Pattern Key Value) (rest : Bool)
+    (producer : Producer Key Value Result) (keys : List Key)
+    (summary : guarantees keys producer)
+    (required : ∀ field ∈ fields, field.1 ∈ keys)
+    (left right : Key → Result)
+    (body : List (Option Value) → Option (Entries Key Value) → Result) :
+    invoke true left fields rest body (evaluate producer) =
+    invoke false right fields rest body (evaluate producer) := by
+  induction producer with
+  | stop => rfl
+  | record entries =>
+    have ok : covers entries fields := fun f mem => summary _ (required f mem)
+    change invoke true left fields rest body (.inr entries) = invoke false right fields rest body (.inr entries)
+    unfold invoke
+    exact project entries fields ok left right (fun values => body values _)
+  | branch taken yes no ihYes ihNo =>
+    change guarantees keys yes ∧ guarantees keys no at summary
+    cases taken with
+    | true => exact ihYes summary.1
+    | false => exact ihNo summary.2
+
+#print axioms compose
+
 end Parity.ClosedBinding

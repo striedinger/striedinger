@@ -309,10 +309,14 @@ pub(super) fn record_closed_bindings(report: &mut Json, count: usize) {
         .as_str()
         .expect("runtime scope");
     report["observable_equivalence"] = json!(format!(
-        "{observation} Also permits a read-only object pattern to move between a private parameter and a leading const when all direct calls supply fresh literals covering every key."
+        "{observation} Also permits a read-only object pattern to move between a private parameter and a leading const when every direct call supplies a fresh literal covering every key, directly or via a stable local factory whose normal returns all have those keys."
     ));
-    report["trusted_computing_base"].as_array_mut().expect("runtime trust").push(json!("Oxc symbols and strict module syntax, Parity private call enumeration, own-key coverage, read-only bindings and context comparison"));
-    report["closed_binding_rule"] = json!({"model":"closed-binding-v1","theorem":"Parity.ClosedBinding.relocation","sha256":sha256(crate::proof::CLOSED_BINDING.as_bytes()),"checked_during_emission":false});
+    report["trusted_computing_base"].as_array_mut().expect("runtime trust").push(json!("Oxc symbols and strict module syntax, Parity private call enumeration, stable factory resolution, all return branches, own-key coverage, read-only bindings and context comparison"));
+    report["closed_binding_rule"] = closed_rule();
+}
+
+pub(super) fn closed_rule() -> Json {
+    json!({"model":"closed-binding-v2","theorem":"Parity.ClosedBinding.relocation","composition":"Parity.ClosedBinding.compose","sha256":sha256(crate::proof::CLOSED_BINDING.as_bytes()),"checked_during_emission":false})
 }
 
 pub(super) fn record_guarded_calls(report: &mut Json, count: usize) {
