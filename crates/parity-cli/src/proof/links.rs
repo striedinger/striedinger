@@ -13,7 +13,7 @@ pub(super) struct Spec {
     pub obligation: Obligation,
 }
 
-fn bind(spec: &Spec, args: &[String], report: &mut Json) -> Result<(), String> {
+fn bind(spec: &Spec, args: &[String], report: &mut Json, field: &str) -> Result<(), String> {
     let started = Instant::now();
     let mut runtime = Json::Null;
     let options: Vec<_> = std::iter::once("--runtime".to_owned())
@@ -30,6 +30,13 @@ fn bind(spec: &Spec, args: &[String], report: &mut Json) -> Result<(), String> {
         if runtime[key]["analysis"]["truncated"] != false {
             return Err(format!("incomplete {key} scan"));
         }
+    }
+    if runtime[spec.section]["analysis"][field]
+        .as_array()
+        .is_some_and(Vec::is_empty)
+    {
+        report["status"] = json!("UNSUPPORTED");
+        return Err(format!("no supported {} links", spec.name));
     }
     let mut binding = json!({});
     report["scan_ms"] = runtime[spec.sections[0]]
@@ -77,7 +84,7 @@ pub(super) fn run_list(
     if path.is_empty() {
         return Err("empty proof path".into());
     }
-    bind(spec, rest, report)?;
+    bind(spec, rest, report, field)?;
     let digest = report["binding_sha256"]
         .as_str()
         .expect("binding digest")

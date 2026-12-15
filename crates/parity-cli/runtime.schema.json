@@ -798,9 +798,86 @@
       },
       "additionalProperties": false
     },
+    "propShape": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "urn:parity:emission:v1#/$defs/text",
+            "maxLength": 256,
+            "pattern": "^[^0-9]",
+            "not": {
+              "enum": ["key", "ref", "__proto__", "__source", "__self"]
+            }
+          },
+          "minItems": 0,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        {
+          "type": "object",
+          "required": ["left", "right"],
+          "properties": {
+            "left": {
+              "$ref": "#/$defs/propShape"
+            },
+            "right": {
+              "$ref": "#/$defs/propShape"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["index", "yes", "no"],
+          "properties": {
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2
+            },
+            "yes": {
+              "$ref": "#/$defs/propShape"
+            },
+            "no": {
+              "$ref": "#/$defs/propShape"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "propGap": {
+      "type": "object",
+      "required": ["caller", "provider", "local", "reference", "reason"],
+      "properties": {
+        "caller": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "provider": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "local": {
+          "$ref": "urn:parity:emission:v1#/$defs/text"
+        },
+        "reference": {
+          "$ref": "#/$defs/asyncSpan"
+        },
+        "reason": {
+          "enum": [
+            "unsupported_use",
+            "unsupported_sibling",
+            "binding_budget",
+            "unpaired_binding",
+            "changed_call_or_import"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "propSite": {
       "type": "object",
-      "required": ["import", "specifier", "factory", "call", "config", "supplied"],
+      "required": ["import", "specifier", "factory", "call", "config", "supplied", "reference"],
       "properties": {
         "import": {
           "$ref": "#/$defs/asyncSpan"
@@ -818,18 +895,10 @@
           "$ref": "#/$defs/asyncSpan"
         },
         "supplied": {
-          "type": "array",
-          "items": {
-            "$ref": "urn:parity:emission:v1#/$defs/text",
-            "maxLength": 256,
-            "pattern": "^[^0-9]",
-            "not": {
-              "enum": ["key", "ref", "__proto__", "__source", "__self"]
-            }
-          },
-          "minItems": 0,
-          "maxItems": 32,
-          "uniqueItems": true
+          "$ref": "#/$defs/propShape"
+        },
+        "reference": {
+          "$ref": "#/$defs/asyncSpan"
         }
       },
       "additionalProperties": false
@@ -904,7 +973,7 @@
           "const": "Component binding relocation at listed direct JSX calls only. No proof of caller evaluation, reachability, all uses, rendering, modules or application parity."
         },
         "input_domain": {
-          "const": "Both listed calls reached after corresponding field evaluations, with arbitrary paired values, aliasing and initialized bindings."
+          "const": "Both listed calls reached with corresponding spread branch choices and field evaluations, with arbitrary paired values, aliasing and initialized bindings."
         },
         "observable_equivalence": {
           "const": "The ordinary keyless config passes through, giving the same bound values, defaults and ordered rest entries to the unchanged component continuation."
@@ -920,15 +989,15 @@
         "trusted_computing_base": {
           "const": [
             "Git, filesystem, SHA-256, pinned TypeScript emission, Oxc AST and bindings",
-            "Parity provider relocation, import resolution, literal property checks, key interning, React and ECMAScript correspondence and Lean renderer",
+            "Parity provider relocation, import resolution, finite spread projection, key interning, React and ECMAScript correspondence and Lean renderer",
             "Lean 4.36.0 toolchain and kernel for checked artifacts only"
           ]
         },
         "model_sha256": {
-          "const": "954d22b74f3cb44c1b804c01857ee1bc6fa9d498f614b3a234d227ff196a1cbd"
+          "const": "acbfadf7cb85173c6401eed8412bcc86d1bad2fd6805e2c2a8c7b3077b8fbf03"
         },
         "schema_version": {
-          "const": "parity.prop-links.v1"
+          "const": "parity.prop-links.v2"
         },
         "checked_during_emission": {
           "const": false
@@ -941,12 +1010,22 @@
             "matches": 256,
             "references_per_binding": 32,
             "fields": 32,
+            "spreads": 8,
+            "choices": 3,
+            "references_per_side": 512,
             "syntax_units": 8192
           }
         },
         "analysis": {
           "type": "object",
-          "required": ["providers_scanned", "callers_scanned", "skipped", "truncated", "matches"],
+          "required": [
+            "providers_scanned",
+            "callers_scanned",
+            "skipped",
+            "truncated",
+            "matches",
+            "gaps"
+          ],
           "properties": {
             "providers_scanned": {
               "type": "integer",
@@ -961,10 +1040,16 @@
             "skipped": {
               "type": "integer",
               "minimum": 0,
-              "maximum": 1024
+              "maximum": 1536
             },
             "truncated": {
               "type": "boolean"
+            },
+            "gaps": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "type": "array", "maxItems": 512, "items": { "$ref": "#/$defs/propGap" } }
             },
             "matches": {
               "type": "array",

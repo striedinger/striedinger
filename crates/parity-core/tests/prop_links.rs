@@ -84,7 +84,9 @@ fn no_config_credit_for_dynamic_or_reserved_fields() {
         r"{r\u0065f:0}",
     ] {
         let client = format!("{PREFIX}create(View,{props})");
-        assert!(check([VIEW, MOVED], [&client; 2]).is_null(), "{props}");
+        let r = check([VIEW, MOVED], [&client; 2]);
+        assert_eq!(r["matches"], json!([]), "{props}");
+        assert_eq!(r["gaps"][0][0]["reason"], "unsupported_use", "{props}");
     }
 }
 
@@ -107,7 +109,8 @@ fn reject_shadowing_escapes_writes_ambiguity_and_mutations() {
         format!("{PREFIX}create(View,{{}},key)"),
         format!("{PREFIX}Reflect.apply(create,null,[View,{{}}])"),
     ] {
-        assert!(check([VIEW, MOVED], [&code; 2]).is_null(), "{code}");
+        let r = check([VIEW, MOVED], [&code; 2]);
+        assert!(r.is_null() || r["matches"] == json!([]), "{code}");
     }
     for changed in [
         format!("{MOVED}\nButton = x;"),
@@ -126,7 +129,9 @@ fn reject_shadowing_escapes_writes_ambiguity_and_mutations() {
         client.replace("data.title", "null"),
         client.replace("create(View", "many(View"),
     ] {
-        assert!(check([VIEW, MOVED], [&client, &other]).is_null());
+        let r = check([VIEW, MOVED], [&client, &other]);
+        assert_eq!(r["matches"], json!([]));
+        assert_eq!(r["gaps"][1][0]["reason"], "changed_call_or_import");
     }
     let mut second = files(MOVED, &client);
     second.insert(
@@ -136,7 +141,9 @@ fn reject_shadowing_escapes_writes_ambiguity_and_mutations() {
             text: Some(MOVED),
         },
     );
-    assert!(prop_links([&files(VIEW, &client), &second]).is_none());
+    let r = json!(prop_links([&files(VIEW, &client), &second]));
+    assert_eq!(r["matches"], json!([]));
+    assert_eq!(r["gaps"][0][0]["reason"], "unpaired_binding");
 }
 
 #[test]
@@ -149,6 +156,87 @@ fn enforce_reference_and_key_limits() {
         format!("{PREFIX}create(View,{{{fields}}})"),
         format!("{PREFIX}{}", format!("{CALL};").repeat(33)),
     ] {
-        assert!(check([VIEW, MOVED], [&client; 2]).is_null());
+        assert_eq!(check([VIEW, MOVED], [&client; 2])["matches"], json!([]));
     }
+}
+
+#[test]
+fn check_every_spread_path_in_creation_order() {
+    let code = format!(
+        "{PREFIX}create(View,{{a,...{{b}},...(x ? {{c}} : y ? {{c,d}} : null), e, ...(z ? {{f}} : {{}})}})"
+    );
+    let r = check([VIEW, MOVED], [&code; 2]);
+    assert_eq!(r["gaps"], json!([[], []]));
+    assert_eq!(
+        r["matches"][0]["sites"][0]["supplied"],
+        json!({
+            "left":{"left":{"left":["a","b"],"right":{"index":0,"yes":["c"],"no":{"index":1,"yes":["c","d"],"no":[]}}},"right":["e"]},
+            "right":{"index":2,"yes":["f"],"no":[]}
+        })
+    );
+    for invalid in [
+        "...(x ? {} : {key})",
+        "...(x ? null : {get title(){}})",
+        "...(x ? {} : {...args})",
+        "...(x ? {} : {__proto__:null})",
+        "...(x ? {} : {['x']:3})",
+        "...(x ? {} : {'0':3})",
+        "...(x ? {} : undefined)",
+        "...(x && {title})",
+        "...({ref})",
+        "...{title},title",
+        "title,...(x ? {} : {title})",
+        "...(x ? {title} : {}),...(y ? {} : {title})",
+        "...(x?{}:{}),...(x?{}:{}),...(x?{}:{}),...(x?{}:{})",
+        "...{},...{},...{},...{},...{},...{},...{},...{},...{}",
+    ] {
+        let code = format!("{PREFIX}create(View,{{{invalid}}})");
+        let r = check([VIEW, MOVED], [&code; 2]);
+        assert_eq!(r["matches"], json!([]), "{invalid}");
+        assert_eq!(r["gaps"][0][0]["reason"], "unsupported_use", "{invalid}");
+    }
+}
+
+#[test]
+fn partition_uses_by_binding_and_account_for_missing_callers() {
+    let code = format!(
+        "{PREFIX}{CALL};create(View,{{...unknown}});import {{Button as Other}} from './button';create(Other,{{}})"
+    );
+    let extra = r"import {B\u0075tton as Link} from './button';consume(Link);";
+    let mut candidate = files(MOVED, &code);
+    candidate.insert(
+        "extra.js".into(),
+        ProjectFile {
+            path: "extra.js",
+            text: Some(extra),
+        },
+    );
+    let r = json!(prop_links([&files(VIEW, &code), &candidate]));
+    assert_eq!(r["matches"].as_array().unwrap().len(), 1);
+    assert_eq!(r["matches"][0]["local"], "Other");
+    for (side, expected) in [2, 3].into_iter().enumerate() {
+        let gaps = r["gaps"][side].as_array().unwrap();
+        assert_eq!(gaps.len(), expected);
+        for gap in gaps {
+            let [start, end]: [usize; 2] =
+                serde_json::from_value(gap["reference"].clone()).unwrap();
+            let source = if gap["caller"] == "extra.js" {
+                extra
+            } else {
+                &code
+            };
+            assert_eq!(gap["local"], &source[start..end]);
+        }
+    }
+    assert_eq!(r["gaps"][0][0]["reason"], "unsupported_sibling");
+    assert_eq!(r["gaps"][0][1]["reason"], "unsupported_use");
+    assert_eq!(r["gaps"][1][0]["reason"], "unsupported_use");
+}
+
+#[test]
+fn reference_budget_blocks_certification() {
+    let client = format!("{PREFIX}{}", "void View;".repeat(513));
+    let r = check([VIEW, MOVED], [&client; 2]);
+    assert_eq!(r["truncated"], true);
+    assert_eq!(r["matches"], json!([]));
 }

@@ -21,9 +21,13 @@ CALLER = """import {Button as View} from "./button.js";
 export function create(data) {
     return <View title={data.title} type={data.type} disabled={data.disabled} data-id="東京">{data.child}</View>
 }
+export function spread(data, condition, extra) {
+    return <View title={data.title} {...(condition ? {type:data.type, optional:data.child} : null)}
+        disabled={data.disabled} {...(extra ? {extra} : {})} data-id="東京" />
+}
 """
 DRIVER = """
-import {create} from "./parent.js";
+import {create, spread} from "./parent.js";
 import {Button, failure} from "./button.js";
 import assert from "node:assert/strict";
 import {jsx} from "react/jsx-runtime";
@@ -49,6 +53,23 @@ for (const title of [...values, failure]) for (const type of values) {
         assert.deepEqual(Reflect.ownKeys(rest), ["disabled", "data-id", "children"]);
         assert.equal(rest.disabled, disabled);
         assert.equal(rest.children, child);
+    }
+    for (const condition of [true, false]) for (const extra of [0, {}]) {
+        const view = spread({title, type, disabled, child}, condition, extra);
+        const keys = [...(condition ? ["optional"] : []), "disabled", ...(extra ? ["extra"] : []), "data-id"];
+        assert.deepEqual(Reflect.ownKeys(view.props), ["title", ...(condition ? ["type"] : []), ...keys]);
+        if (title === failure) {
+            assert.throws(() => view.type(view.props), error => error === failure);
+        } else {
+            const [label, variant, rest] = view.type(view.props);
+            assert.equal(label, title);
+            assert.equal(variant, !condition || type === undefined ? "button" : type);
+            assert.deepEqual(Reflect.ownKeys(rest), keys);
+            assert.equal(rest.disabled, disabled);
+            if (condition) assert.equal(rest.optional, child);
+            if (extra) assert.equal(rest.extra, extra);
+        }
+        count++;
     }
     count++;
 }
@@ -77,7 +98,7 @@ process.stdout.write(peers.resolve("react/package.json"));"""
         (out / "run.mjs").write_text(DRIVER)
         for engine in ("node", "bun"):
             actual = subprocess.check_output([engine, "run.mjs"], env={"PATH": os.environ["PATH"], "NODE_ENV": "production"}, cwd=out, timeout=15)
-            if actual.strip() != b"90":
+            if actual.strip() != b"450":
                 raise RuntimeError(actual)
 
 
@@ -112,7 +133,14 @@ def check_prop_links(cli, folder, validator, emission, proofs):
     del links["duration_ms"]
     if links != checked["binding"]["prop_links"]:
         raise RuntimeError("Unrelated runtime and proof inputs")
-    match, = links["analysis"]["matches"]
+    match, optional = links["analysis"]["matches"]
+    expected = {"left": {"left": {"left": {"left": ["title"],
+                "right": {"index": 0, "yes": ["type", "optional"], "no": []}},
+                "right": ["disabled"]}, "right": {"index": 1, "yes": ["extra"], "no": []}},
+                "right": ["data-id"]}
+    if (links["analysis"]["gaps"] != [[], []] or checked["proof_artifact"]["theorems"] != 2
+            or any(site["supplied"] != expected for site in optional["sites"])):
+        raise RuntimeError("Incomplete finite spread evidence")
     for i, site in enumerate(match["sites"]):
         code = (roots[i].parent / "out/parent.js").read_bytes()
         start, end = site["call"]
@@ -131,6 +159,16 @@ def check_prop_links(cli, folder, validator, emission, proofs):
     proof.write_bytes(raw.replace(b"rfl rfl", b"rfl sorry"))
     run("--check-lean", "INCONCLUSIVE")
     proof.write_bytes(raw)
+    (roots[1] / "parent.tsx").write_text(CALLER.replace("extra ? {extra}", "extra ? {key: extra}"))
+    run("--check-lean", "UNSUPPORTED")
+    proc = subprocess.run([cli, "emission", "--runtime", *roots], capture_output=True, timeout=60)
+    rejected = json.loads(proc.stdout)
+    validator.validate(rejected)
+    scan = rejected["prop_links"]["analysis"]
+    if (proc.returncode != 2 or scan["matches"] or
+            [[gap["reason"] for gap in side] for side in scan["gaps"]] !=
+            [["unsupported_sibling", "unsupported_sibling"], ["unsupported_sibling", "unsupported_use"]]):
+        raise RuntimeError("Reserved key hidden in a branch")
     for root in roots:
         (root / "parent.tsx").write_text(CALLER.replace("data.title", "data.label"))
     run("--check-lean", "INCONCLUSIVE")

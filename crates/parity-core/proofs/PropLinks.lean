@@ -52,4 +52,47 @@ theorem verify (left right fields : List Key) (collect : Bool)
   exact ⟨plain _, plain _, relocation _ _ _ _⟩
 
 #print axioms verify
+
+inductive Shape where
+  | fields (keys : List Key)
+  | append (left right : Shape)
+  | branch (index : Nat) (yes no : Shape)
+
+def select (choice : Nat → Bool) : Shape → List Key
+  | .fields keys => keys
+  | .append left right => select choice left ++ select choice right
+  | .branch i yes no => if choice i then select choice yes else select choice no
+
+def every : Shape → (List Key → Bool) → Bool
+  | .fields keys, check => check keys
+  | .append left right, check =>
+    every left fun xs => every right fun ys => check (xs ++ ys)
+  | .branch _ yes no, check => every yes check && every no check
+
+theorem selected (choice : Nat → Bool) (s : Shape) (check : List Key → Bool)
+    (ok : every s check = true) : check (select choice s) = true := by
+  induction s generalizing check with
+  | fields => exact ok
+  | append left right ihl ihr =>
+    exact ihr _ (ihl (fun xs => every right fun ys => check (xs ++ ys)) ok)
+  | branch i yes no ihy ihn =>
+    change (every yes check && every no check) = true at ok
+    cases hy : every yes check <;> rw [hy] at ok
+    · contradiction
+    unfold select
+    cases choice i
+    · exact ihn check ok
+    · exact ihy check hy
+
+def AllBranches (left right : Shape) (fields : List Key) (collect : Bool) : Prop :=
+  ∀ choice, Agreement (select choice left) (select choice right) fields collect
+
+theorem verifyBranches (left right : Shape) (fields : List Key) (collect : Bool)
+    (same : left = right) (ok : every left valid = true) :
+    AllBranches left right fields collect := by
+  cases same
+  intro choice
+  exact verify _ _ _ _ rfl (selected choice left valid ok)
+
+#print axioms verifyBranches
 end Parity.PropLinks
