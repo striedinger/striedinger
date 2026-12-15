@@ -1,4 +1,6 @@
+mod entry;
 use super::{Bytes, Shape, imported, name, range};
+pub(super) use entry::{Entry, entry};
 use oxc_ast::ast::{Expression, ObjectExpression, ObjectPropertyKind};
 use oxc_semantic::Semantic;
 use oxc_span::GetSpan;

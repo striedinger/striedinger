@@ -1,11 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:parity:prop-proof:v3",
+  "$id": "urn:parity:prop-proof:v4",
   "type": "object",
   "required": [
     "schema_version",
     "semantic_model",
     "require_arguments",
+    "require_entry",
     "scope",
     "input_domain",
     "observable_equivalence",
@@ -18,11 +19,12 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "parity.prop-proof.v3"
+      "const": "parity.prop-proof.v4"
     },
     "require_arguments": { "type": "boolean" },
+    "require_entry": { "type": "boolean" },
     "semantic_model": {
-      "const": "jsx-prop-links-v3"
+      "const": "jsx-prop-links-v4"
     },
     "scope": {
       "$ref": "urn:parity:runtime:v1#/$defs/propLinkBinding/properties/scope"
@@ -184,6 +186,38 @@
     }
   },
   "then": {
+    "allOf": [
+      {
+        "if": { "properties": { "require_entry": { "const": true } } },
+        "then": {
+          "properties": {
+            "binding": {
+              "properties": {
+                "prop_links": {
+                  "properties": {
+                    "analysis": {
+                      "properties": {
+                        "matches": {
+                          "items": {
+                            "required": ["entry"],
+                            "properties": {
+                              "entry": {
+                                "items": { "properties": { "fragments": { "const": 0 } } }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "require_arguments": { "const": true }
+          }
+        }
+      }
+    ],
     "if": { "properties": { "require_arguments": { "const": true } } },
     "then": {
       "properties": {

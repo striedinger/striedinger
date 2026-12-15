@@ -64,6 +64,8 @@ struct Link {
     evaluation: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     arguments: Option<[arguments::Config; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    entry: Option<[arguments::Entry; 2]>,
     sites: [Site; 2],
 }
 
@@ -78,6 +80,8 @@ struct Site {
     supplied: Shape,
     #[serde(skip)]
     plan: Option<arguments::Config>,
+    #[serde(skip)]
+    entry: Option<arguments::Entry>,
 }
 
 fn texts<'a>(files: [&Files<'a>; 2], path: &str) -> Option<[&'a str; 2]> {
@@ -161,14 +165,20 @@ fn site(
     let Expression::ObjectExpression(obj) = config.as_expression()? else {
         return None;
     };
+    let supplied = Shape::supplied(obj)?;
+    let plan = arguments::lower(sem, obj);
+    let entry = plan
+        .as_ref()
+        .and_then(|_| arguments::entry(sem, call, obj.span.start));
     Some(Site {
         import,
         specifier: specifier.to_owned(),
         factory: factory.to_owned(),
         call: range(call.span),
         config: range(obj.span),
-        supplied: Shape::supplied(obj)?,
-        plan: arguments::lower(sem, obj),
+        supplied,
+        plan,
+        entry,
         reference,
     })
 }
@@ -323,6 +333,10 @@ fn pair_sites(
                 out.truncated = true;
                 return;
             }
+            let entry = match (x.entry.take(), y.entry.take()) {
+                (Some(a), Some(b)) if arguments.is_some() && a == b => Some([a, b]),
+                _ => None,
+            };
             out.matches.push(Link {
                 caller: caller.to_owned(),
                 caller_sha256: hashes
@@ -338,6 +352,7 @@ fn pair_sites(
                     "paired_values"
                 },
                 arguments,
+                entry,
                 sites: [x, y],
             });
         }

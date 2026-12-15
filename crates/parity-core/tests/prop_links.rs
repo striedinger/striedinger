@@ -344,3 +344,110 @@ fn opaque_or_over_budget_plans_keep_only_the_conditional_theorem() {
         "paired_values"
     );
 }
+
+#[test]
+fn entry_orders_guards_reads_siblings_and_target_factory() {
+    let code = format!(
+        r#"{PREFIX}import {{get as read}} from "./state";
+    export function C(input) {{
+        const current = read();
+        const active = input.active;
+        if (!active) {{return null;}}
+        return many("main",{{first: current.title, children:[input.label,
+            current.visible ? null : (active && create(View,{{title:current.title}})),late()]}});
+    }}"#
+    );
+    let r = check([VIEW, MOVED], [&code; 2]);
+    let m = &r["matches"][0];
+    let path = &m["entry"][0];
+    assert_eq!(path, &m["entry"][1]);
+    assert_eq!(path["export"], "C");
+    assert_eq!(path["fragments"], 0);
+    let ops = path["actions"].as_array().unwrap();
+    let observed: Vec<_> = ops
+        .iter()
+        .map(|a| {
+            let [start, end]: [usize; 2] = serde_json::from_value(a["source"].clone()).unwrap();
+            (a["role"].as_str().unwrap(), &code[start..end])
+        })
+        .collect();
+    assert_eq!(
+        observed,
+        [
+            ("declaration", "const current = read();"),
+            ("declaration", "const active = input.active;"),
+            ("falsy", "!active"),
+            ("factory", "many"),
+            ("tag", r#""main""#),
+            ("field", "current.title"),
+            ("element", "input.label"),
+            ("falsy", "current.visible"),
+            ("truthy", "active"),
+            ("factory", "create"),
+            ("tag", "View")
+        ]
+    );
+    assert_eq!(
+        ops[0]["operation"]["call"]["slot"],
+        ops[7]["operation"]["evaluate"]["get"]["base"]["read"]
+    );
+    assert_eq!(
+        ops[1]["operation"]["store"]["slot"],
+        ops[8]["operation"]["evaluate"]["read"]
+    );
+}
+
+#[test]
+fn distinguish_fragment_obligations_from_missing_paths() {
+    let target = "create(View,{title:data.name})";
+    for (expr, role) in [
+        (format!("opaque() || {target}"), "falsy"),
+        (format!("[first(),{target}]"), "element"),
+        (format!("({{x: read(),y:{target}}})"), "field"),
+    ] {
+        let code = format!("{PREFIX}export function C(data){{const {{x}}=data; return {expr};}}");
+        let r = check([VIEW, MOVED], [&code; 2]);
+        let entry = &r["matches"][0]["entry"][0];
+        assert_eq!(entry["fragments"], 2);
+        assert_eq!(entry["actions"][1]["role"], role);
+        assert_eq!(entry["actions"][1]["operation"], "fragment");
+    }
+    for body in [
+        format!("return () => {target}"),
+        format!("if(data) return {target}; return null;"),
+        format!("try {{ return {target} }} finally {{ side() }}"),
+        format!("let x = data; return {target}"),
+        format!("while(data) break; return {target}"),
+        format!("return data ?? {target}"),
+        format!("return {target} ? 1 : 2"),
+        format!("return opaque({target})"),
+        format!("return [...data,{target}]"),
+        format!("return ({{[data.key]:{target}}})"),
+        format!("return ({{...data,child:{target}}})"),
+        format!("return [{}{target}]", "data,".repeat(63)),
+    ] {
+        let code = format!("{PREFIX}export function C(data){{{body}}}");
+        let r = check([VIEW, MOVED], [&code; 2]);
+        assert_eq!(r["matches"][0]["evaluation"], "from_bindings", "{body}");
+        assert!(r["matches"][0].get("entry").is_none(), "{body}");
+    }
+}
+
+#[test]
+fn never_reuse_entry_for_changed_control_or_deferred_calls() {
+    let code = format!(
+        "{PREFIX}export function C(data){{if(!data) return null;return create(View,{{title:data.name}})}}"
+    );
+    let r = check([VIEW, MOVED], [&code, &code.replace("!data", "data")]);
+    assert_eq!(r["matches"][0]["evaluation"], "paired_values");
+    assert!(r["matches"][0].get("entry").is_none());
+    for other in [
+        code.replace("export function", "export async function"),
+        code.replace("export function", "export function*"),
+        code.replace("export function", "function"),
+    ] {
+        let r = check([VIEW, MOVED], [&other; 2]);
+        assert_eq!(r["matches"][0]["evaluation"], "from_bindings");
+        assert!(r["matches"][0].get("entry").is_none());
+    }
+}

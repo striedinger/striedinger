@@ -38,9 +38,13 @@ def caller_inventory(report):
             raise ValueError("Direct named imports disagree with the independent historical inventory")
         sides.append({"references": len(refs), "inventory_sha256": expected,
                       "gaps": dict(Counter(item["reason"] for item in gaps))})
+    plans = [item["entry"][0] for item in matches if "entry" in item]
     return {"scope": "Direct named relative imports of detected components only. No Lean check or file credit.",
             "paired": len(matches), "sides": sides,
-            "evaluation": dict(Counter(item["evaluation"] for item in matches))}
+            "evaluation": dict(Counter(item["evaluation"] for item in matches)),
+            "entry": {"without_fragments": sum(not plan["fragments"] for plan in plans),
+                      "with_fragments": sum(bool(plan["fragments"]) for plan in plans),
+                      "missing": len(matches) - len(plans)}}
 
 
 def inventory(report, confirmed):
