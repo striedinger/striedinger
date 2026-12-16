@@ -1,15 +1,18 @@
-mod arguments;
+mod entry;
 mod initialize;
-mod shape;
 mod slots;
 use super::{
     continuations::range,
     data_props::{DataProps, data_props},
     emitted_jsx::{exported, imported, inspect, name, stable},
+    evaluation::{self, Frame, Shape},
     modules,
     project::{self, ProjectFile},
 };
-use crate::sha256;
+use crate::{
+    evaluation::{Bytes, Config, assumed_calls},
+    sha256,
+};
 use oxc_ast::{
     AstKind,
     ast::{CallExpression, Expression},
@@ -17,11 +20,9 @@ use oxc_ast::{
 use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
 use serde::Serialize;
-use shape::Shape;
 use std::collections::{BTreeMap, BTreeSet};
 
 type Files<'a> = BTreeMap<String, ProjectFile<'a>>;
-type Bytes = [u32; 2];
 type Providers = BTreeMap<String, Provider>;
 type Uses = BTreeMap<(String, String), Vec<Use>>;
 
@@ -65,9 +66,11 @@ struct Link {
     call_sha256: [String; 2],
     evaluation: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    arguments: Option<[arguments::Config; 2]>,
+    assumed_expression_calls: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    entry: Option<[arguments::Entry; 2]>,
+    arguments: Option<[Config; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    entry: Option<[entry::Entry; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     slot_map: Option<slots::Mapping>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -85,13 +88,13 @@ struct Site {
     reference: Bytes,
     supplied: Shape,
     #[serde(skip)]
-    plan: Option<arguments::Config>,
+    plan: Option<Config>,
     #[serde(skip)]
-    frame: Option<slots::Frame>,
+    frame: Option<Frame>,
     #[serde(skip)]
     initialization: Option<initialize::Plan>,
     #[serde(skip)]
-    entry: Option<arguments::Entry>,
+    entry: Option<entry::Entry>,
 }
 
 fn texts<'a>(files: [&Files<'a>; 2], path: &str) -> Option<[&'a str; 2]> {
@@ -176,11 +179,11 @@ fn site(
         return None;
     };
     let supplied = Shape::supplied(obj)?;
-    let frame = slots::Frame::new(sem, call.span);
-    let (plan, frame) = arguments::lower(sem, obj, frame).unzip();
+    let frame = Frame::new(sem, call.span);
+    let (plan, frame) = evaluation::config(sem, obj, frame).unzip();
     let entry = plan
         .as_ref()
-        .and_then(|_| arguments::entry(sem, call, obj.span.start));
+        .and_then(|_| entry::entry(sem, call, obj.span.start));
     let frame = frame.flatten();
     let initialization = entry
         .as_ref()
@@ -269,11 +272,7 @@ fn uses(
     .ok()?
 }
 
-fn paired_arguments(
-    sources: [&str; 2],
-    a: &mut Site,
-    b: &mut Site,
-) -> Option<[arguments::Config; 2]> {
+fn paired_arguments(sources: [&str; 2], a: &mut Site, b: &mut Site) -> Option<[Config; 2]> {
     let outside = |i: usize, [start, end]: Bytes| {
         (&sources[i][..start as usize], &sources[i][end as usize..])
     };
@@ -390,6 +389,9 @@ fn pair_sites(
                 } else {
                     "paired_values"
                 },
+                assumed_expression_calls: arguments.as_ref().map(|[a, _]| {
+                    assumed_calls(a) + entry.as_ref().map_or(0, |[e, _]| e.assumed_calls())
+                }),
                 arguments,
                 slot_map,
                 initialization,

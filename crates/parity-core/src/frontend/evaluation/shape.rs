@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 #[derive(Serialize, PartialEq)]
 #[serde(untagged)]
-pub(super) enum Shape {
+pub(in crate::frontend) enum Shape {
     Fields(Vec<String>),
     Append {
         left: Box<Self>,
@@ -33,7 +33,7 @@ impl Shape {
         }
     }
 
-    pub(super) fn supplied(obj: &ObjectExpression<'_>) -> Option<Self> {
+    pub(in crate::frontend) fn supplied(obj: &ObjectExpression<'_>) -> Option<Self> {
         Budget::default().object(obj, &mut BTreeSet::new())
     }
 }

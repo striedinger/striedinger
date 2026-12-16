@@ -10,28 +10,20 @@ inductive Pattern where
   | single
   | record (fields : List Field)
 
-inductive Finish where
-  | direct
-  | nullishFallback
-  | guardError (message : Nat)
-
 inductive Body where
   | result (value : Expr)
   | raise (value : Expr)
-  | forward (moduleId : Nat) (binding : ImportRef) (slot : Nat) (finish : Finish)
+  | guardError (value : Expr) (message : Nat)
 
 structure External (S V : Type) where
-  read : S → Nat → ImportRef → Step S V V
-  capture : S → Nat → Nat → Step S V V
-  call1 : S → V → V → Step S V V
-  globalUndefined : S → Step S V V
+  read : S → Nat → Nat → Step S V V
   globalError : S → Step S V V
   construct : S → V → V → Step S V V
 
 inductive Source where
   | argument (index : Nat)
   | call (binding : ImportRef)
-  | linked (binding : ImportRef) (body : Body)
+  | linked (binding : ImportRef) (home : Nat) (body : Body)
 
 abbrev Steps := List (Source × Pattern)
 
@@ -39,7 +31,6 @@ structure Inputs (S V : Type) where
   external : External S V
   undef : V
   isUndefined : V → Bool
-  nullish : V → Bool
   typeError : S → S × V
   live : S → ImportRef → Step S V V
 
@@ -59,7 +50,7 @@ def bind (m : Machine S V) (io : Inputs S V) (s : S) (v : V) :
     Pattern → Step S V (List V)
   | .single => (s, .ok [v])
   | .record fields =>
-    if io.nullish v then
+    if m.nullish v then
       let (t, err) := io.typeError s
       (t, .error err)
     else fetch m io v s fields
@@ -72,24 +63,17 @@ def atIndex {A : Type} : List A → Nat → Option A
 def execute (m : Machine S V) (io : Inputs S V) (s : S) : Body → Step S V V
   | .result expr => eval m s expr
   | .raise expr => next (eval m s expr) fun t v => (t, .error v)
-  | .forward home name slot finish =>
-    let ext := io.external
-    next (ext.read s home name) fun t op =>
-      next (ext.capture t home slot) fun u arg =>
-        next (ext.call1 u op arg) fun w v =>
-          match finish with
-          | .direct => (w, .ok v)
-          | .nullishFallback => if io.nullish v then ext.globalUndefined w else (w, .ok v)
-          | .guardError key =>
-            if m.truth v then (w, .ok v)
-            else next (ext.globalError w) fun a ctor =>
-              next (ext.construct a ctor (m.literal key)) fun b err => (b, .error err)
+  | .guardError expr key => next (eval m s expr) fun t v =>
+    if m.truth v then (t, .ok v)
+    else next (io.external.globalError t) fun u ctor =>
+      next (io.external.construct u ctor (m.literal key)) fun w err => (w, .error err)
 
 def obtain (m : Machine S V) (io : Inputs S V) (effects : Effects S V) (args : List V) (s : S) :
     Source → Step S V V
   | .argument i => (s, .ok ((atIndex args i).getD io.undef))
   | .call name => next (io.live s name) effects.call0
-  | .linked name body => next (io.live s name) fun t _ => execute m io t body
+  | .linked name home body => next (io.live s name) fun t _ =>
+    execute { m with read := fun u slot => io.external.read u home slot } io t body
 
 def prepare (m : Machine S V) (io : Inputs S V) (effects : Effects S V)
     (args : List V) (s : S) : Steps → Step S V (List V)
@@ -103,7 +87,7 @@ def linked (steps : Steps) : Bool :=
   steps.foldr (fun step rest => match step.1 with
     | .call _ => false
     | .argument _ => rest
-    | .linked _ _ => rest) true
+    | .linked _ _ _ => rest) true
 
 def withoutCalls (actions : List Action) : Bool :=
   actions.foldr (fun a rest => match a.op with
@@ -206,7 +190,7 @@ theorem bindSize (m : Machine S V) (io : Inputs S V) (v : V) (s : S) (p : Patter
   | single => rfl
   | record fs =>
     rw [bind]
-    cases io.nullish v
+    cases m.nullish v
     · exact fetchSize m io v s fs
     · trivial
 

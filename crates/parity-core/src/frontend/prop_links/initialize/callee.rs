@@ -1,38 +1,19 @@
-use super::{Bytes, Named, constant, exported, imported, range, stable};
-use crate::frontend::{
-    emitted_jsx::inspect,
-    project,
-    prop_links::{
-        Files,
-        arguments::{self, Expr},
-    },
+use super::{Bytes, Named, constant, exported, range, stable};
+use crate::{
+    evaluation::Expr,
+    frontend::{emitted_jsx::inspect, evaluation, project, prop_links::Files},
 };
-use oxc_ast::{
-    AstKind,
-    ast::{BindingPattern, Declaration, Expression, Statement, VariableDeclarationKind},
-};
+use oxc_ast::ast::{BindingPattern, Declaration, Expression, Statement, VariableDeclarationKind};
 use oxc_semantic::Semantic;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
 #[derive(Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
-enum Finish {
-    Direct,
-    NullishFallback,
-    GuardError(String),
-}
-
-#[derive(Serialize, PartialEq)]
-#[serde(rename_all = "snake_case")]
 enum Body {
     Result(Expr),
     Raise(Expr),
-    Forward {
-        callee: Named,
-        capture: Bytes,
-        finish: Finish,
-    },
+    GuardError { value: Expr, message: String },
 }
 
 #[derive(Serialize, PartialEq)]
@@ -70,47 +51,6 @@ fn global(sem: &Semantic<'_>, e: &Expression<'_>, name: &str) -> Option<()> {
             .symbol_id()
             .is_none())
     .then_some(())
-}
-
-fn forward(sem: &Semantic<'_>, expr: &Expression<'_>, finish: Finish) -> Option<Body> {
-    let Expression::CallExpression(call) = expr.without_parentheses() else {
-        return None;
-    };
-    let [arg] = call.arguments.as_slice() else {
-        return None;
-    };
-    if call.optional {
-        return None;
-    }
-    let callee = Named::new(imported(sem, &call.callee)?)?;
-    let Expression::Identifier(id) = arg.as_expression()?.without_parentheses() else {
-        return None;
-    };
-    let sc = sem.scoping();
-    let sym = sc.get_reference(id.reference_id.get()?).symbol_id()?;
-    let node = sem.symbol_declaration(sym);
-    let AstKind::VariableDeclarator(d) = node.kind() else {
-        return None;
-    };
-    let AstKind::VariableDeclaration(decl) = sem.nodes().parent_kind(node.id()) else {
-        return None;
-    };
-    let BindingPattern::BindingIdentifier(b) = &d.id else {
-        return None;
-    };
-    if sc.symbol_scope_id(sym) != sc.root_scope_id()
-        || decl.kind != VariableDeclarationKind::Const
-        || b.symbol_id.get()? != sym
-        || d.init.is_none()
-    {
-        return None;
-    }
-    stable(sc, b)?;
-    Some(Body::Forward {
-        callee,
-        capture: range(b.span),
-        finish,
-    })
 }
 
 fn guarded(sem: &Semantic<'_>, statements: &[Statement<'_>]) -> Option<Body> {
@@ -152,26 +92,23 @@ fn guarded(sem: &Semantic<'_>, statements: &[Statement<'_>]) -> Option<Body> {
         return None;
     }
     let token = message.span.source_text(sem.source_text()).to_owned();
-    forward(sem, d.init.as_ref()?, Finish::GuardError(token))
+    Some(Body::GuardError {
+        value: evaluation::module(sem, d.init.as_ref()?)?,
+        message: token,
+    })
 }
 
-fn lower(sem: &Semantic<'_>, statements: &[Statement<'_>]) -> Option<Body> {
+fn lower(sem: &Semantic<'_>, statements: &[Statement<'_>], changed: bool) -> Option<Body> {
+    let value = if changed {
+        evaluation::closed
+    } else {
+        evaluation::module
+    };
     match statements {
-        [Statement::ThrowStatement(t)] => arguments::closed(sem, &t.argument).map(Body::Raise),
-        [Statement::ReturnStatement(r)] => {
-            let expr = r.argument.as_ref()?.without_parentheses();
-            if let Some(value) = arguments::closed(sem, expr) {
-                return Some(Body::Result(value));
-            }
-            if let Expression::LogicalExpression(l) = expr
-                && l.operator.as_str() == "??"
-            {
-                global(sem, &l.right, "undefined")?;
-                return forward(sem, &l.left, Finish::NullishFallback);
-            }
-            forward(sem, expr, Finish::Direct)
-        }
-        _ => guarded(sem, statements),
+        [Statement::ThrowStatement(t)] => value(sem, &t.argument).map(Body::Raise),
+        [Statement::ReturnStatement(r)] => value(sem, r.argument.as_ref()?).map(Body::Result),
+        _ if !changed => guarded(sem, statements),
+        _ => None,
     }
 }
 
@@ -215,15 +152,15 @@ fn surface(sem: &Semantic<'_>) -> Option<()> {
             stable(sem.scoping(), id)?;
             let expr = decl.init.as_ref()?.without_parentheses();
             if let Expression::CallExpression(call) = expr {
-                if call.optional || call.arguments.len() > 1 {
+                if call.arguments.len() > 1 {
                     return None;
                 }
-                imported(sem, &call.callee)?;
+                evaluation::direct(sem, call)?;
                 if let Some(arg) = call.arguments.first() {
-                    arguments::closed(sem, arg.as_expression()?)?;
+                    evaluation::closed(sem, arg.as_expression()?)?;
                 }
             } else {
-                arguments::closed(sem, expr)?;
+                evaluation::closed(sem, expr)?;
             }
         }
     }
@@ -238,12 +175,8 @@ fn target(module: &str, source: &str, name: &str, changed: bool) -> Option<Box<T
         if f.r#async || !f.params.items.is_empty() || f.params.rest.is_some() {
             return None;
         }
-        let body = lower(sem, &f.body.as_ref()?.statements)?;
-        if changed
-            && (matches!(body, Body::Forward { .. })
-                || program.body.len() != 1
-                || !program.directives.is_empty())
-        {
+        let body = lower(sem, &f.body.as_ref()?.statements, changed)?;
+        if changed && (program.body.len() != 1 || !program.directives.is_empty()) {
             return None;
         }
         Some(Box::new(Target {

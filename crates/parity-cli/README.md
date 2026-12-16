@@ -65,6 +65,8 @@ This compares the local Git revision `main` with the working tree under `apps/we
 
 Read `status` and `coverage` first. Then inspect `changes` for each affected path and `routes` for attribution. A module-level difference may be unreachable in the UI. Some checks can verify a specific observation while the aggregate tree remains blocked. For example, [the JSX prop tutorial](docs/api.md#walk-through-a-jsx-proof) proves what a component receives at a call site. Use `prove-props --require-initialization` to trace those values back to caller arguments and named imports. When the caller reads its props from a helper, [check the helper body](docs/api.md#check-an-imported-initializer) with `--require-linked-calls`. The example changes a dependency while leaving the page untouched. The surrounding app verdict stays separate.
 
+A call such as `format(data.title, [active && data.detail])` can appear inside a prop. Parity checks the order of reads, short-circuit decisions and throws. Inspect [the call evidence](docs/api.md#read-expression-call-evidence) before relying on the result. The proof assumes the external formatter behaves correspondingly in both versions.
+
 ## If a command blocks
 
 | Symptom                              | Next check                                                                                                                                          |

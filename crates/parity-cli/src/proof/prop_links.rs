@@ -6,6 +6,7 @@ use std::fmt::Write;
 const MODEL: &str = concat!(
     include_str!("../../../parity-core/proofs/DataProps.lean"),
     include_str!("../../../parity-core/proofs/PropLinks.lean"),
+    include_str!("../../../parity-core/proofs/Evaluation.lean"),
     include_str!("../../../parity-core/proofs/Arguments.lean"),
     include_str!("../../../parity-core/proofs/CallerEntry.lean"),
     include_str!("../../../parity-core/proofs/SlotMap.lean"),
@@ -15,7 +16,7 @@ const SCOPE: &str = "Binding relocation at listed calls. From_bindings and mappe
 const DOMAIN: &str = "Initialization starts with corresponding argument lists and external states. Entry starts after caller parameter initialization in corresponding states. Otherwise both calls must be reached with corresponding bindings for from_bindings or mapped_bindings or paired field results and choices for paired_values.";
 const OBS: &str = "Equal bindings, defaults and ordered rest at invocation. Both argument modes preserve config entries, effects and early throws. Linked bodies preserve ordered reads, abstract external calls, return or throw. Initialization preserves ordered binding values or the first throw. Entry additionally preserves reaching the config, bypass at a guard or earlier throw.";
 const ASSUMPTIONS: [&str; 4] = [
-    "Standard strict ESM and recorded imports. Corresponding live dependencies, globals and external choices. Mapped argument proofs assume corresponding read transitions. Initialization derives local reads and assumes matching live imports, primitive operations and any explicitly uncovered remainder. Linked calls assume successful module initialization, stable direct exports, corresponding module captures, external calls, globals and constructors. Unresolved zero-argument calls still require corresponding behavior. Shared transitions for reads, getters, allocation, JSX and const initialization. Every listed fragment requires corresponding state transitions and completions. Exclude engine-specific diagnostic text.",
+    "Standard strict ESM and recorded imports. Corresponding live dependencies, globals and external choices. Mapped argument proofs assume corresponding read transitions. Initialization derives local reads and assumes matching live imports, primitive operations and any explicitly uncovered remainder. Linked calls assume successful module initialization, stable direct exports, corresponding module captures, external calls, globals and constructors. Unresolved zero-argument calls still require corresponding behavior. Shared transitions for reads, getters, fresh objects and dense arrays, JSX and const initialization. Named expression calls assume corresponding terminating call transitions, including effects, identity and throws, with undefined receiver. Package implementations are not verified. Every listed fragment requires corresponding state transitions and completions. Exclude engine-specific diagnostic text.",
     "Production React jsx and jsxs pass an ordinary keyless config through. No prototype changes, defaultProps, cloning, mutation, intercepted dispatch or prop substitution before invocation.",
     "Same continuation for unchanged code, with corresponding states and identities. No other use exposes the modified declarations.",
     "Exclude source, locations, stack frames, instrumentation, allocation, timing, resources and weak reachability.",
@@ -34,12 +35,12 @@ fn context() -> Json {
 
 pub(crate) fn analysis(checks: &PropLinks, ms: f64) -> Json {
     let mut r = context();
-    r["schema_version"] = json!("parity.prop-links.v7");
+    r["schema_version"] = json!("parity.prop-links.v8");
     r["analysis"] = json!(checks);
     r["duration_ms"] = json!(ms);
     r["checked_during_emission"] = json!(false);
     r["resource_budget"] = json!({"provider_candidates":512,"caller_candidates":512,
-        "providers":32,"matches":256,"references_per_binding":32,"fields":32,"spreads":8,"choices":3,"references_per_side":512,"argument_nodes":96,"argument_depth":12,"entry_steps":64,"entry_depth":32,"entry_nodes":128,"parameters":16,"prefix_calls":8,"provider_pairs":128,"pattern_fields":32,"initialized_slots":64,"config_imports":32,"syntax_units":8192});
+        "providers":32,"matches":256,"references_per_binding":32,"fields":32,"spreads":8,"choices":3,"references_per_side":512,"argument_nodes":96,"argument_depth":12,"call_arguments":8,"array_elements":32,"entry_steps":64,"entry_depth":32,"entry_nodes":128,"parameters":16,"prefix_calls":8,"provider_pairs":128,"pattern_fields":32,"initialized_slots":64,"config_imports":32,"syntax_units":8192});
     r
 }
 
@@ -59,6 +60,17 @@ fn symbol<'a>(value: &'a Json, keys: &mut Vec<&'a str>) -> usize {
     }
     keys.push(key);
     keys.len() - 1
+}
+
+fn values<'a>(list: &'a Json, keys: &mut Vec<&'a str>) -> String {
+    let items = list.as_array().expect("expression list");
+    let mut out = String::new();
+    for item in items {
+        write!(out, "(.cons {} ", expr(item, keys)).expect("value list");
+    }
+    out.push_str(".nil");
+    out.extend(std::iter::repeat_n(')', items.len()));
+    out
 }
 
 fn expr<'a>(e: &'a Json, keys: &mut Vec<&'a str>) -> String {
@@ -83,13 +95,29 @@ fn expr<'a>(e: &'a Json, keys: &mut Vec<&'a str>) -> String {
         )
     } else if let Some(obj) = e.get("object") {
         format!("(.object {})", config(obj, keys))
-    } else {
-        let call = e.get("jsx").expect("JSX call");
+    } else if e.get("global_undefined").is_some() {
+        ".globalUndefined".into()
+    } else if let Some(items) = e.get("array") {
+        format!("(.array {})", values(items, keys))
+    } else if let Some(l) = e.get("logical") {
+        let op = match l["op"].as_str() {
+            Some("and") => ".andThen",
+            Some("or") => ".orElse",
+            Some("nullish") => ".nullish",
+            _ => unreachable!("logical operation"),
+        };
         format!(
-            "(.jsx {} {} {})",
-            expr(&call["factory"], keys),
-            expr(&call["tag"], keys),
-            config(&call["fields"], keys)
+            "(.logical {op} {} {})",
+            expr(&l["left"], keys),
+            expr(&l["right"], keys)
+        )
+    } else {
+        let call = e.get("call").expect("import call");
+        let slot = call["slot"][0].as_u64().expect("callee offset");
+        let binding = initialize::import(&call["binding"], keys);
+        format!(
+            "(.call {slot} {binding:?} {})",
+            values(&call["arguments"], keys)
         )
     }
 }
@@ -267,8 +295,8 @@ fn obligation(digest: &str, items: &[Json]) -> Result<(String, String), String> 
 
 pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     *report = context();
-    report["schema_version"] = json!("parity.prop-proof.v7");
-    report["semantic_model"] = json!("jsx-prop-links-v7");
+    report["schema_version"] = json!("parity.prop-proof.v8");
+    report["semantic_model"] = json!("jsx-prop-links-v8");
     report["status"] = json!("INCONCLUSIVE");
     report["resource_budget"] = json!({"proof_process_seconds":20,"lean_memory_mb":2048,"proof_bytes":links::LIMIT,"matches":256});
     let require_entry = args.first().is_some_and(|arg| arg == "--require-entry");

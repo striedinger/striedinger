@@ -1,25 +1,11 @@
 mod callee;
-use super::{Bytes, Site, imported, name, range, slots::Frame};
+use super::{Bytes, Frame, Site, name, range};
+use crate::evaluation::Named;
 use crate::frontend::emitted_jsx::{constant, exported, stable};
 use oxc_ast::ast::{BindingIdentifier, BindingPattern, Expression, Statement};
 use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
 use serde::Serialize;
-
-#[derive(Serialize, PartialEq, Clone)]
-pub(super) struct Named {
-    specifier: String,
-    export: String,
-}
-
-impl Named {
-    pub(super) fn new((specifier, export): (&str, &str)) -> Option<Self> {
-        (specifier.len() <= 1024 && export.len() <= 256).then(|| Self {
-            specifier: specifier.to_owned(),
-            export: export.to_owned(),
-        })
-    }
-}
 
 #[derive(Serialize, PartialEq)]
 struct Field {
@@ -132,13 +118,13 @@ impl Bindings<'_> {
         let Expression::CallExpression(call) = d.init.as_ref()?.without_parentheses() else {
             return None;
         };
-        if call.optional || !call.arguments.is_empty() {
+        if !call.arguments.is_empty() {
             return None;
         }
         Some(Declaration {
             link: None,
             source: range(stmt.span()),
-            call: Named::new(imported(self.sem, &call.callee)?)?,
+            call: crate::frontend::evaluation::direct(self.sem, call)?,
             pattern: self.pattern(&d.id)?,
         })
     }

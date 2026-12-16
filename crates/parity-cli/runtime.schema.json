@@ -952,18 +952,52 @@
         "object": {
           "$ref": "#/$defs/argConfig"
         },
-        "jsx": {
+        "global_undefined": {
           "type": "object",
-          "required": ["factory", "tag", "fields"],
+          "required": [],
+          "properties": {},
+          "additionalProperties": false
+        },
+        "logical": {
+          "type": "object",
+          "required": ["op", "left", "right"],
           "properties": {
-            "factory": {
+            "op": {
+              "enum": ["and", "or", "nullish"]
+            },
+            "left": {
               "$ref": "#/$defs/argExpr"
             },
-            "tag": {
+            "right": {
               "$ref": "#/$defs/argExpr"
+            }
+          },
+          "additionalProperties": false
+        },
+        "array": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/argExpr"
+          },
+          "maxItems": 32
+        },
+        "call": {
+          "type": "object",
+          "required": ["slot", "binding", "arguments"],
+          "properties": {
+            "slot": {
+              "$ref": "#/$defs/asyncSpan"
             },
-            "fields": {
-              "$ref": "#/$defs/argConfig"
+            "binding": {
+              "$ref": "#/$defs/initImport"
+            },
+            "arguments": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/argExpr"
+              },
+              "minItems": 1,
+              "maxItems": 8
             }
           },
           "additionalProperties": false
@@ -1044,7 +1078,16 @@
             "required": ["role", "source", "operation"],
             "properties": {
               "role": {
-                "enum": ["declaration", "factory", "tag", "element", "field", "truthy", "falsy"]
+                "enum": [
+                  "declaration",
+                  "factory",
+                  "tag",
+                  "element",
+                  "field",
+                  "truthy",
+                  "falsy",
+                  "nullish"
+                ]
               },
               "source": {
                 "$ref": "#/$defs/asyncSpan"
@@ -1268,34 +1311,17 @@
                           "raise": {
                             "$ref": "#/$defs/argExpr"
                           },
-                          "forward": {
+                          "guard_error": {
                             "type": "object",
-                            "required": ["callee", "capture", "finish"],
+                            "required": ["value", "message"],
                             "properties": {
-                              "callee": {
-                                "$ref": "#/$defs/initImport"
+                              "value": {
+                                "$ref": "#/$defs/argExpr"
                               },
-                              "capture": {
-                                "$ref": "#/$defs/asyncSpan"
-                              },
-                              "finish": {
-                                "oneOf": [
-                                  {
-                                    "enum": ["direct", "nullish_fallback"]
-                                  },
-                                  {
-                                    "type": "object",
-                                    "required": ["guard_error"],
-                                    "properties": {
-                                      "guard_error": {
-                                        "type": "string",
-                                        "maxLength": 256,
-                                        "minLength": 1
-                                      }
-                                    },
-                                    "additionalProperties": false
-                                  }
-                                ]
+                              "message": {
+                                "type": "string",
+                                "maxLength": 256,
+                                "minLength": 1
                               }
                             },
                             "additionalProperties": false
@@ -1488,6 +1514,11 @@
             }
           },
           "additionalProperties": false
+        },
+        "assumed_expression_calls": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 224
         }
       },
       "additionalProperties": false,
@@ -1499,7 +1530,7 @@
         }
       },
       "then": {
-        "required": ["arguments"],
+        "required": ["arguments", "assumed_expression_calls"],
         "properties": {
           "slot_map": false,
           "initialization": {
@@ -1519,7 +1550,7 @@
           }
         },
         "then": {
-          "required": ["arguments", "slot_map"],
+          "required": ["arguments", "slot_map", "assumed_expression_calls"],
           "properties": {
             "entry": false,
             "initialization": {
@@ -1535,7 +1566,8 @@
             "arguments": false,
             "entry": false,
             "slot_map": false,
-            "initialization": false
+            "initialization": false,
+            "assumed_expression_calls": false
           }
         }
       }
@@ -1566,7 +1598,7 @@
         },
         "assumptions": {
           "const": [
-            "Standard strict ESM and recorded imports. Corresponding live dependencies, globals and external choices. Mapped argument proofs assume corresponding read transitions. Initialization derives local reads and assumes matching live imports, primitive operations and any explicitly uncovered remainder. Linked calls assume successful module initialization, stable direct exports, corresponding module captures, external calls, globals and constructors. Unresolved zero-argument calls still require corresponding behavior. Shared transitions for reads, getters, allocation, JSX and const initialization. Every listed fragment requires corresponding state transitions and completions. Exclude engine-specific diagnostic text.",
+            "Standard strict ESM and recorded imports. Corresponding live dependencies, globals and external choices. Mapped argument proofs assume corresponding read transitions. Initialization derives local reads and assumes matching live imports, primitive operations and any explicitly uncovered remainder. Linked calls assume successful module initialization, stable direct exports, corresponding module captures, external calls, globals and constructors. Unresolved zero-argument calls still require corresponding behavior. Shared transitions for reads, getters, fresh objects and dense arrays, JSX and const initialization. Named expression calls assume corresponding terminating call transitions, including effects, identity and throws, with undefined receiver. Package implementations are not verified. Every listed fragment requires corresponding state transitions and completions. Exclude engine-specific diagnostic text.",
             "Production React jsx and jsxs pass an ordinary keyless config through. No prototype changes, defaultProps, cloning, mutation, intercepted dispatch or prop substitution before invocation.",
             "Same continuation for unchanged code, with corresponding states and identities. No other use exposes the modified declarations.",
             "Exclude source, locations, stack frames, instrumentation, allocation, timing, resources and weak reachability."
@@ -1580,10 +1612,10 @@
           ]
         },
         "model_sha256": {
-          "const": "7f680d819e32b4cc90860130f6b2fc27d41c6242764b6632ac8d3cbda95521e3"
+          "const": "cddd8bedde46e4931dda64ff8d465e778394780361c847beb7d3c3ddd2ba3f6d"
         },
         "schema_version": {
-          "const": "parity.prop-links.v7"
+          "const": "parity.prop-links.v8"
         },
         "checked_during_emission": {
           "const": false
@@ -1601,6 +1633,8 @@
             "references_per_side": 512,
             "argument_nodes": 96,
             "argument_depth": 12,
+            "call_arguments": 8,
+            "array_elements": 32,
             "entry_steps": 64,
             "entry_depth": 32,
             "entry_nodes": 128,

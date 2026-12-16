@@ -37,6 +37,7 @@ mod discard;
 pub use discard::{DiscardedReturns, LinkedReturns, discarded_returns, linked_returns};
 mod emitted_jsx;
 mod esm_links;
+mod evaluation;
 pub use esm_links::{
     EsmLinks, Initialization, PackageComparison, PackageEntry, PackageInitialization,
     compare_package, esm_links, initialization, package_initialization, package_target,

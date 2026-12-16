@@ -21,7 +21,14 @@ mutual
     | .negate e => .negate (renameExpr f e)
     | .choose c a b => .choose (renameExpr f c) (renameExpr f a) (renameExpr f b)
     | .object obj => .object (renameConfig f obj)
-    | .jsx x y z => .jsx (renameExpr f x) (renameExpr f y) (renameConfig f z)
+    | .globalUndefined => .globalUndefined
+    | .logical op l r => .logical op (renameExpr f l) (renameExpr f r)
+    | .array xs => .array (renameValues f xs)
+    | .call i name xs => .call (f i) name (renameValues f xs)
+
+  def renameValues (f : Nat → Nat) : Values → Values
+    | .nil => .nil
+    | .cons e t => .cons (renameExpr f e) (renameValues f t)
 
   def renameConfig (f : Nat → Nat) : Config → Config
     | .empty => .empty
@@ -37,7 +44,14 @@ mutual
     | .get e _ | .negate e => reads e
     | .choose c a b => reads c ++ reads a ++ reads b
     | .object obj => configReads obj
-    | .jsx x y z => reads x ++ reads y ++ configReads z
+    | .globalUndefined => []
+    | .logical _ l r => reads l ++ reads r
+    | .array xs => valueReads xs
+    | .call i _ xs => i :: valueReads xs
+
+  def valueReads : Values → List Nat
+    | .nil => []
+    | .cons e t => reads e ++ valueReads t
 
   def configReads : Config → List Nat
     | .empty => []
@@ -69,7 +83,7 @@ mutual
   theorem evalRename (m : Machine S V) (f : Nat → Nat) (s : S) (e : Expr) :
       eval m s (renameExpr f e) = eval (remap m f) s e := by
     cases e with
-    | read | literal => rfl
+    | read | literal | globalUndefined => rfl
     | get e k | negate e =>
       rw [renameExpr, eval, eval]
       exact nextSame (evalRename m f s e) (fun _ _ => rfl)
@@ -84,12 +98,32 @@ mutual
       cases m.truth v
       · exact evalRename m f t b
       · exact evalRename m f t a
-    | jsx x y z =>
+    | logical op l r =>
       rw [renameExpr, eval, eval]
-      exact nextSame (evalRename m f s x) (fun t _ =>
-        nextSame (evalRename m f t y) (fun u _ =>
-          nextSame (buildRename m f u z) (fun _ _ => rfl)))
+      refine nextSame (evalRename m f s l) ?_
+      intro t v
+      have same : takeRight (remap m f) v op = takeRight m v op := by cases op <;> rfl
+      rw [same]
+      cases takeRight m v op
+      · rfl
+      · exact evalRename m f t r
+    | array xs =>
+      rw [renameExpr, eval, eval]
+      exact nextSame (valuesRename m f s xs) (fun _ _ => rfl)
+    | call i name xs =>
+      rw [renameExpr, eval, eval]
+      exact nextSame rfl (fun t _ => nextSame (valuesRename m f t xs) (fun _ _ => rfl))
   termination_by structural e
+
+  theorem valuesRename (m : Machine S V) (f : Nat → Nat) (s : S) (xs : Values) :
+      evalValues m s (renameValues f xs) = evalValues (remap m f) s xs := by
+    cases xs with
+    | nil => rfl
+    | cons e t =>
+      rw [renameValues, evalValues, evalValues]
+      exact nextSame (evalRename m f s e) (fun u _ =>
+        nextSame (valuesRename m f u t) (fun _ _ => rfl))
+  termination_by structural xs
 
   theorem buildRename (m : Machine S V) (f : Nat → Nat) (s : S) (c : Config) :
       build m s (renameConfig f c) = build (remap m f) s c := by

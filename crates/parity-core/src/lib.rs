@@ -2,6 +2,7 @@
 
 pub mod async_exit;
 mod certificate;
+mod evaluation;
 mod frontend;
 pub mod promise;
 mod semantics;

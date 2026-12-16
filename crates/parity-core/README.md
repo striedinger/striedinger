@@ -15,6 +15,10 @@ Consider replacing `x || 100` with `x ?? 100`. At `x = 0` the first expression t
 
 For a tree of files, start with [change verification](docs/changes.md) or [TypeScript emission](docs/emission.md). Those commands also check which paths were added, removed or left unresolved. The [JSX tutorial](../parity-cli/docs/api.md#walk-through-a-jsx-proof) shows how a particular call can pass even while its enclosing application remains blocked.
 
+### How application code gets checked
+
+TypeScript emits JavaScript, then Oxc parses it and resolves each identifier. For JSX binding proofs, the [ordered expression IR](docs/architecture.md#ordered-expression-evaluation-for-application-proofs) carries that information through caller guards, imported helpers and prop values. For example, `enabled && format(data.title)` must skip both the getter and the call when `enabled` is falsy. Lean checks the evaluation order and how exceptions stop later steps. The implementation of an external `format` is an assumption. Look for `assumed_expression_calls` in the [JSON report](../parity-cli/docs/api.md#walk-through-a-jsx-proof).
+
 ## Run
 
 Follow the [tool setup](../parity-cli/README.md#build-from-source) and run these commands from the repository root. To embed the library, start with the [compiled Rust example](docs/api.md#find-a-change-in-behavior).

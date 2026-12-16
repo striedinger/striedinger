@@ -1,12 +1,16 @@
-use super::{Bytes, Expr, Lower, imported, name, range};
+use super::{Bytes, name, range};
 use crate::frontend::emitted_jsx::{constant, constructor, exported, stable};
+use crate::{
+    evaluation::{Expr, Logic},
+    frontend::evaluation::{Lower, direct, logical},
+};
 use oxc_ast::ast::{BindingPattern, CallExpression, Expression, ObjectPropertyKind, Statement};
 use oxc_semantic::Semantic;
 use oxc_span::{GetSpan, Span};
 use serde::Serialize;
 
 #[derive(PartialEq, Serialize)]
-pub(in crate::frontend::prop_links) struct Entry {
+pub(super) struct Entry {
     export: String,
     body_start: u32,
     fragments: usize,
@@ -14,10 +18,19 @@ pub(in crate::frontend::prop_links) struct Entry {
 }
 
 impl Entry {
-    pub(in crate::frontend::prop_links) fn remaining(
-        &self,
-        count: usize,
-    ) -> Option<(usize, usize)> {
+    pub(super) fn assumed_calls(&self) -> usize {
+        self.actions
+            .iter()
+            .map(|a| match &a.operation {
+                Operation::Store { value, .. } | Operation::Evaluate(value) => {
+                    value.assumed_calls()
+                }
+                Operation::Fragment | Operation::Call { .. } => 0,
+            })
+            .sum()
+    }
+
+    pub(super) fn remaining(&self, count: usize) -> Option<(usize, usize)> {
         if !self
             .actions
             .get(..count)?
@@ -56,6 +69,7 @@ enum Role {
     Field,
     Truthy,
     Falsy,
+    Nullish,
 }
 
 #[derive(PartialEq, Serialize)]
@@ -98,10 +112,9 @@ impl<'env> Path<'env> {
         stable(self.lower.sem.scoping(), id)?;
         let slot = range(id.span);
         if let Expression::CallExpression(call) = value.without_parentheses()
-            && !call.optional
             && call.arguments.is_empty()
         {
-            imported(self.lower.sem, &call.callee)?;
+            direct(self.lower.sem, call)?;
             return Some(Operation::Call {
                 slot,
                 callee: self.lower.expr(&call.callee, 0)?,
@@ -195,10 +208,10 @@ impl<'env> Path<'env> {
                 Expression::LogicalExpression(l)
                     if l.right.span().contains_inclusive(self.target) =>
                 {
-                    let role = match l.operator.as_str() {
-                        "&&" => Role::Truthy,
-                        "||" => Role::Falsy,
-                        _ => return None,
+                    let role = match logical(l)? {
+                        Logic::And => Role::Truthy,
+                        Logic::Or => Role::Falsy,
+                        Logic::Nullish => Role::Nullish,
                     };
                     self.eval(role, &l.left)?;
                     &l.right
@@ -210,11 +223,7 @@ impl<'env> Path<'env> {
     }
 }
 
-pub(in crate::frontend::prop_links) fn entry(
-    sem: &Semantic<'_>,
-    call: &CallExpression<'_>,
-    boundary: u32,
-) -> Option<Entry> {
+pub(super) fn entry(sem: &Semantic<'_>, call: &CallExpression<'_>, boundary: u32) -> Option<Entry> {
     let f = exported(sem.nodes().program()).find(|f| f.span.contains_inclusive(call.span))?;
     let id = f.id.as_ref()?;
     if f.r#async || id.name.len() > 256 {
@@ -226,12 +235,7 @@ pub(in crate::frontend::prop_links) fn entry(
         return None;
     };
     let mut path = Path {
-        lower: Lower {
-            sem,
-            boundary,
-            remaining: 128,
-            frame: None,
-        },
+        lower: Lower::entry(sem, boundary),
         target: call.span,
         actions: Vec::new(),
     };
