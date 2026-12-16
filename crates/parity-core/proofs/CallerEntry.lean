@@ -8,6 +8,7 @@ inductive Role where
   | element
   | truthy
   | falsy
+  | nullish
 
 inductive Operation where
   | evaluate (value : Expr)
@@ -42,8 +43,9 @@ def perform (m : Machine S V) (effects : Effects S V) (external : Fragments S V)
 
 def continues (m : Machine S V) (role : Role) (v : V) : Bool :=
   match role with
-  | .truthy => m.truth v
-  | .falsy => !m.truth v
+  | .truthy => takeRight m v .andThen
+  | .falsy => takeRight m v .orElse
+  | .nullish => takeRight m v .nullish
   | .declaration | .factory | .tag | .field | .element => true
 
 inductive Route where

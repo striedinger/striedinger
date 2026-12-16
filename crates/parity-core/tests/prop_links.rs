@@ -275,7 +275,7 @@ fn evaluate_from_bound_slots_and_pair_nonidentical_configs() {
         assert_eq!(plan[1]["branch"]["yes"][0]["field"]["key"], "extra");
         assert_eq!(plan[2]["field"]["value"]["negate"]["get"]["key"], "end");
         assert_eq!(
-            plan[3]["field"]["value"]["jsx"]["tag"]["literal"],
+            plan[3]["field"]["value"]["call"]["arguments"][0]["literal"],
             r#""button""#
         );
     }
@@ -402,6 +402,7 @@ fn distinguish_fragment_obligations_from_missing_paths() {
     let target = "create(View,{title:data.name})";
     for (expr, role) in [
         (format!("opaque() || {target}"), "falsy"),
+        (format!("opaque() ?? {target}"), "nullish"),
         (format!("[first(),{target}]"), "element"),
         (format!("({{x: read(),y:{target}}})"), "field"),
     ] {
@@ -418,7 +419,7 @@ fn distinguish_fragment_obligations_from_missing_paths() {
         format!("try {{ return {target} }} finally {{ side() }}"),
         format!("let x = data; return {target}"),
         format!("while(data) break; return {target}"),
-        format!("return data ?? {target}"),
+        format!("return {target} ?? data"),
         format!("return {target} ? 1 : 2"),
         format!("return opaque({target})"),
         format!("return [...data,{target}]"),
@@ -671,22 +672,37 @@ fn follow_stable_captures_and_check_both_sides_of_guards() {
     let head = "import {use as consume, create} from 'library'; export const state=create(null);";
     let guard =
         "export function read(){const v=consume(state);if(!v)throw new Error('missing');return v}";
-    for (code, finish) in [
+    for (code, pointer) in [
         (
             "export function read(){return consume(state)}",
-            json!("direct"),
+            "/result/call",
         ),
         (
             "export function read(){return consume(state)??undefined}",
-            json!("nullish_fallback"),
+            "/result/logical/left/call",
         ),
-        (guard, json!({"guard_error":"'missing'"})),
+        (
+            "export function read(){return consume(state,1)}",
+            "/result/call",
+        ),
+        (guard, "/guard_error/value/call"),
     ] {
         let source = format!("{head}{code}");
         let link = with_helper([&source; 2], None);
-        let f = &link["linked"]["body"]["forward"];
-        assert_eq!(f["callee"], json!({"specifier":"library","export":"use"}));
-        assert_eq!(f["finish"], finish);
+        let body = &link["linked"]["body"];
+        let f = body.pointer(pointer).unwrap();
+        assert_eq!(f["binding"], json!({"specifier":"library","export":"use"}));
+        let capture = head.find("state").unwrap();
+        assert_eq!(f["arguments"][0], json!({"read":[capture,capture+5]}));
+        if code == guard {
+            assert_eq!(body["guard_error"]["message"], "'missing'");
+        }
+        if code.contains("??") {
+            assert_eq!(
+                body["result"]["logical"]["right"],
+                json!({"global_undefined":{}})
+            );
+        }
     }
     let valid = format!("{head}{guard}");
     for changed in [
@@ -709,7 +725,7 @@ fn follow_stable_captures_and_check_both_sides_of_guards() {
         valid.replace("consume(state)", "consume?.(state)"),
         valid.replace("!v", "!state"),
         valid.replace("const v", "const Error=1;const v"),
-        valid.replace("consume(state)", "consume(state,1)"),
+        valid.replace("consume(state)", "consume(...state)"),
         format!(
             "{head}const undefined=1;export function read(){{return consume(state)??undefined}}"
         ),
@@ -745,4 +761,95 @@ fn reject_indirect_or_mutable_providers_and_effectful_returns() {
             "{code}"
         );
     }
+}
+
+fn named_call(value: &str) -> String {
+    format!(
+        "import {{use as apply}} from 'library';{}",
+        caller(&format!("{{title:{value}}}"))
+    )
+}
+
+#[test]
+fn read_the_live_callee_before_nested_arguments_and_preserve_slot_mapping() {
+    let value = "apply(data.title, [flag && other.x, flag || apply(data), flag ?? false])";
+    let a = named_call(value);
+    let b = named_call(&value.replace("data.title", "data['title']"));
+    let moved = format!("const padding = 1;{a}");
+    for (other, mode) in [(&b, "from_bindings"), (&moved, "mapped_bindings")] {
+        let r = check([VIEW, MOVED], [&a, other]);
+        let row = &r["matches"][0];
+        assert_eq!(row["evaluation"], mode);
+        assert_eq!(row["assumed_expression_calls"], 2);
+        let call = &row["arguments"][0][0]["field"]["value"]["call"];
+        assert_eq!(
+            call["binding"],
+            json!({"specifier":"library","export":"use"})
+        );
+        assert_eq!(
+            call["slot"],
+            row["initialization"]["plans"][0]["imports"][0]["slot"]
+        );
+        let list = &call["arguments"][1]["array"];
+        for (item, op) in list
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(["and", "or", "nullish"])
+        {
+            assert_eq!(item["logical"]["op"], op);
+        }
+        assert_eq!(list[1]["logical"]["right"]["call"]["slot"], call["slot"]);
+    }
+    for changed in [
+        value.replace("&&", "||"),
+        value.replace("??", "||"),
+        value.replace("other.x", "data.x"),
+        value.replace("flag ?? false", "false ?? flag"),
+        value
+            .replace("data.title, [", "[ ")
+            .replace("])", "],data.title)"),
+    ] {
+        assert_eq!(
+            check([VIEW, MOVED], [&a, &named_call(&changed)])["matches"],
+            json!([])
+        );
+    }
+    for changed in [
+        a.replace("library", "another"),
+        a.replace("use as", "get as"),
+    ] {
+        assert_eq!(
+            check([VIEW, MOVED], [&a, &changed])["matches"][0]["evaluation"],
+            "paired_values"
+        );
+    }
+}
+
+#[test]
+fn unsupported_argument_evaluation_never_receives_binding_evidence() {
+    for value in [
+        "apply?.(data)",
+        "apply(...data)",
+        "apply.call(data)",
+        "apply(data,...other)",
+        "apply([data,,])",
+        "apply([...data])",
+        "apply(data?.x)",
+        "apply()",
+        "apply(1,2,3,4,5,6,7,8,9)",
+        "apply(data) && unknown",
+        "data.apply(flag)",
+        &format!("apply([{}])", "1,".repeat(33)),
+    ] {
+        let source = named_call(value);
+        let r = check([VIEW, MOVED], [&source; 2]);
+        assert_eq!(r["matches"][0]["evaluation"], "paired_values", "{value}");
+        assert!(r["matches"][0].get("assumed_expression_calls").is_none());
+    }
+    let shadow = named_call("apply(data)").replace("data, flag, other", "data, flag, apply");
+    assert_eq!(
+        check([VIEW, MOVED], [&shadow; 2])["matches"][0]["evaluation"],
+        "paired_values"
+    );
 }

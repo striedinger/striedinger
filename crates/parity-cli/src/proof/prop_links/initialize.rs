@@ -5,7 +5,7 @@ fn offset(span: &Json) -> u64 {
     span[0].as_u64().expect("slot start")
 }
 
-fn import<'a>(v: &'a Json, keys: &mut Vec<&'a str>) -> (usize, usize) {
+pub(super) fn import<'a>(v: &'a Json, keys: &mut Vec<&'a str>) -> (usize, usize) {
     (symbol(&v["specifier"], keys), symbol(&v["export"], keys))
 }
 
@@ -39,19 +39,12 @@ fn body<'a>(target: &'a Json, keys: &mut Vec<&'a str>) -> String {
     if let Some(v) = body.get("raise") {
         return format!("(.raise {})", super::expr(v, keys));
     }
-    let op = &body["forward"];
-    let home = symbol(&target["module"], keys);
-    let name = import(&op["callee"], keys);
-    let slot = offset(&op["capture"]);
-    let finish = match op["finish"].as_str() {
-        Some("direct") => ".direct".to_owned(),
-        Some("nullish_fallback") => ".nullishFallback".to_owned(),
-        _ => format!(
-            "(.guardError {})",
-            symbol(&op["finish"]["guard_error"], keys)
-        ),
-    };
-    format!("(.forward {home} {name:?} {slot} {finish})")
+    let guard = &body["guard_error"];
+    format!(
+        "(.guardError {} {})",
+        super::expr(&guard["value"], keys),
+        symbol(&guard["message"], keys)
+    )
 }
 
 pub(super) fn linked(init: &Json) -> bool {
@@ -71,6 +64,11 @@ pub(super) fn require_links(items: &Json) -> Result<(), String> {
     let mut found = false;
     for item in items {
         let init = &item["initialization"];
+        if item["assumed_expression_calls"] != 0 {
+            return Err(
+                "linked calls require no assumed non-JSX calls in caller expressions".into(),
+            );
+        }
         if !linked(init) {
             return Err("linked calls require every zero-argument initializer to resolve to a supported pair of local function bodies, including no calls after the modeled prefix".into());
         }
@@ -98,7 +96,8 @@ fn plan<'a>(v: &'a Json, keys: &mut Vec<&'a str>, name: &str, script: &mut Strin
         let callee = import(&decl["call"], keys);
         let pat = pattern(&decl["pattern"], keys, &mut slots);
         let source = if let Some(target) = decl["link"].get("linked") {
-            format!(".linked {callee:?} {}", body(target, keys))
+            let home = symbol(&target["module"], keys);
+            format!(".linked {callee:?} {home} {}", body(target, keys))
         } else {
             format!(".call {callee:?}")
         };

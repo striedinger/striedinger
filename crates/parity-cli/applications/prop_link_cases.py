@@ -45,7 +45,14 @@ export function read(){const v = use(state); if(!v) throw new Error("missing"); 
 export function direct(){return use(state)}
 export function nullable(){return use(state) ?? undefined}
 """
+ORDERED = """import {Button as View} from "./button.js";
+import {inspect} from "library";
+export function ordered(data, flag, previous) {
+    return previous ?? <View title={inspect(data.first, [flag && data.yes, flag || data.no, flag ?? data.missing])}/>
+}
+"""
 DRIVER = """
+import {ordered} from "./ordered.js";
 import {read, direct, nullable, state} from "./helpers.js";
 import {initialized} from "./initialized.js";
 import {create, spread, guarded} from "./parent.js";
@@ -178,6 +185,37 @@ const data = {title:"plain"};
 assert.equal(jsx(Button,data).props, data);
 const keyed = {key:"x", title:"keyed"};
 assert.notEqual(jsx(Button,keyed).props, keyed);
+for (const [flag, order, values] of [
+    [true, ["first", "yes"], ["yes", true, true]],
+    [0, ["first", "no"], [0, "no", 0]],
+    [-0, ["first", "no"], [-0, "no", -0]],
+    [NaN, ["first", "no"], [NaN, "no", NaN]],
+    [null, ["first", "no", "missing"], [null, "no", "missing"]],
+    [undefined, ["first", "no", "missing"], [undefined, "no", "missing"]],
+]) {
+    const previous = ordered(new Proxy({}, {get(){throw failure}}), true, flag ?? false);
+    assert.equal(previous, flag ?? false);
+    for (const stop of [...order, "call", null]) {
+        const trace = [];
+        const observe = k => {
+            trace.push(k);
+            if (stop === k) throw failure;
+            return k;
+        };
+        const source = new Proxy({}, { get: (_, k) => observe(k) });
+        globalThis.inspect = (receiver, first, items) => {
+            assert.equal(receiver, undefined);
+            assert.equal(first, "first");
+            assert.deepEqual(items, values);
+            observe("call");
+            return items;
+        };
+        if (stop === null) assert.deepEqual(ordered(source, flag, flag == null ? flag : undefined).props.title, values);
+        else assert.throws(() => ordered(source, flag, flag == null ? flag : undefined), e => e === failure);
+        const events = [...order, "call"];
+        assert.deepEqual(trace, stop === null ? events : events.slice(0, events.indexOf(stop) + 1));
+    }
+}
 console.log(count);
 """
 
@@ -191,7 +229,8 @@ process.stdout.write(peers.resolve("react/package.json"));"""
         config = root.parent / "config.json"
         (root / "initialized.tsx").write_text(INITIALIZED)
         (root / "helpers.ts").write_text(HELPERS)
-        config.write_text(json.dumps({"files": ["source/button.tsx", "source/parent.tsx", "source/initialized.tsx", "source/helpers.ts"],
+        (root / "ordered.tsx").write_text(ORDERED)
+        config.write_text(json.dumps({"files": ["source/button.tsx", "source/parent.tsx", "source/initialized.tsx", "source/helpers.ts", "source/ordered.tsx"],
                                       "compilerOptions": emission["properties"]["compiler"]["const"]["options"]}))
         subprocess.run(["pnpm", "exec", "tsc", "-p", config], check=True, timeout=60)
         out = root.parent / "out"
@@ -200,10 +239,11 @@ process.stdout.write(peers.resolve("react/package.json"));"""
         (out / "node_modules/react").symlink_to(react)
         (root / "initialized.tsx").unlink()
         (root / "helpers.ts").unlink()
+        (root / "ordered.tsx").unlink()
         package = out / "node_modules/library"
         package.mkdir()
         (package / "package.json").write_text('{"type":"module","exports":"./index.js"}')
-        (package / "index.js").write_text("export function use(value){return globalThis.boundary(value)}")
+        (package / "index.js").write_text("export function use(value){return globalThis.boundary(value)} export function inspect(...args){return globalThis.inspect(this,...args)}")
         (out / "state.js").write_text('export let label = "initial"; export function load(){label="updated"; return globalThis.load()}')
         (out / "run.mjs").write_text(DRIVER)
         for engine in ("node", "bun"):
@@ -214,8 +254,8 @@ process.stdout.write(peers.resolve("react/package.json"));"""
 
 def check_trace_model():
     models = ROOT / "crates/parity-core/proofs"
-    source = b"".join((models / name).read_bytes() for name in ("DataProps.lean", "PropLinks.lean", "Arguments.lean", "CallerEntry.lean", "SlotMap.lean", "Initialize.lean"))
-    if hashlib.sha256(source).hexdigest() != "7f680d819e32b4cc90860130f6b2fc27d41c6242764b6632ac8d3cbda95521e3":
+    source = b"".join((models / name).read_bytes() for name in ("DataProps.lean", "PropLinks.lean", "Evaluation.lean", "Arguments.lean", "CallerEntry.lean", "SlotMap.lean", "Initialize.lean"))
+    if hashlib.sha256(source).hexdigest() != "cddd8bedde46e4931dda64ff8d465e778394780361c847beb7d3c3ddd2ba3f6d":
         raise ValueError("Unexpected argument model")
     trace = Path(__file__).with_name("argument-trace.lean").read_bytes()
     result = subprocess.run(["lean", "-M2048", "-T200000", "--stdin"], input=source + trace,
@@ -451,6 +491,30 @@ export function Page(){ const {title}=read(); return <View title={title}/> }
         (root / "state.ts").write_text(helper)
         (root / "parent.tsx").write_text(page.replace("return <View", "const a=title; const b=read(); return <View"))
     run("--check-lean", "UNSUPPORTED", linked=True)
+    for root in roots:
+        (root / "state.ts").write_text(helper)
+        (root / "parent.tsx").write_text(ORDERED)
+    proof = folder / "prop-links" / "ordered.lean"
+    ordered = run("--emit-lean", "PROVEN_EQUIVALENT", initialization=True)
+    row, = ordered["binding"]["prop_links"]["analysis"]["matches"]
+    if row["entry"][0]["actions"][0]["role"] != "nullish":
+        raise RuntimeError("Missing nullish path guard")
+    if row["assumed_expression_calls"] != 1 or row["arguments"][0][0]["field"]["value"]["call"]["binding"]["export"] != "inspect":
+        raise RuntimeError("Missing expression call assumption")
+    run("--check-lean", "PROVEN_EQUIVALENT", initialization=True)
+    (roots[1] / "parent.tsx").write_text(ORDERED.replace("flag ??", "flag ||"))
+    run("--check-lean", "UNSUPPORTED", strict=True)
+    for index, expression in enumerate(["inspect(title)", "title"]):
+        code = 'import {inspect} from "library";\n' + page.replace("title={title}", f"title={{{expression}}}")
+        if index:
+            code = code.replace("return <View", "const a=inspect(title); return <View")
+        for root in roots:
+            (root / "parent.tsx").write_text(code)
+        proof = folder / "prop-links" / f"assumed-{index}.lean"
+        rejected = run("--emit-lean", "UNSUPPORTED", linked=True)
+        row, = rejected["binding"]["prop_links"]["analysis"]["matches"]
+        if row["assumed_expression_calls"] != 1 or proof.exists():
+            raise RuntimeError("Accepted assumed caller transition")
     for root in roots:
         (root / "state.ts").unlink()
         (root / "parent.tsx").write_text(single)

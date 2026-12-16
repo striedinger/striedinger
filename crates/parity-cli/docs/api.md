@@ -124,14 +124,29 @@ Expect `mapped_bindings`. Each pair records the original and candidate identifie
 
 By default the proof can cover a subset of references. Choose one policy before the artifact flag. Apply the intended policy on recheck, even when the artifact came from another machine.
 
-| Policy                     | Requirements for success                                                                                      |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `--require-arguments`      | `from_bindings` everywhere with no recorded gaps or skipped inspections                                       |
-| `--require-entry`          | All argument checks and an `entry` path with no opaque actions after caller parameter initialization          |
-| `--require-initialization` | All argument checks, a binding plan on both sides and zero fragments on the path after modeled initialization |
-| `--require-linked-calls`   | All initialization checks, at least one observed initializer call and linked bodies for all such calls        |
+| Policy                     | Requirements for success                                                                                                    |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `--require-arguments`      | `from_bindings` everywhere with no recorded gaps or skipped inspections                                                     |
+| `--require-entry`          | All argument checks and an `entry` path with no opaque actions after caller parameter initialization                        |
+| `--require-initialization` | All argument checks, a binding plan on both sides and zero fragments on the path after modeled initialization               |
+| `--require-linked-calls`   | All initialization checks, at least one initializer call, linked bodies for all of them and no assumed non-JSX caller calls |
 
 The two path policies answer different questions. A leading `const {active} = useState()` can be a fragment for `entry` and a modeled binding for `initialization`. An unsupported parameter default can block initialization even when the body path is complete. Reports set `require_arguments` for both path policies and for linked calls. When `remaining_fragments` is missing on a mapped initialization, the entire remainder is an assumption. All four policies reject mapped matches. Callers outside the scan remain outside these guarantees. See [the exact discovery rules](../../parity-core/docs/emission.md#prove-the-binding-move-for-a-particular-jsx-caller).
+
+### Read expression call evidence
+
+In `parity.prop-proof.v8`, inspect each object under `binding.prop_links.analysis.matches`. For a prop such as `title={format(data.title, [active && data.detail])}`, the first field's `arguments[0][0].field.value.call` records the original call. Use `arguments[1]` for the candidate.
+
+| Field                      | Meaning                                                                                                               |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `call.slot`                | Half-open UTF-8 byte range of the callee binding in emitted JavaScript                                                |
+| `call.binding`             | Imported `specifier` and `export` after resolving any local alias                                                     |
+| `call.arguments`           | Expressions in source order. An `array` contains its element plans. A `logical` node carries `op`, `left` and `right` |
+| `assumed_expression_calls` | Count on the match of non-JSX named calls in the config and recorded caller path, counted once across the pair        |
+
+The count includes calls on both sides of a conditional, even when only one branch can run. It is absent for `paired_values`. A zero count says nothing about opaque fragments, implicit getter calls or operations inside linked helpers. Inspect `initialization.plans[].declarations[].link` separately. The `--require-linked-calls` policy rejects a positive count. Other policies can prove agreement under corresponding external behavior. No policy here checks an installed package's implementation.
+
+The evaluator reads the function before either argument. A thrown `title` getter stops the array evaluation and the call. A falsy `active` skips the `detail` getter and supplies that falsy value in the array. Changing `&&` to `??` changes which inputs read `detail`. The proof rejects this edit without presuming a runtime type for `active`.
 
 ### Check an imported initializer
 
