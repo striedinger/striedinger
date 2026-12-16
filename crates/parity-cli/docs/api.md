@@ -129,8 +129,49 @@ By default the proof can cover a subset of references. Choose one policy before 
 | `--require-arguments`      | `from_bindings` everywhere with no recorded gaps or skipped inspections                                       |
 | `--require-entry`          | All argument checks and an `entry` path with no opaque actions after caller parameter initialization          |
 | `--require-initialization` | All argument checks, a binding plan on both sides and zero fragments on the path after modeled initialization |
+| `--require-linked-calls`   | All initialization checks, at least one observed initializer call and linked bodies for all such calls        |
 
-The two path policies answer different questions. A leading `const {active} = useState()` can be a fragment for `entry` and a modeled binding for `initialization`. An unsupported parameter default can block initialization even when the body path is complete. Reports set `require_arguments` for either path policy. When `remaining_fragments` is missing on a mapped initialization, the entire remainder is an assumption. All three policies reject mapped matches. Callers outside the scan remain outside these guarantees. See [the exact discovery rules](../../parity-core/docs/emission.md#prove-the-binding-move-for-a-particular-jsx-caller).
+The two path policies answer different questions. A leading `const {active} = useState()` can be a fragment for `entry` and a modeled binding for `initialization`. An unsupported parameter default can block initialization even when the body path is complete. Reports set `require_arguments` for both path policies and for linked calls. When `remaining_fragments` is missing on a mapped initialization, the entire remainder is an assumption. All four policies reject mapped matches. Callers outside the scan remain outside these guarantees. See [the exact discovery rules](../../parity-core/docs/emission.md#prove-the-binding-move-for-a-particular-jsx-caller).
+
+### Check an imported initializer
+
+A page can call a helper before it creates a JSX element. Even when both pages still say `read()`, an edit in `state.ts` can change the title. Use the two `button.tsx` files from the walkthrough above. This example replaces both copies of `page.tsx` in that temporary directory.
+
+```sh
+cat > "$work/before/page.tsx" <<'TS'
+import { Button } from "./button";
+import { read } from "./state";
+export function Page() {
+  const { title } = read();
+  return <Button title={title} />;
+}
+TS
+echo 'export function read() { return { title: 1 }; }' > "$work/before/state.ts"
+cp "$work/before/page.tsx" "$work/after/page.tsx"
+cp "$work/before/state.ts" "$work/after/state.ts"
+parity prove-props --require-linked-calls --emit-lean "$work/calls.lean" "$work/before" "$work/after" > "$work/calls.json"
+parity prove-props --require-linked-calls --check-lean "$work/calls.lean" "$work/before" "$work/after" > "$work/checked.json"
+echo 'export function read() { return { title: 2 }; }' > "$work/after/state.ts"
+if parity prove-props --require-linked-calls --check-lean "$work/calls.lean" "$work/before" "$work/after" > "$work/changed.json"; then
+  exit 1
+else
+  test "$?" -eq 2
+fi
+python3 - "$work/checked.json" "$work/changed.json" <<'PY'
+import json, sys
+for path in sys.argv[1:]:
+    with open(path) as source:
+        report = json.load(source)
+    site, = report["binding"]["prop_links"]["analysis"]["matches"]
+    declaration, = site["initialization"]["plans"][1]["declarations"]
+    link = declaration["link"]
+    print(report["status"], link.get("unresolved") or link["linked"]["module"])
+PY
+```
+
+Expect `PROVEN_EQUIVALENT state.js` followed by `UNSUPPORTED different_body`. A changed body blocks this proof. Establishing that the difference reaches an application observer requires further work. Rechecking the old artifact under the weaker initialization policy also fails because the snapshot changed. A fresh proof under that weaker policy can still succeed by assuming the two calls behave alike. The example violates that assumption. Require linked calls when verifying helper changes.
+
+Each v7 declaration has a `link`. On success, `linked` contains the resolved emitted module, SHA-256, function byte range and body plan. Otherwise `unresolved` identifies a resolution problem, a different target, missing source, an unsupported provider, a different body or an exhausted budget. Check `require_linked_calls` on the result before relying on this policy. It implies `require_initialization` and `require_arguments` and requires at least one initializer call. It does not verify package implementations, including React hooks, or module startup. [Read the supported helper forms and assumptions](../../parity-core/docs/emission.md#prove-the-binding-move-for-a-particular-jsx-caller).
 
 ## Consume a report
 

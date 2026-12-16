@@ -10,13 +10,33 @@ inductive Pattern where
   | single
   | record (fields : List Field)
 
+inductive Finish where
+  | direct
+  | nullishFallback
+  | guardError (message : Nat)
+
+inductive Body where
+  | result (value : Expr)
+  | raise (value : Expr)
+  | forward (moduleId : Nat) (binding : ImportRef) (slot : Nat) (finish : Finish)
+
+structure External (S V : Type) where
+  read : S → Nat → ImportRef → Step S V V
+  capture : S → Nat → Nat → Step S V V
+  call1 : S → V → V → Step S V V
+  globalUndefined : S → Step S V V
+  globalError : S → Step S V V
+  construct : S → V → V → Step S V V
+
 inductive Source where
   | argument (index : Nat)
   | call (binding : ImportRef)
+  | linked (binding : ImportRef) (body : Body)
 
 abbrev Steps := List (Source × Pattern)
 
 structure Inputs (S V : Type) where
+  external : External S V
   undef : V
   isUndefined : V → Bool
   nullish : V → Bool
@@ -49,18 +69,101 @@ def atIndex {A : Type} : List A → Nat → Option A
   | x :: _, 0 => some x
   | _ :: tail, i+1 => atIndex tail i
 
-def obtain (io : Inputs S V) (effects : Effects S V) (args : List V) (s : S) :
+def execute (m : Machine S V) (io : Inputs S V) (s : S) : Body → Step S V V
+  | .result expr => eval m s expr
+  | .raise expr => next (eval m s expr) fun t v => (t, .error v)
+  | .forward home name slot finish =>
+    let ext := io.external
+    next (ext.read s home name) fun t op =>
+      next (ext.capture t home slot) fun u arg =>
+        next (ext.call1 u op arg) fun w v =>
+          match finish with
+          | .direct => (w, .ok v)
+          | .nullishFallback => if io.nullish v then ext.globalUndefined w else (w, .ok v)
+          | .guardError key =>
+            if m.truth v then (w, .ok v)
+            else next (ext.globalError w) fun a ctor =>
+              next (ext.construct a ctor (m.literal key)) fun b err => (b, .error err)
+
+def obtain (m : Machine S V) (io : Inputs S V) (effects : Effects S V) (args : List V) (s : S) :
     Source → Step S V V
   | .argument i => (s, .ok ((atIndex args i).getD io.undef))
   | .call name => next (io.live s name) effects.call0
+  | .linked name body => next (io.live s name) fun t _ => execute m io t body
 
 def prepare (m : Machine S V) (io : Inputs S V) (effects : Effects S V)
     (args : List V) (s : S) : Steps → Step S V (List V)
   | [] => (s, .ok [])
   | (source, pat) :: tail =>
-    next (obtain io effects args s source) fun t v =>
+    next (obtain m io effects args s source) fun t v =>
       next (bind m io t v pat) fun u bound =>
         next (prepare m io effects args u tail) fun w rest => (w, .ok (bound ++ rest))
+
+def linked (steps : Steps) : Bool :=
+  steps.foldr (fun step rest => match step.1 with
+    | .call _ => false
+    | .argument _ => rest
+    | .linked _ _ => rest) true
+
+def withoutCalls (actions : List Action) : Bool :=
+  actions.foldr (fun a rest => match a.op with
+    | .call0 _ _ => false
+    | .evaluate _ => rest
+    | .storeSlot _ _ => rest
+    | .fragment => rest) true
+
+theorem prepared (m : Machine S V) (io : Inputs S V) (e f : Effects S V)
+    (args : List V) (s : S) (steps : Steps) (h : linked steps = true) :
+    prepare m io e args s steps = prepare m io f args s steps := by
+  induction steps generalizing s with
+  | nil => rfl
+  | cons head tail ih =>
+    cases head with
+    | mk source pat =>
+      have eq : obtain m io e args s source = obtain m io f args s source := by
+        cases source with
+        | call _ => cases h
+        | _ => rfl
+      have rest : linked tail = true := by
+        cases source with
+        | call _ => cases h
+        | _ => exact h
+      rw [prepare, prepare, eq]
+      apply nextSame rfl
+      intro t v
+      apply nextSame rfl
+      intro u vs
+      rw [ih u rest]
+
+def Independent (steps : Steps) (actions : List Action) : Prop :=
+  ∀ {S V : Type} (m : Machine S V) (io : Inputs S V) (e : Effects S V)
+    (call : S → V → Step S V V) (args : List V) (s : S) (k : Fragments S V),
+    prepare m io e args s steps = prepare m io { e with call0 := call } args s steps ∧
+    walk m e k s actions = walk m { e with call0 := call } k s actions
+
+theorem independentCalls (steps : Steps) (actions : List Action)
+    (h : linked steps = true) (w : withoutCalls actions = true) : Independent steps actions := by
+  intro S V m io e call args s k
+  refine ⟨prepared _ _ _ _ _ _ _ h, ?_⟩
+  induction actions generalizing s with
+  | nil => rfl
+  | cons a tail ih =>
+    have both : perform m e k a s = perform m { e with call0 := call } k a s ∧
+        withoutCalls tail = true := by
+      cases a with
+      | mk role start finish op =>
+        cases op with
+        | call0 _ _ => cases w
+        | _ => exact ⟨rfl, w⟩
+    change advance m e k a (fun t => walk m e k t tail) s =
+      advance m { e with call0 := call } k a (fun t => walk m { e with call0 := call } k t tail) s
+    unfold advance
+    apply nextSame both.1
+    intro t v
+    dsimp only
+    rw [ih both.2 t]
+
+#print axioms independentCalls
 
 def width : Pattern → Nat
   | .single => 1
@@ -120,7 +223,7 @@ theorem initializedSize (m : Machine S V) (io : Inputs S V) (effects : Effects S
   | nil => rfl
   | cons head tail ih =>
     rw [prepare]
-    cases obtain io effects args s head.1 with
+    cases obtain m io effects args s head.1 with
     | mk t r =>
       cases r with
       | error => trivial

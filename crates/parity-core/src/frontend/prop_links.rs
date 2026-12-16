@@ -443,6 +443,12 @@ pub fn prop_links(files: [&Files<'_>; 2]) -> Option<PropLinks> {
         });
         pair_sites(&mut out, caller, pair, &providers, groups);
     }
+    let mut budget = 128;
+    for site in &mut out.matches {
+        if let Some(init) = &mut site.initialization {
+            init.resolve(files, &site.caller, &mut budget);
+        }
+    }
     (out.truncated || !out.matches.is_empty() || out.gaps.iter().any(|v| !v.is_empty()))
         .then_some(out)
 }

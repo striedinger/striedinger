@@ -40,9 +40,14 @@ def caller_inventory(report):
                       "gaps": dict(Counter(item["reason"] for item in gaps))})
     plans = [item["entry"][0] for item in matches if "entry" in item]
     initialized = [item["initialization"] for item in matches if "initialization" in item]
+    links = [decl["link"] for item in initialized for decl in item["plans"][0]["declarations"]]
     return {"scope": "Direct named relative imports of detected components only. No Lean check or file credit.",
             "paired": len(matches), "sides": sides,
             "evaluation": dict(Counter(item["evaluation"] for item in matches)),
+            "initializer_calls": {
+                "linked": sum("linked" in link for link in links),
+                "unresolved": dict(Counter(link["unresolved"] for link in links if "unresolved" in link)),
+                "modules": sorted({link["linked"]["module"] for link in links if "linked" in link})},
             "initialization": {
                 "without_fragments": sum(plan.get("remaining_fragments") == 0 for plan in initialized),
                 "with_fragments": sum(bool(plan.get("remaining_fragments")) for plan in initialized),

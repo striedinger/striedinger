@@ -180,3 +180,24 @@ impl Lower<'_> {
         }
     }
 }
+pub(super) fn closed(sem: &Semantic<'_>, value: &Expression<'_>) -> Option<Expr> {
+    fn literal_tree(expr: &Expr) -> bool {
+        match expr {
+            Expr::Literal(_) => true,
+            Expr::Object(fields) => fields
+                .iter()
+                .all(|p| matches!(p,Part::Field {value,..} if literal_tree(value))),
+            Expr::Negate(e) => literal_tree(e),
+            Expr::Choose { test, yes, no } => [test, yes, no].into_iter().all(|e| literal_tree(e)),
+            _ => false,
+        }
+    }
+    let mut lower = Lower {
+        sem,
+        boundary: 0,
+        remaining: 96,
+        frame: None,
+    };
+    let expr = lower.expr(value, 0)?;
+    literal_tree(&expr).then_some(expr)
+}

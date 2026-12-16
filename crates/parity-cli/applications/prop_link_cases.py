@@ -39,7 +39,14 @@ export function initialized({title:first="fallback", title:second}, enabled) {
     return <View title={enabled ? first : second} name={name} label={label} />
 }
 """
+HELPERS = """import {use} from "library";
+export const state = {};
+export function read(){const v = use(state); if(!v) throw new Error("missing"); return v}
+export function direct(){return use(state)}
+export function nullable(){return use(state) ?? undefined}
+"""
 DRIVER = """
+import {read, direct, nullable, state} from "./helpers.js";
 import {initialized} from "./initialized.js";
 import {create, spread, guarded} from "./parent.js";
 import {Button, failure} from "./button.js";
@@ -48,6 +55,21 @@ import {jsx} from "react/jsx-runtime";
 
 let count = 0;
 const values = [undefined, null, false, 0, -0, NaN, Symbol(), {}, () => 1];
+for (const value of [...values, true, ""]) {
+    let calls = 0;
+    globalThis.boundary = arg => {
+        assert.equal(arg, state);
+        calls++;
+        return value;
+    };
+    if (value) assert.equal(read(), value);
+    else assert.throws(read, {name:"Error", message:"missing"});
+    assert.equal(direct(), value);
+    assert.equal(nullable(), value === null ? undefined : value);
+    assert.equal(calls, 3);
+}
+globalThis.boundary = () => {throw failure};
+for (const op of [read, direct, nullable]) assert.throws(op, e => e === failure);
 for (const title of [...values, failure]) for (const type of values) {
     const disabled = {active:true};
     const child = Symbol();
@@ -168,7 +190,8 @@ process.stdout.write(peers.resolve("react/package.json"));"""
     for root in roots:
         config = root.parent / "config.json"
         (root / "initialized.tsx").write_text(INITIALIZED)
-        config.write_text(json.dumps({"files": ["source/button.tsx", "source/parent.tsx", "source/initialized.tsx"],
+        (root / "helpers.ts").write_text(HELPERS)
+        config.write_text(json.dumps({"files": ["source/button.tsx", "source/parent.tsx", "source/initialized.tsx", "source/helpers.ts"],
                                       "compilerOptions": emission["properties"]["compiler"]["const"]["options"]}))
         subprocess.run(["pnpm", "exec", "tsc", "-p", config], check=True, timeout=60)
         out = root.parent / "out"
@@ -176,6 +199,11 @@ process.stdout.write(peers.resolve("react/package.json"));"""
         (out / "node_modules").mkdir()
         (out / "node_modules/react").symlink_to(react)
         (root / "initialized.tsx").unlink()
+        (root / "helpers.ts").unlink()
+        package = out / "node_modules/library"
+        package.mkdir()
+        (package / "package.json").write_text('{"type":"module","exports":"./index.js"}')
+        (package / "index.js").write_text("export function use(value){return globalThis.boundary(value)}")
         (out / "state.js").write_text('export let label = "initial"; export function load(){label="updated"; return globalThis.load()}')
         (out / "run.mjs").write_text(DRIVER)
         for engine in ("node", "bun"):
@@ -187,14 +215,14 @@ process.stdout.write(peers.resolve("react/package.json"));"""
 def check_trace_model():
     models = ROOT / "crates/parity-core/proofs"
     source = b"".join((models / name).read_bytes() for name in ("DataProps.lean", "PropLinks.lean", "Arguments.lean", "CallerEntry.lean", "SlotMap.lean", "Initialize.lean"))
-    if hashlib.sha256(source).hexdigest() != "b784954831845a0d445fcffc3685247a5e8b4ed31f13f21b7e8e5c87cbd193cd":
+    if hashlib.sha256(source).hexdigest() != "7f680d819e32b4cc90860130f6b2fc27d41c6242764b6632ac8d3cbda95521e3":
         raise ValueError("Unexpected argument model")
     trace = Path(__file__).with_name("argument-trace.lean").read_bytes()
     result = subprocess.run(["lean", "-M2048", "-T200000", "--stdin"], input=source + trace,
                             capture_output=True, timeout=20, check=True)
     expected = [f"'Parity.{name}' does not depend on any axioms" for name in
                 ("DataProps.relocation", "PropLinks.verify", "PropLinks.verifyBranches", "PropLinks.arguments",
-                 "PropLinks.entry", "PropLinks.noFragments", "PropLinks.mapped", "PropLinks.Init.prove")]
+                 "PropLinks.entry", "PropLinks.noFragments", "PropLinks.mapped", "PropLinks.Init.independentCalls", "PropLinks.Init.prove")]
     if result.stderr or result.stdout.decode().splitlines() != expected:
         raise RuntimeError("Unaudited argument proof dependencies")
 
@@ -209,13 +237,14 @@ def check_prop_links(cli, folder, validator, emission, proofs):
     exercise(roots, emission)
     proof = folder / "props.lean"
 
-    def run(action, status, strict=False, entry=False, initialization=False):
-        flags = ["--require-initialization"] if initialization else ["--require-entry"] if entry else ["--require-arguments"] if strict else []
+    def run(action, status, strict=False, entry=False, initialization=False, linked=False):
+        flags = ["--require-linked-calls"] if linked else ["--require-initialization"] if initialization else ["--require-entry"] if entry else ["--require-arguments"] if strict else []
         proc = subprocess.run([cli, "prove-props", *flags, action, proof, *roots], capture_output=True, timeout=90)
         result = json.loads(proc.stdout)
         proofs.validate(result)
-        if (result["require_initialization"] != initialization or result["require_entry"] != entry
-                or result["require_arguments"] != (strict or entry or initialization)
+        if (result["require_linked_calls"] != linked or result["require_initialization"] != (initialization or linked)
+                or result["require_entry"] != entry
+                or result["require_arguments"] != (strict or entry or initialization or linked)
                 or result["status"] != status or proc.returncode != (0 if status == "PROVEN_EQUIVALENT" else 2)
                 or result["application_status"] != "UNSUPPORTED"):
             raise RuntimeError(result)
@@ -228,6 +257,7 @@ def check_prop_links(cli, folder, validator, emission, proofs):
         raise RuntimeError("Caller links changed the application policy")
     emitted = run("--emit-lean", "PROVEN_EQUIVALENT")
     checked = run("--check-lean", "PROVEN_EQUIVALENT", entry=True)
+    run("--check-lean", "UNSUPPORTED", linked=True)
     if checked["binding"] != emitted["binding"]:
         raise RuntimeError("Unstable source binding")
     links = runtime["prop_links"]
@@ -358,6 +388,7 @@ def check_prop_links(cli, folder, validator, emission, proofs):
     proof = folder / "initialized.lean"
     initialized = run("--emit-lean", "PROVEN_EQUIVALENT", initialization=True)
     run("--check-lean", "PROVEN_EQUIVALENT", initialization=True)
+    run("--check-lean", "UNSUPPORTED", linked=True)
     run("--check-lean", "UNSUPPORTED", entry=True)
     row, = initialized["binding"]["prop_links"]["analysis"]["matches"]
     init = row["initialization"]
@@ -376,7 +407,52 @@ def check_prop_links(cli, folder, validator, emission, proofs):
     for root in roots:
         (root / "parent.tsx").write_text(INITIALIZED.replace('"fallback"', 'load()'))
     run("--check-lean", "UNSUPPORTED", initialization=True)
+    helper = 'export function read(){ return {title: 1} }'
+    page = """import {Button as View} from "./button.js";
+import {read} from "./state.js";
+export function Page(){ const {title}=read(); return <View title={title}/> }
+"""
     for root in roots:
+        (root / "parent.tsx").write_text(page)
+        (root / "state.ts").write_text(helper)
+    proof = folder / "prop-links" / "linked.lean"
+    linked = run("--emit-lean", "PROVEN_EQUIVALENT", linked=True)
+    run("--check-lean", "PROVEN_EQUIVALENT", linked=True)
+    row, = linked["binding"]["prop_links"]["analysis"]["matches"]
+    plan = row["initialization"]["plans"][1]
+    if (plan["declarations"][0]["link"]["linked"]["module"] != "state.js"
+            or b"Init.Independent " not in proof.read_bytes().split(b"theorem checked0 : ")[1]):
+        raise RuntimeError("Missing linked call evidence")
+    plan["declarations"][0]["link"] = {"unresolved":"different_body"}
+    if proofs.is_valid(linked):
+        raise RuntimeError("Unresolved callee passed the strict schema")
+    (roots[1] / "state.ts").write_text(helper.replace("1", "2"))
+    rejected = run("--check-lean", "UNSUPPORTED", linked=True)
+    run("--check-lean", "INCONCLUSIVE", initialization=True)
+    decl = rejected["binding"]["prop_links"]["analysis"]["matches"][0]["initialization"]["plans"][0]["declarations"][0]
+    if decl["link"] != {"unresolved":"different_body"}:
+        raise RuntimeError("Changed dependency received linked credit")
+    proof = folder / "prop-links" / "refused.lean"
+    run("--emit-lean", "UNSUPPORTED", linked=True)
+    if proof.exists():
+        raise RuntimeError("Emitted an artifact with an unresolved initializer")
+    for root in roots:
+        (root / "state.ts").write_text(HELPERS)
+        (root / "parent.tsx").write_text(page.replace("{read}", "{read, nullable, direct}").replace(
+            "const {title}=read();", "const x=direct(); const y=nullable(); const {title}=read();"))
+    proof = folder / "prop-links" / "guarded.lean"
+    run("--emit-lean", "PROVEN_EQUIVALENT", linked=True)
+    (roots[1] / "state.ts").write_text(HELPERS.replace("!v", "v"))
+    run("--check-lean", "UNSUPPORTED", linked=True)
+    for root in roots:
+        (root / "state.ts").write_text(HELPERS.replace('"library"', '"./hidden"'))
+    run("--check-lean", "UNSUPPORTED", linked=True)
+    for root in roots:
+        (root / "state.ts").write_text(helper)
+        (root / "parent.tsx").write_text(page.replace("return <View", "const a=title; const b=read(); return <View"))
+    run("--check-lean", "UNSUPPORTED", linked=True)
+    for root in roots:
+        (root / "state.ts").unlink()
         (root / "parent.tsx").write_text(single)
         (root / "extra.tsx").write_text('import {Button} from "./button.js"; export const escaped = Button;')
     proof = folder / "escape.lean"
@@ -384,4 +460,4 @@ def check_prop_links(cli, folder, validator, emission, proofs):
     scan = rejected["binding"]["prop_links"]["analysis"]
     if proof.exists() or scan["matches"][0]["evaluation"] != "from_bindings" or not all(scan["gaps"]):
         raise RuntimeError("Partial argument coverage accepted")
-    print("Checked binding initialization, caller entry, fragment restrictions, JSX argument plans, proxy traces, React pass-through, changed reads, escapes and strict proof integrity")
+    print("Checked linked initializer calls, binding initialization, caller entry, fragment restrictions, JSX argument plans, proxy traces, React pass-through, changed reads, escapes and strict proof integrity")

@@ -77,6 +77,13 @@ end Parity.PropLinks.Trace
 namespace Parity.PropLinks.Trace
 
 def inputs : Init.Inputs (List Key) Nat where
+  external := {
+    read := fun s mod op => (s ++ [mod], .ok op.2)
+    capture := fun s _ slot => (s ++ [slot], .ok slot)
+    call1 := fun s op v => (s ++ [op], if op == 42 then .error v else .ok v)
+    globalUndefined := fun s => (s ++ [65], .ok 0)
+    globalError := fun s => (s ++ [66], .ok 67)
+    construct := fun s ctor msg => (s ++ [ctor], .ok msg) }
   undef := 0
   isUndefined v := v == 0
   nullish v := v == 0 || v == 99
@@ -111,5 +118,26 @@ def frame := Init.environment (machine 0 0) inputs [(8, 9)] [42]
 
 example : build frame [] (.put 5 (.read 1) (.put 6 (.read 0) (.put 7 (.read 1) .empty))) =
     ([8, 8], .ok [(5, 9), (6, 42), (7, 10)]) := rfl
+
+end Parity.PropLinks.Trace
+namespace Parity.PropLinks.Trace
+
+def invokeHelper (slot op : Nat) (finish : Init.Finish) :=
+  Init.prepare (machine 0 0) inputs (effects 2) [] []
+    [(.linked (7, 8) (.forward 1 (2, op) slot finish), .single)]
+
+example : invokeHelper 4 3 .direct = ([7, 1, 4, 3], .ok [4]) := rfl
+example : invokeHelper 4 42 (.guardError 40) = ([7, 1, 4, 42], .error 4) := rfl
+example : invokeHelper 0 3 (.guardError 40) = ([7, 1, 0, 3, 66, 67], .error 40) := rfl
+example : invokeHelper 4 3 (.guardError 40) = ([7, 1, 4, 3], .ok [4]) := rfl
+example : invokeHelper 99 3 .nullishFallback = ([7, 1, 99, 3, 65], .ok [0]) := rfl
+example : invokeHelper 4 3 .nullishFallback = ([7, 1, 4, 3], .ok [4]) := rfl
+example : Init.prepare (machine 0 0) inputs (effects 2) [] []
+    [(.linked (7, 8) (.raise (.literal 88)), .single), (.call (8, 9), .single)] =
+    ([7], .error 88) := rfl
+example : Init.linked steps = false := rfl
+example : Init.withoutCalls path = false := rfl
+example : Init.Independent [(.linked (7, 8) (.result (.literal 4)), .single)] (path.drop 1) :=
+  Init.independentCalls _ _ rfl rfl
 
 end Parity.PropLinks.Trace
