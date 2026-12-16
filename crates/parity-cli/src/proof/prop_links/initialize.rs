@@ -31,6 +31,57 @@ fn pattern<'a>(p: &'a Json, keys: &mut Vec<&'a str>, slots: &mut Vec<u64>) -> St
     format!(".record [{}]", fields.join(", "))
 }
 
+fn body<'a>(target: &'a Json, keys: &mut Vec<&'a str>) -> String {
+    let body = &target["body"];
+    if let Some(v) = body.get("result") {
+        return format!("(.result {})", super::expr(v, keys));
+    }
+    if let Some(v) = body.get("raise") {
+        return format!("(.raise {})", super::expr(v, keys));
+    }
+    let op = &body["forward"];
+    let home = symbol(&target["module"], keys);
+    let name = import(&op["callee"], keys);
+    let slot = offset(&op["capture"]);
+    let finish = match op["finish"].as_str() {
+        Some("direct") => ".direct".to_owned(),
+        Some("nullish_fallback") => ".nullishFallback".to_owned(),
+        _ => format!(
+            "(.guardError {})",
+            symbol(&op["finish"]["guard_error"], keys)
+        ),
+    };
+    format!("(.forward {home} {name:?} {slot} {finish})")
+}
+
+pub(super) fn linked(init: &Json) -> bool {
+    init["remaining_calls"] == 0
+        && init["plans"].as_array().is_some_and(|plans| {
+            plans.len() == 2
+                && plans.iter().all(|p| {
+                    p["declarations"].as_array().is_some_and(|items| {
+                        items.iter().all(|d| d["link"].get("linked").is_some())
+                    })
+                })
+        })
+}
+
+pub(super) fn require_links(items: &Json) -> Result<(), String> {
+    let items = items.as_array().ok_or("missing matches")?;
+    let mut found = false;
+    for item in items {
+        let init = &item["initialization"];
+        if !linked(init) {
+            return Err("linked calls require every zero-argument initializer to resolve to a supported pair of local function bodies, including no calls after the modeled prefix".into());
+        }
+        found |= init["plans"][0]["declarations"][0].is_object();
+    }
+    if !found {
+        return Err("linked calls require at least one observed initializer call".into());
+    }
+    Ok(())
+}
+
 fn plan<'a>(v: &'a Json, keys: &mut Vec<&'a str>, name: &str, script: &mut String) {
     let mut slots = Vec::new();
     let mut steps = Vec::new();
@@ -46,7 +97,12 @@ fn plan<'a>(v: &'a Json, keys: &mut Vec<&'a str>, name: &str, script: &mut Strin
     for decl in v["declarations"].as_array().expect("declarations") {
         let callee = import(&decl["call"], keys);
         let pat = pattern(&decl["pattern"], keys, &mut slots);
-        steps.push(format!("(.call {callee:?}, {pat})"));
+        let source = if let Some(target) = decl["link"].get("linked") {
+            format!(".linked {callee:?} {}", body(target, keys))
+        } else {
+            format!(".call {callee:?}")
+        };
+        steps.push(format!("({source}, {pat})"));
     }
     let mut live = Vec::new();
     for binding in v["imports"].as_array().expect("imports") {
@@ -87,7 +143,14 @@ pub(super) fn extend<'a>(
     }
     write!(claim," ∧ Init.Agree initA{i} initB{i} liveA{i} liveB{i} slotsA{i} slotsB{i} {path} input{i} output{i} fields{i} rest{i}").expect("initialization theorem");
     let rule = "Init.prove _ _ _ _ _ _ _ _ _ _ _ rfl rfl rfl rfl rfl rfl rfl";
-    if let Some(closed) = extra {
+    if linked(init) && plans[0]["declarations"][0].is_object() {
+        write!(claim, " ∧ Init.Independent initA{i} suffix{i}").expect("call independence");
+        *proof = format!("⟨{proof}, {rule}, Init.independentCalls _ _ rfl rfl⟩");
+        if let Some(closed) = extra {
+            *claim = format!("({claim}) ∧ ({closed})");
+            *proof = format!("⟨{proof}, noFragments _ rfl⟩");
+        }
+    } else if let Some(closed) = extra {
         write!(claim, " ∧ ({closed})").expect("closed suffix");
         *proof = format!("⟨{proof}, {rule}, noFragments _ rfl⟩");
     } else {

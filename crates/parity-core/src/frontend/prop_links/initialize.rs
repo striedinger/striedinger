@@ -1,3 +1,4 @@
+mod callee;
 use super::{Bytes, Site, imported, name, range, slots::Frame};
 use crate::frontend::emitted_jsx::{constant, exported, stable};
 use oxc_ast::ast::{BindingIdentifier, BindingPattern, Expression, Statement};
@@ -37,6 +38,7 @@ enum Pattern {
 
 #[derive(Serialize, PartialEq)]
 struct Declaration {
+    link: Option<callee::Link>,
     source: Bytes,
     call: Named,
     pattern: Pattern,
@@ -61,6 +63,8 @@ pub(super) struct Initialization {
     plans: [Plan; 2],
     #[serde(skip_serializing_if = "Option::is_none")]
     remaining_fragments: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    remaining_calls: Option<usize>,
 }
 
 struct Bindings<'a> {
@@ -132,6 +136,7 @@ impl Bindings<'_> {
             return None;
         }
         Some(Declaration {
+            link: None,
             source: range(stmt.span()),
             call: Named::new(imported(self.sem, &call.callee)?)?,
             pattern: self.pattern(&d.id)?,
@@ -193,7 +198,7 @@ pub(super) fn lower(sem: &Semantic<'_>, frame: &Frame, boundary: u32) -> Option<
 pub(super) fn pair(a: &mut Site, b: &mut Site, mapped: bool) -> Option<Initialization> {
     let x = a.initialization.take()?;
     let y = b.initialization.take()?;
-    let remaining_fragments = if mapped {
+    let (remaining_fragments, remaining_calls) = if mapped {
         if !x
             .declarations
             .iter()
@@ -207,15 +212,33 @@ pub(super) fn pair(a: &mut Site, b: &mut Site, mapped: bool) -> Option<Initializ
         {
             return None;
         }
-        None
+        (None, None)
     } else {
         if x != y {
             return None;
         }
-        Some(a.entry.as_ref()?.remaining(x.declarations.len())?)
+        let (fragments, calls) = a.entry.as_ref()?.remaining(x.declarations.len())?;
+        (Some(fragments), Some(calls))
     };
     Some(Initialization {
         plans: [x, y],
         remaining_fragments,
+        remaining_calls,
     })
+}
+
+impl Initialization {
+    pub(super) fn resolve(
+        &mut self,
+        files: [&super::Files<'_>; 2],
+        caller: &str,
+        budget: &mut usize,
+    ) {
+        let [a, b] = &mut self.plans;
+        for (x, y) in a.declarations.iter_mut().zip(&mut b.declarations) {
+            let [left, right] = callee::resolve(files, caller, &x.call, budget);
+            x.link = Some(left);
+            y.link = Some(right);
+        }
+    }
 }

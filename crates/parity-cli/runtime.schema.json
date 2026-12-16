@@ -1225,7 +1225,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["source", "call", "pattern"],
+            "required": ["source", "call", "pattern", "link"],
             "properties": {
               "source": {
                 "$ref": "#/$defs/asyncSpan"
@@ -1235,6 +1235,89 @@
               },
               "pattern": {
                 "$ref": "#/$defs/initPattern"
+              },
+              "link": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 1,
+                "properties": {
+                  "linked": {
+                    "type": "object",
+                    "required": ["module", "emitted_sha256", "function", "body"],
+                    "properties": {
+                      "module": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1024
+                      },
+                      "emitted_sha256": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      "function": {
+                        "$ref": "#/$defs/asyncSpan"
+                      },
+                      "body": {
+                        "type": "object",
+                        "minProperties": 1,
+                        "maxProperties": 1,
+                        "properties": {
+                          "result": {
+                            "$ref": "#/$defs/argExpr"
+                          },
+                          "raise": {
+                            "$ref": "#/$defs/argExpr"
+                          },
+                          "forward": {
+                            "type": "object",
+                            "required": ["callee", "capture", "finish"],
+                            "properties": {
+                              "callee": {
+                                "$ref": "#/$defs/initImport"
+                              },
+                              "capture": {
+                                "$ref": "#/$defs/asyncSpan"
+                              },
+                              "finish": {
+                                "oneOf": [
+                                  {
+                                    "enum": ["direct", "nullish_fallback"]
+                                  },
+                                  {
+                                    "type": "object",
+                                    "required": ["guard_error"],
+                                    "properties": {
+                                      "guard_error": {
+                                        "type": "string",
+                                        "maxLength": 256,
+                                        "minLength": 1
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "unresolved": {
+                    "enum": [
+                      "resolution",
+                      "target",
+                      "missing_source",
+                      "budget",
+                      "unsupported_provider",
+                      "different_body"
+                    ]
+                  }
+                },
+                "additionalProperties": false
               }
             },
             "additionalProperties": false
@@ -1397,6 +1480,11 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 64
+            },
+            "remaining_calls": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 64
             }
           },
           "additionalProperties": false
@@ -1415,7 +1503,7 @@
         "properties": {
           "slot_map": false,
           "initialization": {
-            "required": ["remaining_fragments"]
+            "required": ["remaining_fragments", "remaining_calls"]
           }
         },
         "dependentRequired": {
@@ -1436,7 +1524,8 @@
             "entry": false,
             "initialization": {
               "properties": {
-                "remaining_fragments": false
+                "remaining_fragments": false,
+                "remaining_calls": false
               }
             }
           }
@@ -1467,17 +1556,17 @@
       ],
       "properties": {
         "scope": {
-          "const": "Binding relocation at listed calls. From_bindings and mapped_bindings include config evaluation. Initialization plans additionally derive immutable local values from caller arguments and named imports. Entry plans cover the path from caller body entry to the config. No proof of caller invocation, remaining execution, all uses, rendering or application parity."
+          "const": "Binding relocation at listed calls. From_bindings and mapped_bindings include config evaluation. Initialization plans additionally derive immutable local values from caller arguments and named imports. Linked initializer calls evaluate the recorded helper bodies after module initialization. Entry plans cover the path from caller body entry to the config. No proof of caller invocation, remaining execution, all uses, rendering or application parity."
         },
         "input_domain": {
           "const": "Initialization starts with corresponding argument lists and external states. Entry starts after caller parameter initialization in corresponding states. Otherwise both calls must be reached with corresponding bindings for from_bindings or mapped_bindings or paired field results and choices for paired_values."
         },
         "observable_equivalence": {
-          "const": "Equal bindings, defaults and ordered rest at invocation. Both argument modes preserve config entries, effects and early throws. Initialization preserves ordered binding values or the first throw. Entry additionally preserves reaching the config, bypass at a guard or earlier throw."
+          "const": "Equal bindings, defaults and ordered rest at invocation. Both argument modes preserve config entries, effects and early throws. Linked bodies preserve ordered reads, abstract external calls, return or throw. Initialization preserves ordered binding values or the first throw. Entry additionally preserves reaching the config, bypass at a guard or earlier throw."
         },
         "assumptions": {
           "const": [
-            "Standard strict ESM and recorded imports. Corresponding live dependencies, globals and external choices. Mapped argument proofs assume corresponding read transitions. Initialization derives local reads and assumes matching live imports, primitive operations and any explicitly uncovered remainder. Shared transitions for reads, getters, allocation, JSX, const initialization and zero-argument imported calls. Every listed fragment requires corresponding state transitions and completions. Exclude engine-specific diagnostic text.",
+            "Standard strict ESM and recorded imports. Corresponding live dependencies, globals and external choices. Mapped argument proofs assume corresponding read transitions. Initialization derives local reads and assumes matching live imports, primitive operations and any explicitly uncovered remainder. Linked calls assume successful module initialization, stable direct exports, corresponding module captures, external calls, globals and constructors. Unresolved zero-argument calls still require corresponding behavior. Shared transitions for reads, getters, allocation, JSX and const initialization. Every listed fragment requires corresponding state transitions and completions. Exclude engine-specific diagnostic text.",
             "Production React jsx and jsxs pass an ordinary keyless config through. No prototype changes, defaultProps, cloning, mutation, intercepted dispatch or prop substitution before invocation.",
             "Same continuation for unchanged code, with corresponding states and identities. No other use exposes the modified declarations.",
             "Exclude source, locations, stack frames, instrumentation, allocation, timing, resources and weak reachability."
@@ -1486,15 +1575,15 @@
         "trusted_computing_base": {
           "const": [
             "Git, filesystem, SHA-256, pinned TypeScript emission, Oxc AST and bindings",
-            "Parity provider relocation, import resolution, declaration pairing, initialization and slot order, caller path and expression lowering, finite spread projection, slot and token interning, React and ECMAScript correspondence and Lean renderer",
+            "Parity provider relocation, import resolution, declaration pairing, initializer resolution and body lowering, initialization and slot order, caller path and expression lowering, finite spread projection, slot and token interning, React and ECMAScript correspondence and Lean renderer",
             "Lean 4.36.0 toolchain and kernel for checked artifacts only"
           ]
         },
         "model_sha256": {
-          "const": "b784954831845a0d445fcffc3685247a5e8b4ed31f13f21b7e8e5c87cbd193cd"
+          "const": "7f680d819e32b4cc90860130f6b2fc27d41c6242764b6632ac8d3cbda95521e3"
         },
         "schema_version": {
-          "const": "parity.prop-links.v6"
+          "const": "parity.prop-links.v7"
         },
         "checked_during_emission": {
           "const": false
@@ -1520,7 +1609,8 @@
             "pattern_fields": 32,
             "initialized_slots": 64,
             "config_imports": 32,
-            "syntax_units": 8192
+            "syntax_units": 8192,
+            "provider_pairs": 128
           }
         },
         "analysis": {
@@ -1556,7 +1646,13 @@
               "type": "array",
               "minItems": 2,
               "maxItems": 2,
-              "items": { "type": "array", "maxItems": 512, "items": { "$ref": "#/$defs/propGap" } }
+              "items": {
+                "type": "array",
+                "maxItems": 512,
+                "items": {
+                  "$ref": "#/$defs/propGap"
+                }
+              }
             },
             "matches": {
               "type": "array",

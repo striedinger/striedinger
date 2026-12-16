@@ -609,3 +609,140 @@ fn changed_initializer_cannot_inherit_a_mapped_proof_of_initialization() {
         assert!(site["initialization"].get("remaining_fragments").is_none());
     }
 }
+fn with_helper(providers: [&str; 2], extra: Option<&str>) -> Value {
+    let caller = format!(
+        "{PREFIX}import {{read as load}} from './helper';export function Page(){{const {{title}}=load();return create(View,{{title}})}}"
+    );
+    let [a, b] = [0, 1].map(|i| {
+        let mut fs = files([VIEW, MOVED][i], &caller);
+        fs.insert(
+            "helper.js".to_owned(),
+            ProjectFile {
+                path: "helper.js",
+                text: Some(providers[i]),
+            },
+        );
+        if let Some(text) = extra {
+            fs.insert(
+                "helper/index.js".to_owned(),
+                ProjectFile {
+                    path: "helper/index.js",
+                    text: Some(text),
+                },
+            );
+        }
+        fs
+    });
+    let r = json!(prop_links([&a, &b]));
+    let init = &r["matches"][0]["initialization"];
+    assert_eq!(init["remaining_calls"], 0);
+    init["plans"][0]["declarations"][0]["link"].clone()
+}
+
+#[test]
+fn resolve_exported_functions_and_distinguish_throws_and_literal_mutations() {
+    let a = "export function read(){return { title: 1 }}";
+    let b = "export function read(){return ({ 'title': 1 })}";
+    let link = with_helper([a, b], None);
+    assert_eq!(link["linked"]["module"], "helper.js");
+    assert_eq!(
+        link["linked"]["emitted_sha256"],
+        parity_core::sha256(a.as_bytes())
+    );
+    assert_eq!(
+        link["linked"]["body"]["result"]["object"][0]["field"]["value"]["literal"],
+        "1"
+    );
+    for other in [
+        "export function read(){throw {title:1}}",
+        "export function read(){return {title:2}}",
+        "export function read(){return {title:false}}",
+    ] {
+        assert_eq!(
+            with_helper([a, other], None)["unresolved"],
+            "different_body"
+        );
+    }
+    assert_eq!(with_helper([a, a], Some(a))["unresolved"], "resolution");
+}
+
+#[test]
+fn follow_stable_captures_and_check_both_sides_of_guards() {
+    let head = "import {use as consume, create} from 'library'; export const state=create(null);";
+    let guard =
+        "export function read(){const v=consume(state);if(!v)throw new Error('missing');return v}";
+    for (code, finish) in [
+        (
+            "export function read(){return consume(state)}",
+            json!("direct"),
+        ),
+        (
+            "export function read(){return consume(state)??undefined}",
+            json!("nullish_fallback"),
+        ),
+        (guard, json!({"guard_error":"'missing'"})),
+    ] {
+        let source = format!("{head}{code}");
+        let link = with_helper([&source; 2], None);
+        let f = &link["linked"]["body"]["forward"];
+        assert_eq!(f["callee"], json!({"specifier":"library","export":"use"}));
+        assert_eq!(f["finish"], finish);
+    }
+    let valid = format!("{head}{guard}");
+    for changed in [
+        valid.replace("create(null)", "create(1)"),
+        valid.replace("missing", "other"),
+        valid.replace("!v", "v"),
+        valid.replace("return v", "return state"),
+    ] {
+        assert!(
+            with_helper([&valid, &changed], None)
+                .get("unresolved")
+                .is_some()
+        );
+    }
+    for expression in [
+        valid.replace("library", "./other"),
+        valid.replace("library", "../other"),
+        valid.replace("const state", "let state"),
+        valid.replace("create(null)", "create(read())"),
+        valid.replace("consume(state)", "consume?.(state)"),
+        valid.replace("!v", "!state"),
+        valid.replace("const v", "const Error=1;const v"),
+        valid.replace("consume(state)", "consume(state,1)"),
+        format!(
+            "{head}const undefined=1;export function read(){{return consume(state)??undefined}}"
+        ),
+        format!("{head}export function read(){{const state=1;return consume(state)}}"),
+        format!("import './other';{valid}"),
+    ] {
+        assert_eq!(
+            with_helper([&expression; 2], None)["unresolved"],
+            "unsupported_provider",
+            "{expression}"
+        );
+    }
+}
+
+#[test]
+fn reject_indirect_or_mutable_providers_and_effectful_returns() {
+    for code in [
+        "export {read} from './other'",
+        "export function read(){return 1} read=()=>2",
+        "export async function read(){return 1}",
+        "export function* read(){return 1}",
+        "export function read(x=unknown()){return 1}",
+        "export function read(){return {get title(){return 1}}}",
+        "export function read(){return {title:window.value}}",
+        "export function read(){return import('./dynamic')}",
+        "export function read(){return eval('1')}",
+        "export function read(){return {__proto__:null}}",
+        "export function read(){throw new Error('x')}",
+    ] {
+        assert_eq!(
+            with_helper([code; 2], None)["unresolved"],
+            "unsupported_provider",
+            "{code}"
+        );
+    }
+}
