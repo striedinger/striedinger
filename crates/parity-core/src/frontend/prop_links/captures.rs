@@ -17,6 +17,10 @@ use serde::Serialize;
 enum Target {
     Local(Bytes),
     Imported(Named),
+    Module {
+        declaration_sha256: String,
+        offset: u32,
+    },
     Global,
 }
 
@@ -125,9 +129,34 @@ fn resolve(
         return None;
     }
     if !outer.span.contains_inclusive(span) {
-        return Some(Resolution::Free(Target::Imported(Named::new(
-            named_import(sem, id)?,
-        )?)));
+        if let Some(binding) = named_import(sem, id) {
+            return Some(Resolution::Free(Target::Imported(Named::new(binding)?)));
+        }
+        if scope.symbol_scope_id(symbol) != scope.root_scope_id()
+            || scope
+                .get_resolved_references(symbol)
+                .any(oxc_semantic::Reference::is_write)
+        {
+            return None;
+        }
+        let node = sem.symbol_declaration(symbol);
+        let declaration = match node.kind() {
+            AstKind::Function(f) if f.id.as_ref()?.span == span => f.span,
+            AstKind::VariableDeclarator(d) if identifies(&d.id, span) => {
+                let AstKind::VariableDeclaration(group) = sem.nodes().parent_kind(node.id()) else {
+                    return None;
+                };
+                if group.kind != oxc_ast::ast::VariableDeclarationKind::Const {
+                    return None;
+                }
+                group.span
+            }
+            _ => return None,
+        };
+        return Some(Resolution::Free(Target::Module {
+            declaration_sha256: sha256(declaration.source_text(sem.source_text()).as_bytes()),
+            offset: span.start - declaration.start,
+        }));
     }
     let slot = range(span);
     if !locals.iter().any(|x| x.slot == slot) {

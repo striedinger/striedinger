@@ -1,7 +1,7 @@
 use super::{
     Bytes, Frame, Site,
     captures::Layout,
-    entry::{Entry, Operation},
+    entry::{Action, Entry, Operation},
     exported,
     initialize::{Live, Pattern, parameters},
 };
@@ -144,41 +144,20 @@ impl Definitions {
         self.rename(&mut copy)?;
         (left == &copy).then_some(())
     }
-}
 
-pub(super) fn pair(
-    before: &mut Site,
-    after: &mut Site,
-    layouts: Option<&[Layout; 2]>,
-) -> Option<[Inputs; 2]> {
-    if layouts.is_none()
-        && [&before, &after]
-            .iter()
-            .any(|s| s.entry.as_ref().is_some_and(Entry::has_hoists))
-    {
-        before.entry = None;
-        after.entry = None;
-        return None;
-    }
-    let (left, right) = (before.entry.as_ref()?, after.entry.as_ref()?);
-    if left.export != right.export || left.actions.len() != right.actions.len() {
-        return None;
-    }
-    let inputs = [before.flow.take()?, after.flow.take()?];
-    let mut defs = Definitions::inputs(&inputs[0], &inputs[1])?;
-    for (x, y) in left.actions.iter().zip(&right.actions) {
-        if x.role != y.role {
+    fn step(&mut self, left: &Action, right: &Action) -> Option<()> {
+        if left.role != right.role {
             return None;
         }
-        match (&x.operation, &y.operation) {
-            (Operation::Evaluate(p), Operation::Evaluate(q)) => defs.same(p, q)?,
-            (Operation::Store { slot: i, value: p }, Operation::Store { slot: j, value: q }) => {
-                defs.same(p, q)?;
-                defs.bind(*i, *j)?;
+        match (&left.operation, &right.operation) {
+            (Operation::Evaluate(p), Operation::Evaluate(q)) => self.same(p, q)?,
+            (Operation::Call { slot: i, callee: p }, Operation::Call { slot: j, callee: q })
+            | (Operation::Store { slot: i, value: p }, Operation::Store { slot: j, value: q }) => {
+                self.same(p, q)?;
+                self.bind(*i, *j)?;
             }
             (Operation::Hoist(a), Operation::Hoist(b)) => {
-                layouts?;
-                defs.bind(a.slot, b.slot)?;
+                self.bind(a.slot, b.slot)?;
             }
             (
                 Operation::Iterate {
@@ -190,10 +169,10 @@ pub(super) fn pair(
                     value: q,
                 },
             ) if first.len() == second.len() => {
-                defs.same(p, q)?;
+                self.same(p, q)?;
                 for (i, j) in first.iter().zip(second) {
                     match (i, j) {
-                        (Some(i), Some(j)) => defs.bind(*i, *j)?,
+                        (Some(i), Some(j)) => self.bind(*i, *j)?,
                         (None, None) => {}
                         _ => return None,
                     }
@@ -201,15 +180,71 @@ pub(super) fn pair(
             }
             _ => return None,
         }
+        Some(())
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Blocker {
+    MissingEntry,
+    CaptureMismatch,
+    PathShape,
+    MissingInputs,
+    InputMismatch,
+    Fragment,
+    ActionMismatch,
+    CaptureSlots,
+    ConfigMismatch,
+}
+
+pub(super) fn pair(
+    before: &mut Site,
+    after: &mut Site,
+    layouts: Option<&[Layout; 2]>,
+) -> Result<[Inputs; 2], Blocker> {
+    let missing = before.entry.is_none() || after.entry.is_none();
+    if layouts.is_none()
+        && [&before, &after]
+            .iter()
+            .any(|s| s.entry.as_ref().is_some_and(Entry::has_hoists))
+    {
+        before.entry = None;
+        after.entry = None;
+        return Err(if missing {
+            Blocker::MissingEntry
+        } else {
+            Blocker::CaptureMismatch
+        });
+    }
+    let left = before.entry.as_ref().ok_or(Blocker::MissingEntry)?;
+    let right = after.entry.as_ref().ok_or(Blocker::MissingEntry)?;
+    if left.export != right.export || left.actions.len() != right.actions.len() {
+        return Err(Blocker::PathShape);
+    }
+    let inputs = [
+        before.flow.take().ok_or(Blocker::MissingInputs)?,
+        after.flow.take().ok_or(Blocker::MissingInputs)?,
+    ];
+    let mut defs = Definitions::inputs(&inputs[0], &inputs[1]).ok_or(Blocker::InputMismatch)?;
+    for (x, y) in left.actions.iter().zip(&right.actions) {
+        let problem = match (&x.operation, &y.operation) {
+            (Operation::Fragment, _) | (_, Operation::Fragment) => Blocker::Fragment,
+            _ => Blocker::ActionMismatch,
+        };
+        defs.step(x, y).ok_or(problem)?;
     }
     if let Some([a, b]) = layouts {
         for (p, q) in a.locals.iter().zip(&b.locals) {
             if !defs.0.contains(&(p.slot, q.slot)) {
-                return None;
+                return Err(Blocker::CaptureSlots);
             }
         }
     }
-    let mut copy = after.plan.as_ref()?.clone();
-    defs.fields(&mut copy)?;
-    (before.plan.as_ref()? == &copy).then_some(inputs)
+    let mut copy = after.plan.as_ref().ok_or(Blocker::ConfigMismatch)?.clone();
+    defs.fields(&mut copy).ok_or(Blocker::ConfigMismatch)?;
+    if before.plan.as_ref() != Some(&copy) {
+        return Err(Blocker::ConfigMismatch);
+    }
+    Ok(inputs)
 }

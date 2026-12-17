@@ -51,6 +51,13 @@ def caller_inventory(report):
             "allocation_only": sum(item.get("allocation_only", 0) for item in matches),
             "assumed_coercions": sum(item.get("assumed_coercions", 0) for item in matches),
             "flow": sum("flow" in item for item in matches),
+            "flow_blockers": dict(Counter(item["flow_blocker"] for item in matches if "flow" not in item)),
+            "entry_status": [dict(Counter(item["sites"][side]["entry_status"]["kind"] for item in matches))
+                             for side in range(2)],
+            "both_entries_planned": sum(all(site["entry_status"]["kind"] == "planned" for site in item["sites"])
+                                        for item in matches),
+            "flow_assumed_initializers": sum("call" in action["operation"] for item in matches if "flow" in item
+                                              for action in item["entry"][0]["actions"]),
             "capture_layout": {
                 "sites": len(layouts),
                 "modules": len({item["caller"] for item in layouts}),
@@ -59,6 +66,7 @@ def caller_inventory(report):
                 "functions": len(functions),
                 "locals": sum("local" in t for t in targets),
                 "imports": sum("imported" in t for t in targets),
+                "module_cells": sum("module" in t for t in targets),
                 "globals": targets.count("global")},
             "assumed_expression_calls": {
                 "sites": sum(bool(item.get("assumed_expression_calls")) for item in matches),

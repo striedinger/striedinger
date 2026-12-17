@@ -72,6 +72,7 @@ pub(super) struct Action {
 #[serde(rename_all = "snake_case")]
 pub(super) enum Role {
     Declaration,
+    Effect,
     Factory,
     Tag,
     Element,
@@ -155,10 +156,10 @@ impl<'env> Path<'env> {
             && call.arguments.is_empty()
         {
             direct(self.lower.sem, call)?;
-            return Some(Operation::Call {
-                slot,
-                callee: self.lower.expr(&call.callee, 0)?,
-            });
+            let callee @ Expr::Read(_) = self.lower.expr(&call.callee, 0)? else {
+                return None;
+            };
+            return Some(Operation::Call { slot, callee });
         }
         Some(Operation::Store {
             slot,
@@ -167,6 +168,9 @@ impl<'env> Path<'env> {
     }
 
     fn statement(&mut self, stmt: &Statement<'_>) -> Option<()> {
+        if let Statement::ExpressionStatement(statement) = stmt {
+            return self.eval(Role::Effect, &statement.expression);
+        }
         if let Statement::IfStatement(branch) = stmt {
             let early = match &branch.consequent {
                 Statement::BlockStatement(block) => {
@@ -263,22 +267,43 @@ impl<'env> Path<'env> {
     }
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case", tag = "kind", content = "source")]
+pub(super) enum Status {
+    ConfigUnavailable,
+    NoExport,
+    UnsupportedCaller(Bytes),
+    NoFinalReturn(Bytes),
+    MissingLayout(Bytes),
+    UnsupportedStatement(Bytes),
+    UnsupportedPath(Bytes),
+    Planned,
+}
+
 pub(super) fn entry(
     sem: &Semantic<'_>,
     call: &CallExpression<'_>,
     boundary: u32,
     layout: Option<&Layout>,
-) -> Option<(Entry, Option<Frame>)> {
-    let f = exported(sem.nodes().program()).find(|f| f.span.contains_inclusive(call.span))?;
-    let id = f.id.as_ref()?;
+) -> Result<(Entry, Option<Frame>), Status> {
+    let f = exported(sem.nodes().program())
+        .find(|f| f.span.contains_inclusive(call.span))
+        .ok_or(Status::NoExport)?;
+    let unsupported = || Status::UnsupportedCaller(range(f.span));
+    let id = f.id.as_ref().ok_or_else(unsupported)?;
     if f.r#async || id.name.len() > 256 {
-        return None;
+        return Err(unsupported());
     }
-    stable(sem.scoping(), id)?;
-    let body = f.body.as_ref()?;
-    let (Statement::ReturnStatement(ret), prior) = body.statements.split_last()? else {
-        return None;
+    stable(sem.scoping(), id).ok_or_else(unsupported)?;
+    let body = f.body.as_ref().ok_or_else(unsupported)?;
+    let Some((Statement::ReturnStatement(ret), prior)) = body.statements.split_last() else {
+        return Err(Status::NoFinalReturn(range(body.span)));
     };
+    let target = ret
+        .argument
+        .as_ref()
+        .filter(|v| v.span().contains_inclusive(call.span))
+        .ok_or(Status::UnsupportedPath(range(ret.span)))?;
     let mut path = Path {
         lower: Lower::entry(sem, boundary, call.span),
         target: call.span,
@@ -290,23 +315,26 @@ pub(super) fn entry(
                 Role::Declaration,
                 Span::new(f.source[0], f.source[1]),
                 Some(Operation::Hoist(Box::new(f.clone()))),
-            )?;
+            )
+            .ok_or(Status::UnsupportedStatement(f.source))?;
         }
     }
     for stmt in prior {
         if matches!(stmt, Statement::FunctionDeclaration(_)) {
-            layout?;
+            layout.ok_or(Status::MissingLayout(range(stmt.span())))?;
         } else {
-            path.statement(stmt)?;
+            path.statement(stmt)
+                .ok_or(Status::UnsupportedStatement(range(stmt.span())))?;
         }
     }
-    path.descend(ret.argument.as_ref()?)?;
+    path.descend(target)
+        .ok_or(Status::UnsupportedPath(range(ret.span)))?;
     let fragments = path
         .actions
         .iter()
         .filter(|a| matches!(a.operation, Operation::Fragment))
         .count();
-    Some((
+    Ok((
         Entry {
             export: id.name.to_string(),
             body_start: body.span.start,

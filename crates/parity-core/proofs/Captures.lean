@@ -20,11 +20,12 @@ def relocate (slots : List Nat) (info : Declaration) : Option Declaration :=
   let captures := info.captures
   if unique (captures.map Prod.fst) && captures.all (fun p => match p.2 with
       | .cell i => slots.contains i
-      | .globalName | .imported _ _ => true) then
+      | .moduleCell _ _ | .globalName | .imported _ _ => true) then
     some { info with captures := captures.map fun (name, target) =>
       (name, match target with
       | .cell i => .cell (Init.locate slots i)
       | .imported a b => .imported a b
+      | .moduleCell code offset => .moduleCell code offset
       | .globalName => .globalName) }
   else none
 

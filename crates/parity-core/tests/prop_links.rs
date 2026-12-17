@@ -1431,3 +1431,106 @@ fn distinguish_deferred_calls_from_allocation_only_and_live_reads() {
     assert_eq!(row["evaluation"], "from_bindings");
     assert!(row.get("flow").is_none() && row.get("initialization").is_none());
 }
+
+#[test]
+fn preserve_expression_statements_and_live_initializer_calls() {
+    let src = format!(
+        r#"{PREFIX}import {{useEffect, read}} from "hooks";
+export function Page(data){{
+    const state = read();
+    data.ready && data.notify(state);
+    useEffect(function watch(){{data.changed(state);}}, [state]);
+    if (!state) return null;
+    return {CALL};
+}}"#
+    );
+    let moved = src.replace("function Page", "function  Page");
+    let report = check([VIEW, MOVED], [&src, &moved]);
+    let row = &report["matches"][0];
+    assert!(row["flow"].is_array());
+    assert!(row.get("flow_blocker").is_none());
+    let actions = &row["entry"][0]["actions"];
+    assert_eq!(
+        actions[0]["operation"]["call"]["callee"]["read"],
+        row["flow"][0]["imports"][0]["slot"]
+    );
+    assert_eq!(actions[1]["role"], "effect");
+    assert!(actions[1]["operation"]["evaluate"]["logical"].is_object());
+    assert_eq!(actions[2]["role"], "effect");
+    assert_eq!(actions[3]["role"], "falsy");
+    assert_eq!(row["assumed_expression_calls"], 2);
+    for changed in [
+        moved.replace("data.notify", "data.log"),
+        moved.replace("data.changed", "data.updated"),
+        moved.replace("data.ready &&", "data.ready ||"),
+        moved.replace("hooks", "other"),
+        moved.replace("read();", "read(); read();"),
+        moved.replace("data.ready && data.notify(state);", ""),
+        moved.replace("read();", "read;"),
+    ] {
+        let result = check([VIEW, MOVED], [&src, &changed]);
+        let m = &result["matches"][0];
+        assert!(m.get("flow").is_none(), "{changed}");
+        assert!(m["flow_blocker"].is_string());
+    }
+}
+
+#[test]
+fn record_the_first_path_barrier_and_keep_fragments_out_of_flow() {
+    let src = |stmt: &str| format!("{PREFIX}export function Page(data){{{stmt}return {CALL};}}");
+    let side = src("while(data) break;");
+    let report = check([VIEW, MOVED], [&side; 2]);
+    let m = &report["matches"][0];
+    assert_eq!(m["flow_blocker"], "missing_entry");
+    let status = &m["sites"][0]["entry_status"];
+    assert_eq!(status["kind"], "unsupported_statement");
+    let start = side.find("while").unwrap();
+    assert_eq!(
+        status["source"],
+        json!([start, start + "while(data) break;".len()])
+    );
+    let unresolved = src("unknown(data);");
+    let report = check([VIEW, MOVED], [&unresolved; 2]);
+    assert_eq!(report["matches"][0]["flow_blocker"], "missing_inputs");
+    let fragment = src("data.value++;");
+    let report = check([VIEW, MOVED], [&fragment; 2]);
+    let m = &report["matches"][0];
+    assert_eq!(m["flow_blocker"], "fragment");
+    assert_eq!(m["entry"][0]["actions"][0]["operation"], "fragment");
+    assert_eq!(m["entry"][0]["fragments"], 1);
+    assert!(m.get("flow").is_none());
+}
+
+#[test]
+fn compare_hoisted_captures_by_stable_module_origin() {
+    let src = format!(
+        "{PREFIX}const [head, tail] = items; function format(x){{return x}}
+    export function Page(data){{function pick(){{return format(tail)}}return {CALL}}}"
+    );
+    let moved = src.replace("const [", "const extra = 0; const [");
+    let report = check([VIEW, MOVED], [&src, &moved]);
+    let m = &report["matches"][0];
+    assert!(m["flow"].is_array());
+    let captures = &m["capture_layout"][0]["functions"][0]["captures"];
+    assert_eq!(captures[0]["target"]["module"]["offset"], "function ".len());
+    assert_eq!(
+        captures[1]["target"]["module"]["offset"],
+        "const [head, ".len()
+    );
+    for changed in [
+        moved.replace("items", "others"),
+        moved.replace("head, tail", "tail, head"),
+        moved.replace("return x", "return 0"),
+        moved.replace("const [", "let ["),
+        moved.replace(
+            "export function Page",
+            "format = other; export function Page",
+        ),
+        moved.replace("Page(data)", "Page(data, tail)"),
+    ] {
+        let report = check([VIEW, MOVED], [&src, &changed]);
+        let row = &report["matches"][0];
+        assert!(row.get("capture_layout").is_none(), "{changed}");
+        assert!(row.get("flow").is_none());
+    }
+}

@@ -203,11 +203,35 @@ Keep the page above on both sides. Insert `export const version = 2;` before the
 2. Find the matching `slot` in that side's `locals`. The `kind` is `constant`. The zero-based `index` counts body statements for constants and functions, or parameters for a parameter binding. The `offset` locates the identifier inside its declaration in UTF-8 bytes.
 3. Compare the origins across sides. Swapping `title` and `detail` in the pattern changes the captured position even if the function text stays identical. The flow policy blocks that edit. For an imported target, changing the source module or export also invalidates the layout.
 
-A layout can be present without `flow`. It says which binding a function captures, leaving the binding's runtime value and later invocation open. Check `flow` separately when you need the path from caller arguments. Neither field certifies an event handler's behavior. Regenerate older artifacts for the v13 nested report.
+For a `module` target, compare the emitted declaration hash and the identifier offset within it. A top-level function can read a changed dependency even when the declaration is identical. Correspondence of the external environment is an assumption.
+
+A layout can be present without `flow`. It says which binding a function captures, leaving the binding's runtime value and later invocation open. Check `flow` separately when you need the path from caller arguments. Neither field certifies an event handler's behavior. Regenerate older artifacts for the v14 nested report.
+
+### Find the first caller flow blocker
+
+Use a `prove-props` report, including one blocked by `--require-flow`. This example lists unresolved pairs and the original and candidate path diagnostics.
+
+```sh
+jq '.binding.prop_links.analysis.matches[] | select(.flow_blocker) |
+    {caller, flow_blocker, sides: [.sites[] | {call, entry_status}]}' proof.json
+```
+
+Each match has either `flow` or `flow_blocker`. A blocker records the first unsuccessful check. The report does not assert that the two programs differ.
+
+| Blocker                               | What to inspect                                                                                                                                                              |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `missing_entry`                       | Check each site's `entry_status.kind`. A `source` range is a half-open UTF-8 byte span in the emitted caller. A missing layout points at the first declaration requiring it. |
+| `capture_mismatch` or `capture_slots` | Compare function text and lexical origins. Check that captured caller cells belong to corresponding slots.                                                                   |
+| `path_shape` or `action_mismatch`     | Compare the exported function, ordered effects, branches, stores and reads leading to the config.                                                                            |
+| `missing_inputs` or `input_mismatch`  | Check parameter patterns, supported binding origins, live imports and limits on both sides.                                                                                  |
+| `fragment`                            | An earlier operation needs an assumed transition. Inspect `entry[].actions` when a shared path is available.                                                                 |
+| `config_mismatch`                     | The config reads did not resolve to the same expressions under the derived slot map.                                                                                         |
+
+`planned` describes one side only. Even a pair of planned paths may diverge or contain fragments. An `effect` action discards an expression statement's normal result, retains effects and stops on a throw. For `const state = read()` from a named import, `operation.call.callee.read` identifies the live import slot. Each such flow step assumes matching call behavior. Look for separate body evidence under `initialization`. Neither registration of a callback nor allocation of its closure verifies its future behavior.
 
 ### Read expression call evidence
 
-In `parity.prop-proof.v13`, inspect each object under `binding.prop_links.analysis.matches`. For a prop such as `title={format(data.title, [active && data.detail])}`, the first field's `arguments[0][0].field.value.call` records the original call. Use `arguments[1]` for the candidate.
+In `parity.prop-proof.v14`, inspect each object under `binding.prop_links.analysis.matches`. For a prop such as `title={format(data.title, [active && data.detail])}`, the first field's `arguments[0][0].field.value.call` records the original call. Use `arguments[1]` for the candidate.
 
 | Field                      | Meaning                                                                                                               |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -216,7 +240,7 @@ In `parity.prop-proof.v13`, inspect each object under `binding.prop_links.analys
 | `call.arguments`           | Expressions in source order. An `array` contains its element plans. A `logical` node carries `op`, `left` and `right` |
 | `assumed_expression_calls` | Count on the match of render-time non-JSX calls in the config and recorded caller path, counted once across the pair  |
 
-The count includes calls on both sides of a conditional, even when only one branch can run. It is absent for `paired_values`. A zero count says nothing about opaque fragments, implicit getter calls or operations inside linked helpers. Inspect `initialization.plans[].declarations[].link` separately. The `--require-linked-calls` policy rejects a positive count. Other policies can prove agreement under corresponding external behavior. No policy here checks an installed package's implementation.
+The count includes calls on both sides of a conditional, even when only one branch can run. It is absent for `paired_values`. A zero count says nothing about opaque fragments, zero-argument initializer steps, implicit getter calls or operations inside linked helpers. Inspect `initialization.plans[].declarations[].link` separately. The `--require-linked-calls` policy rejects a positive count. Other policies can prove agreement under corresponding external behavior. No policy here checks an installed package's implementation.
 
 The evaluator reads the function before either argument. A thrown `title` getter stops the array evaluation and the call. A falsy `active` skips the `detail` getter and supplies that falsy value in the array. Changing `&&` to `??` changes which inputs read `detail`. The proof rejects this edit without presuming a runtime type for `active`.
 

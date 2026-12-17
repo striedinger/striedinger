@@ -69,8 +69,18 @@ def effects (take : Nat) : Effects (List Key) Nat where
 
 def externalStep : Fragments (List Key) Nat := fun a s => (s ++ [a.start], .error 99)
 
+def orderedEffects : List Action := [
+  ⟨.effect, 3, 9, .evaluate (.get (.read 0) 12)⟩,
+  ⟨.effect, 10, 14, .evaluate (.read 0)⟩,
+  ⟨.field, 15, 22, .evaluate (.get (.read 0) 13)⟩]
+
+example : walk (machine 0 0) (effects 0) externalStep [] orderedEffects =
+    ([12, 13], .ok .reached) := rfl
+example : walk (machine 0 12) (effects 0) externalStep [] orderedEffects =
+    ([12], .error 12) := rfl
+
 def path : List Action := [
-  ⟨.declaration, 0, 15, .call0 1 (.read 0)⟩,
+  ⟨.declaration, 0, 15, .call0 1 0⟩,
   ⟨.falsy, 16, 19, .evaluate (.negate (.read 1))⟩,
   ⟨.field, 20, 25, .evaluate (.get (.read 0) 11)⟩,
   ⟨.truthy, 26, 30, .evaluate (.read 1)⟩]
@@ -268,6 +278,17 @@ example : Flow.compile { routePlan 10 20 30 with path := [] } = none := rfl
 example : Flow.compile { routePlan 10 20 30 with path := [
     ⟨.declaration, 1, 2, .fragment⟩] } = none := rfl
 example : Flow.compile { routePlan 10 20 30 with config := handler 10 40 } = none := rfl
+
+def importedCall (slot : Nat) : Flow.Plan := { routePlan 10 20 30 with path := [
+    ⟨.declaration, 3, 4, .call0 20 slot⟩,
+    ⟨.effect, 5, 6, .evaluate (.get (.read 20) 6)⟩] }
+
+example : Flow.compile (importedCall 10) = none := rfl
+example : Flow.compile (importedCall 20) = none := rfl
+example : (Flow.compile (importedCall 30)).map (Flow.run (machine 0 0) inputs (effects 2) [] []) =
+    some ([8, 10], .error 10) := rfl
+example : (Flow.compile (importedCall 30)).map (Flow.run (machine 0 0) inputs (effects 1) [] []) =
+    some ([8, 10, 6, 8], .ok (some [(7, 1), (8, 12)])) := rfl
 
 def simulate (args : List Nat) (stop : Nat) :=
   (Flow.compile (routePlan 10 20 30)).map (Flow.run (machine 0 stop) inputs (effects 0) args [])
