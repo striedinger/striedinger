@@ -193,11 +193,21 @@ export function Page(items) {
 
 Run `prove-props --require-flow` with a fresh artifact path. Inspect `entry[0].actions` on the matched site. The first operation is `hoist` because `submit` exists before the first statement. The next operation stores that value in `handler`. The `iterate.slots` list contains the spans for `title` and `detail` with a JSON `null` for the skipped element. This marker consumes a step without binding a name. Compare the first span to the read for the title prop. Even if that read is unchanged, an error closing the iterator can prevent the button from being reached.
 
-The [iterator and declaration model](../../parity-core/docs/emission.md#prove-the-binding-move-for-a-particular-jsx-caller) assumes the same runtime behavior on each side. It covers allocation of `submit` under identical emitted caller code. It excludes invocation, including indirect invocation during initialization. Changing the body, using a rest pattern or adding an element default blocks this flow proof. A weaker site proof can still succeed, so keep the policy flag when checking the artifact.
+The [iterator and declaration model](../../parity-core/docs/emission.md#prove-the-binding-move-for-a-particular-jsx-caller) assumes the same runtime behavior on each side. It checks allocation of `submit` even if the enclosing module changes, provided the declaration and its captured bindings match. It excludes invocation, including indirect invocation during initialization. Changing the body, using a rest pattern or adding an element default blocks this flow proof. A weaker site proof can still succeed, so keep the policy flag when checking the artifact.
+
+### Check a closure after moving its caller
+
+Keep the page above on both sides. Insert `export const version = 2;` before the candidate page function and run the same flow command with a fresh path. The binding spans shift. In `binding.prop_links.analysis.matches[0]`, inspect `capture_layout[0]` for the original and `capture_layout[1]` for the candidate.
+
+1. Find `submit` in `functions`. Compare its `code_sha256` and inspect `captures`. The target of `detail` is a `local` span.
+2. Find the matching `slot` in that side's `locals`. The `kind` is `constant`. The zero-based `index` counts body statements for constants and functions, or parameters for a parameter binding. The `offset` locates the identifier inside its declaration in UTF-8 bytes.
+3. Compare the origins across sides. Swapping `title` and `detail` in the pattern changes the captured position even if the function text stays identical. The flow policy blocks that edit. For an imported target, changing the source module or export also invalidates the layout.
+
+A layout can be present without `flow`. It says which binding a function captures, leaving the binding's runtime value and later invocation open. Check `flow` separately when you need the path from caller arguments. Neither field certifies an event handler's behavior. Regenerate older artifacts for the v12 nested report.
 
 ### Read expression call evidence
 
-In `parity.prop-proof.v11`, inspect each object under `binding.prop_links.analysis.matches`. For a prop such as `title={format(data.title, [active && data.detail])}`, the first field's `arguments[0][0].field.value.call` records the original call. Use `arguments[1]` for the candidate.
+In `parity.prop-proof.v12`, inspect each object under `binding.prop_links.analysis.matches`. For a prop such as `title={format(data.title, [active && data.detail])}`, the first field's `arguments[0][0].field.value.call` records the original call. Use `arguments[1]` for the candidate.
 
 | Field                      | Meaning                                                                                                               |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------- |

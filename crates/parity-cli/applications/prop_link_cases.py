@@ -363,15 +363,15 @@ process.stdout.write(peers.resolve("react/package.json"));"""
 
 def check_trace_model():
     models = ROOT / "crates/parity-core/proofs"
-    source = b"".join((models / name).read_bytes() for name in ("DataProps.lean", "PropLinks.lean", "Evaluation.lean", "Arguments.lean", "Iterator.lean", "CallerEntry.lean", "SlotMap.lean", "Initialize.lean", "CallerFlow.lean"))
-    if hashlib.sha256(source).hexdigest() != "11e4b93f9d84ac506e032fd9f42dfe92ae99a89d728b3c0a703a073ab0e59a4e":
+    source = b"".join((models / name).read_bytes() for name in ("DataProps.lean", "PropLinks.lean", "Evaluation.lean", "Arguments.lean", "Iterator.lean", "CallerEntry.lean", "SlotMap.lean", "Initialize.lean", "Captures.lean", "CallerFlow.lean"))
+    if hashlib.sha256(source).hexdigest() != "e5c7ec29340fcfc172f1937ebcc6dba3d22f128577f941b310b3f07bf0435423":
         raise ValueError("Unexpected argument model")
     trace = Path(__file__).with_name("argument-trace.lean").read_bytes()
     result = subprocess.run(["lean", "-M2048", "-T200000", "--stdin"], input=source + trace,
                             capture_output=True, timeout=20, check=True)
     expected = [f"'Parity.{name}' does not depend on any axioms" for name in
                 ("DataProps.relocation", "PropLinks.verify", "PropLinks.verifyBranches", "PropLinks.arguments",
-                 "PropLinks.entry", "PropLinks.noFragments", "PropLinks.invokeRename", "PropLinks.mapped", "PropLinks.Init.independentCalls", "PropLinks.Init.prove", "PropLinks.Flow.prove")]
+                 "PropLinks.entry", "PropLinks.noFragments", "PropLinks.invokeRename", "PropLinks.mapped", "PropLinks.Init.independentCalls", "PropLinks.Init.prove", "PropLinks.Captures.prove", "PropLinks.Flow.prove")]
     if result.stderr or result.stdout.decode().splitlines() != expected:
         raise RuntimeError("Unaudited argument proof dependencies")
 
@@ -712,6 +712,34 @@ export function Panel({data, enabled = true}) {
                  BINDINGS.replace(",,other", ",,...other"), BINDINGS.replace("[title", "[title = 0")]:
         (roots[1] / "parent.tsx").write_text(edit)
         run("--check-lean", "UNSUPPORTED", flow=True)
+    original = ('import {send} from "library";\n' +
+                BINDINGS.replace("bindings(data)", "bindings(data, spare)").replace("return other", "return send(other, data)"))
+    candidate = original.replace("spare", "ignored")
+    for root, source in zip(roots, (original, candidate), strict=True):
+        (root / "parent.tsx").write_text(source)
+    proof = folder / "captures.lean"
+    result = run("--emit-lean", "PROVEN_EQUIVALENT", flow=True)
+    run("--check-lean", "PROVEN_EQUIVALENT", flow=True)
+    row, = result["binding"]["prop_links"]["analysis"]["matches"]
+    left, right = row.pop("capture_layout")
+    if proofs.is_valid(result):
+        raise RuntimeError("Accepted a hoist without capture evidence")
+    row["capture_layout"] = [left, right]
+    if (left["locals"][0]["slot"] == right["locals"][0]["slot"]
+            or left["functions"][0]["captures"][0]["target"]["imported"]["export"] != "send"
+            or [origin["kind"] for origin in left["locals"]] != ["constant", "parameter"]
+            or b"Captures.Agree" not in proof.read_bytes() or b"Flow.Agree" not in proof.read_bytes()):
+        raise RuntimeError("Missing relocated cell, import or declaration proof")
+    left["functions"][0]["captures"][0]["target"] = {"local": [1, 2], "global": "send"}
+    if proofs.is_valid(result):
+        raise RuntimeError("Accepted conflicting capture targets")
+    for edit in [candidate.replace("data, ignored", "ignored, data"), candidate.replace("library", "other"),
+                 candidate.replace("{send}", "{other as send}"), candidate.replace(",,other", ",other,")]:
+        (roots[1] / "parent.tsx").write_text(edit)
+        report = run("--check-lean", "UNSUPPORTED", flow=True)
+        if any("capture_layout" in m for m in report["binding"]["prop_links"]["analysis"]["matches"]):
+            raise RuntimeError("Accepted changed capture origin")
+    print("Checked captures across changed callers, parameter order, live imports and shifted slots")
     print("Checked iterator steps, abrupt completion, close and hoisted function allocation")
     print("Checked changed caller flow, incoming definitions, guards, earlier effects and live imports")
     print("Checked deferred closure creation, live captures, callback completion, linked initializer calls, binding initialization, caller entry, fragment restrictions, JSX argument plans, proxy traces, React pass-through, changed reads, escapes and strict proof integrity")
