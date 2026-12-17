@@ -1,3 +1,4 @@
+pub(crate) mod application;
 mod batch;
 pub(crate) mod choice;
 pub(crate) mod controls;

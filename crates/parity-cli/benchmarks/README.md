@@ -1,5 +1,27 @@
 # Parity benchmarks
 
+## Application graph
+
+[Reproduce the measurement](application-graph.py) from the repository root with both historical commits available and an unused output directory.
+
+```sh
+cargo build --release -p parity-cli --locked
+python3 crates/parity-cli/benchmarks/application-graph.py /tmp/parity-graph-run
+```
+
+The full comparison uses `apps/web` at `7a3cf79aa607462cf73782ca5bc2a707d70b080a` and `c67459fc59bb23edbadb230d3e4129dc9e45e2db`. The controlled comparisons take only the 12 parameter relocations from the candidate and keep all other files at the baseline. Each includes the providers' transitive local dependencies. The last two also include all 109 direct importers and their dependencies, including literal worker targets. The harness checks every emitted module digest against its historical counterpart.
+
+| Comparison                          | Modules before / after | Result            | Total ms | Graph ms | Lean ms |
+| ----------------------------------- | ---------------------- | ----------------- | -------: | -------: | ------: |
+| Full Git revisions                  | 2,647 / 2,655          | UNSUPPORTED       |    6,753 |      522 |     438 |
+| Providers                           | 172 / 172              | PROVEN_EQUIVALENT |    1,130 |        8 |     530 |
+| With importers                      | 822 / 822              | UNSUPPORTED       |    2,788 |       76 |     435 |
+| With importers and `--bundler-urls` | 822 / 822              | PROVEN_EQUIVALENT |    2,589 |       72 |     440 |
+
+Numbers are independent medians of three consecutive warm-filesystem trials after a warmup, each with fresh processes, in table order. Linux x86-64 AMD EPYC 9V74, four-CPU quota, Rust 1.100.1 release build, TypeScript 7.0.2 with two compiler threads and Lean 4.36.0. Total is the CLI's internal duration before JSON output. It includes Git access for the full comparison. The graph and proof columns exclude compilation and input preparation. Repeated graph contents and snapshot digests matched.
+
+The full comparison left 430 changed executions, 142 dependency changes and eight new modules unmatched, plus four artifact gaps. The two importer runs differ by the [URL host contract](../../parity-core/docs/application-graph.md#follow-worker-requests) covering 13 module URL sites. The controlled result does not extend to the full rewrite or to a production build.
+
 ## Mixed proof replay
 
 [Four paired trials](proof-batch.json) at `b02417d` measured a **2.74× speedup** for the same four source-bound proofs in one invocation. Both modes verified current file contents and grammars. The samples included a factored mask, a complemented bitwise conjunction and two boolean control-flow rewrites.

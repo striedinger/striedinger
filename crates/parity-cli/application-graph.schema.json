@@ -1,0 +1,721 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:parity:application-graph:v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "semantic_model",
+    "specification_revision",
+    "assumptions",
+    "observable_equivalence",
+    "trusted_computing_base",
+    "compiler",
+    "resource_budget",
+    "scope",
+    "input_domain",
+    "bundler_urls",
+    "parity",
+    "compiler_ms",
+    "duration_ms",
+    "status"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "parity.application-graph.v1"
+    },
+    "semantic_model": {
+      "const": "contextual-esm-v1"
+    },
+    "specification_revision": {
+      "const": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1"
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "observable_equivalence": {
+      "const": "Same initialization order of observable actions, live exports, effects, alias relationships, completions and divergence under corresponding schedules. Includes calls, JSX dispatch and deferred execution through unchanged contexts."
+    },
+    "trusted_computing_base": {
+      "const": [
+        "Git, filesystem, SHA-256, pinned TypeScript compiler and libraries, Oxc parser and binding resolution",
+        "Parity dependency resolution, source alignment, contextual rule selection and composition, correspondence to ECMAScript and the host contract",
+        "Lean 4.36.0 kernel and toolchain for generic laws only"
+      ]
+    },
+    "compiler": {
+      "const": {
+        "libraries_sha256": "5ea718c4cb8821451f1c65518847d16124f5cf75a466681bd1c0b0f653917e56",
+        "options": {
+          "allowJs": true,
+          "isolatedModules": true,
+          "jsx": "react-jsx",
+          "module": "ESNext",
+          "moduleDetection": "force",
+          "newLine": "lf",
+          "noCheck": true,
+          "noEmitOnError": true,
+          "noResolve": true,
+          "outDir": "out",
+          "rootDir": "source",
+          "target": "ESNext",
+          "types": [],
+          "verbatimModuleSyntax": true
+        },
+        "platform": "linux-x64",
+        "sha256": "4f2de678286401759b3fb4475bafe35b8f32b4b3a07d92642bbf37eadc9b34a4",
+        "version": "7.0.2"
+      }
+    },
+    "resource_budget": {
+      "const": {
+        "address_space_mib": 3072,
+        "compiler_seconds_per_tree": 60,
+        "compiler_threads": 2,
+        "cpu_seconds_per_tree": 45,
+        "files_per_tree": 20000,
+        "lean_seconds": 20,
+        "link_steps_per_name": 256,
+        "link_steps_per_tree": 1000000,
+        "module_bytes": 65536,
+        "requests_per_tree": 100000,
+        "rewrite_syntax_units": 8192,
+        "tree_mib": 128,
+        "unresolved_bindings_per_tree": 10000
+      }
+    },
+    "scope": {
+      "const": "Every original emitted module as a public entry, all candidate modules accounted for. No claim about other builds, source reflection, framework transforms, routing or deployment."
+    },
+    "input_domain": {
+      "const": "All ECMAScript values including nullish inputs, proxies, accessors and shared objects in corresponding realms under the stated host contract."
+    },
+    "bundler_urls": {
+      "type": "boolean"
+    },
+    "parity": {
+      "type": "string"
+    },
+    "compiler_ms": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number",
+        "minimum": 0
+      }
+    },
+    "duration_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "status": {
+      "enum": ["PROVEN_EQUIVALENT", "UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"]
+    },
+    "origin": {
+      "type": "object"
+    },
+    "snapshot_sha256": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/hash"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "emitted_snapshot_sha256": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/hash"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "analysis_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "diagnostic": {
+      "type": "string"
+    },
+    "artifact_gaps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "sources", "sha256"],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": ["string", "null"]
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "sha256": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/hash"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "required": ["modules", "artifact_gaps", "blocked_module_sides", "unresolved"],
+      "properties": {
+        "modules": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "artifact_gaps": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "blocked_module_sides": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unresolved": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "graph": {
+      "type": "object",
+      "required": ["trees", "modules", "unresolved", "boundaries"],
+      "properties": {
+        "trees": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "$ref": "#/$defs/module"
+            }
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "modules": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "unresolved": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "boundaries": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "rules": {
+      "type": "object",
+      "required": ["sha256", "theorems", "scope", "axioms", "lean", "duration_ms"],
+      "properties": {
+        "sha256": {
+          "const": "d3d8b88e86eb9e01c53150c376d71aa618435bf53114dd1695dda8b3f9431111"
+        },
+        "theorems": {
+          "const": [
+            "relocate",
+            "eliminate",
+            "awaitMethod",
+            "select",
+            "insertInert",
+            "Parity.Callback.sameHistory"
+          ]
+        },
+        "scope": {
+          "type": "string"
+        },
+        "axioms": {
+          "const": []
+        },
+        "lean": {
+          "type": "string"
+        },
+        "duration_ms": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "span": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "request": {
+      "type": "object",
+      "required": ["kind", "specifier", "target", "names"],
+      "properties": {
+        "kind": {
+          "enum": ["import", "dynamic", "reexport", "star", "module_url", "json"]
+        },
+        "specifier": {
+          "type": "string"
+        },
+        "target": {
+          "type": ["string", "null"]
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "asset": {
+          "type": "object",
+          "required": ["path", "sha256"],
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "sha256": {
+              "$ref": "#/$defs/hash"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "module": {
+      "type": "object",
+      "required": ["sha256", "requests", "inventory", "barriers", "unresolved_bindings"],
+      "properties": {
+        "sha256": {
+          "$ref": "#/$defs/hash"
+        },
+        "requests": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/request"
+          }
+        },
+        "inventory": {
+          "type": "object",
+          "required": ["calls", "methods", "jsx_factories", "awaits", "asynchronous_functions"],
+          "properties": {
+            "calls": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "methods": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "jsx_factories": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "awaits": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "asynchronous_functions": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "barriers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unresolved_bindings": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "evidence": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["rule"],
+          "properties": {
+            "rule": {
+              "const": "identity"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["rule", "method"],
+          "properties": {
+            "rule": {
+              "const": "syntax"
+            },
+            "method": {
+              "enum": ["binding", "comment", "layout", "call_group"]
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["rule", "leaf"],
+          "properties": {
+            "rule": {
+              "const": "extraction"
+            },
+            "leaf": {
+              "type": "object",
+              "required": ["name", "module", "declaration", "imported", "exported"],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "module": {
+                  "type": "string"
+                },
+                "declaration": {
+                  "$ref": "#/$defs/span"
+                },
+                "imported": {
+                  "$ref": "#/$defs/span"
+                },
+                "exported": {
+                  "$ref": "#/$defs/span"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["rule", "owner"],
+          "properties": {
+            "rule": {
+              "const": "private"
+            },
+            "owner": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["rule", "binding"],
+          "properties": {
+            "rule": {
+              "const": "relocation"
+            },
+            "binding": {
+              "type": "object",
+              "required": [
+                "export",
+                "declarations",
+                "patterns",
+                "properties",
+                "defaults",
+                "input",
+                "initializer",
+                "rest",
+                "parameter_side"
+              ],
+              "properties": {
+                "export": {
+                  "type": "string"
+                },
+                "declarations": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/span"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "patterns": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/span"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "properties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "maxItems": 64
+                },
+                "defaults": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "input": {
+                  "$ref": "#/$defs/span"
+                },
+                "initializer": {
+                  "$ref": "#/$defs/span"
+                },
+                "rest": {
+                  "type": "boolean"
+                },
+                "parameter_side": {
+                  "enum": [0, 1]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["rule", "plan"],
+          "properties": {
+            "rule": {
+              "const": "return"
+            },
+            "plan": {
+              "type": "object",
+              "required": ["rewrite", "expanded_side", "statements", "operands"],
+              "properties": {
+                "rewrite": {
+                  "enum": ["conditional", "return_value", "fallthrough"]
+                },
+                "expanded_side": {
+                  "enum": [0, 1]
+                },
+                "statements": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/span"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "operands": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/span"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "maxItems": 3
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["rule", "reason"],
+          "properties": {
+            "rule": {
+              "const": "unsupported"
+            },
+            "reason": {
+              "enum": [
+                "added_module",
+                "removed_module",
+                "changed_execution",
+                "changed_dependencies"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "if": {
+    "properties": {
+      "status": {
+        "const": "PROVEN_EQUIVALENT"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "schema_version",
+      "semantic_model",
+      "specification_revision",
+      "assumptions",
+      "observable_equivalence",
+      "trusted_computing_base",
+      "compiler",
+      "resource_budget",
+      "scope",
+      "input_domain",
+      "bundler_urls",
+      "parity",
+      "compiler_ms",
+      "duration_ms",
+      "status",
+      "origin",
+      "snapshot_sha256",
+      "emitted_snapshot_sha256",
+      "analysis_ms",
+      "artifact_gaps",
+      "coverage",
+      "graph",
+      "rules"
+    ],
+    "properties": {
+      "diagnostic": false,
+      "artifact_gaps": {
+        "const": []
+      },
+      "coverage": {
+        "properties": {
+          "artifact_gaps": {
+            "const": 0
+          },
+          "unresolved": {
+            "const": 0
+          },
+          "blocked_module_sides": {
+            "const": 0
+          }
+        }
+      },
+      "graph": {
+        "properties": {
+          "unresolved": {
+            "const": 0
+          },
+          "boundaries": {
+            "const": 0
+          },
+          "modules": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "properties": {
+                "rule": {
+                  "not": {
+                    "const": "unsupported"
+                  }
+                }
+              }
+            }
+          },
+          "trees": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "properties": {
+                  "barriers": {
+                    "const": []
+                  },
+                  "unresolved_bindings": {
+                    "const": []
+                  }
+                }
+              }
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      }
+    }
+  },
+  "else": {
+    "required": ["diagnostic"]
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "bundler_urls": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "assumptions": {
+            "const": [
+              "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New single-consumer helpers are private to the recorded graph.",
+              "Same host, package code, globals, external choices and scheduling. Bare dependencies are fixed external interfaces identified by importer and specifier. Exact side-effect-only asset imports and default JSON imports with the type attribute use byte-identical assets and the same opaque host loader and effects. No hidden module access, path discovery or generated code.",
+              "Total invisible case-sensitive loading by normalized relative path with unique .js or index.js extension fallback. No observable loading or compilation jobs, hot replacement or registry introspection.",
+              "ECMA-262 behavior. No dependence on source text, error wording or other implementation diagnostics, stack, positions, timing, resources, instrumentation or weak reachability, including inside dependencies.",
+              "Bundler URL contract. Each recorded literal new URL request uses a fixed import.meta.url per original path. Relative module URLs select the recorded emitted worker. Non-relative package paths select fixed external package assets. Worker startup, scheduling and messaging use corresponding hosts."
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "assumptions": {
+            "const": [
+              "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New single-consumer helpers are private to the recorded graph.",
+              "Same host, package code, globals, external choices and scheduling. Bare dependencies are fixed external interfaces identified by importer and specifier. Exact side-effect-only asset imports and default JSON imports with the type attribute use byte-identical assets and the same opaque host loader and effects. No hidden module access, path discovery or generated code.",
+              "Total invisible case-sensitive loading by normalized relative path with unique .js or index.js extension fallback. No observable loading or compilation jobs, hot replacement or registry introspection.",
+              "ECMA-262 behavior. No dependence on source text, error wording or other implementation diagnostics, stack, positions, timing, resources, instrumentation or weak reachability, including inside dependencies."
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
