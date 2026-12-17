@@ -1984,6 +1984,7 @@ name = "parity-cli"
 version = "0.1.0"
 dependencies = [
  "parity-core",
+ "ring",
  "serde_json",
  "tempfile",
 ]

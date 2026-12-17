@@ -2,6 +2,7 @@ mod consumption;
 mod guard;
 mod leaf;
 mod links;
+mod reactions;
 mod tail;
 mod urls;
 
@@ -53,6 +54,8 @@ struct Module {
     requests: Vec<Edge>,
     inventory: Inventory,
     protocol: Option<consumption::Protocol>,
+    #[serde(skip)]
+    async_exports: BTreeMap<String, [u32; 2]>,
     #[serde(skip)]
     exports: links::Exports,
     unresolved_bindings: Vec<[String; 2]>,
@@ -159,6 +162,7 @@ impl Module {
             requests: Vec::new(),
             inventory: Inventory::default(),
             protocol: None,
+            async_exports: BTreeMap::new(),
             exports: links::Exports::default(),
             unresolved_bindings: vec![],
             barriers: BTreeSet::new(),
@@ -297,6 +301,18 @@ fn index(files: &Files<'_>, assets: &Assets, host: ApplicationHost) -> Result<In
             module.barriers.insert("module_url_host_required");
         }
         module.protocol = consumption::provider(&parsed.program);
+        if module.barriers.is_empty() {
+            for f in super::emitted_jsx::exported(&parsed.program) {
+                if f.r#async
+                    && let Some(id) = &f.id
+                    && super::emitted_jsx::stable(checked.semantic.scoping(), id).is_some()
+                {
+                    module
+                        .async_exports
+                        .insert(id.name.to_string(), range(f.span));
+                }
+            }
+        }
         module.bindings(&parsed.module_record)?;
         modules.insert(path.clone(), module);
     }

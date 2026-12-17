@@ -63,21 +63,53 @@ def controlled(tree, roots, complete):
     return owners, paths.intersection(tree)
 
 
+def repair_control(folder):
+    path = "app/[locale]/chat/message-crypto.ts"
+    with TemporaryDirectory() as tmp:
+        roots = [Path(tmp) / name for name in ("base","repair")]
+        for revision, root in zip((bench["BASE"], REVISION), roots):
+            files = subprocess.check_output(["git","ls-tree","-r","-z","--name-only",revision+":apps/web"]).decode().rstrip("\0").split("\0")
+            if any(Path(item).is_absolute() or ".." in Path(item).parts for item in files):
+                raise ValueError("invalid source path")
+            def entries(_, name):
+                yield revision, root / name, bytes
+            bench["materialize"]({name:name for name in files}, entries)
+        target = roots[1] / path
+        source = target.read_bytes()
+        token = b"export function importMessageKey("
+        if source.count(token) != 1:
+            raise ValueError(path)
+        target.write_bytes(source.replace(token, b"export async function importMessageKey("))
+        report = bench["measure"](folder, "restored", "UNSUPPORTED", "--bundler-urls", "--bundler-json", *roots)
+        if report["graph"]["modules"][str(Path(path).with_suffix(".js"))]["rule"] != "identity":
+            raise ValueError("restoring the modifier did not recover the emitted module")
+
+
 def main():
     folder = Path(sys.argv[1])
     folder.mkdir()
     print("cli_sha256", hashlib.sha256(bench["CLI"].read_bytes()).hexdigest())
-    full = bench["measure"](folder, "history", "UNSUPPORTED", "--bundler-urls", "--bundler-json", "--against",
+    full = bench["measure"](folder, "history", "NOT_EQUIVALENT", "--bundler-urls", "--bundler-json", "--against",
                             bench["BASE"], "--candidate", REVISION, "--root", "apps/web")
+    witness = full["counterexample"]
+    if (witness["kind"], witness["export"], witness["original"]["completion"], witness["candidate"]["completion"]) != (
+        "async_export", "importMessageKey", "reject_type_error", "throw_type_error"
+    ):
+        raise ValueError("unexpected public entry witness")
     graph = full["graph"]
     analysis = graph["consumption"]
     sites = analysis["sites"]
     if analysis["truncated"] or analysis["skipped_modules"] or len(sites) != 72:
         raise ValueError("incomplete continuation inventory")
     print(len(sites), "sites,", sum(s["original"] is not None for s in sites), "aligned")
+    pairs = [site["reactions"] for site in sites if site["reactions"]]
+    print(sum(pair["aligned_void_handlers"] for pair in pairs), "aligned void handlers,",
+          sum(bool(pair["conditional_rule"]) for pair in pairs), "conditional projections,",
+          sum(any(c["cancellation"] for c in pair["observations"][1]["callbacks"]) for pair in pairs), "cleanup sites")
     tree = graph["trees"][1]
     for complete in (False, True):
         measure_graph(folder, tree, complete)
+    repair_control(folder)
 
 
 def measure_graph(folder, tree, complete):

@@ -14,7 +14,7 @@ def measure(folder, name, expected, *args):
     result = subprocess.run([CLI, "emission", "--application", *args], capture_output=True, timeout=240)
     report = json.loads(result.stdout)
     (folder / (name + ".json")).write_bytes(result.stdout)
-    if report["status"] != expected or result.returncode != (0 if expected == "PROVEN_EQUIVALENT" else 2):
+    if report["status"] != expected or result.returncode != {"PROVEN_EQUIVALENT":0,"NOT_EQUIVALENT":1,"UNSUPPORTED":2}[expected]:
         raise RuntimeError((name, report.get("diagnostic"), report.get("coverage")))
     print(name, report["status"], report["coverage"], round(report["duration_ms"], 1), "ms")
     return report
@@ -98,7 +98,7 @@ def main():
     folder = Path(sys.argv[1])
     folder.mkdir()
     print("cli_sha256", hashlib.sha256(CLI.read_bytes()).hexdigest())
-    graph = measure(folder, "full", "UNSUPPORTED", "--against", BASE, "--candidate", CANDIDATE,
+    graph = measure(folder, "full", "NOT_EQUIVALENT", "--against", BASE, "--candidate", CANDIDATE,
                     "--root", "apps/web")["graph"]
     before, after = graph["trees"]
     providers = {k:after[k] for k,v in graph["modules"].items() if v["rule"]=="relocation"}

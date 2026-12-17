@@ -14,7 +14,7 @@ static WORKER: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
         include_str!("realm.mts"),
     )
 });
-const ENGINE: &str = "105c3bed22d457e43e3d1c3c1c6959fda62a8fe06f0fc8a985303c3a2be72232";
+pub(super) const ENGINE: &str = "105c3bed22d457e43e3d1c3c1c6959fda62a8fe06f0fc8a985303c3a2be72232";
 const MAX_TRIALS: usize = 64;
 const MAX_BYTES: usize = 1024 * 1024;
 
@@ -46,7 +46,7 @@ fn sources<'a>(
     Ok(sources)
 }
 
-fn workspace() -> Result<&'static Path, String> {
+pub(super) fn workspace() -> Result<&'static Path, String> {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(2)

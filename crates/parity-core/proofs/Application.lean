@@ -284,4 +284,60 @@ theorem sameLifecycle (left right : S → Step S V (Option V))
 #print axioms consumerSchedule
 #print axioms share
 #print axioms sameLifecycle
+inductive Job (S V : Type) where
+  | settled (state : S)
+  | awaitVoid (state : S)
+  | rejected (state : S) (error : V)
+  | diverged (state : S)
+
+def settle (suspend : Bool) : Step S V Unit → Job S V
+  | .done t _ => if suspend then .awaitVoid t else .settled t
+  | .thrown t e => .rejected t e
+  | .diverged t => .diverged t
+
+abbrev Action (S V : Type) := S → V → Step S V Unit
+
+def reaction (consumer : Bool) (ok : Action S V) (recover : Option (Action S V))
+    (s : S) (input : Except V V) : Job S V :=
+  match input with
+  | .ok v => settle consumer (ok s v)
+  | .error e =>
+    match recover with
+    | none => .rejected s e
+    | some handler => settle false (handler s e)
+
+def discard (between : S → S) (onError : Option (Action S V)) : Job S V → Step S V Unit
+  | .settled t | .awaitVoid t => .done t ()
+  | .diverged t => .diverged t
+  | .rejected t e =>
+    match onError with
+    | none => .thrown t e
+    | some handler => handler (between t) e
+
+theorem discardReactions (left right : Action S V)
+    (same : ∀ s v, left s v = right s v) (recover onError : Option (Action S V))
+    (between : S → S) (s : S) (input : Except V V) :
+    discard between onError (reaction false left recover s input) =
+    discard between onError (reaction true right recover s input) := by
+  cases input with
+  | error => rfl
+  | ok v =>
+    simp only [reaction, same]
+    cases right s v <;> rfl
+
+def activeOnly (current : S → Bool) (effect : Action S V) : Action S V :=
+  fun s v => if current s then effect s v else .done s ()
+
+theorem cancelBeforeCatch (current : S → Bool) (stop : S → S)
+    (cancelled : ∀ t, current (stop t) = false) (effect : Action S V)
+    (t : S) (e : V) (consumer : Bool) :
+    discard stop (some (activeOnly current effect)) (settle consumer (.thrown t e)) =
+      .done (stop t) () := by
+  change (if current (stop t) then effect (stop t) e else Step.done (stop t) ()) = _
+  rw [cancelled]
+  rfl
+
+#print axioms discardReactions
+#print axioms cancelBeforeCatch
+
 end Parity.Application

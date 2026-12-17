@@ -5,6 +5,7 @@ use serde::Serialize;
 enum Scenario {
     Fulfilled,
     Rejected,
+    Recover,
     ThrowingHandler,
     ThrowingRejectHandler,
     OwnThenGetter,
@@ -50,7 +51,7 @@ fn reaction(s: Scenario, recover: bool, consumer: bool) -> Vec<Event> {
             }
             false
         }
-        Rejected | ThrowingRejectHandler => true,
+        Rejected | Scenario::Recover | ThrowingRejectHandler => true,
         Fulfilled | OwnThenGetter | ThrowingHandler => false,
     };
     trace.push(("returned", 0));
@@ -113,4 +114,47 @@ pub fn trials() -> Vec<Trial> {
         }
     }
     trials
+}
+#[derive(Serialize)]
+pub struct Schedule {
+    input: Scenario,
+    stop: u8,
+    then: Vec<Event>,
+    consumer: Vec<Event>,
+}
+
+#[must_use]
+pub fn schedules() -> Vec<Schedule> {
+    use Scenario::{Fulfilled, Rejected, ThrowingHandler, ThrowingRejectHandler};
+    let mut schedules = Vec::new();
+    for input in [
+        Fulfilled,
+        Rejected,
+        Scenario::Recover,
+        ThrowingHandler,
+        ThrowingRejectHandler,
+    ] {
+        for stop in 0..=2 {
+            let mut effects = Vec::new();
+            if stop > 0 && input != Rejected {
+                let phase = if matches!(input, Fulfilled | ThrowingHandler) {
+                    "consume"
+                } else {
+                    "recover"
+                };
+                effects.push((phase, 0));
+            }
+            if stop == 2 && matches!(input, Rejected | ThrowingHandler | ThrowingRejectHandler) {
+                effects.push(("catch", 1));
+            }
+            effects.push(("cancel", stop));
+            schedules.push(Schedule {
+                input,
+                stop,
+                then: effects.clone(),
+                consumer: effects,
+            });
+        }
+    }
+    schedules
 }
