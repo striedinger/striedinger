@@ -11,6 +11,8 @@ structure Plan where
 inductive Code where
   | finish (config : Config)
   | test (role : Role) (value : Expr) (rest : Code)
+  | hoist (info : Declaration) (rest : Code)
+  | iterate (pattern : List (Option Unit)) (value : Expr) (rest : Code)
   | bind (value : Expr) (rest : Code)
 
 structure Program where
@@ -39,6 +41,17 @@ def lower (imports : List Nat) (config : Config) (locals : List Nat) :
       if !slots.contains i && (reads e).all slots.contains then
         (lower imports config (locals ++ [i]) tail).map (.bind (renameExpr (Init.locate slots) e))
       else none
+    | .hoist i info =>
+      if slots.contains i then none else
+        (lower imports config (locals ++ [i]) tail).map (.hoist info)
+    | .iterate pattern e =>
+      let added := pattern.filterMap id
+      let all := slots ++ added
+      if independent (all.zip all) && (reads e).all slots.contains then
+        let mask := pattern.map fun opt => opt.map fun _ => ()
+        (lower imports config (locals ++ added) tail).map
+          (.iterate mask (renameExpr (Init.locate slots) e))
+      else none
     | .fragment | .call0 _ _ => none
 
 def compile (p : Plan) : Option Program :=
@@ -51,21 +64,29 @@ def compile (p : Plan) : Option Program :=
 
 variable {S V R : Type}
 
-def execute (m : Machine S V) (io : Init.Inputs S V) (imports : List Init.ImportRef)
+def execute (m : Machine S V) (io : Init.Inputs S V) (effects : Effects S V)
+    (imports : List Init.ImportRef)
     (vs : List V) (s : S) : Code → Step S V (Option (Entries V))
   | .finish c =>
     next (build (Init.environment m io imports vs) s c) fun t fields => (t, .ok (some fields))
   | .test role e rest =>
     next (eval (Init.environment m io imports vs) s e) fun t v =>
-      if continues m role v then execute m io imports vs t rest else (t, .ok none)
+      if continues m role v then execute m io effects imports vs t rest else (t, .ok none)
+  | .hoist info rest =>
+    let (t, v) := effects.declare s info
+    execute m io effects imports (vs ++ [v]) t rest
+  | .iterate pattern e rest =>
+    next (eval (Init.environment m io imports vs) s e) fun t v =>
+      next (effects.iterator.bindPattern m (fun u _ _ => u) t v pattern) fun u values =>
+        execute m io effects imports (vs ++ values) u rest
   | .bind e rest =>
     next (eval (Init.environment m io imports vs) s e) fun t v =>
-      execute m io imports (vs ++ [v]) t rest
+      execute m io effects imports (vs ++ [v]) t rest
 
 def run (m : Machine S V) (io : Init.Inputs S V) (effects : Effects S V)
     (args : List V) (s : S) (p : Program) : Step S V (Option (Entries V)) :=
   next (Init.prepare m io effects args s (argumentsAt 0 p.parameters)) fun t vs =>
-    execute m io p.imports vs t p.code
+    execute m io effects p.imports vs t p.code
 
 def finish (writable : Bool) (lookup : V → Option V) (inherited : Key → Option V)
     (bs : List (Binding Key V)) (collect : Bool)

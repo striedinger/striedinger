@@ -1,6 +1,6 @@
 use super::{
     Bytes, Frame, Site,
-    entry::Operation,
+    entry::{Entry, Operation},
     exported,
     initialize::{Live, Pattern, parameters},
 };
@@ -40,7 +40,7 @@ struct Definitions(Vec<(Bytes, Bytes)>);
 
 impl Definitions {
     fn bind(&mut self, left: Bytes, right: Bytes) -> Option<()> {
-        if self.0.iter().any(|&(x, y)| x == left || y == right) {
+        if self.0.len() >= 128 || self.0.iter().any(|&(x, y)| x == left || y == right) {
             return None;
         }
         self.0.push((left, right));
@@ -127,7 +127,16 @@ impl Definitions {
     }
 }
 
-pub(super) fn pair(before: &mut Site, after: &mut Site) -> Option<[Inputs; 2]> {
+pub(super) fn pair(before: &mut Site, after: &mut Site, identical: bool) -> Option<[Inputs; 2]> {
+    if !identical
+        && [&before, &after]
+            .iter()
+            .any(|s| s.entry.as_ref().is_some_and(Entry::has_hoists))
+    {
+        before.entry = None;
+        after.entry = None;
+        return None;
+    }
     let (left, right) = (before.entry.as_ref()?, after.entry.as_ref()?);
     if left.export != right.export || left.actions.len() != right.actions.len() {
         return None;
@@ -143,6 +152,28 @@ pub(super) fn pair(before: &mut Site, after: &mut Site) -> Option<[Inputs; 2]> {
             (Operation::Store { slot: i, value: p }, Operation::Store { slot: j, value: q }) => {
                 defs.same(p, q)?;
                 defs.bind(*i, *j)?;
+            }
+            (Operation::Hoist { slot: i, .. }, Operation::Hoist { slot: j, .. }) if x == y => {
+                defs.bind(*i, *j)?;
+            }
+            (
+                Operation::Iterate {
+                    slots: first,
+                    value: p,
+                },
+                Operation::Iterate {
+                    slots: second,
+                    value: q,
+                },
+            ) if first.len() == second.len() => {
+                defs.same(p, q)?;
+                for (i, j) in first.iter().zip(second) {
+                    match (i, j) {
+                        (Some(i), Some(j)) => defs.bind(*i, *j)?,
+                        (None, None) => {}
+                        _ => return None,
+                    }
+                }
             }
             _ => return None,
         }

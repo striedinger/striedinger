@@ -1080,3 +1080,111 @@ fn charge_long_caller_literals_by_utf8_bytes() {
         "paired_values"
     );
 }
+#[test]
+fn iterate_const_bindings_in_source_order() {
+    let src = |stmt: &str| {
+        format!("{PREFIX}export function Page(data){{{stmt} return create(View,{{title}})}}")
+    };
+    let a = src("const [first,,title] = data;");
+    let b = src("const [unused,,title] = data;");
+    let pair = check([VIEW, MOVED], [&a, &b]);
+    let row = &pair["matches"][0];
+    assert!(row["flow"].is_array());
+    let op = &row["entry"][0]["actions"][0]["operation"]["iterate"];
+    assert_eq!(op["slots"].as_array().unwrap().len(), 3);
+    assert!(op["slots"][1].is_null());
+    assert_eq!(
+        op["slots"][2],
+        row["arguments"][0][0]["field"]["value"]["read"]
+    );
+    assert_eq!(
+        op["value"]["read"],
+        row["flow"][0]["parameters"][0]["single"]
+    );
+    for change in [
+        "[first,title]",
+        "[,first,title]",
+        "[title,,first]",
+        "[first,,title,extra]",
+    ] {
+        let edit = src(&format!("const {change} = data;"));
+        assert!(
+            check([VIEW, MOVED], [&a, &edit])["matches"][0]
+                .get("flow")
+                .is_none()
+        );
+    }
+    for stmt in [
+        "const [title = 1] = data;",
+        "const [title,...rest] = data;",
+        "const [[title]] = data;",
+        "const [{title}] = data;",
+        "const [title] = title;",
+        "const [title] = later; const later = data;",
+        "const [,,,,,,,,,,,,,,,,title] = data;",
+    ] {
+        let code = src(stmt);
+        assert!(
+            check([VIEW, MOVED], [&code; 2])["matches"][0]
+                .get("flow")
+                .is_none(),
+            "{stmt}"
+        );
+    }
+    for stmt in [
+        "const [] = data; const title = data;",
+        "const [,,,,,,,,,,,,,,,title] = data;",
+    ] {
+        let code = src(stmt);
+        assert!(
+            check([VIEW, MOVED], [&code; 2])["matches"][0]["flow"].is_array(),
+            "{stmt}"
+        );
+    }
+}
+
+#[test]
+fn allocate_stable_declarations_before_executing_statements() {
+    let src = |decl: &str| {
+        format!(
+            "{PREFIX}export function Page(data){{const title = show; {decl} return create(View,{{title}})}}"
+        )
+    };
+    let code = src("async function show(x){await display(data,x)} function other(){}");
+    let result = check([VIEW, MOVED], [&code; 2]);
+    let row = &result["matches"][0];
+    let actions = &row["entry"][0]["actions"];
+    let first = &actions[0]["operation"]["hoist"];
+    assert!(row["flow"].is_array());
+    assert!(row.get("initialization").is_none());
+    assert_eq!(first["name"], "show");
+    assert_eq!(first["asynchronous"], true);
+    assert_eq!(first["arity"], 1);
+    assert_eq!(actions[1]["operation"]["hoist"]["name"], "other");
+    assert_eq!(
+        actions[2]["operation"]["store"]["value"]["read"],
+        first["slot"]
+    );
+    for edit in [
+        code.replace("display", "update"),
+        code.replace("Page(data)", "Page(x)"),
+        code.replace("async function", "function"),
+    ] {
+        let r = check([VIEW, MOVED], [&code, &edit]);
+        assert!(r["matches"][0].get("flow").is_none());
+        assert!(r["matches"][0].get("entry").is_none());
+    }
+    for decl in [
+        "function* show(){}",
+        "function show(x = data){}",
+        "function show(...xs){}",
+        "function show(){show = data}",
+        "function show(){} function show(){}",
+        "if(data){function show(){}}",
+        "function show(){} const x = show(data);",
+    ] {
+        let code = src(decl);
+        let result = check([VIEW, MOVED], [&code; 2]);
+        assert!(result["matches"][0].get("flow").is_none(), "{decl}");
+    }
+}

@@ -1234,21 +1234,9 @@
       "type": "object",
       "required": ["export", "body_start", "fragments", "actions"],
       "properties": {
-        "export": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256
-        },
-        "body_start": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 4294967295
-        },
-        "fragments": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 64
-        },
+        "export": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "body_start": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "fragments": { "type": "integer", "minimum": 0, "maximum": 64 },
         "actions": {
           "type": "array",
           "items": {
@@ -1267,22 +1255,14 @@
                   "nullish"
                 ]
               },
-              "source": {
-                "$ref": "#/$defs/asyncSpan"
-              },
+              "source": { "$ref": "#/$defs/asyncSpan" },
               "operation": {
                 "oneOf": [
-                  {
-                    "const": "fragment"
-                  },
+                  { "const": "fragment" },
                   {
                     "type": "object",
                     "required": ["evaluate"],
-                    "properties": {
-                      "evaluate": {
-                        "$ref": "#/$defs/argExpr"
-                      }
-                    },
+                    "properties": { "evaluate": { "$ref": "#/$defs/argExpr" } },
                     "additionalProperties": false
                   },
                   {
@@ -1293,12 +1273,8 @@
                         "type": "object",
                         "required": ["slot", "value"],
                         "properties": {
-                          "slot": {
-                            "$ref": "#/$defs/asyncSpan"
-                          },
-                          "value": {
-                            "$ref": "#/$defs/argExpr"
-                          }
+                          "slot": { "$ref": "#/$defs/asyncSpan" },
+                          "value": { "$ref": "#/$defs/argExpr" }
                         },
                         "additionalProperties": false
                       }
@@ -1313,12 +1289,49 @@
                         "type": "object",
                         "required": ["slot", "callee"],
                         "properties": {
-                          "slot": {
-                            "$ref": "#/$defs/asyncSpan"
+                          "slot": { "$ref": "#/$defs/asyncSpan" },
+                          "callee": { "$ref": "#/$defs/argExpr" }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": ["iterate"],
+                    "properties": {
+                      "iterate": {
+                        "type": "object",
+                        "required": ["slots", "value"],
+                        "properties": {
+                          "slots": {
+                            "type": "array",
+                            "maxItems": 16,
+                            "items": {
+                              "oneOf": [{ "$ref": "#/$defs/asyncSpan" }, { "type": "null" }]
+                            }
                           },
-                          "callee": {
-                            "$ref": "#/$defs/argExpr"
-                          }
+                          "value": { "$ref": "#/$defs/argExpr" }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": ["hoist"],
+                    "properties": {
+                      "hoist": {
+                        "type": "object",
+                        "required": ["slot", "name", "code_sha256", "arity", "asynchronous"],
+                        "properties": {
+                          "slot": { "$ref": "#/$defs/asyncSpan" },
+                          "name": { "type": "string", "minLength": 1, "maxLength": 256 },
+                          "code_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+                          "arity": { "type": "integer", "minimum": 0, "maximum": 8 },
+                          "asynchronous": { "type": "boolean" }
                         },
                         "additionalProperties": false
                       }
@@ -1335,39 +1348,17 @@
         }
       },
       "additionalProperties": false,
-      "if": {
-        "properties": {
-          "fragments": {
-            "const": 0
-          }
-        }
-      },
+      "if": { "properties": { "fragments": { "const": 0 } } },
       "then": {
         "properties": {
           "actions": {
-            "items": {
-              "properties": {
-                "operation": {
-                  "not": {
-                    "const": "fragment"
-                  }
-                }
-              }
-            }
+            "items": { "properties": { "operation": { "not": { "const": "fragment" } } } }
           }
         }
       },
       "else": {
         "properties": {
-          "actions": {
-            "contains": {
-              "properties": {
-                "operation": {
-                  "const": "fragment"
-                }
-              }
-            }
-          }
+          "actions": { "contains": { "properties": { "operation": { "const": "fragment" } } } }
         }
       }
     },
@@ -1861,11 +1852,11 @@
           "const": "Initialization and flow start with corresponding argument lists and external states. Entry starts after caller parameter initialization in corresponding states. Otherwise both calls must be reached with corresponding bindings for from_bindings or mapped_bindings or paired field results and choices for paired_values."
         },
         "observable_equivalence": {
-          "const": "Equal bindings, defaults and ordered rest at invocation. Binding and flow proofs preserve config entries, effects and early throws. Closure creation preserves deferred code and lexical bindings. No claim about actual dispatch, scheduling or subsequent application behavior. Linked bodies preserve ordered reads, abstract external calls, return or throw. Initialization preserves ordered binding values or the first throw. Entry and flow additionally preserve reaching the config, bypass at a guard or earlier throw."
+          "const": "Equal bindings, defaults and ordered rest at invocation. Binding and flow proofs preserve config entries, effects and early throws. Closure creation preserves deferred code and lexical bindings. Array bindings preserve iterator effects and early close. Hoists cover allocation only. No claim about actual dispatch, scheduling or subsequent application behavior. Linked bodies preserve ordered reads, abstract external calls, return or throw. Initialization preserves ordered binding values or the first throw. Entry and flow additionally preserve reaching the config, bypass at a guard or earlier throw."
         },
         "assumptions": {
           "const": [
-            "Standard strict ESM and recorded imports. Corresponding live dependencies, globals and external choices. Mapped argument proofs assume corresponding read transitions. Initialization derives local reads and assumes matching live imports, primitive operations and any explicitly uncovered remainder. Linked calls assume successful module initialization, stable direct exports, corresponding module captures, external calls, globals and constructors. Unresolved zero-argument calls still require corresponding behavior. Shared transitions for reads, getters, fresh objects and dense arrays, JSX and const initialization. Named expression calls assume corresponding terminating call transitions, including effects, identity and throws, with undefined receiver. Fresh ordinary function identities and prototypes correspond. Closure cells capture lexical environments without reading values until invocation. Ordinary callback calls assume corresponding terminating transitions for invoked values, including effects, identity and throws. Package implementations are not verified. Flow derives immutable local values in order and assumes corresponding live import and global undefined reads. Every listed fragment requires corresponding state transitions and completions. Exclude engine-specific diagnostic text.",
+            "Standard strict ESM and recorded imports. Corresponding live dependencies, globals and external choices. Mapped argument proofs assume corresponding read transitions. Initialization derives local reads and assumes matching live imports, primitive operations and any explicitly uncovered remainder. Linked calls assume successful module initialization, stable direct exports, corresponding module captures, external calls, globals and constructors. Unresolved zero-argument calls still require corresponding behavior. Shared transitions for reads, getters, fresh objects and dense arrays, JSX and const initialization. Named expression calls assume corresponding terminating call transitions, including effects, identity and throws, with undefined receiver. Fresh ordinary function identities and prototypes correspond. Closure cells capture lexical environments without reading values until invocation. Ordinary callback calls assume corresponding terminating transitions for invoked values, including effects, identity and throws. Package implementations are not verified. Flat array patterns assume corresponding GetIterator, cached next calls, result tests, property access, GetMethod, return calls and TypeErrors, including effects and throws. Use the same elision behavior on both sides, either skipping value per ECMAScript or reading it as observed in Bun 1.4.5. Hoisted functions in identical caller modules allocate corresponding fresh opaque values with matching environments and are not invoked during the path. Flow derives immutable local values in order and assumes corresponding live import and global undefined reads. Every listed fragment requires corresponding state transitions and completions. Exclude engine-specific diagnostic text.",
             "Production React jsx and jsxs pass an ordinary keyless config through. No prototype changes, defaultProps, cloning, mutation, intercepted dispatch or prop substitution before invocation.",
             "Same continuation for unchanged code, with corresponding states and identities. No other use exposes the modified declarations.",
             "Exclude source, locations, stack frames, instrumentation, allocation, timing, resources and weak reachability."
@@ -1874,15 +1865,15 @@
         "trusted_computing_base": {
           "const": [
             "Git, filesystem, SHA-256, pinned TypeScript emission, Oxc AST and bindings",
-            "Parity provider relocation, import resolution, declaration pairing, initializer resolution and body lowering, initialization and slot order, caller path and expression lowering, finite spread projection, closure conversion, slot and token interning, React and ECMAScript correspondence and Lean renderer",
+            "Parity provider relocation, import resolution, declaration pairing, initializer resolution and body lowering, initialization and slot order, caller path, iterator pattern, declaration and expression lowering, finite spread projection, closure conversion, slot and token interning, React and ECMAScript correspondence and Lean renderer",
             "Lean 4.36.0 toolchain and kernel for checked artifacts only"
           ]
         },
         "model_sha256": {
-          "const": "7cc8b778001d4caf1861b752b1ad08009b2ef98d32fa7532e87e36d5ab1247b9"
+          "const": "11e4b93f9d84ac506e032fd9f42dfe92ae99a89d728b3c0a703a073ab0e59a4e"
         },
         "schema_version": {
-          "const": "parity.prop-links.v10"
+          "const": "parity.prop-links.v11"
         },
         "checked_during_emission": {
           "const": false
@@ -1904,6 +1895,10 @@
             "argument_depth": 12,
             "call_arguments": 8,
             "array_elements": 32,
+            "pattern_elements": 16,
+            "declaration_bytes": 8192,
+            "declaration_parameters": 8,
+            "flow_slots": 128,
             "entry_steps": 64,
             "entry_depth": 32,
             "entry_nodes": 128,

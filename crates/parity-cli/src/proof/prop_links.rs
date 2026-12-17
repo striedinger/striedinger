@@ -9,6 +9,7 @@ const MODEL: &str = concat!(
     include_str!("../../../parity-core/proofs/PropLinks.lean"),
     include_str!("../../../parity-core/proofs/Evaluation.lean"),
     include_str!("../../../parity-core/proofs/Arguments.lean"),
+    include_str!("../../../parity-core/proofs/Iterator.lean"),
     include_str!("../../../parity-core/proofs/CallerEntry.lean"),
     include_str!("../../../parity-core/proofs/SlotMap.lean"),
     include_str!("../../../parity-core/proofs/Initialize.lean"),
@@ -16,16 +17,16 @@ const MODEL: &str = concat!(
 );
 const SCOPE: &str = "Binding relocation at listed calls. From_bindings and mapped_bindings include config evaluation. Caller_flow checks the path from caller arguments to the config across changed enclosing functions. Initialization plans additionally derive immutable local values from caller arguments and named imports. Linked initializer calls evaluate the recorded helper bodies after module initialization. Entry plans cover the path from caller body entry to the config. No proof of caller invocation, remaining execution, all uses, rendering or application parity.";
 const DOMAIN: &str = "Initialization and flow start with corresponding argument lists and external states. Entry starts after caller parameter initialization in corresponding states. Otherwise both calls must be reached with corresponding bindings for from_bindings or mapped_bindings or paired field results and choices for paired_values.";
-const OBS: &str = "Equal bindings, defaults and ordered rest at invocation. Binding and flow proofs preserve config entries, effects and early throws. Closure creation preserves deferred code and lexical bindings. No claim about actual dispatch, scheduling or subsequent application behavior. Linked bodies preserve ordered reads, abstract external calls, return or throw. Initialization preserves ordered binding values or the first throw. Entry and flow additionally preserve reaching the config, bypass at a guard or earlier throw.";
+const OBS: &str = "Equal bindings, defaults and ordered rest at invocation. Binding and flow proofs preserve config entries, effects and early throws. Closure creation preserves deferred code and lexical bindings. Array bindings preserve iterator effects and early close. Hoists cover allocation only. No claim about actual dispatch, scheduling or subsequent application behavior. Linked bodies preserve ordered reads, abstract external calls, return or throw. Initialization preserves ordered binding values or the first throw. Entry and flow additionally preserve reaching the config, bypass at a guard or earlier throw.";
 const ASSUMPTIONS: [&str; 4] = [
-    "Standard strict ESM and recorded imports. Corresponding live dependencies, globals and external choices. Mapped argument proofs assume corresponding read transitions. Initialization derives local reads and assumes matching live imports, primitive operations and any explicitly uncovered remainder. Linked calls assume successful module initialization, stable direct exports, corresponding module captures, external calls, globals and constructors. Unresolved zero-argument calls still require corresponding behavior. Shared transitions for reads, getters, fresh objects and dense arrays, JSX and const initialization. Named expression calls assume corresponding terminating call transitions, including effects, identity and throws, with undefined receiver. Fresh ordinary function identities and prototypes correspond. Closure cells capture lexical environments without reading values until invocation. Ordinary callback calls assume corresponding terminating transitions for invoked values, including effects, identity and throws. Package implementations are not verified. Flow derives immutable local values in order and assumes corresponding live import and global undefined reads. Every listed fragment requires corresponding state transitions and completions. Exclude engine-specific diagnostic text.",
+    "Standard strict ESM and recorded imports. Corresponding live dependencies, globals and external choices. Mapped argument proofs assume corresponding read transitions. Initialization derives local reads and assumes matching live imports, primitive operations and any explicitly uncovered remainder. Linked calls assume successful module initialization, stable direct exports, corresponding module captures, external calls, globals and constructors. Unresolved zero-argument calls still require corresponding behavior. Shared transitions for reads, getters, fresh objects and dense arrays, JSX and const initialization. Named expression calls assume corresponding terminating call transitions, including effects, identity and throws, with undefined receiver. Fresh ordinary function identities and prototypes correspond. Closure cells capture lexical environments without reading values until invocation. Ordinary callback calls assume corresponding terminating transitions for invoked values, including effects, identity and throws. Package implementations are not verified. Flat array patterns assume corresponding GetIterator, cached next calls, result tests, property access, GetMethod, return calls and TypeErrors, including effects and throws. Use the same elision behavior on both sides, either skipping value per ECMAScript or reading it as observed in Bun 1.4.5. Hoisted functions in identical caller modules allocate corresponding fresh opaque values with matching environments and are not invoked during the path. Flow derives immutable local values in order and assumes corresponding live import and global undefined reads. Every listed fragment requires corresponding state transitions and completions. Exclude engine-specific diagnostic text.",
     "Production React jsx and jsxs pass an ordinary keyless config through. No prototype changes, defaultProps, cloning, mutation, intercepted dispatch or prop substitution before invocation.",
     "Same continuation for unchanged code, with corresponding states and identities. No other use exposes the modified declarations.",
     "Exclude source, locations, stack frames, instrumentation, allocation, timing, resources and weak reachability.",
 ];
 const TRUST: [&str; 3] = [
     "Git, filesystem, SHA-256, pinned TypeScript emission, Oxc AST and bindings",
-    "Parity provider relocation, import resolution, declaration pairing, initializer resolution and body lowering, initialization and slot order, caller path and expression lowering, finite spread projection, closure conversion, slot and token interning, React and ECMAScript correspondence and Lean renderer",
+    "Parity provider relocation, import resolution, declaration pairing, initializer resolution and body lowering, initialization and slot order, caller path, iterator pattern, declaration and expression lowering, finite spread projection, closure conversion, slot and token interning, React and ECMAScript correspondence and Lean renderer",
     "Lean 4.36.0 toolchain and kernel for checked artifacts only",
 ];
 
@@ -37,12 +38,12 @@ fn context() -> Json {
 
 pub(crate) fn analysis(checks: &PropLinks, ms: f64) -> Json {
     let mut r = context();
-    r["schema_version"] = json!("parity.prop-links.v10");
+    r["schema_version"] = json!("parity.prop-links.v11");
     r["analysis"] = json!(checks);
     r["duration_ms"] = json!(ms);
     r["checked_during_emission"] = json!(false);
     r["resource_budget"] = json!({"provider_candidates":512,"caller_candidates":512,
-        "providers":32,"matches":256,"references_per_binding":32,"fields":32,"spreads":8,"choices":3,"references_per_side":512,"argument_nodes":96,"caller_literal_bytes":1024,"literal_bytes_per_node":256,"argument_depth":12,"call_arguments":8,"array_elements":32,"callback_parameters":8,"callback_captures":16,"callback_bytes":4096,"entry_steps":64,"entry_depth":32,"entry_nodes":128,"parameters":16,"prefix_calls":8,"provider_pairs":128,"pattern_fields":32,"initialized_slots":64,"config_imports":32,"syntax_units":8192});
+        "providers":32,"matches":256,"references_per_binding":32,"fields":32,"spreads":8,"choices":3,"references_per_side":512,"argument_nodes":96,"caller_literal_bytes":1024,"literal_bytes_per_node":256,"argument_depth":12,"call_arguments":8,"array_elements":32,"callback_parameters":8,"callback_captures":16,"callback_bytes":4096,"pattern_elements":16,"declaration_bytes":8192,"declaration_parameters":8,"flow_slots":128,"entry_steps":64,"entry_depth":32,"entry_nodes":128,"parameters":16,"prefix_calls":8,"provider_pairs":128,"pattern_fields":32,"initialized_slots":64,"config_imports":32,"syntax_units":8192});
     r
 }
 
@@ -210,6 +211,28 @@ fn actions<'a>(plan: &'a Json, keys: &mut Vec<&'a str>) -> String {
         } else if let Some(store) = op.get("store") {
             let slot = store["slot"][0].as_u64().expect("const slot");
             format!(".storeSlot {slot} {}", expr(&store["value"], keys))
+        } else if let Some(iterate) = op.get("iterate") {
+            let slots = iterate["slots"]
+                .as_array()
+                .expect("pattern slots")
+                .iter()
+                .map(|slot| {
+                    if slot.is_null() {
+                        "none".to_owned()
+                    } else {
+                        format!("some {}", slot[0].as_u64().expect("pattern slot"))
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!(".iterate [{slots}] {}", expr(&iterate["value"], keys))
+        } else if let Some(f) = op.get("hoist") {
+            let slot = f["slot"][0].as_u64().expect("function slot");
+            let name = symbol(&f["name"], keys);
+            let code = symbol(&f["code_sha256"], keys);
+            let arity = f["arity"].as_u64().expect("function arity");
+            let asynchronous = f["asynchronous"].as_bool().expect("function kind");
+            format!(".hoist {slot} ⟨{name}, {code}, {arity}, {asynchronous}⟩")
         } else if let Some(call) = op.get("call") {
             let slot = call["slot"][0].as_u64().expect("call slot");
             format!(".call0 {slot} {}", expr(&call["callee"], keys))
@@ -324,8 +347,8 @@ fn obligation(digest: &str, items: &[Json]) -> Result<(String, String), String> 
 
 pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     *report = context();
-    report["schema_version"] = json!("parity.prop-proof.v10");
-    report["semantic_model"] = json!("jsx-prop-links-v10");
+    report["schema_version"] = json!("parity.prop-proof.v11");
+    report["semantic_model"] = json!("jsx-prop-links-v11");
     report["status"] = json!("INCONCLUSIVE");
     report["resource_budget"] = json!({"proof_process_seconds":20,"lean_memory_mb":2048,"proof_bytes":links::LIMIT,"matches":256});
     let require_flow = args.first().is_some_and(|arg| arg == "--require-flow");

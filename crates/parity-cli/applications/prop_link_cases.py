@@ -58,7 +58,16 @@ export function handlers(invoke, data) {
         onCancel={function(){void invoke(live)}}/>
 }
 """
+BINDINGS = """import {Button as View} from "./button.js";
+export function bindings(data) {
+    const handler = submit;
+    const [title,,other] = data;
+    async function submit() { return other }
+    return <View title={title} other={other} onClick={handler}/>;
+}
+"""
 DRIVER = """
+import {bindings} from "./bindings.js";
 import {handlers} from "./handlers.js";
 import {replace} from "library";
 import {ordered} from "./ordered.js";
@@ -255,6 +264,63 @@ assert.throws(() => poison.onClick(), e => e === failure);
 assert.equal(timeline.length, 5);
 const throws = handlers(() => {throw failure}, receiver).props;
 assert.throws(() => throws.onCancel(), e => e === failure);
+const readsElision = process.versions.bun === "1.4.5";
+for (const [fail, expected] of [
+    ["elision", "INndvndndvrc"],
+    ["", "INndvndndvrc"], ["I","I"], ["N","IN"], ["n","INn"], ["d","INnd"],
+    ["v","INndv"], ["r","INndvndndvr"], ["c","INndvndndvrc"],
+    ["done","INndvnd"], ["badNext","INn"], ["badClose","INndvndndvrc"],
+    ["missing","INndvndndvr"], ["badMethod","INndvndndvr"]
+]) {
+    let trace = "", step = 0;
+    function record(k) {
+        trace += k;
+        if (k === fail) throw failure;
+    }
+    const iterator = {
+        get next() {
+            record("N");
+            return function () {
+                assert.equal(this, iterator);
+                record("n");
+                if (fail === "badNext") return 1;
+                step++;
+                return {
+                    get done() { record("d"); return fail === "done" && step === 2 ? {} : 0 },
+                    get value() {
+                        record("v");
+                        if (step === 2 && fail === "elision") throw failure;
+                        return step;
+                    }
+                };
+            };
+        },
+        get return() {
+            record("r");
+            if (fail === "missing") return null;
+            if (fail === "badMethod") return 1;
+            return function () {
+                assert.equal(this, iterator);
+                record("c");
+                return fail === "badClose" ? 0 : {};
+            };
+        }
+    };
+    const invoke = () => bindings({[Symbol.iterator]() { record("I"); return iterator }}).props;
+    if (fail.startsWith("bad")) assert.throws(invoke, TypeError);
+    else if (fail.length === 1 || (readsElision && fail === "elision")) assert.throws(invoke, e => e === failure);
+    else {
+        const {title, other, onClick} = invoke();
+        assert.equal(title, 1);
+        assert.equal(other, fail === "done" ? undefined : 3);
+        assert.equal(onClick.name, "submit");
+        assert.equal(onClick.length, 0);
+        assert.equal(await onClick(), other);
+        assert.notEqual(bindings([]).props.onClick, onClick);
+    }
+    const bunTrace = fail === "elision" ? "INndvndv" : expected.replace("ndnd", "ndvnd");
+    assert.equal(trace, readsElision ? bunTrace : expected, fail);
+}
 console.log(count);
 """
 
@@ -270,7 +336,8 @@ process.stdout.write(peers.resolve("react/package.json"));"""
         (root / "helpers.ts").write_text(HELPERS)
         (root / "ordered.tsx").write_text(ORDERED)
         (root / "handlers.tsx").write_text(HANDLERS)
-        config.write_text(json.dumps({"files": ["source/button.tsx", "source/parent.tsx", "source/initialized.tsx", "source/helpers.ts", "source/ordered.tsx", "source/handlers.tsx"],
+        (root / "bindings.tsx").write_text(BINDINGS)
+        config.write_text(json.dumps({"files": ["source/button.tsx", "source/parent.tsx", "source/initialized.tsx", "source/helpers.ts", "source/ordered.tsx", "source/handlers.tsx", "source/bindings.tsx"],
                                       "compilerOptions": emission["properties"]["compiler"]["const"]["options"]}))
         subprocess.run(["pnpm", "exec", "tsc", "-p", config], check=True, timeout=60)
         out = root.parent / "out"
@@ -281,6 +348,7 @@ process.stdout.write(peers.resolve("react/package.json"));"""
         (root / "helpers.ts").unlink()
         (root / "ordered.tsx").unlink()
         (root / "handlers.tsx").unlink()
+        (root / "bindings.tsx").unlink()
         package = out / "node_modules/library"
         package.mkdir()
         (package / "package.json").write_text('{"type":"module","exports":"./index.js"}')
@@ -295,8 +363,8 @@ process.stdout.write(peers.resolve("react/package.json"));"""
 
 def check_trace_model():
     models = ROOT / "crates/parity-core/proofs"
-    source = b"".join((models / name).read_bytes() for name in ("DataProps.lean", "PropLinks.lean", "Evaluation.lean", "Arguments.lean", "CallerEntry.lean", "SlotMap.lean", "Initialize.lean", "CallerFlow.lean"))
-    if hashlib.sha256(source).hexdigest() != "7cc8b778001d4caf1861b752b1ad08009b2ef98d32fa7532e87e36d5ab1247b9":
+    source = b"".join((models / name).read_bytes() for name in ("DataProps.lean", "PropLinks.lean", "Evaluation.lean", "Arguments.lean", "Iterator.lean", "CallerEntry.lean", "SlotMap.lean", "Initialize.lean", "CallerFlow.lean"))
+    if hashlib.sha256(source).hexdigest() != "11e4b93f9d84ac506e032fd9f42dfe92ae99a89d728b3c0a703a073ab0e59a4e":
         raise ValueError("Unexpected argument model")
     trace = Path(__file__).with_name("argument-trace.lean").read_bytes()
     result = subprocess.run(["lean", "-M2048", "-T200000", "--stdin"], input=source + trace,
@@ -628,5 +696,22 @@ export function Panel({data, enabled = true}) {
                    moved.replace("const title", "const extra = data.sideEffect; const title")]:
         (roots[1] / "parent.tsx").write_text(change)
         run("--check-lean", "UNSUPPORTED", flow=True)
+    for root in roots:
+        (root / "parent.tsx").write_text(BINDINGS)
+    proof = folder / "bindings.lean"
+    result = run("--emit-lean", "PROVEN_EQUIVALENT", flow=True)
+    run("--check-lean", "PROVEN_EQUIVALENT", flow=True)
+    run("--check-lean", "UNSUPPORTED", linked=True)
+    row, = result["binding"]["prop_links"]["analysis"]["matches"]
+    actions = row["entry"][0]["actions"]
+    if (actions[0]["operation"]["hoist"]["asynchronous"] is not True
+            or actions[2]["operation"]["iterate"]["slots"][1] is not None
+            or b".iterate [some " not in proof.read_bytes()):
+        raise RuntimeError("Missing iterator or declaration evidence")
+    for edit in [BINDINGS.replace("return other", "return title"), BINDINGS.replace(",,", ","),
+                 BINDINGS.replace(",,other", ",,...other"), BINDINGS.replace("[title", "[title = 0")]:
+        (roots[1] / "parent.tsx").write_text(edit)
+        run("--check-lean", "UNSUPPORTED", flow=True)
+    print("Checked iterator steps, abrupt completion, close and hoisted function allocation")
     print("Checked changed caller flow, incoming definitions, guards, earlier effects and live imports")
     print("Checked deferred closure creation, live captures, callback completion, linked initializer calls, binding initialization, caller entry, fragment restrictions, JSX argument plans, proxy traces, React pass-through, changed reads, escapes and strict proof integrity")
