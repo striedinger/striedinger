@@ -6,6 +6,23 @@ inductive Logic where
   | orElse
   | nullish
 
+inductive Binary where
+  | strictEqual
+  | strictNotEqual
+  | greaterThan
+  | add
+  | multiply
+  | divide
+  | computedGet
+
+structure Deferred where
+  name : Nat
+  code : Nat
+  arity : Nat
+  asynchronous : Bool
+  method : Bool
+  globals : List Nat
+
 structure Template where
   name : Nat
   code : Nat
@@ -17,6 +34,15 @@ mutual
     | literal (token : Nat)
     | read (slot : Nat)
     | get (base : Expr) (key : Key)
+    | optionalGet (base : Expr) (key : Key)
+    | binary (op : Binary) (left right : Expr)
+    | segment (text : Nat)
+    | interpolate (before value : Expr) (tail : Nat)
+    | method (receiver : Expr) (key : Key) (args : Values)
+    | applyValue (callee : Expr) (args : Values)
+    | globalBoolean
+    | globalMath
+    | allocation (info : Deferred) (captures : List Nat)
     | negate (arg : Expr)
     | choose (test yes no : Expr)
     | object (fields : Config)
@@ -48,6 +74,19 @@ structure Closure (S V : Type) where
 
 structure Machine (S V : Type) where
   undef : V
+  strictEqual : V → V → Bool
+  add : S → V → V → Step S V V
+  multiply : S → V → V → Step S V V
+  divide : S → V → V → Step S V V
+  globalMath : S → Step S V V
+  greaterThan : S → V → V → Step S V V
+  computedGet : S → V → V → Step S V V
+  segment : Nat → V
+  toString : S → V → Step S V V
+  concat : V → V → V
+  globalBoolean : S → Step S V V
+  method : S → V → V → List V → Step S V V
+  allocation : S → Deferred → List (Cell S V) → S × V
   allocate : S → Closure S V → S × V
   literal : Nat → V
   read : S → Nat → Step S V V
@@ -84,11 +123,38 @@ def takeRight (m : Machine S V) (v : V) : Logic → Bool
   | .orElse => !m.truth v
   | .nullish => m.nullish v
 
+def binary (m : Machine S V) (s : S) (a b : V) : Binary → Step S V V
+  | .strictEqual => (s, .ok (m.boolean (m.strictEqual a b)))
+  | .strictNotEqual => (s, .ok (m.boolean (!m.strictEqual a b)))
+  | .add => m.add s a b
+  | .multiply => m.multiply s a b
+  | .divide => m.divide s a b
+  | .greaterThan => m.greaterThan s a b
+  | .computedGet => m.computedGet s a b
+
 mutual
   def eval (m : Machine S V) (s : S) : Expr → Step S V V
     | .literal token => (s, .ok (m.literal token))
     | .read slot => m.read s slot
     | .get base k => next (eval m s base) fun t v => m.get t v k
+    | .optionalGet base k => next (eval m s base) fun t v =>
+      if m.nullish v then (t, .ok m.undef) else m.get t v k
+    | .binary op left right => next (eval m s left) fun t a =>
+      next (eval m t right) fun u b => binary m u a b op
+    | .segment text => (s, .ok (m.segment text))
+    | .interpolate before value tail => next (eval m s before) fun t a =>
+      next (eval m t value) fun u b => next (m.toString u b) fun w str =>
+        (w, .ok (m.concat (m.concat a str) (m.segment tail)))
+    | .method receiver k args => next (eval m s receiver) fun t obj =>
+      next (m.get t obj k) fun u f => next (evalValues m u args) fun w vs =>
+        m.method w obj f vs
+    | .applyValue callee args => next (eval m s callee) fun t f =>
+      next (evalValues m t args) fun u vs => m.call u f vs
+    | .globalMath => m.globalMath s
+    | .globalBoolean => m.globalBoolean s
+    | .allocation info slots =>
+      let (t, v) := m.allocation s info (capture m slots)
+      (t, .ok v)
     | .negate arg => next (eval m s arg) fun t v => (t, .ok (m.boolean (!m.truth v)))
     | .choose test yes no => next (eval m s test) fun t v =>
       if m.truth v then eval m t yes else eval m t no

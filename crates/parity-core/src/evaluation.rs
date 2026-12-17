@@ -40,6 +40,31 @@ pub(crate) enum Expr {
         key: String,
     },
     Negate(Box<Self>),
+    OptionalGet {
+        base: Box<Self>,
+        key: String,
+    },
+    Binary {
+        op: Binary,
+        left: Box<Self>,
+        right: Box<Self>,
+    },
+    Template {
+        head: String,
+        parts: Vec<Substitution>,
+    },
+    Method {
+        receiver: Box<Self>,
+        key: String,
+        arguments: Vec<Self>,
+    },
+    Apply {
+        callee: Box<Self>,
+        arguments: Vec<Self>,
+    },
+    GlobalBoolean {},
+    GlobalMath {},
+    Allocation(Box<Allocation>),
     Choose {
         test: Box<Self>,
         yes: Box<Self>,
@@ -60,6 +85,35 @@ pub(crate) enum Expr {
         arguments: Vec<Self>,
     },
     GlobalUndefined {},
+}
+
+#[derive(Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Binary {
+    StrictEqual,
+    StrictNotEqual,
+    GreaterThan,
+    Add,
+    Multiply,
+    Divide,
+    ComputedGet,
+}
+
+#[derive(Clone, PartialEq, Serialize)]
+pub(crate) struct Substitution {
+    pub(crate) value: Expr,
+    pub(crate) tail: String,
+}
+
+#[derive(Clone, PartialEq, Serialize)]
+pub(crate) struct Allocation {
+    pub(crate) name: String,
+    pub(crate) code_sha256: String,
+    pub(crate) arity: usize,
+    pub(crate) asynchronous: bool,
+    pub(crate) method: bool,
+    pub(crate) captures: Vec<Bytes>,
+    pub(crate) globals: Vec<String>,
 }
 
 #[derive(Clone, PartialEq, Serialize)]
@@ -92,36 +146,89 @@ pub(crate) struct Expressions {
     assumed_expression_calls: usize,
     closures: usize,
     deferred_calls: usize,
+    allocation_only: usize,
+    assumed_coercions: usize,
 }
 
 impl Expressions {
     pub(crate) fn config(&mut self, parts: &[Part]) {
+        self.fields(parts, false);
+    }
+    fn fields(&mut self, parts: &[Part], deferred: bool) {
         for p in parts {
             match p {
-                Part::Field { value, .. } => self.visit(value),
+                Part::Field { value, .. } => self.expression(value, deferred),
                 Part::Branch { test, yes, no } => {
-                    self.visit(test);
-                    self.config(yes);
-                    self.config(no);
+                    self.expression(test, deferred);
+                    self.fields(yes, deferred);
+                    self.fields(no, deferred);
                 }
             }
         }
     }
 
     pub(crate) fn visit(&mut self, expr: &Expr) {
+        self.expression(expr, false);
+    }
+
+    fn expression(&mut self, expr: &Expr, deferred: bool) {
         let items = match expr {
-            Expr::Read(_) | Expr::Literal(_) | Expr::GlobalUndefined {} | Expr::Local(_) => return,
-            Expr::Negate(base) | Expr::Get { base, .. } => return self.visit(base),
-            Expr::Object(parts) => return self.config(parts),
+            Expr::Read(_)
+            | Expr::Literal(_)
+            | Expr::GlobalUndefined {}
+            | Expr::Local(_)
+            | Expr::GlobalMath {}
+            | Expr::GlobalBoolean {} => return,
+            Expr::Negate(base) | Expr::OptionalGet { base, .. } | Expr::Get { base, .. } => {
+                return self.expression(base, deferred);
+            }
+            Expr::Allocation(_) => {
+                self.allocation_only += 1;
+                return;
+            }
+            Expr::Binary { op, left, right } => {
+                self.assumed_coercions += usize::from(matches!(
+                    op,
+                    Binary::Add
+                        | Binary::GreaterThan
+                        | Binary::Multiply
+                        | Binary::Divide
+                        | Binary::ComputedGet
+                ));
+                self.expression(left, deferred);
+                return self.expression(right, deferred);
+            }
+            Expr::Template { parts, .. } => {
+                self.assumed_coercions += parts.len();
+                for part in parts {
+                    self.expression(&part.value, deferred);
+                }
+                return;
+            }
+            Expr::Method {
+                receiver: callee,
+                arguments,
+                ..
+            }
+            | Expr::Apply { callee, arguments } => {
+                if deferred {
+                    self.deferred_calls += 1;
+                } else {
+                    self.assumed_expression_calls += 1;
+                }
+                self.expression(callee, deferred);
+                arguments
+            }
+            Expr::Object(parts) => return self.fields(parts, deferred),
             Expr::Array(items) => items,
             Expr::Logical { left, right, .. } => {
-                self.visit(left);
-                return self.visit(right);
+                self.expression(left, deferred);
+                return self.expression(right, deferred);
             }
             Expr::Choose { test, yes, no } => {
-                self.visit(test);
-                self.visit(yes);
-                return self.visit(no);
+                self.expression(test, deferred);
+                self.expression(yes, deferred);
+                return self.expression(no, deferred);
             }
             Expr::Call(call) => {
                 self.assumed_expression_calls += usize::from(!call.binding.factory());
@@ -129,7 +236,7 @@ impl Expressions {
             }
             Expr::Closure(c) => {
                 self.closures += 1;
-                return self.visit(&c.body);
+                return self.expression(&c.body, true);
             }
             Expr::Invoke { arguments, .. } => {
                 self.deferred_calls += 1;
@@ -137,7 +244,7 @@ impl Expressions {
             }
         };
         for e in items {
-            self.visit(e);
+            self.expression(e, deferred);
         }
     }
 }

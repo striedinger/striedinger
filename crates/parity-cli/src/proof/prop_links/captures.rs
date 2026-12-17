@@ -36,6 +36,11 @@ pub(super) fn claim<'a>(
     script: &mut String,
 ) -> String {
     for (j, side) in ["A", "B"].iter().enumerate() {
+        if j == 1 && layouts[0] == layouts[1] {
+            writeln!(script, "private def layoutB{i} := layoutA{i}")
+                .expect("shared capture layout");
+            continue;
+        }
         let plan = &layouts[j];
         let caller = symbol(&plan["export"], keys);
         let origins = plan["locals"]

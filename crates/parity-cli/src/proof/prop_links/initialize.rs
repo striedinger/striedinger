@@ -64,9 +64,13 @@ pub(super) fn require_links(items: &Json) -> Result<(), String> {
     let mut found = false;
     for item in items {
         let init = &item["initialization"];
-        if item["assumed_expression_calls"] != 0 || item["deferred_calls"] != 0 {
+        if item["assumed_expression_calls"] != 0
+            || item["deferred_calls"] != 0
+            || item["allocation_only"] != 0
+            || item["assumed_coercions"] != 0
+        {
             return Err(
-                "linked calls require no assumed non-JSX or deferred calls in caller expressions"
+                "linked calls require no assumed non-JSX calls, deferred calls, opaque allocations or coercion sites in caller expressions"
                     .into(),
             );
         }

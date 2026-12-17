@@ -316,16 +316,16 @@ fn changes_to_slots_order_or_control_never_get_argument_credit() {
 fn opaque_or_over_budget_plans_keep_only_the_conditional_theorem() {
     for value in [
         "unbound",
-        "data?.label",
-        "data[flag]",
-        "data.fn()",
+        "data?.label.name",
+        "data?.[flag]",
+        "data.fn?.()",
         "data.x++",
         "()=>data",
         "create(other,{...data})",
         "create('div',{key:data.x})",
         "create(other,{},'key')",
         "{get x(){return data.x}}",
-        "data.a.b.c.d.e.f.g.h.i.j.k.l.m.n",
+        "data.a.b.c.d.e.f.g.h.i.j.k.l.m.n.o.p.q.r.s.t.u.v.w.x.y.z",
     ] {
         let a = caller(&format!("{{title:{value}}}"));
         let r = check([VIEW, MOVED], [&a; 2]);
@@ -335,7 +335,7 @@ fn opaque_or_over_budget_plans_keep_only_the_conditional_theorem() {
         assert_eq!(check([VIEW, MOVED], [&a, &b])["matches"], json!([]));
     }
     let fields = (0..32)
-        .map(|i| format!("x{i}:data.a.b.c"))
+        .map(|i| format!("x{i}:data.a.b.c.d.e.f.g.h"))
         .collect::<Vec<_>>()
         .join(",");
     let code = caller(&format!("{{{fields}}}"));
@@ -831,15 +831,15 @@ fn unsupported_argument_evaluation_never_receives_binding_evidence() {
     for value in [
         "apply?.(data)",
         "apply(...data)",
-        "apply.call(data)",
+        "apply?.call(data)",
         "apply(data,...other)",
         "apply([data,,])",
         "apply([...data])",
-        "apply(data?.x)",
+        "apply(data?.x.y)",
         "apply()",
         "apply(1,2,3,4,5,6,7,8,9)",
         "apply(data) && unknown",
-        "data.apply(flag)",
+        "data[flag](flag)",
         &format!("apply([{}])", "1,".repeat(33)),
     ] {
         let source = named_call(value);
@@ -848,10 +848,10 @@ fn unsupported_argument_evaluation_never_receives_binding_evidence() {
         assert!(r["matches"][0].get("assumed_expression_calls").is_none());
     }
     let shadow = named_call("apply(data)").replace("data, flag, other", "data, flag, apply");
-    assert_eq!(
-        check([VIEW, MOVED], [&shadow; 2])["matches"][0]["evaluation"],
-        "paired_values"
-    );
+    let r = check([VIEW, MOVED], [&shadow; 2]);
+    let row = &r["matches"][0];
+    assert_eq!(row["assumed_expression_calls"], 1);
+    assert!(row["arguments"][0][0]["field"]["value"]["apply"]["callee"]["read"].is_array());
 }
 
 #[test]
@@ -941,7 +941,7 @@ fn reject_unsupported_closure_environment_and_invocation_semantics() {
         "function(){return arguments[0]}",
         "function(){return this.x}",
         "function(){return new.target}",
-        "function(){return data.fn()}",
+        "function(){return data.fn?.()}",
         "function(){return free()}",
         "function(){return other?.()}",
         "function(){other(...data)}",
@@ -1073,7 +1073,7 @@ fn charge_long_caller_literals_by_utf8_bytes() {
         assert_eq!(r["matches"][0].get("flow").is_some(), yes);
     }
     let item = format!(r#""{}""#, "x".repeat(1022));
-    let fields = vec![item; 24].join(",");
+    let fields = vec![format!("[{item},{item}]"); 29].join(",");
     let src = caller(&format!("{{title:[{fields}]}}"));
     assert_eq!(
         check([VIEW, MOVED], [&src; 2])["matches"][0]["evaluation"],
@@ -1305,4 +1305,129 @@ fn reject_unstable_implicit_and_over_budget_captures() {
         assert_eq!(r["matches"][0]["capture_layout"].is_array(), valid);
         assert_eq!(r["matches"][0]["flow"].is_array(), valid);
     }
+}
+
+#[test]
+fn lower_ordered_operations_without_assuming_intrinsics() {
+    for (value, expected, coercions, calls) in [
+        ("data?.x === flag", "strict_equal", 0, 0),
+        ("data.x !== flag", "strict_not_equal", 0, 0),
+        ("data[flag]", "computed_get", 1, 0),
+        ("data > flag", "greater_than", 1, 0),
+        ("data * flag", "multiply", 1, 0),
+        ("data / flag", "divide", 1, 0),
+        ("data + flag", "add", 1, 0),
+    ] {
+        let code = caller(&format!("{{title:{value}}}"));
+        let result = check([VIEW, MOVED], [&code; 2]);
+        let row = &result["matches"][0];
+        assert_eq!(
+            row["arguments"][0][0]["field"]["value"]["binary"]["op"],
+            expected
+        );
+        assert_eq!(row["assumed_coercions"], coercions);
+        assert_eq!(row["assumed_expression_calls"], calls);
+    }
+    let code = caller(
+        "{title:`é${data?.x}\\n${flag}`,run:data.method(other(flag)),value:Boolean(flag),math:Math.round(flag)}",
+    );
+    let moved = format!("const shift=1;{code}");
+    let result = check([VIEW, MOVED], [&code, &moved]);
+    let row = &result["matches"][0];
+    assert_eq!(row["evaluation"], "mapped_bindings");
+    let args = &row["arguments"][0];
+    let t = &args[0]["field"]["value"]["template"];
+    assert_eq!(t["parts"][0]["tail"], "\n");
+    assert_eq!(t["parts"][0]["value"]["optional_get"]["key"], "x");
+    let m = &args[1]["field"]["value"]["method"];
+    assert!(m["receiver"]["read"].is_array());
+    assert!(m["arguments"][0]["apply"]["callee"]["read"].is_array());
+    assert_eq!(
+        args[2]["field"]["value"]["apply"]["callee"],
+        json!({"global_boolean":{}})
+    );
+    assert_eq!(
+        args[3]["field"]["value"]["method"]["receiver"],
+        json!({"global_math":{}})
+    );
+    assert_eq!(row["assumed_expression_calls"], 4);
+    assert_eq!(row["assumed_coercions"], 2);
+}
+
+#[test]
+fn preserve_distinct_observations_and_abrupt_paths() {
+    for (a, b) in [
+        ("data===flag", "data!==flag"),
+        ("data===flag", "flag===data"),
+        ("data?.x", "data.x"),
+        ("flag.method(data)", "data.method(flag)"),
+        ("data.method()", "(0,data.method)()"),
+        ("data[flag]", "data.flag"),
+        ("Boolean(flag)", "!!flag"),
+        ("Math.round(data)", "Math.floor(data)"),
+        ("`a${data}b${flag}`", "`a${flag}b${data}`"),
+        ("`a${data}`", "`b${data}`"),
+        (
+            "function cb(){other(data);other(flag)}",
+            "function cb(){other(flag);other(data)}",
+        ),
+    ] {
+        let code = |x: &str| caller(&format!("{{title:{x}}}"));
+        assert_eq!(
+            check([VIEW, MOVED], [&code(a), &code(b)])["matches"],
+            json!([]),
+            "{a}"
+        );
+    }
+    for unsupported in [
+        "data==flag",
+        "data?.x.y",
+        "data?.(flag)",
+        "other`a${flag}`",
+        "eval(data)",
+        "data[flag]()",
+        "unknown(flag)",
+        "data.fn(...other)",
+        "({get a(){return 1}})",
+        "({run(){return super.x}})",
+    ] {
+        let code = caller(&format!("{{title:{unsupported}}}"));
+        let r = check([VIEW, MOVED], [&code; 2]);
+        if let Some(row) = r["matches"].get(0) {
+            assert_eq!(row["sites"][0]["config_lowered"], false, "{unsupported}");
+            assert_eq!(row["evaluation"], "paired_values");
+        }
+    }
+}
+
+#[test]
+fn distinguish_deferred_calls_from_allocation_only_and_live_reads() {
+    let code = caller(
+        "{run:flag ? function play(){data.go(other())}:function stop(){void other()},work:function save(){other(data);other(flag)},options:{select(){other(flag)}},job:async function start(){await other(data)}}",
+    );
+    let result = check([VIEW, MOVED], [&code; 2]);
+    let row = &result["matches"][0];
+    assert_eq!(row["closures"], 2);
+    assert_eq!(row["deferred_calls"], 3);
+    assert_eq!(row["allocation_only"], 3);
+    assert_eq!(row["assumed_expression_calls"], 0);
+    let args = &row["arguments"][0];
+    let allocation = &args[1]["field"]["value"]["allocation"];
+    assert_eq!(allocation["captures"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        args[2]["field"]["value"]["object"][0]["field"]["value"]["allocation"]["method"],
+        true
+    );
+    assert_eq!(
+        args[3]["field"]["value"]["allocation"]["asynchronous"],
+        true
+    );
+    let code = caller("{title:live}").replace(
+        "return create",
+        "let live=data; if(flag)live=other;return create",
+    );
+    let result = check([VIEW, MOVED], [&code; 2]);
+    let row = &result["matches"][0];
+    assert_eq!(row["evaluation"], "from_bindings");
+    assert!(row.get("flow").is_none() && row.get("initialization").is_none());
 }

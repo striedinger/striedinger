@@ -93,6 +93,7 @@ struct Site {
     config: Bytes,
     reference: Bytes,
     supplied: Shape,
+    config_lowered: bool,
     #[serde(skip)]
     plan: Option<Config>,
     #[serde(skip)]
@@ -212,6 +213,7 @@ fn site(
         call: range(call.span),
         config: range(obj.span),
         supplied,
+        config_lowered: plan.is_some(),
         plan,
         frame,
         initialization,

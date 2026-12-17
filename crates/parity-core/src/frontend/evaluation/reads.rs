@@ -1,9 +1,9 @@
-use super::{Named, imported, range};
+use super::{Named, range};
 use crate::{
     evaluation::Bytes,
-    frontend::emitted_jsx::{exported, stable},
+    frontend::emitted_jsx::{exported, named_import, stable},
 };
-use oxc_ast::{AstKind, ast::Expression};
+use oxc_ast::{AstKind, ast::IdentifierReference};
 use oxc_semantic::Semantic;
 use oxc_span::{GetSpan, Span};
 use serde::Serialize;
@@ -26,12 +26,9 @@ pub(in crate::frontend) struct Read {
 impl Read {
     pub(in crate::frontend) fn resolve(
         sem: &Semantic<'_>,
-        expr: &Expression<'_>,
+        id: &IdentifierReference<'_>,
         body: Span,
     ) -> Option<Self> {
-        let Expression::Identifier(id) = expr else {
-            return None;
-        };
         let scope = sem.scoping();
         let symbol = scope.get_reference(id.reference_id.get()?).symbol_id()?;
         let span = scope.symbol_span(symbol);
@@ -45,7 +42,7 @@ impl Read {
             }
             match node.kind() {
                 AstKind::ImportSpecifier(_) => {
-                    import = Named::new(imported(sem, expr)?);
+                    import = Named::new(named_import(sem, id)?);
                     (Kind::Import, sem.nodes().parent_kind(node.id()).span())
                 }
                 AstKind::Function(f) if f.id.as_ref()?.symbol_id.get() == Some(symbol) => {
@@ -81,9 +78,9 @@ impl Frame {
     pub(in crate::frontend) fn record(
         &mut self,
         sem: &Semantic<'_>,
-        expr: &Expression<'_>,
+        id: &IdentifierReference<'_>,
     ) -> Option<()> {
-        self.reads.push(Read::resolve(sem, expr, self.function)?);
+        self.reads.push(Read::resolve(sem, id, self.function)?);
         Some(())
     }
 }

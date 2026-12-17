@@ -98,9 +98,14 @@ impl Definitions {
     fn rename(&self, expr: &mut Expr) -> Option<()> {
         match expr {
             Expr::Read(slot) => self.resolve(slot)?,
-            Expr::Literal(_) | Expr::GlobalUndefined {} => {}
-            Expr::Negate(e) | Expr::Get { base: e, .. } => self.rename(e)?,
-            Expr::Logical { left, right, .. } => {
+            Expr::Literal(_)
+            | Expr::GlobalMath {}
+            | Expr::GlobalBoolean {}
+            | Expr::GlobalUndefined {} => {}
+            Expr::Negate(e) | Expr::OptionalGet { base: e, .. } | Expr::Get { base: e, .. } => {
+                self.rename(e)?;
+            }
+            Expr::Binary { left, right, .. } | Expr::Logical { left, right, .. } => {
                 self.rename(left)?;
                 self.rename(right)?;
             }
@@ -111,6 +116,19 @@ impl Definitions {
             }
             Expr::Object(fields) => self.fields(fields)?,
             Expr::Array(items) => items.iter_mut().try_for_each(|e| self.rename(e))?,
+            Expr::Template { parts, .. } => parts
+                .iter_mut()
+                .try_for_each(|p| self.rename(&mut p.value))?,
+            Expr::Method {
+                receiver: callee,
+                arguments,
+                ..
+            }
+            | Expr::Apply { callee, arguments } => {
+                self.rename(callee)?;
+                arguments.iter_mut().try_for_each(|e| self.rename(e))?;
+            }
+            Expr::Allocation(c) => c.captures.iter_mut().try_for_each(|s| self.resolve(s))?,
             Expr::Call(c) => {
                 self.resolve(&mut c.slot)?;
                 c.arguments.iter_mut().try_for_each(|e| self.rename(e))?;

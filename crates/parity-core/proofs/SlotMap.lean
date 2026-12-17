@@ -18,6 +18,15 @@ mutual
     | .read i => .read (f i)
     | .literal t => .literal t
     | .get e k => .get (renameExpr f e) k
+    | .optionalGet e k => .optionalGet (renameExpr f e) k
+    | .binary op l r => .binary op (renameExpr f l) (renameExpr f r)
+    | .segment t => .segment t
+    | .interpolate l r tok => .interpolate (renameExpr f l) (renameExpr f r) tok
+    | .method e k xs => .method (renameExpr f e) k (renameValues f xs)
+    | .applyValue e xs => .applyValue (renameExpr f e) (renameValues f xs)
+    | .globalMath => .globalMath
+    | .globalBoolean => .globalBoolean
+    | .allocation info slots => .allocation info (slots.map f)
     | .negate e => .negate (renameExpr f e)
     | .choose c a b => .choose (renameExpr f c) (renameExpr f a) (renameExpr f b)
     | .object obj => .object (renameConfig f obj)
@@ -42,7 +51,11 @@ mutual
   def reads : Expr → List Nat
     | .read i => [i]
     | .literal _ => []
-    | .get e _ | .negate e => reads e
+    | .get e _ | .optionalGet e _ | .negate e => reads e
+    | .segment _ | .globalMath | .globalBoolean => []
+    | .binary _ l r | .interpolate l r _ => reads l ++ reads r
+    | .method e _ xs | .applyValue e xs => reads e ++ valueReads xs
+    | .allocation _ slots => slots
     | .choose c a b => reads c ++ reads a ++ reads b
     | .object obj => configReads obj
     | .globalUndefined => []
@@ -116,8 +129,31 @@ mutual
   theorem evalRename (m : Machine S V) (f : Nat → Nat) (s : S) (e : Expr) :
       eval m s (renameExpr f e) = eval (remap m f) s e := by
     cases e with
-    | read | literal | globalUndefined => rfl
-    | get e k | negate e =>
+    | read | literal | globalUndefined | globalMath | globalBoolean | segment => rfl
+    | allocation info slots =>
+      rw [renameExpr, eval, eval, captureRename]
+      rfl
+    | binary op l r =>
+      rw [renameExpr, eval, eval]
+      refine nextSame (evalRename m f s l) ?_
+      intro t a
+      refine nextSame (evalRename m f t r) ?_
+      intro u b
+      cases op <;> rfl
+    | interpolate l r tok =>
+      rw [renameExpr, eval, eval]
+      exact nextSame (evalRename m f s l) (fun t _ =>
+        nextSame (evalRename m f t r) (fun _ _ => rfl))
+    | method e k xs =>
+      rw [renameExpr, eval, eval]
+      refine nextSame (evalRename m f s e) ?_
+      intro t obj
+      exact nextSame rfl (fun u _ => nextSame (valuesRename m f u xs) (fun _ _ => rfl))
+    | applyValue e xs =>
+      rw [renameExpr, eval, eval]
+      exact nextSame (evalRename m f s e) (fun t _ =>
+        nextSame (valuesRename m f t xs) (fun _ _ => rfl))
+    | get e k | negate e | optionalGet e k =>
       rw [renameExpr, eval, eval]
       exact nextSame (evalRename m f s e) (fun _ _ => rfl)
     | object obj =>
