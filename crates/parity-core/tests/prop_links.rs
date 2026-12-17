@@ -975,3 +975,108 @@ fn reject_unsupported_closure_environment_and_invocation_semantics() {
         "paired_values"
     );
 }
+#[test]
+fn prove_reaching_definitions_across_changed_frames() {
+    let a = format!(
+        r#"{PREFIX}import {{read}} from "./state";
+        export function Page({{user: data, enabled = true}}, save) {{
+            const name = read(data.name);
+            if (!enabled) return null;
+            const label = name.text;
+            return data.ok && create(View,{{title:label, onClick:function(){{return save(label)}}}});
+        }}"#
+    );
+    let b = a
+        .replace("user: data, enabled = true", "user: data, enabled = true,")
+        .replace("name = read(data.name)", r#"first = read(data["name"])"#)
+        .replace("name.text", "first.text");
+    for pair in [[&a, &b], [&b, &a]] {
+        let r = check([VIEW, MOVED], pair.map(String::as_str));
+        let row = &r["matches"][0];
+        assert_eq!(row["evaluation"], "caller_flow");
+        assert_eq!(row["assumed_expression_calls"], 1);
+        assert_eq!(row["deferred_calls"], 1);
+        assert_eq!(row["entry"][0]["fragments"], 0);
+        let actions = row["entry"][0]["actions"].as_array().unwrap();
+        let roles: Vec<_> = actions
+            .iter()
+            .map(|x| x["role"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            roles,
+            [
+                "declaration",
+                "falsy",
+                "declaration",
+                "truthy",
+                "factory",
+                "tag"
+            ]
+        );
+        assert_eq!(
+            row["flow"][0]["parameters"][0]["record"][1]["fallback"],
+            "true"
+        );
+        assert_eq!(row["flow"][0]["imports"][0]["binding"]["export"], "read");
+        assert_ne!(row["arguments"][0], row["arguments"][1]);
+        assert_eq!(
+            row["arguments"][0][1]["field"]["value"]["closure"]["captures"][1],
+            actions[2]["operation"]["store"]["slot"]
+        );
+    }
+    for edited in [
+        b.replace("user: data", "other: data"),
+        b.replace("enabled = true", "enabled = false"),
+        b.replace("!enabled", "enabled"),
+        b.replace("data.ok &&", "data.ok ||"),
+        b.replace("./state", "./other"),
+        b.replace("{read}", "{other as read}"),
+        b.replace("first.text", "first.other"),
+        b.replace("first.text", "label.text"),
+        b.replace("if (!enabled)", "const extra = data.value; if (!enabled)"),
+        b.replace("if (!enabled)", "data = save; if (!enabled)"),
+        b.replace("first.text", "save.text"),
+        b.replace("first.text", "data.text"),
+        b.replace("const label", "const extra = unknown(); const label"),
+        b.replace("function Page", "async function Page"),
+    ] {
+        let result = check([VIEW, MOVED], [&a, &edited]);
+        let site = &result["matches"][0];
+        assert_eq!(site["evaluation"], "paired_values", "{edited}");
+        assert!(site.get("flow").is_none());
+    }
+}
+
+#[test]
+fn reject_flow_through_uninitialized_or_unmodeled_values() {
+    for stmt in [
+        "const title = title;",
+        "const title = data; const ignored = ignored;",
+        "const title = data; const ignored = opaque(data);",
+        "const {title} = data;",
+        "const title = data; const unused = eval('data');",
+        "const title = data; if(data) data.x++;",
+    ] {
+        let code =
+            format!("{PREFIX}export function Page(data){{{stmt} return create(View,{{title}})}}");
+        let r = check([VIEW, MOVED], [&code; 2]);
+        assert!(r["matches"][0].get("flow").is_none(), "{stmt}");
+    }
+}
+
+#[test]
+fn charge_long_caller_literals_by_utf8_bytes() {
+    let code = |text: &str| caller(&format!(r#"{{title:"{text}"}}"#));
+    for (n, yes) in [(511, true), (512, false)] {
+        let src = code(&"é".repeat(n));
+        let r = check([VIEW, MOVED], [&src; 2]);
+        assert_eq!(r["matches"][0].get("flow").is_some(), yes);
+    }
+    let item = format!(r#""{}""#, "x".repeat(1022));
+    let fields = vec![item; 24].join(",");
+    let src = caller(&format!("{{title:[{fields}]}}"));
+    assert_eq!(
+        check([VIEW, MOVED], [&src; 2])["matches"][0]["evaluation"],
+        "paired_values"
+    );
+}

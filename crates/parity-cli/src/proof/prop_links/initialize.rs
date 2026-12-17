@@ -9,7 +9,7 @@ pub(super) fn import<'a>(v: &'a Json, keys: &mut Vec<&'a str>) -> (usize, usize)
     (symbol(&v["specifier"], keys), symbol(&v["export"], keys))
 }
 
-fn pattern<'a>(p: &'a Json, keys: &mut Vec<&'a str>, slots: &mut Vec<u64>) -> String {
+pub(super) fn pattern<'a>(p: &'a Json, keys: &mut Vec<&'a str>, slots: &mut Vec<u64>) -> String {
     if let Some(slot) = p.get("single") {
         slots.push(offset(slot));
         return ".single".into();

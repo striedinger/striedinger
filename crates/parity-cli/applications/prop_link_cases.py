@@ -295,15 +295,15 @@ process.stdout.write(peers.resolve("react/package.json"));"""
 
 def check_trace_model():
     models = ROOT / "crates/parity-core/proofs"
-    source = b"".join((models / name).read_bytes() for name in ("DataProps.lean", "PropLinks.lean", "Evaluation.lean", "Arguments.lean", "CallerEntry.lean", "SlotMap.lean", "Initialize.lean"))
-    if hashlib.sha256(source).hexdigest() != "8761ca03339b38ae36371459d41b841f0afad05beb9b5a897fa80e7e3e6b807b":
+    source = b"".join((models / name).read_bytes() for name in ("DataProps.lean", "PropLinks.lean", "Evaluation.lean", "Arguments.lean", "CallerEntry.lean", "SlotMap.lean", "Initialize.lean", "CallerFlow.lean"))
+    if hashlib.sha256(source).hexdigest() != "7cc8b778001d4caf1861b752b1ad08009b2ef98d32fa7532e87e36d5ab1247b9":
         raise ValueError("Unexpected argument model")
     trace = Path(__file__).with_name("argument-trace.lean").read_bytes()
     result = subprocess.run(["lean", "-M2048", "-T200000", "--stdin"], input=source + trace,
                             capture_output=True, timeout=20, check=True)
     expected = [f"'Parity.{name}' does not depend on any axioms" for name in
                 ("DataProps.relocation", "PropLinks.verify", "PropLinks.verifyBranches", "PropLinks.arguments",
-                 "PropLinks.entry", "PropLinks.noFragments", "PropLinks.invokeRename", "PropLinks.mapped", "PropLinks.Init.independentCalls", "PropLinks.Init.prove")]
+                 "PropLinks.entry", "PropLinks.noFragments", "PropLinks.invokeRename", "PropLinks.mapped", "PropLinks.Init.independentCalls", "PropLinks.Init.prove", "PropLinks.Flow.prove")]
     if result.stderr or result.stdout.decode().splitlines() != expected:
         raise RuntimeError("Unaudited argument proof dependencies")
 
@@ -318,12 +318,12 @@ def check_prop_links(cli, folder, validator, emission, proofs):
     exercise(roots, emission)
     proof = folder / "props.lean"
 
-    def run(action, status, strict=False, entry=False, initialization=False, linked=False):
-        flags = ["--require-linked-calls"] if linked else ["--require-initialization"] if initialization else ["--require-entry"] if entry else ["--require-arguments"] if strict else []
+    def run(action, status, strict=False, entry=False, initialization=False, linked=False, flow=False):
+        flags = ["--require-flow"] if flow else ["--require-linked-calls"] if linked else ["--require-initialization"] if initialization else ["--require-entry"] if entry else ["--require-arguments"] if strict else []
         proc = subprocess.run([cli, "prove-props", *flags, action, proof, *roots], capture_output=True, timeout=90)
         result = json.loads(proc.stdout)
         proofs.validate(result)
-        if (result["require_linked_calls"] != linked or result["require_initialization"] != (initialization or linked)
+        if (result["require_flow"] != flow or result["require_linked_calls"] != linked or result["require_initialization"] != (initialization or linked)
                 or result["require_entry"] != entry
                 or result["require_arguments"] != (strict or entry or initialization or linked)
                 or result["status"] != status or proc.returncode != (0 if status == "PROVEN_EQUIVALENT" else 2)
@@ -596,4 +596,37 @@ export function Page(){ const {title}=read(); return <View title={title}/> }
     scan = rejected["binding"]["prop_links"]["analysis"]
     if proof.exists() or scan["matches"][0]["evaluation"] != "from_bindings" or not all(scan["gaps"]):
         raise RuntimeError("Partial argument coverage accepted")
+    run("--emit-lean", "UNSUPPORTED", flow=True)
+    for root in roots:
+        (root / "extra.tsx").unlink()
+    changed = """import {Button as View} from "./button.js";
+import {select} from "./store.js";
+export function Panel({data, enabled = true}) {
+    const current = select(data.item);
+    if (!enabled) return null;
+    const title = current.label;
+    return data.visible && <View title={title}/>;
+}
+"""
+    moved = changed.replace("enabled = true}", "enabled = true,}").replace("current", "item")
+    for root, source in zip(roots, (changed, moved), strict=True):
+        (root / "parent.tsx").write_text(source)
+    proof = folder / "caller-flow.lean"
+    flow = run("--emit-lean", "PROVEN_EQUIVALENT", flow=True)
+    run("--check-lean", "PROVEN_EQUIVALENT", flow=True)
+    run("--check-lean", "UNSUPPORTED", strict=True)
+    row, = flow["binding"]["prop_links"]["analysis"]["matches"]
+    if (row["evaluation"] != "caller_flow" or row["assumed_expression_calls"] != 1
+            or row["entry"][0]["actions"] == row["entry"][1]["actions"]
+            or b"Flow.Agree " not in proof.read_bytes().split(b"theorem checked0 : ")[1]):
+        raise RuntimeError("Missing reaching definitions proof")
+    row["entry"][0]["actions"][0]["operation"] = "fragment"
+    if proofs.is_valid(flow):
+        raise RuntimeError("Accepted an unmodeled effect in a closed path")
+    for change in [moved.replace("item.label", "data.label"), moved.replace("!enabled", "enabled"),
+                   moved.replace("./store.js", "./replaced.js"), moved.replace("true,", "false,"),
+                   moved.replace("const title", "const extra = data.sideEffect; const title")]:
+        (roots[1] / "parent.tsx").write_text(change)
+        run("--check-lean", "UNSUPPORTED", flow=True)
+    print("Checked changed caller flow, incoming definitions, guards, earlier effects and live imports")
     print("Checked deferred closure creation, live captures, callback completion, linked initializer calls, binding initialization, caller entry, fragment restrictions, JSX argument plans, proxy traces, React pass-through, changed reads, escapes and strict proof integrity")

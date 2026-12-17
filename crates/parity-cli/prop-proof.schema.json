@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:parity:prop-proof:v9",
+  "$id": "urn:parity:prop-proof:v10",
   "type": "object",
   "required": [
     "schema_version",
@@ -17,11 +17,12 @@
     "resource_budget",
     "model_sha256",
     "status",
-    "duration_ms"
+    "duration_ms",
+    "require_flow"
   ],
   "properties": {
     "schema_version": {
-      "const": "parity.prop-proof.v9"
+      "const": "parity.prop-proof.v10"
     },
     "require_arguments": {
       "type": "boolean"
@@ -30,7 +31,7 @@
       "type": "boolean"
     },
     "semantic_model": {
-      "const": "jsx-prop-links-v9"
+      "const": "jsx-prop-links-v10"
     },
     "scope": {
       "$ref": "urn:parity:runtime:v1#/$defs/propLinkBinding/properties/scope"
@@ -95,6 +96,9 @@
       "type": "boolean"
     },
     "require_linked_calls": {
+      "type": "boolean"
+    },
+    "require_flow": {
       "type": "boolean"
     }
   },
@@ -364,6 +368,54 @@
                   }
                 }
               }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "require_flow": {
+              "const": true
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "binding": {
+              "properties": {
+                "prop_links": {
+                  "properties": {
+                    "analysis": {
+                      "properties": {
+                        "skipped": {
+                          "const": 0
+                        },
+                        "gaps": {
+                          "const": [[], []]
+                        },
+                        "matches": {
+                          "items": {
+                            "required": ["flow"]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "require_entry": {
+              "const": false
+            },
+            "require_arguments": {
+              "const": false
+            },
+            "require_initialization": {
+              "const": false
+            },
+            "require_linked_calls": {
+              "const": false
             }
           }
         }
