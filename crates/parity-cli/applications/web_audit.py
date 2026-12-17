@@ -41,10 +41,22 @@ def caller_inventory(report):
     plans = [item["entry"][0] for item in matches if "entry" in item]
     initialized = [item["initialization"] for item in matches if "initialization" in item]
     links = [decl["link"] for item in initialized for decl in item["plans"][0]["declarations"]]
+    layouts = [item for item in matches if "capture_layout" in item]
+    functions = [f for item in layouts for f in item["capture_layout"][0]["functions"]]
+    targets = [c["target"] for f in functions for c in f["captures"]]
     return {"scope": "Direct named relative imports of detected components only. No Lean check or file credit.",
             "paired": len(matches), "sides": sides,
             "evaluation": dict(Counter(item["evaluation"] for item in matches)),
             "flow": sum("flow" in item for item in matches),
+            "capture_layout": {
+                "sites": len(layouts),
+                "modules": len({item["caller"] for item in layouts}),
+                "changed_sites": sum(item["caller_sha256"][0] != item["caller_sha256"][1] for item in layouts),
+                "with_flow": sum("flow" in item for item in layouts),
+                "functions": len(functions),
+                "locals": sum("local" in t for t in targets),
+                "imports": sum("imported" in t for t in targets),
+                "globals": targets.count("global")},
             "assumed_expression_calls": {
                 "sites": sum(bool(item.get("assumed_expression_calls")) for item in matches),
                 "occurrences": sum(item.get("assumed_expression_calls", 0) for item in matches)},

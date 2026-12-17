@@ -1,5 +1,6 @@
 use super::{
     Bytes, Frame, Site,
+    captures::Layout,
     entry::{Entry, Operation},
     exported,
     initialize::{Live, Pattern, parameters},
@@ -127,8 +128,12 @@ impl Definitions {
     }
 }
 
-pub(super) fn pair(before: &mut Site, after: &mut Site, identical: bool) -> Option<[Inputs; 2]> {
-    if !identical
+pub(super) fn pair(
+    before: &mut Site,
+    after: &mut Site,
+    layouts: Option<&[Layout; 2]>,
+) -> Option<[Inputs; 2]> {
+    if layouts.is_none()
         && [&before, &after]
             .iter()
             .any(|s| s.entry.as_ref().is_some_and(Entry::has_hoists))
@@ -153,8 +158,9 @@ pub(super) fn pair(before: &mut Site, after: &mut Site, identical: bool) -> Opti
                 defs.same(p, q)?;
                 defs.bind(*i, *j)?;
             }
-            (Operation::Hoist { slot: i, .. }, Operation::Hoist { slot: j, .. }) if x == y => {
-                defs.bind(*i, *j)?;
+            (Operation::Hoist(a), Operation::Hoist(b)) => {
+                layouts?;
+                defs.bind(a.slot, b.slot)?;
             }
             (
                 Operation::Iterate {
@@ -176,6 +182,13 @@ pub(super) fn pair(before: &mut Site, after: &mut Site, identical: bool) -> Opti
                 }
             }
             _ => return None,
+        }
+    }
+    if let Some([a, b]) = layouts {
+        for (p, q) in a.locals.iter().zip(&b.locals) {
+            if !defs.0.contains(&(p.slot, q.slot)) {
+                return None;
+            }
         }
     }
     let mut copy = after.plan.as_ref()?.clone();

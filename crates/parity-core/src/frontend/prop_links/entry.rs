@@ -1,4 +1,8 @@
-use super::{Bytes, Frame, name, range};
+use super::{
+    Bytes, Frame,
+    captures::{Declaration, Layout},
+    name, range,
+};
 use crate::frontend::emitted_jsx::{constant, constructor, exported, stable};
 use crate::{
     evaluation::{Expr, Expressions, Logic},
@@ -21,7 +25,7 @@ impl Entry {
     pub(super) fn has_hoists(&self) -> bool {
         self.actions
             .iter()
-            .any(|a| matches!(a.operation, Operation::Hoist { .. }))
+            .any(|a| matches!(a.operation, Operation::Hoist(_)))
     }
 
     pub(super) fn count(&self, counts: &mut Expressions) {
@@ -30,7 +34,7 @@ impl Entry {
                 Operation::Store { value, .. }
                 | Operation::Iterate { value, .. }
                 | Operation::Evaluate(value) => counts.visit(value),
-                Operation::Fragment | Operation::Hoist { .. } | Operation::Call { .. } => {}
+                Operation::Fragment | Operation::Hoist(_) | Operation::Call { .. } => {}
             }
         }
     }
@@ -89,13 +93,7 @@ pub(super) enum Operation {
         slots: Vec<Option<Bytes>>,
         value: Expr,
     },
-    Hoist {
-        slot: Bytes,
-        name: String,
-        code_sha256: String,
-        arity: usize,
-        asynchronous: bool,
-    },
+    Hoist(Box<Declaration>),
     Call {
         slot: Bytes,
         callee: Expr,
@@ -166,36 +164,6 @@ impl<'env> Path<'env> {
             slot,
             value: self.lower.expr(value, 0)?,
         })
-    }
-
-    fn hoist(&mut self, f: &oxc_ast::ast::Function<'_>) -> Option<()> {
-        let id = f.id.as_ref()?;
-        let sem = self.lower.sem;
-        stable(sem.scoping(), id)?;
-        if f.generator
-            || f.body.is_none()
-            || f.span.size() > 8192
-            || id.name.len() > 256
-            || f.params.rest.is_some()
-            || f.params.items.len() > 8
-            || f.params.items.iter().any(|p| {
-                p.initializer.is_some()
-                    || !matches!(p.pattern, BindingPattern::BindingIdentifier(_))
-            })
-        {
-            return None;
-        }
-        self.push(
-            Role::Declaration,
-            f.span,
-            Some(Operation::Hoist {
-                slot: range(id.span),
-                name: id.name.to_string(),
-                code_sha256: crate::sha256(f.span.source_text(sem.source_text()).as_bytes()),
-                arity: f.params.items.len(),
-                asynchronous: f.r#async,
-            }),
-        )
     }
 
     fn statement(&mut self, stmt: &Statement<'_>) -> Option<()> {
@@ -299,6 +267,7 @@ pub(super) fn entry(
     sem: &Semantic<'_>,
     call: &CallExpression<'_>,
     boundary: u32,
+    layout: Option<&Layout>,
 ) -> Option<(Entry, Option<Frame>)> {
     let f = exported(sem.nodes().program()).find(|f| f.span.contains_inclusive(call.span))?;
     let id = f.id.as_ref()?;
@@ -315,13 +284,19 @@ pub(super) fn entry(
         target: call.span,
         actions: Vec::new(),
     };
-    for stmt in prior {
-        if let Statement::FunctionDeclaration(f) = stmt {
-            path.hoist(f)?;
+    if let Some(layout) = layout {
+        for f in &layout.functions {
+            path.push(
+                Role::Declaration,
+                Span::new(f.source[0], f.source[1]),
+                Some(Operation::Hoist(Box::new(f.clone()))),
+            )?;
         }
     }
     for stmt in prior {
-        if !matches!(stmt, Statement::FunctionDeclaration(_)) {
+        if matches!(stmt, Statement::FunctionDeclaration(_)) {
+            layout?;
+        } else {
             path.statement(stmt)?;
         }
     }

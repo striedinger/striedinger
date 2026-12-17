@@ -1188,3 +1188,121 @@ fn allocate_stable_declarations_before_executing_statements() {
         assert!(result["matches"][0].get("flow").is_none(), "{decl}");
     }
 }
+#[test]
+fn link_hoisted_environments_across_changed_frames() {
+    let code = format!(
+        r#"{PREFIX}import {{send}} from "./api";
+        export function Page(data, user) {{
+            const handler = submit;
+            async function submit(event) {{
+                const read = user => send(user, detail, event, data, location);
+                return read(event);
+            }}
+            const [title,,detail] = data;
+            return create(View,{{title,onClick:handler}});
+        }}"#
+    );
+    let moved = code.replace("Page(data, user)", "Page(data, ignored)");
+    for pair in [[&code, &moved], [&moved, &code]] {
+        let result = check([VIEW, MOVED], pair.map(String::as_str));
+        let row = &result["matches"][0];
+        assert_eq!(row["evaluation"], "caller_flow");
+        assert!(row["flow"].is_array());
+        let layout = &row["capture_layout"][0];
+        let f = &layout["functions"][0];
+        let caps = f["captures"].as_array().unwrap();
+        assert_eq!(caps.len(), 4);
+        assert_eq!(
+            caps[0]["target"]["imported"],
+            json!({"specifier":"./api","export":"send"})
+        );
+        assert_eq!(
+            caps[1]["target"]["local"],
+            row["entry"][0]["actions"][2]["operation"]["iterate"]["slots"][2]
+        );
+        assert_eq!(
+            caps[2]["target"]["local"],
+            row["flow"][0]["parameters"][0]["single"]
+        );
+        assert_eq!(caps[3]["target"], "global");
+        assert_eq!(layout["locals"][0]["kind"], "constant");
+        assert_eq!(layout["locals"][1]["kind"], "parameter");
+        assert_eq!(row["entry"][0]["actions"][0]["operation"]["hoist"], *f);
+        assert_ne!(
+            layout["functions"][0]["slot"],
+            row["capture_layout"][1]["functions"][0]["slot"]
+        );
+    }
+    for changed in [
+        code.replace("data, user", "user, data"),
+        code.replace("data, user", "data, location"),
+        code.replace("title,,detail", "detail,,title"),
+        code.replace("./api", "./other"),
+        code.replace("{send}", "{other as send}"),
+        code.replace(" = data;", " = user;"),
+        code.replace("return read", "throw read"),
+        code.replace("return read", "data = event; return read"),
+        code.replace("import {send}", "import send"),
+    ] {
+        let r = check([VIEW, MOVED], [&code, &changed]);
+        let row = &r["matches"][0];
+        assert!(row.is_object(), "{changed}");
+        assert!(row.get("capture_layout").is_none(), "{changed}");
+        assert!(row.get("flow").is_none(), "{changed}");
+    }
+}
+
+#[test]
+fn separate_recursive_capture_edges_from_execution() {
+    let src = |before: &str| {
+        format!(
+            "{PREFIX}export function Page(data){{function first(x){{return x ? second(x) : first(data)}} function second(y){{return first(y)}} {before} return create(View,{{title:first}})}}"
+        )
+    };
+    let code = src("");
+    let r = check([VIEW, MOVED], [&code; 2]);
+    let row = &r["matches"][0];
+    let fs = &row["capture_layout"][0]["functions"];
+    assert!(row["flow"].is_array());
+    assert_eq!(fs[0]["captures"][0]["target"]["local"], fs[1]["slot"]);
+    assert_eq!(fs[0]["captures"][1]["target"]["local"], fs[0]["slot"]);
+    assert_eq!(fs[1]["captures"][0]["target"]["local"], fs[0]["slot"]);
+    for step in ["const z = first(data);", "opaque(data);", "const z = z;"] {
+        let changed = src(step);
+        let r = check([VIEW, MOVED], [&changed; 2]);
+        assert!(r["matches"][0]["capture_layout"].is_array());
+        assert!(r["matches"][0].get("flow").is_none());
+    }
+}
+
+#[test]
+fn reject_unstable_implicit_and_over_budget_captures() {
+    let src = |expr: &str| {
+        format!(
+            "{PREFIX}export function Page(data){{function first(){{return {expr}}} return create(View,{{title:first}})}}"
+        )
+    };
+    for expr in [
+        "arguments[0]",
+        "external = data",
+        "data++",
+        "(() => arguments)()",
+    ] {
+        let code = src(expr);
+        let r = check([VIEW, MOVED], [&code; 2]);
+        let row = &r["matches"][0];
+        assert!(row.get("capture_layout").is_none(), "{expr}");
+        assert!(row.get("entry").is_none());
+        assert!(row.get("flow").is_none());
+    }
+    for (n, valid) in [(64, true), (65, false)] {
+        let names = (0..n)
+            .map(|i| format!("v{i}"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let code = src(&format!("[{names}]"));
+        let r = check([VIEW, MOVED], [&code; 2]);
+        assert_eq!(r["matches"][0]["capture_layout"].is_array(), valid);
+        assert_eq!(r["matches"][0]["flow"].is_array(), valid);
+    }
+}

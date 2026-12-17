@@ -81,6 +81,8 @@ The pinned proof evaluates configs at 33 sites, with 24 shared layouts, seven sl
 
 Read `prop_callers.closures` for ordinary functions created as property values. Eight sites account for nine closures and ten deferred calls. A callback created for an earlier sibling can occur again in a later path. These counts describe the code on the paths being compared. They make no prediction about how many times the callbacks run. The [callback walkthrough](../docs/api.md#follow-a-deferred-callback) explains which reads happen later.
 
+Use `prop_callers.capture_layout` to count direct function declarations with checked lexical targets available for proof. The pinned audit finds 24 sites in 18 modules, including 16 sites in changed modules. Two have a full flow plan. Their paths and those of the other 22 sites collectively report 72 declarations with 230 local, 41 imported and 36 global captures per side. Counts repeat declarations shared by several paths. A layout can coexist with `paired_values` or unmodeled statements. See [how to read a capture](../docs/api.md#check-a-closure-after-moving-its-caller).
+
 Read `prop_callers.initializer_calls` for the per-site call count, distinct emitted provider paths and unresolved reasons. All ten prefix calls at nine sites have body plans in the pinned audit. Seven use a guard that can throw, two use a nullish fallback and one forwards the result directly. These calls go through four local helpers to React. [Require linked calls](../docs/api.md#check-an-imported-initializer) to block unmodeled helpers. External operations and corresponding module state remain explicit assumptions.
 
 The historical audit additionally emits two files.

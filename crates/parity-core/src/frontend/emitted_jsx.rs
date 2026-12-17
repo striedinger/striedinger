@@ -27,6 +27,13 @@ pub(super) fn imported<'a>(
     let Expression::Identifier(id) = e.without_parentheses() else {
         return None;
     };
+    named_import(semantic, id)
+}
+
+pub(super) fn named_import<'a>(
+    semantic: &'a Semantic<'a>,
+    id: &oxc_ast::ast::IdentifierReference<'_>,
+) -> Option<(&'a str, &'a str)> {
     let symbol = semantic
         .scoping()
         .get_reference(id.reference_id.get()?)

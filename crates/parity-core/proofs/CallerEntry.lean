@@ -10,11 +10,17 @@ inductive Role where
   | falsy
   | nullish
 
+inductive Target where
+  | cell (slot : Nat)
+  | imported (specifier name : Nat)
+  | globalName
+
 structure Declaration where
   name : Nat
   code : Nat
   arity : Nat
   asynchronous : Bool
+  captures : List (Nat × Target)
 
 inductive Operation where
   | evaluate (value : Expr)

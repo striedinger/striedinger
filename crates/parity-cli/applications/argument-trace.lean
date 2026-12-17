@@ -291,7 +291,7 @@ example : destructure 16 [] = ([1,42,5,7,6,7,10,90], .error 91) := rfl
 
 def bindings (a b : Nat) : Flow.Plan :=
   ⟨[.single], [10], [], [
-    ⟨.declaration, 20, 25, .hoist 40 ⟨50, 51, 0, true⟩⟩,
+    ⟨.declaration, 20, 25, .hoist 40 ⟨50, 51, 0, true, [(1, .cell b)]⟩⟩,
     ⟨.declaration, 10, 19, .iterate [some a, none, some b] (.read 10)⟩],
     .put 7 (.read b) (.put 8 (.read 40) .empty)⟩
 
@@ -304,5 +304,30 @@ example : (Flow.compile (bindings 20 30)).map (Flow.run (machine 0 0) inputs (ef
     some ([50,1,42,2,7,8,3,4,2,7,8,3,2,7,8,3,4,5,7,6,7,10], .ok (some [(7,16),(8,88)])) := rfl
 example : (Flow.compile (bindings 20 30)).map (Flow.run (machine 0 0) inputs (effects 6) [42] []) =
     some ([50,1,42,2,7,8,3,4,2,7,8,3,2,7,8,3,4,5,7,6,7,10], .error 6) := rfl
+
+end Parity.PropLinks.Trace
+namespace Parity.PropLinks.Trace
+
+def hoisted (i : Nat) (globalTarget : Target) : Declaration :=
+  ⟨10, 11, 0, true, [(20, .cell i), (30, globalTarget), (40, .imported 41 42)]⟩
+
+def layout (i : Nat) : Captures.Layout :=
+  ⟨5, [(i, 1, 2, 3, 4)], [hoisted i .globalName]⟩
+
+example : Captures.Agree (layout 6) (layout 100) := Captures.prove _ _ rfl rfl
+example : Captures.compile { layout 6 with locals := [] } = none := rfl
+example : Captures.compile { layout 6 with locals := [(6,1,2,3,4), (7,1,2,3,4)] } = none := rfl
+example : Captures.compile { layout 6 with locals := [(6,1,2,3,4), (6,1,3,3,4)] } = none := rfl
+example : Captures.compile { layout 6 with functions := [hoisted 6 .globalName, hoisted 6 .globalName] } =
+    none := rfl
+example : Captures.relocate [4, 7] (hoisted 7 .globalName) =
+    some (hoisted 1 .globalName) := rfl
+example : Captures.relocate [4, 7] (hoisted 7 (.cell 8)) = none := rfl
+example : Flow.compile { bindings 20 30 with path := [
+    ⟨.declaration, 3, 10, .hoist 40 (hoisted 99 .globalName)⟩,
+    ⟨.declaration, 11, 12, .storeSlot 30 (.read 10)⟩] } = none := rfl
+example : Flow.compile { bindings 20 30 with path := [
+    ⟨.declaration, 3, 10, .hoist 40 (hoisted 30 .globalName)⟩,
+    ⟨.declaration, 11, 12, .storeSlot 30 (.read 30)⟩] } = none := rfl
 
 end Parity.PropLinks.Trace

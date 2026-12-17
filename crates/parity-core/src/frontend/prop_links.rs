@@ -1,3 +1,4 @@
+mod captures;
 mod entry;
 mod flow;
 mod initialize;
@@ -78,6 +79,8 @@ struct Link {
     slot_map: Option<slots::Mapping>,
     #[serde(skip_serializing_if = "Option::is_none")]
     initialization: Option<initialize::Initialization>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    capture_layout: Option<[captures::Layout; 2]>,
     sites: [Site; 2],
 }
 
@@ -100,6 +103,8 @@ struct Site {
     entry: Option<entry::Entry>,
     #[serde(skip)]
     flow: Option<flow::Inputs>,
+    #[serde(skip)]
+    layout: Option<captures::Layout>,
 }
 
 fn texts<'a>(files: [&Files<'a>; 2], path: &str) -> Option<[&'a str; 2]> {
@@ -184,11 +189,12 @@ fn site(
         return None;
     };
     let supplied = Shape::supplied(obj)?;
+    let layout = captures::Layout::lower(sem, call.span);
     let frame = Frame::new(sem, call.span);
     let (plan, frame) = evaluation::config(sem, obj, frame).unzip();
     let (entry, path) = plan
         .as_ref()
-        .and_then(|_| entry::entry(sem, call, obj.span.start))
+        .and_then(|_| entry::entry(sem, call, obj.span.start, layout.as_ref()))
         .unzip();
     let frame = frame.flatten();
     let flow = path
@@ -211,6 +217,7 @@ fn site(
         initialization,
         entry,
         flow,
+        layout,
         reference,
     })
 }
@@ -352,7 +359,6 @@ fn pair_sites(
     [mut a, mut b]: [Uses; 2],
 ) {
     let mut hashes = None;
-    let identical = sources[0] == sources[1];
     let keys: BTreeSet<_> = a.keys().chain(b.keys()).cloned().collect();
     for key in keys {
         let left = a.remove(&key).unwrap_or_default();
@@ -408,7 +414,8 @@ fn pair_sites(
             } else {
                 None
             };
-            let flow = flow::pair(&mut x, &mut y, identical);
+            let capture_layout = captures::Layout::pair(x.layout.take(), y.layout.take(), sources);
+            let flow = flow::pair(&mut x, &mut y, capture_layout.as_ref());
             let arguments = if direct || flow.is_some() || slot_map.is_some() {
                 x.plan.take().zip(y.plan.take()).map(|(a, b)| [a, b])
             } else {
@@ -442,6 +449,7 @@ fn pair_sites(
                 flow,
                 initialization,
                 entry,
+                capture_layout,
                 sites: [x, y],
             });
         }

@@ -24,6 +24,14 @@ def argumentsAt (i : Nat) : List Init.Pattern → Init.Steps
   | [] => []
   | p :: ps => (.argument i, p) :: argumentsAt (i+1) ps
 
+def bindings : List Action → List Nat
+  | [] => []
+  | a :: rest =>
+    match a.op with
+    | .storeSlot i _ | .hoist i _ => i :: bindings rest
+    | .iterate pattern _ => pattern.filterMap id ++ bindings rest
+    | .fragment | .evaluate _ | .call0 _ _ => bindings rest
+
 def lower (imports : List Nat) (config : Config) (locals : List Nat) :
     List Action → Option Code
   | [] =>
@@ -43,7 +51,8 @@ def lower (imports : List Nat) (config : Config) (locals : List Nat) :
       else none
     | .hoist i info =>
       if slots.contains i then none else
-        (lower imports config (locals ++ [i]) tail).map (.hoist info)
+        (Captures.relocate (locals ++ (i :: bindings tail)) info).bind fun closure =>
+          (lower imports config (locals ++ [i]) tail).map (.hoist closure)
     | .iterate pattern e =>
       let added := pattern.filterMap id
       let all := slots ++ added
