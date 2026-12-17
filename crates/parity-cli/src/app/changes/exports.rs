@@ -21,10 +21,10 @@ fn replay() -> Result<Json, Json> {
 }
 
 #[derive(Default)]
-pub(super) struct Replay(Option<Result<Json, Json>>);
+pub(in crate::app) struct Replay(Option<Result<Json, Json>>);
 
 impl Replay {
-    pub(super) fn check(&mut self, change: &AsyncExport) -> Json {
+    pub(in crate::app) fn check(&mut self, change: &AsyncExport) -> Json {
         let replay = match self.0.get_or_insert_with(replay) {
             Ok(r) => r,
             Err(failure) => return failure.clone(),

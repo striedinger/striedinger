@@ -1,4 +1,4 @@
-mod exports;
+pub(super) mod exports;
 mod promise;
 use super::{File, Json, Snapshot, identity, json, sha256};
 use crate::jsx;

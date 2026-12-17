@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 parity-core = { path = "../parity-core" }
+ring = "0.17.14"
 serde_json.workspace = true
 tempfile = "3.27.0"
 

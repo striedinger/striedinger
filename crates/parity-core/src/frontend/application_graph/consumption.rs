@@ -35,6 +35,7 @@ pub(super) struct Site {
     handlers: usize,
     handler_alignment: &'static str,
     pub(super) direct_export: Option<String>,
+    reactions: Option<super::reactions::Pair>,
 }
 
 #[derive(Default, Serialize)]
@@ -136,7 +137,7 @@ fn entry(programs: [&Program<'_>; 2], call: &CallExpression<'_>) -> Option<(Stri
     Some((name.to_owned(), range(original.span)))
 }
 
-fn handler_alignment(
+pub(super) fn handler_alignment(
     old: &[Argument<'_>],
     new: &[Argument<'_>],
     scopes: [&Semantic<'_>; 2],
@@ -172,6 +173,7 @@ fn handler_alignment(
 
 fn pair<'a>(
     path: &str,
+    graphs: &[Index; 2],
     targets: &BTreeMap<&str, (&str, &str)>,
     [(a, before), (b, after)]: [(&'a Program<'a>, &'a Semantic<'a>); 2],
 ) -> Vec<Site> {
@@ -205,6 +207,7 @@ fn pair<'a>(
         let args = &c.arguments[1..];
         let mut alignment = "unresolved";
         let mut original = None;
+        let mut reactions = None;
         let direct_export = if let Some((name, span)) = entry([a, b], c) {
             original = Some(span);
             Some(name)
@@ -223,6 +226,13 @@ fn pair<'a>(
                 }
             {
                 original = Some(range(prior.span));
+                reactions = Some(super::reactions::pair(
+                    path,
+                    graphs,
+                    [before, after],
+                    [prior, c],
+                    [then(prior).expect("paired chain"), input],
+                ));
                 alignment = handler_alignment(&prior.arguments, args, [before, after]);
             }
             None
@@ -235,6 +245,7 @@ fn pair<'a>(
             handlers: args.len(),
             handler_alignment: alignment,
             direct_export,
+            reactions,
         });
     }
     let mut counts = BTreeMap::new();
@@ -244,6 +255,7 @@ fn pair<'a>(
     for site in &mut sites {
         if site.original.is_some_and(|span| counts[&span] != 1) {
             site.original = None;
+            site.reactions = None;
             site.handler_alignment = "unresolved";
         }
     }
@@ -282,7 +294,7 @@ pub(super) fn analyze(files: [&Files<'_>; 2], trees: &[Index; 2]) -> Analysis {
         budget -= 1;
         let sources = files.map(|t| t[path].text.expect("indexed"));
         match parse_bounded(sources, SourceType::mjs(), true, 8192, true, |parsed| {
-            Ok(pair(path, &targets, parsed))
+            Ok(pair(path, trees, &targets, parsed))
         }) {
             Ok(mut sites) => {
                 if sites.len() > 4096 - out.sites.len() {

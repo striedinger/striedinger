@@ -19,13 +19,18 @@ fn replay(report: &mut Json, closed: bool) -> Result<bool, String> {
         .filter(|_| closed);
     let replay = super::probes::execute(REPLAY, "", report)?;
     let trials = parity_core::promise::consumption::trials();
-    if !replay["node"].is_string() || replay["rows"] != json!(trials) {
+    let schedules = parity_core::promise::consumption::schedules();
+    if !replay["node"].is_string()
+        || replay["rows"] != json!(trials)
+        || replay["schedules"] != json!(schedules)
+    {
         return Err("Node disagreed with the Promise job model".into());
     }
     report["promise_replay"] = json!({
         "scope":"Fixed protocol trials only. A site requires the exact exported forwarding form for an application witness. Other matches do not establish caller reachability, handler behavior or input values.",
         "inputs":"Native fulfillment 1 or rejection 2, throwing own then getter on a native fulfilled promise, throwing getter on a plain object or synchronously resolving thenable. Handlers return 7 or throw the string handler. FIFO checkpoints start after observer registration. Standard same-realm intrinsics.",
-        "sha256":super::sha256(REPLAY.as_bytes()),"node":replay["node"],"trials":trials
+        "sha256":super::sha256(REPLAY.as_bytes()),"node":replay["node"],"trials":trials, "schedules":schedules,
+        "conditional_scope":"Reactions only. Assume corresponding registrations and native same-realm input promises, inert intrinsic lookup and species, identical producer settlement and callback effects under paired captures, including unobservable global undefined reads, matching cancellation and no instrumentation or observation of the discarded promise or extra silent jobs. Handler alignment is syntax evidence. No application credit."
     });
     if let Some(index) = direct {
         let s = &report["graph"]["consumption"]["sites"][index];
@@ -45,8 +50,8 @@ fn replay(report: &mut Json, closed: bool) -> Result<bool, String> {
 fn configure(report: &mut Json) {
     *report = initial_report();
     report.as_object_mut().expect("report").remove("changes");
-    report["schema_version"] = json!("parity.application-graph.v2");
-    report["semantic_model"] = json!("contextual-esm-v2");
+    report["schema_version"] = json!("parity.application-graph.v3");
+    report["semantic_model"] = json!("contextual-esm-v3");
     report["specification_revision"] = json!(ECMA262_REVISION);
     report["scope"] = json!(
         "Every original emitted module as a public entry, all candidate modules accounted for. No claim about other builds, source reflection, framework transforms, routing or deployment."
@@ -55,7 +60,7 @@ fn configure(report: &mut Json) {
         "All ECMAScript values including nullish inputs, proxies, accessors and shared objects in corresponding realms under the stated host contract."
     );
     report["observable_equivalence"] = json!(
-        "Same initialization order of observable actions, live exports, effects, alias relationships, completions and divergence under corresponding schedules. Includes calls, JSX dispatch and deferred execution through unchanged contexts."
+        "Same initialization order of observable actions, live exports, effects, alias relationships, completions and divergence under corresponding schedules. Includes export constructibility, synchronous throws versus rejection, calls, JSX dispatch and deferred execution through unchanged contexts."
     );
     report["assumptions"] = json!([
         "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New private helpers are private to the recorded graph.",
@@ -67,12 +72,15 @@ fn configure(report: &mut Json) {
         "Git, filesystem, SHA-256, pinned TypeScript compiler and libraries, Oxc parser and binding resolution",
         "Parity dependency resolution, source alignment, contextual rule selection and composition, correspondence to ECMAScript and the host contract",
         "Lean 4.36.0 kernel and toolchain for generic laws only",
-        "Rust Promise job forecast and restricted Node replay of fixed protocol trials for direct forwarding witnesses"
+        "Rust Promise job forecast and restricted Node replay of fixed protocol trials for direct forwarding witnesses",
+        "Oxc export boundary matching, Node model and isolated QuickJS WASM replay of both emitted public entries",
+        "For signed builds, ring Ed25519 verification and an externally pinned builder key and build inputs digest. The signer authenticates build provenance."
     ]);
     report["resource_budget"]["artifact_limits"] = super::artifacts::limits();
     report["resource_budget"]["consumer_modules"] = json!(512);
     report["resource_budget"]["consumer_sites"] = json!(4096);
     report["resource_budget"]["replay_seconds"] = json!(5);
+    report["resource_budget"]["export_replay"] = json!({"contexts":2,"guest_heap_mib":8,"guest_stack_kib":256,"jobs_per_context":4,"interrupt_checks":128,"node_cpu_seconds":4,"node_heap_mib":64,"worker_address_space_mib":4096});
     report["resource_budget"]["requests_per_tree"] = json!(100_000);
     report["resource_budget"]["link_steps_per_name"] = json!(256);
     report["resource_budget"]["link_steps_per_tree"] = json!(1_000_000);
@@ -99,6 +107,26 @@ fn artifacts(inputs: &[Snapshot; 2], outputs: &[Snapshot; 2]) -> Vec<Json> {
         }
     }
     gaps
+}
+
+fn record_difference(report: &mut Json, unresolved: usize) -> Result<(), String> {
+    let entry = report["counterexample"]["entry"]
+        .as_str()
+        .expect("witness entry")
+        .to_owned();
+    if report["graph"]["modules"][&entry]["rule"] != "unsupported" {
+        report
+            .as_object_mut()
+            .expect("report")
+            .remove("counterexample");
+        return Err("witness contradicts a replacement rule".into());
+    }
+    report["graph"]["modules"][&entry] = json!({"rule":"counterexample"});
+    report["coverage"]["different"] = json!(1);
+    report["coverage"]["unresolved"] = json!(unresolved - 1);
+    report["graph"]["unresolved"] = json!(unresolved - 1);
+    report["status"] = json!("NOT_EQUIVALENT");
+    Ok(())
 }
 
 pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
@@ -129,6 +157,7 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         }
         _ => (true, args),
     };
+    let (attestation, args) = super::attestation::parse(args)?;
     let (origin, trees) = changes::snapshots(args)?;
     report["origin"] = origin;
     report["snapshot_sha256"] = json!(trees.each_ref().map(identity));
@@ -168,14 +197,19 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         },
     )?;
     report["analysis_ms"] = json!(started.elapsed().as_secs_f64() * 1000.);
-    report["coverage"] = json!({"modules":inputs.each_ref().map(BTreeMap::len),"unresolved":graph.unresolved,"blocked_module_sides":graph.boundaries,"artifact_gaps":gaps.len()});
+    report["coverage"] = json!({"modules":inputs.each_ref().map(BTreeMap::len),"different":0,"unresolved":graph.unresolved,"blocked_module_sides":graph.boundaries,"artifact_gaps":gaps.len()});
     report["artifact_gaps"] = json!(gaps);
     report["graph"] = json!(graph);
     report["status"] = json!("INCONCLUSIVE");
     crate::proof::application::check(report)?;
-    if graph.unresolved != 0 && replay(report, graph.boundaries == 0 && gaps.is_empty())? {
-        report["status"] = json!("NOT_EQUIVALENT");
-        return Ok(());
+    if let Some(request) = attestation {
+        request.verify(report)?;
+    }
+    if graph.unresolved != 0 {
+        let direct = replay(report, graph.boundaries == 0 && gaps.is_empty())?;
+        if direct || super::boundary::witness(report, &outputs)? {
+            return record_difference(report, graph.unresolved);
+        }
     }
     if !assets_match {
         report["status"] = json!("UNSUPPORTED");

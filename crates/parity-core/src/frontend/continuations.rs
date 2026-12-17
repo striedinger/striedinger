@@ -283,6 +283,23 @@ fn split<'a>(
     ))
 }
 
+pub(super) fn result_use(sem: &Semantic<'_>, call: &CallExpression<'_>) -> &'static str {
+    match sem.nodes().parent_kind(call.node_id.get()) {
+        AstKind::ReturnStatement(_) => "return",
+        AstKind::UnaryExpression(e) if e.operator.as_str() == "void" => "void",
+        AstKind::ExpressionStatement(_) => "statement",
+        AstKind::AwaitExpression(_) => "await",
+        AstKind::StaticMemberExpression(m) if !m.optional => match m.property.name.as_str() {
+            "catch" => "catch_property",
+            "then" => "then_property",
+            "finally" => "finally_property",
+            _ => "other",
+        },
+        AstKind::CallExpression(parent) if parent.callee.span() != call.span => "argument",
+        _ => "other",
+    }
+}
+
 fn sites<'a>(
     bindings: &mut Bindings<'_, '_, 'a>,
     linked: bool,
@@ -305,20 +322,7 @@ fn sites<'a>(
         } else {
             None
         };
-        let result_use = match bindings.semantic.nodes().parent_kind(node.id()) {
-            AstKind::ReturnStatement(_) => "return",
-            AstKind::UnaryExpression(e) if e.operator.as_str() == "void" => "void",
-            AstKind::ExpressionStatement(_) => "statement",
-            AstKind::AwaitExpression(_) => "await",
-            AstKind::StaticMemberExpression(m) if !m.optional => match m.property.name.as_str() {
-                "catch" => "catch_property",
-                "then" => "then_property",
-                "finally" => "finally_property",
-                _ => "other",
-            },
-            AstKind::CallExpression(parent) if parent.callee.span() != call.span => "argument",
-            _ => "other",
-        };
+        let result_use = result_use(bindings.semantic, call);
         if let Some((name, mut site)) = split(call, result_use, helper) {
             site.await_all = join::locate(bindings.semantic, call);
             map.entry(name)

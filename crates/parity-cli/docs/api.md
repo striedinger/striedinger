@@ -50,7 +50,7 @@ Use `prove-NAME --emit-lean fresh.lean before after` to generate and check a sco
 
 ## Gate every emitted module
 
-`emission --application [--bundler-urls] [--bundler-json] [--artifacts OLD NEW]` accepts two directories or `--against REV [--candidate REV] [--root path]`. It emits [`parity.application-graph.v2`](../application-graph.schema.json). Use the [archived v1 schema](../application-graph-v1.schema.json) for old reports. Require exit 0, `PROVEN_EQUIVALENT`, the approved input snapshot hashes and both approved host flags and any required artifact root digests. `graph.trees` is ordered original then candidate. Each module records requests, required names, inventory and blockers. `graph.modules` maps the path union to evidence. Operand and declaration ranges are half-open UTF-8 byte offsets into the emitted files. `expanded_side` identifies the longer statement form. `rules` records the checked Lean laws and their script digest. A failure can omit later stages. See [diagnostics and host contract](../../parity-core/docs/application-graph.md).
+`emission --application [--bundler-urls] [--bundler-json] [--artifacts OLD NEW [--build-inputs SHA256 [--signature KEY_HEX SIG_HEX]]]` accepts two directories or `--against REV [--candidate REV] [--root path]`. It emits [`parity.application-graph.v3`](../application-graph.schema.json). Use the archived [v1](../application-graph-v1.schema.json) or [v2](../application-graph-v2.schema.json) schema for old reports. Require exit 0, `PROVEN_EQUIVALENT`, the approved input snapshot hashes and both approved host flags and any required artifact root digests. `graph.trees` is ordered original then candidate. Each module records requests, required names, inventory and blockers. `graph.modules` maps the path union to evidence. Operand and declaration ranges are half-open UTF-8 byte offsets into the emitted files. `expanded_side` identifies the longer statement form. `rules` records the checked Lean laws and their script digest. A failure can omit later stages. See [diagnostics and host contract](../../parity-core/docs/application-graph.md).
 
 The flags precede the source inputs in the order shown. The two bundler contracts are independent. With `--artifacts`, require `artifacts.changed == 0`, both tree manifests and trusted provenance. A directory mismatch blocks success even when `coverage.unresolved == 0`. The list of differences is capped at 128. A scan failure can omit the manifests. A source witness remains a failure regardless of artifacts.
 
@@ -61,6 +61,27 @@ jq '.graph.consumption.sites[] | {caller, call, original, handler_alignment}' re
 ```
 
 `graph.consumption` tracks direct imports from recognized await helpers in changed callers. `original` is nullable. Alignments describe syntax or an equivalent trailing undefined completion under the global undefined assumption. A site alone never closes an obligation. Check `truncated` and `skipped_modules` before counting matches. `promise_replay.trials` lists event and FIFO checkpoint pairs from fixed probes. For a direct exported forwarder, exit 1 and `NOT_EQUIVALENT` include `counterexample.site` as a zero-based index, its entry, export and a concrete trial. Other unsupported changes exit 2. Validate the schema, bind the inputs and rerun on the approved toolchain. Report fields are unauthenticated.
+
+For a closed export that changes between async and ordinary, exit 1 may instead include `counterexample.kind == "async_export"`. Inspect `entry`, `export`, `declaration.null_read`, `inputs`, `original` and `candidate`. This witness needs no forwarding site. `coverage.different` counts the first witnessed module, excluded from `coverage.unresolved`. Its module rule becomes `counterexample`. The other paths and blockers remain visible. `promise_replay.schedules` records the separate cancellation tests. `graph.consumption.sites[].reactions` is nullable and holds the handler and producer observations in original, candidate order. Conditional rules do not count toward approval.
+
+## Authenticate a build pair
+
+Configure a trusted builder and pin its 32-byte Ed25519 public key in the calling gate. Keep both outside the candidate checkout. Prepare a trusted external manifest for the **pair** of builds covering revisions, dependencies, lockfiles, toolchains, commands and relevant host settings. Use its SHA-256 digest in lowercase hex. The verifier treats this digest as an opaque commitment.
+
+```sh
+parity=target/release/parity
+inputs=$(sha256sum trusted-build-inputs.json | cut -d' ' -f1)
+"$parity" emission --application --artifacts old/out new/out --build-inputs "$inputs" old/src new/src > unsigned.json
+jq -ej '.attestation.payload' unsigned.json > pair.utf8
+```
+
+The first invocation deliberately exits 2 with `INCONCLUSIVE`. Check for an unsigned statement before extracting it. The signer must reconstruct or independently validate every field against its trusted inputs. Sign the exact UTF-8 bytes of `attestation.payload` using plain Ed25519, without a trailing newline. Do not sign an untrusted report just because it parses. The payload includes the domain `parity.build-pair.v1` and both ordered input and output commitments. Then rerun the same invocation with the pinned public key and the detached 64-byte signature, both lowercase hex.
+
+```sh
+"$parity" emission --application --artifacts old/out new/out --build-inputs "$inputs" --signature "$pinned_key" "$signature" old/src new/src > result.json
+```
+
+Require exit 0, `PROVEN_EQUIVALENT`, `attestation.verified == true`, the approved public key, digest, snapshots and policy. The CLI regenerates the statement from the current trees and verifies the signature before issuing a verdict. Changing the compiler, either snapshot, either artifact tree, the proof script or a host flag invalidates the signature. Both builds must also be byte-identical and the source comparison must pass. Omitting these optional flags requests a different policy. Enforce the invocation in trusted CI.
 
 ## Walk through a JSX proof
 

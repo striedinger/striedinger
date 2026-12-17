@@ -53,6 +53,38 @@ async function trial(input, handlers, wrapper) {
   return events;
 }
 
+async function lifecycle(input, stop, wrapper) {
+  const events = [];
+  let active = true;
+  let turn = 0;
+  function cleanup() {
+    active = false;
+    events.push(["cancel",turn]);
+  }
+  function effect(phase) {
+    if (!active) return;
+    events.push([phase,turn]);
+    if (input === "throwing_handler" || input === "throwing_reject_handler") throw "failure";
+  }
+  const reject = input === "recover" || input === "throwing_reject_handler" ? () => effect("recover") : undefined;
+  const pending = input === "fulfilled" || input === "throwing_handler" ? Promise.resolve(1) : Promise.reject(2);
+  const consume = () => effect("consume");
+  const result = wrapper ? consumeResult(pending,consume,reject) : pending.then(consume,reject);
+  const caught = result.catch(() => {
+    if (active) events.push(["catch",turn]);
+  });
+  if (stop === 0) cleanup();
+  queueMicrotask(() => {
+    if (++turn === stop) cleanup();
+    queueMicrotask(() => {
+      if (++turn === stop) cleanup();
+    });
+  });
+  await caught;
+  await Promise.resolve();
+  return events;
+}
+
 (async () => {
   const rows = [];
   for (const handlers of [1,2]) {
@@ -61,5 +93,11 @@ async function trial(input, handlers, wrapper) {
       rows.push({input,handlers,then:await trial(input,handlers,false),consumer:await trial(input,handlers,true)});
     }
   }
-  console.log(JSON.stringify({node:process.version,rows}));
+  const schedules = [];
+  for (const input of ["fulfilled","rejected","recover","throwing_handler","throwing_reject_handler"]) {
+    for (const stop of [0,1,2]) {
+      schedules.push({input,stop,then:await lifecycle(input,stop,false),consumer:await lifecycle(input,stop,true)});
+    }
+  }
+  console.log(JSON.stringify({node:process.version,rows,schedules}));
 })();

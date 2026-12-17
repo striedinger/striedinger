@@ -370,3 +370,61 @@ fn preserve_owner_directives_and_require_unambiguous_pending_operands() {
         1
     );
 }
+#[test]
+fn reaction_pairs_follow_producers_handlers_and_cleanup_bindings() {
+    let provider = ("load.js", "export async function load(x){return x}");
+    let old = "import {load as start} from './load.js';export function install(write){let live=true; start(1).then(function show(x){if(!live)return undefined;write(x);return undefined;}).catch(function fail(){if(live)write(null);});return function stop(){live=false;}}";
+    let new = "import {load as start} from './load.js';import {observe} from './consumer.js';export function install(write){let live=true; observe(start(1),function show(x){if(!live)return;write(x);}).catch(function fail(){if(live)write(null);});return function stop(){live=false;}}";
+    let consumer = format!("export {CONSUMER}");
+    let analyze = |before: &str, after: &str, load: &str| {
+        let graph = check(
+            &[("caller.js", before), provider],
+            &[
+                ("caller.js", after),
+                ("load.js", load),
+                ("consumer.js", &consumer),
+            ],
+        );
+        assert_ne!(graph["unresolved"], 0);
+        graph["consumption"]["sites"][0]["reactions"].clone()
+    };
+    let pair = analyze(old, new, provider.1);
+    assert_eq!(pair["conditional_rule"], "discard_after_catch", "{pair}");
+    for observation in pair["observations"].as_array().unwrap() {
+        assert_eq!(observation["producer"]["path"], "load.js");
+        assert_eq!(observation["result_use"], "catch_discarded");
+        let callbacks = observation["callbacks"].as_array().unwrap();
+        assert_eq!(callbacks.len(), 2);
+        for callback in callbacks {
+            assert!(callback["cancellation"]["cleanup"].is_array());
+            assert_eq!(callback["normal_undefined"], true);
+        }
+    }
+    for mutation in [
+        new.replace("write(null)", "write(0)"),
+        new.replace("write(x);", "write(x);return x;"),
+        new.replace("if(!live)", "if(live)"),
+        new.replace("function show(x)", "async function show(x)"),
+        new.replace("observe(start", "return observe(start"),
+        new.replace("write(x);", "write(x);return undefined;")
+            .replace("install(write)", "install(write,undefined)"),
+    ] {
+        let trace = analyze(old, &mutation, provider.1);
+        assert!(trace["conditional_rule"].is_null(), "{mutation} {trace}");
+    }
+    let changed = analyze(old, new, "export function load(x){return x}");
+    assert!(changed["conditional_rule"].is_null());
+    assert!(changed["observations"][1]["producer"].is_null());
+    for mutation in [
+        new.replace("stop()", "stop(live)"),
+        new.replace("live=false;", "live=true;"),
+        new.replace("write(x);", "write(x);live=false;"),
+        new.replace("show(x)", "show(live)"),
+    ] {
+        let observed = analyze(old, &mutation, provider.1);
+        assert!(
+            observed["observations"][1]["callbacks"][0]["cancellation"].is_null(),
+            "{mutation}"
+        );
+    }
+}

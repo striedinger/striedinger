@@ -1,0 +1,56 @@
+const inspectBoundary = `(() => {
+  let completion;
+  let constructible;
+  function invoke(fn, argc, receiver) {
+    try {
+      Reflect.construct(Object, [], fn);
+      constructible = true;
+    } catch (e) {
+      if (!(e instanceof TypeError)) throw e;
+      constructible = false;
+    }
+    if (argc < 0) return;
+    if (receiver !== "") {
+      if (receiver in globalThis) throw Error("Conflicting global");
+      Object.defineProperty(globalThis, receiver, {value:null});
+    }
+    const args = Array(argc).fill(null);
+    let pending;
+    try {
+      pending = fn(...args);
+    } catch (e) {
+      if (!(e instanceof TypeError)) throw e;
+      completion = "throw_type_error";
+      return;
+    }
+    Promise.prototype.then.call(pending, undefined, e => {
+      if (e instanceof TypeError) completion = "reject_type_error";
+    });
+  }
+  return {invoke, finish(){return JSON.stringify({constructible, completion})}};
+})()`;
+
+function inspectExport(source, job) {
+  const guest = context();
+  using vm = guest.vm;
+  using host = vm.evalCode(inspectBoundary);
+  using entry = vm.evalCode(source, "public.mjs", {type:"module"});
+  if (entry.error || host.error || vm.runtime.hasPendingJob()) return null;
+  using fn = vm.getProp(entry.value, job.name);
+  if (vm.typeof(fn) !== "function") return null;
+  using invoke = vm.getProp(host.value, "invoke");
+  using argc = vm.newNumber(job.argc);
+  using receiver = vm.newString(job.receiver);
+  using call = vm.callFunction(invoke, vm.undefined, fn, argc, receiver);
+  if (call.error) return null;
+  using jobs = vm.runtime.executePendingJobs(4);
+  if (jobs.error || vm.runtime.hasPendingJob()) return null;
+  using finish = vm.getProp(host.value, "finish");
+  using observed = vm.callFunction(finish, vm.undefined);
+  if (observed.error || guest.interrupted() || vm.typeof(observed.value) !== "string") return null;
+  return JSON.parse(vm.getString(observed.value));
+}
+
+const job = JSON.parse(readBinary(0,"utf8"));
+const sides = job.sources.map(source => inspectExport(source, job));
+process.stdout.write(JSON.stringify({node:process.version, wasm_sha256:hash, sides}));

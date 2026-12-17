@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -203,6 +204,12 @@ def check_forwarding(cli, folder, validator):
     script = Path(__file__).resolve().parents[1] / "src/app/emission/consumption.js.fixture"
     bun = subprocess.check_output(["bun", "-"], input=script.read_bytes(), timeout=15)
     assert json.loads(bun)["rows"] == replay["trials"]
+    assert json.loads(bun)["schedules"] == replay["schedules"]
+    assert len(replay["schedules"]) == 15
+    for row in replay["schedules"]:
+        assert row["then"]==row["consumer"]
+        if row["stop"]==0:
+            assert row["then"]==[["cancel",0]]
     witness["trial"]["consumer"][-1][1] = 1
     assert not validator.is_valid(report)
     (before / "entry.ts").write_text("export function run(p, ok, fail){return p.then(fail, ok)}")
@@ -234,6 +241,94 @@ def check_artifacts(check, folder, validator):
     assert "unsupported symlink" in check(False, *assets)["diagnostic"]
 
 
+def check_boundary(cli, folder, validator):
+    sides = [folder / name for name in ("export-async", "export-sync")]
+    for root, prefix in zip(sides, ("async ", "")):
+        root.mkdir()
+        (root / "public.ts").write_text(f'export {prefix}function request(agent){{return agent.read()}}')
+        (root / "unrelated.ts").write_text("import missing from './unresolved.js'")
+    def compare(code):
+        run = subprocess.run([cli,"emission","--application",*sides],capture_output=True,timeout=90)
+        report=json.loads(run.stdout)
+        validator.validate(report)
+        assert run.returncode==code, report.get("diagnostic")
+        return report
+    for side in range(2):
+        report=compare(1)
+        assert report["coverage"]["blocked_module_sides"]==2
+        assert report["coverage"]["different"]==1 and report["coverage"]["unresolved"]==0
+        assert report["graph"]["modules"]["public.js"]["rule"]=="counterexample"
+        witness=report["counterexample"]
+        assert witness["entry"]=="public.js" and witness["export"]=="request"
+        assert witness["declaration"]["async_side"]==side
+        assert witness["declaration"]["null_read"]["parameter"]==0
+        observed = [witness["original"],witness["candidate"]]
+        assert observed[side]==dict(constructible=False,completion="reject_type_error")
+        assert observed[1-side]==dict(constructible=True,completion="throw_type_error")
+        observed[side]["constructible"]=True
+        assert not validator.is_valid(report)
+        sides.reverse()
+    for root, prefix in zip(sides, ("async ", "")):
+        (root / "public.ts").write_text(f'export {prefix}function request(){{return service.read()}}')
+    assert compare(1)["counterexample"]["declaration"]["null_read"]["receiver"]=="service"
+    for root, prefix in zip(sides, ("async ", "")):
+        (root / "public.ts").write_text(f'export {prefix}function request(){{for(;;){{}}}}')
+    assert compare(1)["counterexample"]["original"]=={"constructible":False}
+    for root, prefix in zip(sides, ("async ", "")):
+        (root / "public.ts").write_text(f'import "./unresolved.js";export {prefix}function request(){{return 0}}')
+    assert "counterexample" not in compare(2)
+
+
+def check_attestation(cli, folder, validator):
+    inputs = [folder / name for name in ("attest-a","attest-b")]
+    artifacts = [folder / name for name in ("build-a","build-b")]
+    for root in inputs:
+        root.mkdir()
+        (root/"app.ts").write_text("export function main() {return 1}")
+    for root in artifacts:
+        root.mkdir()
+        (root/"chunk.js").write_text("export function main(){return 1}")
+    digest = hashlib.sha256(b"fixture v1").hexdigest()
+
+    def run(code, signature=(), flags=(), manifest=digest):
+        args = [cli, "emission", "--application", *flags, "--artifacts", *artifacts,
+                "--build-inputs", manifest, *signature, *inputs]
+        result = subprocess.run(args,capture_output=True,timeout=90)
+        report = json.loads(result.stdout)
+        validator.validate(report)
+        assert result.returncode==code,report.get("diagnostic")
+        assert report["attestation"]["verified"] == (code == 0)
+        return report
+
+    unsigned = run(2)
+    assert unsigned["status"]=="INCONCLUSIVE"
+    unsigned["status"]="PROVEN_EQUIVALENT"
+    unsigned.pop("diagnostic")
+    assert not validator.is_valid(unsigned)
+    statement=unsigned["attestation"]["payload"].encode()
+    assert hashlib.sha256(statement).hexdigest()==unsigned["attestation"]["payload_sha256"]
+    sign = """
+const {generateKeyPairSync, sign} = require("node:crypto");
+const {publicKey,privateKey}=generateKeyPairSync("ed25519");
+const message=require("node:fs").readFileSync(0);
+console.log(JSON.stringify([Buffer.from(publicKey.export({format:"jwk"}).x,"base64url").toString("hex"), sign(null,message,privateKey).toString("hex")]));
+"""
+    key,sig=json.loads(subprocess.check_output(["node","-e",sign],input=statement,timeout=10))
+    signed=["--signature",key,sig]
+    run(0,signed)
+    run(2,signed,["--bundler-urls"])
+    run(2,signed,manifest="00"*32)
+    run(2,["--signature",key,"00"*64])
+    run(2,["--signature","00"*32,sig])
+    for root in artifacts:
+        (root/"chunk.js").write_text("export function main(){return 2}")
+    assert run(2,signed)["artifacts"]["changed"]==0
+    for root in artifacts:
+        (root/"chunk.js").write_text("export function main(){return 1}")
+    (inputs[1]/"app.ts").write_text("export function main(): number {return 1}")
+    assert run(2,signed)["emitted_snapshot_sha256"]==unsigned["emitted_snapshot_sha256"]
+
+
 def check_application_graph(cli, folder):
     schema = json.loads((Path(__file__).resolve().parents[1] / "application-graph.schema.json").read_bytes())
     Draft202012Validator.check_schema(schema)
@@ -263,6 +358,8 @@ def check_application_graph(cli, folder):
     assert modules["owner.js"]["leaf"]["name"] == "pass"
     assert report["graph"]["trees"][0]["main.js"]["inventory"]["jsx_factories"] == 1
     assert report["graph"]["trees"][0]["actions.js"]["inventory"]["awaits"] == 1
+    check_boundary(cli,folder,validator)
+    check_attestation(cli,folder,validator)
     check_forwarding(cli,folder,validator)
     check_artifacts(check,folder,validator)
     exercise([before,after], report["compiler"]["options"])
