@@ -6,6 +6,12 @@ inductive Logic where
   | orElse
   | nullish
 
+structure Template where
+  name : Nat
+  code : Nat
+  arity : Nat
+  returns : Bool
+
 mutual
   inductive Expr where
     | literal (token : Nat)
@@ -17,7 +23,8 @@ mutual
     | globalUndefined
     | logical (op : Logic) (left right : Expr)
     | array (items : Values)
-    | call (slot : Nat) (binding : Nat × Nat) (args : Values)
+    | call (slot : Nat) (binding : Option (Nat × Nat)) (args : Values)
+    | closure (info : Template) (captures : List Nat) (body : Expr)
 
   inductive Values where
     | nil
@@ -32,7 +39,16 @@ end
 abbrev Entries (V : Type) := List (Key × V)
 abbrev Step (S V A : Type) := S × Except V A
 
+abbrev Cell (S V : Type) := S → Step S V V
+
+structure Closure (S V : Type) where
+  info : Template
+  cells : List (Cell S V)
+  body : Expr
+
 structure Machine (S V : Type) where
+  undef : V
+  allocate : S → Closure S V → S × V
   literal : Nat → V
   read : S → Nat → Step S V V
   get : S → V → Key → Step S V V
@@ -45,6 +61,18 @@ structure Machine (S V : Type) where
   call : S → V → List V → Step S V V
 
 variable {S V R A B : Type}
+
+def atIndex {A : Type} : List A → Nat → Option A
+  | [], _ => none
+  | x :: _, 0 => some x
+  | _ :: tail, i+1 => atIndex tail i
+
+def capture (m : Machine S V) : List Nat → List (Cell S V)
+  | [] => []
+  | i :: rest => (fun s => m.read s i) :: capture m rest
+
+def close (m : Machine S V) (info : Template) (slots : List Nat) (body : Expr) : Closure S V :=
+  ⟨info, capture m slots, body⟩
 
 def next (x : Step S V A) (k : S → A → Step S V B) : Step S V B :=
   match x with
@@ -69,6 +97,9 @@ mutual
     | .logical op left right => next (eval m s left) fun t v =>
       if takeRight m v op then eval m t right else (t, .ok v)
     | .array items => next (evalValues m s items) m.array
+    | .closure info slots body =>
+      let (t, v) := m.allocate s (close m info slots body)
+      (t, .ok v)
     | .call slot _ args => next (m.read s slot) fun t f =>
       next (evalValues m t args) fun u vs => m.call u f vs
 
@@ -85,5 +116,15 @@ mutual
       next (if m.truth v then build m t yes else build m t no) fun u prefixEntries =>
         next (build m u tail) fun w rest => (w, .ok (prefixEntries ++ rest))
 end
+
+def localRead (undef : V) (c : Closure S V) (args : List V) (s : S) (i : Nat) : Step S V V :=
+  if i < c.info.arity then (s, .ok ((atIndex args i).getD undef))
+  else match atIndex c.cells (i - c.info.arity) with
+    | some cell => cell s
+    | none => (s, .error undef)
+
+def invokeClosure (m : Machine S V) (c : Closure S V) (s : S) (args : List V) : Step S V V :=
+  next (eval {m with read := localRead m.undef c args} s c.body) fun t v =>
+    (t, .ok (if c.info.returns then v else m.undef))
 
 end Parity.PropLinks

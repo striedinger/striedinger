@@ -29,7 +29,6 @@ abbrev Steps := List (Source × Pattern)
 
 structure Inputs (S V : Type) where
   external : External S V
-  undef : V
   isUndefined : V → Bool
   typeError : S → S × V
   live : S → ImportRef → Step S V V
@@ -55,11 +54,6 @@ def bind (m : Machine S V) (io : Inputs S V) (s : S) (v : V) :
       (t, .error err)
     else fetch m io v s fields
 
-def atIndex {A : Type} : List A → Nat → Option A
-  | [], _ => none
-  | x :: _, 0 => some x
-  | _ :: tail, i+1 => atIndex tail i
-
 def execute (m : Machine S V) (io : Inputs S V) (s : S) : Body → Step S V V
   | .result expr => eval m s expr
   | .raise expr => next (eval m s expr) fun t v => (t, .error v)
@@ -70,7 +64,7 @@ def execute (m : Machine S V) (io : Inputs S V) (s : S) : Body → Step S V V
 
 def obtain (m : Machine S V) (io : Inputs S V) (effects : Effects S V) (args : List V) (s : S) :
     Source → Step S V V
-  | .argument i => (s, .ok ((atIndex args i).getD io.undef))
+  | .argument i => (s, .ok ((atIndex args i).getD m.undef))
   | .call name => next (io.live s name) effects.call0
   | .linked name home body => next (io.live s name) fun t _ =>
     execute { m with read := fun u slot => io.external.read u home slot } io t body

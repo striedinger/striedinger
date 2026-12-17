@@ -1,3 +1,5 @@
+mod closure;
+use closure::Procedure;
 mod reads;
 mod shape;
 use super::{
@@ -41,6 +43,7 @@ pub(super) struct Lower<'a> {
     pub(super) boundary: u32,
     remaining: usize,
     context: Context,
+    procedure: Option<Procedure>,
 }
 
 pub(super) fn config(
@@ -49,6 +52,7 @@ pub(super) fn config(
     frame: Option<Frame>,
 ) -> Option<(Config, Option<Frame>)> {
     let mut lower = Lower {
+        procedure: None,
         context: Context::Caller(frame),
         sem,
         boundary: obj.span.start,
@@ -67,6 +71,7 @@ impl<'a> Lower<'a> {
             sem,
             boundary,
             remaining: 128,
+            procedure: None,
             context: Context::Caller(None),
         }
     }
@@ -78,6 +83,19 @@ impl<'a> Lower<'a> {
     ) -> Option<Expr> {
         let scope = self.sem.scoping();
         let symbol = scope.get_reference(id.reference_id.get()?).symbol_id();
+        if let Some(proc) = &self.procedure {
+            if id.name == "arguments" {
+                return None;
+            }
+            let span = scope.symbol_span(symbol?);
+            if proc.span.contains_inclusive(span) {
+                return proc
+                    .parameters
+                    .iter()
+                    .position(|p| *p == range(span))
+                    .map(Expr::Local);
+            }
+        }
         match &mut self.context {
             Context::Closed => return None,
             Context::Caller(frame) => {
@@ -109,7 +127,12 @@ impl<'a> Lower<'a> {
             && !scope
                 .get_resolved_references(symbol)
                 .any(oxc_semantic::Reference::is_write))
-        .then(|| Expr::Read(range(span)))
+        .then_some(())?;
+        let slot = range(span);
+        match &mut self.procedure {
+            None => Some(Expr::Read(slot)),
+            Some(proc) => proc.capture(slot).map(Expr::Local),
+        }
     }
 
     fn enter(&mut self, depth: usize) -> Option<()> {
@@ -174,16 +197,28 @@ impl<'a> Lower<'a> {
                     .collect::<Option<_>>()?;
                 Some(Expr::Array(items))
             }
-            Expression::CallExpression(call) if !call.arguments.is_empty() => {
+            Expression::CallExpression(call) => self.call(call, d),
+            _ => None,
+        }
+    }
+
+    fn call(&mut self, call: &CallExpression<'_>, depth: usize) -> Option<Expr> {
+        if call.optional
+            || call.arguments.len() > 8
+            || !matches!(call.callee.without_parentheses(), Expression::Identifier(_))
+        {
+            return None;
+        }
+        let callee = self.expr(&call.callee, depth)?;
+        let arguments = call
+            .arguments
+            .iter()
+            .map(|a| self.expr(a.as_expression()?, depth))
+            .collect::<Option<Vec<_>>>()?;
+        match callee {
+            Expr::Local(index) => Some(Expr::Invoke { index, arguments }),
+            Expr::Read(slot) if !arguments.is_empty() => {
                 let binding = direct(self.sem, call)?;
-                let Expr::Read(slot) = self.expr(&call.callee, d)? else {
-                    return None;
-                };
-                let arguments = call
-                    .arguments
-                    .iter()
-                    .map(|a| self.expr(a.as_expression()?, d))
-                    .collect::<Option<Vec<_>>>()?;
                 if binding.factory() && !matches!(arguments.as_slice(), [_, Expr::Object(_)]) {
                     return None;
                 }
@@ -202,10 +237,17 @@ impl<'a> Lower<'a> {
         let mut parts = Vec::new();
         for item in &obj.properties {
             match item {
-                ObjectPropertyKind::ObjectProperty(p) => parts.push(Part::Field {
-                    key: name(&p.key)?.to_owned(),
-                    value: self.expr(&p.value, depth + 1)?,
-                }),
+                ObjectPropertyKind::ObjectProperty(p) => {
+                    let key = name(&p.key)?;
+                    let value = match p.value.without_parentheses() {
+                        Expression::FunctionExpression(f) => self.closure(f, key, depth + 1)?,
+                        _ => self.expr(&p.value, depth + 1)?,
+                    };
+                    parts.push(Part::Field {
+                        key: key.to_owned(),
+                        value,
+                    });
+                }
                 ObjectPropertyKind::SpreadProperty(p) => {
                     parts.extend(self.spread(&p.argument, depth + 1)?);
                 }
@@ -246,6 +288,7 @@ pub(super) fn closed(sem: &Semantic<'_>, value: &Expression<'_>) -> Option<Expr>
         sem,
         boundary: 0,
         remaining: 96,
+        procedure: None,
         context: Context::Closed,
     };
     let expr = lower.expr(value, 0)?;
@@ -257,6 +300,7 @@ pub(super) fn module(sem: &Semantic<'_>, value: &Expression<'_>) -> Option<Expr>
         sem,
         boundary: u32::MAX,
         remaining: 96,
+        procedure: None,
         context: Context::Module,
     }
     .expr(value, 0)

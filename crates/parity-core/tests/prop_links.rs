@@ -853,3 +853,125 @@ fn unsupported_argument_evaluation_never_receives_binding_evidence() {
         "paired_values"
     );
 }
+
+#[test]
+fn close_over_slots_in_first_use_order_and_keep_parameters_local() {
+    let callback = "function handle(event){return other(data.x,event,data.x)}";
+    let source = caller(&format!(
+        "{{click:{callback},reset:function(){{void other(flag)}}}}"
+    ));
+    let moved = format!("const padding='新';{source}");
+    for (right, mode) in [(&source, "from_bindings"), (&moved, "mapped_bindings")] {
+        let r = check([VIEW, MOVED], [&source, right]);
+        let row = &r["matches"][0];
+        assert_eq!(row["evaluation"], mode);
+        assert_eq!(row["closures"], 2);
+        assert_eq!(row["deferred_calls"], 2);
+        assert_eq!(row["assumed_expression_calls"], 0);
+        let plan = &row["arguments"][0];
+        let click = &plan[0]["field"]["value"]["closure"];
+        let other = source.find("other)").unwrap();
+        let data = source.find("data,").unwrap();
+        assert_eq!(
+            click["captures"],
+            json!([[other, other + 5], [data, data + 4]])
+        );
+        assert_eq!(click["arity"], 1);
+        assert_eq!(click["returns"], true);
+        assert_eq!(click["name"], "handle");
+        assert_eq!(
+            click["code_sha256"],
+            parity_core::sha256(callback.as_bytes())
+        );
+        let get = json!({"get":{"base":{"local":2},"key":"x"}});
+        assert_eq!(
+            click["body"],
+            json!({"invoke":{"index":1,"arguments":[get,{"local":0},get]}})
+        );
+        let reset = &plan[1]["field"]["value"]["closure"];
+        assert_eq!(reset["name"], "reset");
+        assert_eq!(reset["returns"], false);
+        assert_eq!(reset["arity"], 0);
+        assert_eq!(
+            row["initialization"]["plans"][0]["parameters"]
+                .as_array()
+                .unwrap()
+                .len(),
+            3
+        );
+    }
+}
+
+#[test]
+fn changed_callbacks_and_shadowed_bindings_do_not_inherit_proofs() {
+    let code = caller("{onClick:function submit(data){return other(data,flag)}}");
+    let r = check([VIEW, MOVED], [&code; 2]);
+    let f = &r["matches"][0]["arguments"][0][0]["field"]["value"]["closure"];
+    assert_eq!(f["captures"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        f["body"]["invoke"]["arguments"],
+        json!([{"local":0},{"local":2}])
+    );
+    for edited in [
+        code.replace("submit", "changed"),
+        code.replace("return other", "void other"),
+        code.replace("data,flag", "flag,data"),
+        code.replace("other(data", "flag(data"),
+        code.replace("submit(data)", "submit(data,unused)"),
+    ] {
+        assert_eq!(check([VIEW, MOVED], [&code, &edited])["matches"], json!([]));
+    }
+    for edited in [
+        code.replace("data, flag, other", "data, other, flag"),
+        code.replace("return create", "flag = data; return create"),
+    ] {
+        assert_eq!(
+            check([VIEW, MOVED], [&code, &edited])["matches"][0]["evaluation"],
+            "paired_values"
+        );
+    }
+}
+
+#[test]
+fn reject_unsupported_closure_environment_and_invocation_semantics() {
+    for value in [
+        "async function(){return data}",
+        "function*(){yield data}",
+        "function self(){return self()}",
+        "function(){return arguments[0]}",
+        "function(){return this.x}",
+        "function(){return new.target}",
+        "function(){return data.fn()}",
+        "function(){return free()}",
+        "function(){return other?.()}",
+        "function(){other(...data)}",
+        "function(){return {nested:function(){return data}}}",
+        "function(){data = flag}",
+        "function(){return data++}",
+        "function(...args){return args}",
+        "function({x}){return x}",
+        "function(x=data){return x}",
+        "function(a,b,c,d,e,f,g,h,i){return a}",
+        "function(){other(data);other(flag)}",
+        "function(){return function(){return flag}}",
+        "function(){return other(1,2,3,4,5,6,7,8,9)}",
+        "()=>other(data)",
+        &format!("function(){{{}return flag}}", " ".repeat(4096)),
+    ] {
+        let code = caller(&format!("{{onClick:{value}}}"));
+        let r = check([VIEW, MOVED], [&code; 2]);
+        assert_eq!(r["matches"][0]["evaluation"], "paired_values", "{value}");
+        assert!(r["matches"][0].get("closures").is_none());
+    }
+    let keys = (0..17)
+        .map(|i| format!("a{i}"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let code = format!(
+        "{PREFIX}export function C({keys}){{return create(View,{{run:function(){{return [{keys}]}}}})}}"
+    );
+    assert_eq!(
+        check([VIEW, MOVED], [&code; 2])["matches"][0]["evaluation"],
+        "paired_values"
+    );
+}
