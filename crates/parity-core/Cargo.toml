@@ -12,7 +12,7 @@ oxc_ast = "=0.161.0"
 oxc_parser = "=0.161.0"
 oxc_regular_expression = "=0.161.0"
 oxc_span = "=0.161.0"
-oxc_semantic = "=0.161.0"
+oxc_semantic = "=0.162.0"
 oxc_syntax = "=0.161.0"
 serde.workspace = true
 serde_json.workspace = true
