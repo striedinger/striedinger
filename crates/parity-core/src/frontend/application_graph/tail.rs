@@ -13,10 +13,10 @@ use serde::Serialize;
 
 #[derive(Serialize)]
 pub(super) struct Plan {
-    rewrite: &'static str,
-    expanded_side: usize,
-    statements: [[u32; 2]; 2],
-    operands: Vec<[[u32; 2]; 2]>,
+    pub(super) rewrite: &'static str,
+    pub(super) expanded_side: usize,
+    pub(super) statements: [[u32; 2]; 2],
+    pub(super) operands: Vec<[[u32; 2]; 2]>,
 }
 
 fn returned<'a>(stmt: &'a Statement<'a>) -> Option<&'a Expression<'a>> {
@@ -58,6 +58,8 @@ fn value<'a>(
         Expression::CallExpression(_)
             | Expression::AwaitExpression(_)
             | Expression::ImportExpression(_)
+            | Expression::ComputedMemberExpression(_)
+            | Expression::StaticMemberExpression(_)
     )
     .then_some(expression)
 }
@@ -115,7 +117,9 @@ fn match_body<'a>(
     {
         return None;
     }
-    if let Some(plan) = fallthrough(side, texts, before, after) {
+    if !matches!(sem.nodes().parent_kind(before.node_id.get()), AstKind::Function(f) if f.generator)
+        && let Some(plan) = fallthrough(side, texts, before, after)
+    {
         return Some(plan);
     }
     let [.., first, last] = before.statements.as_slice() else {
@@ -159,6 +163,10 @@ fn match_body<'a>(
                 (result, c.alternate.without_parentheses()),
             ],
         )
+    } else if let Some((base, receiver)) =
+        super::guard::receivers(result, compact, [texts[side], texts[1 - side]])
+    {
+        ("receiver", vec![(value(sem, first, base)?, receiver)])
     } else {
         let stored = value(sem, first, result)?;
         ("return_value", vec![(stored, compact)])
@@ -202,9 +210,17 @@ pub(super) fn compare(texts: [&str; 2]) -> Option<Plan> {
             if dynamic(left) || dynamic(right) {
                 return Ok(None);
             }
+            if let Some(plan) = super::guard::arrow(texts, left, right) {
+                return Ok(Some(plan));
+            }
             for (a, b) in bodies(left).zip(bodies(right)) {
                 if a.span.start != b.span.start {
                     break;
+                }
+                if let Some(plan) = super::guard::compare(0, left, texts, a, b)
+                    .or_else(|| super::guard::compare(1, right, texts, b, a))
+                {
+                    return Ok(Some(plan));
                 }
                 if a.statements.len() != b.statements.len() {
                     return Ok(match_body(0, left, texts, a, b)

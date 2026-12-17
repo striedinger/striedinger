@@ -23,7 +23,32 @@ fn invoke(expr: &Expression<'_>, callee: &str, value: &str) -> bool {
         && matches!(call.arguments.as_slice(),[arg] if arg.as_expression().is_some_and(|e|identifier(e,value)))
 }
 
-fn handler(catch: &CatchClause<'_>, rejected: &str) -> Option<()> {
+fn handler(catch: &CatchClause<'_>, rejected: &str, allow_positive: bool) -> Option<()> {
+    if allow_positive
+        && let [
+            Statement::IfStatement(check),
+            Statement::ThrowStatement(raise),
+        ] = catch.body.body.as_slice()
+    {
+        let error = name(&catch.param.as_ref()?.pattern)?;
+        let Statement::BlockStatement(block) = &check.consequent else {
+            return None;
+        };
+        let [
+            Statement::ExpressionStatement(call),
+            Statement::ReturnStatement(ret),
+        ] = block.body.as_slice()
+        else {
+            return None;
+        };
+        return (error != rejected
+            && identifier(&check.test, rejected)
+            && check.alternate.is_none()
+            && invoke(&call.expression, rejected, error)
+            && ret.argument.is_none()
+            && identifier(&raise.argument, error))
+        .then_some(());
+    }
     let error = name(&catch.param.as_ref()?.pattern)?;
     let [
         Statement::IfStatement(check),
@@ -50,6 +75,10 @@ fn handler(catch: &CatchClause<'_>, rejected: &str) -> Option<()> {
 }
 
 pub(super) fn classify(f: &Function<'_>) -> Option<()> {
+    recognize(f, false)
+}
+
+pub(in crate::frontend) fn recognize(f: &Function<'_>, allow_positive: bool) -> Option<()> {
     let [first, second, third] = f.params.items.as_slice() else {
         return None;
     };
@@ -98,7 +127,7 @@ pub(super) fn classify(f: &Function<'_>) -> Option<()> {
     let Expression::AwaitExpression(done) = &last.expression else {
         return None;
     };
-    handler(attempt.handler.as_ref()?, rejected)?;
+    handler(attempt.handler.as_ref()?, rejected, allow_positive)?;
     (target.name == value
         && assign.operator.as_str() == "="
         && identifier(&wait.argument, pending)

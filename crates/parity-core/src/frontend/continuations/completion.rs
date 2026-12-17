@@ -71,7 +71,7 @@ fn prefix<'a, 'b>(f: &'a Function<'a>, text: &'b str, scope: &Scoping) -> Option
     })
 }
 
-pub(super) fn check<'a>(
+pub(in crate::frontend) fn check<'a>(
     left: &'a Function<'a>,
     right: &'a Function<'a>,
     [original, candidate]: [&str; 2],

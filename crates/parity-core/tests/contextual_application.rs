@@ -43,6 +43,27 @@ fn ordered_effects_in_continuations() {
             "fallthrough",
         ),
         ("return;", "", "fallthrough"),
+        (
+            "const receiver = api()[key()]; return receiver.send(...args());",
+            "return api()[key()].send(...args());",
+            "receiver",
+        ),
+        (
+            "if (ready()) { start(); } report();",
+            "ready() && start(); report();",
+            "guarded_effect",
+        ),
+        ("if (!busy) start();", "busy || start();", "guarded_effect"),
+        (
+            "useEffect(()=>{if(ready) return connect();}, [ready]);",
+            "useEffect(()=>{return ready ? connect() : void 0;}, [ready]);",
+            "guarded_return",
+        ),
+        (
+            "const callback = async x=>{ return await call(x); };",
+            "const callback = async x=>await call(x);",
+            "arrow_return",
+        ),
     ] {
         let [left, right] =
             [before, after].map(|s| format!("export async function call(obj){{{s}}}"));
@@ -62,6 +83,27 @@ fn ordered_effects_in_continuations() {
 fn refusals_include_scope_and_scheduling_changes() {
     for (left, right) in [
         ("const x = f(x); return x;", "return f(x);"),
+        ("const fn=obj.call;return fn();", "return obj.call();"),
+        (
+            "const base=make();return base.run(base);",
+            "return make().run(base);",
+        ),
+        (
+            "const b=make();return b.call(x,y);",
+            "return make().call(y,x);",
+        ),
+        ("const b=make();return b.call();", "return make()?.call();"),
+        ("if (ready) register();", "ready || register();"),
+        (
+            "if (ready) return install();",
+            "return ready ? install() : null;",
+        ),
+        (
+            "if (ready) return install(); step();",
+            "return ready ? install() : void 0; step();",
+        ),
+        ("const cb = x=>{ return go(x) };", "const cb = x=>go(x+1);"),
+        ("const cb = x=>{ go(x) };", "const cb = x=>go(x);"),
         ("const x = f(() => x); return x;", "return f(() => x);"),
         ("read(x);const x = f();return x;", "read(x);return f();"),
         ("const x = await f(); return x;", "return f();"),
@@ -197,4 +239,134 @@ fn graph_accounts_for_cycles_reexports_and_order() {
     ] {
         assert_eq!(pair(src, src)["boundaries"], 2, "{src}");
     }
+}
+const CONSUMER: &str = "async function observe(p,ok,fail){let v;try{v=await p}catch(e){if(!fail)throw e;fail(e);return;}await ok(v)}";
+const DUAL: &str = "async function observe(task,done,error){let value;try{value=await task}catch(reason){if(error){error(reason);return;}throw reason;}await done(value)}";
+
+#[test]
+fn shared_consumers_need_every_inbound_reference() {
+    let old = format!("{CONSUMER} export function send(a,b){{return observe(a,b)}}");
+    let other = format!("{DUAL} export function send(a,b){{return observe(a,b)}}");
+    let new = "import {observe} from './ops.js'; export function send(a,b){return observe(a,b)}";
+    let helper = format!("export {DUAL}");
+    let source = [("left.js", old.as_str()), ("right.js", other.as_str())];
+    let candidate = [
+        ("left.js", new),
+        ("right.js", new),
+        ("ops.js", helper.as_str()),
+    ];
+    let graph = check(&source, &candidate);
+    assert_eq!(graph["unresolved"], 0, "{graph}");
+    assert_eq!(
+        graph["modules"]["ops.js"]["owners"],
+        json!(["left.js", "right.js"])
+    );
+    assert_eq!(graph["modules"]["left.js"]["leaf"]["continuation"], true);
+    for bad in [
+        "import './ops.js';",
+        "export * from './ops.js';",
+        "import('./ops.js');",
+    ] {
+        let mut changed = candidate;
+        changed[1].1 = bad;
+        let refused = check(&source, &changed);
+        assert_eq!(refused["unresolved"], 3, "{refused}");
+    }
+}
+
+#[test]
+fn identity_sensitive_helpers_cannot_be_shared() {
+    for f in [
+        "function f(){return tag`x`}",
+        "function* f(){yield 1}",
+        "function f(){return ()=>f}",
+    ] {
+        let old = format!("{f} export function run(){{return f()}}");
+        let new = "import {f} from './new.js'; export function run(){return f()}";
+        let helper = format!("export {f}");
+        assert_eq!(
+            check(
+                &[("a.js", &old), ("b.js", &old)],
+                &[("a.js", new), ("b.js", new), ("new.js", &helper)]
+            )["unresolved"],
+            3
+        );
+    }
+}
+
+#[test]
+fn rejection_scope_and_both_await_boundaries_are_observable() {
+    let old = format!("export {CONSUMER}");
+    let new = format!("export {DUAL}");
+    assert_eq!(
+        pair(&old, &new)["modules"]["a.js"]["rule"],
+        "await_consumer"
+    );
+    for other in [
+        new.replace("await task", "task"),
+        new.replace("await done", "return done"),
+        new.replace("error(reason);", "await error(reason);"),
+        new.replace("throw reason", "throw task"),
+        new.replace("catch(reason)", "catch(error)"),
+        new.replace("if(error)", "if(!error)"),
+        new.replace("done(value)", "done(task)"),
+        new.replace("try{", "try{effect();"),
+        new.replace("observe", "newName"),
+    ] {
+        assert_eq!(pair(&old, &other)["unresolved"], 1, "{other}");
+    }
+}
+
+#[test]
+fn direct_witness_needs_resolved_non_async_forwarding() {
+    let old = "export function run(p,cb){return p.then(cb)}";
+    let new =
+        "import {observe as send} from './lib.js'; export function run(p,cb){return send(p,cb)}";
+    let lib = format!("export {CONSUMER}");
+    let analyze = |a: &str, b: &str| {
+        check(&[("a.js",a)],&[("a.js",b),("lib.js",&lib)])["consumption"]["sites"][0]["direct_export"].clone()
+    };
+    assert_eq!(analyze(old, new), "run");
+    assert!(analyze(old, &new.replace("send(p,cb)", "send(cb,p)")).is_null());
+    assert!(analyze(&old.replace("function", "async function"), new).is_null());
+    assert!(analyze(old, &new.replace("(p,cb){", "(p,send){")).is_null());
+    assert!(analyze(old, &new.replace("{return", "{hit();return")).is_null());
+}
+#[test]
+fn preserve_owner_directives_and_require_unambiguous_pending_operands() {
+    let old = format!("'use client'; {CONSUMER} export function send(p,f){{return observe(p,f)}}");
+    let new = "'use client'; import {observe} from './lib.js'; export function send(p,f){return observe(p,f)}";
+    let lib = format!("export {CONSUMER}");
+    let compare = |a: &str, b: &str| check(&[("a.js", a)], &[("a.js", b), ("lib.js", &lib)]);
+    assert_eq!(compare(&old, new)["unresolved"], 0);
+    assert_eq!(
+        compare(&old, &new.replace("client", "server"))["unresolved"],
+        2
+    );
+    let a = "p.then(function save(){});q.then(function save(){});";
+    let b = "import {observe} from './lib.js';observe(p,function save(){});observe(q,function save(){});";
+    let paired = compare(a, b);
+    let records = paired["consumption"]["sites"].as_array().unwrap();
+    assert_eq!(records.len(), 2);
+    assert!(
+        records
+            .iter()
+            .all(|s| s["original"].is_array() && s["direct_export"].is_null())
+    );
+    for ambiguous in [
+        compare(&a.replace("q.", "p."), b),
+        compare(a, &b.replace("(q,", "(p,")),
+    ] {
+        assert!(
+            ambiguous["consumption"]["sites"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|s| s["original"].is_null())
+        );
+    }
+    assert_eq!(
+        pair("async function* g(){return;}", "async function* g(){}")["unresolved"],
+        1
+    );
 }

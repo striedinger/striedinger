@@ -11,7 +11,9 @@ use oxc_span::{GetSpan, SourceType};
 use serde::{Deserialize, Serialize};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 mod application_graph;
-pub use application_graph::{ApplicationGraph, application_graph};
+pub use application_graph::{
+    ApplicationGraph, ApplicationHost, application_graph, application_graph_with_host,
+};
 mod array_forward;
 pub use array_forward::{ArrayForward, array_forward};
 mod array_callbacks;

@@ -1,8 +1,22 @@
-import os
 import json
+import os
 from pathlib import Path
 import subprocess
 from jsonschema import Draft202012Validator
+
+
+LOCAL="""async function deliver(task, done, fail) {
+    let value;
+    try {value = await task}
+    catch (error) {if (!fail) throw error; fail(error); return}
+    await done(value)
+}"""
+SHARED="""export async function deliver(task, done, fail) {
+    let value;
+    try {value = await task}
+    catch (error) {if (fail) {fail(error); return} throw error}
+    await done(value)
+}"""
 
 
 def write_pair(folder):
@@ -36,6 +50,18 @@ export function render(data) {return <View {...data} />;}
         (before / name).write_text(left)
         (after / name).write_text(right)
     (after / "helper.ts").write_text("export function pass(a){return a.value()}")
+    for name in ("notify.ts", "persist.ts"):
+        tail="export function dispatch(task,done,fail){return deliver(task,done,fail)}"
+        (before / name).write_text(LOCAL+tail)
+        (after / name).write_text('import {deliver} from "./deliver.js";'+tail)
+    (after / "deliver.ts").write_text(SHARED)
+    for root, branch, render, invoke in [
+        (before, "if (enabled) return subscribe(id);", "{return <strong>{text}</strong>}", "const target = api.get();return target.commit(prepare());"),
+        (after, "return enabled ? subscribe(id) : void 0;", "<strong>{text}</strong>", "return api.get().commit(prepare());")
+    ]:
+        (root / "effect.tsx").write_text('import {useEffect} from "react"; export function Page({enabled, id, subscribe}) {useEffect(()=>{'+branch+'},[enabled,id,subscribe]); return <div>{id}</div>}')
+        (root / "label.tsx").write_text("export const Label=({text})=>"+render+";")
+        (root / "invoke.ts").write_text("export function invoke(api,prepare){"+invoke+"}")
     return before, after
 
 DRIVER = """
@@ -43,12 +69,33 @@ import assert from "node:assert/strict";
 import {pick, render, save, run} from "./main.js";
 import {useFocus} from "./listener.js";
 import {createElement} from "react";
+import {dispatch as notify} from "./notify.js";
+import {dispatch as persist} from "./persist.js";
+import {Page} from "./effect.js";
+import {Label} from "./label.js";
+import {invoke} from "./invoke.js";
 const trace=[];
 const view=pick();
 assert.equal(view.length,1);
 assert.equal(render({}).type,view);
 for (const value of [null,undefined]) assert.throws(()=>view(value),TypeError);
 const failure={};
+for (const send of [notify,persist]) {
+    trace.length=0;
+    const delivered=send({then(ok){trace.push("then");ok(1)}}, n=>{trace.push(n);return 7});
+    queueMicrotask(()=>trace.push("tick"));
+    assert.equal(await delivered,undefined);
+    assert.deepEqual(trace,["then","tick",1]);
+    await assert.rejects(send(Promise.reject(failure),()=>{}), e=>e===failure);
+    assert.equal(await send(Promise.reject(failure),()=>{},e=>{assert.equal(e,failure);return 4}),undefined);
+    await assert.rejects(send(1,()=>Promise.reject(failure),()=>assert.fail()),e=>e===failure);
+    await assert.rejects(send(Promise.reject(2),()=>{},()=>{throw failure}),e=>e===failure);
+}
+trace.length=0;
+const target={get commit(){trace.push("getter");return function(arg){trace.push("call");assert.equal(this,target);return arg}}};
+assert.equal(invoke({get(){trace.push("receiver");return target}},()=>{trace.push("argument");return 42}),42);
+assert.deepEqual(trace,["receiver","getter","argument","call"]);
+trace.length=0;
 const data=new Proxy({title:undefined,id:1},{
     get(t,k){trace.push("get:"+String(k));return t[k]},
     ownKeys(t){trace.push("keys");return Reflect.ownKeys(t)}
@@ -96,6 +143,16 @@ if (!globalThis.Bun) {
         await act(async()=>root.unmount());
     }
     assert.deepEqual(trace,["focus","focus"]);
+    assert.equal(renderToStaticMarkup(createElement(Label,{text:"hi"})),"<strong>hi</strong>");
+    trace.length=0;
+    const host=createRoot(document.querySelector("div"));
+    function subscribe(id){trace.push("+"+id);return ()=>trace.push("-"+id)}
+    for (const [enabled,id] of [[false,1],[true,1],[true,1],[true,2],[false,2],[true,3]]) {
+        await act(async()=>host.render(createElement(Page,{enabled,id,subscribe})));
+        assert.equal(document.querySelector("div").textContent,String(id));
+    }
+    await act(async()=>host.unmount());
+    assert.deepEqual(trace,["+1","-1","+2","-2","+3","-3"]);
     window.close();
 }
 """
@@ -120,6 +177,63 @@ console.log(JSON.stringify(["react","react-dom","jsdom"].map(n=>[n,peers.resolve
             subprocess.run([engine,"run.mjs"],cwd=out,check=True,timeout=20,env={"PATH": os.environ["PATH"],"NODE_ENV":"development"})
 
 
+def check_forwarding(cli, folder, validator):
+    roots = [folder / name for name in ["then", "consumer"]]
+    for root in roots:
+        root.mkdir()
+    before, after = roots
+    (before / "entry.ts").write_text("export function run(p, ok, fail){return p.then(ok, fail)}")
+    (after / "entry.ts").write_text('import {deliver as send} from "./lib.js"; export function run(p, ok, fail){return send(p, ok, fail)}')
+    (after / "lib.ts").write_text(SHARED)
+
+    def compare(expected):
+        result = subprocess.run([cli, "emission", "--application", *roots], capture_output=True, timeout=150)
+        report = json.loads(result.stdout)
+        validator.validate(report)
+        assert result.returncode == expected, report
+        return report
+
+    report = compare(1)
+    assert report["status"] == "NOT_EQUIVALENT"
+    witness = report["counterexample"]
+    assert witness["export"] == "run"
+    assert witness["trial"]["then"][-1] == ["fulfilled_7", 1]
+    assert witness["trial"]["consumer"][-1] == ["fulfilled_undefined", 2]
+    replay = report["promise_replay"]
+    script = Path(__file__).resolve().parents[1] / "src/app/emission/consumption.js.fixture"
+    bun = subprocess.check_output(["bun", "-"], input=script.read_bytes(), timeout=15)
+    assert json.loads(bun)["rows"] == replay["trials"]
+    witness["trial"]["consumer"][-1][1] = 1
+    assert not validator.is_valid(report)
+    (before / "entry.ts").write_text("export function run(p, ok, fail){return p.then(fail, ok)}")
+    assert "counterexample" not in compare(2)
+    (before / "entry.ts").write_text("export function run(p, ok, fail){return p.then(ok, fail)}")
+    (after / "lib.ts").write_text(SHARED.replace("await done", "return done"))
+    assert "counterexample" not in compare(2)
+
+
+def check_artifacts(check, folder, validator):
+    roots = [folder / name for name in ["out-original", "out-candidate"]]
+    for root in roots:
+        root.mkdir()
+        (root / "chunks").mkdir()
+        (root / "chunks/app.js").write_text("throw Error('must not execute')")
+        (root / "routes.json").write_text("{}")
+    assets = ["--artifacts", *roots]
+    accepted = check(True, *assets)
+    assert accepted["artifacts"]["changed"] == 0
+    assert accepted["artifacts"]["trees"][0] == accepted["artifacts"]["trees"][1]
+    accepted["artifacts"]["changed"] = 1
+    assert not validator.is_valid(accepted)
+    (roots[1] / "routes.json").write_text('{"route":"changed"}')
+    (roots[1] / "chunks/second.js").write_text("new Worker('test')")
+    result = check(False, *assets)
+    assert result["artifacts"]["changed"] == 2
+    assert result["coverage"]["unresolved"] == 0
+    (roots[1] / "external").symlink_to(roots[0])
+    assert "unsupported symlink" in check(False, *assets)["diagnostic"]
+
+
 def check_application_graph(cli, folder):
     schema = json.loads((Path(__file__).resolve().parents[1] / "application-graph.schema.json").read_bytes())
     Draft202012Validator.check_schema(schema)
@@ -136,7 +250,11 @@ def check_application_graph(cli, folder):
 
     report = check(True)
     modules = report["graph"]["modules"]
-    assert report["coverage"]["modules"] == [6,7]
+    assert report["coverage"]["modules"] == [11,13]
+    assert modules["deliver.js"]["owners"]==["notify.js","persist.js"]
+    assert modules["label.js"]["plan"]["rewrite"]=="arrow_return"
+    assert modules["effect.js"]["plan"]["rewrite"]=="guarded_return"
+    assert modules["invoke.js"]["plan"]["rewrite"]=="receiver"
     assert modules["actions.js"]["plan"]["rewrite"] == "return_value"
     assert modules["choice.js"]["plan"]["rewrite"] == "conditional"
     assert modules["listener.js"]["plan"]["rewrite"] == "fallthrough"
@@ -145,7 +263,25 @@ def check_application_graph(cli, folder):
     assert modules["owner.js"]["leaf"]["name"] == "pass"
     assert report["graph"]["trees"][0]["main.js"]["inventory"]["jsx_factories"] == 1
     assert report["graph"]["trees"][0]["actions.js"]["inventory"]["awaits"] == 1
+    check_forwarding(cli,folder,validator)
+    check_artifacts(check,folder,validator)
     exercise([before,after], report["compiler"]["options"])
+    for root in [before,after]:
+        (root / "settings.ts").write_text('import config from "./manifest.json"; export {config};')
+    check(False, "--bundler-urls")
+    settings = check(True, "--bundler-json")
+    edge = settings["graph"]["trees"][0]["settings.js"]["requests"][0]
+    assert edge["asset"]["path"] == "manifest.json" and edge["kind"] == "bundler_json"
+    settings["bundler_json"] = False
+    assert not validator.is_valid(settings)
+    (after / "manifest.json").write_text('{"changed":true}')
+    check(False, "--bundler-json")
+    (after / "manifest.json").write_text("{}")
+    for root in [before,after]:
+        (root / "settings.ts").write_text('import {x} from "./manifest.json"; export {x};')
+    check(False, "--bundler-json")
+    for root in [before,after]:
+        (root / "settings.ts").unlink()
     for root in [before, after]:
         (root / "style.ts").write_text("import './base.css';")
     asset=check(True)["graph"]["trees"][0]["style.js"]["requests"][0]["asset"]
@@ -153,6 +289,8 @@ def check_application_graph(cli, folder):
     report["graph"]["trees"][0]["actions.js"]["barriers"].append("import_meta")
     assert not validator.is_valid(report)
     for name, old, new, key in [
+        ("effect.tsx","enabled,id,subscribe","enabled,subscribe","unresolved"),
+        ("deliver.ts","await done","return done","unresolved"),
         ("actions.ts","await ","","unresolved"),
         ("view.tsx","missing","changed","unresolved"),
         ("listener.ts","focus","blur","unresolved"),

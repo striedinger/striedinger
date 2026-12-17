@@ -164,6 +164,21 @@ pub(super) fn validate(index: &mut Index) -> Result<(), String> {
     Ok(())
 }
 
+pub(super) fn bundler_json(decl: &ImportDeclaration<'_>) -> bool {
+    decl.phase.is_none()
+        && decl.with_clause.is_none()
+        && decl.source.value.as_str().is_some_and(|s| {
+            (s.starts_with("./") || s.starts_with("../"))
+                && matches!(s.rsplit_once('.'), Some((_, "json")))
+        })
+        && decl.specifiers.as_ref().is_some_and(|items| {
+            matches!(
+                items.as_slice(),
+                [ImportDeclarationSpecifier::ImportDefaultSpecifier(_)]
+            )
+        })
+}
+
 pub(super) fn json_module(decl: &ImportDeclaration<'_>) -> bool {
     let Some(clause) = &decl.with_clause else {
         return false;

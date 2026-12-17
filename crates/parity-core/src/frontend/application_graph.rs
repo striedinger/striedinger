@@ -1,3 +1,5 @@
+mod consumption;
+mod guard;
 mod leaf;
 mod links;
 mod tail;
@@ -50,6 +52,7 @@ struct Module {
     sha256: String,
     requests: Vec<Edge>,
     inventory: Inventory,
+    protocol: Option<consumption::Protocol>,
     #[serde(skip)]
     exports: links::Exports,
     unresolved_bindings: Vec<[String; 2]>,
@@ -65,6 +68,8 @@ enum Evidence {
     Return { plan: tail::Plan },
     Extraction { leaf: leaf::Extraction },
     Private { owner: String },
+    Shared { owners: Vec<String> },
+    AwaitConsumer,
     Unsupported { reason: &'static str },
 }
 
@@ -74,6 +79,7 @@ pub struct ApplicationGraph {
     modules: BTreeMap<String, Evidence>,
     pub unresolved: usize,
     pub boundaries: usize,
+    consumption: consumption::Analysis,
 }
 
 impl Inventory {
@@ -146,17 +152,22 @@ impl Module {
         path: &str,
         sem: &Semantic<'_>,
         remaining: &mut usize,
+        bundler_json: bool,
     ) -> Result<Self, String> {
         let mut out = Self {
             sha256: sha256(sem.source_text().as_bytes()),
             requests: Vec::new(),
             inventory: Inventory::default(),
+            protocol: None,
             exports: links::Exports::default(),
             unresolved_bindings: vec![],
             barriers: BTreeSet::new(),
         };
         for node in sem.nodes().iter() {
             let edge = match node.kind() {
+                AstKind::ImportDeclaration(d) if bundler_json && links::bundler_json(d) => {
+                    Some(("bundler_json", &d.source))
+                }
                 AstKind::ImportDeclaration(d) if d.phase.is_none() && d.with_clause.is_none() => {
                     Some(("import", &d.source))
                 }
@@ -224,10 +235,10 @@ impl Module {
                     assets,
                     path,
                     specifier,
-                    side_effect_only || kind == "json",
+                    side_effect_only || matches!(kind, "json" | "bundler_json"),
                 )
             };
-            if kind == "json" && target.is_some() {
+            if matches!(kind, "json" | "bundler_json") && target.is_some() {
                 out.barriers.insert("json_requires_asset");
             }
             out.requests.push(Edge {
@@ -242,7 +253,13 @@ impl Module {
     }
 }
 
-fn index(files: &Files<'_>, assets: &Assets, bundler_urls: bool) -> Result<Index, String> {
+#[derive(Clone, Copy, Default)]
+pub struct ApplicationHost {
+    pub bundler_urls: bool,
+    pub bundler_json: bool,
+}
+
+fn index(files: &Files<'_>, assets: &Assets, host: ApplicationHost) -> Result<Index, String> {
     if files.is_empty() || files.len() > 20_000 {
         return Err("expected 1 to 20000 modules".into());
     }
@@ -268,10 +285,18 @@ fn index(files: &Files<'_>, assets: &Assets, bundler_urls: bool) -> Result<Index
         if !checked.diagnostics.is_empty() {
             return Err(format!("invalid bindings in {path}"));
         }
-        let mut module = Module::scan(files, assets, path, &checked.semantic, &mut remaining)?;
-        if !bundler_urls && module.requests.iter().any(|r| r.kind == "module_url") {
+        let mut module = Module::scan(
+            files,
+            assets,
+            path,
+            &checked.semantic,
+            &mut remaining,
+            host.bundler_json,
+        )?;
+        if !host.bundler_urls && module.requests.iter().any(|r| r.kind == "module_url") {
             module.barriers.insert("module_url_host_required");
         }
+        module.protocol = consumption::provider(&parsed.program);
         module.bindings(&parsed.module_record)?;
         modules.insert(path.clone(), module);
     }
@@ -308,11 +333,11 @@ fn compare(sources: [&str; 2]) -> Evidence {
 fn analyze(
     files: [&Files<'_>; 2],
     assets: &Assets,
-    bundler_urls: bool,
+    host: ApplicationHost,
 ) -> Result<ApplicationGraph, String> {
     let trees = [
-        index(files[0], assets, bundler_urls)?,
-        index(files[1], assets, bundler_urls)?,
+        index(files[0], assets, host)?,
+        index(files[1], assets, host)?,
     ];
     let boundaries = trees
         .iter()
@@ -333,14 +358,15 @@ fn analyze(
         };
         let sources = files.map(|tree| tree[path].text.expect("indexed module"));
         let result = if original.requests == candidate.requests {
-            compare(sources)
+            if sources[0] != sources[1]
+                && let (Some(a), Some(b)) = (&original.protocol, &candidate.protocol)
+                && a.name == b.name
+            {
+                Evidence::AwaitConsumer
+            } else {
+                compare(sources)
+            }
         } else if let Some(extraction) = leaf::check(path, sources, &private, &trees, files[1]) {
-            modules.insert(
-                extraction.module.clone(),
-                Evidence::Private {
-                    owner: path.clone(),
-                },
-            );
             Evidence::Extraction { leaf: extraction }
         } else {
             Evidence::Unsupported {
@@ -349,6 +375,7 @@ fn analyze(
         };
         modules.insert(path.clone(), result);
     }
+    leaf::close(&mut modules, &private);
     for path in trees[1].keys() {
         if !modules.contains_key(path) {
             modules.insert(
@@ -364,6 +391,7 @@ fn analyze(
         .filter(|e| matches!(e, Evidence::Unsupported { .. }))
         .count();
     Ok(ApplicationGraph {
+        consumption: consumption::analyze(files, &trees),
         trees,
         modules,
         unresolved,
@@ -377,10 +405,26 @@ pub fn application_graph(
     fixed_assets: &BTreeMap<String, String>,
     bundler_urls: bool,
 ) -> Result<ApplicationGraph, String> {
+    application_graph_with_host(
+        files,
+        fixed_assets,
+        ApplicationHost {
+            bundler_urls,
+            bundler_json: false,
+        },
+    )
+}
+
+#[doc = "Checks the emitted graph under the specified host assumptions. Fixed assets must have identical bytes at the same normalized path.\n\n# Errors\nRejects invalid or oversized emitted ECMAScript graphs."]
+pub fn application_graph_with_host(
+    files: [&BTreeMap<String, ProjectFile<'_>>; 2],
+    fixed_assets: &BTreeMap<String, String>,
+    host: ApplicationHost,
+) -> Result<ApplicationGraph, String> {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .stack_size(256 * 1024 * 1024)
-            .spawn_scoped(scope, move || analyze(files, fixed_assets, bundler_urls))
+            .spawn_scoped(scope, move || analyze(files, fixed_assets, host))
             .map_err(|e| e.to_string())?
             .join()
             .map_err(|_| "application graph analysis failed".to_owned())?

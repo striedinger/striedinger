@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:parity:application-graph:v1",
+  "$id": "urn:parity:application-graph:v2",
   "type": "object",
   "required": [
     "schema_version",
@@ -17,14 +17,15 @@
     "parity",
     "compiler_ms",
     "duration_ms",
-    "status"
+    "status",
+    "bundler_json"
   ],
   "properties": {
     "schema_version": {
-      "const": "parity.application-graph.v1"
+      "const": "parity.application-graph.v2"
     },
     "semantic_model": {
-      "const": "contextual-esm-v1"
+      "const": "contextual-esm-v2"
     },
     "specification_revision": {
       "const": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1"
@@ -42,7 +43,8 @@
       "const": [
         "Git, filesystem, SHA-256, pinned TypeScript compiler and libraries, Oxc parser and binding resolution",
         "Parity dependency resolution, source alignment, contextual rule selection and composition, correspondence to ECMAScript and the host contract",
-        "Lean 4.36.0 kernel and toolchain for generic laws only"
+        "Lean 4.36.0 kernel and toolchain for generic laws only",
+        "Rust Promise job forecast and restricted Node replay of fixed protocol trials for direct forwarding witnesses"
       ]
     },
     "compiler": {
@@ -72,14 +74,24 @@
     "resource_budget": {
       "const": {
         "address_space_mib": 3072,
+        "artifact_limits": {
+          "bytes": 8589934592,
+          "depth": 64,
+          "entries": 250000,
+          "file_bytes": 134217728,
+          "reported_paths": 128
+        },
         "compiler_seconds_per_tree": 60,
         "compiler_threads": 2,
+        "consumer_modules": 512,
+        "consumer_sites": 4096,
         "cpu_seconds_per_tree": 45,
         "files_per_tree": 20000,
         "lean_seconds": 20,
         "link_steps_per_name": 256,
         "link_steps_per_tree": 1000000,
         "module_bytes": 65536,
+        "replay_seconds": 5,
         "requests_per_tree": 100000,
         "rewrite_syntax_units": 8192,
         "tree_mib": 128,
@@ -110,7 +122,7 @@
       "minimum": 0
     },
     "status": {
-      "enum": ["PROVEN_EQUIVALENT", "UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"]
+      "enum": ["PROVEN_EQUIVALENT", "UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT", "NOT_EQUIVALENT"]
     },
     "origin": {
       "type": "object"
@@ -204,7 +216,7 @@
     },
     "graph": {
       "type": "object",
-      "required": ["trees", "modules", "unresolved", "boundaries"],
+      "required": ["trees", "modules", "unresolved", "boundaries", "consumption"],
       "properties": {
         "trees": {
           "type": "array",
@@ -232,6 +244,27 @@
         "boundaries": {
           "type": "integer",
           "minimum": 0
+        },
+        "consumption": {
+          "type": "object",
+          "required": ["sites", "truncated", "skipped_modules"],
+          "properties": {
+            "sites": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/site"
+              },
+              "maxItems": 4096
+            },
+            "truncated": {
+              "type": "boolean"
+            },
+            "skipped_modules": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -241,7 +274,7 @@
       "required": ["sha256", "theorems", "scope", "axioms", "lean", "duration_ms"],
       "properties": {
         "sha256": {
-          "const": "d3d8b88e86eb9e01c53150c376d71aa618435bf53114dd1695dda8b3f9431111"
+          "const": "c7bf2dcb067a401651c72c25a07eaad39ff3601dd7f44746b094b8e1bb0d08cf"
         },
         "theorems": {
           "const": [
@@ -250,11 +283,17 @@
             "awaitMethod",
             "select",
             "insertInert",
+            "inlineReceiver",
+            "guardResult",
+            "skipEffect",
+            "consumerSchedule",
+            "share",
+            "sameLifecycle",
             "Parity.Callback.sameHistory"
           ]
         },
         "scope": {
-          "type": "string"
+          "const": "Generic ordered projection, return, method/await, branch, callback history, inert initialization, receiver, scheduler, sharing and lifecycle laws. Rust checks applicability and composes emitted modules."
         },
         "axioms": {
           "const": []
@@ -268,6 +307,172 @@
         }
       },
       "additionalProperties": false
+    },
+    "artifact_roots": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "artifacts": {
+      "type": "object",
+      "required": ["trees", "scope", "changed", "differences"],
+      "properties": {
+        "trees": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["files", "entries", "bytes", "sha256"],
+            "properties": {
+              "files": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "entries": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "$ref": "#/$defs/hash"
+              }
+            },
+            "additionalProperties": false
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "scope": {
+          "type": "string"
+        },
+        "changed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "differences": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "present", "sha256"],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "present": {
+                "type": "array",
+                "items": {
+                  "type": "boolean"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "sha256": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/hash"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            },
+            "additionalProperties": false
+          },
+          "maxItems": 128
+        }
+      },
+      "additionalProperties": false
+    },
+    "promise_replay": {
+      "type": "object",
+      "required": ["sha256", "node", "scope", "inputs", "trials"],
+      "properties": {
+        "sha256": {
+          "const": "fcfbb53ba65a924b8161d6b74a7049297c2f4443f73cfc3da0b1b2233bf6488b"
+        },
+        "node": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "inputs": {
+          "type": "string"
+        },
+        "trials": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/trial"
+          },
+          "minItems": 13,
+          "maxItems": 13,
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "counterexample": {
+      "type": "object",
+      "required": ["site", "entry", "export", "trial"],
+      "properties": {
+        "site": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "entry": {
+          "type": "string"
+        },
+        "export": {
+          "type": "string"
+        },
+        "trial": {
+          "enum": [
+            {
+              "consumer": [
+                ["returned", 0],
+                ["consume_1", 0],
+                ["fulfilled_undefined", 2]
+              ],
+              "handlers": 1,
+              "input": "fulfilled",
+              "then": [
+                ["returned", 0],
+                ["consume_1", 0],
+                ["fulfilled_7", 1]
+              ]
+            },
+            {
+              "consumer": [
+                ["returned", 0],
+                ["consume_1", 0],
+                ["fulfilled_undefined", 2]
+              ],
+              "handlers": 2,
+              "input": "fulfilled",
+              "then": [
+                ["returned", 0],
+                ["consume_1", 0],
+                ["fulfilled_7", 1]
+              ]
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "bundler_json": {
+      "type": "boolean"
     }
   },
   "additionalProperties": false,
@@ -290,7 +495,7 @@
       "required": ["kind", "specifier", "target", "names"],
       "properties": {
         "kind": {
-          "enum": ["import", "dynamic", "reexport", "star", "module_url", "json"]
+          "enum": ["import", "dynamic", "reexport", "star", "module_url", "json", "bundler_json"]
         },
         "specifier": {
           "type": "string"
@@ -322,7 +527,14 @@
     },
     "module": {
       "type": "object",
-      "required": ["sha256", "requests", "inventory", "barriers", "unresolved_bindings"],
+      "required": [
+        "sha256",
+        "requests",
+        "inventory",
+        "barriers",
+        "unresolved_bindings",
+        "protocol"
+      ],
       "properties": {
         "sha256": {
           "$ref": "#/$defs/hash"
@@ -376,6 +588,26 @@
             "minItems": 2,
             "maxItems": 2
           }
+        },
+        "protocol": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": ["name", "declaration"],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "declaration": {
+                  "$ref": "#/$defs/span"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false
@@ -414,7 +646,7 @@
             },
             "leaf": {
               "type": "object",
-              "required": ["name", "module", "declaration", "imported", "exported"],
+              "required": ["name", "module", "declaration", "imported", "exported", "continuation"],
               "properties": {
                 "name": {
                   "type": "string"
@@ -430,6 +662,9 @@
                 },
                 "exported": {
                   "$ref": "#/$defs/span"
+                },
+                "continuation": {
+                  "type": "boolean"
                 }
               },
               "additionalProperties": false
@@ -532,7 +767,15 @@
               "required": ["rewrite", "expanded_side", "statements", "operands"],
               "properties": {
                 "rewrite": {
-                  "enum": ["conditional", "return_value", "fallthrough"]
+                  "enum": [
+                    "conditional",
+                    "return_value",
+                    "fallthrough",
+                    "guarded_effect",
+                    "guarded_return",
+                    "receiver",
+                    "arrow_return"
+                  ]
                 },
                 "expanded_side": {
                   "enum": [0, 1]
@@ -575,13 +818,141 @@
                 "added_module",
                 "removed_module",
                 "changed_execution",
-                "changed_dependencies"
+                "changed_dependencies",
+                "unaccounted_consumer"
               ]
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["rule", "owners"],
+          "properties": {
+            "rule": {
+              "const": "shared"
+            },
+            "owners": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 2,
+              "uniqueItems": true
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["rule"],
+          "properties": {
+            "rule": {
+              "const": "await_consumer"
             }
           },
           "additionalProperties": false
         }
       ]
+    },
+    "site": {
+      "type": "object",
+      "required": [
+        "caller",
+        "helper",
+        "call",
+        "original",
+        "handlers",
+        "handler_alignment",
+        "direct_export"
+      ],
+      "properties": {
+        "caller": {
+          "type": "string"
+        },
+        "helper": {
+          "type": "string"
+        },
+        "call": {
+          "$ref": "#/$defs/span"
+        },
+        "original": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/span"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "handlers": {
+          "enum": [1, 2]
+        },
+        "handler_alignment": {
+          "enum": ["unresolved", "identical_syntax", "common_prefix_if_global_undefined"]
+        },
+        "direct_export": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "event": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer",
+          "minimum": 0
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "trial": {
+      "type": "object",
+      "required": ["handlers", "input", "then", "consumer"],
+      "properties": {
+        "handlers": {
+          "enum": [1, 2]
+        },
+        "input": {
+          "enum": [
+            "fulfilled",
+            "own_then_getter",
+            "rejected",
+            "synchronous_thenable",
+            "throwing_getter",
+            "throwing_handler",
+            "throwing_reject_handler"
+          ]
+        },
+        "then": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/event"
+          },
+          "minItems": 1
+        },
+        "consumer": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/event"
+          },
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false
     }
   },
   "if": {
@@ -676,11 +1047,52 @@
             "maxItems": 2
           }
         }
+      },
+      "counterexample": false,
+      "promise_replay": false,
+      "artifacts": {
+        "properties": {
+          "changed": {
+            "const": 0
+          },
+          "differences": {
+            "const": []
+          }
+        }
       }
+    },
+    "dependentRequired": {
+      "artifact_roots": ["artifacts"]
     }
   },
   "else": {
-    "required": ["diagnostic"]
+    "if": {
+      "properties": {
+        "status": {
+          "const": "NOT_EQUIVALENT"
+        }
+      }
+    },
+    "then": {
+      "required": [
+        "graph",
+        "rules",
+        "coverage",
+        "snapshot_sha256",
+        "emitted_snapshot_sha256",
+        "promise_replay",
+        "counterexample"
+      ],
+      "properties": {
+        "diagnostic": false
+      }
+    },
+    "else": {
+      "required": ["diagnostic"],
+      "properties": {
+        "counterexample": false
+      }
+    }
   },
   "allOf": [
     {
@@ -692,30 +1104,78 @@
         }
       },
       "then": {
-        "properties": {
-          "assumptions": {
-            "const": [
-              "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New single-consumer helpers are private to the recorded graph.",
-              "Same host, package code, globals, external choices and scheduling. Bare dependencies are fixed external interfaces identified by importer and specifier. Exact side-effect-only asset imports and default JSON imports with the type attribute use byte-identical assets and the same opaque host loader and effects. No hidden module access, path discovery or generated code.",
-              "Total invisible case-sensitive loading by normalized relative path with unique .js or index.js extension fallback. No observable loading or compilation jobs, hot replacement or registry introspection.",
-              "ECMA-262 behavior. No dependence on source text, error wording or other implementation diagnostics, stack, positions, timing, resources, instrumentation or weak reachability, including inside dependencies.",
-              "Bundler URL contract. Each recorded literal new URL request uses a fixed import.meta.url per original path. Relative module URLs select the recorded emitted worker. Non-relative package paths select fixed external package assets. Worker startup, scheduling and messaging use corresponding hosts."
-            ]
+        "if": {
+          "properties": {
+            "bundler_json": {
+              "const": true
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "assumptions": {
+              "const": [
+                "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New private helpers are private to the recorded graph.",
+                "Same host, package code, globals, external choices and scheduling. Bare dependencies are fixed external interfaces identified by importer and specifier. Exact side-effect-only asset imports and default JSON imports with the type attribute use byte-identical assets and the same opaque host loader and effects. No hidden module access, path discovery or generated code.",
+                "Total invisible case-sensitive loading by normalized relative path with unique .js or index.js extension fallback. No observable loading or compilation jobs, hot replacement or registry introspection.",
+                "ECMA-262 behavior. No dependence on source text, error wording or other implementation diagnostics, stack, positions, timing, resources, instrumentation or weak reachability, including inside dependencies.",
+                "Bundler URL contract. Each recorded literal new URL request uses a fixed import.meta.url per original path. Relative module URLs select the recorded emitted worker. Non-relative package paths select fixed external package assets. Worker startup, scheduling and messaging use corresponding hosts.",
+                "Bundler JSON contract. Relative default imports of recorded .json assets without attributes use the same fixed loader, default binding, identity sharing, errors and effects in both trees."
+              ]
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "assumptions": {
+              "const": [
+                "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New private helpers are private to the recorded graph.",
+                "Same host, package code, globals, external choices and scheduling. Bare dependencies are fixed external interfaces identified by importer and specifier. Exact side-effect-only asset imports and default JSON imports with the type attribute use byte-identical assets and the same opaque host loader and effects. No hidden module access, path discovery or generated code.",
+                "Total invisible case-sensitive loading by normalized relative path with unique .js or index.js extension fallback. No observable loading or compilation jobs, hot replacement or registry introspection.",
+                "ECMA-262 behavior. No dependence on source text, error wording or other implementation diagnostics, stack, positions, timing, resources, instrumentation or weak reachability, including inside dependencies.",
+                "Bundler URL contract. Each recorded literal new URL request uses a fixed import.meta.url per original path. Relative module URLs select the recorded emitted worker. Non-relative package paths select fixed external package assets. Worker startup, scheduling and messaging use corresponding hosts."
+              ]
+            }
           }
         }
       },
       "else": {
-        "properties": {
-          "assumptions": {
-            "const": [
-              "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New single-consumer helpers are private to the recorded graph.",
-              "Same host, package code, globals, external choices and scheduling. Bare dependencies are fixed external interfaces identified by importer and specifier. Exact side-effect-only asset imports and default JSON imports with the type attribute use byte-identical assets and the same opaque host loader and effects. No hidden module access, path discovery or generated code.",
-              "Total invisible case-sensitive loading by normalized relative path with unique .js or index.js extension fallback. No observable loading or compilation jobs, hot replacement or registry introspection.",
-              "ECMA-262 behavior. No dependence on source text, error wording or other implementation diagnostics, stack, positions, timing, resources, instrumentation or weak reachability, including inside dependencies."
-            ]
+        "if": {
+          "properties": {
+            "bundler_json": {
+              "const": true
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "assumptions": {
+              "const": [
+                "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New private helpers are private to the recorded graph.",
+                "Same host, package code, globals, external choices and scheduling. Bare dependencies are fixed external interfaces identified by importer and specifier. Exact side-effect-only asset imports and default JSON imports with the type attribute use byte-identical assets and the same opaque host loader and effects. No hidden module access, path discovery or generated code.",
+                "Total invisible case-sensitive loading by normalized relative path with unique .js or index.js extension fallback. No observable loading or compilation jobs, hot replacement or registry introspection.",
+                "ECMA-262 behavior. No dependence on source text, error wording or other implementation diagnostics, stack, positions, timing, resources, instrumentation or weak reachability, including inside dependencies.",
+                "Bundler JSON contract. Relative default imports of recorded .json assets without attributes use the same fixed loader, default binding, identity sharing, errors and effects in both trees."
+              ]
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "assumptions": {
+              "const": [
+                "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New private helpers are private to the recorded graph.",
+                "Same host, package code, globals, external choices and scheduling. Bare dependencies are fixed external interfaces identified by importer and specifier. Exact side-effect-only asset imports and default JSON imports with the type attribute use byte-identical assets and the same opaque host loader and effects. No hidden module access, path discovery or generated code.",
+                "Total invisible case-sensitive loading by normalized relative path with unique .js or index.js extension fallback. No observable loading or compilation jobs, hot replacement or registry introspection.",
+                "ECMA-262 behavior. No dependence on source text, error wording or other implementation diagnostics, stack, positions, timing, resources, instrumentation or weak reachability, including inside dependencies."
+              ]
+            }
           }
         }
       }
     }
-  ]
+  ],
+  "dependentRequired": {
+    "artifacts": ["artifact_roots"]
+  }
 }

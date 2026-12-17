@@ -1,4 +1,5 @@
-use super::{Files, Index, parse_bounded, range};
+use super::{Evidence, Files, Index, parse_bounded, range};
+use crate::frontend::continuations::wrapper;
 use crate::frontend::emitted_jsx::stable;
 use oxc_ast::{
     AstKind,
@@ -13,6 +14,7 @@ use std::collections::BTreeMap;
 pub(super) struct Extraction {
     pub(super) module: String,
     name: String,
+    continuation: bool,
     declaration: [u32; 2],
     imported: [u32; 2],
     exported: [u32; 2],
@@ -31,6 +33,9 @@ pub(super) fn owners(trees: &[Index; 2]) -> BTreeMap<&str, usize> {
 }
 
 fn isolated(sem: &Semantic<'_>, f: &Function<'_>) -> Option<()> {
+    if f.generator {
+        return None;
+    }
     let id = f.id.as_ref()?;
     stable(sem.scoping(), id)?;
     let symbol = id.symbol_id.get()?;
@@ -47,7 +52,9 @@ fn isolated(sem: &Semantic<'_>, f: &Function<'_>) -> Option<()> {
             continue;
         }
         match node.kind() {
-            AstKind::ImportExpression(_) | AstKind::ImportMeta(_) => return None,
+            AstKind::ImportExpression(_)
+            | AstKind::ImportMeta(_)
+            | AstKind::TaggedTemplateExpression(_) => return None,
             AstKind::IdentifierReference(id) => {
                 let r = sem.scoping().get_reference(id.reference_id.get()?);
                 if let Some(binding) = r.symbol_id()
@@ -77,9 +84,12 @@ fn moved<'a>(
     [(left, sem), (right, after), (leaf, exported)]: [(&'a Program<'a>, &'a Semantic<'a>); 3],
 ) -> Option<Extraction> {
     if left.body.len() != right.body.len()
-        || [left, right, leaf]
-            .iter()
-            .any(|p| !p.directives.is_empty() || p.hashbang.is_some())
+        || !leaf.directives.is_empty()
+        || !left.directives.content_eq(&right.directives)
+        || !left.directives.iter().zip(&right.directives).all(|(a, b)| {
+            a.span.source_text(sem.source_text()) == b.span.source_text(after.source_text())
+        })
+        || [left, right, leaf].iter().any(|p| p.hashbang.is_some())
     {
         return None;
     }
@@ -104,8 +114,12 @@ fn moved<'a>(
             }
         }
     }
-    if !target.content_eq(f)
-        || target.span.source_text(exported.source_text()) != f.span.source_text(sem.source_text())
+    let continuation =
+        wrapper::recognize(f, true).is_some() && wrapper::recognize(target, true).is_some();
+    if !continuation
+        && (!target.content_eq(f)
+            || target.span.source_text(exported.source_text())
+                != f.span.source_text(sem.source_text()))
     {
         return None;
     }
@@ -136,6 +150,7 @@ fn moved<'a>(
     }
     Some(Extraction {
         module: module.to_owned(),
+        continuation,
         name: name.to_owned(),
         declaration: range(f.span),
         imported: range(decl.span),
@@ -156,10 +171,7 @@ pub(super) fn check(
         return None;
     }
     let i = after.iter().position(|r| {
-        r.kind == "import"
-            && r.target
-                .as_deref()
-                .is_some_and(|p| private.get(p) == Some(&1))
+        r.kind == "import" && r.target.as_deref().is_some_and(|p| private.contains_key(p))
     })?;
     if !before.iter().eq(after[..i].iter().chain(&after[i + 1..])) {
         return None;
@@ -174,4 +186,37 @@ pub(super) fn check(
     })
     .ok()
     .flatten()
+}
+
+pub(super) fn close(modules: &mut BTreeMap<String, Evidence>, inbound: &BTreeMap<&str, usize>) {
+    let mut groups = BTreeMap::<String, Vec<String>>::new();
+    for (owner, evidence) in modules.iter() {
+        if let Evidence::Extraction { leaf } = evidence {
+            groups
+                .entry(leaf.module.clone())
+                .or_default()
+                .push(owner.clone());
+        }
+    }
+    for (path, owners) in groups {
+        if inbound.get(path.as_str()) != Some(&owners.len()) {
+            for owner in owners {
+                modules.insert(
+                    owner,
+                    Evidence::Unsupported {
+                        reason: "unaccounted_consumer",
+                    },
+                );
+            }
+        } else if let [owner] = owners.as_slice() {
+            modules.insert(
+                path,
+                Evidence::Private {
+                    owner: owner.clone(),
+                },
+            );
+        } else {
+            modules.insert(path, Evidence::Shared { owners });
+        }
+    }
 }

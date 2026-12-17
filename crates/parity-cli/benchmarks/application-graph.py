@@ -13,15 +13,15 @@ CLI = Path("target/release/parity")
 def measure(folder, name, expected, *args):
     result = subprocess.run([CLI, "emission", "--application", *args], capture_output=True, timeout=240)
     report = json.loads(result.stdout)
+    (folder / (name + ".json")).write_bytes(result.stdout)
     if report["status"] != expected or result.returncode != (0 if expected == "PROVEN_EQUIVALENT" else 2):
         raise RuntimeError((name, report.get("diagnostic"), report.get("coverage")))
-    (folder / (name + ".json")).write_bytes(result.stdout)
     print(name, report["status"], report["coverage"], round(report["duration_ms"], 1), "ms")
     return report
 
 
-def sources(runtime):
-    prefix = BASE + ":apps/web"
+def sources(runtime, revision=BASE):
+    prefix = revision + ":apps/web"
     files = subprocess.check_output(["git", "ls-tree", "-r", "-z", "--name-only", prefix]).decode().split("\0")
     emitted = {".ts":".js",".tsx":".js",".jsx":".js",".mts":".mjs"}
     mapping = {}
@@ -51,32 +51,40 @@ def dependencies(tree, roots):
     return paths
 
 
-def compare(folder, tree, providers, roots, name, outcome):
-    paths = dependencies(tree, roots)
-    mapping = sources(paths)
-    with TemporaryDirectory() as tmp, subprocess.Popen(
-        ["git","cat-file","--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE
-    ) as git:
-        roots = [Path(tmp) / side for side in ("base","rewrite")]
-        for key in sorted(paths):
-            path = mapping[key]
+def materialize(mapping, revisions):
+    with subprocess.Popen(["git","cat-file","--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as git:
+        for key, path in sorted(mapping.items()):
             if "\n" in path:
                 raise ValueError(path)
-            for side, root in enumerate(roots):
-                revision = CANDIDATE if side and key in providers else BASE
+            for revision, target, transform in revisions(key, path):
                 git.stdin.write(f"{revision}:apps/web/{path}\n".encode())
                 git.stdin.flush()
                 _, kind, size = git.stdout.readline().split()
                 if kind != b"blob" or int(size) > 8_388_608:
                     raise ValueError(path)
-                target = root / path
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(git.stdout.read(int(size)))
+                target.write_bytes(transform(git.stdout.read(int(size))))
                 if git.stdout.read(1) != b"\n":
                     raise ValueError(path)
         git.stdin.close()
         if git.wait(timeout=15):
             raise RuntimeError("Git read failed")
+
+
+def compare(folder, tree, providers, roots, name, outcome):
+    paths = dependencies(tree, roots)
+    mapping = sources(paths)
+    if set(mapping) != paths:
+        raise ValueError(paths - mapping.keys())
+    with TemporaryDirectory() as tmp:
+        roots = [Path(tmp) / side for side in ("base","rewrite")]
+
+        def revisions(key, path):
+            for side, root in enumerate(roots):
+                revision = CANDIDATE if side and key in providers else BASE
+                yield revision, root / path, bytes
+
+        materialize(mapping, revisions)
         flags = ["--bundler-urls"] if name == "workers" else []
         report = measure(folder, name, outcome, *flags, *roots)
         for side, index in enumerate(report["graph"]["trees"]):
